@@ -19,15 +19,50 @@
 //! Evaluated raw, each term has magnitude ~|p|² and the sum cancels to
 //! ~(loop area): for a feature of extent 1 m at offset 1e8 m, the
 //! terms are ~1e16 and f64 keeps ~none of the ~1e0 result — the normal
-//! is noise. Subtracting the loop centroid first makes each term
-//! ~extent², eliminating the cancellation entirely:
+//! is noise. Subtracting a point of the loop first makes each term
+//! ~extent², eliminating the cancellation entirely. The sum is the same
+//! real about any point; the module reads it two ways and keeps the
+//! better:
 //!
-//! `c = (Σ pᵢ)/n`, `N = Σ (pᵢ − c) × (pᵢ₊₁ − c)`, normal = `N/|N|`.
+//! - **The fan about the first vertex `p₀`**: `N = Σ (pᵢ − p₀) × (pᵢ₊₁ − p₀)`,
+//!   each term the fan triangle `(p₀, pᵢ, pᵢ₊₁)`'s vector area crossed at
+//!   that triangle's vertex opposite its longest edge, the cross of its two
+//!   shortest sides ([`vector_area`]). The three crosses of a triangle are
+//!   one real, so the choice moves only the rounding: crossed at `p₀`, a
+//!   thin quad's far triangle, or a needle's from its apex, crosses two
+//!   long sides nearly parallel and rounds about their product against an
+//!   area about one of them times the width. A difference `pᵢ − p₀` is
+//!   exact only where the two points are close (Sterbenz) or dyadic, which
+//!   fixture data often is and a turned or far-placed loop is not.
+//! - **The cyclic sum about the centroid**: `Σ (pᵢ − c) × (pᵢ₊₁ − c)`,
+//!   carrying the centroid's rounding into every term. Where `N` is small
+//!   against its terms, a component zero in the reals keeps that rounding,
+//!   widened by normalizing: about `1e-6` of the normal at the interval
+//!   lane on the slotted pyramid's needle, twenty bands wide at ε = `1e-12`
+//!   (`work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md`), where
+//!   the fan reads it zero.
 //!
-//! The plane's origin is the centroid `c` (on the plane whenever the
-//! vertices are — the mean of points within ε of a plane is within ε of
-//! it); `u_ref` is the caller's reference direction with its component
-//! along the normal removed, normalized.
+//! Neither bounds the other: the fan is tighter on needles and thin strips
+//! in general, the centroid form on some strips with vertices along their
+//! long sides. So at an enclosure the two are met, component by component
+//! ([`geom_core::Real::meet_readings`]: their intersection, never looser
+//! than either; a disjoint meet is a defect and fails loud). At a point
+//! scalar the meet is the fan alone, so where the fan's plane is refused
+//! the centroid form's plane is certified instead: each certification
+//! measures the plane it returns, so either is sound.
+//!
+//! **What certifies still depends on the loop's start vertex** at fine ε
+//! on thin strips, since the fan's triangles are its start's. Over random
+//! planar strips `10.5ε` to `100ε` across with up to two extra vertices on
+//! the long sides, turned, at `f64` from every start (18,172 loops), the
+//! fan alone refuses 226 at ε = `1e-9` and the met-then-fallen-back plane
+//! 108, none at `1e-6`; at `1e-12` nearly every such strip is past what
+//! `f64` holds by either form (measured 2026-12-22).
+//!
+//! The plane's origin is the centroid `c = (Σ pᵢ)/n` (on the plane
+//! whenever the vertices are — the mean of points within ε of a plane is
+//! within ε of it); `u_ref` is the caller's reference direction with its
+//! component along the normal removed, normalized.
 //!
 //! **This module picks no reference.** The caller holds an in-plane
 //! direction from its own construction (a fixture's first edge) and
@@ -135,6 +170,37 @@ impl core::fmt::Display for NewellError {
 
 impl std::error::Error for NewellError {}
 
+/// **Twice the vector area of the triangle `(a, b, c)`**, crossed at its
+/// vertex opposite its longest edge (Kahan's choice): there the two edges
+/// crossed are its two shortest, so the products' rounding is about their
+/// lengths' product, where at another vertex a long side crossed with a
+/// long side nearly parallel to it (a thin quad's far triangle, a needle
+/// crossed at its tip) rounds about the long sides' product, against an
+/// area about one of them times the width. The three crosses are one real;
+/// the choice is the well-conditioned member's ([`geom_core::Real::select_le_zero`]),
+/// and where a comparison is undecided the hull of both, which encloses
+/// that real as each does.
+fn vector_area<T: Decide>(a: Point3<T>, b: Point3<T>, c: Point3<T>) -> Vec3<T> {
+    let (ab, bc, ca) = (b - a, c - b, a - c);
+    let (lab, lbc, lca) = (ab.dot(ab), bc.dot(bc), ca.dot(ca));
+    let pick = |x: T, le: Vec3<T>, gt: Vec3<T>| {
+        Vec3::new(
+            x.select_le_zero(le.x, gt.x),
+            x.select_le_zero(le.y, gt.y),
+            x.select_le_zero(le.z, gt.z),
+        )
+    };
+    // `ab` against `ca`: the longer's opposite corner, `b` (at `ca`) or
+    // `c` (at `ab`).
+    let at_b = (c - b).cross(a - b);
+    let at_c = (a - c).cross(b - c);
+    let longer = (lab - lca).select_le_zero(lca, lab);
+    let candidate = pick(lab - lca, at_b, at_c);
+    // Then `bc` against the longer: at `a` where `bc` is longest.
+    let at_a = ab.cross(c - a);
+    pick(lbc - longer, candidate, at_a)
+}
+
 /// Computes the certified [`Surface::Plane`] of an ordered planar loop
 /// by translate-to-origin Newell (module docs: method, orientation
 /// contract, certification), charted with `u_ref`'s in-plane component
@@ -142,18 +208,16 @@ impl std::error::Error for NewellError {}
 /// band.
 ///
 /// Evaluation order (fixed, D9): centroid as the left-to-right sum of
-/// the points' coordinates divided by n; the cross-sum left-to-right
-/// over consecutive pairs, wrapping at the end; normalize; residuals in
-/// vertex order.
+/// the points' coordinates divided by n; the cross-sum about the first
+/// vertex, left-to-right over the consecutive pairs of the rest (the
+/// terms holding the first vertex are zero), each term the fan triangle's
+/// vector area crossed at its vertex opposite its longest edge
+/// ([`vector_area`]); normalize; residuals in vertex order.
 ///
 /// # Errors
 ///
 /// [`NewellError`] — arity, definite non-planarity, or escalation (the
 /// first failing vertex, in order).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the Newell normal and seam squared with no decision: owed a decided mint (work/onehome/newell-plane-squares-its-normal-and-reference-undecided.md)"
-)]
 pub fn newell_plane<T: Decide>(
     points: &[Point3<T>],
     u_ref: Vec3<T>,
@@ -162,26 +226,72 @@ pub fn newell_plane<T: Decide>(
     if points.len() < 3 {
         return Err(NewellError::TooFewVertices { got: points.len() });
     }
-    // Centroid (translate-to-origin's translation).
+    // The centroid: the plane's origin, and the centroid form's anchor.
     let n = T::integer(points.len());
     let mut sum = Vec3::zero();
     for p in points {
         sum = sum + (*p - Point3::origin());
     }
     let centroid = Point3::origin() + sum / n;
-    // The translated cross-sum.
-    let mut normal_sum = Vec3::zero();
-    for (i, p) in points.iter().enumerate() {
-        let next = points[(i + 1) % points.len()];
-        normal_sum = normal_sum + (*p - centroid).cross(next - centroid);
+    let (fan, cyclic) = (fan_sum(points), cyclic_sum(points, centroid));
+    // The two readings met, component by component: at an enclosure their
+    // intersection, never looser than either; at a point the fan alone.
+    let met = Vec3::new(
+        T::meet_readings(fan.x, || cyclic.x),
+        T::meet_readings(fan.y, || cyclic.y),
+        T::meet_readings(fan.z, || cyclic.z),
+    );
+    // Certify the met plane; where it is refused, the centroid form's
+    // (at a point, the other spelling's rounding). Each certification
+    // measures the plane it returns, so either is sound; the met plane's
+    // refusal is the one answered when both are refused.
+    certified(points, centroid, met, u_ref, band)
+        .or_else(|refusal| certified(points, centroid, cyclic, u_ref, band).map_err(|_| refusal))
+}
+
+/// **The fan sum about the first vertex** (module docs): twice the loop's
+/// vector area, each triangle `(p₀, pᵢ, pᵢ₊₁)` crossed at its vertex
+/// opposite its longest edge ([`vector_area`]).
+fn fan_sum<T: Decide>(points: &[Point3<T>]) -> Vec3<T> {
+    let mut fan = Vec3::zero();
+    for pair in points[1..].windows(2) {
+        fan = fan + vector_area(points[0], pair[0], pair[1]);
     }
+    fan
+}
+
+/// **The cyclic sum about the centroid** (module docs): the same real
+/// vector as [`fan_sum`], `Σ (pᵢ − c) × (pᵢ₊₁ − c)`.
+fn cyclic_sum<T: Decide>(points: &[Point3<T>], centroid: Point3<T>) -> Vec3<T> {
+    let mut cyclic = Vec3::zero();
+    for (k, p) in points.iter().enumerate() {
+        let next = points[(k + 1) % points.len()];
+        cyclic = cyclic + (*p - centroid).cross(next - centroid);
+    }
+    cyclic
+}
+
+/// **The plane through `centroid` along the normal sum `normal_sum`**,
+/// charted with `u_ref`'s in-plane component, certified: every one of
+/// `points` within the band of it (`newell_plane_residual`), checked in
+/// vertex order.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the Newell normal and seam squared with no decision: owed a decided mint (work/onehome/newell-plane-squares-its-normal-and-reference-undecided.md)"
+)]
+fn certified<T: Decide>(
+    points: &[Point3<T>],
+    centroid: Point3<T>,
+    normal_sum: Vec3<T>,
+    u_ref: Vec3<T>,
+    band: Band,
+) -> Result<Surface<T>, NewellError> {
     let normal = normal_sum.normalize();
     let along = normal.dot(u_ref);
     let u_ref = (u_ref - normal * along).normalize();
     let plane = Surface::Plane {
         frame: geom::Frame::new(centroid, normal, u_ref),
     };
-    // Certification: every vertex within ε of the plane.
     for (i, p) in points.iter().enumerate() {
         let residual = (*p - centroid).dot(normal);
         match decide("newell_plane_residual", Margin::of(residual), band) {
@@ -204,6 +314,209 @@ mod tests {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **A needle's normal is read tight at the interval lane, in either
+    /// vertex order**: the triangle `(½, −s, 0)`, `(½, s, 0)`, `(0, 0, 1)`
+    /// with `s = 1e-10`, twenty bands wide at ε = `1e-12`, charted along its
+    /// short base, its loop started at a base vertex and at the apex. Its
+    /// normal is `(2, 0, 1)/√5`; its `y` reads zero within `1e-15`, and its
+    /// chart's first axis is the base's direction as tightly. About the
+    /// centroid alone the `y` kept the centroid's rounding, normalized by
+    /// the needle's `|N| ≈ 2s`, about `±1.3e-6`; crossed at the apex (the
+    /// fan from the apex crossed at `p₀`) about `±1.5e-7`. Red if the
+    /// normal is the centroid form alone, or the fan crossed at `p₀`.
+    #[test]
+    fn a_needles_normal_is_read_tight_at_the_interval_lane() {
+        use geom_core::{Bounds as _, Interval, Real as _};
+        let s = 1e-10;
+        let at = |x: f64, y: f64, z: f64| {
+            Point3::new(
+                Interval::from_f64(x),
+                Interval::from_f64(y),
+                Interval::from_f64(z),
+            )
+        };
+        let (b0, b1, apex) = (at(0.5, -s, 0.0), at(0.5, s, 0.0), at(0.0, 0.0, 1.0));
+        for (order, pts) in [
+            ("base first", [b0, b1, apex]),
+            ("apex first", [apex, b0, b1]),
+        ] {
+            let Surface::Plane { frame } = newell_plane(&pts, b1 - b0, band()).unwrap() else {
+                panic!("a plane")
+            };
+            let width = |x: Interval| x.hi() - x.lo();
+            let (n, u) = (frame.axis(), frame.u_ref());
+            assert!(
+                width(n.y) <= 1e-15 && n.y.lo() <= 0.0 && 0.0 <= n.y.hi(),
+                "{order}: the normal's y: {n:?}"
+            );
+            let r5 = 5.0_f64.sqrt();
+            assert!(
+                (n.x.lo() - 2.0 / r5).abs() < 1e-12 && (n.z.lo() - 1.0 / r5).abs() < 1e-12,
+                "{n:?}"
+            );
+            assert!(
+                width(u.x) <= 1e-15 && width(u.z) <= 1e-15 && (u.y.lo() - 1.0).abs() < 1e-12,
+                "{order}: the chart's axis: {u:?}"
+            );
+        }
+        // Turned (as the thin-strip rows are), the needle's differences
+        // are no longer exact: every component of its normal stays tight
+        // in either order.
+        let width = |x: Interval| x.hi() - x.lo();
+        let iv = |p: Point3<f64>| at(p.x, p.y, p.z);
+        let (b0, b1, apex) = (
+            iv(turned([0.5, -s, 0.0])),
+            iv(turned([0.5, s, 0.0])),
+            iv(turned([0.0, 0.0, 1.0])),
+        );
+        for (order, pts) in [
+            ("base first", [b0, b1, apex]),
+            ("apex first", [apex, b0, b1]),
+        ] {
+            let Surface::Plane { frame } = newell_plane(&pts, b1 - b0, band()).unwrap() else {
+                panic!("a plane")
+            };
+            let n = frame.axis();
+            assert!(
+                width(n.x).max(width(n.y)).max(width(n.z)) <= 1e-12,
+                "turned, {order}: the normal {n:?}"
+            );
+        }
+    }
+
+    /// **A thin quad's plane is certified whichever corner its loop starts
+    /// at**: the four long faces of a needle `1` long and `10.5ε` across,
+    /// turned `2.4` about `(0.3, −0.7, 0.2)` (a pose
+    /// `topo`'s `exact_enclosure_rows` builds), each loop started at each
+    /// of its corners, read at `f64`. A fan from any corner holds a triangle
+    /// of the far short side and the corner, whose two long sides cross
+    /// nearly parallel; crossed there it rounds past the band, and crossed
+    /// at its vertex opposite its longest edge it does not
+    /// ([`vector_area`]): the fan's own plane is certified, and so the met
+    /// one. Read at ε = `1e-9` whatever the run's. Red if a fan triangle
+    /// is crossed at `p₀`.
+    #[test]
+    fn a_thin_quads_plane_is_certified_from_every_corner() {
+        let w = 10.5e-9;
+        let turn = turned;
+        let h = 0.5 * w;
+        for face in 0..4 {
+            let side = |t: f64| match face {
+                0 => [h, t],
+                1 => [-h, t],
+                2 => [t, h],
+                _ => [t, -h],
+            };
+            let corners = [(0.0, -h), (0.0, h), (1.0, h), (1.0, -h)].map(|(x, t)| {
+                let [y, z] = side(t);
+                turn([x, y, z])
+            });
+            for start in 0..4 {
+                let pts: Vec<Point3<f64>> = (0..4).map(|i| corners[(start + i) % 4]).collect();
+                let u = pts[1] - pts[0];
+                assert!(
+                    certified(&pts, centroid_of(&pts), fan_sum(&pts), u, band_at_1e9()).is_ok(),
+                    "face {face}, from corner {start}: the fan's plane"
+                );
+                assert!(
+                    newell_plane(&pts, u, band_at_1e9()).is_ok(),
+                    "face {face}, from corner {start}"
+                );
+            }
+        }
+    }
+
+    /// [`a_thin_quads_plane_is_certified_from_every_corner`]'s turn,
+    /// `2.4` about `(0.3, −0.7, 0.2)` (Rodrigues).
+    fn turned(p: [f64; 3]) -> Point3<f64> {
+        let (k, ang) = ([0.3_f64, -0.7, 0.2], 2.4_f64);
+        let l = (k[0] * k[0] + k[1] * k[1] + k[2] * k[2]).sqrt();
+        let k = k.map(|x| x / l);
+        let (sn, cs) = ang.sin_cos();
+        let kp = [
+            k[1] * p[2] - k[2] * p[1],
+            k[2] * p[0] - k[0] * p[2],
+            k[0] * p[1] - k[1] * p[0],
+        ];
+        let d = k[0] * p[0] + k[1] * p[1] + k[2] * p[2];
+        let q: [f64; 3] = core::array::from_fn(|i| p[i] * cs + kp[i] * sn + k[i] * d * (1.0 - cs));
+        Point3::new(q[0], q[1], q[2])
+    }
+
+    /// The centroid of `pts`, as [`newell_plane`] reads it.
+    fn centroid_of(pts: &[Point3<f64>]) -> Point3<f64> {
+        let mut sum = Vec3::zero();
+        for p in pts {
+            sum = sum + (*p - Point3::origin());
+        }
+        Point3::origin() + sum / (pts.len() as f64)
+    }
+
+    /// The band at ε = `1e-9`, whatever the run's: the thin-strip rows'
+    /// widths are measured there.
+    fn band_at_1e9() -> Band {
+        Band::linear_at(Tol::witness(), 1e-9).unwrap()
+    }
+
+    /// **A strip the Kahan fan refuses is certified on the centroid form**
+    /// ([`newell_plane`]'s second reading): two planar strips at `f64` whose
+    /// Kahan fan, from the start given, rounds a vertex past the band at
+    /// ε = `1e-9`, where the centroid form's plane holds every vertex. One
+    /// is a hexagon `3` long and `10.5ε` across, turned as
+    /// [`a_thin_quads_plane_is_certified_from_every_corner`]'s quads are,
+    /// from its vertex 3 (the fan's residual `1.33ε`, the centroid form's
+    /// `0.43ε`, measured); the other a heptagon `3.73` long and `18.6ε`
+    /// across, from its vertex 3, found by a random search over such strips.
+    /// The row asserts the fan alone refuses each, so it reads the fallback.
+    /// Red if a refused met plane is the answer, the centroid form not asked.
+    #[test]
+    fn a_strip_the_kahan_fan_refuses_is_certified_on_the_centroid_form() {
+        let w = 10.5e-9;
+        let w2 = 1.859_557_885_732_077_6e-8;
+        for (what, corners, start) in [
+            (
+                "the hexagon",
+                vec![
+                    [0.0, 0.0, 0.0],
+                    [1.2, 0.0, 0.0],
+                    [3.0, 0.0, 0.0],
+                    [3.0, w, 0.0],
+                    [1.5, w, 0.0],
+                    [0.0, w, 0.0],
+                ],
+                3,
+            ),
+            (
+                "the heptagon",
+                vec![
+                    [0.0, 0.0, 0.0],
+                    [0.278_788_117_333_301_3, 0.0, 0.0],
+                    [2.801_763_785_645_118_5, 0.0, 0.0],
+                    [3.733_446_832_300_104, 0.0, 0.0],
+                    [3.733_446_832_300_104, w2, 0.0],
+                    [1.868_985_008_396_024_4, w2, 0.0],
+                    [0.0, w2, 0.0],
+                ],
+                3,
+            ),
+        ] {
+            let turned: Vec<Point3<f64>> = corners.iter().map(|&p| turned(p)).collect();
+            let pts: Vec<Point3<f64>> = (0..turned.len())
+                .map(|i| turned[(start + i) % turned.len()])
+                .collect();
+            let centroid = centroid_of(&pts);
+            let u = pts[1] - pts[0];
+            assert!(
+                certified(&pts, centroid, fan_sum(&pts), u, band_at_1e9()).is_err(),
+                "{what}: the Kahan fan alone refuses it"
+            );
+            assert!(
+                newell_plane(&pts, u, band_at_1e9()).is_ok(),
+                "{what}: certified on the centroid form"
+            );
+        }
     }
 
     #[test]
@@ -291,8 +604,9 @@ mod tests {
             panic!("plane");
         };
         let normal = carrier_frame.axis();
-        // Translated Newell is exact on this data (centroid,
-        // differences, and cross products are all exact dyadics): the
+        // Translated Newell is exact on this data (the centroid, and
+        // both forms' differences and cross products, are all exact
+        // dyadics): the
         // normal matches the frame's true normal to rounding and every
         // residual certified ≤ ε at ε = 1e-9 and below.
         assert!(normal.cross(true_n).norm() < 1e-15);

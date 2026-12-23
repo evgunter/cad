@@ -174,7 +174,12 @@ const EDGE_WITNESSES: [(f64, &str, usize, f64, f64, usize); 4] = [
 /// the pierce to the vertex, the end sample `carrier(t₁)` lands one
 /// rounding off the vertex, ~5e-17 m past the band's edge, and refuses
 /// in band; where it runs from the vertex, the vertex is its origin,
-/// read in the zero band, and the run builds.
+/// read in the zero band, and the run builds. The far vertex itself lies
+/// `|d|` off the face in the reals, within about 1e-28, so its own reading
+/// rests on the face's plane's last digits: where it rounds past the band
+/// (Ltop and asym, 1.000000001477572e-9 on `geom_brep::newell_plane`'s
+/// fan), every run refuses at the vertex (`Coincidence(VertexOnFace)`), and
+/// the section edge is read at the other poses.
 /// `(prism, edge, sixteenths, tilt, runs refusing in band at ε = 1e-9)`.
 const EDGE_ON_FACES: [(&str, usize, f64, f64, [&str; 3]); 4] = [
     (
@@ -206,6 +211,11 @@ const EDGE_ON_FACES: [(&str, usize, f64, f64, [&str; 3]); 4] = [
         ["prism ∪ cube", "prism ∖ cube", "cube ∩ prism"],
     ),
 ];
+
+/// The [`EDGE_ON_FACES`] poses whose far vertex reads past the band at
+/// ε = 1e-9, so that every run refuses at the vertex: the only poses, and
+/// the only ε, at which that refusal stands for the section edge's.
+const VERTEX_ON_THE_EDGE: [&str; 2] = ["Ltop", "asym"];
 
 /// A pose, one of its runs, and the findings that run ships.
 type Shipped = (
@@ -639,6 +649,7 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
     let at_1e9 = (tol.eps() - 1e-9).abs() < 1e-18;
     let prisms = nt_prisms();
     let mut wrong = Vec::new();
+    let mut edge_read = 0;
     for (name, edge, a, d, want) in EDGE_ON_FACES {
         let pr = prisms.iter().find(|p| p.name == name).unwrap();
         let body = pr.body(tol);
@@ -652,6 +663,7 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
             ("cube ∖ prism", topo::subtract(&cube, &body, tol)),
         ];
         for (op, r) in runs {
+            let mut vertex_read = false;
             let in_band = match &r {
                 Err(
                     e @ BooleanError::Escalated {
@@ -667,10 +679,33 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
                     ) {
                         wrong.push(format!("{name} {op}: ends otherwise: {text}"));
                     }
+                    edge_read += 1;
+                    true
+                }
+                // The far vertex itself read in band, where its distance off
+                // the face, `|d|` in the reals within about 1e-28, rounds
+                // past the band's zero: Ltop and asym at d = −1e-9 read
+                // 1.000000001477572e-9 on `newell_plane`'s fan, where its
+                // centroid form read 9.999999994736444e-10 (measured).
+                Err(BooleanError::Escalated {
+                    decision: BooleanDecision::Coincidence(topo::Coincide::VertexOnFace, _),
+                    diag,
+                    ..
+                }) if at_1e9
+                    && VERTEX_ON_THE_EDGE.contains(&name)
+                    && diag.predicate == Some("bool_vertex_face_side") =>
+                {
+                    vertex_read = true;
                     true
                 }
                 _ => false,
             };
+            // A pose whose far vertex rounds past the band refuses at the
+            // vertex on every run, its section edge not reached: either
+            // reading of the band's edge is the input's, by name.
+            if vertex_read {
+                continue;
+            }
             if in_band != (at_1e9 && want.contains(&op)) {
                 wrong.push(format!(
                     "{name} nt e{edge} a{a} d{d:e}, {op}: in band {in_band}: {:?}",
@@ -680,25 +715,33 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // The row's subject, the section edge read in band, is reached at
+    // ε = 1e-9 whichever way the band-edge vertices round.
+    assert!(
+        !at_1e9 || edge_read > 0,
+        "the section edge is read in band at some pose"
+    );
 }
 
 /// **The verdict door certifies the near-tangent bodies whose shared
 /// vertex lies within ε off a face, and refuses the same poses past ε.**
 /// In each of the first three bodies the Boolean merged the cube face's
-/// contact with the prism's edge at ε (the cube placed `d = ±1e-9` off
-/// it), so the shared vertex lies just inside ε off the cube face's
-/// plane (9.9999997e-10, 9.99999999947e-10 and −9.9999997e-10 m), and
-/// the two faces meet 1.0–2.1e-9 off the shared edge, along a segment
-/// 1.87e-9 long (checked outside the kernel at 50 digits): the ε-merge's
-/// own residue. A plane through the vertex reads the cube face's corner
+/// contact with the prism's edge at ε (the cube placed `d = ±(1 − 1e-6)·1e-9`
+/// off it, a millionth of ε inside, so the vertex's reading does not rest
+/// on the planes' last digits), so the shared vertex lies just inside ε
+/// off the cube face's plane, and the two faces meet about 1–2e-9 off the
+/// shared edge, along a segment about 1.9e-9 long (at `d = ±1e-9`:
+/// 1.0–2.1e-9 and 1.87e-9, checked outside the kernel at 50 digits): the
+/// ε-merge's own residue. A plane through the vertex reads the cube face's corner
 /// there by `ψ`'s value at the corner, decided within ε, which DESIGN's
 /// "A side, and the order it is read at" concedes ("Order zero is among
 /// the lower orders"), so these certify `Embedded`. The same three poses
 /// at `d = ±1.5e-9` and `±3e-9`, past ε, do not build: the Boolean reads
 /// the vertex between the band's zero and its escalation, on neither side
 /// of the face, and refuses typed (`Coincidence(VertexOnFace, _)`), so
-/// no body whose vertex lies past ε off a face reaches the door. The apart bodies, `prism ∩ cube` of an
-/// [`EDGE_ON_FACES`] pose and of a [`BAND_EDGE_RUNS`] pose, are
+/// no body whose vertex lies past ε off a face reaches the door. The
+/// apart bodies, `prism ∩ cube` of an [`EDGE_ON_FACES`] pose (Lmirror's,
+/// a run that builds there) and of a [`BAND_EDGE_RUNS`] pose, are
 /// `Embedded`. The corner reading is pinned in topo's
 /// `injective::presentation_rows`
 /// (`a_corner_at_a_shared_vertex_is_read_on_the_plane_through_it_within_the_band`).
@@ -742,7 +785,13 @@ fn the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face() {
         ("Lbot", 2, 9.0, 1e-9, "prism ∪ cube"),
         ("Lmirror", 2, 9.0, -1e-9, "cube ∖ prism"),
     ];
+    // Posed inside ε by a millionth of it, far past the planes' rounding
+    // (about 1e-18 m), so the vertex reads within ε whatever the last
+    // digits: at `d = ±1e-9` exactly it lies on the band's edge in the
+    // reals, and reads inside or past it by a rounding.
+    let inside = 1.0 - 1e-6;
     for (name, edge, a, d, op) in within {
+        let d = d * inside;
         let v = door(name, edge, a, d, op);
         assert!(
             matches!(v, Ok(topo::clearance::Embedding::Embedded)),
@@ -769,7 +818,7 @@ fn the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face() {
         }
     }
     for (name, edge, a, d, op) in [
-        ("Ltop", 2, 13.0, -1e-9, "prism ∩ cube"),
+        ("Lmirror", 2, 9.0, -1e-9, "prism ∩ cube"),
         ("Ltop", 0, 12.0, 1e-9, "prism ∩ cube"),
     ] {
         let v = door(name, edge, a, d, op);

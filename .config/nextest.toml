@@ -1673,19 +1673,20 @@ failure-output = "immediate-final"
 #    4.7 s  topo injective::lap_review_rows::a_run_read_as_one_graph_is_monotone_over_its_parameters
 #    4.7 s  topo injective::lap_review_rows::lapped_is_reduceds_reading_on_every_deck_and_lap
 # The slotted pyramid asked whole, main's valid body, which the gate's
-# at-rest finish certifies at every ε but 1e-12 (allowed to refuse there,
-# never crossing:
-# work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md), and the four
+# at-rest finish certifies at every ε
+# (work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md), and the four
 # untied
 # record_ties rows, whose walks end on the pair budget until the rest ask
 # is wired in
 # (work/embedgate/a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it.md).
 # The four are pinned refused and never told they cross; the pyramid
-# certified, its pair asks run, at every ε but 1e-12. Each is over the fast
-# set's bar at every leg (local, CI's build settings; default, 1e-12, 1e-9,
-# 1e-6; the four taken alone, the pyramid in the topo crate's parallel
-# pass):
-#   2.8 / 50.1 / 2.4 / 0.4 s   topo clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier
+# certified, its pair asks run, at every ε. Each is over the fast set's bar
+# at every leg but the pyramid's at 1e-6 (local, CI's build settings;
+# default, 1e-12, 1e-9, 1e-6; the four taken alone, the pyramid in the
+# topo crate's parallel pass; the four's times were read before the
+# pyramid's 1e-12 fix, the pyramid's on that fix's fan form, before its
+# corner choice):
+#   1.2 / 1.1 / 1.8 / 0.2 s    topo clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier
 #   11.1 / 13.7 / 13.6 / 11.6 s  topo record_ties::a_recorded_slit_is_shared_and_only_there
 #   25.6 / 26.5 / 30.8 / 29.1 s  topo record_ties::a_recorded_span_is_shared_and_only_there
 #   24.4 / 29.5 / 30.5 / 56.3 s  topo record_ties::a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else
@@ -1765,8 +1766,22 @@ failure-output = "immediate-final"
 #   24.7 s   editor-core::all intent_s5_c_quietable::an_overlap_past_a_spheres_carrier_is_loud
 #    6.16 s  editor-core::all intent_s5_c_quietable::a_press_fit_ending_in_a_chamfer_is_quietable
 #   16.0 s   editor-core::all intent_s5_c_quietable::two_revolves_with_aligned_seams_are_loud_today
+# The horn's lunes revolved part way: their rim is read once the end arm
+# splits a pair whose sheet is stuck only at its cusp, off the rim
+# (work/embedgate/the-end-arm-refuses-a-rim-at-once-for-a-face-stuck-at-a-vertex-off-the-rim.md),
+# and then each cell pair holding the cusp splits until the pair budget is
+# spent, refused, never told it crosses
+# (work/embedgate/the-depth-floor-names-departure-where-a-face-is-stuck-at-an-unread-corner.md).
+# The disc across the needle's sheet is the crossing beside that rim
+# (local, CI's build settings, default ε, taken alone; the cusp row,
+# work/embed/a-horns-cusp-is-a-zero-angle-apex-no-certificate-parts.md,
+# gives the lunes' time at every ε):
+#   ~340 s           sweep::all the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below (refused at its first lune)
+#    15.0 s          sweep::all the_football_revolves::a_disc_crossing_the_needles_sheet_beside_its_rim_is_never_embedded
+#     8.0 s          sweep::all the_football_revolves::a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below) | test(=the_football_revolves::a_disc_crossing_the_needles_sheet_beside_its_rim_is_never_embedded) | test(=the_football_revolves::a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses))) |
   (binary_id(sweep::all) & test(=pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one)) |
   (binary_id(sweep::all) & test(=a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall)) |
   (binary_id(topo) & test(=clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier)) |
