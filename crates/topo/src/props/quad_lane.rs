@@ -594,6 +594,7 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
     _tol: Tol,
     window: RoundWindow,
+    held: Option<quad::HeldArea>,
     centre: Option<Point3<Interval>>,
     resolution: Option<f64>,
 ) -> Result<LaneRun, PropsError> {
@@ -607,7 +608,7 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
         sense,
         loops,
         band,
-        window,
+        (window, held),
         centre,
         &mut accept,
     )
@@ -651,7 +652,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    window: RoundWindow,
+    (window, held): (RoundWindow, Option<quad::HeldArea>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -672,7 +673,16 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
                 what: "a ring on a described spline face — the patch lanes read one loop",
             });
         };
-        return nurbs_face(body, payload, outer, hes, band, window, centre, accept);
+        return nurbs_face(
+            body,
+            payload,
+            outer,
+            hes,
+            band,
+            (window, held),
+            centre,
+            accept,
+        );
     }
     // The structural curved-rim arm: a plane comes here only when a
     // spiric or a rational spline rim is on its boundary, a cone when a
@@ -1243,7 +1253,7 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     outer: &[LoopEdge<T>],
     hes: &[HalfEdgeKey],
     band: Band,
-    window: RoundWindow,
+    (window, held): (RoundWindow, Option<quad::HeldArea>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -1255,7 +1265,16 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     // straight segment of the chart) and charge a net's row its envelope
     // ([`chord_envelope`]).
     let Some(patch) = rectangle_patch(body, payload, outer, hes, centre)? else {
-        return trimmed_face(body, payload, outer, hes, band, window, centre, accept);
+        return trimmed_face(
+            body,
+            payload,
+            outer,
+            hes,
+            band,
+            (window, held),
+            centre,
+            accept,
+        );
     };
     let net = patch.net(payload)?;
     let out = quad::nurbs_patch_face_rounds::<T>(
@@ -1956,7 +1975,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     outer: &[LoopEdge<T>],
     hes: &[HalfEdgeKey],
     band: Band,
-    window: RoundWindow,
+    (window, held): (RoundWindow, Option<quad::HeldArea>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -2124,7 +2143,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
         &control,
         payload.weights_f64_interim(),
     )?;
-    quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, accept)
+    quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, held, accept)
 }
 
 /// A patch's lifted control net carried by `−centre`, when the flux is
@@ -3735,6 +3754,7 @@ mod tests {
                 geom_brep::props::quad::RoundWindow::schedule(
                     geom_brep::props::quad::KERNEL_QUESTION_WORK,
                 ),
+                None,
                 None,
                 None,
             );
