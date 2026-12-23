@@ -2574,18 +2574,20 @@ Flagged, NOT fixed here (dispositions):
 
 - **F59** (added by BOXFINISH's held-line unit) `edge_join_line_reaches`
   — `topo/src/boolean/edge_join.rs` `planar_spec`: half the band's zero
-  less the greater distance of the joined edge's two ends from the kept
-  piece's line, metres. Positive keeps that line; otherwise the joined
-  edge is the chord between its ends. What keeps it off the logged doors
+  less the greater distance of the joined edge's two ends from a piece's
+  line, metres: the kept piece's, then the other's. Positive takes that
+  line; where neither is, the joined edge is the chord between its ends. What keeps it off the logged doors
   is that either candidate is sound and no answer rests on the pick: the
   edge's certificate reads both ends' residuals, on the log, on whichever
   line is stored. Logged, a box that straddles it would leave an
   escalation where the chord is certified.
 
-  **Carried as `k_stats::choose(.., "F59")`**, its tie taking the chord.
+  **Carried as `k_stats::choose(.., "F59")`**, its tie passing the
+  line over.
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `boolean::edge_join::join_door::an_edge_split_and_joined_back_holds_its_line`,
-  `a_long_edge_joins_a_short_piece_and_ends_at_its_vertices`.
+  `a_long_edge_joined_to_a_short_piece_keeps_the_long_ones_line`,
+  `where_neither_piece_reaches_the_joined_line_is_the_chord`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

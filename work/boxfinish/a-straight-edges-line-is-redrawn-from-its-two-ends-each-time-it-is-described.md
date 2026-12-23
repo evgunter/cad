@@ -28,7 +28,8 @@ where the line it held was exact.
 
 **The rule.** An edge's line is held once, and nobody redraws it from its
 two ends. An edge described again keeps its certified line; a joined edge
-keeps the kept piece's line where that line reaches the far end.
+takes the line of whichever piece's reaches both its ends, the kept one's
+first, and is redrawn only where neither does.
 
 ## What is left
 
