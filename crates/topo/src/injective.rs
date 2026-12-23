@@ -40075,7 +40075,15 @@ mod presentation_rows {
                 v: (-0.02, 0.02),
                 ..piece_on(&s, b, &local, 1)
             };
-            first_order(&cell(a), &cell(b), &near, band(), true, (&none, &none))
+            first_order(
+                &cell(a),
+                &cell(b),
+                &near,
+                band(),
+                true,
+                (&none, &none),
+                None,
+            )
         };
         for (order, got) in [
             ("the row first", ask(&alone, &stuck)),
