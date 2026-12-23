@@ -13861,7 +13861,7 @@ mod claim_rows {
     use super::{Ask, BoundVerdict, Budgets, ClearanceBound, Reading, Side, Sweep, Which};
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, prism_z};
     use crate::{Body, FaceKey};
-    use geom_core::{Band, CertifiedBounds, Interval, Real, Tol};
+    use geom_core::{Band, Interval, Real, Tol};
 
     /// What a claim answers.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13963,59 +13963,66 @@ mod claim_rows {
 
     /// The sweep's verdict of `pair` under each of `≥`, `≤` and `=`, at
     /// every [`SWEPT`] pose, against the rule, on a budget that an
-    /// undecided pair spends at once.
-    fn sweeps<T: crate::props::AtRestPolicy + CertifiedBounds>(lane: &str) {
-        let gap = 0.25;
-        for (what, pair) in ["bricks", "walls"].into_iter().zip(pairs::<T>(gap)) {
-            let [a, b] = &pair;
-            let side = |(body, face): &'_ (Body<T>, FaceKey)| (*face, body.clone());
-            let ((fa, ba), (fb, bb)) = (side(a), side(b));
-            let wa = Side {
-                body: &ba,
-                faces: vec![fa],
-            };
-            let wb = Side {
-                body: &bb,
-                faces: vec![fb],
-            };
-            let (wa, wb) = (
-                wa.windows(Which::First).unwrap(),
-                wb.windows(Which::Second).unwrap(),
-            );
-            for (lo, hi) in SWEPT {
-                let c = bound_at(gap, (lo, hi));
-                let (above, below) = (one_sided((lo, hi)), one_sided((-hi, -lo)));
-                for (bound, says) in [
-                    (ClearanceBound::AtMost(c), above),
-                    (ClearanceBound::AtLeast(c), below),
-                    (ClearanceBound::Within { lo: c, hi: c }, both(above, below)),
-                ] {
-                    let sweep = Sweep {
-                        bound,
-                        band: band(),
-                        budgets: Budgets {
-                            max_cell_depth: 1,
-                            max_cell_pairs: 2,
-                        },
+    /// undecided pair spends at once: at each scalar by a macro, so the
+    /// walk names no bound of its own.
+    macro_rules! sweeps {
+        ($($lane:ident: $t:ty),*) => {$(
+            fn $lane() {
+                let lane = stringify!($t);
+                let gap = 0.25;
+                for (what, pair) in ["bricks", "walls"].into_iter().zip(pairs::<$t>(gap)) {
+                    let [a, b] = &pair;
+                    let side = |(body, face): &'_ (Body<$t>, FaceKey)| (*face, body.clone());
+                    let ((fa, ba), (fb, bb)) = (side(a), side(b));
+                    let wa = Side {
+                        body: &ba,
+                        faces: vec![fa],
                     };
-                    let report = sweep.run(&wa, &wb, false, |pair| {
-                        pair.ask.confirms(Interval::from_f64(gap), band())
-                    });
-                    let read = match report.verdict {
-                        BoundVerdict::Holds | BoundVerdict::Within(()) => Says::Holds,
-                        BoundVerdict::Violated(()) | BoundVerdict::Exceeded => Says::Fails,
-                        BoundVerdict::Refused(_) => Says::Open,
-                        BoundVerdict::Crossed(at) => panic!("no crossing is asked: {at:?}"),
+                    let wb = Side {
+                        body: &bb,
+                        faces: vec![fb],
                     };
-                    assert_eq!(
-                        read, says,
-                        "{what} at {lane}, {lo} to {hi} ε above {bound:?}: {:?}",
-                        report.verdict
+                    let (wa, wb) = (
+                        wa.windows(Which::First).unwrap(),
+                        wb.windows(Which::Second).unwrap(),
                     );
+                    for (lo, hi) in SWEPT {
+                        let c = bound_at(gap, (lo, hi));
+                        let (above, below) = (one_sided((lo, hi)), one_sided((-hi, -lo)));
+                        for (bound, says) in [
+                            (ClearanceBound::AtMost(c), above),
+                            (ClearanceBound::AtLeast(c), below),
+                            (ClearanceBound::Within { lo: c, hi: c }, both(above, below)),
+                        ] {
+                            let sweep = Sweep {
+                                bound,
+                                band: band(),
+                                budgets: Budgets {
+                                    max_cell_depth: 1,
+                                    max_cell_pairs: 2,
+                                },
+                            };
+                            let report = sweep.run(&wa, &wb, false, |pair| {
+                                pair.ask.confirms(Interval::from_f64(gap), band())
+                            });
+                            let read = match report.verdict {
+                                BoundVerdict::Holds | BoundVerdict::Within(()) => Says::Holds,
+                                BoundVerdict::Violated(()) | BoundVerdict::Exceeded => Says::Fails,
+                                BoundVerdict::Refused(_) => Says::Open,
+                                BoundVerdict::Crossed(at) => panic!("no crossing is asked: {at:?}"),
+                            };
+                            assert_eq!(
+                                read, says,
+                                "{what} at {lane}, {lo} to {hi} ε above {bound:?}: {:?}",
+                                report.verdict
+                            );
+                        }
+                    }
                 }
             }
-        }
+        )*};
     }
+    sweeps!(sweeps_f64: f64, sweeps_interval: Interval);
 
     /// **A clearance short of its bound holds, however near.** Each pose
     /// against `≥`, `≤` and `=`, of two pairs of faces, one parted by its
@@ -14025,8 +14032,8 @@ mod claim_rows {
     /// where an arm that parts the walls keeps the two-sided band.
     #[test]
     fn a_clearance_is_in_doubt_only_past_its_bound() {
-        sweeps::<f64>("f64");
-        sweeps::<Interval>("Interval");
+        sweeps_f64();
+        sweeps_interval();
     }
 
     /// **The strict question keeps the band on both sides**, and a claim
