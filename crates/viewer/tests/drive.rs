@@ -1250,6 +1250,12 @@ mod document_name_and_checks_window {
         use viewer::app::Floating;
         let mut driver = started_empty("escape-every-window");
         let text = driver.session().document_text().expect("saves");
+        // Saved, so Add part… has a folder to list (it is greyed before
+        // the first save).
+        driver
+            .save(&common::tempdir("escape-every-window-doc").join("doc.pncad"))
+            .expect("the document saves");
+        assert!(driver.session().path().is_some(), "the premise: saved");
         driver.click("Add", 0).expect("the Add menu opens");
         driver.settle().expect("settles");
         driver

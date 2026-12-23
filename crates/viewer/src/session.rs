@@ -2785,7 +2785,7 @@ impl DocSession {
                 OpOutcome::default()
             }
             SessionOp::ReadFolder => {
-                self.reread_store(None);
+                self.take_store_read(None, parts::Reach::Folder);
                 OpOutcome::default()
             }
             SessionOp::Open(path) => self.open(&path),
@@ -3101,13 +3101,18 @@ impl DocSession {
     /// **Read the folder again** ([`parts::StoreRead::taken`]), for the
     /// committed document's references and the part `also`.
     fn reread_store(&mut self, also: Option<DocumentId>) {
-        self.store = Arc::new(parts::StoreRead::taken(
-            self.resolver.as_deref(),
-            self.folders,
-            self.committed_doc(),
-            also,
-            self.tol,
-        ));
+        self.take_store_read(also, parts::Reach::Referenced);
+    }
+
+    /// **Read the folder as far as `reach` says**, for the committed
+    /// document's references and the part `also`.
+    fn take_store_read(&mut self, also: Option<DocumentId>, reach: parts::Reach) {
+        self.store = Arc::new(match self.resolver.as_deref() {
+            Some(resolver) => {
+                parts::StoreRead::taken(resolver, self.committed_doc(), also, reach, self.tol)
+            }
+            None => parts::StoreRead::unbacked(self.folders),
+        });
     }
 
     /// **What a pick index is built from** ([`pickcache::IndexInputs`]):

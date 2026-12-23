@@ -212,12 +212,12 @@ fn a_part_with_no_folder_to_be_in_says_so_in_the_browsers_words() {
     assert!(problems.is_empty(), "{problems:?}");
     let desktop = docio::no_file(Folders::OnDisk);
     assert!(desktop.contains("save it beside its parts"), "{desktop}");
-    assert!(no_document_directory(Folders::OnDisk).contains("save the document first"));
+    assert!(no_document_directory(Folders::OnDisk).contains("save it first"));
     for said in [browser.as_str(), no_document_directory(Folders::None)] {
         assert!(said.contains("browser"), "{said}");
         assert!(said.contains("desktop viewer"), "{said}");
         assert!(!said.contains("save it beside its parts"), "{said}");
-        assert!(!said.contains("save the document first"), "{said}");
+        assert!(!said.contains("save it first"), "{said}");
     }
 
     // And a handed-over assembly draws that refusal, at the part, in the
@@ -634,7 +634,7 @@ mod driven {
     fn a_page_refuses_a_part_in_the_browsers_words() {
         let (mut driver, _page) = in_page("web-drive-folders");
         click(&mut driver, "Assemble");
-        click(&mut driver, "Add part…");
+        driver.hover("Add part…", 0).expect("hovered");
         assert!(
             driver
                 .dump()
@@ -643,7 +643,7 @@ mod driven {
             driver.dump()
         );
         assert!(
-            !driver.shows("save the document first"),
+            !driver.dump().contains("save it first"),
             "{}",
             driver.dump()
         );

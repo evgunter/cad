@@ -414,7 +414,7 @@ impl core::fmt::Display for FileName {
 pub fn no_document_directory(folders: crate::platform::Folders) -> &'static str {
     match folders {
         crate::platform::Folders::OnDisk => {
-            "save the document first — references resolve against the file's directory"
+            "parts are added from the folder this document is saved in: save it first"
         }
         crate::platform::Folders::None => {
             "a browser tab has no folder to take a part from — save this document, and add the \
@@ -669,6 +669,15 @@ pub enum Refusal {
         /// asked for.
         id: DocumentId,
     },
+    /// The part asked for is a document whose product slot reads
+    /// nothing, so it has no body to instance: refused before a node
+    /// exists, as the Add part chooser greys its row, and onto such a
+    /// version by an accept (D10 `[operations]`: nothing stands in for
+    /// an empty slot). The act is in that document.
+    PartHasNoProduct {
+        /// The part's file, by name.
+        file: String,
+    },
     /// The path editor's program was loaded from one the document no
     /// longer holds (an undo, or an edit from elsewhere, landed in
     /// between): it is an edit of something that is not there any
@@ -903,6 +912,7 @@ impl Refusal {
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
+            | Self::PartHasNoProduct { .. }
             // Spoken off the document the admission read, which is the
             // shown one; a refusal outlives no edit of it.
             | Self::Range(_)) => unspoken,
@@ -943,6 +953,7 @@ impl Refusal {
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
+            | Self::PartHasNoProduct { .. }
             | Self::ProfileEditStale { .. }
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
@@ -1000,6 +1011,7 @@ impl Refusal {
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
+            | Self::PartHasNoProduct { .. }
             | Self::ProfileEditStale { .. }
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
@@ -1497,6 +1509,10 @@ impl Refusal {
                     ". {}",
                     pncad::document::Recourse(pncad::workspace::SAVE_NOT_HELD_RECOURSE)
                 )
+            ),
+            Self::PartHasNoProduct { file } => say!(
+                out,
+                format_args!("{file} has no product: open it and add a body to its product")
             ),
             Self::SelfInstance { id } => say!(
                 out,
