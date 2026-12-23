@@ -8,6 +8,7 @@ closed: 2026-12-23
 priority: P1
 cost: M
 branch: tesslie/seam-split-hair-off-tangency
+pr: 10032
 ---
 
 
@@ -65,7 +66,7 @@ the kernel's, and
 `work/conic/a-section-end-pin-reads-its-miss-along-a-grazing-ruling.md`
 holds the re-posing that would answer them.
 
-## Closed (cross-program sitting, 2026-12-23)
+## Closed (cross-program sitting, PR 10032, 2026-12-23)
 
 A regression in `trig_at`, fixed there. Re-measured on 1b6a80641a: 13 of
 21 still build, with the six failing poses (the 13th azimuth at `ψ 2e-7`,
