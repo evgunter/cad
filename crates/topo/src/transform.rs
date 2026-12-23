@@ -20,7 +20,7 @@
 //! the image would catch it, and the type is what keeps it out.
 //!
 //! Every certificate is **carried**, never re-derived. A certificate
-//! states distances (an edge's `{samples, max_residual}`, a pcurve
+//! states distances (an edge's `{samples, max_residual, limb_sup}`, a pcurve
 //! row's norms, an offset fit's limbs) and a turn in the carrier's own
 //! parameter, and an isometry keeps every distance, so each certificate
 //! of the source is one of the image. It keeps every parameter too, but

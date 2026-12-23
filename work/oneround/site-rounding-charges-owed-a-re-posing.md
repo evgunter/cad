@@ -534,3 +534,9 @@ are deleted; the cone's is `line_quadric::ConeCharge` (`charged`,
 terms.
 
 - 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `topo::boolean::join::off_conic_slack` is gone: the join reads each site's orthogonal foot on its carrier, and no slack is charged.
+
+## 2026-12-23 (SECTARMS): `pair_section::gap`
+
+It is re-posed as a move in metres and holds no charge, no `turning` and
+no `toward_zero`. The lines above that name it (the charges, `e_r1` and
+`e_r2` over `rho`, and its share of U6) have no site left there.
