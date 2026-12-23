@@ -2351,3 +2351,22 @@ still calls the bar less the ring untraced — the carrier moves it.
   The wiring's lane traces 2 and 4. It lands after all four.
 - **PR 9827** (the section run): the first reviewer approves with fixes and has no MAJOR. The second is still running, and nothing is acted on before it reports. Both whole solids of the ball and the donut read `Embedded` on its head.
 - **Out**: the edge stratum; PR 9827's second review; the crossing search; the rest ask's wiring; the curved rests' trace.
+
+## 2026-12-23 01:55Z — the rest ask's causes are traced; three units in review (orchestrator)
+
+- **The wired rest ask's four causes, traced.** Each gets its unit, and the wiring goes to review once all have landed under it:
+  1. *An ellipse or spline trim at the vertex*: the edge stratum. Built as **PR 9856**, dual, letter M; the first review is running.
+  2. *A circle leaving a torus over its interior* (circle trims): `near_region_lifted` stands down on a chart with a singular point. On `embed/near-region-singular-charts`, dual, letter M, because a foot placed inside when it is outside reads a rest against surface the face does not have.
+  3. *Curved rests that spend `RUN_CUTS`* are three gaps, each its own unit, dual, letter M: the rounding of a near run's chord (`embed/near-run-chord`); a moved body's trim, which carries no certified error (`embed/moved-trim-bound`, row `placement-reads-no-trim-error-…`); and cones and tori placed at the band, which is cause 2's unit.
+  4. *A circle against a cone*: expected to clear with cause 2's unit, and to be shown by it.
+- **The rests cost 1,233 s of a 1,401 s first look.** Reading a run of a rest's feet at once may be ten times cheaper. That is a unit of its own after the wiring.
+- **PR 9827** (the section run): both reviews approve with fixes and neither has a MAJOR; the one code finding is a spindle's chart. The fix pass is running. Its slow set turned nothing red: 25 rows fail, and each fails the same way on the base.
+- **PR 9857** (the crossing proof's search ends over a family), single, full, letter M; its review is running. Families that ran the process out of memory now refuse at the pair budget. A second growth, in the distance ask, is filed on that branch (P2).
+- **PR 9859** moved the endpoint census's pin for PR 9775's new read in `props/bracket.rs`. PRs 9827 and 9857 each move `injective.rs`'s by two more, so the second to merge counts again.
+- **Filed**: `green/four-sweep-slow-rows-are-red-at-f80a820d87-with-no-row`.
+- **Out**: two reviews (9856, 9857); 9827's fix pass; causes 2 and 3's units; the wiring, holding.
+
+- 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
+  - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
+  - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
+  - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.

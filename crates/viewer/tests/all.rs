@@ -130,6 +130,10 @@ mod free_move_box;
 mod gesture_placements;
 #[path = "gesture_table.rs"]
 mod gesture_table;
+#[path = "group_pick.rs"]
+mod group_pick;
+#[path = "group_pick_review.rs"]
+mod group_pick_review;
 #[path = "gui_variables.rs"]
 mod gui_variables;
 #[path = "index_memo.rs"]
@@ -150,6 +154,8 @@ mod mate_kinds;
 mod mirror_authoring;
 #[path = "named_source.rs"]
 mod named_source;
+#[path = "one_mate.rs"]
+mod one_mate;
 #[path = "placement_editor.rs"]
 mod placement_editor;
 #[path = "range_reading.rs"]
@@ -213,6 +219,8 @@ mod recipe_graph;
 mod refusal_concision_edits;
 #[path = "review_6302.rs"]
 mod review_6302;
+#[path = "review_9792.rs"]
+mod review_9792;
 #[path = "review_bundle_r1.rs"]
 mod review_bundle_r1;
 #[path = "review_denotes_body.rs"]
@@ -273,6 +281,10 @@ mod tree_badges;
 mod undo_tree;
 #[path = "view_toggles.rs"]
 mod view_toggles;
+#[path = "web_files.rs"]
+mod web_files;
+#[path = "web_files_review.rs"]
+mod web_files_review;
 #[path = "whole_rim_pick.rs"]
 mod whole_rim_pick;
 

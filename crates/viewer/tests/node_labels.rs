@@ -414,6 +414,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AddInstance { .. } => true,
         SessionOp::AddMate { .. }
         | SessionOp::SetBundle { .. }
+        | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::Select(_)
         | SessionOp::Follow(_)
         | SessionOp::Hover(_)
@@ -446,6 +447,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::Reevaluate
         | SessionOp::ReadFolder
         | SessionOp::Open(_)
+        | SessionOp::OpenHanded(_)
         | SessionOp::Save(_)
         | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
