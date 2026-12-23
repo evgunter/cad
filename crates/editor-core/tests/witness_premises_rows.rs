@@ -315,7 +315,9 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
 /// (convex below zero, a notch above), with a round hole, extruded. The
 /// leaves short of the crossing certify (the hole's wall is a curved
 /// closed-form face), and every leaf wholly past it is a flip crossing
-/// whose evidence names a predicate.
+/// whose evidence names a predicate. The block is joined with two tabs,
+/// so the union turns a check (the first join's finish, `dihedral_sign`)
+/// before a choice of the second join's, and names the choice first.
 ///
 /// Red with the lifted pass logged (`unlogged` taken out of `topo`'s
 /// `lifted_closed_form`): no leaf certifies. Red with the drive naming a
@@ -351,29 +353,33 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
         profile: p.into(),
         distance: len(1.0),
     });
-    // A taker, as the plate has: a body no node takes is finished off
-    // the node's log at `f64` and never at a leaf, so its mass
-    // properties' decisions reach neither vector (measured: without the
-    // union this row is green with the lifted pass logged too).
-    let tab_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![
-            LoopProgram::polygon([(0.75, 0.75), (1.25, 0.75), (1.25, 1.25), (0.75, 1.25)])
-                .expect("finite tab corners"),
-        ],
-        ids: Vec::new(),
-        on: None,
-    }));
-    let tab = r.insert(Node::Extrude {
-        profile: tab_p.into(),
-        distance: len(0.5),
-    });
-    let placed = r.against(
-        block,
-        tab,
-        &editor_core::Frame::translation([0.0, 0.0, 0.25]),
-    );
+    // Two tabs, so that one node decides a check before a choice: the
+    // first join's result is finished, its checks decided, before the
+    // second join's choices are.
+    let mut members = vec![block.into()];
+    for left in [0.75, -0.25] {
+        let corners = [(0.0, 0.0), (0.5, 0.0), (0.5, 0.5), (0.0, 0.5)];
+        let tab_p = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![
+                LoopProgram::polygon(corners.map(|(x, y)| (left + x, 0.75 + y)))
+                    .expect("finite tab corners"),
+            ],
+            ids: Vec::new(),
+            on: None,
+        }));
+        let tab = r.insert(Node::Extrude {
+            profile: tab_p.into(),
+            distance: len(0.5),
+        });
+        let placed = r.against(
+            block,
+            tab,
+            &editor_core::Frame::translation([0.0, 0.0, 0.25]),
+        );
+        members.push(placed.into());
+    }
     r.insert(Node::Union {
-        members: editor_core::Bodies::spelled(vec![block.into(), placed.into()]),
+        members: editor_core::Bodies::spelled(members),
     });
     let doc = r.doc;
     let field = RangeField::Param(doc.var_named("height").unwrap());
@@ -398,6 +404,10 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
         match &leaf.reason {
             RefusalReason::FlipCrossing { flipped } => {
                 flips += 1;
+                for t in flipped.turns() {
+                    let kind = derived.doc.node(t.node()).map(|n| format!("{n:?}").chars().take(12).collect::<String>());
+                    eprintln!("ZZTURN leaf {flips} {kind:?} {}", format!("{t:?}").chars().take(260).collect::<String>());
+                }
                 // Where a check turns before a choice at one node
                 // (`dihedral_sign` before `bool_point_in_solid_denom`), the
                 // choice is named first: the checks are read beside the
