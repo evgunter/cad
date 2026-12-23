@@ -184,7 +184,7 @@ fn two_lumps_touching_along_a_drums_ruling_build_in_every_op() {
             &mut b,
             &[(x, y), corner(k, s), corner(k + 1.0, s)],
             (0.5, 1.5),
-            |x, y, z| geom_core::Point3::new(x, y, z),
+            geom_core::Point3::new,
             FaceGeometry::Certified,
             t(),
         );
