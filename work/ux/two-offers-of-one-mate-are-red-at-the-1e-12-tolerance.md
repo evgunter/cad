@@ -2,10 +2,13 @@
 id: two-offers-of-one-mate-are-red-at-the-1e-12-tolerance
 kind: issue
 title: Two of the viewer's one-mate offer rows are red at a tolerance of 1e-12
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/offers-at-a-fine-tolerance
+closed: 2026-12-23
+pr: 10031
 ---
 
 
@@ -52,3 +55,10 @@ PR 9796 at 03:47Z on 2026-12-23, and the nightly begun at 05:23Z that
 day (run 51255719130) is the first to hold them. It had not finished
 when this was filed, so no nightly had yet shown them red. PR CI does
 not run the viewer at 1e-12 unless the diff puts it in `EPS_EXTRA`.
+
+## Closed (2026-12-23)
+
+PR 10031, in the tests alone. The far blocks' own rounding is ten times that
+tolerance over the session box, so withholding the frame there is right, and
+they are asked for at 1e-9 and coarser. The tie's hair is a tenth of the least
+turn the tolerance tells.

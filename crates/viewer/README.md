@@ -53,8 +53,21 @@ it does not move when the selection changes.
 - With a tool open the pane shows only that tool. If the selected node
   failed, its name and its failure are under the tool as well, because
   no other place says a failure in full.
+- **A tool opens on what is selected**, when that is something it takes:
+  it is the first pick, as a click on it would be. A tool opened for
+  something (a finding's button, a slot's re-pick) keeps that instead.
+  What a tool only opened on is not work, so closing it loses nothing.
+  Opening a tool writes nothing to the document: where the first pick is
+  the commit too, as for a body in the Place tool, the selection is
+  offered on a press.
+- What the menu bar opens or makes is shown: it brings the pane to the
+  front of its tabs. So do a tool opened from anywhere else, one that
+  was open already included, and the field that a failure's button
+  opens. The **View** tab can be put over it again, and stays there: a
+  pick, an undo and a redo ask for nothing.
 - Closing a tool leaves the selection alone, and a commit selects what
-  it made. An editor that is left while it holds an unfinished draft
+  it made, and brings it into view in the graph once the pointer is off
+  it. An editor that is left while it holds an unfinished draft
   lets the draft go, and says so.
 - With no tool open the pane has the node's name, its status and
   **Delete**; what can be made from it; its own values; and, folded,
@@ -73,6 +86,13 @@ its state on the row (`= t`, `5..20 mm`).
   typing it brings no offer, and it is never offered.
 - **A field that reads a shared variable cannot be dragged.** Typing a
   value there makes it the field's own again.
+- **A drag moves a value by a share of itself**: a hundredth for each
+  point, so 100 points double it, landing on round figures of its unit.
+  A zero has no size of its own, so a length moves by a share of what
+  the picture shows, an angle by a share of a quarter turn, and a bare
+  number by a share of one. A count moves by one in ten points at the
+  least. Shift is ten times finer. Dragged back to where it began, it is
+  the number it was, to the last digit.
 - **Text that is refused stays in the field**, with the reason under it,
   until something else lands or Escape puts back the document's value.
 - **A value that nobody wrote** (a result, a measurement, the camera) is
@@ -332,7 +352,7 @@ A file may be under more than one decision.
 | G1 layer 3: values and operations | `src/camera.rs`, `src/g1.rs` (the preview and commit rules that both drags obey), `src/session.rs` (`DocSession::perform`) and `session::{select, refuse, op, author, delete, range, product}`, `src/history.rs` (undo as a tree), `src/input.rs`, `src/tools.rs` and one module for each tool |
 | G3: hiding and free moves | `src/display.rs`, `src/layout.rs` (the saved positions) |
 | G3: mates | `src/placement.rs`, `src/one_mate.rs`, `src/offer.rs` (an editor's draft over the document) |
-| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/group.rs` (which bodies are mated together) |
+| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/group.rs` (which bodies are mated together) |
 | Where a body stands, in words | `src/spaces.rs`, `src/pane/captions.rs` |
 | Failures and what is said (G4, GQ2) | `src/frame.rs`, `src/recourse.rs`, `src/marks.rs`, `src/pane/status.rs` |
 | Colour and preferences (G5) | `src/theme.rs`, `src/prefs.rs` |
@@ -745,6 +765,11 @@ press what has come to stand there. `pane::hold`'s header has the rule
 for a new block. The toolbar's height is one number, whatever it holds,
 for the same reason.
 
+**The keyboard stays with the button a person reached for, or with
+none.** A button that takes itself away lets go of it, and one that
+arrives, or comes to stand in another's place, does not get it: a change
+of selection leaves it on no button of what is selected now.
+
 **Where a MESSAGE wraps** is a question about its region. So one home
 answers it, `widgets::message` with `widgets::message_link` and
 `widgets::message_toned`: at the region's width, down to a floor that
@@ -943,6 +968,12 @@ separate, so a subtraction with no body kept cannot be written. The
 operation is part of the tool, since it decides what a pick does, and
 changing it seats the same picks again in order.
 
+With one body held whose profile was drawn on a face, the tool offers the
+body that face is on, by name, as the other pick, where the picture draws
+that body or what one feature made of it. It is seated first, so
+that a subtraction keeps it. It is offered and never taken unasked: two
+bodies are what the person made.
+
 A seat that takes one body, handed a family, refuses. Where that would
 land, it offers **each member**, which writes the operation inside the
 family's own binder. *Not yet*: a combine cannot read one member of a
@@ -956,10 +987,17 @@ decided
 
 G6 has the decision. **Where a box stands depends on the recipe's
 structure alone**, so every box has one size, and a long name is cut and
-never widens it. So a changed value moves nothing. The pane fits the
-graph until the user moves it or drags its divider, and then leaves it
-alone. A selection made elsewhere brings its box into view by the least
-pan. One made here does not pan, so the box stays under the pointer.
+never widens it. So a changed value moves nothing. The pane has the same
+share of the side panel whatever the graph holds, until the user drags
+its divider, so a node made moves nothing under it. It fits the graph
+until the user moves it, and then leaves it alone. It never makes the
+names too small to read by itself: a graph too large for that opens on
+the last thing made, and **Fit** shows all of it. A selection made
+elsewhere brings its box into view by the least pan, once it has a box
+to bring: a node just made gets its when the document that holds it is
+evaluated, and moving the strip by hand first calls that pan off. One
+made here does not pan, and one made elsewhere waits while the pointer
+is on the pane, so no box moves from under it.
 
 A box's status is a glyph, whose shape says which and whose tone says
 how loud. Every box can be reached by keyboard and screen reader, with
@@ -1044,8 +1082,9 @@ of Extrude 1", "copy 2 of Extrude 1", "the pattern of Extrude 1".
   for a name that lasts.
 - The document answers what a placement copies (`Doc::copy_index`), and
   the words are the viewer's, put on where it speaks a node over a
-  document (`tree::called`, `tree::said_in`, `widgets::sentence`). *Not
-  yet*: a sentence with no document at hand says the placement's kind.
+  document (`nodes::called`, `nodes::said_in`, `widgets::sentence`). *Not
+  yet*: a sentence with no document at hand says the placement's kind
+  (`work/ux/a-node-said-as-plain-text-still-spells-its-tag.md`).
 
 ### The placement editor commits a placement's whole bundle
 
@@ -1085,10 +1124,12 @@ decisions are:
 **A placement's target is its own property, and no mate changes it**
 (Ev, 2026-11-01). It is the editor's first row. A mate whose `to` is in
 another space holds the draft, and the ways to bring the two together
-are offered beside it, each saying what it would strand. Changing the
-target keeps every number and every mate as written, so changing it back
-restores the document. A mate that reads the old space has to be picked
-again or removed first.
+are offered beside it, each saying what it would strand. Its row says
+why the draft is held, and no line under the rows says it again. A way
+that was tried and refused is said with what refused it, once under the
+last of the rows that read that space, and is advised nowhere. Changing the target keeps every number and every mate as
+written, so changing it back restores the document. A mate that reads
+the old space has to be picked again or removed first.
 
 **A constraint is no node.** So the graph has no box for it, the
 placement's row only counts them, and the Properties pane lists them.
@@ -1137,7 +1178,11 @@ and nothing joins unasked, a document's first body included. A copy in
 the world is added. A copy elsewhere is moved into the world where
 nothing there reads it, and it reads nothing there. Bodies that are
 mated together are added together. Any other body is placed in the
-world.
+world. A press that puts a body into the world says so on its button, in
+the words of a combine's commit ("Place Extrude 1 into the world and add
+to the product"), wherever the button is drawn. It names the bodies that
+the press puts there and no other: a body that stands there already is
+said to be added, and alone it has the short label.
 
 **Bodies mated together in one space enter another together, as one body
 placed once.** Their mates already say how they stand against each
