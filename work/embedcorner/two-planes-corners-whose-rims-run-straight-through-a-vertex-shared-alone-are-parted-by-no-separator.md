@@ -4,7 +4,7 @@ kind: issue
 title: Two planes' faces that share one vertex, each rim running straight through it, are parted by no separator
 status: closed
 closed: 2026-12-23
-pr: @@PR@@
+pr: 10100
 branch: embedgate/smooth-corners
 opened: 2026-12-23
 priority: P1
