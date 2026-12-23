@@ -11,3 +11,5 @@
 - Implementer: session_018u3gVGrB52fBojWRJ7UWaf, trace dispatched 20:44:55Z, build ordered about 21:43Z, head pushed 22:51Z.
 - Hosted probe (topo and sweep, default ε) on 3af2ad7667, two comment-and-fixture commits before the reviewed head: green, 23:48Z.
 - R1 reported 2026-12-23T00:30:38Z (65 min from dispatch): APPROVE-WITH-FIXES, 0 MAJOR / 7 MINOR / 3 NOTE. Tokens: input 116, output 80,101, cache write 317,199, cache read 17,753,235. Report verbatim in `PR-9827-R1.md`. Not read by R2; no finding acted on before R2 reports.
+- R2 reported 2026-12-23T01:21:25Z (1 h 56 min from dispatch): APPROVE-WITH-FIXES, 0 MAJOR / 3 MINOR / 6 NOTE. Tokens: input 155, output 106,228, cache write 326,173, cache read 21,459,689. Served by Fable 5.2; R1 by Opus 5.6 (`last_served_model`, both read after the reports). Verbatim in `PR-9827-R2.md`.
+- Blind coding: byte drawn 2026-12-23T01:21:59Z: **152** → A is R1, B is R2. Stripped reports: `PR-9827/A.md`, `PR-9827/B.md` (probe branch and commit, wall clock removed; nothing else changed).
