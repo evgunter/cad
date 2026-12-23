@@ -954,7 +954,7 @@ mod kernel {
         /// `ReplaceFaceError`'s arms, for the `Shell/Face/` rows.
         pub(super) const REPLACE_FACE_ERROR: ReplaceFaceError = [
             Band, StaleFace, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
-            EmptyGroup, GroupChartsDiffer, PlaceholderSurface, ApexWindow,
+            EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
             NeighborPoseUnroutable, MovedEdgeOffRegion, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
@@ -2911,8 +2911,8 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             )))),
         ),
         (
-            "Desync(MergePlaceholders)",
-            F::Desync(D::MergePlaceholders {
+            "Desync(MergePending)",
+            F::Desync(D::MergePending {
                 side: topo::PlaneSide::Above,
             }),
         ),
@@ -6589,7 +6589,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
             ("SharedSurfaceKey", R::SharedSurfaceKey { face, other }),
             ("EmptyGroup", R::EmptyGroup),
             ("GroupChartsDiffer", R::GroupChartsDiffer { face, other }),
-            ("PlaceholderSurface", R::PlaceholderSurface { face }),
+            ("PendingSurface", R::PendingSurface { face }),
             (
                 "ApexWindow",
                 R::ApexWindow {

@@ -1425,7 +1425,7 @@ impl Refusal {
         // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
         // which has no sentence of its own yet
         // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
-        crate::tree::said(&Self::undeclared_said(var, Speaker::TAG))
+        crate::nodes::said(&Self::undeclared_said(var, Speaker::TAG))
     }
 
     /// [`Refusal::undeclared_wording`] as a sentence, the variable a
@@ -1482,7 +1482,7 @@ impl Refusal {
         // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
         // which has no sentence of its own yet
         // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
-        crate::tree::said(&self.said(Speaker::TAG, Some(at.into())))
+        crate::nodes::said(&self.said(Speaker::TAG, Some(at.into())))
     }
 
     /// Writes each arm through its payload's OWN words wherever the
@@ -1961,7 +1961,7 @@ impl core::fmt::Display for Refusal {
         // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
         // which has no sentence of its own yet
         // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
-        f.write_str(&crate::tree::said(&self.said(Speaker::TAG, None)))
+        f.write_str(&crate::nodes::said(&self.said(Speaker::TAG, None)))
     }
 }
 
