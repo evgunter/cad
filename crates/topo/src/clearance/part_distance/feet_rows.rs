@@ -453,17 +453,17 @@ fn a_lap_of_the_carrier_is_placed_as_one_run() {
 ///   circle half a band off its middle refuses, and a point on the axis `1.2`
 ///   bands over the apex, `1.2 sin 20°` of a band from the cone all round,
 ///   is handed on: the carrier within the band of it holds the apex.
-/// - The cone of half angle 60°: a point whose foot lies on the other nappe
-///   of the double cone, off the face, while the face's own nappe stands
-///   0.84 of a band from it, is handed on. The carrier within the band of it
-///   is two pieces.
+/// - The cone of half angle 80°: a line half a band off the other nappe of
+///   the double cone, off the face, clears far from the apex and is handed
+///   on where it begins nearer: the face's own nappe stands 0.79 of a band
+///   from its start, and the carrier within the band of that is two pieces.
 /// - The unit sphere's cap below `z = -1/2`: an arc over the north pole,
 ///   down to a band and a half short of the rim either side, clears; one
 ///   through the south pole half a band off refuses.
 ///
 /// Red where the cone is read with no reach of its own (every row on it is
 /// handed on), and where a set is placed that is not shown to be one piece
-/// (the point between the nappes then clears).
+/// (the line in between the nappes then clears).
 #[test]
 fn parts_beside_a_cone_and_across_a_pole_are_placed() {
     use core::f64::consts::{FRAC_PI_2, FRAC_PI_6, PI, TAU};
@@ -507,20 +507,33 @@ fn parts_beside_a_cone_and_across_a_pole_are_placed() {
             ),
         ],
     );
-    // The cone of half angle 60°: a point a tenth of a band under its
-    // apex's plane and 1.5 bands out, nearer the other nappe of the double
-    // cone, on which the face is not, than the face's own.
-    let wide = 60.0_f64.to_radians();
+    // The cone of half angle 80°: a line about half a band off the other
+    // nappe of the double cone, on which the face is not, that begins a
+    // tenth of a band under the apex's plane and four bands out. Its start
+    // is its nearest point of the face's own nappe.
+    let wide = 80.0_f64.to_radians();
     let (flat, flat_cap) = fixtures::cone_cap(wide, 1.0, tol());
+    let own = |out: f64, under: f64| (out * wide.cos() + under * wide.sin()) * b;
+    let under = |a: (f64, f64), c: (f64, f64)| {
+        Part::Line(p(a.0 * b, 0.0, -a.1 * b), p(c.0 * b, 0.0, -c.1 * b))
+    };
     wrong.extend(every_row(
         &flat,
         flat_cap,
-        &[(
-            "between the two nappes",
-            Part::Point(p(1.5 * b, 0.0, -0.1 * b)),
-            (1.5 * wide.cos() + 0.1 * wide.sin()) * b,
-            Want::HandedOn,
-        )],
+        &[
+            (
+                "in between the two nappes",
+                under((4.0, 0.1), (20.0, 3.0)),
+                own(4.0, 0.1),
+                Want::HandedOn,
+            ),
+            (
+                "along the other nappe",
+                under((20.0, 3.0), (40.0, 6.5)),
+                own(20.0, 3.0),
+                Want::Clear,
+            ),
+        ],
     ));
     let (ball, south) = fixtures::sphere_cap(-0.5, tol());
     // The meridian circle in `y = 0`, its angle from the north pole.
