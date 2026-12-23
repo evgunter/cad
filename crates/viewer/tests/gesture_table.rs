@@ -653,7 +653,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetBundle { .. } => (35, false),
         // An insert and a bundle written: a document edit, fenced with
         // every other one.
-        SessionOp::PlaceAndSetBundle { .. } => (84, false),
+        SessionOp::PlaceAndSetBundle { .. } => (82, false),
         // An insert door, fenced with every other one.
         SessionOp::AddMirror { .. } => (55, false),
         // An insert door, fenced with every other one.
@@ -672,7 +672,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // What the document makes, as `SetProduct` is.
         SessionOp::AddToProduct { .. } => (60, false),
         SessionOp::ProductIntoWorld => (83, false),
-        SessionOp::TakeFromProduct { .. } => (82, false),
+        SessionOp::TakeFromProduct { .. } => (84, false),
         // What the placements place: a document edit, fenced with every
         // other one.
         SessionOp::RepointPlacements { .. } => (29, false),
