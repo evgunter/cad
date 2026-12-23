@@ -777,7 +777,15 @@ for the same reason.
 **The keyboard stays with the button a person reached for, or with
 none.** A button that takes itself away lets go of it, and one that
 arrives, or comes to stand in another's place, does not get it: a change
-of selection leaves it on no button of what is selected now.
+of selection leaves it on no button of what is selected now. The one
+exception is a press that settles what a tool's commit waited for, as
+taking its offer or choosing a split's half does: from the keyboard, it
+hands the keyboard to the commit.
+
+**A menu is used by keys as by a pointer.** `Tab` in it stops on its
+entries only, and picking one closes it. *Not yet* in a menu inside a
+menu, whose own background is a stop
+(`work/ux/a-menu-in-a-menu-has-an-empty-tab-stop.md`).
 
 **Where a MESSAGE wraps** is a question about its region. So one home
 answers it, `widgets::message` with `widgets::message_link` and

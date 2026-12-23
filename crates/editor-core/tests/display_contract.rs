@@ -16,12 +16,12 @@
 use editor_core::VarNameReason;
 use editor_core::mate::SurfaceKind;
 use editor_core::{
-    CapEnd, Diagnosis, Dimension, DimensionError, DocRef, DocumentId, EditError, EntityKind,
-    EvalError, FreeValue, HitTestError, InterrogateError, LeverRefusal, Maintenance, MateFault,
-    MateRef, MeshPickError, MetaVersionError, NamingError, NodeErrorKind, NodePickError,
-    ParseError, PartFault, ProgramRefusal, ReachRefusal, RecipeNodeId, RecordedProgramError,
-    ResolveFault, ResolveIndeterminate, RimShare, RoleSeg, SelectRefusal, SlotId, SnapshotError,
-    StableName, StepArg, StepId, StepIdFault, StepSegmentsError, UnnamedEntity, VarName,
+    CapEnd, Dimension, DimensionError, DocRef, DocumentId, EditError, EntityKind, EvalError,
+    FreeValue, HitTestError, InterrogateError, LeverRefusal, Maintenance, MateFault, MateRef,
+    MeshPickError, MetaVersionError, NamingError, NodeErrorKind, NodePickError, ParseError,
+    PartFault, ProgramRefusal, ReachRefusal, RecipeNodeId, RecordedProgramError, ResolveFault,
+    ResolveIndeterminate, RimShare, RoleSeg, SelectRefusal, SlotId, SnapshotError, StableName,
+    StepArg, StepId, StepIdFault, StepSegmentsError, UnnamedEntity, VarName, resolve::Diagnosis,
 };
 use editor_core::{ListFault, Mispaired, NameLookupError, NodeStanding, SpokenName, SpokenNode};
 use geom_core::BandError;
@@ -267,9 +267,9 @@ fn name_lookup_error_display_names_its_content_not_its_struct() {
 fn an_unnamed_entity_names_the_lookup_and_no_hit_test() {
     let unnamed = UnnamedEntity {
         node: RecipeNodeId::new(0, tagged(2)),
-        entity: editor_core::EntityRef {
+        entity: editor_core::names::EntityRef {
             body: 0,
-            key: editor_core::EntityKey::Edge(topo::EdgeKey::default()),
+            key: editor_core::names::EntityKey::Edge(topo::EdgeKey::default()),
         },
     };
     assert_f6(
@@ -1571,7 +1571,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
         ),
         (
             SnapshotError::MintLogOrder {
-                entry: editor_core::Minted::Step(StepId::new(0, tagged(6))),
+                entry: editor_core::mint::Minted::Step(StepId::new(0, tagged(6))),
             },
             vec![
                 "does not count up from one at step 000000000006",
@@ -1875,8 +1875,8 @@ fn a_border_delta_names_the_walls_that_moved() {
 #[test]
 fn a_resized_group_states_the_group_fact_and_claims_no_flip() {
     use editor_core::{
-        CapEnd, EntityKind, GroupCutters, NameRef, ProfileEdgeRef, ProfileVertexRef, RoleSeg,
-        StableName,
+        CapEnd, EntityKind, NameRef, ProfileEdgeRef, ProfileVertexRef, RoleSeg, StableName,
+        resolve::GroupCutters,
     };
     let vertex = StableName {
         kind: EntityKind::Vertex,
@@ -2058,7 +2058,7 @@ fn a_parting_says_where_and_claims_no_cause() {
 /// claim the other's relation.
 #[test]
 fn the_path_and_upstream_scopes_state_which_one_answered() {
-    use editor_core::{RecipeEditRef, UpstreamCause};
+    use editor_core::{resolve::RecipeEditRef, resolve::UpstreamCause};
     use geom_core::predicate::Sign;
     let count = SlotId::VDegree.label();
     let path = [
@@ -2416,7 +2416,7 @@ fn keys() -> (topo::EdgeKey, topo::FaceKey, topo::VertexKey) {
 /// renders it as the kernel defect it is.
 #[test]
 fn a_second_name_on_one_entity_refuses_as_entity_named() {
-    use editor_core::{EntityKey, EntityNamed, EntityRef, NameTable, SeatingRefusal};
+    use editor_core::{EntityNamed, NameTable, SeatingRefusal, names::EntityKey, names::EntityRef};
     let (_, face, _) = keys();
     let cap = |end| StableName {
         kind: EntityKind::Face,

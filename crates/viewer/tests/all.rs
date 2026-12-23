@@ -142,6 +142,8 @@ mod index_memo;
 mod input_mapping;
 #[path = "instance_authoring.rs"]
 mod instance_authoring;
+#[path = "keyboard_menu.rs"]
+mod keyboard_menu;
 #[path = "landing_gathers.rs"]
 mod landing_gathers;
 #[path = "lands_unplaced.rs"]

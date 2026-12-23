@@ -1744,6 +1744,7 @@ fn step_menu_ui(
     doors: Option<(&mut dyn ArgDoors, usize)>,
 ) -> Option<RowEdit> {
     egui::Popup::menu(handle)
+        .sense(crate::widgets::NO_STOP)
         .id(id)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
