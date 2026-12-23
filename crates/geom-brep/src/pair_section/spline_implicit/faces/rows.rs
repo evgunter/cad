@@ -688,6 +688,98 @@ fn a_touch_in_the_face_declines_and_one_past_its_end_clears() {
     assert!(clears(past), "{past:?}");
 }
 
+/// **An end is stood at in metres along the face, not in height.** The loop
+/// is a shallow dip of the wall eighty ε along the partner from the face's
+/// end, a circle near a sphere's pole or on a cone almost flat, and within ε
+/// of it in height. It is on no edge, and declines. Red with a metre of
+/// height read as a metre of the face: the loop is set aside.
+#[test]
+fn a_loop_near_a_flat_end_in_height_alone_declines() {
+    let e = band().zero();
+    let [frame, _] = frames();
+    // The face falls `flat` a metre, over the loop and out to the end.
+    let (flat, out, s) = (0.005_f64, 80.0 * e, 30.0 * e);
+    // The wall over `p`: 0.1 ε under the partner there, and past it, up along
+    // `n`, at its sides. Its net dips 0.5 ε, so all of it is within ε of the
+    // end in height.
+    let dip = |p: [f64; 3], n: [f64; 3], t: [[f64; 3]; 2]| {
+        let along = Along::new(2, &[]);
+        let (x, x2) = (along.poly(&[-s, 2.0 * s]), along.poly(&[1.0, -4.0, 4.0]));
+        let points = (0..9).map(|k| (k / 3, k % 3)).map(|(i, j)| {
+            let up = 0.1 * e * (2.0 * (x2[i] + x2[j]) - 1.0);
+            let c = |k: usize| p[k] + t[0][k] * x[i] + t[1][k] * x[j] + n[k] * up;
+            Point3::new(c(0), c(1), c(2))
+        });
+        spline(&along, &along, points.collect())
+    };
+    let (sin, cos) = (flat + out).sin_cos();
+    let on_sphere = read(
+        &Surface::Sphere {
+            frame,
+            radius: sized(1.0),
+        },
+        &dip([sin, 0.0, cos], [sin, 0.0, cos], [[cos, 0.0, -sin], Y]),
+        &FaceEnds::Axial((0.0, flat.cos())),
+    );
+    assert!(declines(on_sphere), "{on_sphere:?}");
+    let half = core::f64::consts::FRAC_PI_2 - flat;
+    let (sin, cos) = half.sin_cos();
+    let along = 1.0;
+    let on_cone = read(
+        &Surface::Cone {
+            frame,
+            half_angle: geom::HalfAngle::new(half).unwrap(),
+        },
+        &dip(
+            [along * sin, 0.0, along * cos],
+            [-cos, 0.0, sin],
+            [[sin, 0.0, cos], Y],
+        ),
+        &FaceEnds::Axial((0.5 * cos, (along + out) * cos)),
+    );
+    assert!(declines(on_cone), "{on_cone:?}");
+}
+
+/// **A loop across a seam is read by its pieces**: the wall is a tube closed
+/// in `u`, and dips through the partner in one loop about a point of its
+/// seam. The piece past the seam's low side stands half an ε under the end
+/// all along, and the other runs deep. The first is set aside and the second
+/// is not, so its side is an answer of the read. Red with the sides not
+/// asked.
+#[test]
+fn a_loop_across_a_seam_with_one_piece_at_the_end_reports_the_other() {
+    use crate::ssi::ChartAxis;
+    let (u, v) = (Along::new(3, &[0.5, 0.75]), Along::new(2, &[]));
+    // The section of the tube: straight up at the end where `u ≤ ½`, and
+    // back down under it.
+    let (a, b) = (u.past(0.5), u.past(0.75));
+    let x: Vec<f64> = (a.iter().zip(&b))
+        .map(|(a, b)| -0.5 * band().zero() - 5.0 * (a - 8.0 * b))
+        .collect();
+    let z = u.poly(&[0.0, 1.0, -1.0]);
+    let (y, dip) = (v.poly(&[-0.5, 1.0]), v.poly(&[0.25 - 0.1, -1.0, 1.0]));
+    for frame in frames() {
+        let points: Vec<_> = (0..x.len())
+            .flat_map(|i| (0..y.len()).map(move |j| (i, j)))
+            .map(|(i, j)| placed(&frame)(Point3::new(x[i], y[j], z[i] + dip[j])))
+            .collect();
+        let (low, high) = (&points[..y.len()], &points[points.len() - y.len()..]);
+        assert!(
+            (low.iter().zip(high)).all(|(p, q)| (*p - *q).norm() < 1e-3 * band().zero()),
+            "the tube closes"
+        );
+        let face = FaceEnds::Plane([(-1.0, 0.0), (-1.0, 1.0)]);
+        let answer = read(&Surface::Plane { frame }, &spline(&u, &v, points), &face);
+        let FacesRead::Clear(reach) = answer else {
+            panic!("{answer:?}")
+        };
+        assert!(
+            reach.sides().count() == 1 && reach.sides().all(|s| s.fixed == ChartAxis::U),
+            "{reach:?}"
+        );
+    }
+}
+
 /// **Surfaces nowhere decided apart clear only where the whole wall is off
 /// the face**: a wall that tilts across the partner within the band has
 /// regular cells, and they say nothing of the section. Red with the hull not
@@ -719,10 +811,24 @@ const CASES: &str = include_str!("cases.txt");
 /// Reads the cases of `families` at this band: no loop clears but `on_edge`
 /// ones, and `clear` of the twins do.
 fn cases(families: &[&str], on_edge: bool, clear: usize) {
+    let (mut twins, mut asked) = (0, 0);
+    each_case(families, |name, read| {
+        asked += 1;
+        if name.ends_with("|loop") {
+            assert_eq!(clears(read), on_edge, "{name}: {read:?}");
+        } else {
+            twins += usize::from(clears(read));
+        }
+    });
+    assert!(asked > 0, "no case at this band");
+    assert_eq!(twins, clear, "the twins of {families:?} that clear");
+}
+
+/// Hands `row` the name and the answer of each case of `families` at this
+/// band.
+fn each_case(families: &[&str], mut row: impl FnMut(&str, FacesRead)) {
     let numbers = |s: &str| -> Vec<f64> { s.split(' ').map(|x| x.parse().unwrap()).collect() };
     let e = band().zero();
-    let mut twins = 0;
-    let mut asked = 0;
     for line in CASES.lines() {
         let field: Vec<&str> = line.split('\t').collect();
         let [name, eps, ku, kv, points, weights, partner, face] = field[..] else {
@@ -733,7 +839,6 @@ fn cases(families: &[&str], on_edge: bool, clear: usize) {
         if !families.contains(&family) || eps.parse::<f64>().unwrap() != e {
             continue;
         }
-        asked += 1;
         let points = numbers(points);
         let wall = Surface::Nurbs(Arc::new(
             NurbsSurface::new(
@@ -761,20 +866,14 @@ fn cases(families: &[&str], on_edge: bool, clear: usize) {
             &ends,
             band(),
         );
-        if name.ends_with("|loop") {
-            assert_eq!(clears(read), on_edge, "{name}: {read:?}");
-        } else {
-            twins += usize::from(clears(read));
-        }
+        row(name, read);
     }
-    assert!(asked > 0, "no case at ε = {e:e}");
-    assert_eq!(twins, clear, "the twins of {families:?} that clear");
 }
 
 /// **No loop of the hard families clears**, whichever row it starts from.
 #[test]
 fn the_hard_loops_that_finish_decline_and_their_twins_clear() {
-    cases(&["high", "lip2", "two2", "cap"], false, 9);
+    cases(&["high", "lip2", "two2", "cap", "hook"], false, 10);
 }
 
 /// The families whose sweeps do not finish in the budget: none clears.
@@ -787,8 +886,38 @@ fn the_hard_loops_that_run_long_decline() {
     );
 }
 
+/// **A loop that runs across a closed wall's seam is left to the seam's
+/// sides**, which the caller asks after, and its twin clears.
+#[test]
+fn a_hard_loop_across_a_seam_reports_the_seam() {
+    use crate::ssi::ChartAxis;
+    let mut asked = 0;
+    each_case(&["seam"], |name, read| {
+        asked += 1;
+        if name.ends_with("|twin") {
+            assert!(clears(read), "{name}: {read:?}");
+            return;
+        }
+        let FacesRead::Clear(reach) = read else {
+            panic!("{name}: {read:?}")
+        };
+        assert!(
+            reach.sides().count() == 2 && reach.sides().all(|s| s.fixed == ChartAxis::U),
+            "{name}: {reach:?}"
+        );
+    });
+    assert_eq!(asked, 2, "a loop and its twin");
+}
+
 /// The loop wholly within ε of the rim clears, the rim's to answer.
 #[test]
 fn the_hard_loop_on_the_edge_is_set_aside() {
     cases(&["pocket"], true, 1);
+}
+
+/// The same loop two ε under the rim, and one with a waist at the end: not
+/// the rim's, and not cleared.
+#[test]
+fn the_hard_loops_deeper_than_the_edge_decline() {
+    cases(&["pocketd", "peanut"], false, 1);
 }

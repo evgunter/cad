@@ -36,23 +36,33 @@
 //! past an end, nor on a border decided so, so `γ` passes from cell to cell
 //! within one patch.
 //!
-//! - **Its patch holds no live cell**: `γ` lies whole within the band of an
-//!   edge of the partner's face, and so *on* that edge. This is the
-//!   premise **S′** (`topo`'s `section_cert`), and the stage leans on it: it
-//!   says nothing of such a loop, and the reading of that edge against the
-//!   wall answers for it. That reading refuses such a loop at every depth
-//!   to the band's far edge, where the stage stops setting it aside at ε
-//!   (`faces/rows.rs` puts the two side by side).
-//! - **Its patch holds a live cell**: every cell `γ` meets is regular. If
-//!   it closes in the wall's chart it bounds a disc there, and `φ` has a
-//!   critical point inside, in a cell that is not regular. The sweep joins
-//!   that cell to the rectangle's boundary through cells `γ` does not meet,
-//!   and a cell at an end that `γ` does not meet is no exception: one it met
-//!   would be of its own patch. The join must cross `γ`, so there is none.
-//!   If it does not close in the chart it crosses a side of the rectangle,
-//!   in a live cell. Those sides are the answer ([`FacesRead::Clear`]), and
-//!   the caller clears the pair only where each of them bounds the wall's
-//!   face, which a seam and a collapsed side do not.
+//! `γ` may leave the wall's chart through a side that is no edge of the
+//! wall's face, a seam or a collapsed side, and come back through another,
+//! so in the chart it is one closed curve or several **pieces**, each from
+//! side to side and each in a patch of its own.
+//!
+//! - **No piece's patch holds a live cell**: `γ` lies whole within the band
+//!   of an end that is an edge of the partner's face, and so *on* that
+//!   edge. This is the premise **S′** (`topo`'s `section_cert`), and the
+//!   stage leans on it: it says nothing of such a loop, and the reading of
+//!   that edge against the wall answers for it. That reading refuses such a
+//!   loop at every depth to the band's far edge, where the stage stops
+//!   setting it aside at ε (`faces/rows.rs` puts the two side by side).
+//! - **Some piece's patch holds a live cell**: every cell that piece meets
+//!   is live, and so regular. If the piece is `γ` whole, closed in the
+//!   chart, it bounds a disc there, and `φ` has a critical point inside, in
+//!   a cell that is not regular. The sweep joins that cell to the
+//!   rectangle's boundary through cells `γ` does not meet, and a cell at an
+//!   end that `γ` does not meet is no exception: one it met would be of its
+//!   own patch. The join must cross `γ`, so there is none. Otherwise the
+//!   piece ends on sides of the rectangle, in live cells. Those sides are
+//!   the answer ([`FacesRead::Clear`]), whatever the other pieces' patches
+//!   hold, and the caller clears the pair only where each of them bounds
+//!   the wall's face, which a seam and a collapsed side do not.
+//!
+//! The wall's own outline inside the rectangle is not read. It needs none:
+//! a loop inside a smaller face is a loop inside the rectangle, and one that
+//! leaves through an outline is no closed loop of both interiors.
 //!
 //! **Surfaces that coincide**, or whose distance reads in band everywhere
 //! ([`super::Hull`]), have no level set the band parts from its neighbours,
@@ -225,7 +235,11 @@ impl Ends {
         // On a circle of radius `r` about height zero, as a sphere's meridian
         // and a torus's tube are: a point `d` below the height `h` stands
         // `d·r/√(r² − h²)` along the circle from it, and past the top there
-        // is no edge to stand at.
+        // is no edge to stand at. The factor is the slope at the end, and
+        // toward the top the circle flattens, so a face that holds the top
+        // reaches farther for the same `d`. An end is read as an edge only
+        // where it is past the band from the top, where the circle at `h` is
+        // far wider than the band and the slope hardly turns over it.
         let on_circle =
             |r: f64| move |h: f64| positive(r - h.abs()).then(|| r / (r * r - h * h).sqrt());
         Some(match (partner, *face) {
