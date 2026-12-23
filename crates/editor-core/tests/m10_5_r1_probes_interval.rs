@@ -34,7 +34,8 @@ use editor_core::{
     CapEnd, Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
     ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, VarName,
 };
-use geom_core::{Bounds, Interval, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Tol, Vec3};
 
 use fixture::{Recorder, ang, len, len2, scl};
 

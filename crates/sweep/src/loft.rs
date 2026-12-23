@@ -1270,7 +1270,8 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
             // sweep with no bracket here is the two disagreeing.
             let (lo, _) = arc
                 .angle_swept(turn)
-                .structure_bracket()
+                .structure_ends()
+                .map(geom_core::Ends::pair)
                 .ok_or(LoftError::SectionStructure)?;
             let m = crate::skin::sub_arc_count(lo);
             let steps = T::integer(m);

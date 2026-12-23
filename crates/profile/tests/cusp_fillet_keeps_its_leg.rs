@@ -14,6 +14,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Tol};
 use profile::{
     ArcSweep, Center, ClosedLoop, ConstructedProfile, PathError, ProfileError, Segment,

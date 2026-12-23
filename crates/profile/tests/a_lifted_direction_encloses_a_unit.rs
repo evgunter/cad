@@ -4,8 +4,9 @@
 //! one only to rounding, so as a point box they hold no unit vector,
 //! and a frame turned onto them holds no rotation.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+use geom_core::test_support::RawEnds as _;
 use geom_core::test_support::{box_holds_a_unit as holds_a_unit, unit_gram_sign as gram_sign};
-use geom_core::{Bounds, Interval, Point2, Tol};
+use geom_core::{Interval, Point2, Tol};
 use profile::{ConstructedProfile, Open, SegmentKind, SketchPlane, Start, ValidatedProfile};
 
 /// Two oblique hops with a tangent arc between them.

@@ -207,7 +207,7 @@ fn directors_under(
 /// session at a zero budget (the off sides then take the quotient).
 #[test]
 fn the_closed_spelling_of_a_side_does_not_move_with_the_dials() {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let (doc, profile) = slab(1e-6, Form::Corners);
     let off = directors_under(
         &doc,

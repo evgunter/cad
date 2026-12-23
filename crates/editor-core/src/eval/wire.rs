@@ -565,7 +565,12 @@ where
             let ends: Vec<geom_core::Interval> = payload
                 .values
                 .iter()
-                .map(|v| geom_core::Interval::from_bounds(v.lo(), v.hi()))
+                .map(|&v| {
+                    geom_core::Interval::from_bounds(
+                        geom_core::interval::certified_lo(v),
+                        geom_core::interval::certified_hi(v),
+                    )
+                })
                 .collect();
             wire_clearance(
                 doc,

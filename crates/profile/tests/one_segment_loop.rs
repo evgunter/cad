@@ -12,7 +12,8 @@
 
 use core::f64::consts::{PI, TAU};
 
-use geom_core::{Arc2, ArcSweep, Bounds, Interval, Point2, Real, Sign, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Arc2, ArcSweep, Interval, Point2, Real, Sign, Tol};
 use profile::{
     ArcCheck, ConstructedLoop, ConstructedProfile, LoopRole, Profile, ProfileError, ProfileLoop,
     RawLoop, Segment, SegmentKind, SegmentRef, SketchPlane,

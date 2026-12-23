@@ -2776,8 +2776,7 @@ impl ViewerBehavior<'_> {
         // person can put the pane into, on a frame no person can see,
         // so the refusal is spent on not drawing an infinity and on
         // nothing else. An overlay LEG past the seam is the opposite
-        // case and is badged (`marks::LegLane::undrawn`, and the
-        // VNEWS row above): that one is authorable, and it leaves a
+        // case, counted at `marks::LegLane::undrawn`: that one is authorable, and it leaves a
         // picture a person is looking at.
         let (Some(viewport_px), Some(point_scale)) = (
             [viewport.width_px, viewport.height_px].narrow(),
@@ -3313,7 +3312,7 @@ impl ViewerBehavior<'_> {
     /// `Vec`. What it carries beyond the segments is `undrawn()` — how
     /// many legs the seam refused — and `extent()`, what a fit frames.
     /// Nothing here holds `undrawn()`: the badge that would say so is
-    /// the VNEWS row `an-overlay-leg-past-the-display-seam-is-not-badged`.
+    /// the CHROME row `an-overlay-leg-past-the-display-seam-is-not-badged`.
     ///
     /// From the landed evaluation, every frame, because a profile node
     /// has no body until something extrudes it and so nothing else
