@@ -174,7 +174,7 @@ witnesses! {
     reshaped_rod: corpus::reshaped_rod::document() => None;
     pin_in_bore: corpus::pin_in_bore::document() => None;
     axis_projection: corpus::axis_projection::document() => Some((
-        "pcurve_cylinder_chart_incident:Zero:Choice", "dihedral_arm:Positive:Choice", RECHART_ROWS,
+        "geom_brep::ChartIncidence::Cylinder:Zero:Choice", "geom_brep::WedgeRead::Arm:Positive:Choice", RECHART_ROWS,
     ));
     blocks_on_one_floor: corpus::blocks_on_one_floor::document() => None;
     path_sweeps: corpus::path_sweeps::document() => None;
