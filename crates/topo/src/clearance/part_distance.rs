@@ -449,9 +449,6 @@ fn by_feet(
             }
             let s = stretch_of(at, t)?;
             if !stands_off(at, t, &s, w.surface, band) {
-                // question-mark: not-a-search — `None` hands the part to the cell reading, which
-                // reads it whole: a fallback, never a refusal ahead of a later reading that could
-                // answer
                 match one_side_at_the_band(&s, w.surface, band)
                     .then(|| feet_of(&s, w, trim_low, region, band))
                 {
@@ -463,10 +460,11 @@ fn by_feet(
         }
         // The run ends here, at a piece past the band or the part's end.
         if !run.is_empty() {
-            // question-mark: not-a-search — as above
             if side_of_run(&run, w, region)? == CellRegion::Inside {
                 for piece in &run {
-                    // question-mark: not-a-search — as above
+                    // question-mark: not-a-search — `None` hands the part to the cell reading, which
+                    // reads it whole: a fallback, never a refusal ahead of a later reading that
+                    // could answer
                     if let Some(gap) = on_the_face(at, piece.t, w, &mut read, band)? {
                         return Some(Read::InBand(gap));
                     }
@@ -678,6 +676,8 @@ fn on_the_face(
             continue;
         }
         let mid = s.mid;
+        // question-mark: not-a-search — `None` hands the part to the cell reading, which reads it
+        // whole: a fallback, never a refusal ahead of a later reading that could answer
         let uv = foot_station(w.surface, mid, band)?;
         let gap = separation(&mid, &w.surface.point_jet(uv.0, uv.1).point);
         if !past_the_band(hi(gap), band) {
