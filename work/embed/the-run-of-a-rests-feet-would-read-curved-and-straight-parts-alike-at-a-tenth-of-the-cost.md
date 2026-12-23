@@ -46,7 +46,7 @@ with a singular point at the band.
 **The reading proposed.** Cut the rest in order. A piece's feet are the carrier
 points within its own distance of it (`cell_region::Near`), or the box of
 the feet where that set is too thick. Clear them from every stop of the trim
-past its error, by step 1 of `near_region_lifted` alone. Consecutive pieces
+past its error, by `near_is_free` alone. Consecutive pieces
 share an end and so a foot, so a run of cleared pieces is one connected set
 of the carrier off the trim, and one station places it all. Placed off the
 face, every nearest point of the face is on its trim, and the rest stands
