@@ -2499,3 +2499,100 @@ mod margin_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::panic, dead_code)]
+mod zz_probe {
+    use super::*;
+    use crate::construction::FaceSurface;
+    use crate::euler::{MefSite, MevSite};
+    use geom::{Curve3, Frame};
+    use geom_brep::EdgeCurveSpec;
+    use geom_core::{Tol, Vec3};
+
+    #[test]
+    fn a_torus_patch_beside_a_grazing_spiric() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let eps = band.zero();
+        let (o, z, x) = (Point3::<f64>::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let pi = core::f64::consts::PI;
+        for offset in [1.0, 1.9, 1.98, 1.995] {
+            let spiric = Curve3::Spiric {
+                frame: Frame::new(o, z, x),
+                ring: geom::RingTorus::fixture(3.0, 1.0, tol),
+                offset,
+            };
+            let (v0, v1) = (pi - 0.3, pi + 0.3);
+            let phi = |v: f64| { let p = spiric.eval(v); p.y.atan2(p.x) };
+            // A meridian a quarter turn on.
+            let end = pi / 2.0 + 0.3;
+            let at = |u: f64, v: f64| { let r = 3.0 + v.cos(); Point3::new(r * u.cos(), r * u.sin(), v.sin()) };
+            let parallel = |v: f64, a: f64, b: f64| {
+                // `a → b`, forward or by the opposed axis.
+                let c = Point3::new(0.0, 0.0, v.sin());
+                let ax = if b > a { z } else { z * -1.0 };
+                EdgeCurveSpec::arc_of_circle(
+                    Curve3::circle(c, ax, geom_core::Size::fixture(3.0 + v.cos()), Vec3::new(a.cos(), a.sin(), 0.0)),
+                    0.0, (b - a).abs(),
+                ).unwrap()
+            };
+            let meridian = {
+                let e = Vec3::new(end.cos(), end.sin(), 0.0);
+                // From v1 down to v0.
+                let start = e * v1.cos() + z * v1.sin();
+                let fwd = e * -v1.sin() + z * v1.cos();
+                let down = fwd * -1.0;
+                EdgeCurveSpec::arc_of_circle(
+                    Curve3::circle(o + e * 3.0, start.cross(down), geom_core::Size::fixture(1.0), start),
+                    0.0, v1 - v0,
+                ).unwrap()
+            };
+            let mut first = EdgeCurveSpec::line_between(spiric.eval(v0), spiric.eval(v1));
+            first.carrier = spiric.clone();
+            first.param_start = v0;
+            first.param_end = v1;
+            let mut body = crate::test_support_fixtures::fresh_keyed_body::<f64>();
+            let seed = body.mvfs(spiric.eval(v0), geom_brep::FaceSense::ALONG).unwrap();
+            let cut = body.add_surface(Surface::Plane { frame: Frame::new(Point3::new(offset, 0.0, 0.0), x, z) });
+            let tk = body.add_surface(Surface::Torus { frame: Frame::new(o, z, x), ring: geom::RingTorus::fixture(3.0, 1.0, tol) });
+            first.description = geom_brep::EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(tk, cut),
+                selector: geom_brep::CurveSelector::Witness(spiric.eval(pi)),
+            };
+            let e1 = body.mev(MevSite::Lone { r#loop: seed.r#loop }, spiric.eval(v1), first, tol).unwrap();
+            let e2 = body.mev(MevSite::Fan { he1: e1.he_minus, he2: e1.he_minus }, at(end, v1), parallel(v1, phi(v1), end), tol).unwrap();
+            let e3 = body.mev(MevSite::Fan { he1: e2.he_minus, he2: e2.he_minus }, at(end, v0), meridian, tol).unwrap();
+            let torus = |dr: f64| Surface::Torus { frame: Frame::new(o, z, x), ring: geom::RingTorus::fixture(3.0, 1.0 + dr, tol) };
+            let made = body.mef(
+                MefSite::Chords { he1: e3.he_minus, he2: e1.he_plus },
+                parallel(v0, end, phi(v0)),
+                FaceSurface::Shared { key: tk, sense: geom_brep::FaceSense::ALONG },
+                tol,
+            ).unwrap();
+            for (which, face) in [("made", made.face), ("seed", seed.face)] {
+                for dr in [0.0, 0.9, -0.9] {
+                    let mut b = body.clone();
+                    b.set_face_surface_unvouched_for_tests(face, FaceSurface::New { surface: torus(dr * eps), sense: geom_brep::FaceSense::ALONG }).unwrap();
+                    let stops = lift_boundary(&b, face, band);
+                    let errs: Vec<_> = stops.iter().map(|s| match s { BoundaryStop::Vertex(_, e) | BoundaryStop::Arc(_, e) => format!("{e:?}"), _ => "?".into() }).collect();
+                    eprintln!("== offset {offset} {which} dr {dr} errs {:?}", errs);
+                    let v = pi + 0.01;
+                    let p = spiric.eval(v);
+                    let u = p.y.atan2(p.x);
+                    // Metres square to the edge's foot: the distance to the edge itself.
+                    let dist = |q: Point3<f64>| (0..=40000).map(|i| (spiric.eval(v - 2e-6 + 1e-10 * f64::from(i)) - q).norm()).fold(f64::INFINITY, f64::min);
+                    let mut row = String::new();
+                    for k in [-60.0, -20.0, -12.0, -8.0, -6.0, -4.0, -3.0, -2.0, -1.5, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 20.0, 60.0] {
+                        let uu = u + k * eps / 2.0;
+                        let h = 1e-4 * eps;
+                        let got = cell_region(&b, face, (uu - h, uu + h), (v - h, v + h), band);
+                        let q = torus(dr * eps).eval_at(uu, v);
+                        row += &format!(" {k}({:.1}):{got:?}", dist(q) / eps);
+                    }
+                    eprintln!("   {row}");
+                }
+            }
+        }
+    }
+}
