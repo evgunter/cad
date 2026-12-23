@@ -3904,7 +3904,7 @@ mod held_line {
     use std::collections::BTreeSet;
 
     use geom_core::k_stats::{Bracket, Recorded};
-    use geom_core::{Band, Bounds, Decide, Interval, Point3, Sign, Tol, Vec3};
+    use geom_core::{Band, Decide, Interval, Point3, Sign, Tol, Vec3};
 
     use super::super::{BooleanDecision, BooleanError};
     use crate::body::Body;
@@ -3932,10 +3932,10 @@ mod held_line {
     }
 
     /// The brick's edge along x at `y = z = 0`.
-    fn x_edge<T: Decide + Bounds>(body: &Body<T>) -> EdgeKey {
+    fn x_edge(body: &Body<f64>) -> EdgeKey {
         let on = |v| {
             let p = at(body, v);
-            p.y.hi().abs() < 1e-6 && p.z.hi().abs() < 1e-6
+            p.y.abs() < 1e-6 && p.z.abs() < 1e-6
         };
         body.edges()
             .map(|(e, _)| e)
@@ -4019,11 +4019,13 @@ mod held_line {
     /// An edge whose stored line stands `off` along y from its vertices,
     /// described again, then split onto a vertex 0.7 zeros on the other side
     /// of them: what the two doors recorded, and whether the split built.
-    fn described_then_split<T: Decide + Bounds + crate::props::AtRestPolicy>(
-        off: T,
-    ) -> (Recorded, bool) {
-        let mut body = brick::<T>((0.0, 2.0), (0.0, 1.0), (0.0, 1.0), tol());
-        let e = x_edge(&body);
+    fn described_then_split<T: Decide + crate::props::AtRestPolicy>(off: T) -> (Recorded, bool) {
+        let extents = ((0.0, 2.0), (0.0, 1.0), (0.0, 1.0));
+        let mut body = brick::<T>(extents.0, extents.1, extents.2, tol());
+        // The brick is built alike at every scalar, so its keys are read
+        // where its coordinates are plain numbers.
+        let plain = brick::<f64>(extents.0, extents.1, extents.2, tol());
+        let e = x_edge(&plain);
         let c = curve(&body, e);
         let line = c.carrier().as_line().unwrap();
         let lifted = geom::Line {
@@ -4035,10 +4037,10 @@ mod held_line {
             ..c.restated_spec()
         };
         body.set_edge_curve(e, spec, tol()).unwrap();
-        let partner = body
+        let partner = plain
             .vertices()
             .map(|(v, _)| v)
-            .find(|&v| at(&body, v).y.lo() > 0.5 && at(&body, v).z.lo() > 0.5)
+            .find(|&v| at(&plain, v).y > 0.5 && at(&plain, v).z > 0.5)
             .unwrap();
         let key = body.get_vertex(partner).unwrap().point;
         body.points[key] = Point3::new(T::one(), T::from_f64(-0.7 * band().zero()), T::zero());
@@ -4229,8 +4231,7 @@ mod held_line {
         body.points[key].y += 1.5 * band().zero();
         let only = |v| v == w;
         let refusal = super::join_all(&mut body, band(), tol(), &only, &BTreeSet::new())
-            .err()
-            .expect("in band");
+            .expect_err("in band");
         assert!(
             matches!(
                 refusal,
