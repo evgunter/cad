@@ -1406,9 +1406,14 @@ pub fn grid_a(
 pub fn past_the_corner(e: &PathError<f64>) -> Option<&'static str> {
     match e.refusal() {
         PathError::Escalated { source, .. }
-            if source.predicate.is_some_and(|p| {
-                p.starts_with("path_junction_") || p == profile::Gate::PathFilletJointTurn.key()
-            }) =>
+            if matches!(
+                source.decided::<profile::Gate>(),
+                Some(
+                    profile::Gate::PathJunctionSide
+                        | profile::Gate::PathJunctionTurn
+                        | profile::Gate::PathFilletJointTurn
+                )
+            ) =>
         {
             Some(source.predicate.unwrap_or("<unnamed>"))
         }
