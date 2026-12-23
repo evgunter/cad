@@ -1146,18 +1146,17 @@ edit.
 picked there, so a person changes the picks and does not make them all
 again. The picture lights what is held, as the inserting tool does. In a
 set, there as in the tool that made it, a second click on an entity lets
-it go and selects the one body it is on in its place, a pattern's member or
-a split's half among them, so that it is lit no longer than
-it is hovered.
-A set has the inserting tool's own controls, a blend's `Select all edges` among them
-(`Tools::edges`); where the slot reads one thing, another pick takes its
-place. While what is held is what the slot reads there is nothing to
-commit, and closing loses nothing. What the slot reads is asked of the
-document each time: an Undo that changes it under the open tool changes
-what is held too, unless the person has changed the picks, which then
-stay. It opens with nothing held where no pick writes
-what is read: a selection of every member of a family, or a pose that
-was moved off its face. **After the commit the changed node is
+it go and selects the one body it is on in its place, a pattern's member
+or a split's half among them, so that it is lit no longer than it is
+hovered. A set has the inserting tool's own controls, a blend's `Select
+all edges` among them (`Tools::edges`); where the slot reads one thing,
+another pick takes its place. While what is held is what the slot reads
+there is nothing to commit, and closing loses nothing. What the slot
+reads is asked of the document each time: an Undo that changes it under
+the open tool changes what is held too, unless the person has changed
+the picks, which then stay. It opens with nothing held where no pick
+writes what is read: a selection of every member of a family, or a pose
+that was moved off its face. **After the commit the changed node is
 selected**, since that is what the person is at, and not the last thing
 picked for it.
 

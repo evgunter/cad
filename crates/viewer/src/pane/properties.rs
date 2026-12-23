@@ -356,9 +356,7 @@ impl ViewerBehavior<'_> {
                 },
             };
         }
-        let placement = doc
-            .node(node)
-            .is_some_and(|held| !crate::nodes::constraint_rows(node, held).is_empty());
+        let placement = doc.node(node).is_some_and(|held| held.bundle().is_some());
         let claim = matches!(doc.node(node), Some(Node::Assertion(_)));
         match (placement, groups.is_empty() && !claim) {
             (true, _) => EditSurface::Placement(groups),
@@ -4466,8 +4464,8 @@ mod tests {
             painted_text(|ui| {
                 placement_controls(ui, &[], &doors);
             }),
-            "",
-            "a node that holds no constraint has no placement to edit"
+            EDIT_PLACEMENT,
+            "a placement that holds nothing yet has its editor's door alone"
         );
         let clicked = |target: &str, nth: usize| {
             let asked = Cell::new(PlacementClicks::default());

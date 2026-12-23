@@ -465,4 +465,72 @@ mod driven {
         assert!(title(&d), "{}", d.dump());
         assert!(d.shows("add a mate"), "{}", d.dump());
     }
+
+    /// `json` with the entry that starts at `key` cut, or with `instead` in
+    /// its place: to the close at the entry's own indent, the writer's form.
+    fn cut(json: &str, key: &str, close: char, instead: &str) -> (String, String) {
+        let at = json.find(key).unwrap_or_else(|| panic!("{key} is written"));
+        let line = json[..at].rfind('\n').expect("a line of its own");
+        let end = format!("{}{close}", &json[line..at]);
+        let to = at + json[at..].find(&end).expect("it closes") + end.len();
+        let to = to + usize::from(instead.is_empty() && json[to..].starts_with(','));
+        let from = if instead.is_empty() { line } else { at };
+        (
+            format!("{}{instead}{}", &json[..from], &json[to..]),
+            json[at..to].to_owned(),
+        )
+    }
+
+    /// **A datum that holds nothing opens its editor too.** No edit leaves
+    /// one, since every door asks that a bundle pin its frame, but a file
+    /// that holds one opens. Red if the button waits for a constraint.
+    #[test]
+    fn a_datum_that_holds_nothing_opens_its_editor() {
+        let mut d = plate("empty-datum");
+        for at in ["Add", "New plane", "Close"] {
+            click(&mut d, at);
+        }
+        let datum = |d: &Driver| {
+            let doc = d.session().committed_doc();
+            (doc.ids().into_iter())
+                .rfind(|&id| matches!(doc.node(id), Some(pncad::document::Node::Datum { .. })))
+                .expect("the datum")
+        };
+        let made = datum(&d);
+        let path = common::tempdir("empty-datum-doc").join("doc.pncad");
+        d.save(&path).expect("saves");
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("{}", d.dump()));
+        let node = text.rfind("\"Datum\": {").expect("written");
+        let (rest, bundle) = cut(
+            &text[node..],
+            "\"constraints\": [",
+            ']',
+            "\"constraints\": []",
+        );
+        let mut text = format!("{}{rest}", &text[..node]);
+        // The values it wrote go with it, since a file may hold no
+        // variable that nothing reads.
+        let written = bundle.lines().filter(|l| !l.trim().starts_with("\"id\""));
+        for id in written.flat_map(|l| l.split('"')).filter(|t| {
+            t.split_once(':')
+                .is_some_and(|(n, digest)| !n.is_empty() && digest.len() == 16)
+        }) {
+            text = cut(&text, &format!("\"{id}\": {{"), '}', "").0;
+        }
+        std::fs::write(&path, text).expect("writes");
+        d.open(&path).expect("opens");
+        d.settle().expect("settles");
+        assert_eq!(datum(&d), made, "the file opened: {}", d.dump());
+        let held = d.session().committed_doc();
+        assert_eq!(
+            held.node(made).and_then(|n| n.bundle()).map(<[_]>::len),
+            Some(0),
+            "the premise: it holds nothing"
+        );
+        d.select(made).expect("selected");
+        d.settle().expect("settles");
+        click(&mut d, "edit datum");
+        assert!(d.dump().contains("editing the datum"), "{}", d.dump());
+        assert!(d.shows("add a mate"), "{}", d.dump());
+    }
 }
