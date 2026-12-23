@@ -629,9 +629,8 @@ fn seam_vertex_on_loop(
             // circle; anything else lands in the typed refusal below.
             continue;
         };
-        let q = crate::signed_zero::plus_zero_point(
-            circle.frame().origin() + toward * circle.radius(),
-        );
+        let q =
+            crate::signed_zero::plus_zero_point(circle.frame().origin() + toward * circle.radius());
         let t = circle
             .period()
             .above(geom::Conic::azimuth(circle, q).near(0.0), spec.t0);

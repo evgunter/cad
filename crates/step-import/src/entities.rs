@@ -2433,10 +2433,12 @@ fn curved_bounds(
             Some((0, 0)) => {}
             Some((u, 0)) if u.abs() == 1 => winding.push((i, u)),
             Some(_) => {
-                return Err("a torus face with more than one bound, one of which goes round \
+                return Err(
+                    "a torus face with more than one bound, one of which goes round \
                             the tube: a band between two tube circles stated without a seam \
                             has no re-mint (only a band between two circles about the \
-                            surface's axis has one)");
+                            surface's axis has one)",
+                );
             }
             None => unread = true,
         }
@@ -2450,9 +2452,11 @@ fn curved_bounds(
         {
             Ok(CurvedBounds::Outer(*rim))
         }
-        _ => Err("a curved ADVANCED_FACE whose bounds go round the surface's axis in a \
+        _ => Err(
+            "a curved ADVANCED_FACE whose bounds go round the surface's axis in a \
                   way that bounds no one region: one bound goes round it alone on a \
-                  cylinder or a torus, two go round it the same way, or more than two do"),
+                  cylinder or a torus, two go round it the same way, or more than two do",
+        ),
     }
 }
 

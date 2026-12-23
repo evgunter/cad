@@ -603,7 +603,9 @@ mod tests {
         assert!((at(&[(-0.5, 0.5)]) - core::f64::consts::PI).abs() < 1e-12);
         // The same ring lifted a turn on, and a second narrowing the gap.
         let turn = core::f64::consts::TAU;
-        assert!((at(&[(turn - 0.5, turn + 0.5), (1.0, 3.0)]) - 0.5 * (3.0 + turn - 0.5)).abs() < 1e-12);
+        assert!(
+            (at(&[(turn - 0.5, turn + 0.5), (1.0, 3.0)]) - 0.5 * (3.0 + turn - 0.5)).abs() < 1e-12
+        );
         assert_eq!(clear_azimuth(0.0, &[(-1.0, 2.5), (2.0, 5.5)]), None);
     }
 
