@@ -62429,8 +62429,8 @@ mod presentation_rows {
     /// The plane `y = 0` charted `(z, x)`, and on it the triangle from the
     /// apex along the directions `turns` from the axis toward `−x`, sharing
     /// no edge with [`cone_sector`]: read at the apex against the cone's
-    /// ruling at `u = π`, 45° from the axis, over `u ∈ π ± half`.
-    fn a_corner_beside_a_ruling(turns: [f64; 2], half: f64) -> [Outcome; 2] {
+    /// ruling at `u = π`, 45° from the axis, over `u ∈ π + about`.
+    fn a_corner_beside_a_ruling(turns: [f64; 2], about: (f64, f64)) -> [Outcome; 2] {
         let pi = core::f64::consts::PI;
         let s2 = core::f64::consts::FRAC_1_SQRT_2;
         let (cone, c) = cone_sector(
@@ -62486,7 +62486,7 @@ mod presentation_rows {
         .with_vertex_runs(&[vertex(1)]);
         at_the_apex(
             (&plane, &w, (-1e-3, 1e-3), (-1e-3, 1e-3)),
-            (&cone, &c, (pi - half, pi + half), (0.0, 1e-3)),
+            (&cone, &c, (pi + about.0, pi + about.1), (0.0, 1e-3)),
             Vec::new(),
         )
     }
@@ -62497,7 +62497,9 @@ mod presentation_rows {
     /// middle stands 55° off it, so that the plane across the two headings
     /// cuts the quarter's near edge in cells of any size. And a quarter that
     /// holds the ruling, or runs along it, meets the cone there and is parted
-    /// in neither order. Red if the headings' plane alone is tried.
+    /// in neither order. The cone's cell a radian wide, from that ruling on, is
+    /// parted from the quarter too. Red if the headings' plane alone is tried,
+    /// and on the wide cell if the cone's cell is read by its middle ruling.
     #[test]
     fn a_corner_beside_a_cones_ruling_is_parted_at_the_apex() {
         let certified = |got: &[Outcome; 2]| {
@@ -62511,9 +62513,11 @@ mod presentation_rows {
             ([44.0, 134.0], false, "holding it, 1° in"),
             ([45.0, 135.0], false, "along it"),
         ] {
-            let got = a_corner_beside_a_ruling(turns, 3e-3);
+            let got = a_corner_beside_a_ruling(turns, (-3e-3, 3e-3));
             assert_eq!(certified(&got), [want; 2], "{what}: {got:?}");
         }
+        let got = a_corner_beside_a_ruling([55.0, 145.0], (0.0, 1.0));
+        assert_eq!(certified(&got), [true; 2], "a wide cell: {got:?}");
     }
 
     /// Two 45° cones from one apex, their axes `z` and `0.6` from it toward

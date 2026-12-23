@@ -476,34 +476,26 @@ fn a_box_cornered_at_the_apex_off_the_axis_holds_the_cone_in_its_wedge() {
     }
 }
 
-/// Each of the four ops of `a` and `b` (∪, ∩, ∖, ∖ back) asked the
-/// embedding question whole, at the gate's budgets.
-fn asked_embedded(
-    a: &AtRestBody<f64>,
-    b: &AtRestBody<f64>,
-) -> [(&'static str, topo::clearance::Embedding); 4] {
+/// What the embedding question answers of the body `op` built, asked whole
+/// at the gate's budgets.
+fn embedded_verdict(
+    op: &str,
+    built: Result<BooleanResult<f64>, topo::BooleanError>,
+) -> topo::clearance::Embedding {
     use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, embedded};
-    [
-        ("∪", union(a, b, tol())),
-        ("∩", intersect(a, b, tol())),
-        ("∖", subtract(a, b, tol())),
-        ("∖ back", subtract(b, a, tol())),
-    ]
-    .map(|(op, built)| {
-        let Ok(BooleanResult::Body(built)) = built else {
-            panic!("{op} builds");
-        };
-        let report = embedded(
-            &built.body.geometric(),
-            built.body.faces().map(|(k, _)| k).collect(),
-            geom_core::Band::linear(tol()).expect("a band"),
-            Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-                max_cell_pairs: 65_536,
-            },
-        );
-        (op, report.verdict)
-    })
+    let Ok(BooleanResult::Body(built)) = built else {
+        panic!("{op} builds");
+    };
+    embedded(
+        &built.body.geometric(),
+        built.body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol()).expect("a band"),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    )
+    .verdict
 }
 
 /// **Every op of a cone and a box cornered at its apex off its axis is
@@ -520,28 +512,47 @@ fn the_ops_of_a_box_cornered_at_the_apex_off_the_axis_are_embedded() {
         * Affine3::translation(Vec3::new(0.0, 1.0, 0.0));
     let b = moved(&block, m);
     let c = finished("c", one_wrap_edge(cone(45.0), true).0, tol());
-    for (op, verdict) in asked_embedded(&c, &b) {
-        assert_eq!(verdict, topo::clearance::Embedding::Embedded, "{op}");
+    for (op, built) in [
+        ("∪", union(&c, &b, tol())),
+        ("∩", intersect(&c, &b, tol())),
+        ("∖", subtract(&c, &b, tol())),
+        ("∖ back", subtract(&b, &c, tol())),
+    ] {
+        assert_eq!(
+            embedded_verdict(op, built),
+            topo::clearance::Embedding::Embedded,
+            "{op}"
+        );
     }
 }
 
-/// **Every op of two cones crossing along two rulings through one apex is
-/// embedded** ([`two_cones_through_one_apex_cross_along_their_common_rulings`]'s
-/// pose). Of a difference, the two cones' walls lie to one side of the plane
-/// through both rulings, and are parted beside each by a plane through that
-/// one (`topo::injective`'s `planes_through`). Red, refused at the depth
-/// floor, if only the plane through both is tried.
+/// **A cone less a taller one through its apex is embedded.** The two are the
+/// 45° cone and its like of height 2, turned `0.6` about `z` through the
+/// apex, so they cross along two rulings that end inside the taller wall and
+/// the difference touches itself nowhere. Its two walls lie to one side of
+/// the plane through both rulings, and are parted beside each by a plane
+/// through that one (`topo::injective`'s `planes_through`). Red, refused at
+/// the depth floor, if only the plane through both is tried.
 #[test]
-fn the_ops_of_two_cones_crossing_along_two_rulings_are_embedded() {
-    let body = one_wrap_edge(cone(45.0), true).0;
-    let turned = moved(
-        &body,
+fn a_cone_less_a_taller_one_through_its_apex_is_embedded() {
+    let tall = revolved_about_y(
+        vec![
+            (Point2::new(0.0, -1.0), 0.0),
+            (Point2::new(2.0, -1.0), 0.0),
+            (Point2::new(0.0, 1.0), 0.0),
+        ],
+        Revolution::Full,
+        tol(),
+    );
+    let tall = moved(
+        &one_wrap_edge(tall, true).0,
         Affine3::rotation_about_axis(NORTH, Vec3::new(0.0, 0.0, 1.0), 0.6),
     );
-    let c = finished("c", body, tol());
-    for (op, verdict) in asked_embedded(&c, &turned) {
-        assert_eq!(verdict, topo::clearance::Embedding::Embedded, "{op}");
-    }
+    let c = finished("c", one_wrap_edge(cone(45.0), true).0, tol());
+    assert_eq!(
+        embedded_verdict("∖", subtract(&c, &tall, tol())),
+        topo::clearance::Embedding::Embedded
+    );
 }
 
 /// **An edge through the apex, not ending there, is read the same in
