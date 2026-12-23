@@ -9104,7 +9104,8 @@ fn incidence<T: Decide>(
 /// the chart's points have, so each of those is named as itself. A
 /// row's angle at its span's midpoint is taken into its window by
 /// deciding the turns off it through a [`Period`]'s marks
-/// ([`Placement::turns`]). A net's channels keep their knot domain.
+/// ([`Placement::turns`]). A net's channels keep their knot domain, read at
+/// the midpoint too (`crate::chart_cover`).
 pub use geom_core::period::Period;
 pub use geom_core::period::{BranchMiss, WalkStop};
 

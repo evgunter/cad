@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::lift::Stated;
-use geom_core::spline::KnotVector;
+use geom_core::spline::{KnotVector, Knots};
 use geom_core::{Band, Interval, Point2, Point3, Real as _, Tol};
 
 use super::{EnvelopeTerm, Pcurve, PcurveCache, PcurveCertifyError, PcurveCheck};
@@ -63,6 +63,11 @@ fn through3(degree: usize, at: impl Fn(f64) -> Point3<f64>) -> NurbsCurve3<f64> 
     NurbsCurve3::interpolate_with_params(&points, degree, &params).unwrap()
 }
 
+/// The knot vector `knots` holds.
+fn again(knots: &Knots<f64>) -> KnotVector {
+    KnotVector::clamped(knots.values().to_vec(), knots.degree()).unwrap()
+}
+
 #[allow(clippy::cast_precision_loss)]
 fn stations(degree: usize) -> Vec<f64> {
     (0..=degree).map(|i| i as f64 / degree as f64).collect()
@@ -80,7 +85,7 @@ fn doughnut() -> NurbsSurface<f64> {
                 .map(|b| Point3::new(a.x * (3.0 + b.x), a.y * (3.0 + b.x), b.y))
         })
         .collect();
-    let knots = || tube.knots_u_f64_interim().clone();
+    let knots = || again(tube.knot_values_u());
     NurbsSurface::new(knots(), knots(), control, vec![1.0; 81]).unwrap()
 }
 
@@ -92,8 +97,8 @@ fn tube_apart(gap: f64) -> NurbsSurface<f64> {
         p.y -= gap;
     }
     NurbsSurface::new(
-        tube.knots_u_f64_interim().clone(),
-        tube.knots_v_f64_interim().clone(),
+        again(tube.knot_values_u()),
+        again(tube.knot_values_v()),
         control,
         vec![1.0; 18],
     )
@@ -126,7 +131,7 @@ pub(crate) fn on_wall(wall: &NurbsSurface<f64>, a: (f64, f64), b: (f64, f64)) ->
         }
     }
     cuts.sort_by(f64::total_cmp);
-    let degree = wall.knots_u_f64_interim().degree() + wall.knots_v_f64_interim().degree();
+    let degree = wall.knot_values_u().degree() + wall.knot_values_v().degree();
     let mut knots = vec![0.0; degree + 1];
     let mut control: Vec<Point3<f64>> = Vec::new();
     for cut in cuts.windows(2) {
@@ -199,7 +204,7 @@ fn exchanged(
         .map(|p| Point2::new(p.y, p.x))
         .collect();
     let image = NurbsCurve2::new(
-        image.knots_f64_interim().clone(),
+        again(image.knot_values()),
         control,
         image.weights().to_vec(),
     );
@@ -427,6 +432,7 @@ fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
             rate: 1.0,
         };
         let lifted = |k| match axis {
+            // chart-branch: maker — the lifted copies the iso lane is asked to refuse
             ChartAxis::U => image.shift_branch(k, Period::of_domain(0.0, 1.0)),
             ChartAxis::V => image.shift_branch_v(k, Period::of_domain(0.0, 1.0)),
         };
@@ -457,6 +463,7 @@ fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
 fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
     use crate::props::PropsError;
     use crate::props::quad::{TrimChord, TrimPiece, trim_past_seam};
+    use geom_core::interval::certification::Certification as _;
     let wall = tube();
     let pt = |(u, v): (f64, f64)| (Interval::point(u), Interval::point(v));
     let read = |a, b, general: bool| {
@@ -465,15 +472,11 @@ fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
             b: pt(b),
             piece: general.then(|| {
                 let image = line(a, b);
-                TrimPiece::new(
-                    image.knots_f64_interim().clone(),
-                    vec![pt(a), pt(b)],
-                    vec![1.0; 2],
-                )
-                .unwrap()
+                TrimPiece::new(again(image.knot_values()), vec![pt(a), pt(b)], vec![1.0; 2])
+                    .unwrap()
             }),
             forward: true,
-            env: Interval::zero(),
+            env: pt((0.0, 0.0)).0,
         };
         trim_past_seam(&chord, &wall, band())
     };

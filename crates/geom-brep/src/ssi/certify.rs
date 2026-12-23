@@ -1468,6 +1468,16 @@ impl ChartEscape {
     }
 }
 
+/// `chart`'s knot rectangle, `[u, v]`: the largest every member of an
+/// enclosed domain holds, so an escape past it is never understated.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: the rectangle limb 2 holds an image to
+fn rectangle<T: Decide + Bounds>(chart: &NurbsSurface<T>) -> [(f64, f64); 2] {
+    [chart.knot_values_u(), chart.knot_values_v()].map(|knots| {
+        let (lo, hi) = knots.domain();
+        (Bounds::hi(lo), Bounds::lo(hi))
+    })
+}
+
 /// **Where `image` leaves `chart`'s knot rectangle over `span`**: the one
 /// reading of it for limb 2 and the fitted pcurve door. Whether a channel
 /// closes is asked once, and only where an enclosure of the image leaves
@@ -1498,10 +1508,7 @@ pub(crate) fn chart_escape<T: Decide + Bounds + CertifiedEnclosure>(
     };
     let closes = [crate::ChartAxis::U, crate::ChartAxis::V]
         .map(|axis| core::cell::LazyCell::new(move || crate::spline_net_closes(chart, axis, band)));
-    let domain = [
-        chart.knots_u_f64_interim().domain(),
-        chart.knots_v_f64_interim().domain(),
-    ];
+    let domain = rectangle(chart);
     let (over, escaped) = image_escape(
         image,
         span,
@@ -1554,10 +1561,7 @@ pub(crate) fn past_the_seams<T: Decide + Bounds + CertifiedEnclosure>(
     let (over, _) = image_escape(
         image,
         image.0.domain(),
-        [
-            chart.knots_u_f64_interim().domain(),
-            chart.knots_v_f64_interim().domain(),
-        ],
+        rectangle(chart),
         |channel| *open[channel],
         |past| clears(metered(past), band),
     )?;

@@ -59,6 +59,13 @@ fn past<T: Decide>(chart: &NurbsSurface<T>, axis: ChartAxis, at: T, band: Band) 
 }
 
 impl<T: Decide> Past<T> {
+    /// The coordinate's distance past the domain, in metres.
+    fn over(&self) -> T {
+        let (lo, hi) = self.domain;
+        self.arm
+            .to_meters((self.at - hi).max(lo - self.at).max(T::zero()))
+    }
+
     fn period(&self) -> Period<T> {
         Period::of_domain(self.domain.0, self.domain.1)
     }
@@ -176,20 +183,11 @@ pub(crate) fn off_placement<T: Decide>(
     })
 }
 
-impl<T: Decide> Past<T> {
-    /// The coordinate's distance past the domain, in metres.
-    fn over(&self) -> T {
-        let (lo, hi) = self.domain;
-        self.arm
-            .to_meters((self.at - hi).max(lo - self.at).max(T::zero()))
-    }
-}
-
 /// **The copy of `pcurve` its edge's `span` places on `surface`** (C4,
 /// module docs): a net's image in a spline chart moved whole periods until
 /// its midpoint lies in the knot domain of each closed channel. `None`
-/// for an image that is that copy already: one whose midpoint does or is on
-/// a seam to the band, both copies of which are placed, and every image that
+/// for an image that is that copy already: one whose midpoint does or is astride
+/// a seam, both copies of which are placed, and every image that
 /// is no curve in a spline chart.
 ///
 /// # Errors
@@ -209,9 +207,6 @@ pub fn placed_on_net<T: Decide>(
         let Some(past) = midpoint_past(pcurve, span, surface, axis, band) else {
             continue;
         };
-        if on_a_seam(past.over(), band) {
-            continue;
-        }
         let turns = past.turns(band).map_err(|stop| match stop.miss {
             BranchMiss::Undecided(cause) => PcurveCertifyError::Escalated {
                 check: PcurveCheck::ChartWinding,
@@ -220,26 +215,23 @@ pub fn placed_on_net<T: Decide>(
             },
             BranchMiss::OnMark(_) => PcurveCertifyError::PlacementTurnsExceeded,
         })?;
-        // In the band of a seam and not on it: the copy whose midpoint
-        // reads in the domain, or the lower where neither's does.
+        // Astride a seam and one copy the image's own: it is placed, and how
+        // far past its midpoint lies is its row's to decide.
+        if turns.contains(&0) {
+            continue;
+        }
+        // Astride another: the copy whose midpoint reads in the domain, or
+        // the lower where neither's does.
         let k = turns
             .into_iter()
             .find(|&k| inside(past.period().moved(past.at, -k), past.domain))
             .unwrap_or(turns[0]);
         let from = placed.as_ref().unwrap_or(pcurve);
         placed = Some(match axis {
+            // chart-branch: mover — C4's placement of a stated image, before any joint reads it
             ChartAxis::U => from.shift_branch(-k, past.period()),
             ChartAxis::V => from.shift_branch_v(-k, past.period()),
         });
     }
     Ok(placed)
-}
-
-/// Whether a midpoint `over` metres past its domain is on the seam, as
-/// [`off_placement`]'s reader decides it.
-fn on_a_seam<T: Decide>(over: T, band: Band) -> bool {
-    matches!(
-        geom_core::k_stats::decide("pcurve_envelope_term", Margin::of(over), band),
-        Ok(geom_core::Sign::Zero)
-    )
 }

@@ -723,6 +723,8 @@ const TRIM_PAST_SEAM: &str = "a NURBS-face boundary image runs past the seam of 
 /// [`PropsError::QuadratureUnsupported`] for an image definitely past the
 /// seam or one with no certified enclosure, and [`PropsError::Escalated`]
 /// for one in the band's undecided part.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reached only through topo's
+// quad_lane, and never formed at a dual
 pub fn trim_past_seam<T: Decide + Bounds + CertifiedEnclosure>(
     chord: &TrimChord,
     chart: &geom::NurbsSurface<T>,
