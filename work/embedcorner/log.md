@@ -2489,3 +2489,9 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - 9617 says the open P3 `a-coplanar-sector-inside-a-horns-quadrant-and-off-the-horn-is-parted-by-no-separator` is now satisfied (its 10°–80° sector parts); left open for a check at its own turn.
 - **The sitting ends here:** every dispatchable P0 and P1 row of the track is closed. The two P1 rows still parked (`a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-…`, `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`) wait on EMBED's `the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band`, dispatched there.
 - **Friction:** a boolean `section_cert` fuzz hit (`CAD_FUZZ_SEED=0x07e8cca6f473240a`, effort 1) seen by the 9614 review is not this program's and has no row here. Subagent wall-clock as the harness reports it undercounts lanes that wait on hosted CI after an interruption.
+
+## 2026-12-22 21:30Z — one more unit: the lens sliver's 1e-12 row (P1)
+
+- Ev (2026-12-22, in the Duet chat): fix the new P1; P2s are not dispatched. The sitting ends once this P1 is done.
+- `main-red-the-lens-slivers-interval-row-is-red-at-1e-12-since-it-landed` (P1, filed 2026-12-20 by BOXFINISH's nightly lane; red since PR 9520 of this program landed the row) → `embedcorner/lens-1e12`, trace then fix, Opus implementer. Brief `briefs/lens-1e12.md` on `embedcorner/briefs`. The review tier and letter are set after the trace, before the reviewer-comparison draw (`docs/REVIEWER-COMPARE-PROTOCOL.md`, which replaced the second-reviewer protocol on 2026-12-22).
+- Later escape (`REVIEWER-COMPARE-PROTOCOL` rule 10 / the concluded second-reviewer log): the row came in with PR 9520; its first review did not raise the 1e-12 red.
