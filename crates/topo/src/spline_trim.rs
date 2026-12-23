@@ -2344,15 +2344,10 @@ impl<S: Decide<Value = S>> Trim<S> {
             let Some(p) = self.period_values()[channel].filter(|p| *p > 0.0) else {
                 return vec![0.0];
             };
-            let lo = ((r0 - q1) / p).floor() - 1.0;
-            let hi = ((r1 - q0) / p).ceil() + 1.0;
-            let mut k = lo;
-            let mut out = Vec::new();
-            while k <= hi && out.len() <= COPIES {
-                out.push(k * p);
-                k += 1.0;
-            }
-            out
+            periods_onto((q0, q1), (r0, r1), p)
+                .take(COPIES + 1)
+                .map(|k| k * p)
+                .collect()
         };
         let (us, vs) = (shifts(0, q.u, self.reach.u), shifts(1, q.v, self.reach.v));
         if us.len() * vs.len() > COPIES {
@@ -2388,6 +2383,15 @@ impl<S: Decide<Value = S>> Trim<S> {
             band,
         )
     }
+}
+
+/// **The whole numbers of periods `p` that can move the range `q` onto a
+/// point of the range `onto`**, ascending, and one more at each end, so
+/// that none is lost to the quotients' rounding.
+pub(crate) fn periods_onto(q: (f64, f64), onto: (f64, f64), p: f64) -> impl Iterator<Item = f64> {
+    let first = ((onto.0 - q.1) / p).floor() - 1.0;
+    let last = ((onto.1 - q.0) / p).ceil() + 1.0;
+    core::iter::successors(Some(first), |k| Some(k + 1.0)).take_while(move |k| *k <= last)
 }
 
 impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {

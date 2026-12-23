@@ -5,12 +5,13 @@
 use std::sync::Arc;
 
 use geom::{Curve3, Surface};
+use geom_core::interval::certified_hi;
 use geom_core::scalar_map::Reads;
 use geom_core::{Band, CertifiedBounds, CertifiedEnclosure, Interval};
 
 use super::{
-    FittedChart, Pcurve, PcurveCache, fitted_lane, held_net, iso_arc_envelope, iso_arc_span_slack,
-    iso_envelope,
+    ChartLine, FittedChart, Pcurve, PcurveCache, fitted_lane, held_net, iso_arc_envelope,
+    iso_arc_span_slack, iso_envelope,
 };
 
 impl<T: CertifiedBounds> PcurveCache<T> {
@@ -31,13 +32,17 @@ impl<T: CertifiedBounds> PcurveCache<T> {
     ///
     /// `None` where the surface is no spline chart, where the row's class
     /// does not bound the miss (its check 4 refuses, a fitted image's past
-    /// `band`'s zero included), and where the bound does not certify.
+    /// `band`'s zero included), and where the span or the bound does not
+    /// certify.
     #[must_use]
     pub fn trim_error(&self, carrier: &Curve3<T>, surface: &Surface<T>, band: Band) -> Option<f64> {
         let surface = surface.read_brackets();
         let chart = surface.spline_chart()?;
         let carrier = carrier.read_brackets();
         let span = (self.param_start, self.param_end).read_brackets();
+        // The premise the certificate's check 2 gives `fitted_lane`, which
+        // reads the ends' brackets and not whether they stand for a value.
+        span.0.certified_bracket().and(span.1.certified_bracket())?;
         let net = |image: &Arc<geom::NurbsCurve2<T>>| {
             fitted_lane(
                 &carrier,
@@ -51,29 +56,37 @@ impl<T: CertifiedBounds> PcurveCache<T> {
         let envelope: Interval = match &self.pcurve {
             Pcurve::Fitted(held) => net(held_net::<T>(held))?,
             Pcurve::General(image) => net(image)?,
-            Pcurve::IsoLine { .. } => {
-                let Some(Pcurve::IsoLine { line, at0, rate }) = self.pcurve.read_brackets() else {
-                    unreachable!("an iso line walks to an iso line")
+            Pcurve::IsoLine { line, at0, rate } => {
+                let (value, at0, rate) = (line.value, *at0, *rate).read_brackets();
+                let line = ChartLine {
+                    axis: line.axis,
+                    value,
                 };
                 iso_envelope(chart, (line, at0, rate), span, &carrier, band).ok()?
             }
-            Pcurve::IsoArc { .. } => {
-                let image = self.pcurve.read_brackets()?;
-                let (Pcurve::IsoArc { t0, angle, .. }, Curve3::Circle(circle)) = (&image, &carrier)
-                else {
+            Pcurve::IsoArc {
+                line,
+                g0,
+                gd,
+                t0,
+                angle,
+                breaks,
+                ends,
+            } => {
+                let Curve3::Circle(circle) = &carrier else {
                     return None;
                 };
-                let slack = iso_arc_span_slack(span, (*t0, *angle), &carrier, band).ok()?;
-                iso_arc_envelope(&image, circle, chart, slack, band).ok()?
+                let placed = (line.point(*g0), line.vector(*gd)).read_brackets();
+                let arc = (*t0, *angle).read_brackets();
+                let ends = ends.to_vec().read_brackets();
+                let slack = iso_arc_span_slack(span, arc, &carrier, band).ok()?;
+                iso_arc_envelope(placed, arc, (breaks, &ends), circle, chart, slack, band).ok()?
             }
             Pcurve::Harmonic { .. }
             | Pcurve::FocalSection(_)
             | Pcurve::Spiric { .. }
             | Pcurve::Projected(_) => return None,
         };
-        envelope
-            .certified_bracket()
-            .map(|(_, hi)| hi)
-            .filter(|hi| hi.is_finite())
+        Some(certified_hi(envelope)).filter(|hi| hi.is_finite())
     }
 }

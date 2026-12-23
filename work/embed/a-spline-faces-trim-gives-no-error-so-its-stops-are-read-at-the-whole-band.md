@@ -10,13 +10,13 @@ cost: M
 ---
 
 
-`EdgeErrors::of` (`crates/topo/src/cell_region.rs`) derives an edge's
-error by the edge certificate's reading of one operand
+Before this change `EdgeErrors::of` (`crates/topo/src/cell_region.rs`)
+derived every edge's error by the edge certificate's reading of one operand
 (`geom_brep::edge_operand`), which takes analytic surfaces alone. On a
-spline face it gives nothing, so every stop there is read at K·ε.
+spline face it gave nothing, so every stop there was read at K·ε.
 
-**What it costs.** Today `near_region_lifted` leaves a spline face
-undecided before it reads a stop (no reach), so only `cell_region` pays.
+**What it cost.** `near_region_lifted` leaves a spline face undecided
+before it reads a stop (no reach), so only `cell_region` paid.
 `embed/head-on-any-carrier` replaces the head's surface reading by a path
 in the chart that needs no reach, and will read these stops. That lane
 counts 18 of 144 synthetic steep heads on the pinned corner's walls that
@@ -64,9 +64,21 @@ page.
 - **A vertex's** is the farthest the chart reaches from it over its joints'
   boxes (`crates/topo/src/spline_stops.rs`), since a joint is closed by a
   segment, or read at the meet of a row and a column.
-- **The door is placed at `(m, 2m)`** (`placement_band`). At `(ε, 2ε)` the
+- **An edge the face uses twice** (a seam, a strut) is no stop, but the
+  door reads it in two rows, and a cell between two images that part would
+  read as outside the face. Its error, the worst of its rows', is carried
+  (`BoundaryStop::Twice`) and bounds the door's band from below.
+- **The door is placed at `(m, 2m)`** (`placement_band`): `m` is the
+  greatest error of the trim or the `ADMISSION_FLOOR` (1.8e-12 m), whichever
+  is more, plus the station's distance from its own lift. At `(ε, 2ε)` the
   teapot's `18v5` beside `20v1` still refused, in a scratch tree with the
   rest ask wired; it cleared with `m` at ε/4.
+- **What moves both ways.** Where a chart lies within the band of its edges,
+  cells go only from undecided to decided. Where it lies past the band, as a
+  chart moved off its edges can, some go the other way: the error certified
+  there is past the band, and the stop was cleared at the band before. The
+  review of PR 10153 counted 95 such cells, all on charts 12 to 15 ε off
+  their edges, and none that was decided wrongly on either reading.
 - **The tour** (84 bodies, `ci-tour` profile, ε 1e-9; old and new reading
   from one binary): the same verdict and counts on each. Its 80 spline
   faces have 320 edges and 320 vertices, none at the band:

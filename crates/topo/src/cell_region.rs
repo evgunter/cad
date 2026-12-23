@@ -310,19 +310,27 @@ fn place<T: geom_brep::ScalarLanes>(
 /// half the `ε` it was certified at. An edge's nappe is read past the
 /// band's top, no less than the edge's own distance from the carrier.
 ///
-/// On a spline face the errors are measured ones and can be under the
-/// door's own rounding, so it is placed at `(m, 2m)`, `m` over both. The
-/// rounding of the station is `rounded`, its distance from its own lift:
-/// it grows with how far out the face lies, past any floor (`1e-11` m at
-/// 980 m on the nets measured), so it is measured and not assumed. What the door cuts, the
-/// chart's cells and the trim's pieces, it holds near their own middles,
-/// and is off by less than the [`geom_core::tolerance::ADMISSION_FLOOR`]
-/// (`spline_stops::rows::the_doors_rounding_is_under_its_least_band`). So
-/// `m` is the floor or the greatest error, whichever is more, and
-/// `rounded`. A centre within `2m` of the trim is undecided there, however
-/// small the error. So is every centre where the door settles a chart's
-/// closure or a ring's place at `band` and not at `m`: it reads no trim
-/// then.
+/// On a spline face the errors can be under the door's own rounding, so it
+/// is placed at `(m, 2m)`, `m` the greatest error or the
+/// [`geom_core::tolerance::ADMISSION_FLOOR`], whichever is more, plus
+/// `rounded`, the station's distance from its own lift. The floor is over
+/// what the door's cuts are off by
+/// (`spline_stops::rows::the_doors_rounding_is_under_its_least_band`); the
+/// station's rounding grows with how far out the face lies, past any floor.
+/// A centre within `2m` of the trim is undecided, however small the error.
+///
+/// **An edge used twice** ([`BoundaryStop::Twice`]) is cleared by nothing,
+/// so here its error keeps the door out of the gap between its two images
+/// `P` and `Q`. Both lie within `m` of the edge at one parameter `t`, so
+/// `S(P(t))` and `S(Q(t))` are at most `2m` apart. The parity counts one
+/// image without the other only at a chart point on a segment from some
+/// `P(t)` to `Q(t)`, which is then within `m` of the nearer end, by the
+/// chart's inf-side arms the door meters a gap with. The door names a side
+/// only past `2m` of every image. At a joint the same holds of the images'
+/// ends, by the vertex's error. Where a row gives no error the door is
+/// placed at `band`, past every image a row at rest certifies; where one
+/// gives an error past `band`'s top, at that error whatever the other
+/// stops say, since no stop was cleared past it.
 ///
 /// The other carriers are [`placed_at_the_band`].
 fn placement_band<T: geom_core::Real>(
@@ -331,6 +339,18 @@ fn placement_band<T: geom_core::Real>(
     rounded: Interval,
     band: Band,
 ) -> Band {
+    let twice = boundary
+        .iter()
+        .map(|stop| match stop {
+            BoundaryStop::Twice(StopError::Certified(m)) => *m,
+            _ => 0.0,
+        })
+        .fold(0.0_f64, f64::max);
+    let band = if twice > band.escalate() {
+        Band::new(twice, 2.0 * twice).unwrap_or(band)
+    } else {
+        band
+    };
     if placed_at_the_band(surface) {
         return band;
     }
@@ -338,7 +358,8 @@ fn placement_band<T: geom_core::Real>(
     for stop in boundary {
         match stop {
             BoundaryStop::Vertex(_, StopError::Certified(m))
-            | BoundaryStop::Arc(_, StopError::Certified(m)) => {
+            | BoundaryStop::Arc(_, StopError::Certified(m))
+            | BoundaryStop::Twice(StopError::Certified(m)) => {
                 worst = worst.max(*m);
             }
             _ => return band,
@@ -509,6 +530,11 @@ pub(crate) enum BoundaryStop {
     /// A non-seam edge's carrier and parameter span, and the trim's
     /// certified error along it ([`StopError`]).
     Arc(Box<LiftedArc>, StopError),
+    /// One of the two uses a spline face makes of an edge, and the error of
+    /// its image: clear of every set, since the face lies on both sides of
+    /// the edge, but it bounds the band the door is placed at from below
+    /// ([`placement_band`]).
+    Twice(StopError),
     /// A face that does not resolve: never clear.
     Unreadable,
 }
@@ -516,6 +542,12 @@ pub(crate) enum BoundaryStop {
 /// Every vertex of `face`, and every edge of it that is not a seam, in
 /// walk order and lifted, each with the trim's certified error there
 /// ([`StopError`]), ending at the first thing the walk could not read. A
+/// spline face's door reads an edge used twice in its two rows, so there
+/// each row's error is kept ([`BoundaryStop::Twice`]). Every other door
+/// reads its one carrier in space: a plane's walk
+/// (`contain::boundary_pre_pass` and the parity after it) crosses that
+/// carrier once for each use, and a curved carrier's region
+/// (`region::boundary`) leaves the edge out. A
 /// sweep lifts a face's boundary once and asks it of every cell. `band` is
 /// the one an edge's error is derived at. A face that does not resolve is
 /// unreadable; past it every hop is a link
@@ -548,36 +580,32 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
             edges.push(None);
             continue;
         };
-        let (start, end) = crate::query::edge_ends(body, e.key());
         // Null scaffolding has no carrier: its locus is its vertex.
         let arc = e.certified().map(|curve| Box::new(lift_arc(curve)));
-        if let Some(surface) = charted {
-            let seam = on_face(e.record().he_plus) && on_face(e.record().he_minus);
-            let along = match e.certified() {
-                Some(curve) if !seam => {
-                    crate::spline_stops::edge_error(body, he, curve, surface, band)
+        let along = if let Some(surface) = charted {
+            e.certified().map_or(StopError::Band, |curve| {
+                crate::spline_stops::edge_error(body, he, curve, surface, band)
+            })
+        } else {
+            let (start, end) = crate::query::edge_ends(body, e.key());
+            let errors = match (e.certified(), &arc, surface) {
+                (Some(curve), Some(arc), Some(surface)) => {
+                    let ends = [start, end].map(|v| {
+                        crate::readback::vertex_point(body, v)
+                            .ok()
+                            .map(|p| p.map(Interval::from_certified))
+                    });
+                    EdgeErrors::of(curve, arc, surface, ends, band)
                 }
-                _ => StopError::Band,
+                _ => EdgeErrors::BAND,
             };
-            edges.push(Some((arc, along)));
-            continue;
-        }
-        let errors = match (e.certified(), &arc, surface) {
-            (Some(curve), Some(arc), Some(surface)) => {
-                let ends = [start, end].map(|v| {
-                    crate::readback::vertex_point(body, v)
-                        .ok()
-                        .map(|p| p.map(Interval::from_certified))
-                });
-                EdgeErrors::of(curve, arc, surface, ends, band)
+            for v in [start, end] {
+                let held = at_vertex.entry(v).or_insert(errors.at_ends);
+                *held = held.worst(errors.at_ends);
             }
-            _ => EdgeErrors::BAND,
+            errors.along
         };
-        for v in [start, end] {
-            let held = at_vertex.entry(v).or_insert(errors.at_ends);
-            *held = held.worst(errors.at_ends);
-        }
-        edges.push(Some((arc, errors.along)));
+        edges.push(Some((arc, along)));
     }
     for (member, lifted) in f.boundary().zip(edges) {
         let point = body.member_point(&member).map(Interval::from_certified);
@@ -596,10 +624,11 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         let Some(arc) = arc else {
             continue;
         };
-        if on_face(e.record().he_plus) && on_face(e.record().he_minus) {
-            continue;
+        if !(on_face(e.record().he_plus) && on_face(e.record().he_minus)) {
+            stops.push(BoundaryStop::Arc(arc, error));
+        } else if charted.is_some() {
+            stops.push(BoundaryStop::Twice(error));
         }
-        stops.push(BoundaryStop::Arc(arc, error));
     }
     stops
 }
@@ -686,10 +715,8 @@ impl EdgeErrors {
         band: Band,
     ) -> Self {
         let certificate = T::held(curve.certificate());
-        // A certified bracket holds no NaN; it may be unbounded.
         let upper = |x: Interval| {
-            geom_core::CertifiedEnclosure::certified_bracket(x)
-                .map(|(lo, hi)| hi.max(-lo))
+            Some(geom_core::interval::certified_hi(geom_core::Real::abs(x)))
                 .filter(|hi| hi.is_finite())
         };
         let lifted = geom_core::scalar_map::Reads::read_brackets(surface);
@@ -806,6 +833,7 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
                 })
             })
         }
+        BoundaryStop::Twice(_) => true,
         BoundaryStop::Unreadable => false,
     })
 }
@@ -981,6 +1009,7 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let boundary_free = boundary.iter().all(|stop| match stop {
         BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
         BoundaryStop::Arc(arc, error) => clear(RunPart::Edge(&arc.0, arc.1), *error),
+        BoundaryStop::Twice(_) => true,
         BoundaryStop::Unreadable => false,
     });
     if !boundary_free {

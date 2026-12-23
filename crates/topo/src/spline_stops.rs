@@ -27,14 +27,20 @@
 //! What is left between the two is the door's rounding of them, which the
 //! band it is placed at covers (`cell_region::placement_band`).
 //!
-//! **An edge the face uses twice**, a seam or a strut, is no stop: the face
-//! lies on both sides of it. Each of its uses has its own row and its own
-//! joints, and a vertex's error is the worst of every joint there.
+//! **An edge the face uses twice**, a seam or a strut, is no stop, since
+//! the face lies on both sides of it: a cell across it is a cell of the
+//! face. But the door reads the edge in its two rows, a seam's a period
+//! apart, and each is certified for itself, so the two images can part and
+//! the parity between them reads as if the face were not there. So each
+//! use's error is carried ([`crate::cell_region::BoundaryStop::Twice`]) for
+//! the band the door is placed at to cover that gap
+//! (`cell_region::placement_band` says why the worse of the two is enough). A vertex's error is the worst of every joint there, of
+//! either use.
 
 use std::collections::BTreeMap;
 
 use geom::Surface;
-use geom_core::interval::Interval;
+use geom_core::interval::{Interval, certified_hi};
 use geom_core::scalar_map::Reads;
 use geom_core::{Band, CertifiedBounds, CertifiedEnclosure, Decide, Point3};
 
@@ -43,6 +49,7 @@ use crate::cell_region::StopError;
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::proven;
 use crate::pcurves::{ChartPeriods, Lift};
+use crate::spline_trim::periods_onto;
 
 /// **An edge's error on the spline face its half `he` bounds**: the bound
 /// its row certifies on the distance between the image and the edge
@@ -84,8 +91,8 @@ pub(crate) fn edge_error<T: CertifiedBounds>(
 // chart through Interval::from_certified for cell_region's stops
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: the chart's closures, decided again here as the trim's own \
-              reading decides them, only pick the margin a stop is decided at"
+    reason = "reader door, dropped: the chart's closures only pick the copies a joint is read at, \
+              and one read closed that the trim reads open only raises an error"
 )]
 pub(crate) fn vertex_errors<T: Decide + CertifiedBounds>(
     body: &Body<T>,
@@ -94,7 +101,16 @@ pub(crate) fn vertex_errors<T: Decide + CertifiedBounds>(
     band: Band,
 ) -> BTreeMap<VertexKey, StopError> {
     let mut errors = BTreeMap::new();
-    let (periods, _) = geom_core::k_stats::detached(|| ChartPeriods::of(surface, band));
+    // The trim takes a query's copies along each channel it decides closed
+    // at the band the door is placed at, `(m, 2m)` with `2m` under `band`'s
+    // top, or `band`. A channel closed within either's zero is closed
+    // within half that top, so every copy it can read is read here. It can
+    // part from this one way: a channel open there and closed here, whose
+    // one copy more can only raise an error.
+    let Ok(widest) = Band::new(0.5 * band.escalate(), band.escalate()) else {
+        return errors;
+    };
+    let (periods, _) = geom_core::k_stats::detached(|| ChartPeriods::of(surface, widest));
     let lifted = surface.read_brackets();
     let Some(chart) = lifted.spline_chart() else {
         return errors;
@@ -174,15 +190,10 @@ impl Axis {
                 if !(p > 0.0 && hi - lo < p) {
                     return None;
                 }
-                // One period past the domain's own at each side, so the
-                // copy at the domain's other end is met whatever rounded.
-                let (first, last) = (((lo - d1) / p).floor(), ((hi - d0) / p).ceil());
-                let count = (last - first) as u32;
-                (0..=count)
-                    .filter_map(|k| {
-                        let n = first + f64::from(k);
+                periods_onto((lo, hi), self.domain, p)
+                    .filter_map(|n| {
                         let by = period * Interval::from_bounds(n, n);
-                        let moved = Interval::from_bounds(lo, hi) - by;
+                        let moved = Interval::from_bounds(lo, hi) + by;
                         clip(moved.certified_bracket()?)
                     })
                     .collect()
@@ -202,11 +213,8 @@ fn farthest(
     u.iter()
         .flat_map(|&u| v.iter().map(move |&v| (u, v)))
         .map(|(u, v)| {
-            (surface.rect_enclosure(u, v) - at)
-                .norm()
-                .certified_bracket()
-                .map(|(_, hi)| hi)
-                .filter(|hi| hi.is_finite())
+            let off = (surface.rect_enclosure(u, v) - at).norm();
+            Some(certified_hi(off)).filter(|hi| hi.is_finite())
         })
         .try_fold(0.0_f64, |worst, off| off.map(|off| worst.max(off)))
 }

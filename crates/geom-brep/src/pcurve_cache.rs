@@ -5576,9 +5576,9 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
     // knot domain is stored `f64`, and the outer ends are the edge
     // interval's evaluation bracket (`Bounds`), so the comparison decides
     // containment of every point the scalar admits and rounds nothing. A
-    // bracket whose decoration refuses never reaches here: check 2 of
-    // `run_fitted_checks`, this gate's only caller, has already decided
-    // `t1 − t0` through `decide`, which refuses an uncertified value.
+    // bracket whose decoration refuses never reaches here: each caller
+    // has refused it first, `run_fitted_checks` where its check 2 decides
+    // `t1 − t0`, and `PcurveCache::trim_error` by asking both ends.
     let (d0, d1) = image.knots_f64_interim().domain();
     let (lo, hi) = crate::carrier_net::outer_ends((t0, t1));
     if !(d0 <= lo && hi <= d1) {
@@ -5617,7 +5617,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
                 | Surface::Sphere { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. } => unreachable!(
-                    "fitted_lane: `run_fitted_checks` admits only a spline chart at check 1"
+                    "fitted_lane: its callers hand `FittedChart::Spline` only a spline chart"
                 ),
             };
             scoords = chart.certified_coords();
@@ -11275,7 +11275,15 @@ fn run_iso_arc_checks<T: Decide>(
     )?;
 
     // ---- Check 4: the rational control-difference hull. ----
-    let envelope = iso_arc_envelope(&pcurve, circle, payload, slack_span, band)?;
+    let envelope = iso_arc_envelope(
+        (line.point(g0), line.vector(gd)),
+        (at0, angle),
+        (breaks, ends),
+        circle,
+        payload,
+        slack_span,
+        band,
+    )?;
     envelope_verdict(envelope, band, || PcurveCheck::Envelope)?;
 
     Ok(PcurveCertificate::closed(
@@ -11327,30 +11335,20 @@ fn iso_arc_span_slack<T: Decide>(
 }
 
 /// **Check 4 of [`run_iso_arc_checks`] before its verdict**: the arc-rim
-/// class's bound on `sup |S(P(t)) − C(t)|`, `slack_span` the overshoot its
-/// check 2 admitted.
+/// class's bound on `sup |S(P(t)) − C(t)|`, for the image that runs from
+/// `p0` by `pd` over the arc `(at0, angle)`, its sub-arc `breaks` and end
+/// weights as [`Pcurve::IsoArc`] states them, and `slack_span` the
+/// overshoot its check 2 admitted.
 #[allow(clippy::too_many_lines)] // one bound, kept whole
 fn iso_arc_envelope<T: Decide>(
-    pcurve: &Pcurve<T>,
+    (p0, pd): (Point2<T>, Vec2<T>),
+    (at0, angle): (T, T),
+    (breaks, ends): (&KnotVector, &[T]),
     circle: &geom::Circle<T>,
     payload: &geom::NurbsSurface<T>,
     slack_span: T,
     band: Band,
 ) -> Result<T, PcurveCertifyError> {
-    let Pcurve::IsoArc {
-        line,
-        g0,
-        gd,
-        t0: at0,
-        angle,
-        breaks,
-        ends,
-    } = pcurve
-    else {
-        unreachable!("iso_arc_envelope reads an IsoArc: its callers dispatch on the variant")
-    };
-    let (at0, angle) = (*at0, *angle);
-    let (p0, pd) = (line.point(*g0), line.vector(*gd));
     let radius = circle.radius();
     let esc = |cause| PcurveCertifyError::Escalated {
         check: PcurveCheck::Envelope,

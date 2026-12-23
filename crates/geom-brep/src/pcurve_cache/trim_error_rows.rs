@@ -96,25 +96,56 @@ fn a_moved_charts_side_reads_how_far_it_moved() {
     }
 }
 
-/// **The error is never rounded under the distance.** The square's side
-/// moved by `(0, a, b)` units of `2⁻⁴⁰` lies `√(a² + b²)` of them off,
-/// compared by the exact sign of the error's square less `a² + b²`. Red
-/// where the envelope is read at `f64`, whose root rounds under some of
-/// these.
+/// **A span whose end stands for no value gives no error.** An end that
+/// was computed off its domain still carries finite bounds, inside the
+/// image's: a reader of the bounds alone would take them. Red, for the
+/// net, where the ends are not asked.
+#[test]
+fn a_span_that_does_not_certify_gives_no_error() {
+    use geom_core::{CertifiedEnclosure as _, Interval, scalar_map::Included as _};
+    let (chart, side) = (square([Vec3::zero(); 4]).included(), side().included());
+    let net = NurbsCurve2::new(
+        linear(1.0),
+        vec![Point2::new(0.0, 0.0), Point2::new(1.0, 0.0)],
+        vec![1.0; 2],
+    )
+    .unwrap();
+    let at = |x: f64| Interval::from_bounds(x, x);
+    let mut row = PcurveCache::certify_stated_image(
+        &Pcurve::General(Arc::new(net.included())),
+        (at(0.0), at(1.0)),
+        &side,
+        &chart,
+        band(),
+        Some(crate::FittedLane::certified()),
+    )
+    .unwrap();
+    assert!(row.trim_error(&side, &chart, band()).is_some());
+    let end = geom_core::Real::sqrt(Interval::from_bounds(-1.0, 1.0));
+    assert_eq!(end.certified_bracket(), None);
+    assert_eq!(geom_core::Bounds::hi(end), 1.0);
+    row.param_end = end;
+    assert_eq!(row.trim_error(&side, &chart, band()), None);
+}
+
+/// **The error is never rounded under the distance**, of either row. The
+/// square's side moved by `(0, a, b)` units of `2⁻⁴⁰` lies `√(a² + b²)` of
+/// them off, compared by the exact sign of the error's square less
+/// `a² + b²`. Red where the envelope is read at `f64`, whose root rounds
+/// under some of these.
 #[test]
 fn the_error_is_rounded_over_the_distance() {
     let unit = 2.0_f64.powi(-40);
-    let (_, row) = rows().into_iter().next().unwrap();
-    for a in 1..12_u32 {
-        for b in a..12 {
-            let (a, b) = (f64::from(a), f64::from(b));
-            let by = Vec3::new(0.0, a * unit, b * unit);
-            let error = row.trim_error(&side(), &square([by; 4]), band());
-            let units = error.unwrap() / unit;
-            assert!(
-                units.mul_add(units, -(a * a + b * b)) >= 0.0,
-                "({a}, {b}): {units:e}"
-            );
+    for (what, row) in rows() {
+        for a in 1..12_u32 {
+            for b in a..12 {
+                let (a, b) = (f64::from(a), f64::from(b));
+                let by = Vec3::new(0.0, a * unit, b * unit);
+                let error = row.trim_error(&side(), &square([by; 4]), band());
+                let units = error.unwrap() / unit;
+                let over = units.mul_add(units, -(a * a + b * b));
+                assert!(over >= 0.0, "{what}, ({a}, {b}): {units:e}");
+            }
         }
     }
 }
