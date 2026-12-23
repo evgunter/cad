@@ -1913,7 +1913,7 @@ impl<T: Decide> RowSpans<T> {
         let knots = row.knot_values();
         let speeds = row.span_speed_upper_bounds()?;
         Some(Self {
-            breaks: knots.runs().map(|(b, _)| b).collect(),
+            breaks: knots.breakpoints().collect(),
             last: span_indices(knots),
             speeds: speeds.into_iter().map(|(_, speed)| speed).collect(),
         })
