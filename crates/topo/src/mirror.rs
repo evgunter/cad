@@ -27,19 +27,33 @@
 //!    already inside out; an offset surface's distance is negated with
 //!    its base's normal. Every certificate is carried: a reflection
 //!    keeps every distance one states.
-//! 2. **The per-entity reversal** ([`crate::Body::revert`]'s map): every
-//!    half-edge cycle reversed, every outward side flipped once, a
-//!    plane's chart images re-stated under `(u, v) ↦ (u, −v)`.
-//!    `revert`'s refusal of two edges on one segment is not asked: it
-//!    guards the COMPLEMENT, whose wedges pair the sheets differently,
-//!    while a reflection maps each wedge onto a wedge.
-//! 3. **Pcurve rows and joints dropped** on the image. A row on an
+//! 2. **Pcurve rows and joints dropped** on the image. A row on an
 //!    analytic chart restated with its azimuth negated is the same
 //!    locus, but it lands on a branch a whole period off the one a fresh
 //!    mint takes, which tier 3 reads as a deck shift
 //!    (`EnvelopeTerm::FidelityU`), so the rows are derived again rather
 //!    than restated: by the finish that takes the image, or by the
 //!    reflection arm of [`crate::FinishedBody::moved`].
+//! 3. **The images a description states, placed again.** A description
+//!    is not dropped with the rows, and two of the forms it states an
+//!    image in are not this body's as step 1 leaves them. A shared
+//!    row's on an analytic wall is read as a row is, against the image
+//!    the mint places (C4), and its negated azimuth stands off that one
+//!    as a row's does. A projected image on an analytic chart holds its
+//!    carrier in the chart's frame and has no restatement. Each is
+//!    derived again from the mapped carrier on the mapped chart
+//!    ([`geom_brep::Pcurve::placed_again`]), at the caller's band,
+//!    since which period an angle belongs to is placement's to decide.
+//!    Placing reads the carrier and never the stated coordinates, so a
+//!    source whose stated image is wrong mirrors to one whose image is
+//!    right. Every other stated image is read by its miss in space, which
+//!    a whole period does not move, and stays as step 1 restates it.
+//! 4. **The per-entity reversal** ([`crate::Body::revert`]'s map): every
+//!    half-edge cycle reversed, every outward side flipped once, and
+//!    every image stated in a plane's chart re-stated under `(u, v) ↦
+//!    (u, −v)`. `revert`'s refusal of two edges on one segment is not
+//!    asked: it guards the COMPLEMENT, whose wedges pair the sheets
+//!    differently, while a reflection maps each wedge onto a wedge.
 //!
 //! The net effect, face by face: a plane's normal is `M·n` and its chart
 //! `v` reversed; an analytic face keeps its `sense` and its chart's
@@ -48,13 +62,13 @@
 //! P2's open claim, whether the loops' reversal under a reflection and
 //! the normal flip cancel so no half-edge is reversed, is refuted at
 //! step 1: they would cancel only for a body that bounds its complement,
-//! which is why step 2 reverses both.
+//! which is why step 4 reverses both.
 //!
 //! # What the result is
 //!
 //! A body with the source's keys, arena for arena, so names read
 //! through it as through a copy. Its volume is the source's, which the
-//! tier-3 `+V` invariant checks: without step 2 it is negative. A
+//! tier-3 `+V` invariant checks: without step 4 it is negative. A
 //! spiric wall's restated offset `u0′ = −u0 − σμπ` rounds, as every
 //! mapped coordinate does.
 //!
@@ -63,11 +77,14 @@
 //! Every chart image has a mirror image, a spiric's included
 //! (`map_isometry`'s `reflected_image`).
 
+use geom_brep::{EdgeDescription, Pcurve};
 use geom_core::linalg::frame::{FrameError, mirror_across_plane, mirror_across_unit_plane};
-use geom_core::{Affine3, Decide, Point3, Real, Tol, UnitVec3, Vec3};
+use geom_core::{Affine3, Band, Decide, Point3, Real, Tol, UnitVec3, Vec3};
 
 use crate::body::Body;
-use crate::transform::{Isometry, TransformError, map_isometry};
+use crate::entity::EdgeKey;
+use crate::null::CurveGeom;
+use crate::transform::{Isometry, OrientationClass, TransformError, map_isometry};
 
 /// A reflection across a plane, decided at its one door
 /// ([`Reflection::across`]): its linear part is a Householder matrix,
@@ -109,20 +126,75 @@ impl<T: Real> Reflection<T> {
 
 /// The mirror image of `body` across `reflection`'s plane (module docs):
 /// a new body with the source's keys, every certificate carried and no
-/// pcurve row. It is the construction-state map; a finished body mirrors
-/// through [`crate::FinishedBody::moved`], which carries its verdict too.
+/// pcurve row, its stated chart images placed at `tol`. It is the
+/// construction-state map; a finished body mirrors through
+/// [`crate::FinishedBody::moved`], which carries its verdict too.
 ///
 /// # Errors
 ///
-/// [`TransformError`], as [`crate::transform_rigid`].
+/// [`TransformError`], as [`crate::transform_rigid`];
+/// [`TransformError::Unplaced`] and [`TransformError::PlacedOffItsRow`]
+/// where a stated image cannot be placed on its mapped chart at `tol`,
+/// and [`TransformError::Band`] where `tol` forms no band.
 pub fn mirror_body<T: Decide>(
     body: &Body<T>,
     reflection: &Reflection<T>,
+    tol: Tol,
 ) -> Result<Body<T>, TransformError> {
+    let band = Band::linear(tol).map_err(TransformError::Band)?;
     let mut inside_out = map_isometry(body, &Isometry::Improper(*reflection))?.body;
     inside_out.pcurves.clear();
     inside_out.joints.clear();
+    place_stated_images(&mut inside_out, band)?;
     Ok(inside_out.reverted())
+}
+
+/// Places again every image an edge's description states that the map
+/// does not restate as this body's (module docs, step 3). Each
+/// certificate is carried as the map carried it: it states distances of
+/// the source's locus, and the placed image is that locus's own.
+fn place_stated_images<T: Decide>(body: &mut Body<T>, band: Band) -> Result<(), TransformError> {
+    let edges: Vec<(EdgeKey, crate::geometry::CurveKey)> =
+        body.edges().map(|(k, e)| (k, e.curve)).collect();
+    let mut placed = slotmap::SecondaryMap::new();
+    for (edge, curve) in edges {
+        if placed.insert(curve, ()).is_some() {
+            continue;
+        }
+        let Some(CurveGeom::Certified(held)) = body.curves.get(curve) else {
+            unreachable!("{edge:?}: the map refuses an edge with no certified curve")
+        };
+        let row = match held.description() {
+            // A shared row's images: its witness form states none.
+            EdgeDescription::Intersection { .. } => true,
+            EdgeDescription::Chart(_) => false,
+            EdgeDescription::TangentIntersection { .. }
+            | EdgeDescription::OnPair { .. }
+            | EdgeDescription::Scaffold(_) => continue,
+        };
+        let description = held.description().try_map_stated_images(
+            |surface, image| match body.get_surface(surface) {
+                Ok(s)
+                    if OrientationClass::of(s) == OrientationClass::Analytic
+                        && (row || matches!(image, Pcurve::Projected(_))) =>
+                {
+                    image
+                        .placed_again(held.stored_carrier(), held.params(), s, band)
+                        .map_err(|refusal| TransformError::Unplaced { edge, refusal })
+                }
+                _ => Ok(image.clone()),
+            },
+            || TransformError::PlacedOffItsRow { edge },
+        )?;
+        let restated = held.carried(
+            held.stored_carrier().clone(),
+            T::one(),
+            description,
+            held.authority(),
+        );
+        body.curves[curve] = CurveGeom::Certified(restated);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -149,7 +221,7 @@ mod tests {
         let (body, face) = crate::fixtures::approx_faced_body::<f64>();
         let reflection =
             Reflection::across(Point3::new(0.1, -0.2, 0.3), Vec3::new(1.0, 2.0, 3.0), tol).unwrap();
-        let image = mirror_body(&body, &reflection).expect("an offset face mirrors");
+        let image = mirror_body(&body, &reflection, tol).expect("an offset face mirrors");
         let m = reflection.to_affine();
         let surface = |b: &Body<f64>| b.proven_face(face).surface().unwrap().clone();
         let (source, mapped) = (surface(&body), surface(&image));

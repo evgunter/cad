@@ -2291,7 +2291,7 @@ fn plane_torus_axis_parallel_off_axis_is_two_spiric_ovals() {
 /// **A spiric holds its torus's ring** (`[sizes]`, Q4): the
 /// two ovals of an off-axis plane carry the very ring the torus holds,
 /// bit for bit, and the section decides nothing of it again: no
-/// `torus_tube_positive` or `ring_torus_convention` verdict is logged
+/// `geom::RadiusMint::TorusTube` or `geom::RingConvention::Ring` verdict is logged
 /// while it is read.
 ///
 /// Mutant: the spiric's mint re-deciding the ring from its numbers
@@ -2323,7 +2323,9 @@ fn a_spiric_holds_its_toruss_ring_and_the_section_decides_none() {
         .verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|&p| p == "torus_tube_positive" || p == "ring_torus_convention")
+        .filter(|&p| {
+            p == geom::RadiusMint::TorusTube.key() || p == geom::RingConvention::Ring.key()
+        })
         .collect();
     assert!(
         ring_rows.is_empty(),
@@ -2333,7 +2335,7 @@ fn a_spiric_holds_its_toruss_ring_and_the_section_decides_none() {
 
 /// The general-rung refusals are DIFFERENT decisions and each is named:
 /// an axis-parallel plane at or past the inner equator (no two ovals —
-/// `pt_spiric_two_ovals`'s refusing arm) and generic tilt (naming the
+/// `geom::SpiricSite::PlaneTorusTwoOvals`'s refusing arm) and generic tilt (naming the
 /// Villarceau bitangent case as deliberately unclassified). The axis
 /// rows are lane choices, so a tilt in their band takes the definite
 /// arm's lane and refuses as the generic tilt does; the gap row in band
@@ -2809,7 +2811,7 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
         surf::unminted(3.0 * eps())
             .expect_err("a radius in the band is undecided")
             .predicate,
-        Some("surface_radius_positive"),
+        Some(geom::RadiusMint::Convention.key()),
         "the in-band radius"
     );
     // A half-angle one ulp inside either end of its range is decided
