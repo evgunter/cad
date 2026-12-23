@@ -677,6 +677,35 @@ mod loop_tube_rows {
         height_against_tube(&extents(tube, Vec3::new(0.0, 0.0, 1.0)), height, band).unwrap()
     }
 
+    /// **An extent's two ends are its box's least and greatest corners**
+    /// to rounding, in random frames.
+    #[test]
+    fn an_extent_is_its_boxs_eight_corners() {
+        let mut g = test_utils::fuzz::start("an_extent_is_its_boxs_eight_corners");
+        for _ in 0..test_utils::fuzz::scaled(4000) {
+            let p = |g: &mut test_utils::fuzz::Rng, r: f64| {
+                [g.range(-r, r), g.range(-r, r), g.range(-r, r)]
+            };
+            let (c, d, lo) = (p(&mut g, 5.0), p(&mut g, 1.0), p(&mut g, 5.0));
+            let w = g.log_uniform(1e-12, 1.0);
+            let hi = lo.map(|x| x + w * g.unit());
+            let along = Vec3::new(d[0], d[1], d[2]);
+            let centre = Point3::new(c[0], c[1], c[2]);
+            let got = geom_brep::SsiLane::marched().extents_along((centre, along), &[(lo, hi)])[0];
+            let corners: [f64; 8] = core::array::from_fn(|corner| {
+                let pick = |i: usize| if (corner >> i) & 1 == 0 { lo[i] } else { hi[i] };
+                along.dot(Point3::new(pick(0), pick(1), pick(2)) - centre)
+            });
+            let least = corners.into_iter().fold(f64::INFINITY, f64::min);
+            let most = corners.into_iter().fold(f64::NEG_INFINITY, f64::max);
+            let slack = 1e-13;
+            assert!(
+                (got.0 - least).abs() <= slack && (got.1 - most).abs() <= slack,
+                "{got:?} against [{least:e}, {most:e}]"
+            );
+        }
+    }
+
     /// **Each of the loop's three readings refuses the tube it should**:
     /// a piece off the cut's half-plane, no piece wholly on one side of
     /// the meridian's plane (a straddling piece is no such piece), and a
