@@ -948,7 +948,9 @@ fn edge_contact<T: Decide>(
         Err(ContactRefusal::Wedge(crate::WedgeRefusal::Mixed(turn))) => {
             Err(CertifyError::ContactTurns { turn })
         }
-        Err(ContactRefusal::Contrary) => Err(CertifyError::ContactContrary { crossing: tangency }),
+        Err(ContactRefusal::Contrary { crossing }) => {
+            Err(CertifyError::ContactContrary { crossing })
+        }
     }
 }
 

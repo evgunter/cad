@@ -12,8 +12,19 @@ Final report ≤150 lines.
 
 ## 2. Verification
 
-**Hosted CI is the verification of record.** Push and let it run. It runs on
-hardware not shared with any other lane and its result is a durable artifact.
+**Verify your change whichever way is faster, locally or on CI, and only
+once** (Ev, 2026-12-23). Hosted CI is there to speed you up: its jobs run in
+parallel on machines that are not yours. Where a local run would be faster,
+queueing included, prefer it, and it counts:
+
+- **A local run stands in for CI** when it covers what the gate would have run
+  (the lint job's checks and the tests your change selects). List in the PR
+  body what ran and on which head. Once it is green, **do not wait for the
+  hosted run as well**: report the PR as ready to merge.
+- **If you leave it to CI**, wait for `gate ok`, and do not run the same tests
+  locally too. A quick local run while you edit, or to reproduce a failure, is
+  still fine.
+- Say which of the two you did. Never report a local run as a CI result.
 
 **The per-PR gate is sized for latency, and the nightly holds the rest.**
 `.github/workflows/ci.yml` runs the default-eps suite minus the slow set (the
@@ -68,13 +79,12 @@ wasm32. The `change filter` job's log prints what this run selected, and
 **Draft PRs do not run the gate at all.** Mark the PR ready for review when you
 want it gated; undrafting triggers a full run on the same head.
 
-**Run builds or tests locally only when it is genuinely faster for
-development**: a tight edit-compile loop on one failing test, reproducing a
-specific failure before you can fix it, or a case where a CI round trip would
-cost more than the fix itself. That is an iteration tool, not verification — it
-does not replace the CI result and it is not what you report green on. If CI
-cannot run at all, say so explicitly rather than substituting a local run
-silently.
+**When CI is in busy mode** (`python3 scripts/ci-busy.py status`, on a
+current main), runners are short, so a local run is usually faster.
+Keep your PR in draft until its review is in and its fixes are pushed.
+`closure` does not run, so a local run also takes the tests of the dependents
+your change could reach. Do this in a cloud session of your own, where it does
+not hold up your other work.
 
 When you do run locally:
 
@@ -88,8 +98,7 @@ When you do run locally:
   abandon the background row first.
   **A hosted CI wait is the same case, not an exception** — three lanes in one
   day parked on "the CI watcher will wake me" and had to be nudged awake.
-  "Push and let CI run" means CI is the verification of record, not that you
-  may sleep on it: poll the run's jobs API in the foreground (an until-loop
+  If you left your change to CI, that is not leave to sleep on it: poll the run's jobs API in the foreground (an until-loop
   inside one call) until it concludes, then report in the same turn.
 - When the build queue is busy, a blocking foreground wait is the correct state
   — re-issue a timed-out call rather than parking.
