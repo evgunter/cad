@@ -47,3 +47,31 @@ shape, not by a record (runs 48538232207 and 48542494378):
 - Of the same test's 1,730 log-and-pass asks, 30 refuse on a budget and
   85 answer `Crosses` at a distance of 9.7e-16 to 1.9e-15. That is a sub-ε crossing
   verdict, not a budget, and it is not traced here.
+
+## A cylinder face is read (2026-12-23)
+
+`census::self_ties` ties a vertex resting inside a cylinder face as it does one
+inside a plane, and the question punctures the face there
+(`census::ties::puncturable`). The two `reach_wall_chord_rows` tests that refused
+`VertexCurvedFace` build: `a_cube_touching_a_drum_at_a_corner_answers_its_closed_form`
+and `a_vertex_on_a_curved_face_is_confirmed_by_its_trim`.
+
+- **What certifies.** Logged over a corner on a drum's wall, standing off it and
+  reaching in from it: each of the 18 pairs of cells certified at the vertex alone
+  was parted by the wall's own carrier, the other face leaving it at first order
+  (`injective::departure`'s first separator). No new arm.
+- **It rests on the sides.** A corner wholly in the wall's own material reads
+  embedded at the question, and the sides at the vertex refuse it. The finish reads
+  them first (`record_ties::a_finish_reads_the_sides_at_a_walls_corner_before_it_asks`,
+  `record_ties::a_corner_on_a_wall_from_inside_its_material_is_refused_by_its_sides`).
+
+**Left on this row:**
+
+- A vertex on a sphere, cone, torus or spline face still refuses `VertexCurvedFace`.
+  No body is known to ask for one.
+- A corner with an **edge tangent to the wall across it** (square to the ruling,
+  bending off at second order) is valid, and its sides pass. The question refuses it
+  `Uncertified { Departure }`, after 74 s in an unoptimised build: nothing parts the
+  two at first order. Typed, but slow. No test's body has the shape.
+- A corner with a whole **face on the wall's tangent plane** is refused by its sides,
+  undecided (`Curved(Unreadable)`).
