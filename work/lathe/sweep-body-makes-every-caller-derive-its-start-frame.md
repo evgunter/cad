@@ -48,3 +48,7 @@ PR 6465 retired `path_start_frame`. The start-frame derivation is now one recipe
 The door this row asks for should call `RigidMotion::turned_onto` (`crates/geom-core/src/linalg/rigid_motion.rs`) on `RigidMotion::axes_xy(start)`, which refuses across the band around the written frame's `−z`. Interior stations are `sweep::sweep_places`. FRAME's designers left the door itself to STRUT, so PR 6465 adds none.
 
 - 2026-12-23 — moved from STRUT to LATHE by `git mv` when STRUT closed (`docs/doc-ledger/strut-leaves-the-tracker.md`), id and body unchanged.
+
+## The start point and tangent re-enter the caller's scalar by hand (SCALAR, 2026-12-23)
+
+Found by `the-tour-builds-its-frames-at-its-scalar`. `sweep_body` takes its path as `NurbsCurve3<f64>` and its `place` at `T`, so a caller generic over its scalar reads the start point and tangent off the path at `f64` and lifts them itself. They are constants of the model, as the path is (`crates/geom-core/README.md`, DL5.2), and no constant's door takes one: neither is a number the author wrote, an integer or a share. `demos/tour/src/klein.rs` `swept_loop` and `demos/tour/src/projectbox.rs` `spring` lift them through `Real::from_f64`, each marked `owed` to this row. The door this row asks for reads the path itself, so it would place the start frame at `T` and both lifts would go.

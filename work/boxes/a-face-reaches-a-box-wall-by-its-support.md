@@ -2,11 +2,13 @@
 id: a-face-reaches-a-box-wall-by-its-support
 kind: unit
 title: The session box reads each face's reach toward a wall as its support that way, by one reading of a carrier's crests
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 branch: boxes/wall-support
+pr: 10001
+closed: 2026-12-23
 ---
 
 
