@@ -14,7 +14,7 @@ for f in sorted(os.listdir(D)):
     else: B[f.rsplit('-',1)[0].replace('_','-')]=(p,set(re.findall(r'^(\S+): test',o,re.M)))
 out=S+sys.argv[2]; done={json.loads(l)[0] for l in open(out)} if os.path.exists(out) else set(); lk=threading.Lock()
 T=[t for t in open(S+sys.argv[1]).read().split('\n') if t and t not in done]
-def cap(): os.setpgrp(); resource.setrlimit(resource.RLIMIT_AS,(4800<<20,)*2); resource.setrlimit(resource.RLIMIT_CPU,(900,905))
+def cap(): os.setpgrp(); resource.setrlimit(resource.RLIMIT_AS,(int(float(os.environ.get('RERUN_GB','4.6875'))*1024)<<20,)*2); resource.setrlimit(resource.RLIMIT_CPU,(900,905))
 def go(l):
     b,t=l.split(' ',1); w=lambda *a: open(out,'a').write(json.dumps([l,*a])+'\n')
     if b not in B: return
