@@ -2,8 +2,10 @@
 id: main-red-three-corpus-placements-bits-moved-between-2370d1df-and-819bd42a
 kind: issue
 title: Main red: edit_placement_corpus_bits (and intent_s2_c_world's hollow_tube_ring product) places hollow_tube_ring 14, axis_projection 53 and revolves_on_one_axis 69 by unpinned bits, moved between 2370d1df and 819bd42a
-status: open
+status: closed
 opened: 2026-12-20
+closed: 2026-12-22
+pr: 9840
 priority: P1
 cost: E
 ---
@@ -55,3 +57,9 @@ Find the merge that moved the three bits (a probe of
 `edit_placement_corpus_bits` across the range), decide whether the new
 placements are right, and re-pin or fix the kernel; say in the PR what
 moved and why.
+
+## Closed (GREEN, lane C, `green/corpus-placement-bits`, PR 9840, 2026-12-22): re-blessed, PR 9413 explains it
+
+Bisected over the 50 merges of `2370d1df84..819bd42a26` that touch crate source. Hosted probes read both rows green at the 10th, 20th, 30th and 40th of them. Locally (test profile, opt-level 1), both rows pass at #8333's merge `ed3388a7af` and are red at #9413's merge `69ded2eee4` and at #9015's (`01aaf811fc`), with main's four words exactly. Between `ed3388a7af` and `69ded2eee4` main holds only a STATUS render.
+
+PR 9413 (ONEROUND, `oneround/no-carrier-edge`) mints a full revolve's copied vertices on their originals' stored points (`Construct::mev_copy`) and joins them through `fuse`. All three documents are full-turn revolves. The placement digest feeds the body's counts and then every stored point in arena order. Read on both trees, each moved copy has the same counts and the same set of points, bit for bit (hollow_tube_ring 14: 4 faces, 8 edges, 4 vertices, 4 points; axis_projection 53: 10, 18, 12, 12; revolves_on_one_axis 69: 6, 10, 6, 6). Only the points' order in the arena moved. So the three placements and hollow_tube_ring's product (`intent_s2_c_world`'s `PRE_C`, the same body) are re-cut at main's words with that reason. Nothing is filed on ONEROUND.
