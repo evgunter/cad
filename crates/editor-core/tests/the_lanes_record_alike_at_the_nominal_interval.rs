@@ -217,3 +217,12 @@ fn the_witnesses_hold_every_node_kind_a_document_evaluates() {
         .collect();
     assert!(missing.is_empty(), "no witness holds a {missing:?} node");
 }
+
+/// Probe branch only: the row, then its process's peak, told by a panic.
+#[test]
+fn probe_peak() {
+    die_composed_tour();
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let peak = status.lines().find(|l| l.starts_with("VmHWM")).unwrap();
+    panic!("ROW GREEN, {peak}");
+}

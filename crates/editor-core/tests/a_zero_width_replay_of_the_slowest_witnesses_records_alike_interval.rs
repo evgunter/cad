@@ -20,3 +20,12 @@ rows! {
     cut_cylinder: corpus::cut_cylinder::document();
     die_composed_tour: corpus::die_composed_tour::document();
 }
+
+/// Probe branch only: the row, then its process's peak, told by a panic.
+#[test]
+fn probe_peak() {
+    die_composed_tour();
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let peak = status.lines().find(|l| l.starts_with("VmHWM")).unwrap();
+    panic!("ROW GREEN, {peak}");
+}
