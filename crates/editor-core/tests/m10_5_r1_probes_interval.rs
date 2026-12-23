@@ -163,7 +163,7 @@ fn query(bound: ClearanceBound, config: ClearanceConfig) -> ClearanceQuery<'stat
 /// where the funnel classifies through the band. Inside the band the
 /// two disagreed, and the pruned answer won.
 ///
-/// Under `SELF_INTERSECTION_GAP` the module's own prose (and ledger row
+/// Under `ClearanceRead::SelfGap` the module's own prose (and ledger row
 /// F17) says a definite `Sign::Zero` — two faces coincident at the
 /// run's tolerance, `d ≤ ε` — IS the violation the check exists to
 /// find. Two blocks `ε/2` apart are coincident at tolerance by that

@@ -240,6 +240,7 @@ fn the_notch_clearance_records_none_of_the_engines_region_readings() {
         panic!("the clearance node evaluated");
     };
     let region = |name: &str| {
+        use geom_core::Decision as _;
         topo::CellRegionRead::of_key(name).is_some()
             || topo::ContainRead::of_key(name).is_some()
             || topo::LoopRead::of_key(name).is_some()

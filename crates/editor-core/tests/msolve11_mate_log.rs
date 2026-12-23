@@ -267,7 +267,7 @@ fn each_decision_is_on_the_log_of_the_node_that_made_it() {
     let on = |got: &[&str], p: &str| got.contains(&p);
     for (what, got) in [("cap", &cap_log), ("other block", &other_log)] {
         assert!(
-            on(got, topo::PoseQueryRead::UnitNorm)
+            on(got, topo::PoseQueryRead::UnitNorm.key())
                 && on(got, editor_core::MateRead::ChartPole.key()),
             "the {what} charts its values on its own log, its turn's pole verdict with them: {got:?}"
         );
