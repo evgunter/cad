@@ -1,7 +1,7 @@
 # Draft (DRAFT-DESIGN DR1–DR6)
 
-Ratified (Ev, PR 908). *Not yet built*; it is scheduled by
-`docs/KERNEL-VERBS.md`'s draft row.
+Ratified (Ev, PR 908). *Not yet built*; it is registered in
+`docs/KERNEL-VERBS.md`.
 
 **Draft** tilts a solid's walls a small angle away from a **pull
 direction**, so that the part releases from a mould. Each wall pivots
@@ -52,5 +52,5 @@ that a body is one-to-one along the pull direction, from bounds on its
 surfaces' normals. It shares draft's vocabulary and is the verb's
 natural acceptance test, since a drafted body should certify mouldable
 at its own angle. It is not limited to planes: normal enclosures exist
-per surface kind, so it can judge bodies the verb cannot touch,
-imported ones included.
+per surface kind, so it can judge bodies the verb cannot touch, imported
+ones included.

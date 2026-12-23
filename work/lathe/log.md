@@ -143,3 +143,5 @@ Signed: (CARVE orchestrator)
 - 2026-12-18 — Filed here: `a-windowed-tube-whose-circle-touches-its-axis-ends-in-a-name-emission-kernel-defect` (P2 M), Ev's report from the GUI. A windowed `Tube` or `HollowTube` at `R = r` builds past the tube door, whose own doc says it refuses `R ≤ r`, and ends in a name-emission kernel defect. Measured on main 3482a6da. (Duet thread, branch `lathe/hollow-elbow-major-equals-minor-issue`)
 
 - 2026-12-18 — Re-stated `a-windowed-tube-whose-circle-touches-its-axis-ends-in-a-name-emission-kernel-defect` on Ev's ruling in chat: a windowed tube at `R = r` is to be supported (name its horn-sheet body), not refused. The full ring at `R = r` and `R < r` keep their refusals. (Duet thread, branch `lathe/support-windowed-horn-tube`)
+
+- 2026-12-23 — (BOXFINISH) `the-interval-ring-door-reads-its-shifts-off-point-values-so-it-places-no-ring` moved to `work/boxfinish/`, its id kept: it is one fix with BOXFINISH's `a-rings-ray-parity-counts-a-wide-chart-coordinate-as-below-the-ray`, since the ring door's reach, periods and piece ends all read `NaN` off a value with width. Branch `boxfinish/a-rings-side-is-decided`.

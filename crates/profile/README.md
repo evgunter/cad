@@ -104,8 +104,8 @@ fillet, since un-trimming a corner is inference. It never runs at load.
 
 **V6 — Programs change nothing downstream.** A constructed tangency is
 verified under every binding and never trusted (`TangencyContradicted`),
-and no sweep ever sees a program. A chain's seam sits at a junction or a
-fillet, never inside a carrier (PATHS PQ4).
+and no sweep ever sees a program. A chain's seam may sit at any joint
+(PATHS PQ4).
 
 **V7 — Settled questions.**
 
@@ -120,7 +120,8 @@ fillet, never inside a carrier (PATHS PQ4).
   are already some steps' arguments, as `polygon`'s are, expands to
   those steps.
 - **VQ6.** Every check runs at the run's one tolerance.
-- **VQ7.** *Not built:* NURBS legs.
+- **VQ7.** *Not built:* NURBS legs
+  (`work/splinewall/a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it.md`).
 - **VQ9.** Values bind once, at evaluation, so a program that refuses at
   some values is legal at rest (V1).
 

@@ -47,8 +47,8 @@
 //!   product of the two arcs' planes, each signed at first order, up to a
 //!   residual decided within the band. A lens it does not read refuses
 //!   typed, naming it.
-//! - **One chart** ([`one_sphere_meets_on_shared`]), two faces of one
-//!   sphere: read in their one chart, the pair's cells are cut only along
+//! - **One chart** ([`one_sphere_meets_on_shared`]), two faces on one
+//!   sphere record: read in their one chart, the pair's cells are cut only along
 //!   meridians both faces bound, and each column between them is placed
 //!   off one face by its station, so the faces meet only beside a shared
 //!   meridian or at a shared pole. `clearance` asks it of a pair the
@@ -184,8 +184,8 @@
 //!   through the gap goes unread there as well, and the pair rests on
 //!   this bound alone (`clearance`'s *Where a verdict is loose*). Nor
 //!   does it on a sphere cell the distance path reads as its sliver at a
-//!   pole ([`sphere_pole_slivers`]), or on two faces of one sphere read
-//!   as one chart ([`one_sphere_meets_on_shared`]): those readings rest
+//!   pole ([`sphere_pole_slivers`]), or on two faces on one sphere record
+//!   read as one chart ([`one_sphere_meets_on_shared`]): those readings rest
 //!   on the same rows and joints, so there too the pair rests on this
 //!   bound.
 //!
@@ -5562,13 +5562,14 @@ pub(crate) fn sphere_frontier(b: &Boundary) -> Option<Vec<Mark>> {
     Some(out)
 }
 
-/// **Two faces of one sphere meet in two cells only on what they
+/// **Two faces on one sphere record meet in two cells only on what they
 /// share**: `a`'s part of the cell `ra` and `b`'s part of `rb` have no
 /// common point but within a few ulps of the chart of an edge's row or of
 /// a pole both faces hold. That is modulo premise P: the rows lie on
 /// their edges only within the joint concession's `4ε` (module docs),
 /// which is the worst case. `fa`, `fb` are the faces' frontiers
-/// ([`sphere_frontier`]) on one sphere, which the caller establishes;
+/// ([`sphere_frontier`]) in that record's chart; that they wear one is the
+/// caller's to establish;
 /// `off(side_b, p)` is whether the chart station `p` is placed off the
 /// face `b` (`side_b`) or `a`: by the face's point door, or where the
 /// door does not decide, by the chart ([`SphereChain::places_off`]).
@@ -67368,11 +67369,54 @@ mod chart_curve_rows {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         }
         .fixture_at(geom_core::lift::Embed);
-        let (row, _) = general(&[(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (4.0, 0.0)]);
-        let geom_brep::Pcurve::General(net) = row.clone() else {
-            unreachable!("a general row")
-        };
-        let fitted = geom_brep::Pcurve::Fitted(net);
+        let (row, net) = general(&[(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (4.0, 0.0)]);
+        // The fit, made as every fit is, by the fitted lane's door: the
+        // same net admitted on the flat bilinear patch `S(u, v) = (u, v,
+        // 0)` over `[0, 4] × [−1, 1]`, its carrier the net lifted to
+        // `z = 0`.
+        let flat = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                KnotVector::clamped(vec![0.0, 0.0, 4.0, 4.0], 1).expect("knots"),
+                KnotVector::clamped(vec![-1.0, -1.0, 1.0, 1.0], 1).expect("knots"),
+                vec![
+                    Point3::new(0.0, -1.0, 0.0),
+                    Point3::new(0.0, 1.0, 0.0),
+                    Point3::new(4.0, -1.0, 0.0),
+                    Point3::new(4.0, 1.0, 0.0),
+                ],
+                vec![1.0; 4],
+            )
+            .expect("a flat patch"),
+        ))
+        .fixture_at(geom_core::lift::Embed);
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(
+                net.knot_values().clone(),
+                net.control()
+                    .iter()
+                    .map(|q| Point3::new(q.x, q.y, 0.0))
+                    .collect(),
+                net.weights().to_vec(),
+            )
+            .expect("the lifted net"),
+        ))
+        .fixture_at(geom_core::lift::Embed);
+        let fitted = geom_brep::PcurveCache::admit_fit(
+            net,
+            <Interval as geom_core::Real>::from_f64(0.0),
+            <Interval as geom_core::Real>::from_f64(1.0),
+            &carrier,
+            &flat,
+            geom_core::Band::new(1e-9, 1e-8).expect("a band"),
+            geom_brep::FittedLane::<Interval>::certified(),
+        )
+        .expect("the net is admitted on the flat patch it lies on")
+        .pcurve()
+        .clone();
+        assert!(
+            matches!(fitted, geom_brep::Pcurve::Fitted(_)),
+            "a fit: {fitted:?}"
+        );
         for (what, row) in [("general", row), ("fitted", fitted)] {
             let c = ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve");
             for surface in [&cylinder, &plane] {
@@ -74099,13 +74143,68 @@ mod lap_review_rows {
         ChartCurve::of(super::general_net(pts, span).0, span, true).expect("a chart curve")
     }
 
-    /// [`closed_row`]'s net as a fitted row (`geom_brep::Pcurve::Fitted`).
+    /// [`closed_row`]'s net as a fitted row (`geom_brep::Pcurve::Fitted`),
+    /// made as every fit is, by the fitted lane's door: the net admitted on
+    /// the flat patch `S(u, v) = (u, v, 0)` over a box holding its control
+    /// points, its carrier the net lifted to `z = 0`.
     fn fitted_row(pts: &[(f64, f64)], span: (f64, f64)) -> ChartCurve {
-        let general = closed_row(pts, span);
-        let geom_brep::Pcurve::General(net) = general.row.as_ref() else {
-            unreachable!("closed_row builds a general net")
+        let (_, net) = super::general_net(pts, span);
+        let embed = geom_core::lift::Embed;
+        let (mut lo, mut hi) = (
+            (f64::INFINITY, f64::INFINITY),
+            (f64::NEG_INFINITY, f64::NEG_INFINITY),
+        );
+        for q in net.control() {
+            lo = (lo.0.min(q.x - 1.0), lo.1.min(q.y - 1.0));
+            hi = (hi.0.max(q.x + 1.0), hi.1.max(q.y + 1.0));
+        }
+        let knots = |a: f64, b: f64| {
+            geom_core::spline::KnotVector::clamped(vec![a, a, b, b], 1).expect("knots")
         };
-        let row = geom_brep::Pcurve::Fitted(net.clone());
+        let flat = geom::Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                knots(lo.0, hi.0),
+                knots(lo.1, hi.1),
+                vec![
+                    Point3::new(lo.0, lo.1, 0.0),
+                    Point3::new(lo.0, hi.1, 0.0),
+                    Point3::new(hi.0, lo.1, 0.0),
+                    Point3::new(hi.0, hi.1, 0.0),
+                ],
+                vec![1.0; 4],
+            )
+            .expect("a flat patch"),
+        ))
+        .fixture_at(embed);
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                net.knot_values().clone(),
+                net.control()
+                    .iter()
+                    .map(|q| Point3::new(q.x, q.y, 0.0))
+                    .collect(),
+                net.weights().to_vec(),
+            )
+            .expect("the lifted net"),
+        ))
+        .fixture_at(embed);
+        let iv = <Interval as geom_core::Real>::from_f64;
+        let row = geom_brep::PcurveCache::admit_fit(
+            net,
+            iv(span.0),
+            iv(span.1),
+            &carrier,
+            &flat,
+            geom_core::Band::new(1e-9, 1e-8).expect("a band"),
+            geom_brep::FittedLane::<Interval>::certified(),
+        )
+        .expect("the net is admitted on the flat patch it lies on")
+        .pcurve()
+        .clone();
+        assert!(
+            matches!(row, geom_brep::Pcurve::Fitted(_)),
+            "a fit: {row:?}"
+        );
         ChartCurve::of(row, span, true).expect("a chart curve")
     }
 
