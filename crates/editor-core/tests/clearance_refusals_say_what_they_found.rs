@@ -102,6 +102,42 @@ fn a_pair_across_bodies_names_each_face_with_its_side() {
     );
 }
 
+/// **An unread tangency names its pair, the vertex, and the edge that leaves
+/// it along the other face, with the face it bounds**: the engine's words, its payload and
+/// its name, and the cavity's sentence for it.
+#[test]
+fn an_unread_tangency_names_its_vertex_and_edge() {
+    let k = FaceKey::default();
+    let unread = EngineRefusal::TangencyUnread {
+        a: k,
+        b: k,
+        vertex: VertexKey::default(),
+        edge: EdgeKey::default(),
+        of: Which::Second,
+    };
+    assert_eq!(
+        unread.to_string(),
+        "face FaceKey(null) of the first side and face FaceKey(null) of the second side share \
+         VertexKey(null) alone, where edge EdgeKey(null) of face FaceKey(null) leaves along face \
+         FaceKey(null), tangent to it inside its corner, and the validity check does not read how \
+         an edge parts from a face there"
+    );
+    assert_eq!(
+        unread.payload(),
+        "first=FaceKey(null) second=FaceKey(null) VertexKey(null) second EdgeKey(null)"
+    );
+    assert_eq!(unread.name(), "tangency_unread");
+    assert_eq!(
+        topo::ShellError::<f64>::CavityUncertified { refusal: unread }.to_string(),
+        format!(
+            "whether the thin solid's inner walls stay clear of each other could not be \
+             certified: an edge of one wall leaves a corner tangent to another wall, and the \
+             validity check does not read how the two part there. {}",
+            geom_core::NOT_YET_ENDING
+        )
+    );
+}
+
 /// **A corner opening within the band names its pair, its vertex and
 /// the edge read there**: the engine's words, its payload and its name,
 /// and the cavity's sentence for it, whose faces the payload names.
