@@ -288,3 +288,27 @@ fn review_time_a_long_path() {
         );
     }
 }
+
+/// **A dead end keeps its step when the close is written**: the cusp is
+/// row 3 and the leg back along it row 4, whether or not a last row
+/// closes the loop.
+///
+/// Red at 56caf94e7: the same sentence then names the close, as
+/// `loop 0 step 5` after five rows and `loop 0 step 8` after eight.
+#[test]
+fn review_a_dead_end_keeps_its_step_when_the_close_is_written() {
+    let (_, steps) = dead_ends().swap_remove(1);
+    let step_of = |said: &str| {
+        let (_, from) = said.split_once("loop 0 step ").expect("a step is named");
+        from.split_once(": the cusp at")
+            .map(|(step, _)| step.to_owned())
+    };
+    for rows in [5, 8] {
+        let open = read(&steps[..rows]).2;
+        let mut closed = steps[..rows].to_vec();
+        closed.push(Step::LineTo(Target::Start));
+        let closed = read(&closed).2;
+        assert_eq!(step_of(&open).as_deref(), Some("4"), "{open}");
+        assert_eq!(step_of(&closed), step_of(&open), "{rows} rows: {closed}");
+    }
+}
