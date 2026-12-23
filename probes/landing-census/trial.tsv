@@ -143,11 +143,13 @@ sweep::all the_football_revolves::a_horns_cusp_revolved_part_way_is_its_lune	SPI
 editor-core::all m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged	SPLINE-CUSP	still refused			not printed	another stop		0.6
 sweep::all a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged	SPLINE-CUSP	still refused	5v1/6v1	Edge 9v1	SecondOrder at Edge	same stop		0.5
 sweep::all a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged	SPLINE-CUSP	still refused	4v1/5v1		Budget/Pairs	same stop		17.8
+sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row	STALL	passes						124.8
 mesh::all a_thin_lemons_poles_are_its_rows::a_thin_lemon_meshes_at_its_poles	STALL	passes						53.5
 sweep::all a_closed_conic_in_the_partners_face::review3_a_meeting_off_the_carrier_says_so	STRIP2	still refused	3v1/4v1		Budget/Pairs	same stop		14.2
 sweep::all a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip	STRIP2	still refused	3v1/4v1		Budget/Pairs	same stop		13.0
 sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip	STRIP2	still refused	3v1/4v1		Budget/Pairs	same stop		14.1
 sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_turned_tip_at_the_finest_band	STRIP2	still refused	3v1/4v1		Budget/Pairs	same stop		14.8
+sweep::all the_walk_cuts_where_its_cells_read::a_bore_just_over_a_band_wide_refuses_on_pairs	THIN-BORE	still refused	1v5/2v3		Budget/Pairs	same stop		18.1
 sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_plane_face_divides_it	TIE-curve	still refused			SelfContactUnread/EdgeCurve	same stop		0.2
 sweep::all a_curved_keel_in_the_plane::the_keels_side_grafted_reversed_refuses_its_wedges_at_the_gate	TIE-curve	still refused			SelfContactUnread/EdgeCurve	same stop		1.2
 sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded	TIE-curve	still refused			not printed	same stop		0.3
@@ -157,5 +159,41 @@ sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_in_a_plane_face_di
 sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_on_a_sphere_divides_its_face	TIE-curve	still refused			SelfContactUnread/EdgeCurve	same stop		0.2
 sweep::all a_curved_keel_in_the_plane::a_curved_keel_closed_at_both_ends_records_its_ring	TIE-curve	still refused			SelfContactUnread/EdgeCurve	same stop		1.0
 sweep::all a_curved_keel_in_the_plane::a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur	TIE-curve	still refused			SelfContactUnread/EdgeCurve	same stop		1.4
+sweep::all a_curved_keel_in_the_plane::a_curved_keels_lips_are_a_coincidence_the_split_records_and_its_gate_reads	TIE-curve	still refused			SelfContactUnread/EdgeCurve	same stop		1.4
+sweep::all a_curved_keel_on_the_floor_builds_its_slit_form::a_curved_keel_on_the_floor_builds_its_slit_form	TIE-curve	still refused			not printed	same stop		0.6
 topo boolean::holdings_rows::a_face_parted_after_a_substitution_holds_the_tile_only_where_it_lies	TIE-edgeface-end	still refused			not printed	same stop		0.3
+topo::all three_solids_on_one_line::a_contact_line_beside_a_face_holding_it_builds_in_every_op	TIE-edgeface-tied	still refused			SelfContactUnread/EdgeFaceOnTiedEdge	same stop		0.3
+topo::all three_solids_on_one_line::a_contact_line_in_a_face_of_the_other_builds_in_every_op	TIE-edgeface-tied	still refused			SelfContactUnread/EdgeFaceOnTiedEdge	same stop		0.5
+topo::all three_solids_on_one_line::a_split_of_an_edge_lying_in_an_earlier_face_reads_its_vertex_against_it	TIE-edgeface-tied	still refused			SelfContactUnread/EdgeFaceOnTiedEdge	same stop		0.2
+sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid	TIE-facepoint	still refused			SelfContactUnread/FaceFace	same stop		0.2
+sweep::all near_tangent_pierce_poses::near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed	TIE-in-band	still refused			not printed	same stop		4.4
+sweep::all near_tangent_pierce_poses::the_pierce_germs_witnesses_build_every_run	TIE-in-band	still refused			not printed	same stop		0.2
+sweep::all an_edge_on_a_ruling_lying_in_its_own_face::a_ridge_on_a_cylinders_ruling_resting_on_its_floor_passes_tier_3_prime	TIE-offplanes	still refused			SelfContactUnread/EdgeFaceOffPlanes	same stop		0.2
+sweep::all reach_continuation::a_covered_touch_no_vertex_splits_answers_in_both_orders	TIE-offplanes	still refused			SelfContactUnread/EdgeFaceOffPlanes	same stop		1.3
+sweep::all face_face_touch::a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes	TIE-tangent	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.5
+sweep::all face_face_touch::a_cut_reads_the_records_its_tools_solids_hold	TIE-tangent	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.3
+sweep::all face_face_touch::a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it	TIE-tangent	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.3
+editor-core::all a_bridges_minted_edges_meeting_is_quiet::a_bridges_minted_edges_meeting_is_quiet_under_its_gap	TIE-tangent	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.3
+editor-core::all union_fold_face_face_touch::a_slab_across_the_line_leaves_the_touch_on_its_pieces	TIE-tangent	still refused			Boolean	same stop		1.6
+editor-core::all union_fold_face_face_touch::a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side	TIE-tangent	still refused			Boolean	same stop		1.5
+sweep::all a_blend_names_a_line_contact_as_its_site::bridged_tubes_build_alike_at_a_tenth_of_a_millimetre	TIE-tangent	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.4
+sweep::all a_blend_names_a_line_contact_as_its_site::bridged_tubes_lose_their_self_contact	TIE-tangent	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.4
+sweep::all a_line_contact_band_is_minted_whatever_its_seams::both_feet_of_a_crescent_past_seams_build	TIE-tangent	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.4
+sweep::all a_line_contact_carves_alike_whatever_its_seams::a_rod_in_a_corner_keeps_its_wall_contact	TIE-tangent	still refused			not printed	same stop		0.4
+sweep::all a_line_contact_carves_alike_whatever_its_seams::the_bridged_tubes_cap_ring_reads_at_every_scale	TIE-tangent	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.4
+sweep::all a_line_contact_carves_alike_whatever_its_seams::the_bridged_tubes_cap_ring_reads_in_every_shape	TIE-tangent	still refused			SelfContactUnread/EdgeMeetingTangent	same stop		0.3
+sweep::all a_line_contact_carves_alike_whatever_its_seams::three_mutual_touches_each_consume_their_own_records	TIE-tangent	still refused			not printed	same stop		3.1
+sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::a_rod_in_a_channel_builds_its_contacts_in_every_order	TIE-tangent	still refused			not printed	same stop		1.1
+sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::two_rods_in_one_bore_build_their_bore_contacts_in_either_order	TIE-tangent	still refused			not printed	same stop		2.0
+sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest	TIE-unread-sides	still refused			BoundaryCrossesItselfUndecided	same stop		0.2
+sweep::all a_closed_conic_in_the_partners_face::a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit	TIE-unread-sides	still refused			BoundaryCrossesItselfUndecided	same stop		0.3
+sweep::all a_pierce_held_in_a_curved_face::a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order	TIE-unread-sides	still refused			text: not finished	another stop		0.3
+sweep::all bisector_nodes::a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread	TIE-unread-sides	still refused			BoundaryCrossesItselfUndecided	same stop		0.4
+sweep::all rim_star_nodes::a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime	TIE-unread-sides	still refused			BoundaryCrossesItselfUndecided	same stop		1.4
+sweep::all reach_wall_chord_rows::a_cube_touching_a_drum_at_a_corner_answers_its_closed_form	TIE-vertex-face	still refused			SelfContactUnread/VertexCurvedFace	same stop		0.2
+sweep::all reach_wall_chord_rows::a_vertex_on_a_curved_face_is_confirmed_by_its_trim	TIE-vertex-face	still refused			not printed	same stop		0.2
+editor-core::all intent_s6_d_tangency::a_tangent_arc_leaving_the_trace_proves	TIPS	passes						14.2
+editor-core::all intent_s6_e_traced_on_a_face::a_boss_traced_on_a_hole_drilled_through_the_same_chart_proves	TIPS	still refused			text: undecided (Departure)	same stop		3.4
+mesh::all one_division::a_run_whose_charts_start_or_wind_differently_reads_one_division	TORUS-CUT-SMALL	still refused	4v1/14v1	Edge 2v1	Departure at Edge	same stop		11.9
+sweep::all germ_coplanar_conic::every_op_refuses_or_answers_its_closed_form	TORUS-FITTED	still refused			not printed	same stop		20.1
 topo boolean::reduce::planar_lane_rows::a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds	CUBIC-NET	still refused	1v1/3v1	Edge 7v1	Departure at Edge	another stop		7.2
