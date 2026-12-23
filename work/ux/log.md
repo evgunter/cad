@@ -3529,3 +3529,10 @@ fix two things, then I merge.** 6000 random pairs found no wrong answer.
 reviewer and lane was reached in this check-in; 9818 has pushed nothing since
 23:49Z and was asked to. The merges of 9792 and 9804 are prepared, the second
 on top of the first. 157 hosted runs are queued.
+
+**01:32Z. 9818 (which space a body stands in) is back with its reviewer** at
+b3aa3abae1, all eleven rulings in. Ruled here: with a placed copy itself
+selected, the greyed re-point button names no target and says on hover to
+select the body it should copy; it had read "Re-point the copy of X onto the
+copy of X". 9818 or 9783, whichever lands second, changes the four offers in
+`recourse.rs` to the new words.
