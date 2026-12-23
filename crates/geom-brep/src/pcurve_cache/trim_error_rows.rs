@@ -151,12 +151,34 @@ fn the_error_is_rounded_over_the_distance() {
     }
 }
 
+/// **A spline seam's error is over its whole span.** The square's side
+/// `u = 0` as a spline edge over `[0, 1]`, its image run at a rate `δ` short
+/// of the edge's own: the two start together and end `δ` apart. Red where
+/// half the span is read.
+#[test]
+fn a_spline_seams_error_is_over_its_whole_span() {
+    let off = 0.5 * zero();
+    let ends = vec![Point3::origin(), Point3::new(0.0, 1.0, 0.0)];
+    let edge = geom::NurbsCurve3::new(linear(1.0), ends, vec![1.0; 2]).unwrap();
+    let edge = Curve3::Nurbs(Arc::new(edge));
+    let chart = square([Vec3::zero(); 4]);
+    let image = Pcurve::iso_line_for_tests([0.0, 0.0], [0.0, 1.0 - off]).unwrap();
+    let lane = Some(crate::FittedLane::certified());
+    let row =
+        PcurveCache::certify_stated_image(&image, (0.0, 1.0), &edge, &chart, band(), lane).unwrap();
+    let error = row.trim_error(&edge, &chart, band()).unwrap();
+    assert!(
+        off * (1.0 - 1e-6) <= error && error <= off * (1.0 + 1e-6) + 1e-15,
+        "{error:e} for {off:e}"
+    );
+}
+
 /// **An arc rim's error, its wall a cylinder grown by `δ`**: the image
 /// lies `δ` outside the circle at every point, and the control-difference
 /// hull reads the middle control point's, `√2·δ` on a quarter turn. An
 /// edge that runs past the arc within the band is off its image by what it
-/// runs past: red where half the span is read. A carrier the class does not take, and a chart that is no spline, give
-/// none.
+/// runs past: red where half the span is read. A carrier the class does not
+/// take, and a chart that is no spline, give none.
 #[test]
 fn an_arc_rims_error_is_its_walls_growth() {
     let wall = |radius: f64| {

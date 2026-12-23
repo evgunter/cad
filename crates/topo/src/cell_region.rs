@@ -238,12 +238,16 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// [`geom_core::tolerance::ADMISSION_FLOOR`] is over
 /// (`spline_stops::rows::the_trims_cuts_round_under_the_least_band`).
 ///
-/// `None`, and the station is placed at the band by the point door: on any
-/// other carrier, where a stop was cleared at the band, on a chart with a
-/// collapsed side, and on a face that uses an edge twice, a seam or a
-/// strut, which is no stop. The trim holds such an edge's two rows, each
-/// certified for itself, and where they part the parity between them reads
-/// as if the face were not there.
+/// `None`, and the station is placed at the band by the point door:
+/// - on any other carrier;
+/// - where a stop was cleared at the band, which says nothing of where its
+///   image lies;
+/// - on a chart with a collapsed side: no case is known where the argument
+///   fails there, and no row has tried it;
+/// - on a face that uses an edge twice, a seam or a strut, which is no stop.
+///   The trim holds such an edge's two rows, each certified for itself, and
+///   where they part the parity between them reads as if the face were not
+///   there.
 fn chart_clearance<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
@@ -1243,8 +1247,9 @@ fn open_range(surface: &Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) ->
 /// eight reach some hundred bands: the point door's margin is short of the
 /// trim's true distance by how unevenly the chart runs there, and a
 /// station that many times farther off is past it on any chart but one
-/// that all but collapses beside the trim. A chart slanted by a thirtieth
-/// takes four (`path_rows`); no row takes the last four.
+/// that all but collapses beside the trim. A station placed off the trim by
+/// its rounding alone ([`chart_clearance`]) needs none on any row; one at the
+/// band, beside a chart slanted by a thirtieth, takes four.
 const LEADS: i32 = 8;
 
 /// **Whether a path of a face's chart lies in the face** ([`FacePath`]):

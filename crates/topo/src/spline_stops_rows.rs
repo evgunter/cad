@@ -189,8 +189,8 @@ fn restate<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestP
     body.pcurves.insert(he, row);
 }
 
-/// The end of, and the line edge between, the chart points `a` and `b` of `face`'s net, its
-/// image the chart's own line between them.
+/// The end of the line edge between the chart points `a` and `b` of `face`'s
+/// net, and that edge, its image the chart's own line between them.
 fn side<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
@@ -600,6 +600,154 @@ fn a_cell_of_another_sheet_beside_the_face_is_out() {
             CellRegion::Inside,
             "{off}ε: the face's own"
         );
+    }
+}
+
+/// **A cell across the image of an edge whose row gives no error is not
+/// decided.** A square's sides stated as nets, and its chart moved `15ε`
+/// along itself: a net's row past the band's zero says nothing of how far
+/// off its image lies, and the edge is cleared at the band. A cell four
+/// tolerances wide on the image of the lowest side stands clear of that side
+/// so, its middle half a tolerance off the image.
+///
+/// Red where a station is placed at the trim's rounding whatever its stops
+/// carry.
+#[test]
+fn a_cell_on_an_image_with_no_error_is_undecided() {
+    let eps = band().zero();
+    let (mut body, face) = crate::spline_region::rows::sheet(&flat(), &SQUARE);
+    for (he, [a, b]) in halves(&body, face) {
+        let image = net(&[(a.x, a.y), (b.x, b.y)], (b - a).norm());
+        restate(&mut body, face, he, &image, None);
+    }
+    let (body, face) = moved((body, face), |_| [0.0, 15.0 * eps, 0.0]);
+    let [arcs, _] = errors(&body, face);
+    assert_eq!(arcs, [StopError::Band; 4]);
+    for off in [-0.5, 0.5] {
+        let got = cell_at(&body, face, (0.5, SQUARE[0].1 + off * eps), 4.0 * eps);
+        assert_eq!(got, CellRegion::Undecided, "{off}ε off the image");
+    }
+}
+
+/// The even-odd side of `q` against the polygon `poly`, and its distance
+/// from it.
+fn side_of(poly: &[Point2<f64>], q: Point2<f64>) -> (bool, f64) {
+    let (mut inside, mut off) = (false, f64::INFINITY);
+    for (k, &a) in poly.iter().enumerate() {
+        let b = poly[(k + 1) % poly.len()];
+        let (e, w) = (b - a, q - a);
+        if (a.y >= q.y) != (b.y >= q.y) && a.x + e.x * (w.y / e.y) > q.x {
+            inside = !inside;
+        }
+        let t = if e.norm() > 0.0 {
+            (w.dot(e) / e.dot(e)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        off = off.min((w - e * t).norm());
+    }
+    (inside, off)
+}
+
+/// **Every verdict beside a trim is that of the trim as read.** A square on
+/// a flat net, each side an iso row, a net, an admitted fit or as it was
+/// minted, up to `0.6ε` beside its edge at either end, in turn, so that the
+/// joints meet in every mixture. Cells about each corner and the middle of
+/// each side, from a two-hundredth of `ε` to `4ε` off: one decided has the
+/// side of the polygon the chain runs along, and does not reach it. Plates a
+/// metre and nine hundred across, and one far out.
+///
+/// Red where a cell is decided on the wrong side of an image or across one,
+/// and where those within `ε` of the trim are left undecided.
+#[test]
+fn verdicts_beside_a_trim_are_the_trims_as_read() {
+    use crate::pcurves::Lift;
+    let eps = band().zero();
+    // How far the sides' ends stand beside their edges, in ε.
+    let ends = [0.6, -0.4, 0.1, -0.6, 0.3, 0.5, -0.2, 0.0];
+    for (size, at) in [(1.0, 0.0), (900.0, 0.0), (10.0, 980.0)] {
+        let mut near = 0;
+        for turn in 0..4 {
+            let what = format!("{size} m at {at}, turn {turn}");
+            let net_of = flat();
+            let control = net_of.control().iter();
+            let control = control.map(|p| Point3::new(at + size * p.x, at + size * p.y, at));
+            let knots = net_of.knot_values_u().clone();
+            let plate =
+                NurbsSurface::new(knots.clone(), knots, control.collect(), vec![1.0; 9]).unwrap();
+            let (mut body, face) = crate::spline_region::rows::sheet(&plate, &SQUARE);
+            for (k, (he, [a, b])) in halves(&body, face).into_iter().enumerate() {
+                let by = |i: usize| ends[(2 * k + 3 * turn + i) % 8] * eps / size;
+                let across = if (a.y - b.y).abs() < 1e-9 {
+                    geom_core::Vec2::new(0.0, 1.0)
+                } else {
+                    geom_core::Vec2::new(1.0, 0.0)
+                };
+                let (p, q) = (a + across * by(0), b + across * by(1));
+                let edge = body.get_half_edge(he).unwrap().edge;
+                let curve = body.edge(edge).unwrap().certified().unwrap();
+                let end = curve.params().1;
+                let beside = net(&[(p.x, p.y), (q.x, q.y)], end);
+                match (k + turn) % 4 {
+                    0 => {
+                        let (p, along) = (a + across * by(0), (b - a) / end);
+                        let row = Pcurve::iso_line_for_tests([p.x, p.y], [along.x, along.y]);
+                        restate(&mut body, face, he, &row.unwrap(), None);
+                    }
+                    1 => restate(&mut body, face, he, &beside, None),
+                    2 => {
+                        let Pcurve::General(fit) = beside else {
+                            unreachable!("a net")
+                        };
+                        let row = geom_brep::PcurveCache::admit_fit(
+                            (*fit).clone(),
+                            0.0,
+                            end,
+                            curve.stored_carrier(),
+                            body.face(face).unwrap().surface().unwrap(),
+                            band(),
+                            geom_brep::FittedLane::certified(),
+                        );
+                        body.pcurves.insert(he, row.unwrap());
+                    }
+                    _ => {}
+                }
+            }
+            let lift = Lift::read_past_placeholders(&body, body.get_face(face).unwrap().outer);
+            let lift = lift.unwrap();
+            let chain = lift.iter().enumerate().flat_map(|(i, row)| {
+                let iso = matches!(row.image.stored_form(), Pcurve::IsoLine { .. });
+                let own = row.entry_exit_points();
+                if iso {
+                    [lift.joint_point(i), lift.exit_point(i)]
+                } else {
+                    [own.0, own.1]
+                }
+            });
+            let chain: Vec<Point2<f64>> = chain.collect();
+            let middles = [(0.5, 0.2), (0.8, 0.5), (0.5, 0.8), (0.2, 0.5)];
+            for (u, v) in SQUARE.into_iter().chain(middles) {
+                for (reach, dir) in [0.005, 0.05, 0.5, 4.0]
+                    .into_iter()
+                    .flat_map(|r| [(1.0, 0.7), (-0.7, -1.0)].map(|d| (r * eps / size, d)))
+                {
+                    let q = Point2::new(u + dir.0 * reach, v + dir.1 * reach);
+                    let across = 0.2 * reach;
+                    let got = cell_at(&body, face, (q.x, q.y), across);
+                    let (inside, off) = side_of(&chain, q);
+                    near += usize::from(got != CellRegion::Undecided && off * size < eps);
+                    let right = match got {
+                        CellRegion::Undecided => true,
+                        got => (got == CellRegion::Inside) == inside && off >= 0.5 * across * 0.999,
+                    };
+                    assert!(right, "{what}, {q:?}, {off:e} off: {got:?}");
+                }
+            }
+        }
+        // At a tolerance near the door's rounding none is this close.
+        if 0.05 * eps > fine() {
+            assert!(near >= 20, "{size} m at {at}: {near} decided within ε");
+        }
     }
 }
 

@@ -360,11 +360,9 @@ fn leave(off: impl Fn(f64) -> f64, far: f64) -> f64 {
 /// at sines from `1e-4` to 0.8: the wall's leave, by its own form.
 ///
 /// Red where a spline face's stop is cleared at the band: the steep heads
-/// stop at the sides' leaves. Red where such a face is not read: the head of
-/// the sine `0.04` stops a ninth of the way, where the corner's sides leave the level. Red
-/// too where a path close beside the trim is not led on to its station:
-/// the far corner's chart runs unevenly, and its shallowest heads stop at
-/// the sides.
+/// stop at the sides' leaves. Red where such a face is not read: the head
+/// of the sine `0.04` stops a ninth of the way, where the corner's sides
+/// leave the level.
 #[test]
 fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
     let c = 0.6;
@@ -400,12 +398,11 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
     }
 }
 
-/// **A path is led on as far as a slanted chart asks**: a wall whose two
-/// chart directions stand a thirtieth of a radian apart, from each of its
-/// two sharp corners, where the point door's margin is short of the trim's
-/// distance by about that slant: each head reaches its leave. Red where a
-/// path is led on fewer than four times (`cell_region::LEADS`): the heads
-/// stop at 0.03 of it.
+/// **A head from a slanted chart's sharp corner ends at its leave**: a wall
+/// whose two chart directions stand a thirtieth of a radian apart, from each
+/// of its two sharp corners, where a margin metered by the chart falls short
+/// of the trim's distance by about that slant. Red where the path's station
+/// is placed at the band and not led on (`cell_region::LEADS`).
 #[test]
 fn a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave() {
     let slant = 0.03;
