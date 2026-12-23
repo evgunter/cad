@@ -17009,12 +17009,8 @@ fn curves_corner_in(
     // Leaning by no decided amount, only a horn ([`horn_axes`]).
     if interval_sign_as(lean, SELF_INTERSECTION_CORNER, band).is_none() {
         let (_, [e, f], [he, hf]) = &corner;
-        horn_axes(
-            surface,
-            b,
-            v,
-            [(b.edges.get(*e)?, he), (b.edges.get(*f)?, hf)],
-        )?;
+        let pair = [(b.edges.get(*e)?, he), (b.edges.get(*f)?, hf)];
+        horn_axes(surface, b, v, pair).map(drop)?;
     }
     Some(corner)
 }
