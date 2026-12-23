@@ -18,8 +18,8 @@ use crate::corpus::body_of;
 use crate::fixture::{edge_of, out, table};
 
 use editor_core::{
-    CapEnd, EntityKind, NodeErrorKind, ProfileDoc, Qualifier, RecipeNodeId, RoleSeg, StableName,
-    VarId,
+    CapEnd, EntityKind, NodeErrorKind, ProfileDoc, RecipeNodeId, RoleSeg, StableName, VarId,
+    names::Qualifier,
 };
 use geom_core::Tol;
 
@@ -175,10 +175,10 @@ pub(crate) fn every_member_edge_lies_on_its_source(
     };
     let on = |(off, s): (f64, f64)| off < 1e-9 && s > -1e-9 && s < 1.0 + 1e-9;
     for (name, entry) in t.iter() {
-        let editor_core::Entry::Unique(e) = entry else {
+        let editor_core::names::Entry::Unique(e) = entry else {
             continue;
         };
-        let editor_core::EntityKey::Edge(k) = e.key else {
+        let editor_core::names::EntityKey::Edge(k) = e.key else {
             continue;
         };
         let edge = body.get_edge(k).unwrap();
@@ -232,8 +232,8 @@ pub(crate) fn every_member_edge_lies_on_its_source(
                     let mb = body_of(ev, m);
                     let face_name = |f| {
                         table(ev, m).iter().find_map(|(n, e)| match e {
-                            editor_core::Entry::Unique(x)
-                                if x.key == editor_core::EntityKey::Face(f) =>
+                            editor_core::names::Entry::Unique(x)
+                                if x.key == editor_core::names::EntityKey::Face(f) =>
                             {
                                 Some(n.clone())
                             }
