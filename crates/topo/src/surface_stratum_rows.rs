@@ -31,7 +31,7 @@ use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Su
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
 use crate::cell_region::{
-    CellRegion, Near, NearPiece, cell_region, lift_boundary, near_region_lifted,
+    CellRegion, Near, NearPiece, Reach, cell_region, lift_boundary, near_region_lifted,
 };
 use crate::clearance::{Within, head_level, head_on, piece_farthest_from_carrier, piece_off_plane};
 use crate::construction::{FaceSurface, MefSite, MevSite};
@@ -606,7 +606,10 @@ fn placed<
         body,
         face,
         (stored, &surface, &lift_boundary(body, face, band())),
-        &Near { piece, within },
+        &Near {
+            piece,
+            reach: Reach::of(within),
+        },
         uv,
         band(),
     )
