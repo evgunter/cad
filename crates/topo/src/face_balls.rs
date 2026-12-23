@@ -87,18 +87,24 @@ mod tests {
         recorded.verdicts.iter().map(|v| v.predicate).collect()
     }
 
-    /// **Check 12 reads a face's ball once, however many edges it
-    /// has.** A sphere cap meets its rim plane along two edges; its
-    /// ball's reading decides its rim's image, and two carriers of
-    /// different kinds are apart with nothing decided.
+    /// **Check 12 and the merge scan read a face's ball once, however
+    /// many edges it has.** A sphere cap meets its rim plane along two
+    /// edges. The readings are counted by the first predicate that one
+    /// decides, a rim edge's place on the sphere, so the test relies on
+    /// neither sweep deciding that one elsewhere.
     #[test]
-    fn check_twelve_reads_a_faces_ball_once() {
-        let (body, cap) = sphere_cap(0.3, Tol::witness());
-        let band = Band::linear(Tol::witness()).unwrap();
+    fn a_sweep_reads_a_faces_ball_once() {
+        let tol = Tol::witness();
+        let (mut body, cap) = sphere_cap(0.3, tol);
+        let band = Band::linear(tol).unwrap();
         assert_eq!(body.proven_face(cap).half_edges().len(), 2);
         let ball = decided(|| face_ball(&body, cap, band));
-        assert!(!ball.is_empty(), "the premise: a reading shows");
-        let sweep = decided(|| crate::merge_faces::unmerged_pairs(&body, band, Tol::witness()));
-        assert_eq!(sweep, ball);
+        let shows = *ball.first().expect("the premise: a reading shows");
+        let count = |log: &[&str]| log.iter().filter(|&&p| p == shows).count();
+        let check = decided(|| crate::merge_faces::unmerged_pairs(&body, band, tol));
+        let scan = decided(|| body.merge_coplanar_faces_unjoined(tol).unwrap());
+        for (what, sweep) in [("check 12", check), ("the merge scan", scan)] {
+            assert_eq!(count(&sweep), count(&ball), "{what}");
+        }
     }
 }
