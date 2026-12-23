@@ -236,11 +236,27 @@ fn a_parameter_in_a_closed_spans_gap_is_past_one_end_in_every_lane() {
         let nearer = past.is_none_or(|m| (m + top * near).abs() < 1e-9);
         (nearer, log)
     }
+    // The two conics at any scalar: no read carries a frame into `Sym`.
+    fn conic<T: Real>(round: bool) -> Curve3<T> {
+        let k = T::from_f64;
+        let v = |x, y, z| Vec3::new(k(x), k(y), k(z));
+        let size = |x| geom_core::Size::fixture(k(x));
+        let at = Point3::new(k(0.0), k(0.0), k(1.0));
+        if round {
+            return Curve3::circle(at, v(0.0, 0.0, 1.0), size(2.0), v(1.0, 0.0, 0.0));
+        }
+        let frame = geom::Frame::new(at, v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0));
+        Curve3::Ellipse(geom::Ellipse::new(frame, size(3.0), size(0.5)))
+    }
     let budget = SymBudget {
         max_terms: 512,
         max_degree: 16,
     };
-    for carrier in [circle(), ellipse(), spiric()] {
+    for (carrier, round) in [
+        (conic(true), Some(true)),
+        (conic(false), Some(false)),
+        (spiric(), None),
+    ] {
         let boxed: Curve3<Interval> = carrier.fixture_at(geom_core::lift::Embed);
         for i in 0..60 {
             let t0 = -1.0 + 0.037 * f64::from(i);
@@ -260,11 +276,11 @@ fn a_parameter_in_a_closed_spans_gap_is_past_one_end_in_every_lane() {
                     (true, log.clone()),
                     "{at:?} at Interval"
                 );
-                let (symbolic, _) = sym::with_session(budget, || {
-                    let c: Curve3<Sym<Interval>> = carrier.fixture_at(geom_core::lift::Embed);
-                    read(&c, top, at)
-                });
-                assert_eq!(symbolic, (true, log), "{at:?} at Sym");
+                if let Some(round) = round {
+                    let (symbolic, _) =
+                        sym::with_session(budget, || read(&conic::<Sym<Interval>>(round), top, at));
+                    assert_eq!(symbolic, (true, log), "{at:?} at Sym");
+                }
             }
         }
     }
