@@ -127,11 +127,79 @@ impl core::fmt::Display for MeasureUnsupported {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "`{}` has no closed form for {} against {} — the v1 vocabulary is the pair table \
-             in `eval::measure`, and the general pair belongs to the clearance machinery, \
-             not to a degraded version of one of these arms",
-            self.verb, self.a, self.b
+            "{} {} cannot be measured between {} and {}. {}",
+            crate::sentence::article(self.verb),
+            self.verb,
+            self.a,
+            self.b,
+            crate::sentence::Recourse(self.recourse())
         )
+    }
+}
+
+impl MeasureUnsupported {
+    /// What to do instead, by the measure asked: the pairs an `angle`
+    /// reads, the `gap` that reads a pair a `distance` does not, or a
+    /// clearance, which reads any two faces.
+    fn recourse(&self) -> &'static str {
+        use crate::measure::PairMeasure as P;
+        if self.verb == P::Angle.verb() {
+            "pick two flat faces, or two straight edges"
+        } else if self.verb == P::Distance.verb() && a_gap_reads(self.a, self.b) {
+            "ask for a gap, which reads such a pair, or pick another pair"
+        } else {
+            "pick another pair, or require a clearance between two faces"
+        }
+    }
+}
+
+/// The class of a planar face's carrier.
+const PLANE_FACE: &str = "a plane face";
+/// The class of a cylindrical face's carrier.
+const CYLINDER_FACE: &str = "a cylinder face";
+/// The class of a spherical face's carrier.
+const SPHERE_FACE: &str = "a sphere face";
+/// The class of a vertex's position.
+const VERTEX: &str = "a vertex";
+/// The class of a straight edge's carrier.
+const LINE_EDGE: &str = "a line edge";
+
+/// **Whether [`gap`]'s table has a row for two carriers of these
+/// classes**: every pair of a flat face, a cylinder, a sphere, a vertex
+/// and a straight edge, but a sphere with a cylinder.
+fn a_gap_reads(a: &str, b: &str) -> bool {
+    let read = |class| [PLANE_FACE, CYLINDER_FACE, SPHERE_FACE, VERTEX, LINE_EDGE].contains(&class);
+    let ball_and_rod = [(SPHERE_FACE, CYLINDER_FACE), (CYLINDER_FACE, SPHERE_FACE)];
+    read(a) && read(b) && !ball_and_rod.contains(&(a, b))
+}
+
+/// **What a measure that reads parallel carriers needs of two of these
+/// classes, what these are instead, and what to pick**: a
+/// [`PrimitiveRefusal::NotParallel`]'s sentence, for a person who picked
+/// the two.
+pub(super) fn needs_parallel(a: &str, b: &str) -> [&'static str; 3] {
+    const AT_AN_ANGLE: &str = "and these are at an angle";
+    match (a, b) {
+        (CYLINDER_FACE, CYLINDER_FACE) => [
+            "two round faces whose axes are parallel",
+            AT_AN_ANGLE,
+            "pick two whose axes are parallel",
+        ],
+        (CYLINDER_FACE, _) | (_, CYLINDER_FACE) => [
+            "a round face whose axis runs along the flat one",
+            AT_AN_ANGLE,
+            "pick two that run along each other",
+        ],
+        (LINE_EDGE, _) | (_, LINE_EDGE) => [
+            "a straight edge that runs along the plane",
+            AT_AN_ANGLE,
+            "pick two that run along each other",
+        ],
+        _ => [
+            "two parallel faces",
+            "and these are not",
+            "pick two that are parallel",
+        ],
     }
 }
 
@@ -284,11 +352,11 @@ impl<T: geom_core::Real> Carrier<'_, T> {
     /// The carrier's class, for a refusal's prose.
     pub(crate) fn class(&self) -> &'static str {
         match self {
-            Self::Point { .. } => "a vertex",
-            Self::Plane { .. } => "a plane face",
-            Self::Cylinder { .. } => "a cylinder face",
-            Self::Sphere { .. } => "a sphere face",
-            Self::Line { .. } => "a line edge",
+            Self::Point { .. } => VERTEX,
+            Self::Plane { .. } => PLANE_FACE,
+            Self::Cylinder { .. } => CYLINDER_FACE,
+            Self::Sphere { .. } => SPHERE_FACE,
+            Self::Line { .. } => LINE_EDGE,
             Self::Pose {
                 pose: Pose::Point(_),
                 ..
@@ -1717,6 +1785,58 @@ mod tests {
             at,
             cell: CellOf::Vertex(Seat::own(nobody()), topo::entity::VertexKey::default()),
         }
+    }
+
+    /// **A distance that a gap could read says to ask for one, and no
+    /// other does**: over a flat, a round and a ball face, a straight edge
+    /// and a vertex, a pair that `distance` has no row for names a gap
+    /// exactly where `gap` has one. An angle names what an angle reads.
+    ///
+    /// Red where a row added to either table leaves the sentence behind.
+    /// Pairs of edges and vertices alone are left out: their gap is read
+    /// off a body's link.
+    #[test]
+    fn an_unread_distance_names_a_gap_where_a_gap_reads_the_pair() {
+        let up = v(0.0, 0.0, 1.0);
+        let faces = [
+            plane(p(0.0, 0.0, 0.0), up),
+            pin(p(0.0, 0.0, 3.0), v(1.0, 0.0, 0.0), 0.5, true),
+            ball(p(0.0, 0.0, 7.0), 0.5, true),
+        ];
+        let cells = [
+            line(p(0.0, 0.0, 9.0), p(1.0, 0.0, 9.0)),
+            vertex(p(0.0, 0.0, 11.0)),
+        ];
+        let mut named = Vec::new();
+        for face in &faces {
+            for other in faces.iter().chain(&cells) {
+                for (a, b) in [(face, other), (other, face)] {
+                    let Err(PrimitiveRefusal::Unsupported(said)) = distance(a, b, band()) else {
+                        continue;
+                    };
+                    let no_row = MeasureUnsupported {
+                        verb: "gap",
+                        ..said
+                    };
+                    let reads = !matches!(
+                        gap(a, b, band()),
+                        Err(PrimitiveRefusal::Unsupported(refused)) if refused == no_row
+                    );
+                    let says = said.to_string();
+                    assert_eq!(says.contains("ask for a gap"), reads, "{says}");
+                    named.push(reads);
+                }
+            }
+        }
+        assert!(named.contains(&true) && named.contains(&false), "{named:?}");
+        let Err(PrimitiveRefusal::Unsupported(said)) = angle(&faces[0], &faces[1]) else {
+            panic!("an angle reads no round face")
+        };
+        assert_eq!(
+            said.to_string(),
+            "an angle cannot be measured between a plane face and a cylinder face. \
+             Recourse: pick two flat faces, or two straight edges"
+        );
     }
 
     /// The facing of the pose `outer` and `inner`'s gap is read in.
