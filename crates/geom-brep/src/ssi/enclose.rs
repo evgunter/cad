@@ -1890,14 +1890,38 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         if self.clamped(w) != w {
             return None;
         }
+        self.jet_carried(w, order)
+    }
+
+    /// **The jet of the wall carried past its sides**, over any closed
+    /// rectangle: [`Self::jet`] on the part of it on the wall, and past a
+    /// side the jet of the polynomials of the cells at that side, read off
+    /// their nets over the rectangle ([`CellPointNet::carried`]). Across
+    /// an interior knot the carried cells join as smoothly as the wall
+    /// does, the join being an identity along the knot's line. No point
+    /// past a side is a point of the wall.
+    pub(crate) fn jet_carried(
+        &self,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> Option<geom::SurfaceJet<Interval>> {
         let (ku, kv) = self.cell_knots();
         let range = self.cells(w);
         let cut = |k: &KnotVector, span: usize, r: ParamRange| {
             let (&ta, &tb) = k.knots().get(span).zip(k.knots().get(span + 1))?;
-            let (a, b) = (r.start().max(ta), r.end().min(tb));
+            // The cell at a side reads on past it.
+            let (first, last) = k.domain();
+            let (a, b) = (
+                if ta > first {
+                    r.start().max(ta)
+                } else {
+                    r.start()
+                },
+                if tb < last { r.end().min(tb) } else { r.end() },
+            );
             // A side met in no point keeps the cell out; the whole span is
             // read uncut.
-            Some((a <= b).then_some((a > ta || b < tb).then_some(((ta, tb), (a, b)))))
+            Some((a <= b).then_some((a != ta || b != tb).then_some(((ta, tb), (a, b)))))
         };
         let refused = || {
             Vec3::new(
@@ -1915,7 +1939,14 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                 let (Some(cu), Some(cv)) = (cut(ku, su, w.u)?, cut(kv, sv, w.v)?) else {
                     continue;
                 };
-                let cuts = (cu, cv);
+                // A cell read past its span is its polynomials' own net
+                // there, read whole.
+                let past = [cu, cv]
+                    .into_iter()
+                    .flatten()
+                    .any(|((ta, tb), (a, b))| a < ta || b > tb);
+                let ends = (cu, cv);
+                let cuts = if past { (None, None) } else { ends };
                 let at = self.points.get((su, sv), || {
                     let block = self.block(su, sv)?;
                     Some(CellPointAt {
@@ -1923,7 +1954,9 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                         net: block.read(cell_point_net)?,
                     })
                 })?;
-                let p = ratio_hull(&at.net.cut(cuts)?)?;
+                let carried = past.then(|| at.net.carried(ends));
+                let net = carried.as_ref().unwrap_or(&at.net);
+                let p = ratio_hull(&net.cut(cuts)?)?;
                 let c = |k: usize, x: Interval| Interval::point(at.frame[k]) + x;
                 let mut piece = geom::SurfaceJet {
                     point: Point3::new(c(0, p.x), c(1, p.y), c(2, p.z)),
@@ -1934,10 +1967,15 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                     dvv: refused(),
                 };
                 if order != JetOrder::Point {
-                    let [du, dv] = if at.net.polynomial() {
-                        at.net.cut_first(cuts)?
+                    let [du, dv] = if net.polynomial() {
+                        net.cut_first(cuts)?
                     } else {
-                        self.cell(su, sv)?.0.raised.as_ref()?.cut(cuts)?
+                        let raised = self.cell(su, sv)?.0.raised.as_ref()?;
+                        if past {
+                            raised.carried(ends).cut(cuts)?
+                        } else {
+                            raised.cut(cuts)?
+                        }
                     };
                     piece.du = ratio_hull(&du)?;
                     piece.dv = ratio_hull(&dv)?;
@@ -1946,7 +1984,11 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                     let net = self
                         .seconds
                         .get((su, sv), || self.block(su, sv)?.read(cell_second_net))?;
-                    let [uu, uv, vv] = net.cut(cuts)?;
+                    let [uu, uv, vv] = if past {
+                        net.carried(ends).cut(cuts)?
+                    } else {
+                        net.cut(cuts)?
+                    };
                     piece.duu = ratio_hull(&uu)?;
                     piece.duv = ratio_hull(&uv)?;
                     piece.dvv = ratio_hull(&vv)?;

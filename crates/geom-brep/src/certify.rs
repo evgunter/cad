@@ -1327,9 +1327,10 @@ impl CertifyError {
     }
 
     /// **How this refusal ends of a description the kernel built**, on an
-    /// exact carrier or a `fitted` one, at the operation that built it.
-    /// Only a measured value shows a miss (C3), so only a measured value
-    /// blames the geometry or the kernel's construction:
+    /// exact carrier or a `fitted` one, at the operation that built it,
+    /// where that is not as [`Self::ending`] gives (`None`). Only a
+    /// measured value shows a miss (C3), so only a measured value blames
+    /// the geometry or the kernel's construction:
     ///
     /// - A size read at a point ([`Reads::Point`]), the faces' angle at a
     ///   sample among them, ends as its decision does: in its lever.
@@ -1339,30 +1340,62 @@ impl CertifyError {
     /// - A residual read at a point is a miss of a carrier the kernel
     ///   built exactly, its defect; of a fitted one, the fit's.
     ///
-    /// Every other refusal ends on an exact carrier in the defect ending,
-    /// and on a fitted one as [`Self::ending`] gives.
+    /// Every other decision measures no miss of the carrier, exact or
+    /// fitted, and ends as it does anywhere: a lane not written yet, a
+    /// budget spent, a foot that would not settle, an input the SSI door
+    /// refuses. So does a refusal that is no decision's, in the ending it
+    /// has of its own or, with none, in the defect ending.
     fn built_end(&self, fitted: bool) -> Option<crate::recourse::End<'_>> {
         use crate::recourse::End;
-        let rest = || (!fitted).then_some(End::Defect);
-        let Some(decision) = self.decided() else {
-            return rest();
+        use crate::ssi::SsiDecision;
+        let (check, arm) = match self.decided()? {
+            Decision::Check(check, arm) => (check, arm),
+            // A limb's undecided reading is its check's.
+            Decision::SsiUndecided(SsiDecision::Limb(limb), cause) => {
+                (limb.check(), RefusedArm::Undecided(cause))
+            }
+            Decision::OneArc(_) => {
+                return Some(End::last_resort(geom_core::KERNEL_LIMIT_RECOURSE));
+            }
+            Decision::SsiUndecided(..)
+            | Decision::Ssi(_)
+            | Decision::Fitted(_)
+            | Decision::Lever(_)
+            | Decision::Unsized(_)
+            | Decision::NotYet
+            | Decision::KernelLimit(_) => return None,
         };
-        if matches!(decision, Decision::OneArc(_)) {
-            return Some(End::last_resort(geom_core::KERNEL_LIMIT_RECOURSE));
-        }
-        let Some((check, arm)) = decision.check() else {
-            return rest();
-        };
+        let limit = End::Unsized(Unsized::Bound, arm);
         let wide = match arm {
             RefusedArm::Undecided(cause) => cause.margin.kind() == geom_core::MarginKind::Enclosure,
             RefusedArm::Straddle => true,
             RefusedArm::Zero(_) | RefusedArm::SignCertain(_) => false,
         };
         match (check.reads(), check.ending()) {
-            (Reads::Bound, _) => Some(End::Unsized(Unsized::Bound, arm)),
-            (Reads::Point, Ending::Sized(_)) if wide => Some(End::Unsized(Unsized::Bound, arm)),
+            (
+                Reads::Bound,
+                Ending::Sized(_)
+                | Ending::Residual(_)
+                | Ending::Unsized(_)
+                | Ending::Undefined(_)
+                | Ending::NotYet
+                | Ending::Incidence
+                | Ending::Stated(_),
+            ) => Some(limit),
+            (Reads::Point, Ending::Sized(_)) if wide => Some(limit),
             (Reads::Point, Ending::Sized(sized)) => Some(End::Sized(sized, arm)),
-            (Reads::Point, _) => rest(),
+            (Reads::Point, Ending::Residual(_)) => (!fitted).then_some(End::Defect),
+            // No miss of the carrier is measured: a quantity with no value
+            // there, a lane not written, and the images' own checks, whose
+            // reads tell a miss from none themselves.
+            (
+                Reads::Point,
+                Ending::Unsized(_)
+                | Ending::Undefined(_)
+                | Ending::NotYet
+                | Ending::Incidence
+                | Ending::Stated(_),
+            ) => None,
         }
     }
 

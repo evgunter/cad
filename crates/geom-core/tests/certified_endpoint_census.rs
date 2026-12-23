@@ -696,16 +696,19 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     // (`hessian_over`'s two reads here stand without an argument).
     (
         "crates/geom-brep/src/ssi/node.rs",
-        49,
-        33,
-        "the 33 that ask are `stands_at`'s 16, the Krawczyk image about the chain's end against the \
-         box it is read over, each image certified before any side of it is read and each box \
-         `range` of two `f64` ends or a meet of those; `alone_in`'s 3, an entry of `I − H⁻¹·∇²φ` and its row's sum, each \
+        44,
+        26,
+        "the 26 that ask are `located`'s 6, the Krawczyk image about the chain's end against the \
+         box it is read over, each image certified before any side of it is read, and the Newton \
+         step's size, which only sizes the first box; `opens_within`'s 3, each term of the wall's \
+         tilt and their sum, each refused uncertified before it is read; `alone_in`'s 3, an entry of `I − H⁻¹·∇²φ` and its row's sum, each \
          refused uncertified before it is read, `krawczyk_split`'s 8 and `read_point`'s 2, the node's Krawczyk \
          test and its critical-value door, moved here from `sweep/critical.rs` by PR 6897, and \
          `jet`'s 4, the closed rectangle the wall's jet is read over, read only once both its \
-         sides ask `is_certified()`. Of the other 16, \
-         `node_end`'s 1 and `within`'s 1 are lengths `moved` hands over only certified, `isolate_split`'s 8 compare the widths \
+         sides ask `is_certified()`. Of the other 18, \
+         `node_end`'s 1 and `within`'s 1 are lengths `moved` hands over only certified, \
+         `node_end`'s other 2 the sides of the box `located` hands over, `range` of two `f64` ends \
+         or the hull of a certified image and the end, `isolate_split`'s 8 compare the widths \
          of a box and the next one `krawczyk_split` returns, which only choose whether to read again: each is `range` of \
          two `f64` ends or the meet of a box with an image `krawczyk_split` asks \
          `is_certified()` before it meets them; `read`'s 2 are the value's ceiling in metres, \
