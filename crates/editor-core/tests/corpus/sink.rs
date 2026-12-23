@@ -347,7 +347,9 @@ pub fn document() -> CorpusDoc {
     // The world, in the order the document's product held it.
     // The lone block's copies hang below the world's xy, their tops on
     // it: each slid down the block's height (its `distance`, set to
-    // 0.375 above), clear of the union's blocks, which stand on it.
+    // 0.375 above). The union's blocks stand on that plane, and the
+    // first copy is under them, its top in contact with their bottoms;
+    // the second is turned and slid away from them.
     r.in_world_each(circular, &Frame::translation([0.0, 0.0, -0.375]));
     super::place_halves(&mut r, split);
     r.place_each(linear);
