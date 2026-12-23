@@ -1,9 +1,8 @@
-# PERF sitting 2026-12-22: draws
+# PERF sitting 2026-12-23: draws
 
-One `/dev/urandom` byte a unit, even Opus, odd Fable. Drawn 2026-12-22.
+One `/dev/urandom` byte a unit, even Opus, odd Fable. Drawn 2026-12-23.
 
 | unit | tier | letter | byte | arm |
 |---|---|---|---|---|
-| `perf/row-product` | single, FULL | M | 141 | Fable |
-| `perf/limb2-key` | single, FULL | M | 150 | Opus |
-| `ciw/probe-slots` | single, FULL | S | 7 | Fable |
+| `perf/face-extent-once` | single, FULL | M | 205 | Fable |
+| `perf/square-inlined` | single, STYLE | S | 46 | Opus |
