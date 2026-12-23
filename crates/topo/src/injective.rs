@@ -23954,10 +23954,10 @@ fn quadrant_is_signed(m: Vec3<Interval>, [arc, own]: [Vec3<Interval>; 2], straig
 /// the quotient of `Q_sep − λ·Q_other` by `P_e` ([`quotient_plane`]). `λ`
 /// and `P₂` are choices: `R` is enclosed for whatever they are.
 ///
-/// It is the order-two form of `crates/topo/README.md`, "A side, and the
-/// order it is read at": `P_e·P₂` is the leading term, one sign
-/// times a factor zero only on the shared arc and a factor zero only at
-/// `v`, and `R` the rest, conceded within ε.
+/// It is the order-two form of `crates/topo/README.md`, "A side is read at
+/// the order of contact": `P_e·P₂` is the leading term, one sign times a
+/// factor zero only on the shared arc and a factor zero only at `v`, and `R`
+/// the rest, conceded within ε.
 ///
 /// **It rests on tier 3's tie** between the two own edges at `v`
 /// ([`Facts::ties`], [`tie_between`]). The two corners overlap in one
