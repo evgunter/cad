@@ -1147,7 +1147,8 @@ fn every_candidates_walk(each: geom_brep::curve_face::Each<Walked>) -> Option<Wa
 /// unbuilt ([`RUN_PAST_THE_BOUNDARY`]). A root in a run no
 /// placement reads, or that the order does not place, and a run the
 /// reading holds, refuse through `door` by that reading's own why
-/// ([`super::stretch_reading`]); a member the pass cannot read refuses with the pass's own why (`Ok(Err(why))`).
+/// ([`super::stretch_reading`]); a member the pass cannot read refuses
+/// with the pass's own why (`Ok(Err(why))`).
 ///
 /// It answers in types that hold no `T` (a sealed
 /// [`geom_brep::curve_face::Selection`]), so a searched root's parameter
