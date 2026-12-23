@@ -1191,22 +1191,20 @@ fn run_from<T: Decide>(
         inside.insert(at, (k, t));
     }
     let at = own.at(Hit::End(end));
-    let mut last = (at, other.at(hits[to_end].1));
+    let held = (at, other.at(hits[to_end].1));
     for (k, t) in inside {
-        let next = (t, other.at(hits[k].1));
-        if !run_joins((own, at), other, [last, next], band) {
+        if !run_joins(own, other, [held, (t, other.at(hits[k].1))], band) {
             break;
         }
         joins.push((to_end, k));
-        last = next;
     }
     joins
 }
 
-/// **Whether `own`'s run from its end at `end` joins a step's two meetings**,
-/// each its parameters on `own` and on `other`: the run lies everywhere on
-/// `other`'s carrier ([`run_on_curve`]), and `other` itself goes from the one
-/// meeting to the other along it.
+/// **Whether `own`'s run from the meeting at its end joins the one it goes
+/// to**, each its parameters on `own` and on `other`: the run lies everywhere
+/// on `other`'s carrier ([`run_on_curve`]), and `other` itself goes from the
+/// one meeting to the other along it.
 ///
 /// The carrier alone does not say so. An arc's circle goes on past its stop to
 /// its start, over the gap that the arc leaves. So the point of `other`
@@ -1217,20 +1215,23 @@ fn run_from<T: Decide>(
 /// no gap; nor does an arc whose two ends are one meeting ([`far_edge`]).
 ///
 /// The two are lengths, compared with no band ([`compare`]). Along the run
-/// they differ by about the step's whole length, which on a short one a band
+/// they differ by about the run's whole length, which on a short one a band
 /// would leave undecided. One that an enclosure straddles joins nothing.
 ///
 /// [`run_on_curve`]: crate::curve_face::carrier_distance::run_on_curve
 fn run_joins<T: Decide>(
-    (own, end): (&Span<'_, T>, T),
+    own: &Span<'_, T>,
     other: &Span<'_, T>,
-    [from, to]: [(T, T); 2],
+    [end, to]: [(T, T); 2],
     band: Band,
 ) -> bool {
     use crate::curve_face::carrier_distance::{Run, run_on_curve};
     if !run_on_curve(
         own.carrier(),
-        Run { root: to.0, end },
+        Run {
+            root: to.0,
+            end: end.0,
+        },
         other.carrier(),
         band,
     ) {
@@ -1239,11 +1240,11 @@ fn run_joins<T: Decide>(
     if other.carrier().period().is_none() || !other.ended() {
         return true;
     }
-    let halfway = own.carrier().eval(geom::mid_param(from.0, to.0));
-    let on_other = other.carrier().eval(geom::mid_param(from.1, to.1));
-    let step = (own.carrier().eval(from.0) - own.carrier().eval(to.0)).norm();
+    let halfway = own.carrier().eval(geom::mid_param(end.0, to.0));
+    let on_other = other.carrier().eval(geom::mid_param(end.1, to.1));
+    let run = (own.carrier().eval(end.0) - own.carrier().eval(to.0)).norm();
     let off = (on_other - halfway).norm();
-    if compare("curve_pair_meet_over_gap", off, step) == Some(geom_core::Sign::Negative) {
+    if compare("curve_pair_meet_over_gap", off, run) == Some(geom_core::Sign::Negative) {
         return true;
     }
     let (t0, t1) = other.params();

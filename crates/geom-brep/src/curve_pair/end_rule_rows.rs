@@ -306,8 +306,8 @@ fn a_gap_is_read_over_a_box_and_an_open_one_joins_nothing() {
         };
         let arc = Span::new(&c, arc);
         let met = [meet(&arc, &back, band()), meet(&back, &arc, band())];
-        let step = [(f(0.0), near), (f(0.0) - gap, far)];
-        let joins = super::run_joins((&back, f(0.0)), &arc, step, band());
+        let run = [(f(0.0), near), (f(0.0) - gap, far)];
+        let joins = super::run_joins(&back, &arc, run, band());
         (met.map(|met| met.ok().map(|m| m.points.len())), joins)
     };
     for (lo, hi) in [(3.0, 3.05), (30.0, 30.05)] {
@@ -503,6 +503,30 @@ fn a_run_over_a_gap_short_of_the_escalation_is_one_meeting() {
             for met in [meet(&arc, &line, band()), meet(&line, &arc, band())] {
                 assert_eq!(met.unwrap().points.len(), 1, "{gap:e} from {from:e}");
             }
+        }
+    }
+}
+
+/// **A stretch over a closed curve's seam is one**: a line `0.4 ε` inside a
+/// whole circle, along the tangent at its seam or a little to either side, that
+/// ends past where it crosses out. The line's end and its other crossing are
+/// one meeting, all between them in the zero, and next to each other over the
+/// seam. Red where two meetings that one stands for are asked for the point
+/// between them there.
+#[test]
+fn a_joined_stretch_over_a_seam_is_one_meeting() {
+    let size = geom_core::Size::fixture(R);
+    let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
+    let whole = Span::new(&c, (0.0, core::f64::consts::TAU)).endless();
+    // Half the chord of the line, and how far on its end is still in the zero.
+    let half = (0.8 * eps() * R).sqrt();
+    for turn in [-0.5, 0.0, 0.5].map(|x| x * half / R) {
+        let along = UnitVec3::squared(Vec3::new(-turn.sin(), turn.cos(), 0.0));
+        let inward = Point3::origin() - c.eval(turn);
+        let l = Curve3::line(c.eval(turn) + inward * (0.4 * eps() / R), along);
+        let line = Span::new(&l, (-0.5, 1.3 * half));
+        for met in [meet(&whole, &line, band()), meet(&line, &whole, band())] {
+            assert_eq!(met.unwrap().points.len(), 1, "turned {turn:e}");
         }
     }
 }
