@@ -51,8 +51,8 @@ use crate::fixture;
 use bvh::test_support::ray;
 use editor_core::test_support::listed;
 use editor_core::{
-    CancelToken, EntityKey, EvalOptions, Evaluation, MeshPick, Node, PickTarget, ProfileDoc,
-    RecipeNodeId, Resolution, RunCtx, ValuePayload, pick_face,
+    CancelToken, EvalOptions, Evaluation, Node, PickTarget, ProfileDoc, RecipeNodeId, Resolution,
+    RunCtx, ValuePayload, names::EntityKey, pick_face, resolve::MeshPick,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::{Point3, Tol};

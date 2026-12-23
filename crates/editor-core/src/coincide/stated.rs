@@ -40,7 +40,7 @@ impl Key {
     }
 
     /// The axis of a cell whose construction is `at` ([`axis_of`]).
-    pub(crate) fn axis<P: crate::ProfilePayload>(
+    pub(crate) fn axis<P: crate::program::ProfilePayload>(
         doc: &crate::doc::Doc<P>,
         at: &Construction,
     ) -> Self {
@@ -74,7 +74,7 @@ impl Stated {
     ///
     /// Where two admitted statements equate one pose with itself and
     /// with its opposite ([`Self::union`]).
-    pub(crate) fn of<P: crate::ProfilePayload>(
+    pub(crate) fn of<P: crate::program::ProfilePayload>(
         doc: &crate::doc::Doc<P>,
         tol: geom_core::Tol,
     ) -> Self {
@@ -250,7 +250,7 @@ impl Stated {
 /// the walk stopped at an instance for is its own wall's, piece by
 /// piece: [`carrier`] cannot read the part's loop, so it does not
 /// merge that wall's pieces into one carrier.
-pub(crate) fn axis_of<P: crate::ProfilePayload>(
+pub(crate) fn axis_of<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     cell: &Construction,
 ) -> Construction {
@@ -276,7 +276,7 @@ pub(crate) fn axis_of<P: crate::ProfilePayload>(
 /// loop's first piece. A `rectangle`'s pieces are four lines, so each
 /// is its own, and so is a piece whose loop this document cannot read
 /// (a part's). Any other cell is its own.
-pub(crate) fn carrier<P: crate::ProfilePayload>(
+pub(crate) fn carrier<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     cell: &Construction,
 ) -> Construction {
@@ -369,7 +369,7 @@ fn axis_output<P>(doc: &crate::doc::Doc<P>, node: RecipeNodeId) -> Option<crate:
 /// revolve's body; any other pose is itself through its role, read off
 /// no body. `None` where the selection is not one entity or the walk
 /// stops.
-fn pose_at<P: crate::ProfilePayload>(
+fn pose_at<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     read: crate::pose::RoleRead<crate::VarId>,
     tol: geom_core::Tol,
@@ -420,7 +420,7 @@ fn pose_at<P: crate::ProfilePayload>(
 /// was built, which is where its `to` side reads it too; a pose read
 /// off no body is read in `placement`'s copy on its `on` side and where
 /// it stands on its `to` side. Empty where the walk stops.
-fn side<P: crate::ProfilePayload>(
+fn side<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     placement: RecipeNodeId,
     side: crate::mate::MateSide,
@@ -470,7 +470,7 @@ fn side<P: crate::ProfilePayload>(
 /// spin about an axis one class with it (`stated`). Its direction alone:
 /// a slide across it moves the line, never the heading. `None` where
 /// the frame is read any other way, or a spin turns its `z`.
-pub(crate) fn frame_z<P: crate::ProfilePayload>(
+pub(crate) fn frame_z<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     stated: &Stated,
     frame: crate::VarId,
@@ -514,7 +514,7 @@ pub(crate) fn frame_z<P: crate::ProfilePayload>(
 /// of that line, or `None` where the sides are not of this shape. One
 /// plane is one construction ([`pose_at`], [`Key::plane`]), not one
 /// variable, so two reads of one face are one plane.
-pub(crate) fn meet_by_construction<P: crate::ProfilePayload>(
+pub(crate) fn meet_by_construction<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     a: crate::pose::RoleRead<crate::VarId>,
     b: crate::pose::RoleRead<crate::VarId>,
