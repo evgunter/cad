@@ -106,6 +106,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("k_stats.rs: decide_across: names", FORWARDS),
     ("k_stats.rs: decide_across_reported: floor", FORWARDS),
     ("k_stats.rs: decide_magnitude: name", FORWARDS),
+    ("k_stats.rs: decide_off_point: straddle_name", FORWARDS),
     ("k_stats.rs: prove: name", PROVE_DOOR),
     (
         "ladder.rs: a_differing_ladder_answers_on_two_decided_answers_that_differ: name",

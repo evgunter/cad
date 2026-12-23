@@ -1039,6 +1039,73 @@ pub fn straddle<N: Names>(name: N, lower: Decided, upper: Decided, band: Band) -
     name.escalation(source, Mint(()))
 }
 
+/// **A datum read off the point it stands for by up to `gap`, decided as
+/// one question**: `margin` stands off what the datum reads by at most
+/// the length `gap`, either way, so the datum reads somewhere in
+/// `margin ± gap`. Both ends are classified, and the answer is the sign
+/// they share.
+///
+/// **One record, whatever the gap reads.** The ends are two readings of
+/// one question, so neither is on the frame: the frame holds the agreed
+/// sign once, under `names[0]` in the caller's role, or one escalation. A
+/// gap of zero is decided as any other is, so a point scalar that reads
+/// two points as one and an enclosure that cannot record alike. Each
+/// end's K sample reaches the sink under `names[0]`.
+///
+/// It is not [`read_in_turn`]: that door's readings are each sufficient,
+/// and it goes on past an undecided one. Here both ends are needed, and
+/// an undecided end is the question's escalation, however definite the
+/// other.
+///
+/// The [`Decided`] returned carries the margin of the end from above for
+/// a Zero, and of the end from below for a definite sign.
+///
+/// # Errors
+///
+/// - An end undecided: that end's escalation under `names[0]`, on its own
+///   margin. Where both are, the one no subdivision decides
+///   ([`Indeterminate::terminal_sliver`]) if there is one, else the end
+///   from below. It is terminal only where the end is: that end is then
+///   in band at every member, and the question undecided there.
+/// - Two ends decided apart: their straddle ([`straddle`]) under
+///   `names[1]`, from the lower end's margin to the upper's, never
+///   terminal, since the gap may narrow with the box.
+pub fn decide_off_point<T: Decide, N: Names>(
+    [name, straddle_name]: [N; 2],
+    margin: Margin<T>,
+    gap: T,
+    band: Band,
+) -> Result<Decided, N::Escalation> {
+    let key = name.predicate().name();
+    let at = margin.value();
+    let ends = unlogged_recording("the ends of one question, recorded below", || {
+        [at - gap, at + gap].map(|end| classify(key, Margin::of(end), band))
+    })
+    .0;
+    let (lower, upper) = match ends {
+        [Ok(lower), Ok(upper)] => (lower, upper),
+        [Err(lower), Err(upper)] if upper.terminal_sliver && !lower.terminal_sliver => {
+            return Err(name.escalation(record_escalation(upper), Mint(())));
+        }
+        [Err(end), _] | [_, Err(end)] => {
+            return Err(name.escalation(record_escalation(end), Mint(())));
+        }
+    };
+    if lower.sign != upper.sign {
+        return Err(straddle(straddle_name, lower, upper, band));
+    }
+    record_verdict(Verdict {
+        predicate: key,
+        sign: lower.sign,
+        role: current_role(),
+    });
+    Ok(if lower.sign == Sign::Zero {
+        upper
+    } else {
+        lower
+    })
+}
+
 /// **Runs `work` under a frame of its own and discards what the frame
 /// recorded** — the door for readings that decide nothing a census must
 /// see. Every decision `work` takes classifies through the one body, so
