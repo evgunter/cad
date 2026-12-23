@@ -1096,7 +1096,7 @@ impl<T: Decide> Sweep<T> {
 
     /// Certify the completed polygon's area definitely positive
     /// (margin 2·|A|/P — mean width in meters, profile's
-    /// `loop_orientation` lever-arm story); Zero ⇒ a degenerate
+    /// `profile::Gate::LoopOrientation` lever-arm story); Zero ⇒ a degenerate
     /// section, refused typed.
     ///
     /// **Conic boundary edges (M5 PR 5)**: the vertex shoelace below is

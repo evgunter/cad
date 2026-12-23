@@ -163,7 +163,7 @@ fn guided_line_circle(eps0: f64) -> Door {
 }
 
 /// The fillet radius at which a straight bend's stored arc sits in the
-/// band of `segment_straightness`: the first of the turns above
+/// band of `profile::Gate::SegmentStraightness`: the first of the turns above
 /// `√(8ε₀/r)` whose stored form the door cannot read.
 fn stored_bend(eps0: f64) -> Door {
     let radius = 0.2;
@@ -573,7 +573,7 @@ fn each_driven_gate_ends_as_following_it_shows() {
                 let next = follow(d.id, eps0, value);
                 assert_ne!(
                     next,
-                    format!("escalated:{}", d.gate.predicate()),
+                    format!("escalated:{}", d.gate.key()),
                     "{}: at a tolerance below {value} m the same request still escalates on \
                      this gate: {text}",
                     d.id
@@ -626,14 +626,14 @@ fn child_gate_follow() {
     let d = DRIVEN.iter().find(|d| d.id == id).expect("the row exists");
     let verdict = match (d.run)(eps0) {
         Door::Built => "built".to_string(),
-        Door::Escalated { gate, .. } => format!("escalated:{}", gate.predicate()),
+        Door::Escalated { gate, .. } => format!("escalated:{}", gate.key()),
         Door::Refused(why) => format!("refused: {why}"),
     };
     std::fs::write(out, verdict).expect("the child's file is writable");
 }
 
 /// **Each fillet lever serves the gates its docs name.** No door drives
-/// `fillet_leg_fit`, `fillet_leg_reach` or `fillet_corner_arm` in band,
+/// `profile::Gate::FilletLegFit`, `profile::Gate::FilletLegReach` or `profile::Gate::FilletCornerArm` in band,
 /// so their pairing with a lever is held here, against the `Gates:`
 /// line on each sentence's doc in `src/fillet_recourse.rs`: two fillet
 /// gates share a lever in the table exactly when one doc names both, and
@@ -654,7 +654,7 @@ fn each_fillet_lever_serves_the_gates_its_docs_name() {
         if let Some(rest) = line.trim_start().strip_prefix("/// Gates:") {
             pending = Some(
                 rest.split('`')
-                    .filter(|piece| piece.starts_with("fillet_") || piece.starts_with("path_"))
+                    .filter_map(|piece| piece.strip_prefix("Gate::"))
                     .map(str::to_string)
                     .collect(),
             );
@@ -673,16 +673,14 @@ fn each_fillet_lever_serves_the_gates_its_docs_name() {
         .iter()
         .copied()
         .filter(|g| {
-            g.predicate().starts_with("fillet_")
-                || declared
-                    .iter()
-                    .any(|(group, _)| group.iter().any(|n| n == g.predicate()))
+            let name = format!("{g:?}");
+            name.starts_with("Fillet") || declared.iter().any(|(group, _)| group.contains(&name))
         })
         .collect();
     for gate in &fillet {
         let (_, sentence) = declared
             .iter()
-            .find(|(group, _)| group.iter().any(|n| n == gate.predicate()))
+            .find(|(group, _)| group.contains(&format!("{gate:?}")))
             .unwrap_or_else(|| panic!("{gate:?} is named on no `Gates:` line"));
         let lever = gate.kind().lever();
         assert!(

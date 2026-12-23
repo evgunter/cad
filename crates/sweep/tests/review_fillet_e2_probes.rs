@@ -146,7 +146,10 @@ fn the_ring_recourse_reaches_the_front_door_off_the_sample_lattice_and_is_follow
         ) && !text.contains("adds"),
         "a convex band cuts the ring away: {text}"
     );
-    assert_eq!(margin.predicate, "fillet3_ring_clearance");
+    assert_eq!(
+        margin.predicate,
+        sweep::blend::BlendDecision::RingClearance.key()
+    );
     assert!(
         margin
             .reading
@@ -270,7 +273,7 @@ fn outer_box_edges(body: &Body<f64>) -> Vec<EdgeKey> {
 /// - r = 0.302 crosses the vertex by 0.002: `RingClearance`, the
 ///   margin the closed form `0.30 − r` gives.
 /// - r = 0.30 less five ε leaves the vertex inside the sliver band:
-///   `Escalated`, from `fillet3_ring_clearance`.
+///   `Escalated`, from `sweep::blend::BlendDecision::RingClearance`.
 #[test]
 fn a_polygonal_ring_is_metered_edge_by_edge_clear_crossed_and_in_band() {
     let diamond = prism(
@@ -324,7 +327,10 @@ fn a_polygonal_ring_is_metered_edge_by_edge_clear_crossed_and_in_band() {
     let BlendError::Escalated { source, .. } = &err else {
         panic!("a margin of five eps escalates, got {err:?}")
     };
-    assert_eq!(source.predicate, Some("fillet3_ring_clearance"));
+    assert_eq!(
+        source.predicate,
+        Some(sweep::blend::BlendDecision::RingClearance.key())
+    );
 }
 
 /// **A polygonal ring beside a hole's rim is metered against the rim's

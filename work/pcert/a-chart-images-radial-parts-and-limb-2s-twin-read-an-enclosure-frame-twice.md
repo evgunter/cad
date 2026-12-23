@@ -4,6 +4,8 @@ kind: issue
 title: At an enclosure scalar the closed-form chart arms take radial parts in space before reading an azimuth, and limb 2's twin squares the frame again
 status: open
 opened: 2026-12-23
+priority: P2
+cost: E
 ---
 
 
