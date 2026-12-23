@@ -883,26 +883,15 @@ fn read_off_body<T: crate::mate::SolveScalar>(
         let kind = topo::readback::edge_carrier_kind(body, edge).map_err(readback)?;
         let carrier = Carrier::Curve(kind);
         let pose_of = topo::readback::edge_pose(body, edge).map_err(readback)?;
-        let has = |kinds: &[geom::CurveKind]| kinds.contains(&kind);
         return match pose {
-            K::Axis
-                if has(&[
-                    geom::CurveKind::Line,
-                    geom::CurveKind::Circle,
-                    geom::CurveKind::Ellipse,
-                ]) =>
-            {
-                Ok(PoseValue::axis_through(
-                    pose_of.origin,
-                    unit(pose_of.axis, AXIS_DIRECTION_ROLE)?,
-                ))
-            }
+            K::Axis if carrier.has(pose) => Ok(PoseValue::axis_through(
+                pose_of.origin,
+                unit(pose_of.axis, AXIS_DIRECTION_ROLE)?,
+            )),
             K::Axis => Err(fault(PoseReadFault::NoAxis { carrier })),
-            K::Point if has(&[geom::CurveKind::Circle, geom::CurveKind::Ellipse]) => {
-                Ok(PoseValue::Point {
-                    position: pose_of.origin,
-                })
-            }
+            K::Point if carrier.has(pose) => Ok(PoseValue::Point {
+                position: pose_of.origin,
+            }),
             K::Point => Err(fault(PoseReadFault::NoCentre { carrier })),
             _ => unreachable!("the door admits an edge at an axis or a point read alone"),
         };
@@ -912,9 +901,8 @@ fn read_off_body<T: crate::mate::SolveScalar>(
     };
     let kind = topo::readback::face_carrier_kind(body, face).map_err(readback)?;
     let carrier = Carrier::Surface(kind);
-    use geom::SurfaceKind as S;
-    match (pose, kind) {
-        (K::Plane, S::Plane) => {
+    match pose {
+        K::Plane if carrier.has(pose) => {
             let face_pose = topo::readback::face_pose(body, face).map_err(readback)?;
             // DM1a: the outward normal is the chart axis folded through
             // the face's sense — the bit selects, nothing is computed.
@@ -924,21 +912,21 @@ fn read_off_body<T: crate::mate::SolveScalar>(
                 unit(normal, PLANE_NORMAL_ROLE)?,
             ))
         }
-        (K::Plane, _) => Err(fault(PoseReadFault::NotPlanar { carrier: kind })),
-        (K::Axis, S::Cylinder | S::Cone | S::Torus | S::Spindle) => {
+        K::Plane => Err(fault(PoseReadFault::NotPlanar { carrier: kind })),
+        K::Axis if carrier.has(pose) => {
             let face_pose = topo::readback::face_pose(body, face).map_err(readback)?;
             Ok(PoseValue::axis_through(
                 face_pose.origin,
                 unit(face_pose.axis, AXIS_DIRECTION_ROLE)?,
             ))
         }
-        (K::Axis, _) => Err(fault(PoseReadFault::NoAxis { carrier })),
-        (K::Point, S::Sphere | S::Torus | S::Spindle | S::Cone) => Ok(PoseValue::Point {
+        K::Axis => Err(fault(PoseReadFault::NoAxis { carrier })),
+        K::Point if carrier.has(pose) => Ok(PoseValue::Point {
             position: topo::readback::face_pose(body, face)
                 .map_err(readback)?
                 .origin,
         }),
-        (K::Point, _) => Err(fault(PoseReadFault::NoCentre { carrier })),
+        K::Point => Err(fault(PoseReadFault::NoCentre { carrier })),
         _ => unreachable!("the door admits a face at a plane, an axis or a point read alone"),
     }
 }
