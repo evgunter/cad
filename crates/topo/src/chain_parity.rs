@@ -12,7 +12,7 @@ use geom_core::k_stats::{
     AttemptEnd, Detached, Ended, Unanswered, detached, read_in_turn, splice, splice_superseded,
 };
 use geom_core::predicate::Band;
-use geom_core::{Decide, InfSpeed, Margin, Real, Sign};
+use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Real, Sign};
 
 use crate::validate::decide;
 

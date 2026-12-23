@@ -47,7 +47,6 @@
 
 use geom::Surface;
 use geom_brep::{ChartWindow, LiftedImage};
-use geom_core::decision::Escalation;
 use geom_core::k_stats::gate_measured;
 use geom_core::predicate::Band;
 use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Point2, Real, Sign};
@@ -301,7 +300,7 @@ pub(crate) enum RingMiss {
 ///
 /// That escalation, always: a clearance nothing read is poison.
 pub(crate) fn unread<T: Decide>(band: Band) -> Result<T, Indeterminate> {
-    gate_measured(RingPlaceRead::Unread, T::from_f64(f64::NAN), band).map_err(Escalation::erased)
+    gate_measured(RingPlaceRead::Unread, T::from_f64(f64::NAN), band)
 }
 
 /// **The rule's answer, one it did not reach on the record** ([`unread`]):

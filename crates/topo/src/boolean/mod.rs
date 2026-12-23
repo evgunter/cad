@@ -707,7 +707,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             | R::CornerStraddle
             | R::WedgeBend
             | R::WedgeBendStraddle => Coincide::Sectors.subject(),
-            _ => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
