@@ -278,7 +278,9 @@ impl<T: Decide> Quadric<T> {
                 RingPathRead::OffApex,
                 Margin::of(charge(axis.distance(p), resolution(&[axis.origin, p]))),
                 band,
-            ).map_err(Escalation::erased)? == Sign::Positive),
+            )
+            .map_err(Escalation::erased)?
+                == Sign::Positive),
         }
     }
 
@@ -331,7 +333,9 @@ impl<T: Decide> Quadric<T> {
                     RingPathRead::Span,
                     Margin::levered(charge(sine, slack / radius), arm),
                     band,
-                ).map_err(Escalation::erased)? != Sign::Positive
+                )
+                .map_err(Escalation::erased)?
+                    != Sign::Positive
                 {
                     return Ok(Vec::new());
                 }
@@ -380,7 +384,8 @@ impl<T: Decide> Quadric<T> {
                 let (off_f, off_t) = ((from - kf).norm(), (to - kt).norm());
                 let slack = resolution(&[from, to, centre]);
                 for off in [off_f, off_t] {
-                    if decide(RingPathRead::OffCore, Margin::of(charge(off, slack)), band).map_err(Escalation::erased)?
+                    if decide(RingPathRead::OffCore, Margin::of(charge(off, slack)), band)
+                        .map_err(Escalation::erased)?
                         != Sign::Positive
                     {
                         return Ok(Vec::new());
@@ -501,7 +506,8 @@ impl<T: Decide> Quadric<T> {
             }
             _ => Piece::Ruling { from: a, to: b },
         };
-        let rise = decide(RingPathRead::Rise, Margin::of(charge(rise, slack)), band).map_err(Escalation::erased)?;
+        let rise = decide(RingPathRead::Rise, Margin::of(charge(rise, slack)), band)
+            .map_err(Escalation::erased)?;
         let round_at_to = parallel((base + axis.get() * ht, axis.get()), rt, (turned, to), band)?;
         let turn = decide(
             RingPathRead::Turn,
@@ -510,7 +516,8 @@ impl<T: Decide> Quadric<T> {
                 slack,
             )),
             band,
-        ).map_err(Escalation::erased)?;
+        )
+        .map_err(Escalation::erased)?;
         let mut paths = Vec::with_capacity(2);
         if turn != Sign::Zero {
             paths.push(Path {
@@ -847,7 +854,8 @@ impl<T: Decide> CarrierPath<T> {
                 RingPathRead::Lean,
                 Margin::levered(-arrival.dot(left) / left.norm(), lever),
                 band,
-            ).map_err(Escalation::erased)
+            )
+            .map_err(Escalation::erased)
         }
         match self {
             Self::Quadric(quadric, path, to) => read(
@@ -1412,7 +1420,8 @@ impl<T: Decide> ArcLoop<T> {
             RingPathRead::TorusLoop,
             Margin::of(charge(if self.positive { m } else { -m }, slack)),
             band,
-        ).map_err(Escalation::erased)
+        )
+        .map_err(Escalation::erased)
     }
 }
 
@@ -1515,7 +1524,9 @@ impl<T: Decide> Quadric<T> {
             RingPathRead::TorusMeridian,
             Margin::levered(n.dot(axis.get()), arm),
             band,
-        ).map_err(Escalation::erased)? == Sign::Zero
+        )
+        .map_err(Escalation::erased)?
+            == Sign::Zero
         {
             let w = geom::Line {
                 origin: centre,
@@ -1534,7 +1545,9 @@ impl<T: Decide> Quadric<T> {
             RingPathRead::TorusParallel,
             Margin::levered(n.cross(axis.get()).norm(), arm),
             band,
-        ).map_err(Escalation::erased)? != Sign::Zero
+        )
+        .map_err(Escalation::erased)?
+            != Sign::Zero
         {
             return Ok(None);
         }
@@ -1542,7 +1555,9 @@ impl<T: Decide> Quadric<T> {
             RingPathRead::TorusParallelSide,
             Margin::of(radius - major),
             band,
-        ).map_err(Escalation::erased)? {
+        )
+        .map_err(Escalation::erased)?
+        {
             Sign::Positive => true,
             Sign::Negative => false,
             Sign::Zero => {
@@ -1553,7 +1568,9 @@ impl<T: Decide> Quadric<T> {
                     RingPathRead::TorusCrest,
                     Margin::of((k - centre).dot(axis.get())),
                     band,
-                ).map_err(Escalation::erased)? {
+                )
+                .map_err(Escalation::erased)?
+                {
                     Sign::Positive => true,
                     Sign::Negative => false,
                     Sign::Zero => return Ok(None),
@@ -1763,7 +1780,9 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     if decide_m(
                         RingPathRead::CrestGraze,
                         Margin::of(charge(p.circle.radius() - major, slack)),
-                    ).map_err(Escalation::erased)? == Sign::Zero
+                    )
+                    .map_err(Escalation::erased)?
+                        == Sign::Zero
                     {
                         return Ok(None);
                     }
@@ -1864,7 +1883,9 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     if decide_m(
                         RingPathRead::LineAcross,
                         Margin::levered(across, geom_brep::circle_curvature_arm(&p.circle)),
-                    ).map_err(Escalation::erased)? == Sign::Zero
+                    )
+                    .map_err(Escalation::erased)?
+                        == Sign::Zero
                     {
                         return Ok(None);
                     }
@@ -1912,12 +1933,16 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     {
                         return Ok(Some(flip));
                     }
-                    let (s0, s1) = (s0.map_err(Escalation::erased)?, s1.map_err(Escalation::erased)?);
+                    let (s0, s1) = (
+                        s0.map_err(Escalation::erased)?,
+                        s1.map_err(Escalation::erased)?,
+                    );
                     if s0 == Sign::Zero && s1 == Sign::Zero {
                         // question-mark: premise — the lead's length is read on an end already
                         // decided on the plane.
                         let point =
-                            decide_m(RingPathRead::LeadPoint, Margin::of((to - from).norm())).map_err(Escalation::erased)?
+                            decide_m(RingPathRead::LeadPoint, Margin::of((to - from).norm()))
+                                .map_err(Escalation::erased)?
                                 == Sign::Zero;
                         if !point {
                             return Ok(None);
@@ -1972,7 +1997,9 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     if decide_m(
                         RingPathRead::RulingsApart,
                         Margin::levered(charge(ruling.cross(dir.get()).norm(), rounding), lever),
-                    ).map_err(Escalation::erased)? != Sign::Positive
+                    )
+                    .map_err(Escalation::erased)?
+                        != Sign::Positive
                     {
                         return Ok(None);
                     }
@@ -1995,7 +2022,9 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     if decide_m(
                         RingPathRead::RulingsDistinct,
                         Margin::of(charge(gap, slack)),
-                    ).map_err(Escalation::erased)? != Sign::Positive
+                    )
+                    .map_err(Escalation::erased)?
+                        != Sign::Positive
                     {
                         return Ok(None);
                     }
@@ -2193,7 +2222,9 @@ fn spline_crossings<T: geom::StoresFoot>(
             RingPathRead::SplineAcross,
             Margin::levered(charge(sine, slack / length.length()), length),
             band,
-        ).map_err(Escalation::erased)? != Sign::Positive
+        )
+        .map_err(Escalation::erased)?
+            != Sign::Positive
         {
             return Ok(None);
         }
@@ -2291,7 +2322,10 @@ fn span_readings<T: Decide>(
     let (start, stop) = carrier
         .period()
         .map_or((t - lo, hi - t), |p| p.span_margins(t, (lo, hi)));
-    [read(start).map_err(Escalation::erased), read(stop).map_err(Escalation::erased)]
+    [
+        read(start).map_err(Escalation::erased),
+        read(stop).map_err(Escalation::erased),
+    ]
 }
 
 /// **`m` shrunk toward zero by `slack`**, to zero inside it: a margin
@@ -2387,7 +2421,9 @@ fn segment_misses<T: Decide>(
         RingPathRead::SegmentApart,
         Margin::of(charge(conic.distance_floor(mid) - half, slack)),
         band,
-    ).map_err(Escalation::erased)? == Sign::Positive)
+    )
+    .map_err(Escalation::erased)?
+        == Sign::Positive)
 }
 
 /// **Whether the circle piece `p`, which [`plane_roots`] cannot cut
@@ -2424,7 +2460,9 @@ fn misses_in_plane<T: Decide>(
     }
     let conic = arc.conic();
     let differ = geom::Conic::pairing_gap(&p.circle, conic);
-    if decide(RingPathRead::SameCircle, Margin::of(differ), band).map_err(Escalation::erased)? != Sign::Zero {
+    if decide(RingPathRead::SameCircle, Margin::of(differ), band).map_err(Escalation::erased)?
+        != Sign::Zero
+    {
         return Ok(false);
     }
     // An end lies outside a span when either of its two readings is
@@ -2490,7 +2528,9 @@ fn coplanar_apart<T: Decide>(
         RingPathRead::CoplanarApart,
         Margin::of(charge(gap, slack)),
         band,
-    ).map_err(Escalation::erased)? == Sign::Positive)
+    )
+    .map_err(Escalation::erased)?
+        == Sign::Positive)
 }
 
 /// **Where the circle piece `p` meets the plane of `plane`, with unit

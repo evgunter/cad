@@ -2164,7 +2164,9 @@ pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
         };
         let advance = Margin::of((point - q).dot(d));
         // question-mark: not-a-search — arc_crossings is a crossing count, which needs every root.
-        match decide(LoopRead::ConicAdvance, advance, band).map_err(geom_core::decision::Escalation::erased)? {
+        match decide(LoopRead::ConicAdvance, advance, band)
+            .map_err(geom_core::decision::Escalation::erased)?
+        {
             Sign::Positive => {}
             Sign::Negative => continue,
             Sign::Zero if on_carrier => continue,
@@ -2870,7 +2872,10 @@ mod tests {
             assert_straddle(
                 got,
                 &recorded,
-                (LoopDecision::ArcSpan, WALK_ROWS.conic().rows().straddle().key()),
+                (
+                    LoopDecision::ArcSpan,
+                    WALK_ROWS.conic().rows().straddle().key(),
+                ),
                 (gap * sup, gap * inf),
                 &format!("overlap √({k}ε)"),
             );

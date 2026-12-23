@@ -1531,7 +1531,8 @@ pub(crate) fn one_vertex_at<T: Decide>(
 ) -> Result<Option<MarginDiag>, Indeterminate> {
     let distance = geom_core::Margin::norm3(p - q);
     let (magnitude, margin) =
-        geom_core::k_stats::decide_magnitude_reported(ContainRead::Vertex, distance, band).map_err(geom_core::decision::Escalation::erased)?;
+        geom_core::k_stats::decide_magnitude_reported(ContainRead::Vertex, distance, band)
+            .map_err(geom_core::decision::Escalation::erased)?;
     Ok((magnitude == geom_core::k_stats::Magnitude::Zero).then_some(margin))
 }
 

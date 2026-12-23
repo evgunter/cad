@@ -1223,7 +1223,8 @@ fn cone_pair<T: Decide>(
                 ) {
                     Ok(_) => essential_pair(true, true),
                     Err(tan)
-                        if tan.undecided.is_none() && tan.name == SectionCertRead::ConeApexes.key() =>
+                        if tan.undecided.is_none()
+                            && tan.name == SectionCertRead::ConeApexes.key() =>
                     {
                         Section::touch(tan.name, apex, true)
                     }
@@ -1564,10 +1565,7 @@ fn cone_sphere<T: Decide>(cone: &Cone<T>, cs: Point3<T>, rho: T, band: Band) -> 
     // apex: its roots' side is `−b`'s, and `|b| > √k > 0` wherever it
     // meets.
     let meets = |b: T, d: T, name: SectionCertRead| -> Result<Option<bool>, Section<T>> {
-        match signs_as(
-            [(SectionCertRead::ConeSphereGenerator, rho - d)],
-            band,
-        )? {
+        match signs_as([(SectionCertRead::ConeSphereGenerator, rho - d)], band)? {
             [false] => Ok(None),
             [true] => match signs_as([(name, b)], band)? {
                 [up] => Ok(Some(!up)),

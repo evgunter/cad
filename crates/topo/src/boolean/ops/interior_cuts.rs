@@ -311,9 +311,8 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
         decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
         diag,
     };
-    let sign = |name: InteriorCutRead, m: T| {
-        decide(name, Margin::of(m), band).map_err(Escalation::erased)
-    };
+    let sign =
+        |name: InteriorCutRead, m: T| decide(name, Margin::of(m), band).map_err(Escalation::erased);
     // Each cut-in's circle, by its face: another cut on that face must not
     // run along it either. At exactness no candidate lies in another
     // cut-in circle's plane (the doc above says why), so this is expected
@@ -384,14 +383,9 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
         // zero), or parallel to it and decidedly off it.
         let off_sections = |k: Vec3<T>| -> Result<bool, Indeterminate> {
             for &(at, n) in &planes {
-                if sign(
-                    InteriorCutRead::MeridianSectionParallel,
-                    n.cross(k).norm(),
-                )? == Sign::Zero
-                    && sign(
-                        InteriorCutRead::MeridianSectionOffset,
-                        n.dot(center - at),
-                    )? == Sign::Zero
+                if sign(InteriorCutRead::MeridianSectionParallel, n.cross(k).norm())? == Sign::Zero
+                    && sign(InteriorCutRead::MeridianSectionOffset, n.dot(center - at))?
+                        == Sign::Zero
                 {
                     return Ok(false);
                 }
@@ -670,7 +664,8 @@ pub(super) fn height_against_tube<T: Decide>(
             Margin::of(height - axis.dot(q - centre)),
             band,
         )
-    }).map_err(Escalation::erased)
+    })
+    .map_err(Escalation::erased)
 }
 
 /// **Whether some piece of a tube lies wholly on `side`**, each corner

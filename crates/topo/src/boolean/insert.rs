@@ -408,7 +408,9 @@ fn moved_ray<T: geom_brep::ScalarLanes>(
         Margin::levered(m.dot(m_moved), a[moved.a].span()),
         band,
     )
-    .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased()))
+    .map_err(|diag| {
+        BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased())
+    })
 }
 
 /// **The record of a germ tangent to a bound of its sector**, read in
@@ -1950,7 +1952,9 @@ fn beside_order<T: Decide>(
             Margin::levered(n.dot(x), s.arm),
             band,
         )
-        .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased()))
+        .map_err(|diag| {
+            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased())
+        })
     };
     let flush = |b: [Vec3<T>; 2]| -> Result<Option<Vec3<T>>, BooleanError> {
         Ok(match [off(b[0])?, off(b[1])?] {
@@ -2639,7 +2643,9 @@ fn walk_faces_first<T: Decide>(
             band,
         )
         .map(|sign| sign == geom_core::NonzeroSign::Negative)
-        .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased()));
+        .map_err(|diag| {
+            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased())
+        });
     }
     // The germs are read from the corner's arrival bound: the arrival
     // edge's departure from the vertex, which a germ leaving along a

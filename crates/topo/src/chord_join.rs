@@ -1822,7 +1822,10 @@ fn section_loop<T: Decide>(
                    the band)",
         }),
         Ok(sign) => Ok(sign),
-        Err(diag) => Err(JoinError::Escalated { face, diag: diag.erased() }),
+        Err(diag) => Err(JoinError::Escalated {
+            face,
+            diag: diag.erased(),
+        }),
     };
     match (side(sites[0])?, side(sites[1])?) {
         (Sign::Positive, Sign::Positive) => Ok(positive),
@@ -2708,8 +2711,10 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                 Margin::metered(t2 - t1, InfSpeed::new(len)),
                 band,
             )
-            .map_err(|diag| JoinError::Escalated { face, diag: diag.erased() })?
-            {
+            .map_err(|diag| JoinError::Escalated {
+                face,
+                diag: diag.erased(),
+            })? {
                 Sign::Positive => (line.clone(), t1, t2),
                 Sign::Negative => (back, T::zero() - t1, T::zero() - t2),
                 Sign::Zero => {
@@ -4115,8 +4120,10 @@ pub(crate) fn chart_island_winding<T: geom_brep::ScalarLanes>(
         Margin::levered(n_a, geom_brep::uniform_curvature_arm(&surface)),
         band,
     )
-    .map_err(|diag| JoinError::Escalated { face, diag: diag.erased() })?
-    {
+    .map_err(|diag| JoinError::Escalated {
+        face,
+        diag: diag.erased(),
+    })? {
         // A ruling: no azimuth travel, so no `v du`.
         Sign::Zero => length = length + (to.1 - from.1).abs(),
         Sign::Positive | Sign::Negative => {
@@ -4139,13 +4146,15 @@ pub(crate) fn chart_island_winding<T: geom_brep::ScalarLanes>(
         Margin::over_lever(area * radius * T::from_f64(2.0), length),
         band,
     );
-    Ok(wound.map(|d| {
-        if sense.same_sense() {
-            d.sign
-        } else {
-            d.sign.flip()
-        }
-    }).map_err(geom_core::decision::Escalation::erased))
+    Ok(wound
+        .map(|d| {
+            if sense.same_sense() {
+                d.sign
+            } else {
+                d.sign.flip()
+            }
+        })
+        .map_err(geom_core::decision::Escalation::erased))
 }
 
 /// One edge of a ring-lane island's run, as [`chart_island_winding`]
@@ -7587,9 +7596,18 @@ mod tests {
         // Assembled rather than spelled, so this file is subject to the
         // count like any other.
         for (rung, home) in [
-            (format!("ChordJoinRead::{}", "ArcLeaveGerm"), "chord_join.rs"),
-            (format!("ChordJoinRead::{}", "ArcLeaveSection"), "chord_join.rs"),
-            (format!("SplitJoinRead::{}", "ConicHeading"), "splitting/join.rs"),
+            (
+                format!("ChordJoinRead::{}", "ArcLeaveGerm"),
+                "chord_join.rs",
+            ),
+            (
+                format!("ChordJoinRead::{}", "ArcLeaveSection"),
+                "chord_join.rs",
+            ),
+            (
+                format!("SplitJoinRead::{}", "ConicHeading"),
+                "splitting/join.rs",
+            ),
         ] {
             let home = crate::source_walk::src_root().join(home);
             assert!(

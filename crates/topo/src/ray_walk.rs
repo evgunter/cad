@@ -631,7 +631,8 @@ where
     };
     // Zero ⇒ on boundary; Positive (Negative unreachable for a
     // distance) ⇒ strictly off this segment.
-    let decided = geom_core::k_stats::decide_reported(rows.boundary(), gap, band).map_err(N::erase)?;
+    let decided =
+        geom_core::k_stats::decide_reported(rows.boundary(), gap, band).map_err(N::erase)?;
     Ok((decided.sign == Sign::Zero).then_some(decided.margin))
 }
 

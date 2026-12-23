@@ -739,12 +739,13 @@ impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
                 }
             };
             let corner = QueryFoot::of_chart(surface, geom_core::Point2::new(up, v));
-            let outward =
-                match decide(RuledRegionRead::Corner, Margin::of(gap), band).map_err(|e| in_band(e.erased()))? {
-                    Sign::Positive => true,
-                    Sign::Negative => false,
-                    Sign::Zero => return Err(RayFault::Unread),
-                };
+            let outward = match decide(RuledRegionRead::Corner, Margin::of(gap), band)
+                .map_err(|e| in_band(e.erased()))?
+            {
+                Sign::Positive => true,
+                Sign::Negative => false,
+                Sign::Zero => return Err(RayFault::Unread),
+            };
             // The corner lies short of the apex: the leg ends there.
             (self.ruling(p, opening, outward)?.course, gap.abs(), corner)
         };
@@ -787,7 +788,8 @@ impl<T: geom::StoresFoot> Legs<T> for RuledFaceRegion<T> {
 
     const COMPONENT: RuledRegionRead = RuledRegionRead::Component;
 
-    const SIDE_ROWS: (RuledRegionRead, RuledRegionRead) = (RuledRegionRead::Order, RuledRegionRead::Cross);
+    const SIDE_ROWS: (RuledRegionRead, RuledRegionRead) =
+        (RuledRegionRead::Order, RuledRegionRead::Cross);
 
     fn lever(&self) -> T {
         self.reach.scale()

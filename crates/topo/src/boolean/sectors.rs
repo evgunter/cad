@@ -1191,7 +1191,11 @@ pub(super) fn tangent_lump<T: Decide>(
                     });
                 }
                 Err(diag) => {
-                    return Err(BooleanError::coincidence(Coincide::TangentSide, read, diag.erased()));
+                    return Err(BooleanError::coincidence(
+                        Coincide::TangentSide,
+                        read,
+                        diag.erased(),
+                    ));
                 }
             };
             Ok(super::tables::posture_lump(op, on_side, posture))
@@ -1265,9 +1269,12 @@ pub(super) fn junction_lump<T: Decide>(
             continue;
         }
         let at = other.resolve_vertex_point(vertex, crate::live::Proven);
-        let off =
-            crate::validate::decide(SectorPairRead::JunctionSite, Margin::of((at - p).norm()), band)
-                .map_err(|e| in_band(e.erased()))?;
+        let off = crate::validate::decide(
+            SectorPairRead::JunctionSite,
+            Margin::of((at - p).norm()),
+            band,
+        )
+        .map_err(|e| in_band(e.erased()))?;
         if off != Sign::Zero {
             continue;
         }
@@ -3351,12 +3358,9 @@ fn cut_ray<T: Decide>(
             } else {
                 SizedPass::Zero
             };
-            return Err(refuse(k_stats::gate_rejection(
-                SectorPairRead::CutOnRay,
-                read,
-                band,
-                passes,
-            ).erased()));
+            return Err(refuse(
+                k_stats::gate_rejection(SectorPairRead::CutOnRay, read, band, passes).erased(),
+            ));
         }
         (SideCode::On, _) => (s.start.normalize(), s.start_reach),
         (_, SideCode::On) => (s.end.normalize(), s.end_reach),
@@ -3381,16 +3385,23 @@ fn cut_ray<T: Decide>(
         )
         .map_err(|e| refuse(e.erased()))?;
         if off.sign == Sign::Negative {
-            return Err(refuse(k_stats::gate_rejection(
-                SectorPairRead::CutOnRay,
-                off,
-                band,
-                SizedPass::NonNegative,
-            ).erased()));
+            return Err(refuse(
+                k_stats::gate_rejection(
+                    SectorPairRead::CutOnRay,
+                    off,
+                    band,
+                    SizedPass::NonNegative,
+                )
+                .erased(),
+            ));
         }
     }
-    match k_stats::decide_nonzero(SectorPairRead::CutOnRay, Margin::levered(d.dot(m), arm), band)
-        .map_err(|e| refuse(e.erased()))?
+    match k_stats::decide_nonzero(
+        SectorPairRead::CutOnRay,
+        Margin::levered(d.dot(m), arm),
+        band,
+    )
+    .map_err(|e| refuse(e.erased()))?
     {
         geom_core::NonzeroSign::Positive => Ok(true),
         geom_core::NonzeroSign::Negative => Ok(false),
@@ -4229,8 +4240,8 @@ mod tests {
     /// A reading in band, kept by its standing, and a kernel fault, which
     /// aborts ([`BooleanError::refusal`]).
     fn in_band() -> BooleanError {
-        let diag =
-            decide(SectorPairRead::Crescent, Margin::of(gray()), band_witness()).expect_err("mid-band");
+        let diag = decide(SectorPairRead::Crescent, Margin::of(gray()), band_witness())
+            .expect_err("mid-band");
         sectors_coincide(DeclarationRead::Moot, diag.erased())
     }
     fn fault() -> BooleanError {

@@ -161,7 +161,10 @@ pub(crate) trait PiecedArc<T: Decide> {
                 Ok(Sign::Zero)
             ) {
                 match read {
-                    Some(diag) => kept.keep(Refusal::Margin(N::erase(diag)), ArcRefusal::Escalated(N::erase(diag))),
+                    Some(diag) => kept.keep(
+                        Refusal::Margin(N::erase(diag)),
+                        ArcRefusal::Escalated(N::erase(diag)),
+                    ),
                     None => kept.unsettled(ArcRefusal::Unsettled),
                 }
                 return Step::Settled;

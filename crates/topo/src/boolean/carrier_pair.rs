@@ -492,12 +492,15 @@ fn torus_pair_witnessed<T: Decide>(
             Ok(witness) if witness.sign == Sign::Positive => {
                 return Ok(CarrierVerdict::Apart(witness));
             }
-            Ok(witness) => CoincidenceMeasure::not_zero(geom_core::k_stats::straddle(
-                CarrierWitnessRead::TorusStraddle,
-                witness,
-                upper,
-                band,
-            ).erased()),
+            Ok(witness) => CoincidenceMeasure::not_zero(
+                geom_core::k_stats::straddle(
+                    CarrierWitnessRead::TorusStraddle,
+                    witness,
+                    upper,
+                    band,
+                )
+                .erased(),
+            ),
             Err(coincidence) => coincidence,
         };
     Err(CarrierEqError::Undecided {

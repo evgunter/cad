@@ -1473,7 +1473,9 @@ type Transported<T> = Option<(Curve3<T>, Option<Vec3<T>>)>;
 /// surface's radius. A circle's is the stored circle's own radius
 /// moved, a different sum, so it is decided as the sum it is.
 pub(crate) fn moved_radius<T: Decide>(size: T, band: Band) -> Result<geom_core::Size<T>, Unmoved> {
-    match decide(ReplaceFaceRead::MovedRadius, Margin::of(size), band).map_err(Escalation::erased)? {
+    match decide(ReplaceFaceRead::MovedRadius, Margin::of(size), band)
+        .map_err(Escalation::erased)?
+    {
         Sign::Positive => geom_core::Size::new(size).map_err(Unmoved::Beyond),
         Sign::Zero | Sign::Negative => Err(Unmoved::Collapses),
     }
@@ -1635,7 +1637,8 @@ fn transport_curve<T: Decide>(
                             ReplaceFaceRead::TorusCarrierAxis,
                             Margin::of(along.abs() - T::from_f64(0.5)),
                             band,
-                        ).map_err(Escalation::erased)?,
+                        )
+                        .map_err(Escalation::erased)?,
                         Sign::Positive
                     );
                     if parallel {
@@ -2443,7 +2446,9 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             // mirror on the other — one margin, signed by the nappe.
             let realized = (v_near + shift) * sense;
             // question-mark: not-a-search — every move's apex window is needed.
-            match decide(ReplaceFaceRead::ApexWindow, Margin::of(realized), band).map_err(|e| esc(e.erased()))? {
+            match decide(ReplaceFaceRead::ApexWindow, Margin::of(realized), band)
+                .map_err(|e| esc(e.erased()))?
+            {
                 Sign::Positive => {}
                 Sign::Zero | Sign::Negative => {
                     return Err(ReplaceFaceError::ApexWindow {
@@ -2553,8 +2558,9 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             Margin::of(v_near * sense),
             band,
         )
-        .map_err(|source| ReplaceFaceError::Escalated { source: source.erased() })?
-        {
+        .map_err(|source| ReplaceFaceError::Escalated {
+            source: source.erased(),
+        })? {
             Sign::Positive => {}
             // Stated on the base chart, as the gate above states it: the
             // moved window less the shift.
@@ -3130,7 +3136,9 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                     band,
                     "F44"
                 )
-                .map_err(|source| ReplaceFaceError::Escalated { source: source.erased() })?,
+                .map_err(|source| ReplaceFaceError::Escalated {
+                    source: source.erased()
+                })?,
                 Sign::Negative
             );
             let (row, (s0, s1), along) = if against {
@@ -4828,12 +4836,7 @@ fn within_eps_along<T: Decide>(
     if past_eps(&near) {
         return Ok(false);
     }
-    Err(geom_core::k_stats::straddle(
-        ReplaceFaceRead::VertexAgreement,
-        near,
-        far,
-        band,
-    ).erased())
+    Err(geom_core::k_stats::straddle(ReplaceFaceRead::VertexAgreement, near, far, band).erased())
 }
 
 /// **Whether the distance `gap`, in metres, is within ε**
@@ -5567,7 +5570,9 @@ fn moved_region<T: Decide>(
         ReplaceFaceRead::MovedEdgeDihedral,
         Margin::levered(sine, ball.lever()),
         band,
-    ).map_err(Escalation::erased)? {
+    )
+    .map_err(Escalation::erased)?
+    {
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Ok(Err(MovedEdgeCause::TangentDihedral)),
     }
@@ -5645,9 +5650,11 @@ fn inside_its_reading<T: Decide>(
     let cover = reach.ball();
     let margin =
         read_over.radius() - ((cover.center() - read_over.center()).norm() + cover.radius());
-    match decide(ReplaceFaceRead::MovedEdgeInRegion, Margin::of(margin), band)
-        .map_err(|source| ReplaceFaceError::Escalated { source: source.erased() })?
-    {
+    match decide(ReplaceFaceRead::MovedEdgeInRegion, Margin::of(margin), band).map_err(
+        |source| ReplaceFaceError::Escalated {
+            source: source.erased(),
+        },
+    )? {
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(ReplaceFaceError::MovedEdgeOffRegion {
             edge: plan.edge,

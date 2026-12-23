@@ -30,10 +30,7 @@ fn walks(p: &str) -> bool {
 /// Whether `p` is a curved aim's on-chart certificate.
 fn on_chart(p: &str) -> bool {
     use topo::FaceNormalRead as R;
-    matches!(
-        R::of_key(p),
-        Some(R::OnChart | R::OnCone | R::OnSpline)
-    )
+    matches!(R::of_key(p), Some(R::OnChart | R::OnCone | R::OnSpline))
 }
 
 /// Every face's aimed ray's reading of `body`, and the predicates they
@@ -114,10 +111,7 @@ fn a_rod_and_a_drilled_plate_read_their_side_by_turns_alone() {
             }),
             "{what}: the aims cast rays"
         );
-        let asked: Vec<_> = predicates
-            .iter()
-            .filter(|p| walks(p))
-            .collect();
+        let asked: Vec<_> = predicates.iter().filter(|p| walks(p)).collect();
         assert!(asked.is_empty(), "{what}: the aims ask {asked:?}");
     }
 }

@@ -874,7 +874,9 @@ pub(crate) fn cone_point<T: Decide>(
         return Ok(ConePoint::OffAxis);
     }
     Ok(
-        match decide(FaceNormalRead::AtApex, Margin::norm3(p - apex), band).map_err(Escalation::erased)? {
+        match decide(FaceNormalRead::AtApex, Margin::norm3(p - apex), band)
+            .map_err(Escalation::erased)?
+        {
             Sign::Positive | Sign::Negative => ConePoint::NearAxis,
             Sign::Zero => ConePoint::Apex,
         },

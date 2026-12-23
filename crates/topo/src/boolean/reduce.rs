@@ -2940,11 +2940,9 @@ fn corner_within_pi<T: Decide>(
 ) -> Result<bool, geom_core::Indeterminate> {
     let turn = out.cross(back).dot(normal);
     Ok(
-        match geom_core::k_stats::decide(
-            ReduceRead::JunctionCorner,
-            Margin::of(turn * lever),
-            band,
-        ).map_err(Escalation::erased)? {
+        match geom_core::k_stats::decide(ReduceRead::JunctionCorner, Margin::of(turn * lever), band)
+            .map_err(Escalation::erased)?
+        {
             Sign::Positive => true,
             Sign::Negative => false,
             Sign::Zero => {
@@ -2952,7 +2950,9 @@ fn corner_within_pi<T: Decide>(
                     ReduceRead::JunctionCornerStraight,
                     Margin::of(out.dot(back) * lever),
                     band,
-                ).map_err(Escalation::erased)? == Sign::Negative
+                )
+                .map_err(Escalation::erased)?
+                    == Sign::Negative
             }
         },
     )
@@ -2989,7 +2989,9 @@ fn junction_end_held<T: Decide>(
     let height = w.dot(axis);
     let radial = (w - axis * height).norm() - rim.radius();
     let off = (radial.powi(2) + height.powi(2)).sqrt();
-    match geom_core::k_stats::decide(ReduceRead::JunctionOnRim, Margin::of(off), band).map_err(Escalation::erased)? {
+    match geom_core::k_stats::decide(ReduceRead::JunctionOnRim, Margin::of(off), band)
+        .map_err(Escalation::erased)?
+    {
         Sign::Zero => touch.holds(rim, p, band),
         Sign::Positive | Sign::Negative => Ok(crate::rim_wedge::OnTouch::Off),
     }
@@ -3160,7 +3162,8 @@ fn junction_side<T: Decide>(
     let lead = departure * spread * (T::one() - (bend_e * spread).powi(2) * sixth);
     let rim = spread.powi(2) / (rim_radius + (rim_radius.powi(2) - spread.powi(2)).sqrt());
     let bent = bend_e * spread.powi(2) * half + rim;
-    geom_core::k_stats::decide(ReduceRead::JunctionSide, Margin::of(lead - bent), band).map_err(Escalation::erased)
+    geom_core::k_stats::decide(ReduceRead::JunctionSide, Margin::of(lead - bent), band)
+        .map_err(Escalation::erased)
 }
 
 /// **The side's premises over the spread `σ`**, each proven: the other
@@ -3767,7 +3770,10 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         let which = Coincide::VertexOnCurvedFace;
         BooleanError::coincidence(which, read(which), diag)
     };
-    let (d1, d2) = (side(pu).map_err(|e| on_face(e.erased()))?, side(pv).map_err(|e| on_face(e.erased()))?);
+    let (d1, d2) = (
+        side(pu).map_err(|e| on_face(e.erased()))?,
+        side(pv).map_err(|e| on_face(e.erased()))?,
+    );
     let (s1, s2, m1, m2) = (d1.sign, d2.sign, d1.margin, d2.margin);
     match (s1, s2) {
         // The one-sided cover rung: a covered line with endpoint(s) ON
@@ -4950,7 +4956,9 @@ fn sheets_part<T: crate::props::AtRestPolicy>(
         farther.bounds(),
         band,
     )
-    .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased()))?;
+    .map_err(|diag| {
+        BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased())
+    })?;
     Ok(decided)
 }
 
@@ -7846,7 +7854,10 @@ fn read_lying_in<T: Decide + crate::props::AtRestPolicy>(
                 );
                 let covers = edge_covers(x, x_is, edge, face, declared);
                 let admitted = |sign| covers.iter().any(|c| c.admits(sign));
-                let margin = match on_curved.rule.side(decided.map_err(geom_core::decision::Escalation::erased), admitted) {
+                let margin = match on_curved.rule.side(
+                    decided.map_err(geom_core::decision::Escalation::erased),
+                    admitted,
+                ) {
                     Ok(Some(margin)) => margin,
                     Ok(None) => continue,
                     Err(MintedRefusal::InBand(diag)) => {
@@ -7940,8 +7951,11 @@ mod minted_rule_rows {
             Margin::of(residual),
             band,
         );
-        rule.side(decided.map_err(geom_core::decision::Escalation::erased), |s| s == Sign::Positive)
-            .map(|placed| placed.is_some())
+        rule.side(
+            decided.map_err(geom_core::decision::Escalation::erased),
+            |s| s == Sign::Positive,
+        )
+        .map(|placed| placed.is_some())
     }
 
     /// An edge `lying_on` recorded wholly inside the face does not have a
@@ -11644,7 +11658,9 @@ mod junction_end_rows {
         );
         assert!(diag().is_err(), "the in-band reading is one");
         assert_eq!(
-            end_on_touch(stops, || diag().map(|_| true).map_err(geom_core::decision::Escalation::erased)),
+            end_on_touch(stops, || diag()
+                .map(|_| true)
+                .map_err(geom_core::decision::Escalation::erased)),
             Err(JunctionEndGap::ReflexCorner),
             "a corner in band"
         );
@@ -11702,7 +11718,7 @@ mod touch_sheets_part_rows {
         );
         assert_eq!(
             read(-small).unwrap_err().source().predicate,
-            Some(super::TOUCH_SHEETS_PART.straddle),
+            Some(super::TOUCH_SHEETS_PART.straddle.key()),
             "a Zero over a Negative straddles"
         );
     }

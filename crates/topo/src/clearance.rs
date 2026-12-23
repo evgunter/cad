@@ -5327,7 +5327,8 @@ impl Against {
             self.predicate,
             Margin::of(Interval::from_bounds(lo, hi) - self.c),
             self.band,
-        ).map_err(Escalation::erased)
+        )
+        .map_err(Escalation::erased)
     }
 
     /// Whether a lower bound `lo` is decided past the band.

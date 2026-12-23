@@ -755,7 +755,9 @@ fn sort_params<T: Decide>(params: &mut Vec<T>, speed: T, band: Band) -> Result<(
                 Ok(Sign::Zero) => continue 'next,
                 Ok(Sign::Positive) => {}
                 Err(diag) => {
-                    return Err(OverlapRefusal::Meeting(BoundaryRefusal::Escalated(diag.erased())));
+                    return Err(OverlapRefusal::Meeting(BoundaryRefusal::Escalated(
+                        diag.erased(),
+                    )));
                 }
             }
         }

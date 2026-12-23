@@ -182,7 +182,8 @@ pub(super) fn loop_sense<T: crate::props::AtRestPolicy>(
                     decided,
                     band,
                     geom_core::SizedPass::NonZero,
-                ).erased(),
+                )
+                .erased(),
             ))),
         },
         LoopWinding::Wound(Err(diag)) => Err(SenseFault::Undecided(Some(diag))),

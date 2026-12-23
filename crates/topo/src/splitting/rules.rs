@@ -428,12 +428,19 @@ fn apex_reading<T: Decide>(
             band,
         )
     });
-    Ok(match (first.map_err(Escalation::erased)?, second.map_err(Escalation::erased)?) {
-        (NormalAlignment::Parallel(parallel), _) | (_, NormalAlignment::Parallel(parallel)) => {
-            WallReading::Grazed(Graze::Ruling(RulingGraze(parallel)))
-        }
-        (NormalAlignment::Oblique(sine), NormalAlignment::Oblique(_)) => WallReading::Clear(sine),
-    })
+    Ok(
+        match (
+            first.map_err(Escalation::erased)?,
+            second.map_err(Escalation::erased)?,
+        ) {
+            (NormalAlignment::Parallel(parallel), _) | (_, NormalAlignment::Parallel(parallel)) => {
+                WallReading::Grazed(Graze::Ruling(RulingGraze(parallel)))
+            }
+            (NormalAlignment::Oblique(sine), NormalAlignment::Oblique(_)) => {
+                WallReading::Clear(sine)
+            }
+        },
+    )
 }
 
 /// **A cone's outward normal along a bound out of its apex, parallel to
@@ -1322,7 +1329,11 @@ mod tests {
         let read = geom_core::k_stats::decide(SplitFaceRead::Coplanar, Margin::of(5e-9), band)
             .unwrap_err();
         for (label, reading, want) in [
-            ("poisoned", SectorReading::Escalated(poisoned.erased()), &noted),
+            (
+                "poisoned",
+                SectorReading::Escalated(poisoned.erased()),
+                &noted,
+            ),
             ("in band", SectorReading::Escalated(read.erased()), &lever),
             (
                 "against its neighbours",

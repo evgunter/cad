@@ -148,7 +148,8 @@ pub(super) fn fan_within_signs<T: Decide>(
     // axis, well clear of zero: the nappe it lies on is read at the
     // sector's arm.
     let along = dir.normalize().dot(apex.nappe_axis(s.start).get());
-    if decide(FanRead::Nappe, Margin::levered(along, s.arm), band).map_err(|e| escalate(e.erased()))?
+    if decide(FanRead::Nappe, Margin::levered(along, s.arm), band)
+        .map_err(|e| escalate(e.erased()))?
         != Sign::Positive
     {
         return Ok((Sign::Negative, Sign::Negative));
@@ -325,7 +326,8 @@ pub(super) fn unglued_parallel(zero: geom_core::Decided, band: Band) -> BooleanE
             zero,
             band,
             geom_core::SizedPass::Positive,
-        ).erased(),
+        )
+        .erased(),
     )
 }
 
@@ -366,7 +368,9 @@ pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
             // apart, `√disc`, against `√(ε/arm)`: rulings closer than that
             // read as a tangency and refuse, more than the band itself
             // would ask (`ε/arm`), which is conservative.
-            match decide(FanRead::Meet, Margin::levered(m.disc, arm), band).map_err(|e| escalate(e.erased()))? {
+            match decide(FanRead::Meet, Margin::levered(m.disc, arm), band)
+                .map_err(|e| escalate(e.erased()))?
+            {
                 Sign::Negative => Ok(Meeting::Rays(Vec::new())),
                 Sign::Zero => Err(tangency()),
                 Sign::Positive => Ok(Meeting::Rays(m.rulings().to_vec())),
@@ -391,7 +395,11 @@ pub(super) fn cones_share_apex<T: Decide>(
     two: Point3<T>,
     band: Band,
 ) -> Result<bool, geom_core::Indeterminate> {
-    Ok(decide(FanRead::ShareApex, Margin::of((one - two).norm()), band).map_err(Escalation::erased)? == Sign::Zero)
+    Ok(
+        decide(FanRead::ShareApex, Margin::of((one - two).norm()), band)
+            .map_err(Escalation::erased)?
+            == Sign::Zero,
+    )
 }
 
 /// What [`one_cone`] reads of two fans at one apex.
@@ -618,7 +626,9 @@ pub(super) fn nappe_classes<T: Decide>(
         .iter()
         .map(|&(he, q)| {
             let offset = nappe_offset(apex, first.start, q);
-            let class = match decide(FanRead::Side, Margin::of(offset), band).map_err(|e| escalate(e.erased()))? {
+            let class = match decide(FanRead::Side, Margin::of(offset), band)
+                .map_err(|e| escalate(e.erased()))?
+            {
                 Sign::Zero => SideCode::On,
                 Sign::Negative if apex.material_inside() => SideCode::In,
                 Sign::Positive if !apex.material_inside() => SideCode::In,

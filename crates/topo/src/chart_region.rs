@@ -1826,14 +1826,20 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
             Err(diag) => Err(ChartRegionError::Escalated(diag.erased())),
         }
     };
-    signed_gate(ChartRegionRead::CylinderRadius, Margin::of(a_radius - b_radius))?;
+    signed_gate(
+        ChartRegionRead::CylinderRadius,
+        Margin::of(a_radius - b_radius),
+    )?;
     norm_gate(
         ChartRegionRead::CylinderTilt,
         Margin::levered(a.axis().cross(b.axis()).norm(), above),
     )?;
     let perp_a = a.axis_line().distance(b.origin());
     let perp_b = b.axis_line().distance(a.origin());
-    norm_gate(ChartRegionRead::CylinderOffset, Margin::of(perp_a.max(perp_b)))?;
+    norm_gate(
+        ChartRegionRead::CylinderOffset,
+        Margin::of(perp_a.max(perp_b)),
+    )?;
 
     // --- The transfer parameters (doc above). The sense margin is the
     //     axial-direction cosine levered at the faces' reach from below:
@@ -4281,7 +4287,8 @@ fn shared_width<T: Decide>(
     // [`ChartOverlap::PositiveArea`] — the claim is written to what
     // this margin establishes, not past it.
     let area_margin = Margin::over_lever(net_2a, tot_p);
-    decide_positive(ChartRegionRead::Area, area_margin, band).map_err(geom_core::decision::Escalation::erased)
+    decide_positive(ChartRegionRead::Area, area_margin, band)
+        .map_err(geom_core::decision::Escalation::erased)
 }
 
 /// The uniform relation of polygon `of`'s region to polygon `to`'s,

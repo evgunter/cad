@@ -1335,8 +1335,8 @@ impl<T: Decide> Tie<T> {
             Sign::Negative => Side::Below,
         };
         match leading {
-            Some(lead) if lead != side => {
-                Err(ReadFault::Witness(geom_core::k_stats::gate_rejection(
+            Some(lead) if lead != side => Err(ReadFault::Witness(
+                geom_core::k_stats::gate_rejection(
                     BoundSideRead::WitnessSide,
                     decided,
                     rd.band,
@@ -1344,8 +1344,9 @@ impl<T: Decide> Tie<T> {
                         Side::Above => geom_core::SizedPass::Positive,
                         Side::Below => geom_core::SizedPass::Negative,
                     },
-                ).erased()))
-            }
+                )
+                .erased(),
+            )),
             _ => Ok(Descent::Leaves(side)),
         }
     }

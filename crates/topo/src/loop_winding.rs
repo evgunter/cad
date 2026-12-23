@@ -453,7 +453,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             LoopWindingRead::RingRun,
             Margin::over_lever(area, perimeter),
             band,
-        ).map_err(Escalation::erased))
+        )
+        .map_err(Escalation::erased))
     }
 
     /// [`Body::winding_of_halves`] for a cycle carrying an edge read by
@@ -558,18 +559,16 @@ pub(crate) fn winding_refined<R: Copy, E>(
         if crate::validate::decide(LoopWindingRead::EnclosureRefine, read, band)
             .is_ok_and(|sign| zero_settles || sign != geom_core::Sign::Zero)
         {
-            return Ok(crate::validate::decide_reported(
-                LoopWindingRead::RingRun,
-                read,
-                band,
-            ).map_err(Escalation::erased));
+            return Ok(
+                crate::validate::decide_reported(LoopWindingRead::RingRun, read, band)
+                    .map_err(Escalation::erased),
+            );
         }
     }
-    Ok(crate::validate::decide_reported(
-        LoopWindingRead::RingRun,
-        margin(finest)?,
-        band,
-    ).map_err(Escalation::erased))
+    Ok(
+        crate::validate::decide_reported(LoopWindingRead::RingRun, margin(finest)?, band)
+            .map_err(Escalation::erased),
+    )
 }
 
 /// **The winding sum's area and perimeter** (module docs), at any

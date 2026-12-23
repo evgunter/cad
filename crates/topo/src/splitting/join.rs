@@ -555,7 +555,12 @@ fn line_pairs<T: Decide>(
     ) {
         Ok(Sign::Positive) => {}
         Ok(_) => return Ok(Vec::new()),
-        Err(diag) => return Err(JoinError::Escalated { face, diag: diag.erased() }),
+        Err(diag) => {
+            return Err(JoinError::Escalated {
+                face,
+                diag: diag.erased(),
+            });
+        }
     }
     let along: Vec<&Crossing<T>> = crossings.iter().collect();
     let line = geom::Line {
@@ -673,7 +678,10 @@ fn ruling_pairs<T: Decide>(
                 band,
             ),
         };
-        match reading.map_err(|diag| JoinError::Escalated { face, diag: diag.erased() })? {
+        match reading.map_err(|diag| JoinError::Escalated {
+            face,
+            diag: diag.erased(),
+        })? {
             NonzeroSign::Positive => on[0].push(c),
             NonzeroSign::Negative => on[1].push(c),
         }
@@ -827,7 +835,8 @@ fn conic_pairs<T: Decide>(
             let step = gap(&walk, order[k], order[k - 1]);
             // question-mark: which — the first cut rotates the pairing (PR 6553's place_off ruling;
             // the comment above the loop says so).
-            if decide(SplitJoinRead::LineGap, Margin::of(step), band).map_err(|e| escalate(e.erased()))?
+            if decide(SplitJoinRead::LineGap, Margin::of(step), band)
+                .map_err(|e| escalate(e.erased()))?
                 != Sign::Zero
             {
                 cut = Some(k);
@@ -1229,7 +1238,10 @@ impl<T: Decide> Sweep<T> {
         match decide(SplitJoinRead::SectionArea, margin, self.band) {
             Ok(Sign::Positive) => Ok(()),
             Ok(_) => Err(JoinError::DegenerateSection { face }),
-            Err(diag) => Err(JoinError::Escalated { face, diag: diag.erased() }),
+            Err(diag) => Err(JoinError::Escalated {
+                face,
+                diag: diag.erased(),
+            }),
         }
     }
 }

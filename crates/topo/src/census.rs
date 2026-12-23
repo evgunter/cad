@@ -315,8 +315,8 @@
 use crate::chart_region::ChartRegionRead;
 pub use curved::CensusSpeedRead;
 pub use depth_gap::DepthGapRead;
-use geom_core::decision::Escalation;
 use geom_core::UnitVec3;
+use geom_core::decision::Escalation;
 pub use in_plane::InPlaneRead;
 pub use point::PointTouchRead;
 use std::collections::BTreeSet;
@@ -3488,7 +3488,9 @@ fn gap_zero_reading<N: geom_core::decision::Names, T: Decide>(
         Ok((Magnitude::Zero, margin)) => Some(Some(margin)),
         Ok((Magnitude::Positive, _)) => Some(None),
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated { cause: N::erase(cause) });
+            errors.push(ValidationError::CensusEscalated {
+                cause: N::erase(cause),
+            });
             None
         }
     }
@@ -3873,7 +3875,9 @@ fn signed_zero_reading<N: geom_core::decision::Names, T: Decide>(
         }) => Some(Some(margin)),
         Ok(_) => Some(None),
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated { cause: N::erase(cause) });
+            errors.push(ValidationError::CensusEscalated {
+                cause: N::erase(cause),
+            });
             None
         }
     }
@@ -4073,7 +4077,9 @@ fn tri_cmp<T: Decide>(
         Ok(Sign::Negative) => Some(core::cmp::Ordering::Less),
         Ok(Sign::Zero) => Some(core::cmp::Ordering::Equal),
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated { cause: cause.erased() });
+            errors.push(ValidationError::CensusEscalated {
+                cause: cause.erased(),
+            });
             None
         }
     }
@@ -4340,8 +4346,9 @@ fn pair_edge_face<T: geom_brep::ScalarLanes>(
     };
     if let Some(carried) = read_undecided(signs, under) {
         errors.extend(read.into_iter().filter_map(|d| {
-            d.err()
-                .map(|cause| ValidationError::CensusEscalated { cause: cause.erased() })
+            d.err().map(|cause| ValidationError::CensusEscalated {
+                cause: cause.erased(),
+            })
         }));
         errors.extend(carried);
     }
@@ -4546,7 +4553,9 @@ fn pierce_span<T: Decide>(
         Ok(Enclosed::Above) => {}
         Ok(Enclosed::AtMost(_)) => return None,
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated { cause: cause.erased() });
+            errors.push(ValidationError::CensusEscalated {
+                cause: cause.erased(),
+            });
             return None;
         }
     }
@@ -4647,18 +4656,19 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
         _ => Ok(false),
     };
     if let Err(cause) = half {
-        errors.push(ValidationError::CensusEscalated { cause: cause.erased() });
+        errors.push(ValidationError::CensusEscalated {
+            cause: cause.erased(),
+        });
         return None;
     }
     let door = magnitude_door(CensusRead::PiercePlace, band);
     let reach = length + band.zero_width().at::<T>();
-    if let Err(cause) = enclosure_reading(
-        [T::zero(), reach],
-        CensusRead::PierceStraddle,
-        band,
-        door,
-    ) {
-        errors.push(ValidationError::CensusEscalated { cause: cause.erased() });
+    if let Err(cause) =
+        enclosure_reading([T::zero(), reach], CensusRead::PierceStraddle, band, door)
+    {
+        errors.push(ValidationError::CensusEscalated {
+            cause: cause.erased(),
+        });
     }
     None
 }
@@ -4812,7 +4822,9 @@ fn span_clear_as<T: geom::StoresFoot>(
                     Ok(Enclosed::AtMost(_)) => Some(false),
                     Ok(Enclosed::Above) => Some(true),
                     Err(cause) => {
-                        report.push(ValidationError::CensusEscalated { cause: cause.erased() });
+                        report.push(ValidationError::CensusEscalated {
+                            cause: cause.erased(),
+                        });
                         None
                     }
                 }
@@ -5163,7 +5175,9 @@ fn curved_overlap_cells<T: geom_brep::ScalarLanes>(
             Ok(Sign::Positive) => {}
             Ok(Sign::Zero | Sign::Negative) => continue,
             Err(cause) => {
-                errors.push(ValidationError::CensusEscalated { cause: cause.erased() });
+                errors.push(ValidationError::CensusEscalated {
+                    cause: cause.erased(),
+                });
                 continue;
             }
         }
@@ -6073,7 +6087,9 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
             Ok(Sign::Positive) => {}
             Ok(Sign::Zero | Sign::Negative) => continue,
             Err(cause) => {
-                errors.push(ValidationError::CensusEscalated { cause: cause.erased() });
+                errors.push(ValidationError::CensusEscalated {
+                    cause: cause.erased(),
+                });
                 continue;
             }
         }
@@ -6256,7 +6272,9 @@ fn edge_crossings<T: geom::StoresFoot>(
             let Some(carried) = carried else {
                 return Some(Vec::new());
             };
-            errors.push(ValidationError::CensusEscalated { cause: cause.erased() });
+            errors.push(ValidationError::CensusEscalated {
+                cause: cause.erased(),
+            });
             errors.extend(carried);
             None
         }
@@ -7200,7 +7218,8 @@ fn magnitude_door<N: geom_core::decision::Names, T: Decide>(
 fn span_reading<T: Decide>(reach: [T; 2], band: Band) -> Result<bool, Indeterminate> {
     let door = |m| geom_core::k_stats::decide_reported(CensusRead::EdgesSpan, Margin::of(m), band);
     enclosure_reading(reach, CensusRead::EdgesSpanStraddle, band, door)
-        .map(|read| matches!(read, Enclosed::Above)).map_err(geom_core::decision::Escalation::erased)
+        .map(|read| matches!(read, Enclosed::Above))
+        .map_err(geom_core::decision::Escalation::erased)
 }
 
 /// Whether a gap enclosed by `[lo, hi]` is zero: `Ok(Some(margin))` at
@@ -7210,11 +7229,12 @@ fn span_reading<T: Decide>(reach: [T; 2], band: Band) -> Result<bool, Indetermin
 /// door's precondition.
 fn gap_reading<T: Decide>(gap: [T; 2], band: Band) -> Result<Option<MarginDiag>, Indeterminate> {
     let door = magnitude_door(CensusRead::EdgesGap, band);
-    enclosure_reading(gap, CensusRead::EdgesGapStraddle, band, door).map(|read| match read {
-        Enclosed::Above => None,
-        Enclosed::AtMost(margin) => Some(margin),
-    })
-    .map_err(Escalation::erased)
+    enclosure_reading(gap, CensusRead::EdgesGapStraddle, band, door)
+        .map(|read| match read {
+            Enclosed::Above => None,
+            Enclosed::AtMost(margin) => Some(margin),
+        })
+        .map_err(Escalation::erased)
 }
 
 /// A crossing strictly inside both spans ([`crossing_reading`];
@@ -7582,7 +7602,9 @@ fn projected_overlap<T: Decide>(
         None => match decide(CensusRead::EdgesOverlap, Margin::of(hi.at - lo.at), band) {
             Ok(sign) => sign,
             Err(cause) => {
-                errors.push(ValidationError::CensusEscalated { cause: cause.erased() });
+                errors.push(ValidationError::CensusEscalated {
+                    cause: cause.erased(),
+                });
                 return None;
             }
         },

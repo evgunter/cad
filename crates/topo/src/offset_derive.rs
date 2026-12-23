@@ -861,7 +861,9 @@ fn running_with<T: Decide>(
     let along = candidate.deriv(at);
     let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
     Ok(
-        match decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band).map_err(Escalation::erased)? {
+        match decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)
+            .map_err(Escalation::erased)?
+        {
             Sign::Positive => Ok(candidate),
             Sign::Negative => Ok(candidate.reversed().unwrap_or_else(|| {
                 unreachable!("every closed-form section carrier is analytic and reverses")
@@ -901,7 +903,8 @@ fn nearest<T: geom::StoresFoot>(
         reached.push((c, r));
     }
     let cmp = |a: &(Curve3<T>, T), b: &(Curve3<T>, T)| {
-        decide(OffsetDeriveRead::SectionBranch, Margin::of(a.1 - b.1), band).map_err(|e| Undecided::of(e.erased()))
+        decide(OffsetDeriveRead::SectionBranch, Margin::of(a.1 - b.1), band)
+            .map_err(|e| Undecided::of(e.erased()))
     };
     match argmin_decided(reached, cmp, FreeOf::Nothing) {
         Ok(best) => Ok(best.map(|(c, _)| c).ok_or(SectionVerdict::NoBranch)),
@@ -1542,7 +1545,9 @@ fn running_as(
     let along = carrier.deriv(at);
     let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
     Ok(
-        match decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band).map_err(Escalation::erased)? {
+        match decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)
+            .map_err(Escalation::erased)?
+        {
             Sign::Positive => Ok((carrier, false)),
             Sign::Negative => Ok((geom_brep::reversed_column(&carrier), true)),
             Sign::Zero => Err(SectionVerdict::Unsupported {
@@ -1684,7 +1689,9 @@ fn level_row(
                     OffsetDeriveRead::SectionLevelRow,
                     (ctl[i * nv + j] - origin).dot(normal) - h0,
                     band,
-                ).map_err(Escalation::erased)? {
+                )
+                .map_err(Escalation::erased)?
+                {
                     level = false;
                     break;
                 }

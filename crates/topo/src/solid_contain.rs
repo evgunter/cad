@@ -1964,7 +1964,9 @@ fn latitude_after<T: Decide>(
         SolidPointRead::SphereTrimLatitude,
         Margin::levered(latitude_sine(a, b, radius), arm),
         band,
-    ).map_err(geom_core::decision::Escalation::erased)? {
+    )
+    .map_err(geom_core::decision::Escalation::erased)?
+    {
         Sign::Positive => Ok(true),
         Sign::Negative => Ok(false),
         Sign::Zero => Ok(matches!(
@@ -1972,7 +1974,8 @@ fn latitude_after<T: Decide>(
                 SolidPointRead::SphereTrimAntipode,
                 Margin::of(a.0 - b.0),
                 band
-            ).map_err(geom_core::decision::Escalation::erased)?,
+            )
+            .map_err(geom_core::decision::Escalation::erased)?,
             Sign::Positive
         )),
     }
@@ -2016,10 +2019,14 @@ fn latitude_extremes<T: Decide>(
     // `ρ = 0` is the full radius — the one place an axial comparison is
     // unambiguous.
     let resolve = |end: (T, T), want: Sign| -> Result<Option<Option<(T, T)>>, Indeterminate> {
-        match decide(SolidPointRead::SphereTrimPoleEnd, Margin::of(end.1), band).map_err(geom_core::decision::Escalation::erased)? {
+        match decide(SolidPointRead::SphereTrimPoleEnd, Margin::of(end.1), band)
+            .map_err(geom_core::decision::Escalation::erased)?
+        {
             Sign::Positive => Ok(Some(Some(end))),
             Sign::Zero | Sign::Negative => {
-                match decide(SolidPointRead::SphereTrimPoleEnd, Margin::of(end.0), band).map_err(geom_core::decision::Escalation::erased)? {
+                match decide(SolidPointRead::SphereTrimPoleEnd, Margin::of(end.0), band)
+                    .map_err(geom_core::decision::Escalation::erased)?
+                {
                     s if s == want => Ok(Some(None)),
                     // The window's low end sits at the SOUTH pole (or
                     // its high end at the north): the face has no
@@ -2040,14 +2047,16 @@ fn latitude_extremes<T: Decide>(
             SolidPointRead::SphereTrimLatitude,
             Margin::levered(latitude_sine(lo, hi, radius), arm),
             band,
-        ).map_err(geom_core::decision::Escalation::erased)?,
+        )
+        .map_err(geom_core::decision::Escalation::erased)?,
         Sign::Zero
     ) && matches!(
         decide(
             SolidPointRead::SphereTrimAntipode,
             Margin::of(lo.0 - hi.0),
             band
-        ).map_err(geom_core::decision::Escalation::erased)?,
+        )
+        .map_err(geom_core::decision::Escalation::erased)?,
         Sign::Zero
     ) {
         return Ok(None);
@@ -2524,7 +2533,8 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             ..
         } => {
             let elev = geom_brep::cone_elevation(cone, half_angle, None, q);
-            if decide(SolidPointRead::OnPlane, Margin::of(elev), band).map_err(|e| escalate(e.erased()))?
+            if decide(SolidPointRead::OnPlane, Margin::of(elev), band)
+                .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
             {
                 match region.contains(q, band).map_err(|e| e.of_face(face))? {
@@ -2557,7 +2567,8 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             ball,
         } => {
             let elev = geom_brep::cone_elevation(cone, half_angle, None, q);
-            if decide(SolidPointRead::OnPlane, Margin::of(elev), band).map_err(|e| escalate(e.erased()))?
+            if decide(SolidPointRead::OnPlane, Margin::of(elev), band)
+                .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
                 && decide(
                     SolidPointRead::ConePartialReach,
@@ -2608,7 +2619,8 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
                 return Ok(false);
             }
             let elev = ((q - center).norm_squared() - radius.powi(2)) / (T::from_f64(2.0) * radius);
-            if decide(SolidPointRead::OnSphere, Margin::of(elev), band).map_err(|e| escalate(e.erased()))?
+            if decide(SolidPointRead::OnSphere, Margin::of(elev), band)
+                .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
             {
                 return Ok(true);
@@ -2625,7 +2637,8 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             sense: _, // a residual against Zero: orientation-free
         } => {
             let elev = ((q - center).norm_squared() - radius.powi(2)) / (T::from_f64(2.0) * radius);
-            if decide(SolidPointRead::OnSphere, Margin::of(elev), band).map_err(|e| escalate(e.erased()))?
+            if decide(SolidPointRead::OnSphere, Margin::of(elev), band)
+                .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
             {
                 match region.contains(q, band).map_err(|e| e.of_face(face))? {
@@ -2654,7 +2667,8 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
                 return Ok(false);
             }
             let elev = torus_elevation(torus, major_radius, minor_radius, q);
-            if decide(SolidPointRead::OnPlane, Margin::of(elev), band).map_err(|e| escalate(e.erased()))?
+            if decide(SolidPointRead::OnPlane, Margin::of(elev), band)
+                .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
             {
                 return Ok(true);
@@ -2670,7 +2684,8 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             ..
         } => {
             let elev = torus_elevation(torus, major_radius, minor_radius, q);
-            if decide(SolidPointRead::OnPlane, Margin::of(elev), band).map_err(|e| escalate(e.erased()))?
+            if decide(SolidPointRead::OnPlane, Margin::of(elev), band)
+                .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
             {
                 match region.contains(q, band).map_err(|e| e.of_face(face))? {
@@ -2930,9 +2945,14 @@ fn ray_passes_beside<N: geom_core::decision::Names, T: Decide>(
     let (Some(above), Some(below)) = (above, below) else {
         unreachable!("a cycle loop has a vertex")
     };
-    Ok(decide(rows.beside(), Margin::of(above.max(below)), band)
-        .map_err(|diag| RayFault::InBand(PointInSolidError::Escalated { face, diag: N::erase(diag) }))?
-        == Sign::Positive)
+    Ok(
+        decide(rows.beside(), Margin::of(above.max(below)), band).map_err(|diag| {
+            RayFault::InBand(PointInSolidError::Escalated {
+                face,
+                diag: N::erase(diag),
+            })
+        })? == Sign::Positive,
+    )
 }
 
 /// A schedule ray's rows (module docs).
@@ -3348,11 +3368,10 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         meets.lines.insert(pass.edge);
         meets.read.insert(pass.edge);
         meets.clear.insert(pass.edge);
-        let Some(gap) = Reach::of(geom_core::k_stats::decide_magnitude(
-            rows.edge(),
-            Margin::of(pass.gap[0]),
-            band,
-        ).map_err(N::erase))
+        let Some(gap) = Reach::of(
+            geom_core::k_stats::decide_magnitude(rows.edge(), Margin::of(pass.gap[0]), band)
+                .map_err(N::erase),
+        )
         .met() else {
             continue;
         };
@@ -3635,8 +3654,12 @@ fn turned_inside<N: geom_core::Names, T: Decide>(
         ray.band,
         "F23",
     )
-    .map_err(|diag| RayFault::InBand(PointInSolidError::Escalated { face, diag: N::erase(diag) }))?
-        == Sign::Positive)
+    .map_err(|diag| {
+        RayFault::InBand(PointInSolidError::Escalated {
+            face,
+            diag: N::erase(diag),
+        })
+    })? == Sign::Positive)
 }
 
 /// **`n̂·(u × w)` and `u·w` of two vectors across the unit `normal`**,
@@ -4191,7 +4214,8 @@ fn root_outward<T: Decide>(
             let p = solved()?;
             let wp = p - apex;
             let hp = wp.dot(axis.get());
-            if decide(SolidPointRead::RayConeNappe, Margin::of(hp), band).map_err(|e| escalate(e.erased()))?
+            if decide(SolidPointRead::RayConeNappe, Margin::of(hp), band)
+                .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
             {
                 return Ok(Sign::Zero);
@@ -4481,8 +4505,9 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             face: hit.face,
             diag,
         };
-        let ahead = ray_walk::crossing_side(ahead_of(ray, hit.at, rows.advance(), band).map_err(N::erase))
-            .map_err(|f| f.map(escalate))?;
+        let ahead =
+            ray_walk::crossing_side(ahead_of(ray, hit.at, rows.advance(), band).map_err(N::erase))
+                .map_err(|f| f.map(escalate))?;
         if ahead == Sign::Positive {
             crossings.push_span(hit.at, span, hit, sideless);
         }
@@ -4511,7 +4536,8 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
         // the face ([`selection_ball`]).
         // question-mark: not-a-search — ray_crossings' denominator: a crossing count needs every
         // face (point_in_faces' on-face reads climb).
-        let outward = decide(rows.denom(), Margin::levered(denom, arm), band).map_err(|e| escalate(N::erase(e)))?;
+        let outward = decide(rows.denom(), Margin::levered(denom, arm), band)
+            .map_err(|e| escalate(N::erase(e)))?;
         if outward == Sign::Zero {
             // A ray parallel to the plane within the band rises off it
             // by at most the band's zero over the reach, so it stands as
@@ -4635,11 +4661,10 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
                 // Near where the offset is within the band. One that is
                 // unread is not near: the crossing then stands only
                 // where the face holds it, the reading that asks more.
-                let near = Reach::of(geom_core::k_stats::decide_magnitude(
-                    rows.represents(),
-                    Margin::of(off),
-                    band,
-                ).map_err(N::erase))
+                let near = Reach::of(
+                    geom_core::k_stats::decide_magnitude(rows.represents(), Margin::of(off), band)
+                        .map_err(N::erase),
+                )
                 .within();
                 let held = match (c, plane) {
                     _ if near => Ok(Some(true)),
@@ -4855,8 +4880,10 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
                     continue;
                 };
                 for (t, _) in ts {
-                    let ahead = ray_walk::crossing_side(ray.ahead(t, rows.advance(), band).map_err(N::erase))
-                        .map_err(|f| f.map(|diag| PointInSolidError::Escalated { face, diag }))?;
+                    let ahead = ray_walk::crossing_side(
+                        ray.ahead(t, rows.advance(), band).map_err(N::erase),
+                    )
+                    .map_err(|f| f.map(|diag| PointInSolidError::Escalated { face, diag }))?;
                     if ahead == Sign::Negative {
                         continue;
                     }
@@ -4899,8 +4926,10 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
                     WallRoots::Two(ts) => ts,
                 };
                 for t in ts {
-                    let ahead = ray_walk::crossing_side(ray.ahead(t, rows.advance(), band).map_err(N::erase))
-                        .map_err(|f| f.map(|diag| PointInSolidError::Escalated { face, diag }))?;
+                    let ahead = ray_walk::crossing_side(
+                        ray.ahead(t, rows.advance(), band).map_err(N::erase),
+                    )
+                    .map_err(|f| f.map(|diag| PointInSolidError::Escalated { face, diag }))?;
                     if ahead == Sign::Negative {
                         continue;
                     }

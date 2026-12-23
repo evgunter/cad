@@ -30,7 +30,9 @@ pub(crate) fn chart_moves<T: Decide>(distance: T, band: Band) -> Result<bool, Re
     match decide(OffsetRestateRead::ChartMotion, Margin::of(distance), band) {
         Ok(Sign::Zero) => Ok(false),
         Ok(_) => Ok(true),
-        Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
+        Err(source) => Err(ReplaceFaceError::Escalated {
+            source: source.erased(),
+        }),
     }
 }
 

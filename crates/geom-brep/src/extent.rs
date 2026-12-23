@@ -1779,7 +1779,8 @@ fn read_off<N: geom_core::Names, M: geom_core::Names, T: geom_core::Decide>(
                 decide_reported(names.0, Margin::of(m - g), band).map_err(N::erase)?,
                 decide_reported(names.0, Margin::of(m + g), band).map_err(N::erase)?,
                 band,
-            ).map_err(M::erase)
+            )
+            .map_err(M::erase)
         }
     }
 }
@@ -1808,7 +1809,8 @@ pub fn decide_at_levers<N: geom_core::Names, M: geom_core::Names, T: geom_core::
             read(margin(a.below(), b.below()))?,
             read(margin(a.above(), b.above()))?,
             band,
-        ).map_err(M::erase),
+        )
+        .map_err(M::erase),
     }
 }
 
@@ -1833,7 +1835,8 @@ pub fn decide_between<N: geom_core::Names, M: geom_core::Names, T: geom_core::De
         decide_reported(names.0, lower, band).map_err(N::erase)?,
         decide_reported(names.0, upper, band).map_err(N::erase)?,
         band,
-    ).map_err(M::erase)
+    )
+    .map_err(M::erase)
 }
 
 /// Two readings of one datum, `lower` at the lesser end of what it may

@@ -183,7 +183,9 @@ impl<V: Decide<Value = V>> SplineWall<V> {
             decide(SplineWallPathRead::Foot, Margin::of(off.norm()), band)
                 .map(|sign| sign == Sign::Zero)
         };
-        if !(on_wall(from, a).map_err(Escalation::erased)? && on_wall(to, b).map_err(Escalation::erased)?) {
+        if !(on_wall(from, a).map_err(Escalation::erased)?
+            && on_wall(to, b).map_err(Escalation::erased)?)
+        {
             return Ok(Vec::new());
         }
         let mut stored = vec![from, to];
@@ -211,7 +213,8 @@ impl<V: Decide<Value = V>> SplineWall<V> {
                 SplineWallPathRead::Arrival,
                 Margin::of(charge(extent.length(), slack)),
                 band,
-            ).map_err(Escalation::erased)?;
+            )
+            .map_err(Escalation::erased)?;
             Ok((arrives != Sign::Zero).then(|| WallPath {
                 pieces: [lead, arriving],
                 arrival: arrival.normalize(),

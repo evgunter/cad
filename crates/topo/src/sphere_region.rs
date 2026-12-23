@@ -586,7 +586,8 @@ impl<T: geom::StoresFoot> Legs<T> for SphereFaceRegion<T> {
 
     const COMPONENT: SphereRegionRead = SphereRegionRead::Component;
 
-    const SIDE_ROWS: (SphereRegionRead, SphereRegionRead) = (SphereRegionRead::Order, SphereRegionRead::Cross);
+    const SIDE_ROWS: (SphereRegionRead, SphereRegionRead) =
+        (SphereRegionRead::Order, SphereRegionRead::Cross);
 
     fn lever(&self) -> T {
         self.radius

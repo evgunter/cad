@@ -150,7 +150,8 @@ fn sense<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> Result<Sign, 
         TiedVertexRead::Sense,
         Margin::of(x.dir.dot(y.dir) * arm),
         band,
-    ).map_err(Escalation::erased)
+    )
+    .map_err(Escalation::erased)
 }
 
 /// Why a tie was not decided apart one order down, and why tier 3

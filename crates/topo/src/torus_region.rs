@@ -513,7 +513,9 @@ fn on_the_sheet<N: geom_core::decision::Names, T: Decide>(
     row: N,
     band: Band,
 ) -> Result<(), Fault> {
-    match crate::validate::decide(row, Margin::of(margin), band).map_err(|e| region::in_band(N::erase(e)))? {
+    match crate::validate::decide(row, Margin::of(margin), band)
+        .map_err(|e| region::in_band(N::erase(e)))?
+    {
         geom_core::Sign::Positive => Ok(()),
         geom_core::Sign::Zero | geom_core::Sign::Negative => Err(crate::ray_walk::RayFault::Graze),
     }
@@ -528,7 +530,8 @@ impl<T: geom::StoresFoot> Legs<T> for TorusFaceRegion<T> {
 
     const COMPONENT: TorusRegionRead = TorusRegionRead::Component;
 
-    const SIDE_ROWS: (TorusRegionRead, TorusRegionRead) = (TorusRegionRead::Order, TorusRegionRead::Cross);
+    const SIDE_ROWS: (TorusRegionRead, TorusRegionRead) =
+        (TorusRegionRead::Order, TorusRegionRead::Cross);
 
     fn lever(&self) -> T {
         self.minor
@@ -1350,12 +1353,9 @@ mod tests {
             panic!("one landing: {got:?}")
         };
         let (y, reach) = at.into_parts();
-        let placed = leg.values().place(
-            y,
-            reach,
-            <TorusFaceRegion<f64> as Legs<f64>>::AT.key(),
-            b,
-        );
+        let placed = leg
+            .values()
+            .place(y, reach, <TorusFaceRegion<f64> as Legs<f64>>::AT.key(), b);
         assert!(
             matches!(&placed, Err(crate::ray_walk::RayFault::InBand(_))),
             "{placed:?}"

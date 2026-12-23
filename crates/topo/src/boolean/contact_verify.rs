@@ -1003,12 +1003,15 @@ fn tangent_pass<T: Decide>(
             Ok(_) if deferred => unsettled(None),
             Err(diag) if deferred => unsettled(Some(diag)),
             Ok(decided) => {
-                return Err(Unsettled::InBand(geom_core::k_stats::gate_rejection(
-                    ContactVerifyRead::SecondOrder,
-                    decided,
-                    band,
-                    geom_core::SizedPass::Positive,
-                ).erased()));
+                return Err(Unsettled::InBand(
+                    geom_core::k_stats::gate_rejection(
+                        ContactVerifyRead::SecondOrder,
+                        decided,
+                        band,
+                        geom_core::SizedPass::Positive,
+                    )
+                    .erased(),
+                ));
             }
             Err(diag) => return Err(Unsettled::InBand(diag)),
         }

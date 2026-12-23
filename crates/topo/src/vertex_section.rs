@@ -102,8 +102,8 @@ impl<T: Decide> Offset<T> {
         name: N,
         band: Band,
     ) -> Result<PlaneSide, VertexRefusal> {
-        let decided =
-            decide_reported(name, Margin::of(self.value), band).map_err(|e| VertexRefusal::Offset(N::erase(e)))?;
+        let decided = decide_reported(name, Margin::of(self.value), band)
+            .map_err(|e| VertexRefusal::Offset(N::erase(e)))?;
         Ok(PlaneSide::of_sign(decided.sign))
     }
 }
@@ -184,8 +184,8 @@ pub(crate) fn decide_vertex_on_plane<N: geom_core::decision::Names, T: geom_brep
     ),
     band: Band,
 ) -> Result<Decided, VertexRefusal> {
-    let on_plane =
-        decide_reported(name, Margin::of(offset.value), band).map_err(|e| VertexRefusal::Offset(N::erase(e)))?;
+    let on_plane = decide_reported(name, Margin::of(offset.value), band)
+        .map_err(|e| VertexRefusal::Offset(N::erase(e)))?;
     if on_plane.sign != Sign::Zero {
         return Ok(on_plane);
     }

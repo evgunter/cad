@@ -208,7 +208,8 @@ pub(super) fn in_plane_frame<T: Decide>(
         },
         band,
         SizedPass::Positive,
-    ).erased())
+    )
+    .erased())
 }
 
 /// Which of the order's decisions `diag` escalated, by the predicate
@@ -399,7 +400,11 @@ pub(super) fn sort_along_runs<T: Decide>(
 ) -> Result<Vec<Vec<usize>>, Indeterminate> {
     let mut sorted: Vec<usize> = (0..n).collect();
     insertion_sort_by(&mut sorted, |&before, &at| {
-        Ok(decide(SplitOrderRead::LineOrder, Margin::of(gap(at, before)), band).map_err(Escalation::erased)? == Sign::Negative)
+        Ok(
+            decide(SplitOrderRead::LineOrder, Margin::of(gap(at, before)), band)
+                .map_err(Escalation::erased)?
+                == Sign::Negative,
+        )
     })?;
     coincident_runs(sorted, gap, band)
 }
@@ -424,7 +429,9 @@ pub(super) fn coincident_runs<T: Decide>(
                     SplitJoinRead::LineGap,
                     Margin::of(gap(i, run[run.len() - 1])),
                     band,
-                ).map_err(Escalation::erased)? == Sign::Zero =>
+                )
+                .map_err(Escalation::erased)?
+                    == Sign::Zero =>
             {
                 run.push(i);
             }

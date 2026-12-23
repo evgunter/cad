@@ -3084,8 +3084,9 @@ fn coplanar_wall_inside<T: Decide>(
             band,
         )
     })
-    .map_err(|diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased()))?
-    {
+    .map_err(|diag| {
+        BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased())
+    })? {
         geom_core::NonzeroSign::Negative => Ok(false),
         geom_core::NonzeroSign::Positive => Err(refused(EdgeInFaceGap::Tangent)),
     }
@@ -4047,18 +4048,12 @@ fn parting_order<T: Decide>(
     .map_err(|e| escalated(e.erased()))?;
     match one.sign {
         Sign::Zero => Err(at_one_point()),
-        Sign::Positive => Err(escalated(straddle(
-            SlitRead::PartingStraddle,
-            order,
-            one,
-            band,
-        ).erased())),
-        Sign::Negative => Err(escalated(straddle(
-            SlitRead::PartingStraddle,
-            one,
-            order,
-            band,
-        ).erased())),
+        Sign::Positive => Err(escalated(
+            straddle(SlitRead::PartingStraddle, order, one, band).erased(),
+        )),
+        Sign::Negative => Err(escalated(
+            straddle(SlitRead::PartingStraddle, one, order, band).erased(),
+        )),
     }
 }
 

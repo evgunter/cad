@@ -397,8 +397,8 @@ use crate::census::CensusRead;
 use crate::contain::ContainRead;
 pub(crate) use crate::rows::WedgeNames;
 use core::fmt;
-use geom_core::decision::Escalation;
 use geom_core::UnitVec3;
+use geom_core::decision::Escalation;
 use std::borrow::Cow;
 
 use geom::Surface;
@@ -11551,7 +11551,9 @@ fn circle_pair<T: Decide>(
         AtRestRead::RingCirclesApart,
         Margin::of(circles.external()),
         band,
-    ).map_err(Escalation::erased)? {
+    )
+    .map_err(Escalation::erased)?
+    {
         Sign::Positive => return Ok(CirclePair::Apart),
         Sign::Zero => return Ok(CirclePair::ExternallyTangent),
         Sign::Negative => {}
@@ -11561,7 +11563,9 @@ fn circle_pair<T: Decide>(
             AtRestRead::RingCirclesNested,
             Margin::of(circles.nested()),
             band,
-        ).map_err(Escalation::erased)? {
+        )
+        .map_err(Escalation::erased)?
+        {
             Sign::Positive => CirclePair::Nested,
             Sign::Zero => CirclePair::InternallyTangent,
             Sign::Negative => CirclePair::Crossing,
@@ -11853,7 +11857,9 @@ fn lines_meet<T: Decide>(
         };
         match decide_reported(row, Margin::of(along.overlap().upper_end()), band) {
             Ok(d) if d.sign == Sign::Negative => EdgePair::Apart,
-            Ok(upper) => EdgePair::Unsure(geom_core::k_stats::straddle(row, lower, upper, band).erased()),
+            Ok(upper) => {
+                EdgePair::Unsure(geom_core::k_stats::straddle(row, lower, upper, band).erased())
+            }
             Err(source) => EdgePair::Unsure(source.erased()),
         }
     };

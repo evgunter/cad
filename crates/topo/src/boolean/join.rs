@@ -2038,23 +2038,24 @@ fn along_sign<T: Decide>(
     band: Band,
 ) -> Result<Sign, BooleanError> {
     let one_site = |c: Point3<T>, b: Point3<T>| -> Result<bool, BooleanError> {
-        Ok(
-            decide(GermJoinRead::Chord, Margin::norm3(c - b), band).map_err(|e| join_escalate(e.erased()))?
-                == Sign::Zero,
-        )
+        Ok(decide(GermJoinRead::Chord, Margin::norm3(c - b), band)
+            .map_err(|e| join_escalate(e.erased()))?
+            == Sign::Zero)
     };
     match (cand.ahead, best.ahead) {
         (Ahead::Foot(c), Ahead::Foot(b)) => {
             if !one_site(c.site, b.site)? {
                 let floor = c.speed.between(b.at, c.at);
                 let ahead = Margin::metered(c.travel - b.travel, floor);
-                return decide(GermJoinRead::FootTravel, ahead, band).map_err(|e| join_escalate(e.erased()));
+                return decide(GermJoinRead::FootTravel, ahead, band)
+                    .map_err(|e| join_escalate(e.erased()));
             }
         }
         (Ahead::Line(c), Ahead::Line(b)) => {
             if !one_site(c.site, b.site)? {
                 let ahead = Margin::of(c.travel - b.travel);
-                return decide(GermJoinRead::LineTravel, ahead, band).map_err(|e| join_escalate(e.erased()));
+                return decide(GermJoinRead::LineTravel, ahead, band)
+                    .map_err(|e| join_escalate(e.erased()));
             }
         }
         (Ahead::Foot(_), Ahead::Line(_)) | (Ahead::Line(_), Ahead::Foot(_)) => {
@@ -2112,7 +2113,8 @@ fn nearest_sign<T: Decide>(
         GermJoinRead::Nearest,
         Margin::of(cand.chord - best.chord),
         band,
-    ).map_err(Escalation::erased)
+    )
+    .map_err(Escalation::erased)
 }
 
 /// A germ's nearest partner so far, with the scan position it was met
@@ -2352,7 +2354,9 @@ fn partners<T: crate::props::AtRestPolicy>(
     let p_c = point_of(rga.he)?;
     let p_e = point_of(ega.he)?;
     let dist = (p_e - p_c).norm();
-    match decide(GermJoinRead::Chord, Margin::of(dist), band).map_err(|e| join_escalate(e.erased()))? {
+    match decide(GermJoinRead::Chord, Margin::of(dist), band)
+        .map_err(|e| join_escalate(e.erased()))?
+    {
         Sign::Positive => {}
         _ => return Ok(None), // coincident sites: no polygon edge
     }
@@ -2471,10 +2475,9 @@ fn on_one_line<T: Decide>(
             .map(Real::without_tangent)
             .cross((at - line.origin).map(Real::without_tangent))
             .norm();
-        Ok(
-            decide(GermJoinRead::OnRuling, Margin::of(off), band).map_err(|e| join_escalate(e.erased()))?
-                == Sign::Zero,
-        )
+        Ok(decide(GermJoinRead::OnRuling, Margin::of(off), band)
+            .map_err(|e| join_escalate(e.erased()))?
+            == Sign::Zero)
     };
     for line in lines {
         if on(line, p)? && on(line, q)? {
@@ -3959,7 +3962,9 @@ fn foot_travel<T: Decide>(
     let speed = FootSpeed::of(&component.carrier, component.span, band)?;
     let forward = if up { t2 - t1 } else { t1 - t2 };
     let ahead = Margin::metered(forward, speed.between(t1, t2));
-    let travel = match decide(GermJoinRead::FootAhead, ahead, band).map_err(|e| join_escalate(e.erased()))? {
+    let travel = match decide(GermJoinRead::FootAhead, ahead, band)
+        .map_err(|e| join_escalate(e.erased()))?
+    {
         Sign::Positive => forward,
         Sign::Negative if component.closed() => forward + (hi - lo),
         Sign::Negative => return Ok(Faced::Apart),
@@ -4117,9 +4122,11 @@ fn straight_facing<T: Decide>(
     // separation.
     let f1 = g1.dir.dot(chord);
     let f2 = g2.dir.dot(-chord);
-    let faces = decide(GermJoinRead::Facing, Margin::of(f1), band).map_err(|e| join_escalate(e.erased()))?
+    let faces = decide(GermJoinRead::Facing, Margin::of(f1), band)
+        .map_err(|e| join_escalate(e.erased()))?
         == Sign::Positive
-        && decide(GermJoinRead::Facing, Margin::of(f2), band).map_err(|e| join_escalate(e.erased()))?
+        && decide(GermJoinRead::Facing, Margin::of(f2), band)
+            .map_err(|e| join_escalate(e.erased()))?
             == Sign::Positive;
     Ok(if faces {
         Faced::Line(OnLine {

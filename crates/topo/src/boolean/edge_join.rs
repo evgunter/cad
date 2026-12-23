@@ -559,7 +559,8 @@ pub(super) fn singular_at<T: Decide>(
     };
     let arm = points.fold((p - first).norm(), |d, (_, x)| d.min((p - x).norm()));
     geom_core::k_stats::decide(EdgeJoinRead::RegularPoint, Margin::of(arm), band)
-        .map(|sign| sign != Sign::Positive).map_err(Escalation::erased)
+        .map(|sign| sign != Sign::Positive)
+        .map_err(Escalation::erased)
 }
 
 /// What `e`'s carrier holds at its end `w`, decided ([`crease_at`]).

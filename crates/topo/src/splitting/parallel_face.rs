@@ -260,7 +260,8 @@ pub(super) fn face_alignment<T: Decide>(
                 margin: upper,
             },
             band,
-        ).erased()),
+        )
+        .erased()),
     }
 }
 

@@ -317,8 +317,8 @@ use geom::SurfaceKind;
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
 use geom_brep::{ExtentBall, LeverBounds};
-use geom_core::decision::Escalation;
 use geom_core::UnitVec3;
+use geom_core::decision::Escalation;
 use geom_core::k_stats::decide;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
@@ -614,7 +614,9 @@ impl<T: Decide> Profile<T> {
                 let v = Vec3::new(rho - rho_c, h - h_c, T::zero());
                 let len = v.norm();
                 Ok(
-                    match decide(OffsetAxialRead::DatumArm, Margin::of(len), band).map_err(Escalation::erased)? {
+                    match decide(OffsetAxialRead::DatumArm, Margin::of(len), band)
+                        .map_err(Escalation::erased)?
+                    {
                         Sign::Positive => Some((rho_c + v.x / len * r, h_c + v.y / len * r)),
                         Sign::Zero | Sign::Negative => None,
                     },
@@ -984,7 +986,11 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
             match decide(OffsetAxialRead::EdgeOnSurface, Margin::of(gap), band) {
                 Ok(Sign::Zero) => {}
                 Ok(_) => return Err(ReplaceFaceError::TogetherEdgeDisagreement { edge, gap }),
-                Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                Err(source) => {
+                    return Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    });
+                }
             }
         }
 
@@ -1332,7 +1338,11 @@ fn cut_away<T: Decide>(
         match decide(OffsetAxialRead::MeetingLineCut, Margin::of(past), band) {
             Ok(Sign::Positive) => return Ok(true),
             Ok(_) => {}
-            Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+            Err(source) => {
+                return Err(ReplaceFaceError::Escalated {
+                    source: source.erased(),
+                });
+            }
         }
     }
     Ok(false)
@@ -1374,8 +1384,11 @@ impl<T: Decide> Reach<T> {
     /// inner, `1` the outer) where the line reads in band against it.
     fn region(self, rho: T, band: Band) -> Result<Result<usize, usize>, ReplaceFaceError<T>> {
         let side = |x: T| {
-            decide(OffsetAxialRead::MeetingLineSide, Margin::of(x), band)
-                .map_err(|source| ReplaceFaceError::Escalated { source: source.erased() })
+            decide(OffsetAxialRead::MeetingLineSide, Margin::of(x), band).map_err(|source| {
+                ReplaceFaceError::Escalated {
+                    source: source.erased(),
+                }
+            })
         };
         Ok(match self {
             Self::Radius(r) => match side(rho - r)? {
@@ -1847,7 +1860,9 @@ fn asked_to_move<T: Decide>(
     match decide(OffsetAxialRead::Request, Margin::of(requested), band) {
         Ok(Sign::Zero) => Ok(false),
         Ok(_) => Ok(true),
-        Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
+        Err(source) => Err(ReplaceFaceError::Escalated {
+            source: source.erased(),
+        }),
     }
 }
 
@@ -1961,7 +1976,11 @@ fn solve_corner<T: Decide>(
         let mut pole = match decide(OffsetAxialRead::Pole, Margin::of(rho_old), band) {
             Ok(Sign::Zero) => true,
             Ok(_) => false,
-            Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+            Err(source) => {
+                return Err(ReplaceFaceError::Escalated {
+                    source: source.erased(),
+                });
+            }
         };
         let [only] = profiles[..] else {
             return Err(refuse(
@@ -2062,7 +2081,11 @@ fn solve_corner<T: Decide>(
                                  centred off the axis, which no point of the axis lies on",
                             ));
                         }
-                        Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                        Err(source) => {
+                            return Err(ReplaceFaceError::Escalated {
+                                source: source.erased(),
+                            });
+                        }
                     }
                     h_c + side_of(
                         h_old - h_c,
@@ -2107,7 +2130,11 @@ fn solve_corner<T: Decide>(
     match decide(OffsetAxialRead::Radius, Margin::of(rho), band) {
         Ok(Sign::Positive) => {}
         Ok(_) => return Err(refuse("the solved corner is on or across the axis")),
-        Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+        Err(source) => {
+            return Err(ReplaceFaceError::Escalated {
+                source: source.erased(),
+            });
+        }
     }
     // Every profile constraint is read against the answer. On a corner
     // solved from a PAIR this is where a THIRD surface is verified —
@@ -2129,7 +2156,11 @@ fn solve_corner<T: Decide>(
                      has no offset point",
                 ));
             }
-            Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+            Err(source) => {
+                return Err(ReplaceFaceError::Escalated {
+                    source: source.erased(),
+                });
+            }
         }
     }
 
@@ -2141,7 +2172,11 @@ fn solve_corner<T: Decide>(
                 "the corner stands on the axis, so it has no azimuth to carry or to solve",
             ));
         }
-        Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+        Err(source) => {
+            return Err(ReplaceFaceError::Escalated {
+                source: source.erased(),
+            });
+        }
     }
     match meridians[..] {
         // Carried: the seam's azimuth is the operand's own conventional
@@ -2170,7 +2205,11 @@ fn solve_corner<T: Decide>(
                          so it fixes no azimuth",
                     ));
                 }
-                Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                Err(source) => {
+                    return Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    });
+                }
             }
             let cos_d = clamp_unit(rhs / amp);
             let sin_d = (T::one() - cos_d.powi(2)).sqrt();
@@ -2183,7 +2222,11 @@ fn solve_corner<T: Decide>(
                          transversally, so its azimuth is not determined",
                     ));
                 }
-                Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                Err(source) => {
+                    return Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    });
+                }
             }
             // atan2: harmonic — a harmonic's phase, read once
             let base = b_co.atan2(a_co);
@@ -2214,14 +2257,20 @@ fn solve_corner<T: Decide>(
                          so which one the offset keeps is not determined",
                     ));
                 }
-                Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                Err(source) => {
+                    return Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    });
+                }
             }
             // The chosen root is VERIFIED onto the plane it came from.
             let gap = m.dot(vec_of(p)) - c;
             match decide(OffsetAxialRead::AzimuthResidual, Margin::of(gap), band) {
                 Ok(Sign::Zero) => Ok(p),
                 Ok(_) => Err(refuse("the azimuth solve did not land on its own plane")),
-                Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                Err(source) => Err(ReplaceFaceError::Escalated {
+                    source: source.erased(),
+                }),
             }
         }
         _ => Err(refuse(
@@ -2314,7 +2363,11 @@ fn cap_pair_corner<T: Decide>(
         Ok(Sign::Negative) => {
             unreachable!("{vertex:?}: `rho_line` is a norm, which no margin decides negative")
         }
-        Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+        Err(source) => {
+            return Err(ReplaceFaceError::Escalated {
+                source: source.erased(),
+            });
+        }
     }
     let e = (e1 * alpha + e2 * beta) / rho_line;
 
@@ -2367,7 +2420,11 @@ fn cap_pair_corner<T: Decide>(
     match decide(OffsetAxialRead::Radius, Margin::of(rho), band) {
         Ok(Sign::Positive) => {}
         Ok(_) => return Err(refuse("the solved corner is on or across the axis")),
-        Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+        Err(source) => {
+            return Err(ReplaceFaceError::Escalated {
+                source: source.erased(),
+            });
+        }
     }
     // The root read back onto the circle it came from: the same shape
     // as the corner solve's concurrence loop on its own pair, so it can
@@ -2383,7 +2440,11 @@ fn cap_pair_corner<T: Decide>(
                  no offset point",
             ));
         }
-        Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+        Err(source) => {
+            return Err(ReplaceFaceError::Escalated {
+                source: source.erased(),
+            });
+        }
     }
 
     // The answer, VERIFIED onto both full planes — the cross-section
@@ -2398,7 +2459,11 @@ fn cap_pair_corner<T: Decide>(
                     "the rim corner solve did not land on its own moved cap",
                 ));
             }
-            Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+            Err(source) => {
+                return Err(ReplaceFaceError::Escalated {
+                    source: source.erased(),
+                });
+            }
         }
     }
     Ok(Some(p))
@@ -2525,7 +2590,9 @@ fn tangent_foot<T: Decide>(
     match decide(OffsetAxialRead::Tangency, Margin::of(r - d.abs()), band) {
         Ok(Sign::Zero) => Ok(Some(foot)),
         Ok(_) => Ok(None),
-        Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
+        Err(source) => Err(ReplaceFaceError::Escalated {
+            source: source.erased(),
+        }),
     }
 }
 
@@ -2654,7 +2721,8 @@ fn nearest<T: Decide>(
     // The decided argmin, free of nothing: two roots no root is decided
     // nearer than are a tie, whatever order they come in.
     let cmp = |a: &(T, T), b: &(T, T)| {
-        decide(OffsetAxialRead::Branch, Margin::of(far(*a) - far(*b)), band).map_err(|e| Undecided::of(e.erased()))
+        decide(OffsetAxialRead::Branch, Margin::of(far(*a) - far(*b)), band)
+            .map_err(|e| Undecided::of(e.erased()))
     };
     match argmin_decided(roots.iter().copied(), cmp, FreeOf::Nothing) {
         Ok(Some(root)) => Ok(Some(root)),
@@ -2701,7 +2769,9 @@ fn branch<T: Decide>(
         Ok(Sign::Positive) => Ok(Some(up)),
         Ok(Sign::Negative) => Ok(Some(down)),
         Ok(Sign::Zero) => Ok(None),
-        Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
+        Err(source) => Err(ReplaceFaceError::Escalated {
+            source: source.erased(),
+        }),
     }
 }
 
@@ -2819,7 +2889,11 @@ fn mint_carrier<T: Decide>(
                              move along",
                         ));
                     }
-                    Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                    Err(source) => {
+                        return Err(ReplaceFaceError::Escalated {
+                            source: source.erased(),
+                        });
+                    }
                 }
                 Ok(translate(e_hat * ca.distance))
             }
@@ -2844,7 +2918,9 @@ fn mint_carrier<T: Decide>(
                     Ok(_) => Err(refuse(
                         "a sphere seam that is not a great circle about the sphere's own centre",
                     )),
-                    Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                    Err(source) => Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    }),
                 }
             }
             // A torus's seam that is no latitude (its equators were
@@ -2876,7 +2952,9 @@ fn mint_carrier<T: Decide>(
                         "a torus seam that is neither a latitude circle nor a meridian circle \
                          about the tube's own centre",
                     )),
-                    Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                    Err(source) => Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    }),
                 }
             }
             _ => Err(refuse(
@@ -2963,7 +3041,11 @@ fn mint_carrier<T: Decide>(
                      pair as the other",
                 ));
             }
-            Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+            Err(source) => {
+                return Err(ReplaceFaceError::Escalated {
+                    source: source.erased(),
+                });
+            }
         };
         let Some(geom::Line { origin, dir }) = chosen.as_line() else {
             unreachable!("{edge:?}: a generator pair is two lines")
@@ -2986,7 +3068,9 @@ fn mint_carrier<T: Decide>(
             Ok(Sign::Zero) => Err(refuse(
                 "a generator edge whose moved line stands square to its old one",
             )),
-            Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
+            Err(source) => Err(ReplaceFaceError::Escalated {
+                source: source.erased(),
+            }),
         };
     }
 
@@ -3067,7 +3151,11 @@ fn mint_carrier<T: Decide>(
                              the axis, so neither section curve is named",
                         ));
                     }
-                    Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                    Err(source) => {
+                        return Err(ReplaceFaceError::Escalated {
+                            source: source.erased(),
+                        });
+                    }
                 }
             }
             (Some(_), ..) => {
@@ -3114,7 +3202,9 @@ fn mint_carrier<T: Decide>(
                 "a rim whose old curve's plane is not parallel to its cap's, so its direction \
                  does not carry over",
             )),
-            Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
+            Err(source) => Err(ReplaceFaceError::Escalated {
+                source: source.erased(),
+            }),
         };
     }
 
@@ -3316,7 +3406,8 @@ fn pole_station<T: Decide>(n1: T, frame: &Frame<T>, band: Band) -> Result<Sign, 
         OffsetAxialRead::PoleStation,
         Margin::levered(n1.abs(), lever),
         band,
-    ).map_err(Escalation::erased)
+    )
+    .map_err(Escalation::erased)
 }
 
 /// **Does `p` stand on the axis?** The one door for that question —
@@ -3336,7 +3427,8 @@ fn centre_on_axis<T: Decide>(
             OffsetAxialRead::Centre,
             Margin::of(frame.radial(p).norm()),
             band
-        ).map_err(Escalation::erased)?,
+        )
+        .map_err(Escalation::erased)?,
         Sign::Zero
     ))
 }
@@ -3456,7 +3548,9 @@ fn end_agrees<T: Decide>(
     match decide(OffsetAxialRead::EdgeAgreement, Margin::of(gap), band) {
         Ok(Sign::Zero) => Ok(t),
         Ok(_) => Err(ReplaceFaceError::TogetherEdgeDisagreement { edge, gap }),
-        Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
+        Err(source) => Err(ReplaceFaceError::Escalated {
+            source: source.erased(),
+        }),
     }
 }
 
@@ -3508,7 +3602,11 @@ fn param_on<T: Decide>(
             match decide(OffsetAxialRead::EdgeAnchor, Margin::of(lead), band) {
                 Ok(Sign::Negative) => across,
                 Ok(Sign::Zero | Sign::Positive) => t_old,
-                Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                Err(source) => {
+                    return Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    });
+                }
             }
         }
         Curve3::Line(_) | Curve3::Ellipse(..) | Curve3::Nurbs(_) | Curve3::Periodic(_) => t_old,
@@ -3526,7 +3624,11 @@ fn param_on<T: Decide>(
         ) {
             Ok(Sign::Zero) => t_old,
             Ok(_) => read,
-            Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+            Err(source) => {
+                return Err(ReplaceFaceError::Escalated {
+                    source: source.erased(),
+                });
+            }
         },
         None => read,
     };
@@ -3552,7 +3654,9 @@ fn param_on<T: Decide>(
     match decide(OffsetAxialRead::EdgeAgreement, Margin::of(gap), band) {
         Ok(Sign::Zero) => Ok(t),
         Ok(_) => Err(ReplaceFaceError::TogetherEdgeDisagreement { edge, gap }),
-        Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
+        Err(source) => Err(ReplaceFaceError::Escalated {
+            source: source.erased(),
+        }),
     }
 }
 
@@ -3592,7 +3696,11 @@ fn forward_window<T: Decide>(
             ) {
                 Ok(Sign::Zero) => t1,
                 Ok(_) => t0 + kept,
-                Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                Err(source) => {
+                    return Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    });
+                }
             }
         }
         None => t1,
@@ -3609,7 +3717,9 @@ fn forward_window<T: Decide>(
             what: "an edge whose moved ends read as one point of its curve, or in reverse, so it \
                    has no forward span left",
         }),
-        Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
+        Err(source) => Err(ReplaceFaceError::Escalated {
+            source: source.erased(),
+        }),
     }
 }
 
@@ -3853,7 +3963,11 @@ fn reauthor<T: Decide>(
                          plane, so no station along it is read",
                     ));
                 }
-                Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                Err(source) => {
+                    return Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    });
+                }
             }
             let shift_as = |name: OffsetAxialRead, p: Point3<T>, station: Option<T>| {
                 let height = inv.transform_point(p).z;
@@ -3864,7 +3978,9 @@ fn reauthor<T: Decide>(
                 match decide(name, Margin::of(off), band) {
                     Ok(Sign::Zero) => Ok(None),
                     Ok(_) => Ok(Some(off / rise)),
-                    Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                    Err(source) => Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    }),
                 }
             };
             let range = range.moved(
@@ -3951,7 +4067,11 @@ fn reauthor<T: Decide>(
                              point passes through it",
                         ));
                     }
-                    Err(source) => return Err(ReplaceFaceError::Escalated { source: source.erased() }),
+                    Err(source) => {
+                        return Err(ReplaceFaceError::Escalated {
+                            source: source.erased(),
+                        });
+                    }
                 }
             }
             geom_brep::MappedCurve {
@@ -3990,7 +4110,9 @@ fn azimuth_turn_as<N: geom_core::decision::Names, T: Decide>(
             // atan2: turn — the angle between two directions, atan2(cross, dot)
             Ok(Some(a.get().dot(from.cross(to)).atan2(from.dot(to))))
         }
-        Err(source) => Err(ReplaceFaceError::Escalated { source: N::erase(source) }),
+        Err(source) => Err(ReplaceFaceError::Escalated {
+            source: N::erase(source),
+        }),
     }
 }
 
@@ -4026,7 +4148,9 @@ fn side_of<T: Decide>(
             surfaces: 0,
             what,
         }),
-        Err(source) => Err(ReplaceFaceError::Escalated { source: source.erased() }),
+        Err(source) => Err(ReplaceFaceError::Escalated {
+            source: source.erased(),
+        }),
     }
 }
 

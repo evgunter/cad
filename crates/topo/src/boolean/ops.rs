@@ -3357,7 +3357,8 @@ fn ball_against_plane<T: Decide>(
         BooleanOpsRead::SphereExtentGap,
         Margin::of(radius - s.abs()),
         band,
-    ).map_err(Escalation::erased)?;
+    )
+    .map_err(Escalation::erased)?;
     Ok((sign, s))
 }
 
@@ -5763,9 +5764,7 @@ fn record_classes<T: Decide>(
             continue;
         };
         let (ka, kb) = (key(a)?, key(b)?);
-        if ka != kb
-            && !vertices_meet(body, [a, b], BooleanOpsRead::SharedRecordPoints, band)?.0
-        {
+        if ka != kb && !vertices_meet(body, [a, b], BooleanOpsRead::SharedRecordPoints, band)?.0 {
             let carried = row.cites.iter().find_map(|b| match b {
                 Backing::Carried { input, record } => Some((input, record)),
                 Backing::Decided(_) => None,
@@ -8351,7 +8350,10 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 })?,
             (None, CutSection::Loop { toward: d, .. }) => {
                 let k = axis.cross(*d);
-                if decide(InteriorCutRead::Meridian, Margin::of(k.norm()), band).map_err(|e| esc(e.erased()))? == Sign::Zero {
+                if decide(InteriorCutRead::Meridian, Margin::of(k.norm()), band)
+                    .map_err(|e| esc(e.erased()))?
+                    == Sign::Zero
+                {
                     return Err(refuse_at(
                         cut.face,
                         "the section loop has no meridian of the face's chart",
@@ -8842,7 +8844,9 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 Margin::of((x.s.1 * y.s.0 - x.s.0 * y.s.1) / r),
                 band,
             )
-            .map_err(|diag| geom_core::ladder::Undecided::of(diag.erased()).map(|diag| Box::new(esc(diag))))
+            .map_err(|diag| {
+                geom_core::ladder::Undecided::of(diag.erased()).map(|diag| Box::new(esc(diag)))
+            })
         };
         let next_hit = |set: Vec<usize>, below: bool| {
             let cmp = |&a: &usize, &b: &usize| {

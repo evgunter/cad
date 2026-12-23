@@ -1908,6 +1908,8 @@ pub use solid_contain::SolidPointRead;
 pub use sphere_region::SphereRegionRead;
 pub use spline_region::SplineRegionRead;
 pub use spline_trim::SplineTrimRead;
+#[cfg(any(test, feature = "test-support"))]
+pub use splitting::SplitLeverRead;
 pub use splitting::{
     BoundClass, FinishDesync, HalfSpaceReading, KnifeEdge, KnifeEdgeSite, NullEdgeRecord,
     PlaneSide, Section, SectionEdge, SectionError, SectionGermFault, SectionGermReading,
@@ -1916,11 +1918,8 @@ pub use splitting::{
     classify_neighborhood, plane_section, split, split_reduce, vertex_sides,
 };
 pub use splitting::{
-    SplitClassifyRead, SplitFaceRead, SplitFinishRead, SplitJoinRead,
-    SplitOrderRead, SplitRuleRead,
+    SplitClassifyRead, SplitFaceRead, SplitFinishRead, SplitJoinRead, SplitOrderRead, SplitRuleRead,
 };
-#[cfg(any(test, feature = "test-support"))]
-pub use splitting::SplitLeverRead;
 pub use stands::StandsRead;
 pub use star::{GermOrderRead, StarCutRead};
 pub use surface_group::RoundWrapRead;

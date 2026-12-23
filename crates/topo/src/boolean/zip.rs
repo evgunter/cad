@@ -1193,12 +1193,16 @@ fn one_vertex_sense<T: Decide>(
         decision: super::BooleanDecision::SelfCheck(super::SelfCheck::SeamSense),
         diag,
     };
-    match crate::validate::decide(ZipRead::Sense, margin, band).map_err(|e| escalated(e.erased()))? {
+    match crate::validate::decide(ZipRead::Sense, margin, band)
+        .map_err(|e| escalated(e.erased()))?
+    {
         geom_core::Sign::Positive => Ok(()),
         geom_core::Sign::Negative => Err(BooleanError::SeamOrientation { a_face, b_face }),
         geom_core::Sign::Zero => {
             let parted = geom_core::Margin::levered(<T as geom_core::Real>::one() - a.dot(e), arm);
-            match crate::validate::decide(ZipRead::Rays, parted, band).map_err(|e| escalated(e.erased()))? {
+            match crate::validate::decide(ZipRead::Rays, parted, band)
+                .map_err(|e| escalated(e.erased()))?
+            {
                 geom_core::Sign::Zero => Err(BooleanError::NodeUnbuilt {
                     a_face,
                     b_face,

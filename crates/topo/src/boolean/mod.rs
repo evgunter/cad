@@ -88,7 +88,6 @@ pub use combine::PlacedGraftError;
 pub use contact_verify::ContactVerifyRead;
 pub use edge_join::EdgeJoinRead;
 pub use face_reading::FaceReadingRead;
-pub use reduce::factored_crossing::FactoredCrossingRead;
 pub use fan::FanRead;
 pub use fate::FateRead;
 pub use insert::InsertRead;
@@ -100,6 +99,7 @@ pub use overlap::OverlapRead;
 pub use point_touch::PairTouchRead;
 pub use recl::ReclassifyRead;
 pub use reduce::ReduceRead;
+pub use reduce::factored_crossing::FactoredCrossingRead;
 pub use section_cert::SectionCertRead;
 pub use sectors::SectorPairRead;
 pub use slit::SlitRead;
@@ -247,8 +247,8 @@ pub(crate) mod vtxfac;
 mod working_set_rows;
 pub(crate) mod zip;
 
-use crate::census::CensusRead;
 use crate::CensusSpeedRead;
+use crate::census::CensusRead;
 use crate::census::point::PointTouchRead;
 use crate::contain::ContainRead;
 use crate::containment::LoopRead;
@@ -2454,7 +2454,8 @@ fn unglued_corner(on: CornerOn, band: Band) -> BooleanError {
             lower,
             upper,
             band,
-        ).erased(),
+        )
+        .erased(),
         CornerOn::Tie(sectors::OnReading {
             predicate,
             decided,
@@ -10841,7 +10842,9 @@ pub(crate) fn tangent_extents_meet<T: Decide>(
         BooleanSiteRead::TangentLineOverlap,
         Margin::of(overlap.1 - overlap.0),
         band,
-    ).map_err(Escalation::erased)? == Sign::Positive)
+    )
+    .map_err(Escalation::erased)?
+        == Sign::Positive)
 }
 
 /// Whether a verified tangent line runs through both faces' interiors

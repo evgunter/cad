@@ -554,14 +554,16 @@ pub(crate) mod metric {
             // band's reading moved by it farther from zero, so it decides
             // the sign that reading decided.
             Ok(moved) => {
-                let away = decided_as(name, away, r.band).map_err(N::erase).unwrap_or_else(|why| {
-                    unreachable!(
-                        "`{}`: a reading decided {:?} moved by its slack away from zero \
+                let away = decided_as(name, away, r.band)
+                    .map_err(N::erase)
+                    .unwrap_or_else(|why| {
+                        unreachable!(
+                            "`{}`: a reading decided {:?} moved by its slack away from zero \
                          reads in band: {why:?}",
-                        name.predicate().name(),
-                        got.sign
-                    )
-                });
+                            name.predicate().name(),
+                            got.sign
+                        )
+                    });
                 let (lower, upper) = if got.sign == Sign::Positive {
                     (moved, away)
                 } else {
@@ -573,7 +575,10 @@ pub(crate) mod metric {
                     upper,
                 })
             }
-            Err(why) => Err(Refusal::Moved { decided: got, why: N::erase(why) }),
+            Err(why) => Err(Refusal::Moved {
+                decided: got,
+                why: N::erase(why),
+            }),
         }
     }
 

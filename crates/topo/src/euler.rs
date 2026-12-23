@@ -4494,7 +4494,13 @@ impl<T: Decide> Body<T> {
                         margin,
                     });
                 }
-                Err(diag) => return Err(EulerOpError::PointsUndecided { vertex, onto, diag: diag.erased() }),
+                Err(diag) => {
+                    return Err(EulerOpError::PointsUndecided {
+                        vertex,
+                        onto,
+                        diag: diag.erased(),
+                    });
+                }
             }
         }
         let run: Vec<HalfEdgeKey> = moved

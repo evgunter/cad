@@ -70,7 +70,8 @@ pub(crate) fn same_sense<T: Decide>(
     band: Band,
 ) -> Result<bool, Indeterminate> {
     crate::validate::decide_nonzero(GermOrderRead::Sense, Margin::levered(u.dot(v), arm), band)
-        .map(|sign| sign == NonzeroSign::Positive).map_err(Escalation::erased)
+        .map(|sign| sign == NonzeroSign::Positive)
+        .map_err(Escalation::erased)
 }
 
 /// Which of the order's readings an [`order_sine`] is: a germ's side of another
@@ -105,7 +106,9 @@ fn order_sine<T: Decide>(
     };
     match decided {
         Ok(sign) => Ok(Ok(sign)),
-        Err(diag) if diag.source().margin.rejected_sign() == Some(Sign::Zero) => Ok(Err(diag.erased())),
+        Err(diag) if diag.source().margin.rejected_sign() == Some(Sign::Zero) => {
+            Ok(Err(diag.erased()))
+        }
         Err(diag) => Err(OrderFault::Coincident(diag.erased())),
     }
 }
