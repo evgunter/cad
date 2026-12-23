@@ -1190,8 +1190,7 @@ impl LandedRun {
             Clearances::Certifying | Clearances::Stopped => &self.kept,
             Clearances::None | Clearances::OutOfBudget(_) => return Vec::new(),
         };
-        // standing-read: admitted — `answers_kept` compares the keys of two runs' values, and one
-        // with no value keeps no answer; it draws nothing
+        // One with no value keeps no answer.
         let key = |run: &Evaluation<f64>, id| run.stand(id).ok().map(|stand| stand.content_key());
         answers
             .iter()
