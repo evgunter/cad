@@ -12,7 +12,7 @@ mesh::all spline_section_trims::a_rod_a_millionth_short_of_a_balls_pole_meshes_a
 sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						491.5
 sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops_turned	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						609.2
 sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_1_across_the_rim	BALL-WALL	cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)	still refused	3v5/4v1	Edge 19v1	Departure at Edge	another stop		108.1
-sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_2_across_the_rim	JUNCTION	none	still refused	3v5/4v1	Edge 15v1	Departure at Edge	same stop		84.1
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_2_across_the_rim	JUNCTION	diagnosis lane with SPLINE-CUSP	still refused	3v5/4v1	Edge 15v1	Departure at Edge	same stop		84.1
 sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in	BALL-WALL	cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)	still refused	1v5/2v7		Budget/Decisions	same stop		490.8
 sweep::all germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds	JUNCTION-B	embedgate/torus-line-beside-a-row	passes						389.7
 mesh trimmed::collapsed_rows::every_collapsed_side_the_loft_builds_meshes_at_a_fine_chordal	COLLAPSED	none	still refused			text: undecided	same stop		35.5
@@ -188,7 +188,7 @@ sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::a_rod_in_a_ch
 sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::two_rods_in_one_bore_build_their_bore_contacts_in_either_order	TIE-tangent	line-and-arc lane	still refused			not printed	same stop		2.0
 sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest	TIE-unread-sides	pinch-sides lane	still refused			BoundaryCrossesItselfUndecided	same stop		0.2
 sweep::all a_closed_conic_in_the_partners_face::a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit	TIE-unread-sides	pinch-sides lane	still refused			BoundaryCrossesItselfUndecided	same stop		0.3
-sweep::all a_pierce_held_in_a_curved_face::a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order	TIE-unread-sides	pinch-sides lane	still refused			text: not finished	another stop		0.3
+sweep::all a_pierce_held_in_a_curved_face::a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order	TIE-unread-sides	meetings-no-record-states lane	still refused			text: not finished	another stop		0.3
 sweep::all bisector_nodes::a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread	TIE-unread-sides	pinch-sides lane	still refused			BoundaryCrossesItselfUndecided	same stop		0.4
 sweep::all rim_star_nodes::a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime	TIE-unread-sides	pinch-sides lane	still refused			BoundaryCrossesItselfUndecided	same stop		1.4
 sweep::all reach_wall_chord_rows::a_cube_touching_a_drum_at_a_corner_answers_its_closed_form	TIE-vertex-face	edge- and vertex-on-face ties lane	still refused			SelfContactUnread/VertexCurvedFace	same stop		0.2
@@ -211,11 +211,11 @@ sweep::all germ_plane_torus_spiric::the_one_face_and_seamed_tori_s_spiric_poses_
 sweep::all self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		0.3
 sweep::all self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		7.0
 sweep::all shell_cavity_embedded::a_cavity_the_engine_cannot_certify_refuses_uncertified	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		0.5
-editor-core::all union_member_orders_decide_alike::a_pierce_held_in_a_face_is_one_statement_in_every_member_order	UNREAD-REFUSAL	none	passes						1.7
-sweep::all a_pierce_held_in_a_curved_face::a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order	UNREAD-REFUSAL	none	still refused			text: not finished	another stop		0.3
-sweep::all a_pierce_held_in_a_curved_face::a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_last	UNREAD-REFUSAL	none	still refused			text: not finished	another stop		0.5
-topo::all a_vertex_read_again_classes_every_edge::every_edge_a_vertex_read_again_reads_is_classed_against_the_germ	UNRECORDED	none	still refused			not printed	same stop		112.8
-topo::all a_vertex_read_by_two_sector_passes::a_touching_vertex_paired_on_the_face_builds_sound_in_every_op	UNRECORDED	none	still refused			BoundaryMeetsItself	same stop		1.5
-topo::all a_vertex_read_by_two_sector_passes::a_vertex_in_several_pairs_or_beside_nested_partners_reads_each_edge_once	UNRECORDED	none	still refused			BoundaryMeetsItself	same stop		2.2
-topo::all a_vertex_read_by_two_sector_passes::every_scene_builds_sound_or_refuses_typed_at_every_pose	UNRECORDED	none	still refused			BoundaryMeetsItself	same stop		3.1
+editor-core::all union_member_orders_decide_alike::a_pierce_held_in_a_face_is_one_statement_in_every_member_order	UNREAD-REFUSAL	meetings-no-record-states lane	passes						1.7
+sweep::all a_pierce_held_in_a_curved_face::a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order	UNREAD-REFUSAL	meetings-no-record-states lane	still refused			text: not finished	another stop		0.3
+sweep::all a_pierce_held_in_a_curved_face::a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_last	UNREAD-REFUSAL	meetings-no-record-states lane	still refused			text: not finished	another stop		0.5
+topo::all a_vertex_read_again_classes_every_edge::every_edge_a_vertex_read_again_reads_is_classed_against_the_germ	UNRECORDED	meetings-no-record-states lane	still refused			not printed	same stop		112.8
+topo::all a_vertex_read_by_two_sector_passes::a_touching_vertex_paired_on_the_face_builds_sound_in_every_op	UNRECORDED	meetings-no-record-states lane	still refused			BoundaryMeetsItself	same stop		1.5
+topo::all a_vertex_read_by_two_sector_passes::a_vertex_in_several_pairs_or_beside_nested_partners_reads_each_edge_once	UNRECORDED	meetings-no-record-states lane	still refused			BoundaryMeetsItself	same stop		2.2
+topo::all a_vertex_read_by_two_sector_passes::every_scene_builds_sound_or_refuses_typed_at_every_pose	UNRECORDED	meetings-no-record-states lane	still refused			BoundaryMeetsItself	same stop		3.1
 topo boolean::reduce::planar_lane_rows::a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds	CUBIC-NET	none	still refused	1v1/3v1	Edge 7v1	Departure at Edge	another stop		7.2
