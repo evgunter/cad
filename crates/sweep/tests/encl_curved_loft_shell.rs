@@ -313,7 +313,7 @@ fn an_outward_cap_offset_runs_past_the_seam_patchs_end() {
     // A bound is not under the offset, past the rounding of its reading,
     // and is of use only beside it.
     assert!(
-        THICKNESS - 1e-12 <= gap && gap <= 1.001 * THICKNESS,
+        (THICKNESS - 1e-12..=1.001 * THICKNESS).contains(&gap),
         "the twisted loft's gap is bounded at the offset, got {gap}"
     );
 }
