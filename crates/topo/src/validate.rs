@@ -1967,6 +1967,18 @@ pub enum ValidationError {
         /// The predicate-layer escalation.
         source: Indeterminate,
     },
+    /// **Tier 3, check 9 — unread.** The reading of an edge of the ring
+    /// against an edge of the outer loop did not run to an answer, and no
+    /// margin says how far it was. Reported rather than rounded to
+    /// "disjoint", as [`Self::RingContactEscalated`] is.
+    RingContactUnread {
+        /// The face whose loops could not be separated.
+        face: FaceKey,
+        /// The ring.
+        ring: LoopKey,
+        /// Why the reading of the two edges' meetings did not finish.
+        why: geom_brep::curve_pair::MeetUnread,
+    },
     /// **Tier 3, check 9 — the NESTING statement.** A face's ring
     /// does not lie inside that face's own outer loop: a named vertex
     /// of the ring is definitely OUTSIDE the region the outer loop
@@ -2090,6 +2102,19 @@ pub enum ValidationError {
         other: LoopKey,
         /// The predicate-layer escalation.
         source: Indeterminate,
+    },
+    /// **Tier 3, check 9 — two rings, unread**:
+    /// [`Self::RingContactUnread`] between two rings of one face.
+    RingPairContactUnread {
+        /// The face whose rings could not be separated.
+        face: FaceKey,
+        /// The ring compared.
+        ring: LoopKey,
+        /// The ring of the face it was compared with, as
+        /// [`Self::RingPairContactEscalated`] names it.
+        other: LoopKey,
+        /// Why the reading of the two edges' meetings did not finish.
+        why: geom_brep::curve_pair::MeetUnread,
     },
     /// **Tier 3, check 9 — a ring inside a ring.** A vertex of one RING
     /// of a face lies definitely inside the region another ring of that
@@ -3707,15 +3732,18 @@ fn pinch_corner_end(margin: &geom_core::MarginDiag) -> geom_brep::recourse::End<
     own_close(margin, undecided_scalar_end(margin))
 }
 
+/// The ending of a reading of two edges' meetings that did not finish.
+fn meeting_end(why: geom_brep::curve_pair::MeetUnread) -> geom_brep::recourse::End<'static> {
+    let ending = why.recourse();
+    geom_brep::recourse::End::Text(ending.render(), Ok(ending.standing()))
+}
+
 /// [`ValidationError::LoopSelfMeetingUndecided`]'s ending.
 fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<'_> {
     use crate::SelfMeetingUnread as Why;
     match why {
         Why::Escalated(source) => pinch_corner_end(&source.margin),
-        Why::Unread(why) => {
-            let ending = why.recourse();
-            geom_brep::recourse::End::Text(ending.render(), Ok(ending.standing()))
-        }
+        Why::Unread(why) => meeting_end(*why),
         Why::Tied(cause) => cause.end(),
         Why::Unsided => geom_brep::recourse::End::Text(
             geom_core::move_recourse!("so the two parts of the boundary clearly stand apart")
@@ -5770,6 +5798,12 @@ impl ValidationError {
                 ),
                 at_rest(hole_inside_end(&source.margin))
             ),
+            Self::RingContactUnread { why, .. } => write!(
+                f,
+                "whether a hole in a face touches the face's outline could not be decided: {}. {}",
+                meeting_words(*why),
+                at_rest(meeting_end(*why))
+            ),
             Self::RingOutsideOuter { .. } => write!(
                 f,
                 "a hole in a face reaches outside the face's outline. {HOLE_INSIDE}"
@@ -5798,6 +5832,12 @@ impl ValidationError {
                     ". {}"
                 ),
                 at_rest(holes_apart_end(&source.margin))
+            ),
+            Self::RingPairContactUnread { why, .. } => write!(
+                f,
+                "whether two holes in a face touch could not be decided: {}. {}",
+                meeting_words(*why),
+                at_rest(meeting_end(*why))
             ),
             Self::RingInsideRing { .. } => write!(
                 f,
@@ -6399,6 +6439,9 @@ impl ValidationError {
             .standing(rest),
             Self::RingContactEscalated { source, .. } => {
                 hole_inside_end(&source.margin).standing(rest)
+            }
+            Self::RingContactUnread { why, .. } | Self::RingPairContactUnread { why, .. } => {
+                meeting_end(*why).standing(rest)
             }
             Self::RingPairContactEscalated { source, .. } => {
                 holes_apart_end(&source.margin).standing(rest)
@@ -10345,6 +10388,13 @@ pub(crate) fn tier3_local_checks_marked<
                         source,
                     });
                 }
+                RingOuterVerdict::Unread(why) => {
+                    errors.push(ValidationError::RingContactUnread {
+                        face: face_key,
+                        ring,
+                        why,
+                    });
+                }
             }
         }
         for (i, j) in ring_pairs(body, &face.rings, band) {
@@ -10379,6 +10429,14 @@ pub(crate) fn tier3_local_checks_marked<
                         ring,
                         other,
                         source,
+                    });
+                }
+                RingOuterVerdict::Unread(why) => {
+                    errors.push(ValidationError::RingPairContactUnread {
+                        face: face_key,
+                        ring,
+                        other,
+                        why,
                     });
                 }
             }
@@ -11579,6 +11637,9 @@ pub(crate) enum RingOuterVerdict {
     /// predicate is not allowed to round toward blessing a body, and
     /// rounding it was the defect the review of this check caught.
     Escalated(Indeterminate),
+    /// The reading of two edges' meetings did not run to an answer.
+    /// **Never read as "disjoint"**, as an escalation is not.
+    Unread(geom_brep::curve_pair::MeetUnread),
 }
 
 /// The first contact between `ring` and the outer loop `outer` of the
@@ -11939,29 +12000,129 @@ fn ring_outer_meeting<T: geom::StoresFoot>(
 
     // ---- Arm 5: an edge pair meeting at a point. ----
     // Resolved once: the pair loop below is O(ring × outer).
-    let outer_segments: Vec<(EdgeKey, MeetSegment<T>)> = outer_cycle
-        .iter()
-        .filter_map(|&ohe| meet_segment(body, ohe))
-        .collect();
-    let mut escalated: Option<Indeterminate> = None;
-    for &rhe in ring_cycle {
-        let Some((ring_edge, rseg)) = meet_segment(body, rhe) else {
-            continue; // the recorded residue: Ellipse, Spiric and Nurbs carriers
-        };
-        for &(outer_edge, oseg) in &outer_segments {
-            match segments_meet(rseg, oseg, normal, band) {
-                EdgePair::Apart => {}
-                EdgePair::Meet => {
-                    return RingOuterVerdict::Contact(RingContact::EdgesMeet {
+    let read = |cycle: &[HalfEdgeKey]| -> Vec<RingEdge<'_, T>> {
+        let edge = |&he| RingEdge::of(body, he, band);
+        cycle.iter().filter_map(edge).collect()
+    };
+    let (ring_edges, outer_edges) = (read(ring_cycle), read(outer_cycle));
+    let mut undecided: Option<RingOuterVerdict> = None;
+    for r in &ring_edges {
+        for o in &outer_edges {
+            let (ring_edge, outer_edge) = (r.edge, o.edge);
+            let found = match (r.segment, o.segment) {
+                (Some(rseg), Some(oseg)) => match segments_meet(rseg, oseg, normal, band) {
+                    EdgePair::Apart => RingOuterVerdict::Disjoint,
+                    EdgePair::Meet => RingOuterVerdict::Contact(RingContact::EdgesMeet {
                         ring_edge,
                         outer_edge,
-                    });
+                    }),
+                    EdgePair::Unsure(source) => RingOuterVerdict::Escalated(source),
+                },
+                _ => spans_meet(r, o, band),
+            };
+            match found {
+                RingOuterVerdict::Disjoint => {}
+                RingOuterVerdict::Contact(_) => return found,
+                RingOuterVerdict::Escalated(_) | RingOuterVerdict::Unread(_) => {
+                    undecided.get_or_insert(found);
                 }
-                EdgePair::Unsure(source) => escalated = escalated.or(Some(source)),
             }
         }
     }
-    escalated.map_or(RingOuterVerdict::Disjoint, RingOuterVerdict::Escalated)
+    undecided.unwrap_or(RingOuterVerdict::Disjoint)
+}
+
+/// One edge of a loop as check 9's arms 5 and 6 read it.
+struct RingEdge<'a, T: Real> {
+    edge: EdgeKey,
+    /// The edge as arm 5 reads it: `None` on a carrier it has no meeting
+    /// point for.
+    segment: Option<MeetSegment<T>>,
+    /// The edge as arm 6 reads it, its ends at its vertices' points.
+    span: geom_brep::curve_pair::Span<'a, T>,
+    /// The vertices at the span's start and stop.
+    ends: [VertexKey; 2],
+}
+
+impl<'a, T: Decide> RingEdge<'a, T> {
+    /// The edge under `he`; `None` on scaffolding, which is check 2's.
+    fn of(body: &'a Body<T>, he: HalfEdgeKey, band: Band) -> Option<Self> {
+        use geom_brep::curve_pair::{Span, SpanEnd};
+        let edge = body.half_edges.get(he)?.edge;
+        let curve = certified_carrier(body, edge)?;
+        let (from, to) = body.edge_vertices(edge)?;
+        let span = Span::new(curve.carrier(), curve.params())
+            .joined(SpanEnd::Start, vertex_point(body, from)?, band)
+            .joined(SpanEnd::Stop, vertex_point(body, to)?, band);
+        Some(Self {
+            edge,
+            segment: meet_segment(body, he).map(|(_, segment)| segment),
+            span,
+            ends: [from, to],
+        })
+    }
+
+    /// The vertex where `hit` is an end of the edge.
+    fn vertex(&self, hit: geom_brep::curve_pair::Hit<T>) -> Option<VertexKey> {
+        use geom_brep::curve_pair::{Hit, SpanEnd};
+        match hit {
+            Hit::End(SpanEnd::Start) => Some(self.ends[0]),
+            Hit::End(SpanEnd::Stop) => Some(self.ends[1]),
+            Hit::On { .. } => None,
+        }
+    }
+}
+
+/// **Check 9's arm 6**: an edge `r` of the ring and an edge `o` of the
+/// outer loop, one of them on a carrier arm 5 has no meeting point for,
+/// read by the reader of two spans' meetings
+/// ([`geom_brep::curve_pair::meet`]). A meeting it decided before it
+/// refused is a contact all the same.
+fn spans_meet<T: geom::StoresFoot>(
+    r: &RingEdge<'_, T>,
+    o: &RingEdge<'_, T>,
+    band: Band,
+) -> RingOuterVerdict {
+    let (ring_edge, outer_edge) = (r.edge, o.edge);
+    let met = crate::census::meet_unlogged_past(&r.span, &o.span, None, band).0;
+    let (points, shared, beside) = match &met {
+        Ok(met) => (&met.points, met.shared, &met.beside),
+        Err(refusal) => (&refusal.found, refusal.shared, &refusal.beside),
+    };
+    if shared.is_some() && !points.is_empty() {
+        return RingOuterVerdict::Contact(RingContact::Edge {
+            ring_edge,
+            outer_edge,
+        });
+    }
+    if let Some(at) = points.iter().chain(beside).next() {
+        return RingOuterVerdict::Contact(match (r.vertex(at.on_a), o.vertex(at.on_b)) {
+            (Some(ring_vertex), Some(outer_vertex)) => RingContact::Vertex {
+                ring_vertex,
+                outer_vertex,
+            },
+            (Some(ring_vertex), None) => RingContact::VertexOnEdge {
+                ring_vertex,
+                outer_edge,
+            },
+            (None, Some(outer_vertex)) => RingContact::OuterVertexOnEdge {
+                outer_vertex,
+                ring_edge,
+            },
+            (None, None) => RingContact::EdgesMeet {
+                ring_edge,
+                outer_edge,
+            },
+        });
+    }
+    let Err(refusal) = met else {
+        return RingOuterVerdict::Disjoint;
+    };
+    let named = format_args!("ring edge {ring_edge:?} and outer edge {outer_edge:?}");
+    match crate::census::meeting_unread(refusal.fault, named) {
+        Ok(why) => RingOuterVerdict::Unread(why),
+        Err(source) => RingOuterVerdict::Escalated(source),
+    }
 }
 
 /// How two coplanar circles sit, from their centre distance `d`
@@ -16799,6 +16960,9 @@ mod tests {
                     ),
                     RingOuterVerdict::Escalated(source) => {
                         panic!("loop {lk:?} escalated against itself: {source}")
+                    }
+                    RingOuterVerdict::Unread(why) => {
+                        panic!("loop {lk:?} is not read against itself: {why:?}")
                     }
                 }
             }
