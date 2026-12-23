@@ -159,3 +159,71 @@ fn a_rod_across_the_outer_equator_builds_at_its_volume() {
     };
     at_its_volume("the rod across the outer equator", got, Op::Subtract, rod);
 }
+
+/// **The torus faces of the rod across the tube are parted beside their
+/// section's corner, and never where a body crosses them there**
+/// (`topo::clearance::embedded`): the ∩ of
+/// [`a_rod_across_the_tube_builds_at_its_volume`] cuts the donut's torus
+/// into faces that meet along its seams, parallels of its chart, each
+/// corner between a seam (a coordinate line, shared) and the rod's section
+/// spline. Two that share a seam, asked alone, read `Embedded`. With a rod
+/// of `0.05` grafted on at one such corner, a solid of its own that runs
+/// through both faces there, each face reads `Crosses` with its wall. Red,
+/// `Uncertified`, where a torus's coordinate line beside a projected row is
+/// read by no corner.
+#[test]
+fn a_rod_across_the_tubes_faces_are_parted_beside_their_corner_and_not_where_crossed() {
+    use geom::SurfaceKind;
+    use topo::clearance::{Budgets, Embedding, embedded};
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).expect("the run's band");
+    let built = topo::intersect(&donut(), &rod_z(2.0, 0.0, 0.7), tol).expect("the ∩ builds");
+    let at = &built.body().expect("a body").body;
+    let kind = |b: &Body<f64>, f| topo::query::face_surface_kind(b, f);
+    let on = |v, k| {
+        let mut faces = at.faces_of_vertex(v).unwrap_or_default();
+        faces.sort();
+        faces.dedup();
+        faces.retain(|&f| kind(at, f) == Some(k));
+        faces
+    };
+    let (corner, p, pair) = at
+        .vertex_points()
+        .find_map(|(v, p)| {
+            let pair = on(v, SurfaceKind::Torus);
+            (pair.len() == 2 && !on(v, SurfaceKind::Cylinder).is_empty()).then_some((v, p, pair))
+        })
+        .expect("two torus faces and the rod's wall at one vertex");
+    let ask = |of: &topo::Geometric<'_, f64>, faces: &[topo::FaceKey], pairs: usize| {
+        let budgets = Budgets {
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: pairs,
+        };
+        embedded(of, faces.to_vec(), band, budgets).verdict
+    };
+    let parted = ask(&at.geometric(), &pair, 65_536);
+    assert!(
+        matches!(parted, Embedding::Embedded),
+        "at {corner:?}: {parted:?}"
+    );
+
+    let mut crossed: Body<f64> = (**at).clone();
+    let pin = placed(&cyl(0.05, 0.1), Vec3::unit_z(), 0.0, p - Point3::origin());
+    topo::graft_disjoint(&mut crossed, &pin).expect("the pin grafts");
+    let of = topo::validate::geometric(&crossed, tol).expect("each solid holds at tier 3");
+    let walls: Vec<_> = crossed
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| !at.faces().any(|(g, _)| g == f))
+        .filter(|&f| kind(&crossed, f) == Some(SurfaceKind::Cylinder))
+        .collect();
+    assert!(!walls.is_empty(), "the pin's wall");
+    for faces in [vec![pair[0]], vec![pair[1]]] {
+        let asked = [faces, walls.clone()].concat();
+        let verdict = ask(&of, &asked, 4096);
+        assert!(
+            matches!(verdict, Embedding::Crosses(_)),
+            "crossed at the corner, {asked:?}: {verdict:?}"
+        );
+    }
+}
