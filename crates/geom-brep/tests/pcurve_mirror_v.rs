@@ -593,7 +593,7 @@ fn mirrored_chart_images_recertify_on_the_reverted_plane_with_the_same_certifica
             "{name}: the stored image on the reverted plane: {stale:?}"
         );
         let mirrored = fwd
-            .with_chart_v_mirrored()
+            .with_charts_v_mirrored(|_| true)
             .unwrap_or_else(|| panic!("{name}: a plane-chart image reflects"));
         let fresh = mirrored
             .recertify(
@@ -624,7 +624,9 @@ fn mirrored_chart_images_recertify_on_the_reverted_plane_with_the_same_certifica
         assert_eq!(
             format!(
                 "{:?}",
-                mirrored.with_chart_v_mirrored().expect("door involution")
+                mirrored
+                    .with_charts_v_mirrored(|_| true)
+                    .expect("door involution")
             ),
             format!("{fwd:?}"),
             "{name}: door involution"
@@ -673,7 +675,7 @@ fn a_description_without_a_chart_image_is_invariant_under_the_door() {
     assert_eq!(
         format!(
             "{:?}",
-            edge.with_chart_v_mirrored()
+            edge.with_charts_v_mirrored(|_| true)
                 .expect("an intrinsic description has no chart image to refuse")
         ),
         format!("{edge:?}")
