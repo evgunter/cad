@@ -405,14 +405,14 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
         .and_then(|carried| match carried {
             CarriedAssertion::Claim(quieting) => landing(
                 current,
-                format!("Assert {}", crate::tree::said_in(doc, &quieting.said(by))),
+                format!("Assert {}", crate::nodes::said_in(doc, &quieting.said(by))),
                 SessionOp::AssertQuieting {
                     quieting: quieting.clone(),
                 },
             ),
             CarriedAssertion::Recount(recount) => landing(
                 current,
-                format!("Change {}", crate::tree::said_in(doc, &recount.said(by))),
+                format!("Change {}", crate::nodes::said_in(doc, &recount.said(by))),
                 SessionOp::Recount {
                     recount: recount.clone(),
                 },
@@ -420,7 +420,7 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
             CarriedAssertion::Pair(pair) => Some(Offer::Lead(Lead::AssertGap {
                 label: format!(
                     "Assert a negative Gap between {}…",
-                    crate::tree::said_in(doc, &pair.said(by))
+                    crate::nodes::said_in(doc, &pair.said(by))
                 ),
                 pair: Box::new(pair.clone()),
             })),
@@ -469,8 +469,9 @@ pub enum Answers {
 /// **The product door on one body**, as its controls say it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProductAct {
-    /// The label where the body is the pane's subject: a lone body needs
-    /// no name, and a group names every body the act brings.
+    /// The label where the body is the pane's subject: a lone body in the
+    /// world already needs no name, and every other act names what it
+    /// puts there.
     pub label: String,
     /// The label where the control stands apart from the body: every
     /// body the act brings named, a lone one too.

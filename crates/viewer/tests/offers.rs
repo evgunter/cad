@@ -408,7 +408,7 @@ fn a_coincidence_drawn_with_its_commit_is_not_said_twice() {
 
 /// **A run that is not the committed document's offers no document
 /// edit**: after an edit and before its run lands, no finding, product
-/// fault or tree row offers anything, and the Checks rows draw no
+/// fault or node row offers anything, and the Checks rows draw no
 /// control; re-evaluating is offered whatever the run. Once the run
 /// lands, the offers are back, read off it.
 ///
@@ -445,8 +445,8 @@ fn a_stale_run_offers_no_document_editing_op() {
         "no product fault offers"
     );
     assert!(
-        session.tree_rows().iter().all(|row| row.offers.is_empty()),
-        "no tree row offers"
+        session.node_rows().iter().all(|row| row.offers.is_empty()),
+        "no node row offers"
     );
     let rows = check_rows(&mut session);
     assert!(
@@ -513,12 +513,12 @@ fn an_interferences_lead_seats_its_pair_and_the_persons_bound_quiets_it() {
 
     let tool = AssertionTool::led(pair);
     let by = Speaker::of(session.committed_doc());
-    let line = viewer::tree::said(&tool.line(by));
+    let line = viewer::nodes::said(&tool.line(by));
     for reference in &pair.references {
         let name = reference
             .name()
             .unwrap_or_else(|| panic!("a face is a cell's reference: {reference:?}"));
-        let said = viewer::tree::said(&pncad::document::sentence!(by.name(name)));
+        let said = viewer::nodes::said(&pncad::document::sentence!(by.name(name)));
         assert!(line.contains(&said), "the tool says {said}: {line}");
     }
     let bound = len(-0.001);
@@ -664,7 +664,7 @@ fn an_interference_drawn_with_its_lead_is_not_said_twice() {
     assert!(!said.contains(clause) && said.contains(others), "{said}");
     // Neither placement has a label, and the window shows no tag: each is
     // told by the body it copies.
-    let shown = viewer::tree::said_in(session.committed_doc(), &drawn.headline);
+    let shown = viewer::nodes::said_in(session.committed_doc(), &drawn.headline);
     assert!(
         shown.starts_with("a copy of one Extrude and a copy of another Extrude overlap "),
         "{shown}"
@@ -937,12 +937,12 @@ fn one_block_twice(tol: Tol, by: f64) -> DocSession {
 fn two_copies_of_one_body_are_said_as_two() {
     let tol = Tol::witness();
     let shown = |session: &DocSession, sentence: &pncad::document::Sentence| {
-        viewer::tree::said_in(session.committed_doc(), sentence)
+        viewer::nodes::said_in(session.committed_doc(), sentence)
     };
     let row = |session: &mut DocSession, says: &str| {
         check_rows(session)
             .into_iter()
-            .find(|row| viewer::tree::said(&row.headline).contains(says))
+            .find(|row| viewer::nodes::said(&row.headline).contains(says))
             .unwrap_or_else(|| panic!("a row says {says:?}"))
     };
     let unlike = |buttons: &[viewer::frame::NamedButton]| {

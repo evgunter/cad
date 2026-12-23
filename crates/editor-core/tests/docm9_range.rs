@@ -7,8 +7,7 @@
 //! it.
 //!
 //! The answer as a FUNCTION of a side's intervals, over lists no
-//! document produces (a standing change in the evidence —
-//! `work/verdict/coincidence-zone-priced-budget-at-the-floor`), is
+//! document produces (a standing change in the evidence), is
 //! `range::tests`, in the crate.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -470,12 +469,8 @@ fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
 
 /// **A MEASUREMENT, and a defect's cost.** The ground between the proof
 /// and the point proven different is undecided, and today it CONTAINS a
-/// value at which the document does not build at all:
-/// `drive::classify_replay` bisects an interval on which a node
-/// definitely fails to the floor and prices it `Budget`
-/// (`work/verdict/coincidence-zone-priced-budget-at-the-floor`). A
-/// consumer rendering that ground as valid would be wrong, and when
-/// that row lands this assertion turns over.
+/// value at which the document does not build at all, so a consumer
+/// rendering that ground as valid would be wrong.
 #[test]
 fn the_undecided_ground_contains_a_value_that_does_not_build() {
     let doc = notch(NOMINAL);
@@ -555,7 +550,8 @@ fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::VerdictVector {
         &editor_core::drive::witness_options(&analyzed, &stop),
         tol(),
     );
-    let mut vector = editor_core::drive::certifying_vector(&derived.doc, &built);
+    let mut vector = editor_core::drive::certifying_vector(&derived.doc, &built)
+        .expect("the evaluation is of the document");
     for row in &mut vector.rows {
         row.verdicts
             .retain(|v| !v.predicate.starts_with("canonical_order_"));

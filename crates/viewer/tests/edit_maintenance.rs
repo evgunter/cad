@@ -144,7 +144,7 @@ fn assert_line_words(line: &str, rows: &[Maintenance]) {
     let words: Vec<String> = rows
         .iter()
         .map(|row| {
-            viewer::tree::said(
+            viewer::nodes::said(
                 &pncad::document::Said(row, pncad::document::Speaker::TAG).sentence(),
             )
         })
