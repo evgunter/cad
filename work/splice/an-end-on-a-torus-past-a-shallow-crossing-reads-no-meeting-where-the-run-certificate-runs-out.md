@@ -2,11 +2,13 @@
 id: an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out
 kind: issue
 title: an arc whose end stands on a torus past a shallow crossing reads no meeting where the run certificate runs out of its budget
-status: open
+status: closed
 opened: 2026-12-17
 priority: P0
 cost: M
 refs: [9508]
+closed: 2026-12-23
+branch: splice/gap-end-escalates
 ---
 
 
@@ -43,3 +45,7 @@ On the 864-arc battery, the 13 rows that answered 0 meetings at a start on the s
 **The gap-band half is still open.** A run whose end the band reads in its gap is still read off, as the two-valued reading read it (the comment at that arm of `carrier_distance::run_within_reading` names this issue). So the 17 gap-band rows keep main's answer. Whether such an end is owed a meeting, a refusal or neither is the open question in "What would close it" (b).
 
 Tier: dual (letter M). Logic across every curve × face door, and a refusal class Ev ruled on; the second reviewer runs only if the first raises a MAJOR (SECOND-REVIEWER-PROTOCOL).
+
+## Closed (2026-12-23): the gap half by PR 9793
+
+PR 9793 (`splice/gap-end-escalates`) builds C5's ratified sentence (PR 9733). A run with a point in the band's gap, an end included, reads `RunReading::Uncertified`, and `Off` is a point decided off. Every run reader is three-valued through `Span::place_root`, which reads an uncertified run both ways and escalates where the root's place turns on it. `cross` then reads each span end once on every door with a distance: held by a meeting, ringed by one, or refused on the end's own reading (in the gap) or on `curve_face_end_owed` (decided on, no meeting). The 17 gap-band rows refuse typed, and the 140 arcs of `end_gap_edge_rows` keep their meeting. On the 182,160-arc end battery the unit refuses 7,729 of main's answers and leaves 0 wrong inside the session box; on the 864-arc battery it leaves 0 wrong. The end's recourse words are still the crossing lever's: `an-end-refused-in-the-bands-gap-reads-the-crossing-lever-not-the-ends` (P2).
