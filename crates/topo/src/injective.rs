@@ -73203,7 +73203,7 @@ mod lap_review_rows {
     use super::{
         Axis, ChartCurve, PIECES, Pieces, TURN, apart, at, monotone_run, narrowed, run_reach, runs,
     };
-    use super::{Ends, Interval, Surface};
+    use super::{Curve3, Ends, Interval, Rim, Surface, Use, one_run};
     use geom_core::spline::KnotVector;
     use geom_core::{Bounds as _, Sign, Tol};
     use geom_core::{Point3, Vec3};
@@ -73253,6 +73253,40 @@ mod lap_review_rows {
         assert!(told && first > 0, "the first cell reads the net");
         let (second, told) = restrictions::taken_by(|| scan(((2.0, 2.4), (-0.6, 0.3))));
         assert!(told, "the second cell is told too");
+        assert_eq!(second, 0, "the second cell restricts nothing");
+    }
+
+    /// **An edge's reach under a turn is read off the same pieces**
+    /// ([`one_run::shared_run`]): asked for a second cell of a chart with
+    /// periodic axes, it restricts nothing. Red where the chart curve holds
+    /// no readings, or the reach cuts the span into other pieces than the
+    /// ones held.
+    #[test]
+    fn a_reach_under_a_turn_restricts_an_edges_net_once() {
+        use geom_core::spline::restrictions;
+        let pts = [(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (4.0, 0.0)];
+        let rim = Rim {
+            arc: Some((
+                Curve3::line(
+                    Point3::new(at(10.0), at(10.0), at(10.0)),
+                    geom_core::UnitVec3::exact_x(),
+                ),
+                (at(RING.0), at(RING.1)),
+            )),
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: ChartCurve::of(super::general_net(&pts, RING).0, RING, false),
+            }],
+            ..Rim::bare()
+        };
+        let band = geom_core::Band::linear(Tol::witness()).unwrap();
+        let ask = || one_run::shared_run(&torus(), &rim, &rim, band).is_some();
+        let (first, under) = restrictions::taken_by(ask);
+        assert!(under && first > 0, "the first cell reads the net: {first}");
+        let (second, under) = restrictions::taken_by(ask);
+        assert!(under, "the second cell reads the same");
         assert_eq!(second, 0, "the second cell restricts nothing");
     }
 
