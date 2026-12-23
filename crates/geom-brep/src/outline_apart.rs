@@ -481,11 +481,23 @@ mod tests {
         const CLEAR: Interiors = Interiors::Disjoint { touching: false };
         const TOUCHING: Interiors = Interiors::Disjoint { touching: true };
         type Outline = &'static [(f64, f64)];
-        let cases: [(&str, Outline, Outline, Interiors); 14] = [
+        let cases: [(&str, Outline, Outline, Interiors); 16] = [
             (
                 "clear of each other",
                 &SQUARE,
                 &[(5.0, 0.0), (6.0, 0.0), (6.0, 1.0)],
+                CLEAR,
+            ),
+            (
+                "a corner on an edge's line, before its start",
+                &SQUARE,
+                &[(5.0, 4.0), (6.0, 5.0), (5.0, 6.0)],
+                CLEAR,
+            ),
+            (
+                "a corner on an edge's line, past its end",
+                &SQUARE,
+                &[(4.0, 5.0), (6.0, 5.0), (6.0, 6.0)],
                 CLEAR,
             ),
             (

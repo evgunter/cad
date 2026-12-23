@@ -7862,4 +7862,40 @@ mod lane_rows {
         assert_eq!(said(near), all("Escalated", 1));
         assert_eq!(said(0.0), all("TouchingBoundary", 0));
     }
+
+    /// **Where the outlines are undecided the walk's "no area" answers
+    /// nothing.** A wide corner stands three zeros over a flat: in band
+    /// across the flat, and far past the band's reach along it, which is the
+    /// way the walk measures. Red where the walk may say so.
+    #[test]
+    fn a_shallow_corner_in_band_is_undecided_though_the_walk_reads_no_area() {
+        let y = 1.0 + 3.0 * Band::linear(Tol::witness()).unwrap().zero();
+        let flat = lift::<f64>(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+        let corner = lift(&[(0.5, y), (5.0, 1.0045), (5.0, 2.0), (-4.0, 1.0045)]);
+        let said = asked_from_every_side((flat, corner), CarrierPremise::Decided);
+        assert_eq!(said, all("Escalated", 1));
+    }
+
+    /// A pair refused for its trims' scale is refused so, and no reading
+    /// after it is asked.
+    #[test]
+    fn a_pair_refused_for_its_scale_asks_no_witness() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let face = |x: f64| {
+            let outer = lift::<f64>(&[(0.0, 0.0), (x, 0.0), (x, 1.0), (0.0, 1.0)]);
+            let (outer_2a, outer_p) = loop_measures(&outer);
+            ScaledFace {
+                outer,
+                outer_2a,
+                outer_p,
+                rings: Vec::new(),
+            }
+        };
+        let witness = || panic!("the witness is asked of a pair out of scale");
+        let (near, far) = (face(1.0), face(1e200));
+        for (a, b) in [(&near, &far), (&far, &near)] {
+            let said = shared_area(a, b, false, Some(&witness), band);
+            assert_eq!(said, Err(ChartRegionError::EdgeScale));
+        }
+    }
 }
