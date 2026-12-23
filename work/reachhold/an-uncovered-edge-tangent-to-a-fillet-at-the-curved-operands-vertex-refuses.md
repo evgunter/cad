@@ -49,3 +49,14 @@ Waits on `intent-stage4-is-built`, not on the whole program: asks which declarat
 ## Released by INTENT stage 4 E (`intent/s4-e-glue-on-zero`) (2026-10-09)
 
 E changes where a cover can come from. The glue door declares a plane × cylinder pair `Tangent` itself wherever the witness lane verifies it, and it reads only the two faces' boxes (`crates/topo/src/boolean/glue.rs:72`–`:83`, `:98`). The wall × fillet pair here may now be covered without a declaration. Not measured: the repro has no fixture in the tree. If the witness lane verifies the ruling though the faces share one point, the union may build or move to another refusal. If not, the design question for the cover clause stands as written.
+
+## A second shape: a block's leaned edge on a cylinder's wall (2026-12-23)
+
+From the near-tangent-line lane, on its branch at `1541ba5339`. The merge base answers alike on every trim but the two short edges, which were not run there.
+
+- **Bodies:** a cylinder of radius 1 m about `z`, and a block whose edge passes through `(1, 0, 0)` in the tangent plane there, leaned 1° (sine 0.0175) off the axis. The touch lies on the wall face.
+- **Trims, ε 1e-9:** the edge from 0.5 m before the touch to 2 mm, 8.1 mm, 81 mm or 0.4 m past it, the mirror of the first, and an edge 4.6 mm or 1.6 mm long about the touch, all of it within ε of the wall.
+- **Block sections at the edge:** convex towards the axis, convex away from it, across the wall, and re-entrant.
+- **Answer:** union, intersection and cut refuse `CurvedPierceUnsupported` at that edge and wall on every one of these, so the trim does not matter. Trimmed 3 mm or 4.5 mm past the touch, the end stands in the band's gap of the wall, and the ops refuse there as `Escalated` on the vertex first.
+- **Rule:** `reduce::span_verdict` takes no touch a curved face holds with no declared cover.
+- **Fixture:** `crates/sweep/tests/a_drafted_edge_trimmed_past_its_touch.rs` pins the refusal, and pins every op's closed-form volume where the touch lies past the cylinder's rim, off the face.

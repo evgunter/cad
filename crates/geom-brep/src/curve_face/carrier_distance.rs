@@ -286,33 +286,24 @@ fn reads_as_a_line<T: Real>(surface: &geom::Surface<T>, carrier: &geom::Curve3<T
         )
 }
 
-/// **A line's run between two ends on a plane, a cylinder or a sphere**,
-/// what its ends leave unread. No end is off, and `open` is the reading of
-/// one in the band's gap where there is one. `None` where the carrier or
-/// the surface is not one of these ([`reads_as_a_line`]).
+/// **A line's run between two ends on a plane, a cylinder or a sphere**:
+/// `None` for any other carrier or surface ([`reads_as_a_line`]). No end
+/// is off, and `open` is the reading of one in the band's gap.
 ///
-/// Along a straight line the signed distance from each of these is a
-/// convex function of the parameter: it is affine from a plane, and from a
-/// cylinder or a sphere it is the distance from the axis or the centre
-/// less the radius. So over a run it is greatest at an end, and least at
-/// the run's point nearest the axis or the centre, which on a plane is an
-/// end too. So beside the ends that one point decides the run
-/// (`curve_face_end_run_at`): off where it is past the band, and where it
-/// is within the zero the run is as its ends are, on, or in the gap with
-/// `open`.
+/// The signed distance from each of these surfaces is convex along a
+/// straight line, so over a run it is greatest at an end and least at the
+/// run's point nearest the axis or the centre (`curve_face_end_run_at`; an
+/// end, on a plane). The run is off where that point is, and as its ends
+/// are where that point is on. Two runs that point does not decide:
 ///
-/// Where it is neither, the run's nearest point may be the root itself,
-/// read over the root's enclosure. If the whole line's nearest approach is
-/// decided past the root from the end (`curve_face_end_run_nearest`), the
-/// distance is monotone over the run and lies between its values at the
-/// two ends, and is as they are again.
-///
-/// A line not read as turning from a cylinder's axis has no nearest
-/// approach: its distance is that at its end to within its drift across
-/// the axis over the run. Where that is within the zero
-/// (`curve_face_end_run`) the run is on, and where it is not the run is
-/// neither. The drift's enclosure holds zero, so a run read so is never
-/// off, and halving it would find no point off either.
+/// - a root enclosed about the nearest point reads it in the gap. Where
+///   the whole line's nearest approach is decided to one side of both the
+///   root and the end (`curve_face_end_run_nearest`), the distance is
+///   monotone between them and the run is as its ends are;
+/// - a line not told from parallel to a cylinder's axis has no nearest
+///   point. It is as its ends are where the end's distance and the line's
+///   drift across the axis together stand within the zero
+///   (`curve_face_end_run`), and neither on nor off where they do not.
 fn line_run<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,

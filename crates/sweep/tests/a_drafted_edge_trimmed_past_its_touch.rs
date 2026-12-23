@@ -55,10 +55,15 @@ fn cylinder(foot: f64, top: f64) -> AtRestBody<f64> {
     ))
 }
 
+/// Where the leaned edge is trimmed past the touch: `0.8·ε` off the wall.
+fn trim() -> f64 {
+    along(0.8 * Band::linear(tol()).unwrap().zero())
+}
+
 /// The block along the leaned edge from `foot` to its trim, and its
 /// volume.
 fn block(foot: f64) -> (AtRestBody<f64>, f64) {
-    let trim = along(0.8 * Band::linear(tol()).unwrap().zero());
+    let trim = trim();
     let verts = SECTION.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
     let upright = sweep::test_support::prism_at(verts, foot, trim - foot, tol());
     let lean = Affine3::rotation_about_axis(
@@ -115,8 +120,9 @@ fn a_drafted_edge_touching_past_the_rim_builds_every_op() {
     }
 }
 
-/// **With the touch on the wall every op refuses at that edge and wall.**
-/// The end is the touch's, but the stretch of the edge within the band of
+/// **With the touch on the wall every op refuses at that edge and wall**,
+/// the edge trimmed beside the touch at one end or at both, where the
+/// whole edge stands within `ε` of the wall. The stretch of the edge within the band of
 /// the wall lies on the face, and the curved lane takes no touch the face
 /// holds with no declared cover
 /// (`work/reachhold/an-uncovered-edge-tangent-to-a-fillet-at-the-curved-operands-vertex-refuses.md`).
@@ -124,7 +130,6 @@ fn a_drafted_edge_touching_past_the_rim_builds_every_op() {
 fn a_drafted_edge_touching_on_the_wall_refuses_at_the_touch() {
     let half = clear().max(0.1);
     let a = cylinder(-half, half);
-    let (b, _) = block(-half - 0.1);
     let touches = |face, wall_of: &AtRestBody<f64>, edge, edge_of: &AtRestBody<f64>| {
         let wall = wall_of.face_surface(face).unwrap().kind() == geom::SurfaceKind::Cylinder;
         let curve = edge_of.edge(edge).unwrap().certified().unwrap();
@@ -132,7 +137,8 @@ fn a_drafted_edge_touching_on_the_wall_refuses_at_the_touch() {
         let ends = [t0, t1].map(|t| curve.carrier().eval(t));
         wall && ends.iter().all(|p| (p.x - 1.0).abs() < 1e-6)
     };
-    let refuses = |r: Result<topo::BooleanResult<f64>, topo::BooleanError>, x, y| {
+    type Answer = Result<topo::BooleanResult<f64>, topo::BooleanError>;
+    let refuses = |r: Answer, x: &AtRestBody<f64>, y: &AtRestBody<f64>| {
         let Err(topo::BooleanError::CurvedPierceUnsupported {
             operand,
             face,
@@ -148,9 +154,12 @@ fn a_drafted_edge_touching_on_the_wall_refuses_at_the_touch() {
         };
         assert!(touches(face, wall_of, edge, edge_of), "at the leaned edge");
     };
-    for (x, y) in [(&a, &b), (&b, &a)] {
-        refuses(topo::union(x, y, tol()), x, y);
-        refuses(topo::subtract(x, y, tol()), x, y);
-        refuses(topo::intersect(x, y, tol()), x, y);
+    for foot in [-half - 0.1, -trim()] {
+        let (b, _) = block(foot);
+        for (x, y) in [(&a, &b), (&b, &a)] {
+            refuses(topo::union(x, y, tol()), x, y);
+            refuses(topo::subtract(x, y, tol()), x, y);
+            refuses(topo::intersect(x, y, tol()), x, y);
+        }
     }
 }
