@@ -1144,7 +1144,7 @@ fn zz_probe() {
     let rho = 0.75f64.sqrt();
     let two = std::env::var("ZZ_TWO").is_ok();
     let t: f64 = std::env::var("ZZ_T").map_or(0.01, |s| s.parse().unwrap());
-    for d in [0.0, 0.5, 0.8, 0.9, 0.92, 0.93, 0.96, 0.98, 0.999, 1.02, 1.2] {
+    for d in [0.0, 0.5, 0.9, 0.93, 0.96, 0.97, 0.98, 0.99, 1.2] {
         let mut line = String::new();
         for k in 0..18 {
             let a = f64::from(k) * PI / 9.0;
@@ -1156,7 +1156,7 @@ fn zz_probe() {
             );
             let zlo = if two { -0.5 } else { 0.5 };
             let zhi = if two { 0.5 } else { 2.0 };
-            let slab = sweep::test_support::brick((-2.0, 2.0), (-2.0, 2.0), (zlo, zhi), tol);
+            let slab: Body<f64> = sweep::test_support::brick((-2.0, 2.0), (-2.0, 2.0), (zlo, zhi), tol);
             let cut =
                 match topo::intersect(&finished("b", ball, tol), &finished("s", slab, tol), tol) {
                     Ok(c) => c,
@@ -1165,7 +1165,18 @@ fn zz_probe() {
                         continue;
                     }
                 };
-            let body: Body<f64> = topo::Body::clone(cut.body().unwrap());
+            let body: Body<f64> = topo::Body::clone(&cut.body().unwrap().body);
+            let body = if two {
+                let rod = finished("rod", crate::common::cavity::rod(geom_core::Point2::new(0.0, 0.0), 0.3, -1.0, 1.0), tol);
+                match topo::subtract(&finished("c", body, tol), &rod, tol) {
+                    Ok(c) => topo::Body::clone(&c.body().unwrap().body),
+                    Err(e) => { line += &format!(" cut:{:.80}", format!("{e:?}")); continue }
+                }
+            } else { body };
+            let want = if two {
+                let i = |r: f64, z: f64| 2.0 * PI * ((1.0 - r * r) * z - z.powi(3) / 3.0);
+                i(0.3, 0.5) - i(0.3 + t, 0.5 - t)
+            } else { cap_volume(1.0, 0.5) - cap_volume(1.0, 0.5 - t) };
             let sph = faces_on(&body, geom::SurfaceKind::Sphere);
             let r = open(&body, &sph, t);
             match r {
@@ -1182,7 +1193,9 @@ fn zz_probe() {
                         Ok(m) => format!("{}", mesh::validate::check_mesh(&m).is_ok()),
                         Err(e) => format!("{:.70}", format!("{e:?}")),
                     };
-                    line += &format!(" [{}]{c:?}{m}", sph.len());
+                    let v = match topo::mass_properties(&finished("x", b.clone(), tol), tol, topo::test_support::pinned_resolution(tol)) {
+                        Ok(p) => (p.enclosure.volume - want).abs() <= 1e-9 + p.enclosure.volume_pad, Err(_) => false };
+                    line += &format!(" [{}]{c:?}{m} vol:{v}", sph.len());
                 }
             }
         }
