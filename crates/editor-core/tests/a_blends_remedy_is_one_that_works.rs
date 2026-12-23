@@ -69,10 +69,12 @@ fn solid(
     (doc, extrude, edges)
 }
 
-/// The top cap's edges, in the order its loops were given.
-fn top(edges: &[StableName]) -> Vec<StableName> {
-    let cap = |name: &&StableName| format!("{name:?}").contains("RimEdge(End");
-    edges.iter().filter(cap).cloned().collect()
+/// The edges of the cap at `end` (`Start` or `End`), in the order the
+/// loops were given.
+fn cap(edges: &[StableName], end: &str) -> Vec<StableName> {
+    let of = format!("RimEdge({end}");
+    let on = |name: &&StableName| format!("{name:?}").contains(&of);
+    edges.iter().filter(on).cloned().collect()
 }
 
 fn rect(w: f64, h: f64) -> LoopProgram<Formula> {
@@ -221,7 +223,7 @@ fn a_whole_rim_too_big_for_its_face_states_a_size_that_builds() {
         vec![rect(80.0, 50.0), circle(40.0, 25.0, 5.0)],
         6.0,
     );
-    let top = top(&edges);
+    let top = cap(&edges, "End");
     assert_eq!(top.len(), 6, "the premise: four sides and two arcs");
     for chamfer in [false, true] {
         let at = |size| blend((&doc, plate), &top[4..], size, chamfer).2;
@@ -243,7 +245,7 @@ fn half_a_rim_is_told_that_no_smaller_size_builds_and_to_take_the_whole() {
         vec![rect(80.0, 50.0), circle(40.0, 25.0, 5.0)],
         100.0,
     );
-    let top = top(&edges);
+    let top = cap(&edges, "End");
     assert_eq!(top.len(), 6, "the premise: four sides and two arcs");
     for chamfer in [false, true] {
         let at = |edges: &[StableName], size| blend((&doc, plate), edges, size, chamfer).2;
@@ -282,7 +284,7 @@ fn half_a_rim_is_told_that_no_smaller_size_builds_and_to_take_the_whole() {
 #[test]
 fn a_chamfer_wider_than_a_boss_states_a_size_that_builds() {
     let (doc, boss, edges) = solid("remedy-boss", vec![circle(0.0, 0.0, 10.0)], 20.0);
-    let top = top(&edges);
+    let top = cap(&edges, "End");
     assert_eq!(top.len(), 2, "the premise: a rim of two arcs");
     let at = |size| blend((&doc, boss), &top, size, true).2;
     let said = at(12.0).expect("the premise: 12 mm is past the axis");
@@ -295,4 +297,61 @@ fn a_chamfer_wider_than_a_boss_states_a_size_that_builds() {
     };
     assert!((9.0..10.0).contains(&size), "under the radius: {size}");
     assert!(at(size).is_none(), "the stated {size} mm builds");
+}
+
+/// **Where no size builds because a band stops at a corner that rounds
+/// both ways, the lever is the corner's edges, and no smaller size is
+/// offered beside "no smaller size builds"**: an L plate's long bottom
+/// edge and the bottom edge that runs into its inner corner, at 14 mm.
+/// Followed, every edge at the inner corner picked too builds, at a size
+/// the two bands' face has room for.
+#[test]
+fn a_band_that_stops_at_an_inner_corner_is_told_to_take_the_corners_edges() {
+    let outline = [
+        (0.0, 0.0),
+        (0.08, 0.0),
+        (0.08, 0.02),
+        (0.03, 0.02),
+        (0.03, 0.06),
+        (0.0, 0.06),
+    ];
+    let ell = LoopProgram::polygon(outline).expect("finite corners");
+    let (doc, ell, edges) = solid("remedy-ell", vec![ell], 40.0);
+    let bottom = cap(&edges, "Start");
+    assert_eq!(bottom.len(), 6, "the premise: six sides");
+    let two = [bottom[0].clone(), bottom[2].clone()];
+    let said = blend((&doc, ell), &two, 14.0, false)
+        .2
+        .expect("the premise: 14 mm twice does not fit in 20 mm");
+    assert_eq!(
+        said.headline,
+        "the two blends' setbacks, 28 mm together, do not fit in the 20 mm between this face's \
+         edges; no smaller size tried, down to 0.999 mm, builds either"
+    );
+    assert_eq!(
+        said.words,
+        [
+            "pick every edge at the corner where the band ends, or, where its edges round both \
+             ways, the one that rounds unlike the other two alone"
+        ]
+    );
+    assert_eq!(said.size, Some((1, None)));
+    let upright: Vec<_> = edges
+        .iter()
+        .filter(|name| format!("{name:?}").contains("LateralEdge"))
+        .collect();
+    let mut built = 0;
+    for &edge in &upright {
+        let corner = [
+            bottom[0].clone(),
+            bottom[2].clone(),
+            bottom[3].clone(),
+            edge.clone(),
+        ];
+        built += usize::from(blend((&doc, ell), &corner, 5.0, false).2.is_none());
+    }
+    assert_eq!(
+        built, 1,
+        "with the inner corner's own upright, and no other"
+    );
 }

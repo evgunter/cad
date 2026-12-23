@@ -292,6 +292,12 @@ fn blend_lever(
         BlendLever::End(UnbuiltEnd::Seam { .. }) => FailureLever::Words(
             "pick every edge of this rim, so that the blend goes all the way round it",
         ),
+        // The kernel's own also offers a smaller size, which this lever
+        // stands beside where none tried builds.
+        BlendLever::End(UnbuiltEnd::FootInsideAFace { .. }) => FailureLever::Words(
+            "pick every edge at the corner where the band ends, or, where its edges round \
+             both ways, the one that rounds unlike the other two alone",
+        ),
         BlendLever::End(end) => FailureLever::Words(end.recourse()),
     }
 }
