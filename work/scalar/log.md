@@ -2053,3 +2053,9 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **10020** (a dual holds its value view) merged as `9daae21df77`. A foot on a spline at a dual costs what it does at `f64` plus 4 to 6 µs. It also turned two of main's reds green: the doc gate (`ray_walk.rs`) and `geom`'s foot-seed census.
 - **The census was red by 9799 too**, for two of its three unlisted reads. 9799's local runs were `geom-brep` and `topo`, and the census is a slow row of `geom` that scans every crate's sources. So a unit that reads `Foot::seed` runs that row, whatever crates it touches.
 - **One of the two reads is a weak spot and not only unlisted:** `stored_beside` finds the member's place by a new search from the middle of its span. The lane on `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval` has it.
+
+## 2026-12-23 11:39Z — 10030 merged; 10043's review found a hole in its guard
+
+- **10030** (the tour's frames at its scalar) merged as `cd22fa02aa5`: the tour's whole suite, 119 of 119, on `79ef4149648`. What the scenes still lift is owed to LATHE's start-frame row and to `an-eased-roll-has-no-power-at-the-scalar`. Lane archived.
+- **10043**, reviewed at `ca9bd9c3755`: not mergeable as it is. Two arcs that cross at a shallow angle stay within ε far past the crossing, and the new guard is never asked there, so 431 of 72,000 loops thinner than ε validate where main refused them. The sign itself held. The fixes are with its lane, and the same reviewer reads them.
+- **Said by the same review:** a loop 10 to 15ε thin now validates and extrudes, and every Boolean on it ends as a defect, at the ring run's winding. That is the second unit of the design on PR 10034.
