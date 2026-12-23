@@ -19,7 +19,7 @@ use crate::input::{self, PickAction, PointerButton, ViewportEvent, ViewportSize}
 use crate::marks;
 use crate::narrowing::Narrow;
 use crate::pickcache;
-use crate::pickindex::{PickIndex, PictureKey};
+use crate::pickindex::{Aim, PickIndex, PictureKey};
 use crate::screen::{self, view_of};
 use crate::session::SessionOp;
 use crate::sketch::{self, PreviewLoop, TIP_MARK_PX, heading};
@@ -59,14 +59,12 @@ const LABEL_MERGE_PX: f32 = 4.0;
 ///
 /// A loop that closes ([`sketch::LoopEnd::closes`]) wraps — the last
 /// point joins the first, which is the same thing `ProfileLoop` means
-/// by being closed by construction. One that does not must not: the
-/// leg back to the start is the provisional close `sketch::preview`
-/// walked the chain under and nobody authored, so the wrap is dropped
-/// and what is drawn is the authored legs exactly. A loop of one
-/// vertex has no leg and is held as its point ([`marks::LegLane::point`]),
-/// so a fit still frames it. The polyline is
-/// [`sketch::PreviewLoop::drawn_on`]'s, which the pick index measures
-/// against too.
+/// by being closed by construction. One that does not close must not
+/// wrap: nobody has written a leg back to the start, so what is drawn
+/// is the authored legs exactly. A loop of one vertex has no leg and is
+/// held as its point ([`marks::LegLane::point`]), so a fit still frames
+/// it. The polyline is [`sketch::PreviewLoop::drawn_on`]'s, which the
+/// pick index measures against too.
 fn push_loop(
     lane: &mut marks::LegLane,
     plane: &pncad::profile::SketchPlane<f64>,
@@ -1094,7 +1092,6 @@ pub(crate) use composed::{Composed, frame_marks};
 /// gather held picks for.
 mod composed {
     use crate::display::DisplayView;
-    use crate::drafts::Drafts;
     use crate::marks::{self, EdgeOverlay, Highlight};
     use crate::pickindex::PickIndex;
     use crate::session::DocSession;
@@ -1151,6 +1148,16 @@ mod composed {
             self
         }
 
+        /// `edges` alone, for the renderer's own rows — a test door, so a
+        /// frame cannot reach it.
+        #[cfg(test)]
+        pub(crate) fn of_edges(edges: EdgeOverlay) -> Self {
+            Self {
+                highlight: Highlight::default(),
+                edges,
+            }
+        }
+
         /// Nothing marked and no lanes, for the renderer's own rows —
         /// a test door, so a frame cannot reach it.
         #[cfg(test)]
@@ -1174,15 +1181,16 @@ mod composed {
     ///
     /// A clearance row's witness pair is marked while the row is the
     /// selection or `row_hovered` names it ([`marks::witness`]).
+    /// `candidates` are the corners the pick asks for ([`asked_corners`]).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn frame_marks(
         on_screen: Option<&PickIndex>,
         display: &DisplayView,
         session: &DocSession,
         tools: &Tools,
-        drafts: &Drafts,
         create_drawn: bool,
         row_hovered: Option<pncad::document::RecipeNodeId>,
+        candidates: &[crate::session::VertexSelection],
     ) -> Composed {
         let Some(index) = on_screen else {
             return Composed {
@@ -1190,36 +1198,35 @@ mod composed {
                 edges: EdgeOverlay::default(),
             };
         };
-        // One tool is open at a time, so the placement editor's active
-        // row's two held faces, the mirror's or the split's plane and
-        // the assertion tool's face seats share these two slots.
-        // The placement editor's edge and vertex picks are drawn as geometry.
-        let mate = tools
-            .placement()
-            .map(crate::placement::PlacementEditor::active_picks);
+        // One tool is open at a time, so the mirror's or the split's
+        // plane and the assertion tool's face seats share these two
+        // slots.
         let plane = tools
             .mirror()
             .and_then(crate::combine::MirrorTool::face)
             .or_else(|| tools.split().and_then(crate::combine::SplitTool::face));
-        let [a, b] = match (mate, plane, tools.assertion()) {
-            (Some(picks), _, _) => picks.map(|pick| pick.and_then(|held| held.pick().face())),
-            (None, Some(plane), _) => [Some(plane), None],
-            (None, None, Some(tool)) => [tool.face(0), tool.face(1)],
-            (None, None, None) => [None, None],
+        let [a, b] = match (plane, tools.assertion()) {
+            (Some(plane), _) => [Some(plane), None],
+            (None, Some(tool)) => [tool.face(0), tool.face(1)],
+            (None, None) => [None, None],
         };
-        let entities = mate.map_or([None, None], |picks| {
-            picks.map(|pick| match pick.map(crate::tree::HeldPick::pick) {
-                Some(crate::placement::MatePick::Edge(edge)) => Some(marks::HeldEntity::Edge(edge)),
-                Some(crate::placement::MatePick::Vertex(vertex)) => {
-                    Some(marks::HeldEntity::Vertex(vertex))
-                }
-                Some(crate::placement::MatePick::Face(_)) | None => None,
-            })
-        });
+        let editor = tools.placement();
+        let pairs = editor
+            .and_then(|editor| Some(editor.pairs(editor.active()?)))
+            .unwrap_or_default();
         let held = marks::Held {
-            faces: [drafts.marked_face(create_drawn), a, b],
+            faces: [
+                tools
+                    .on_face()
+                    .filter(|_| create_drawn)
+                    .and_then(crate::onface::OnFaceTool::face)
+                    .map(crate::tree::HeldPick::face),
+                a,
+                b,
+            ],
             edges: tools.blend().and_then(crate::blend::BlendTool::held_edges),
-            entities,
+            pairs: &pairs,
+            candidates,
         };
         let (mut highlight, mut edges) =
             marks::compose(index, display, session.selection(), session.hover(), &held);
@@ -1246,6 +1253,25 @@ mod composed {
             }
         }
         Composed { highlight, edges }
+    }
+}
+
+/// **The corners the focused mate's empty point seats ask for**
+/// ([`PlacementEditor::point_candidates`]), gathered once a frame: the
+/// pick reaches further for them, and the marks draw them.
+///
+/// [`PlacementEditor::point_candidates`]: crate::placement::PlacementEditor::point_candidates
+pub(crate) fn asked_corners(
+    on_screen: Option<&PickIndex>,
+    display: &DisplayView,
+    session: &crate::session::DocSession,
+    tools: &crate::tools::Tools,
+) -> Vec<crate::session::VertexSelection> {
+    match (on_screen, tools.placement()) {
+        (Some(index), Some(editor)) => {
+            editor.point_candidates(session.doc(), index.drawn_corners(display))
+        }
+        _ => Vec::new(),
     }
 }
 
@@ -1802,6 +1828,8 @@ impl ViewerBehavior<'_> {
         // 2026-09-15 ruling — the pick itself, which would otherwise
         // answer about geometry the screen is not showing.
         let on_screen = drawn_index(self.index, self.scene_key.clone());
+        let asked = asked_corners(on_screen, &display, self.session, self.tools);
+        let aim = Aim::asking(kinds, &asked);
         // Read before the loop spends `actions`: whether a pick action
         // below asks the ray at this frame's cursor, and so words its
         // refusal itself ([`cursor_news`] reads it).
@@ -1811,7 +1839,7 @@ impl ViewerBehavior<'_> {
                 if skips_the_ray(action, step) {
                     continue;
                 }
-                let op = index.op_under(eval, self.camera, viewport, action, &display, kinds);
+                let op = index.op_under(eval, self.camera, viewport, action, &display, aim);
                 // **A click on the edited profile is also a click on one
                 // of its steps**, read on the frame it is made from the
                 // segment the pick chose, or not at all: the editor
@@ -1884,9 +1912,9 @@ impl ViewerBehavior<'_> {
             &display,
             self.session,
             self.tools,
-            self.drafts,
             self.profile_was_drawn.create,
             self.row_was_hovered,
+            &asked,
         )
         .with_site(
             on_screen
@@ -4541,12 +4569,11 @@ mod tests {
     /// before it on screen, with a cross where it stops.** The
     /// `arc_fillet_arc` the form hands an author who picks that verb
     /// at this tip is refused on arrival; what is painted is the two
-    /// legs before it, not the provisional close back to the start,
-    /// and at the tip a cross on the heading's diagonals with no
-    /// arrowhead.
+    /// legs before it, not a leg back to the start, and at the tip a
+    /// cross on the heading's diagonals with no arrowhead.
     ///
     /// Red if the refused loop draws nothing (the `expect` panics), if
-    /// it draws its provisional close, or if its tip is marked like any
+    /// it draws a leg back to the start, or if its tip is marked like any
     /// other vertex.
     #[test]
     fn a_refused_step_paints_the_chain_before_it_and_a_cross_at_its_tip() {
@@ -4562,7 +4589,7 @@ mod tests {
         assert!(joins(&painted, [0.01, 0.0], TIP), "{painted:?}");
         assert!(
             !joins(&painted, TIP, [0.0, 0.0]),
-            "the provisional close is not painted: {painted:?}"
+            "no leg back to the start is painted: {painted:?}"
         );
         let (centred, arrow) = tip_marks(&painted, TIP, ARRIVING);
         assert_eq!(
@@ -5048,11 +5075,11 @@ mod tests {
     /// it, going on** — at every state no `line_to` leaves, as the
     /// lattice table lists them. The steps that put the tip there are
     /// not a leg anybody can draw yet, so what is painted is the two
-    /// legs, not the provisional close, and the tip keeps its
+    /// legs, not a leg back to the start, and the tip keeps its
     /// arrowhead: the chain is unfinished, not refused.
     ///
     /// Red if such a chain draws nothing (the `expect` panics), if its
-    /// provisional close is painted, or if its tip is crossed.
+    /// leg back to the start is painted, or if its tip is crossed.
     #[test]
     fn an_unclosable_tip_is_painted_as_the_legs_before_it_going_on() {
         let mut walked = Vec::new();
@@ -5078,7 +5105,7 @@ mod tests {
             assert!(joins(&painted, [0.01, 0.0], TIP), "{state:?}");
             assert!(
                 !joins(&painted, TIP, [0.0, 0.0]),
-                "{state:?}: the provisional close is not painted"
+                "{state:?}: no leg back to the start is painted"
             );
             let (centred, arrow) = tip_marks(&painted, TIP, ARRIVING);
             assert_eq!(centred.len(), 1, "{state:?}: one tick: {centred:?}");
@@ -5093,8 +5120,8 @@ mod tests {
 
     /// **A chain cut at an unclosable tip whose last leg lands on its
     /// start is painted closed.** The walked-back prefix is the square
-    /// the author's own legs close; its last leg is authored, not the
-    /// provisional close, so it is painted.
+    /// the author's own legs close; its last leg is authored, not
+    /// invented, so it is painted.
     ///
     /// Red if an unfinished loop is read as never closing.
     #[test]
@@ -5124,9 +5151,8 @@ mod tests {
     /// start — where the drawn steps end — carries the cross and no
     /// arrowhead.
     ///
-    /// Red if the drawn prefix is replayed only under the provisional
-    /// close (the closing leg goes unpainted and the cross lands on
-    /// `(0, 0.01)`).
+    /// Red if the drawn prefix is read only as an open path (the closing
+    /// leg goes unpainted and the cross lands on `(0, 0.01)`).
     #[test]
     fn a_chain_that_closed_and_went_on_is_painted_closed() {
         use pncad::geom_core::Point2;
@@ -5160,8 +5186,7 @@ mod tests {
     /// where the loop closes.
     ///
     /// Red if such a chain paints nothing (the `expect` panics), if it
-    /// paints the close nobody wrote or a fillet resolved against it,
-    /// or if its tip is crossed.
+    /// paints the close nobody wrote, or if its tip is crossed.
     #[test]
     fn a_close_refused_on_its_geometry_is_painted_as_the_legs_written() {
         for fixture in crate::test_support::geometry_refused_closes() {
@@ -5190,11 +5215,7 @@ mod tests {
                     fixture.steps
                 );
             }
-            let (tip, heading) = if fixture.closes {
-                ([0.0, 0.0], [1.0, 0.0])
-            } else {
-                (TIP, ARRIVING)
-            };
+            let (tip, heading) = fixture.tip;
             let (centred, arrow) = tip_marks(&painted, tip, heading);
             assert_eq!(centred.len(), 1, "{:?}: {centred:?}", fixture.steps);
             assert_eq!(arrow, 2, "{:?}: an arrowhead", fixture.steps);
@@ -5422,9 +5443,9 @@ mod tests {
             &session.display_view(),
             session,
             &crate::tools::Tools::new(),
-            &crate::drafts::Drafts::default(),
             false,
             row,
+            &[],
         )
     }
 

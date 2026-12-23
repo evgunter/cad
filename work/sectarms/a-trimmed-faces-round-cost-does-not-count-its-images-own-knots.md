@@ -100,7 +100,6 @@ stand in `composite_piece` and `column_integrals`, evaluating the wall
 by de Boor at each piece. This is the open "each question re-derives
 the face's setup and its first round", seen on a tour scene.
 
-
 ## Lily wall 8 at ε 1e-12: the span limit is the last stop (2026-12-22, `sectarms/demo-joins-remeasure`)
 
 Measured on main `cef6ddf28e` (`ci-tour` profile, one 4-core box shared
@@ -130,3 +129,24 @@ Two sweep rows stop on the limit at 1e-12 as well, and are pinned on its
 words: `a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join`
 and `a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form`. The
 second has a closed form to hold the volume to once the limit goes.
+
+## Ev's answer (2026-12-23, PR 9813)
+
+Yes to both questions ("1. sure 2. sounds good!"): no budget refuses a
+first reading, and the kernel's constant pays only for refining past it;
+a measurement's cost never follows how finely a trim curve was fitted.
+The rule is `[tolerance.measure]` in `docs/DESIGN.md`.
+
+The build, after the trim-pad change of PR 9765 lands:
+
+- `TRIM_IMAGE_SPANS` is deleted, and the first reading's work is not
+  charged to the question's budget;
+- an image is cut at the round's uniform cuts only, a cut close to a
+  knot moved onto it, never at the image's own knots;
+- a piece not certified one-way takes the sliver factor ⌈R/2⌉, `R` the
+  runs in which its control points move one way along the chord;
+- a row measures a rational chart under a dense trim image, which the
+  designers' prototypes did not;
+- it closes this row,
+  `work/quad/a-faces-round-zero-is-not-priced-before-it-runs.md` and
+  `work/quad/the-trimmed-lanes-image-pieces-are-laid-per-image-not-per-span.md`.

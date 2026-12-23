@@ -61,6 +61,17 @@ impl<K, V> Default for GenerationMemo<K, V> {
 }
 
 impl<K: PartialEq + Clone, V: Clone> GenerationMemo<K, V> {
+    /// The value last kept, of any generation, where `admits` its key:
+    /// what a surface goes on showing until the next is derived.
+    pub fn last(&self, admits: impl FnOnce(&K) -> bool) -> Option<V> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .filter(|(_, key, _)| admits(key))
+            .map(|(_, _, value)| value.clone())
+    }
+
     /// The value kept for `generation` and `key`, or `derive`'s, kept.
     pub fn get_or(&self, generation: Generation, key: &K, derive: impl FnOnce() -> V) -> V {
         let mut memo = self
@@ -76,6 +87,18 @@ impl<K: PartialEq + Clone, V: Clone> GenerationMemo<K, V> {
         let value = derive();
         *memo = Some((generation, key.clone(), value.clone()));
         value
+    }
+
+    /// The value last kept for `key`, whatever generation derived it: for
+    /// a question not asked again while the document moves under a drag.
+    pub fn last(&self, key: &K) -> Option<V> {
+        let memo = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        memo.as_ref()
+            .filter(|(_, kept, _)| kept == key)
+            .map(|(_, _, value)| value.clone())
     }
 }
 

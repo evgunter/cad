@@ -2,10 +2,11 @@
 id: the-nightlys-1e-12-legs-lose-their-runner-mid-suite
 kind: issue
 title: The nightly's 1e-12 legs lose their runner mid-suite on most nights, so the 1e-12 row has not reported since 2026-11-27
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: M
+branch: vigil/nightly-1e-12
 ---
 
 

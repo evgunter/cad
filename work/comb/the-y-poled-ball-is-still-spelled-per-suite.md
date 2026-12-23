@@ -66,7 +66,7 @@ offset lamina; ~:131; ~:173), `mass_props` (~:106), `mass_props_interval`
 Outside `sweep`: `crates/mesh/tests/common/mod.rs` (~:129, ~:177) and
 `crates/stl/tests/common/mod.rs` (~:228) and
 `crates/step-export/tests/common/mod.rs` (~:94, ~:540) are
-`work/ciw/tests-common-body-fixtures-triplicated.md`'s and stay with
+`work/vigil/tests-common-body-fixtures-triplicated.md`'s and stay with
 it; `crates/mesh/tests` (`issue1362_band_placement` ~:39,
 `r1_probe_hash` ~:67, `placed_balls` (its two placed-ball builders, moved from `r1_probes_issue1362`),
 `review_m2_pr6_walk_shapes` ~:36); `crates/mesh/src/curved.rs` (~:1261,

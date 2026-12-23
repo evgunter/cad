@@ -329,6 +329,8 @@ mod gap_reads_a_cell_against_a_round_face;
 mod gap_reads_vertex_and_edge_cells;
 #[path = "named_source.rs"]
 mod named_source;
+#[path = "one_mate_implies_another.rs"]
+mod one_mate_implies_another;
 #[path = "placement_values_direction.rs"]
 mod placement_values_direction;
 #[path = "reach_slab_cut_sector_side.rs"]

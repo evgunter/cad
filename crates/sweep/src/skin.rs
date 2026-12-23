@@ -563,8 +563,9 @@ impl SectionMismatch {
 
     /// **The refusal's one sentence**, each section named by the caller:
     /// `name` writes the name of the section at a position, and
-    /// `section` is the error's own, which a loop count disagrees at. The kernel's own `Display` numbers them and a document
-    /// names their profiles, so both say one thing.
+    /// `section` is the error's own, which a loop count disagrees at. The
+    /// kernel's own `Display` numbers them and a document names their
+    /// profiles, so both say one thing.
     ///
     /// The recourse is the change the loop's form admits
     /// ([`LoopForm`]), and it always aims the changed loop's start:
