@@ -7054,13 +7054,15 @@ fn a_thin_tube_cut_off_its_axis_is_embedded_across_both_its_rims() {
     let [inner, outer] = tori[..] else {
         panic!("the two half tubes: {tori:?}");
     };
-    let report = pair_report(&body, inner, outer, 65_536);
-    assert_eq!(
-        report.verdict,
-        BoundVerdict::Holds,
-        "after {:?}",
-        report.receipt
-    );
+    for (a, b) in [(inner, outer), (outer, inner)] {
+        let report = pair_report(&body, a, b, BUDGET);
+        assert_eq!(
+            report.verdict,
+            BoundVerdict::Holds,
+            "{a:?} against {b:?}, after {:?}",
+            report.receipt
+        );
+    }
 }
 
 /// The face pairs of `body` sharing a spiric edge, in key order.

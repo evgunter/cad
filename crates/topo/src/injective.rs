@@ -7381,6 +7381,13 @@ fn placed(
 /// placed by whole turns is rounded. **That is an ε concession**: a
 /// face that truly comes back in a gap that narrow goes unread.
 ///
+/// **The strip the touch drops is the neighbour's to read**, whatever a
+/// farther line says. Where the touched line lies inside the cell by the
+/// touch, the strip of the cell past it is the face's and goes unread here.
+/// It ends on the touched line, so the cell across that side has that line
+/// on its face side and nearer than its own width: its rectangle is moved
+/// out to it ([`move_side`]) and holds the strip.
+///
 /// **The touching line's edges run on past the corners they end at**
 /// ([`run_on`]): an edge that ends at a vertex it shares, by key, with a
 /// near line on the other axis (`outside` or `beside`) covers the side on
