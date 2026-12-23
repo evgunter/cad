@@ -5601,3 +5601,11 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
 - 2026-12-23 01:10Z: **PR 9843** (a boxed loft certifies) is up, not frozen; it contains 9839's branch, so 9839 merges first. The m10_4 loft row certifies its one leaf; on a merge with the deletion both boxed lofts certify in 1.6 s.
   - My condition "each chart's derivative uses its own row" was not enough: both normals use the plus row's tangent, and a gap `g` turns it by up to about `2pg` over a span's length. The impl charges that error to the sine, per piece. A fixture 0.38 wrong read as a decided touch without the charge.
   - **A possible wrong answer,** found by its midpoint sweep: `a-rings-ray-parity-counts-a-wide-chart-coordinate-as-below-the-ray` (P1; read, not reproduced). Landed here and dispatched to its own lane, `boxfinish/a-rings-side-is-decided`, reproduction first.
+
+**2026-12-23 01:20Z — The corner's gap: answered; `kitchen_sink` has a second cause.**
+- **First cause:** the two points are the feet of one contact point on two edges' carriers, one double at `f64` and two enclosures over a box. A second fault in the same line: two equal wide enclosures dropped the gap, which proves nothing about the points.
+- **Approved, shape B+:** a datum read off its point by up to a gap is one question with one record, and the gap is always carried. Its risk is a gap as wide as a real box, so it must show no lost certificate at 1e-5 and 1e-4. Single FULL, letter M.
+- **On the deletion 13 of `kitchen_sink`'s 37 variables part,** and all 13 certify on main. This fix certifies seven.
+- **Second cause, the other six:** `Foot::on_carrier` under `Span::read`. An undecided gap falls to the clearance, and superseding the run drops its escalation but keeps its decided steps. New lane, `boxfinish/a-foots-reading-is-recorded-once`, trace and proposal first. **Tier: dual, letter H**, set again at its proposal.
+- **The deletion now waits on five causes:** 9839 (lofts), the corner's gap, the solid rays, the foot's reading, and the tilted pin's undecided finish (untraced).
+- CLASS: the sweep took at most four single variables a document. `kitchen_sink` parts on 13 of 37, so a document that passed on four has not passed. The second sweep drives every variable.
