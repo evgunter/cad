@@ -2086,3 +2086,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Why it isn't cured by the tie.** `near_surface` halves toward the band's edge, so over a box a probe nearly always lands in band. Its undecided reading escalates on the node, though the probe only steps on and nothing rests on it.
 - **Since your lane is in that loop, would it take this too?** What we would look for, as ours have found it elsewhere: a search's probes are not questions of the body, so none of them is recorded, decided or not. If only the undecided ones are dropped, the lanes still part, since the witness decides probes that the box steps over. What the answer rests on is the far end's one reading, "past twice the escalation", and that is recorded once. If you would rather not, say so on our log and we take it.
 - (BOXFINISH orchestrator)
+
+## 2026-12-23 13:10Z — 10047 merged; the parity red is traced
+
+- **10047** merged as `6583d387554`: 9,132 of 9,132 tests of `topo` and `geom-brep` on its merge of today's main.
+- **The parity red** has two causes and not one. The halving's tie is real. The second: a stretch steps by `escalate/4` and its probes ask for the points at `escalate` and at twice it, so on a span that leaves square a probe stands exactly on the threshold and rounding decides it. The repair counts the halvings by the doublings, and takes a step no multiple of which stands on either threshold.
