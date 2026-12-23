@@ -2882,7 +2882,11 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
         Some(n) => p.dotted(n, p.x, p.y).twice(axis),
         None => {
             let (fw, fww) = p.along_twice(axis);
-            psi.second(p.whole(), fw, fww)?
+            let boxed = psi.second(p.whole(), fw, fww)?;
+            match about_cylinder(psi, p, p.x, p.y) {
+                Some(round) if axis == Axis::U => meet(round.second, boxed),
+                _ => boxed,
+            }
         }
     };
     Some(second / (psi.gradient_norm() * fw.norm_squared()))
@@ -21116,7 +21120,7 @@ fn centred(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
 /// azimuth harmonic's range is taken whole, so it is the rate's own range
 /// but for `v`'s functions read apart; on a chart with no frame, the
 /// world jets dotted. Any other `ψ` reads [`Psi::rate`] over the image's
-/// box.
+/// box, met for a cylinder about a cylinder with [`about_cylinder`]'s.
 fn rates_on<const N: usize>(
     psi: &Psi,
     p: &Presented<'_>,
@@ -21128,16 +21132,86 @@ fn rates_on<const N: usize>(
         let whole = x == p.x && y == p.y;
         let (fx, fy, _) = if whole { p.jet() } else { p.jet_on(x, y) };
         let image = if whole { p.whole() } else { p.image(x, y) };
-        return axes.map(|axis| {
-            let f = match axis {
-                Axis::U => fx,
-                Axis::V => fy,
-            };
-            psi.rate(image, f)
+        let round = about_cylinder(psi, p, x, y);
+        return axes.map(|axis| match (axis, round) {
+            (Axis::U, Some(round)) => meet(round.rate, psi.rate(image, fx)),
+            (Axis::U, None) => psi.rate(image, fx),
+            (Axis::V, _) => psi.rate(image, fy),
         });
     };
     let d = p.dotted_first(n, x, y);
     axes.map(|axis| d.along(axis))
+}
+
+/// How far off one cylinder's carrier another goes round its own axis
+/// ([`about_cylinder`]): `(ψ∘Φ)_u` and `(ψ∘Φ)_uu` over a rectangle.
+#[derive(Clone, Copy, Debug)]
+struct AboutCylinder {
+    rate: Interval,
+    second: Interval,
+}
+
+/// **A cylinder's distance from another's axis, differentiated round its
+/// own**: `ψ = |w| − R` for the carrier's axis through `o` along `a`,
+/// `w` the part of `Φ − o` square to `a`. `None` for any other pair, and in
+/// a pose, whose map is not the chart.
+///
+/// Read off the image's box, `(ψ∘Φ)_u = w·Φ_u/|w|` is as wide as the cell:
+/// the radius's own part of `w` is square to `Φ_u` at every point, but a
+/// box holds the two apart. On two cylinders with axes `δ` apart the rate
+/// itself is of size `δ`, so a cell decides its sign only when it is `δ/r`
+/// of a radian across. Here that part is taken out before anything is
+/// enclosed.
+///
+/// **The identity.** With `P` the projection square to `a`, the chart is
+/// `Φ = c + v·b + r·e`, `e = cos u·X + sin u·Y` in its stored frame, so
+/// `w = s + r·Pe` with `s = P(c − o) + v·Pb`, and `Φ_u = r·e′`,
+/// `Φ_uu = −r·e`. `P` is symmetric and its own square, so
+///
+/// - `w·Φ_u = r·(s·e′ + r·(e·e′ − (a·e)(a·e′)/|a|²))`;
+/// - `|PΦ_u|² + w·Φ_uu = r²·(|e′|² − |e|² + ((a·e)² − (a·e′)²)/|a|²) − r·s·e`.
+///
+/// Then `(ψ∘Φ)_u` is the first over `|w|`, and `(ψ∘Φ)_uu` is the second
+/// less `(ψ∘Φ)_u²`, over `|w|`. These are the values [`Psi::rate`] and
+/// [`Psi::second`] enclose, regrouped, so the two enclosures are met.
+///
+/// `e·e′` and `|e′|² − |e|²` are zero for a square frame of units. The
+/// stored one is that only to rounding, so neither is taken as zero: with
+/// `d = |Y|² − |X|²` and `m = X·Y` they are `½·sin 2u·d + cos 2u·m` and
+/// `cos 2u·d − 2·sin 2u·m`, each enclosed over every `u`.
+fn about_cylinder(
+    psi: &Psi,
+    p: &Presented<'_>,
+    x: (f64, f64),
+    y: (f64, f64),
+) -> Option<AboutCylinder> {
+    let Psi::Carrier(Implicit::Cylinder { o, axis, .. }) = *psi else {
+        return None;
+    };
+    let (Map::Chart, Surface::Cylinder { frame, radius, .. }) = (&p.map, p.surface) else {
+        return None;
+    };
+    let (a, r, u) = (axis.get(), radius.get(), iv(x));
+    let (e, e1) = (frame.radial(u), frame.tangential(u));
+    let s = square_to(a, frame.origin() - o) + square_to(a, frame.axis()) * iv(y);
+    let w = geom::Line {
+        origin: o,
+        dir: axis,
+    }
+    .offset(p.image(x, y))
+    .norm();
+    let (ae, ae1, a2) = (a.dot(e), a.dot(e1), a.norm_squared());
+    let (fx, fy) = (frame.u_ref(), frame.v_ref());
+    let (d, m) = (fy.norm_squared() - fx.norm_squared(), fx.dot(fy));
+    let any = iv((-1.0, 1.0));
+    let across = any * d * at(0.5) + any * m;
+    let apart = any * d + any * m * at(2.0);
+    let rate = r * (s.dot(e1) + r * (across - ae * ae1 / a2)) / w;
+    let bend = r.powi(2) * (apart + (ae.powi(2) - ae1.powi(2)) / a2) - r * s.dot(e);
+    Some(AboutCylinder {
+        rate,
+        second: (bend - rate.powi(2)) / w,
+    })
 }
 
 /// [`rates_on`] along one axis.
@@ -72152,6 +72226,121 @@ mod tied_rows {
         assert_eq!(read(None), EndRead::Never, "no run");
         assert_eq!(end_exit(read(None), false), EndExit::Refuse, "no run");
     }
+
+    /// The unit cylinder about `z` as a carrier, and a cylinder of radius
+    /// `r` about the parallel through `(d, 0)`, azimuth from `+x`, both
+    /// moved by `m`.
+    fn near_coaxial(
+        d: f64,
+        r: f64,
+        m: &geom_core::RigidMotion<Interval>,
+    ) -> (Psi, Surface<Interval>) {
+        let wall = |x: f64, r: f64| Surface::Cylinder {
+            frame: geom::Frame::new(p3(x, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)).moved(m),
+            radius: geom::Radius::fixture(iv0(r), Tol::witness()),
+        };
+        let Surface::Cylinder { frame, radius, .. } = wall(0.0, 1.0) else {
+            unreachable!("built a cylinder above")
+        };
+        let carrier = Implicit::Cylinder {
+            o: frame.origin(),
+            axis: frame.axis_unit(),
+            r: radius.get(),
+        };
+        (Psi::Carrier(carrier), wall(d, r))
+    }
+
+    fn motions() -> [geom_core::RigidMotion<Interval>; 2] {
+        let turn = geom_core::Affine3::rotation_about_axis(
+            Point3::new(0.3, -0.2, 0.1),
+            Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+            0.7,
+        );
+        [geom_core::Affine3::identity(), turn].map(|m| {
+            geom_core::test_support::rigid(&m, Tol::witness()).fixture_at(Interval::from_f64)
+        })
+    }
+
+    /// **[`about_cylinder`] holds the closed form and is as narrow as the
+    /// axes are close**: with axes `d` apart, `ψ_u = −r·d·sin u/ρ` and
+    /// `ψ_uu = −r·d·cos u/ρ − ψ_u²/ρ`, `ρ² = d² + r² + 2dr·cos u`, at
+    /// points across each cell. Red if a term of the identity is dropped or
+    /// its sign turned, or if the radius's own part comes back.
+    #[test]
+    fn a_cylinder_about_a_near_coaxial_carrier_is_differentiated_as_closely_as_the_axes_stand() {
+        for m in motions() {
+            for d in [4e-8, 1e-3, 0.3] {
+                let r = 1.0 - 0.7 * d;
+                let (psi, wall) = near_coaxial(d, r, &m);
+                for x in [(0.0, 0.1), (0.5, 0.9), (-1.6, -0.2), (2.0, 4.0)] {
+                    let p = piece(&wall, x, (-1.0, 2.0), Zero::None);
+                    let read = about_cylinder(&psi, &p, p.x, p.y).expect("two cylinders");
+                    for k in 0..=16 {
+                        let u = x.0 + (x.1 - x.0) * f64::from(k) / 16.0;
+                        let rho = (d * d + r * r + 2.0 * d * r * u.cos()).sqrt();
+                        let rate = -r * d * u.sin() / rho;
+                        let second = -r * d * u.cos() / rho - rate * rate / rho;
+                        for (what, i, f) in
+                            [("rate", read.rate, rate), ("second", read.second, second)]
+                        {
+                            assert!(
+                                i.is_certified() && i.lo() <= f + 1e-14 && f - 1e-14 <= i.hi(),
+                                "{what} at d {d:e}, u {u}: {f:e} in {i:?}"
+                            );
+                        }
+                    }
+                    for i in [read.rate, read.second] {
+                        assert!(
+                            i.hi() - i.lo() <= 8.0 * d + 1e-13,
+                            "d {d:e}, u {x:?}: as narrow as the axes are close: {i:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **Two near-coaxial walls beside a shared ruling are signed where
+    /// they part and not where they cross**, the axes a
+    /// centimetre apart at the default ε. The two circles meet at azimuths `±θ` of the second wall, which stands `3ε`
+    /// outside the first between them.
+    ///
+    /// - The wall that runs from the ruling at `−θ` away from the other
+    ///   meeting parts from the carrier all along, from a sine of about
+    ///   `√(6ε·d)` at the ruling, and is signed in one cell most of a
+    ///   radian long. Red on the box's reading.
+    /// - Its twin leaves the ruling at `+θ` the other way, bulges `3ε` out
+    ///   and crosses the carrier at `−θ`. Red if it is signed.
+    #[test]
+    fn a_near_coaxial_wall_is_signed_beside_a_ruling_and_not_across_a_second_meeting() {
+        let eps = Tol::witness().eps();
+        let d = 1e7 * eps.min(1e-9);
+        let r = 1.0 - d + 3.0 * eps;
+        let meeting = ((1.0 - d * d - r * r) / (2.0 * d * r)).acos();
+        for m in motions() {
+            let (psi, wall) = near_coaxial(d, r, &m);
+            let from = |at: f64| {
+                let along = Along {
+                    edges: vec![key(1)],
+                    on_edges: true,
+                    ..Along::default()
+                };
+                let p = piece(&wall, (-0.8, at), (0.0, 1.0), Zero::Side(Side::XHi, along));
+                sign_on(&psi, None, &p, None, band())
+            };
+            assert!(
+                matches!(from(-meeting), Some(Departs::At(Sign::Negative, _))),
+                "parts from the ruling on: {:?}",
+                from(-meeting)
+            );
+            assert!(
+                from(meeting).is_none(),
+                "crosses again: {:?}",
+                from(meeting)
+            );
+        }
+    }
+
     /// **An end against a torus's carrier**: the ring `(2, ½)` about `z`
     /// as the separator, against the cylinder of radius `2.5` about the
     /// same axis, tangent to it along the outer equator (the shared

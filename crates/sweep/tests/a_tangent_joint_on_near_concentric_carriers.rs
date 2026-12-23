@@ -63,6 +63,28 @@ fn validated(p: &Profile<f64>) -> (ValidatedProfile<f64>, ValidatedProfile<Inter
     (v, lifted)
 }
 
+/// `body`'s boundary meets itself only where it says so, by the at-rest
+/// embedding question at 65,536 cell pairs.
+fn assert_embedded(what: &str, body: &topo::Body<f64>) {
+    let tol = Tol::witness();
+    let of = topo::geometric(body, tol).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
+    let report = topo::clearance::embedded(
+        &of,
+        body.faces().map(|(f, _)| f).collect(),
+        geom_core::Band::linear(tol).unwrap(),
+        topo::clearance::Budgets {
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    assert!(
+        matches!(report.verdict, topo::clearance::Embedding::Embedded),
+        "{what}: {:?} {:?}",
+        report.verdict,
+        report.receipt
+    );
+}
+
 fn up<T: Real>() -> Extrusion<T> {
     Extrusion::Distance {
         depth: T::from_f64(1.0),
@@ -130,6 +152,7 @@ fn a_cusp_whose_walls_part_definitely_builds_legal() {
             .body;
         topo::validate_geometric(&body, Tol::witness())
             .unwrap_or_else(|e| panic!("d = {d}ε: and passes tier 3, got {e:?}"));
+        assert_embedded(&format!("d = {d}ε"), &body);
         extrude(&lifted, up(), Tol::witness())
             .unwrap_or_else(|e| panic!("d = {d}ε at Interval: the cusp builds, got {e:?}"));
     }
@@ -156,6 +179,7 @@ fn a_joint_at_a_crossing_builds_a_corner() {
             .body;
         topo::validate_geometric(&body, Tol::witness())
             .unwrap_or_else(|e| panic!("sweep {sweep}: and passes tier 3, got {e:?}"));
+        assert_embedded(&format!("sweep {sweep}"), &body);
         extrude(&lifted, up(), Tol::witness())
             .unwrap_or_else(|e| panic!("sweep {sweep} at Interval: the corner builds, got {e:?}"));
     }
