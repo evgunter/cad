@@ -15,9 +15,8 @@ use editor_core::AuthoredNode;
 use editor_core::{
     AssertionRelation, CancelToken, CapEnd, ContentPin, Dimension, DocEdit, DocRef, DocumentId,
     EditError, EvalOptions, ExprPath, Formula, FreeVar, InterfaceRecord, LoopProgram, Node,
-    NodeErrorKind, ProfileDoc, ProfileProgram, ProgramArcData, ProgramRefusal, ProgramStep,
-    ProgramTarget, RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName,
-    evaluate,
+    NodeErrorKind, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+    RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName, evaluate,
 };
 use fixture::{ang, len, scl};
 use geom_core::Tol;
@@ -497,31 +496,26 @@ fn the_arrival_specs_sweep_arclen_and_bulge_arguments_are_their_own_slots() {
             "writing the arrival argument moved the incoming one"
         );
 
-        // The document door: the shape is refused as a lattice
-        // transition, so no `SetParam`/`SetExpression`/`expr_at` row
-        // can exist for these three roles.
-        match doc.apply(
-            &DocEdit::InsertNode {
-                node: Box::new(program),
-                fresh: Vec::new(),
-            },
-            Tol::witness(),
-        ) {
-            Err(EditError::ProfileProgramRefused { refusal, .. }) => match *refusal {
-                ProgramRefusal::Transition {
-                    loop_: 0,
-                    step: 1,
-                    verb,
-                    ..
-                } => assert_eq!(verb, Some(profile::Verb::ArcFilletArc)),
-                other => panic!("the refusal names the arriving transition, got {other:?}"),
-            },
-            other => {
-                panic!(
-                    "a {arrival:?}-carrying program must refuse at the lattice door, got {other:?}"
-                )
-            }
-        }
+        // A document holds the shape, and evaluation refuses it at the
+        // arriving step.
+        let (held, id) = crate::fixture::insert(doc.clone(), program);
+        let ev = crate::corpus::eval::<f64>(&held);
+        let kind = crate::fixture::own_failure(&ev, id).map(|e| &e.kind);
+        assert!(
+            matches!(
+                kind,
+                Some(editor_core::NodeErrorKind::ProfileReplay { loop_: 0, error, .. })
+                    if error.raised_at() == 1
+                        && matches!(
+                            error.kind,
+                            profile::ReplayErrorKind::Transition {
+                                verb: Some(profile::Verb::ArcFilletArc),
+                                ..
+                            }
+                        )
+            ),
+            "{arrival:?}: the refusal names the arriving transition, got {kind:?}"
+        );
     }
 }
 

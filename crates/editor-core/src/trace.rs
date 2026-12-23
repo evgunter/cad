@@ -421,17 +421,15 @@ pub(crate) fn pen_fault_at(
             .checked_sub(1)
             .and_then(|p| pen_run(shapes[p]))
             .is_some_and(PenRun::reaches_a_trace);
-        pen_order(run, ran_onto, state.pen())
-            .err()
-            .map(|fault| {
-                let refusal = TraceRefusal {
-                    loop_: at.loop_(),
-                    step: at.written_step(i),
-                    face: None,
-                    fault,
-                };
-                (i, refusal)
-            })
+        pen_order(run, ran_onto, state.pen()).err().map(|fault| {
+            let refusal = TraceRefusal {
+                loop_: at.loop_(),
+                step: at.written_step(i),
+                face: None,
+                fault,
+            };
+            (i, refusal)
+        })
     })
 }
 

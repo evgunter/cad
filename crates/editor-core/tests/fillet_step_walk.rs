@@ -7,16 +7,16 @@
 //! leg end to move.
 //!
 //! The walk below is the attempts in the order a newcomer makes them,
-//! each through the insert door a person uses, which refuses a step
-//! order, and then the program's own ladder at the document's values
+//! each held by the insert door a person uses, then read by the
+//! program's own ladder at the document's values
 //! (`ProfileProgram::pieces`, the replay evaluation runs), which
-//! refuses the geometry.
+//! refuses the step order and the geometry.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{len, len2, scl};
 use editor_core::{
-    DocEdit, EditError, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramRefusal, ProgramStep,
+    DocEdit, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramRefusal, ProgramStep,
     ProgramTarget, apply,
 };
 use geom_core::Tol;
@@ -26,7 +26,7 @@ const W: f64 = 4.0e-3;
 const H: f64 = 2.5e-3;
 const R: f64 = 0.8e-3;
 
-/// The insert door's answer for one chain, then its replay's at the
+/// One chain held by the insert door, and its replay's answer at the
 /// document's values: `Ok` when it builds, the typed refusal
 /// otherwise.
 fn insert(steps: Vec<ProgramStep<editor_core::Formula>>) -> Result<(), ProgramRefusal> {
@@ -44,8 +44,7 @@ fn insert(steps: Vec<ProgramStep<editor_core::Formula>>) -> Result<(), ProgramRe
         Tol::witness(),
     ) {
         Ok(applied) => applied,
-        Err(EditError::ProfileProgramRefused { refusal, .. }) => return Err(*refusal),
-        Err(other) => panic!("the insert door refused outside the program class: {other}"),
+        Err(refused) => panic!("the insert door judges no order of steps: {refused}"),
     };
     let id = applied.record.minted.expect("the insert mints the profile");
     let Some(Node::Profile(program)) = applied.doc.node(id) else {

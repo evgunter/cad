@@ -777,6 +777,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         K::Expr { .. }
         | K::Profile { .. }
         | K::RepeatedProfile { .. }
+        | K::ProfileEmpty
         | K::ProfileReplay { .. }
         | K::ProfileLaneReplay { .. }
         | K::Trace { .. }

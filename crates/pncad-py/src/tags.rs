@@ -963,6 +963,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::Expr => "expr",
         C::Profile => "profile",
         C::RepeatedProfile => "repeated_profile",
+        C::ProfileEmpty => "profile_empty",
         C::ProfileReplay => "profile_replay",
         C::ProfileLaneReplay => "profile_lane_replay",
         C::Trace => "trace",
@@ -1139,6 +1140,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::Expr { source, .. } => Some(eval_error_tag(source)),
         NodeErrorKind::Profile(inner) => Some(profile_error_tag(inner)),
         NodeErrorKind::RepeatedProfile { error, .. } => Some(profile_error_tag(error)),
+        NodeErrorKind::ProfileEmpty => None,
         NodeErrorKind::ProfileReplay { error, .. } => Some(replay_error_tag(&error.kind)),
         // The lane's own geometry refusing carries no record, and
         // `None` says so rather than naming a decision nothing
@@ -2101,14 +2103,11 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
 /// The stable tag for why a program is not a path's — the payload of
 /// [`program_refusal_tag`]'s `not_a_path` arm, published on
 /// `EditError.path_fault`: a count of loops other than one, a
-/// complete-loop form, a chain that closes, a lattice refusal spoken
-/// as a path's, a program drawn on a frame, or a block.
+/// complete-loop form, a program drawn on a frame, or a block.
 pub fn path_fault_tag(fault: &PathFault) -> &'static str {
     match fault {
         PathFault::LoopCount { .. } => "loop_count",
         PathFault::CompleteLoop => "complete_loop",
-        PathFault::Closes => "closes",
-        PathFault::Lattice { .. } => "lattice",
         PathFault::DrawnOn => "drawn_on",
         PathFault::Block => "block",
     }

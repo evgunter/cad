@@ -1151,7 +1151,7 @@ BOUND_AS = {
     "LoftFault": "EditError.inner_variant",
     # `PathFault` is what `ProgramRefusal::NotAPath` carries: the
     # refusal crosses as `not_a_path` at the carrier's second word, and
-    # which fault it was on its own attribute (`closes`, `lattice`, ...).
+    # which fault it was on its own attribute (`loop_count`, `complete_loop`, ...).
     "PathFault": "EditError.path_fault",
     # `StraySeat` is what `ProgramRefusal::StrayIndexRead` carries: the
     # refusal crosses as `stray_index_read` at the carrier's second

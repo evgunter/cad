@@ -505,6 +505,10 @@ mod onb_seam_class_interval;
 mod onb_wall_normal_census;
 #[path = "onehome_switch_parity_interval.rs"]
 mod onehome_switch_parity_interval;
+#[path = "outline_held.rs"]
+mod outline_held;
+#[path = "outline_held_random.rs"]
+mod outline_held_random;
 #[path = "rv_payloadrefs_probes.rs"]
 mod rv_payloadrefs_probes;
 
