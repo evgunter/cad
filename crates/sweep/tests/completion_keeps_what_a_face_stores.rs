@@ -230,6 +230,7 @@ fn a_row_on_the_wrong_half_edge_is_refused_not_laundered() {
                         );
                     }
                     let r = topo::test_support::validate_completed(&body, tol());
+                    if let Err(e) = &r { eprintln!("WHY {name} {}", format!("{e:?}").chars().take(6000).collect::<String>()); }
                     assert!(
                         r.is_err(),
                         "{name} face {face:?} half={half}: a swapped row FINISHED (laundered)"
@@ -240,6 +241,7 @@ fn a_row_on_the_wrong_half_edge_is_refused_not_laundered() {
         println!("{name}: {tried} swaps refused");
         assert!(tried > 0, "{name}: no swap was tried");
     }
+    panic!("PROBE: printed");
 }
 
 /// A stale joint element kept on a face that stores no

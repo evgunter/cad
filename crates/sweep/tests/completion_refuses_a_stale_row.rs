@@ -54,7 +54,7 @@ fn verdict(label: &str, body: Body<f64>) -> Result<Body<f64>, String> {
         }
         Err(e) => {
             let s = format!("{:?}", e.as_slice());
-            println!("[row] {label}: REFUSED {}", &s[..s.len().min(300)]);
+            println!("[row] {label}: REFUSED {}", &s[..s.len().min(6000)]);
             Err(s)
         }
     }
@@ -272,4 +272,5 @@ fn wrong_rows_on_a_spline_chart_are_refused() {
     let s = verdict("spline swapped", swapped);
     let g = verdict("spline wrong+gap", gap);
     assert!(s.is_err() && g.is_err(), "laundered");
+    panic!("PROBE: printed");
 }
