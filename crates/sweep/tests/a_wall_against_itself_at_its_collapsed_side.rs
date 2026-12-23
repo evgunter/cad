@@ -260,6 +260,36 @@ fn a_lunes_wall_is_embedded_at_its_collapsed_sides_at_f64() {
     );
 }
 
+/// **A lune over a straight slab is embedded.** The slab's flat wall ends
+/// on the lune's hinge line, and the lune's curved wall meets that wall at
+/// the hinge's two ends alone, where it is a fan about the vertex. Every
+/// ray of the fan leaves the hinge line at one angle, so the plane across
+/// the two faces' headings is square to the hinge and parts nothing: the
+/// two are parted by a plane leaning off both (`topo::injective`'s
+/// `fan_apart`). Red without that plane: the pair spends the pair budget.
+#[test]
+fn a_lune_over_a_slab_is_embedded_beside_the_slabs_flat_wall_at_f64() {
+    let section = vec![profile::test_support::bulge_loop(vec![
+        (Point2::new(-1.0, 0.0), 0.0),
+        (Point2::new(1.0, 0.0), core::f64::consts::FRAC_PI_8.tan()),
+    ])];
+    let body = loft::<f64>(
+        &section,
+        &[
+            Affine3::translation(Vec3::new(0.0, 0.0, -2.0)),
+            Affine3::identity(),
+            turn_about([0.0; 3], [1.0, 0.0, 0.0], 0.8),
+        ],
+    )
+    .unwrap_or_else(|e| panic!("the loft builds: {e}"));
+    embedded_at_its_side(
+        "a lune over a slab",
+        &body,
+        &[Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
+        &[],
+    );
+}
+
 #[test]
 fn a_lune_is_refused_at_the_loft_door_at_interval() {
     use sweep::{LoftError, ProfileRefusal, SegmentError, SkinError};

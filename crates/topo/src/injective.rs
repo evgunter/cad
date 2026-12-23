@@ -25095,6 +25095,44 @@ fn parting_normal([a1, a2]: [Vec3<f64>; 2], [b1, b2]: [Vec3<f64>; 2]) -> Option<
     unit(Vec3::new(x, y, z))
 }
 
+/// **The plane leaning furthest from a corner and a collapsed side at the
+/// vertex two faces share alone**, by the rule of [`parting_normal`]. A
+/// chart's collapsed side at the vertex is a fan: the face leaves the
+/// vertex along one ray for each parameter of the side, from the ray at
+/// one end of the side's reach to the ray at the other. The two end rays
+/// stand for the fan; the rays between them may lean out of the end rays'
+/// cone, which costs a certificate and gives none. `None` unless one face
+/// at least is such a fan and the other is one too or a corner.
+///
+/// The plane across the two headings, tried beside this one, is square to
+/// a ray of a corner wherever the fan's middle ray leaves at the corner's
+/// own angle to it, and parts nothing there at any depth. A flat wall
+/// ending at a lune's tip on the lune's own hinge line is such a pair.
+///
+/// It chooses a direction and decides nothing, as [`wedges_apart`] does.
+fn fan_apart(px: &Presented<'_>, py: &Presented<'_>) -> Option<Vec3<f64>> {
+    let fan = |p: &Presented<'_>| {
+        let Zero::Side(s, a) = &p.zero else {
+            return None;
+        };
+        a.collapsed()?;
+        let (from, to) = p.span(*s);
+        let ray = |t: f64| {
+            let (x, y) = p.side_box(*s, (t, t));
+            unit(vmid(p.leaving_over(*s, x, y)))
+        };
+        Some([ray(from)?, ray(to)?])
+    };
+    let (fx, fy) = (fan(px), fan(py));
+    if fx.is_none() && fy.is_none() {
+        return None;
+    }
+    parting_normal(
+        fx.or_else(|| px.corner_axes())?,
+        fy.or_else(|| py.corner_axes())?,
+    )
+}
+
 /// **The direction leaning furthest from every one of `g`**: the point
 /// of their hull nearest the origin
 /// ([`geom_core::linalg::min_norm::min_norm_point`], at `f64`), kept
@@ -25148,7 +25186,9 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 ///   leaning furthest from both wedges ([`wedges_apart`]); against any
 ///   other presentation (a sphere's pole read as its chart's collapsed
 ///   side, a curve through the vertex), where a face has no corner
-///   axes, `n` across the faces' two headings. Two corners the wedge
+///   axes, `n` across the faces' two headings, and where one is a
+///   chart's collapsed side at the vertex, a second plane leaning
+///   furthest from its end rays and the partner's ([`fan_apart`]). Two corners the wedge
 ///   plane does not part get no plane: any plane [`sign_on`] reads
 ///   departing both of their rectangles parts their axes, so the wedge
 ///   plane is missing only where those axes part by a least cosine
@@ -25315,7 +25355,7 @@ fn planes_through(
     }
     let lines: Option<Vec<(Point3<Interval>, Vec3<Interval>)>> =
         rims.iter().map(|r| anchored::line(r)).collect();
-    let plane = || {
+    let planes = || {
         let headings = || {
             let q0 = pmid(anchor(x, near)?);
             Some((heading(px, q0)?, heading(py, q0)?))
@@ -25345,7 +25385,7 @@ fn planes_through(
             let (plane, _) = about(r0)?;
             let (exact, other): (Vec<&Rim>, Vec<&Rim>) =
                 rims.iter().partition(|s| one_stored_line(r0, s));
-            return Some((plane.bare(), banded_on(through(&exact), &other)));
+            return Some(vec![(plane.bare(), banded_on(through(&exact), &other))]);
         }
         match (lines.as_slice(), rims.as_slice()) {
             ([], []) => {
@@ -25353,33 +25393,34 @@ fn planes_through(
                 // ([`one_shared_vertex`] argues it).
                 let v = *near.vertices.first()?;
                 let q = *b.vertices.get(&v)?;
-                let n = match (&px.zero, &py.zero) {
-                    (Zero::Point(..), Zero::Point(..)) => wedges_apart(px, py)?,
-                    _ => {
-                        let (hx, hy) = headings()?;
-                        unit(hx - hy)?
-                    }
+                let at_v = |n: Vec3<f64>| {
+                    let on = On {
+                        edges: Vec::new(),
+                        vertices: vec![v],
+                        whole: true,
+                        run: None,
+                        banded: Banded::default(),
+                    };
+                    (Psi::Anchored(anchored::Anchored::at(v, q, lift(n))), on)
                 };
-                let on = On {
-                    edges: Vec::new(),
-                    vertices: vec![v],
-                    whole: true,
-                    run: None,
-                    banded: Banded::default(),
+                let across = || headings().and_then(|(hx, hy)| unit(hx - hy));
+                let normals = match (&px.zero, &py.zero) {
+                    (Zero::Point(..), Zero::Point(..)) => [wedges_apart(px, py), None],
+                    _ => [across(), fan_apart(px, py)],
                 };
-                Some((Psi::Anchored(anchored::Anchored::at(v, q, lift(n))), on))
+                Some(normals.into_iter().flatten().map(at_v).collect())
             }
-            ([_], [r]) => about(r).map(|(plane, on)| (Psi::Anchored(plane), on)),
+            ([_], [r]) => about(r).map(|(plane, on)| vec![(Psi::Anchored(plane), on)]),
             ([(q, d), (_, e)], [r, s])
                 if !near.vertices.is_empty() && r.ends.iter().any(|v| s.ends.contains(v)) =>
             {
-                Some((
+                Some(vec![(
                     Psi::Linear {
                         n: d.cross(*e),
                         q: *q,
                     },
                     through(&[*r, *s]),
-                ))
+                )])
             }
             ([(q, d), (p, e)], [r, s])
                 if one_line(*d, *e) || stated_parallel(r, s) || line_alike(*d, *e) =>
@@ -25389,18 +25430,18 @@ fn planes_through(
                 } else {
                     banded_on(through(&[*r]), &[*s])
                 };
-                Some((
+                Some(vec![(
                     Psi::Linear {
                         n: d.cross(*p - *q),
                         q: *q,
                     },
                     on,
-                ))
+                )])
             }
             _ => None,
         }
     };
-    plane().into_iter().collect()
+    planes().unwrap_or_default()
 }
 
 /// **A plane separator that holds a piece of the boundary by its
@@ -51856,6 +51897,77 @@ mod presentation_rows {
                 parts,
                 "{what}: {got:?}"
             );
+        }
+    }
+
+    /// **A flat wall against a fan at a vertex they share alone**, the
+    /// wall `y = 0`, `x ≤ 0`, `z ≤ 0` and a spline patch collapsed at the
+    /// vertex whose rays run from one `(−1, cos θ, sin θ)` to another.
+    /// Every such ray leaves the wall's edge along `x` at one angle, so the
+    /// plane across the headings is square to that edge and parts nothing:
+    /// a lune over a flat wall that ends on the lune's hinge line, at its
+    /// tip.
+    ///
+    /// - A fan clear of the wall is parted from it, by [`fan_apart`]'s plane
+    ///   alone. Red without it.
+    /// - A fan that turns through the wall's plane inside the wall crosses
+    ///   it along a ray. Its headings' plane is square to the same edge, and
+    ///   no plane parts the two. Red if a plane were read as parting them.
+    #[test]
+    fn a_flat_wall_and_a_fan_at_a_vertex_alone_part_only_where_the_fan_is_clear() {
+        use geom_core::spline::{KnotVector, Knots};
+        let net = |c: [[f64; 3]; 4]| {
+            let knots = || {
+                Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
+                    .fixture_at(Interval::from_f64)
+            };
+            let c = c.map(|[x, y, z]| Point3::new(iv0(x), iv0(y), iv0(z)));
+            Surface::Nurbs(std::sync::Arc::new(
+                geom::NurbsSurface::new(knots(), knots(), c.to_vec(), vec![iv0(1.0); 4]).unwrap(),
+            ))
+        };
+        let o = [0.0; 3];
+        let wall = net([o, [0.0, 0.0, -2.0], [-2.0, 0.0, 0.0], [-2.0, 0.0, -2.0]]);
+        let ray = |theta: f64| [-1.0, theta.cos(), theta.sin()];
+        let quarter = core::f64::consts::FRAC_PI_2;
+        let cases = [
+            ((0.0, 0.8), true, "clear"),
+            ((-0.4, 0.8), true, "below the edge, clear of the wall"),
+            ((-quarter - 0.4, -quarter + 0.4), false, "through the wall"),
+        ];
+        fn piece(surface: &Surface<Interval>, zero: Zero) -> Presented<'_> {
+            Presented {
+                surface,
+                map: Map::Chart,
+                x: (0.0, 0.25),
+                y: (0.0, 0.25),
+                zero,
+                corner: false,
+                cache: Cache::default(),
+                origin: None,
+            }
+        }
+        let (_, b) = plane_wedge(10, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        let local = Local::default();
+        let near = vertex_1_alone();
+        let lever = Some(geom_core::predicate::fixture_lever(iv0(1.0)));
+        for ((from, to), parts, what) in cases {
+            let fan = net([o, o, ray(from), ray(to)]);
+            let corner = piece(&wall, Zero::Point(Side::XLo, Side::YLo, vertex(1)));
+            let side = piece(&fan, Zero::Side(Side::XLo, Along::at(vertex(1))));
+            let square = ((0.0, 0.25), (0.0, 0.25));
+            let (x, y) = (
+                quadrant_piece(&wall, &b, &local, 1, square),
+                quadrant_piece(&fan, &b, &local, 2, square),
+            );
+            for (a, b, pa, pb) in [(&x, &y, &corner, &side), (&y, &x, &side, &corner)] {
+                let read: Vec<bool> = planes_through(a, b, &near, pa, pb)
+                    .into_iter()
+                    .map(|sep| read_apart(pa, pb, sep, lever, band()))
+                    .collect();
+                assert_eq!(read.first(), Some(&false), "{what}: the headings' plane");
+                assert_eq!(read.contains(&true), parts, "{what}: {read:?}");
+            }
         }
     }
 
