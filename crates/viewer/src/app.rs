@@ -30803,6 +30803,7 @@ mod properties_pane_tests {
                 let landed = driven.app.session.evaluation().expect("landed");
                 let faces = pncad::select::all_faces(landed, boss);
                 let wall = faces.into_iter().find(|name| {
+                    // standing-read: admitted — a test's own look for a curved face
                     pncad::select::face_carrier_kind(landed, boss, name)
                         .is_ok_and(|kind| kind != pncad::prelude::SurfaceKind::Plane)
                 });
