@@ -388,6 +388,47 @@ fn a_click_on_the_body_stood_on_goes_ahead_of_the_tools_own_pick() {
     }
 }
 
+/// **A click on a split's other half is not a click on the half stood
+/// on**: the pick keeps its place, and that half goes after it. Red where
+/// the click is matched by its node alone, which seats the half under the
+/// boss for a click on the one beside it.
+#[test]
+fn a_click_on_the_other_half_is_a_pick_of_its_own() {
+    let tol = pncad::tolerance::witness();
+    let doc = Doc::empty_derived("open-on-other-half", tol);
+    let mut session = common::inline_without_door(doc, tol);
+    let block = common::xy_box_in(&mut session, [0.16, 0.04, 0.02]);
+    session.pump();
+    let plane = common::cut_across(&session, block, 0.01);
+    let target = block.into();
+    let split = common::session_insert(&mut session, SessionOp::AddSplit { target, plane });
+    session.pump();
+    let faces = |session: &viewer::session::DocSession| {
+        let index = common::plate_index(session);
+        [
+            common::displayed_face_at(session, &index, &common::down_at(0.0, 0.0)),
+            common::displayed_face_at(session, &index, &common::up_at(0.0, 0.0)),
+        ]
+    };
+    let [top, _] = faces(&session);
+    assert_eq!(top.node, split, "the premise");
+    let (_, boss) = common::drawn_boss(&mut session, top, square(), 0.005);
+    session.pump();
+    let index = common::plate_index(&session);
+    let [top, under] = faces(&session);
+    assert_ne!(top.body, under.body, "the premise: two halves");
+    for (half, first) in [(top, split), (under, boss)] {
+        let mut tools = Tools::new();
+        tools.open_on(ToolKind::Boolean, &Selection::Node(boss));
+        let _ = tools.feed(session.doc(), Ok(&index), &[]);
+        let click = SessionOp::Select(Selection::Face(half));
+        let _ = tools.feed(session.doc(), Ok(&index), &[click]);
+        let picks = tools.boolean().expect("open").picks();
+        assert_eq!(picks.len(), 2);
+        assert_eq!(picks[0], first);
+    }
+}
+
 /// **Where the person picked both, their order holds**: in a tool opened
 /// empty, and in one opened on the boss that they then picked themselves.
 /// Red where every click on the plate goes first.
@@ -582,8 +623,12 @@ mod driven {
         for press in ["Combine", "Boolean tool…", "subtract"] {
             click(&mut d, press);
         }
-        let kept = "body kept: Extrude 2; body removed: none picked";
-        assert!(d.shows(kept), "{}", d.dump());
+        // Neither the line nor the prompt gives the boss a role that the
+        // click takes away.
+        assert!(d.shows("picked: Extrude 2"), "{}", d.dump());
+        assert!(d.dump().contains("pick the other body"), "{}", d.dump());
+        assert!(!d.dump().contains("body kept"), "{}", d.dump());
+        assert!(!d.dump().contains("the body to keep"), "{}", d.dump());
         let turned = "picking Extrude 1 keeps Extrude 1 and removes Extrude 2";
         assert!(d.dump().contains(turned), "{}", d.dump());
         vclick(&mut d, 0.33, 0.66);

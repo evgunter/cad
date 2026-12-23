@@ -764,6 +764,11 @@ impl Driver {
         page
     }
 
+    /// **The app on a Mac, from the next frame on**, as far as egui asks.
+    pub fn on_a_mac(&mut self) {
+        self.ctx.set_os(egui::os::OperatingSystem::Mac);
+    }
+
     /// **The app on a machine that can show no file dialog, from the
     /// next frame on.**
     pub fn without_dialogs(&mut self) {

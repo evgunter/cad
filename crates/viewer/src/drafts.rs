@@ -3402,6 +3402,46 @@ mod tests {
         (doc, Drafts::default(), profile)
     }
 
+    /// **Text whose field an undo takes away is let go of and answered**,
+    /// for every field that `Drafts` keeps the text of, and text whose
+    /// field stands is kept. Red where a field is left out, or where a
+    /// name nobody changed is said.
+    #[test]
+    fn text_goes_with_the_field_an_undo_takes_away() {
+        use pncad::document::{SlotId, VarId, VarName};
+        let (doc, mut drafts, profile) = authored_as_a_square();
+        let before = Doc::empty_derived("drafts-edit-before", Tol::witness());
+        let var = VarId::new(0, 3);
+        let mut typed = |rename: &str| {
+            drafts.expr_target = Some((profile, SlotId::Distance));
+            drafts.expr_text = "3 furlongs".to_owned();
+            drafts.name_draft = Some(super::NameDraft {
+                node: profile,
+                slot: SlotId::Distance,
+                var,
+                share: true,
+                text: "depth".to_owned(),
+            });
+            drafts.rename_draft = Some(super::RenameDraft {
+                var,
+                seeded: Some(VarName::from_static("width")),
+                text: rename.to_owned(),
+            });
+            drafts.label_text = Some((profile, "post".to_owned()));
+            let was = drafts.typed_for(&doc);
+            let gone = drafts.stepped(was, &before);
+            gone.into_iter().map(|gone| gone.text).collect::<Vec<_>>()
+        };
+        assert_eq!(typed("breadth"), ["3 furlongs", "depth", "breadth", "post"]);
+        assert_eq!(typed("width"), ["3 furlongs", "depth", "post"]);
+        drafts.expr_target = Some((profile, SlotId::Distance));
+        drafts.expr_text = "3 furlongs".to_owned();
+        drafts.label_text = Some((profile, "post".to_owned()));
+        let was = drafts.typed_for(&doc);
+        assert_eq!(drafts.stepped(was, &doc), []);
+        assert!(drafts.expr_target.is_some() && drafts.label_text.is_some());
+    }
+
     /// **What a draft says it would lose**: the profile it holds changes
     /// to, and none while it holds none; each text typed and not
     /// committed, a rename only where it differs from the name.

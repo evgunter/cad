@@ -3498,15 +3498,15 @@ impl ViewerApp {
 }
 
 impl eframe::App for ViewerApp {
-    /// Between one frame and the next: settles what egui holds that takes
-    /// an Escape ([`crate::widgets::escape::between_frames`]), and takes
-    /// out of the frame's input a held Escape's repeats, the Escape that
-    /// answers the question on screen, the keys that press the toolbar's
-    /// controls ([`Self::read_keys`]), and each press aimed at what is no
-    /// longer there ([`crate::pane::hold::judge`]). The last reads the
-    /// pointer's events alone, the keys' reader no Escape and the first
-    /// two nothing else, so only the order of those two matters: the
-    /// repeats go before the question looks.
+    /// Between one frame and the next. First the frame is handed what it
+    /// does of what has arrived, the keys that press the toolbar's
+    /// controls taken out ([`Self::read_keys`]), so that every reader
+    /// after it, egui's own included, sees one frame's input and no more.
+    /// Then what egui holds that takes an Escape is settled
+    /// ([`crate::widgets::escape::between_frames`]), and a held Escape's
+    /// repeats go, before the question on screen looks for the Escape that
+    /// answers it, and with it each press aimed at what is no longer there
+    /// ([`crate::pane::hold::judge`]).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.read_keys(ctx, raw_input);
         crate::widgets::escape::between_frames(ctx);

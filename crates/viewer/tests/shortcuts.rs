@@ -219,6 +219,197 @@ fn a_save_by_key_keeps_text_that_is_refused() {
     assert!(d.dump().contains("37 zz"), "{}", d.dump());
 }
 
+/// `key` pressed and let go.
+fn tap(key: Key, modifiers: Modifiers) -> [Event; 2] {
+    [event(key, modifiers, true), event(key, modifiers, false)]
+}
+
+/// A click at `pos`.
+fn clicked(pos: egui::Pos2) -> [Event; 2] {
+    [true, false].map(|pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    })
+}
+
+/// **A key, and what is typed after it, in one slow frame**: the text goes
+/// where the key leads. Red where the typing is handed over before the
+/// key is done.
+#[test]
+fn what_is_typed_after_a_key_comes_after_it() {
+    let mut d = plate("keys-then-text");
+    let mut events = tap(Key::N, Modifiers::COMMAND).to_vec();
+    events.push(Event::Text("bracket".to_owned()));
+    d.step(events);
+    d.settle().expect("settles");
+    assert_eq!(d.focused().as_deref(), Some("bracket"), "{}", d.dump());
+}
+
+/// **Keys, and a click after them, in one slow frame**: Undo twice and a
+/// click on Redo, which is live only once they are done. Red where the
+/// click goes ahead of either.
+#[test]
+fn a_click_after_a_key_comes_after_it() {
+    let mut d = plate("keys-then-click");
+    let steps = at(&d);
+    let redo = d.find("Redo", 0).expect("drawn");
+    d.move_to(redo);
+    let undo = tap(Key::Z, Modifiers::COMMAND);
+    d.step([undo.clone(), undo, clicked(redo)].concat());
+    d.settle().expect("settles");
+    assert_eq!(at(&d), steps - 1, "{}", d.dump());
+}
+
+/// **A click after a key lands on nothing that the key put under it**:
+/// Undo takes `Extrude 1` away and shows `Profile 1`, whose own Delete
+/// may stand where that one's did. The click is dropped, and said. Red
+/// where it deletes the profile, and where it goes without a word.
+#[test]
+fn a_click_after_a_key_lands_on_nothing_else() {
+    for (label, name) in [("Delete", "delete"), ("Extrude 1", "node")] {
+        let mut d = plate(&format!("keys-click-gone-{name}"));
+        let steps = at(&d);
+        let on = d.find(label, 0).expect("drawn");
+        d.move_to(on);
+        d.step([tap(Key::Z, Modifiers::COMMAND), clicked(on)].concat());
+        d.settle().expect("settles");
+        assert_eq!(at(&d), steps - 1, "{}", d.dump());
+        assert_eq!(d.session().committed_doc().ids().len(), 1, "{}", d.dump());
+        assert!(d.dump().contains("click again"), "{}", d.dump());
+        // The next click is heard.
+        click(&mut d, "Redo");
+        assert_eq!(at(&d), steps, "{}", d.dump());
+    }
+}
+
+/// **The repeats that pile up behind a slow frame are one**: the document
+/// does not go on stepping after the key is let go. Red where each is a
+/// step.
+#[test]
+fn the_repeats_of_a_slow_frame_are_one() {
+    let mut d = plate("keys-piled");
+    let steps = at(&d);
+    assert!(steps >= 3, "the premise: {steps}");
+    let mut events = vec![event(Key::Z, Modifiers::COMMAND, true); 9];
+    events.push(event(Key::Z, Modifiers::COMMAND, false));
+    d.step(events);
+    d.settle().expect("settles");
+    assert_eq!(at(&d), steps - 2, "{}", d.dump());
+}
+
+/// **A key let go of in another window is not held here**: the save after
+/// it is one. Red where that press is read as a repeat, and does nothing.
+#[test]
+fn a_key_let_go_of_elsewhere_is_not_held() {
+    let mut d = plate("keys-away");
+    let page = d.in_page();
+    d.step(vec![event(Key::S, Modifiers::COMMAND, true)]);
+    d.step(vec![Event::WindowFocused(false)]);
+    d.step(vec![Event::WindowFocused(true)]);
+    d.step(vec![event(Key::S, Modifiers::COMMAND, true)]);
+    d.settle().expect("settles");
+    assert_eq!(page.downloads().len(), 2);
+}
+
+/// **In a Mac's browser, which says no key went up while ⌘ is down, two
+/// presses of ⌘S are two saves, and ⌘S held down is not a save for each
+/// repeat.** Red where the second press is read as a repeat, and where
+/// the repeats, a tenth of a second apart, are read as presses.
+#[test]
+fn two_saves_under_one_command_are_two_on_a_macs_page() {
+    let mut d = plate("keys-mac-page");
+    d.on_a_mac();
+    let page = d.in_page();
+    let save = || vec![event(Key::S, Modifiers::COMMAND, true)];
+    d.step(save());
+    for _ in 0..15 {
+        d.step(Vec::new());
+    }
+    d.step(save());
+    d.step(Vec::new());
+    d.step(Vec::new());
+    assert_eq!(page.downloads().len(), 2, "two presses");
+    for _ in 0..10 {
+        d.step(Vec::new());
+        d.step(save());
+    }
+    d.settle().expect("settles");
+    assert_eq!(page.downloads().len(), 2, "held on");
+}
+
+/// **A Redo with nothing to put back leaves a field and its text alone,
+/// and says so**, and is the document's where the field holds only what
+/// it opened with. Red where it enters the text, where it goes without a
+/// word, and where a field merely open keeps the document's Redo.
+#[test]
+fn a_redo_with_nothing_to_put_back_says_so() {
+    let mut d = plate("keys-redo-said");
+    press(&mut d, Modifiers::COMMAND, Key::Z);
+    press(&mut d, SHIFTED, Key::Z);
+    let steps = at(&d);
+    into_the_distance(&mut d, "0.003 m");
+    d.type_text("37").expect("settles");
+    press(&mut d, SHIFTED, Key::Z);
+    assert_eq!(d.focused().as_deref(), Some("37"), "{}", d.dump());
+    assert_eq!(at(&d), steps);
+    let said = "nothing to redo in the field";
+    assert!(d.dump().contains(said), "{}", d.dump());
+    press(&mut d, Modifiers::COMMAND, Key::Z);
+    press(&mut d, Modifiers::COMMAND, Key::Z);
+    assert_eq!(at(&d), steps - 1, "{}", d.dump());
+    press(&mut d, SHIFTED, Key::Z);
+    assert_eq!(at(&d), steps, "{}", d.dump());
+    // A field opened, and its caret moved, and nothing typed.
+    press(&mut d, Modifiers::COMMAND, Key::Z);
+    click(&mut d, "New…");
+    assert!(d.focused().is_some(), "{}", d.dump());
+    press(&mut d, Modifiers::NONE, Key::ArrowLeft);
+    press(&mut d, SHIFTED, Key::Z);
+    assert_eq!(at(&d), steps, "{}", d.dump());
+}
+
+/// **A field opened on an expression has nothing of its own to undo**:
+/// the document's undo it is, and the expression stays. Red where the
+/// field's undo reaches back to the number it showed before it opened.
+#[test]
+fn a_field_opened_on_an_expression_does_not_undo_into_its_number() {
+    let mut d = plate("keys-driven");
+    into_the_distance(&mut d, "0.003 m");
+    d.type_text("2 mm + 3 mm").expect("settles");
+    press(&mut d, Modifiers::NONE, Key::Enter);
+    let steps = at(&d);
+    let shown = (d.screen().iter())
+        .map(|landed| landed.text.clone())
+        .find(|text| text == "5 mm" || text == "0.005 m")
+        .unwrap_or_else(|| panic!("the field: {}", d.dump()));
+    into_the_distance(&mut d, &shown);
+    assert_eq!(d.focused().as_deref(), Some("2 mm + 3 mm"), "the premise");
+    press(&mut d, Modifiers::COMMAND, Key::Z);
+    assert_eq!(at(&d), steps - 1, "{:?}\n{}", d.focused(), d.dump());
+}
+
+/// **What an undo takes away with its field is said, by the button and by
+/// the key.** Red where the line is silent, or leaves out the text.
+#[test]
+fn text_an_undo_takes_away_is_said() {
+    for by_key in [false, true] {
+        let mut d = plate(&format!("keys-text-gone-{by_key}"));
+        into_the_distance(&mut d, "0.003 m");
+        d.type_text("37 zz").expect("settles");
+        press(&mut d, Modifiers::NONE, Key::Enter);
+        if by_key {
+            press(&mut d, Modifiers::COMMAND, Key::Z);
+        } else {
+            click(&mut d, "Undo");
+        }
+        let said = "Extrude 1: “37 zz”, typed in a field, was discarded — \
+                    it is no longer in the document";
+        assert!(d.dump().contains(said), "{by_key}: {}", d.dump());
+    }
+}
+
 /// **The file keys say why where there is no file chooser**, in the words
 /// their greyed buttons give; Ctrl+N opens the form and puts the keyboard
 /// in it, and pressed again keeps what was typed there.

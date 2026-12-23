@@ -267,10 +267,6 @@ fn an_undo_that_takes_refused_text_says_so() {
     );
 }
 
-/// **A key while a value is dragged is not silent**: it does something,
-/// **Undo while a value is dragged**, the button still down: said here is
-/// **Typed in the New form, in a label, over a menu**: printed for a
-/// **Save pressed twice with ⌘ held down between**, where a Mac's browser
 /// **The offer pressed twice**, as a double click: the second lands on
 /// nothing that took its place.
 #[test]
@@ -328,8 +324,9 @@ fn typed_and_undone_in_one_frame_is_the_fields() {
     }
 }
 
-/// **An undo while a value is dragged says why it does nothing**, and the
-/// words outlive the drag's next move.
+/// **An undo while a value is dragged says why it does nothing.** The
+/// drag's next move takes the words away
+/// (`work/ux/what-is-refused-in-a-drag-is-said-until-the-next-move.md`).
 #[test]
 fn an_undo_during_a_drag_says_why_not() {
     const SAID: &str = "a drag is still open";
@@ -349,9 +346,6 @@ fn an_undo_during_a_drag_says_why_not() {
     }
     assert_eq!(at(&d), steps);
     assert!(d.dump().contains(SAID), "{}", d.dump());
-    d.step(vec![Event::PointerMoved(from + Vec2::new(60.0, 0.0))]);
-    d.step(Vec::new());
-    assert!(d.dump().contains(SAID), "one move took it: {}", d.dump());
 }
 
 /// **A field gone back to starts its undo afresh**: the text it held
