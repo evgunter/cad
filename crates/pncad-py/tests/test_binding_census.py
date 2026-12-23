@@ -1608,7 +1608,7 @@ BOUND_AS = {
     "SettleVerdict": "MassMeasurement.verdict",
     # What an undetermined claim would hold at crosses on the refusal:
     # `ValidationError.tolerance` or `.range`.
-    "HoldsAt": "Body.measure",
+    "HoldsAt": "Body.validate_geometric_measured",
     # A sign's verdict: `"outer"` or `"void"`, the same words.
     "ShellRole": "MassMeasurement.verdict",
     # `MassMeasurement::met`'s refusal: Python raises `ValidationError`
