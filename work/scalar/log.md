@@ -2305,3 +2305,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **PR 10241** is frozen at `c4c5e6ae6b4`; its new rows pass and each of its mutants reddens one. The first of its two possible reviewers has started.
 - **A question that came up**: a fit whose bound was never finite refuses as `BoundNotFinite` and not as a reached cap, since no round lowered a bound; a quarter cylinder (offset 1e-8, tolerance 1e-3) refuses so at factor 1 and fits at eight times the caps. `[failure]` asks whether refining still narrowed the question. Whether fewer cells without a bound from round to round is such a narrowing is asked of the reviewer, and of the author in numbers. The ratified words are not in question.
+
+## 2026-12-23 23:48Z: PR 10159, the pole's cost, second ruling
+
+- **The orchestrator's two repairs were tried and do not help** (8.4 s to 7.1 s at best, with a looser δ): the parts near the pole are few, and nearly all of the 1,291 for a quarter are cut so that a sheet's normals stand within 0.25 of one axis. The author took them out again.
+- **Ruled instead**: the change is read coarsely first, and finely only where the coarse reading leaves the claim open, since any upper bound on δ settles a claim that is clear of it. The author's own repair (first derivatives alone) is tried with it. The aim is for a claim far from its bound to cost less than the walk (0.28 s on the dome); what a claim at its bound still costs is filed.
+- **PR 10241**: on a bound that was never finite, the share of the chart without one falls in the round before the cap in one of the two fits that more work answers, and in no fit that 32 times the work does not. To be settled with the review.
+- **PR 10129** is ready at `69698e680b7`; it waits for the hold.
