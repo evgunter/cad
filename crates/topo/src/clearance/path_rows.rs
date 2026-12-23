@@ -321,7 +321,8 @@ fn a_foot_beside_a_seam_is_found_from_either_side_of_it() {
             );
         }
     }
-    let across = feet([1e-6, 0.1], [-0.02, 0.1], false);
+    // Past the level of the seam: nearer it, an end is held to the seam.
+    let across = feet([100.0 * level, 0.1], [-0.02, 0.1], false);
     assert!(
         across.is_some_and(|[a, b]| a.off.max(b.off) < 1e-12),
         "across the seam: {across:?}"
