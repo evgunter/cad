@@ -308,12 +308,12 @@ fn arch(h: f64) -> Edge {
 }
 
 /// An edge at most `h` high from the origin to `x = 4` but for one rise,
-/// near 0.4 m high and 6 cm wide, just past its middle.
-fn one_narrow_rise(h: f64) -> Edge {
-    let at = 0.533;
+/// near 0.4 m high and `width` of its length wide, just past its middle.
+fn one_narrow_rise(h: f64, width: f64) -> Edge {
+    let at = 0.5333;
     Edge {
         degree: 2,
-        interior: [0.0, 1.0, 2.0, 3.0].map(|k| at + 0.005 * k).to_vec(),
+        interior: [0.0, 1.0, 2.0, 3.0].map(|k| at + width * k / 3.0).to_vec(),
         heights: vec![0.0, h, h, 0.5, h, h, 0.0],
     }
 }
@@ -334,8 +334,8 @@ struct Solid<'a> {
 }
 
 impl Solid<'_> {
-    fn step(&self, eps: f64) -> String {
-        let mut w = W(Vec::new());
+    /// The solid's `MANIFOLD_SOLID_BREP`.
+    fn brep(&self, w: &mut W) -> u64 {
         let at: BTreeMap<&str, P> = self.points.iter().copied().collect();
         let vert: BTreeMap<&str, u64> = self.points.iter().map(|&(n, p)| (n, w.vert(p))).collect();
         let mut edges: BTreeMap<(&str, &str), u64> = BTreeMap::new();
@@ -381,34 +381,48 @@ impl Solid<'_> {
         }
         let fl: Vec<String> = faces.iter().map(|k| format!("#{k}")).collect();
         let shell = w.emit(format!("CLOSED_SHELL('', ({}));", fl.join(", ")));
-        let brep = w.emit(format!("MANIFOLD_SOLID_BREP('dip', #{shell});"));
-        let ax = w.placement((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0));
-        let lu = w.emit("( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($, .METRE.) );".into());
-        let au = w.emit("( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($, .RADIAN.) );".into());
-        let su = w.emit("( NAMED_UNIT(*) SI_UNIT($, .STERADIAN.) SOLID_ANGLE_UNIT() );".into());
-        let um = w.emit(format!("UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE({eps:e}), #{lu}, 'distance_accuracy_value', '');"));
-        let ctx = w.emit(format!("( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{um})) GLOBAL_UNIT_ASSIGNED_CONTEXT((#{lu}, #{au}, #{su})) REPRESENTATION_CONTEXT('Context #1', '3D') );"));
-        let rep = w.emit(format!(
-            "ADVANCED_BREP_SHAPE_REPRESENTATION('', (#{ax}, #{brep}), #{ctx});"
-        ));
-        let app = w.emit(
-            "APPLICATION_CONTEXT('core data for automotive mechanical design processes');".into(),
-        );
-        w.emit(format!("APPLICATION_PROTOCOL_DEFINITION('international standard', 'automotive_design', 2000, #{app});"));
-        let pc = w.emit(format!("PRODUCT_CONTEXT('', #{app}, 'mechanical');"));
-        let prod = w.emit(format!("PRODUCT('dip', 'dip', '', (#{pc}));"));
-        let pdf = w.emit(format!("PRODUCT_DEFINITION_FORMATION('', '', #{prod});"));
-        let pdc = w.emit(format!(
-            "PRODUCT_DEFINITION_CONTEXT('part definition', #{app}, 'design');"
-        ));
-        let pd = w.emit(format!("PRODUCT_DEFINITION('design', '', #{pdf}, #{pdc});"));
-        let pds = w.emit(format!("PRODUCT_DEFINITION_SHAPE('', '', #{pd});"));
-        w.emit(format!("SHAPE_DEFINITION_REPRESENTATION(#{pds}, #{rep});"));
-        format!(
-            "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''), '2;1');\nFILE_NAME('dip.step', '1970-01-01T00:00:00', (''), (''), 'probe', '', '');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));\nENDSEC;\nDATA;\n{}\nENDSEC;\nEND-ISO-10303-21;\n",
-            w.0.join("\n")
-        )
+        w.emit(format!("MANIFOLD_SOLID_BREP('dip', #{shell});"))
     }
+
+    fn step(&self, eps: f64) -> String {
+        file(&[self], eps)
+    }
+}
+
+/// The file of one part of `solids`.
+fn file(solids: &[&Solid<'_>], eps: f64) -> String {
+    let mut w = W(Vec::new());
+    let breps: Vec<String> = solids
+        .iter()
+        .map(|s| format!("#{}", s.brep(&mut w)))
+        .collect();
+    let ax = w.placement((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0));
+    let lu = w.emit("( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($, .METRE.) );".into());
+    let au = w.emit("( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($, .RADIAN.) );".into());
+    let su = w.emit("( NAMED_UNIT(*) SI_UNIT($, .STERADIAN.) SOLID_ANGLE_UNIT() );".into());
+    let um = w.emit(format!("UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE({eps:e}), #{lu}, 'distance_accuracy_value', '');"));
+    let ctx = w.emit(format!("( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{um})) GLOBAL_UNIT_ASSIGNED_CONTEXT((#{lu}, #{au}, #{su})) REPRESENTATION_CONTEXT('Context #1', '3D') );"));
+    let rep = w.emit(format!(
+        "ADVANCED_BREP_SHAPE_REPRESENTATION('', (#{ax}, {}), #{ctx});",
+        breps.join(", ")
+    ));
+    let app = w.emit(
+        "APPLICATION_CONTEXT('core data for automotive mechanical design processes');".into(),
+    );
+    w.emit(format!("APPLICATION_PROTOCOL_DEFINITION('international standard', 'automotive_design', 2000, #{app});"));
+    let pc = w.emit(format!("PRODUCT_CONTEXT('', #{app}, 'mechanical');"));
+    let prod = w.emit(format!("PRODUCT('dip', 'dip', '', (#{pc}));"));
+    let pdf = w.emit(format!("PRODUCT_DEFINITION_FORMATION('', '', #{prod});"));
+    let pdc = w.emit(format!(
+        "PRODUCT_DEFINITION_CONTEXT('part definition', #{app}, 'design');"
+    ));
+    let pd = w.emit(format!("PRODUCT_DEFINITION('design', '', #{pdf}, #{pdc});"));
+    let pds = w.emit(format!("PRODUCT_DEFINITION_SHAPE('', '', #{pd});"));
+    w.emit(format!("SHAPE_DEFINITION_REPRESENTATION(#{pds}, #{rep});"));
+    format!(
+        "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''), '2;1');\nFILE_NAME('dip.step', '1970-01-01T00:00:00', (''), (''), 'probe', '', '');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));\nENDSEC;\nDATA;\n{}\nENDSEC;\nEND-ISO-10303-21;\n",
+        w.0.join("\n")
+    )
 }
 
 /// Between two loops of one face in a [`Solid`]'s plane.
@@ -511,6 +525,34 @@ fn closed(edge: Edge) -> Solid<'static> {
         (vec!["o", "g1", "d1", "cm"], [1, 2], false),
     ];
     solid
+}
+
+/// A unit cube at `x = 20`, clear of every blade.
+fn apart() -> Solid<'static> {
+    let corner = |x: f64, y: f64, z: f64| (20.0 + x, y, z);
+    Solid {
+        points: vec![
+            ("p0", corner(0.0, 0.0, 0.0)),
+            ("p1", corner(1.0, 0.0, 0.0)),
+            ("p2", corner(1.0, 1.0, 0.0)),
+            ("p3", corner(0.0, 1.0, 0.0)),
+            ("q0", corner(0.0, 0.0, 1.0)),
+            ("q1", corner(1.0, 0.0, 1.0)),
+            ("q2", corner(1.0, 1.0, 1.0)),
+            ("q3", corner(0.0, 1.0, 1.0)),
+        ],
+        edge: flat_at_the_vertex(),
+        splines: Vec::new(),
+        planes: vec![
+            (vec!["p0", "p3", "p2", "p1"], minus(Z)),
+            (vec!["q0", "q1", "q2", "q3"], Z),
+            (vec!["p0", "p1", "q1", "q0"], minus(Y)),
+            (vec!["p2", "p3", "q3", "q2"], Y),
+            (vec!["p1", "p2", "q2", "q1"], X),
+            (vec!["p3", "p0", "q0", "q3"], minus(X)),
+        ],
+        ruled: Vec::new(),
+    }
 }
 
 /// What the import of `solid` refuses at rest.
@@ -667,7 +709,7 @@ fn a_lune_between_an_edge_and_a_face_within_the_band_is_refused_by_tier_3() {
 /// Red if the edge is read at a few fixed points.
 #[test]
 fn an_edge_that_clears_the_floor_over_a_short_stretch_is_no_lune() {
-    let errors = findings(&closed(one_narrow_rise(4.0 * Tol::witness().eps())));
+    let errors = findings(&closed(one_narrow_rise(4.0 * Tol::witness().eps(), 0.015)));
     assert!(
         !errors.is_empty()
             && !errors
@@ -677,15 +719,50 @@ fn an_edge_that_clears_the_floor_over_a_short_stretch_is_no_lune() {
     );
 }
 
+/// **A clear stretch narrower than the steps the edge is read in is not
+/// found, and the edge refuses by name at both ends**: the same rise 1.2 mm
+/// wide, under a thousandth of the 4 m, between two of the 1024 points. Its
+/// words ask for the edge or the face to be moved. A valid lune that thin is
+/// refused with it; red if it is passed unread.
+#[test]
+fn a_clear_stretch_past_the_finest_step_is_refused_by_name() {
+    let errors = findings(&closed(one_narrow_rise(4.0 * Tol::witness().eps(), 3e-4)));
+    let never = errors.iter().filter(|e| {
+        matches!(
+            e,
+            topo::ValidationError::EdgeAlongFaceUnread {
+                cause: topo::AlongRefused::NeverClear,
+                ..
+            }
+        ) && e.to_string().contains("clearly curves away")
+    });
+    assert_eq!((never.count(), errors.len()), (2, 2), "{errors:?}");
+}
+
 /// **An edge lying on the floor is refused by name where no record states
 /// it.** The edge runs from the origin to a vertex of the floor's far side,
 /// on the floor and at most 0.3 ε over it: a coincidence, which tier 3 hands
-/// to the gate and the gate refuses as an unrecorded overlap of that edge
-/// and that face. Red if it is dropped without a trace.
+/// on and the solid's own finish refuses as an unrecorded overlap of that
+/// edge and that face. The file holds a second solid, so each is finished
+/// alone. Red if the edge is dropped without a trace.
+///
+/// A file of the one solid is finished as a `⊔` alone, which reports a
+/// coincidence and refuses none, so there the question refuses the body
+/// first, for its budget.
 #[test]
 fn a_blade_whose_edge_lies_on_the_floor_is_refused_as_an_unrecorded_overlap() {
+    let tol = Tol::witness();
     for bands in [0.0, 0.3] {
-        let errors = findings(&closed(arch(bands * Tol::witness().eps())));
+        let solid = closed(arch(bands * tol.eps()));
+        let two = file(&[&solid, &apart()], tol.eps());
+        let errors = match import_step(&two, &ImportOptions::default(), tol) {
+            Err(StepImportError::TierInvalid {
+                solid: Some(_),
+                errors,
+                ..
+            }) => errors,
+            other => panic!("{bands} ε: the blade refuses alone: {other:?}"),
+        };
         assert!(
             matches!(
                 errors.as_slice(),
@@ -695,6 +772,14 @@ fn a_blade_whose_edge_lies_on_the_floor_is_refused_as_an_unrecorded_overlap() {
                 }]
             ),
             "{bands} ε: {errors:?}"
+        );
+        let errors = findings(&solid);
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [topo::ValidationError::EmbeddingUncertified { .. }]
+            ),
+            "{bands} ε, alone in its file: {errors:?}"
         );
     }
 }

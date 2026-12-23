@@ -418,7 +418,7 @@ pub(crate) struct EdgeOnFace {
 /// **The coincidences tier 3 found**, each pair of cells once, returned
 /// beside its facts and never among them. The at-rest gate reads them
 /// (`crate::census::unbacked`) and refuses each that no record backs; every
-/// other reader of tier 3 says it leaves them
+/// other reader of tier 3, a `⊔`'s finish among them, says it leaves them
 /// ([`Self::left_to_the_gate`]).
 #[derive(Debug, Default)]
 #[must_use]

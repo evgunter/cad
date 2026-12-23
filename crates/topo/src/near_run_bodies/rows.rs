@@ -1219,12 +1219,8 @@ fn a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear() {
 fn a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds() {
     let h = 0.5 * band();
     let built = the_notched_tongue(h);
-    let (pair, body) = read_pair_refused_along(
-        "the notched tongue",
-        &built,
-        ["A", "B"],
-        &[[12, 22, 7], [16, 23, 10]],
-    );
+    let (pair, body) =
+        read_pair_refused_along("the notched tongue", &built, ["A", "B"], &[[12, 22, 7]]);
     assert!(
         names_a_part_in_band(&pair, h, &built, NOTCHED_TONGUE_IN_BAND),
         "the notched tongue at {SCALAR}: A, B: {pair:?}"

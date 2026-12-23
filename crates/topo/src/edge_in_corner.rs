@@ -42,8 +42,9 @@
 //!
 //! **An edge lying on the face is no tangency** but a coincidence
 //! ([`lies`]), as two edges along one carrier are: it is handed on
-//! ([`crate::rest_facts::EdgeOnFace`]) and the at-rest gate refuses it
-//! where no edge–face record backs it.
+//! ([`crate::rest_facts::EdgeOnFace`]) and [`crate::finish()`] refuses it
+//! where no edge–face record backs it. A `⊔`'s finish leaves both to its
+//! census, which reports what it finds and refuses nothing.
 //!
 //! **An undecided place is read on.** Where the edge's order against a
 //! bound of the corner is not decided it is taken as inside: a decided bend
@@ -56,10 +57,19 @@
 //! an edge with no certified carrier (check 2's); an edge of another
 //! vertex on the same point, which is a tie of the solid with itself,
 //! tier 3′'s; and a straight edge in band of a straight rim of the corner
-//! that does not lie on it, which stays in band of the rim over its whole
-//! length and which the embedding question refuses by the part and its
-//! distance (`near_run_bodies`, `tongue_rows`). None of these keeps a
-//! fact.
+//! that does not lie on it. None of these keeps a fact.
+//!
+//! **Why that last pair needs none.** Whether two straight sides leave
+//! along one ray is their sine at the shorter of the two
+//! ([`crate::tied_vertex::tied`]). Where it is not decided apart there, the
+//! shorter's far end is within the band of the longer, so of the other's
+//! face. That end is no vertex the two faces share, since two straight
+//! edges between the same two points lie on one line, so it is a part off
+//! what they share, and the embedding question asks each such part its
+//! distance and refuses it by name (`crate::clearance::part_distance`;
+//! `near_run_bodies::rows::a_plane_sliver_is_refused_by_its_far_part_by_name`).
+//! One that leaves the band sooner is decided apart by that same sine, and
+//! is read here like any other.
 
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign};
 
@@ -672,8 +682,9 @@ mod rows {
     /// found along one line: an edge along the floor is read whichever way it
     /// leaves, between the two sides or past them. One that lies along the
     /// slit is a coincidence with it, whichever of the two sides it is found
-    /// along, and is not read against the face. Red if a slit's corner is
-    /// read as outside, or an edge on it is read twice.
+    /// along, and is not read against the face. No body reaches this: the
+    /// corner is a cube's, told that its two sides are one line. Red if a
+    /// slit's corner is read as outside, or an edge on it is read twice.
     #[test]
     fn an_edge_at_a_slits_end_is_read_all_round_it_and_not_along_it() {
         let along = |dir, one_line: &dyn Fn([crate::EdgeKey; 3]) -> Vec<[crate::EdgeKey; 2]>| {
