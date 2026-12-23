@@ -272,26 +272,27 @@ pub fn trim_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
                 (lo.min(r.0), hi.max(r.1))
             });
         let (from, to) = touched(laps, (lo, hi), |over| on(axis, over) <= band.zero());
-        if (from, to) == (0, 0) {
-            continue;
-        }
         if to.saturating_sub(from) >= COVER_LAPS {
             return Err(refuse(
                 "a NURBS-face boundary over more laps of its closed chart than a face has",
             ));
         }
-        let drift;
-        (net, drift) = match axis {
-            ChartAxis::U => net.repeated_u(laps, (from, to))?,
-            ChartAxis::V => {
-                let (turned, drift) = net.transposed().repeated_u(laps, (from, to))?;
-                (turned.transposed(), drift)
-            }
-        };
+        let mut drift = 0.0;
+        if (from, to) != (0, 0) {
+            (net, drift) = match axis {
+                ChartAxis::U => net.repeated_u(laps, (from, to))?,
+                ChartAxis::V => {
+                    let (turned, drift) = net.transposed().repeated_u(laps, (from, to))?;
+                    (turned.transposed(), drift)
+                }
+            };
+        }
         let (first, last) = (laps.line(from), laps.line(to + 1));
         for (chord, (lo, hi)) in chords.iter_mut().zip(ranges) {
             let over = (first - lo).max(hi - last).max(0.0);
-            chord.env = chord.env + Interval::point(on(axis, drift));
+            if drift > 0.0 {
+                chord.env = chord.env + Interval::point(on(axis, drift));
+            }
             if over > 0.0 {
                 charge(chord, on(axis, over));
             }
@@ -437,6 +438,34 @@ mod tests {
             "the seam's row is {:?}",
             seam[0]
         );
+    }
+
+    /// **A run past two seams is charged in each**, where it is past the
+    /// band's zero in the two together and in neither alone, so that no lap
+    /// is laid. *Breaks if* a channel that lays no lap charges nothing.
+    #[test]
+    fn a_run_past_two_seams_that_lays_no_lap_is_charged() {
+        let turn = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0), (1.0, 0.0)];
+        let knots = || spline::KnotVector::clamped(vec![0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0], 1);
+        let tube = turn
+            .iter()
+            .flat_map(|&(x, y)| turn.map(|(r, z)| Point3::new((3.0 + r) * x, (3.0 + r) * y, z)));
+        let torus = NurbsSurface::new(
+            knots().unwrap(),
+            knots().unwrap(),
+            tube.collect(),
+            vec![1.0; 25],
+        )
+        .unwrap();
+        let metres = crate::ssi::certify::escape_meter(&torus);
+        let share = |unit: f64| 0.7 * band().zero() / unit;
+        let (u, v) = (share(metres((1.0, 0.0))), share(metres((0.0, 1.0))));
+        let at = |u: f64, v: f64| (Interval::point(u), Interval::point(v));
+        let mut corner = chord(0.9, 1.0);
+        (corner.a, corner.b) = (at(0.9, 0.9), at(1.0 + u, 1.0 + v));
+        let (chords, _) = trim_in_cover(vec![corner], &torus, band()).unwrap();
+        let env = chords[0].env.hi();
+        assert!(env >= 2.0 * 1.39 * band().zero(), "{env:e} charged");
     }
 
     /// **A wall with unequal weights is repeated where its knots move
