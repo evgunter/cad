@@ -27,8 +27,7 @@
 //! enclosed region away. A margin above ε says "this boundary encloses
 //! material no ε-scale point perturbation can unwind"; one below it
 //! says the region is thinner than the model's own resolution.
-//! Precedents: `validate`'s `positive_volume` (V/A) and the splitter's
-//! `split_section_area` (2|A|/P, the same mean width).
+//! Precedent: the splitter's `split_section_area` (2|A|/P, the same mean width).
 //!
 //! `P` is the closed region's own boundary: each half-edge contributes
 //! its arc length (below), and an open run's closing curve is one more

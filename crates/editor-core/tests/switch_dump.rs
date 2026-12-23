@@ -17,7 +17,7 @@
 
 use crate::corpus;
 
-use editor_core::{CancelToken, EvalOptions, NodeResult, ValuePayload, evaluate};
+use editor_core::{CancelToken, EvalOptions, NodeStanding, Stand, ValuePayload, evaluate};
 use geom_core::Tol;
 
 #[test]
@@ -36,8 +36,8 @@ fn dump_corpus_payloads() {
         let mut out = String::new();
         for id in &ev.order {
             out.push_str(&format!("== node {id:?}\n"));
-            match ev.nodes.get(id) {
-                Some(NodeResult::Ok(v)) => match &v.payload {
+            match ev.stand(*id) {
+                Ok(Stand::Value(v)) => match &v.payload {
                     ValuePayload::Profile(p) => {
                         // Geometry only: the validated profile (the
                         // naming anchor is new machinery, diffed via
@@ -46,14 +46,15 @@ fn dump_corpus_payloads() {
                     }
                     other => out.push_str(&format!("{other:?}\n")),
                 },
-                Some(NodeResult::Members(f)) => {
-                    out.push_str(&format!("MEMBERS {:?}\n", f.content_key))
+                Ok(Stand::Family(f)) => out.push_str(&format!("MEMBERS {:?}\n", f.content_key)),
+                Err(NodeStanding::Failed { .. }) => {
+                    let e = crate::fixture::own_failure(&ev, *id).expect("its own error");
+                    out.push_str(&format!("FAILED {e:?}\n"));
                 }
-                Some(NodeResult::Failed(e)) => out.push_str(&format!("FAILED {e:?}\n")),
-                Some(NodeResult::Poisoned { through }) => {
+                Err(NodeStanding::Poisoned { through, .. }) => {
                     out.push_str(&format!("POISONED {through:?}\n"));
                 }
-                None => out.push_str("MISSING\n"),
+                Err(_) => out.push_str("MISSING\n"),
             }
         }
         std::fs::write(dir.join(format!("{}.txt", d.name)), out).unwrap();
