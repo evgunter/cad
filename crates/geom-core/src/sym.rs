@@ -2416,16 +2416,17 @@ struct AtomInfo {
 ///   in them is in the drive's table and every atom record is its
 ///   id's, so a hit or a miss changes a cost and no answer. With no
 ///   drive installed they are the table.
-/// - **The leaf's input**: `params`, the box's brackets, and the dials
+/// - **The leaf's input**: `params`, the box's brackets; and the dials
 ///   (`budget`, `rules`, `retry`) and `witness`, the same for every
 ///   leaf of a drive.
-/// - **Caches valid for the leaf**: `forms_early`, `trig_closed`,
-///   `reductions`, `budget_frozen`, `budget_short`. Each is a function of its key, the
-///   dials and the brackets.
-/// - **A node's** ([`NodeState`], `node`): the registry, the counts,
-///   the retry memos their guard counts, the door memo and the plain
-///   roots. A node's scope opens with none of another node's.
-///
+/// - **What the leaf read over the brackets**, forgotten where one
+///   changes ([`Session::bracket`]): `over_brackets` and `reads`.
+/// - **The leaf's caches that read no bracket**: `trig_closed` and
+///   `reductions`, functions of their keys, the dials and the atom
+///   records.
+/// - **A node's** ([`NodeState`]), which opens with none of another
+///   node's. Its `node_forms` were read over the brackets too, and are
+///   forgotten with the leaf's.
 /// - **Names**: `mints`, the count each closed mint scope stopped at
 ///   ([`mint`]), beside the thread's open scope; a value with no
 ///   expression is named by the scope that minted it.
@@ -2448,15 +2449,16 @@ struct Session {
     /// The PLAIN quotient forms — every atom opaque, rule A0 only (the
     /// constant fold, which cannot cost a cancellation). Rules A/B are
     /// applied afterwards over the top residual ([`algebra::reduce`])
-    /// and per node in `forms_early`; nothing ruled is memoized here.
+    /// and per node in the early forms ([`OverBrackets`]); nothing ruled
+    /// is memoized here.
     forms: IdMap<Arc<Form>>,
-    /// The EARLY-reduced forms (`SymRules::early`), a second memo
-    /// beside the plain one.
-    forms_early: IdMap<Arc<Form>>,
+    /// What the leaf read over its brackets ([`OverBrackets`]).
+    over_brackets: OverBrackets,
     /// The `f64` bracket of each document parameter this leaf was
     /// evaluated over, by the parameter's indeterminate id — recorded
-    /// by [`Sym::param_over`] and read by the decision read
-    /// ([`signed`]) and the point reading ([`point`]).
+    /// by [`Session::bracket`] alone, and read by the decision read
+    /// ([`signed`]), the point reading ([`point`]) and the read door
+    /// ([`read`]).
     params: IndetMap<(f64, f64)>,
     /// The count each closed mint scope stopped at, by the scope's
     /// name, so a scope opened again in this session mints on from
@@ -2515,17 +2517,6 @@ struct Session {
     /// ([`with_deferred_session`](self::deferred::with_deferred_session)): `None` in every other session, which
     /// discharges each decision as it is taken.
     deferred: Option<std::collections::HashMap<u32, deferred::Pending>>,
-    /// **The nodes the first early walk froze on the session's budget**
-    /// ([`froze_on_its_budget`]): a form past a term or degree bound, as
-    /// against one the ring's guards refused
-    /// ([`form::Refusal::Ring`]).
-    budget_frozen: IdSet,
-    /// **The nodes whose first early form the budget cost something
-    /// without freezing them** ([`form::fell_short`]: a gcd or a
-    /// division out of work, a root square held), and every node built
-    /// over one — read beside [`Session::budget_frozen`] by
-    /// [`froze_on_its_budget`].
-    budget_short: IdSet,
     /// Which table this session's nodes are in ([`table`]): the
     /// drive's, or one of its own.
     table: u64,
@@ -2538,16 +2529,11 @@ struct Session {
     /// back to the drive. It decides nothing symbolically that the node
     /// itself would not: the unknown is an indeterminate of its own.
     unknown: IdSet,
-    /// **The point reading of each node this leaf read** ([`point`]):
-    /// its certified enclosure with every parameter at the leaf's point,
-    /// `None` where it declines. A function of the node and the
-    /// brackets, so a bracket recorded or moved clears it
-    /// ([`Sym::param_over`]).
-    points: IdMap<Option<crate::interval::Interval>>,
     /// **The read door's first-order enclosures** ([`read`]), one per
     /// node and domain rule, over this leaf's brackets: a function of the
     /// node and the brackets, so a bracket recorded or moved clears it
-    /// with `points`.
+    /// ([`Session::bracket`]). It stands beside [`OverBrackets`] because
+    /// it decides what it keeps across a move (`read::Memo::forget`).
     reads: read::Memo,
     /// Times the retry ladder's growth guard withheld an attempt (read
     /// by the contradiction instrument's report).
@@ -2568,6 +2554,54 @@ struct Session {
     stated: Vec<(SymId, SymId)>,
 }
 
+/// **What the leaf holds that was read over its brackets**, the read
+/// door's own memo aside: each a function of its key, the dials and the
+/// brackets. A cache whose builder reads a bracket, itself or through a
+/// form an early walk built, is a field here (or of
+/// [`NodeOverBrackets`], where it is a node's), and [`Session::bracket`]
+/// forgets the whole.
+#[derive(Default)]
+struct OverBrackets {
+    /// The EARLY-reduced forms (`SymRules::early`), a second memo
+    /// beside the plain one. One takes a `select`'s, `min`'s or `max`'s
+    /// arm where the decision read settles it over the brackets.
+    forms_early: IdMap<Arc<Form>>,
+    /// **The nodes the first early walk froze on the session's budget**
+    /// ([`froze_on_its_budget`]): a form past a term or degree bound, as
+    /// against one the ring's guards refused
+    /// ([`form::Refusal::Ring`]).
+    budget_frozen: IdSet,
+    /// **The nodes whose first early form the budget cost something
+    /// without freezing them** ([`form::fell_short`]: a gcd or a
+    /// division out of work, a root square held), and every node built
+    /// over one — read beside `budget_frozen` by
+    /// [`froze_on_its_budget`].
+    budget_short: IdSet,
+    /// **The point reading of each node this leaf read** ([`point`]):
+    /// its certified enclosure with every parameter at the leaf's point,
+    /// `None` where it declines.
+    points: IdMap<Option<crate::interval::Interval>>,
+}
+
+/// **What a node's scope holds that was read over the brackets**: the
+/// node's half of [`OverBrackets`], forgotten with it.
+#[derive(Default)]
+struct NodeOverBrackets {
+    /// **The door-reduced forms** ([`SymRules::registered`]): the early
+    /// walk with the node's `registry` applied, a memo beside the early
+    /// one so that a decision the early form answers never pays for the
+    /// registry. A function of `registry` too, so it is the node's and a
+    /// registration clears it; never built while the registry is empty.
+    forms_door: IdMap<Arc<Form>>,
+    /// **The retry attempts' memos, one entry per attempt beyond the
+    /// first** ([`SymRetry`]). An attempt's forms are built under its
+    /// own rules or ring bound and are never read into the first
+    /// attempt's. [`SymRetry::max_forms`] guards each entry, so the
+    /// guard counts this node's forms; a registration clears every
+    /// attempt's door memo as it clears `forms_door`.
+    retries: Vec<RetryMemo>,
+}
+
 /// **What one node holds in the session while its scope is open**
 /// ([`MintScope::node`]): everything a decision reads or writes that is
 /// the node's and not the leaf's or the drive's. A node's scope opens
@@ -2582,26 +2616,16 @@ struct NodeState {
     /// consulted by the door walk alone. The identities of the records
     /// the scope has read ([`reads`], and the records it was opened
     /// over) and the ones it has registered since; nothing of the scope
-    /// it was opened inside.
+    /// it was opened inside. Each holds at every value of its inputs
+    /// ([`Real::register_equal`]), so it outlives a moved bracket.
     registry: IdMap<SymId>,
     /// The registrations made inside this scope, in the order made, as
     /// the registry recorded them: what [`NodeRecord`] carries.
     identities: Vec<(SymId, SymId)>,
     /// The brackets recorded inside this scope ([`NodeRecord`]).
     brackets: Vec<(u128, (f64, f64))>,
-    /// **The door-reduced forms** ([`SymRules::registered`]): the early
-    /// walk with `registry` applied, a memo beside the early one so
-    /// that a decision the early form answers never pays for the
-    /// registry. A function of `registry`, so it is the node's and a
-    /// registration clears it; never built while the registry is empty.
-    forms_door: IdMap<Arc<Form>>,
-    /// **The retry attempts' memos, one entry per attempt beyond the
-    /// first** ([`SymRetry`]). An attempt's forms are built under its
-    /// own rules or ring bound and are never read into the first
-    /// attempt's. [`SymRetry::max_forms`] guards each entry, so the
-    /// guard counts this node's forms; a registration clears every
-    /// attempt's door memo as it clears `forms_door`.
-    retries: Vec<RetryMemo>,
+    /// What the node read over the brackets ([`NodeOverBrackets`]).
+    node_forms: NodeOverBrackets,
     /// What this node's decisions came to. `frozen` is the plain
     /// freezes made while the scope was open.
     counts: SymCounts,
@@ -2918,9 +2942,26 @@ impl Session {
     /// plain and early memos never consult the registry.
     fn state(&mut self, a: SymId, b: SymId) {
         self.node.registry.insert(a, b);
-        self.node.forms_door.clear();
-        for r in &mut self.node.retries {
+        self.node.node_forms.forms_door.clear();
+        for r in &mut self.node.node_forms.retries {
             r.door.clear();
+        }
+    }
+
+    /// **Records `p`'s bracket**, the one writer of `params`. Unless it
+    /// is the bracket `p` has, everything read over the brackets is
+    /// forgotten, the enclosing scopes' as well as the open one's: a
+    /// first bracket too, since what was read before it may have
+    /// declined for want of it.
+    fn bracket(&mut self, p: u128, bracket: (f64, f64)) {
+        let before = self.params.insert(p, bracket);
+        if before == Some(bracket) {
+            return;
+        }
+        self.reads.forget(p, before.is_some());
+        self.over_brackets = OverBrackets::default();
+        for node in self.outer.iter_mut().chain([&mut self.node]) {
+            node.node_forms = NodeOverBrackets::default();
         }
     }
 
@@ -2971,7 +3012,14 @@ impl NodeGuard {
             let outer = sess.outer.pop()?;
             let mut inner = core::mem::replace(&mut sess.node, outer);
             #[cfg(feature = "sym-profile-testing")]
-            profile::retry_memos(&inner.retries.iter().map(RetryMemo::len).collect::<Vec<_>>());
+            profile::retry_memos(
+                &inner
+                    .node_forms
+                    .retries
+                    .iter()
+                    .map(RetryMemo::len)
+                    .collect::<Vec<_>>(),
+            );
             // A served scope closes as the run it was served closed: its
             // record is that run's, and what ran in it before it was
             // served (the work that found its key) is dropped.
@@ -3233,7 +3281,7 @@ impl Session {
             outer: Vec::new(),
             nodes: warm.nodes,
             forms: warm.forms,
-            forms_early: IdMap::default(),
+            over_brackets: OverBrackets::default(),
             params: IndetMap::default(),
             mints: IndetMap::default(),
             atoms: warm.atoms,
@@ -3246,11 +3294,8 @@ impl Session {
             memo,
             nodes_in: None,
             deferred: None,
-            budget_frozen: IdSet::default(),
-            budget_short: IdSet::default(),
             unknown: IdSet::default(),
             table,
-            points: IdMap::default(),
             reads: read::Memo::default(),
             #[cfg(feature = "sym-revalue-testing")]
             withheld: 0,
@@ -3534,6 +3579,7 @@ fn with_session_in<R>(
         profile::session_done(s.nodes.len(), s.atoms.len());
         profile::retry_memos(
             &s.node
+                .node_forms
                 .retries
                 .iter()
                 .map(RetryMemo::len)
@@ -4442,8 +4488,8 @@ fn form_in(
                 .get(&node.kids[0])
                 .cloned()
                 .unwrap_or_else(|| Arc::new(Form::poly(Poly::indet(node.kids[0].bits()))));
-            if notes_causes && sess.budget_short.contains_key(&node.kids[0]) {
-                sess.budget_short.insert(id, ());
+            if notes_causes && sess.over_brackets.budget_short.contains_key(&node.kids[0]) {
+                sess.over_brackets.budget_short.insert(id, ());
             }
             if plain && sess.unknown.contains_key(&node.kids[0]) {
                 sess.unknown.insert(id, ());
@@ -4549,15 +4595,15 @@ fn form_in(
                 None => refusal == Some(form::Refusal::Budget),
             };
             if over && notes_causes {
-                sess.budget_frozen.insert(id, ());
+                sess.over_brackets.budget_frozen.insert(id, ());
             }
             let short = form::take_fell_short()
                 || node
                     .kids()
                     .iter()
-                    .any(|k| sess.budget_short.contains_key(k));
+                    .any(|k| sess.over_brackets.budget_short.contains_key(k));
             if short && notes_causes {
-                sess.budget_short.insert(id, ());
+                sess.over_brackets.budget_short.insert(id, ());
             }
             let made = combined.filter(|f| within(budget, f));
             #[cfg(feature = "sym-profile-testing")]
@@ -4799,7 +4845,7 @@ enum WalkKind {
 }
 
 /// **Which memo a walk reads and fills**: the first attempt's three,
-/// or one retry attempt's early or door table (`NodeState::retries`).
+/// or one retry attempt's early or door table (`NodeOverBrackets::retries`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MemoSlot {
     Plain,
@@ -4833,15 +4879,15 @@ impl Session {
         };
         match slot {
             MemoSlot::Plain => &mut self.forms,
-            MemoSlot::Early => &mut self.forms_early,
-            MemoSlot::Door => &mut self.node.forms_door,
+            MemoSlot::Early => &mut self.over_brackets.forms_early,
+            MemoSlot::Door => &mut self.node.node_forms.forms_door,
             MemoSlot::RetryEarly(k) => {
-                retry(&mut self.node.retries, k);
-                &mut self.node.retries[k].early
+                retry(&mut self.node.node_forms.retries, k);
+                &mut self.node.node_forms.retries[k].early
             }
             MemoSlot::RetryDoor(k) => {
-                retry(&mut self.node.retries, k);
-                &mut self.node.retries[k].door
+                retry(&mut self.node.node_forms.retries, k);
+                &mut self.node.node_forms.retries[k].door
             }
         }
     }
@@ -5113,9 +5159,9 @@ fn keeps_a(id: SymId, op: SymOp) -> Option<bool> {
 /// **Whether the early form of `id` froze a node on its budget**: an
 /// indeterminate of the form, read through every atom's arguments, is a
 /// node the walk froze because its form outgrew the session's term or
-/// degree bound (`form_in`'s freeze, [`Session::budget_frozen`]) — or
+/// degree bound (`form_in`'s freeze, [`OverBrackets::budget_frozen`]) — or
 /// the budget cost the form something without freezing it, at `id` or
-/// below ([`Session::budget_short`]: a cancellation a gcd or a division
+/// below ([`OverBrackets::budget_short`]: a cancellation a gcd or a division
 /// ran out of work for, a root square held). A node the ring's guards
 /// froze (a coefficient past its bound, an exponent overflow) is not: a
 /// larger budget would not read it. A poisoned form is no freeze: it
@@ -5128,11 +5174,11 @@ fn froze_on_its_budget(id: SymId) -> Option<bool> {
         if early.poisoned {
             return Some(false);
         }
-        if sess.budget_short.contains_key(&id) {
+        if sess.over_brackets.budget_short.contains_key(&id) {
             return Some(true);
         }
         Some(any_indet(sess, &early, |x| {
-            sess.budget_frozen.contains_key(&SymId(x))
+            sess.over_brackets.budget_frozen.contains_key(&SymId(x))
         }))
     })
 }
@@ -5253,6 +5299,7 @@ fn ladder(sess: &mut Session, id: SymId, path: Path) -> Option<(Rung, u8)> {
         let k = usize::from(attempt) - 1;
         if sess
             .node
+            .node_forms
             .retries
             .get(k)
             .is_some_and(|m| m.len() >= sess.retry.max_forms)
@@ -5370,18 +5417,15 @@ impl<T> Sym<T> {
     /// the installed session for the decision read ([`signed`]) and the
     /// point reading ([`point`]); it is the ONLY value either reads, as
     /// two floats through a certification enclosure (the point reading
-    /// at one point of it), never as the lane scalar. A bracket that is
-    /// new or moved clears the leaf's point readings.
+    /// at one point of it), never as the lane scalar. A bracket that
+    /// is new or moved makes the leaf forget what it read over the
+    /// brackets (`Session::bracket`).
     /// Outside a session the bracket is dropped and this is `param`.
     #[must_use]
     pub fn param_over(symbol: ParamSymbol, value: T, lo: f64, hi: f64) -> Self {
         SESSION.with(|s| {
             if let Some(sess) = s.borrow_mut().as_mut() {
-                let before = sess.params.insert(indet_param(symbol.0), (lo, hi));
-                if before != Some((lo, hi)) {
-                    sess.points.clear();
-                    sess.reads.forget(indet_param(symbol.0), before.is_some());
-                }
+                sess.bracket(indet_param(symbol.0), (lo, hi));
                 if !sess.outer.is_empty() {
                     // One scope holds at most one environment (a part's
                     // run builds its own once), and an environment binds
@@ -6009,9 +6053,13 @@ impl<T: Decide> Sym<T> {
 }
 
 #[cfg(test)]
+mod bracket_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::interval::Interval;
     use crate::predicate::Margin;
     use crate::tolerance::Tol;
 
@@ -6138,7 +6186,14 @@ mod tests {
         SESSION.with(|s| {
             s.borrow()
                 .as_ref()
-                .map(|sess| sess.node.retries.iter().map(RetryMemo::len).collect())
+                .map(|sess| {
+                    sess.node
+                        .node_forms
+                        .retries
+                        .iter()
+                        .map(RetryMemo::len)
+                        .collect()
+                })
                 .unwrap_or_default()
         })
     }
@@ -6281,7 +6336,7 @@ mod tests {
                 let slot = slot.borrow();
                 let sess = slot.as_ref().expect("inside the session");
                 let mut atoms_met = 0;
-                for form in sess.forms_early.values() {
+                for form in sess.over_brackets.forms_early.values() {
                     for poly in [&form.num, &form.den] {
                         for mono in poly.monos() {
                             for &(id, _) in mono {
@@ -7248,6 +7303,184 @@ mod tests {
         } else {
             "numeric"
         }
+    }
+
+    /// The parameter `name` over `[lo, hi]`, at the lane that reads a box.
+    fn over(name: &str, lo: f64, hi: f64) -> Sym<Interval> {
+        Sym::param_over(
+            ParamSymbol::new(test_utils::symbol_id(name)),
+            Interval::from_bounds(lo, hi),
+            lo,
+            hi,
+        )
+    }
+
+    /// A parameter with no bracket, minted where this is called.
+    fn bare(name: &str) -> Sym<Interval> {
+        Sym::param(
+            ParamSymbol::new(test_utils::symbol_id(name)),
+            Interval::from_bounds(1.0, 2.0),
+        )
+    }
+
+    /// The rung and the attempt that prove `m` zero over the brackets the
+    /// session holds, whatever number `m` was made with.
+    fn proved_at(m: Sym<Interval>) -> Option<(Rung, u8)> {
+        note_witness(crate::Witness::Exact);
+        discharge_in(m.node(), Path::Decision)
+    }
+
+    /// **A `select`'s arm taken over one bracket is not served over the
+    /// next**, by the early and the door form of the first attempt and of
+    /// a retry, in the open node scope and in both scopes around it. Each
+    /// margin is zero on the arm `x > 0` takes, by its own rung alone:
+    /// `[1, 2]` settles that arm, and `[-1, 9]` does not, so a zero there
+    /// is false at `x = -1`. The innermost of three scopes moves `x`.
+    /// Red, at the rung and the depth, where a memo survives the move.
+    #[test]
+    fn a_selects_arm_is_read_anew_over_a_moved_bracket() {
+        type S = Sym<Interval>;
+        /// An arm, what it equals, and the registration that takes, if any.
+        type Arm = (S, S, Option<(S, S)>);
+        let six = || {
+            let c = || <S as Real>::from_f64(1.0 / 3.0);
+            let cubed = c() * c() * c();
+            (c() * c() * c() * c() * c() * c(), cubed * cubed)
+        };
+        let early = || {
+            let y = over("y", 0.0, 1.0);
+            (y, y, None)
+        };
+        let door = || {
+            let (y, w) = (over("y", 1.0, 1.0), over("w", 1.0, 1.0));
+            (y, w, Some((y, w)))
+        };
+        let retry = || (six().0, six().1, None);
+        let retry_door = || {
+            let (a, b) = six();
+            let w = over("w", Bounds::lo(a.value()), Bounds::hi(a.value()));
+            (a, w, Some((w, b)))
+        };
+        fn ask(m: S, fact: Option<(S, S)>, at: (Rung, u8), depth: u64) {
+            if let Some((a, b)) = fact {
+                assert_eq!(
+                    a.register_equal(b, Tol::witness()),
+                    SymRegistration::Recorded
+                );
+            }
+            assert_eq!(proved_at(m), Some(at), "over [1, 2], depth {depth}");
+            if depth == 2 {
+                let _ = over("x", -1.0, 9.0);
+            } else {
+                MintScope::current()
+                    .child(&[depth])
+                    .node([], || ask(m, fact, at, depth + 1));
+            }
+            assert_eq!(proved_at(m), None, "{at:?} over [-1, 9], depth {depth}");
+        }
+        let check = |arm: &dyn Fn() -> Arm, at: (Rung, u8)| {
+            with_session_retry(budget(), SymRules::shipped(), ring(512), || {
+                let (a, b, fact) = arm();
+                let x = over("x", 1.0, 2.0);
+                ask((-x).select_le_zero(a, over("z", 0.0, 2.0)) - b, fact, at, 0);
+            });
+        };
+        check(&early, (Rung::Early, 0));
+        check(&door, (Rung::Door, 0));
+        check(&retry, (Rung::Early, 1));
+        check(&retry_door, (Rung::Door, 1));
+    }
+
+    /// **What the budget cost one bracket's form is not said of the
+    /// next's.** Over `[1, 2]` the `select` is `u = y²⁰ + z` and the gcd
+    /// that would cancel it runs out of work; over `[-1, 9]` it is one
+    /// atom, which cancels. Red where `budget_short` survives the move.
+    #[test]
+    fn a_cost_to_the_budget_is_read_anew_over_a_moved_bracket() {
+        let four_terms = SymBudget {
+            max_terms: 4,
+            max_degree: 128,
+        };
+        let (short, _) = with_session(four_terms, || {
+            let (y, z) = (over("y", 1.0, 2.0), over("z", 1.0, 2.0));
+            let lit = Sym::<Interval>::from_f64;
+            let u = (0..19).fold(y, |acc, _| acc * y) + z;
+            let s = (-over("x", 1.0, 2.0)).select_le_zero(u, lit(1.0));
+            let m = (s * (y + lit(1.0)) / (s * (z + lit(2.0)))).sqrt();
+            note_witness(crate::Witness::Exact);
+            let settled = froze_on_its_budget(m.node());
+            let _ = over("x", -1.0, 9.0);
+            [settled, froze_on_its_budget(m.node())]
+        });
+        assert_eq!(short, [Some(true), Some(false)]);
+    }
+
+    /// **The bracket a parameter has forgets nothing, and any other
+    /// forgets all**: a first one of a parameter not read yet, and a
+    /// moved one.
+    #[test]
+    fn only_the_same_bracket_forgets_nothing() {
+        /// The early forms, the point readings and the budget's nodes.
+        fn held() -> [usize; 3] {
+            SESSION.with(|s| {
+                let s = s.borrow();
+                let held = &s.as_ref().expect("inside a session").over_brackets;
+                [
+                    held.forms_early.len(),
+                    held.points.len(),
+                    held.budget_frozen.len(),
+                ]
+            })
+        }
+        let two_terms = SymBudget {
+            max_terms: 2,
+            max_degree: 128,
+        };
+        let _ = with_session(two_terms, || {
+            let (x, y) = (over("x", 1.0, 2.0), over("y", 1.0, 2.0));
+            let fill = || {
+                let _ = froze_on_its_budget((x + y + Sym::from_f64(1.0)).node());
+                let _ = point::refutes((x * y).node());
+                let now = held();
+                assert!(now.iter().all(|n| *n > 0), "each is filled: {now:?}");
+                now
+            };
+            let full = fill();
+            let _ = over("x", 1.0, 2.0);
+            assert_eq!(held(), full, "the same bracket");
+            let _ = over("z", 1.0, 2.0);
+            assert_eq!(held(), [0; 3], "a first bracket");
+            fill();
+            let _ = over("x", 1.0, 3.0);
+            assert_eq!(held(), [0; 3], "a moved bracket");
+        });
+    }
+
+    /// **A parameter minted outside the session is read anew once it has
+    /// a bracket.** Until then the session holds no node for it, so the
+    /// point reading and the early form decline without meeting a
+    /// parameter at all. Red where a first bracket forgets only for a
+    /// parameter that was met.
+    #[test]
+    fn a_parameter_from_outside_is_read_anew_after_its_first_bracket() {
+        let p = bare("p");
+        let read = |before: bool| {
+            with_session(budget(), || {
+                let (y, z) = (over("y", 0.0, 1.0), over("z", 0.0, 2.0));
+                let nonzero = p + Sym::from_f64(1.0);
+                let zero = (-p).select_le_zero(y, z) - y;
+                let ask = || (point::refutes(nonzero.node()), proved_at(zero));
+                if before {
+                    assert_eq!(ask(), (false, None), "no bracket to read");
+                }
+                let _ = over("p", 1.0, 2.0);
+                ask()
+            })
+            .0
+        };
+        let fresh = read(false);
+        assert_eq!(fresh, (true, Some((Rung::Early, 0))));
+        assert_eq!(read(true), fresh, "asked before the bracket too");
     }
 
     /// **The structural question does not read the registry**
