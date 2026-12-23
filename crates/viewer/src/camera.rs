@@ -641,6 +641,23 @@ impl Camera {
         Self::new(centre, distance, self.yaw, self.pitch, self.fov_y, radius)
     }
 
+    /// This camera with its target moved by `by`, its angle, distance and
+    /// scene as they are: what follows a body the picture draws elsewhere.
+    ///
+    /// # Errors
+    ///
+    /// [`CameraError::NotFinite`] for a target that leaves the numbers.
+    pub fn moved_by(&self, by: Vec3<f64>) -> Result<Self, CameraError> {
+        Self::new(
+            self.target + by,
+            self.distance,
+            self.yaw,
+            self.pitch,
+            self.fov_y,
+            self.scene_radius,
+        )
+    }
+
     /// The point the view orbits.
     pub fn target(&self) -> Point3<f64> {
         self.target

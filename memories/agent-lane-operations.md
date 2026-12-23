@@ -190,47 +190,47 @@ raw `cargo` invocations yourself.
 
 **The ways CI silently does not run.** An exhausted Actions SPENDING
 LIMIT kills every job seconds after creation — no steps, no logs,
-`failure` — which reads as runner loss; the tell is unrelated PRs'
-runs dying in the same minutes. No push, empty commit, or re-run
-helps until Ev raises the limit: hold, then re-run the dead head's
-failed jobs once (they died pre-step, so the re-run is legitimate).
-A PR that is CONFLICTING against
-main gets no USABLE check runs (bullet above) — pushes during that window produce
-nothing, and only the push that resolves the conflict gets a run. A run
-can also queue with ZERO jobs behind a superseded run, `mergeable:
-CLEAN`, and never start. And a green job NAME can sit over a SKIPPED
-step. A step can also
-be green having EXECUTED nothing: `cargo clippy --all-targets` and
-`cargo check --all-targets` compile the test targets and run none of
-them, so a root whose only gate row is one of those has its assertions
-type-checked and never evaluated — read a row for what it *runs*, not
-for what it names. Every push cancels the run
-in flight, so hold tracker and log commits until it concludes, then push them
-together. After any push, confirm jobs are actually RUNNING by reading the
-workflow **runs** list, not the PR's checks list; re-roll with a real
-code commit (an empty commit classifies docs-only); and verify coverage
-at the STEP level (`gh api .../jobs`, step conclusions). **The run record is
-the instrument; the workflow source is not.**
+`failure` — which reads as runner loss; the tell is unrelated PRs' runs
+dying in the same minutes. No push, empty commit, or re-run helps until
+Ev raises the limit: hold, then re-run the dead head's failed jobs once
+(they died pre-step, so the re-run is legitimate). A PR that is
+CONFLICTING against main gets no USABLE check runs (bullet above) —
+pushes during that window produce nothing, and only the push that
+resolves the conflict gets a run. A run can also queue with ZERO jobs
+behind a superseded run, `mergeable: CLEAN`, and never start. And a
+green job NAME can sit over a SKIPPED step. A step can also be green
+having EXECUTED nothing: `cargo clippy --all-targets` and `cargo check
+--all-targets` compile the test targets and run none of them, so a root
+whose only gate row is one of those has its assertions type-checked and
+never evaluated — read a row for what it *runs*, not for what it names.
+Every push cancels the run in flight, so where a change is verified by
+that run, push tracker and log commits with the code, or once it
+concludes. After a push whose run you rely on, confirm jobs are actually
+RUNNING by reading the workflow **runs** list, not the PR's checks list;
+re-roll with a real code commit (an empty commit classifies docs-only);
+and verify coverage at the STEP level (`gh api .../jobs`, step
+conclusions). **The run record is the instrument; the workflow source is
+not.**
 
 **Merging — two rules, each guarding a silent or permanent failure
-rather than a red build.** Merge when `gate ok` is green, or when the
-red is INHERITED from main (reproduced on main's own tree, not the
-PR's): that red does not block the merge (Ev, in-chat, 2026-08-31),
-but it must be annotated on the PR with its issue, and the LANE THAT
-CAUSED IT owes the fix — record the debt on the issue and summon that
-lane; never absorb it in passing.
-**A check still running is no reason to wait** (Ev,
-in chat, 2026-11-22): where the risk is low, such as a head that was
-green and has since gained only a merge of main with a straightforward
-conflict or none, merge over the running CI, and cancel a redundant
-run freely. Resolving a
-conflict where **both sides deleted** something: take the union of the
-deletions, **derived from `main`** — "keep both sides" resurrects what
-another lane struck, and it looks clean. After any resolution, grep the
-**whole tree** for conflict markers (`git add -A && git commit
---no-edit` stages a conflicted file verbatim and prompts for nothing),
-then check the post-condition **against the merged tree**, not against
-your diff — a row you never touched cannot appear in your diff.
+rather than a red build.** Merge when the change is verified, by `gate
+ok` or by a local run that covers it
+(`docs/prompts/implementer-discipline.md` §2), or when the red is
+INHERITED from main (reproduced on main's own tree, not the PR's): that
+red does not block the merge (Ev, in-chat, 2026-08-31), but it must be
+annotated on the PR with its issue, and the LANE THAT CAUSED IT owes the
+fix — record the debt on the issue and summon that lane; never absorb it
+in passing. **A check still running is no reason to wait** (Ev, in chat,
+2026-11-22): where the risk is low, such as a head that was green and
+has since gained only a merge of main with a straightforward conflict or
+none, merge over the running CI, and cancel a redundant run freely.
+Resolving a conflict where **both sides deleted** something: take the
+union of the deletions, **derived from `main`** — "keep both sides"
+resurrects what another lane struck, and it looks clean. After any
+resolution, grep the **whole tree** for conflict markers (`git add -A &&
+git commit --no-edit` stages a conflicted file verbatim and prompts for
+nothing), then check the post-condition **against the merged tree**, not
+against your diff — a row you never touched cannot appear in your diff.
 
 **Liveness.** Check every running lane at least hourly (arm
 `hourly-checkin.sh`) — lost wake-on-completion events are endemic.
