@@ -393,7 +393,7 @@ fn a_splits_halves_assembled_record_the_cut_and_unioned_glue_it() {
         report
             .findings
             .iter()
-            .map(|f| (f.check, f.subject))
+            .map(|f| (f.check, f.subject.clone()))
             .collect::<Vec<_>>(),
         [(
             editor_core::CheckId::Unused,
@@ -2023,13 +2023,13 @@ fn inside_an_uncensused_arrival_the_census_confirms_its_records() {
         .findings
         .iter()
         .filter(|f| f.check == editor_core::CheckId::UnprovenCoincidence)
-        .map(|f| f.subject)
+        .map(|f| &f.subject)
         .collect();
     assert!(
         !rows.is_empty()
             && rows
                 .iter()
-                .all(|&subject| subject == editor_core::FindingSubject::Node(united)),
+                .all(|&subject| *subject == editor_core::FindingSubject::Node(united)),
         "the touch is the union's row, reported at the union alone: {report}"
     );
 }

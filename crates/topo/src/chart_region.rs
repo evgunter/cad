@@ -148,6 +148,7 @@
 //! that sign. The in-band residue escalates typed.
 
 use geom::Surface;
+use geom_brep::outline_apart::{self, Interiors};
 use geom_brep::ssi::ChartAxis;
 use geom_core::k_stats::{AttemptEnd, Ended, Magnitude, decide_magnitude, read_in_turn_after};
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
@@ -417,6 +418,12 @@ pub(crate) const OVERLAP_SUBJECT: &str = "how the two faces' regions overlap";
 impl ray_walk::RayRefusal for ChartRegionError {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
         ray_walk::ending_of(self.refusal())
+    }
+}
+
+impl From<Indeterminate> for ChartRegionError {
+    fn from(diag: Indeterminate) -> Self {
+        Self::Escalated(diag)
     }
 }
 
@@ -3400,10 +3407,10 @@ fn matched_area<T: Decide>(
     shift: usize,
     same_face: bool,
     band: Band,
-) -> Result<Sign, Ended<Option<Box<ChartRegionError>>>> {
+) -> Result<Sign, Ended<Option<Box<AreaRefusal>>>> {
     let undecided = |diag| Ended {
         ending: AttemptEnd::Undecided(diag),
-        report: Some(Box::new(ChartRegionError::Escalated(diag))),
+        report: AreaRefusal::of(ChartRegionError::Escalated(diag)),
     };
     let n = a.outer.len();
     let half = T::one() / (T::one() + T::one());
@@ -3660,6 +3667,7 @@ fn proper_crossings<T: Decide>(
     b: &[Point2<T>],
     band: Band,
 ) -> Result<Vec<Crossing<T>>, ChartRegionError> {
+    use geom_core::ladder::{Answering, Rung, climb};
     let escalate = ChartRegionError::Escalated;
     let a_lens = edge_lengths(a)?;
     let b_lens = edge_lengths(b)?;
@@ -3758,25 +3766,21 @@ fn proper_crossings<T: Decide>(
             // outcomes speak: an in-band span escalates (a genuine
             // near-endpoint crossing), an exact Zero is a true
             // boundary touch.
-            let mut outcomes = [Sign::Positive; 4];
-            let mut indeterminate = None;
-            for (slot, (frac, len)) in outcomes.iter_mut().zip(spans) {
-                match decide(
-                    "chart_region_cross_span",
-                    Margin::metered(frac, InfSpeed::new(len)),
-                    band,
-                ) {
-                    Ok(sign) => *slot = sign,
-                    Err(diag) => indeterminate = indeterminate.or(Some(diag)),
-                }
-            }
-            if outcomes.contains(&Sign::Negative) {
+            let mut touches = false;
+            // any-climb: pin — a_line_met_in_band_off_its_edge_leaves_no_escalation
+            let off = climb(Answering::Any, spans, |(frac, len)| {
+                let clearance = Margin::metered(frac, InfSpeed::new(len));
+                Rung::of_reading(
+                    decide("chart_region_cross_span", clearance, band).map(|sign| {
+                        touches |= sign == Sign::Zero;
+                        (sign == Sign::Negative).then_some(())
+                    }),
+                )
+            });
+            if off.into_reading().map_err(escalate)?.is_some() {
                 continue;
             }
-            if let Some(diag) = indeterminate {
-                return Err(ChartRegionError::Escalated(diag));
-            }
-            if outcomes.contains(&Sign::Zero) {
+            if touches {
                 return Err(ChartRegionError::TouchingBoundary);
             }
             {
@@ -3984,20 +3988,41 @@ enum AreaReading {
     Witness,
 }
 
+/// What a reading of [`shared_area`]'s question refuses with.
+struct AreaRefusal {
+    refusal: ChartRegionError,
+    /// The outlines' interiors are decided disjoint
+    /// ([`outline_apart::interiors`]), so no point is in both.
+    apart: bool,
+}
+
+impl AreaRefusal {
+    fn of(refusal: ChartRegionError) -> Option<Box<Self>> {
+        Some(Box::new(Self {
+            refusal,
+            apart: false,
+        }))
+    }
+}
+
 /// The overlap verdict on two scaled faces (module docs). `same_face`
 /// marks the degenerate self-query (one face against itself), whose
 /// rings must not be double-subtracted.
 ///
 /// **One question, read in turn** ([`read_in_turn_after`]): the two outers
-/// matched under each rotation of their cycles, then the region walk,
-/// which refuses a boundary the two share, then, where the walk refused
-/// so or escalated and the caller holds one, the interior witness. Every
+/// matched under each rotation of their cycles, then the region walk
+/// ([`walk_or_apart`]), which refuses a boundary the two share, then, where
+/// the walk refused so or escalated, the outlines were not decided apart
+/// and the caller holds one, the interior witness. Every
 /// scalar asks the same readings, and the pair's answer is recorded once,
 /// under `chart_region_shared`: positive for an area, zero for none. An
 /// escalation is recorded only where no reading answers.
 ///
 /// The witness only ever turns a refusal into a proof: it contradicts no
 /// answer, since it is read only past the others, and it says no `Empty`.
+/// It is not read of outlines decided apart: no point is inside both, at any
+/// member of a box, and its trial points, placed off the nominal corners,
+/// would read undecided beside an edge that moves.
 /// Where its schedule stopped short, that is the pair's refusal: a fact
 /// about the work, not left standing under a name that says the overlap is
 /// undecidably thin. Otherwise the refusal is the first a reading reports.
@@ -4020,31 +4045,28 @@ fn shared_area<T: Decide + Bounds>(
         .chain(witness.map(|_| AreaReading::Witness));
     let unread = |refusal: Option<ChartRegionError>| Ended {
         ending: AttemptEnd::Unread,
-        report: refusal.map(Box::new),
+        report: refusal.and_then(AreaRefusal::of),
     };
     let read = read_in_turn_after("chart_region_shared", readings, |reading, earlier| {
         Ok::<_, core::convert::Infallible>(match reading {
             AreaReading::Match(shift) => matched_area(a, b, shift, same_face, band),
-            AreaReading::Walk => match walked_area(a, b, same_face, band) {
-                Ok(ChartOverlap::PositiveArea) => Ok(Sign::Positive),
-                Ok(ChartOverlap::Empty) => Ok(Sign::Zero),
-                Err(ChartRegionError::Escalated(diag)) => Err(Ended {
-                    ending: AttemptEnd::Undecided(diag),
-                    report: Some(Box::new(ChartRegionError::Escalated(diag))),
-                }),
-                Err(refusal) => Err(unread(Some(refusal))),
-            },
+            AreaReading::Walk => walk_or_apart(a, b, same_face, band),
             AreaReading::Witness => {
-                let refused_at_a_boundary =
-                    earlier.any(|_, refusal: &Option<Box<ChartRegionError>>| {
-                        matches!(
-                            refusal.as_deref(),
-                            Some(
-                                ChartRegionError::TouchingBoundary | ChartRegionError::Escalated(_)
-                            )
-                        )
-                    });
-                match witness.filter(|_| refused_at_a_boundary).map(|w| w()) {
+                let refused_at_a_boundary = earlier.any(|_, report: &Option<Box<AreaRefusal>>| {
+                    matches!(
+                        report.as_deref(),
+                        Some(AreaRefusal {
+                            refusal: ChartRegionError::TouchingBoundary
+                                | ChartRegionError::Escalated(_),
+                            ..
+                        })
+                    )
+                });
+                let apart = earlier.any(|_, report| report.as_deref().is_some_and(|r| r.apart));
+                match witness
+                    .filter(|_| refused_at_a_boundary && !apart)
+                    .map(|w| w())
+                {
                     Some(WitnessOutcome::Certified) => Ok(Sign::Positive),
                     Some(WitnessOutcome::SegmentCapExceeded { segments }) => {
                         Err(unread(Some(ChartRegionError::WitnessSegmentCapExceeded {
@@ -4072,7 +4094,7 @@ fn shared_area<T: Decide + Bounds>(
     let mut refusals: Vec<ChartRegionError> = unanswered
         .into_attempts()
         .into_iter()
-        .filter_map(|(_, refusal)| refusal.map(|r| *r))
+        .filter_map(|(_, refusal)| refusal.map(|r| r.refusal))
         .collect();
     let capped = refusals.iter().position(|r| {
         matches!(
@@ -4085,6 +4107,74 @@ fn shared_area<T: Decide + Bounds>(
         unreachable!("the walk is always read, and reports what it refuses");
     }
     Err(refusals.swap_remove(capped.unwrap_or(0)))
+}
+
+/// The region walk ([`walked_area`]), and where it stops at a shared
+/// boundary or on an undecided reading, whether the two outers bound
+/// disjoint interiors ([`outline_apart`]).
+///
+/// The walk stops at the first pair of edges it cannot clip, so its stop
+/// says nothing of the pairs after it. The outlines are read whole: decided
+/// apart, they answer past what stopped the walk, whose undecided reading
+/// is superseded, touching ([`ChartRegionError::TouchingBoundary`]) or
+/// clear of each other (no area). Undecided, the pair is, on the outlines'
+/// own reading, though the walk stopped on a decided touch: the walk may
+/// have stopped on a pair of edges nowhere near each other.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the walk inside the door's own attempt: superseded where the outlines are decided apart, spliced otherwise"
+)]
+fn walk_or_apart<T: Decide + Bounds>(
+    a: &ScaledFace<T>,
+    b: &ScaledFace<T>,
+    same_face: bool,
+    band: Band,
+) -> Result<Sign, Ended<Option<Box<AreaRefusal>>>> {
+    let ended = |refusal| Ended {
+        ending: match refusal {
+            ChartRegionError::Escalated(diag) => AttemptEnd::Undecided(diag),
+            _ => AttemptEnd::Unread,
+        },
+        report: AreaRefusal::of(refusal),
+    };
+    let (walk, recording) = geom_core::k_stats::detached(|| walked_area(a, b, same_face, band));
+    let stop = match walk {
+        Err(stop @ (ChartRegionError::TouchingBoundary | ChartRegionError::Escalated(_))) => stop,
+        settled => {
+            geom_core::k_stats::splice(recording);
+            return match settled {
+                Ok(ChartOverlap::PositiveArea) => Ok(Sign::Positive),
+                Ok(ChartOverlap::Empty) => Ok(Sign::Zero),
+                Err(refusal) => Err(ended(refusal)),
+            };
+        }
+    };
+    let outside = |outline: &[Point2<T>], q| {
+        point_in_polygon(outline, q, band).map(|at| at == PolyContainment::Out)
+    };
+    let outlines = outline_apart::interiors(
+        (&a.outer, &b.outer),
+        outside,
+        ChartRegionError::refusal,
+        band,
+    );
+    if let Ok(Interiors::Disjoint { touching }) = outlines {
+        geom_core::k_stats::splice_superseded(recording);
+        return if touching {
+            Err(Ended {
+                ending: AttemptEnd::Unread,
+                report: Some(Box::new(AreaRefusal {
+                    refusal: ChartRegionError::TouchingBoundary,
+                    apart: true,
+                })),
+            })
+        } else {
+            Ok(Sign::Zero)
+        };
+    }
+    geom_core::k_stats::splice(recording);
+    Err(ended(outlines.err().unwrap_or(stop)))
 }
 
 /// [`shared_area`] of two regions with no interior witness to read.
@@ -7131,11 +7221,13 @@ mod from_computed_rows {
         // The plane mint reads each trim's incidence before it images it,
         // and those reads re-value with the scale too: 12 kept. Each
         // edge's certification asks the session box of the edge first,
-        // and those decisions re-value with the scale: 36 kept.
+        // and those decisions re-value with the scale: 36 kept. The walk
+        // stops at the seat's shared run, so the two outlines are read
+        // whole before the witness, in the trims' own coordinates: 125 kept.
         assert_eq!(
             found,
             Revalued {
-                kept: 1217,
+                kept: 1342,
                 opaque: 117,
                 laundered: 0,
             },
@@ -7477,6 +7569,145 @@ mod lane_rows {
         for (x, y) in [(&a, &b), (&b, &a)] {
             let got = asked_on(x, y, CarrierPremise::Decided).0;
             assert_eq!(got, Err(ChartRegionError::TouchingBoundary));
+        }
+    }
+
+    /// The end of a prism over `profile`, each corner carried by `at`.
+    fn end<T: crate::props::AtRestPolicy>(
+        profile: &[(f64, f64)],
+        at: impl Fn(f64, f64) -> (T, T),
+    ) -> (Body<T>, FaceKey) {
+        let mut body = Body::<T>::new();
+        let map = |x: f64, y: f64, z: f64| {
+            let (x, y) = at(x, y);
+            Point3::new(x, y, T::from_f64(z))
+        };
+        let faces = prism_ops(
+            &mut body,
+            profile,
+            (0.0, 1.0),
+            map,
+            FaceGeometry::Certified,
+            Tol::witness(),
+        );
+        (body, faces.seed.face)
+    }
+
+    /// **A pair that touches at every member of a box leaves no
+    /// escalation.** Two ends side by side, turned off the axes, the edge
+    /// they share moving. Red where the interior witness is asked of a pair
+    /// whose outlines are apart: its trial points stand where the nominal
+    /// corners round to, and one beside the moving edge reads undecided.
+    #[test]
+    fn a_turned_pair_touching_at_every_member_leaves_no_escalation() {
+        // bounds: chart-region — the door under test, at its own bound
+        fn pair<T: crate::props::AtRestPolicy + geom_brep::ScalarLanes + CertifiedBounds>(
+            t: T,
+            starts: usize,
+        ) -> [Asked; 2] {
+            let (sin, cos) = 0.7_f64.sin_cos();
+            let at = |x: f64, y: f64| {
+                let moved = T::from_f64(x) + if x == 1.0 { t } else { T::zero() };
+                let (y, sin, cos) = (T::from_f64(y), T::from_f64(sin), T::from_f64(cos));
+                (moved * cos - y * sin, moved * sin + y * cos)
+            };
+            let mut a = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+            let mut b = [(1.0, -0.3), (1.8, -0.3), (1.8, 0.6), (1.0, 0.6)];
+            a.rotate_left(starts % 4);
+            b.rotate_left(starts / 4);
+            let (a, b) = (end(&a, at), end(&b, at));
+            [
+                asked_on(&a, &b, CarrierPremise::Decided),
+                asked_on(&b, &a, CarrierPremise::Decided),
+            ]
+        }
+        for starts in 0..16 {
+            let nominal = pair(0.0_f64, starts);
+            for asked in &nominal {
+                assert_eq!(asked.0, Err(ChartRegionError::TouchingBoundary));
+                assert_eq!(asked.2, Vec::<Option<&str>>::new());
+            }
+            for w in [6.25e-11, 1e-6] {
+                let leaf = symbolically(|| pair(over("lane_rows_beside", -w, w), starts));
+                assert_eq!(nominal, leaf, "starts {starts}, over +-{w:e}");
+            }
+            // Wider, on the carrier whose frame folds the shared edge's
+            // sides to zero from every corner: the first face's.
+            let [leaf, _] = symbolically(|| pair(over("lane_rows_beside", -1e-4, 1e-4), starts));
+            assert_eq!(nominal[0], leaf, "starts {starts}, over +-1e-4");
+        }
+    }
+
+    /// **A pair some member of a box laps is not read as touching in
+    /// silence**, whichever corner a loop starts at and whichever face is
+    /// named first: an L and the block in its corner, lapping the L's
+    /// upright by `g`. Red where the walk's refusal at the first run two
+    /// boundaries share answers for the pairs after it.
+    #[test]
+    fn a_pair_a_member_laps_past_its_first_shared_run_escalates() {
+        // bounds: chart-region — the door under test, at its own bound
+        fn pair<T: crate::props::AtRestPolicy + geom_brep::ScalarLanes + CertifiedBounds>(
+            g: T,
+            start: usize,
+        ) -> [Asked; 2] {
+            let mut l = [
+                (0.0, 0.0),
+                (3.0, 0.0),
+                (3.0, 1.0),
+                (1.0, 1.0),
+                (1.0, 2.0),
+                (0.0, 2.0),
+            ];
+            l.rotate_left(start);
+            let block = [(1.5, 1.0), (3.0, 1.0), (3.0, 2.0), (1.5, 2.0)];
+            let still = |x: f64, y: f64| (T::from_f64(x), T::from_f64(y));
+            let lapped = |x: f64, y: f64| {
+                let (at, y) = still(x, y);
+                (if x == 1.5 { T::one() - g } else { at }, y)
+            };
+            let (l, block) = (end(&l, still), end(&block, lapped));
+            [
+                asked_on(&l, &block, CarrierPremise::Decided),
+                asked_on(&block, &l, CarrierPremise::Decided),
+            ]
+        }
+        for start in 0..6 {
+            for touching in pair(0.0_f64, start) {
+                assert_eq!(touching.0, Err(ChartRegionError::TouchingBoundary));
+                assert_eq!(touching.2, Vec::<Option<&str>>::new());
+            }
+            for lapped in pair(1e-3_f64, start) {
+                assert_eq!(lapped.0, Ok(ChartOverlap::PositiveArea));
+            }
+            let leaf = symbolically(|| pair(over("lane_rows_lap", -1e-3, 1e-3), start));
+            for (first, (got, log, escalated)) in ["the L", "the block"].iter().zip(leaf) {
+                assert!(
+                    matches!(got, Err(ChartRegionError::Escalated(_))),
+                    "start {start}, {first} first: {got:?}"
+                );
+                assert_eq!(
+                    escalated,
+                    [Some("chart_region_shared")],
+                    "start {start}, {first} first: {log:?}"
+                );
+            }
+        }
+    }
+
+    /// **A crossing decided off one edge leaves no escalation from the
+    /// other**, so a pair answered past it can be certified on: a corner in
+    /// band of the line of an edge a length away. Red where the reading in
+    /// band stays in the walk's frame beside its answer.
+    #[test]
+    fn a_line_met_in_band_off_its_edge_leaves_no_escalation() {
+        let near = 3.0 * Band::linear(Tol::witness()).unwrap().zero();
+        let id = |x: f64, y: f64| (x, y);
+        let square = end(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], id);
+        let past = end(&[(0.5, 0.5), (2.0, 1.0 + near), (0.5, 3.0)], id);
+        for (a, b) in [(&square, &past), (&past, &square)] {
+            let (got, log, escalated) = asked_on(a, b, CarrierPremise::Decided);
+            assert_eq!(got, Ok(ChartOverlap::PositiveArea));
+            assert_eq!(escalated, Vec::<Option<&str>>::new(), "{log:?}");
         }
     }
 }
