@@ -21,7 +21,11 @@ tilts (0, 0.3) A∪B: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 },
 The row pins a refusal at the crossing vertex instead. The message is the
 same at `8de9f41200` (2026-12-23), at `42c3fb87ca`, just before PR 9903, and
 at `f9dcf3cabe`, just before PR 10014, so neither caused it. Nothing earlier
-was run. At the default ε the row was not run for this finding.
+was run. At the default ε the row passes (PR 10175's branch).
+
+PR 10175, with which tier 3 keeps the side of two faces tangent at a vertex,
+does not move it: on that branch the same tilts and operation spend the same
+budget on the same two faces.
 
 ## Reproduce
 
