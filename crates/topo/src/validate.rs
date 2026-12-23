@@ -13209,7 +13209,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 // as a finding, refusing none. It reads no curved edge
                 // against a face, so one tier 3 found lying on a face of
                 // its own solid, unrecorded, is told to no one here, and
-                // only the question's budget refuses such a body
+                // the question refuses such a body as a tangency unread
                 // (`work/embedgate/a-joins-finish-drops-an-edge-tier-3-found-lying-on-a-face.md`).
                 // A carried verdict hands on none: each arrival's own gate
                 // took its coincidences, and a disjoint graft ties no new
