@@ -22074,6 +22074,24 @@ impl<'a> BesideApex<'a> {
     }
 }
 
+/// **The side of `sep`'s plane `psi` that `of`'s sheet stands on from its
+/// apex alone** ([`BesideApex::side`]), where `p` has its collapsed side for
+/// its one zero, held to tier 3's facts ([`held_from_apex`]).
+fn signed_from_apex(
+    of: &Piece<'_>,
+    sep: &Piece<'_>,
+    psi: &Psi,
+    p: &Presented<'_>,
+    band: Band,
+) -> Option<Sign> {
+    let Zero::Side(_, a) = &p.zero else {
+        return None;
+    };
+    let v = a.collapsed()?;
+    let side = BesideApex::of(p)?.side(psi, band)?;
+    held_from_apex(of, sep, psi, v, side, band).then_some(side)
+}
+
 /// **A sheet proved on `side` of the plane `psi` from its apex `v` alone
 /// ([`BesideApex::side`]), held to tier 3's facts.** At a horn's cusp the
 /// sheet leaves along one ray, its meridians' and its axis's, and so do the
@@ -23805,14 +23823,7 @@ fn first_order(
                     })
                     // A sheet from its apex alone, its radius cancelled, held
                     // to tier 3's facts alike.
-                    .or_else(|| {
-                        let Zero::Side(_, a) = &p.zero else {
-                            return None;
-                        };
-                        let v = a.collapsed()?;
-                        let side = BesideApex::of(p)?.side(&psi, band)?;
-                        held_from_apex(of, sep, &psi, v, side, band).then_some(side)
-                    })
+                    .or_else(|| signed_from_apex(of, sep, &psi, p, band))
             };
             let pieces = other.pieces();
             let Some(sides) = each_piece(&pieces, side_of) else {
