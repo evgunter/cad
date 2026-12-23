@@ -611,9 +611,8 @@ fn two_cones_through_one_apex_build_across_the_pose_families() {
 /// face's own parallel there, so the feet of its first points stand level
 /// with the vertex, beside the ruling that ends at it. Each is asked at the
 /// band its face's trim sets the point door, `9.8ε` and `3ε` from the
-/// vertex, and stands
-/// where the foot a hundredth on does. Red where a ruling edge beside a
-/// leg along the foot's own ruling is left to the crossing reading: none
+/// vertex, and stands where the foot a hundredth on does. Red where a
+/// ruling edge beside a leg along the foot's own ruling is left to the crossing reading: none
 /// of them is then placed.
 #[test]
 fn a_foot_beside_a_rulings_end_is_placed_on_its_own_side_of_a_cones_face() {

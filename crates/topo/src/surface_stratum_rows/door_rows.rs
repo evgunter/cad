@@ -15,10 +15,7 @@ fn eps() -> f64 {
 }
 
 /// The band the door is handed on `face`, its top the trim's error.
-fn trim_band<T: geom_core::Decide + geom_core::CertifiedBounds>(
-    body: &Body<T>,
-    face: FaceKey,
-) -> Band {
+fn trim_band(body: &Body<f64>, face: FaceKey) -> Band {
     let wide = Band::linear(tol()).unwrap();
     let band = crate::test_support::trim_band(body, face, wide).unwrap();
     assert!(band.escalate() < 2.0 * eps(), "a certified trim: {band:?}");
@@ -118,10 +115,7 @@ fn reflex() -> Face {
 /// reading, or where the leg's corner is not read, so that no edge stands
 /// beside a leg toward the apex.
 fn level_with_a_vertex<
-    T: geom_core::Certifies
-        + geom_core::CertifiedBounds
-        + geom_brep::ScalarLanes
-        + crate::props::AtRestPolicy,
+    T: geom_core::Certifies + geom_brep::ScalarLanes + crate::props::AtRestPolicy,
 >() {
     let e = eps();
     let mut wrong = Vec::new();
@@ -150,7 +144,8 @@ fn level_with_a_vertex<
         ];
         for (face, at, way) in rows {
             let (body, [key, _]) = face.patch.bounded_by::<T>(&face.sides());
-            let band = trim_band(&body, key);
+            let (at_f64, [face_at_f64, _]) = face.patch.bounded_by::<f64>(&face.sides());
+            let band = trim_band(&at_f64, face_at_f64);
             for off in [3.0, 9.8] {
                 let p = face.beside(at, way * off * e, 0.0);
                 let got = door(&body, key, p, band);

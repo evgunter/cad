@@ -432,8 +432,8 @@ pub mod test_support {
     /// of `face`'s whole trim** ([`crate::cell_region::placement_band`]),
     /// where the verdict's is `band`. `None` for a face with no surface.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn trim_band<T: geom_core::Decide + geom_core::CertifiedBounds>(
-        body: &Body<T>,
+    pub fn trim_band(
+        body: &Body<f64>,
         face: crate::FaceKey,
         band: geom_core::Band,
     ) -> Option<geom_core::Band> {
