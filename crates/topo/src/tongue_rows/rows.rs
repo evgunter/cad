@@ -153,8 +153,9 @@ fn the_tongue_in(h: f64, y0: f64, w: f64, xt: f64, pose: Pose, mirrored: bool) -
 /// `2e-3` across `Ga–Fa`. Each pair is certified by the side each face
 /// leaves its separator to, however short its run. `A` against `G` is
 /// read at `G`'s acute corner at `S1`, on the edge they share. Red where
-/// a corner is refused before the walk by the chord there over a run, or
-/// if distance reads `B`, `G` again: the verifier then names a station
+/// a length gates a cell's certificate at both first-order arms (`A`, `F`
+/// and `B`, `G` then spend the pair budget; at one arm alone the other
+/// reads them) or refuses a corner before the walk, or if distance reads `B`, `G` again: the verifier then names a station
 /// `8.9e-10` off `G`'s trim as a crossing of a valid body.
 #[test]
 fn the_control_tongue_is_embedded() {

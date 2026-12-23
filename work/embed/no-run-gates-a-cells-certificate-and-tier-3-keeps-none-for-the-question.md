@@ -132,11 +132,14 @@ two faces' runs, held past the band.
 | valid body | on main `e0bf0052da` | with 8537 and 8634 | a neighbour that still refuses |
 |---|---|---|---|
 | **the lid**, a plane body shallow at both ends of a shared edge, clear by 2.2 bands (`near_run_bodies` `no_lever::the_lid`, five bands open) | `Budget(Pairs)` on `S`, `P` at 65,536 pairs, `f64` and `Interval`: the length is 0.87 of a band at both ends of the edge, and no split moves it | `Embedded`, every pose, both scalars | the same lid two bands open: its near corner is 0.87 of a band off, and the part ask names it |
-| the control tongue (`tongue_rows`) | `OpensWithinBand` or `Budget(Pairs)` | `Embedded` | the tongue half a band over `A`: the part ask names it (`a_part_within_the_band_of_the_other_face_refuses_by_name`) |
+| the control tongue (`tongue_rows`) | the length at `A`, `F` and at `B`, `G`: `OpensWithinBand`, which names it early, and `Budget(Pairs)` on `A`, `F` at `f64` | `Embedded` | the tongue half a band over `A`: the part ask names it (`a_part_within_the_band_of_the_other_face_refuses_by_name`) |
 | the cone cut `10⁻⁶` past a graze (`sweep`, `f64`) | `Budget(Pairs)` on the cone and the plane | `Embedded`, every pose | none pinned |
 | the 100° sector of the rod of radius `10⁻⁶`, a hundred units out (`sweep`) | `Budget(Pairs)` on a cap and the wall | `Embedded`, both scalars | none pinned |
 
-The lid is the row that holds the change: with the length back at both
-arms it is refused as on main, split for split, and nothing else in it
-moves. The control tongue stays `Embedded` with the length back: what
-moved it is `OpensWithinBand`'s removal.
+Both the lid and the control tongue go red with the length back at both
+arms, with main's own receipts: the lid's pair, and the tongue's `A`, `F`
+at `f64` (2,045 splits and 9 cells certified of a budget of 2,048, on
+main and under the mutant alike). They differ at one arm: the length at
+the carrier arm alone refuses the lid, and the tongue is refused by it at
+both or not at all. The two `sweep` rows were read on main by the unit's
+author, and were not asked under the mutant.
