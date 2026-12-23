@@ -7671,7 +7671,7 @@ fn near_themselves<T: geom_core::Decide>(
 ) -> Vec<(FaceKey, Option<bool>)> {
     let gap = |edge: EdgeKey, p: geom_core::Point3<T>| {
         let curve = certified_carrier(body, edge).expect("a certified edge");
-        if let geom::Curve3::Line(_) = curve.carrier() {
+        if curve.carrier().kind() == geom::CurveKind::Line {
             let (t0, t1) = curve.params();
             let (p0, p1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
             let run = p1 - p0;

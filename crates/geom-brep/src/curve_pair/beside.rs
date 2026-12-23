@@ -18,11 +18,12 @@
 //! and no length is chosen for it. The second escalation at a cut is what
 //! a piece beside it has to spare, so the walk ends there.
 
-use geom::Curve3;
 use geom_core::bisect::{Step, bisect, reach};
-use geom_core::{Band, Margin, Point3, Sign, Vec3, k_stats};
+use geom_core::k_stats::{Ended, read_in_turn};
+use geom_core::{Band, Margin, Point3, Sign, Vec3};
 
 use super::span::{Span, SpanEnd, halves};
+use crate::dihedral::decide_positive;
 use crate::half_angle::SPLITS;
 
 /// **Whether `a` and `b` stand more than the band's escalation apart but
@@ -95,17 +96,15 @@ impl<T: geom::StoresFoot> Piece<T> {
         let carrier = span.carrier();
         let reach = reach(geom::carrier_speed::speed_range(carrier).1, (l, r));
         let middle = geom::mid_param(l, r);
-        let bend = match carrier {
-            Curve3::Line(_) => Bend::Within(T::zero()),
-            Curve3::Circle(_) | Curve3::Ellipse(_) => Bend::Turning {
+        let bend = if carrier.conic().is_some() {
+            Bend::Turning {
                 along: carrier.deriv2(middle),
                 turn: reach,
                 over: (r - l).powi(2) * T::from_f64(0.125),
-            },
-            Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => {
-                let curving = geom::carrier_speed::curvature_hi_over(carrier, (l, r));
-                Bend::Within(curving * reach.powi(2) * T::from_f64(0.5))
             }
+        } else {
+            let curving = geom::carrier_speed::curvature_hi_over(carrier, (l, r));
+            Bend::Within(curving * reach.powi(2) * T::from_f64(0.5))
         };
         Self {
             ends: [carrier.eval(l), carrier.eval(r)],
@@ -122,25 +121,30 @@ impl<T: geom::StoresFoot> Piece<T> {
     /// are at least as far apart as their nearest ends, less what each
     /// falls toward the other from its chord ([`Bend::fall`]).
     fn clear_of(&self, other: &Self, band: Band) -> bool {
-        let past = |name, gap| k_stats::decide(name, Margin::of(gap), band) == Ok(Sign::Positive);
         let way = self.middle - other.middle;
-        if past(
-            "curve_pair_beside_balls",
-            way.norm() - self.reach - other.reach,
-        ) {
-            return true;
-        }
-        let chord = self.ends[1] - self.ends[0];
-        let across = way - chord * (way.dot(chord) / chord.norm_squared());
-        let normal = across / across.norm();
-        let [p, q] = self.ends.map(|x| {
-            let [c, d] = other.ends.map(|y| (x - y).dot(normal));
-            c.min(d)
+        let balls = || way.norm() - self.reach - other.reach;
+        let slab = || {
+            let chord = self.ends[1] - self.ends[0];
+            let across = way - chord * (way.dot(chord) / chord.norm_squared());
+            let normal = across.normalize();
+            let [p, q] = self.ends.map(|x| {
+                let [c, d] = other.ends.map(|y| (x - y).dot(normal));
+                c.min(d)
+            });
+            p.min(q) - self.bend.fall(normal) - other.bend.fall(-normal)
+        };
+        let gaps: [(_, &dyn Fn() -> T); 2] = [
+            ("curve_pair_beside_balls", &balls),
+            ("curve_pair_beside_slab", &slab),
+        ];
+        let read = read_in_turn("curve_pair_beside_clear", gaps, |(name, gap)| {
+            let read = decide_positive(name, Margin::of(gap()), band);
+            Ok::<_, core::convert::Infallible>(read.map(|_| Sign::Positive).map_err(|cause| {
+                let ending = cause.into();
+                Ended { ending, report: () }
+            }))
         });
-        past(
-            "curve_pair_beside_slab",
-            p.min(q) - self.bend.fall(normal) - other.bend.fall(-normal),
-        )
+        matches!(read, Ok(Ok(_)))
     }
 }
 
