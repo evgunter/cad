@@ -5,7 +5,7 @@ title: A spline face's trim gives no error, so its stops are read at the whole b
 status: dispatched
 branch: embed/spline-trim-error
 opened: 2026-12-23
-priority: P0
+priority: P1
 cost: M
 ---
 
@@ -40,15 +40,12 @@ the face's carrier.
   (`RowSupport`) and could be matched by value; a harmonic row records
   none, but spline charts hold no harmonic row.
 
-**P0** (EMBED orchestrator, 2026-12-23), by "A blocker does inherit the
-band of what waits on it" (`work/README.md`, Priority): the rest ask
-(`the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band`)
-cannot be wired while it refuses a body that holds on main, and
-EMBEDGATE's P0 gate waits on what waits on that ask. The body is the
-tour's `teapotvessel`: its edge `18v5` beside the spline face `20v1`
-starts 11ε from the trim with its foot 8.6ε off the face's carrier, so
-with the stops cleared at the whole band, 10ε, no set about that foot
-clears them.
+**P1** (EMBED orchestrator, 2026-12-23). It was P0 for some hours, as what
+the rest ask waited on for the tour's `teapotvessel`, whose edge `18v5`
+starts 11ε from the trim of the spline face `20v1` with its foot 8.6ε off
+the carrier. Main itself refuses that body, for a pair of its own (`10v5`
+with `23v1`, `Departure`), so it does not gate the ask. A head that stops
+short on a spline face still refuses a valid body once the ask is wired.
 
 Brief: `briefs/unit-spline-trim-error.md` on `embed/w3-briefs`.
 
