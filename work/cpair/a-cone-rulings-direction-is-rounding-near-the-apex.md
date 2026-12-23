@@ -32,6 +32,8 @@ cell_region(&body, face, (u, u), (s, s), band());
 
 **A build without the assertion answered rightly wherever it was read.** With the assertion switched off, the cell above is `Outside`. So was a scan of 300 random cells at slants 1.05e-8 to 1e-6 on each of 16 faces (half-angles 0.05, 0.5, 1.3; the apex a vertex or just off the face; the apex about 0.4 and about 40 from the origin): each cell decided agreed with the closed form, at the verdict's band and at the trim's error. With the assertion on, up to 164 of the 300 panicked, more on the far faces.
 
+**The point door panics too, asked of a point and not a cell** (review of PR 10050): 34 of 361,982 calls of `curved_face_containment`, all on a turned cone's face that runs to its apex, at points 1 to 20 nm from it, below the slants scanned above as well as in them.
+
 **What is not shown.** The leg does run off its ruling, by its length times that tilt: about 1e-6 m over a metre at a slant of 1e-8, forty from the origin. A leg that passes that near a vertex could be read against the wrong edge. No such face was built.
 
 **What would mend it.** The chart's own generator at `uv.x`, `radial(u)·sin α + axis·cos α` turned to the nappe, is a unit with no cancellation, and lies in the plane `SurfaceCurve::line` names, which is built from the same `u`. Near relatives, on edges and not on a door's legs: `a-cone-ruling-anchored-near-its-apex-reads-its-azimuth-off-a-short-radial-part`, `a-narrow-cones-ruling-direction-datum-widens-its-interval-near-the-apex`.
