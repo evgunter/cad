@@ -88,16 +88,9 @@ fn the_box_rows_carve_at_the_certified_scalar_and_bracket_their_closed_forms() {
             validate_geometric(&out.body, tol)
                 .unwrap_or_else(|e| panic!("{what} (round {round}): tier 3, got {e:?}"));
             assert_naming_totality(&body, &out, &edges, what);
-            let p = topo::mass_properties(
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(&out.body),
-                    tol,
-                ),
-                tol,
-                topo::test_support::pinned_resolution(tol),
-            )
-            .expect("interval props");
+            let p =
+                topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
+                    .expect("interval props");
             assert_eq!(
                 p.enclosure.volume_pad, 0.0,
                 "{what}: a closed-form inventory"
@@ -216,11 +209,7 @@ fn a_feature_across_a_requested_edges_line_is_clear_at_the_certified_scalar() {
                 assert_naming_totality(&body, &out, &[tip], &what);
                 let removed = v0
                     - topo::mass_properties(
-                        &topo::test_support::finished(
-                            "the measured body",
-                            topo::Body::clone(&out.body),
-                            tol,
-                        ),
+                        &out.body,
                         tol,
                         topo::test_support::pinned_resolution(tol),
                     )
@@ -320,11 +309,7 @@ fn a_fillet_foot_on_atan2s_cut_at_an_oblique_end_carves_at_the_certified_scalar(
                 .unwrap_or_else(|e| panic!("{what}: carves at f64, got {e:?}"));
                 let want = fv0
                     - topo::mass_properties(
-                        &topo::test_support::finished(
-                            "the measured body",
-                            topo::Body::clone(&fout.body),
-                            tol,
-                        ),
+                        &fout.body,
                         tol,
                         topo::test_support::pinned_resolution(tol),
                     )
@@ -344,11 +329,7 @@ fn a_fillet_foot_on_atan2s_cut_at_an_oblique_end_carves_at_the_certified_scalar(
                     .unwrap_or_else(|e| panic!("{what}: tier 3′, got {e:?}"));
                 assert_naming_totality(&ibody, &out, &[iedge], &what);
                 let p = topo::mass_properties(
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&out.body),
-                        tol,
-                    ),
+                    &out.body,
                     tol,
                     topo::test_support::pinned_resolution(tol),
                 )

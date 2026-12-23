@@ -204,9 +204,10 @@ pub use names::{
     SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense,
     ShortTie, Side, SplitHalf, StableName, SurfaceKindSet, TagPat, UnionNameShape, WayShape,
     all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim, boundary_corners,
-    carried, denotation, edge_carrier_kind, edge_frame, entity_pose, face_carrier_kind, face_frame,
-    family_entity, leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf,
-    select, select_member, select_where, select_where_member, vertex_position,
+    carried, denotation, edge_carrier_kind, edge_frame, entity_measure, entity_pose,
+    face_carrier_kind, face_frame, family_entity, leaf_role, member_entity, member_table,
+    meridian_vertex, one_body, role_leaf, select, select_member, select_where, select_where_member,
+    vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,

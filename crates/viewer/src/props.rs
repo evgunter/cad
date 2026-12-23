@@ -218,56 +218,24 @@ pub enum SlotValue {
     Count(i64),
 }
 
-/// `2^63`: one past the greatest `i64`, and the least `i64`'s magnitude.
-const COUNT_BOUND: f64 = 9_223_372_036_854_775_808.0;
-
 impl SlotValue {
     /// **The one rule for which arm a widget's `f64` becomes.**
     ///
     /// The DIMENSION decides, and nothing else: a `Count` dimension
-    /// takes the value truncated toward zero, everything else takes it
-    /// as-is. Not the widget, not the arm the value currently has, and
-    /// not the slot's structurality read separately — `SlotId::
-    /// is_structural` is itself defined as "the dimension is Count", so
-    /// deciding on the dimension is deciding on the same thing in one
-    /// place instead of three.
-    ///
-    /// Three call sites wanted this and two of them had spelled it
-    /// differently, which is why it is a function.
+    /// takes the count that the value is, as the kernel says it
+    /// ([`Formula::count_of`]), and everything else takes it as-is. Not
+    /// the widget, not the arm the value currently has, and not the
+    /// slot's structurality read separately: `SlotId::is_structural` is
+    /// itself defined as "the dimension is Count".
     ///
     /// # Errors
     ///
-    /// [`DimensionError::NonFiniteLiteral`] for a non-finite value in
-    /// a `Count` dimension — **the same refusal, by name, that
-    /// `Formula::literal` raises for the continuous half**, which is what
-    /// makes [`field_edit`]'s promise true. That door admits `inf` and
-    /// `NaN` as Numbers on the stated ground that the refusal
-    /// downstream names the problem; downstream of a `Count` dimension
-    /// there is no literal to refuse, because `Formula::count` takes an
-    /// integer. `f64 as i64` is a SATURATING cast, not a conversion —
-    /// `NaN` is `0` and `inf` is `i64::MAX` — so without this the word
-    /// the user typed leaves as an ordinary count that no one asked
-    /// for, and every guard downstream of it sees a number.
-    ///
-    /// [`DimensionError::CountOutOfRange`] for a finite value in a
-    /// `Count` dimension that no `i64` holds, which the same cast would
-    /// otherwise saturate to `i64::MAX` or `i64::MIN`.
-    ///
-    /// The continuous arm refuses nothing here: its value reaches
-    /// `Formula::literal` intact and is refused there, which is the
-    /// arrangement this arm is being brought into line with rather
-    /// than a second one.
+    /// Those of [`Formula::count_of`], for a value in a `Count` dimension
+    /// that is no count. The continuous arm refuses nothing here: its
+    /// value reaches `Formula::literal` intact and is refused there.
     pub fn of(dimension: Dimension, value: f64) -> Result<Self, DimensionError> {
         if dimension == Dimension::Count {
-            if !value.is_finite() {
-                return Err(DimensionError::NonFiniteLiteral);
-            }
-            // `as` truncates toward zero, and saturates only outside
-            // `[i64::MIN, -i64::MIN)`, whose ends are both exact doubles.
-            if !(-COUNT_BOUND..COUNT_BOUND).contains(&value) {
-                return Err(DimensionError::CountOutOfRange);
-            }
-            Ok(Self::Count(value as i64))
+            Formula::count_of(value).map(Self::Count)
         } else {
             Ok(Self::Continuous(value))
         }
@@ -1939,6 +1907,23 @@ pub fn field_edit(text: &str) -> FieldEdit {
     match trimmed.parse::<f64>() {
         Ok(number) => FieldEdit::Number(number),
         Err(_) => FieldEdit::Expression(trimmed.to_owned()),
+    }
+}
+
+/// **What refuses `text`, where it is a number alone, as a value of
+/// `dimension`**: every value is finite, and a count is a count
+/// ([`SlotValue::of`]). `None` for a number it takes, and for any other
+/// text, which is the expression door's to answer.
+pub(crate) fn number_fault(
+    dimension: Dimension,
+    text: &str,
+) -> Option<pncad::document::DimensionError> {
+    match field_edit(text) {
+        FieldEdit::Number(number) if !number.is_finite() => {
+            Some(pncad::document::DimensionError::NonFiniteLiteral)
+        }
+        FieldEdit::Number(number) => SlotValue::of(dimension, number).err(),
+        FieldEdit::Expression(_) | FieldEdit::Empty => None,
     }
 }
 
