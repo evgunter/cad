@@ -1616,8 +1616,10 @@ pub(crate) fn step_rows_ui(
                 row.scroll_to_me(None);
                 // A step with no number (a close onto the start) holds the
                 // keyboard at its verb.
-                if let Some(field) = first.or(verb_menu) {
-                    ui.memory_mut(|memory| memory.request_focus(field));
+                match (first, verb_menu) {
+                    (Some(field), _) => crate::widgets::type_over(ui.ctx(), field),
+                    (None, Some(verb)) => ui.memory_mut(|memory| memory.request_focus(verb)),
+                    (None, None) => {}
                 }
             }
             // Nothing follows a loop's close, so its row offers no insert
@@ -3975,7 +3977,8 @@ mod tests {
     /// Landed and reloaded over its own program, the removal is made.
     #[test]
     fn a_waiting_click_is_made_over_its_landed_op_or_said_dropped() {
-        use crate::drafts::{Change, DropWhy};
+        use crate::drafts::Change;
+        use crate::offer::DropWhy;
         use crate::session::SessionOp;
 
         let waiting = |session: &crate::session::DocSession, drafts: &mut Drafts| {

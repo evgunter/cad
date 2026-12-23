@@ -295,9 +295,13 @@ fn the_place_tool_edits_a_member_where_it_stands() {
         };
         assert!(editor.pick(session.doc(), face).is_none());
     }
-    let [on, to] = editor.active_picks();
-    assert_eq!(on.map(|pick| pick.pick().on().node()), Some(member));
-    assert_eq!(to.map(|pick| pick.pick().on().node()), Some(wide));
+    let row = editor.rows().last().expect("the row picked");
+    let on = |side| {
+        let pick = row.side(side).pick(viewer::placement::MateSeat::One);
+        pick.map(|pick| pick.pick().on().node())
+    };
+    assert_eq!(on(pncad::document::MateSide::On), Some(member));
+    assert_eq!(on(pncad::document::MateSide::To), Some(wide));
 
     tools.close();
     common::stand_as_the_tool_does(&mut session, &tools);
@@ -408,7 +412,7 @@ fn placing_the_picked_body_here_writes_only_the_copy_and_the_mate() {
     }
     common::assert_every_row_built(&session, "the mated pair");
     let editor = tools.placement().expect("open");
-    assert!(editor.pending().is_none() && !editor.holds_changes());
+    assert!(editor.pending().is_none() && editor.closing_loses().is_none());
     assert_eq!(editor.rows().len(), 1, "the mate, loaded");
     assert_eq!(relating(&session, &tools), Relating::default(), "gone");
 

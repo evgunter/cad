@@ -266,7 +266,7 @@ fn the_second_offer_lands_on_ordinary_bodies() {
         assert_eq!(s.history().len(), states + 1, "{kind}");
         let editor = tools.placement().expect("open");
         assert!(
-            !editor.holds_changes() && editor.pending().is_none(),
+            editor.closing_loses().is_none() && editor.pending().is_none(),
             "{kind}"
         );
         assert_eq!(reds(&s), BTreeSet::new(), "{kind}");
@@ -417,7 +417,7 @@ fn into_is_not_offered_where_the_mate_stays_held() {
     run_out(&mut s, &mut tools);
     let editor = tools.placement().expect("open");
     assert!(
-        !editor.holds_changes(),
+        editor.closing_loses().is_none(),
         "pressed, and still held: {:?}",
         editor.pending()
     );
@@ -460,6 +460,7 @@ fn a_datum_on_the_group_is_no_far_side_of_its_member() {
     let datum = s
         .perform(SessionOp::AddDatum {
             space: VarId::WORLD,
+            seat: None,
         })
         .made
         .expect("a datum");

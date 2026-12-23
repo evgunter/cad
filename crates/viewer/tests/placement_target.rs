@@ -163,10 +163,13 @@ fn the_target_row_re_targets_a_placement_in_one_step() {
         "into: the bolt's space"
     );
     tool.set_target(PlaceTarget::space(VarId::WORLD));
-    assert!(tool.differs_from_base(), "a target change is a change");
+    assert!(
+        tool.closing_loses().is_some(),
+        "a target change is a change"
+    );
     tool.set_target(PlaceTarget::space(own));
     assert!(
-        !tool.differs_from_base(),
+        tool.closing_loses().is_none(),
         "setting the target back restores the draft"
     );
     assert_eq!(offered(&session, &mut tool), None, "and it writes nothing");
@@ -850,7 +853,7 @@ fn into_the_loaded_space_keeps_the_typed_value() {
     );
     let editor = tools.placement_mut().expect("open");
     assert!(
-        !editor.differs_from_base(),
+        editor.closing_loses().is_none(),
         "nothing waits to be made again"
     );
     assert_eq!(offered(&session, editor), None, "and nothing is replayed");
@@ -969,7 +972,7 @@ fn an_undo_of_into_reloads_the_editor() {
     );
     let editor = tools.placement().expect("open");
     assert!(editor.rows().is_empty(), "the bundle as it now is");
-    assert!(!editor.differs_from_base());
+    assert!(editor.closing_loses().is_none());
 }
 
 /// **A target set while a change lands waits on it** (PR 6850's review,

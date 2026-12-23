@@ -263,6 +263,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::AddProfile { loops: vec![] },
         SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
+            seat: None,
         },
         SessionOp::AddExtrude {
             profile: node,
