@@ -26,5 +26,9 @@ do not:
 Both are refusals of the same face pairs, so no body is newly called
 embedded. Which merge moved it was not traced.
 
+Related: EMBEDCORNER's
+`a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget`
+(closed), whose bodies this row reads.
+
 **What done is.** The new reading shown right and the row re-pinned, with
 the merge that moved it named, or the depth floor restored.
