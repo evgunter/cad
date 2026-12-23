@@ -6724,7 +6724,8 @@ fn lifted_exits<T: Decide>(
 ) -> Result<Vec<Option<T>>, LoopEdgesError> {
     let on_sheet = |he: HalfEdgeKey| {
         body.face_of_half_edge(he)
-            .is_some_and(|f| matches!(body.face_surface(f), Ok(Surface::Spindle { .. })))
+            .and_then(|f| body.face(f))
+            .is_some_and(|f| matches!(f.surface(), Ok(Surface::Spindle { .. })))
     };
     let mut exits = vec![None; halves.len()];
     let mut loops: Vec<crate::entity::LoopKey> = Vec::new();
