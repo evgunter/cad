@@ -25,7 +25,7 @@ use super::{
 };
 use crate::evalseam::{Trial, TrialRequest, TrialService};
 use crate::generation::{Moment, RunMemo, Settled, Waits};
-use crate::group::{self, Group, InWorld, Replaced, Rewrite, Several};
+use crate::group::{self, Group, InWorld, NoOnePress, Replaced, Rewrite};
 use crate::recourse::{Answered, Answers, BodyAsked, Found, ProductAct, Question};
 use crate::world::{self, RunStanding};
 
@@ -105,39 +105,35 @@ impl Door {
                 .and_then(|placement| doc.copied_read(placement))
                 .map(|read| doc.through_sources(read).read);
             if let Some(source) = source
-                && let Some(group) =
-                    Group::of(doc, standing, source, product, placement).map_err(which)?
-                && placement.is_some_and(|at| group.in_world == InWorld::OfOneMember(at))
+                && let Some(placement) = placement
             {
-                has_values(doc, standing, &group)?;
-                return Ok(Self::Group(Box::new(group)));
+                match Group::of(doc, standing, source, product, Some(placement)) {
+                    Ok(Some(group)) if group.in_world == InWorld::OfOneMember(placement) => {
+                        has_values(doc, standing, &group)?;
+                        return Ok(Self::Group(Box::new(group)));
+                    }
+                    Err(several @ NoOnePress::Several(_)) => return Err(no_press(doc, several)),
+                    Ok(_) | Err(_) => {}
+                }
             }
             return already(node);
         }
-        let group = Group::of(doc, standing, read, product, None).map_err(which)?;
+        let group =
+            Group::of(doc, standing, read, product, None).map_err(|held| no_press(doc, held))?;
         if let Some(group) = group {
             has_values(doc, standing, &group)?;
             return match &group.in_world {
-                InWorld::Apart(copies) => Err(Refusal::GroupApart {
-                    copies: copies.iter().map(|&copy| doc.spoken(copy)).collect(),
-                }),
-                InWorld::OfOneMemberTwice(copies) => Err(Refusal::WhichCopy {
-                    copies: copies.iter().map(|&copy| doc.spoken(copy)).collect(),
-                }),
-                InWorld::OfAnEarlierBody { copy, now } => Err(Refusal::CopiesAnEarlierBody {
-                    copy: doc.spoken(*copy),
-                    now: doc.spoken(*now),
-                }),
-                InWorld::Copies(copies)
+                InWorld::Copies { one, .. }
                     if group.is_written()
                         && !product.iter().any(|&held| group.holds(doc, held)) =>
                 {
-                    match copies.iter().find(|&&copy| in_product(copy)) {
-                        Some(&copy) => already(doc.operation_of(copy).unwrap_or(node)),
-                        None => Ok(Self::Group(Box::new(group))),
+                    if in_product(*one) {
+                        already(doc.operation_of(*one).unwrap_or(node))
+                    } else {
+                        Ok(Self::Group(Box::new(group)))
                     }
                 }
-                InWorld::Nowhere | InWorld::Copies(_) | InWorld::OfOneMember(_) => {
+                InWorld::Nowhere | InWorld::Copies { .. } | InWorld::OfOneMember(_) => {
                     Ok(Self::Group(Box::new(group)))
                 }
             };
@@ -171,8 +167,8 @@ impl Door {
             return format!("Add {} to the product", group::named(doc, &[read]));
         };
         let product = world::product_reads(doc);
-        let held = matches!(&group.in_world, InWorld::Copies(copies)
-            if copies.iter().any(|copy| product.contains(copy)));
+        let held = matches!(&group.in_world, InWorld::Copies { one, .. }
+            if product.contains(one));
         let added = if held {
             group::named(doc, &group.arriving())
         } else {
@@ -372,7 +368,7 @@ impl Bench {
             Door::Place(body) => {
                 super::placed_in_world(run, Operand::Var(body)).map_err(refused)?
             }
-            Door::Group(group) => self.write_group(run, &group, &was, press, (moved, seed))?,
+            Door::Group(group) => self.write_group(run, &group, press, (moved, seed))?,
         };
         let mut product: Vec<VarId> = Vec::new();
         for at in was {
@@ -421,7 +417,6 @@ impl Bench {
         &self,
         run: &mut Recording<'_, ProfileProgram>,
         group: &Group,
-        product: &[VarId],
         press: Press<'_>,
         (moved, seed): (&mut Moved, &mut Option<crate::evalseam::Seed>),
     ) -> Result<VarId, Refusal> {
@@ -473,23 +468,11 @@ impl Bench {
             "a group's `⊔` lists each body once, as the latest body it has become"
         );
         let place = match &group.in_world {
-            InWorld::Copies(copies) => {
-                let copy = copies
-                    .iter()
-                    .find(|copy| product.contains(copy))
-                    .or(copies.first());
-                let Some(&copy) = copy else {
-                    unreachable!("a group in the world has a copy there")
-                };
-                return Ok(copy);
-            }
+            InWorld::Copies { one, .. } => return Ok(*one),
             InWorld::Nowhere => {
                 return super::placed_in_world(run, Operand::Node(list)).map_err(refused);
             }
             InWorld::OfOneMember(place) => *place,
-            InWorld::Apart(_) | InWorld::OfOneMemberTwice(_) | InWorld::OfAnEarlierBody { .. } => {
-                unreachable!("the door refuses a group no one placement answers for")
-            }
         };
         let source = own_source(run, place)?;
         let Some(copy) = run.doc().output(place, 0) else {
@@ -1108,11 +1091,26 @@ impl Current<'_> {
     }
 }
 
-/// The click the door asks for, where a body has become several.
-fn which(several: Several) -> Refusal {
-    Refusal::WhichBody {
-        was: several.was,
-        now: several.now,
+/// The refusal that says why no one press brings a group together, and so
+/// what to click or change.
+fn no_press(doc: &Doc<ProfileProgram>, held: NoOnePress) -> Refusal {
+    let spoken =
+        |copies: Vec<RecipeNodeId>| copies.into_iter().map(|copy| doc.spoken(copy)).collect();
+    match held {
+        NoOnePress::Several(several) => Refusal::WhichBody {
+            was: several.was,
+            now: several.now,
+        },
+        NoOnePress::Apart(copies) => Refusal::GroupApart {
+            copies: spoken(copies),
+        },
+        NoOnePress::OfOneMemberTwice(copies) => Refusal::WhichCopy {
+            copies: spoken(copies),
+        },
+        NoOnePress::OfAnEarlierBody { copy, now } => Refusal::CopiesAnEarlierBody {
+            copy: doc.spoken(copy),
+            now: doc.spoken(now),
+        },
     }
 }
 

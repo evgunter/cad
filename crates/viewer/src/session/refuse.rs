@@ -780,7 +780,7 @@ pub enum Refusal {
         pick: SpokenVar,
     },
     /// **Add to the product** was asked of bodies mated together that the
-    /// world holds apart ([`crate::group::InWorld::Apart`]): no one
+    /// world holds apart ([`crate::group::NoOnePress::Apart`]): no one
     /// placement can take them all.
     GroupApart {
         /// The world's placements, each of a part of them.
@@ -788,14 +788,14 @@ pub enum Refusal {
     },
     /// **Add to the product** was asked of bodies mated together, one of
     /// which the world holds twice, and the click was on neither copy
-    /// ([`crate::group::InWorld::OfOneMemberTwice`]).
+    /// ([`crate::group::NoOnePress::OfOneMemberTwice`]).
     WhichCopy {
         /// The world's placements of that one.
         copies: Vec<SpokenNode>,
     },
     /// **Add to the product** was asked of bodies mated to one that has
     /// become several, and the click was on none of them
-    /// ([`crate::group::Several`]).
+    /// ([`crate::group::NoOnePress::Several`]).
     WhichBody {
         /// The body mated to.
         was: VarId,
@@ -804,7 +804,7 @@ pub enum Refusal {
     },
     /// **Add to the product** was asked of bodies mated together, one of
     /// which the world holds as it was before a feature
-    /// ([`crate::group::InWorld::OfAnEarlierBody`]).
+    /// ([`crate::group::NoOnePress::OfAnEarlierBody`]).
     CopiesAnEarlierBody {
         /// The world's placement.
         copy: SpokenNode,

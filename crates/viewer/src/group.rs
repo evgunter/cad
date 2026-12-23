@@ -68,15 +68,28 @@ impl Member {
     }
 }
 
-/// **Where the world holds a group already.**
+/// **Where the world holds a group**, where one press answers for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InWorld {
     /// Nowhere: one placement of it is to be written.
     Nowhere,
-    /// These copies of its `⊔`, in document order.
-    Copies(Vec<VarId>),
+    /// Copies of its `⊔`.
+    Copies {
+        /// The one the product reads, else the first.
+        one: VarId,
+        /// Every one, in document order.
+        all: Vec<VarId>,
+    },
     /// A placement of one member alone, which is to copy the `⊔`.
     OfOneMember(RecipeNodeId),
+}
+
+/// **Why no one press brings a group together.**
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoOnePress {
+    /// A mate or the list reads a body that has become several, and the
+    /// click is on none of them.
+    Several(Several),
     /// Several placements of one member alone, none of them clicked.
     OfOneMemberTwice(Vec<RecipeNodeId>),
     /// Copies that each hold a part of it, which no one placement
@@ -150,15 +163,14 @@ impl Group {
     ///
     /// # Errors
     ///
-    /// [`Several`] where a mate or the list reads a body that has become
-    /// several, and the click is on none of them.
+    /// [`NoOnePress`]: the steps are a person's to choose.
     pub fn of(
         doc: &Doc<ProfileProgram>,
         standing: &RunStanding,
         read: VarId,
         product: &[VarId],
         at: Option<RecipeNodeId>,
-    ) -> Result<Option<Self>, Several> {
+    ) -> Result<Option<Self>, NoOnePress> {
         let Some(body) = drawn_as(doc, read) else {
             return Ok(None);
         };
@@ -169,7 +181,7 @@ impl Group {
             .into_iter()
             .map(|(list, _)| list)
             .collect();
-        let mated = mated_with(doc, standing, space, body, &every)?;
+        let mated = mated_with(doc, standing, space, body, &every).map_err(NoOnePress::Several)?;
         let lists: Vec<RecipeNodeId> = every
             .into_iter()
             .filter(|&list| {
@@ -198,7 +210,8 @@ impl Group {
             .or_else(|| outermost(doc, lists).first().copied());
         let mut now = AsNow::default();
         if let Some(list) = list {
-            now.read(doc, standing, list, body)?;
+            now.read(doc, standing, list, body)
+                .map_err(NoOnePress::Several)?;
         }
         let joining: Vec<Member> = mated
             .iter()
@@ -224,23 +237,44 @@ impl Group {
                     .filter(|copies| !copies.is_empty())
                     .collect();
                 match &of_each[..] {
-                    [] => copy_of_an_earlier_body(doc, standing, space, &mated)
-                        .unwrap_or(InWorld::Nowhere),
+                    [] => match copy_of_an_earlier_body(doc, standing, space, &mated) {
+                        Some((copy, now)) => {
+                            return Err(NoOnePress::OfAnEarlierBody { copy, now });
+                        }
+                        None => InWorld::Nowhere,
+                    },
                     [copies] => match (&copies[..], at.filter(|at| copies.contains(at))) {
                         (&[one], _) | (_, Some(one)) => InWorld::OfOneMember(one),
-                        _ => InWorld::OfOneMemberTwice(copies.clone()),
+                        _ => return Err(NoOnePress::OfOneMemberTwice(copies.clone())),
                     },
-                    several => apart(several.concat()),
+                    several => return Err(apart(several.concat())),
                 }
             }
-            [(_, copies)] => InWorld::Copies(copies.clone()),
-            several => apart(
-                several
+            [(_, copies)] => match copies.iter().find(|&&copy| {
+                product
                     .iter()
-                    .flat_map(|(_, copies)| copies)
-                    .filter_map(|&copy| doc.operation_of(copy))
-                    .collect(),
-            ),
+                    .any(|&held| crate::world::same_body(doc, held, copy))
+            }) {
+                Some(&one) => InWorld::Copies {
+                    one,
+                    all: copies.clone(),
+                },
+                None => copies
+                    .first()
+                    .map_or(InWorld::Nowhere, |&one| InWorld::Copies {
+                        one,
+                        all: copies.clone(),
+                    }),
+            },
+            several => {
+                return Err(apart(
+                    several
+                        .iter()
+                        .flat_map(|(_, copies)| copies)
+                        .filter_map(|&copy| doc.operation_of(copy))
+                        .collect(),
+                ));
+            }
         };
         Ok(Some(Self {
             space,
@@ -309,8 +343,8 @@ impl Group {
             InWorld::OfOneMember(at) => {
                 format!(" in place of {}", crate::tree::spelled(&doc.spoken(*at)))
             }
-            InWorld::Copies(copies) => in_each(doc, copies),
-            _ => String::new(),
+            InWorld::Copies { all, .. } => in_each(doc, all),
+            InWorld::Nowhere => String::new(),
         }
     }
 
@@ -331,15 +365,15 @@ fn in_each(doc: &Doc<ProfileProgram>, copies: &[VarId]) -> String {
     }
 }
 
-/// [`InWorld::Apart`] over `copies`, of which there are two at least.
-fn apart(mut copies: Vec<RecipeNodeId>) -> InWorld {
+/// [`NoOnePress::Apart`] over `copies`, of which there are two at least.
+fn apart(mut copies: Vec<RecipeNodeId>) -> NoOnePress {
     copies.sort();
     copies.dedup();
     assert!(
         copies.len() > 1,
         "one placement holds nothing apart: {copies:?}"
     );
-    InWorld::Apart(copies)
+    NoOnePress::Apart(copies)
 }
 
 /// `bodies` by name, each once: "A, B and C".
@@ -737,7 +771,7 @@ fn mated_with(
                 .filter_map(|c| c.mate());
             let read: BTreeSet<VarId> = mates
                 .flat_map(|mate| anchors(doc, mate.to.read))
-                .filter(|&anchor| doc.space_of(anchor) == Some(space))
+                .filter(|&anchor| is_a_body(doc, anchor) && doc.space_of(anchor) == Some(space))
                 .collect();
             if read.is_empty() {
                 return None;
@@ -984,13 +1018,13 @@ fn takers(
 }
 
 /// The world's copy of a body one of `mated` was made from, where it
-/// holds one.
+/// holds one, and that one.
 fn copy_of_an_earlier_body(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
     space: VarId,
     mated: &BTreeSet<VarId>,
-) -> Option<InWorld> {
+) -> Option<(RecipeNodeId, RecipeNodeId)> {
     doc.placements().into_iter().find_map(|copy| {
         if doc.node_space(copy) != Some(VarId::WORLD) {
             return None;
@@ -1002,10 +1036,7 @@ fn copy_of_an_earlier_body(
         let now = become_of(doc, standing, was)
             .into_iter()
             .find(|now| mated.contains(now))?;
-        Some(InWorld::OfAnEarlierBody {
-            copy,
-            now: doc.operation_of(now)?,
-        })
+        Some((copy, doc.operation_of(now)?))
     })
 }
 
