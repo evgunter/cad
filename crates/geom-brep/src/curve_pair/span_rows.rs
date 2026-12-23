@@ -9,6 +9,8 @@ use core::f64::consts::{PI, TAU};
 use geom::Curve3;
 use geom_core::{Band, Point3, Vec3};
 
+use crate::curve_face::carrier_distance::Run;
+
 use super::{Hit, Place, Span, SpanEnd};
 
 const ZERO: f64 = 1e-9;
@@ -1168,7 +1170,7 @@ fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses()
     let read = |t: f64, at: f64, sin: f64| {
         let normal = Vec3::new(sin, 0.0, (1.0 - sin * sin).sqrt());
         let plane = (Point3::new(at, 0.0, 0.0), normal);
-        let on = |_, run| run_on_plane(plane, &c, run, band);
+        let on = |_, run| run_on_plane(plane, &c, Run::from_root(run), band);
         root(span.place_root(t, on, band))
     };
     let (near, far) = (0.5 * k * z, 5.0 * k * z);

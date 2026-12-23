@@ -16,7 +16,7 @@
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
-use super::carrier_distance::RunReading;
+use super::carrier_distance::{Run, RunReading};
 use super::pose::{Formed, Pose, PoseRefusal, Touch};
 use super::{Door, Undecided, route};
 use crate::curve_pair::{MeetFault, RootPlace, Span, SpanEnd};
@@ -1403,13 +1403,17 @@ pub fn cross<T: crate::ScalarLanes>(
         (span.carrier(), surface),
         (geom::Curve3::Line(_), geom::Surface::Plane { .. })
     );
-    let on = |run| match if affine {
-        super::carrier_distance::line_run_from_a_root(surface, span.carrier(), run, band)
-    } else {
-        super::carrier_distance::run_reading(surface, span.carrier(), run, band)
-    } {
-        RunReading::Uncertified(_) if !three_ways => RunReading::Off,
-        reading => reading,
+    let on = |run| {
+        let run = Run::from_root(run);
+        let reading = if affine {
+            super::carrier_distance::line_run_from_a_root(surface, span.carrier(), run, band)
+        } else {
+            super::carrier_distance::run_reading(surface, span.carrier(), run, band)
+        };
+        match reading {
+            RunReading::Uncertified(_) if !three_ways => RunReading::Off,
+            reading => reading,
+        }
     };
     let fault = |readings| Walked::whole(params, MeetFault::Contradiction { readings });
     let desync = || Walked::whole(params, MeetFault::Desync);

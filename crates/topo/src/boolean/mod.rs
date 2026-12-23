@@ -628,6 +628,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // (`geom_brep::curve_face::carrier_distance::run_within`): whether
         // a crossing is its edge's end's.
         "curve_face_end_run"
+        | "curve_face_end_run_off"
         | "curve_face_end_run_at"
         | "curve_face_end_run_off_axis"
         | "curve_face_end_run_plane" => {

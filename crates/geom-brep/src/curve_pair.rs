@@ -970,7 +970,7 @@ fn joined_to_ends<T: Decide>(
                 let Some((k, t)) = nearest else { break };
                 if !crate::curve_face::carrier_distance::run_on_curve(
                     own.carrier(),
-                    (at, t),
+                    crate::curve_face::carrier_distance::Run { root: t, end: at },
                     other.carrier(),
                     band,
                 ) {
