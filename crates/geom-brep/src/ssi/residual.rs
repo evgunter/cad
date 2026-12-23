@@ -423,8 +423,10 @@ impl ImplicitForm {
     }
 
     /// **How far the frame box `q` stands from the partner's singular
-    /// point**, a cone's apex, decided against the band ([`AT_APEX`]) by
-    /// its farthest point; past the band for a form with no such point.
+    /// point**, a cone's apex, decided against the band ([`AT_APEX`]) over
+    /// the whole box: at the apex where its farthest point is, past the band
+    /// only where its nearest point is (a box holding the apex never), and
+    /// escalated between; past the band for a form with no such point.
     /// `∇f` is zero at the apex and has no direction there, so nothing
     /// read off its sign within the band of it says which side of the
     /// cone a wall is on.
@@ -440,8 +442,8 @@ impl ImplicitForm {
         let Form::Cone { .. } = self.form else {
             return Ok(Magnitude::Positive);
         };
-        let far = (q.x.sqr() + q.y.sqr() + q.z.sqr()).sqrt();
-        decide_magnitude(AT_APEX, Margin::of(far.hi()), band)
+        let distance = (q.x.sqr() + q.y.sqr() + q.z.sqr()).sqrt();
+        decide_magnitude(AT_APEX, Margin::of(distance), band)
     }
 
     /// **A floor in metres** (module docs): `f`'s enclosure over the
@@ -785,7 +787,7 @@ pub(crate) mod polar_truth {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use geom::Surface;
-    use geom_core::{Bounds, Point3, Vec3};
+    use geom_core::{Bounds, Interval, Point3, Vec3};
 
     use super::ImplicitForm;
 
@@ -845,6 +847,57 @@ mod tests {
             floor.hi() <= off * (1.0 + 1e-6) && floor.lo() > 0.0,
             "the floor {floor:?} against the distance {off:e}"
         );
+    }
+
+    /// **A box is off the apex only where all of it is.** Boxes about a
+    /// cone's apex and beside it, in the band's units: one that holds the
+    /// apex and reaches past the band in a corner escalates, as does one
+    /// reaching past it from within the band's zero; one within the zero
+    /// all round is at the apex; and one wholly past the band is off it. A
+    /// cylinder's box is off every apex wherever it is. Red with the box
+    /// read by its farthest point, which reads the first two past the band.
+    #[test]
+    fn a_box_reaching_past_the_band_from_the_apex_is_not_off_it() {
+        use geom_core::k_stats::Magnitude;
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("a band");
+        let (zero, escalate) = (band.zero(), band.escalate());
+        let frame = geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let cone = ImplicitForm::of(&Surface::Cone {
+            frame,
+            half_angle: geom::HalfAngle::fixture(0.15),
+        })
+        .expect("a cone");
+        let rod = ImplicitForm::of(&Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        })
+        .expect("a cylinder");
+        let span = Interval::from_bounds;
+        let square = |x: Interval| {
+            let near = span(-0.1 * zero, 0.1 * zero);
+            Vec3::new(x, near, near)
+        };
+        let holding = square(span(-0.1 * zero, 3.0 * escalate));
+        let beside = square(span(0.5 * zero, 3.0 * escalate));
+        for (what, q) in [("holding the apex", holding), ("from beside it", beside)] {
+            let got = cone.off_apex(q, band);
+            assert!(got.is_err(), "a box {what} past the band reads {got:?}");
+        }
+        let within = square(span(-0.5 * zero, 0.5 * zero));
+        assert!(matches!(cone.off_apex(within, band), Ok(Magnitude::Zero)));
+        let clear = square(span(1.5 * escalate, 3.0 * escalate));
+        assert!(matches!(
+            cone.off_apex(clear, band),
+            Ok(Magnitude::Positive)
+        ));
+        assert!(matches!(
+            rod.off_apex(holding, band),
+            Ok(Magnitude::Positive)
+        ));
     }
 
     /// **The cone's form over a box holds its points, on both nappes and
