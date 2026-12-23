@@ -908,3 +908,191 @@ fn a_window_on_or_beside_a_c0_knot_is_bounded_on_every_cell_it_enters() {
     let ca = segment([0.0, 0.5, 0.0], [1.0, 0.5, 0.1]);
     every_span_holds_its_samples("a point window on ½", &wall, &pc, &ca, &[0.5]);
 }
+
+// ---------------------------------------------------------------------
+// The chart read in its cover (`SurfaceCertData::closed_in`)
+// ---------------------------------------------------------------------
+
+type Wall = (KnotVector, KnotVector, Vec<f64>, Vec<Vec<f64>>);
+type Curve = (KnotVector, Vec<f64>, Vec<Vec<f64>>);
+
+/// A quadratic net closed in both channels, over `domain` in `u` and
+/// `[0, 1]` in `v`: a rational ring swept round a ring, its last `u` row
+/// `gap` off its first along `z`.
+fn closed_wall(domain: (f64, f64), gap: f64) -> Wall {
+    let ring = [
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (0.0, 1.0),
+        (-1.0, 1.0),
+        (-1.0, 0.0),
+        (-1.0, -1.0),
+        (0.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 0.0),
+    ];
+    let knots = |lo: f64, hi: f64| {
+        let k = [
+            0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+        ]
+        .map(|x| if x == 1.0 { hi } else { lo + x * (hi - lo) });
+        KnotVector::clamped(k.to_vec(), 2).unwrap()
+    };
+    let (mut weights, mut coords) = (Vec::new(), vec![Vec::new(); 3]);
+    for (i, a) in ring.iter().enumerate() {
+        for (j, b) in ring.iter().enumerate() {
+            let apart = if i == 8 { gap } else { 0.0 };
+            weights.push(if i % 2 == 1 { 0.8 } else { 1.0 } * if j % 2 == 1 { 1.1 } else { 1.0 });
+            coords[0].push(a.0 * (3.0 + b.0));
+            coords[1].push(a.1 * (3.0 + b.0));
+            coords[2].push(b.1 + apart);
+        }
+    }
+    (knots(domain.0, domain.1), knots(0.0, 1.0), weights, coords)
+}
+
+/// The greatest `|S(P(t)) − C(t)|` over a dense scan, the chart read at
+/// the image's coordinates taken back into its domain by whole lengths.
+fn scan_in_cover(wall: &Wall, pc: &Curve, ca: &Curve) -> f64 {
+    let back = |x: f64, (lo, hi): (f64, f64)| lo + (x - lo).rem_euclid(hi - lo);
+    (0..=20_000)
+        .map(|i| {
+            let t = f64::from(i) / 20_000.0;
+            let (p, c) = (
+                curve_eval(&pc.0, &pc.1, &pc.2, t),
+                curve_eval(&ca.0, &ca.1, &ca.2, t),
+            );
+            let (u, v) = (back(p[0], wall.0.domain()), back(p[1], wall.1.domain()));
+            let s = surf_eval(&wall.0, &wall.1, &wall.2, &wall.3, u, v);
+            (0..3).map(|d| (s[d] - c[d]).powi(2)).sum::<f64>().sqrt()
+        })
+        .fold(0.0, f64::max)
+}
+
+fn sup_in_cover(wall: &Wall, pc: &Curve, ca: &Curve, closed: [bool; 2], cuts: usize) -> f64 {
+    let (sx, px, cx) = (lift(&wall.3), lift(&pc.2), lift(&ca.2));
+    let s = SurfaceCertData::new(&wall.0, &wall.1, &wall.2, &sx)
+        .unwrap()
+        .closed_in(closed);
+    let p = CurveCertData::new(&pc.0, &pc.1, &px).unwrap();
+    let c = CurveCertData::new(&ca.0, &ca.1, &cx).unwrap();
+    #[allow(clippy::cast_precision_loss)]
+    let cuts: Vec<f64> = (1..cuts).map(|k| k as f64 / cuts as f64).collect();
+    surface_curve_residual(&s, &p, &c, &cuts)
+        .unwrap()
+        .sup_bound()
+}
+
+/// A cubic image through the four control points `at`.
+fn cubic(at: [(f64, f64); 4]) -> Curve {
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+    (
+        KnotVector::clamped(knots, 3).unwrap(),
+        vec![1.0; 4],
+        vec![at.map(|p| p.0).to_vec(), at.map(|p| p.1).to_vec()],
+    )
+}
+
+/// A carrier near the wall's rim, so the residual is of the wall's size.
+fn chord() -> Curve {
+    (
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        vec![1.0; 2],
+        vec![vec![3.5, 3.9], vec![-0.8, 0.9], vec![0.1, -0.2]],
+    )
+}
+
+/// **The bound dominates the chart's own points past its seams**, and
+/// closely: images over `u`'s seam, `v`'s, both, and several periods of
+/// each, from either side, on a domain whose length no shift is exact by.
+/// The boundary cell's extension, which the same
+/// composite reads with no channel closed, is a different surface there.
+#[test]
+fn the_bound_dominates_a_dense_scan_in_the_cover() {
+    let wall = closed_wall((0.1, 0.8), 0.0);
+    for (name, at) in [
+        ("u", [(0.7, 0.3), (0.8, 0.4), (0.9, 0.4), (1.0, 0.45)]),
+        (
+            "u, down",
+            [(0.2, 0.3), (0.1, 0.4), (0.0, 0.4), (-0.1, 0.45)],
+        ),
+        ("v", [(0.3, 0.9), (0.4, 1.0), (0.4, 1.1), (0.45, 1.2)]),
+        ("both", [(0.7, 0.9), (0.8, 1.0), (0.85, 1.05), (0.95, 1.2)]),
+        (
+            "periods",
+            [(-1.2, -2.3), (0.0, -1.0), (1.5, 0.5), (2.9, 1.9)],
+        ),
+    ] {
+        let (image, carrier) = (cubic(at), chord());
+        let truth = scan_in_cover(&wall, &image, &carrier);
+        let sup = sup_in_cover(&wall, &image, &carrier, [true; 2], 64);
+        assert!(truth > 0.1, "{name}: the scan reads {truth}");
+        assert!(sup >= truth, "{name}: {sup} under {truth}");
+        assert!(sup <= 1.05 * truth, "{name}: {sup} against {truth}");
+        let extended = sup_in_cover(&wall, &image, &carrier, [false; 2], 64);
+        assert!(
+            extended.is_nan() || (extended - truth).abs() > 1e-3 * truth,
+            "{name}: the extension reads {extended} against {truth}"
+        );
+    }
+}
+
+/// **Inside the domain the two readings are one**, to the bit: a closed
+/// channel changes nothing until a window touches its seam.
+#[test]
+fn a_closed_channel_reads_as_an_open_one_inside_its_domain() {
+    let wall = closed_wall((0.1, 0.8), 0.0);
+    let image = cubic([(0.2, 0.1), (0.4, 0.3), (0.5, 0.8), (0.7, 0.9)]);
+    let [closed, open] =
+        [[true; 2], [false; 2]].map(|c| sup_in_cover(&wall, &image, &chord(), c, 8));
+    assert_eq!(closed.to_bits(), open.to_bits());
+}
+
+/// **A seam's gap is charged where the image meets the seam and nowhere
+/// else**: the carrier is the wall's own row `v = 0` run up to the last
+/// column, `gap` off the first. The image that ends on the seam is bounded
+/// by the gap; the one that stops short of it by rounding.
+#[test]
+fn a_seams_gap_is_charged_at_the_seam() {
+    let gap = 1e-7;
+    let wall = closed_wall((0.0, 1.0), gap);
+    let row = |hi: f64| {
+        // The last cell's row restricted to `[0.75, hi]`, sampled at its
+        // own ends and middle and read back as a rational Bézier arc.
+        let at = |u: f64| {
+            let s = (u - 0.75) / 0.25;
+            let b = [(1.0 - s) * (1.0 - s), 2.0 * s * (1.0 - s), s * s];
+            let h = |d: usize| -> f64 {
+                (0..3)
+                    .map(|k| {
+                        let i = (6 + k) * 9;
+                        let x = if d == 3 { 1.0 } else { wall.3[d][i] };
+                        b[k] * wall.2[i] * x
+                    })
+                    .sum()
+            };
+            [h(0), h(1), h(2), h(3)]
+        };
+        let (p, m, q) = (at(0.75), at(0.5 * (0.75 + hi)), at(hi));
+        let mid: [f64; 4] = core::array::from_fn(|d| 2.0 * m[d] - 0.5 * (p[d] + q[d]));
+        let points = [p, mid, q];
+        (
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            points.map(|h| h[3]).to_vec(),
+            (0..3)
+                .map(|d| points.map(|h| h[d] / h[3]).to_vec())
+                .collect(),
+        )
+    };
+    let image = |hi: f64| -> Curve {
+        (
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![1.0; 2],
+            vec![vec![0.75, hi], vec![0.0, 0.0]],
+        )
+    };
+    let read = |hi: f64| sup_in_cover(&wall, &image(hi), &row(hi), [true, false], 1);
+    let (short, onto) = (read(0.99), read(1.0));
+    assert!(short < 1e-3 * gap, "short of the seam: {short:e}");
+    assert!(onto >= gap && onto < 1.01 * gap, "onto the seam: {onto:e}");
+}

@@ -10,18 +10,20 @@
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
+use geom_core::lift::Stated;
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Point2, Point3, Tol};
+use geom_core::{Band, Interval, Point2, Point3, Real as _, Tol};
 
-use super::{Pcurve, PcurveCache, PcurveCertifyError};
-use crate::FittedLane;
+use super::{EnvelopeTerm, Pcurve, PcurveCache, PcurveCertifyError, PcurveCheck};
+use crate::ssi::SsiLimb;
+use crate::{ChartAxis, FittedLane, Period};
 
-fn band() -> Band {
+pub(crate) fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
 /// The tube, closed in `u` over `[0, 1]`, its axis along `z = v`.
-fn tube() -> NurbsSurface<f64> {
+pub(crate) fn tube() -> NurbsSurface<f64> {
     let ring = [
         (1.0, 0.0),
         (1.0, 1.0),
@@ -66,86 +68,176 @@ fn stations(degree: usize) -> Vec<f64> {
     (0..=degree).map(|i| i as f64 / degree as f64).collect()
 }
 
-/// The wall's row at `v = ½` over `u ∈ [u0, u1]`, `u0 < 1 < u1`, on the
-/// wall both sides of the seam: the two arcs' pieces, joined at a double
-/// knot where `u = 1`, and its image, the line `u(t)`, moved `turns`
-/// periods.
-fn across(u0: f64, u1: f64, turns: f64) -> (Curve3<f64>, NurbsCurve2<f64>) {
-    let wall = tube();
-    let seam = (1.0 - u0) / (u1 - u0);
-    // A quadratic arc's Bézier points: its ends, and the middle one off
-    // its point at the middle.
-    let arc = |a: f64, b: f64| {
-        let (p, m, q) = (
-            wall.eval(a, 0.5),
-            wall.eval(0.5 * (a + b), 0.5),
-            wall.eval(b, 0.5),
-        );
-        [
-            p,
-            Point3::new(
-                2.0 * m.x - 0.5 * (p.x + q.x),
-                2.0 * m.y - 0.5 * (p.y + q.y),
-                0.5,
-            ),
-            q,
-        ]
-    };
-    let (before, after) = (arc(u0, 1.0), arc(0.0, u1 - 1.0));
-    let carrier = NurbsCurve3::new(
-        KnotVector::clamped(vec![0.0, 0.0, 0.0, seam, seam, 1.0, 1.0, 1.0], 2).unwrap(),
-        vec![before[0], before[1], before[2], after[1], after[2]],
-        vec![1.0; 5],
+/// The ring's `(x, y)` control points as rows of a net closed in both
+/// channels: a tube of the ring's section swept round the ring at radius 3.
+fn doughnut() -> NurbsSurface<f64> {
+    let tube = tube();
+    let ring: Vec<_> = tube.control().iter().step_by(2).copied().collect();
+    let control = ring
+        .iter()
+        .flat_map(|a| {
+            ring.iter()
+                .map(|b| Point3::new(a.x * (3.0 + b.x), a.y * (3.0 + b.x), b.y))
+        })
+        .collect();
+    let knots = || tube.knots_u_f64_interim().clone();
+    NurbsSurface::new(knots(), knots(), control, vec![1.0; 81]).unwrap()
+}
+
+/// The tube with its last column `gap` metres off its first, along `y`.
+fn tube_apart(gap: f64) -> NurbsSurface<f64> {
+    let tube = tube();
+    let mut control = tube.control().to_vec();
+    for p in &mut control[16..] {
+        p.y -= gap;
+    }
+    NurbsSurface::new(
+        tube.knots_u_f64_interim().clone(),
+        tube.knots_v_f64_interim().clone(),
+        control,
+        vec![1.0; 18],
     )
-    .unwrap();
-    let image = NurbsCurve2::new(
+    .unwrap()
+}
+
+/// The image running straight from `a` to `b` over `[0, 1]`.
+pub(crate) fn line(a: (f64, f64), b: (f64, f64)) -> NurbsCurve2<f64> {
+    NurbsCurve2::new(
         KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-        vec![Point2::new(u0 + turns, 0.5), Point2::new(u1 + turns, 0.5)],
+        vec![Point2::new(a.0, a.1), Point2::new(b.0, b.1)],
         vec![1.0; 2],
     )
-    .unwrap();
-    (Curve3::Nurbs(Arc::new(carrier)), image)
+    .unwrap()
+}
+
+/// **The curve on `wall`** over the image running straight from `a` to
+/// `b` in its cover, its unit period a channel's: one polynomial of the
+/// wall's degree along the image on each cell the image crosses, each
+/// interpolated from the wall's own points in the domain.
+pub(crate) fn on_wall(wall: &NurbsSurface<f64>, a: (f64, f64), b: (f64, f64)) -> Curve3<f64> {
+    let at = |t: f64| (a.0 + t * (b.0 - a.0), a.1 + t * (b.1 - a.1));
+    let mut cuts = vec![0.0, 1.0];
+    for (from, to) in [(a.0, b.0), (a.1, b.1)] {
+        for k in -16..=16 {
+            let t = (f64::from(k) * 0.25 - from) / (to - from);
+            if t > 1e-9 && t < 1.0 - 1e-9 && cuts.iter().all(|c| (c - t).abs() > 1e-9) {
+                cuts.push(t);
+            }
+        }
+    }
+    cuts.sort_by(f64::total_cmp);
+    let degree = wall.knots_u_f64_interim().degree() + wall.knots_v_f64_interim().degree();
+    let mut knots = vec![0.0; degree + 1];
+    let mut control: Vec<Point3<f64>> = Vec::new();
+    for cut in cuts.windows(2) {
+        let within = |s: f64| cut[0] + s * (cut[1] - cut[0]);
+        let (u, v) = at(within(0.5));
+        let turns = (u.floor(), v.floor());
+        let piece = through3(degree, |s| {
+            let (u, v) = at(within(s));
+            wall.eval(u - turns.0, v - turns.1)
+        });
+        let first = usize::from(!control.is_empty());
+        control.extend_from_slice(&piece.control()[first..]);
+        knots.extend(vec![cut[1]; degree]);
+    }
+    knots.push(1.0);
+    let weights = vec![1.0; control.len()];
+    Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(
+            KnotVector::clamped(knots, degree).unwrap(),
+            control,
+            weights,
+        )
+        .unwrap(),
+    ))
 }
 
 fn certify(
     carrier: &Curve3<f64>,
-    image: NurbsCurve2<f64>,
+    image: &NurbsCurve2<f64>,
+    wall: &NurbsSurface<f64>,
 ) -> Result<PcurveCache<f64>, PcurveCertifyError> {
     PcurveCache::certify_stated_image(
-        &Pcurve::General(Arc::new(image)),
+        &Pcurve::General(Arc::new(image.clone())),
         (0.0, 1.0),
         carrier,
-        &Surface::Nurbs(Arc::new(tube())),
+        &Surface::Nurbs(Arc::new(wall.clone())),
         band(),
         Some(FittedLane::<f64>::certified()),
     )
 }
 
-/// **A row on the wall across its seam**, at rest: the carrier lies on
-/// the wall on both sides.
-#[test]
-fn a_row_on_the_wall_across_its_seam_is_refused() {
-    let (carrier, image) = across(0.88, 1.1, 0.0);
-    let read = certify(&carrier, image);
-    assert!(
-        matches!(
-            read,
-            Err(PcurveCertifyError::ResidualExceeded {
-                check: super::PcurveCheck::MapResidual,
-                ..
-            })
-        ),
-        "{read:?}"
-    );
+/// The same row at `Interval`, its geometry entered as points.
+fn certify_enclosed(
+    carrier: &Curve3<f64>,
+    image: &NurbsCurve2<f64>,
+    wall: &NurbsSurface<f64>,
+) -> Result<PcurveCache<Interval>, PcurveCertifyError> {
+    let c = Interval::from_f64;
+    let Curve3::Nurbs(net) = carrier else {
+        unreachable!("the rows' carriers are nets")
+    };
+    PcurveCache::certify_stated_image(
+        &Pcurve::General(Arc::new(image.fixture_at(c))),
+        (c(0.0), c(1.0)),
+        &Curve3::Nurbs(Arc::new(net.fixture_at(c))),
+        &Surface::Nurbs(Arc::new(wall.clone())).fixture_at(Stated(&c)),
+        band(),
+        Some(FittedLane::<Interval>::certified()),
+    )
 }
 
-/// **A carrier that follows the last arc's extension off the wall**,
-/// between two parts of its image that lie in the rectangle: the image's
-/// `u` runs `0.9 → 1.05 → 0.98 → 0.9`, so both ends and the middle are
-/// on the wall and the carrier leaves it past the seam.
+/// The channels of a chart exchanged, and of a point in it.
+fn exchanged(
+    wall: &NurbsSurface<f64>,
+    image: &NurbsCurve2<f64>,
+) -> (NurbsSurface<f64>, NurbsCurve2<f64>) {
+    let control = image
+        .control()
+        .iter()
+        .map(|p| Point2::new(p.y, p.x))
+        .collect();
+    let image = NurbsCurve2::new(
+        image.knots_f64_interim().clone(),
+        control,
+        image.weights().to_vec(),
+    );
+    (wall.transposed(), image.unwrap())
+}
+
+/// **A curve on the wall across a seam certifies**, at rest: over `u`'s
+/// seam, `v`'s, both at one point, both apart, and running round the wall
+/// more than once.
 #[test]
-fn a_carrier_on_the_extension_past_the_seam_certifies() {
+fn a_curve_on_a_wall_across_its_seam_certifies() {
+    let (tube, doughnut) = (tube(), doughnut());
+    for (name, wall, a, b) in [
+        ("the u seam, up", &tube, (0.88, 0.2), (1.1, 0.8)),
+        ("the u seam, down", &tube, (0.13, 0.2), (-0.08, 0.8)),
+        ("more than a period", &tube, (-0.3, 0.2), (1.35, 0.8)),
+        ("both seams at once", &doughnut, (0.9, 0.9), (1.1, 1.1)),
+        ("both seams apart", &doughnut, (0.9, 0.85), (1.1, 1.1)),
+    ] {
+        let (carrier, image) = (on_wall(wall, a, b), line(a, b));
+        let (turned, turned_image) = exchanged(wall, &image);
+        for (wall, image) in [(wall, &image), (&turned, &turned_image)] {
+            certify(&carrier, image, wall).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        }
+    }
+}
+
+/// The same at `Interval`, whose stations are enclosures.
+#[test]
+fn a_curve_on_a_wall_across_its_seam_certifies_at_interval() {
     let wall = tube();
+    let (a, b) = ((0.9, 0.2), (1.1, 0.8));
+    certify_enclosed(&on_wall(&wall, a, b), &line(a, b), &wall).unwrap();
+}
+
+/// A carrier on the extension of `wall`'s last arc past its seam and the
+/// image that names it, whose `u` runs `0.9 → 1.05 → 0.98 → 0.9`.
+pub(crate) fn off_the_wall(wall: &NurbsSurface<f64>) -> (Curve3<f64>, NurbsCurve2<f64>) {
     let image = {
         let at = [0.0, 0.25, 0.5, 1.0];
         let points: Vec<_> = [0.9, 1.05, 0.98, 0.9]
@@ -155,22 +247,203 @@ fn a_carrier_on_the_extension_past_the_seam_certifies() {
             .collect();
         NurbsCurve2::interpolate_with_params(&points, 3, &at).unwrap()
     };
-    let carrier = through3(6, |t| {
+    let carrier = Curve3::Nurbs(Arc::new(through3(6, |t| {
         let p = image.eval(t);
         wall.eval(p.x, p.y)
-    });
-    let carrier = Curve3::Nurbs(Arc::new(carrier));
-    // How far off the wall the carrier runs, at its farthest station.
+    })));
+    (carrier, image)
+}
+
+/// **A carrier that follows the last arc's extension off the wall is
+/// refused**, between two parts of its image that lie in the rectangle
+/// ([`off_the_wall`]). Once through the whole
+/// door, which reads the carrier off the wall, and once at check 4 alone, whose bound must
+/// say so by itself.
+#[test]
+fn a_carrier_on_the_extension_past_the_seam_is_refused() {
+    let wall = tube();
+    let (carrier, image) = off_the_wall(&wall);
     let off = (0..=64)
         .map(|k| {
-            wall.project(carrier.eval(f64::from(k) / 64.0))
-                .best
-                .unwrap()
-                .distance
+            let p = carrier.eval(f64::from(k) / 64.0);
+            wall.project(p).best.unwrap().distance
         })
         .fold(0.0, f64::max);
-    let read = certify(&carrier, image);
     assert!(off > 0.09, "the carrier leaves the wall: {off:e}");
-    let envelope = read.unwrap().certificate().envelope;
-    assert!(envelope < 1e-12, "certified within {envelope:e}");
+    let door = certify(&carrier, &image, &wall);
+    assert!(
+        matches!(door, Err(PcurveCertifyError::Incidence(_))),
+        "{door:?}"
+    );
+    let surface = Surface::Nurbs(Arc::new(wall));
+    let bound = super::fitted_lane(
+        &carrier,
+        &image,
+        super::FittedChart::Spline(&surface),
+        (0.0, 1.0),
+        band(),
+    );
+    assert!(
+        matches!(
+            bound,
+            Err(PcurveCertifyError::FittedLimb {
+                limb: SsiLimb::HullValueChart | SsiLimb::HullSupChart,
+                ..
+            })
+        ),
+        "{bound:?}"
+    );
+}
+
+/// **A seam closed only to the band charges its gap where a row meets
+/// it**: the wall's two boundary columns stand `gap` apart, which the band
+/// reads as closed, and the carrier follows the wall off one of them. The
+/// row across the seam is bounded by no less than the gap, and one that
+/// stays on its own side charges none.
+#[test]
+fn a_row_across_a_seam_closed_to_the_band_charges_the_gap() {
+    let gap = 0.6 * band().zero();
+    let wall = tube_apart(gap);
+    let read = |a, b, carrier| {
+        certify(&carrier, &line(a, b), &wall)
+            .unwrap()
+            .certificate()
+            .envelope
+    };
+    let (a, b) = ((0.9, 0.2), (1.1, 0.8));
+    // On the wall whose columns meet: `gap` off this one before the seam at
+    // most, and on it past the seam.
+    let across = read(a, b, on_wall(&tube(), a, b));
+    assert!(
+        gap <= across && across < band().zero(),
+        "{across:e} of {gap:e}"
+    );
+    let (e, f) = ((0.0, 0.2), (0.2, 0.8));
+    let beside = read(e, f, on_wall(&tube(), e, f));
+    assert!(beside < 1e-3 * gap, "{beside:e} of {gap:e}");
+}
+
+/// **A lifted copy is no row** (C4): an image a whole period, or several,
+/// off the one its edge's span places certifies as the curve it is and is
+/// refused as a row, in the channel it is lifted in. On a seam, the
+/// midpoint is an end of the knot domain on either copy, and both are the
+/// row.
+#[test]
+fn a_lifted_copy_on_a_closed_wall_is_refused() {
+    let wall = tube();
+    let lift = |image: &NurbsCurve2<f64>, k: f64| {
+        let [a, b] = [0, 1].map(|i| image.control()[i]);
+        line((a.x + k, a.y), (b.x + k, b.y))
+    };
+    for (name, a, b) in [
+        ("across the seam", (0.88, 0.2), (1.1, 0.8)),
+        ("clear of it", (0.3, 0.2), (0.6, 0.8)),
+    ] {
+        let (carrier, image) = (on_wall(&wall, a, b), line(a, b));
+        certify(&carrier, &image, &wall).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        for k in [-1.0, 1.0, 3.0] {
+            let lifted = lift(&image, k);
+            let (turned, turned_lifted) = exchanged(&wall, &lifted);
+            for (wall, lifted, term) in [
+                (&wall, &lifted, EnvelopeTerm::FidelityU),
+                (&turned, &turned_lifted, EnvelopeTerm::FidelityV),
+            ] {
+                let read = certify(&carrier, lifted, wall);
+                assert!(
+                    matches!(
+                        read,
+                        Err(PcurveCertifyError::ResidualExceeded {
+                            check: PcurveCheck::EnvelopeTerm(t),
+                            ..
+                        }) if t == term
+                    ),
+                    "{name}, {k} periods: {read:?}"
+                );
+            }
+        }
+        let read = certify_enclosed(&carrier, &lift(&image, 1.0), &wall);
+        assert!(read.is_err(), "{name} at Interval: {read:?}");
+    }
+    let (a, b) = ((0.875, 0.2), (1.125, 0.8));
+    let (carrier, image) = (on_wall(&wall, a, b), line(a, b));
+    for k in [0.0, -1.0] {
+        certify(&carrier, &lift(&image, k), &wall).unwrap_or_else(|e| panic!("{k}: {e:?}"));
+    }
+}
+
+/// **[`crate::placed_on_net`] names the copy the row's door takes**: any
+/// lift of an image moves back to the one whose midpoint is in the knot
+/// domain, that one and a tie on the seam are left as they are, and an
+/// open channel's image is not moved.
+#[test]
+fn an_image_is_placed_in_the_knot_domain_of_a_closed_channel() {
+    let place = |a, b, wall: NurbsSurface<f64>| {
+        crate::placed_on_net(
+            &Pcurve::General(Arc::new(line(a, b))),
+            (0.0, 1.0),
+            &Surface::Nurbs(Arc::new(wall)),
+            band(),
+        )
+        .unwrap()
+        .map(|placed| placed.eval(0.5))
+    };
+    for (a, b, mid) in [
+        ((2.88, 0.2), (3.1, 0.8), Some(0.99)),
+        ((1.1, 0.2), (0.92, 0.4), Some(0.01)),
+        ((-0.7, 0.2), (-0.4, 0.8), Some(0.45)),
+        ((0.88, 0.2), (1.1, 0.8), None),
+        ((0.875, 0.2), (1.125, 0.8), None),
+        ((-0.125, 0.2), (0.125, 0.8), None),
+        ((0.3, 1.2), (0.6, 1.8), None),
+    ] {
+        let placed = place(a, b, tube());
+        match (placed, mid) {
+            (None, None) => {}
+            (Some(p), Some(mid)) => assert!((p.x - mid).abs() < 1e-12, "{a:?}: {p:?}"),
+            other => panic!("{a:?} → {b:?}: {other:?}"),
+        }
+    }
+    let both = place((1.2, -0.9), (1.4, -0.7), doughnut()).unwrap();
+    assert!((both.x - 0.3).abs() < 1e-12 && (both.y - 0.2).abs() < 1e-12);
+}
+
+/// **An iso row is held to the knot domain by its own lane**: a row or a
+/// column of a closed wall stored a period off is refused, in both
+/// channels, at `f64` and at `Interval`.
+#[test]
+fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
+    let tube = tube();
+    let turned = tube.transposed();
+    for (axis, wall) in [(ChartAxis::U, &tube), (ChartAxis::V, &turned)] {
+        // The straight generator at a quarter turn, its closed channel held.
+        let (p, q) = (tube.eval(0.25, 0.0), tube.eval(0.25, 1.0));
+        let carrier = Curve3::line(p, geom::stated_direction(q - p));
+        let image = Pcurve::IsoLine {
+            line: match axis {
+                ChartAxis::U => crate::ChartLine::column(0.25),
+                ChartAxis::V => crate::ChartLine::row(0.25),
+            },
+            at0: 0.0,
+            rate: 1.0,
+        };
+        let lifted = |k| match axis {
+            ChartAxis::U => image.shift_branch(k, Period::of_domain(0.0, 1.0)),
+            ChartAxis::V => image.shift_branch_v(k, Period::of_domain(0.0, 1.0)),
+        };
+        let c = Interval::from_f64;
+        let surface = Surface::Nurbs(Arc::new(wall.clone()));
+        for k in [0, 1, -1] {
+            let read = PcurveCache::certify(lifted(k), 0.0, 1.0, &carrier, &surface, band());
+            let enclosed = PcurveCache::certify(
+                lifted(k).fixture_at(Stated(&c)),
+                c(0.0),
+                c(1.0),
+                &carrier.fixture_at(Stated(&c)),
+                &surface.fixture_at(Stated(&c)),
+                band(),
+            );
+            assert_eq!(read.is_ok(), k == 0, "{axis:?}, {k}: {read:?}");
+            assert_eq!(enclosed.is_ok(), k == 0, "{axis:?}, {k}: {enclosed:?}");
+        }
+    }
 }

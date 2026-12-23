@@ -126,6 +126,19 @@
 //! multiplicity is at most the degree, so the surface is continuous
 //! across a knot line and its value there is the neighbour's own.
 //!
+//! In a channel the caller states closed ([`SurfaceCertData::closed_in`])
+//! the cells run on past the domain, each a cell of the net moved a whole
+//! number of domain lengths ([`cover_cells`]), and no extension is a
+//! point of the surface. A shifted cell's two breaks are enclosures, so a
+//! window that may cross a seam is bounded on the cells of both sides. A
+//! seam is a knot line the surface is continuous across only to the band
+//! its closure was decided at, so there the neighbour's value is not the
+//! cell's own: a span that ends on a seam is bounded by its distance from
+//! the other side's boundary row there too, which charges the gap where
+//! the curve meets it and nowhere else. A window wider than a domain
+//! length is bounded by `+∞`: it touches every cell, each almost wholly
+//! off its own territory, and refinement narrows it.
+//!
 //! # C6 and the refusal posture
 //!
 //! Structure (knots, degrees, binomials, break merges, cell selection)
@@ -159,6 +172,7 @@ pub struct SurfaceCertData<'a> {
     kv: &'a KnotVector,
     weights: &'a [f64],
     coords: &'a [Vec<Interval>],
+    closed: [bool; 2],
 }
 
 // `!(w > 0)` is deliberate (NaN-catching): see `algebra::check_weights`.
@@ -204,7 +218,19 @@ impl<'a> SurfaceCertData<'a> {
             kv,
             weights,
             coords,
+            closed: [false; 2],
         })
+    }
+
+    /// The surface read in the cover of the channels it closes in,
+    /// `[u, v]`: past a closed channel's domain its cells are the net's a
+    /// whole number of domain lengths over, and not the boundary cell's
+    /// extension (module docs, "Domain posture"). That the channel closes
+    /// is the caller's decision; a seam's two boundary rows need only
+    /// agree to its band, since both are read there.
+    #[must_use]
+    pub fn closed_in(self, closed: [bool; 2]) -> Self {
+        Self { closed, ..self }
     }
 
     /// The patch's homogeneous channels `w·x`, `w·y`, `w·z` and its
@@ -370,14 +396,12 @@ fn tensor_channel(grid: &TensorCoeffs<'_>) -> TensorSpans {
 
 /// `a_k − c·b_k` elementwise (equal degrees by construction; the
 /// association is exactly as written).
-fn row_sub_scaled(a: &[Interval], c: f64, b: &[Interval]) -> Vec<Interval> {
-    let cc = Interval::point(c);
+fn row_sub_scaled(a: &[Interval], cc: Interval, b: &[Interval]) -> Vec<Interval> {
     a.iter().zip(b.iter()).map(|(x, y)| *x - cc * *y).collect()
 }
 
 /// `c·b_k − a_k` elementwise.
-fn row_scaled_sub(c: f64, b: &[Interval], a: &[Interval]) -> Vec<Interval> {
-    let cc = Interval::point(c);
+fn row_scaled_sub(cc: Interval, b: &[Interval], a: &[Interval]) -> Vec<Interval> {
     a.iter().zip(b.iter()).map(|(x, y)| cc * *y - *x).collect()
 }
 
@@ -440,8 +464,8 @@ struct CellResidual {
 /// level, then its bound and its end values.
 fn cell_residual(
     surf: &[&TensorSpans; 4],
-    su: usize,
-    sv: usize,
+    cu: CoverCell,
+    cv: CoverCell,
     rows: &SpanRows<'_>,
 ) -> CellResidual {
     let (mu, mv) = (surf[0].deg_u, surf[0].deg_v);
@@ -455,8 +479,8 @@ fn cell_residual(
             ends: [Interval::refused(); 2],
         };
     }
-    let (ua, ub) = (surf[0].breaks_u[su], surf[0].breaks_u[su + 1]);
-    let (va, vb) = (surf[0].breaks_v[sv], surf[0].breaks_v[sv + 1]);
+    let (su, [ua, ub]) = (cu.cell, cu.ends(&surf[0].breaks_u));
+    let (sv, [va, vb]) = (cv.cell, cv.ends(&surf[0].breaks_v));
     // G/H rows (module docs step 3), then the power tables.
     let gu = row_sub_scaled(rows.u, ua, rows.wp);
     let hu = row_scaled_sub(ub, rows.wp, rows.u);
@@ -595,6 +619,114 @@ fn cells_touched(breaks: &[f64], window: ParamRange) -> (usize, usize) {
         (first, Some(_)) if first > last => (last, last),
         (first, Some(end)) => (first, end),
     }
+}
+
+/// One cell of a channel's breaks in the channel's cover: the cell
+/// `cell` moved `turns` domain lengths, `turns` zero in a channel that is
+/// not closed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CoverCell {
+    cell: usize,
+    turns: i32,
+}
+
+impl CoverCell {
+    /// Break `at` moved `turns` domain lengths: the break itself unmoved,
+    /// and otherwise an enclosure of the moved one.
+    fn moved(breaks: &[f64], at: usize, turns: i32) -> Interval {
+        let b = Interval::point(breaks[at]);
+        if turns == 0 {
+            return b;
+        }
+        let length = Interval::point(breaks[breaks.len() - 1]) - Interval::point(breaks[0]);
+        b + Interval::point(f64::from(turns)) * length
+    }
+
+    /// The cell's two breaks in the cover.
+    fn ends(self, breaks: &[f64]) -> [Interval; 2] {
+        [self.cell, self.cell + 1].map(|at| Self::moved(breaks, at, self.turns))
+    }
+}
+
+/// The turns a closed channel's window may lie past its domain and still
+/// be read: past it the shifted breaks are coarser than the cells of any
+/// chart a curve is certified on.
+const COVER_TURNS: f64 = 1_048_576.0;
+
+/// **The cells of a closed channel's cover `window` touches**: those whose
+/// open interior it may meet, or, where none is met, those whose closed
+/// interval it may ([`cells_touched`]'s rule, each shifted break read as
+/// its enclosure, so a cell is left out only where the window certainly
+/// misses it). `Err` for a window wider than one domain length, whose
+/// bound is `+∞`, or farther than [`COVER_TURNS`], which is refused.
+fn cover_cells(breaks: &[f64], window: ParamRange) -> Result<Vec<CoverCell>, f64> {
+    let (lo, hi) = (window.ends().0.get(), window.ends().1.get());
+    let (d0, d1) = (breaks[0], breaks[breaks.len() - 1]);
+    let length = d1 - d0;
+    // Structure: which copies to look through, one more on each side than
+    // the window's ends name, so rounding here loses no cell.
+    let (first, last) = (((lo - d0) / length).floor(), ((hi - d0) / length).floor());
+    if !(first.abs() < COVER_TURNS && last.abs() < COVER_TURNS) {
+        return Err(f64::NAN);
+    }
+    if hi - lo > length {
+        return Err(f64::INFINITY);
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let turns = (first as i32 - 1)..=(last as i32 + 1);
+    let cells: Vec<CoverCell> = turns
+        .flat_map(|turns| (0..breaks.len() - 1).map(move |cell| CoverCell { cell, turns }))
+        .collect();
+    let met = |open: bool| -> Vec<CoverCell> {
+        cells
+            .iter()
+            .copied()
+            .filter(|c| {
+                let [a, b] = c.ends(breaks);
+                if open {
+                    a.lo() < hi && lo < b.hi()
+                } else {
+                    a.lo() <= hi && lo <= b.hi()
+                }
+            })
+            .collect()
+    };
+    let inside = met(true);
+    Ok(if inside.is_empty() {
+        met(false)
+    } else {
+        inside
+    })
+}
+
+/// The cells across a seam of a closed channel from the point enclosed by
+/// `at`: every cell with an end on a seam that `at` may be. The two sides'
+/// cells both, the caller's own among them.
+fn across_seam(breaks: &[f64], at: ParamRange) -> Vec<CoverCell> {
+    let last = breaks.len() - 2;
+    let (lo, hi) = (at.ends().0.get(), at.ends().1.get());
+    cover_cells(breaks, at)
+        .unwrap_or_default()
+        .into_iter()
+        .flat_map(|c| {
+            let [a, b] = c.ends(breaks);
+            let below = (c.cell == 0 && a.lo() <= hi && lo <= a.hi()).then_some([
+                c,
+                CoverCell {
+                    cell: last,
+                    turns: c.turns - 1,
+                },
+            ]);
+            let above = (c.cell == last && b.lo() <= hi && lo <= b.hi()).then_some([
+                c,
+                CoverCell {
+                    cell: 0,
+                    turns: c.turns + 1,
+                },
+            ]);
+            below.into_iter().chain(above).flatten()
+        })
+        .collect()
 }
 
 /// The composite residual `S(P(t)) − C(t)`, as certified per-span
@@ -739,26 +871,85 @@ pub fn surface_curve_residual(
             continue;
         };
         // Located in the SAME break arrays `cell_residual` indexes
-        // below (`surf[0]`), not in a sibling channel's: all four
-        // channels are `tensor_channel` over `surface.ku × surface.kv` and
-        // so carry identical breaks, but that is a construction fact
-        // and nothing enforces it, so the index and the array it
-        // indexes are one object here. `cells_touched` answers within
-        // `0..=breaks.len() − 2`, which is what makes `breaks_u[su + 1]`
-        // below an in-range read without a `.get`.
-        let (u0, u1) = cells_touched(&surf[0].breaks_u, wu);
-        let (v0, v1) = cells_touched(&surf[0].breaks_v, wv);
-        // `cells_touched` always returns at least one cell.
-        let cells = (u0..=u1).flat_map(|su| (v0..=v1).map(move |sv| (su, sv)));
+        // (`surf[0]`), not in a sibling channel's: all four channels are
+        // `tensor_channel` over `surface.ku × surface.kv` and so carry
+        // identical breaks, but that is a construction fact and nothing
+        // enforces it, so the index and the array it indexes are one
+        // object here. A locator answers cells of that array alone.
+        let channels = [
+            (&surf[0].breaks_u, surface.closed[0]),
+            (&surf[0].breaks_v, surface.closed[1]),
+        ];
+        let touched = |(breaks, closed): (&Vec<f64>, bool), window| {
+            if closed {
+                return cover_cells(breaks, window);
+            }
+            let (first, last) = cells_touched(breaks, window);
+            Ok((first..=last)
+                .map(|cell| CoverCell { cell, turns: 0 })
+                .collect())
+        };
+        let (cu, cv) = match (touched(channels[0], wu), touched(channels[1], wv)) {
+            (Ok(cu), Ok(cv)) => (cu, cv),
+            // A refused window refuses the span beside an unbounded one.
+            (u, v) => {
+                spans.push(max_bound(u.err().unwrap_or(0.0), v.err().unwrap_or(0.0)));
+                ends.push([Interval::refused(); 2]);
+                continue;
+            }
+        };
+        let cells = cu.iter().flat_map(|&u| cv.iter().map(move |&v| (u, v)));
         let mut bound = f64::NAN;
         let mut at = [Interval::refused(); 2];
-        for (n, (su, sv)) in cells.enumerate() {
-            let cell = cell_residual(&surf, su, sv, &rows);
+        for (n, (u, v)) in cells.enumerate() {
+            let cell = cell_residual(&surf, u, v, &rows);
             if n == 0 {
                 (bound, at) = (cell.bound, cell.ends);
             } else {
                 bound = max_bound(bound, cell.bound);
                 at = core::array::from_fn(|e| Interval::hull(at[e], cell.ends[e]));
+            }
+        }
+        // An end on a seam, against the cells of its other side: the
+        // window meets those only there (a Bernstein row that touches its
+        // hull's end touches it at a row end, or lies on it), so their
+        // value there is all the span owes them.
+        if surface.closed != [false; 2] {
+            for (e, k) in [0, rows.wp.len() - 1].into_iter().enumerate() {
+                let point = |row: &[Interval]| ParamRange::certified(row[k] / rows.wp[k]);
+                let (Some(pu), Some(pv)) = (point(rows.u), point(rows.v)) else {
+                    bound = f64::NAN;
+                    break;
+                };
+                let beside = |(breaks, closed): (&Vec<f64>, bool), at, read: &[CoverCell]| {
+                    let mut cells = read.to_vec();
+                    if closed {
+                        for c in across_seam(breaks, at) {
+                            if !cells.contains(&c) {
+                                cells.push(c);
+                            }
+                        }
+                    }
+                    cells
+                };
+                let (bu, bv) = (beside(channels[0], pu, &cu), beside(channels[1], pv, &cv));
+                for &u in &bu {
+                    for &v in &bv {
+                        if cu.contains(&u) && cv.contains(&v) {
+                            continue;
+                        }
+                        let value = cell_residual(&surf, u, v, &rows).ends[e];
+                        bound = max_bound(
+                            bound,
+                            if value.is_certified() {
+                                value.hi()
+                            } else {
+                                f64::NAN
+                            },
+                        );
+                        at[e] = Interval::hull(at[e], value);
+                    }
+                }
             }
         }
         spans.push(bound);
@@ -872,7 +1063,8 @@ mod tests {
                 ac: [&ac[0], &ac[1], &ac[2]],
                 wc: &one,
             };
-            cell_residual(&[&x, &y, &z, &w], 0, 0, &rows)
+            let first = CoverCell { cell: 0, turns: 0 };
+            cell_residual(&[&x, &y, &z, &w], first, first, &rows)
         };
         let cap = super::super::BINOM_EXACT_MAX;
         let (mu, mv) = (cap / 2, cap - cap / 2);

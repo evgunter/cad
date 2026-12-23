@@ -190,6 +190,11 @@ impl<T: Decide> PcurveCache<T> {
         }
         let (image, class, form) = match door {
             StatedDoor::Pcurve(image) => {
+                // A description names a curve on the surface, which every
+                // copy of a net's image names: it is certified as the copy
+                // a row would be (C4).
+                let placed = crate::chart_cover::placed_on_net(image, span.params, surface, band)?;
+                let image = placed.as_ref().unwrap_or(image);
                 return Self::stated_record(image, span.params, carrier, surface, band, Some(lane))
                     .map(|record| record.certificate);
             }
