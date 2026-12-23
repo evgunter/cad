@@ -18853,7 +18853,8 @@ fn lens_leaves(
 ) -> Result<(), Unpresented> {
     let unread = || Unpresented::Local(None);
     let (carrier, span) = o.arc.as_ref().ok_or_else(unread)?;
-    // An end that does not answer is no end out of reach.
+    // Defence, as the run's ends below: a bend over a refused run is unread
+    // already ([`lens_bends`]).
     let span = (
         span.0.ends().ok_or_else(unread)?.lo(),
         span.1.ends().ok_or_else(unread)?.hi(),
@@ -74873,10 +74874,10 @@ mod lens_reading_rows {
     /// alone, though at each its bend has one sign and its depth is zero.
     /// The same arc with its far end past the reach is read at every
     /// height. With the parameter of its far end refused, its ends as they
-    /// were, it is read at none. Red if the far end's height is not decided,
-    /// is held to the band's zero, is read at the tied end, or is asked of an
-    /// end the run does not reach, or if a refused end is read as out of
-    /// reach.
+    /// were, it is read at none: its bend is not read over a run with no
+    /// ends, and the far end's own check asks for them again. Red if the far
+    /// end's height is not decided, is held to the band's zero, is read at
+    /// the tied end, or is asked of an end the run does not reach.
     #[test]
     fn a_horns_far_end_in_reach_stands_off_the_line_past_the_band() {
         use super::margin_rows::key;
