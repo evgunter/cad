@@ -52,7 +52,7 @@
 //! so its own `Display` says its nodes and its profile steps by tag; a
 //! sentence made where the document is at hand says it as a
 //! [`SpokenName`], each step where the profile pane shows it. Both are
-//! [`Speaker::name`]'s one sentence, in full; a speaker holding the
+//! [`SiteSpeaker::name`]'s one sentence, in full; a speaker holding the
 //! name's table says it at a detail that tells it apart there
 //! ([`Speaker::within`]).
 
@@ -451,7 +451,7 @@ impl SpokenNode {
 /// **A stable name as a person reads it**: its words
 /// ([`crate::LeafRole`]) with every node and profile step said as the
 /// document held them, `the end cap of "base plate" (3fa9c1d2a0b1)` —
-/// [`Speaker::name`]'s sentence, kept.
+/// [`SiteSpeaker::name`]'s sentence, kept.
 ///
 /// Built by [`Doc::spoken_name`] from the document a sentence speaks
 /// from, under [`SpokenNode`]'s rule. Boxed, so that a refusal carrying

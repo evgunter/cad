@@ -14380,20 +14380,20 @@ mod properties_pane_tests {
     #[test]
     fn a_fitted_picture_says_every_stand_in_it_shows() {
         const BLOCK: &str = "showing the copy of Block in place of Fillet";
-        let window = egui::vec2(1000.0, 650.0);
-        let alone = {
+        const WINDOW: egui::Vec2 = egui::vec2(1000.0, 650.0);
+        fn alone() -> Driven {
             let (mut driven, copies) = blocks(egui::vec2(1600.0, 1000.0), &APART[..1]);
             failed_fillet(&mut driven, copies[0], 0);
             driven
-        };
-        let beside = {
-            let (mut driven, copies) = blocks(window, &APART);
+        }
+        fn beside() -> Driven {
+            let (mut driven, copies) = blocks(WINDOW, &APART);
             failed_fillet(&mut driven, copies[0], 0);
             driven
-        };
-        let union = {
+        }
+        fn union() -> Driven {
             let through = ("Post", [0.02, 0.01, 0.04, 0.03, 0.02]);
-            let (mut driven, copies) = blocks(window, &[APART[0], through]);
+            let (mut driven, copies) = blocks(WINDOW, &[APART[0], through]);
             fillet(&mut driven, copies[0], 0, 0.002);
             let blend = driven.the_one(|node| matches!(node, Node::Fillet { .. }));
             let spec = crate::session::BooleanSpec::Union(vec![blend.into(), copies[1].into()]);
@@ -14406,13 +14406,18 @@ mod properties_pane_tests {
             };
             go(&mut driven, too_large);
             driven
-        };
-        let (mut faults, mut lines, mut captions) = (Vec::new(), 0, 0);
-        for (name, mut driven, other) in [
+        }
+        // Each scene is made in a call of its own: an app is large, and
+        // the union's evaluation runs on this thread's stack.
+        type Scene = (&'static str, fn() -> Driven, Option<&'static str>);
+        let scenes: [Scene; 3] = [
             ("alone", alone, None),
             ("beside another", beside, Some("Assemble")),
             ("in a union", union, Some("Union")),
-        ] {
+        ];
+        let (mut faults, mut lines, mut captions) = (Vec::new(), 0, 0);
+        for (name, made, other) in scenes {
+            let mut driven = made();
             driven.select(Selection::None);
             fit(&mut driven);
             let mut drawn = shot(&mut driven, 1.0, 1.0);

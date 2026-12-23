@@ -1601,7 +1601,7 @@ pub fn entities_said(
 }
 
 /// **A picked entity in a sentence**: its name in the leaf role's words
-/// ([`Speaker::name`]), which say the feature that minted it and each
+/// ([`pncad::document::SiteSpeaker::name`]), which say the feature that minted it and each
 /// node a join carried it in at, then the drawn body it was picked on
 /// ([`DrawnBody`]) where the words have not already said that node
 /// ([`pncad::select::LeafRole::nodes`]), or it is not the node's first

@@ -58,7 +58,7 @@ fn flattening() {
     );
 }
 
-/// A name said ([`Speaker::name`]), for [`Sentence::name`]: the one
+/// A name said ([`crate::SiteSpeaker::name`]), for [`Sentence::name`]: the one
 /// spelling of a name in words ([`crate::LeafRole`]), [`crate::SpokenName`]'s
 /// and [`StableName`]'s too.
 #[must_use]

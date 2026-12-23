@@ -4371,10 +4371,14 @@ mod tests {
         };
         let doc = pncad::document::Doc::empty_derived("no doc", pncad::geom_core::Tol::witness());
         let unclassified = face(Vec::new());
+        let in_doc = pncad::document::Speaker::of(&doc);
         assert_eq!(
-            unclassified.feature(&doc),
-            Some(named),
-            "the graph's feature is the header's"
+            (
+                unclassified.feature(&doc),
+                super::entity_header(&PickedName::face(&unclassified), in_doc).1
+            ),
+            (None, None),
+            "a face no document here holds is of no feature, and none is offered"
         );
         let by = pncad::document::Speaker::TAG;
         let (said, feature) = super::entity_header(&PickedName::face(&unclassified), by);
@@ -4394,11 +4398,7 @@ mod tests {
                 Some(named)
             ),
         );
-        assert_eq!(
-            cap.feature(&doc),
-            Some(named),
-            "the graph's feature is the header's"
-        );
+        assert_eq!(cap.feature(&doc), None);
     }
 
     /// **A click on the body's toggle flips it.**
