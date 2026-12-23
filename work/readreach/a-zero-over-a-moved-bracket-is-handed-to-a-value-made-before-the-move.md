@@ -27,7 +27,7 @@ z) - y`, `y ∈ [0, 1]`, `z ∈ [0, 2]`, `m` made over `x ∈ [-1, 9]` reads
 proven, whether or not `m` was asked before the move.
 
 **Where it bites today.** Latent, as the closed row was: a bracket moves
-within one session in tests alone. A deferring session's
+within one session in tests alone (three editor-core rows evaluate one document over two boxes in one session). A deferring session's
 `Pending::Zero` is the same shape: it holds the enclosure read when the
 decision was taken and is discharged over the brackets of later.
 

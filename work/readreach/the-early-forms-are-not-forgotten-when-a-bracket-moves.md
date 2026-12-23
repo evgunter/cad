@@ -2,11 +2,13 @@
 id: the-early-forms-are-not-forgotten-when-a-bracket-moves
 kind: issue
 title: The leaf's early forms are not forgotten when Sym::param_over moves a bracket, though each is a function of the brackets
-status: dispatched
+status: closed
 opened: 2026-12-20
 priority: P2
 cost: E
 branch: readreach/early-forms
+closed: 2026-12-23
+pr: 9976
 ---
 
 Filed by BOXFINISH's form-remainder-bound lane (branch
@@ -38,3 +40,14 @@ key them by the brackets. A row that moves a bracket, then asks a
 **Not checked:** which of `trig_closed`, `reductions`, `budget_frozen`
 and `budget_short` actually reads a bracket (a grep for `params` in
 their builders would say); the doc claims all five do.
+
+## Closed (2026-12-23, PR 9976)
+
+`forms_early`, `budget_frozen` and `budget_short` read a bracket;
+`trig_closed` and `reductions` do not, and `Session`'s doc says so. The
+row did not name two more that do, both a node's: the door forms and the
+retry attempts' memos, in the open scope and in every scope enclosing it.
+All of them and the point readings are held in `OverBrackets` and
+`NodeOverBrackets`, and `Session::bracket`, the one writer of a bracket,
+forgets the whole where a bracket something read changes. What is left
+is `a-zero-over-a-moved-bracket-is-handed-to-a-value-made-before-the-move`.
