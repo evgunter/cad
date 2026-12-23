@@ -1233,8 +1233,14 @@ mod tests {
         let elsewhere: Vec<std::path::PathBuf> = sources
             .into_iter()
             .filter(|path| {
-                !path.ends_with("dihedral_side.rs")
-                    && test_utils::source::code_only(&std::fs::read_to_string(path).unwrap())
+                if path.ends_with("dihedral_side.rs") {
+                    return false;
+                }
+                // A file whose text holds no `at_place` has none in its
+                // code, so only the files that do are lexed.
+                let raw = std::fs::read_to_string(path).unwrap();
+                test_utils::source::holds(&raw, "at_place")
+                    && test_utils::source::code_only(&raw)
                         .split(|c: char| !(c.is_alphanumeric() || c == '_'))
                         .any(|word| word == "at_place")
             })

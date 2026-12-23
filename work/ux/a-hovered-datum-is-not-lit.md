@@ -2,10 +2,11 @@
 id: a-hovered-datum-is-not-lit
 kind: issue
 title: A datum under the cursor wears no hover mark
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P3
 refs: [8981]
+branch: ux/easy-picks
 ---
 
 
