@@ -1483,7 +1483,15 @@ determines is one click. The viewport draws
 the headline at its site: a callout anchored on the lit entity names the
 failed node as a link and carries the headline and its offers, and the
 stand-in body is captioned with the node it shows in place of the
-failed one. The status section at the top of the Properties pane
+failed one. The callouts together leave most of the picture free
+(`CALLOUT_SHARE`), and the failures left out are said in one row in the
+viewport's top right corner, whose place only the viewport's size decides
+and whose hover names them all. Which failures are tried for a callout is
+decided by whether their site has a point on the model, those that have
+one first, and never by the camera. The order callouts dock in at the top
+edge is its own: those with no point on the model first, then those whose
+point has left the view, so a callout that loses its point never pushes a
+standing one. The status section at the top of the Properties pane
 (`pane::status::status_ui`) draws a selected node's whole row: its
 badge or what its value says, a failure's headline and account, the refusals they
 carry, its site (with `marks::say_unlit`'s word on each entry the

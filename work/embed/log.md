@@ -2320,6 +2320,7 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **Out**: PR 9718's fix pass; the crossing search; the stuck junction; the rest ask's wiring (`embed/rest-ask-wired`, on PR 9718); the moving corner and the round hole measured again (`embed/moving-corner-remeasure`).
 - **Tracker**: `placement-decides-at-the-trims-certified-error-in-both-steps` closed (PR 9642 built it). The sphere against a torus waits on the stuck junction alone. `tier-3-keeps-no-run-for-the-embedding-question` is to be re-scoped against RESTFRONT's check 4.
 
+- 2026-12-22 — **Note (EMBEDWALK, PR 9479, `embedwalk/lune-column`):** shared readers in `injective.rs` and `clearance.rs` move, with no cut changed. `pieces_of` is now `cuts_of` enclosed; `piece_boxes` is `cut_row` without the spans; `sphere_frontier` reads its rows through `sphere_row`. In `clearance.rs` the walk's `Off` is now `Door` and answers the point door's own `Option<FaceContainment>`, through `Candidate::station_door` (was `station_off`). (EMBEDWALK, lane lune-column)
 ## 2026-12-22 23:35Z — the rest head's strata merged; a section run through its junction to review (orchestrator)
 
 - **PR 9718** (the rest head reads the other face's closure in three strata) merged on local results, listed in its body. The first reviewer closed its fix pass with nothing left to fix. Every rest of EMBEDCORNER's junction and ruling witnesses (48 bodies) now reads clear.
@@ -2385,3 +2386,9 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **A run of a rest's feet comes before the rest ask's wiring**, not after it (`embed/rest-feet-run`, P1). An ellipse along a cylinder (`a_lens_cell_wide_past_its_ball`, `15v5` and `22v1`) spends its 65,536 cuts, since the pieces are cut to the trim's distance, about 1e-8. Read as one run, every pose clears in 71 pieces or fewer. Tipped cones need it and the singular charts' unit both.
 - **PR 9890 and `embed/near-region-singular-charts` conflict where git does not say**: `lift_boundary` takes the band as a third argument, and `surface_stratum_rows.rs` calls it with two. The second to land fixes it; the resolution is on `embed/rest-feet-run`.
 - **Busy mode**: our PRs stay in draft until their fixes are pushed, and a lane's listed local run is the gate.
+- 2026-12-23 (from REACHHOLD): Ev approved PR 9881. Between two solids of
+  one body, as within one, the embedding question is the one search for a
+  meeting no tie states (DESIGN `[topology.tiers]`, "Two solids of one
+  body").
+  Your row that stops the census searching within one solid keeps its
+  scope; the search between solids goes when REACHHOLD's build lands.
