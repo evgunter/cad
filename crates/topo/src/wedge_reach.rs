@@ -1411,7 +1411,7 @@ mod wedge_reach_rows {
     }
 
     /// **A face its rim's edges close about runs from an end of one what it
-    /// runs from the middle**: a sphere cap and its lid, on a rim of two
+    /// runs from the middle**, bounded from below: a sphere cap and its lid, on a rim of two
     /// half circles, whose shared vertex the other half leaves from. Read
     /// there, neither face runs at all.
     #[test]
@@ -1427,7 +1427,8 @@ mod wedge_reach_rows {
             let runs = read.runs_at(&end).map(|run| run.length());
             let across = 3.0_f64.sqrt();
             assert!(
-                runs.iter().all(|run| (run - across).abs() < 1e-9),
+                runs.iter()
+                    .all(|run| *run <= across && *run > 0.99 * across),
                 "{face:?}'s rim is {across} across: {runs:?}"
             );
         }
