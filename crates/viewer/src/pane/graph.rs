@@ -1076,7 +1076,7 @@ mod tests {
         let profile = rows.next().expect("the profile");
         profile.placements = Vec::new();
         let instance = rows.next().expect("the extrude");
-        instance.spoken = crate::test_support::spoken(instance.id, Some("InstantiatePart"));
+        instance.spoken = crate::test_support::spoken(instance.id, Some("Instance"));
         instance.which = Some("bracket.pncad".to_owned());
         drop(rows);
         let copies = |n: u64| -> Vec<RecipeNodeId> {
@@ -1092,7 +1092,7 @@ mod tests {
             drop(rows);
             let drawn = painted(&graph, 1, &Selection::None);
             let said: Vec<&str> = drawn.iter().map(|l| l.text.as_str()).collect();
-            let named = "InstantiatePart — bracket.pncad";
+            let named = "Instance — bracket.pncad";
             assert!(said.contains(&named), "{named:?} among {said:?}");
             assert_eq!(
                 said.iter()

@@ -533,7 +533,8 @@ fn an_empty_subtract_says_what_took_the_material() {
     session.pump();
     for (node, said) in [
         (gone, "empty: the tool removes all of it"),
-        (twice, "empty: the tools remove all of it"),
+        // One body, however often it is spelled.
+        (twice, "empty: the tool removes all of it"),
         (after, "empty: the body it cuts is empty"),
         (joined, "empty: its operands hold no material"),
     ] {
