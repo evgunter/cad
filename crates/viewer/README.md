@@ -751,7 +751,8 @@ fix it, which `recourse` turns into offers.
   `checks:` badge counts it, the Checks window lists it, its box and its
   Properties say it, and while it is broken the picture has its callout.
   One asked of each member of a pattern stands where the worst of them
-  does, and says how many do.
+  does, and says how many do. One whose own inputs failed has no
+  answer, and the failure says so.
 - **An answer that is owed is not a change.** While a clearance is
   certified again, every surface goes on saying the last answer if
   nothing it was asked of has changed, and says pending if something has.
@@ -759,7 +760,6 @@ fix it, which `recourse` turns into offers.
   requirement's callout stays away over a rename, and comes back when it
   breaks another way, or again after it has held.
 - **A callout is under every window and menu**, and over the panes.
-  One whose own inputs failed has no answer, and the failure says so.
 - **Whatever a failure only reached is quiet** and points at the cause.
   A pick whose node failed is kept, and is good again when the node is.
 
