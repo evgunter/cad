@@ -563,7 +563,7 @@ fn kiss(what: &str, body: &AtRestBody<f64>) -> Result<(), String> {
 ///   different cap at the fusion.
 ///
 /// Each end's two caps are decided not one plane
-/// (`fillet3_contact_caps_one_plane`), and the kiss refuses
+/// (`sweep::blend::BlendDecision::ContactCapsOnePlane`), and the kiss refuses
 /// `ContactUnbuilt::Caps`. The tilted plate is unioned rod first, the
 /// order whose union builds at every ε row
 /// (`work/sect/a-plate-and-a-rod-with-caps-tilted-1e-10-unions-in-one-operand-order-only.md`),
