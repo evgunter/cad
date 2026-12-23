@@ -49,15 +49,27 @@ the loop's outer wall.
   way against the four walls of their own radius, 16 pairs. The guard
   names the first in arena order.
 
+- **The graze is not the only stop.** Run past the refused pass, the
+  regularity sweep declines too, at the shared rim's corner `(1, 0)`
+  (`Declined::Floor`), at both eps. Read by the cone arm's lane on the
+  same two surfaces, alone in `geom-brep`.
+
+## A loop beside a tangent rim
+
+A pair can be tangent along a rim both faces share and still hold a small
+closed loop of the section inside both, just off it. On a unit cylinder
+and a spline wall tangent to it along the rim, with a loop 0.1 down to
+3e-7 from it, and on the same walls with no loop, `pair_section` refuses
+every pose at eps 1e-6, 1e-9 and 1e-12, on the sweep's 200,000-cell
+budget. The same loop on a wall leaving the rim at a slope of 0.1 is
+listed, and its loopless twin is read loop-free. So the guard tells the
+two apart only away from a tangent rim, and a reading that clears klein's
+pair has to go on refusing the loop.
+
 ## What is open
 
 A reading of the pair over what the two faces can share, not over the
-whole carriers. Cutting the wall to the partner face's extent may not be
-enough: the shared rim stays in the cut, and at its crown corner the wall
-is tangent to the cylinder, which reads as a node by its net (not seen
-from the kernel). A candidate that needs no section: clear a pair whose
-faces are proved to meet only within the band of an edge they share. Not
-built or tested.
+whole carriers, that holds at a shared rim the two are tangent along.
 
 Lily's wall 8 (NURBS × torus) was an instance of the missing arm; it
 has not been re-read since the arm landed.

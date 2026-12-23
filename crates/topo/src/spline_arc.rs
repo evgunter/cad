@@ -106,7 +106,7 @@ impl<T: Decide> SplineArc<T> {
     /// `up`**, on `row`: every piece's net, which holds the piece, decided
     /// so. A net's two ends are points of the arc, so one of them not
     /// decided short answers `false`, as does a piece still unread at the
-    /// depth or the budget.
+    /// depth or the budget, or a net with no point to read.
     pub(crate) fn short_of(
         &self,
         q: Point3<T>,
@@ -118,10 +118,10 @@ impl<T: Decide> SplineArc<T> {
             |c: &Point3<T>| decide(row, Margin::of((*c - q).dot(up)), band) == Ok(Sign::Negative);
         let walk = bisect(self.roots.iter().copied(), |p| {
             let net = self.net(&p);
-            if net.iter().all(short) {
+            let ends_short = net.first().is_some_and(short) && net.last().is_some_and(short);
+            if ends_short && net.iter().all(short) {
                 return Step::Settled;
             }
-            let ends_short = net.first().is_some_and(short) && net.last().is_some_and(short);
             if !ends_short || p.depth >= MAX_DEPTH {
                 return Step::Stop(());
             }

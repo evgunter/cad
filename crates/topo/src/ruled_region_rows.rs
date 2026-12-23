@@ -1660,9 +1660,11 @@ fn a_touch_read_in_band_is_none_where_it_stands_off_the_leg() {
 /// on the spline's own row, the rim beyond it or not; and so is one whose
 /// rim stands within the spline's reach of it, at its place or half the
 /// reach short of it, and one that starts half the reach short of it, a rim
-/// ahead of both. Mutants: an unread meeting refused before the closest is
-/// asked; an unread one dropped; one offered at its place without its
-/// reach; one the start straddles passed over.
+/// ahead of both. Two rims short of it that the path does not tell apart
+/// are their own fault, not the spline's. Mutants: an unread meeting
+/// refused before the closest is asked; an unread one dropped; one offered
+/// at its place without its reach; one the start straddles passed over; an
+/// unread one's fault given for whatever the closest reads.
 #[test]
 fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
     for (spline, row) in [
@@ -1720,6 +1722,18 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
             let within = reads(&[(z, true)], 0.3);
             assert!(in_band(&within), "{row}, the rim at {z}: {within:?}");
         }
+        // Two rims the path does not tell apart, short of the unread one.
+        let tied = reads(&[(0.5, true), (0.5, false)], 0.3);
+        assert!(
+            matches!(tied, Err(crate::ray_walk::RayFault::Graze)),
+            "{row}, two rims at one place: {tied:?}"
+        );
+        let close = reads(&[(0.5, true), (0.5 + 5e-9, false)], 0.3);
+        assert!(
+            matches!(&close, Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
+                if d.predicate == Some(RuledFaceRegion::<f64>::SIDE_ROWS.0)),
+            "{row}, two rims in band of each other: {close:?}"
+        );
         let straddled = reads(&[(1.0, true)], 0.8 - half);
         assert!(in_band(&straddled), "{row}, the start: {straddled:?}");
     }

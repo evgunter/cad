@@ -259,18 +259,22 @@ pub(crate) struct Hit<T: geom_core::Real> {
 ///
 /// A path that meets nothing gives nothing to read
 /// ([`RayFault::Unread`]); a tie, a sideless closest crossing or a
-/// tangential one grazes; an in-band one sets the path aside. A closest
-/// crossing with no hit ([`UnreadMeeting`]) gives nothing to read either.
+/// tangential one grazes; an in-band one sets the path aside. An unread
+/// crossing ([`UnreadMeeting`]) that is the closest, or is not told apart
+/// from it, gives its own fault.
 pub(crate) fn side_at_closest_as<T: Decide>(
-    crossings: Crossings<T, Option<Hit<T>>>,
+    crossings: Along<T>,
     (order, cross): (&'static str, &'static str),
     lever: T,
     band: Band,
 ) -> Result<bool, Fault> {
     let hit = crossings
-        .closest(order, band, |why, _, _| reached(why))?
-        .flatten()
-        .ok_or(RayFault::Unread)?;
+        .closest(order, band, |why, hit, closest| match (closest, hit, why) {
+            (Err(fault), _, _) | (_, Err(fault), _) => *fault,
+            (Ok(_), Ok(_), Some(why)) => reached(why),
+            (Ok(_), Ok(_), None) => RayFault::Graze,
+        })?
+        .ok_or(RayFault::Unread)??;
     match decide(
         cross,
         Margin::of(lever * hit.heading.dot(hit.face_side)),
@@ -309,22 +313,9 @@ pub(crate) struct UnreadMeeting<T: geom_core::Real> {
 /// **What a leg and an edge read of each other** ([`meetings`]).
 pub(crate) type LegReading<T> = (Vec<Landing<T>>, Vec<UnreadMeeting<T>>);
 
-/// **What a path has met so far**: its crossings, the unread among them
-/// (`None` for a hit), and the first unread one's fault, which is the
-/// path's wherever its closest crossing gives no side.
-struct Along<T: geom_core::Real> {
-    crossings: Crossings<T, Option<Hit<T>>>,
-    unread: Option<Fault>,
-}
-
-impl<T: Decide> Along<T> {
-    const fn new() -> Self {
-        Self {
-            crossings: Crossings::new(),
-            unread: None,
-        }
-    }
-}
+/// **What a path has met so far**: each crossing's hit, or its own fault
+/// where it is unread ([`UnreadMeeting`]).
+type Along<T> = Crossings<T, Result<Hit<T>, Fault>>;
 
 /// **A query read onto its surface**: its chart coordinates and its point
 /// on the surface. A leg's locus is built from the coordinates (C5), so
@@ -1323,27 +1314,20 @@ pub(crate) fn read_leg<T: geom_brep::ScalarLanes, D: Legs<T>>(
 
 /// A path's verdict at its closest crossing. A path meeting no edge
 /// lies wholly on one side. An unread meeting decided farther than the
-/// closest crossing changes nothing the path reads; anywhere else its
-/// fault is the path's.
+/// closest crossing changes nothing the path reads.
 fn side<T: Decide, D: Legs<T>>(
     door: &D,
     along: Along<T::Value>,
     band: Band,
 ) -> Result<bool, Fault> {
-    side_at_closest_as(
-        along.crossings,
-        D::SIDE_ROWS,
-        door.lever().without_tangent(),
-        band,
-    )
-    .map_err(|fault| along.unread.unwrap_or(fault))
+    side_at_closest_as(along, D::SIDE_ROWS, door.lever().without_tangent(), band)
 }
 
 /// **The crossing offer**: every crossing of `leg` with the boundary but
 /// its slits ([`RegionEdge::slit`]), edge by edge, at its spread along the
 /// leg ([`Leg::place`]). Each edge's landings are all read
 /// ([`meetings`]) before any of them is placed. An unread meeting is offered
-/// at its place with no hit. Whether one was offered.
+/// at its place with its fault. Whether one was offered.
 fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
     door: &D,
     leg: &Leg<T, D::Course>,
@@ -1366,10 +1350,7 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
             let Ok(Some(spread)) = values.course.spread(y, reach, D::AT, band) else {
                 return Err(fault);
             };
-            along
-                .crossings
-                .push_reaching(spread.place, spread.image, None, false);
-            along.unread.get_or_insert(fault);
+            along.push_reaching(spread.place, spread.image, Err(fault), false);
             offered = true;
         }
         for (at, t, sideless) in landings {
@@ -1384,10 +1365,10 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
             // surface there (a torus's crest parallel) holds no proved
             // side, and the reading of the edge grazes it first
             // ([`meetings`]).
-            along.crossings.push_reaching(
+            along.push_reaching(
                 spread.place,
                 spread.image,
-                Some(Hit {
+                Ok(Hit {
                     heading: values.course.heading(y),
                     face_side: door.outward_value(y).cross(edge.traversal_value(t)),
                 }),

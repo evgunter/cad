@@ -4,9 +4,9 @@
 //! [`partial_cone`]), a query refuses only where that ball could decide
 //! it, and answers past it.
 //!
-//! The ruled reader's roster holds every curve a cylinder or a cone
-//! carries (a line, a circle, an ellipse, a spline), so what is left to
-//! these records is a boundary edge with no certified carrier; no test in
+//! The ruled reader reads the edge kinds its roster lists
+//! (`ruled_region`'s `ADMITS`), so what is left to these records is a
+//! boundary edge of another kind or with no certified carrier; no test in
 //! the suite builds one through a door. The rows here build each record
 //! with the functions `face_geo` builds it with, on a face whose region is
 //! readable, and read it where `face_geo` hands it on, on both lanes.
