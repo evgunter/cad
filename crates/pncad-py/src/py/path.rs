@@ -359,7 +359,7 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
         | K::Transform(_)
         | K::Mirror(_)
         | K::Motion(_)
-        | K::Skin(_)
+        | K::Skin { .. }
         | K::Loft(_)
         | K::MissingInput { .. }
         | K::ToleranceConflict { .. }

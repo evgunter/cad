@@ -752,9 +752,23 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         Refusal::WrongNodeKind {
             each: Some(each), ..
         } => Offers::drawn(vec![Offer::commit(
-            EACH_MEMBER,
-            SessionOp::EachMember((**each).clone()),
+            each.label.clone(),
+            SessionOp::EachMember(each.creation.clone()),
         )]),
+        // The editor on the placement as it stands: a target set there
+        // that nothing of its own holds lands at once, and what reads
+        // the copy is the person's to see to first.
+        Refusal::SpaceStillRead {
+            placement: Some(placement),
+            ..
+        }
+        | Refusal::DrawnElsewhere {
+            placement: Some(placement),
+            ..
+        } => Offers::drawn(vec![Offer::Lead(Lead::EditPlacement {
+            placement: *placement,
+            label: EDIT_THE_PLACEMENT.to_owned(),
+        })]),
         Refusal::TargetHeld {
             placement, target, ..
         } => Offers {
@@ -787,13 +801,20 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::Display(_)
         | Refusal::SlotUnit(_)
         | Refusal::Range(_)
-        | Refusal::NoDocumentDirectory
+        | Refusal::NoDocumentDirectory(_)
         | Refusal::SelfInstance { .. }
+        | Refusal::PartHasNoProduct { .. }
         | Refusal::ProfileEditStale { .. }
         | Refusal::BundleStale { .. }
         | Refusal::PlaceOnACopy { .. }
         | Refusal::SeveralSources { .. }
-        | Refusal::CopyInAnotherSpace { .. }
+        | Refusal::OperandInAnotherSpace { .. }
+        | Refusal::SpaceStillRead {
+            placement: None, ..
+        }
+        | Refusal::DrawnElsewhere {
+            placement: None, ..
+        }
         | Refusal::SourceIsNamed { .. }
         | Refusal::Unspliced { .. }
         | Refusal::ValueNotRemoved { .. }

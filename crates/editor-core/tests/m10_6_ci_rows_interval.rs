@@ -881,6 +881,12 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// placement's mint preimage moved, and with it the ids the full
 /// vector's rows name. No verdict row moved.
 ///
+/// The keys move, and not the filter, as each crate's decided names
+/// become its closed enums' keys (PR 9460's step 2): the key hashes the
+/// name each row was decided under, and no verdict moves with it. PR
+/// 9538 renamed geom-core's rows, so the neck's keys moved, its
+/// placement being checked rigid; `plain_distance` decides none of them.
+///
 /// All four keys moved, and not the filter (`dropped=1` held on both),
 /// when a sweep's finish came to be logged at its own node at every
 /// scalar: each document's extrude holds its finish's rows beside its

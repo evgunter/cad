@@ -1156,7 +1156,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
             Some(transform_error_tag(inner))
         }
         NodeErrorKind::Motion(inner) => Some(rigid_motion_error_tag(inner)),
-        NodeErrorKind::Skin(inner) => Some(skin_error_tag(inner)),
+        NodeErrorKind::Skin { error, .. } => Some(skin_error_tag(error)),
         NodeErrorKind::Loft(inner) => Some(loft_error_tag(inner)),
         NodeErrorKind::PathSweep(inner) => Some(path_sweep_refusal_tag(inner)),
         NodeErrorKind::MissingInput { .. } => None,
@@ -1767,6 +1767,8 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
     match err {
         SkinError::TooFewSections { .. } => "too_few_sections",
         SkinError::SectionShapeMismatch { .. } => "section_shape_mismatch",
+        SkinError::PlacementCount { .. } => "placement_count",
+        SkinError::NotCompatible { .. } => "not_compatible",
         SkinError::Section { source, .. } | SkinError::Profile(source) => {
             profile_refusal_tag(source)
         }

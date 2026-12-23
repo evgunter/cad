@@ -4,7 +4,7 @@ kind: issue
 title: Delete the box-scalar sweep-leaf switch: the sweep doors finish their own result at every scalar
 status: dispatched
 opened: 2026-11-02
-priority: P1
+priority: P0
 cost: M
 refs: [f64-tier-3-reads-volume-uncomputable-in-band-on-hairline-revolves, 6371]
 branch: boxfinish/delete-sweep-leaf-switch
@@ -318,3 +318,21 @@ in the `⊔`'s census: `curve_foot_on` asked at `p0` (`-5.6e-17`, zero) and not 
   `a_filleted_box_refuses_..` (`a-filleted-boxs-verdict-over-its-box-depends-on-the-machine`: it builds in this container).
   Boss (2969/4779) and plate (3861/4061) read the same numbers on both trees.
 - No result: the rest of `editor-core`'s slow set, `topo` and `sweep`, on the merged tree.
+
+## 2026-12-23: main certifies a box over which parts come apart and interfere
+
+Measured at `f64` on main `070c2daef1`. Corpus document `pin_in_bore`,
+variable 18 (38 is alike): a mate's slide along the pin's axis, 1 m. At
+the nominal the underside of the pin's head rests on the housing. Main
+certifies `± 1e-4` m in one leaf. Every member from `± 1e-9` out builds
+and passes its gate, but none has the nominal's record of the `⊔`'s
+finish (first at entry 3957, `plane_eq_parallel` against
+`census_aligned_axial_overlap`), and from `-1e-7` down the document's
+own checks report an `Interference` that the nominal has not. The box
+lane never asks the `⊔`'s census, so the leaf matches on what was asked.
+
+This is the ratified exception's price, not a break of it, and the
+deletion ends it: with the gate at the node the leaf refuses. So the row
+is P0, and **a certificate main gives over members that differ is not
+one the deletion loses.** The drive's paragraph on what a leaf has not
+had now names the `⊔`.

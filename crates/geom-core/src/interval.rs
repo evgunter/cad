@@ -326,6 +326,12 @@ impl Interval {
         };
         Self(DInterval::from_bounds(Bounds::lo(x), Bounds::hi(x)).with_dec_capped(cap))
     }
+
+    /// `[lo, hi]` decorated `Def`: the conversion from
+    /// [`Ends`](crate::Ends), which promises that much.
+    pub(crate) fn at_most_defined(lo: f64, hi: f64) -> Self {
+        Self(DInterval::from_bounds(lo, hi).with_dec_capped(Decoration::Def))
+    }
 }
 
 // The directed scalar helpers certification arithmetic reads its `f64`
@@ -420,6 +426,15 @@ pub fn min_bound(a: f64, b: f64) -> f64 {
 #[must_use]
 pub fn certified_hi(x: Interval) -> f64 {
     if x.is_certified() { x.hi() } else { f64::NAN }
+}
+
+/// The middle of an enclosure, `NaN` at poison: [`crate::SpanLocate::middle`]
+/// for the certification files, which may not bring that trait into
+/// scope. It does not ask: a seed, a cut or a direction to look along,
+/// never a bound.
+#[must_use]
+pub fn middle_of<T: crate::SpanLocate>(x: T) -> f64 {
+    x.middle().unwrap_or(f64::NAN)
 }
 
 /// `num / den` rounded UP — an upper bound on the real quotient, which
@@ -1268,6 +1283,12 @@ impl Interval {
 }
 
 impl Bounds for Interval {
+    fn ends(self) -> Option<crate::Ends> {
+        self.is_certified()
+            .then(|| crate::Ends::of(self.0.lo(), self.0.hi()))
+            .flatten()
+    }
+
     fn lo(self) -> f64 {
         self.0.lo()
     }
