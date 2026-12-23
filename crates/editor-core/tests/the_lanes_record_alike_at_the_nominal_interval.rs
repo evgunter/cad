@@ -48,7 +48,7 @@ type Listed = Option<(&'static str, &'static str, &'static str)>;
 /// `doc` with its first continuous variable given a band, so the
 /// drive's box holds it as an axis. The band's width is the box's and
 /// not the replay's: the replay is at zero width.
-fn driven(doc: &ProfileDoc) -> ProfileDoc {
+pub(crate) fn driven(doc: &ProfileDoc) -> ProfileDoc {
     let Some((var, value)) = doc.free_vars().find_map(|(id, free)| match free {
         FreeVar::Continuous { value, .. } => Some((id, *value)),
         _ => None,

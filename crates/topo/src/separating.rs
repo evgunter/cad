@@ -141,6 +141,28 @@ pub(crate) fn face_axes<'b, T: Decide + 'b>(
         .map(|(body, face)| (planar_axis(body, face, band), (body, face)))
         .unzip();
     let normals: Vec<UnitVec3<T>> = planar.into_iter().flatten().collect();
+    if review_mode() == 2 || (review_mode() == 1 && !IN_PAIR.with(core::cell::Cell::get)) {
+        return normals;
+    }
+    if review_mode() == 1 {
+        let key = |v: Vec3<T>| [v.x, v.y, v.z].map(|c| {
+            match c.enclosure_probe() {
+                Some((l, h)) => Ok((l, h)),
+                None => Err(match c.sign_within(band) { Ok(d) => d.margin, Err(e) => e.margin }),
+            }
+        });
+        let mut kept: Vec<[_; 3]> = Vec::new();
+        let mut axes = Vec::new();
+        for n in normals {
+            let (p, m) = (key(n.get()), key(-n.get()));
+            if kept.iter().any(|k| *k == p || *k == m) {
+                continue;
+            }
+            kept.push(p);
+            axes.push(n);
+        }
+        return axes;
+    }
     if normals.len() < 2 {
         return normals;
     }
@@ -148,18 +170,29 @@ pub(crate) fn face_axes<'b, T: Decide + 'b>(
         return normals;
     };
     let is_zero = |m| {
-        matches!(
-            check_unlogged(PAIR_SAME_AXIS, m, band, "F59"),
-            Ok(Sign::Zero)
-        )
+        let r = check_unlogged(PAIR_SAME_AXIS, m, band, "F59");
+        if review_mode() == 4 {
+            return matches!(r, Ok(Sign::Zero) | Err(_));
+        }
+        matches!(r, Ok(Sign::Zero))
     };
     let one_direction = |n: UnitVec3<T>, k: UnitVec3<T>| {
         [n.get() - k.get(), n.get() + k.get()]
             .into_iter()
-            .any(|chord| is_zero(Margin::levered(chord.norm(), reach).value()))
+            .any(|chord| if review_mode() == 3 { is_zero(chord.norm()) } else { is_zero(Margin::levered(chord.norm(), reach).value()) })
     };
     unlogged("F59", || {
         let mut kept: Vec<UnitVec3<T>> = Vec::new();
+        if review_mode() == 5 {
+            let mut seen: Vec<UnitVec3<T>> = Vec::new();
+            for n in normals {
+                if !seen.iter().any(|&k| one_direction(n, k)) {
+                    kept.push(n);
+                }
+                seen.push(n);
+            }
+            return kept;
+        }
         for n in normals {
             if !kept.iter().any(|&k| one_direction(n, k)) {
                 kept.push(n);
@@ -182,6 +215,18 @@ fn reach<T: Decide>(faces: &[(&Body<T>, FaceKey)]) -> Option<geom_core::Lever<T>
         .filter_map(|&(body, face)| crate::cover::face_ball_unproven(body, face))
         .collect();
     Some(geom_brep::ExtentBall::enclosing(&balls)?.diameter())
+}
+
+thread_local! { static IN_PAIR: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+ static MODE: core::cell::Cell<u8> = const { core::cell::Cell::new(9) }; }
+/// REVIEW ONLY: 0 this change, 1 the base's rule, 2 no merge.
+fn review_mode() -> u8 {
+    MODE.with(|m| {
+        if m.get() == 9 {
+            m.set(std::env::var("REVIEW_MODE").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
+        }
+        m.get()
+    })
 }
 
 /// The world's axes, the directions a world box reads.
@@ -234,7 +279,10 @@ impl<T: Decide> OperandAxes<T> {
     pub(crate) fn of(&self, a: &Body<T>, b: &Body<T>, band: Band) -> &[UnitVec3<T>] {
         self.0.get_or_init(|| {
             let faces = a.faces().map(|(f, _)| (a, f));
-            face_axes(faces.chain(b.faces().map(|(f, _)| (b, f))), band)
+            IN_PAIR.with(|c| c.set(true));
+            let r = face_axes(faces.chain(b.faces().map(|(f, _)| (b, f))), band);
+            IN_PAIR.with(|c| c.set(false));
+            r
         })
     }
 }
@@ -584,3 +632,6 @@ mod tests {
         );
     }
 }
+#[cfg(test)]
+#[path = "review_probe.rs"]
+mod review_probe;
