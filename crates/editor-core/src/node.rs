@@ -824,7 +824,7 @@ impl SlotId {
             Self::TubeWindowStart => "tube window start".to_owned(),
             Self::TubeWindowEnd => "tube window end".to_owned(),
             Self::TubeWall => "tube wall".to_owned(),
-            Self::VDegree => "v degree".to_owned(),
+            Self::VDegree => "degree between sections".to_owned(),
             Self::Heading => "heading".to_owned(),
             Self::Operand(operand) => operand.label(),
             Self::Index { seat, k: 0 } => format!("{} index", seat.label()),
@@ -834,20 +834,8 @@ impl SlotId {
             Self::Profile { loop_, step, arg } => {
                 format!("loop {loop_} step {step} · {}", arg.label())
             }
-            Self::StationSlide { section, step } => {
-                format!(
-                    "section {} station slide {}",
-                    crate::operand::ordinal(section),
-                    crate::operand::ordinal(step)
-                )
-            }
-            Self::StationSpin { section, step } => {
-                format!(
-                    "section {} station spin {}",
-                    crate::operand::ordinal(section),
-                    crate::operand::ordinal(step)
-                )
-            }
+            Self::StationSlide { section, step } => station_move("slide", section, step),
+            Self::StationSpin { section, step } => station_move("spin", section, step),
             Self::ValueSlide { .. } => String::from("slide value"),
             Self::ValueSpin { .. } => String::from("spin value"),
             Self::ClearanceBound(end) => format!("{} bound", end.label()),
@@ -2192,6 +2180,51 @@ macro_rules! tube_rows {
     }};
 }
 
+/// A station's move by its address alone ([`SlotId::label`]): the first
+/// move of a station unnumbered, as a read's first index is.
+fn station_move(kind: &str, section: usize, step: usize) -> String {
+    let section = crate::operand::ordinal(section);
+    match step {
+        0 => format!("section {section} {kind}"),
+        step => format!("section {section} {kind} {}", crate::operand::ordinal(step)),
+    }
+}
+
+/// **What a person calls one move of a loft's station**
+/// ([`Node::slot_label`]), `None` where `then` holds no such move: the
+/// slide along the first section's `z` is the `height` the section
+/// stands at, where no spin of the station tips it off that axis, and
+/// any other move is said by its axis. The section is named where the
+/// loft has more than one after the first, and the move's place where
+/// its station holds another of the same name.
+fn station_label<R, S>(then: &[LoftSection<R, S>], section: usize, step: usize) -> Option<String> {
+    let station = &then.get(section.checked_sub(1)?)?.station;
+    let tips = station.iter().any(|m| {
+        matches!(
+            m,
+            StationMove::Spin {
+                about: Axis3::X | Axis3::Y,
+                ..
+            }
+        )
+    });
+    let name = |m: &StationMove<S>| match m {
+        StationMove::Slide {
+            along: Axis3::Z, ..
+        } if !tips => "height".to_owned(),
+        StationMove::Slide { along, .. } => format!("slide along {}", along.label()),
+        StationMove::Spin { about, .. } => format!("spin about {}", about.label()),
+    };
+    let mut label = name(station.get(step)?);
+    if station.iter().filter(|m| name(m) == label).count() > 1 {
+        label = format!("{label}, move {}", crate::operand::ordinal(step));
+    }
+    Some(match then.len() {
+        1 => label,
+        _ => format!("section {} {label}", crate::operand::ordinal(section)),
+    })
+}
+
 /// **THE slot table of a node: which [`SlotId`] each of its
 /// expressions carries, in enumeration order** — the node's own field
 /// order, deterministic.
@@ -2355,11 +2388,20 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
         self.rows().into_iter().map(|(slot, _)| slot).collect()
     }
 
-    /// **A slot's name on this node**: [`SlotId::label`], except that a
-    /// value's number is named by the freedom it sets
-    /// ([`crate::mate::Coord::value_label`]), which its address does not
-    /// carry.
+    /// **A slot's name on this node**: [`SlotId::label`], except where
+    /// the address does not carry what a person calls it: a value's
+    /// number is named by the freedom it sets
+    /// ([`crate::mate::Coord::value_label`]), and a loft station's by
+    /// its move ([`station_label`]).
     pub fn slot_label(&self, slot: SlotId) -> String {
+        if let (
+            SlotId::StationSlide { section, step } | SlotId::StationSpin { section, step },
+            Node::Loft { then, .. },
+        ) = (slot, self)
+            && let Some(label) = station_label(then, section, step)
+        {
+            return label;
+        }
         // One bound alone is no end of a band: a clearance's is called
         // what a value claim's is.
         if let (
@@ -4000,4 +4042,69 @@ fn map_constraints<S: Slot, S2: Slot, E>(
         .iter()
         .map(|c| c.try_map(&mut *read, f))
         .collect()
+}
+
+#[cfg(test)]
+mod station_labels {
+    use super::{Axis3, LoftSection, StationMove, station_label};
+
+    fn slide(along: Axis3) -> StationMove<()> {
+        StationMove::Slide { along, by: () }
+    }
+
+    fn spin(about: Axis3) -> StationMove<()> {
+        StationMove::Spin { about, by: () }
+    }
+
+    fn labels(stations: Vec<Vec<StationMove<()>>>) -> Vec<String> {
+        let then: Vec<LoftSection<(), ()>> = stations
+            .into_iter()
+            .map(|station| LoftSection {
+                profile: (),
+                station,
+                id: None,
+            })
+            .collect();
+        then.iter()
+            .enumerate()
+            .flat_map(|(k, section)| (0..section.station.len()).map(move |step| (k + 1, step)))
+            .filter_map(|(section, step)| station_label(&then, section, step))
+            .collect()
+    }
+
+    /// Two sections: the slide along the normal is the height, whatever
+    /// moves stay in the section's plane. Red if the section is named
+    /// where there is one, or a slide in the plane is called a height.
+    #[test]
+    fn one_later_sections_slide_along_z_is_the_height() {
+        assert_eq!(labels(vec![vec![slide(Axis3::Z)]]), ["height"]);
+        assert_eq!(
+            labels(vec![vec![slide(Axis3::X), slide(Axis3::Z), spin(Axis3::Z)]]),
+            ["slide along x", "height", "spin about z"]
+        );
+    }
+
+    /// More sections: each row names its section, counted from the
+    /// first. Red on two rows of one name.
+    #[test]
+    fn a_row_names_its_section_where_there_are_several() {
+        assert_eq!(
+            labels(vec![vec![slide(Axis3::Z)], vec![slide(Axis3::Z)]]),
+            ["section 2 height", "section 3 height"]
+        );
+    }
+
+    /// A slide along `z` in a station that a spin tips is no height, and
+    /// two moves of one name are told apart by their places.
+    #[test]
+    fn a_tipped_station_has_no_height_and_twins_say_their_place() {
+        assert_eq!(
+            labels(vec![vec![slide(Axis3::Z), spin(Axis3::X)]]),
+            ["slide along z", "spin about x"]
+        );
+        assert_eq!(
+            labels(vec![vec![slide(Axis3::Z), slide(Axis3::Z)]]),
+            ["height, move 1", "height, move 2"]
+        );
+    }
 }
