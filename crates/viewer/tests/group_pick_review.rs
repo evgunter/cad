@@ -14,10 +14,10 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use viewer::nodes::RowStatus;
 use viewer::placement::PlacementEditor;
 use viewer::session::{BooleanSpec, DocSession, FaceSelection, Relating, SessionOp};
 use viewer::tools::{ToolKind, Tools};
-use viewer::tree::RowStatus;
 use viewer::world::Picture;
 
 const SMALL: [f64; 3] = [0.02, 0.03, 0.01];
@@ -75,15 +75,15 @@ fn drawn(session: &DocSession) -> Vec<RecipeNodeId> {
     .nodes()
 }
 fn says(session: &DocSession, node: RecipeNodeId) -> String {
-    viewer::tree::spelled(&session.committed_doc().spoken(node))
+    viewer::nodes::spelled(&session.committed_doc().spoken(node))
 }
 fn reds(session: &DocSession) -> BTreeSet<String> {
     session
-        .tree_rows()
+        .node_rows()
         .iter()
         .filter(|r| !matches!(r.status, RowStatus::Ok))
         .map(|r| {
-            format!("{} {:?}", viewer::tree::spelled(&r.spoken), r.status)
+            format!("{} {:?}", viewer::nodes::spelled(&r.spoken), r.status)
                 .chars()
                 .take(220)
                 .collect()
@@ -286,7 +286,7 @@ fn the_second_offer_lands_on_ordinary_bodies() {
         }
         if kind == "split" {
             let doc = s.committed_doc();
-            let split = viewer::tree::spelled(&doc.spoken(to.0));
+            let split = viewer::nodes::spelled(&doc.spoken(to.0));
             assert_eq!(
                 viewer::placement::said_body(doc, here.body.node, &here.body.read),
                 format!("the below half of {split}"),
