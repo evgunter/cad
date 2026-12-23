@@ -583,11 +583,11 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     clippy::disallowed_methods,
     reason = "reader door, superseded: a stretch read past undecided ends, and the crossing reading past an undecided stretch"
 )]
-fn one_side_along<T: Decide>(
+fn one_side_along<N: geom_core::Names, T: Decide>(
     offset: [T; 2],
     place: [T; 2],
     end: Option<T>,
-    row: &'static str,
+    row: N,
     band: Band,
 ) -> bool {
     // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band: its top, the
@@ -596,7 +596,7 @@ fn one_side_along<T: Decide>(
     let far = end.unwrap_or(place[0].max(place[1])) + past;
     let one_side = |[a, b]: [T; 2]| {
         let first = decide(row, Margin::of(a), band)?;
-        Ok::<_, Indeterminate>(first != Sign::Zero && decide(row, Margin::of(b), band)? == first)
+        Ok::<_, N::Escalation>(first != Sign::Zero && decide(row, Margin::of(b), band)? == first)
     };
     // The offset where the edge is at `place`, or at its end nearer there.
     let at = |s: T| {
@@ -1030,11 +1030,11 @@ pub(crate) trait Course<T: Decide>: Placing<T> {
     /// `end`** (without one, its whole run), on `row`: no point of it is on
     /// the leg or within the band of it. `false` where that is not decided,
     /// and for a course that has no such reading: the crossing is then read.
-    fn clear_of(
+    fn clear_of<N: geom_core::Names>(
         &self,
         _edge: &RegionEdge<T>,
         _end: Option<T>,
-        _row: &'static str,
+        _row: N,
         _band: Band,
     ) -> bool {
         false
@@ -1726,11 +1726,11 @@ impl<T: Decide> Course<T> for Line<T> {
     /// A line edge that stands on one side of the ruling's plane all along
     /// the leg ([`one_side_along`]), read of the edge as stored, a line
     /// within its error of a ruling. The run's origin lies in the plane.
-    fn clear_of(
+    fn clear_of<N: geom_core::Names>(
         &self,
         edge: &RegionEdge<T>,
         end: Option<T>,
-        row: &'static str,
+        row: N,
         band: Band,
     ) -> bool {
         if edge.carrier.as_line().is_none() {

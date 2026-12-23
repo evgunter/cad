@@ -375,7 +375,13 @@ impl<T: Decide> region::Course<T> for LegShape<T> {
         }
     }
 
-    fn clear_of(&self, edge: &Edge<T>, end: Option<T>, row: &'static str, band: Band) -> bool {
+    fn clear_of<N: geom_core::Names>(
+        &self,
+        edge: &Edge<T>,
+        end: Option<T>,
+        row: N,
+        band: Band,
+    ) -> bool {
         match self {
             Self::Parallel(round) => round.clear_of(edge, end, row, band),
             Self::Ruling(line) => line.clear_of(edge, end, row, band),
