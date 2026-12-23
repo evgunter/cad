@@ -1,6 +1,6 @@
 # Wild corpus — license audit and montage clearance
 
-**Purpose.** The 13 STEP files under `crates/step-import/tests/fixtures/wild/`
+**Purpose.** 13 of the 23 STEP files under `crates/step-import/tests/fixtures/wild/`
 were license-verified when imported (M7-4, PR #193; dispositions recorded in
 `crates/step-import/NOTICE` and in each file's provenance comment). This
 document (a) consolidates that record, (b) re-verifies every upstream by
@@ -171,3 +171,24 @@ Public License, v 2.0"), which GitHub's automated classifier cannot
 parse but which is an unambiguous grant. The audit's Apache-2.0
 verdict for `cq_red_cube_blue_cylinder.step` stands. Recorded so the
 next audit does not re-flag the classifier artifact.
+
+## Ten files added 2026-12-23
+
+Each license below was read from the repository at the commit the file was
+taken from, and that text is committed beside the file. The commit and the
+upstream path are in each file's provenance comment. **None is on the montage:
+this section clears them as test fixtures only**, and a render would need the
+question above asked of it first.
+
+| file | upstream | license | notes |
+|---|---|---|---|
+| `openbot/Name_Back.step` | `isl-org/OpenBot` | MIT | imports; Siemens NX |
+| `openbot/glue_connector_bottom.step` | ↑ | MIT | refuses (a cone tangent to a plane) |
+| `openbot/glue_connector_top_A.step` | ↑ | MIT | refuses (`DEGENERATE_TOROIDAL_SURFACE`) |
+| `low_cost_robot/gripper_trigger.step` | `AlexanderKoch-Koch/low_cost_robot` | MIT | refuses (an importer bug); Autodesk |
+| `zoo/cube.step` | `KittyCAD/modeling-app` | MIT | refuses (an untyped uncertainty) |
+| `zoo/helix_defaults_negative_extrude_output.step` | ↑ | MIT | imports; AP242 |
+| `odri/motor_antigravity_4004_custom_shaft.step` | `open-dynamic-robot-initiative/open_robot_actuator_hardware` | BSD-3-Clause | refuses (a ring on a curved face); SolidWorks 2017 |
+| `partcad/Arm.step` | `partcad/partcad` | Apache-2.0 | imports, five placed solids; no `NOTICE` at the repository's root |
+| `cad_to_dagmc/extrude_rectangle.stp` | `fusion-energy/cad_to_dagmc` | MIT | refuses (an empty component placed); Open CASCADE |
+| `foxtrot/abstract_pca.step` | `Formlabs/foxtrot` | MIT OR Apache-2.0, taken as MIT | refuses (unrecorded contacts); Open CASCADE |

@@ -1102,6 +1102,7 @@ for _instance in _report.instances:
     relationship: int | None = _i.relationship
     transform: int | None = _i.transform
     placement: Frame | None = _i.placement
+    read_at: float = _i.eps_in
     if placement is not None:
         placed_at: tuple[Length, Length, Length] = placement.origin
 
