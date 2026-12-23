@@ -2569,16 +2569,9 @@ pub(super) mod rows {
     /// cell's reading is weak, under half the sampled least where that is a
     /// tenth or more, and some small one's is within a hundredth of it. A
     /// capped cell and a plane's have none.
-    ///
-    /// And against a point just past a corner of a cell bent more than a
-    /// radian along one side and a thousandth along the other, below its
-    /// chord, where the corner is the cell's nearest point and the other
-    /// side adds nothing to hide a short one: a cylinder's cell bent along
-    /// `u`, a torus's along `v`. Red there where that side's mean value is
-    /// taken over half its extent.
     #[test]
     fn a_reading_along_a_cells_normal_is_a_distance_from_below_at_any_normal() {
-        const N: u32 = 3;
+        const N: u32 = 4;
         let mut roster = carriers();
         roster.push((
             "spline",
@@ -2598,9 +2591,10 @@ pub(super) mod rows {
             for share in [0.01, 1.0] {
                 let half = reach * share;
                 let (u, v) = ((u0 - half, u0 + half), (v0 - half, v0 + half));
-                let cell = |capped| Cell {
-                    capped,
-                    ..Cell::bare(&lifted, u, v)
+                let cell = Cell::bare(&lifted, u, v);
+                let capped = Cell {
+                    capped: true,
+                    ..cell
                 };
                 let on: Vec<Point3<f64>> = (0..=N)
                     .flat_map(|i| (0..=N).map(move |j| (i, j)))
@@ -2613,11 +2607,11 @@ pub(super) mod rows {
                     let m = f64::midpoint(t.0, t.1);
                     for (stretch, over) in [(&whole, t), (&middle, (m, m))] {
                         if name == "plane" {
-                            assert_eq!(along_the_normal(stretch, &lifted, cell(false)), None);
+                            assert_eq!(along_the_normal(stretch, &lifted, cell), None);
                             continue;
                         }
-                        assert_eq!(along_the_normal(stretch, &lifted, cell(true)), None);
-                        let Some(low) = along_the_normal(stretch, &lifted, cell(false)) else {
+                        assert_eq!(along_the_normal(stretch, &lifted, capped), None);
+                        let Some(low) = along_the_normal(stretch, &lifted, cell) else {
                             panic!("{name}, {share}: no reading");
                         };
                         let least = (0..=N)
@@ -2637,6 +2631,17 @@ pub(super) mod rows {
             }
         }
         assert!(weak > 0 && near > 0, "weak {weak}, near {near}");
+    }
+
+    /// **The reading along a cell's normal counts the whole extent of each
+    /// of the cell's sides** ([`along_the_normal`]): against a point just
+    /// past a corner of a cell bent more than a radian along one side and a
+    /// thousandth along the other, below its chord. The corner is the cell's
+    /// nearest point there, and the other side adds nothing to hide a short
+    /// one: a cylinder's cell bent along `u`, a torus's along `v`. Red where
+    /// that side's mean value is taken over half its extent.
+    #[test]
+    fn a_reading_along_a_cells_normal_counts_each_sides_whole_extent() {
         // On axes square to the box's, so that its enclosures hide nothing.
         let frame = geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
         let radius = geom::Radius::fixture(0.7, Tol::witness());
