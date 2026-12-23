@@ -4,6 +4,8 @@ kind: issue
 title: The range readout's budget floor does not name the node the search stopped on
 status: open
 opened: 2026-12-20
+priority: P3
+cost: E
 ---
 
 Left by `boxfinish/drive-totals`. A `Budget` refusal now carries the

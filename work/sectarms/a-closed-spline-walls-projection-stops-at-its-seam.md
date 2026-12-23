@@ -2,8 +2,7 @@
 id: a-closed-spline-walls-projection-stops-at-its-seam
 kind: issue
 title: A closed spline wall's projection stops at its seam: a point just below it has no foot, and no ring-lane path
-status: parked
-blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image]
+status: open
 opened: 2026-11-13
 priority: P3
 cost: M
@@ -51,3 +50,7 @@ into it from there; `carrier_image_rows::the_foot_path_reads_a_closed_walls_seam
 `ring_path::SplineWall::foot` is a point's own foot by
 `NurbsSurface::project`, which that lane does not touch: a point just
 below the seam still has no foot here.
+
+## Unparked (2026-12-22)
+
+`a-node-arcs-chord-misses-its-at-rest-chart-image` is closed: PR 7537 is on main. This row's own foot was not re-measured.
