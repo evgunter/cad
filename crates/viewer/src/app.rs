@@ -21408,6 +21408,111 @@ mod properties_pane_tests {
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
+    /// **A rounded outline is in the picture from its second side on, as
+    /// each of its rows is added**: the profile editor's rows are cleared
+    /// and written again one at a time, four sides and four fillets. After
+    /// each, the picture numbers the rows written once a side is settled,
+    /// a click on the last side drawn holds the row that drew it, and the
+    /// pane says the loop is not closed, and that nothing is drawn while
+    /// nothing is.
+    ///
+    /// Red if a pending fillet blanks the picture (no number is painted
+    /// and the click holds no row), or if the pane stops saying what is
+    /// missing.
+    #[test]
+    fn a_rounded_outline_is_drawn_while_its_rows_are_added() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        use pncad::geom_core::Point2;
+        use pncad::profile::Step;
+        let side = |x: f64, y: f64, theta: f64| {
+            [
+                Step::At(Point2::new(x, y)),
+                Step::Angle(theta),
+                Step::Fillet { radius: 0.006 },
+            ]
+        };
+        let mut steps: Vec<Step<f64>> = [
+            side(0.03, 0.0, 0.0),
+            side(0.06, 0.02, FRAC_PI_2),
+            side(0.03, 0.04, PI),
+            side(0.0, 0.02, -FRAC_PI_2),
+        ]
+        .concat();
+        steps.push(Step::CloseTo);
+        let program =
+            crate::sketch::path_program(&steps, pncad::geom_core::Notation::CANONICAL, &|_, _| {
+                None
+            })
+            .expect("lowers");
+        let (mut driven, _) = with_profile_added(vec![
+            SessionOp::DeleteNode { node: placement() },
+            SessionOp::DeleteNode { node: extrude() },
+            SessionOp::DeleteNode {
+                node: startup_node(0),
+            },
+            SessionOp::AddProfile {
+                loops: vec![program],
+            },
+        ]);
+        driven.quiet();
+        let edit_row = |driven: &mut Driven, row| {
+            (driven.app.drafts.profile_edit.as_mut())
+                .expect("the profile is being edited")
+                .edit_row(0, row, pncad::geom_core::Notation::CANONICAL)
+                .expect("the row is written");
+            driven.quiet()
+        };
+        edit_row(&mut driven, crate::drafts::RowEdit::Clear);
+        // The last side drawn after each row, a point on it clear of
+        // every other leg and the row a click there holds.
+        let last_side = |rows: usize| match rows {
+            ..5 => None,
+            5..8 => Some(([0.06, 0.015], 4)),
+            8..11 => Some(([0.035, 0.04], 7)),
+            11..13 => Some(([0.0, 0.025], 10)),
+            _ => Some(([0.0, 0.025], 11)),
+        };
+        for (at, &step) in steps.iter().enumerate() {
+            let rows = at + 1;
+            let painted = edit_row(&mut driven, crate::drafts::RowEdit::Insert { at, step });
+            let says = |part: &str| painted.iter().any(|(run, _)| run.contains(part));
+            assert_eq!(
+                says("is not closed"),
+                rows < steps.len(),
+                "{rows} rows: what is missing is said"
+            );
+            assert_eq!(
+                says(crate::pane::profile::NOTHING_DRAWN_YET),
+                last_side(rows).is_none(),
+                "{rows} rows: an empty picture says why"
+            );
+            // Each `at` row written is numbered at the point it binds.
+            for (row, written) in steps[..rows].iter().enumerate() {
+                let Step::At(point) = written else { continue };
+                let place = window_pos_of(&driven, [point.x, point.y, 0.0]);
+                let numbered = painted.iter().any(|(run, rect)| {
+                    rect.center().distance(place) < 40.0
+                        && run.split(", ").any(|n| n == row.to_string())
+                });
+                assert_eq!(
+                    numbered,
+                    last_side(rows).is_some(),
+                    "{rows} rows: row {row} is numbered at {point:?}"
+                );
+            }
+            if let Some(([x, y], owner)) = last_side(rows) {
+                driven.app.drafts.step_lit = None;
+                driven.click_at(window_pos_of(&driven, [x, y, 0.0]));
+                driven.quiet();
+                assert_eq!(
+                    driven.app.drafts.step_lit,
+                    Some((0, owner)),
+                    "{rows} rows: a click on the last side holds the row that drew it"
+                );
+            }
+        }
+    }
+
     /// a click at the middle
     /// of each drawn leg of a lone circle, a lone rectangle, a far-end
     /// row, an arc of each target and sweep form and a fillet holds the
