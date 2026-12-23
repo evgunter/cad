@@ -46,8 +46,9 @@ straight piece leaving an edge at an angle by a box about its middle.
 
 - **What `s` must satisfy**: that its range lie strictly inside the span,
   past the ends' brackets. Decided on two `f64`s, `s₀` and `s₁`, against
-  `inside_span`'s. Nothing else is owed: they are feet found by a few
-  Gauss–Newton steps (`foot_near`), and a poor one only costs length.
+  `inside_span`'s. Nothing else is owed: they are feet read in closed form
+  on a line or a circle and found by a few Gauss–Newton steps elsewhere
+  (`foot_near`), and a poor one only costs length.
 - **At every scalar**: `D`, `c′` and `e′` are enclosures over the ranges,
   so the bound holds for every curve an `Interval` edge encloses.
 - **A closed edge's seam** is an end of the span: the piece there is the
@@ -74,13 +75,21 @@ every head stops at the cutter's floor before and after:
 
 | Body | Rests | Heads' cuts | Heads' time |
 |---|---|---|---|
-| cube | 48 Clear | 3168 → 3168 | TIMES |
-| pyramid s=1e-3 | 144 Clear | 10352 → 10356 | TIMES |
-| pyramid s=1e-6 | 144 Clear | 10322 → 10326 | TIMES |
-| neck 100 band | 48 Clear | 3180 → 3148 | TIMES |
-| neck 0.5 band | 40 Clear, 8 InBand | 3176 → 3172 | TIMES |
-| tongue | 84 Clear | 5698 → 5670 | TIMES |
+| cube | 48 Clear | 3168 → 3168 | 0.051 → 0.041 s |
+| pyramid s=1e-3 | 144 Clear | 10352 → 10330 | 1.66 → 1.56 s |
+| pyramid s=1e-6 | 144 Clear | 10322 → 10310 | 1.25 → 1.14 s |
+| neck 100 band | 48 Clear | 3180 → 3148 | 0.20 → 0.36 s |
+| neck 0.5 band | 40 Clear, 8 InBand | 3176 → 3172 | 0.14 → 0.40 s |
+| tongue | 84 Clear | 5698 → 5662 | 0.63 → 0.58 s |
 | EMBEDCORNER, 48 bodies | 4048 Clear | 261210 → 260688 | |
+
+Times are the fastest of three, alone. Where it costs more is a face with
+arc edges: a foot on a circle is read through its angle, once per edge
+and piece, where the closed form it replaces read a far arc off with no
+trigonometry. No body needs more cuts than before by more than the last
+halving's rounding, so no arm of the old reading earns its place.
+EMBEDCORNER was read before the feet on a line or a circle were taken in
+closed form, a change of cost and of roundings alone.
 
 The sliver, four poses at f64 and two at `Interval`, and its ellipse
 re-carried on a rational spline: every rest clears, 28 of 28, and the rim's
