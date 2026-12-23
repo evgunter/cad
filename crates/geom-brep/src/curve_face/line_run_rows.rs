@@ -392,7 +392,9 @@ fn a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord() {
     assert!(matches!(shallow, OnSpan::Inside), "{shallow:?}");
     let near = place(read(1e-3, 0.2, 0.5 * eps), "near");
     assert_eq!(near.end(), Some(SpanEnd::Start), "{near:?}");
-    let refused = read(1e-3, 0.2, 3.0 * eps).expect_err("a chord in the gap");
+    let Err(refused) = read(1e-3, 0.2, 3.0 * eps) else {
+        panic!("a chord in the gap refuses");
+    };
     let [window] = refused.windows.as_slice() else {
         panic!("one window, got {:?}", refused.windows);
     };
