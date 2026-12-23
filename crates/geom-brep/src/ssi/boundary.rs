@@ -62,8 +62,8 @@ use super::exhaust::UvRect;
 use super::march::MarchTol;
 use super::residual::ImplicitForm;
 use super::section::{
-    BandVerdict, BoundarySection, SIDE_SIGN_HALVINGS, SectionRoot, band_verdict, implicit_roots,
-    implicit_section, magnitude, one_signed, settle_implicit_root, sign,
+    BandVerdict, BoundarySection, SectionRoot, band_verdict, implicit_roots, implicit_section,
+    magnitude, one_signed, settle_implicit_root, sign,
 };
 use super::{ChartAxis, SsiError, TraceDecision};
 
@@ -1301,8 +1301,7 @@ pub(crate) fn side_row_parts<T: CertifiedBounds>(
 /// `φ` along it certified on one side of the plane, and the wall's
 /// slope across it, `across`, certified to move it further that way
 /// inward, so the region `across` was read over holds no zero. The pass
-/// reads it over a rung's strip along the whole side, the side arm over
-/// a window cut to each piece of a stretch ([`stretch_clear`]). A side
+/// reads it over a rung's strip along the whole side. A side
 /// whose distance is in band is decided by it; one decided Zero is never
 /// refused by it, and reads it only as the proof that no zero beside it
 /// reads apart from it ([`Pass::side_region`]).
@@ -1374,7 +1373,7 @@ pub(crate) fn read_stretch_by(
     let count = 1u32 << STRIP_PIECES_LOG2;
     let mut sup = 0.0_f64;
     for k in 0..count {
-        let m = magnitude(reader.stretch(nth_piece((a, b), count, k)).distance());
+        let m = magnitude(reader.over(nth_piece((a, b), count, k)));
         if !m.is_finite() {
             return Reading::Unread;
         }
@@ -1386,132 +1385,68 @@ pub(crate) fn read_stretch_by(
     Reading::Within(sup)
 }
 
-/// **Whether the window `r` beside a stretch of `side` holds no zero**:
-/// every piece of the stretch ([`read_stretch_by`]'s schedule) reads `φ`
-/// one-signed along it, on the refined hull the boundary section reads
-/// a whole side's sign by, and [`clears`] with the slope across `r`
-/// beside it. The pieces' signs share `halvings`, one side's
-/// ([`SIDE_SIGN_HALVINGS`]) at the side arm; a sign not resolved within
-/// them proves nothing, and the window is not read clear.
-pub(super) fn stretch_clear(
-    across: Across<'_>,
-    reader: &super::section::SectionReader,
-    (side, r): (ChartSide, UvRect),
-    mut halvings: usize,
-) -> bool {
-    let (a, b) = along(side, r);
-    let across_u = side.fixed == ChartAxis::U;
-    let count = 1u32 << STRIP_PIECES_LOG2;
-    (0..count).all(|k| {
-        let piece = nth_piece((a, b), count, k);
-        let Ok(side_of_plane) = reader.stretch(piece).sign(&mut halvings) else {
-            return false;
-        };
-        let q = cut_along(side, r, piece);
-        clears(side, side_of_plane, across(q.window(), across_u))
-    })
-}
-
-/// Whether the side's cover over `r` cannot come within `eps`, read
-/// cheaply ahead of the stretch and the cover ([`side_stretch`]): a zero
-/// reached across from a point of the side where `|φ| ≥ m` lies at least
-/// `m / s` from it, `s` the steepest `φ` changes per metre across `r`
-/// (`|∇f·S⊥| / ‖S⊥‖`, never above 1 where `φ` is a plane distance). So
-/// where that bound exceeds `eps` at the stretch's two ends or its
-/// middle, no cover over `r` is within `eps`. Nor is one where `|φ| ≤ sup`
-/// along the stretch and `sup` over the slope across at such a point,
-/// times the wall's speed across there, exceeds `eps`: whatever pieces
-/// the cover is read on, the one holding the point pairs a slope no
-/// steeper with a speed no less ([`strip_reach`]). It only skips work: a
-/// stretch it passes is read in full.
-fn beyond_reach<T: CertifiedBounds>(
-    boxes: &NurbsBoxes<'_, T>,
-    across: Across<'_>,
-    reader: &super::section::SectionReader,
-    (side, r): (ChartSide, UvRect),
-    (sup, eps): (f64, f64),
-) -> bool {
-    let Some(w) = r.window() else {
-        return false;
-    };
-    let across_u = side.fixed == ChartAxis::U;
-    // The steepest slope across and the least speed across over a window.
-    let rates = |w: UvWindow| {
-        let d = boxes.deriv_box(w, across_u);
-        if ![d.x, d.y, d.z].iter().all(|i| i.is_certified()) {
-            return None;
-        }
-        let rise = magnitude(across(Some(w), across_u));
-        let mig = |i: Interval| {
-            Certification::powi(Interval::point(super::enclose::zero_free_lower_bound(i)), 2)
-        };
-        let run = super::enclose::zero_free_lower_bound(Certification::sqrt(
-            mig(d.x) + mig(d.y) + mig(d.z),
-        ));
-        (rise.is_finite() && run > 0.0).then_some((rise, run))
-    };
-    let Some((rise, run)) = rates(w) else {
-        return false;
-    };
-    let steepest = if reader.is_distance() {
-        (rise / run).next_up().min(1.0)
-    } else {
-        (rise / run).next_up()
-    };
-    let (a, b) = along(side, r);
-    let at = [a, geom::mid_param(a, b), b];
-    at.into_iter().any(|t| {
-        let least = super::enclose::zero_free_lower_bound(reader.over((t, t)));
-        least / steepest > eps
-    }) || at.into_iter().any(|t| {
-        let c = super::one_arc::edge_at(side, r);
-        let point = match side.fixed {
-            ChartAxis::U => UvWindow::new(c, c, t, t),
-            ChartAxis::V => UvWindow::new(t, t, c, c),
-        };
-        point
-            .and_then(rates)
-            .is_some_and(|(rise, run)| rise > 0.0 && div_down(sup, div_up(rise, run)) > eps)
-    })
-}
-
 /// **The side arm's door**: the window `r`, with an edge on `side` of
-/// `domain`, holds a stretch of that side as its piece where the
-/// stretch reads `|φ| ≤ ε` along it, decided Zero whatever its sign
-/// ([`Reading::Within`]), and no zero in the window reads apart from
-/// it: the side's cover over `r` holds every zero in it within ε of the
-/// side ([`side_cover`]), or the window holds none ([`stretch_clear`]).
-pub(crate) fn side_stretch<T: CertifiedBounds>(
-    boxes: &NurbsBoxes<'_, T>,
+/// `domain`, holds a stretch of that side as its one piece, for a carrier
+/// that runs along the side in it (the caller's to show). The stretch
+/// reads `|φ| ≤ ε` along it, decided Zero whatever its sign
+/// ([`Reading::Within`]), and every zero in the window is joined to it
+/// ([`closed_beside`]).
+///
+/// A zero in the window is joined to the side through the point of the
+/// side it stands across from: `φ` is monotone between the two, so the
+/// wall between them is no farther from the partner than the stretch is,
+/// which is a coincidence (D4) and no second piece. How far along the wall
+/// the zero stands is not read: that is `|φ|` over the slope, which has no
+/// bound beside a node.
+pub(crate) fn side_stretch(
     across: Across<'_>,
     reader: &super::section::SectionReader,
     (side, domain): (ChartSide, UvRect),
     r: UvRect,
-    band: Band,
+    eps: f64,
 ) -> bool {
-    let Reading::Within(sup) = read_stretch_by(reader, (side, r), band.zero()) else {
-        return false;
+    match read_stretch_by(reader, (side, r), eps) {
+        Reading::Within(sup) => closed_beside(across, (side, domain), r, sup),
+        Reading::Unread => false,
+    }
+}
+
+/// Whether the wall's slope across `side` is one-signed all through `r`,
+/// and every zero of `φ` in `r` stands short of `r`'s far face, `|φ| ≤ sup`
+/// along the side's edge of `r`: a zero lies at most `sup` over the slope
+/// in from the side, or the far face is the domain's own opposite side and
+/// no zero lies past it. Read over `r` cut along the side into `2^j` pieces,
+/// `j` up to [`STRIP_PIECES_LOG2`]; neighbouring pieces share an edge, so
+/// one-signed on each they are of one sign.
+fn closed_beside(
+    across: Across<'_>,
+    (side, domain): (ChartSide, UvRect),
+    r: UvRect,
+    sup: f64,
+) -> bool {
+    let across_u = side.fixed == ChartAxis::U;
+    let ((near, far), whole) = match side.fixed {
+        ChartAxis::U => (r.u, domain.u),
+        ChartAxis::V => (r.v, domain.v),
     };
-    let covered = || {
-        !beyond_reach(boxes, across, reader, (side, r), (sup, band.zero()))
-            && matches!(
-                side_cover(
-                    boxes,
-                    &|w, along_u| across(Some(w), along_u),
-                    (side, domain),
-                    r,
-                    sup,
-                    band
-                ),
-                SideCover::Within { .. }
-            )
+    let opposite = match side.end {
+        ChartEnd::Low => far == whole.1,
+        ChartEnd::High => near == whole.0,
     };
-    covered() || stretch_clear(across, reader, (side, r), SIDE_SIGN_HALVINGS)
+    let width = (far - near).next_down();
+    (0..=STRIP_PIECES_LOG2).any(|j| {
+        let count = 1u32 << j;
+        (0..count).all(|k| {
+            let piece = cut_along(side, r, nth_piece(along(side, r), count, k));
+            let slope = across(piece.window(), across_u);
+            one_signed(slope)
+                && (opposite || div_up(sup, super::enclose::zero_free_lower_bound(slope)) < width)
+        })
+    })
 }
 
 /// What a strip beside a side of the wall's domain certifies of the
-/// locus in it: its **cover**. The one door C3's `Side` regions and
-/// limb 3's side arm read.
+/// locus in it: its **cover**, which C3's `Side` regions read.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum SideCover {
     /// Every zero of `φ` in the strip lies inside it, at most

@@ -33,16 +33,20 @@
 //! or corner ([`fold`]).
 //!
 //! **The side arm.** Along a side of the wall's domain that lies on the
-//! plane within ε no boundary zero is simple, and no count is read. There
-//! a chart box with an edge on that side holds the side's piece where the
-//! boundary pass, reading that stretch of the side as it reads a whole
-//! side, finds `|φ| ≤ ε` along it, decided Zero whatever its sign (D4),
-//! and no solution in the box reads apart from it: the side's cover puts
-//! every solution in the box within ε of the side, or the box is clear
-//! of the plane and holds none ([`read_stretch_by`], [`side_stretch`]).
-//! The piece is that stretch of the side, as a region of the locus, not
-//! a curve. Two stretches of one side link where their overlap reads
-//! within ε.
+//! partner within ε no boundary zero is simple, and no count is read.
+//! Where the carrier runs along such a side, its image within ε of it all
+//! through a box ([`runs_along`]), the side is the edge: the box holds the
+//! side's piece where the boundary pass, reading that stretch of the side
+//! as it reads a whole side, finds `|φ| ≤ ε` along it, decided Zero
+//! whatever its sign (D4), the wall's slope across the side is one-signed
+//! all through the box, and every solution in the box ends short of its
+//! far face ([`side_stretch`]). Each such solution is joined to the side
+//! through wall no farther from the partner than the side is, so it is no
+//! second piece, however far along the wall it stands. The piece is that
+//! stretch of the side, as a region of the locus, not a curve. Two
+//! stretches of one side link where their overlap reads within ε. A
+//! carrier near a side that it does not run along is an arc's or none:
+//! nothing ties two arcs it joins to each other.
 //!
 //! **One arc, spanning the carrier.** Consecutive boxes whose pieces
 //! share a solution hold one connected arc between them, and every
@@ -95,7 +99,7 @@ use super::enclose::{
     implicit_sign_enclosure, refused_box,
 };
 use super::exhaust::UvRect;
-use super::section::{SectionReader, sign};
+use super::section::{SectionReader, magnitude, sign};
 use geom_core::bisect::{Budget, Step, bisect_within};
 
 mod fold;
@@ -422,10 +426,10 @@ enum Piece {
     /// Two simple solutions on its boundary ([`boundary_zeros`]): the
     /// ends of one arc.
     Crossing,
-    /// A stretch of its boundary on this side of the wall's domain that
-    /// the boundary pass reads within ε of the plane with no piece of it
-    /// clear, with every solution in the window within ε of the side by
-    /// the side's cover ([`side_stretch`]).
+    /// The stretch of its boundary on this side of the wall's domain, which
+    /// the carrier runs along in the window ([`runs_along`]): the boundary
+    /// pass reads it within ε of the partner, and every solution in the
+    /// window is joined to it ([`side_stretch`]).
     Side(ChartSide),
     /// A node's box at an end of the chain (C2's node end), whose claim
     /// is the node's own reading, read before the chain is
@@ -490,51 +494,68 @@ fn reader_of(readers: &[Option<SectionReader>; 4], side: ChartSide) -> Option<&S
         .find_map(|(s, r)| (*s == side).then_some(r.as_ref()).flatten())
 }
 
+/// **Whether the carrier runs along `side` in a window**: its image there,
+/// held by `hull`, lies within ε of the side, in metres on the wall. The
+/// wall's speed across is read over `r`, the window cut to the wall's
+/// domain, which holds the image and the way across from it to the side.
+fn runs_along<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    (side, domain): (ChartSide, UvRect),
+    (r, hull): (UvRect, UvRect),
+    eps: f64,
+) -> bool {
+    let (lo, hi) = match side.fixed {
+        ChartAxis::U => hull.u,
+        ChartAxis::V => hull.v,
+    };
+    let at = pt(edge_at(side, domain));
+    let off = magnitude(Interval::from_bounds(lo, hi) - at);
+    r.window().is_some_and(|w| {
+        let speed = boxes.speed_sup(w, side.fixed == ChartAxis::U);
+        magnitude(pt(off) * pt(speed)) <= eps
+    })
+}
+
 /// The side a window's piece lies along: one of its edges on a side of
-/// the domain, whose stretch the boundary pass reads within ε, with no
-/// zero of the window reading apart from it ([`side_stretch`]); `None`
-/// where none does.
+/// the domain, which the carrier runs along in the window
+/// ([`runs_along`]), and whose stretch there is the one piece
+/// ([`side_stretch`]); `None` where none does.
 fn side_piece<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
     (domain, readers): (UvRect, &[Option<SectionReader>; 4]),
-    r: UvRect,
+    (r, hull): (UvRect, UvRect),
     band: Band,
 ) -> Option<ChartSide> {
     let partner = partner.into();
+    let across = |w: Option<UvWindow>, along_u| partner.partial(boxes, w, along_u);
     SIDES.into_iter().find(|&side| {
         on_side(r, domain, side)
-            && reader_of(readers, side).is_some_and(|reader| {
-                side_stretch(
-                    boxes,
-                    &|w, along_u| partner.partial(boxes, w, along_u),
-                    reader,
-                    (side, domain),
-                    r,
-                    band,
-                )
-            })
+            && runs_along(boxes, (side, domain), (r, hull), band.zero())
+            && reader_of(readers, side)
+                .is_some_and(|reader| side_stretch(&across, reader, (side, domain), r, band.zero()))
     })
 }
 
-/// The one piece a window holds: the side cover, or else its
-/// boundary's two simple zeros. The cover is read first: along a side
+/// The one piece a window holds, cut to the wall's domain (`r`) and
+/// holding the carrier's image `hull`: a side the carrier runs along, or
+/// else its boundary's two simple zeros. The side is read first: along one
 /// within ε of the plane no zero on it is simple, and the walk spends
 /// its pieces finding that out.
 ///
 /// # Errors
 ///
-/// [`Shortfall::Count`] for a count other than two with no side cover,
+/// [`Shortfall::Count`] for a count other than two with no side's piece,
 /// [`Shortfall::Undecided`] for a walk that resolved none.
 fn piece<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
     sides: (UvRect, &[Option<SectionReader>; 4]),
-    r: UvRect,
+    (r, hull): (UvRect, UvRect),
     band: Band,
 ) -> Result<Piece, Shortfall> {
     let partner = partner.into();
-    if let Some(side) = side_piece(boxes, partner, sides, r, band) {
+    if let Some(side) = side_piece(boxes, partner, sides, (r, hull), band) {
         return Ok(Piece::Side(side));
     }
     match boundary_zeros(boxes, partner, r) {
@@ -544,18 +565,19 @@ fn piece<'p, T: CertifiedBounds>(
     }
 }
 
-/// Whether the window `rect` of a chart chain, no node's box, reads no
+/// Whether the window `w` of a chart chain, no node's box, reads no
 /// one piece ([`piece`]): no chain that holds it is proved one arc
 /// ([`one_arc`]).
 pub(crate) fn refuses_window<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
-    rect: UvRect,
+    w: &ChartWindow,
     band: Band,
 ) -> bool {
     let (partner, domain) = (partner.into(), boxes.domain());
     let readers = side_readers(boxes, partner);
-    meet(rect, domain).is_none_or(|r| piece(boxes, partner, (domain, &readers), r, band).is_err())
+    meet(w.rect, domain)
+        .is_none_or(|r| piece(boxes, partner, (domain, &readers), (r, w.hull), band).is_err())
 }
 
 /// A reading that should certify a solution.
@@ -818,7 +840,7 @@ fn end_far<T: CertifiedBounds>(
 /// **Consecutive windows hold one piece between them**, read on the
 /// slice through the knot `p` they share, cut to their overlap.
 /// - An arc on either side: a solution there lies on it, and on the
-///   other's piece (an arc's, or within ε of a side's stretch, as every
+///   other's piece (an arc's, or joined to a side's stretch, as every
 ///   solution of the side's window is).
 /// - Two stretches of one side: they overlap along it, and the boundary
 ///   pass reads the overlap within ε ([`read_stretch_by`]).
@@ -938,7 +960,8 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
         if windows[k].0.node {
             return Ok(Piece::Node);
         }
-        piece(boxes, partner, (domain, &readers), clipped[k], band)
+        let held = (clipped[k], windows[k].0.hull);
+        piece(boxes, partner, (domain, &readers), held, band)
     };
     let pieces = (0..clipped.len())
         .map(|k| {
@@ -2606,80 +2629,38 @@ mod tests {
         .unwrap()
     }
 
-    /// **A side whose hull is loose reads clear on its refined hull, and
-    /// a window beside it holds the side's piece.** On [`loose_wall`],
-    /// ε = 10⁻⁹, the side `u = 0` lies within ε of the plane, decided
-    /// Zero, and the wall rises inward from it on the side it stands on:
-    /// a stretch of it reads `Within`, never by its sign, its window
-    /// reads clear on the refined hull (no zero beside it), and the side
-    /// arm takes the window. Red under the sign read on the unrefined
-    /// hull, where every piece's hull straddles zero and no window reads
-    /// clear, and under a stretch refused by its sign.
+    /// A window's hull for a carrier along the line `u = at`, over `r`.
+    fn on_line(at: f64, r: UvRect) -> UvRect {
+        rect((at, at), r.v)
+    }
+
+    /// **A carrier on a side within ε is that side's piece, whatever `φ`'s
+    /// sign on it.** On [`loose_wall`], ε = 10⁻⁹, `φ` is positive all along
+    /// the side `u = 0`, though every span's hull straddles zero. Where the
+    /// wall rises inward no zero stands beside the side, and where it falls
+    /// one runs all along it; either way a window beside the side is the
+    /// side's. Red under an arm that reads the side's sign.
     #[test]
     fn a_window_on_a_side_whose_hull_is_loose_holds_the_sides_piece() {
         let whole = rect((0.0, 1.0), (0.0, 1.0));
-        for (k, m, pn) in [(10.0, 64, (0.6e-9, 0.2e-9)), (100.0, 256, (0.9e-9, 0.5e-9))] {
+        for (k, m, pn) in [
+            (10.0, 64, (0.6e-9, 0.2e-9)),
+            (-10.0, 64, (0.6e-9, 0.2e-9)),
+            (100.0, 256, (0.9e-9, 0.5e-9)),
+            (-100.0, 256, (0.9e-9, 0.5e-9)),
+        ] {
             let wall = loose_wall(k, m, pn);
             let boxes = NurbsBoxes::new(&wall);
             let readers = super::side_readers(&boxes, &ground());
             let side = super::SIDES[0];
             assert_eq!((side.fixed, side.end), (ChartAxis::U, super::ChartEnd::Low));
-            let reader = super::reader_of(&readers, side).unwrap();
-            let across = |w: Option<UvWindow>, along_u: bool| {
-                ChartPhi::from(&ground()).partial(&boxes, w, along_u)
-            };
             for r in [rect((0.0, 0.01), (0.25, 0.5)), rect((0.0, 0.2), whole.v)] {
-                assert!(
-                    matches!(
-                        super::read_stretch_by(reader, (side, r), band().zero()),
-                        super::Reading::Within(_)
-                    ),
-                    "k {k}, m {m}: the stretch {r:?} is decided Zero"
-                );
-                assert!(
-                    super::super::boundary::stretch_clear(
-                        &across,
-                        reader,
-                        (side, r),
-                        super::super::section::SIDE_SIGN_HALVINGS
-                    ),
-                    "k {k}, m {m}: the window {r:?} reads clear on the refined hull"
-                );
+                let held = (r, on_line(0.0, r));
                 assert_eq!(
-                    super::side_piece(&boxes, &ground(), (whole, &readers), r, band()),
+                    super::side_piece(&boxes, &ground(), (whole, &readers), held, band()),
                     Some(side),
                     "k {k}, m {m}: the window {r:?}"
                 );
-            }
-        }
-    }
-
-    /// **A window whose sign is not resolved within its halvings is not
-    /// read clear, and its pieces share one side's halvings.** On
-    /// [`loose_wall`] rising inward, the stretch's 64 pieces, one span
-    /// each, spend 64 halvings between them and read clear; with 63 the
-    /// window is not read clear. Falling inward, no piece clears at any
-    /// budget. Red under a spent budget read as clear, under a budget per
-    /// piece, and under a sign read on the unrefined hull.
-    #[test]
-    fn a_window_past_its_halvings_is_not_read_clear() {
-        let r = rect((0.0, 0.2), (0.0, 1.0));
-        let side = super::SIDES[0];
-        for (k, rows) in [
-            (10.0, [(64, true), (63, false)]),
-            (-10.0, [(64, false), (0, false)]),
-        ] {
-            let wall = loose_wall(k, 64, (0.6e-9, 0.2e-9));
-            let boxes = NurbsBoxes::new(&wall);
-            let readers = super::side_readers(&boxes, &ground());
-            let reader = super::reader_of(&readers, side).unwrap();
-            let across = |w: Option<UvWindow>, along_u: bool| {
-                ChartPhi::from(&ground()).partial(&boxes, w, along_u)
-            };
-            for (halvings, want) in rows {
-                let got =
-                    super::super::boundary::stretch_clear(&across, reader, (side, r), halvings);
-                assert_eq!(got, want, "k {k}, {halvings} halvings");
             }
         }
     }
@@ -2789,12 +2770,24 @@ mod tests {
         let readers = super::side_readers(&boxes, &ground());
         if h[3] < 0.0 {
             assert_eq!(
-                super::piece(&boxes, &ground(), (whole, &readers), r[0], coarse()),
+                super::piece(
+                    &boxes,
+                    &ground(),
+                    (whole, &readers),
+                    (r[0], ws[0].0.hull),
+                    coarse()
+                ),
                 Ok(super::Piece::Side(super::SIDES[0])),
                 "FIXTURE: the lower window is the side's"
             );
             assert_eq!(
-                super::piece(&boxes, &ground(), (whole, &readers), r[1], coarse()),
+                super::piece(
+                    &boxes,
+                    &ground(),
+                    (whole, &readers),
+                    (r[1], ws[1].0.hull),
+                    coarse()
+                ),
                 Ok(super::Piece::Crossing),
                 "FIXTURE: the upper window is a crossing window"
             );
@@ -3063,38 +3056,58 @@ mod tests {
         }
     }
 
-    /// **A side within the band holds the side's piece only where its
-    /// cover is within ε.** `z = 10⁻³x + h(y)` with `h` zero at both ends
-    /// of the side `u = 0` and up to `3·10⁻⁴` below between: no piece of
-    /// the side reads clear and `|φ| ≤ ε` along it (ε = 10⁻³), but the
-    /// locus runs `|h|/10⁻³` deep, from the side into the wall and back.
-    /// The side's cover reaches past ε, so the window is no side's, and
-    /// its walk refuses. Red under limb 3 taking a side within the band
-    /// as its piece without the cover's verdict.
+    /// **A side within the band is the piece of a carrier along it, and of
+    /// no other, in a window its zeros end short of.** `z = 10⁻³x + h(y)`
+    /// with `h` zero at both ends of the side `u = 0` and up to `3·10⁻⁴`
+    /// below between: `|φ| ≤ ε` along the side (ε = 10⁻³), and the locus
+    /// is two arcs, each `|h|/10⁻³` deep into the wall and back. A carrier
+    /// on the side is the side, joined to both through wall within ε. One
+    /// at `x = 0.1` joins them across a gap and is tied to neither. And a
+    /// window narrower than the arcs are deep does not hold them. Red under
+    /// limb 3 taking a side within the band for a carrier that does not run
+    /// along it, and under a window taken whose zeros reach its far face.
     #[test]
-    fn a_side_within_the_band_whose_cover_reaches_past_eps_holds_no_piece() {
+    fn a_side_within_the_band_is_the_piece_of_a_carrier_along_it_alone() {
         let b = 1e-4;
         let wall = knotted(1e-3, [0.0, -2.0 * b, -b, -3.0 * b, 0.0]);
         let boxes = NurbsBoxes::new(&wall);
         let whole = rect((0.0, 1.0), (0.0, 1.0));
-        let pts = [(0.1, 0.0), (0.1, 1.0)];
-        let pc = polyline(&pts);
-        let ws = spans(&pc, &pts, 0.2);
-        let r = super::meet(ws[0].0.rect, whole).unwrap();
         let side = super::SIDES[0];
         let readers = super::side_readers(&boxes, &ground());
         let reader = readers[0].as_ref().unwrap();
         assert!(
             matches!(
-                super::read_stretch_by(reader, (side, r), coarse().zero()),
+                super::read_stretch_by(reader, (side, whole), coarse().zero()),
                 super::Reading::Within(_)
             ),
-            "FIXTURE: the side lies within the band of the plane, no piece of it clear"
+            "FIXTURE: the side lies within the band of the plane"
         );
+        let wide = rect((0.0, 0.5), whole.v);
+        let narrow = rect((0.0, 0.05), whole.v);
+        for (at, r, want) in [
+            (0.0, wide, Some(side)),
+            (0.5e-3, wide, Some(side)),
+            (2e-3, wide, None),
+            (0.1, wide, None),
+            (0.0, narrow, None),
+        ] {
+            let held = (r, on_line(at, r));
+            assert_eq!(
+                super::side_piece(&boxes, &ground(), (whole, &readers), held, coarse()),
+                want,
+                "a carrier at x = {at}, the window {r:?}"
+            );
+        }
+        // A carrier that leaves the side between its ends does not run
+        // along it: the image's hull says so, whatever its ends read.
+        let bowed = (wide, rect((0.0, 0.1), whole.v));
         assert_eq!(
-            super::side_piece(&boxes, &ground(), (whole, &readers), r, coarse()),
+            super::side_piece(&boxes, &ground(), (whole, &readers), bowed, coarse()),
             None
         );
+        let pts = [(0.1, 0.0), (0.1, 1.0)];
+        let pc = polyline(&pts);
+        let ws = spans(&pc, &pts, 0.2);
         assert!(
             one_arc(
                 &boxes,

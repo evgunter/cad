@@ -496,55 +496,12 @@ impl SectionReader {
         self.pieces.metres(sup)
     }
 
-    /// Whether `φ` is the plane's distance read by its origin and normal,
-    /// whose slope per metre is a sine, never above 1.
-    pub(crate) fn is_distance(&self) -> bool {
-        self.pieces.scale.is_none()
-    }
-
-    /// The stretch `[a, b]` of the curve: its pieces cut to it.
-    pub(crate) fn stretch(&self, (a, b): (f64, f64)) -> Stretch {
-        Stretch {
-            pieces: self.pieces.over(a, b),
-            lift: self.pieces.lift,
-        }
-    }
-
-    /// The plane distance `φ` over the stretch `[a, b]` of the curve,
-    /// enclosed.
-    pub(crate) fn over(&self, t: (f64, f64)) -> Interval {
-        self.stretch(t).distance()
-    }
-}
-
-/// A stretch of a curve, as the Bernstein coefficients of `h` and `W`
-/// over its pieces cut to it ([`SectionReader::stretch`]).
-pub(crate) struct Stretch {
-    pieces: Vec<(Vec<Interval>, Vec<Interval>)>,
-    /// The stored partner's `φ` less the one read ([`Pieces`]'s).
-    lift: Interval,
-}
-
-impl Stretch {
-    /// The plane distance `φ` over the stretch, enclosed as
-    /// [`Pieces::distance`] encloses the whole curve's.
-    pub(crate) fn distance(&self) -> Interval {
-        ratio_hull(self.pieces.iter().map(|(hc, wc)| (hc, wc)))
-    }
-
-    /// The sign of `φ` over the stretch, read on its refined hull as
-    /// [`boundary_section`] reads a whole side's, spending `budget`'s
-    /// halvings.
-    ///
-    /// # Errors
-    ///
-    /// As [`refined_sign`].
-    pub(crate) fn sign(&self, budget: &mut usize) -> Result<Option<bool>, SignBudget> {
-        stored_sign(
-            self.pieces.iter().map(|(hc, wc)| (hc, wc)),
-            self.lift,
-            budget,
-        )
+    /// The partner's `φ` over the stretch `[a, b]` of the curve, enclosed
+    /// over its pieces cut to it, as [`Pieces::distance`] encloses the
+    /// whole curve's.
+    pub(crate) fn over(&self, (a, b): (f64, f64)) -> Interval {
+        let pieces = self.pieces.over(a, b);
+        ratio_hull(pieces.iter().map(|(hc, wc)| (hc, wc)))
     }
 }
 

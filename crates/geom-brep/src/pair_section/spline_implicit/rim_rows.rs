@@ -322,3 +322,82 @@ fn a_shallow_rim_reads_few_rungs_whole() {
 
 /// The most rungs a shallow rim reads whole.
 const PROBES: usize = 10;
+
+#[test]
+fn zz_rule() {
+    let e = band().zero();
+    let only = std::env::var("ZZ").unwrap_or_default();
+    let axis =
+        geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the turn's axis", band()).unwrap();
+    let mut jobs: Vec<(String, Rim, NurbsSurface<f64>, RigidMotion<f64>)> = vec![];
+    let id = RigidMotion::identity;
+    let sh = RigidMotion::translation(Vec3::new(1.3, -0.7, 1.1)).unwrap();
+    let turn = RigidMotion::rotation(axis, 0.7).unwrap();
+    for slope in [2e-2, 0.2] {
+        let l = slope * TALL;
+        for (end, lean) in [("start", [0.0, 0.5 * l, l]), ("end", [l, 0.5 * l, 0.0])] {
+            for rim in rims() {
+                let w = leaning(&rim, lean);
+                jobs.push((format!("rest {} {slope} {end}", rim.what), rim, w, id()));
+            }
+        }
+        let lean = [0.0, 0.5 * l, l];
+        for rim in rims() {
+            let w = leaning(&rim, lean);
+            jobs.push((format!("shifted {} {slope}", rim.what), rim, w, sh.clone()));
+        }
+        for rim in rims() {
+            let w = leaning(&rim, lean);
+            jobs.push((format!("turned {} {slope}", rim.what), rim, w, turn.clone()));
+        }
+        for off in [0.5, -0.5, 0.9, -0.9, 1.1, -1.1, 1.5, -1.5] {
+            for rim in rims() {
+                let d = off * e;
+                let w = standing_off(&rim, lean.map(|x| x + d), [d; 3]);
+                jobs.push((format!("off {off} {} {slope}", rim.what), rim, w, id()));
+            }
+        }
+        for (a, b) in [(0.5, -0.5), (0.0, 0.5), (0.0, -0.5)] {
+            let rim = cylinder();
+            let o = [a * e, 0.5 * (a + b) * e, b * e];
+            let ln = [0.0, l, 0.0];
+            let w = standing_off(&rim, [ln[0] + o[0], ln[1] + o[1], ln[2] + o[2]], o);
+            jobs.push((format!("both-ends {a} {b} {slope}"), rim, w, id()));
+        }
+        for (n, d) in [
+            ("-x0.5", Vec3::new(-0.5, 0.0, 0.0)),
+            ("+x0.5", Vec3::new(0.5, 0.0, 0.0)),
+            ("+y0.05", Vec3::new(0.0, 0.05, 0.0)),
+            ("-y0.05", Vec3::new(0.0, -0.05, 0.0)),
+            ("+y0.5", Vec3::new(0.0, 0.5, 0.0)),
+        ] {
+            let mut rim = cylinder();
+            let w = leaning(&rim, lean);
+            rim.partner = moved(&rim.partner, &RigidMotion::translation(d * e).unwrap());
+            jobs.push((format!("partner {n} {slope}"), rim, w, id()));
+        }
+    }
+    let jobs = std::sync::Mutex::new(
+        jobs.into_iter()
+            .filter(|j| j.0.contains(&only))
+            .collect::<Vec<_>>(),
+    );
+    std::thread::scope(|sc| {
+        for _ in 0..4 {
+            sc.spawn(|| {
+                loop {
+                    let Some((n, rim, w, by)) = jobs.lock().unwrap().pop() else {
+                        break;
+                    };
+                    let t = std::time::Instant::now();
+                    let g = format!("{:?}", read_wall(&rim, &w, &by));
+                    println!(
+                        "RULE {e:e} {n}: {:.1}s {}",
+                        t.elapsed().as_secs_f64(),
+                        &g[..g.len().min(330)]
+                    );
+                }
+            });
+        }
+    });
+}
