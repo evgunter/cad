@@ -40,7 +40,7 @@ Note (PR 5464, 2026-10-20): Ev ruled on that PR that the import door names the f
 
 - 2026-12-23 (IMPORTGATE orchestrator): re-parked. The design row this waited on is closed as answered, and the trigger is now `step-import-placement-pcurve-and-rim-refusals-skip-the-import-doors-reading`, which makes every finding of the import's gate end as the file's. Two facts for the panic, by reading: the gate asks the edge checks again (`classify_certify`), and it alone asks the pcurve `AzimuthPeriod` and `TubePeriod` checks, so option 1 above ("adoption certifies everything") does not hold for those. A finding is typed data whose ending is chosen where it is written, so the panic can live in the at-rest rendering or caller and the import need never reach it.
 
-- 2026-12-23 (IMPORTGATE implementer): opened, its trigger closed. What this
+- 2026-12-23 (IMPORTGATE implementer, PR 10231): opened, its trigger closed. What this
   needs now that every finding of the import's gate is read at the file's door:
   - **The panic belongs where a finding is read at a run door**, never in
     `topo::validate_geometric` or a classifier's decision. The import's gate

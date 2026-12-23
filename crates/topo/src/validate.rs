@@ -15330,7 +15330,10 @@ mod tests {
             }
         }
         assert!(problems.is_empty(), "{}", problems.join("\n"));
-        assert!(named > 100, "the file's defect ending is exercised: {named}");
+        assert!(
+            named > 100,
+            "the file's defect ending is exercised: {named}"
+        );
     }
 
     /// The samples, and the nested refusals a finding renders whole whose
