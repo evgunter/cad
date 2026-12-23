@@ -1397,7 +1397,6 @@ fn crescent<T: Decide>(p: Point3<T>, ra: f64, k: [EdgeKey; 4]) -> Vec<TangentPie
         Rim {
             tilt: 0.0,
             held: false,
-            out: false,
         },
     )
 }
@@ -1412,9 +1411,6 @@ struct Rim {
     /// vertex of it: two half planes whose fans are drawn off the edge.
     /// Otherwise a corner on each side.
     held: bool,
-    /// The floor leaving the rim through `B`'s wall, not into its
-    /// material.
-    out: bool,
 }
 
 /// [`crescent`] with its rim as `cut` says.
@@ -1451,7 +1447,7 @@ fn crescent_cut<T: Decide>(
             ends,
         )
     };
-    let n = v::<T>(0.0, s, c) * T::from_f64(if cut.out { -1.0 } else { 1.0 });
+    let n = v::<T>(0.0, s, c);
     vec![
         outer(-z, z, [down, up]),
         outer(z, -z, [up, down]),
@@ -1515,24 +1511,16 @@ fn a_crescents_slivers_open_into_the_material_at_its_rim_interval() {
 /// **A running sheet is cut where its partner ends, whichever rays its
 /// fan was drawn with** ([`crescent_cut`]): `B`'s wall a corner on each
 /// side of its edge or held inside it, the rim square to the walls'
-/// ruling or leaning either way, the crescent rests. It does not where the
-/// sheets cross: a plane through a sliver's middle, or through `B`'s wall
-/// past the rim, is a crossing; and `A` standing outside `B`, the floor
-/// leaving the rim through `B`'s wall, or radii in band of each other
-/// refuse. Red where a mouth is found only on a ray of the running
-/// sheet's own fan, or a cut sheet is read without its partner's bend.
+/// ruling or leaning either way, the crescent rests; and a plane through
+/// a sliver's middle, or through `B`'s wall past the rim, is a crossing.
+/// Red where a mouth is found only on a ray of the running sheet's own fan.
 fn a_running_sheet_is_cut_where_its_partner_ends<T: Decide>() {
-    let zero = band().zero();
     let p = apexes::<T>()[0];
     let k = edges(4);
     let k = [k[0], k[1], k[2], k[3]];
     for held in [false, true] {
         for tilt in [0.0, 0.3, -0.7, 1.1] {
-            let cut = Rim {
-                tilt,
-                held,
-                out: false,
-            };
+            let cut = Rim { tilt, held };
             let of = |ra| crescent_cut::<T>(p, ra, k, cut);
             let got = read(p, of(1.0));
             assert!(matches!(got, TouchVerdict::Rest(_)), "{cut:?}: {got:?}");
@@ -1550,21 +1538,225 @@ fn a_running_sheet_is_cut_where_its_partner_ends<T: Decide>() {
                     "{cut:?}, a plane at {at}"
                 );
             }
-            let near = 1.0 / (0.5 + 0.05 * zero);
-            let mut refused = vec![("outside", of(3.0)), ("in band", of(near))];
-            refused.push((
-                "a floor out",
-                crescent_cut(p, 1.0, k, Rim { out: true, ..cut }),
-            ));
-            for (what, link) in refused {
-                let got = read(p, link);
-                assert!(
-                    matches!(got, TouchVerdict::Unread(_)),
-                    "{cut:?}, {what}: {got:?}"
-                );
-            }
         }
     }
+}
+
+/// Where [`slot`]'s edges stand, in degrees from `+y` toward `+z`. Its lens
+/// starts at 45, where the rod and the bore share an edge.
+#[derive(Clone, Copy, Debug)]
+struct Slot {
+    /// The bore's edge, where the lens opens into the slot.
+    mouth: f64,
+    /// The rod's edge, where the slot ends.
+    end: f64,
+    /// An edge between two faces of the rod inside the slot.
+    seam: Option<f64>,
+    /// The slot below the rod's wall, in its material, not above it.
+    below: bool,
+    /// The picture turned over about the plane `z = 0`, so the lens is the
+    /// last part of the rod's fan and not its first.
+    mirrored: bool,
+}
+
+/// **A slot that opens from a lens**: the rod's wall (radius 1, axis `y`,
+/// outward `+x`) from their shared edge round to `end`, the bore's (radius
+/// 1, axis `z`, its material above) from the same edge round to `mouth`, and
+/// a plane wall square to them at `mouth` and one at `end`. The bore stands
+/// `sin² − cos²` over the rod at an angle: above it from 45 to 135 degrees,
+/// where the slot above is a body, and through it at 135.
+fn slot<T: Decide>(p: Point3<T>, at: Slot) -> Vec<TangentPiece<T>> {
+    let flip = if at.mirrored { -1.0 } else { 1.0 };
+    let k = edges(5);
+    let ray = |deg: f64| {
+        let (s, c) = deg.to_radians().sin_cos();
+        v::<T>(0.0, 2.0 * c, 2.0 * flip * s)
+    };
+    let bent = |edge, deg: f64, rod: bool| {
+        let (s, c) = deg.to_radians().sin_cos();
+        curve(edge, v(if rod { -s * s } else { -c * c }, 0.0, 0.0))
+    };
+    // Counterclockwise from the first end to the second, or, turned over,
+    // from the second to the first.
+    let face = |wall, m, a: (Vec3<T>, Bound<T>), b: (Vec3<T>, Bound<T>)| {
+        let (a, b) = if at.mirrored { (b, a) } else { (a, b) };
+        corner_along(p, wall, m, (a.0, b.0), [a.1, b.1])
+    };
+    let (rod, bore) = rod_and_bore(p, 1.0);
+    let x = v::<T>(1.0, 0.0, 0.0);
+    let up = (
+        x * T::from_f64(if at.below { -2.0 } else { 2.0 }),
+        line(k[4]),
+    );
+    // The plane wall at an angle, facing counterclockwise or back.
+    let wall = |deg: f64, edge, ahead: bool| {
+        let (s, c) = deg.to_radians().sin_cos();
+        let to = if ahead { 1.0 } else { -1.0 };
+        let n = v::<T>(0.0, -s * to, c * to * flip);
+        let ends = (ray(deg), edge);
+        let (a, b) = if ahead == at.below {
+            (ends, up)
+        } else {
+            (up, ends)
+        };
+        face((plane(p, n), true), n, a, b)
+    };
+    let shared = bent(k[0], 45.0, true);
+    let (mouth, end) = (bent(k[1], at.mouth, false), bent(k[2], at.end, true));
+    let mut out = vec![
+        face(
+            (bore, false),
+            -x,
+            (ray(at.mouth), mouth),
+            (ray(45.0), shared),
+        ),
+        wall(at.mouth, mouth, !at.below),
+        wall(at.end, end, at.below),
+    ];
+    let mut from = (ray(45.0), shared);
+    if let Some(deg) = at.seam {
+        let seam = (ray(deg), bent(k[3], deg, true));
+        out.push(face((rod.clone(), true), x, from, seam));
+        from = seam;
+    }
+    out.push(face((rod, true), x, from, (ray(at.end), end)));
+    out
+}
+
+/// **A sheet that runs on is read by its own bound and its partner's
+/// bends, at any angle** ([`slot`]). The slot rests: with the rod's fan
+/// under half a turn past the lens, nearly a whole turn, or bounded by a
+/// seam inside the slot; the lens its first part or its last. It is not
+/// read where the bore's wall comes back through the rod's inside the
+/// lens, though each end alone is fine; nor is a crescent whose cusp line
+/// is no line edge, so that nothing says the walls are tangent along it.
+/// Both are pairs [`second_order::lenses`] finds and refuses. Red where the
+/// fan is cut in a wedge that does not hold the ray, or the rest of the
+/// sheet is bounded by the wrong edge.
+fn a_running_sheet_is_read_by_its_own_bound_and_its_partners_bends<T: Decide>() {
+    let refused = Some(TouchUnread::Curved(CurvedUnread::Unreadable));
+    let p = Point3::<T>::origin();
+    for mirrored in [false, true] {
+        for (mouth, end, seam) in [
+            (100.0, 170.0, None),
+            (100.0, 250.0, None),
+            (70.0, 380.0, None),
+            (100.0, 380.0, None),
+            (100.0, 250.0, Some(200.0)),
+        ] {
+            let at = Slot {
+                mouth,
+                end,
+                seam,
+                below: false,
+                mirrored,
+            };
+            let got = read(p, slot(p, at));
+            assert!(matches!(got, TouchVerdict::Rest(_)), "{at:?}: {got:?}");
+        }
+        let at = Slot {
+            mouth: 160.0,
+            end: 250.0,
+            seam: None,
+            below: true,
+            mirrored,
+        };
+        let through = slot(p, at);
+        let cusp = {
+            let k = edges(3);
+            crescent(p, 1.0, [k[0], k[1], k[0], k[2]])
+                .into_iter()
+                .map(|piece| match piece {
+                    TangentPiece::Sector(mut s) => {
+                        let bounds = s.face.tangent.as_mut().and_then(|t| t.bounds.as_mut());
+                        for b in bounds.into_iter().flatten() {
+                            b.line = false;
+                        }
+                        TangentPiece::Sector(s)
+                    }
+                    piece => piece,
+                })
+                .collect::<Vec<_>>()
+        };
+        for (what, pieces) in [
+            ("back through it", through),
+            ("a cusp that is no line", cusp),
+        ] {
+            let link = Link::of_tangent(p, pieces).expect("a link");
+            let pairs = second_order::lenses(&link, Reading::plain(band())).err();
+            assert_eq!(pairs, refused, "{what}, mirrored {mirrored}");
+            let got = rest::one_material_tangent(&link, band());
+            assert!(matches!(got, TouchVerdict::Unread(_)), "{what}: {got:?}");
+        }
+    }
+}
+
+#[test]
+fn a_running_sheet_is_read_by_its_own_bound_and_its_partners_bends_f64() {
+    a_running_sheet_is_read_by_its_own_bound_and_its_partners_bends::<f64>();
+}
+
+#[test]
+fn a_running_sheet_is_read_by_its_own_bound_and_its_partners_bends_interval() {
+    a_running_sheet_is_read_by_its_own_bound_and_its_partners_bends::<Interval>();
+}
+
+/// **A crossing beside sheets that do not read is a crossing.** `B`'s wall
+/// of radius 2 held inside its ruling, `A`'s of radius 1 in it, and a plane
+/// across both. Alone, neither pose is read: `A`'s wall in four quarters,
+/// two of them on each half of `B`'s (a sector in two pairs); and a
+/// crescent whose sliver a second seam cuts, so that a part of `A`'s wall
+/// lies on what is left of `B`'s. Red where an unread pair answers for the
+/// link before the plane is read.
+fn a_crossing_beside_an_unread_pair_is_a_crossing<T: Decide>() {
+    let p = Point3::<T>::origin();
+    let (y, z) = (v::<T>(0.0, 2.0, 0.0), v::<T>(0.0, 0.0, 2.0));
+    let k = edges(6);
+    let arc = |edge, bend: f64| curve(edge, v::<T>(-bend, 0.0, 0.0));
+    let inner = |d0, d1, ends| {
+        let wall = (upright(p, 1.0, 1.0), false);
+        corner_along(p, wall, v(-1.0, 0.0, 0.0), (d0, d1), ends)
+    };
+    let held = Rim {
+        tilt: 0.0,
+        held: true,
+    };
+    let crescent = || crescent_cut(p, 1.0, [k[0], k[1], k[2], k[3]], held);
+    let (up, down, one, two) = (line(k[2]), line(k[3]), arc(k[4], 1.0), arc(k[5], 1.0));
+    let mut quarters = crescent();
+    quarters.truncate(2);
+    quarters.extend([
+        inner(z, y, [up, one]),
+        inner(y, -z, [one, down]),
+        inner(-z, -y, [down, two]),
+        inner(-y, z, [two, up]),
+    ]);
+    let mut cut = crescent();
+    cut.remove(2);
+    let (seam, rim) = (arc(k[4], 0.5), arc(k[3], 1.0));
+    cut.extend([inner(z, y + z, [up, seam]), inner(y + z, y, [seam, rim])]);
+    for (what, mut link) in [("four quarters", quarters), ("a cut sliver", cut)] {
+        let leaning = v::<T>(0.0, 0.3f64.cos(), 0.3f64.sin());
+        link.push(whole(p, leaning));
+        let made = Link::of_tangent(p, link).expect("a link");
+        let pairs = second_order::lenses(&made, Reading::plain(band()));
+        assert!(
+            what != "four quarters" || pairs.is_err(),
+            "{what}: a sector in two pairs"
+        );
+        let got = rest::one_material_tangent(&made, band());
+        assert_eq!(got, TouchVerdict::Crossing, "{what}");
+    }
+}
+
+#[test]
+fn a_crossing_beside_an_unread_pair_is_a_crossing_f64() {
+    a_crossing_beside_an_unread_pair_is_a_crossing::<f64>();
+}
+
+#[test]
+fn a_crossing_beside_an_unread_pair_is_a_crossing_interval() {
+    a_crossing_beside_an_unread_pair_is_a_crossing::<Interval>();
 }
 
 /// **Two parts of one wall are no pair**: a cylinder's wall cut into a
@@ -1763,8 +1955,9 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
 /// wedge), and so does one on a cone's wall. The wall bending down through
 /// the floor does not rest; nor does one whose bend the band does not
 /// part from the floor at the arm (in band), though one twice the
-/// escalation off rests. A plane holding the tip's ray inside it, or one
-/// through the wedge's middle, does not rest. A wall whose tip is no
+/// escalation off rests. A plane holding the tip's ray inside it, which
+/// the pair refuses, and one through the wedge's middle each cross the
+/// floor. A wall whose tip is no
 /// line, a ball's face, a ball's tangent plane for the floor, and a
 /// hollow ridge whose wall faces as the floor does, a cylinder's tangent
 /// plane for the floor (the tip its ruling) and a ball's octant on the
@@ -1870,7 +2063,7 @@ fn a_sheet_on_a_planar_face_along_a_line_is_the_void_its_bend_opens<T: Decide>(i
         ));
         assert_eq!(
             read(p, held),
-            unread,
+            TouchVerdict::Crossing,
             "a plane holding the tip's ray at {p:?}"
         );
         // The same plane leaning so the tip's ray, at the arm 2, stands

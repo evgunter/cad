@@ -1438,8 +1438,7 @@ fn turned_end(b: f64, c: f64) -> Body<f64> {
 }
 
 /// **A rim through one node touching itself is read at tier 3′ off the
-/// seams.** The turned
-/// end ([`turned_end`] at `(−0.3, −1.2)`) less a rod over `y ≥ 0`, or less
+/// seams.** The turned end ([`turned_end`] at `(−0.3, −1.2)`) less a rod over `y ≥ 0`, or less
 /// a rod about `y` kept above `z = −1.5y`, with the end first: one solid
 /// touching itself at `+x̂`, its two vertices there (valence 3 and 4) on
 /// one point key and named by one vertex–vertex record; one vertex at
