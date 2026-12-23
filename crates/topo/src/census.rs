@@ -12278,7 +12278,9 @@ fn face_points<T: Real>(body: &Body<T>, f: FaceKey) -> Vec<Point3<T>> {
 
 /// **The face pairs an earlier arm found meeting**, both orders: the
 /// faces holding the two cells that a finding of `standing` names as a
-/// touch, a pierce or a face pair.
+/// touch or a pierce. A pair left out is only asked the search: one found
+/// meeting over an area is, as no body is known where arm 1 comes to such
+/// a pair and no touch of its cells is named.
 ///
 /// No reading parts such a pair: its faces stand within a few of the
 /// band's zeros of each other, and [`faces_apart`] clears two faces only
@@ -12315,7 +12317,7 @@ fn decided_meetings<T: Real>(
             ) if geo.line_edge(a).is_none() || geo.line_edge(b).is_none() => {
                 continue;
             }
-            Named::Two(x, y, Said::Touch(_) | Said::Pierce | Said::FacePair(..)) => (x, y),
+            Named::Two(x, y, Said::Touch(_) | Said::Pierce) => (x, y),
             _ => continue,
         };
         let (of_x, of_y) = (faces(x), faces(y));
@@ -26142,7 +26144,10 @@ mod decided_meeting_rows {
         let pad = crate::boxes::sweep_pad(band());
         for (pose, at) in POSES {
             let body = block_and_post(at);
-            let met = met(&body, &census(&body));
+            // Without the region door no confirmed pair answers for a
+            // touch, so every one is named.
+            let mut met = met(&body, &census_through(&body, None));
+            met.extend(self::met(&body, &census(&body)));
             assert!(!met.is_empty(), "{pose}: the premise");
             for (a, b) in met {
                 assert!(
