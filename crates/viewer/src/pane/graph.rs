@@ -514,7 +514,7 @@ pub(crate) fn draw_graph(
         missed,
         fitted_for,
     } = view;
-    let (asked, submitted) = ui
+    let (asked, toggled, submitted) = ui
         .horizontal(|ui| {
             ui.label(match graph.boxes().len() {
                 1 => "1 node".to_owned(),
@@ -536,7 +536,7 @@ pub(crate) fn draw_graph(
             if *missed {
                 ui.weak(NO_MATCH);
             }
-            (fit || toggled, submitted)
+            (fit, toggled, submitted)
         })
         .inner;
     let input = graph.layout_input();
@@ -561,7 +561,7 @@ pub(crate) fn draw_graph(
     // So no box moves from under the pointer.
     let pointed = ui.rect_contains_pointer(ui.available_rect_before_wrap());
     let arrived = !pointed && owed.is_some_and(boxed);
-    let refit = asked || (*only_around && (changed || arrived));
+    let refit = asked || toggled || (*only_around && (changed || arrived));
     let (canvas, response) =
         ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
     let selected = selection.node();
