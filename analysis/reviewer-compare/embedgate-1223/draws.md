@@ -14,6 +14,7 @@ Protocol a1a39cc344c.
 | 2026-12-23 | PR 10023 (a slit left out of its face, a shared slit's end, a tied pair read on both sides; into the gate) | H | DUAL, concurrent on 5f8d54dc29f: three readings that certify where nothing did | 11 | R1 Fable |
 | 2026-12-23 | PR 10064 (a plane face keeps its image of a curved edge for the question) | M | SINGLE, FULL: a kept value and no new reading, but a stale one would be read by every certificate on that face | 232 | Opus |
 | 2026-12-23 | PR 10076 (a horn's sheet and cap at the cusp, read with the radius cancelled; into the gate) | H | DUAL, concurrent on 32dcdd02e8c: a new side reading at a chart's singular point, and a cell's reach read on a wider span | 128 | R1 Opus |
+| 2026-12-23 | PR 10091 (a torus corner's curve read again over the axis its line is held on, and a rate over a sliver; into main) | M | SINGLE, full, on 8280bafca64 | 205 | Fable |
 
 No draw was taken, and no row will be recorded, for units whose reviews were dispatched before this file on the orchestrator's standing Opus instruction from the Fable outage of 2026-12-06: PRs 9876, 9880, 9885, 9894, 9903, 9959 and the branch embedgate/pinned-two-face-pair. That instruction had lapsed; the orchestrator's error.
 
