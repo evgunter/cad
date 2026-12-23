@@ -668,9 +668,11 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 ///   tube and then this half, so a restored one classifies it.
 ///
 /// Readings of the half's value as the inner equator's parallel are
-/// named, per run. Tier 3 reads one, a parallel leg's frame
-/// (`on_surface_circle_frame`). The boolean reads that and two more,
-/// from the at-rest ask's walk of the torus face from a station on the
+/// named, per run. Tier 3 reads a parallel leg's frame
+/// (`on_surface_circle_frame`) and, where the brick cuts the tube, the
+/// inner equator's belly past the cut and which side of the axis a crossing
+/// on it lies (`bool_torus_region_component`). The boolean reads those and
+/// more, from the at-rest ask's walk of the torus face from a station on the
 /// inner equator: its leg's reach past a profile meridian's plane
 /// (`curve_face_pose_belly_graze`) and its swing across the brick
 /// side's oval plane (`curve_face_pose_plane_parallel`). Each count is
@@ -864,14 +866,15 @@ fn a_boolean_on_a_torus_decides_no_ring() {
 /// [`a_boolean_on_a_torus_decides_no_ring`], (the boolean, tier 3), per
 /// brick (clear of the donut, then through its tube), in the order
 /// `on_surface_circle_frame`, `curve_face_pose_belly_graze`,
-/// `curve_face_pose_plane_parallel`: what the boolean reads beyond tier 3
-/// is its at-rest walk's. Re-pinned on each merge of main into the gate
+/// `curve_face_pose_plane_parallel`, `bool_torus_region_component`: what
+/// the boolean reads beyond tier 3 is its at-rest walk's. Re-pinned on each merge of main into the gate
 /// that moves the walk's readings: `(53, 0), (41, 1), (4, 0)` until main
 /// `2c4601fa37`, whose merge reads four more legs of each of the first two
 /// at every ε and leaves tier 3's alone; `(57, 0), (45, 1), (4, 0)` until
 /// main `1f6c5958fc`, whose merge (PR 9689) reads two fewer frames and ten
 /// fewer grazes and two more parallels at every ε, tier 3's again alone.
-const READINGS: [[(usize, usize); 3]; 2] = [[(0, 0); 3], [(55, 0), (35, 1), (6, 0)]];
+/// The fourth is main `7f0c81b154`'s own reading, first counted at its merge.
+const READINGS: [[(usize, usize); 4]; 2] = [[(0, 0); 4], [(55, 0), (35, 1), (6, 0), (44, 1)]];
 
 /// **The refusal that stays.** The torus arm retires `KindUnsupported`
 /// for `Torus` and for nothing else; a spindle sheet's kind keeps the
