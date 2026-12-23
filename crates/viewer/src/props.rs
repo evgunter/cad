@@ -2096,8 +2096,10 @@ pub struct SourceRow {
     pub var: VarId,
     /// Its name.
     pub label: SpokenVar,
-    /// The body it reads, as the document speaks it.
-    pub body: SpokenVar,
+    /// The body it reads, as a person reads it, or
+    /// [`crate::relations::DELETED`] where that body is gone: a delete
+    /// leaves a named source to be re-pointed.
+    pub body: String,
     /// The placements reading it.
     pub copies: usize,
 }
@@ -2109,11 +2111,14 @@ pub fn source_rows(doc: &Doc<ProfileProgram>) -> Vec<SourceRow> {
         .iter()
         .filter_map(|&var| {
             doc.var_name(var)?;
-            let body = doc.source(var)?;
+            let body = doc.source(var)?.read;
             Some(SourceRow {
                 var,
                 label: doc.spoken_var(var),
-                body: doc.spoken_var(body.read),
+                body: match doc.operation_of(body) {
+                    Some(_) => variable_label(doc, body),
+                    None => crate::relations::DELETED.to_owned(),
+                },
                 copies: doc.placements_of_var(var).len(),
             })
         })

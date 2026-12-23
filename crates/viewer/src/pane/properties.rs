@@ -732,7 +732,7 @@ impl ViewerBehavior<'_> {
                 format!(
                     "{} = {} ({} cop{plural})",
                     crate::nodes::spelled_var(&row.label),
-                    crate::props::variable_label(self.session.committed_doc(), row.body.id()),
+                    row.body,
                     row.copies
                 ),
             )

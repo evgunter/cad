@@ -2127,8 +2127,10 @@ fn selection_entity(expected: crate::SlotKind, names: &[StableName]) -> EntityKi
 }
 
 /// [`lower_operand`]'s checks of the variable an operand resolved to:
-/// live, and then [`Doc::read_fault`] — the load door's rule too —
-/// rendered in this module's vocabulary.
+/// live, then [`Doc::read_fault`] — the load door's rule too — rendered
+/// in this module's vocabulary, and for a source, that the body it reads
+/// is live as well. The load door does not ask the last: it keeps a read
+/// that a delete stranded (VR7).
 #[allow(clippy::too_many_arguments)] // the read and its seat, whole: one caller
 fn check_read<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
@@ -2143,6 +2145,13 @@ fn check_read<P: crate::program::ProfilePayload>(
         return Err(unresolved());
     };
     match doc.read_fault(var, held, expected, reader) {
+        None if held.def().source().is_some() && doc.unresolved_read(var).is_some() => {
+            Err(EditError::SourceBodyGone {
+                node: spoken(),
+                slot,
+                source: Box::new(doc.spoken_var(var)),
+            })
+        }
         None => Ok(var),
         Some(crate::doc::ReadFault::Kind { found }) => Err(EditError::SlotVarKind {
             var: Box::new(doc.spoken_var(var)),
@@ -2872,6 +2881,19 @@ pub enum EditError {
         /// What it reads, as written, boxed: an operand is the widest
         /// payload a refusal carries.
         read: Box<crate::Operand>,
+    },
+    /// A read an edit writes into a slot names a source whose own body is
+    /// gone: the source is live, and what it reads down its definitions
+    /// ([`Doc::unresolved_read`]) is not. A delete leaves such a source to
+    /// its readers (VR7), and no edit gives it another (DM6: the read is
+    /// live).
+    SourceBodyGone {
+        /// The reading node.
+        node: SpokenNode,
+        /// The slot.
+        slot: SlotId,
+        /// The source it reads.
+        source: Box<SpokenVar>,
     },
     /// A read names a node by itself, and the node defines several
     /// outputs (a revolve's body and axis, a split's two halves): the
@@ -4304,6 +4326,14 @@ impl EditError {
                 slot: _,
                 read: _,
             } => *node = node.respoken(doc),
+            Self::SourceBodyGone {
+                node,
+                slot: _,
+                source,
+            } => {
+                *node = node.respoken(doc);
+                **source = source.respoken(doc);
+            }
             Self::AmbiguousOutput {
                 input,
                 slot: _,
@@ -4677,6 +4707,20 @@ impl EditError {
                 tail.recourse(
                     f,
                     format_args!("read an output of {HELD_NODE}, by its node or its port"),
+                )
+            }
+            Self::SourceBodyGone { node, slot, source } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    format_args!("'s {slot} reads "),
+                    by.var(source),
+                    ", a source whose body is no longer in this document"
+                )?;
+                tail.recourse(
+                    f,
+                    "define the source as a read of a body the document holds, or read such a \
+                     body there",
                 )
             }
             Self::AmbiguousOutput { input, slot, ports } => {
@@ -9404,8 +9448,8 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
         node.set_loft_section_ids(mint.sections_of_insert(ids.len()));
     }
     // D10: the node defines one variable per port of its signature,
-    // minted after its steps. Its inputs are live (above), so every
-    // port's kind resolves.
+    // minted after its steps. Its inputs are live, a source's body
+    // among them ([`check_read`]), so every port's kind resolves.
     let Some(signature) = new.signature_of(&node) else {
         unreachable!("a node whose inputs are live has a signature")
     };
@@ -11802,7 +11846,8 @@ fn product_read<P: Clone + crate::program::ProfilePayload>(
         EditError::UnresolvedInput { .. }
         | EditError::DefinesNothing { .. }
         | EditError::AmbiguousOutput { .. }
-        | EditError::OperandUnresolved { .. } => refused(ProductReadFault::Unresolved),
+        | EditError::OperandUnresolved { .. }
+        | EditError::SourceBodyGone { .. } => refused(ProductReadFault::Unresolved),
         EditError::SlotVarKind { found, .. } => refused(ProductReadFault::Kind { found }),
         EditError::PickPath { at, .. } => refused(ProductReadFault::Path { at }),
         other => other,

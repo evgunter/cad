@@ -2694,6 +2694,17 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         &["node", "slot"],
     );
     carries(
+        &E::SourceBodyGone {
+            node: sp(1),
+            slot: SlotId::Operand(OperandSlot::Source),
+            source: Box::new(pncad::document::SpokenVar::new(
+                pncad::document::VarId(id(2).0),
+                Some(pncad::document::VarName::from_static("bracket")),
+            )),
+        },
+        &["node", "param", "slot"],
+    );
+    carries(
         &E::UnknownSlot {
             id: sp(1),
             slot: SlotId::Operand(OperandSlot::Member(3)),

@@ -829,3 +829,123 @@ fn a_copy_of_a_named_familys_member_copies_the_body_the_family_reads() {
     let xs = doc.var_named("xs").expect("declared");
     assert_eq!(doc.placements_of_var(xs), [copy], "and a copy of xs");
 }
+
+/// **A source whose own body is gone is refused where an edit reads it
+/// afresh**: a delete leaves the named source to its readers, live and
+/// reading nothing, and the door refuses it by name at a placement, at a
+/// slot re-pointed and in a union alike, whichever step down its
+/// definitions is the one gone. Redefining it onto a body the document
+/// holds, as the refusal says, lets it be read again.
+///
+/// *Breaks if* a door asks only whether the source it reads is live: a
+/// placement then has no kind to give its copy.
+#[test]
+fn a_source_whose_body_is_gone_is_refused_by_name() {
+    let tol = Tol::witness();
+    let doc = ProfileDoc::empty_derived("named-source-gone", tol);
+    let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, other) = block(doc, (0.0, 2.0), (0.0, 1.0), 1.0);
+    let (doc, _, row) = crate::fixture::row(doc, b, ("k", 2), editor_core::TargetAxis::X, 2.0);
+    let doc = declared(doc, "bracket", VarDecl::source(Operand::Node(b)));
+    let named = |doc: &ProfileDoc, name: &str| doc.var_named(name).expect("declared");
+    let bracket = named(&doc, "bracket");
+    let doc = declared(doc, "spare", VarDecl::source(Operand::Var(bracket)));
+    let doc = declared(doc, "between", VarDecl::source(Operand::Node(other)));
+    let between = named(&doc, "between");
+    let doc = declared(doc, "after", VarDecl::source(Operand::Var(between)));
+    let doc = declared(doc, "grid", VarDecl::source(Operand::Node(row)));
+    let [spare, after, grid] = ["spare", "after", "grid"].map(|name| named(&doc, name));
+    let (doc, first) = insert(doc, placed(Operand::Var(bracket)));
+    let (doc, second) = insert(doc, placed(Operand::Node(other)));
+    let doc = [b, row]
+        .into_iter()
+        .fold(doc, |doc, id| step(doc, DocEdit::DeleteNode { id }).0);
+    let doc = step(
+        doc,
+        DocEdit::DeleteVar {
+            var: between.into(),
+        },
+    )
+    .0;
+    assert_eq!(
+        doc.copied_read(first),
+        Some(bracket),
+        "the copy is stranded"
+    );
+
+    let by_name = Operand::Name(VarName::from_static("bracket"));
+    let member = |read: Operand| {
+        Node::place(
+            editor_core::BodyRead::indexed(read, vec![editor_core::Formula::count(0)]),
+            Operand::Var(VarId::WORLD),
+            editor_core::stand().bundle(),
+        )
+    };
+    let union = Node::Union {
+        members: editor_core::Bodies::spelled(vec![second.into(), Operand::Var(bracket).into()]),
+    };
+    for (what, node, source, at) in [
+        (
+            "by id",
+            placed(Operand::Var(bracket)),
+            bracket,
+            OperandSlot::Source,
+        ),
+        ("by name", placed(by_name), bracket, OperandSlot::Source),
+        (
+            "down a source",
+            placed(Operand::Var(spare)),
+            spare,
+            OperandSlot::Source,
+        ),
+        (
+            "of a deleted source",
+            placed(Operand::Var(after)),
+            after,
+            OperandSlot::Source,
+        ),
+        (
+            "a member",
+            member(Operand::Var(grid)),
+            grid,
+            OperandSlot::Source,
+        ),
+        ("in a union", union, bracket, OperandSlot::Member(1)),
+    ] {
+        let refused = insert_placed(&doc, node).map(|_| ());
+        assert!(
+            matches!(
+                &refused,
+                Err(EditError::SourceBodyGone { source: held, slot, .. })
+                    if held.id() == source && *slot == SlotId::Operand(at)
+            ),
+            "{what}: {refused:?}"
+        );
+    }
+    let repointed = doc
+        .apply(
+            &DocEdit::SetParam {
+                node: second,
+                slot: SlotId::Operand(OperandSlot::Source),
+                value: Operand::Var(bracket).into(),
+                fresh: Vec::new(),
+            },
+            tol,
+        )
+        .map(|_| ());
+    let Err(refusal @ EditError::SourceBodyGone { .. }) = repointed else {
+        panic!("a re-point: {repointed:?}")
+    };
+    let said = refusal.to_string();
+    assert!(
+        said.contains("reads bracket, a source whose body is no longer in this document")
+            && said.contains("define the source as a read of a body the document holds"),
+        "{said}"
+    );
+
+    let mended = redefine(&doc, bracket, VarDecl::source(Operand::Node(other))).expect("mends");
+    for source in [bracket, spare] {
+        let (placed, copy) = insert(mended.clone(), placed(Operand::Var(source)));
+        assert_eq!(copied(&placed, copy), out(&placed, other));
+    }
+}

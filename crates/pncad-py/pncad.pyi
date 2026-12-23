@@ -4040,8 +4040,8 @@ class DocEdit:
         operand among them), `assertion_dimension` for a `bound` of
         another dimension than its value, and `slot_unknown_var_name` /
         `slot_var_kind` for a read the slot does not take; at an
-        operand also `operand_unresolved`, `ambiguous_output`,
-        `defines_nothing` and `would_cycle`."""
+        operand also `operand_unresolved`, `source_body_gone`,
+        `ambiguous_output`, `defines_nothing` and `would_cycle`."""
 
     @staticmethod
     def set_tolerance(eps: float) -> DocEdit: ...
