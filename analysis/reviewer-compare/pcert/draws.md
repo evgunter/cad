@@ -6,6 +6,7 @@ Protocol a1a39cc344. Single review: even is Opus, odd is Fable.
 |---|---|---|---|---|---|---|---|
 | 9966 | pcert/folded-chart-incidence | M | SINGLE, FULL | 222 | Opus | 2026-12-23T07:26:16Z | `181c00025` |
 | 10002 | pcert/mirrored-images | M | SINGLE, FULL | 27 | Fable | 2026-12-23T09:12:34Z | `2514fd503d` |
+| 10026 | pcert/closed-seam-image | H | DUAL, FULL, concurrent | 22 | R1 Opus, R2 Fable | 2026-12-23T10:14:09Z | `d0b1c60587` |
 
 ## PR 9966, for the row
 
