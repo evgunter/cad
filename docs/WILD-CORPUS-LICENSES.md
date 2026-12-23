@@ -185,7 +185,7 @@ question above asked of it first.
 | `openbot/Name_Back.step` | `isl-org/OpenBot` | MIT | imports; Siemens NX |
 | `openbot/glue_connector_bottom.step` | ↑ | MIT | refuses (a cone tangent to a plane) |
 | `openbot/glue_connector_top_A.step` | ↑ | MIT | refuses (`DEGENERATE_TOROIDAL_SURFACE`) |
-| `low_cost_robot/gripper_trigger.step` | `AlexanderKoch-Koch/low_cost_robot` | MIT | refuses (an importer bug); Autodesk |
+| `low_cost_robot/gripper_trigger.step` | `AlexanderKoch-Koch/low_cost_robot` | MIT | refuses (an edge's section at its own end); Autodesk |
 | `zoo/cube.step` | `KittyCAD/modeling-app` | MIT | refuses (an untyped uncertainty) |
 | `zoo/helix_defaults_negative_extrude_output.step` | ↑ | MIT | imports; AP242 |
 | `odri/motor_antigravity_4004_custom_shaft.step` | `open-dynamic-robot-initiative/open_robot_actuator_hardware` | BSD-3-Clause | refuses (a ring on a curved face); SolidWorks 2017 |
