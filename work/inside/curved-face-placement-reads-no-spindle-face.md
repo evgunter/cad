@@ -29,3 +29,10 @@ inside read takes a spindle's crest and apexes
 is refused as `Outside` by its true overshoot
 (`sweep session_box_reach::a_lemon_is_in_the_box_where_its_points_are`,
 whose turned lemon has no edge at its farthest point).
+
+Each kind the evidence names was measured with its farthest point inside the
+spindle face, a millimetre past the box (`Outside`, by that millimetre) and a
+millimetre short (admitted): a football's wall between two cones, a disc's
+bulged rim, a lens's outer arc and a frustum's dome, all in
+`a_spindle_faces_crest_decides_the_box_to_a_millimetre`. The apple was
+measured by the review of PR 10001.

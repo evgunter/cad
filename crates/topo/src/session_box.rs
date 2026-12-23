@@ -9,11 +9,11 @@
 //!
 //! - **From outside, by its cover**: each face's region bounded by its
 //!   carrier and its boundary alone (`cover::face_cover_unproven`, which
-//!   reads no decision), and, only where that reaches past the box, each
-//!   face's own cover (`cover::face_cover`, its proven constraints met
-//!   in), and toward each face of the box that reaches past, its support
-//!   that way (`cover::face_reach_along`). A face with no cover is a
-//!   region the box cannot bound.
+//!   reads no decision). Only where that reaches past the box, each face's
+//!   own cover (`cover::face_cover`, its proven constraints met in), and
+//!   toward each face of the box that cover passes, the lesser of its
+//!   reach and the face's support that way (`cover::face_reach_along`).
+//!   A face with no cover is a region the box cannot bound.
 //! - **From inside, by points known to lie on it**: each vertex, each
 //!   certified edge's own points over its span, toward each face of
 //!   the box (`geom_brep::edge_coordinate_along_below`, exact on lines
@@ -22,11 +22,11 @@
 //!   extremes need not be on its boundary (`cover::face_extreme_points`,
 //!   each placed on the face).
 //!
-//! A body is in the box only where its cover is (`session_box_reach`).
-//! Where the cover reaches past it, one with a point past it is refused
-//! as past the box (`session_box_point`,
-//! [`ValidationError::OutsideSessionBox`]); one whose cover alone
-//! reaches past it is refused as a limit
+//! A body is in the box only where that outside bound is
+//! (`session_box_reach`). Where the bound reaches past it, a body with a
+//! point past it is refused as past the box (`session_box_point`,
+//! [`ValidationError::OutsideSessionBox`]); one whose bound alone reaches
+//! past it is refused as a limit
 //! ([`ValidationError::SessionBoxUnshown`],
 //! [`ValidationError::SessionBoxUncovered`]). The finished-body gate,
 //! tier 3′, every move's image and the door that places a body
@@ -37,15 +37,16 @@
 //! **What is decided before the box admits.** Stage 1 decides nothing
 //! but its own margin. Stage 3 admits nothing: it chooses which refusal.
 //! Stage 2 admits on each face's own cover and support, whose proven
-//! constraints rest on band decisions taken on the face's own data: lengths read as their
-//! own margins (a vertex's distance from a cone's apex, a corner's
-//! station along a cone's axis, a torus's radii), the chart walk's rows
-//! levered at their carrier, a sphere's seam levered at its ball, and the
-//! placements of its carrier's crests, which stage 3 takes too, lengths
-//! (a crest's distance off the carrier, off each edge). None of them is levered at the session box's
-//! extent, which only this module's own decisions read. Every datum they
-//! read lies in the face's stage-1 region, so a verdict among them is
-//! sound wherever that region's reach is within the run's rounding reach
+//! constraints rest on band decisions taken on the face's own data:
+//! lengths read as their own margins (a vertex's distance from a cone's
+//! apex, a corner's station along a cone's axis, a torus's radii), the
+//! chart walk's rows levered at their carrier, a sphere's seam levered at
+//! its ball, and the placements of its carrier's crests, which stage 3
+//! takes too, lengths (a crest's distance off the carrier, off each
+//! edge). None of them is levered at the session box's extent, which only
+//! this module's own decisions read. Every datum they read lies in the
+//! face's stage-1 region, so a verdict among them is sound wherever that
+//! region's reach is within the run's rounding reach
 //! (`Tolerance::rounding_reach`, at least the box). A face whose carrier
 //! datum stands farther (a cone's apex past the rounding reach, which is
 //! 5 km at ε = 1e-12) is read past the premise; that residue is

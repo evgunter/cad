@@ -946,6 +946,83 @@ fn a_free_move_of_a_body_reads_the_bodys_own_reach() {
     }
 }
 
+/// **A body whose farthest point is inside a spindle face is past the box
+/// a millimetre past it, and in it a millimetre short.** The spindle faces
+/// PR 7225's differential refused as limits: a football's wall between two
+/// cones (`R = 30`, `r = 50`), a disc's bulged rim (`R = 7.5`,
+/// `r = 32.5`), a lens's outer arc (`R = 12.5`, `r = 32.5`) and the dome of
+/// a frustum (`R = −30`, `r = 50`). Each is stood with a direction of its
+/// profile plane toward `+x`, the farthest point `R·s + r` out from its
+/// circle's centre, off every edge. *Breaks if* a spindle's crest is not
+/// read, or not placed on such a face (both a limit).
+#[test]
+fn a_spindle_faces_crest_decides_the_box_to_a_millimetre() {
+    let tol = Tol::witness();
+    let p = Point2::new;
+    let third = 1.0 / 3.0;
+    // The dome's arc about `(−30, −10)` from `(10, 20)` to `(0, 30)`.
+    let dome = ((1.0_f64.atan2(0.75) - 0.75_f64.atan()) / 4.0).tan();
+    // Each: its profile, its circle `(R, height, r)` and the sine and
+    // cosine off the axis of its direction.
+    let bodies = [
+        (
+            "football",
+            vec![
+                (p(0.0, -100.0), 0.0),
+                (p(70.0, -30.0), third),
+                (p(70.0, 30.0), 0.0),
+                (p(0.0, 100.0), 0.0),
+            ],
+            (30.0, 0.0, 50.0),
+            (0.96, 0.28),
+        ),
+        (
+            "bulged disc",
+            vec![
+                (p(0.0, -30.0), 0.0),
+                (p(20.0, -30.0), 2.0 / 3.0),
+                (p(20.0, 30.0), 0.0),
+                (p(0.0, 30.0), 0.0),
+            ],
+            (7.5, 0.0, 32.5),
+            (0.96, 0.28),
+        ),
+        (
+            "lens",
+            vec![(p(25.0, -30.0), 2.0 / 3.0), (p(25.0, 30.0), 0.2)],
+            (12.5, 0.0, 32.5),
+            (0.96, 0.28),
+        ),
+        (
+            "domed frustum",
+            vec![
+                (p(0.0, -20.0), 0.0),
+                (p(20.0, -20.0), 0.0),
+                (p(10.0, 20.0), dome),
+                (p(0.0, 30.0), 0.0),
+            ],
+            (-30.0, -10.0, 50.0),
+            (0.7, 0.51_f64.sqrt()),
+        ),
+    ];
+    for (what, profile, (major, height, minor), (s, t)) in bodies {
+        let home =
+            sweep::test_support::try_revolved_about_y_at::<f64>(profile, Revolution::Full, tol)
+                .unwrap_or_else(|e| panic!("the {what} revolves: {e:?}"));
+        // The revolve's seam lies in the profile's half plane: a turn about
+        // the axis first takes it off the crest.
+        let about = |axis, angle| geom_core::RigidMotion::rotation(unit(axis, tol), angle).unwrap();
+        let turn = about(Vec3::new(0.0, 0.0, 1.0), -t.atan2(s))
+            .compose(about(Vec3::new(0.0, 1.0, 0.0), 2.0))
+            .unwrap();
+        let turned = topo::transform_rigid(&home, &turn).unwrap();
+        let far = major * s + height * t + minor;
+        let by = |d: f64| Vec3::new(1000.0 + d - far, 0.0, 0.0);
+        verdicts_at(&turned, by(-1e-3), ("Ok", 0.0), tol);
+        verdicts_at(&turned, by(1e-3), ("Outside", 1e-3), tol);
+    }
+}
+
 /// **A full revolve inside the session box builds with its rim on the
 /// box's face, tier-3 valid**: the cone `(0, 0)`, `(1000·tan 45°, 0)`, `(0, 1000)`
 /// revolved whole about `y` lies wholly inside the box, its rim vertex
