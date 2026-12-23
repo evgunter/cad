@@ -857,12 +857,13 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
                     findings: vec![CheckFinding {
                         check: CheckId::Connectedness,
                         subject: editor_core::FindingSubject::Output {
-                            placement: RecipeNodeId::new(0, tagged(3)),
-                            output_ix: 0,
+                            read: editor_core::VarId(RecipeNodeId::new(0, tagged(3)).0),
+                            member: Vec::new(),
                         },
                         evidence: CheckEvidence::Connectedness {
                             actual: 2,
                             expected: 1,
+                            answer: editor_core::PiecesAnswer::None,
                         },
                         quiet: None,
                     }],
@@ -1466,6 +1467,7 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
             CheckEvidence::Connectedness {
                 actual: 2,
                 expected: 1,
+                answer: editor_core::PiecesAnswer::None,
             },
             quiet,
         )
@@ -1504,7 +1506,7 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
                 Vec::new(),
                 Vec::new(),
             )),
-            "checks: 1 warning, 2 notes",
+            "checks: 1 caution, 2 notes",
         ),
         (
             "a finding an assertion quiets is a note, whatever its check",
@@ -1563,6 +1565,19 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
         frame::check_severity(&unused()),
         frame::CheckSeverity::Note,
         "and unused is the lowest there is"
+    );
+    let uncounted = finding(
+        CheckId::Connectedness,
+        CheckEvidence::NotAtRest { errors: Vec::new() },
+        None,
+    );
+    assert_eq!(
+        (
+            frame::check_severity(&split(None)),
+            frame::check_severity(&uncounted)
+        ),
+        (frame::CheckSeverity::Caution, frame::CheckSeverity::Warning),
+        "a body in pieces holds at today's values; one that cannot be counted is unchecked"
     );
 }
 
@@ -1817,12 +1832,13 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
         findings: vec![CheckFinding {
             check: CheckId::Connectedness,
             subject: editor_core::FindingSubject::Output {
-                placement: RecipeNodeId::new(0, tagged(3)),
-                output_ix: 0,
+                read: editor_core::VarId(RecipeNodeId::new(0, tagged(3)).0),
+                member: Vec::new(),
             },
             evidence: CheckEvidence::Connectedness {
                 actual: 2,
                 expected: 1,
+                answer: editor_core::PiecesAnswer::None,
             },
             quiet: None,
         }],
@@ -1831,7 +1847,7 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
     };
     let badge = frame::checks_badge(Some(&report), None);
     assert_eq!(badge.affordance(), frame::Affordance::Opens);
-    assert_eq!(badge.label(), "checks: 1 warning");
+    assert_eq!(badge.label(), "checks: 1 caution");
     assert!(
         badge.detail().is_some(),
         "and it says what opening it does — the hover is the invitation, \

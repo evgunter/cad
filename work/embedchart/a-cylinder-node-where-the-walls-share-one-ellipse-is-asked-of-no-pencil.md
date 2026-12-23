@@ -48,9 +48,11 @@ read over the corner's quadrant (`present_quadrant`), which holds the face's
 own edge as it bends.
 
 That the walls' curvatures are apart is tier 3's fact, its tie between the
-two walls' own edges at the node (`crates/topo/README.md`, "The body's tangency"; PR 9753). Where tier 3
+two walls' own edges at the node (`crates/topo/README.md`, "Whose tangency is it?"; PR 9753). Where tier 3
 holds none the pair refuses `SecondOrder` at the node. It refuses the same
-way, at once, where no smaller cell could be read.
+way, at once, where no smaller cell could be read. So a node a seam or a split
+runs through refuses, its walls' own edges on different rays, until tier 3
+keeps the faces' own fact (`embedcorner/tier-3-keeps-no-tie-at-a-lens-node`).
 
 The six solids now read `Embedded`, each in 0 to 1 s.
 

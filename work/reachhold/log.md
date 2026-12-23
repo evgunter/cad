@@ -53,3 +53,17 @@ unchanged. No row is dispatchable; the track opens `blocked`.
   "sounds good!"). The chain's head is a build and parks on EMBEDGATE's
   gate. The alternative, building against `embedgate/gate` now, is not
   taken: that branch is far from main and its record ties are in review.
+- 2026-12-23 (orchestrator): the measurement is in (branch
+  `reachhold/measure-cross-solid`; rows 1 and 2 of the chain carry it).
+  **It found dispatchable P0 work**: right bodies whose touch along a line
+  no record states, which the search between solids would refuse. The
+  cause is a census lane CENSUSREAD held at P2 with nobody on the track,
+  so its row and its producer's move here at P0 as one unit, tier single
+  FULL, difficulty H. The `design` flag comes off: C3, D1 and PR 9881
+  already say what the lane certifies. The alternative, re-banding them in
+  place, is not taken: it leaves the chain's work on a track with no
+  orchestrator.
+  - The shared rim's missing record is HELDRECORDS' and goes to P0 there.
+  - Two slow-set reds the lane met on main are on GREEN's slate already.
+    Ten more topo slow tests failed with the meter on and were not re-run
+    without it.
