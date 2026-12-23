@@ -11,17 +11,18 @@ cost: M
 ---
 
 
-Tried in scratch by the trace of the curved rests (2026-12-23). The
-prototype is on `embed/rest-feet-run-prototype` (`by_feet` in
-`crates/topo/src/clearance/part_distance.rs`; not for merge). To be its own
-unit, after the rest ask is wired (EMBED orchestrator, 2026-12-23).
+**Closed: built on `embed/rest-feet-run` (PR 10051), as "Built" below says.**
+Down to there is the finding as it was made, before the reading existed:
+"then" is `by_projection` and `by_placement`, the two readings it
+replaced, and the figures are a prototype's
+(`embed/rest-feet-run-prototype`, a trace of the curved rests, 2026-12-23).
 
-**The cost today.** `by_placement` cuts a rest into pieces shorter than its
+**The cost then.** `by_placement` cuts a rest into pieces shorter than its
 distance to the trim, which beside the head is one band and ε. An edge that
 runs along the other face's carrier is cut so all along. On
 `a_curved_pair_parting_beside_a_shared_arc`'s body, a hundred units out:
 
-| rests | today | the run of the feet |
+| rests | then | the run of the feet |
 |---|---|---|
 | 8, a circle against a cylinder | 17.0 s | 1.6 s |
 | 16, an ellipse against a cylinder | 9.2 s | 3.6 s |
@@ -42,7 +43,7 @@ An ellipse edge against a cone face
 of the trim and cannot place their station: the point door reads a chart
 with a singular point at the band.
 
-**The reading.** Cut the rest in order. A piece's feet are the carrier
+**The reading proposed.** Cut the rest in order. A piece's feet are the carrier
 points within its own distance of it (`cell_region::Near`), or the box of
 the feet where that set is too thick. Clear them from every stop of the trim
 past its error, by `near_is_free` alone. Consecutive pieces
@@ -51,8 +52,6 @@ of the carrier off the trim, and one station places it all. Placed off the
 face, every nearest point of the face is on its trim, and the rest stands
 its trim distance off. A piece's length is then about its feet's distance
 from the trim, so a rest takes tens of pieces.
-
-**What it would replace:** `by_projection` and `by_placement` both.
 
 ## Built (2026-12-23, `embed/rest-feet-run`)
 
@@ -92,17 +91,70 @@ the face's own cylinder or ring torus far from the face.
 **A circle on the face's own carrier.** A rocker's rim on its plate's
 cylinder took 65 537 pieces before, for its distance to the carrier is
 nothing all along. It clears at once where the part's box is past the band
-from the face's window, and by its feet where the boxes overlap: 17 asks of
-the face's door for the cylinder's, 35 and 47 for the torus's.
+from the face's window, and by its feet where the boxes overlap: as one
+piece on the cylinder, whose axis it shares, and in tens on the torus.
 
-**Mutants.** Red: a run that hands its side on past a piece that stands
-clear; an unplaced run read as clear; stops dropped, or arcs alone; a set read at no
-reach; a stop with no error of its own read at none; a set of two pieces of
-the carrier taken for one (a line between a cone's two nappes then clears at
-0.79 of a band from the face). Two guards of the argument no row
-distinguishes: that the carrier is cut in one piece at the band as well as
-at the set's reach, and that a cone's box of feet is read only on its nearer
-line. On every fixture tried another guard refuses the same part.
+**The fix pass** (2026-12-23, after two reviews). Beside a curved trim the
+reading cost more than the two it replaced, and where it handed a part on it
+had first spent every piece it had. Four causes, each mended:
+- **A piece's reach was read by the mean value**, past its true distance by
+  about the square of its length, however closely it followed the carrier. A
+  circle's signed distances are now read by its own angle too
+  (`geom::cover::arc_forms`), so one that shares the carrier's axis is one
+  piece at every gap.
+- **Every piece read every stop**, where most clear by the part's own
+  distance to the trim. The part is read by that alone first
+  (`StopsBy::PartDistance`), and by the stops (`StopsBy::NearRuns`) where it
+  does not decide.
+- **A point that does not clear alone** ends the reading: no piece about it
+  ever clears.
+- **What is left is looked at** after 16 pieces and each time they double
+  (`will_fit`), and the part is handed on where it will not fit.
+
+One part's whole reading at opt level 1, the body moved (`before` the head
+that was reviewed, `main` its two readings):
+
+| part | before | now | main |
+|---|---|---|---|
+| a circle over the drum's rim, 1e-3 off | 0.54 s | 4 ms | 0.26 s |
+| the same, 1e-4 to 2e-8 off | 1.6 to 2.5 s, undecided | 4 ms, clear | 1.4 to 2.3 s, undecided |
+| a circle about a 160-gon in its plane, 1e-4 off | 6.8 s | 26 ms | 5.7 s, undecided |
+| the same, 1e-6 off | 15.2 s, undecided | 27 ms, clear | 5.8 s, undecided |
+| an arc 0.95 of a band inside the drum's wall and over its rim, 1.34 bands off, undecided | 2.0 to 2.4 s | 0.50 to 0.65 s | 0.43 to 0.45 s |
+
+On topo's rest, near-run, notch, tongue, stratum and vertex-alone rows (all
+but two long ones) every one of 51 970 asks is decided: all 51 792 that
+`by_projection` and `by_placement` decide, the same way, and the 178 they do
+not. That takes 8.7 s against 76 s.
+
+On random parts beside thirteen faces (1 396 in the last run) it takes 20 s
+against 81 s. **About one in ten takes over twice main's time**, each at most
+0.3 s: a cubic that crosses the face within the band, which main refuses at
+its first piece placed and this at the piece that reaches there, or one that
+clears in a few of main's pieces. Of the parts over half a second, one (a
+cubic beside a cone, undecided by both) took 1.6 to 2.0 times main's over
+three runs, and no other over 1.5.
+
+**Mutants** (after the fix pass below). Red: a run that hands its side on
+past a piece that stands clear; an unplaced run read as clear; the edges of
+the trim dropped, or its last one alone; the trim's distance read from above;
+the part's own distance to the trim taken for one of its projection or its
+feet; a stop with no error of its own read at none; the box of the feet not
+read; a circle's signed forms read narrower than they are; the look ahead left
+out. A set read at half its reach, or at none, is red in `cell_region`'s own
+row. No row tells three guards, and each is kept:
+- **a vertex's stop left out**: a set crosses the trim over an edge, whose
+  stop holds its ends. The vertex is read for its error, which may be the
+  greater;
+- **the station's distance left out of the set's reach**: the station is the
+  middle's own foot, so it stands no farther than the piece's greatest
+  distance but for rounding, and what it guards is that rounding;
+- **the carrier shown cut in one piece at the band as well as at the set's
+  reach, and a cone's box of feet read only on its nearer line**: on every
+  fixture tried another guard refuses the same part.
+
+A steep stretch is no longer cut before its stops are read (`STEEP`, which no
+row told): the first of the two readings below does what it was for.
 
 **What the rests take, with their ask wired in a scratch tree** (pieces cut,
 and stations placed, a rest or a part; nothing below is on main until the

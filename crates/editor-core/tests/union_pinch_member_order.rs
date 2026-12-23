@@ -44,8 +44,8 @@ use crate::blocks::{Spans, block, block_of, block_on, block_on_of, failure, run}
 use crate::corpus::body_of;
 use crate::fixture::{ends, face_vertices, insert, len, point};
 use editor_core::{
-    BooleanValue, EntityKind, Evaluation, Node, ProfileDoc, Qualifier, RecipeNodeId, RoleSeg,
-    StableName, ValuePayload,
+    BooleanValue, EntityKind, Evaluation, Node, ProfileDoc, RecipeNodeId, RoleSeg, StableName,
+    ValuePayload, names::Qualifier,
 };
 use geom_core::Tol;
 use topo::BooleanOp;
@@ -888,12 +888,12 @@ fn names_at(ev: &Evaluation<f64>, id: RecipeNodeId, p: Point) -> Vec<String> {
     let mut out: Vec<String> = crate::fixture::table(ev, id)
         .iter()
         .filter(|(_, e)| {
-            let keys: Vec<editor_core::EntityKey> = match e {
-                editor_core::Entry::Unique(r) => vec![r.key],
-                editor_core::Entry::Tied(rs) => rs.iter().map(|r| r.key).collect(),
+            let keys: Vec<editor_core::names::EntityKey> = match e {
+                editor_core::names::Entry::Unique(r) => vec![r.key],
+                editor_core::names::Entry::Tied(rs) => rs.iter().map(|r| r.key).collect(),
             };
             keys.iter()
-                .any(|k| matches!(k, editor_core::EntityKey::Vertex(v) if at_point(&body, *v) == p))
+                .any(|k| matches!(k, editor_core::names::EntityKey::Vertex(v) if at_point(&body, *v) == p))
         })
         .map(|(n, _)| format!("{n:?}"))
         .collect();
@@ -1346,11 +1346,13 @@ type NamedShape = BTreeMap<String, Vec<Vec<Point>>>;
 /// `id`'s table as a [`NamedShape`].
 fn named_shape(ev: &Evaluation<f64>, id: RecipeNodeId) -> NamedShape {
     let body = body_of(ev, id);
-    let at = |k: &editor_core::EntityKey| -> Vec<Point> {
+    let at = |k: &editor_core::names::EntityKey| -> Vec<Point> {
         let mut ps: Vec<Point> = match *k {
-            editor_core::EntityKey::Vertex(v) => vec![at_point(&body, v)],
-            editor_core::EntityKey::Edge(e) => ends(&body, e).map(|v| at_point(&body, v)).to_vec(),
-            editor_core::EntityKey::Face(f) => face_vertices(&body, f)
+            editor_core::names::EntityKey::Vertex(v) => vec![at_point(&body, v)],
+            editor_core::names::EntityKey::Edge(e) => {
+                ends(&body, e).map(|v| at_point(&body, v)).to_vec()
+            }
+            editor_core::names::EntityKey::Face(f) => face_vertices(&body, f)
                 .into_iter()
                 .map(|v| at_point(&body, v))
                 .collect(),
@@ -1363,8 +1365,8 @@ fn named_shape(ev: &Evaluation<f64>, id: RecipeNodeId) -> NamedShape {
         .iter()
         .map(|(n, e)| {
             let mut where_: Vec<Vec<Point>> = match e {
-                editor_core::Entry::Unique(r) => vec![at(&r.key)],
-                editor_core::Entry::Tied(rs) => rs.iter().map(|r| at(&r.key)).collect(),
+                editor_core::names::Entry::Unique(r) => vec![at(&r.key)],
+                editor_core::names::Entry::Tied(rs) => rs.iter().map(|r| at(&r.key)).collect(),
             };
             where_.sort_unstable();
             (n.to_string(), where_)
@@ -1470,8 +1472,8 @@ fn named_alike(gap: &Gap) -> usize {
             let on: Vec<&StableName> = crate::fixture::table(&ev, u)
                 .iter()
                 .filter_map(|(n, e)| match e {
-                    editor_core::Entry::Unique(r) => {
-                        let editor_core::EntityKey::Edge(k) = r.key else {
+                    editor_core::names::Entry::Unique(r) => {
+                        let editor_core::names::EntityKey::Edge(k) = r.key else {
                             return None;
                         };
                         let mut ps = ends(&body, k).map(|v| at_point(&body, v));
@@ -1479,7 +1481,7 @@ fn named_alike(gap: &Gap) -> usize {
                         (ps == [micron(MEET[0], MEET[1], lo), micron(MEET[0], MEET[1], hi)])
                             .then_some(n)
                     }
-                    editor_core::Entry::Tied(_) => None,
+                    editor_core::names::Entry::Tied(_) => None,
                 })
                 .collect();
             let [seam] = on[..] else {
@@ -1636,10 +1638,10 @@ fn a_bridge_met_with_the_wedges_holds_each_corner_on_the_line_as_two_copies() {
             if n.kind != EntityKind::Vertex || of.name().node != pd {
                 continue;
             }
-            let editor_core::Entry::Unique(r) = e else {
+            let editor_core::names::Entry::Unique(r) = e else {
                 panic!("{what}: a copy of a corner of d is tied: {n:?}")
             };
-            let editor_core::EntityKey::Vertex(v) = r.key else {
+            let editor_core::names::EntityKey::Vertex(v) = r.key else {
                 panic!("{what}: {n:?} names {:?}", r.key)
             };
             let [wall] = walls.as_slice() else {

@@ -479,18 +479,12 @@ mod driven {
         }
     }
 
-    /// Whether `label`'s box is wholly in the graph strip: its text
-    /// painted between the strip's header and the pane under it.
+    /// Whether `label`'s box is in the graph strip, its name wholly on
+    /// screen.
     fn in_the_strip(d: &Driver, label: &str) -> bool {
-        let header = d.find("Find a node", 0).expect("the strip's header").y;
-        d.screen().iter().any(|landed| {
-            landed.text == label
-                && landed
-                    .visible()
-                    .is_some_and(|seen| (seen.height() - landed.allocated.height()).abs() < 0.5)
-                && landed.allocated.top() > header
-                && landed.allocated.bottom() < header + 125.0
-                && landed.allocated.height() < 18.0
+        common::box_in_strip(d, label).is_some_and(|landed| {
+            let seen = landed.visible().expect("on screen");
+            (seen.height() - landed.allocated.height()).abs() < 0.5
         })
     }
 
@@ -585,26 +579,19 @@ mod driven {
         let on = d.find("Extrude 2", 0).expect("the box is in the strip");
         d.rest_at(on);
         tab_to(&mut d, "Commit boolean");
-        // How far down each box stands: joining two bodies sets their
+        // How far down the boss's box stands: joining two bodies sets their
         // boxes apart sideways, and the pan to the new one, which stands
         // under them, is down.
-        let boxes = |d: &Driver| -> Vec<(String, f32)> {
-            let header = d.find("Find a node", 0).expect("the header").y;
-            d.screen()
-                .iter()
-                .filter(|landed| {
-                    (header + 10.0..header + 125.0).contains(&landed.allocated.center().y)
-                        && landed.text == "Extrude 2"
-                })
-                .map(|landed| (landed.text.clone(), landed.allocated.center().y))
-                .collect()
+        let boss_at = |d: &Driver| {
+            let boss = common::box_in_strip(d, "Extrude 2");
+            boss.expect("in the strip").allocated.center().y
         };
-        let before = boxes(&d);
+        let before = boss_at(&d);
         key(&mut d, Key::Enter);
         assert_eq!(selected(&d), "Union 1");
         assert_eq!(d.focused(), None, "nobody reached for a button of it");
         assert!(!in_the_strip(&d, "Union 1"), "the premise: out of view");
-        assert_eq!(boxes(&d), before, "no box moves down or up");
+        assert_eq!(boss_at(&d), before, "no box moves down or up");
         let away = d.in_viewport(0.05, 0.05).expect("the viewport");
         d.rest_at(away);
         d.settle().expect("settles");

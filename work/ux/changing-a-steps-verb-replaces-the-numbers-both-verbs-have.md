@@ -2,11 +2,13 @@
 id: changing-a-steps-verb-replaces-the-numbers-both-verbs-have
 kind: issue
 title: changing a step's verb replaces the numbers both verbs share: a 5 mm circle becomes a 1.3 mm split circle
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
 branch: ux/path-steps
+closed: 2026-12-23
+pr: 10080
 ---
 
 ## Finding
@@ -57,3 +59,7 @@ was written, a variable among them.
 
 A typed size changes without a word, but the new one is in the row the
 person is looking at.
+
+## Closed (2026-12-23)
+
+PR 10080. A changed verb, arc form or target form keeps every number, end and turn that both have. `Shared` in `crates/viewer/src/sketch.rs` is the one home of what two verbs share.

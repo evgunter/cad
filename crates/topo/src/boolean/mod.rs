@@ -932,9 +932,9 @@ pub struct EdgeInBand {
     /// reference was there to read by.
     pub face: Option<FaceKey>,
     /// The K row of the gate that refused: in band, or a decided zero
-    /// where a side was needed. `None` where no gate's margin refused (a
-    /// tie's slack moved a decided reading, an arc's crossing was left
-    /// unplaced, or no reference read).
+    /// where a side was needed. `None` where no gate's margin refused (the
+    /// distance between two vertices moved a decided reading, an arc's
+    /// crossing was left unplaced, or no reference read).
     pub predicate: Option<&'static str>,
 }
 
@@ -3869,7 +3869,9 @@ pub enum BooleanError {
     /// at a dual (`FlatSlope`); a candidate read off the face is
     /// [`BooleanError::SplineCrossingUnsettled`] there instead. From the
     /// curved lane's conic spans: any of those, a candidate read off the
-    /// face included. A refusal read in the band escalates instead.
+    /// face included. From an edge's meeting with a spline face's boundary:
+    /// the two curves are parallel there, at a dual (`FlatSlope`). A
+    /// refusal read in the band escalates instead.
     ///
     /// A limit: a crossing the door takes not stored (row 2).
     CrossingNotStored {
@@ -6337,7 +6339,8 @@ impl BooleanError {
                     geom_brep::ChartArmRefusal::Unbounded =>
                         "the face's bend at the corner has no bound",
                     geom_brep::ChartArmRefusal::Poisoned =>
-                        "the corner's position or its reach is not a number",
+                        "the corner's position or its reach is not a finite number, or not one \
+                         the scalar certifies",
                 },
             ),
             Self::CurvedSectorSideUnsupported { verdict } => write!(

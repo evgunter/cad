@@ -23,7 +23,7 @@ use editor_core::range::{
 };
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SpokenNode,
+    LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SpokenNode,
     StableName, VarName, evaluate,
 };
 
@@ -234,10 +234,9 @@ fn f64_run(doc: &ProfileDoc) -> Evaluation<f64> {
 }
 
 fn failing(ev: &Evaluation<f64>) -> BTreeSet<RecipeNodeId> {
-    ev.nodes
-        .iter()
-        .filter(|(_, r)| matches!(r, NodeResult::Failed(_)))
-        .map(|(id, _)| *id)
+    ev.stands()
+        .filter(|(_, r)| matches!(r, Err(NodeStanding::Failed { .. })))
+        .map(|(id, _)| id)
         .collect()
 }
 
@@ -267,27 +266,26 @@ fn standings_and_names(
     BTreeMap<RecipeNodeId, BTreeSet<StableName>>,
 ) {
     let standings = ev
-        .nodes
-        .iter()
+        .stands()
         .map(|(id, r)| {
             (
-                *id,
+                id,
                 match r {
-                    NodeResult::Ok(_) | NodeResult::Members(_) => "ok",
-                    NodeResult::Failed(_) => "failed",
-                    NodeResult::Poisoned { .. } => "poisoned",
+                    Ok(_) => "ok",
+                    Err(NodeStanding::Failed { .. }) => "failed",
+                    Err(NodeStanding::Poisoned { .. }) => "poisoned",
+                    Err(other) => unreachable!("a held entry stands as {other:?}"),
                 },
             )
         })
         .collect();
     let names = ev
-        .nodes
-        .iter()
+        .stands()
         .filter_map(|(id, r)| {
-            r.value().map(|_| {
-                let tables = crate::fixture::tables(ev, *id);
+            r.ok().and_then(editor_core::Stand::value).map(|_| {
+                let tables = crate::fixture::tables(ev, id);
                 (
-                    *id,
+                    id,
                     tables
                         .into_iter()
                         .flat_map(|t| t.iter())
@@ -378,8 +376,10 @@ fn a_boundary_past_undecided_ground_is_proven_different() {
         .evidence()
         .turns()
         .filter_map(|t| match t {
-            editor_core::Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
-            editor_core::Turn::Structure(_) => None,
+            editor_core::drive::Turn::Verdict { flip, .. } => {
+                Some((flip.predicate, flip.from, flip.to))
+            }
+            editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();
     assert!(
@@ -455,8 +455,10 @@ fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
         .evidence()
         .turns()
         .filter_map(|t| match t {
-            editor_core::Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
-            editor_core::Turn::Structure(_) => None,
+            editor_core::drive::Turn::Verdict { flip, .. } => {
+                Some((flip.predicate, flip.from, flip.to))
+            }
+            editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();
     assert!(
@@ -528,7 +530,7 @@ fn the_proof_is_inside_the_locally_valid_range() {
 /// and a build at another value can record it differently and build the
 /// same shape (`CertifiedRange::proven_offsets`,
 /// `work/certread/the-leaf-protocol-pins-representation-choices-the-witness-recorded`).
-fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::VerdictVector {
+fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::resolve::VerdictVector {
     let at = editor_core::apply(
         doc,
         &DocEdit::SetVarValue {
@@ -1253,7 +1255,7 @@ fn a_slot_the_rewrite_cannot_name_refuses_typed() {
             seed,
             tol()
         ),
-        Err(RangeRefusal::StructuralSlot {
+        Err(RangeRefusal::CountSlot {
             node: doc.spoken(pattern),
             slot: INDEX
         })
@@ -1367,7 +1369,7 @@ fn a_structural_slot_on_a_node_that_has_none_is_an_unknown_slot() {
             RangeSeed::symmetric(0.25),
             tol()
         ),
-        Err(RangeRefusal::StructuralSlot {
+        Err(RangeRefusal::CountSlot {
             node: patterned_doc.spoken(pattern),
             slot: INDEX
         })

@@ -7,10 +7,11 @@
 //! an edge where the edge's span reads it off ([`Span::contact`], `None`),
 //! and off a vertex where its chord to the vertex is decided past the band
 //! (`curve_face_stretch_chord`). From the meeting each way, the span is
-//! probed at `escalate/4` along it (at its greatest speed) and at each
-//! doubling of that, toward the end it runs to, and at that end itself,
-//! until a probe reads off; then the last probe read on and that one are
-//! bisected until they stand `escalate/4` apart. [`Stretch::within`] runs
+//! probed one step along it (at its greatest speed), a step under
+//! `escalate/4` ([`STEP`]), and at each doubling of that, toward the end
+//! it runs to, and at that end itself, until a probe reads off; then the
+//! last probe read on and that one are bisected until they stand no more
+//! than a step apart. [`Stretch::within`] runs
 //! to the last probe not read off, [`Stretch::reach`] to the first read
 //! off. A probe that cannot be read (a refusal) is not read off. Where no
 //! probe reads off, the span's end among them, the stretch runs to that
@@ -46,9 +47,19 @@ pub struct Stretch<T> {
     pub reach: (T, T),
 }
 
-/// The most doublings a probe takes from `escalate/4` toward an end: past
-/// any span the kernel holds at any band (`2⁶⁴` of `escalate/4`).
+/// The most doublings a probe takes from its first step toward an end:
+/// past any span the kernel holds at any band (`2⁶⁴` steps).
 const MAX_DOUBLINGS: u32 = 64;
+
+/// **The probe step, in escalations**, under a quarter of one. A probe
+/// stands a whole number of steps along the span, and what it is asked is
+/// decided at one escalation (a chord) or two (a surface's distance). A
+/// span square to what it leaves is as far off it as it has run, so a step
+/// dividing either would stand a probe on the threshold, where `f64`
+/// rounds to a side and an enclosure straddles. A whole number of steps of
+/// `29/128` is neither, and a span at a sine `p/q` meets either only where
+/// 29 divides `q`.
+const STEP: f64 = 29.0 / 128.0;
 
 /// **The stretch of the span about `meeting`**, a meeting of the boundary
 /// pass ([`super::read`], over `edges` and `lone`): read toward each of the
@@ -147,13 +158,14 @@ fn below<T: Decide>(s: T, t: T) -> bool {
     crate::curve_pair::compare("curve_face_stretch_order", s, t) == Some(Sign::Negative)
 }
 
-/// The most halvings that close a run between a probe read on and one
-/// read off: past any doubling count ([`MAX_DOUBLINGS`]).
-const MAX_HALVINGS: u32 = 2 * MAX_DOUBLINGS;
-
 /// **The stretch's run from `from` toward `to`** (module docs): the last
-/// probe not read off and the first read off, `escalate/4` apart; or `to`
+/// probe not read off and the first read off, a step apart at most; or `to`
 /// twice where `to` itself, and every probe short of it, reads on.
+///
+/// The halvings are counted by the doublings that made the run, and the
+/// run's width is asked nothing: after the last, a run between two
+/// doublings is the step itself, a tie `f64` rounds to a side and an
+/// enclosure straddles.
 fn reach_toward<T: Decide>(
     span: &Span<'_, T>,
     off: &impl Fn(Point3<T>) -> bool,
@@ -163,19 +175,16 @@ fn reach_toward<T: Decide>(
 ) -> (T, T) {
     let carrier = span.carrier();
     let delta = to - from;
-    // The probe step, a fraction of the run: `escalate/4` metres at the
-    // span's greatest speed.
-    let quarter = band.escalate_width().at::<T>() * T::from_f64(0.25);
-    let first = quarter / (span.speeds().1.get() * delta.abs());
+    // The run in metres at the span's greatest speed, and how far along it
+    // the next doubling stands.
+    let run = span.speeds().1.get() * delta.abs();
+    let mut reach = band.escalate_width().at::<T>() * T::from_f64(STEP);
     let at = |f: T| from + delta * f;
     let off_at = |f: T| off(carrier.eval(at(f)));
     // The run from the last probe read on, `on`, to the first read off,
-    // `hi`, halved until it is no wider than the step.
-    let close = |mut on: T, mut hi: T| {
-        for _ in 0..MAX_HALVINGS {
-            if !below(first, hi - on) {
-                break;
-            }
+    // `hi`, halved `halvings` times.
+    let close = |mut on: T, mut hi: T, halvings: u32| {
+        for _ in 0..halvings {
             let mid = (on + hi) * T::from_f64(0.5);
             if off_at(mid) {
                 hi = mid;
@@ -185,20 +194,25 @@ fn reach_toward<T: Decide>(
         }
         (at(on), at(hi))
     };
-    let (mut on, mut f) = (T::zero(), first);
-    for _ in 0..MAX_DOUBLINGS {
-        if !below(f, T::one()) {
-            break;
-        }
+    // After `doublings` of them `reach` is `2^doublings` steps and `on`
+    // stands at half that, so the run between them is halved to a step by
+    // one fewer. A probe is a share of the run only once it is proved short
+    // of its end: a run of no length has none.
+    let (mut on, mut doublings) = (T::zero(), 0_u32);
+    while doublings < MAX_DOUBLINGS && below(reach, run) {
+        let f = reach / run;
         if off_at(f) {
-            return close(on, f);
+            return close(on, f, doublings.saturating_sub(1));
         }
         on = f;
-        f = f + f;
+        reach = reach + reach;
+        doublings += 1;
     }
-    // The span's end, past the last doubling: read like any probe.
+    // The span's end, read like any probe. It is no farther along than the
+    // doubling it stands short of, so the same count closes its run to
+    // a step or less.
     if off_at(T::one()) {
-        return close(on, T::one());
+        return close(on, T::one(), doublings.saturating_sub(1));
     }
     (to, to)
 }
@@ -207,7 +221,8 @@ fn reach_toward<T: Decide>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
     use geom::Curve3;
-    use geom_core::{Band, Point3, Tol, Vec3};
+    use geom_core::k_stats::{Bracket, Verdict};
+    use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
 
     use super::super::{OnBoundary, located_stretched};
     use crate::curve_pair::{Hit, Span, SpanEnd};
@@ -325,6 +340,57 @@ mod rows {
                 "span {len:e}: within stops where the span leaves the band, at most {:e}: {s:?}",
                 esc / sin
             );
+        }
+    }
+
+    /// What a run asks, in order, and how many questions it leaves
+    /// undecided: along a line through the origin that rises from the plane
+    /// `z = 0` at the sine `sin`, from there toward its parameter `to`, by
+    /// its distance from the plane and by its chord from the origin.
+    fn asked<T: Decide>((sin, cos): (f64, f64), to: f64) -> (Vec<Verdict>, usize) {
+        let line = Curve3::line(
+            Point3::origin(),
+            geom::stated_direction(Vec3::new(cos, 0.0, sin)),
+        )
+        .fixture_at::<T>(geom_core::lift::Embed);
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let (at, to) = (T::zero(), T::from_f64(to));
+        let span = Span::new(&line, (at, to));
+        let bracket = Bracket::open();
+        let _ = super::near_surface(&span, &plane, at, band());
+        let chord = |q: Point3<T>| super::chord_off(q, Point3::origin(), band());
+        let _ = super::reach_toward(&span, &chord, at, to, band());
+        let recorded = bracket.finish();
+        (recorded.verdicts, recorded.escalations.len())
+    }
+
+    /// **A run asks the same questions at `f64` and at a point
+    /// `Interval`**: spans that leave a plane square and at the sine `3/5`,
+    /// each way, the shortest read off the plane first at its end. The run
+    /// toward the end the line starts at has no length. Red where the
+    /// halving asks whether the run is wider than the step; where the step
+    /// is a quarter of the escalation, whose eighth probe on a square span
+    /// stands on the threshold; and where a run of no length is divided by.
+    #[test]
+    fn a_run_asks_alike_at_f64_and_at_a_point_interval() {
+        let esc = band().escalate();
+        for slope in [(1.0, 0.0), (0.6, 0.8)] {
+            for to in [0.5, 0.3, -0.7, 3.5 * esc] {
+                let (plain, boxed) = (asked::<f64>(slope, to), asked::<Interval>(slope, to));
+                assert!(
+                    plain
+                        .0
+                        .iter()
+                        .any(|v| v.predicate == "curve_face_near_surface"),
+                    "slope {slope:?} to {to:e}: a probe reads the plane"
+                );
+                assert_eq!(
+                    plain, boxed,
+                    "slope {slope:?} to {to:e}: the lanes ask alike"
+                );
+            }
         }
     }
 }

@@ -27,3 +27,5 @@ Moved from ONEREAD to HONEONE on 2026-11-20, by `git mv`, when ONEREAD merged in
   row owes should be re-read against `side_read`; whether `datum_code`,
   `sector_code` and that arm still earn their place outside the tests
   is open.
+
+- 2026-12-22 (from `a-gathered-cones-tie-is-charged-per-pair-and-a-reach-re-read-at-another-apex-widens`): the reading to use is `link::metric::Reading::apart` over the distance between the two vertices, once, as `partner_side` does; `tied` charges twice it and stands for the touch analysis alone. That distance is at most the band's `zero`, so no first-order side decided past `K·zero` turns over with nothing charged; the descended bound stays the exposure.

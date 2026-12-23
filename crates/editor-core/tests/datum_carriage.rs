@@ -16,7 +16,7 @@ use crate::fixture::{self, ang, len};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CapEnd, Coord, DrawnOn, Evaluation, LoopProgram, Mate, MateFault, MateSense, Node,
-    NodeErrorKind, NodeResult, Operand, Orientation, ProfileDoc, ProfileProgram, RecipeNodeId,
+    NodeErrorKind, NodeStanding, Operand, Orientation, ProfileDoc, ProfileProgram, RecipeNodeId,
     RoleSeg, Sensed, SignedAxis, TargetAxis, VarId,
 };
 use geom_core::Tol;
@@ -168,10 +168,14 @@ fn cube_on(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileDoc, Re
 /// `node`'s result: `Ok` where it built, its refusal, or `None` where it
 /// never ran for a refused input.
 fn outcome(ev: &Evaluation<f64>, node: RecipeNodeId) -> Result<(), Option<&NodeErrorKind>> {
-    match ev.nodes.get(&node) {
-        Some(NodeResult::Ok(_)) => Ok(()),
-        Some(NodeResult::Failed(refused)) => Err(Some(&refused.kind)),
-        Some(NodeResult::Poisoned { .. }) => Err(None),
+    match ev.usable(node) {
+        Ok(_) => Ok(()),
+        Err(NodeStanding::Failed { .. }) => Err(Some(
+            &fixture::own_failure(ev, node)
+                .expect("a failed node's own error")
+                .kind,
+        )),
+        Err(NodeStanding::Poisoned { .. }) => Err(None),
         other => panic!("{node:?} runs: {other:?}"),
     }
 }
@@ -253,12 +257,10 @@ fn a_boss_on_a_near_pole_datum_is_decided_over_its_own_points() {
         Err(Some(refused)) => refused,
         // The profile refused first, its loops already past the band.
         Err(None) => ev
-            .nodes
-            .values()
-            .find_map(|r| match r {
-                NodeResult::Failed(f) if datum_backwards(&f.kind, datum) => Some(&f.kind),
-                _ => None,
-            })
+            .stands()
+            .filter_map(|(id, _)| fixture::own_failure(&ev, id))
+            .find(|f| datum_backwards(&f.kind, datum))
+            .map(|f| &f.kind)
             .expect("a refused input"),
         Ok(()) => panic!("the wide boss builds at tilt {tilt}"),
     };
@@ -639,11 +641,10 @@ fn a_chain_of_datums_reading_each_other_twice_holds_each_chart_once() {
         prev = datum;
     }
     let ev = eval(&doc);
-    let Some(NodeResult::Ok(last)) = ev.nodes.get(&prev) else {
+    let Ok(last) = ev.usable(prev) else {
         let failed: Vec<_> = ev
-            .nodes
-            .values()
-            .filter(|r| matches!(r, NodeResult::Failed(_)))
+            .stands()
+            .filter_map(|(id, _)| fixture::own_failure(&ev, id))
             .collect();
         panic!("the last datum lands: {failed:?}")
     };
@@ -723,8 +724,8 @@ fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() 
         let (doc, _) = fixture::mated(doc, datum, mate, &values);
         let ev = eval(&doc);
         let margin = alpha.sin() * arm;
-        match ev.nodes.get(&datum) {
-            Some(NodeResult::Ok(v)) => {
+        match ev.usable(datum) {
+            Ok(v) => {
                 let editor_core::ValuePayload::Datum(d) = &v.payload else {
                     panic!("{alpha:e}: the datum's value is a frame")
                 };
@@ -746,7 +747,8 @@ fn a_datums_nearly_parallel_read_slides_place_it_at_their_sum_or_refuse_typed() 
                 }
                 landed_where_gram_is_zero |= alpha < gram_is_zero;
             }
-            Some(NodeResult::Failed(f)) => {
+            Err(NodeStanding::Failed { .. }) => {
+                let f = fixture::own_failure(&ev, datum).expect("a failed node's own error");
                 assert!(
                     matches!(&f.kind, NodeErrorKind::Mate(m)
                         if matches!(**m, MateFault::NoChart { why: editor_core::NoChartWhy::ReadSlidesDoNotSpan, .. })),
@@ -1197,7 +1199,7 @@ fn a_measure_from_a_point_to_a_datums_plane_is_levered_at_its_foot() {
             vec![corner, plane],
         );
         let ev = eval(&doc);
-        let Some(NodeResult::Ok(v)) = ev.nodes.get(&datum) else {
+        let Ok(v) = ev.usable(datum) else {
             panic!("the datum lands at tilt {tilt:e}")
         };
         let editor_core::ValuePayload::Datum(d) = &v.payload else {
@@ -1206,7 +1208,7 @@ fn a_measure_from_a_point_to_a_datums_plane_is_levered_at_its_foot() {
         let (o, u) = (d.frame().origin(), d.frame().u().get());
         let got = outcome(&ev, measure);
         if builds {
-            let Some(NodeResult::Ok(m)) = ev.nodes.get(&measure) else {
+            let Ok(m) = ev.usable(measure) else {
                 panic!("the measure builds at tilt {tilt:e}: {got:?}")
             };
             let editor_core::ValuePayload::Measure { value, .. } = &m.payload else {

@@ -48,6 +48,10 @@ defaults" is Ev's rule; and whether the pattern reads as one node
 named for what the author made. Plain fixes: the label field names the
 node, the commit selects the pattern, a selected body seeds the pick.
 
+If the form asks a direction, draw it with `marks::given`, before the
+click and while the seat holds it
+(`a-patterns-direction-pick-does-not-show-its-direction`).
+
 ## Met by a drive of assemblies (2026-12-23)
 
 Driven at 1280×800 on main `42c927aa7`: a row of six holes in a bar, 20 mm

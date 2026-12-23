@@ -1090,6 +1090,8 @@ mod split_joined_keys_tie;
 mod union_flush_fuses;
 #[path = "union_member_orders_decide_alike.rs"]
 mod union_member_orders_decide_alike;
+#[path = "value_bound_slot.rs"]
+mod value_bound_slot;
 #[path = "value_chart_sweeps.rs"]
 mod value_chart_sweeps;
 #[path = "vessel_cavity_interval.rs"]

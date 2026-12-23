@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are twenty-six — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are thirty — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -31,7 +31,9 @@
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
 //! memory, and [`clicked_away`], which lets a button that goes give the
-//! focus up; [`type_over`], which opens a value field to be typed over, and
+//! focus up, noting when under `let_go_id`, with `hand_keyboard` and
+//! `take_keyboard`, which pass it to the commit the press leads to;
+//! `context_menu`, which hangs a menu on a `Response`; [`type_over`], which opens a value field to be typed over, and
 //! `select_all`, which selects its text;
 //! [`open_door`], which leaves word in it for a door field;
 //! [`doors_context`], which hangs a menu on a field's `Response`;
@@ -52,6 +54,7 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
+pub(crate) mod arrival;
 pub(crate) mod escape;
 
 use eframe::egui;
@@ -97,11 +100,64 @@ pub(crate) fn form_door(ui: &mut egui::Ui, label: &str, open: &mut bool) -> bool
     *open
 }
 
+/// **A menu behind a button**: every menu of the chrome is drawn here, or
+/// is a [`context_menu`]; a profile step's own closes as its entries say.
+/// A `Tab` into it reaches its first entry, and an entry picked by a key
+/// closes it as one picked by a click does ([`closing_on_a_key`]).
+pub(crate) fn menu<R>(
+    ui: &mut egui::Ui,
+    label: impl Into<egui::WidgetText>,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<Option<R>> {
+    let add = |ui: &mut egui::Ui| closing_on_a_key(ui, add);
+    if egui::containers::menu::is_in_menu(ui) {
+        // egui draws a menu in a menu, and leaves no say in its background.
+        return ui.menu_button(label, add);
+    }
+    let button = ui.button(label);
+    let drawn = egui::Popup::menu(&button).sense(NO_STOP).show(add);
+    egui::InnerResponse::new(drawn.map(|menu| menu.inner), button)
+}
+
+/// **The menu a secondary click on `on` opens**, otherwise a [`menu`].
+pub(crate) fn context_menu(on: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {
+    let _ = egui::Popup::context_menu(on)
+        .sense(NO_STOP)
+        .show(|ui| closing_on_a_key(ui, add));
+}
+
+/// What a menu's own background senses: the click that raises it over
+/// what it covers, and no keyboard. egui's own choice takes the keyboard
+/// too, and is then a stop of `Tab` where there is nothing to press.
+pub(crate) const NO_STOP: egui::Sense = egui::Sense::CLICK;
+
+/// **`add` drawn in a menu, which closes on the frame a key presses one
+/// of its entries**: egui closes a menu on a click of the pointer alone.
+/// Not where that press opened or shut a menu in this one.
+fn closing_on_a_key<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    use egui::containers::menu::MenuState;
+    let pressed = ui
+        .input(|input| input.key_pressed(egui::Key::Enter) || input.key_pressed(egui::Key::Space))
+        && !ui.ctx().text_edit_focused();
+    let on_an_entry = pressed
+        && (ui.memory(egui::Memory::focused))
+            .and_then(|id| ui.ctx().read_response(id))
+            .is_some_and(|entry| entry.layer_id == ui.layer_id() && entry.sense.senses_click());
+    let (id, inner_open) = MenuState::from_ui(ui, |state, stack| (stack.id, state.open_item));
+    let answer = add(ui);
+    if on_an_entry && inner_open.is_none() && MenuState::is_deepest_open_sub_menu(ui.ctx(), id) {
+        ui.close();
+    }
+    answer
+}
+
 /// What a form's [`commit_row`] was clicked for this frame.
 #[derive(Clone, Debug)]
 pub(crate) struct Closing {
     /// The commit was clicked.
     pub(crate) commit: bool,
+    /// The commit's button, where it can be pressed.
+    pub(crate) live: Option<egui::Id>,
     /// [`CANCEL`], for its click and what its hover adds.
     pub(crate) cancel: egui::Response,
 }
@@ -145,16 +201,19 @@ pub(crate) fn commit_row_as(
     ui.horizontal_wrapped(|ui| {
         let commit = match commit {
             Commit::Drawn(words, blocked) => {
-                gated_button(ui, egui::Button::new(words), blocked, None)
+                Some(gated(ui, egui::Button::new(words), blocked, None))
             }
             Commit::Room(words) => {
                 ui.add_visible(false, egui::Button::new(words));
-                false
+                None
             }
         };
         between(ui);
         Closing {
-            commit,
+            commit: commit.as_ref().is_some_and(egui::Response::clicked),
+            live: commit
+                .filter(egui::Response::enabled)
+                .map(|commit| commit.id),
             cancel: ui.button(CANCEL),
         }
     })
@@ -1431,9 +1490,43 @@ pub(crate) struct FieldShowing {
 pub(crate) fn clicked_away(button: &egui::Response) -> bool {
     let clicked = button.clicked();
     if clicked {
+        if button.has_focus() {
+            let frame = button.ctx.cumulative_frame_nr();
+            (button.ctx).data_mut(|data| data.insert_temp(let_go_id(), frame));
+        }
         button.surrender_focus();
     }
     clicked
+}
+
+/// Where [`clicked_away`] says on which frame it let go of the keyboard.
+fn let_go_id() -> egui::Id {
+    egui::Id::new("a button that went let go of the keyboard")
+}
+
+/// **The keyboard that a [`clicked_away`] button let go of on this frame,
+/// handed to the control called `to`**, which the press leads to and which
+/// takes it as it is next drawn ([`take_keyboard`]). A press of the pointer
+/// had none to let go of, and hands none on.
+pub(crate) fn hand_keyboard(ctx: &egui::Context, to: egui::Id) {
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|data| {
+        if data.remove_temp::<u64>(let_go_id()) == Some(frame) {
+            data.insert_temp(to, frame);
+        }
+    });
+}
+
+/// **`control`, called `name`, takes the keyboard where it was handed it**
+/// ([`hand_keyboard`]) on this frame or the last: the press shows in what is
+/// drawn a frame later. `None` is a control that cannot be pressed, and
+/// where it still cannot by then, nothing has the keyboard.
+pub(crate) fn take_keyboard(ctx: &egui::Context, name: egui::Id, control: Option<egui::Id>) {
+    let Some(control) = control else { return };
+    let handed = ctx.data_mut(|data| data.remove_temp::<u64>(name));
+    if handed.is_some_and(|frame| ctx.cumulative_frame_nr() <= frame + 1) {
+        ctx.memory_mut(|memory| memory.request_focus(control));
+    }
 }
 
 /// **Let go of the focused field's keyboard edit, unwritten** — what a
@@ -2122,6 +2215,10 @@ pub(crate) fn count_field<Num: Held>(value: &mut Num) -> NumberField<'_> {
 pub(crate) trait ArgDoors {
     /// The units a number placed in a row is round in.
     fn notation(&self) -> props::Notation;
+    /// The units that a row added after the last is placed and written in.
+    fn next_notation(&self) -> props::Notation {
+        self.notation()
+    }
     /// Argument `arg` of row `row`, named `name` in its field, its
     /// number `value` held canonical. Answers the field's id, where a
     /// field was drawn (a marker can stand in its place).
@@ -2843,7 +2940,7 @@ pub(crate) fn doors_menu(
         return None;
     };
     let mut picked = None;
-    let button = ui.push_id(salt, |ui| ui.menu_button(DOORS, |ui| doors_list(ui, doors)));
+    let button = ui.push_id(salt, |ui| menu(ui, DOORS, |ui| doors_list(ui, doors)));
     let button = button.inner;
     let _ = button.response.on_hover_text(hover);
     if let Some(inner) = button.inner.flatten() {
@@ -2887,7 +2984,7 @@ pub(crate) fn doors_context(field: &egui::Response, doors: &ValueDoors) -> Optio
     // A field with no door opens no empty menu.
     doors_hover(doors)?;
     let mut picked = None;
-    let _ = field.context_menu(|ui| picked = doors_list(ui, doors));
+    context_menu(field, |ui| picked = doors_list(ui, doors));
     picked
 }
 
@@ -2930,7 +3027,7 @@ pub(crate) fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPi
     let mut picked = None;
     if let Some(unit) = &doors.unit {
         let menu = ui.add_enabled_ui(unit.refused.is_none(), |ui| {
-            ui.menu_button(UNIT_DOOR, |ui| {
+            menu(ui, UNIT_DOOR, |ui| {
                 let mut chosen = None;
                 for &option in &unit.options {
                     let selected = unit.shown == Some(option);
@@ -3006,30 +3103,83 @@ pub(crate) fn gated_button(
     blocked: Option<&str>,
     live: Option<&str>,
 ) -> bool {
+    gated(ui, button, blocked, live).clicked()
+}
+
+/// [`gated_button`], as drawn.
+fn gated(
+    ui: &mut egui::Ui,
+    button: egui::Button<'_>,
+    blocked: Option<&str>,
+    live: Option<&str>,
+) -> egui::Response {
     let response = ui.add_enabled(blocked.is_none(), button);
     match (blocked, live) {
-        (Some(why), _) => response.on_disabled_hover_text(why).clicked(),
-        (None, Some(text)) => response.on_hover_text(text).clicked(),
-        (None, None) => response.clicked(),
+        (Some(why), _) => response.on_disabled_hover_text(why),
+        (None, Some(text)) => response.on_hover_text(text),
+        (None, None) => response,
     }
 }
 
-/// **Draw a control that loses something under an id of its own**:
-/// `what` it is and `of` what, which no other control has. egui gives a
-/// click to an id, and names a control that has none by its place among
-/// its neighbours, so one that took the place of a button pressed a
-/// moment ago would hear a press aimed at that button. A delete, a
-/// removal and a discard never do.
+/// What a button that waits for the pointer to leave it says on hover.
+pub(crate) const WAITS_FOR_THE_POINTER: &str =
+    "it came to stand under the pointer: move the pointer off it and back to press it";
+
+/// **Draw a button that loses something**, the one `add` draws, and
+/// answer whether it was pressed. No press aimed at something else
+/// reaches it, by two rules:
+///
+/// - **It has an id of its own**: `what` it is and `of` what, which no
+///   other control has. egui gives a click to an id, and names a control
+///   that has none by its place among its neighbours, so one that took
+///   the place of a button pressed a moment ago would hear a press aimed
+///   at that button.
+/// - **Come to stand under a pointer that was there already, it waits**
+///   until the pointer has left it and come back ([`arrival`]): under a
+///   pointer that rested where it was drawn, or uncovered, by a menu or a
+///   window that closed, under one that rested or moved on it. It is drawn
+///   faded, and the pointer's presses there are taken by what is laid over
+///   it. Why is said on its hover, and at the pointer from the first press
+///   ([`WAITS_FOR_THE_POINTER`]). The keyboard's presses still reach it.
 ///
 /// Not for a line that wraps, which it would not wrap with.
-pub(crate) fn losing<R>(
+pub(crate) fn losing(
     ui: &mut egui::Ui,
     what: &'static str,
     of: impl std::hash::Hash + core::fmt::Debug,
-    add: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
+    add: impl FnOnce(&mut egui::Ui) -> egui::Response,
+) -> bool {
     let id = egui::Id::new(("a control that loses something", what)).with(of);
-    ui.scope_builder(egui::UiBuilder::new().id(id), add).inner
+    ui.scope_builder(egui::UiBuilder::new().id(id), |ui| {
+        let button = add(ui);
+        let told = id.with("told why it waits");
+        if arrival::waits(ui, id, button.rect) && button.enabled() {
+            let faded = ui.visuals().panel_fill.gamma_multiply(0.6);
+            ui.painter().rect_filled(button.rect, 0.0, faded);
+            let over = ui.interact(button.rect, id.with("waits"), egui::Sense::CLICK);
+            if over.is_pointer_button_down_on() || over.clicked() {
+                ui.data_mut(|data| data.insert_temp(told, true));
+            }
+            if ui.data(|data| data.get_temp(told)).unwrap_or(false) {
+                // egui says nothing on hover after a press, until the
+                // pointer moves.
+                egui::Tooltip::always_open(
+                    ui.ctx().clone(),
+                    ui.layer_id(),
+                    over.id,
+                    egui::PopupAnchor::Pointer,
+                )
+                .gap(12.0)
+                .show(|ui| ui.label(WAITS_FOR_THE_POINTER));
+            } else {
+                over.on_hover_text_at_pointer(WAITS_FOR_THE_POINTER);
+            }
+        } else {
+            ui.data_mut(|data| data.remove_temp::<bool>(told));
+        }
+        button.clicked()
+    })
+    .inner
 }
 
 /// The delete button: a renderer for [`DocSession::delete_affordance`]
@@ -3054,7 +3204,7 @@ pub(crate) fn delete_button(
         .delete_refusal(node)
         .map(|refusal| crate::shown(&*refusal));
     losing(ui, "delete", (node, drawn), |ui| {
-        gated_button(
+        gated(
             ui,
             egui::Button::new(label),
             refusal.as_deref(),
@@ -3159,6 +3309,10 @@ mod roster_tests {
             "drag_gesture_ops",
             "let_go_of_the_focused_edit",
             "clicked_away",
+            "let_go_id",
+            "hand_keyboard",
+            "take_keyboard",
+            "context_menu",
             "select_all",
             "type_over",
             "doors_context",
@@ -3277,6 +3431,118 @@ mod roster_tests {
             bare.is_empty(),
             "a bare egui::DragValue outside widgets.rs; build it with widgets::number_field: {bare:?}"
         );
+    }
+
+    /// **Every menu goes through [`super::menu`] or
+    /// [`super::context_menu`]**, but one: a profile step's, which stays
+    /// open over the fields it may hold and says itself when it closes.
+    #[test]
+    fn no_menu_bypasses_the_door() {
+        let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
+        let bare: Vec<String> = test_utils::source::rust_sources(&src)
+            .into_iter()
+            .filter(|path| *path != src.join("widgets.rs"))
+            .filter(|path| {
+                let text = test_utils::source::code_only(
+                    &std::fs::read_to_string(path).expect("a source file"),
+                );
+                let steps = usize::from(path.ends_with("pane/profile.rs"));
+                text.contains(".menu_button(")
+                    || text.contains(".context_menu(")
+                    || text.contains("Popup::context_menu(")
+                    || text.matches("Popup::menu(").count() != steps
+            })
+            .map(|path| path.display().to_string())
+            .collect();
+        assert!(
+            bare.is_empty(),
+            "a menu built outside widgets::menu and widgets::context_menu: {bare:?}"
+        );
+    }
+}
+
+/// **A menu by the keyboard**, in a menu and with a field in it.
+#[cfg(test)]
+mod menu_tests {
+    use egui::Key;
+
+    /// A menu holding a field and a menu, driven a key at a time.
+    #[derive(Default)]
+    struct Drawn {
+        ctx: egui::Context,
+        text: String,
+        chosen: usize,
+        /// Whether the menu, and the menu in it, are drawn.
+        open: (bool, bool),
+        ids: Vec<egui::Id>,
+    }
+
+    impl Drawn {
+        fn frame(&mut self, events: Vec<egui::Event>) {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(600.0, 400.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let ctx = self.ctx.clone();
+            let mut output = ctx.run_ui(input, |ui| {
+                (self.open, self.ids) = ((false, false), Vec::new());
+                let button = super::menu(ui, "outer", |ui| {
+                    self.open.0 = true;
+                    self.ids.push(ui.text_edit_singleline(&mut self.text).id);
+                    let inner = super::menu(ui, "inner", |ui| {
+                        self.open.1 = true;
+                        let entry = ui.button("entry");
+                        self.chosen += usize::from(entry.clicked());
+                        self.ids.push(entry.id);
+                    });
+                    self.ids.insert(1, inner.response.id);
+                });
+                self.ids.insert(0, button.response.id);
+            });
+            output.textures_delta.clear();
+        }
+
+        /// `key` pressed on control `at`: the menu, its field, the menu in
+        /// it, and that one's entry.
+        fn press(&mut self, at: usize, key: Key) {
+            let id = self.ids[at];
+            self.ctx.memory_mut(|memory| memory.request_focus(id));
+            self.frame(Vec::new());
+            for pressed in [true, false] {
+                self.frame(vec![egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }]);
+            }
+            self.frame(Vec::new());
+        }
+    }
+
+    /// **A key closes a menu by picking, and by nothing else**: typing in
+    /// its field leaves it, a menu in it opens and shuts over it, and an
+    /// entry picked in that one closes both.
+    #[test]
+    fn a_key_closes_a_menu_only_by_picking_an_entry() {
+        let mut drawn = Drawn::default();
+        drawn.frame(Vec::new());
+        drawn.press(0, Key::Enter);
+        assert_eq!(drawn.open, (true, false), "opened");
+        drawn.press(1, Key::Space);
+        assert_eq!(drawn.open, (true, false), "typed in");
+        drawn.press(2, Key::Enter);
+        assert_eq!(drawn.open, (true, true), "the inner opened");
+        drawn.press(2, Key::Enter);
+        assert_eq!(drawn.open, (true, false), "the inner shut");
+        drawn.press(2, Key::Enter);
+        drawn.press(3, Key::Enter);
+        assert_eq!((drawn.chosen, drawn.open), (1, (false, false)), "picked");
     }
 }
 

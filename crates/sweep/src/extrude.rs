@@ -837,7 +837,7 @@ pub(crate) fn loop_runs<T: Decide>(
     let mut runs = Vec::with_capacity(profile.loops().len());
     for (li, lp) in profile.loops().iter().enumerate() {
         let segs = wall_segments(lp, reverse);
-        if profile::is_full_turn(&segs) {
+        if profile::validate::is_full_turn(&segs) {
             runs.push(Collapsed {
                 members: vec![vec![0]],
                 canonical: vec![vec![segs[0].chord.canonical_segment]],

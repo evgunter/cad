@@ -944,9 +944,9 @@ fn sym_difference(
     use geom_core::Sym;
     sym_session(|| {
         let leaf = editor_core::ParamBox::from_axes(std::collections::BTreeMap::new());
-        let env = editor_core::var_env_over::<Sym<f64>, _>(doc, &leaf).expect("binds");
+        let env = editor_core::analysis::var_env_over::<Sym<f64>, _>(doc, &leaf).expect("binds");
         let bound = |var: VarId| match env.bindings[&var] {
-            editor_core::ParamValue::Continuous { value, .. } => value,
+            editor_core::expr::ParamValue::Continuous { value, .. } => value,
             ref other => panic!("{var}: {other:?}"),
         };
         geom_core::k_stats::decide(

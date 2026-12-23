@@ -484,7 +484,7 @@ fn a_chord_of_loose_ends_reads_no_farther_than_twice_its_length() {
         Point3::new(about(x), about(0.0), about(0.0))
     };
     for w in [1e-13, 0.1, 0.15, 0.2, 0.3, 0.4, 0.499] {
-        let read = match NearPiece::chord([end(0.0, w), end(1.0, w)]).0 {
+        let read = match NearPiece::chord([end(0.0, w), end(1.0, w)]) {
             NearPiece::Point(hull) => hull,
             NearPiece::Span(arc) => {
                 let (a, b) = (super::place(arc.1.0).0, super::place(arc.1.1).1);

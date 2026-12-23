@@ -192,7 +192,7 @@ fn replay_counts(
 ) -> (Option<String>, geom_core::SymCounts) {
     use std::sync::Arc;
 
-    use editor_core::{CancelToken, EvalOptions, NodeResult, evaluate};
+    use editor_core::{CancelToken, EvalOptions, evaluate};
 
     let opts = EvalOptions {
         param_box: Some(Arc::new(box_.clone())),
@@ -205,11 +205,9 @@ fn replay_counts(
     geom_core::sym::with_session_rules(budget, rules, || {
         let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
             evaluate(doc, None, &CancelToken::new(), &opts, tol);
-        ev.order.iter().find_map(|id| match ev.result(*id) {
-            Some(NodeResult::Failed(e)) => {
-                Some(format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
-            }
-            _ => None,
+        ev.order.iter().find_map(|id| {
+            crate::fixture::own_failure(&ev, *id)
+                .map(|e| format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
         })
     })
 }

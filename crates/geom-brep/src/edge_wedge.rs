@@ -31,6 +31,7 @@ use geom_core::NonzeroSign;
 use geom_core::k_stats::{Role, recorded_as};
 use geom_core::{Band, Decide, Margin, Real};
 
+use crate::contact::{CreaseCloses, Crossed};
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
     Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung, classify_faces,
@@ -84,6 +85,10 @@ pub enum WedgeVerdict {
         /// The margin the first station's sign was decided on
         /// ([`crate::DIHEDRAL_SIGN`]).
         margin: geom_core::MarginDiag,
+        /// Where its faces close toward the edge's ends, as the reading of
+        /// the whole edge decided it; `None` where that reading does not
+        /// name them ([`CreaseCloses`]).
+        closes: Option<CreaseCloses>,
     },
     /// Tangent at every station with the outward normals aligned: the
     /// wedge is π, the legal seam, whatever the bend.
@@ -793,10 +798,14 @@ impl<T: Decide> WedgeWalk<'_, T> {
             .map_err(ContactRefusal::wedge)
         {
             Ok(None) => verdict,
-            Ok(Some(raw)) => match verdict {
-                WedgeVerdict::Crease { convexity, .. } if convexity == self.convexity_of(raw) => {
-                    verdict
-                }
+            Ok(Some(crossed)) => match verdict {
+                WedgeVerdict::Crease {
+                    convexity, margin, ..
+                } if convexity == self.convexity_of(crossed.sign) => WedgeVerdict::Crease {
+                    convexity,
+                    margin,
+                    closes: crossed.closes,
+                },
                 _ => WedgeVerdict::Mixed(MixedStations::Contrary { crossing: true }),
             },
             Err(WedgeRefusal::Mixed(mixed)) => WedgeVerdict::Mixed(mixed),
@@ -821,12 +830,12 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// on (`tangency`, else a crease): the identity means the faces and
     /// the carrier admit ([`crate::contact::contact_over`]), chosen by the
     /// geometry and never by that class, and where neither reaches, a
-    /// crease's turn bound ([`Self::covers`]). `Ok(Some(raw))` is a
-    /// crossing the identity proved, with its sign in the faces' chart
+    /// crease's turn bound ([`Self::covers`]). `Ok(Some(crossed))`
+    /// is a crossing the identity proved: its sign in the faces' chart
     /// normals and the carrier's direction, for the caller to set against
-    /// its stations'; `Ok(None)` the stations' class proved over the walk
-    /// with nothing more to compare (a touch, or a crease the bound
-    /// carried). A crease whose sine closes at an end of the walk is read
+    /// its stations', and the ends it closes at. `Ok(None)` is the stations'
+    /// class proved over the walk with nothing more to compare (a touch, or a
+    /// crease the bound carried). A crease whose sine closes at an end of the walk is read
     /// one order down there ([`crate::contact::decide_cover`]) and is the
     /// edge's crease: whether its faces close flat or folded at that
     /// vertex is the vertex's to read.
@@ -844,7 +853,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         stations: &[StationRead<'_, T>],
         reach: crate::ReachBounds<'_, T>,
         band: Band,
-    ) -> Result<Option<NonzeroSign>, ContactRefusal> {
+    ) -> Result<Option<Crossed>, ContactRefusal> {
         use crate::contact::Contact;
         let span = |cause| {
             ContactRefusal::Wedge(WedgeRefusal::InBand(WedgeEscalation::at(
@@ -880,7 +889,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 WedgeRefusal::Mixed(MixedStations::Turn { from, to, sign }),
             )),
             Some(Ok(Contact::Touching)) if tangency => Ok(None),
-            Some(Ok(Contact::Crossing(raw))) if !tangency => Ok(Some(raw)),
+            Some(Ok(Contact::Crossing(crossed))) if !tangency => Ok(Some(crossed)),
             // A crease whose sign jumps at a knot of a face's chart is no
             // one convexity, and no turn the stations' words name.
             Some(Ok(Contact::Crossings { .. })) => Err(span(crate::dihedral_side::unread(
@@ -1252,7 +1261,11 @@ fn station_fold<T: Decide>(
     if let Some(&(_, convexity, margin)) = corners.first() {
         let signs: Vec<_> = corners.iter().map(|&(i, c, _)| (i, c)).collect();
         return MixedStations::sign(&signs).map_or(
-            WedgeVerdict::Crease { convexity, margin },
+            WedgeVerdict::Crease {
+                convexity,
+                margin,
+                closes: None,
+            },
             WedgeVerdict::Mixed,
         );
     }
@@ -2993,6 +3006,65 @@ mod tests {
         assert_eq!(crease(held), stations, "a sign that holds certifies");
     }
 
+    /// **The same on a closed spline, wherever the arc lies along its
+    /// loop**: run back, past its turn's end and across it, the arc of
+    /// the unit circle turns as far, so the zero inside its first span is
+    /// refused there too. A length read off the loop's stored opening is
+    /// zero in all three, and certifies it.
+    #[test]
+    fn a_closed_splines_span_that_turns_past_the_sign_is_not_covered() {
+        let tau = core::f64::consts::TAU;
+        // The unit circle as a periodic cubic, its parameter the angle.
+        let n = 16u32;
+        let step = tau / f64::from(n);
+        let radius = 3.0 / (2.0 + step.cos());
+        let angles: Vec<f64> = (0..n).map(|i| step * f64::from(i)).collect();
+        let control = angles
+            .iter()
+            .map(|a| Point3::new(radius * a.cos(), radius * a.sin(), 0.0))
+            .collect();
+        let hoop = geom::PeriodicNurbs3::new(angles, control, tau).unwrap();
+        let floor = plane(Vec3::unit_z());
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        for (what, turn, spline, start) in [
+            ("in the base turn", 1.0, hoop.clone(), 0.2),
+            ("across the turn's end", 1.0, hoop.clone(), tau - 0.05),
+            ("past the turn", 1.0, hoop.clone(), tau + 0.2),
+            ("run back", -1.0, hoop.reversed(), -1.5),
+        ] {
+            let arc = geom::Curve3::Periodic(std::sync::Arc::new(spline));
+            // The arc at `t` stands at the angle `turn·t`.
+            let walk_over = |ahead: f64| {
+                let zero = turn * (start + ahead);
+                let wall = plane(Vec3::new(zero.sin(), -zero.cos(), 0.0));
+                let walk = WedgeWalk::along_edge(
+                    face(&floor, crate::FaceSense::ALONG),
+                    face(&wall, crate::FaceSense::ALONG),
+                    &arc,
+                    start,
+                    start + 0.9,
+                );
+                (
+                    crease(stations_over(&walk)),
+                    edge_wedge_over(&walk, reach, band()),
+                )
+            };
+            let (stations, turned) = walk_over(0.02);
+            assert!(stations.is_some(), "{what}: every station reads one crease");
+            assert!(
+                matches!(&turned, WedgeVerdict::InBand(stop) if stop.rung() == WedgeRung::Span),
+                "{what}: a tangent turned past the sign: {turned:?}"
+            );
+            let (stations, held) = walk_over(-0.7);
+            assert!(stations.is_some(), "{what}");
+            assert_eq!(
+                crease(held),
+                stations,
+                "{what}: a sign that holds certifies"
+            );
+        }
+    }
+
     /// **A span whose normal turns past the dihedral's sign is not
     /// covered.** A ruled wall on the floor along the `x` axis leans
     /// across it by `z = x − 0.05` at its far row, so its dihedral with
@@ -3150,26 +3222,38 @@ mod tests {
     /// crease: the faces close flat, their outward normals one there. With
     /// one face turned they close folded at that corner, the vertex's tie,
     /// and the edge still reads its crease, never a turn: the vertex reads
-    /// the tie.
+    /// the tie. Either way the crease says which end it closes at, at order
+    /// one, and names none at the other: the edge's end over the quarter up
+    /// to the corner, its start over the quarter past it.
     #[test]
     fn a_fillet_mitre_closes_flat_at_its_corner() {
         let (a, b, ellipse) = mitre();
         let quarter = core::f64::consts::FRAC_PI_2;
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-        let read = |sense_b: bool| {
-            let walk = WedgeWalk::along_edge(
-                face(&a, crate::FaceSense::of_same_sense(true)),
-                face(&b, crate::FaceSense::of_same_sense(sense_b)),
-                &ellipse,
-                0.0,
-                quarter,
-            );
-            edge_wedge_over(&walk, reach, band())
-        };
-        let flat = read(true);
-        assert!(matches!(flat, WedgeVerdict::Crease { .. }), "{flat:?}");
-        let folded = read(false);
-        assert!(matches!(folded, WedgeVerdict::Crease { .. }), "{folded:?}");
+        let first = Some(crate::contact::CloseOrder::First);
+        for (what, sense_b) in [("flat", true), ("folded", false)] {
+            for (t0, t1, start, end) in [
+                (0.0, quarter, None, first),
+                (quarter, 2.0 * quarter, first, None),
+            ] {
+                let walk = WedgeWalk::along_edge(
+                    face(&a, crate::FaceSense::of_same_sense(true)),
+                    face(&b, crate::FaceSense::of_same_sense(sense_b)),
+                    &ellipse,
+                    t0,
+                    t1,
+                );
+                let read = edge_wedge_over(&walk, reach, band());
+                let WedgeVerdict::Crease { closes, .. } = read else {
+                    panic!("{what}, from {t0}: {read:?}");
+                };
+                assert_eq!(
+                    closes,
+                    Some(CreaseCloses { start, end }),
+                    "{what}, from {t0}"
+                );
+            }
+        }
         let class = crate::dihedral::pair_contact_class(
             &a,
             &b,
@@ -3357,6 +3441,9 @@ mod cone_ruling_rows {
     /// `sin θ · 0.479`, decided off zero. Red where the arm is bounded
     /// over the whole edge (unread), and where the apex end is not read
     /// one order down.
+    /// Only the arm closes there: the faces stay `θ` apart up to the apex,
+    /// so the crease names no end its faces close at. Red where the arm's
+    /// order is taken for the sine's.
     #[test]
     fn a_crease_to_the_apex_is_decided() {
         let (cone, carrier, plane) = (cone(), ruling(), plane(0.5));
@@ -3385,7 +3472,7 @@ mod cone_ruling_rows {
         );
         let wedge = edge_wedge_over(&walk, reach(), band());
         assert!(
-            matches!(wedge, WedgeVerdict::Crease { .. }),
+            matches!(wedge, WedgeVerdict::Crease { closes, .. } if closes == Some(CreaseCloses::default())),
             "check 4: {wedge:?}"
         );
     }

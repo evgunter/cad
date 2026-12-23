@@ -225,7 +225,11 @@ fn a_degenerate_document_refuses_typed_end_to_end() {
         ev.value(degenerate).map(|v| &v.payload)
     );
     assert!(
-        ev.nodes.contains_key(&degenerate),
+        !matches!(
+            ev.usable(degenerate),
+            Err(editor_core::NodeStanding::NotEvaluated { .. }
+                | editor_core::NodeStanding::NotInDocument { .. })
+        ),
         "the refusal must be recorded against the node, not silently absent"
     );
 }

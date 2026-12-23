@@ -1371,7 +1371,7 @@ impl ChecksReport {
     ///
     /// When `doc` is not the document the checks were run over.
     #[must_use]
-    pub fn speaker<'a, P: crate::ProfilePayload>(
+    pub fn speaker<'a, P: crate::program::ProfilePayload>(
         &self,
         doc: &'a Doc<P>,
     ) -> crate::spoken::Speaker<'a> {
@@ -1386,7 +1386,7 @@ impl ChecksReport {
     ///
     /// When `doc` is not the document the checks were run over.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
         crate::spoken::Said(self, self.speaker(doc)).sentence()
     }
 }
@@ -1497,7 +1497,10 @@ impl ChecksError {
     /// it**: each node, a placement's or the gather's, as `doc` holds it now
     /// ([`crate::Doc::spoken`]).
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &crate::Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::Doc<P>,
+    ) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }
@@ -1542,7 +1545,7 @@ impl CheckRefusal {
     ///
     /// When `doc` is not the document the refused report was run over.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
         crate::spoken::Said(self, self.speaker(doc)).sentence()
     }
 
@@ -1553,7 +1556,7 @@ impl CheckRefusal {
     ///
     /// When `doc` is not the document the refused report was run over.
     #[must_use]
-    pub fn speaker<'a, P: crate::ProfilePayload>(
+    pub fn speaker<'a, P: crate::program::ProfilePayload>(
         &self,
         doc: &'a Doc<P>,
     ) -> crate::spoken::Speaker<'a> {
@@ -1674,7 +1677,7 @@ impl<T: topo::AtRestPolicy + Decide> Subject<'_, T> {
 // bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
 // doors reading at_rest::LocalizeLane
 pub fn run_checks<
-    P: crate::ProfilePayload,
+    P: crate::program::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
 >(
     doc: &Doc<P>,
@@ -1730,7 +1733,7 @@ pub fn run_checks<
 // bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
 // doors reading at_rest::LocalizeLane
 pub fn run_checks_on<
-    P: crate::ProfilePayload,
+    P: crate::program::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
 >(
     doc: &Doc<P>,
@@ -1763,7 +1766,7 @@ pub fn run_checks_on<
 // bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
 // doors reading at_rest::LocalizeLane
 pub fn run_checks_at_rest_on<
-    P: crate::ProfilePayload,
+    P: crate::program::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
 >(
     doc: &Doc<P>,
@@ -1873,7 +1876,7 @@ impl DoorJob {
     /// # Panics
     ///
     /// When `doc` is not the document the report was taken of.
-    pub fn run<P: crate::ProfilePayload>(
+    pub fn run<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         stop: &crate::Stop,
@@ -1952,7 +1955,10 @@ pub(crate) struct DoorRow {
 /// ([`FindingSubject::through_a_part`]) is spelled in the part's document, where no
 /// assertion of this one reads its cells: nothing quiets it, and no
 /// assertion is offered.
-pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + AtRestPolicy>(
+pub(crate) fn door_rows<
+    P: crate::program::ProfilePayload,
+    T: crate::mate::SolveScalar + AtRestPolicy,
+>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
     subject: &Subject<'_, T>,
@@ -1992,8 +1998,9 @@ pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + 
     ev.order
         .iter()
         .filter_map(|&node| {
-            ev.result(node)
-                .and_then(crate::eval::NodeResult::coincidences)
+            ev.stand(node)
+                .ok()
+                .map(crate::eval::Stand::coincidences)
                 .map(|coincidences| {
                     (
                         node,
@@ -2056,7 +2063,7 @@ pub(crate) fn carried_coincidences<T: topo::AtRestPolicy + Decide>(
     for carry in ev
         .order
         .iter()
-        .filter_map(|&node| ev.result(node).and_then(crate::eval::NodeResult::carry))
+        .filter_map(|&node| ev.stand(node).ok().map(crate::eval::Stand::carry))
     {
         at_rest::once_per_part_row(&mut rows, carry.findings.coincidences.iter().cloned());
     }
@@ -2065,7 +2072,7 @@ pub(crate) fn carried_coincidences<T: topo::AtRestPolicy + Decide>(
 
 /// The `unproven-coincidence` resident's findings: each row the door
 /// leaves unproven, reported against its row set's subject.
-fn door_findings<P: crate::ProfilePayload>(
+fn door_findings<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     rows: &[DoorRows],
     resolver: Option<&std::sync::Arc<dyn crate::part::PartResolver>>,
@@ -2179,7 +2186,7 @@ fn door_findings<P: crate::ProfilePayload>(
 /// variables, each operation with the outputs the person named, which
 /// its finding speaks for. A part's are the part's, and none is
 /// carried here.
-fn unused<P: crate::ProfilePayload>(doc: &Doc<P>, report: &mut ChecksReport) {
+fn unused<P: crate::program::ProfilePayload>(doc: &Doc<P>, report: &mut ChecksReport) {
     let tips = doc.unused();
     let operations = tips.operations.into_iter().map(|node| {
         let named = doc
@@ -2211,7 +2218,7 @@ fn unused<P: crate::ProfilePayload>(doc: &Doc<P>, report: &mut ChecksReport) {
 ///
 /// It runs no census and no predicate of its own: the census ran once,
 /// in the gather, and this reads it.
-fn at_rest<P: crate::ProfilePayload, T: at_rest::LocalizeLane>(
+fn at_rest<P: crate::program::ProfilePayload, T: at_rest::LocalizeLane>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
     subject: &Subject<'_, T>,
@@ -2327,10 +2334,10 @@ pub fn subject_body<P, T: topo::AtRestPolicy + Decide>(
     member: &[u32],
 ) -> Option<(crate::eval::Framed<T>, Arc<ContactRecords>)> {
     let (node, port) = doc.defined_by(read)?;
-    let result = ev.result(node)?;
-    let value = match result.members() {
-        Some(family) => family.at(member)?,
-        None => result.value().filter(|_| member.is_empty())?,
+    let value = match ev.stand(node).ok()? {
+        crate::eval::Stand::Family(family) => family.members.at(member)?,
+        crate::eval::Stand::Value(value) if member.is_empty() => value,
+        crate::eval::Stand::Value(_) => return None,
     };
     product::sources_of(value)?
         .into_iter()

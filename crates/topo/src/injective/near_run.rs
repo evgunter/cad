@@ -17,19 +17,32 @@ use crate::entity::{EdgeKey, VertexKey};
 
 /// **The cuts one part's reading may make**: counted per part and face.
 /// Reaching it is a typed refusal
-/// ([`crate::clearance::CellBudget::RunCuts`]), never a silent stop.
+/// ([`crate::clearance::EngineRefusal::BracketBudget`]), never a silent stop.
 ///
 /// Two earlier stops fall back to a sound reading rather than refuse:
 /// the part's bracket to the other face's boundary and to its trim, each
 /// stepped to `RUN_CUTS / 4` cuts, keep the bracket they reached; and
-/// the run of its feet past `FEET_PIECES` pieces hands the part to the
+/// the run of its feet, past its pieces or where those left will
+/// not be enough, hands the part to the
 /// cell reading. So a part costs at most `1.5 · RUN_CUTS` cuts (a half
-/// on the boundary and the trim, a whole on the cells) and
-/// `FEET_PIECES` pieces. The wholeness search reads a point as
+/// on the boundary and the trim, a whole on the cells) and its feet.
+/// `part_distance`'s `StopsBy` caps the pieces of those: 2,048 at a
+/// comparison each, and `FEET_PIECES` that read at most two sets, and two of
+/// their middles', a
+/// set each of the face's `V + E` stops at `cell_region`'s `NEAR_CUTS` cuts at
+/// most. So the feet cost at most
+/// `4 · FEET_PIECES · (V + E) · NEAR_CUTS` cuts more, and besides them
+/// the few dozen pieces read to look ahead. That is a bound and no
+/// estimate: a set that does not clear ends at its first stop, and most
+/// stops that clear take no cut.
+///
+/// The wholeness search reads a point as
 /// a part: first each of its face's boundary candidates (a vertex, and
-/// an edge's middle), then a station per cell read, so a face of `V`
-/// vertices and `E` edges costs at most
-/// `(V + E + WITNESS_CELLS) × (1.5 · RUN_CUTS + FEET_PIECES)`, and
+/// an edge's middle), then a station per cell read. A point is one piece, so
+/// a face of `V`
+/// vertices and `E` edges against one of `V'` and `E'` costs at most
+/// `(V + E + WITNESS_CELLS) · (1.5 · RUN_CUTS + 2 · (V' + E') · NEAR_CUTS)`,
+/// and
 /// a region ask per cell for its bound by its foot besides.
 pub(crate) const RUN_CUTS: u32 = 4096;
 

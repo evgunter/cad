@@ -1340,7 +1340,7 @@ fn slot_row(
         return SlotRow {
             slot,
             label: node.slot_label(slot),
-            dimension: slot.expr_dimension(),
+            dimension: slot_dimension(doc, id, slot),
             structural: slot.is_structural(),
             // No expression to classify. Reported as driven, which is
             // the refusing direction: nothing here should be
@@ -1354,25 +1354,48 @@ fn slot_row(
             source: None,
         };
     };
-    formula_row(doc, slot, node.slot_label(slot), &expr)
+    formula_row(
+        doc,
+        (slot, slot_dimension(doc, id, slot)),
+        node.slot_label(slot),
+        &expr,
+    )
 }
 
-/// **The row of `slot` were it written as `expr`**, read under `doc`'s
-/// variables: what a slot's row is of the expression it holds, and
-/// what a profile editor's field is of an argument its draft holds.
+/// **The dimension of a value written at `slot` on `node`**: the
+/// document's answer ([`Doc::slot_dimension`]), which for a
+/// requirement's bound is that of the value it bounds. Where the document
+/// fixes none ([`SlotDimension::Unfixed`]) a bare number is a plain
+/// number, and one typed with a unit is what the unit says. An address
+/// the document does not hold has none but its own: the edit door
+/// refuses the address, whatever is offered there.
+///
+/// [`SlotDimension::Unfixed`]: pncad::document::SlotDimension::Unfixed
+#[must_use]
+pub fn slot_dimension(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> Dimension {
+    doc.slot_dimension(node, slot)
+        .dimension()
+        .or_else(|| slot.dimension())
+        .unwrap_or(Dimension::Scalar)
+}
+
+/// **The row of `slot`, of `dimension`, were it written as `expr`**,
+/// read under `doc`'s variables: what a slot's row is of the expression
+/// it holds, and what a profile editor's field is of an argument its
+/// draft holds.
 pub(crate) fn formula_row(
     doc: &Doc<ProfileProgram>,
-    slot: SlotId,
+    (slot, dimension): (SlotId, Dimension),
     label: String,
     expr: &Formula,
 ) -> SlotRow {
     SlotRow {
         slot,
         label,
-        dimension: slot.expr_dimension(),
+        dimension,
         structural: slot.is_structural(),
         driver: SlotDriver::of(doc, expr),
-        value: reading(doc, expr, slot.expr_dimension()),
+        value: reading(doc, expr, dimension),
         unit: expr.display_unit(),
         // As shown and as an edit opens on it: a variable the document
         // no longer declares reads `?`, never its id (G4).
@@ -1549,28 +1572,6 @@ impl<'a> Equation<'a> {
         }
         (cut(fitting), true)
     }
-
-    /// **What is said around a field holding the written formula** —
-    /// the expression where one drives the value, the value where it is
-    /// literal: the words ahead of it (`<name> =`) and after it
-    /// (`= <value>`, where an expression drives the value).
-    #[must_use]
-    pub fn around_written(&self) -> (Option<String>, Option<String>) {
-        let held = if self.expression.is_some() {
-            Part::Expression
-        } else {
-            Part::Value
-        };
-        let words = self.words();
-        let at = words
-            .iter()
-            .position(|(part, _)| *part == held)
-            .unwrap_or(words.len());
-        (
-            Self::said(&words[..at]),
-            Self::said(words.get(at + 1..).unwrap_or_default()),
-        )
-    }
 }
 
 impl core::fmt::Display for Equation<'_> {
@@ -1690,8 +1691,7 @@ fn computed(driver: &SlotDriver, value: &Result<Reading, SlotFault>) -> bool {
 
 /// **A formula said with what it reads under `doc`** ([`Equation`]),
 /// `written` as the person reads it and named `name`
-/// ([`value_equation`], `written` its source). What a text field holding a formula as typed says beside it
-/// ([`Equation::around_written`]).
+/// ([`value_equation`], `written` its source).
 ///
 /// The formula is read with its names resolved under `doc`
 /// (`Doc::resolve`; a name it does not hold reads nothing), and
@@ -2192,7 +2192,7 @@ pub fn slot_edit(
     {
         return Ok(variable_edit(var, value));
     }
-    slot_typed_edit(node, slot, value, unit)
+    slot_typed_edit(doc, node, slot, value, unit)
 }
 
 /// **The edit a value TYPED at `slot` on `node` writes**: the slot
@@ -2226,6 +2226,7 @@ pub fn slot_edit(
 /// mismatched unit means the caller's idea of the slot disagrees with
 /// the slot's own.
 pub fn slot_typed_edit(
+    doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
     slot: SlotId,
     value: SlotValue,
@@ -2234,7 +2235,7 @@ pub fn slot_typed_edit(
     Ok(slot_formula_edit(
         node,
         slot,
-        typed_formula(slot, value, unit)?,
+        typed_literal(slot_dimension(doc, node, slot), value, unit)?,
     ))
 }
 
@@ -2251,33 +2252,39 @@ pub fn is_lone_zero(value: SlotValue) -> bool {
     matches!(value, SlotValue::Continuous(0.0) | SlotValue::Count(0))
 }
 
-/// **The literal a number typed at `slot` writes**, remembering `unit`
-/// — what [`slot_typed_edit`] puts in a slot the document holds and a
-/// profile editor's held field puts in its draft, so a typed number
-/// means one formula at both.
+/// **The literal a number typed at `dimension` writes**, remembering
+/// `unit`: what [`slot_typed_edit`] puts in a slot the document holds,
+/// and a field over a draft (a profile editor's, a placement's value, a
+/// mate's offset) in its draft, so a typed number means one formula at
+/// every field.
 ///
 /// # Errors
 ///
-/// [`slot_typed_edit`]'s.
-pub fn typed_formula(
-    slot: SlotId,
+/// `Formula::literal`'s: a number that is not finite, or a unit of
+/// another dimension.
+pub fn typed_literal(
+    dimension: Dimension,
     value: SlotValue,
     unit: Option<UnitDef>,
 ) -> Result<Formula, pncad::document::DimensionError> {
     Ok(match (value, unit) {
         (SlotValue::Count(count), _) => Formula::count(count),
-        (SlotValue::Continuous(v), None) => Formula::literal(v, slot.expr_dimension())?,
-        (SlotValue::Continuous(v), Some(unit)) => {
-            Formula::literal_with_unit(v, slot.expr_dimension(), unit)?
-        }
+        (SlotValue::Continuous(v), None) => Formula::literal(v, dimension)?,
+        (SlotValue::Continuous(v), Some(unit)) => Formula::literal_with_unit(v, dimension, unit)?,
     })
 }
 
 /// **The edit that makes `slot` on `node` read `var`** — the slot-write
 /// gesture an accepted offer emits ([`equal_variables`]). The kind is
 /// the door's to check (`EditError::SlotVarKind`).
-pub fn slot_read_edit(node: RecipeNodeId, slot: SlotId, var: VarId) -> DocEdit<ProfileProgram> {
-    slot_formula_edit(node, slot, Formula::var(var, slot.expr_dimension()))
+pub fn slot_read_edit(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    slot: SlotId,
+    var: VarId,
+) -> DocEdit<ProfileProgram> {
+    let dimension = slot_dimension(doc, node, slot);
+    slot_formula_edit(node, slot, Formula::var(var, dimension))
 }
 
 /// `expr` at `slot`, through the edit the slot's side of the
@@ -2701,7 +2708,7 @@ pub fn slot_unit_edit(
     unit: UnitDef,
 ) -> Result<DocEdit<ProfileProgram>, SlotUnitFault> {
     let value = slot_literal(doc, node, slot)?;
-    let expr = Formula::literal_with_unit(value, slot.expr_dimension(), unit)
+    let expr = Formula::literal_with_unit(value, slot_dimension(doc, node, slot), unit)
         .map_err(|source| SlotUnitFault::Dimension { slot, source })?;
     // The slot's own written value is re-noted in place, keeping the
     // variable (Q6); the check above has refused anything else.
@@ -2746,8 +2753,7 @@ pub fn slot_literal(
     // direction `SlotDriver` refuses a drag in. The constant zero a
     // gesture writes (a datum's values) is a literal written in no unit
     // yet.
-    expr.literal_value()
-        .or_else(|| expr.is_zero().then_some(0.0))
+    expr.literal_or_zero()
         .ok_or_else(|| SlotUnitFault::NotALiteral {
             node: crate::nodes::Named::of(doc, node),
             slot,
@@ -3117,35 +3123,21 @@ mod equation_shape {
 
     /// **The one shape, arm by arm**: driven and literal, named and
     /// named beside — the head a field draws ahead of its number, the
-    /// whole a line says, and what a field holding the written formula
-    /// has said around it.
+    /// whole a line says.
     #[test]
     fn each_arm_says_the_one_shape() {
-        for (equation, head, whole, around) in [
+        for (equation, head, whole) in [
             (
                 said(Some("x"), Some("w/2")),
                 Some("x = w/2 ="),
                 "x = w/2 = 0.05 m",
-                (Some("x ="), Some("= 0.05 m")),
             ),
-            (
-                said(Some("x"), None),
-                Some("x ="),
-                "x = 0.05 m",
-                (Some("x ="), None),
-            ),
-            (
-                said(None, Some("w/2")),
-                Some("= w/2 ="),
-                "= w/2 = 0.05 m",
-                (Some("="), Some("= 0.05 m")),
-            ),
-            (said(None, None), None, "0.05 m", (None, None)),
+            (said(Some("x"), None), Some("x ="), "x = 0.05 m"),
+            (said(None, Some("w/2")), Some("= w/2 ="), "= w/2 = 0.05 m"),
+            (said(None, None), None, "0.05 m"),
         ] {
             assert_eq!(equation.head().as_deref(), head, "{equation:?}");
             assert_eq!(equation.to_string(), whole, "{equation:?}");
-            let (ahead, after) = equation.around_written();
-            assert_eq!((ahead.as_deref(), after.as_deref()), around, "{equation:?}");
         }
     }
 

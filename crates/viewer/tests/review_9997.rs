@@ -24,7 +24,7 @@ fn legs_off_an_odd_start_are_square() {
         let mut last = [x + long, y];
         for along_y in [true, false] {
             let step = viewer::sketch::placed_step(
-                Verb::LineTo,
+                (Verb::LineTo, None),
                 None,
                 (&steps, &[]),
                 None,

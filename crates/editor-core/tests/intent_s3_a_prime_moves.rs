@@ -11,8 +11,8 @@ use editor_core::eval::bound_pose;
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CancelToken, CapEnd, Dimension, DocEdit, EditError, EvalOptions, Evaluation, Formula, Node,
-    NodeResult, Operand, OperandSlot, PoseValue, ProfileDoc, RecipeNodeId, SlotId, SlotValue,
-    VarDef, VarId, VarName, evaluate,
+    Operand, OperandSlot, PoseValue, ProfileDoc, RecipeNodeId, SlotId, SlotValue, VarDef, VarId,
+    VarName, evaluate,
 };
 use geom_core::{Tol, UnitVec3};
 
@@ -172,14 +172,7 @@ fn a_frames_axes_and_planes_read_through_their_roles() {
         (ring, "the ring"),
         (through, "the split by the frame through"),
     ] {
-        assert!(
-            matches!(
-                ev.nodes.get(&node),
-                Some(NodeResult::Ok(_) | NodeResult::Members(_))
-            ),
-            "{what}: {:?}",
-            ev.nodes.get(&node)
-        );
+        assert!(ev.stand(node).is_ok(), "{what}: {:?}", ev.stand(node));
     }
     let Some(Node::Split { tool: at, .. }) = doc.node(through) else {
         panic!("the split by the frame through");
@@ -308,11 +301,7 @@ fn a_self_read_through_a_role_is_one_reader() {
     let back = editor_core::persist::load(&text, Tol::witness()).expect("the load door admits it");
     assert_eq!(back.reader_counts().get(&plane).copied(), Some(1));
     let ev = eval(&doc);
-    assert!(
-        matches!(ev.nodes.get(&split), Some(NodeResult::Ok(_))),
-        "{:?}",
-        ev.nodes.get(&split)
-    );
+    assert!(ev.usable(split).is_ok(), "{:?}", ev.stand(split));
 
     let refused = fixture::insert_refused(
         &doc,
@@ -353,11 +342,7 @@ fn the_tilted_seat_plane_evaluates() {
         },
     );
     let ev = eval(&doc);
-    assert!(
-        matches!(ev.nodes.get(&split), Some(NodeResult::Ok(_))),
-        "{:?}",
-        ev.nodes.get(&split)
-    );
+    assert!(ev.usable(split).is_ok(), "{:?}", ev.stand(split));
     let Some(Node::Split { tool, .. }) = doc.node(split) else {
         panic!("the split");
     };
@@ -465,9 +450,9 @@ fn a_lone_zero_is_the_constant_of_its_slots_dimension() {
     );
     let built = eval(&doc);
     assert!(
-        matches!(built.nodes.get(&revolve), Some(NodeResult::Ok(_))),
+        built.usable(revolve).is_ok(),
         "the revolve about x builds: {:?}",
-        built.nodes.get(&revolve)
+        built.stand(revolve)
     );
     let axis = doc.output(revolve, 1).expect("a revolve defines its axis");
     let Ok(PoseValue::Axis(axis)) =
@@ -620,8 +605,8 @@ fn a_reads_role_is_in_the_content_key() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let ok = |ev: &Evaluation<f64>| match ev.nodes.get(&split) {
-        Some(NodeResult::Ok(v)) => (v.content_key, format!("{:?}", v.payload)),
+    let ok = |ev: &Evaluation<f64>| match ev.usable(split) {
+        Ok(v) => (v.content_key, format!("{:?}", v.payload)),
         other => panic!("the split builds: {other:?}"),
     };
     let ((key_first, body_first), (key_second, body_second)) = (ok(&ev_first), ok(&fresh));
@@ -678,7 +663,7 @@ fn a_repoint_replaces_the_read_and_its_role() {
     };
     assert_eq!(tool.role, None, "the role went with the read it qualified");
     assert!(
-        matches!(eval(&moved).nodes.get(&split), Some(NodeResult::Ok(_))),
+        eval(&moved).usable(split).is_ok(),
         "the split by the plane builds"
     );
     let refused = repoint(&doc, Operand::Var(frame)).expect_err("a frame is no plane");

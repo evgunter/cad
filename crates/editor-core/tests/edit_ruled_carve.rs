@@ -851,7 +851,7 @@ fn a_bore_a_radius_edit_puts_inside_the_sliver_vanishes_on_the_blends_verdict() 
     let want = -2.0 * sweep::test_support::rod_section_cut(ROD_R, ROD_FLAT, ROD_FILLET) * ROD_L
         + core::f64::consts::PI * a * a * ROD_L;
     assert!((dv - want).abs() < 1e-12, "ΔV {dv} vs {want}");
-    let res = editor_core::resolve_with_prior(
+    let res = editor_core::resolve::resolve_with_prior(
         editor_core::RunCtx {
             doc: &doc2,
             eval: &ev2,
@@ -872,7 +872,7 @@ fn a_bore_a_radius_edit_puts_inside_the_sliver_vanishes_on_the_blends_verdict() 
     };
     assert_eq!(
         diagnosis,
-        editor_core::Diagnosis::PredicateFlip {
+        editor_core::resolve::Diagnosis::PredicateFlip {
             predicate: "fillet3_ring_clearance",
             from: geom_core::Sign::Positive,
             to: geom_core::Sign::Negative,
@@ -908,8 +908,8 @@ fn the_consuming_carve_names_exactly_what_the_unbored_carve_does() {
             .iter()
             .map(|(n, e)| {
                 let shape = match e {
-                    editor_core::Entry::Unique(_) => "unique".to_string(),
-                    editor_core::Entry::Tied(v) => format!("tied {}", v.len()),
+                    editor_core::names::Entry::Unique(_) => "unique".to_string(),
+                    editor_core::names::Entry::Tied(v) => format!("tied {}", v.len()),
                 };
                 erase(format!("{n:?} -> {shape}"))
             })

@@ -17,7 +17,7 @@
 use crate::corpus;
 
 use editor_core::{
-    CancelToken, EvalOptions, NodeResult, ProfileDoc, SplitSide, ValuePayload, evaluate, load, save,
+    CancelToken, EvalOptions, ProfileDoc, SplitSide, ValuePayload, evaluate, load, save,
 };
 use geom_core::Tol;
 use topo::Body;
@@ -26,7 +26,7 @@ use topo::Body;
 fn bodies(ev: &editor_core::Evaluation<f64>) -> Vec<Body<f64>> {
     let mut out = Vec::new();
     for id in &ev.order {
-        let Some(NodeResult::Ok(v)) = ev.nodes.get(id) else {
+        let Ok(v) = ev.usable(*id) else {
             continue;
         };
         match &v.payload {
