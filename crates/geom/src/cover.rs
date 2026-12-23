@@ -554,6 +554,14 @@ fn finite<T: Real>(xs: &[T]) -> bool {
     xs.iter().all(|&x| geom_core::is_finite_length(x))
 }
 
+/// **The largest `|coordinate|` of a box** `(lo, hi)` along the world
+/// axes: a session box's reading of a cover, and the scale a foot's
+/// rounding is relative to ([`crate::one_foot::with_reads`]).
+pub fn box_reach<T: Real>((lo, hi): (Point3<T>, Point3<T>)) -> T {
+    let origin = Point3::origin();
+    (lo - origin).norm_inf().max((hi - origin).norm_inf())
+}
+
 fn finite_point<T: Real>(p: Point3<T>) -> bool {
     finite(&[p.x, p.y, p.z])
 }
