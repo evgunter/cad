@@ -440,6 +440,11 @@ fn holds(
         "{name}: a node's record holds an escalation ({found:?})"
     );
     assert!(
+        found.off_record > 0,
+        "{name}: no decision taken off a node's record was re-valued, so the row says nothing of \
+         them ({found:?})"
+    );
+    assert!(
         found.moved >= floor,
         "{name}: {} margins moved and re-valued, under the row's floor of {floor} — the row \
          compares less than it did ({found:?})",
