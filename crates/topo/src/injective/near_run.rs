@@ -22,14 +22,14 @@ use crate::entity::{EdgeKey, VertexKey};
 /// Two earlier stops fall back to a sound reading rather than refuse:
 /// the part's bracket to the other face's boundary and to its trim, each
 /// stepped to `RUN_CUTS / 4` cuts, keep the bracket they reached; and
-/// placement past `PLACEMENT_PIECES` piece reads hands the part to the
+/// the run of its feet past `FEET_PIECES` pieces hands the part to the
 /// cell reading. So a part costs at most `1.5 · RUN_CUTS` cuts (a half
 /// on the boundary and the trim, a whole on the cells) and
-/// `PLACEMENT_PIECES` piece reads. The wholeness search reads a point as
+/// `FEET_PIECES` pieces. The wholeness search reads a point as
 /// a part: first each of its face's boundary candidates (a vertex, and
 /// an edge's middle), then a station per cell read, so a face of `V`
 /// vertices and `E` edges costs at most
-/// `(V + E + WITNESS_CELLS) × (1.5 · RUN_CUTS + PLACEMENT_PIECES)`, and
+/// `(V + E + WITNESS_CELLS) × (1.5 · RUN_CUTS + FEET_PIECES)`, and
 /// a region ask per cell for its bound by its foot besides.
 pub(crate) const RUN_CUTS: u32 = 4096;
 
