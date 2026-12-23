@@ -11881,16 +11881,12 @@ fn window<T: geom::StoresFoot>(
             }
         }
         MeetSegment::Arc { circle, t0, t1 } => {
-            let carrier = geom::Curve3::Circle(circle);
-            let span = geom_brep::curve_pair::Span::new(&carrier, (t0, t1));
-            match span.place(p, geom::mid_param(t0, t1), band) {
+            match geom_brep::curve_pair::place_nearest(circle, (t0, t1), p, band) {
                 Ok(geom_brep::curve_pair::Place::Inside | geom_brep::curve_pair::Place::End(_)) => {
                     Window::In
                 }
                 Ok(geom_brep::curve_pair::Place::Past) => Window::Out,
-                Err(refusal) => Window::Unsure(refusal.escalation().unwrap_or_else(|_| {
-                    unreachable!("a circle's foot is its nearest point: its place walks nothing")
-                })),
+                Err(source) => Window::Unsure(source),
             }
         }
     }

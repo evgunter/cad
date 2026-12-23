@@ -5499,7 +5499,7 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
     // them; over neither, square to the face, the shorter bounds both.
     let side = floor.cross(e.dir.get()).normalize();
     let leans_over = Margin::of(side.dot(sheet));
-    let over = match choose_at("pm_census_ef_wall_over", leans_over, "F60", band) {
+    let over = match choose_at("pm_census_ef_wall_over", leans_over, "F61", band) {
         Pick::Positive => Some(side),
         Pick::Negative => Some(-side),
         Pick::Tie => None,
