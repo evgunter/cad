@@ -1042,10 +1042,9 @@ pub enum ContactUnbuilt {
     Foot,
     /// Making a support one face again merges it across an edge another
     /// contact's record holds a touch on, and that record cannot be read
-    /// on the merged face (a touch along a line of a cylinder's face by
-    /// another cylinder's edge is not recorded). Where two contacts each
-    /// hold the other's edge (pieces in a row, every seam on a touch),
-    /// each refuses so, and neither builds first.
+    /// on the merged face: a ball resting on the seam merged away touches
+    /// the merged wall at a point. A line's record is read again there, so
+    /// pieces in a row, every seam on a touch, blend in any order.
     Held,
 }
 
@@ -1075,7 +1074,7 @@ impl ContactUnbuilt {
             Self::Held => {
                 "would merge a support across an edge another contact's record holds, and that \
                  record cannot be read on the merged face; blend that contact first, or, where it \
-                 refuses the same way, draw a piece with its seam off the touch"
+                 refuses too, draw a piece with its seam off the touch"
             }
             Self::Foot => {
                 "has a band foot, or its touch's end, on a vertex of a support's rim (a seam within \
