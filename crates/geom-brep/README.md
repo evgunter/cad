@@ -316,11 +316,17 @@ last box holds the node, and the claim over that box is the node's own
 reading: `∇φ`'s one zero there by the Krawczyk operator, within the
 band of the carrier's end, its Hessian indefinite and its value decided
 Zero, re-read about the edge's end vertex at rest and stored nowhere.
+Where a side or a corner of the wall cuts the box, nothing past it is
+read: the same is decided at the end itself, the zero's distance by the
+Newton step to it, and the part of the box on the wall holds no other
+zero, `∇φ` being one-to-one over it.
 The chain stops about `√(εR)` from the node, `R` the surfaces' relative
 curvature radius, by a fixed rule: the arc's samples settle toward the
 node until `|∇φ|` times their distance from it falls to a fixed multiple
 of the band (about `8√(εR)`), and the last box is twice the end span's
-reach, which may be no more than a fixed multiple of that settle reach:
+reach, or twice a fixed multiple of that settle reach where the span
+reaches farther, the chain then cut toward the node until its last part
+lies in the box:
 a site in it and not at the node is assigned to no arc and escalates. The ray the arc's end names (C5) is
 the null ray of the node's Hessian whose sector holds the chain's last
 boxes, and it is the carrier's end tangent; a mismatch refuses.

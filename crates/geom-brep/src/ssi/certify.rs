@@ -2658,8 +2658,10 @@ fn span_hulls<T: geom_core::CertifiedBounds>(pcurve: &NurbsCurve2<T>) -> Option<
     Some(out)
 }
 
-/// The most a chain's end span is halved toward a node ([`chain_hulls`]): an `f64` parameter has no more bits to halve.
-const NODE_END_HALVINGS: usize = 64;
+/// The most halvings a chain takes about one node end ([`chain_hulls`]):
+/// a few for each of the twenty or so times an end span is halved to
+/// reach a box at the finest band the kernel runs, with room.
+const NODE_END_HALVINGS: usize = 128;
 
 /// `span`'s two halves at its parameter's midpoint, the one nearer the
 /// pcurve's end `end` first: each the control hull of the pcurve over
@@ -2722,15 +2724,24 @@ fn node_holds(hull: UvRect, at: (f64, f64), half: (f64, f64)) -> bool {
     holds(hull.u, at.0, half.0) && holds(hull.v, at.1, half.1)
 }
 
+/// The most a span of a chain may be as long as, as a share of its
+/// parameter distance from a node its chain ends at ([`chain_hulls`]).
+/// The surfaces' angle there is to first order that distance times a
+/// constant, so over a span no longer than half of it the angle varies
+/// by less than its least, and an enclosure exact to first order holds
+/// it off zero.
+const NODE_SPAN_SHARE: f64 = 0.5;
+
 /// **The chain a chart tube is laid on**: the pcurve's spans
-/// ([`span_hulls`]), and at an end that is a node, with the half-widths
-/// `nodes` records, the end span halved toward the end until its last
-/// part lies strictly in the node's box. The parts between are the
-/// chain's own spans, each as long as it is far from the node, so the
-/// tube is proved over them as over any other. A function of the pcurve
-/// and `nodes` alone, so every reader of a certificate's tube lays the
-/// chain limb 3 proved. `None` where a hull does not read, or no part
-/// lies in the box.
+/// ([`span_hulls`]), cut about each end that is a node whose box, of the
+/// half-widths `nodes` records, does not hold the end span: that span is
+/// halved toward the end until its last part lies strictly in the box,
+/// and every other part is halved until it is at most
+/// [`NODE_SPAN_SHARE`] as long as it is far from the end. A chain a march
+/// laid ends inside its node's box, graded toward it, and is not cut. The parts are the chain's spans, and the tube is proved
+/// over them as over any other. A function of the pcurve and `nodes`
+/// alone, so every reader of a certificate's tube lays the chain limb 3
+/// proved. `None` where a hull does not read, or no part lies in the box.
 fn chain_hulls<T: geom_core::CertifiedBounds>(
     pcurve: &NurbsCurve2<T>,
     nodes: NodeHalves,
@@ -2739,25 +2750,48 @@ fn chain_hulls<T: geom_core::CertifiedBounds>(
     for (end, half) in nodes.into_iter().enumerate() {
         let Some(half) = half else { continue };
         let at = pcurve_end(pcurve, &hulls, end)?;
+        let last = if end == 0 {
+            hulls.first()?
+        } else {
+            hulls.last()?
+        };
+        if node_holds(last.hull, at, half) {
+            continue;
+        }
+        // The spans still to be cut, the nearest the node last, and those
+        // cut, from the node outward.
+        if end == 0 {
+            hulls.reverse();
+        }
+        let node = {
+            let (lo, hi) = hulls.last()?.ends;
+            if end == 0 { lo } else { hi }
+        };
+        let mut cut = Vec::with_capacity(hulls.len());
         let mut halvings = 0;
-        loop {
-            let k = if end == 0 {
-                0
+        while let Some(span) = hulls.pop() {
+            let whole = if cut.is_empty() {
+                node_holds(span.hull, at, half)
             } else {
-                hulls.len().checked_sub(1)?
+                let (lo, hi) = span.ends;
+                let far = (lo - node).abs().min((hi - node).abs());
+                hi - lo <= NODE_SPAN_SHARE * far
             };
-            let last = *hulls.get(k)?;
-            if node_holds(last.hull, at, half) {
-                break;
+            if whole {
+                cut.push(span);
+                continue;
             }
             if halvings == NODE_END_HALVINGS {
                 return None;
             }
             halvings += 1;
-            let [near, far] = halved_toward(pcurve, &last, end)?;
-            let pair = if end == 0 { [near, far] } else { [far, near] };
-            hulls.splice(k..=k, pair);
+            let [near, far] = halved_toward(pcurve, &span, end)?;
+            hulls.extend([far, near]);
         }
+        if end == 1 {
+            cut.reverse();
+        }
+        hulls = cut;
     }
     Some(hulls)
 }
@@ -6288,7 +6322,7 @@ mod tests {
 
     /// **A run is cut along both axes, each against the pad graded for
     /// its own hull.** A linear pcurve of nine spans, each `(0.1, 0.05)`,
-    /// ending at a node of half-widths `0.05`, at pads `(0.5, 0.15)`:
+    /// ending at a node whose box holds the last, at pads `(0.5, 0.15)`:
     ///
     /// - the first two spans make a run (`(0.2, 0.1)`, within the graded
     ///   pads there), and the third would take its `v` extent to `0.15`,
@@ -6325,7 +6359,7 @@ mod tests {
         let ws = chart_tube(
             &pc,
             pad,
-            [None, Some((0.05, 0.05))],
+            [None, Some((0.11, 0.06))],
             crate::ssi::ChartLayout::Runs,
         )
         .expect("certified hulls");
@@ -8239,16 +8273,17 @@ mod node_end_rows {
     /// **A chain is read as ending at a node only where its end is at
     /// the node** (C2's node end): the node's own reading places the node
     /// within the band of the end, and its box is twice the end span's
-    /// reach, which may be no more than `NODE_BOX_REACH` of the node's
-    /// settle reaches. A chain along `v = ½` halving toward the node
+    /// reach, or twice `NODE_BOX_REACH` of the node's settle reaches where
+    /// the span reaches farther. A chain along `v = ½` halving toward the node
     /// and ending on it certifies, its end the node's. The same chain
     /// carried on past the node by twenty band escalations or a
     /// centimetre, or turning onto `u = ½` within its last span,
     /// escalates: limb 3's transverse enclosure straddles at the node,
     /// which no node box waives. Ending short of it by 1.56 cm, it is an arc's end and
-    /// no node's. One span onto the node is the node's just inside that
-    /// cap and escalates just past it, on the saddles of least singular
-    /// value 1 and 4, at every band.
+    /// no node's. One span onto the node ends at it from inside that cap,
+    /// its box the span's, and from just past it and from ten times as
+    /// far, its box the cap's and no wider, on the saddles of least
+    /// singular value 1 and 4, at every band.
     ///
     /// Red against: the node box read over the end span's reach with no
     /// bound by the node, and the end left unbound to the node.
@@ -8317,12 +8352,21 @@ mod node_end_rows {
                 ),
                 "σ {sigma}: one span reaching 0.99 of the cap {cap:e} ends at the node: {inside:?}"
             );
-            let past = onto(1.01 * cap);
-            assert!(
-                past.as_ref().is_err_and(SsiError::tube_enclosure_undecided),
-                "σ {sigma}: one span reaching 1.01 of the cap {cap:e} escalates at the node: \
-                 {past:?}"
-            );
+            for past in [1.01, 10.0] {
+                let got = onto((past * cap).min(0.49));
+                let Ok(SsiTube::Chart {
+                    nodes: [None, Some(half)],
+                    ..
+                }) = got
+                else {
+                    panic!("σ {sigma}: one span reaching {past} of the cap {cap:e}: {got:?}");
+                };
+                let most = NODE_BOX_REACH * cap * (1.0 + 1e-9);
+                assert!(
+                    half.0 <= most && half.1 <= most,
+                    "σ {sigma}: one span reaching {past} of the cap {cap:e} has the box {half:?}"
+                );
+            }
         }
     }
 }

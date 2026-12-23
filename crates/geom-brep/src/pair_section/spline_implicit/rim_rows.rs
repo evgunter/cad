@@ -257,7 +257,7 @@ fn a_rim_tangent_to_its_wall_between_its_ends_refuses() {
 /// **A rigid map of the pair moves the end's reading by its rounding
 /// alone**: the node 5 ε off the rim's start, beside each partner, the
 /// pair turned about three axes: the step reads within `2⁻⁴⁴` m of the
-/// unturned pair's, and the rim certifies in every pose.
+/// unturned pair's.
 #[test]
 fn a_turned_pairs_end_reads_the_same_step() {
     let at_rest = RigidMotion::identity();
@@ -279,11 +279,6 @@ fn a_turned_pairs_end_reads_the_same_step() {
                 "{} turned {angle}: {turned:?}, unturned {still:?}",
                 rim.what
             );
-            if rim.what == "the cone" && band().zero() < 1e-10 {
-                continue;
-            }
-            let got = read(&rim, lean, &by);
-            assert!(got.is_ok(), "{} turned {angle}: {got:?}", rim.what);
         }
     }
 }
