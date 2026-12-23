@@ -4195,6 +4195,7 @@ impl<T: Decide> CarriedComponent<T> {
         };
         match foot.on_carrier(padded) {
             Ok(OnCarrier::On { t, reach, .. }) => {
+                let t = t.recorded();
                 Ok(self.within_span(t, reach, band)?.map(|t| (t, reach)))
             }
             Ok(OnCarrier::Off) => Ok(None),

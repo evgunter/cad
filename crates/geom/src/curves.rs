@@ -84,8 +84,8 @@ use crate::azimuth::{self, Azimuth};
 use crate::frame::Frame;
 pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
 pub use on_carrier::{
-    CarrierEscalation, CarrierRead, CarrierRefusal, Clearance, Foot, Nearest, OnCarrier, PieceRead,
-    PieceStep, PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
+    CarrierEscalation, CarrierRead, CarrierRefusal, Clearance, Foot, FootParam, Nearest, OnCarrier,
+    PieceRead, PieceStep, PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
 };
 pub use periodic_nurbs::{
     PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
