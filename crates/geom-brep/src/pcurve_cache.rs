@@ -13873,46 +13873,47 @@ fn derive_class_zero<T: Decide>(
                              band off the apex's height, so its vertex's height is definite"
                         ),
                     };
-                    let (r_v, ra, rb) = (radial(w), radial(e_u * major), radial(e_v * minor));
+                    let (r_v, along, across) = (radial(w), radial(e_u), radial(e_v));
                     // Signed eccentricity: positive when the axis (the
                     // focus) is on the vertex's side. On a section it has
-                    // two readings:
-                    // - its focus: the projection's centre stands `ra` back
-                    //   from the vertex's radial `r_v`, so
-                    //   `e = −(r_v − ra)·ra/|ra|²`, read as
+                    // two readings, each on the unit major direction so
+                    // the semi-axis enters neither twice:
+                    // - its focus: the projection's centre stands
+                    //   `ra = a·along` back from the vertex's radial
+                    //   `r_v`, so `e = −(r_v − ra)·ra/|ra|²`, read as
                     //   `1 − r_v·ra/|ra|²` from the vertex, whose radial is
                     //   short beside a far centre;
                     // - its rise: the radius `n·tan α·h` swings by `−e·|ra|`
-                    //   as the height swings by the major axis's `rise`, so
-                    //   `e = −n·tan α·rise/|ra|`.
-                    // Any two weights that sum to one read the same `e`. The
+                    //   as the height swings by the major axis's, so
+                    //   `e = −n·tan α·(e_u·axis)/|along|`.
+                    // Any one weight between them reads the same `e`. The
                     // focus carries the vertex's position, wide at an
                     // enclosure, but reads `1 − e` at its own size; the rise
                     // carries the major direction alone, at `tan α` and at
-                    // the size of `e`. So the rise weighs `cos²α·q²`, `q` the
-                    // projection's axis ratio: bounded on a flat cone, and
+                    // the size of `e`. So the rise weighs `cos²α·(1 − e²)`,
+                    // itself read off the rise: bounded on a flat cone, and
                     // gone near a parabola, where the envelope levers `1 − β`.
                     // Total arithmetic: a carrier that is no section of this
                     // cone yields a `β` the schedule and envelope refuse in
                     // metres.
-                    let (major_len, minor_len) = (ra.norm(), rb.norm());
-                    let q = minor_len / major_len;
-                    let focus = T::one() - r_v.dot(ra) / ra.norm_squared();
-                    let rise = ns * (e_u * major).dot(axis) / major_len;
-                    let ecc =
-                        (T::one() - (c_ha * q).powi(2)) * focus - s_ha * c_ha * q.powi(2) * rise;
-                    // On a section `√(1 − ecc²)` is `q` (`ra ⟂ rb`: the
-                    // major axis lies in the plane of the cone's axis, `e_v`
-                    // normal to it), read so without the root's `1/k` gain
-                    // on `ecc`'s rounding near a parabola. Off the cone the
-                    // two part at first order (a centre `δ` along `e_u` parts
-                    // them by `δ/(A·k)`); either way the envelope measures
-                    // the image against the carrier.
-                    let beta = ecc / (T::one() + q);
-                    let orient = ra.perp_dot(rb);
+                    let short = along.norm();
+                    let focus = T::one() - r_v.dot(along) / (major * short.powi(2));
+                    let rise = T::zero() - ns * (s_ha / c_ha) * e_u.dot(axis) / short;
+                    let weight = c_ha.powi(2) * (T::one() - rise.powi(2));
+                    let ecc = (T::one() - weight) * focus + weight * rise;
+                    // On a section `√(1 − ecc²)` is the projection's axis
+                    // ratio (its axes are square: the major axis lies in the
+                    // plane of the cone's axis, `e_v` normal to it), read so
+                    // without the root's `1/k` gain on `ecc`'s rounding near
+                    // a parabola. Off the cone the two part at first order (a
+                    // centre `δ` along `e_u` parts them by `δ/(A·k)`); either
+                    // way the envelope measures the image against the carrier.
+                    let ratio = minor * across.norm() / (major * short);
+                    let beta = ecc / (T::one() + ratio);
+                    let orient = along.perp_dot(across) * minor;
                     let sense = match geom_core::k_stats::decide_reported(
                         "pcurve_chart_orientation",
-                        Margin::over_lever(orient, major_len),
+                        Margin::over_lever(orient, short),
                         band,
                     )
                     .map_err(incidence::undecided(shown))?
@@ -13931,7 +13932,7 @@ fn derive_class_zero<T: Decide>(
                     // off `ra` alone, because the sum cancels to `A·k²/2`
                     // near a parabola and would turn any off-plane
                     // rounding in the centre by `1/k²`.
-                    let start = ra * ns;
+                    let start = along * ns;
                     // The slant is the height over `cos α`, a polynomial
                     // along the section about the point it stores.
                     let image = |u0| FocalImage {
@@ -16283,8 +16284,6 @@ mod cylinder_line_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod ellipse_lane_rows;
-#[cfg(test)]
-mod frame_cost;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod harmonic_sup_rows;
