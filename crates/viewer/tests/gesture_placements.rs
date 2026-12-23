@@ -324,7 +324,7 @@ fn says_on_copy(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: RecipeNodeI
     )
     .iter()
     .any(|offer| {
-        offer.said.contains("placed copy") && offer.op == SessionOp::Follow(Selection::Node(body))
+        offer.said.contains(" alone") && offer.op == SessionOp::Follow(Selection::Node(body))
     })
 }
 
@@ -738,7 +738,7 @@ fn designer_as_worked_example() {
         pncad::geom_core::Tol::witness(),
     );
     assert!(
-        offers.iter().any(|offer| offer.said.contains("placed copy")
+        offers.iter().any(|offer| offer.said.contains(" alone")
             && offer.op == SessionOp::Follow(Selection::Node(bracket))),
         "on the placed copy, with a way to B: {offers:?}"
     );
@@ -1063,12 +1063,12 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         .find(|offer| matches!(offer.op, SessionOp::RepointPlacements { .. }))
         .expect("the button");
         assert!(
-            offer.label.starts_with("Re-point the copy "),
+            offer.label.starts_with("Re-point copy 2 of "),
             "{}",
             offer.label
         );
         assert!(
-            offer.said.starts_with("the copy ") && offer.said.contains(" copies "),
+            offer.said.starts_with("copy 2 of ") && offer.said.contains(" copies "),
             "{}",
             offer.said
         );
@@ -1076,9 +1076,11 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         // selected it is disabled, in the op's refusal's words. C2's is
         // the offer's button.
         let c1_source = doc.copied_read(c1).expect("C1's source");
-        let withheld = session.repoint_button(c1_source, Some(u));
+        let withheld = session
+            .repoint_button(c1_source, Some(u))
+            .expect("a button");
         assert!(
-            withheld.label.starts_with("Re-point the copy "),
+            withheld.label.starts_with("Re-point copy 1 of "),
             "gesture={gesture}: {}",
             withheld.label
         );
@@ -1097,26 +1099,26 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
             viewer::shown(&refused),
             "gesture={gesture}: its own words"
         );
-        // With C1 itself selected, C1's own row asks the check of C1 and
-        // says the op's refusal (the cycle), not that nothing is
-        // selected.
+        // With C1 itself selected, as its editor opens, C1's own row
+        // names no body to re-point onto and says what it waits for.
         let onto_itself = session
             .repoint_button(c1_source, Some(c1))
-            .op
-            .expect_err("C1's copy-of row is disabled with C1 selected");
-        let refused = session
-            .perform(SessionOp::RepointPlacements {
-                source: c1_source,
-                onto: c1.into(),
-            })
-            .refusal
-            .expect("the op refuses");
-        assert_eq!(
-            onto_itself,
-            viewer::shown(&refused),
-            "gesture={gesture}: C1 onto itself says the op's refusal"
+            .expect("a button");
+        assert!(
+            onto_itself.label.starts_with("Re-point copy 1 of ")
+                && onto_itself.label.ends_with('…')
+                && !onto_itself.label.contains(" onto "),
+            "gesture={gesture}: {}",
+            onto_itself.label
         );
-        let copy_of = session.repoint_button(doc.copied_read(c2).expect("C2's source"), Some(u));
+        assert_eq!(
+            onto_itself.op,
+            Err("select the body it should copy".to_owned()),
+            "gesture={gesture}: C1 is not a body for C1 to copy"
+        );
+        let copy_of = session
+            .repoint_button(doc.copied_read(c2).expect("C2's source"), Some(u))
+            .expect("a button");
         assert_eq!(
             (copy_of.label.as_str(), copy_of.op.as_ref()),
             (offer.label.as_str(), Ok(&offer.op)),
@@ -1125,6 +1127,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         assert_eq!(
             session
                 .repoint_button(doc.copied_read(c2).expect("C2's source"), None)
+                .expect("a button")
                 .op,
             Err(viewer::frame::SELECT_A_BODY_TO_RE_POINT_ONTO.to_owned()),
             "gesture={gesture}: with nothing selected the button waits for a body"
@@ -1177,7 +1180,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         Some(bracket),
         "C1's copy-of row reads bracket"
     );
-    let button = session.repoint_button(bracket, Some(u));
+    let button = session.repoint_button(bracket, Some(u)).expect("a button");
     assert!(
         button.label.starts_with("Re-point bracket onto "),
         "{}",
@@ -1866,8 +1869,7 @@ fn on_this_copy_at_depth_and_through_member_copies() {
             pncad::geom_core::Tol::witness(),
         );
         let ok = offers.iter().any(|offer| {
-            offer.said.contains("placed copy")
-                && offer.op == SessionOp::Follow(Selection::Node(body))
+            offer.said.contains(" alone") && offer.op == SessionOp::Follow(Selection::Node(body))
         });
         if !ok || viewer::world::built_on_copy(doc, n).map(|(c, _)| c) != Some(c2) {
             bad.push(format!(
@@ -1884,10 +1886,7 @@ fn on_this_copy_at_depth_and_through_member_copies() {
                 id,
                 pncad::geom_core::Tol::witness(),
             );
-            if !offers
-                .iter()
-                .any(|offer| offer.said.contains("placed copy"))
-            {
+            if !offers.iter().any(|offer| offer.said.contains(" alone")) {
                 bad.push(format!("profile {id:?}: {offers:?}"));
             }
         }

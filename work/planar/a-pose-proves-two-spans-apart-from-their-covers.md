@@ -4,7 +4,7 @@ kind: unit
 title: the curve-pair pose proves two spans apart from where each can lie before a carrier reading in the band escalates
 status: open
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: H
 ---
 
@@ -131,3 +131,5 @@ ONECOPY's logs, and on ATREST's and ONEHOME's where their goldens move.
 **Dual**, difficulty **H**: a new definite "apart" in the one reading
 every curve-pair consumer shares, argued from an interval enclosure; a
 wrong one silently passes bodies.
+
+- 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.

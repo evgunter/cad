@@ -775,6 +775,13 @@ test_utils::f6_variants! {
         PlacementFails,
         StrandedPick,
         InTheProduct,
+        NotInTheProduct,
+        PieceRead,
+        GroupApart,
+        WhichCopy,
+        WhichBody,
+        CopiesAnEarlierBody,
+        NotBroughtIn,
         NoValue,
         ClaimHeld,
     ];
