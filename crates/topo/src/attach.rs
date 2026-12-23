@@ -703,7 +703,7 @@ impl<T: Decide> Body<T> {
             let sides = self.sides(edge, &moved);
             for side in sides.unnamed(named, spelling) {
                 let face = sides.faces[side];
-                if !asked(face) || self.slot_chartless(sides.after[side]) {
+                if !asked(face) || self.slot_is_pending(sides.after[side]) {
                     continue;
                 }
                 let plane = match reading {
@@ -731,9 +731,9 @@ impl<T: Decide> Body<T> {
     /// vouch on, so it is not asked. A describing door mints described
     /// charts only, and a keys-only door's minted chart is asked of its
     /// [`Landing`] instead.
-    fn slot_chartless(&self, slot: Slot) -> bool {
+    fn slot_is_pending(&self, slot: Slot) -> bool {
         match slot {
-            Slot::Kept(key) => self.wears_no_chart(key),
+            Slot::Kept(key) => self.key_is_pending(key),
             Slot::Minted(_) => false,
         }
     }
@@ -845,7 +845,7 @@ impl<T: Decide> Body<T> {
     /// a minting door mints with one half on each side, does — unless
     /// `one_payload` (a certificate is a function of the payload it was
     /// taken on, and the move re-reads that payload), or the landing is
-    /// chartless ([`Landing::chartless`]: a pending face has no chart for
+    /// pending ([`Landing::pending`]: a pending face has no chart for
     /// a certificate to vouch on, and
     /// no description can name it, so that side asks nothing). Scaffold
     /// and null edges carry no certificate: they neither strand nor
@@ -865,7 +865,7 @@ impl<T: Decide> Body<T> {
         let Landing {
             old,
             after,
-            chartless,
+            pending,
         } = landing;
         if after == Slot::Kept(old) || refusals_lifted() {
             return Ok(());
@@ -881,7 +881,7 @@ impl<T: Decide> Body<T> {
                 edges: stranded.into_iter().map(|(e, _)| e).collect(),
             });
         }
-        if one_payload || chartless {
+        if one_payload || pending {
             return Ok(());
         }
         let unvouched = self.unvouched(edges, moved, |_| true, &Reading::Keys)?;
@@ -929,7 +929,7 @@ impl<T: Decide> Body<T> {
     /// pcurve rows stand. Then no unlisted edge is stranded
     /// ([`EulerOpError::RechartUndescribed`], every one named, in
     /// `edges` order). Then, unless the move keeps its key, re-reads
-    /// one payload (`one_payload`) or lands chartless, each certified
+    /// one payload (`one_payload`) or lands pending, each certified
     /// edge no description names on `onto` is asked as
     /// [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing) asks one: on a plane, by
     /// residual ([`EulerOpError::RechartOffBoundary`] /
@@ -1020,7 +1020,7 @@ impl<T: Decide> Body<T> {
                 });
             }
         }
-        if !(keeps || one_payload || landing.chartless) {
+        if !(keeps || one_payload || landing.pending) {
             let reading = Reading::Residuals {
                 door,
                 band: band()?,
@@ -2174,23 +2174,23 @@ impl Slot {
 pub(crate) struct Landing {
     pub(crate) old: SurfaceKey,
     pub(crate) after: Slot,
-    pub(crate) chartless: bool,
+    pub(crate) pending: bool,
 }
 
 impl<T: Decide> Body<T> {
     /// The landing of a boundary leaving `old` for a face given `spec`
     /// (`Inherit` keeping `old`).
     pub(crate) fn landing_of_spec(&self, old: SurfaceKey, spec: &FaceSurface<T>) -> Landing {
-        let chartless = match spec {
-            FaceSurface::Inherit => self.wears_no_chart(old),
+        let pending = match spec {
+            FaceSurface::Inherit => self.key_is_pending(old),
             FaceSurface::New { .. } | FaceSurface::Slot { .. } => false,
             FaceSurface::Pending { .. } => true,
-            FaceSurface::Shared { key, .. } => self.wears_no_chart(*key),
+            FaceSurface::Shared { key, .. } => self.key_is_pending(*key),
         };
         Landing {
             old,
             after: Slot::of_spec(spec, old),
-            chartless,
+            pending,
         }
     }
 
@@ -2199,13 +2199,13 @@ impl<T: Decide> Body<T> {
         Landing {
             old,
             after: Slot::Kept(key),
-            chartless: self.wears_no_chart(key),
+            pending: self.key_is_pending(key),
         }
     }
 
     /// Whether `key`'s slot is pending. A key that does not resolve is
     /// not: the door's own lookups refuse it.
-    pub(crate) fn wears_no_chart(&self, key: SurfaceKey) -> bool {
+    pub(crate) fn key_is_pending(&self, key: SurfaceKey) -> bool {
         self.surfaces.get(key).is_some_and(SurfaceSlot::is_pending)
     }
 }
@@ -4044,7 +4044,7 @@ mod tests {
     /// none names the new key. `mfkrh` and `mfkrh_minting` each name all
     /// four, in cycle order, and write nothing; through the lift `mfkrh`
     /// lands and tier 3 reports the promoted face's residuals at rest.
-    /// `mfkrh_plug` takes the same ring: its pending face is chartless,
+    /// `mfkrh_plug` takes the same ring: its new face is pending,
     /// and nothing is asked to vouch on a face with no chart.
     #[test]
     fn mfkrh_onto_a_far_plane_is_refused_unvouched_where_a_chart_is_taken() {
@@ -4082,7 +4082,7 @@ mod tests {
         let plugged = body.mfkrh_plug(ring, geom_brep::FaceSense::of_same_sense(sense));
         assert!(
             plugged.is_ok(),
-            "the plug's pending face is chartless, so nothing is asked to vouch on it: {plugged:?}"
+            "the plug's new face is pending, so nothing is asked to vouch on it: {plugged:?}"
         );
     }
 
@@ -4456,14 +4456,14 @@ mod tests {
         (body, top, front, killed.unwrap())
     }
 
-    /// **A kill onto a chartless face asks nothing to vouch on it.** The
+    /// **A kill onto a pending face asks nothing to vouch on it.** The
     /// front face killed into the cap: on the cap's own plane, the
     /// front's three other edges land on a chart none of them names, and
     /// `kef` refuses them unvouched; with the cap first moved onto the
     /// pending slot, which none of its edges names, the
     /// same kill is taken, since nothing vouches on a face with no chart.
     #[test]
-    fn a_kill_onto_a_chartless_face_asks_nothing_to_vouch_on_it() {
+    fn a_kill_onto_a_pending_face_asks_nothing_to_vouch_on_it() {
         let (mut body, top, front, killed) = front_imaged_off_the_cap();
         let refused = body.clone().kef(killed);
         assert!(
@@ -4495,7 +4495,7 @@ mod tests {
     /// and the plug, whose caller picks no chart, the door that takes
     /// one. Each door's strand text and unvouched text is raised for
     /// real, at that door, and pinned apart; the plug's face is
-    /// chartless, so it raises only the strand.
+    /// pending, so it raises only the strand.
     #[test]
     fn the_euler_doors_refusals_end_in_their_own_lever() {
         let mint = "Recourse: mint the face on a chart its certified edges name, or mint it on \
@@ -4630,11 +4630,11 @@ mod tests {
     /// the chart the ring's edges name — here the demoting face's own,
     /// `Inherit` — is taken. A ring whose edges are images in the cap's
     /// chart (the demoted membrane) strands nothing on the pending face,
-    /// and nothing is asked to vouch on a chartless face: the plug takes
+    /// and nothing is asked to vouch on a pending face: the plug takes
     /// it, and so does the describing door moving the membrane, so
     /// promoted, onto a pending slot with no re-descriptions.
     #[test]
-    fn mfkrh_plug_refuses_a_strand_and_asks_nothing_on_its_chartless_face() {
+    fn mfkrh_plug_refuses_a_strand_and_asks_nothing_on_its_pending_face() {
         let (mut body, _, ring) = holed_top();
         let stranded = body
             .mfkrh_plug(ring, geom_brep::FaceSense::ALONG)
@@ -4673,7 +4673,7 @@ mod tests {
         );
         assert!(
             moved.is_ok(),
-            "the describing door asks nothing on a chartless face either: {moved:?}"
+            "the describing door asks nothing on a pending face either: {moved:?}"
         );
     }
 
@@ -4893,13 +4893,13 @@ mod tests {
         }
     }
 
-    /// **A chartless landing still asks the strand**: with the cap on
+    /// **A pending landing still asks the strand**: with the cap on
     /// a pending slot, the half's rim edges, images in
     /// the half's own chart, are stranded by the kill all the same, so
     /// `kef` refuses them as stranded and its twin listing nothing
     /// refuses them undescribed.
     #[test]
-    fn a_chartless_landing_still_asks_the_strand_at_both_kills() {
+    fn a_pending_landing_still_asks_the_strand_at_both_kills() {
         let (mut body, top, _, he) = half_cap_on_own_key();
         let sense = sense(&body, top);
         body.lifting_rechart_refusals_for_tests(|b| {
@@ -4911,7 +4911,7 @@ mod tests {
             )
         })
         .unwrap();
-        assert!(body.wears_no_chart(surf(&body, top)));
+        assert!(body.key_is_pending(surf(&body, top)));
         let err = refused(&mut body, |b| b.kef(he).unwrap_err());
         assert!(
             matches!(

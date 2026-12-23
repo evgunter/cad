@@ -18,7 +18,7 @@ Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #
 2. `vtxfac::one_carrier` (`crates/topo/src/boolean/vtxfac.rs:1821`) runs the ladder first. When the ladder refuses, it falls back at runtime to a raw datum comparison (`paired_with`, `bool_held_carrier_datum`). So cone×cone is decidable here and refused by the ladder.
 3. `merge_faces::faces_continue` (`crates/topo/src/merge_faces.rs:2498`) reads `OutsideInventory` as `Ok(false)` (`:2599`). That is a silent "no merge" rather than a typed refusal.
 4. `euler_ring::Body::same_chart` (`crates/topo/src/euler_ring.rs:1771`): key equality plus payload pointer equality.
-5. `chart_region::surface_bits_equal` (`crates/topo/src/chart_region.rs:2383`): exact bits.
+5. `chart_region::surface_bits_equal` (`crates/topo/src/chart_region.rs:2670`): exact bits.
 6. `step-import` `adopt::coincident_surfaces` (`crates/step-import/src/adopt.rs:1216`): raw f64 `<= eps`, planes only, `_ => false`. No margin is decided (EXCH's file).
 7. `CoincidentSurfaces` decided inside the C5 arms with their own margins (`sphere_sphere_section`, `cylinder_cylinder_section` in `crates/geom-brep/src/intersect.rs`).
 
@@ -62,3 +62,13 @@ arm (`boolean::carrier_eq::cylinder_data`: `carrier_cyl_axis_parallel`,
 fact at its own lever. The torus pair already shares one decision
 between the two (`pair_section::torus_coincidence`); the cylinder pair
 could share the pose's the same way.
+
+## 2026-12-22: the injectivity walk is no eighth reading (EMBEDWALK)
+
+The embedding walk's one-chart reading (`clearance::one_sphere`, PR
+9355) had become an eighth: it asked whether two faces' lifted carriers
+were one sphere through reading 5, `surface_bits_equal`, and its answer
+reached the embedding verdict. It now reads the record the two faces
+wear (one `SurfaceKey`, in one body), per DESIGN `[coincidence.door]`,
+and compares no values. Reading 5 is private to `chart_region`, where
+`declared_chart` is its one reader.
