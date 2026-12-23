@@ -563,7 +563,7 @@ fn b_diamond_through_brick_exact() {
     assert_eq!(vol(&out), 14.0);
     let r = run(topo::intersect, &a, &b);
     let core = |v: f64, what: &str| {
-        assert!((v - 2.0).abs() <= 2.0 * f64::EPSILON, "{what}: {v}");
+        assert!(v.to_bits().abs_diff(2.0_f64.to_bits()) <= 1, "{what}: {v}");
     };
     core(vol(&body_of(&r).body), "diamond core");
     let r = run(union, &a, &b);

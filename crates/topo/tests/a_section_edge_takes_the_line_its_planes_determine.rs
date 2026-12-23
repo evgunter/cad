@@ -75,16 +75,27 @@ fn a_splits_section_edges_lie_along_their_planes_lines() {
     }
 }
 
-/// **A boolean's seam does too**, each operand's chord on the one line. Red
-/// with either operand's minted as the chord of its ends.
+/// **A boolean's seam does too**, in every operation and either operand
+/// first. Red with the first operand's chord drawn between its ends. The
+/// result keeps that operand's copy of each seam edge, so the second's
+/// chord, which is read off the same two planes, shows in no result and is
+/// not held here.
 #[test]
 fn a_booleans_seam_edges_lie_along_their_planes_lines() {
+    let tol = Tol::witness();
     let sliver = far_sliver((0.0, 1e-3), (0.0, 1.0), (0.0, 1.0));
     let block = far_sliver((-1.0, 1.0), (-1.0, 2.0), (0.625, 2.0));
-    let kept = topo::subtract(&sliver, &block, Tol::witness()).unwrap();
-    let (edges, turn) = section_turn(&kept.body().unwrap().body, OUT.z + 0.625);
-    assert_eq!(edges, 4, "the seam is a rectangle");
-    assert!(turn < SLACK, "a seam edge turned by {turn:e}");
+    for (order, a, b) in [("sliver", &sliver, &block), ("block", &block, &sliver)] {
+        for (op, out) in [
+            ("union", topo::union(a, b, tol)),
+            ("intersect", topo::intersect(a, b, tol)),
+            ("subtract", topo::subtract(a, b, tol)),
+        ] {
+            let (edges, turn) = section_turn(&out.unwrap().body().unwrap().body, OUT.z + 0.625);
+            assert!(edges >= 4, "{op}, {order} first: {edges} seam edges");
+            assert!(turn < SLACK, "{op}, {order} first: turned by {turn:e}");
+        }
+    }
 }
 
 /// **A split along a cylinder's axis holds its two rulings along the

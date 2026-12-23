@@ -1597,18 +1597,8 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             // The chord runs along the two planes' common line: straight
             // on both sides.
             Some(GermLane::Planar) => (
-                sa.curve(
-                    &mut red.a,
-                    &plan_a,
-                    JoinLane::Planar(Some(gb.clone())),
-                    leave_a,
-                )?,
-                sb.curve(
-                    &mut red.b,
-                    &plan_b,
-                    JoinLane::Planar(Some(ga.clone())),
-                    leave_b,
-                )?,
+                sa.curve(&mut red.a, &plan_a, JoinLane::Planar(gb.clone()), leave_a)?,
+                sb.curve(&mut red.b, &plan_b, JoinLane::Planar(ga.clone()), leave_b)?,
             ),
             // Both sides' chords are arcs of one carried component, seated
             // at its seat site ([`carried_seats`]).
@@ -1648,7 +1638,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             // ruling, no section of the pair names it.
             Some(GermLane::PlaneWall(plane)) => (
                 if along_line(Operand::B) {
-                    sa.curve(&mut red.a, &plan_a, JoinLane::Planar(None), leave_a)?
+                    sa.curve(&mut red.a, &plan_a, JoinLane::AlongRuling, leave_a)?
                 } else {
                     sa.bool_planar_curve(
                         &mut red.a,
@@ -1675,7 +1665,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     leave_a,
                 )?;
                 let curve_b = if along_line(Operand::A) {
-                    sb.curve(&mut red.b, &plan_b, JoinLane::Planar(None), leave_b)?
+                    sb.curve(&mut red.b, &plan_b, JoinLane::AlongRuling, leave_b)?
                 } else {
                     let window = cone_window(&red.a, germ.a_face, &ga, band);
                     sb.bool_planar_curve(
@@ -6463,7 +6453,7 @@ mod self_check_rows {
             .segment_curve(
                 &mut body.clone(),
                 &plan,
-                JoinLane::Planar(None),
+                JoinLane::AlongRuling,
                 crate::chord_join::Leave {
                     at: [
                         (h1, Vec3::new(1.0, 0.0, 0.0)),

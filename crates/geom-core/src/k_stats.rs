@@ -1523,14 +1523,11 @@ pub fn decide_passing<T: Decide, A: MarginTerms, N: Names>(
 /// clears the band's zero exactly (`gap − zero`: the cell holds no point
 /// within the zero band, `geom-brep`'s spline incidence `past_zero`).
 /// There is no `Band` parameter, so such a margin cannot be read
-/// against the band by mistake.
-///
-/// It is also for a choice between two sound candidates that differ by
-/// more than rounding, such as an edge's two certified lines up to half the
-/// band's zero apart. A later decision can read which was taken, so a box
-/// whose members take different ones certifies for none of them: the
-/// outcome is on the record, and a box that leaves it open escalates. A
-/// choice between candidates the same to rounding is [`choose`]'s.
+/// against the band by mistake. A heuristic's choice between sound
+/// candidates is neither: it is [`choose`]'s. A choice that a reader does
+/// rest on, since a later decision can read which candidate was taken, is
+/// no heuristic's and is proved here: which of two certified lines an edge
+/// takes (`geom-brep`'s `edge_line`).
 ///
 /// # Errors
 ///
@@ -1580,12 +1577,7 @@ pub enum Pick {
 /// alone and outside the log under its ledger row: the least band, as
 /// [`prove`] reads, with no `Band` parameter; unlike it, not logged,
 /// since no outcome is a reading. Either candidate is sound, so a choice
-/// that escalated would hand the driver a cue no box answers.
-///
-/// **It is for candidates that are the same to rounding wherever some
-/// member of a box could take either.** Where they differ by more, a member
-/// may have been built on the other one and read otherwise later, which
-/// nothing off the log shows: such a choice is [`prove`]'s. The row
+/// that escalated would hand the driver a cue no box answers. The row
 /// (`ledger_row`, in `docs/predicate-dimension-audit.md`) argues why no
 /// reader rests on the pick, and `geom-core`'s `flagged_census` checks it
 /// exists. Its K samples still reach the sink under `name`.

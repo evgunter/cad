@@ -5037,17 +5037,17 @@ fn holding_spare<T: Real>(
 /// vertex does not have, and it is asked as it is stored, carrying the
 /// start vertex's own stand-off to the end.
 ///
-/// **The sine between the normals is not asked.** The direction carries
-/// their error over it, and a direction that is off misses the end vertex
-/// by its error times the length, which is what `edge_line` reads. So a
-/// line of nearly parallel planes is passed over where it does harm, at the
-/// size of the harm, and a threshold on the sine would only refuse the
-/// boxes that straddle it. Two parallel planes hold no line: an edge is cut
-/// by two planes that cross, which its caller has decided.
+/// Nearly parallel planes give a poor direction, and need no rule of their
+/// own: it misses the end vertex by its error times the length, which is
+/// what `edge_line` reads. Exactly parallel planes give none, and the line
+/// is poison. An edge is cut by two planes that cross, which its caller has
+/// decided, so that is refused and not drawn as a chord.
 ///
 /// # Errors
 ///
-/// A box that leaves undecided whether the planes' line holds the edge.
+/// `edge_line_holds`, undecided: over a box whose members part on whether
+/// the planes' line holds the edge, and on a margin that is no number where
+/// the planes are parallel, or a box of them holds a parallel pair.
 pub fn planes_segment<T: Decide>(
     planes: [&Surface<T>; 2],
     ends: (Point3<T>, Point3<T>),
@@ -8508,6 +8508,45 @@ mod tests {
         Surface::Plane {
             frame: geom::Frame::new(origin, n, Vec3::unit_x()),
         }
+    }
+
+    /// **The planes' line runs through the start vertex.** A metre edge on
+    /// the floor whose start stands `0.2ε` over it and its end `0.2ε`
+    /// under: the line keeps the start and misses the end by the whole
+    /// `0.4ε`. Red with the line run through the end vertex, or midway.
+    #[test]
+    fn the_planes_line_runs_through_the_start_vertex() {
+        let lift = 0.2 * band().zero();
+        let floor = plane_at(Point3::origin(), Vec3::unit_z());
+        let wall = plane_at(Point3::origin(), Vec3::unit_y());
+        let ends = (Point3::new(0.0, 0.0, lift), Point3::new(1.0, 0.0, -lift));
+        let spec = planes_segment([&floor, &wall], ends, band())
+            .unwrap()
+            .unwrap();
+        let line = spec.carrier.as_line().unwrap();
+        assert!(line.distance(ends.0) < 1e-3 * lift, "off its start");
+        assert!((line.distance(ends.1) - 2.0 * lift).abs() < 1e-3 * lift);
+    }
+
+    /// **Parallel planes cut no edge, and are refused, not drawn as a
+    /// chord**: one plane twice at `f64`, and over a box a pair whose sine
+    /// is `0 ± 1e-3`. Red with either answered a line.
+    #[test]
+    fn parallel_planes_are_refused() {
+        fn refused<T: Decide>(sine: T) -> Option<&'static str> {
+            let floor = plane_at(Point3::origin(), Vec3::unit_z());
+            let up = (T::one() - sine * sine).sqrt();
+            let other = plane_at(Point3::origin(), Vec3::new(T::zero(), sine, up));
+            let ends = (
+                Point3::origin(),
+                Point3::new(T::one(), T::zero(), T::zero()),
+            );
+            let left = planes_segment([&floor, &other], ends, band()).err();
+            left.map(|diag| diag.predicate.unwrap())
+        }
+        assert_eq!(refused(0.0), Some("edge_line_holds"));
+        let over = geom_core::Interval::from_bounds(-1e-3, 1e-3);
+        assert_eq!(refused(over), Some("edge_line_holds"));
     }
 
     /// **A box whose members take different lines takes neither.** A metre
