@@ -57,11 +57,10 @@ fn outcome<T: profile::ArcCarrierScalar>(leg: ArcData<f64>) -> Result<Outcome, S
             ReplayErrorKind::Path(PathError::ArcSweepNotShortOfFullTurn { .. }) => {
                 Ok(Outcome::NotShortOfFullTurn)
             }
-            ReplayErrorKind::Path(PathError::Escalated { gate, .. })
-                if gate == profile::Gate::PathArcSweepFull =>
-            {
-                Ok(Outcome::EscalatesAtTheGate)
-            }
+            ReplayErrorKind::Path(PathError::Escalated {
+                gate: profile::Gate::PathArcSweepFull,
+                ..
+            }) => Ok(Outcome::EscalatesAtTheGate),
             other => Err(format!("{other:?}")),
         },
     }
