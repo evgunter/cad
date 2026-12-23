@@ -2189,6 +2189,10 @@ impl ViewerApp {
         ) {
             ops.insert(0, stand);
         }
+        // A variable declared by itself for a text a field refused: the
+        // text is entered again, and is taken, refused for what is still
+        // wrong with it, or offered the next name it lacks.
+        ops.extend(self.drafts.reenter());
         let offered = core::mem::take(&mut self.offered);
         let unsaid = self.drafts.has_dropped() || self.tools.has_dropped();
         if ops.is_empty() && offered.is_empty() && notices.is_empty() && !unsaid {
@@ -2298,6 +2302,7 @@ impl ViewerApp {
             }) {
                 notices.extend(self.drafts.take_heard(
                     heard,
+                    crate::drafts::Asked::of(&accepted_op),
                     &mut self.tools,
                     self.session.committed_doc(),
                 ));
@@ -2408,7 +2413,7 @@ impl ViewerApp {
         }
         let refusal = frame::batch_refusal(refusal, &performed, self.session.committed_doc());
         let retyped = frame::retype_draft(&performed, refusal.as_ref());
-        // A parse refusal held in its field is said under the field
+        // A refused text held in its field is said under the field
         // (`pane::properties::refused_words`), and not again here.
         let verdict = frame::frame_status(
             &notices,
@@ -2416,13 +2421,13 @@ impl ViewerApp {
             refusal.as_ref().filter(|_| retyped.is_none()),
             frame::refusal_speaker(&performed, self.session.committed_doc()),
         );
-        // The refuse-then-offer pair for a parse refusal: hold the
+        // The refuse-then-offer pair for a refused text: hold the
         // refused text in the field it was typed into so acting on the
         // refusal does not cost it, and — for an unknown variable
-        // name — prefill the add-variable affordance with the name it
-        // offers to create (dimension deliberately left unpicked). Any
+        // name — prefill the add-variable form with the name it offers
+        // to create, for the entry that asked (`Drafts::asker`). Any
         // other entry at the field holding the text — a number or a
-        // text, landed or refused for any reason but its parse —
+        // text, landed or refused for any reason but its text —
         // releases it back to the document, which now says what became
         // of what the user asked for. An entry at another field leaves
         // it standing.
@@ -3037,24 +3042,26 @@ impl ViewerApp {
     /// **The New… form**: one name field, `width` points wide. The field
     /// is a draft; the op is emitted only by its commit, gated on
     /// `Refusal::new_document_name`, the door's own name check, so the
-    /// button cannot offer a click the door refuses. Out of it the
+    /// button cannot offer a click the door refuses, and Enter in the
+    /// field is that click. Out of it the
     /// button shows that refusal's own words.
     fn new_document_form(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, width: f32) {
         let Some(name) = self.drafts.new_doc_name.as_mut() else {
             return;
         };
-        crate::widgets::door_field(
+        let field = crate::widgets::door_field(
             ui,
             egui::TextEdit::singleline(name)
                 .hint_text("document name")
                 .desired_width(width),
             egui::Id::new(NEW_DOCUMENT_FIELD),
         );
+        let entered = crate::widgets::entered(ui, &field);
         let named = Refusal::new_document_name(name).map(|named| named.as_str().to_owned());
         let blocked = named.as_ref().err().map(crate::shown);
         let closing =
             crate::widgets::commit_row(ui, NEW_DOCUMENT_COMMIT, blocked.as_deref(), |_| {});
-        if closing.commit
+        if (closing.commit || entered)
             && let Ok(name) = named
         {
             ops.push(SessionOp::NewDocument { name });
@@ -6721,6 +6728,91 @@ mod properties_pane_tests {
         }
     }
 
+    /// **A name typed as a placement's value is joined to it**: the offer
+    /// asks nothing, since the freedom decides the dimension, and taking
+    /// it declares the variable at the value's number and writes the
+    /// bundle that reads it, as one step.
+    #[test]
+    fn a_name_typed_as_a_placements_value_is_joined_to_it() {
+        let slide = <pncad::document::Coord>::slide(pncad::document::TargetAxis::X);
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        let tool = crate::placement::PlacementEditor::edit(
+            driven.app.session.committed_doc(),
+            placement(),
+        )
+        .expect("the startup copy is a placement");
+        driven.app.tools.open_placement(tool);
+        let press = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let select_all = press(egui::Key::A, egui::Modifiers::COMMAND);
+        let enter_key = press(egui::Key::Enter, egui::Modifiers::NONE);
+        let enter = |driven: &mut Driven, text: &str| {
+            let painted = driven.quiet();
+            let field = painted
+                .windows(2)
+                .find(|pair| pair[0].0.starts_with(&format!("{} =", slide.name())))
+                .map(|pair| pair[1].1.center())
+                .expect("the slide along x is drawn");
+            driven.click_at(field);
+            driven.frame(vec![select_all.clone()]);
+            driven.frame(vec![egui::Event::Text(text.to_owned())]);
+            driven.frame(vec![enter_key.clone()]);
+            driven.settle();
+        };
+        let written = |driven: &Driven| {
+            let doc = driven.app.session.committed_doc();
+            let editor = crate::placement::PlacementEditor::edit(doc, placement()).expect("held");
+            let door = editor.door().expect("open").base.clone();
+            door.constraints
+                .iter()
+                .filter_map(|constraint| constraint.value())
+                .find(|value| value.coord.name() == slide.name())
+                .map(|value| crate::placement::value_text(doc, &value.by))
+        };
+        enter(&mut driven, "5 mm");
+        assert_eq!(written(&driven).as_deref(), Some("5 mm"), "premise");
+        let states = driven.app.session.history().len();
+
+        enter(&mut driven, "gap");
+        assert_eq!(driven.app.drafts.new_variable_name, "gap", "offered");
+        assert!(
+            !driven.quiet().iter().any(|(run, _)| run == "scalar"),
+            "the freedom decides"
+        );
+        driven.click(crate::pane::properties::NEW_VARIABLE_COMMIT);
+        driven.settle();
+        let doc = driven.app.session.committed_doc();
+        let gap = doc.var_named("gap").expect("declared");
+        assert_eq!(
+            crate::props::variable_value(doc, gap),
+            Some(crate::props::SlotValue::Continuous(0.005)),
+            "at the value's number"
+        );
+        assert_eq!(written(&driven).as_deref(), Some("gap"), "and it reads it");
+        assert_eq!(driven.app.session.history().len(), states + 1, "one step");
+        assert!(
+            driven
+                .app
+                .tools
+                .placement()
+                .is_some_and(|tool| !tool.holds_changes()),
+            "the editor stands on what was written"
+        );
+
+        // A text whose second name is unknown too is entered again once
+        // the first is there, and the second offered.
+        enter(&mut driven, "gap + a");
+        driven.click(crate::pane::properties::NEW_VARIABLE_COMMIT);
+        driven.settle();
+        assert_eq!(written(&driven).as_deref(), Some("gap + a"));
+    }
+
     /// **The placement editor derives one draft state's bundle once**:
     /// frames drawn over one draft, a value typed into a field and not
     /// yet committed among them, leave the session's one proposal of it
@@ -7585,6 +7677,31 @@ mod properties_pane_tests {
             self.click_at(at);
         }
 
+        /// **Open the one offer's menu**: its button is an arrow, drawn
+        /// and not typed, after the words it stands beside. Answers where
+        /// it is.
+        fn open_offer(&mut self) -> egui::Pos2 {
+            let painted = self.frame(Vec::new());
+            let [words] = painted
+                .iter()
+                .filter(|(run, _)| run == crate::pane::properties::OFFERED)
+                .map(|(_, rect)| *rect)
+                .collect::<Vec<_>>()[..]
+            else {
+                panic!("one offer: {painted:?}")
+            };
+            let spacing = egui::style::Spacing::default();
+            let at = egui::pos2(
+                words.right()
+                    + spacing.item_spacing.x
+                    + spacing.button_padding.x
+                    + spacing.icon_width / 2.0,
+                words.center().y,
+            );
+            self.click_at(at);
+            at
+        }
+
         /// **Open the `n`th doors menu painted** — its `…`, in paint
         /// order.
         fn open_doors(&mut self, n: usize) {
@@ -7765,8 +7882,7 @@ mod properties_pane_tests {
                     && (rect.center().y - line.y).abs() < 4.0),
             "the offer sits on the row it is about, beside its doors ({line:?}): {painted:?}"
         );
-        let opened = Driven::only(&painted, "▾");
-        pane.click_at(opened);
+        let opened = pane.open_offer();
         let painted = pane.quiet();
         let at = painted
             .iter()
@@ -8126,7 +8242,7 @@ mod properties_pane_tests {
             .committed_doc()
             .slot(extrude(), SlotId::Distance);
         let steps = pane.app.session.history().len();
-        pane.click("▾");
+        pane.open_offer();
         pane.click(crate::pane::properties::KEEP_SEPARATE);
         let after = pane.quiet();
         assert!(
@@ -8275,7 +8391,7 @@ mod properties_pane_tests {
             .label
             .clone();
         let steps = pane.app.session.history().len();
-        pane.click("▾");
+        pane.open_offer();
         pane.click(&offer);
         assert_eq!(
             pane.app.drafts.name_draft,
@@ -14962,6 +15078,44 @@ mod properties_pane_tests {
                 self.driven.click_at(at);
                 at
             }
+        }
+
+        /// **A name typed as a mate's offset is joined to it**, an empty
+        /// field standing for no offset, so the variable starts at zero.
+        #[test]
+        fn a_name_typed_as_a_mates_offset_is_joined_to_it() {
+            let mut mated = Mated::new();
+            let offset = mated
+                .painted()
+                .iter()
+                .find(|(run, _)| run == "offset =")
+                .expect("the offset row")
+                .1;
+            mated
+                .driven
+                .click_at(egui::pos2(offset.right() + 30.0, offset.center().y));
+            mated
+                .driven
+                .frame(vec![egui::Event::Text("gap".to_owned())]);
+            mated.click("mate 2", 0);
+            let states = mated.driven.app.session.history().len();
+            mated
+                .driven
+                .click(crate::pane::properties::NEW_VARIABLE_COMMIT);
+            mated.driven.settle();
+            let doc = mated.driven.app.session.committed_doc();
+            let gap = doc.var_named("gap").expect("declared");
+            assert_eq!(
+                crate::props::variable_value(doc, gap),
+                Some(crate::props::SlotValue::Continuous(0.0))
+            );
+            let by = mated.editor().rows()[0].offset().expect("written").clone();
+            assert_eq!(crate::placement::value_text(doc, &by), "gap");
+            assert_eq!(
+                mated.driven.app.session.history().len(),
+                states + 1,
+                "one step"
+            );
         }
 
         /// **Every control of a mate row focuses it, and so does a click
@@ -21982,8 +22136,10 @@ mod properties_pane_tests {
 
         /// **An unknown name at a held field makes the slot door's
         /// offer**: the add-variable form opens on the name, and the
-        /// refused text stands in the slot door's own home for it until
-        /// the variable is declared, when its sentence goes.
+        /// refused text stands in the slot door's own home for it. Taken,
+        /// the offer declares the variable and enters the text, which
+        /// stands nowhere any more; taken over an argument whose text
+        /// decides the dimension, it asks for none.
         #[test]
         fn an_unknown_name_at_a_held_field_offers_the_variable() {
             let mut driven = with_w();
@@ -22003,6 +22159,31 @@ mod properties_pane_tests {
                 "the text stands at its field"
             );
             assert_eq!(driven.app.drafts.expr_text, "zz/2");
+            let states = driven.app.session.history().len();
+            driven.click(crate::pane::properties::NEW_VARIABLE_COMMIT);
+            driven.quiet();
+            assert!(!driven.app.drafts.new_variable_open, "taken");
+            assert_eq!(driven.app.drafts.expr_target, None, "it stands no longer");
+            assert_eq!(driven.app.session.history().len(), states + 1, "one step");
+            let doc = driven.app.session.committed_doc();
+            assert!(doc.var_named("zz").is_some(), "declared");
+            assert_eq!(
+                driven
+                    .row(profile(), outline(0, StepArg::PointX))
+                    .source
+                    .as_deref(),
+                Some("zz / 2"),
+                "and the field reads it"
+            );
+        }
+
+        /// **A text its field no longer refuses is said to be un-entered**:
+        /// the variable it names is declared by another door, and the text
+        /// stands, un-entered, with that under it.
+        #[test]
+        fn a_text_the_document_admits_since_is_said_not_to_be_entered() {
+            let mut driven = with_w();
+            type_into_x(&mut driven, 0, "zz/2");
             let out = driven.app.session.perform(SessionOp::DeclareVar {
                 name: pncad::document::VarName::from_static("zz"),
                 value: pncad::document::FreeVar::continuous(
@@ -22015,6 +22196,12 @@ mod properties_pane_tests {
             assert!(
                 !painted.iter().any(|(run, _)| run.contains("no variable")),
                 "declared, the text is no longer refused: {painted:?}"
+            );
+            assert!(
+                painted
+                    .iter()
+                    .any(|(run, _)| run.contains(crate::pane::properties::NOT_ENTERED)),
+                "and is said not to be entered: {painted:?}"
             );
         }
 
@@ -30415,6 +30602,7 @@ mod lead_tests {
         let name = pncad::document::VarName::from_static("margin");
         let news = drafts.take_heard(
             crate::recourse::Heard::CreateVariable { name: name.clone() },
+            None,
             &mut tools,
             session.committed_doc(),
         );
@@ -30428,6 +30616,9 @@ mod lead_tests {
             ("margin", None),
             "on the name, its dimension left open"
         );
-        assert_eq!(drafts.new_variable_offer, Some(name));
+        assert_eq!(
+            drafts.new_variable_offer,
+            Some(crate::drafts::VariableOffer { name, asked: None })
+        );
     }
 }

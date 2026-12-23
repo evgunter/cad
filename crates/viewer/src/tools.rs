@@ -346,6 +346,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
+        | SessionOp::DeclareInto { .. }
         | SessionOp::RenameVar { .. }
         | SessionOp::DeleteVar { .. }
         | SessionOp::BeginGesture { .. }

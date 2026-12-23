@@ -106,8 +106,8 @@ pub use author::{
 pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
-    GestureName, Kept, OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct, SessionOp,
-    ToolPlane, Unnamed, ValueGestureName,
+    GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct,
+    SessionOp, ToolPlane, Unnamed, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -307,6 +307,35 @@ pub(crate) fn driven_refusal(
 /// [`ParseRefusal`], carrying `parse_formula`'s own refusal.
 pub(crate) fn parse_text(doc: &Doc<ProfileProgram>, text: &str) -> Result<Formula, ParseRefusal> {
     parse_formula(text, &doc.var_scope()).map_err(|error| ParseRefusal(Box::new(error)))
+}
+
+/// [`parse_text`], as it reads once a variable `name` of `dimension` is
+/// declared: `None` where the text is still refused.
+pub(crate) fn parse_text_naming(
+    doc: &Doc<ProfileProgram>,
+    text: &str,
+    (name, dimension): (&VarName, Dimension),
+) -> Option<Formula> {
+    let mut scope = doc.var_scope();
+    scope.insert(name.clone(), dimension);
+    parse_formula(text, &scope).ok()
+}
+
+/// **A variable's definition by a text that is no constant**: an index's
+/// count, or a formula reading a variable. `None` for a constant, which
+/// is a value to write.
+fn variable_definition(
+    doc: &Doc<ProfileProgram>,
+    var: VarId,
+    expr: &Formula,
+) -> Option<DocEdit<ProfileProgram>> {
+    props::index_count_edit(doc, var, expr.clone()).or_else(|| {
+        reads_a_variable(expr).then(|| DocEdit::DefineVar {
+            var: var.into(),
+            def: pncad::document::VarDecl::defined(expr.clone()),
+            fresh: Vec::new(),
+        })
+    })
 }
 
 /// **A profile editor's program with every unmoved argument of every
@@ -2899,6 +2928,12 @@ impl DocSession {
             SessionOp::SetVariableUnit { var, unit } => self.set_variable_unit(var, unit),
             SessionOp::SetVariableText { var, text } => self.set_variable_text(var, &text),
             SessionOp::DeclareVar { name, value } => self.declare_var(name, value),
+            SessionOp::DeclareInto { name, value, entry } => {
+                match self.stage_declared_into(&name, value, &entry) {
+                    Ok(staged) => self.record_run(staged, None),
+                    Err(refusal) => OpOutcome::refused(refusal),
+                }
+            }
             SessionOp::RenameVar { var, name } => self.commit(DocEdit::RenameVar {
                 var: var.into(),
                 name,
@@ -3653,21 +3688,7 @@ impl DocSession {
         // An entry is taken on a driven slot AND on a literal one, as
         // the number door's is: only a drag over a computation is
         // refused.
-        let edit = if slot.is_structural() {
-            DocEdit::SetStructuralParam {
-                node,
-                slot,
-                expr,
-                fresh: Vec::new(),
-            }
-        } else {
-            DocEdit::SetParam {
-                node,
-                slot,
-                value: expr.into(),
-                fresh: Vec::new(),
-            }
-        };
+        let edit = props::slot_formula_edit(node, slot, expr);
         // **Through the written door**, like every other door that
         // writes a panel field's value. The field's own guard cannot
         // answer for this one: a literal slot that evaluated shows its
@@ -3750,17 +3771,8 @@ impl DocSession {
             Ok(expr) => expr,
             Err(refusal) => return OpOutcome::refused(refusal.into()),
         };
-        // Text typed over an index is its count.
-        if let Some(edit) = props::index_count_edit(self.committed_doc(), var, expr.clone()) {
+        if let Some(edit) = variable_definition(self.committed_doc(), var, &expr) {
             return self.commit(edit);
-        }
-        // Text that reads a variable defines this one by it.
-        if reads_a_variable(&expr) {
-            return self.commit(DocEdit::DefineVar {
-                var: var.into(),
-                def: pncad::document::VarDecl::defined(expr),
-                fresh: Vec::new(),
-            });
         }
         // Constant text is a value, folded as a written quantity is, so
         // `50 mm + 1 mm` writes 51 mm and keeps the variable's identity
@@ -3845,6 +3857,75 @@ impl DocSession {
             name,
             def: pncad::document::VarDecl::Free(value),
         })
+    }
+
+    /// **[`SessionOp::DeclareInto`], staged**: the declaration, then the
+    /// entry read by the document that holds it. A bundle is judged as
+    /// the placement editor's own change is ([`Self::bundle_door`]).
+    fn stage_declared_into(
+        &self,
+        name: &VarName,
+        value: FreeVar,
+        entry: &NamingEntry,
+    ) -> Result<Recorded<ProfileProgram>, Refusal> {
+        let doc = self.committed_doc();
+        let mut run = Recording::start(doc, self.tol);
+        let refused = |error: EditError| Refusal::Edit(Box::new(error));
+        // The slot's own value, named: the `name…` door's edit.
+        if let NamingEntry::Slot { node, slot, text } = entry
+            && text.trim() == name.as_str()
+            && let Some(var) = doc.slot(*node, *slot)
+            && doc.var_name(var).is_none()
+            && doc.free(var).is_some()
+        {
+            run.apply(DocEdit::RenameVar {
+                var: var.into(),
+                name: Some(name.clone()),
+            })
+            .map_err(refused)?;
+            return run.finish().map_err(refused);
+        }
+        run.apply(DocEdit::DeclareVar {
+            name: name.clone(),
+            def: pncad::document::VarDecl::Free(value),
+        })
+        .map_err(refused)?;
+        match entry {
+            NamingEntry::Slot { node, slot, text } => {
+                let expr = parse_text(run.doc(), text)?;
+                run.apply(props::slot_formula_edit(*node, *slot, expr))
+                    .map_err(refused)?;
+            }
+            NamingEntry::Variable { var, text } => {
+                let expr = parse_text(run.doc(), text)?;
+                let Some(edit) = variable_definition(run.doc(), *var, &expr) else {
+                    unreachable!("a text that names a variable reads one")
+                };
+                run.apply(edit).map_err(refused)?;
+            }
+            NamingEntry::Bundle {
+                placement,
+                base,
+                target,
+                constraints,
+            } => {
+                self.bundle_fresh(*placement, base)?;
+                bundle_run(&mut run, *placement, target, constraints.clone()).map_err(refused)?;
+                self.stood(run.doc(), *placement, self.landed_run())?;
+            }
+        }
+        run.finish().map_err(refused)
+    }
+
+    /// Whether [`SessionOp::DeclareInto`] would land: the op's own
+    /// staging, not recorded.
+    pub(crate) fn declares_into(
+        &self,
+        name: &VarName,
+        value: FreeVar,
+        entry: &NamingEntry,
+    ) -> bool {
+        self.stage_declared_into(name, value, entry).is_ok()
     }
 
     /// The slot door: a drag over a literal slot's number.

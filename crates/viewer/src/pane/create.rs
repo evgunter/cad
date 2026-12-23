@@ -933,7 +933,7 @@ fn last_in_its_space(
 /// ([`crate::placement::typed_offset`]); left empty, it takes the offset
 /// off. Its value is read under `reading`, the landed document the
 /// proposal is read from. Drawn for a row whose kind takes an offset;
-/// answers the change the field committed, and whether the caret entered
+/// answers the text the field committed, and whether the caret entered
 /// it. `edits` holds the text typed
 /// and not yet committed (`Drafts::mate_offset_edits`), keyed by
 /// `placement` and `at`, the row within its draft.
@@ -949,10 +949,7 @@ pub(crate) fn mate_offset_row(
     row: &crate::placement::MateRow,
     at: usize,
     edits: &mut Vec<Buffered<(pncad::document::RecipeNodeId, usize)>>,
-) -> (
-    Option<Result<Option<pncad::document::Formula>, crate::placement::TypedValueError>>,
-    bool,
-) {
+) -> (Option<String>, bool) {
     let Some(role) = crate::placement::offset_role(row.kind()) else {
         return (None, false);
     };
@@ -983,11 +980,7 @@ pub(crate) fn mate_offset_row(
             Some(hover),
         );
     });
-    let (committed, entered) = answered;
-    (
-        committed.map(|typed| crate::placement::typed_offset(doc, &typed)),
-        entered,
-    )
+    answered
 }
 
 /// **The "Add part" chooser's window**, as wide as the pane its door
@@ -1969,6 +1962,7 @@ impl ViewerBehavior<'_> {
             _ => Vec::new(),
         };
         self.drafts.retain_placement_values(&coords);
+        let mut refused = Vec::new();
         match proposal {
             Some(Ok(proposal)) => {
                 // Every value row is a field showing its formula as the
@@ -1980,6 +1974,7 @@ impl ViewerBehavior<'_> {
                 // The rows arrive and leave as the proposal lands: each a
                 // hold block, keyed by its freedom.
                 for row in &proposal.values {
+                    let again = self.drafts.reenter_value(&row.coord);
                     let typed = super::hold::block(ui, ("place value", row.coord.name()), |ui| {
                         placement_value_row(
                             ui,
@@ -1989,12 +1984,17 @@ impl ViewerBehavior<'_> {
                             row,
                         )
                     });
-                    if let Some(typed) = typed {
+                    if let Some(typed) = typed.or(again) {
+                        self.drafts.asker_answered();
                         match crate::placement::typed_value(doc, row.coord.clone(), &typed) {
                             Ok(by) => edited.type_value(row.coord.clone(), by),
-                            Err(error) => self
-                                .notices
-                                .push(frame::tool_news(&ToolKind::Place.refuses(&error))),
+                            Err(error) => refused.push((
+                                error,
+                                crate::drafts::Asked::Value {
+                                    coord: row.coord.clone(),
+                                    text: typed,
+                                },
+                            )),
                         }
                     }
                 }
@@ -2035,6 +2035,9 @@ impl ViewerBehavior<'_> {
                 });
             }
             None => {}
+        }
+        for (error, asked) in refused {
+            self.typed_refused(&error, asked);
         }
         // **Each change is offered as it is made**, once the picture
         // answers the committed document: the draft's bundle is derived
@@ -2229,6 +2232,7 @@ impl ViewerBehavior<'_> {
             return false;
         }
         if let Some(door) = tool.door() {
+            let again = self.drafts.reenter_offset(at);
             let edits = &mut self.drafts.mate_offset_edits;
             let (change, entered) = super::hold::block(ui, ("mate offset", key), |ui| {
                 mate_offset_row(
@@ -2248,12 +2252,14 @@ impl ViewerBehavior<'_> {
             if entered {
                 edited.focus(at);
             }
-            match change {
-                None => {}
-                Some(Ok(by)) => edited.set_offset(at, by),
-                Some(Err(error)) => self
-                    .notices
-                    .push(frame::tool_news(&ToolKind::Place.refuses(&error))),
+            if let Some(text) = change.or(again) {
+                self.drafts.asker_answered();
+                match crate::placement::typed_offset(self.session.committed_doc(), &text) {
+                    Ok(by) => edited.set_offset(at, by),
+                    Err(error) => {
+                        self.typed_refused(&error, crate::drafts::Asked::Offset { row: at, text });
+                    }
+                }
             }
         }
         let by = frame::landed_speaker(self.session.landed_pair());
@@ -2325,8 +2331,7 @@ impl ViewerBehavior<'_> {
                         egui::TextEdit::singleline(text).desired_width(120.0),
                         egui::Id::new(PLACE_SHARE_FIELD),
                     );
-                    let entered =
-                        field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let entered = crate::widgets::entered(ui, &field);
                     let name = pncad::document::VarName::new(text.trim());
                     let button = ui.add_enabled(name.is_ok(), egui::Button::new("Name and place"));
                     let button = match &name {
@@ -3381,9 +3386,34 @@ impl ViewerBehavior<'_> {
         let drafts = &mut *self.drafts;
         let news = self.tools.edit_in_the_way(|tools| {
             lead.and_then(|lead| drafts.take_lead(lead, tools, doc))
-                .or_else(|| heard.and_then(|heard| drafts.take_heard(heard, tools, doc)))
+                .or_else(|| heard.and_then(|heard| drafts.take_heard(heard, None, tools, doc)))
         });
         self.notices.extend(news);
+    }
+
+    /// **A text the placement editor refused**: said on the line, and
+    /// where it names a variable the document does not hold, that
+    /// variable is offered, for the entry that `asked`.
+    fn typed_refused(
+        &mut self,
+        error: &crate::placement::TypedValueError,
+        asked: crate::drafts::Asked,
+    ) {
+        self.notices
+            .push(frame::tool_news(&ToolKind::Place.refuses(error)));
+        let crate::placement::TypedValueError::Parse(refused) = error else {
+            return;
+        };
+        let refusal = crate::session::Refusal::Parse(refused.0.clone());
+        for heard in crate::recourse::offers(crate::recourse::Failure::Refused(&refusal)).heard {
+            let news = self.drafts.take_heard(
+                heard,
+                Some(asked.clone()),
+                self.tools,
+                self.session.committed_doc(),
+            );
+            self.notices.extend(news);
+        }
     }
 
     /// **The loft tool's panel**: the sections held in skin order

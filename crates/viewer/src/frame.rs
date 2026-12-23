@@ -231,8 +231,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use pncad::document::{
-    CheckEvidence, CheckFinding, CheckId, ChecksReport, CopyRef, Doc, DocumentId, Evaluation,
-    FindingSubject, Maintenance, NamedCell, Overlap, ProductError, ProductErrorKind,
+    CheckEvidence, CheckFinding, CheckId, ChecksReport, CopyRef, Doc, DocumentId, EditError,
+    Evaluation, FindingSubject, Maintenance, NamedCell, Overlap, ProductError, ProductErrorKind,
     ProfileProgram, RecipeNodeId, Run, Said, Sentence, SlotId, Speaker, VarId,
 };
 use pncad::prelude::{EntityKind, StableName};
@@ -825,6 +825,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
+        | SessionOp::DeclareInto { .. }
         | SessionOp::RenameVar { .. }
         | SessionOp::DeleteVar { .. }
         | SessionOp::BeginGesture { .. }
@@ -3941,7 +3942,7 @@ pub fn progress(outstanding: Outstanding, index: IndexSeam) -> Option<Progress> 
     }
 }
 
-/// The expression draft a parse-refused batch should hand back.
+/// The expression draft a batch that refused a text should hand back.
 ///
 /// The chrome clears the expression field the moment Set is clicked —
 /// a draft is transient state and a committed one leaves nothing
@@ -3950,14 +3951,24 @@ pub fn progress(outstanding: Outstanding, index: IndexSeam) -> Option<Progress> 
 /// create the variable first: coming back to an empty field would
 /// make acting on the offer cost the very text that raised it. So a
 /// parse-refused batch restores the draft — the slot the text was
-/// aimed at and the text itself, read from the batch's own op.
+/// aimed at and the text itself, read from the batch's own op. A text
+/// that reads as a quantity the slot does not take is refused as a text
+/// too, and is handed back the same way.
 pub fn retype_draft(
     ops: &[SessionOp],
     refusal: Option<&Refusal>,
 ) -> Option<(RecipeNodeId, SlotId, String)> {
-    refusal.and_then(Refusal::parse_error)?;
+    let refusal = refusal?;
+    let of_another_dimension = |at: SlotId| {
+        matches!(refusal, Refusal::Edit(error)
+            if matches!(**error, EditError::SlotDimensionMismatch { slot, .. } if slot == at))
+    };
     ops.iter().rev().find_map(|op| match op {
-        SessionOp::SetSlotExpression { node, slot, text } => Some((*node, *slot, text.clone())),
+        SessionOp::SetSlotExpression { node, slot, text }
+            if refusal.parse_error().is_some() || of_another_dimension(*slot) =>
+        {
+            Some((*node, *slot, text.clone()))
+        }
         _ => None,
     })
 }

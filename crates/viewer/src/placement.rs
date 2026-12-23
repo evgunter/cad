@@ -5146,6 +5146,17 @@ impl PlacementEditor {
             .map(|held| &*held.0)
     }
 
+    /// Whether the draft holds a change the document does not, one still
+    /// landing among them.
+    #[must_use]
+    pub fn holds_changes(&self) -> bool {
+        self.closing_loses().is_some()
+            || self
+                .draft
+                .as_ref()
+                .is_some_and(|draft| draft.offer.landing().is_some())
+    }
+
     /// **Where the draft stands with the document** — the one value the
     /// panel's line and the picture's drawing of the draft both read,
     /// asked with the session's busy state, so they cannot disagree.

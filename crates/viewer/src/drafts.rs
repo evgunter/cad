@@ -109,10 +109,15 @@ pub(crate) struct Drafts {
     /// a step the draft made has no id yet — and follows the pointer
     /// too, on the profile's own drawing rather than on a body.
     pub(crate) step_lit: Option<(usize, usize)>,
-    /// The name an unknown-variable refusal offered to create
-    /// ([`crate::recourse::Heard::CreateVariable`]); shown over the form while the
-    /// name field still says it.
-    pub(crate) new_variable_offer: Option<VarName>,
+    /// The variable an unknown-variable refusal offered to create
+    /// ([`crate::recourse::Heard::CreateVariable`]), and the entry that
+    /// asked for it; shown over the form while the name field still says
+    /// the name.
+    pub(crate) new_variable_offer: Option<VariableOffer>,
+    /// **The entry to make again**: its variable was declared by itself
+    /// ([`Self::accepted`]), so its text is entered once more by the
+    /// field it was typed in, on the next frame and no later.
+    pub(crate) reentry: Option<Asked>,
     /// The placement editor's value fields being typed in, by freedom:
     /// the text, until the field loses focus and the draft takes it.
     pub(crate) placement_value_edits:
@@ -734,16 +739,13 @@ impl ProfileEdit {
         text: &str,
         doc: &Doc<ProfileProgram>,
     ) -> Result<Formula, Refusal> {
-        let formula = crate::session::parse_text(doc, text)?;
-        Self::admit(at, arg, &formula)?;
-        Ok(formula)
+        judge_slot_text(Self::held_slot(at, arg), text, doc)
     }
 
     /// Whether argument `arg` of held row `at` takes `formula`: the
     /// edit door's own rule ([`slot_admits`]), in its words.
     fn admit(at: (usize, usize), arg: StepArg, formula: &Formula) -> Result<(), Refusal> {
-        slot_admits(Self::held_slot(at, arg), formula)
-            .map_err(|error| Refusal::Edit(Box::new(error)))
+        admit(Self::held_slot(at, arg), formula)
     }
 
     /// **What a held field's entry writes into argument `arg` of held
@@ -1117,7 +1119,7 @@ impl ProfileEdit {
     /// waiting on another change — which is what letting go of it would
     /// lose. A draft whose op has landed loses nothing but the changes
     /// that waited on it, and a blank row holds no value to lose.
-    fn holds_changes(&self) -> bool {
+    pub(crate) fn holds_changes(&self) -> bool {
         self.offer.holds_changes(self.differs_from_base())
     }
 
@@ -1438,6 +1440,7 @@ impl Default for Drafts {
             step_focus: None,
             step_lit: None,
             new_variable_offer: None,
+            reentry: None,
             placement_value_edits: Vec::new(),
             mate_offset_edits: Vec::new(),
             placement_value_door: None,
@@ -1459,6 +1462,143 @@ impl Default for Drafts {
             creation_labels: BTreeMap::new(),
         }
     }
+}
+
+/// **The formula `text` is at `slot`**: read over the committed `doc`'s
+/// names ([`crate::session::parse_text`]) and admitted by the edit door's
+/// own rule ([`slot_admits`]).
+///
+/// # Errors
+///
+/// The parse's [`Refusal`]; [`Refusal::Edit`] for a formula of another
+/// dimension than the slot's.
+pub(crate) fn judge_slot_text(
+    slot: SlotId,
+    text: &str,
+    doc: &Doc<ProfileProgram>,
+) -> Result<Formula, Refusal> {
+    let formula = crate::session::parse_text(doc, text)?;
+    admit(slot, &formula)?;
+    Ok(formula)
+}
+
+/// Whether `slot` takes `formula`, in the edit door's words.
+fn admit(slot: SlotId, formula: &Formula) -> Result<(), Refusal> {
+    slot_admits(slot, formula).map_err(|error| Refusal::Edit(Box::new(error)))
+}
+
+/// **A variable offered for a refused text's unknown name**.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct VariableOffer {
+    /// The name the document holds no variable by.
+    pub(crate) name: VarName,
+    /// The entry the text was typed as; `None` once nothing waits for it.
+    pub(crate) asked: Option<Asked>,
+}
+
+/// **An entry refused for a name the document does not hold**: the field
+/// it was typed in, and the text.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Asked {
+    /// A slot's field, or the profile editor's field for one, by the
+    /// argument as drawn ([`ProfileEdit::held_slot`]).
+    Slot {
+        /// The node.
+        node: RecipeNodeId,
+        /// The slot.
+        slot: SlotId,
+        /// What was typed.
+        text: String,
+    },
+    /// A variable's own row.
+    Variable {
+        /// The variable typed over.
+        var: VarId,
+        /// What was typed.
+        text: String,
+    },
+    /// The placement editor's value on a freedom.
+    Value {
+        /// The freedom.
+        coord: pncad::document::Coord<pncad::document::Operand>,
+        /// What was typed.
+        text: String,
+    },
+    /// The placement editor's offset on a mate row.
+    Offset {
+        /// The row, in the draft.
+        row: usize,
+        /// What was typed.
+        text: String,
+    },
+}
+
+impl Asked {
+    /// The entry `op` makes, where its text may name a variable.
+    pub(crate) fn of(op: &SessionOp) -> Option<Self> {
+        match op {
+            SessionOp::SetSlotExpression { node, slot, text } => Some(Self::Slot {
+                node: *node,
+                slot: *slot,
+                text: text.clone(),
+            }),
+            SessionOp::SetVariableText { var, text } => Some(Self::Variable {
+                var: *var,
+                text: text.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// What was typed.
+    pub(crate) fn text(&self) -> &str {
+        match self {
+            Self::Slot { text, .. }
+            | Self::Variable { text, .. }
+            | Self::Value { text, .. }
+            | Self::Offset { text, .. } => text,
+        }
+    }
+
+    /// **The dimensions `name` may have for the text to be its field's
+    /// entry**, the field being of dimension `field`. The name alone is
+    /// the field's value, so it has the field's own dimension; any other
+    /// text is read with the name at each dimension in turn. None where
+    /// it is refused at every one: for a second name the document does
+    /// not hold, or a quantity the field does not take.
+    pub(crate) fn dimensions(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        name: &VarName,
+        field: Dimension,
+    ) -> Vec<Dimension> {
+        if self.text().trim() == name.as_str() {
+            return vec![field];
+        }
+        Dimension::ALL
+            .into_iter()
+            .filter(|&dimension| {
+                crate::session::parse_text_naming(doc, self.text(), (name, dimension)).is_some_and(
+                    |formula| match self {
+                        Self::Slot { slot, .. } => slot_admits(*slot, &formula).is_ok(),
+                        _ => formula.dim() == field,
+                    },
+                )
+            })
+            .collect()
+    }
+}
+
+/// **What the field an entry was typed in reads now**, whose dimension
+/// and number a variable made for the entry starts with.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AskedField {
+    /// The field's dimension.
+    pub(crate) dimension: Dimension,
+    /// Its one value, where it reads one.
+    pub(crate) value: Option<props::SlotValue>,
+    /// The unit it is written in, where it remembers one.
+    pub(crate) unit: Option<UnitDef>,
 }
 
 /// The kind noun of the node a combine by `op` creates.
@@ -1517,12 +1657,29 @@ impl Drafts {
         // The add-variable form's own declaration landed: the one
         // naming the variable its field still says. Its row edits it
         // from here.
-        if let SessionOp::DeclareVar { name, .. } = op
-            && self.new_variable_open
-            && name.as_str() == self.new_variable_name.trim()
-        {
-            self.close_new_variable();
-            self.variable_focus = Some(VariableFocus::Declared(name.clone()));
+        match op {
+            SessionOp::DeclareVar { name, .. } | SessionOp::DeclareInto { name, .. }
+                if self.new_variable_open && name.as_str() == self.new_variable_name.trim() =>
+            {
+                let asked = self.asker().cloned();
+                self.close_new_variable();
+                self.variable_focus = Some(VariableFocus::Declared(name.clone()));
+                if matches!(op, SessionOp::DeclareVar { .. }) {
+                    self.reentry = asked;
+                } else if let Some(Asked::Slot { .. }) = asked {
+                    self.expr_target = None;
+                    self.expr_text.clear();
+                }
+            }
+            // A look at the document: what a field asked for still waits.
+            SessionOp::Select(_)
+            | SessionOp::Follow(_)
+            | SessionOp::ProveRange { .. }
+            | SessionOp::StopRange => {}
+            // The document moved under what a field asked for: its text
+            // stands nowhere, so a later answer enters nothing.
+            op if crate::frame::acts(op) => self.asker_answered(),
+            _ => {}
         }
     }
 
@@ -1891,6 +2048,8 @@ impl Drafts {
             step_lit: _,
             placement_value_door: _,
             dropped: _,
+            // Text its own field or the offer holds too.
+            reentry: _,
         } = self;
         let refused = expr_target.map(|_| expr_text.as_str());
         let name = name_draft.as_ref().map(|draft| draft.text.as_str());
@@ -1906,7 +2065,7 @@ impl Drafts {
         // The name a refusal offered is not one the person typed.
         let offered = new_variable_offer
             .as_ref()
-            .is_some_and(|offer| offer.as_str() == new_variable_name.trim());
+            .is_some_and(|offer| offer.name.as_str() == new_variable_name.trim());
         let variable = (!offered).then_some(new_variable_name.as_str());
         // The label of the open tool, or of the boolean tool that comes
         // back when the placement editor closes: a cancelled one's is on
@@ -2112,18 +2271,19 @@ impl Drafts {
 
     /// **Take a refusal's heard lead** ([`crate::recourse::Heard`]), as
     /// the refusal is heard: a variable to create opens the add-variable
-    /// form on its name; a held target change opens the placement
+    /// form on its name, for the entry that `asked`; a held target change opens the placement
     /// editor holding it, over `doc`, the committed document.
     #[must_use = "a held target the editor refuses is only reported if its news is shown"]
     pub(crate) fn take_heard(
         &mut self,
         heard: crate::recourse::Heard,
+        asked: Option<Asked>,
         tools: &mut crate::tools::Tools,
         doc: &Doc<ProfileProgram>,
     ) -> Option<crate::frame::Message> {
         match heard {
             crate::recourse::Heard::CreateVariable { name } => {
-                self.offer_variable(name);
+                self.offer_variable(name, asked);
                 None
             }
             crate::recourse::Heard::HoldTarget { placement, target } => {
@@ -2134,13 +2294,103 @@ impl Drafts {
 
     /// **Offer to declare `name`**, the variable a refused expression
     /// read and the document does not hold: the add-variable form opens
-    /// with the name in it and no dimension picked, since the text it
-    /// came from does not decide one.
-    pub(crate) fn offer_variable(&mut self, name: VarName) {
+    /// with the name in it and no dimension picked. Where the entry that
+    /// `asked` decides one, the form reads it off that entry
+    /// ([`Asked::dimensions`]).
+    pub(crate) fn offer_variable(&mut self, name: VarName, asked: Option<Asked>) {
         self.new_variable_name = name.as_str().to_owned();
         self.new_variable_dimension = None;
-        self.new_variable_offer = Some(name);
+        self.new_variable_offer = Some(VariableOffer { name, asked });
         self.new_variable_open = true;
+    }
+
+    /// **The entry the add-variable form's variable is for**: the offer's,
+    /// while the form still says the name offered and the text still
+    /// stands. A slot's text stands in its field, and is let go of there
+    /// by the next entry.
+    pub(crate) fn asker(&self) -> Option<&Asked> {
+        let offer = self
+            .new_variable_offer
+            .as_ref()
+            .filter(|offer| offer.name.as_str() == self.new_variable_name.trim())?;
+        offer.asked.as_ref().filter(|asked| match asked {
+            Asked::Slot { node, slot, text } => {
+                self.expr_target == Some((*node, *slot)) && self.expr_text == *text
+            }
+            Asked::Variable { .. } | Asked::Value { .. } | Asked::Offset { .. } => true,
+        })
+    }
+
+    /// **The placement editor's or a variable's field was typed over**:
+    /// what it asked for before is answered, and the offer names a
+    /// variable no entry waits for.
+    pub(crate) fn asker_answered(&mut self) {
+        if let Some(offer) = &mut self.new_variable_offer
+            && !matches!(offer.asked, Some(Asked::Slot { .. }))
+        {
+            offer.asked = None;
+        }
+    }
+
+    /// The profile editor's draft, where it is on `node`.
+    pub(crate) fn held_edit(&self, node: RecipeNodeId) -> Option<&ProfileEdit> {
+        self.profile_edit.as_ref().filter(|edit| edit.node == node)
+    }
+
+    /// The entry to make again ([`Self::reentry`]), taken by the profile
+    /// editor on `node`: its argument, as drawn, and the text.
+    pub(crate) fn reenter_held(&mut self, node: RecipeNodeId) -> Option<(SlotId, String)> {
+        match self.reentry.take()? {
+            Asked::Slot {
+                node: at,
+                slot: slot @ SlotId::Profile { .. },
+                text,
+            } if at == node => Some((slot, text)),
+            other => {
+                self.reentry = Some(other);
+                None
+            }
+        }
+    }
+
+    /// The entry to make again ([`Self::reentry`]), taken by the placement
+    /// editor's value on `at`.
+    pub(crate) fn reenter_value(
+        &mut self,
+        at: &pncad::document::Coord<pncad::document::Operand>,
+    ) -> Option<String> {
+        match self.reentry.take()? {
+            Asked::Value { coord, text } if coord == *at => Some(text),
+            other => {
+                self.reentry = Some(other);
+                None
+            }
+        }
+    }
+
+    /// The entry to make again ([`Self::reentry`]), taken by the placement
+    /// editor's offset on row `at`.
+    pub(crate) fn reenter_offset(&mut self, at: usize) -> Option<String> {
+        match self.reentry.take()? {
+            Asked::Offset { row, text } if row == at => Some(text),
+            other => {
+                self.reentry = Some(other);
+                None
+            }
+        }
+    }
+
+    /// The entry to make again ([`Self::reentry`]), taken by the document:
+    /// a slot's or a variable's op. An editor's field that was not drawn
+    /// to take its own keeps none.
+    pub(crate) fn reenter(&mut self) -> Option<SessionOp> {
+        match self.reentry.take()? {
+            Asked::Slot { node, slot, text } => {
+                Some(SessionOp::SetSlotExpression { node, slot, text })
+            }
+            Asked::Variable { var, text } => Some(SessionOp::SetVariableText { var, text }),
+            Asked::Value { .. } | Asked::Offset { .. } => None,
+        }
     }
 
     /// **Another document replaced the one these drafts were made
@@ -2179,6 +2429,7 @@ impl Drafts {
             name_draft: _,
             rename_draft: _,
             new_variable_offer: _,
+            reentry: _,
             variable_focus: _,
             slot_focus: _,
             step_focus: _,
@@ -2842,7 +3093,15 @@ mod tests {
                 share: false,
                 text: "depth".to_owned(),
             }),
-            new_variable_offer: Some(VarName::from_static("zz")),
+            new_variable_offer: Some(super::VariableOffer {
+                name: VarName::from_static("zz"),
+                asked: None,
+            }),
+            reentry: Some(super::Asked::Slot {
+                node: RecipeNodeId::new(0, 1),
+                slot: SlotId::Distance,
+                text: "zz".to_owned(),
+            }),
             variable_focus: Some(super::VariableFocus::Var(VarId::new(0, 5))),
             placement_value_edits: vec![buffered(<Coord<Operand>>::slide(TargetAxis::X), "5 mm")],
             mate_offset_edits: vec![buffered((node, 0), "5 mm")],
@@ -2919,6 +3178,7 @@ mod tests {
         );
         assert_eq!(drafts.name_draft, None, "the naming field");
         assert_eq!(drafts.new_variable_offer, None, "the offer");
+        assert_eq!(drafts.reentry, None, "a text to enter again");
         assert_eq!(drafts.variable_focus, None, "the row to focus");
         assert!(
             drafts.placement_value_edits.is_empty()
@@ -3430,7 +3690,7 @@ mod tests {
             ["gap", "plate", "next"],
             "and the forms' stay"
         );
-        drafts.offer_variable(VarName::from_static("zz"));
+        drafts.offer_variable(VarName::from_static("zz"), None);
         assert_eq!(
             typed(&drafts, Goes::Everything),
             ["plate", "next"],

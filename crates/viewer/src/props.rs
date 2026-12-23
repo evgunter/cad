@@ -1426,6 +1426,18 @@ fn reading(
     )))
 }
 
+/// **The one value `formula` reads now**, its names read as `doc`'s
+/// variables; `None` where it reads none, or one per member.
+pub(crate) fn formula_value(
+    doc: &Doc<ProfileProgram>,
+    formula: &Formula,
+    dimension: Dimension,
+) -> Option<SlotValue> {
+    reading(doc, &doc.resolve(formula).ok()?, dimension)
+        .ok()?
+        .one()
+}
+
 /// **What a reading nobody wrote shows**: its one value
 /// ([`computed_text`], in the working `notation`), the least and the
 /// greatest of its values per member ([`MemberValues::span`]), or

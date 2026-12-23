@@ -1413,6 +1413,11 @@ pub(crate) struct FieldShowing {
     /// slot's draft holds. `None` is a field showing its number, which
     /// is every variable row and every literal slot that evaluated.
     pub(crate) text: Option<String>,
+    /// **Whether `text` is a text the document has not taken**, standing
+    /// in the field it was typed in. Entering it, typed again or as it
+    /// stands, is an entry: only the text of a value the document holds
+    /// is an echo.
+    pub(crate) standing: bool,
     /// **The text a keyboard edit starts from, where the field does
     /// not show it** — a driven slot's source
     /// ([`crate::props::field_source`]). `None` is an edit seeded with
@@ -1700,6 +1705,7 @@ pub(crate) fn value_field_ops<Op>(
         dimension,
         number,
         text: fixed,
+        standing,
         source,
         unit,
     } = showing;
@@ -1880,8 +1886,13 @@ pub(crate) fn value_field_ops<Op>(
     }
     // Text the field itself produced: this frame's render, the source
     // a driven slot's edit opens on, and — until the user types — what
-    // the edit opened on.
+    // the edit opened on. Text standing refused is nobody's render once
+    // it is typed or entered: a blur over it alone enters nothing.
+    let entered = standing && ui.input(|input| input.key_pressed(egui::Key::Enter));
     let own = |text: &str, edit: &OpenEdit| {
+        if standing && (edit.typed || entered) {
+            return false;
+        }
         props::echoed(text, &rendered.borrow())
             || source
                 .as_deref()
@@ -2168,6 +2179,47 @@ pub(crate) fn door_field(
         field.request_focus();
     }
     field
+}
+
+/// **A menu's button marked by the arrow the pickers carry**
+/// (`egui::ComboBox`'s own, drawn and not typed), after `label`, which
+/// may be empty; `said` is what a screen reader calls a button with no
+/// label.
+pub(crate) fn arrow_menu(
+    ui: &mut egui::Ui,
+    label: &str,
+    said: &str,
+    contents: impl FnOnce(&mut egui::Ui),
+) {
+    let side = ui.spacing().icon_width;
+    let arrow = egui::Atom::custom(egui::Id::new("menu arrow"), egui::Vec2::splat(side));
+    let button = if label.is_empty() {
+        ui.menu_button(arrow, contents)
+    } else {
+        ui.menu_button((label, arrow), contents)
+    }
+    .response;
+    if label.is_empty() {
+        button.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), said)
+        });
+    }
+    let centre = egui::pos2(
+        button.rect.right() - ui.spacing().button_padding.x - side / 2.0,
+        button.rect.center().y,
+    );
+    let head = egui::Rect::from_center_size(centre, egui::vec2(side * 0.7, side * 0.45));
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![head.left_top(), head.right_top(), head.center_bottom()],
+        ui.style().interact(&button).fg_stroke.color,
+        egui::Stroke::NONE,
+    ));
+}
+
+/// **Whether Enter was pressed in the one-line text `field`**, which
+/// leaves it: the press that makes what a one-field form makes.
+pub(crate) fn entered(ui: &egui::Ui, field: &egui::Response) -> bool {
+    field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter))
 }
 
 /// **The click that opens the door field `id`**: its next drawing
@@ -3736,6 +3788,69 @@ mod tests {
     use pncad::document::{Axis3, Frame, RecipeNodeId, SlotId};
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, 7);
+
+    /// Every character outside ASCII that a literal of `text` writes, as
+    /// itself or as a `\u{…}` escape, with the spelling it is written in.
+    fn written_glyphs(text: &str) -> Vec<(char, String)> {
+        use test_utils::source::{Region, keeping};
+        let literals = keeping(text, &[Region::Literal]);
+        let escapes = literals.match_indices("\\u{").filter_map(|(at, _)| {
+            let code = literals[at + 3..].split('}').next()?;
+            let glyph = char::from_u32(u32::from_str_radix(code, 16).ok()?)?;
+            Some((glyph, format!("\\u{{{code}}}")))
+        });
+        literals
+            .chars()
+            .map(|glyph| (glyph, glyph.to_string()))
+            .chain(escapes)
+            .filter(|(glyph, _)| !glyph.is_ascii() && !glyph.is_control())
+            .collect()
+    }
+
+    /// **Every glyph the app writes is in the fonts it ships**: each
+    /// character of a string this crate writes, and of the crates whose
+    /// refusals and names it shows, asked of egui's own fonts. A glyph in
+    /// none of them is drawn as an empty box, and nothing reports it.
+    #[test]
+    fn every_glyph_written_is_in_the_bundled_fonts() {
+        use std::collections::BTreeSet;
+        let crates = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("..");
+        let sources = SPEAKING.map(|name| crates.join(name).join("src"));
+        let written: BTreeSet<(char, String)> = sources
+            .iter()
+            .flat_map(|src| test_utils::source::rust_sources(src))
+            .flat_map(|path| {
+                written_glyphs(&std::fs::read_to_string(path).expect("a readable source"))
+            })
+            .collect();
+        assert!(
+            written.contains(&('…', "…".to_owned())),
+            "premise: the sweep reads literals: {written:?}"
+        );
+        let mut missing = Vec::new();
+        crate::pane::headless::landed_after(1, |ui| {
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let held =
+                |glyph: char| ui.fonts_mut(|fonts| fonts.has_glyphs(&font, &glyph.to_string()));
+            assert!(!held('\u{25be}'), "premise: a missing glyph is found out");
+            missing = written.iter().filter(|(glyph, _)| !held(*glyph)).collect();
+        });
+        let boxes: Vec<(char, String)> = missing
+            .into_iter()
+            .flat_map(|(glyph, spelling)| {
+                sources.iter().flat_map(move |src| {
+                    test_utils::source::production_literal_sites(src, &[spelling])
+                        .into_iter()
+                        .map(move |site| (*glyph, format!("{}/{site}", src.display())))
+                })
+            })
+            .collect();
+        assert!(boxes.is_empty(), "drawn as an empty box: {boxes:#?}");
+    }
+
+    /// The crates whose words the app shows: its own, and those whose
+    /// refusals, names and units it says as they are.
+    const SPEAKING: [&str; 5] = ["viewer", "editor-core", "profile", "quantity", "pncad"];
 
     /// **A count field steps by one**: `egui` moves a focused field by
     /// one tick per arrow key and then rounds an integer field to a
