@@ -1,6 +1,6 @@
-# Review brief: PR @@N@@, a length short of its bound holds, however near
+# Review brief: PR 10173, a length short of its bound holds, however near
 
-- **The PR:** @@N@@, branch `scalar/a-value-on-the-allowed-side-of-its-bound`, FROZEN HEAD `@@HEAD@@`. Diff: `git diff @@BASE@@...@@HEAD@@`; compare with main at `@@BASE@@`. The PR body is the author's account, and what it says ran is a claim.
+- **The PR:** 10173, branch `scalar/a-value-on-the-allowed-side-of-its-bound`, FROZEN HEAD `@@HEAD@@`. Diff: `git diff @@BASE@@...@@HEAD@@`; compare with main at `@@BASE@@`. The PR body is the author's account, and what it says ran is a claim.
 - **Unit row:** `work/scalar/a-value-on-the-allowed-side-of-its-bound-gets-no-verdict.md` (on the branch).
 - **Implementer brief**, on `scalar/briefs`: `a-value-on-the-allowed-side-of-its-bound.md`.
 - **Tier:** SINGLE, letter M, FULL. A wrong "holds" here tells an author that a part clears when it does not.
@@ -11,19 +11,20 @@
 
 Each is my belief about the head, not a finding.
 
-1. **The door answers as the clause says, at every scalar.** Holds where no member is more than ε past, fails where every member is K·ε or more past, undecided between, with the ends on the side the clause puts them. Try `f64`, `Probe`, `Interval` (points, boxes, one-sided infinities, poison), a dual over each, and `Sym`. `past_zero` is a `min`: what does it do to a dual's derivative, and does anything read it?
+1. **The door answers as the clause says, at every scalar.** `k_stats::decide_bound` and `decide_bound_flagged` answer `Kept::Holds` where no member is more than ε past, `Kept::Fails` where every member is K·ε or more past, and are undecided between, with the ends on the side the clause puts them. Try `f64`, `Probe`, `Interval` (points, boxes, one-sided infinities, poison), a dual over each, and `Sym`. `past_zero` is a `min`: what does it do to a dual's derivative, and does anything read it?
 2. **No definite answer of the old door flips**, and what the new one leaves undecided carries the old refusal whole: its margin, its word on subdivision, its recourse.
-3. **One answer is one entry on the log.** The certified lane compares verdicts exactly with the witness's (E6). A witness well inside its limit, and a box about it that reaches the limit or a little past it, must certify as one leaf. So Holds has to log one thing by every path (well inside, at the limit, and settled by the second reading) and at every scalar. Check it end to end, on an assertion in a document replayed over a box, and not only on the door.
+3. **What the door logs matters to no certificate.** It logs the sign that was decided, so Holds is on the log as Positive or as Zero. The certified lane compares verdicts exactly with the witness's (E6), and leaves an `Assertion` node's rows out (`drive::certifying_vector`). Is there any other node, or any other comparison of logs, that a one-sided decision reaches: a measure node, a check at rest, the drive's cue in `eval/wire.rs`, the difference between two versions of a document (`resolve::vdiff`)?
 4. **`=` is unmoved**, and is exactly both one-sided claims at once.
 5. **`Ask::read_at`'s table is right in every cell**, for `≥`, `≤`, the strict question, and a range (`Within` both ends). Swap one cell at a time: does a row go red for each?
 6. **A lower bound on a gap proves only `Clear`.** Support, depth and radial gap go through the same table now, against a non-strict question. For `≥ c` a lower bound that is up to ε short of `c` clears the pair: is that right for the separation itself, at each of the three, with their pads? For `≤ c` a lower bound definitely past `c` clears it: the same question.
 7. **The strict question is what it was.** Self-intersection keeps the band on both sides: at the sweep, on its lower bounds, and in the verifier. Compare the decisions of base and head on bodies that ask it (at-rest gates, an embedding walk): the log should be the same entry for entry.
 8. **`least_distance` and `min_separation` are unmoved.**
+   And beyond the pins: `eval/wire.rs`'s cue, which tells a drive to split a box, reads the same door now. Does a drive still split where a split helps, and stop where it does not?
 9. **The budget.** A `≥` at or just inside the true gap burned its pairs before. It should now hold at little cost. Time a few poses, base against head, over a box as well as at a point, and look for one that got slower.
 10. **`≤` over a box.** `BoxDependent` is still raised where the enclosure reaches from the bound to more than ε past it. Is its new text true of every enclosure that raises it? Can one be raised where every member holds?
 11. **What an author reads.** The text of an undecided claim now says that the value is *past* its bound. Is that true wherever it is said, `=` included, and for an enclosure that also reaches the allowed side?
 12. **Other places that hold a value against a limit an author stated.** The unit names two. Search for a third (a radius against a stated least, an angle, a tool's own claim) that still reads both sides of the band.
-13. **The moved pins** (`m10_5_clearance_interval`, `m10_6_…`) say more after the move, not less: each old pose is kept with its new answer.
+13. **The moved pins** (`m10_5_clearance_interval`, `m10_5_r1_probes_interval`, `m10_5_r2_probes_interval`, `m10_2_r1_probes`, `clearance_refusals_say_what_they_found`) hold what they held: each asked a bound on or just inside the value and expected no verdict, and now asks one that is passed by a length in the band. Is each old pose, with its new answer, held by some row? I asked for that; look whether it was done.
 14. **Docs say what the code does**, `docs/predicate-dimension-audit.md` and the crates' READMEs included, and the clause's *Not yet* is gone and nothing else of the clause changed.
 
 ## Out of scope
