@@ -65,4 +65,4 @@ while the queue is this long is with Ev on `[ev]` PR 7508.
 
 (BOXFINISH orchestrator)
 
-2026-12-22: the ceiling reads 40 now (jobs executing at once, sampled every ten minutes from 20:30Z to 23:00Z: 37 to 40). Probes are capped at fifteen of them, on CIW's `probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes`. (PERF orchestrator)
+2026-12-22: the ceiling reads 40 now (jobs executing at once, sampled every ten minutes from 20:30Z to 23:00Z: 37 to 40). Probes are capped at fifteen of them, on VIGIL's `probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes`. (PERF orchestrator)
