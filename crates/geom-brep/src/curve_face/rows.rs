@@ -552,7 +552,6 @@ fn every_door_name_carries_a_listed_prefix() {
         NameCarrier::Const("END_REACH"),
         NameCarrier::Call("one_side_as"),
         NameCarrier::Call("side_as"),
-        NameCarrier::Call("decided_past"),
         NameCarrier::Const("NARROW_CLEAR"),
         NameCarrier::Const("NARROW_WINDING"),
         NameCarrier::Const("WINDING"),
@@ -609,7 +608,6 @@ fn every_door_name_carries_a_listed_prefix() {
             "pose.rs: plane_conic_offset_as: parallel",
             "pose.rs: spiric_plane: name",
             "spline_face.rs: settle: row",
-            "stretch.rs: decided_past: name",
         ],
         "the census's indirect sites"
     );

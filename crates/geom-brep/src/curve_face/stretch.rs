@@ -391,4 +391,40 @@ mod rows {
             "a probe the members part over is left undecided on the record: {undecided:?}"
         );
     }
+
+    /// **And so does an edge's.** A line leaves the middle of an edge at a
+    /// sine that runs from 0.55 to 0.65 over the box, so some probe stands
+    /// off the edge at one member and on it at another. What the probe asks
+    /// is the edge's contact, by [`super::stretch`] itself. Red where that
+    /// contact is asked off the record.
+    #[test]
+    fn a_box_whose_members_part_over_an_edges_stretch_escalates() {
+        let about = |x: f64| match x {
+            0.6 => Interval::from_bounds(0.55, 0.65),
+            x => Interval::from_f64(x),
+        };
+        let line = Curve3::Line(geom::Line {
+            origin: Point3::origin(),
+            dir: geom::stated_direction(Vec3::new(0.8, 0.6, 0.0)).fixture_at(about),
+        });
+        let x = Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_x()))
+            .fixture_at::<Interval>(geom_core::lift::Embed);
+        let (zero, one) = (Interval::zero(), Interval::one());
+        let edges = [(
+            Point3::origin() - Vec3::unit_x(),
+            Span::new(&x, (-one, one)),
+        )];
+        let span = Span::new(&line, (zero, one));
+        let pass = located_stretched(&span, &edges, &[], band());
+        let [meeting] = pass.meetings() else {
+            panic!("one meeting, at the start: {:?}", pass.meetings())
+        };
+        let bracket = Bracket::open();
+        let _ = super::stretch(&span, &edges, &[], meeting, band());
+        let undecided = bracket.finish().escalations;
+        assert!(
+            !undecided.is_empty(),
+            "a probe the members part over is left undecided on the record"
+        );
+    }
 }

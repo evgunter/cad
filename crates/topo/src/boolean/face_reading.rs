@@ -465,18 +465,15 @@ struct OnMember<T: Real> {
 /// that stretch is another crossing's.
 ///
 /// The span is read over a part that holds every such point
-/// ([`geom_brep::curve_face::Stored::part_about`]). Read whole, it would
-/// answer for another crossing's members too. One that the pass cannot read
-/// there is left over a window that may hold this crossing (a circle's window
-/// about a long edge is most of the circle), and over a box those undecided
-/// readings would stand on the node.
+/// ([`geom_brep::curve_face::Stored::part_about`]), so that few of another
+/// crossing's members are asked.
 ///
 /// The points are the boundary pass's meetings and, where the pass could not
 /// read a member, the span's closest to each edge, where the edge's own
-/// closest point there is
-/// not decided apart from it. They go in one list, each with the member it
-/// was found on and asked the same two questions (is it on the crossing's
-/// stretch, which member holds it), and one answer is read off the list:
+/// closest point there is not decided apart from it. They go in one list,
+/// each with the member it was found on and asked the same two questions (is
+/// it on the crossing's stretch, which member holds it), and one answer is
+/// read off the list:
 ///
 /// - two places decided apart cannot both be the crossing, nor can a place
 ///   whose stretch is undecided be left out: the span does not say;

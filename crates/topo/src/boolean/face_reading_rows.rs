@@ -1933,6 +1933,60 @@ fn a_crossing_is_not_read_as_a_meeting_past_a_dip() {
     }
 }
 
+/// **A dip that the doubled points step over is read off by the way there
+/// alone.** A unit circle stands ten and a half zero bands over the face
+/// `y = 0` at its top and comes down through the face's trim edge. It is
+/// past the escalation only over the middle fifth of the way between its
+/// crossings, and the span's far end is set so that the points
+/// `curve_face::Stored::part_about` asks from the first crossing stand at
+/// 0.7 and 1.4 half chords, either side of that. So the part holds the
+/// second crossing, the pass meets the trim edge there, and only
+/// `curve_face::Stored::until` tells the first crossing from it. The first
+/// is deep inside the face and reads `In`. With the points at the half
+/// chord itself the part ends short of the edge, and the same body reads
+/// `In` whatever `until` says.
+///
+/// Mutant: a meeting past the crossing's own stretch taken, red at 0.7.
+#[test]
+fn a_dip_the_doubled_points_step_over_is_told_by_the_way_there() {
+    use geom_core::{Interval, Real};
+    let h = 10.5 * band().zero();
+    // The half chord, and half the angle the circle turns between its two
+    // crossings, whose first stands at `π − half`.
+    let c = (h * (2.0 - h)).sqrt();
+    let half = c.asin();
+    let sides = ((-1.0, c), (0.0, 1.0), (-1.0, 1.0));
+    let y: Body<f64> = crate::test_support::brick(sides.0, sides.1, sides.2, tol());
+    let boxed: Body<Interval> = crate::test_support::brick(sides.0, sides.1, sides.2, tol());
+    let face = low_y_face(&y);
+    fn circle<T: geom_core::Decide>(h: f64) -> Curve3<T> {
+        Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(T::zero(), T::from_f64(h - 1.0), T::zero()),
+                -Vec3::unit_z(),
+                Vec3::new(T::zero(), -T::one(), T::zero()),
+            ),
+            geom_core::Size::fixture(T::one()),
+        ))
+    }
+    for at in [1.0, 0.7] {
+        let mut reach = at * half;
+        while reach < 0.25 {
+            reach *= 2.0;
+        }
+        let first = std::f64::consts::PI - half;
+        let run = (first - 0.25, first + reach);
+        let plain = first_side((&y, face), &circle::<f64>(h), run);
+        let run = (Interval::from_f64(run.0), Interval::from_f64(run.1));
+        let point = first_side((&boxed, face), &circle::<Interval>(h), run);
+        assert_eq!(
+            (plain.as_str(), point.as_str()),
+            ("in", "in"),
+            "a point asked at {at} of the half chord"
+        );
+    }
+}
+
 /// **Each crossing of a curve that passes the surface twice answers for
 /// itself.** A chord crosses the unit wall at `y = ±sin a`, a millimetre
 /// inside it between, and an upright edge of the trim stands beside each
@@ -1983,8 +2037,11 @@ fn each_of_two_crossings_is_read_against_the_edge_beside_it() {
                     },
                     _ => None,
                 };
+                // Passing `over` past the edge slides the crossing along
+                // the chord by that over the sine it crosses at.
+                let near = 1e-3 * a + over * band().zero() / a.sin();
                 let good = got.as_ref().is_some_and(|(at, got)| {
-                    (at + way * a.sin()).abs() < 1e-3 * a && got.starts_with(want)
+                    (at + way * a.sin()).abs() < near && got.starts_with(want)
                 });
                 if !good {
                     wrong.push(format!(

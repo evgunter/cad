@@ -392,9 +392,17 @@ impl<T: Decide> Stored<T> {
     /// one left undecided ends nothing. Nor are they samples of the K
     /// statistics: how near the band one falls is set by the doubling, not by
     /// the model.
+    ///
+    /// **The record does feel the length.** What the reader asks on the part
+    /// is logged, and the part's length is in some of it: a line pair's
+    /// margin holds half their overlap (`curve_pair_pose_parallel`), and a
+    /// member far off a short part is pruned where a longer one reads it
+    /// (`bool_touch_edge_clear`). The points halve from the span's end, so
+    /// that length turns on where the span ends
+    /// (`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F60): how far a crossing's part of its span reaches, sound at every point decided off"
+        reason = "reader door, dropped (ledger row F60, whose argument is in the doc): how far a crossing's part of its span reaches"
     )]
     #[must_use]
     pub fn part_about(&self, span: &Span<'_, T>, surface: &Surface<T>, band: Band) -> (T, T) {

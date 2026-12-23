@@ -2648,26 +2648,31 @@ Flagged, NOT fixed here (dispositions):
   `curve_face_end_run_at` as `Stored::until` asks it: how far along its
   span a crossing is read against the face's trim. A point's distance from
   the face's surface, in metres. What keeps the readings off the logged
-  doors is that **no outcome is a reading, only the part's length**:
-  - An end is a point decided off the surface, so no feature past it is
-    one meeting with the crossing, at every member of a box. An undecided
-    reading ends nothing, and a longer part holds the same meetings.
+  doors is that **no outcome is a reading, only the part's length**, and
+  that no answer rests on that length: the argument is in the function's
+  doc.
   - What the part holds is asked on the log: each member of the trim, and
     `until` again on the way to each meeting found.
   - Logged, a box whose members leave the surface at different places
     would leave an escalation at a step that parts them, where every member
     reads the same side of the trim.
-
   - Nor are they samples of the K statistics, which want the margins that
     the model drives toward zero. The doubling sets how near the band its
     last points fall and, by the model's size over the band, how many it
     asks.
+  - The length still reaches the log. `curve_pair_pose_parallel`'s margin
+    holds half the overlap of the part with a trim edge, and a longer part
+    asks `bool_touch_edge_clear` of a member that a shorter one prunes. So
+    a leaf may escalate or part by where an end lands, and no side moves
+    (`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).
 
   **Carried as `k_stats::detached`, its record dropped**, samples with
   it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES`
   does not move. Rows: `topo` `boolean::face_reading::face_reading_rows`
-  `a_crossing_clear_of_the_trim_over_a_box_leaves_nothing_undecided` and
-  `an_edge_in_band_at_a_curves_second_crossing_does_not_refuse_its_first`.
+  `a_crossing_clear_of_the_trim_over_a_box_leaves_nothing_undecided`,
+  `an_edge_in_band_at_a_curves_second_crossing_does_not_refuse_its_first`,
+  and, for a meeting that the part holds and `until` drops,
+  `a_dip_the_doubled_points_step_over_is_told_by_the_way_there`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
