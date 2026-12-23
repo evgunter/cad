@@ -1192,7 +1192,8 @@ impl Allowance {
         at: &Indeterminate,
         band: Band,
     ) -> bool {
-        let below = |e: &Indeterminate| e.margin.bounds().map(|(_, hi)| hi < 0.0);
+        let below =
+            |e: &Indeterminate| matches!(e.margin.0, Reading::Enclosure { hi, .. } if hi < 0.0);
         Self(self.0.at_zero())
             .apply(reading)
             .sign_within(band)
