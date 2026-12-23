@@ -801,7 +801,7 @@ pub struct SectionNode<T: Real> {
     /// solid on sector 0, the partner otherwise. `topo`'s vertex faces
     /// (`vtxfac`, `above_in`) decide on it: an equal cylinder pair's node
     /// and a cone pair's crossing tangency, where the value decided it
-    /// (`ruling_crossing_side`); no apex node reaches them, and the
+    /// (`RulingRead::CrossingSide`); no apex node reaches them, and the
     /// apex's is a label no reader decides on.
     pub above: PairSide,
 }

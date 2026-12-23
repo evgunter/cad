@@ -3449,8 +3449,8 @@ mod a_crease_within_a_bracketed_reach {
     /// rational wall creased 1 above the edge it stands on: the witness's
     /// reach is past the crease, so it reads no arm, and the box's reach
     /// straddles it. Red where the box's arm is read over the reach's lower
-    /// end alone: the witness logs `contact_touch`, the box
-    /// `contact_crossing`, and neither escalates.
+    /// end alone: the witness logs `ContactRead::Touch`, the box
+    /// `ContactRead::Crossing`, and neither escalates.
     #[test]
     fn a_crease_between_the_reachs_ends_is_logged_alike() {
         fn over<T: Decide>(
