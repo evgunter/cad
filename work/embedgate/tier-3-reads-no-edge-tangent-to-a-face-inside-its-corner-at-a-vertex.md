@@ -20,7 +20,7 @@ Witness: the blade body, `crates/step-import/tests/an_edge_back_within_the_band_
 
 ## Why it matters
 
-The at-rest gate's order-two reading of an edge tangent to a separator at a shared vertex (`[ev]` PR 9753) is held to tier 3's tie where two edges leave along one ray. For the edge-in-a-corner case it stands on its signs and depth alone until this row lands ("Where tier 3 holds no fact, the two readings are the only ones"). Once tier 3 keeps the fact, the gate's reading is held to it as to a tie. Meanwhile a blade that is jet-indeterminate only at the vertex, and clear of the band elsewhere, is refused by neither tier 3 nor the gate.
+The at-rest gate's order-two reading of an edge tangent to a separator at a shared vertex (`[ev]` PR 9753) is held to tier 3's tie where two edges leave along one ray. For the edge-in-a-corner case no tie is kept, so the gate refuses the pair, naming the vertex and the edge (`EngineRefusal::TangencyUnread`), the clear blade with the indeterminate one. Once tier 3 keeps the fact, the gate's reading is held to it as to a tie, and the clear ones build.
 
 ## Fix
 
@@ -49,4 +49,4 @@ Rows: `edge_in_corner::rows` for the reading at the vertex, on a plane and on a 
 
 **A wrong-way bend is not reported as a finding.** PR 9070's approved recommendation says it is one. Whether the edge's material wedge faces the other face the wrong way says the two cross only where nothing lies between them at the vertex, and a thin sheet between is a valid body. It is kept on the older row `a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair`.
 
-**Still open here:** the gate's reading held to the fact, wired by whichever of this and `embedgate/pinned-two-face-pair` lands second. DESIGN's fourth kind, two faces at a vertex, is read at its rims alone (`two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`).
+**Still open here:** the gate's reading (`injective::tangent_at`, PR 10025) held to the fact. Until it is, a clear blade whose side tier 3 keeps still refuses `TangencyUnread`. DESIGN's fourth kind, two faces at a vertex, is read at its rims alone (`two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`).
