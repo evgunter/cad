@@ -130,6 +130,14 @@ both by geometry. At 1e-6, wall 3 still stops in the sweep
 When this row's sphere partner reaches the join, the wall-3 tripwire
 goes red, and its lane should re-pin it at the next stop.
 
+## Measured (2026-12-22, `sectarms/demo-joins-remeasure`)
+
+On main `cef6ddf28e` klein walls 3 and 4 stop on the cone partner at every
+ε, with one refusal: `GermFrameUnsupported { a_face: 6v1, a_kind: Cone,
+b_face: 3v3, b_kind: Nurbs }` at 1e-6, 1e-9 and 1e-12
+(`klein::wall3_pinned` holds at each), after 66, 74 and 157 s for the
+union (`ci-tour` profile). No other curved demo join stops on this row.
+
 ## The cone partner (2026-12-22, PR 9817)
 
 The cone is a partner of the arm: `f = cos²α·(x² + y²) − sin²α·z²`, read
