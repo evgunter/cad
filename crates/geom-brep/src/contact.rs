@@ -2945,6 +2945,136 @@ mod tests {
         case::<Interval>();
     }
 
+    /// A row of degree one to three and up to four spans, weighted half the
+    /// time, its steps along `x` and its spans anywhere from a twentieth of
+    /// the band to a metre, with an edge on it, either way along, whose ends
+    /// lie at or near its knots or anywhere.
+    fn drawn(rng: &mut test_utils::fuzz::Rng) -> Row {
+        let e = band().zero();
+        let size = |rng: &mut test_utils::fuzz::Rng| match rng.below(3) {
+            0 => rng.log_uniform(0.05 * e, 20.0 * e),
+            _ => rng.log_uniform(1e-2, 1.0),
+        };
+        let climb = |rng: &mut test_utils::fuzz::Rng, steps: usize| {
+            let mut at = vec![0.0];
+            for _ in 0..steps {
+                at.push(at[at.len() - 1] + size(rng));
+            }
+            at
+        };
+        let (degree, spans) = (1 + rng.below(3), 1 + rng.below(4));
+        let knots = climb(rng, spans);
+        let x = climb(rng, spans + degree - 1);
+        let weighted = rng.below(2) == 0;
+        let weights = x
+            .iter()
+            .map(|_| {
+                if weighted {
+                    rng.log_uniform(0.3, 3.0)
+                } else {
+                    1.0
+                }
+            })
+            .collect();
+        let end = |rng: &mut test_utils::fuzz::Rng| {
+            let (knot, to) = (knots[rng.below(spans + 1)], knots[spans]);
+            let near = rng.log_uniform(0.1 * e, 30.0 * e);
+            [knot, knot - near, knot + near, rng.range(0.0, to)][rng.below(4)].clamp(0.0, to)
+        };
+        let ends = (end(rng), end(rng));
+        Row {
+            degree,
+            knots,
+            x,
+            weights,
+            ends,
+        }
+    }
+
+    /// **The length read between two places on a row is no less than the
+    /// row's own**, span by span, and signed by the way between them. The
+    /// row climbs along `x`, so its length is the difference of its ends'.
+    /// Red where the row's weights are left out of its speed.
+    #[test]
+    fn a_rows_stretch_is_no_shorter_than_the_row() {
+        let mut rng = test_utils::fuzz::start("contact_row_stretch");
+        for _ in 0..test_utils::fuzz::scaled(500) {
+            let row = drawn(&mut rng);
+            let wall = row.wall::<f64>(&vec![[0.0, 1.0, 0.0]; row.x.len()]);
+            let posed = Posed {
+                chart: wall.clone(),
+                flips: false,
+            };
+            let speeds = posed.row_speeds().unwrap();
+            let runs = runs_over(&row.knots, &speeds, row.ends);
+            assert_eq!(runs.len(), row.knots.len() - 1);
+            let way = (row.ends.1 - row.ends.0).signum();
+            for (k, run) in row.knots.windows(2).zip(runs) {
+                let x = |u: f64| wall.eval(u.clamp(k[0], k[1]), 0.0).x;
+                let own = x(row.ends.1) - x(row.ends.0);
+                assert!(
+                    run * way >= own * way * (1.0 - 1e-6) - 1e-14,
+                    "{row:?} over {k:?}: read {run:e}, runs {own:e} ({})",
+                    test_utils::fuzz::replay()
+                );
+            }
+        }
+    }
+
+    /// **A class read along a row holds at the row's points**: the dihedral's
+    /// sine at samples past the band from both of the edge's ends is of the
+    /// sign a crossing is read at, and within the band under a touch. One
+    /// wall is flat and the other steps off it by the same lean throughout,
+    /// or by another at one control point. Red where a span is placed by its
+    /// parameters, and where the way along the row is lost.
+    #[test]
+    fn a_class_read_along_a_row_holds_at_its_points() {
+        let mut rng = test_utils::fuzz::start("contact_row_class");
+        let (zero, escalate) = (1.01 * band().zero(), 1.01 * band().escalate());
+        let mut read = [0; 2];
+        for _ in 0..test_utils::fuzz::scaled(1500) {
+            let row = drawn(&mut rng);
+            let n = row.x.len();
+            let (lean, odd) = [(0.5, 0.5), (0.5, -0.5), (0.0, 0.5)][rng.below(3)];
+            let mut step = vec![[0.0, -1.0, lean]; n];
+            step[rng.below(n)][2] = odd;
+            let flat = vec![[0.0, 1.0, 0.0]; n];
+            let got = row.read::<f64>([&flat, &step]);
+            let wrong = |sine: f64| match &got {
+                Ok(Contact::Crossing(k)) if k.sign == NonzeroSign::Positive => sine < -zero,
+                Ok(Contact::Crossing(_)) => sine > zero,
+                Ok(Contact::Touching) => sine.abs() > escalate,
+                _ => false,
+            };
+            read[0] += usize::from(crossing(&got));
+            read[1] += usize::from(touching(&got));
+            let walls = [&flat, &step].map(|step| row.wall::<f64>(step));
+            let (from, to) = (row.ends.0, row.ends.1);
+            let mut at = vec![from, to];
+            at.extend(row.knots.iter().filter(|&&k| (k - from) * (k - to) < 0.0));
+            at.sort_by(f64::total_cmp);
+            let x = |u: f64| walls[0].eval(u, 0.0).x;
+            for part in at.windows(2) {
+                for k in 0..8 {
+                    let u = part[0] + (part[1] - part[0]) * (f64::from(k) + 0.5) / 8.0;
+                    if (x(u) - x(from)).abs() <= zero || (x(u) - x(to)).abs() <= zero {
+                        continue;
+                    }
+                    let [a, b] = [&walls[0], &walls[1]].map(|wall| wall.ders(u, 0.0));
+                    let [m, n] = [&a, &b].map(|j| j.du.cross(j.dv).normalize());
+                    let along = a.du.normalize() * (to - from).signum();
+                    let sine = m.cross(n).dot(along);
+                    assert!(
+                        !wrong(sine),
+                        "{row:?}, {step:?}: {got:?}, the sine {sine:e} at {u} ({})",
+                        test_utils::fuzz::replay()
+                    );
+                }
+            }
+        }
+        assert!(read.iter().all(|&n| n > 0), "crossings, touches: {read:?}");
+    }
+
     /// **The spans an edge runs over are found by length**: an edge that
     /// ends within the band past a knot stops at the knot, and one that
     /// ends a metre past it reads the span past it, at one difference of
