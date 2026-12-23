@@ -242,22 +242,23 @@ a local failure can be read by its backtrace.
 
 topo's unit-test harness recompiles topo and starts only when the library is
 done, so it is the last thing a topo PR's test job waits for. At opt 1 it
-took 327 s. `scripts/rustc-test-crates-opt0.sh` now builds topo's and
-geom-brep's harnesses at opt 0, with every library still at opt 1:
+took 327 s. `scripts/rustc-test-crates-opt0.sh` now builds topo's,
+geom-brep's and editor-core's harnesses at opt 0, with every library still at
+opt 1:
 
-| | topo, opt 1 | topo, opt 0 | geom-brep, opt 1 | geom-brep, opt 0 |
-|---|---|---|---|---|
-| harness compile | 327 s | about 120 s | 118 s | 46 s |
-| fast set, tests | 4,584 | the same, all pass | 2,208 | the same, all pass |
-| fast set, wall | 13.0 s | 20.5 s | 6.8 s | 10.2 s |
-| slowest test | under 0.25 s | 0.54 s | 0.26 s | 0.66 s |
-| tests at 0.25 s or over | 0 | 26 | 1 | 18 |
+| opt 1 → opt 0 | topo | geom-brep | editor-core |
+|---|---|---|---|
+| harness compile | 327 s → about 120 s | 118 s → 46 s | 92 s → 42 s |
+| fast set (all pass) | 4,584 tests | 2,208 tests | 483 tests |
+| its wall time | 13.0 s → 20.5 s | 6.8 s → 10.2 s | 1.3 s → 1.6 s |
+| slowest test | under 0.25 s → 0.54 s | 0.26 s → 0.66 s | under 0.25 s → 0.37 s |
+| tests at 0.25 s or over | 0 → 26 | 1 → 18 | 0 → 2 |
 
-The times are one 4-vCPU container's, with the tests run in parallel. The 2026-11-02 trial
-(`work/green/kernel-shard-long-pole-is-one-test-binary.md`) put every crate's
-harness at opt 0, saw 14 tests cross 1 s, and was not taken; neither of these
-two harnesses has one over 0.7 s. Editing one of the 44 tests at 0.25 s or
-over now meets the 0.25 s bar. sweep's harness compiles in 12 s at opt 1 and
+The times are one 4-vCPU container's, with the tests run in parallel. The
+2026-11-02 trial (`work/green/kernel-shard-long-pole-is-one-test-binary.md`)
+put every crate's harness at opt 0, saw 14 tests cross 1 s, and was not taken;
+none of these three harnesses has one over 0.7 s. Editing one of the 46 tests
+at 0.25 s or over now meets the 0.25 s bar. sweep's harness compiles in 12 s at opt 1 and
 is left there.
 
 ## 4. Operational traps found along the way

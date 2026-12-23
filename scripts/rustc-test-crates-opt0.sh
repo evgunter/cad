@@ -4,8 +4,8 @@
 #
 # A workspace member's integration-test binary (`tests/all.rs`, which
 # `scripts/gates/test-aggregation.sh` holds to one per member) and the
-# unit-test harnesses of `topo` and `geom-brep` build at opt-level 0 when
-# cargo asked for 1. Every library, every dependency, every other lib's
+# unit-test harnesses of `topo`, `geom-brep` and `editor-core` build at
+# opt-level 0 when cargo asked for 1. Every library, every dependency, every other lib's
 # unit-test harness, and a package whose profile override asks for more
 # (`mesh` at 2) keep the level cargo chose.
 #
@@ -17,11 +17,11 @@
 #
 # A lib's unit-test harness recompiles the crate's own code, so at opt 0 its
 # tests run that code unoptimized; what they call in other crates stays at
-# opt 1. The two harnesses here are the ones a topo or geom-brep PR waits
+# opt 1. The three harnesses here are the ones a PR to their crates waits
 # on, and their fast sets stay under the 1 s bar (2026-12-23, one 4-vCPU
 # container; docs/LOCAL-BUILD-PERF.md, "Unit-test harnesses at opt 0"):
 # topo's compiles in about 120 s against 327 s, geom-brep's in 46 s against
-# 118 s. sweep's is too small to matter. Measure a harness's tests before
+# 118 s, editor-core's in 42 s against 92 s. sweep's is too small to matter. Measure a harness's tests before
 # adding it: a crate whose tests spend their time in its own f64 code loses.
 #
 # THE STACK. Kernel generics built at opt 0 keep a stack slot for every
@@ -53,7 +53,7 @@ prev=
 for arg in "$@"; do
   case $arg in
     --test) test_crate=true ;;
-    */tests/all.rs | crates/topo/src/lib.rs | crates/geom-brep/src/lib.rs) src=$arg ;;
+    */tests/all.rs | crates/topo/src/lib.rs | crates/geom-brep/src/lib.rs | crates/editor-core/src/lib.rs) src=$arg ;;
   esac
   case $prev/$arg in
     -C/opt-level=*) level=${arg#opt-level=} ;;
