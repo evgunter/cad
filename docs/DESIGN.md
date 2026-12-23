@@ -111,7 +111,13 @@ is checked against what was meant.
   construction is its recourse, and its finding never refuses. Where a
   construction could also say it (one variable written for both
   sides), the assertion quiets all the same, and the finding names
-  the edit that would make it one construction. A
+  the edit that would make it one construction. A finding names a
+  particular edit only where the document with that edit made would
+  establish what the finding says is missing, which is checked before
+  the edit is named; where none is found, it names the kind of
+  construction and what an assertion can say. Today the edit is a mate
+  where a placed copy can still carry the relation ([placement]), and
+  otherwise one variable read in place of another. A
   lint reports and never changes a body.
 - **What counts as established.** `[intent.structural]` The principle
   is that an identity the document establishes is one that very likely
@@ -2063,8 +2069,8 @@ would take a freedom a value sets refuses as well. Where two copies
 meet beyond what their mates fix is a coincidence like any other,
 recorded and linted, and its recourse is an assertion ([assertions]):
 a relation the placement can still carry is a mate, of a richer kind
-where none says it yet, and one the mates already fix is claimed,
-never mated twice.
+where none says it yet, and one the mates already fix is built from a
+shared variable or claimed, never mated twice.
 
 **Mates.** `[placement.mates]` Each mate equates two poses of one
 kind, modulo that kind's symmetry: a pose read off the source's
