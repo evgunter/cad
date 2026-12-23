@@ -7,9 +7,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_brep::{Dihedral, Station};
-use geom_core::{Band, Decide, Interval, Point3, Tol};
-use topo::test_support::{Prism, prism};
-use topo::{AtRestPolicy, SplitPart, SplitPlane};
+use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
+use topo::test_support::{Prism, prism, split_plane};
+use topo::{AtRestPolicy, SplitPart};
 
 const HEIGHT: f64 = 100.0;
 
@@ -92,11 +92,11 @@ fn a_split_across_the_crease_reads_the_strips_width() {
     let tol = Tol::witness();
     for (width, corner) in [(1e-3, false), (1.0, true)] {
         let body = topo::finish(topo::Built::of(walls::<f64>(width, tol).body), tol).unwrap();
-        let up = geom_core::UnitVec3::z();
-        let plane = SplitPlane {
-            origin: Point3::new(0.0, 0.0, HEIGHT / 3.0),
-            normal: up,
-        };
+        let plane = split_plane(
+            Point3::new(0.0, 0.0, HEIGHT / 3.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            tol,
+        );
         let cut = topo::split(&body, &plane, tol).unwrap();
         for part in [cut.above, cut.below] {
             let SplitPart::Body(half) = part else {
