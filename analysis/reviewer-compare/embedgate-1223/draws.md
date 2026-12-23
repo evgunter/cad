@@ -20,6 +20,7 @@ Protocol a1a39cc344c.
 | 2026-12-23 | PR 10109 (the question keeps each window's presentations and answers a repeated cell from them; into main) | M | SINGLE, full, on 15aca667a7 | 176 | even, by the protocol's rule |
 | 2026-12-23 | PR 10118 (the embedding question asked as a check at every caller, and compared as its own stream; into the gate) | M | SINGLE, full, on 004b931db8e | 254 | even, by the protocol's rule |
 | 2026-12-23 | PR 10038 (second merge of main; the resolutions that chose between two behaviours; into gate) | M | SINGLE, full on the resolutions, on 3e8f99a675 | 150 | even, by the protocol's rule |
+| 2026-12-23 | PR 10100 (the strip between a cut corner's two rays, new in the fix pass; into main) | H | delta, one reviewer, on 97eea442b8; not a comparison row | 233 | odd, by the protocol's rule |
 
 No draw was taken, and no row will be recorded, for units whose reviews were dispatched before this file on the orchestrator's standing Opus instruction from the Fable outage of 2026-12-06: PRs 9876, 9880, 9885, 9894, 9903, 9959 and the branch embedgate/pinned-two-face-pair. That instruction had lapsed; the orchestrator's error.
 
