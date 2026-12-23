@@ -62,7 +62,10 @@ and half-width, and a span its start and length, and each derives its
 ends. On a merge with the deletion the test row above passes in its
 16-leaf budget, pin and bore.
 
-- An overlap that is the whole of one span reads that span's own length.
+- An overlap that is the whole of the first span reads that span's own
+  length.
+- A cone's apex holds how far a root can lie from it as one width, not
+  as two ends (`Singular`, `crates/geom-brep/src/curve_face/pose.rs`).
 - A span's extent is read on its direction through the origin, so no
   place cancels out of it.
 
