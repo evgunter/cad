@@ -632,6 +632,10 @@ pub(crate) fn draw_graph(
         wanted: canvas.min.y - top + drawing.y + fit_margins().y,
         ..GraphClicks::default()
     };
+    // A box partly on the canvas takes clicks only there, and never those
+    // of the header or of the pane under it.
+    let clip = ui.clip_rect();
+    ui.set_clip_rect(clip.intersect(canvas));
     for (at, (held, laid_at)) in graph.boxes().iter().zip(&layout.boxes).enumerate() {
         let rect = cam.rect(canvas.min, *laid_at);
         if !shown.boxes[at] {
@@ -659,6 +663,7 @@ pub(crate) fn draw_graph(
             .followed
             .or(drawn.followed.then_some(followed_to(held)));
     }
+    ui.set_clip_rect(clip);
     clicks.select = found.or(clicks.select);
     let asked = clicks.select.or(clicks.followed).map(Selection::Node);
     *saw = Some((selection.clone(), asked));
