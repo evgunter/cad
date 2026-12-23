@@ -1833,6 +1833,8 @@ mod drive_review_unclosed {
         ];
         for (name, steps, draws_at) in starts {
             let mut driver = started(&steps);
+            // Tall enough for thirteen rows and the verdict under them.
+            driver.resize(egui::vec2(1400.0, 1400.0));
             edit(&mut driver, RowEdit::Clear);
             let empty = said(&driver);
             eprintln!("{name}, no rows: {empty:?}");
