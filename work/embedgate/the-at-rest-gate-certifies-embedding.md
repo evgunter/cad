@@ -2133,7 +2133,10 @@ run at the default ε on a trial merge that was never pushed: `0df9d83fea`
 
 - **One of the 78 passes over a refusal:** `a_turned_sliver_validates_and_measures_its_own_volume`
   has three bodies refused inside it.
-- **Nine of the 201 wait for PR 10100**, which was not in the trial.
+- **PR 10100 frees none of the 41 it was thought to reach.** They were run on it
+  merged with the gate (`embedgate/gate-with-smooth-corners`, `04b48b49c0`): nine
+  marked as waiting for it, and the rest stopping at a vertex shared alone. 40 are
+  refused, and the one that passes had passed without it.
 - **166 of the 201 stop where they stopped at `b000da9d4a`**, and 35 at another
   refusal.
 - **Eight of the 201 have no holder**, each alone in its cause. The table's

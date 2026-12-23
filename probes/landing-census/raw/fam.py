@@ -8,4 +8,5 @@ def cap(): resource.setrlimit(resource.RLIMIT_CPU,(2400,2405))
 def go(t):
     r=subprocess.run([B['sweep::all'][0],'--exact',t],cwd=W+'sweep',env=dict(os.environ,NEXTEST_TEST_NAME=t,NEXTEST_BINARY_ID='sweep::all',RUST_MIN_STACK='8388608',CAD_COUNT_LOG=S+'fam-asks.tsv',CAD_PAIR_LOG=S+'fam-pairs.tsv'),capture_output=True,text=True,preexec_fn=cap)
     i=r.stdout.find('panicked'); j=r.stderr.find('panicked'); open(S+'fam.jsonl','a').write(json.dumps([t,r.returncode,(r.stdout[i:] if i>=0 else r.stderr[j:] if j>=0 else '')[:6000]])+'\n')
-with ThreadPoolExecutor(3) as x: list(x.map(go,T))
+T=[t for t in T[4:]+T[:4] if t not in {json.loads(l)[0] for l in open(S+'fam.jsonl')}]
+with ThreadPoolExecutor(int(sys.argv[1]) if len(sys.argv)>1 else 3) as x: list(x.map(go,T))

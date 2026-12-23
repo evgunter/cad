@@ -46,6 +46,7 @@ def holder(r):
     if 'a_round_tilted_to_bend' in t: return 'carry lane, after its cause 6'
     h=lane.get(k) or 'none'
     return h
+M2=json.load(open(S+'t2marks.json'))
 def freed(r):
     if not r[2].startswith('passes'): return ''
     if any('::'+a in r[0] for a in ALREADY): return 'merge-main-2 alone'
@@ -53,8 +54,8 @@ def freed(r):
 if __name__=='__main__':
     print(len(rows),'of',len(T),collections.Counter(re.sub(r'\d+ bodies','n bodies',r[2]) for r in rows))
     K=collections.defaultdict(collections.Counter)
-    for r in rows: K[r[1]][r[2].split(',')[0].split(':')[0]]+=1; K[r[1]]['w']+=r[7]=='waits for 10100'
-    print('cause | refused | passes | no verdict | waits 10100 | holder')
-    for k,v in sorted(K.items(),key=lambda x:-x[1]['still refused']): print(f"{k} | {v['still refused']} | {v['passes']} | {v['no verdict']} | {v['w']} | {lane.get(k,'')}")
+    for r in rows: K[r[1]][r[2].split(',')[0].split(':')[0]]+=1; K[r[1]]['w']+=0
+    print('cause | refused | passes | no verdict | holder')
+    for k,v in sorted(K.items(),key=lambda x:-x[1]['still refused']): print(f"{k} | {v['still refused']} | {v['passes']} | {v['no verdict']} | {lane.get(k,'')}")
     with open(P+'trial.tsv','w') as o:
-        o.write('test\tcause\theld by\ton the trial merge, default eps\tpair\tshared cell\tstop\tagainst b000da9d4a\t10100\tCPU s\tfreed by\n'); [o.write('\t'.join(map(str,(*r[:2],holder(r),*r[2:],freed(r))))+'\n') for r in rows]
+        o.write('test\tcause\theld by\ton the trial merge, default eps\tpair\tshared cell\tstop\tagainst b000da9d4a\twith PR 10100 on the gate (04b48b49c0)\tCPU s\tfreed by\n'); [o.write('\t'.join(map(str,(*r[:2],holder(r),*r[2:7],M2.get(r[0].split(' ',1)[1],''),r[8],freed(r))))+'\n') for r in rows]

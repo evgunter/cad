@@ -52,6 +52,11 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   (04b48b49c0): for each pair refused, the shortest edge at the corner they share
   (what says whether a finer floor helps), and below it the corners and the least gap between the faces at a distance r from it, in metres (`raw/gap3.py`).
   A curved edge's corner angle is its chord's;
+- `raw/pr-10100-pairs.txt`: every pair refused in the tests run on that branch, with
+  its kinds, shared cell and stop (`raw/stops.py`);
+- `raw/fam-pairs.tsv`: what each pair of a slow ask costs alone, for the tests with
+  no verdict and the five refusals new at `b000da9d4a`, as far as they have run
+  (`raw/fam.py`);
 - `raw/cell-traces.tsv`: for 24 of the tests the trial still refuses, each finding
   with the cells that no face was presented on, from the traced runs of 2026-12-22
   and 23 on older heads (line numbers are those heads');

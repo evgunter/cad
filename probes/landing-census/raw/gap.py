@@ -10,7 +10,7 @@ def parse(p):
         elif l.startswith('FACE'): cur['f'].append({'k':l.split()[1],'s':l,'v':[],'c':[]})
         elif l.startswith('LOOPS'): cur['f'][-1]['loops']=[(a=='true',int(b)) for a,b in re.findall(r'\((true|false), (\d+)\)',l)]; 
         elif l.startswith('SLOT'):
-            f=cur['f'][-1]; f['v'].append((re.search(r'VertexKey\((\w+)\)',l)[1],np.array([float(x) for x in re.search(r'x: ([-\d.e+]+), y: ([-\d.e+]+), z: ([-\d.e+]+)',l).groups()]))); m=re.search(r'Some\(EdgeKey\((\w+)\)\) (.*)',l); f['c'].append((m[1],m[2]) if m else ('',''))
+            f=cur['f'][-1]; q=re.search(r'x: ([-\d.e+]+), y: ([-\d.e+]+), z: ([-\d.e+]+)',l) or re.search(r'x: Interval\(DInterval \{ lo: ([-\d.e+]+).*?y: Interval\(DInterval \{ lo: ([-\d.e+]+).*?z: Interval\(DInterval \{ lo: ([-\d.e+]+)',l); f['v'].append((re.search(r'VertexKey\((\w+)\)',l)[1],np.array([float(x) for x in q.groups()]) if q else np.full(3,np.nan))); m=re.search(r'Some\(EdgeKey\((\w+)\)\) (.*)',l); f['c'].append((m[1],m[2]) if m else ('',''))
         elif l:
             a=l.split('\t'); cur={'t':a[0],'body':a[1],'pair':a[3],'kinds':a[4],'f':[],'ok':a[-1]}; out.append(cur)
     return [c for c in out if c['ok']=='false']

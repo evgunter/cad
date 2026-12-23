@@ -1,0 +1,90 @@
+each pair refused, asked alone, by test and body: count, then kinds, faces, shared cell and stop (first six); embedgate/gate-with-smooth-corners 04b48b49c0; raw/stops.py
+a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound 29d86f 2 Plane/Cylinder ((2v1), (8v1)) Vertex 20v1 Departure; Plane/Cylinder ((2v1), (13v1)) Vertex 20v1 Departure
+a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound 50336f 6 Plane/Plane ((2v1), (3v5)) Vertex 20v1 Departure; Plane/Cylinder ((2v1), (8v1)) Vertex 20v1 Departure; Plane/Cylinder ((2v1), (13v1)) Vertex 20v1 Departure; Plane/Plane ((3v5), (16v3)) Vertex 20v1 Departure; Cylinder/Plane ((8v1), (16v3)) Vertex 20v1 Departure; Cylinder/Plane ((13v1), (16v3)) Vertex 20v1 Departure
+a_bores_square_mouth_through_the_nodes_builds 294857 4 Plane/Cylinder ((2v1), (14v1)) Vertex 6v1 Departure; Plane/Cylinder ((2v1), (16v1)) Vertex 5v1 Departure; Cylinder/Cylinder ((6v1), (14v1)) Vertex 6v1 SecondOrder; Cylinder/Cylinder ((6v1), (16v1)) Vertex 5v1 SecondOrder
+a_bores_square_mouth_through_the_nodes_builds 6885a4 4 Cylinder/Cylinder ((5v3), (8v7)) Vertex 15v5 SecondOrder; Cylinder/Cylinder ((5v3), (9v3)) Vertex 13v5 SecondOrder; Cylinder/Plane ((8v7), (10v13)) Vertex 15v5 Departure; Cylinder/Plane ((9v3), (10v13)) Vertex 13v5 Departure
+a_bores_steep_mouth_through_the_nodes_builds 89afdc 6 Plane/Cylinder ((2v1), (10v9)) Vertex 11v5 Departure; Plane/Cylinder ((2v1), (14v9)) Vertex 9v5 Departure; Cylinder/Cylinder ((8v9), (10v9)) Edge 33v1 Departure; Cylinder/Cylinder ((8v9), (14v9)) Edge 36v1 Departure; Cylinder/Cylinder ((10v9), (13v3)) Edge 26v5 Departure; Cylinder/Cylinder ((12v3), (14v9)) Edge 34v1 Departure
+a_bores_steep_mouth_through_the_nodes_builds 991d54 6 Cylinder/Plane ((4v1), (7v5)) Vertex 17v1 Departure; Cylinder/Cylinder ((4v1), (16v1)) Edge 18v1 Departure; Cylinder/Cylinder ((4v1), (19v1)) Edge 13v3 Departure; Cylinder/Plane ((6v3), (7v5)) Vertex 15v1 Departure; Cylinder/Cylinder ((6v3), (15v1)) Edge 23v1 Departure; Cylinder/Cylinder ((6v3), (16v1)) Edge 24v1 Departure
+a_difference_leaving_a_cusp_beside_a_tangent_box_builds f612a0 2 Cylinder/Plane ((5v3), (11v7)) Vertex 8v1 Departure; Cylinder/Plane ((5v3), (12v5)) Vertex 11v1 Departure
+a_far_stated_planes_section_reading_is_the_stored_planes 79e258 1 Cylinder/Plane ((4v1), (8v1)) Vertex 1v1 Departure
+a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face 6995d8 2 Cylinder/Cylinder ((1v3), (3v1)) Vertex 9v1 Departure; Cylinder/Cylinder ((3v1), (7v11)) Vertex 2v5 Departure
+a_mouth_and_a_foot_at_half_slope_through_the_nodes_build 6bf582 11 Plane/Cylinder ((3v3), (6v5)) Edge 16v3 Departure; Plane/Cylinder ((3v3), (8v5)) Vertex 14v1 Departure; Plane/Cylinder ((3v3), (9v3)) Edge 28v1 Departure; Plane/Plane ((3v3), (15v1)) Vertex 14v1 Departure; Cylinder/Cylinder ((6v5), (8v5)) Vertex 17v1 Departure; Cylinder/Cylinder ((6v5), (10v3)) Vertex 17v1 Departure
+a_near_graze_of_a_cylinder_never_answers_wrongly 6d4de3 1 Cylinder/Plane ((5v1), (10v3)) Budget/Pairs
+a_near_graze_of_a_cylinder_never_answers_wrongly df4aea 1 Cylinder/Plane ((6v3), (9v1)) Budget/Pairs
+a_plane_tangent_to_a_two_arc_holes_rim_splits_sound c31b1d 2 Plane/Cylinder ((2v1), (8v1)) Vertex 18v1 Departure; Plane/Cylinder ((2v1), (10v3)) Vertex 18v1 Departure
+a_plane_tangent_to_a_two_arc_holes_rim_splits_sound fb7bb1 2 Plane/Cylinder ((2v1), (8v1)) Vertex 5v1 Departure; Plane/Cylinder ((2v1), (11v1)) Vertex 5v1 Departure
+a_rim_through_the_nodes_builds_at_an_oblique_angle 87baf9 6 Cylinder/Cylinder ((4v1), (6v3)) Edge 14v1 Departure; Cylinder/Plane ((4v1), (8v7)) Vertex 12v1 Departure; Cylinder/Cylinder ((4v1), (9v1)) Edge 16v1 Departure; Cylinder/Cylinder ((5v3), (6v3)) Edge 10v5 Departure; Cylinder/Plane ((5v3), (8v7)) Vertex 10v1 Departure; Cylinder/Cylinder ((5v3), (9v1)) Edge 20v1 Departure
+a_rod_of_two_pieces_through_the_nodes_builds_or_refuses_by_name 3caf6e 2 Cylinder/Cylinder ((2v3), (9v3)) Vertex 12v1 SecondOrder; Cylinder/Cylinder ((9v3), (10v3)) Vertex 12v1 Departure
+a_rod_of_two_pieces_through_the_nodes_builds_or_refuses_by_name 446fb3 7 Cylinder/Cylinder ((2v5), (8v7)) Vertex 5v1 Departure; Cylinder/Plane ((2v5), (15v1)) Vertex 5v1 Departure; Plane/Cylinder ((4v3), (7v1)) Vertex 5v1 Departure; Plane/Cylinder ((4v3), (13v5)) Vertex 6v1 Departure; Plane/Plane ((4v3), (15v1)) Vertex 5v1 Departure; Cylinder/Cylinder ((7v1), (13v5)) Vertex 5v1 Departure
+a_rod_of_two_pieces_through_the_nodes_builds_or_refuses_by_name 77280b 2 Cylinder/Cylinder ((9v3), (12v5)) Vertex 20v1 Departure; Cylinder/Cylinder ((9v3), (17v3)) Vertex 20v1 SecondOrder
+a_rod_of_two_pieces_through_the_nodes_builds_or_refuses_by_name 8f8d05 2 Cylinder/Cylinder ((9v3), (12v5)) Vertex 20v1 Departure; Cylinder/Cylinder ((9v3), (17v3)) Vertex 20v1 SecondOrder
+a_rod_of_two_pieces_through_the_nodes_builds_or_refuses_by_name a12068 2 Cylinder/Cylinder ((2v3), (9v3)) Vertex 12v1 SecondOrder; Cylinder/Cylinder ((9v3), (10v3)) Vertex 12v1 Departure
+a_rod_of_two_pieces_through_the_nodes_builds_or_refuses_by_name f96301 7 Cylinder/Cylinder ((2v5), (8v7)) Vertex 5v1 Departure; Cylinder/Plane ((2v5), (15v1)) Vertex 5v1 Departure; Plane/Cylinder ((4v3), (7v1)) Vertex 5v1 Departure; Plane/Cylinder ((4v3), (13v5)) Vertex 6v1 Departure; Plane/Plane ((4v3), (15v1)) Vertex 5v1 Departure; Cylinder/Cylinder ((7v1), (13v5)) Vertex 5v1 Departure
+a_rod_on_a_steep_slab_through_the_nodes_builds ba4662 6 Plane/Cylinder ((1v1), (9v5)) Vertex 15v1 Departure; Plane/Cylinder ((1v1), (15v5)) Vertex 13v3 Departure; Cylinder/Cylinder ((7v5), (9v5)) Edge 30v1 Departure; Cylinder/Cylinder ((7v5), (15v5)) Edge 29v1 Departure; Cylinder/Cylinder ((9v5), (14v3)) Edge 23v3 Departure; Cylinder/Cylinder ((13v1), (15v5)) Edge 33v1 Departure
+a_rods_foot_on_a_plate_through_the_nodes_builds 535090 4 Cylinder/Cylinder ((1v3), (10v1)) Vertex 26v1 SecondOrder; Cylinder/Cylinder ((1v3), (14v1)) Vertex 25v1 SecondOrder; Cylinder/Plane ((10v1), (11v7)) Vertex 26v1 Departure; Plane/Cylinder ((11v7), (14v1)) Vertex 25v1 Departure
+a_rods_steep_end_through_the_nodes_builds 8fc1cc 12 Plane/Cylinder ((2v5), (4v7)) Edge 23v1 Departure; Plane/Cylinder ((2v5), (6v5)) Edge 1v7 Departure; Plane/Cylinder ((2v5), (9v3)) Vertex 17v1 Departure; Plane/Plane ((2v5), (10v1)) Vertex 17v1 Departure; Cylinder/Cylinder ((4v7), (9v3)) Vertex 17v1 Departure; Cylinder/Plane ((4v7), (10v1)) Edge 6v13 Departure
+a_rods_steep_end_through_the_nodes_builds f21b39 12 Plane/Cylinder ((4v3), (5v3)) Edge 16v3 Departure; Plane/Cylinder ((4v3), (7v3)) Vertex 15v1 Departure; Plane/Cylinder ((4v3), (12v3)) Edge 22v1 Departure; Plane/Plane ((4v3), (15v1)) Vertex 15v1 Departure; Cylinder/Cylinder ((5v3), (7v3)) Vertex 18v1 Departure; Cylinder/Plane ((5v3), (15v1)) Edge 20v1 Departure
+a_section_ends_own_rounding_is_a_kernel_limitation 9670b4 1 Cylinder/Plane ((8v3), (10v3)) Edge 20v1 Departure
+a_sliver_built_at_interval_runs_its_width efbc14 1 Cylinder/Plane ((4v1), (8v1)) Vertex 1v1 Departure
+a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses 823cc3 1 Cylinder/Plane ((4v1), (8v1)) Vertex 1v1 Departure
+a_tilted_dipping_round_meets_the_slab_in_its_closed_form 76c396 1 Plane/Cylinder ((2v1), (6v1)) Vertex 14v1 Departure
+a_tilted_dipping_round_meets_the_slab_in_its_closed_form 8d1948 1 Plane/Cylinder ((7v3), (12v1)) Vertex 12v1 Departure
+a_tilted_dipping_round_meets_the_slab_in_its_closed_form e431e9 1 Plane/Cylinder ((4v1), (10v1)) Edge 13v5 Departure
+an_edge_near_a_node_crosses_through_the_bisector_planes ad0420 4 Cylinder/Cylinder ((6v3), (8v5)) Vertex 16v1 SecondOrder; Cylinder/Cylinder ((8v5), (10v3)) Vertex 16v1 SecondOrder; Cylinder/Cylinder ((3v1), (5v5)) Vertex 17v1 SecondOrder; Cylinder/Cylinder ((5v5), (9v3)) Vertex 17v1 SecondOrder
+d2_no_input_reaches_a_panic 12dd1e 1 Plane/Sphere ((1v1), (12v3)) Vertex 22v1 Departure
+d2_no_input_reaches_a_panic 1d81d1 2 Plane/Sphere ((1v1), (10v5)) Vertex 17v1 Departure; Plane/Sphere ((6v1), (11v3)) Vertex 26v1 Departure
+d2_no_input_reaches_a_panic 403aa4 2 Plane/Cylinder ((1v1), (13v1)) Budget/Pairs; Plane/Cylinder ((3v1), (13v1)) Budget/Pairs
+d2_no_input_reaches_a_panic 4f4d83 1 Plane/Sphere ((4v1), (10v3)) Vertex 24v1 Departure
+d2_no_input_reaches_a_panic 570d78 3 Plane/Sphere ((1v1), (10v3)) Vertex 19v1 Departure; Plane/Cylinder ((1v1), (15v1)) Budget/Pairs; Plane/Cylinder ((3v1), (15v1)) Budget/Pairs
+d2_no_input_reaches_a_panic 7ab711 20 Plane/Sphere ((1v1), (9v11)) Vertex 10v1 Departure; Plane/Cylinder ((1v1), (15v1)) Budget/Pairs; Plane/Cylinder ((2v1), (13v1)) Budget/Pairs; Plane/Cylinder ((3v1), (15v1)) Budget/Pairs; Plane/Sphere ((4v1), (8v3)) Vertex 23v1 Departure; Plane/Cylinder ((4v1), (13v1)) Budget/Pairs
+d2_no_input_reaches_a_panic 93cd2b 1 Plane/Sphere ((1v1), (8v3)) Vertex 18v1 Departure
+d2_no_input_reaches_a_panic 9b533c 2 Plane/Cylinder ((2v1), (14v1)) Budget/Pairs; Plane/Cylinder ((4v1), (14v1)) Budget/Pairs
+d2_no_input_reaches_a_panic a083cf 4 Plane/Sphere ((1v1), (7v7)) Vertex 13v1 Departure; Plane/Cylinder ((1v1), (13v1)) Budget/Pairs; Plane/Cylinder ((3v1), (13v1)) Budget/Pairs; Plane/Sphere ((6v1), (22v3)) Vertex 27v1 Departure
+d2_no_input_reaches_a_panic a64a87 3 Plane/Cylinder ((2v1), (14v1)) Budget/Pairs; Plane/Cylinder ((4v1), (14v1)) Budget/Pairs; Plane/Sphere ((4v1), (21v3)) Vertex 24v1 Departure
+d2_no_input_reaches_a_panic b2a8ca 4 Plane/Cylinder ((5v1), (20v1)) Budget/Pairs; Plane/Sphere ((6v1), (19v3)) Vertex 24v1 Departure; Plane/Cylinder ((6v1), (20v1)) Budget/Pairs; Plane/Sphere ((6v1), (21v3)) Vertex 23v1 Departure
+d2_no_input_reaches_a_panic d71d75 3 Plane/Sphere ((1v1), (9v3)) Vertex 18v1 Departure; Plane/Cylinder ((1v1), (15v1)) Budget/Pairs; Plane/Cylinder ((3v1), (15v1)) Budget/Pairs
+d2_no_input_reaches_a_panic d8fb09 1 Plane/Sphere ((4v1), (16v3)) Vertex 22v1 Departure
+d2_no_input_reaches_a_panic e1e049 1 Plane/Sphere ((1v1), (10v3)) Vertex 18v1 Departure
+d2_reached_variants 2ebdf3 4 Plane/Sphere ((1v1), (8v5)) Vertex 16v1 Departure; Plane/Sphere ((4v1), (9v3)) Vertex 22v1 Departure; Plane/Cylinder ((5v1), (24v1)) Budget/Pairs; Plane/Cylinder ((6v1), (24v1)) Budget/Pairs
+d2_reached_variants 3968e7 4 Plane/Cylinder ((1v1), (17v1)) Budget/Pairs; Plane/Cylinder ((2v1), (16v1)) Budget/Pairs; Plane/Cylinder ((3v1), (17v1)) Budget/Pairs; Plane/Cylinder ((4v1), (16v1)) Budget/Pairs
+d2_reached_variants 5d32c8 3 Plane/Cylinder ((1v1), (16v1)) Budget/Pairs; Plane/Cylinder ((3v1), (16v1)) Budget/Pairs; Plane/Sphere ((6v1), (19v3)) Vertex 23v1 Departure
+d2_reached_variants 5d852b 2 Plane/Cylinder ((5v1), (10v1)) Budget/Pairs; Plane/Cylinder ((6v1), (10v1)) Budget/Pairs
+d2_reached_variants 7ab711 20 Plane/Sphere ((1v1), (9v11)) Vertex 10v1 Departure; Plane/Cylinder ((1v1), (15v1)) Budget/Pairs; Plane/Cylinder ((2v1), (13v1)) Budget/Pairs; Plane/Cylinder ((3v1), (15v1)) Budget/Pairs; Plane/Sphere ((4v1), (8v3)) Vertex 23v1 Departure; Plane/Cylinder ((4v1), (13v1)) Budget/Pairs
+d2_reached_variants e39e95 3 Plane/Sphere ((4v1), (20v3)) Vertex 24v1 Departure; Plane/Cylinder ((5v1), (23v1)) Budget/Pairs; Plane/Cylinder ((6v1), (23v1)) Budget/Pairs
+d2_reached_variants f67911 2 Plane/Cylinder ((5v1), (19v1)) Budget/Pairs; Plane/Cylinder ((6v1), (19v1)) Budget/Pairs
+d2_reached_variants f79e9e 3 Plane/Cylinder ((5v1), (23v1)) Budget/Pairs; Plane/Sphere ((6v1), (10v3)) Vertex 26v1 Departure; Plane/Cylinder ((6v1), (23v1)) Budget/Pairs
+ellipse_rims_tangent_outside_build_every_op 7d4275 2 Cylinder/Cylinder ((8v9), (9v3)) Vertex 10v1 Departure; Cylinder/Cylinder ((11v3), (12v5)) Vertex 10v1 Departure
+ellipse_rims_tangent_outside_build_every_op 9b6d8b 2 Cylinder/Cylinder ((1v3), (5v1)) Vertex 10v5 Departure; Cylinder/Cylinder ((8v3), (13v1)) Vertex 10v5 Departure
+no_body_at_the_crossing_rims_is_told_it_crosses d3c7c0 1 Cylinder/Cylinder ((5v1), (8v7)) Vertex 10v1 Departure
+rims_crossing_on_tangent_walls_build_every_op d3c7c0 1 Cylinder/Cylinder ((5v1), (8v7)) Vertex 10v1 Departure
+the_contact_recourse_is_followable_at_each_site_kind 61f823 24 Plane/Sphere ((1v1), (9v11)) Vertex 10v1 Departure; Plane/Sphere ((1v1), (25v3)) Vertex 9v1 Departure; Plane/Sphere ((1v1), (29v3)) Vertex 12v1 Departure; Plane/Sphere ((1v1), (30v3)) Vertex 11v1 Departure; Plane/Sphere ((2v1), (8v3)) Vertex 16v1 Departure; Plane/Sphere ((2v1), (10v3)) Vertex 13v1 Departure
+the_curved_notch_less_a_corner_pinch_meshes 171bed 1 Cylinder/Plane ((6v1), (10v3)) Vertex 11v1 Departure
+the_donuts_spiric_poses_build_their_true_bodies 48269f 1 Torus/Torus ((4v1), (5v5)) Vertex 2v1 Departure
+the_donuts_spiric_poses_build_their_true_bodies 6bbe11 1 Torus/Torus ((8v5), (12v3)) Vertex 21v3 Departure
+the_donuts_spiric_poses_build_their_true_bodies bbc9f9 1 Torus/Torus ((4v1), (5v5)) Vertex 2v1 Departure
+the_faces_beside_a_slivers_ellipse_run_its_width 2abbc2 1 Cylinder/Plane ((6v3), (9v3)) Budget/Pairs
+the_faces_beside_a_slivers_ellipse_run_its_width 76cad8 1 Cylinder/Plane ((5v1), (9v3)) Budget/Pairs
+the_faces_beside_a_slivers_ellipse_run_its_width a004b7 1 Cylinder/Plane ((3v1), (8v1)) Vertex 5v1 Departure
+the_pipe_cross_builds_with_its_seams_through_the_nodes 5369fa 4 Cylinder/Cylinder ((4v1), (8v5)) Vertex 10v1 SecondOrder; Cylinder/Cylinder ((8v5), (10v1)) Vertex 10v1 SecondOrder; Cylinder/Cylinder ((3v1), (9v3)) Vertex 7v1 SecondOrder; Cylinder/Cylinder ((7v1), (9v3)) Vertex 7v1 SecondOrder
+the_side_readers_reach_bounds_a_section_arc_not_its_ellipse 823cc3 1 Cylinder/Plane ((4v1), (8v1)) Vertex 1v1 Departure
+the_square_mouth_and_the_foot_against_a_foot_and_an_oblique_cap_build 7db372 3 Plane/Plane ((2v1), (11v5)) Vertex 15v5 Departure; Cylinder/Cylinder ((8v7), (13v5)) Vertex 15v5 Departure; Cylinder/Cylinder ((9v3), (13v5)) Vertex 13v5 Departure
+the_square_mouth_and_the_foot_against_a_foot_and_an_oblique_cap_build cd6ca6 1 Cylinder/Cylinder ((2v7), (4v9)) Vertex 15v1 Departure
+the_square_mouth_and_the_foot_against_a_foot_and_an_oblique_cap_build e98576 1 Cylinder/Cylinder ((8v9), (11v3)) Vertex 23v1 Departure
+the_square_mouth_and_the_foot_against_a_foot_and_an_oblique_cap_build f5e0f9 1 Cylinder/Cylinder ((2v5), (4v11)) Vertex 6v3 Departure
+the_steep_foot_off_the_node_answers_by_operand_order 80edef 2 Plane/Plane ((1v1), (14v1)) Vertex 10v1 Departure; Cylinder/Cylinder ((7v7), (11v1)) Vertex 10v1 Departure
+the_steep_foot_off_the_node_answers_by_operand_order ca7a5e 2 Cylinder/Cylinder ((3v3), (10v1)) Vertex 7v5 Departure; Plane/Plane ((4v9), (8v1)) Vertex 7v5 Departure
+the_steep_foot_off_the_node_answers_by_operand_order d355fc 2 Plane/Cylinder ((1v1), (7v7)) Vertex 10v1 Departure; Cylinder/Cylinder ((7v7), (12v1)) Vertex 10v1 SecondOrder
+the_steinmetz_pair_answers_identically_under_a_rigid_re_pose ce6119 4 Cylinder/Cylinder ((3v1), (8v5)) Vertex 10v1 SecondOrder; Cylinder/Cylinder ((8v5), (10v1)) Vertex 10v1 SecondOrder; Cylinder/Cylinder ((4v1), (9v3)) Vertex 7v1 SecondOrder; Cylinder/Cylinder ((7v1), (9v3)) Vertex 7v1 SecondOrder
+the_steinmetz_seams_are_tangent_at_the_sections_pinch_points ce6119 4 Cylinder/Cylinder ((3v1), (8v5)) Vertex 10v1 SecondOrder; Cylinder/Cylinder ((8v5), (10v1)) Vertex 10v1 SecondOrder; Cylinder/Cylinder ((4v1), (9v3)) Vertex 7v1 SecondOrder; Cylinder/Cylinder ((7v1), (9v3)) Vertex 7v1 SecondOrder
+the_tangent_site_keeps_building_pure_contacts bbbed6 1 Cylinder/Cylinder ((10v1), (21v1)) Vertex 27v1 Departure
+the_tangent_site_keeps_building_pure_contacts d78186 1 Cylinder/Cylinder ((10v1), (20v1)) Vertex 33v1 Departure
+the_tee_and_the_capped_cross_build_with_a_rim_through_the_nodes 222778 6 Cylinder/Cylinder ((3v3), (4v1)) Edge 14v1 Departure; Cylinder/Cylinder ((3v3), (8v3)) Edge 20v1 Departure; Cylinder/Plane ((4v1), (5v9)) Vertex 12v1 Departure; Cylinder/Cylinder ((4v1), (7v3)) Edge 18v1 Departure; Plane/Cylinder ((5v9), (8v3)) Vertex 10v1 Departure; Cylinder/Cylinder ((7v3), (8v3)) Edge 10v5 Departure
+two_cones_through_one_apex_build_across_the_pose_families 1f0ac5 1 Cone/Cone ((1v7), (5v3)) Edge 7v3 Departure
+two_cones_through_one_apex_build_across_the_pose_families 661677 7 Cone/Plane ((2v1), (6v3)) Vertex 9v1 Departure; Cone/Cone ((2v1), (8v3)) Vertex 9v1 Departure; Cone/Cone ((2v1), (9v3)) Vertex 9v1 Departure; Cone/Cone ((2v1), (10v3)) Vertex 8v1 Departure; Plane/Cone ((7v3), (8v3)) Vertex 9v1 Departure; Cone/Cone ((8v3), (9v3)) Vertex 8v1 Departure
+two_cones_through_one_apex_build_across_the_pose_families ccfdea 1 Cone/Cone ((8v3), (10v3)) Vertex 11v1 Departure
+two_cones_through_one_apex_cross_along_their_common_rulings 40e679 7 Cone/Cone ((1v5), (2v1)) Vertex 9v1 Departure; Cone/Cone ((1v5), (7v3)) Vertex 8v1 Departure; Cone/Cone ((1v5), (8v1)) Vertex 9v1 Departure; Cone/Plane ((1v5), (9v5)) Vertex 9v1 Departure; Cone/Plane ((2v1), (6v3)) Vertex 9v1 Departure; Cone/Cone ((2v1), (7v3)) Vertex 9v1 Departure
+two_cones_through_one_apex_cross_along_their_common_rulings 48f4ed 1 Cone/Cone ((8v1), (10v3)) Edge 6v5 Departure
+two_cones_through_one_apex_cross_along_their_common_rulings a905b1 1 Cone/Cone ((2v1), (7v5)) Vertex 1v1 Departure
+two_donuts_in_general_pose_pass_the_germ_mint 2a7ee3 8 Torus/Torus ((1v9), (6v5)) Edge 20v5 Departure; Torus/Torus ((2v5), (6v5)) Edge 24v1 Departure; Torus/Torus ((2v5), (9v5)) Edge 21v1 Departure; Torus/Torus ((2v5), (10v5)) Edge 15v3 Departure; Torus/Torus ((4v1), (6v5)) Edge 12v3 Departure; Torus/Torus ((4v1), (10v5)) Edge 26v1 Departure
+two_donuts_in_general_pose_pass_the_germ_mint 7f1cbe 8 Torus/Torus ((1v13), (2v3)) Edge 20v1 Departure; Torus/Torus ((1v13), (3v1)) Edge 17v5 Departure; Torus/Torus ((1v13), (4v1)) Edge 22v1 Departure; Torus/Torus ((3v1), (4v1)) Vertex 1v1 Departure; Torus/Torus ((3v1), (7v5)) Edge 24v1 Departure; Torus/Torus ((3v1), (8v5)) Edge 18v5 Departure
+two_slanted_rims_tangent_on_the_ruling_build_at_their_touch f64ae5 2 Cylinder/Cylinder ((4v3), (5v1)) Vertex 3v3 Departure; Cylinder/Plane ((5v1), (9v1)) Vertex 3v3 Departure
