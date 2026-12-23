@@ -95,6 +95,9 @@ pub mod layout;
 pub mod marks;
 pub mod narrowing;
 pub mod offer;
+pub mod one_mate;
+pub mod onface;
+pub mod page;
 pub mod parts;
 pub mod pickcache;
 pub mod pickindex;
@@ -105,6 +108,8 @@ pub mod props;
 pub mod readout;
 pub mod recourse;
 pub mod relations;
+#[cfg(test)]
+mod review_unclosed_chain;
 pub mod scene;
 pub mod screen;
 pub mod seatclass;
@@ -135,6 +140,8 @@ pub mod drafts;
 pub mod forms;
 #[cfg(feature = "app")]
 mod gpu;
+#[cfg(feature = "app")]
+mod loss;
 #[cfg(feature = "app")]
 pub mod pane;
 #[cfg(feature = "app")]

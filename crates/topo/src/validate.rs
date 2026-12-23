@@ -1396,11 +1396,13 @@ pub enum ValidationError {
     /// edge is certifiable as neither a corner nor a smooth join,
     /// whatever its description. Along a tangency, the stations' material
     /// pairings or ends can also differ ([`geom_brep::MixedStations`]),
-    /// a material verdict the stations never established.
+    /// a material verdict the stations never established, and the
+    /// stations can disagree with the contact reader's one reading of
+    /// the whole edge.
     MixedDihedral {
         /// The mixed edge.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree.
+        /// The readings that disagree.
         stations: geom_brep::MixedStations,
     },
     /// Tier 3, **the transience fence** (U2's Q2 as corrected by Ev
@@ -3141,10 +3143,7 @@ pub enum WedgeCheck {
     /// the spans between them, where the faces' normal bound does not
     /// carry a crease over some span, or a tangency, which no span carries
     /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
-    /// a turn between stations; or the contact reader decides another
-    /// class over the edge than its stations read
-    /// ([`geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS`]), the two
-    /// readings disagreeing. Check 4 reads it
+    /// a turn between stations. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that
     /// needs the class refuses with it.
     Span,
@@ -4469,9 +4468,11 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
                 DEFECT.into(),
                 source.refusal(),
             ),
-            // Raised on an extent decided zero at the band and on a
-            // quadrature area whose enclosure reaches zero: a face too
-            // thin to certify, not a contradiction in the body.
+            // Raised on an extent decided zero at the band (a quadrature
+            // area whose upper bound is in the band; one that straddles it
+            // escalates instead) and by the convergence meter's guard on
+            // an area enclosure reaching zero: a face too thin to
+            // certify, not a contradiction in the body.
             P::DegenerateFace => {
                 let end = geom_brep::recourse::End::Sized(
                     geom_brep::props::FACE_EXTENT,
@@ -5445,14 +5446,11 @@ impl ValidationError {
             Self::SliverDihedral { check, cause, .. } => {
                 write!(f, "{}. {}", check.lead(), at_rest(check.end(cause)))
             }
-            Self::MixedDihedral { stations, .. } if stations.is_first_order() => {
-                write!(f, "along an edge, {stations}. Recourse: {}", WEDGE.lever)
-            }
-            // A pairing or an end that differs along a tangency: a
-            // material verdict no edit is known to reach.
-            Self::MixedDihedral { stations, .. } => {
-                write!(f, "along an edge, {stations}. {DEFECT}")
-            }
+            Self::MixedDihedral { stations, .. } => write!(
+                f,
+                "along an edge, {stations}. {}",
+                stations.ending(format_args!("Recourse: {}", WEDGE.lever), DEFECT)
+            ),
             Self::TransverseNotIntrinsic { .. } => write!(
                 f,
                 "an edge where two faces cross is stored as a conventional curve, though \
@@ -6375,13 +6373,7 @@ impl ValidationError {
                 | Merge::KeptBoundaryMixed { .. }
                 | Merge::KeptBoundaryUndecided { .. } => Err(Aborts),
             },
-            Self::MixedDihedral { stations, .. } => {
-                if stations.is_first_order() {
-                    Ok(Refusal::InBand)
-                } else {
-                    Err(Aborts)
-                }
-            }
+            Self::MixedDihedral { stations, .. } => stations.refusal(Refusal::InBand),
             // Within the band of a half-sphere threshold.
             Self::SeamRegionCoverUnresolved { .. } => Ok(Refusal::InBand),
             Self::CensusUndecidable { reason, .. } => match reason {

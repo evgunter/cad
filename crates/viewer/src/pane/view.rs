@@ -63,7 +63,18 @@ impl ViewerBehavior<'_> {
         match self.session.path() {
             // A path, which nothing bounds, so `widgets::message`.
             Some(path) => crate::widgets::message(ui, format!("file: {}", path.display())),
-            None => ui.weak("unsaved document"),
+            None => {
+                let kept = self.session.kept();
+                let losses = crate::loss::losses(
+                    crate::loss::Goes::Document,
+                    kept,
+                    self.drafts,
+                    self.tools,
+                    crate::widgets::text_in_the_field(ui.ctx()).as_deref(),
+                    self.session.committed_doc(),
+                );
+                ui.weak(crate::loss::standing(kept, &losses))
+            }
         };
         if let Some(status) = self.status.as_ref() {
             ui.separator();

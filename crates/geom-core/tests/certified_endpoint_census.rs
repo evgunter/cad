@@ -278,9 +278,9 @@ const HOLDERS: &[&str] = &[
     "crates/geom/src/curves/second_derivative.rs",
     "crates/geom/src/net.rs",
     "crates/geom/src/surfaces/nurbs.rs",
-    "crates/mesh/src/chords.rs",
     "crates/mesh/src/nurbs_cert.rs",
     "crates/step-import/src/recognize_curve.rs",
+    "crates/topo/src/injective/one_run.rs",
     "crates/topo/src/props/quad_lane.rs",
 ];
 
@@ -494,7 +494,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          every bound they read; the 39 that do not ask are \
          `work/tesslane/the-chart-speed-bounds-endpoint-reads-are-undispositioned`",
     ),
-    ("crates/geom-brep/src/props/bracket.rs", 8, 8, ""),
+    ("crates/geom-brep/src/props/bracket.rs", 9, 9, ""),
     (
         "crates/geom-brep/src/props/quad/cells.rs",
         5,
@@ -892,21 +892,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          claims is gated by `rational_slope`'s positive-weight guard, and a control point that \
          does not certify carries its decoration through the restriction into the answer",
     ),
-    ("crates/mesh/src/chords.rs", 2, 2, ""),
     (
         "crates/step-import/src/on_built.rs",
-        24,
+        6,
         0,
-        "the printed-on-built certificates (`651aed96e` to `1259b698b`), none in a function \
-         that asks, each safe at the site: `printed_off_line`'s one, the far end of the trim \
-         cover's distance range, read outward; `segment_reach`'s five, behind `length2.lo() > 0` \
-         (a sum of squares of exact differences), past which every quotient divides by a length \
-         proven positive, each high end the bound read (`point_segment_sup`'s quotient by that \
-         length reaches a read only past the same guard); and `arc_on_circle`'s 18, over \
-         enclosures formed by sums, products and roots of non-negative values of exact points, \
-         which no quotient or power decorates: the coefficients' ends as widths and middles (a \
-         direction the slack covers), the amplitude's low end behind `amp.lo() > 0`, `S`'s ends, \
-         `ρ_min`'s root behind `inner.lo() > 0`, and the high ends the bound is formed of",
+        "each is read off an `Ends`, which only an enclosure that certifies yields",
     ),
     (
         "crates/step-import/src/recognize_curve.rs",
@@ -1086,6 +1076,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          as `rate` does. \
          NOT DISPOSITIONED: `speeds`, the jet norms' upper ends minted as `f64` levers, \
          `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`",
+    ),
+    (
+        "crates/topo/src/injective/one_run.rs",
+        2,
+        0,
+        "`reaches_under_a_turn`'s 2 are parameter reads: an edge's lifted span, which \
+         `clearance`'s `boundary_of` admits only where every lifted value certifies, its outer \
+         ends cut into pieces. The answer only types an edge unread at any depth or lets the \
+         cell be read: what is presented is held by the checks on its rectangle \
+         (`graph_read`'s `clear`, `apart` and `chart_regular`)",
     ),
     (
         "crates/topo/src/order_two.rs",
