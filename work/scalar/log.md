@@ -2002,3 +2002,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **The rest joins the design fork:** `chart_region`'s orientation, the `props` signs, and `face_extent`, which waits with `certify_section_area`. The same page of facts went to all three designers.
 - The lane filed two rows on its branch: a volume against a user's bound held as a mean thickness (P1, design), and the mesher's `chart_frame` (TESSLIE, P3).
 - **The reached cap:** after two rounds the designers agree on all but how the work factor reaches a loop, and whether a bound whose spending starts another construction is a cap. A closing round is out.
+
+## 2026-12-23 09:29Z — projected hull bounds split; the loop-direction reports begin
+
+- **Projected hull bounds:** the lane measured and stopped. Five of the thirteen lifts are limb 2's or run at `Interval` only, and the row's route holds there. The other eight feed the pcurve certificate's envelope, a bound held in a field where the closed-form lanes put a true `T`. That is a design question, and it waits on the row (P2; no body is wrong by it).
+  - The five are built with `certificate-bound-fields-hold-limb-bounds-as-t` in one PR, since that row's fields are where they come out. Letter M, SINGLE, as before.
+- **PR 9799:** the code is final and accepted (`c89f26ff5b`). Against main in 504 Booleans of the public door, no case is lost and 168 that main refuses now build. 60 that both refuse now say `InvalidInput` of a sound operand, through an arm that main has too: a follow-up PR of its own, letter E.
+- **Loop direction:** the first of three reports, and its addendum, are recorded on the fork's branch. EMBEDGATE's P0 `the-at-rest-gate-certifies-embedding` bears on what happens in the meantime.
