@@ -16083,8 +16083,11 @@ mod pole_part_rows {
     /// to the joints' own latitude: it holds the face at the pole alone,
     /// and is its sliver there. (The rows' own boxes run past the pole,
     /// and their fold alone reaches the joints up to four floats short.)
+    /// A tall cell beside the lune names its sliver out to that latitude,
+    /// so the strip between the joints and the pole is read with it.
     ///
-    /// *Breaks if* a joint short of a pole is read as in the band.
+    /// *Breaks if* a joint short of a pole is read as in the band, or the
+    /// strip past it is left out of the sliver.
     #[test]
     fn a_cell_at_the_latitude_a_pole_joint_rounds_to_is_the_pole() {
         let (body, face, _) = lune();
@@ -16095,6 +16098,12 @@ mod pole_part_rows {
             for v in [(south_end(), -joint), (joint, north_end())] {
                 let read = slivers(&short, &short.boundary, (1.0, 1.1), v);
                 assert_eq!(read, Some(vec![((1.0, 1.1), v)]), "{n} floats short, {v:?}");
+                let tall = if v.0 < 0.0 { (v.0, -1.4) } else { (1.4, v.1) };
+                let read = slivers(&short, &short.boundary, (2.5, 2.6), tall);
+                assert!(
+                    matches!(read.as_deref(), Some(&[(_, (lo, hi))]) if lo <= v.0 && v.1 <= hi),
+                    "{n} floats short, the strip {v:?} in the sliver: {read:?}"
+                );
             }
         }
     }

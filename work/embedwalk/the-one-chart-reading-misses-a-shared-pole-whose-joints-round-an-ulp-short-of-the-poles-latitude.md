@@ -132,5 +132,7 @@ seam.
 boundary box within the canonical sheet's slack of a pole, on either side
 of it, so steps 2 and 4 both read a joint there as at the pole. It serves
 all three readers. Run on the lune fixture, `sphere_pole_slivers` had the
-same fault, in cells a few floats tall; `sphere_chain` read the same with
-the change as without it.
+same fault, in cells a few floats tall, and `sphere_chain` read the same
+with the change as without it. What the readers concede on a large sphere
+is EMBED's
+`the-sphere-readers-concede-a-fixed-angle-so-on-a-large-sphere-the-concession-passes-epsilon`.

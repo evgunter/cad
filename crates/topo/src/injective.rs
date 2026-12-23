@@ -5366,6 +5366,19 @@ const POLE_REACH_SLACKS: f64 = 2.0;
 /// past the slack is not at the pole, and stays in the band, whatever
 /// vertex it is at and however near the pole that is by the tolerance.
 ///
+/// **What lies between such a box and the pole** is out of the band
+/// whether or not a vertex is there, and each reader accounts for it:
+/// [`sphere_pole_slivers`] names it, in the sliver's rectangle;
+/// [`meets_on_shared`] refuses two cells that both reach it, unless the
+/// faces share a vertex there (step 2); [`SphereChain::places_off`]
+/// places no station in it.
+///
+/// **A vertex's key does not say it is at the pole here.** That is
+/// decided by the tolerance (`vertex_at_singular_point`), so a joint
+/// known by its key alone may stand ε short, and a band ending there
+/// would concede ε round the pole. Beside the slack, the key adds
+/// nothing.
+///
 /// `None` where the hull is not on the canonical sheet, a latitude does
 /// not certify, or `south` is not below `north`.
 fn pole_band(
@@ -73484,6 +73497,60 @@ mod one_sphere_steps {
         }
     }
 
+    /// **Between a joint short of a pole and the pole, two cells meet
+    /// nothing unshared.** `a` has a joint two floats short of the pole,
+    /// `b` one there on the same vertex, or no box near it. The cells at
+    /// the pole, and the cells no taller than the strip between the joint
+    /// and the pole, are read in the first case and not in the second,
+    /// every station placed off.
+    ///
+    /// *Breaks if* the strip is conceded without a vertex both faces hold.
+    #[test]
+    fn the_strip_short_of_a_pole_is_conceded_only_at_a_shared_vertex() {
+        for north in [false, true] {
+            let end = at_end(north, floats(FRAC_PI_2, -2));
+            let cell = pole_cell(north);
+            let strip = if north {
+                (cell.0, (end, cell.1.1))
+            } else {
+                (cell.0, (cell.1.0, end))
+            };
+            let a = [joint(3, 5, (2.0, end))];
+            for cell in [cell, strip] {
+                let read = |b: &[Mark]| read_in(&a, b, (cell, cell), |_, _| true);
+                assert!(read(&a), "the vertex shared, {cell:?}");
+                assert!(!read(&[]), "no box of `b` near the pole, {cell:?}");
+                assert!(
+                    !read(&[joint(3, 5, (2.0, 0.0))]),
+                    "`b`'s joint there at the equator, {cell:?}"
+                );
+            }
+        }
+    }
+
+    /// **The band ends at a box wholly at a pole, and not at one that
+    /// reaches it with one end.** A box from a float or two short of a
+    /// pole down to latitude `±1`, or on to the other pole, leaves the
+    /// band as a box far from both does; a box no taller than the slack
+    /// there ends it at that box's own far side.
+    ///
+    /// *Breaks if* a box is taken as at the pole by its nearer end, or the
+    /// band ends at its nearer side.
+    #[test]
+    fn a_box_reaching_a_pole_with_one_end_does_not_move_the_band() {
+        let band = |b: (f64, f64)| pole_band([b, (-1.0, 1.0)].into_iter(), []);
+        let far = band((-0.5, 0.5)).expect("on the sheet");
+        for n in 0..=2 {
+            let end = floats(FRAC_PI_2, -n);
+            for b in [(-end, -1.0), (1.0, end), (-end, end)] {
+                assert_eq!(band(b), Some(far), "{b:?}");
+            }
+        }
+        let (near, inner) = (floats(FRAC_PI_2, -2), floats(FRAC_PI_2, -4));
+        assert_eq!(band((inner, near)), Some((far.0, inner)), "north");
+        assert_eq!(band((-near, -inner)), Some((-inner, far.1)), "south");
+    }
+
     /// **Every whole-turn copy is read: of `b`'s cell against `a`'s, and
     /// of a mark against the cells.** `b`'s cell a turn on from `a`'s,
     /// and the meridian `u = 1` there of an edge `a` alone holds: the
@@ -73804,6 +73871,30 @@ mod sphere_chain_steps {
         assert!(low < south, "the band begins above the side: {south:e}");
         assert!(!chain.places_off((2.0, south)), "on the band's latitude");
         assert!(chain.places_off((2.0, south.next_up())), "in the band");
+    }
+
+    /// **No station is placed between a joint short of a pole and the
+    /// pole.** A loop whose south side runs along the pole's latitude to
+    /// `u = 0.5` and on to a joint four floats short of it at `u = 1`: a
+    /// station east of the loop a float below that joint's latitude is not
+    /// placed, though the boxes would place it, nor one on it; one a float
+    /// above it is.
+    ///
+    /// *Breaks if* the band does not end at the joint.
+    #[test]
+    fn a_station_between_a_short_joint_and_the_pole_is_not_placed() {
+        let short = (0..4).fold(-FRAC_PI_2, |v, _| v.next_up());
+        let corners = [
+            (0.0, -FRAC_PI_2),
+            (0.5, -FRAC_PI_2),
+            (1.0, short),
+            (1.0, 0.0),
+            (0.0, 0.0),
+        ];
+        let chain = chain(&polygon(&corners), true);
+        assert!(!chain.places_off((2.0, short.next_down())), "below it");
+        assert!(!chain.places_off((2.0, short)), "on it");
+        assert!(chain.places_off((2.0, short.next_up())), "above it");
     }
 }
 
