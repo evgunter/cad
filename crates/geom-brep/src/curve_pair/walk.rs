@@ -1133,11 +1133,16 @@ fn return_in<T: geom::StoresFoot>(
             |s: T, t: T| super::compare("curve_pair_walk_return_run", s, t) == Some(Sign::Negative);
         let (lo, hi) = (run.ends.0.min(run.ends.1), run.ends.0.max(run.ends.1));
         return match foot.on_carrier(band)? {
-            OnCarrier::On { t, margin, .. } if !beyond(t, lo) && !beyond(hi, t) => Ok(Meeting {
-                point: carrier.eval(t),
-                on_a: super::Hit::On { t, margin },
-                on_b,
-            }),
+            OnCarrier::On { t, margin, .. }
+                if !beyond(t.recorded(), lo) && !beyond(hi, t.recorded()) =>
+            {
+                let t = t.recorded();
+                Ok(Meeting {
+                    point: carrier.eval(t),
+                    on_a: super::Hit::On { t, margin },
+                    on_b,
+                })
+            }
             OnCarrier::On { .. } | OnCarrier::Off => Err(MeetFault::Unsettled(Unsettled::Meter {
                 row: "curve_pair_walk_return",
             })),
