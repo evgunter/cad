@@ -2,8 +2,9 @@
 id: point-in-solid-refuses-a-ruled-face-a-spline-bounds
 kind: issue
 title: point_in_solid refuses PartialConeFace and WallOutlineUnsupported near a cone or cylinder face a marched section's spline edge bounds: ruled_face_region reads lines and conics only
-status: open
+status: closed
 opened: 2026-11-24
+closed: 2026-12-23
 priority: P0
 cost: M
 refs: [the-join-reads-the-cone-pairs-on-the-value]
@@ -59,3 +60,32 @@ the bulb's cone, so its face is bounded by marched section edges. That
 those are what `ruled_face_region` declines on this face is inferred from
 the arm above, not traced. P0 because the curved demo joins wait on this
 row (`work/splice/curved-demo-joins-build.md`).
+
+## Closed (2026-12-23): the cone's roster takes splines
+
+Branch `inside/ruled-face-spline-bounds`.
+
+- **What was left.** The cylinder already read a spline edge on main.
+  The cone's roster stopped at lines, circles and ellipses, because its
+  reading placed an edge on a nappe by one point, and a spline may run
+  through the apex onto both. `RuledFaceRegion::rises_onto` now reads a
+  spline over its whole run: off the query's nappe only where every
+  piece's control net rises no farther onto it than the band's zero
+  (`bool_ruled_region_spline_nappe`). Every other reading of a spline
+  edge (the boundary first, the crossings of each leg) was already
+  common to both surfaces.
+- **The rod across the frustum**
+  (`reach_cone_root_lane::every_op_of_a_rod_across_a_cone_wall_answers_its_truth`):
+  every grid point of all four ops answers as the operands' closed forms
+  do, at ε 1e-6, 1e-9 and 1e-12.
+- **The ball beside the apex**
+  (`a_ball_cut_from_a_cone_beside_its_apex`): at ε 1e-9 the cone less
+  the ball builds at `d` of 3·10⁻³, 10⁻³ and 10⁻⁴, and at 1e-12 at
+  10⁻⁵ too, each to its closed-form volume. At ε 1e-9 and `d = 10⁻⁵` it
+  still refuses, `RayExhausted`: the severed tip lies where no ray from
+  it reads, on the uncut cone as well
+  (`a-cones-tip-severed-inside-the-rays-apex-shell-refuses-its-sort`).
+- **The narrow cone less `K`**
+  (`a_rod_crossing_a_cones_side_at_a_tangency`) builds, and that file's
+  points inside `K`, which the door refused, all answer.
+- **Klein wall 4**: KLEIN_RESULT

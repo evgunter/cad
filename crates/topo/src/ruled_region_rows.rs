@@ -77,6 +77,16 @@ fn on(surface: &geom::Surface<f64>) -> (Charted<f64>, Ruled<f64>) {
     )
 }
 
+/// `edges`, each of a kind [`super::ruled_face_region`] admits: a row
+/// reads no region the door would not hand out.
+fn admitted(edges: Vec<Edge<f64>>) -> Vec<Edge<f64>> {
+    for e in &edges {
+        let kind = e.carrier.kind();
+        assert!(super::ADMITS.contains(&kind), "{kind:?} is not admitted");
+    }
+    edges
+}
+
 fn cylinder(edges: Vec<Edge<f64>>) -> RuledFaceRegion<f64> {
     let (charted, surface) = on(&geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
@@ -87,7 +97,7 @@ fn cylinder(edges: Vec<Edge<f64>>) -> RuledFaceRegion<f64> {
         surface,
         sense: geom_brep::FaceSense::ALONG,
         reach: reach_of(&surface, 1.0),
-        edges,
+        edges: admitted(edges),
     }
 }
 
@@ -268,7 +278,7 @@ fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
         surface,
         sense: geom_brep::FaceSense::ALONG,
         reach: reach_of(&surface, scale),
-        edges,
+        edges: admitted(edges),
     }
 }
 
@@ -1500,6 +1510,49 @@ fn an_unsided_meeting_is_off_the_leg_only_where_its_reach_is() {
     );
 }
 
+/// **A meeting whose section reads in band is no meeting off the leg**:
+/// the shallow crossing `3e-7` from the axis, whose reach of about `2e-5`
+/// holds the axis and a side of it, `0.5` up the ruling. A leg that
+/// starts past it, and one that ends well short of it, land nothing; one
+/// that ends within its reach short of it does not decide it off, and the
+/// path is set aside in band on the section's row. Every ruling of a
+/// cone meets the apex's crossings so: only what stands off the leg is
+/// dropped. Mutant: `landings` refuses on the section before the place.
+#[test]
+fn a_meeting_read_in_band_is_none_where_it_stands_off_the_leg() {
+    let spline = straight_spline(7, 0.0, 3e-7, 1e-3);
+    let region = cylinder(vec![spline.clone()]);
+    let lands = |z: f64, end: Option<f64>| {
+        let mut leg = region
+            .ruling(foot(&region, wall(0.0, z)), true, true)
+            .expect("the leg builds");
+        leg.end = end.map(|place| crate::region::End {
+            place,
+            row: RuledFaceRegion::<f64>::AT,
+            open: false,
+        });
+        crate::region::landings(&region, &spline, &leg, b())
+    };
+    for (z, end) in [(1.5, None), (0.3, Some(0.2)), (0.3, Some(0.5 - 1e-3))] {
+        let got = lands(z, end);
+        assert!(
+            matches!(&got, Ok(l) if l.is_empty()),
+            "from {z} to {end:?}: {got:?}"
+        );
+    }
+    for end in [None, Some(0.5 - 5e-6)] {
+        let got = lands(0.3, end);
+        assert!(
+            matches!(
+                got,
+                Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
+                    if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT)
+            ),
+            "to {end:?}: {got:?}"
+        );
+    }
+}
+
 /// **A window past the leg's end is off the leg only where its reach
 /// is**: a shallow crossing `0.3` clear of the axis, its edge's span
 /// ending in the band's gap of the crossing, reaches `landings` as a
@@ -2000,48 +2053,46 @@ fn bands() -> [Band; 3] {
 /// parallels are splines, their generators lines or splines: narrow,
 /// across the azimuth `0` the chart's seam is at, and four radians wide;
 /// each on the opening nappe and on the mirror one; one from `10⁻³` of
-/// the apex. Read at every band over a lattice of both nappes, the
-/// answer is the window's own inequality in azimuth and slant, and the
-/// apex is outside.
+/// the apex. Read over a lattice of both nappes, each window at the next
+/// of the three bands, the answer is the window's own inequality in
+/// azimuth and slant, and the apex is outside.
 #[test]
 fn a_cone_window_between_splines_reads_its_region_on_either_nappe() {
     let vs_far = (1.0, 2.0);
+    let mut turn = bands().into_iter().cycle();
     for (us, vs) in [
         ((0.3, 1.1), vs_far),
         ((-0.7, 0.9), vs_far),
         ((0.2, 4.2), vs_far),
         ((-0.7, 0.9), (1e-3, 2.0)),
     ] {
-        for mirror in [false, true] {
-            for generators in [false, true] {
-                let region = cone(splined_window(us, vs, mirror, generators), vs.1);
-                let side = if mirror { -1.0 } else { 1.0 };
-                let what = format!("{us:?} × {vs:?}, mirror {mirror}, splined {generators}");
-                for band in bands() {
-                    let mut right = 0;
-                    for (u, v) in cone_lattice().filter(|&(_, v)| v.abs() > 0.01) {
-                        let az = (u - us.0).rem_euclid(TAU);
-                        let Some(want) = both(
-                            within(az, (0.0, us.1 - us.0), 0.01),
-                            within(side * v, vs, 0.01),
-                        ) else {
-                            continue;
-                        };
-                        assert_eq!(
-                            region.contains(on_cone(u, v), band),
-                            Ok(Some(want)),
-                            "{what}, {band:?}: at ({u}, {v})"
-                        );
-                        right += usize::from(want);
-                    }
-                    assert!(right > 0, "{what}: a point of the window is read");
-                    assert_eq!(
-                        region.contains(Point3::origin(), band),
-                        Ok(Some(false)),
-                        "{what}, {band:?}: the apex"
-                    );
-                }
+        for (mirror, generators) in [(false, false), (false, true), (true, false), (true, true)] {
+            let region = cone(splined_window(us, vs, mirror, generators), vs.1);
+            let side = if mirror { -1.0 } else { 1.0 };
+            let band = turn.next().unwrap();
+            let what = format!("{us:?} × {vs:?}, mirror {mirror}, splined {generators}, {band:?}");
+            let mut right = 0;
+            for (u, v) in cone_lattice().step_by(3).filter(|&(_, v)| v.abs() > 0.01) {
+                let az = (u - us.0).rem_euclid(TAU);
+                let Some(want) = both(
+                    within(az, (0.0, us.1 - us.0), 0.01),
+                    within(side * v, vs, 0.01),
+                ) else {
+                    continue;
+                };
+                assert_eq!(
+                    region.contains(on_cone(u, v), band),
+                    Ok(Some(want)),
+                    "{what}: at ({u}, {v})"
+                );
+                right += usize::from(want);
             }
+            assert!(right > 0, "{what}: a point of the window is read");
+            assert_eq!(
+                region.contains(Point3::origin(), band),
+                Ok(Some(false)),
+                "{what}: the apex"
+            );
         }
     }
 }

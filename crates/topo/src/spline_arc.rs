@@ -276,14 +276,14 @@ mod tests {
     }
 
     /// **[`SplineArc::short_of`] reads the highest point of the arc, not
-    /// its ends**: over four windows, a height `1e-3` over the sampled
-    /// maximum is past the arc and one `1e-3` under it is not, and the
-    /// same downward with the minimum. The maximum lies inside each
-    /// window but the last, whose end it is.
+    /// its ends**: a height `1e-3` over the sampled maximum is past the
+    /// arc and one `1e-3` under it is not, and the same downward with the
+    /// minimum, over windows whose highest point is on a knot, inside a
+    /// span clear of its ends, and at an end.
     fn short_of_reads_the_whole_arc<T: Decide>(lane: &str) {
         let band = Band::linear(Tol::witness()).unwrap();
         let f = T::from_f64;
-        for (t0, t1) in [(0.0, 1.0), (0.1, 0.9), (0.1, 0.7), (0.0, 0.1)] {
+        for (t0, t1) in [(0.0, 1.0), (0.05, 0.35), (0.1, 0.7), (0.0, 0.1)] {
             let k = arc::<T>((t0, t1));
             let ys: Vec<f64> = (0..=20_000)
                 .map(|i| at(t0 + (t1 - t0) * f64::from(i) / 20_000.0).1)
@@ -299,7 +299,7 @@ mod tests {
                 let q = Point3::new(f(9.0), f(y), f(-3.0));
                 let up = Vec3::new(f(0.0), f(up), f(0.0));
                 assert_eq!(
-                    k.short_of(q, up, ROWS.clear, band),
+                    k.short_of(q, up, ROWS.clear(), band),
                     want,
                     "{lane} {t0}–{t1} at y = {y}"
                 );

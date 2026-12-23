@@ -267,6 +267,14 @@ impl<T: geom_core::Real> RuledReach<T> {
 /// One boundary edge: a line, a circle, an ellipse or a spline.
 type Edge<T> = RegionEdge<T>;
 
+/// The edge kinds the region reads, on a cylinder and on a cone.
+const ADMITS: [geom::CurveKind; 4] = [
+    geom::CurveKind::Line,
+    geom::CurveKind::Circle,
+    geom::CurveKind::Ellipse,
+    geom::CurveKind::Nurbs,
+];
+
 /// The row a place is read against a leg's end on.
 const END: &str = "bool_ruled_region_end";
 
@@ -367,13 +375,7 @@ pub(crate) fn ruled_face_region<T: Decide>(
         .surface()
         .map_err(|_| PointInSolidError::PendingFace { face })?;
     let surface = Ruled::of(stored).ok_or_else(corrupt)?;
-    let admits = [
-        geom::CurveKind::Line,
-        geom::CurveKind::Circle,
-        geom::CurveKind::Ellipse,
-        geom::CurveKind::Nurbs,
-    ];
-    let Some(edges) = region::boundary(body, face, &admits)? else {
+    let Some(edges) = region::boundary(body, face, &ADMITS)? else {
         return Ok(None);
     };
     // cover-reader: two-sided — each boundary edge's cover bounds a ruled face's scale, the lever of its crossing sines: every Zero abandons the path, and a decided sine places a crossing, so a bigger cover places crossings the true scale reads in band, a smaller one abandons paths it decides

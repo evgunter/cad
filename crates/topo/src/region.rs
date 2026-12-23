@@ -399,7 +399,7 @@ impl<T: Decide> QueryFoot<T> {
 ///
 /// A reading in band, a component in band, a touch, or a section whose
 /// two bounds of a meeting's reach disagree ([`reached`]) sets the path
-/// aside; a limit of the ring composite's, a crossing it held with no
+/// aside, but where the meeting stands off the leg; a limit of the ring composite's, a crossing it held with no
 /// reach it could bound among them, blocks it on the edge
 /// ([`RayFault::Blocked`]). A meeting the section reads on its bound at
 /// both bounds of its reach is unsided, and grazes. No landing is read
@@ -412,7 +412,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
 ) -> Result<Vec<Landing<T>>, Fault> {
     use geom_brep::curve_face::CrossWhy;
     use geom_brep::curve_pair::MeetFault;
-    use geom_brep::curve_pair::on_surface::OnEdge;
+    use geom_brep::curve_pair::on_surface::{MeetSide, OnEdge};
     use geom_brep::roots::Unsettled;
     let curve = leg.course.curve();
     let on_leg = |y: Point3<T>, reach: Option<T>| -> Result<bool, Fault> {
@@ -511,10 +511,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             })?;
             found
         }
-        Err(MeetRefusal::Section(diag) | MeetRefusal::Place(diag)) => {
-            return Err(in_band(diag));
-        }
-        Err(MeetRefusal::Straddle(diag)) => return Err(reached(Unreached::Straddle(diag))),
+        Err(MeetRefusal::Place(diag)) => return Err(in_band(diag)),
         Err(MeetRefusal::Unsolved) => unreachable!(
             "a leg is a line or a circle, its crossing of an edge's plane is solved, and a \
              meeting an end holds is on a span with ends"
@@ -527,14 +524,21 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     let mut out = Vec::with_capacity(meetings.len());
     for m in meetings {
         // A root the section could not tell from its plane's other curve
-        // (an axis point) is no meeting past the leg's own end, and grazes
-        // anywhere else.
-        if !m.sided {
+        // (an axis point), or read in band (one whose reach holds the axis
+        // and a side of it), is no meeting where it stands off the leg for
+        // every point within its reach. Anywhere else the first grazes and
+        // the second sets the path aside on its margin.
+        let fault = match m.side {
+            MeetSide::Own => None,
+            MeetSide::Shared => Some(RayFault::Graze),
+            MeetSide::Unread(why) => Some(reached(why)),
+        };
+        if let Some(fault) = fault {
             let (point, reach) = m.at.into_parts();
             if off_leg(point, reach) {
                 continue;
             }
-            return Err(RayFault::Graze);
+            return Err(fault);
         }
         let (t, sideless) = match m.on_edge {
             OnEdge::Inside { t } => (t, false),
