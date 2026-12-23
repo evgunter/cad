@@ -782,6 +782,14 @@ mod tests {
         assert_a_pushed_arm_refuses(&whole, faces, z * -0.8);
     }
 
+    /// The cylinder face of `body`.
+    fn curved_face(body: &Body<f64>) -> FaceKey {
+        (body.faces())
+            .map(|(f, _)| f)
+            .find(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+            .expect("a cylinder face")
+    }
+
     /// A drum sunk into a base narrower than it, beside a post with an arm pointing at the
     /// drum's wall and stopping short of it; and the wall.
     fn drum_and_arm() -> (crate::AtRestBody<f64>, FaceKey) {
@@ -795,10 +803,7 @@ mod tests {
                 block((1.5, 3.2), (-0.15, 0.15), (0.4, 0.6)),
             ],
         );
-        let wall = (whole.faces())
-            .map(|(f, _)| f)
-            .find(|&f| matches!(whole.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
-            .expect("the drum's wall");
+        let wall = curved_face(&whole);
         (whole, wall)
     }
 
@@ -814,16 +819,18 @@ mod tests {
         assert_a_pushed_arm_refuses(&whole, (tip, wall), x * -1.0);
     }
 
-    /// **A curved face with a row or a joint changed is asked**: the drum's
-    /// wall beside the same body with one rim's row mirrored or
-    /// dropped, or the joint into it dropped. Red if the row or
-    /// the joint is left out of [`super::same_face`].
+    /// **A curved face with a row or a joint changed is asked**: a drum's
+    /// wall beside the same drum with one rim's row mirrored or dropped, or
+    /// the joint into it dropped. Red if the row or the joint is left out of
+    /// [`super::same_face`].
     #[test]
     fn a_curved_face_with_a_row_or_a_joint_changed_is_asked() {
         type Change = fn(&mut Body<f64>, crate::HalfEdgeKey);
-        let (whole, wall) = drum_and_arm();
-        let rim = whole.proven_face(wall).half_edges()[0];
-        assert!(asked_beside(&whole, &whole).is_empty(), "beside itself");
+        let drum = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol());
+        let drum = crate::finish(crate::Built::of(drum), tol()).expect("the drum finishes");
+        let wall = curved_face(&drum);
+        let rim = drum.proven_face(wall).half_edges()[0];
+        assert!(asked_beside(&drum, &drum).is_empty(), "beside itself");
         let changes: [(&str, Change); 3] = [
             ("the row mirrored", |b, he| {
                 b.pcurves[he] = b.pcurves[he].mirrored_v().expect("a mirror row");
@@ -836,9 +843,9 @@ mod tests {
             }),
         ];
         for (what, change) in changes {
-            let mut body: Body<f64> = (*whole).clone();
+            let mut body: Body<f64> = (*drum).clone();
             change(&mut body, rim);
-            assert_eq!(asked_beside(&body, &whole), [wall], "{what}");
+            assert_eq!(asked_beside(&body, &drum), [wall], "{what}");
         }
     }
 }

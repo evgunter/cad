@@ -95,7 +95,6 @@ failure-output = "immediate-final"
 #    0.67 s  topo record_ties::an_answer_given_beside_a_tie_is_not_carried_at_interval
 # A drum's wall carried: four Booleans (this box, opt 1, alone):
 #    0.49 s  topo carry::tests::a_crossing_of_a_carried_curved_face_with_a_new_one_refuses
-#    0.40 s  topo carry::tests::a_curved_face_with_a_row_or_a_joint_changed_is_asked
 # The carry's own chains, several Booleans each (local dev, alone):
 #    1.37 s  sweep::all two_new_walls_crossing_refuse_beside_an_operand::two_new_walls_crossing_refuse_beside_an_operand (hosted, PR 9757)
 #    0.43 s  topo::all a_finish_carries_unchanged_face_pairs::a_slot_cut_plate_asks_only_its_new_and_trimmed_pairs
@@ -1682,7 +1681,7 @@ not (
   (binary_id(topo) & test(=record_ties::a_recorded_vertex_on_an_edge_is_shared_and_only_there)) |
   (binary_id(topo) & test(=record_ties::a_recorded_vertex_on_a_face_is_shared_and_only_there)) |
   (binary_id(sweep::all) & test(=two_new_walls_crossing_refuse_beside_an_operand::two_new_walls_crossing_refuse_beside_an_operand)) |
-  (binary_id(topo) & (test(=carry::tests::a_crossing_of_a_carried_curved_face_with_a_new_one_refuses) | test(=carry::tests::a_curved_face_with_a_row_or_a_joint_changed_is_asked))) |
+  (binary_id(topo) & test(=carry::tests::a_crossing_of_a_carried_curved_face_with_a_new_one_refuses)) |
   (binary_id(topo) & (test(=record_ties::an_answer_given_beside_a_tie_is_not_carried_to_a_body_without_it) | test(=record_ties::an_answer_given_beside_a_tie_is_not_carried_at_interval) | test(=record_ties::an_answer_given_beside_a_crossing_tie_is_not_carried_to_a_body_without_it))) |
   (binary_id(topo) & test(=record_ties::a_vertex_tied_inside_a_face_is_read_where_it_rests_and_nowhere_else)) |
   (binary_id(topo) & test(=record_ties::a_cusp_is_read_only_on_an_edge_both_faces_hold)) |
