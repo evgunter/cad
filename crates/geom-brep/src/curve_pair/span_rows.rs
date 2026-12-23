@@ -3538,3 +3538,125 @@ fn probe_meet_past_ring() {
         }
     }
 }
+
+/// Generator, asserts nothing: two spans of one curve about a shared end,
+/// boxed in where the second starts, against members of the box. Prints
+/// where the box answers and a member answers otherwise, and the tally
+/// (`EPS`, `SEED`).
+#[test]
+#[ignore = "generator: prints box against members for spans of one curve"]
+fn probe_one_curve_boxed() {
+    use geom_core::Interval;
+    let z: f64 = std::env::var("EPS").map_or(1e-9, |e| e.parse().unwrap());
+    let band = Band::new(z, 10.0 * z).unwrap();
+    let mut s: u64 = std::env::var("SEED").map_or(51, |s| s.parse().unwrap());
+    let mut rnd = move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let part: usize = std::env::var("PART").map_or(0, |s| s.parse().unwrap());
+    let tau = core::f64::consts::TAU;
+    let frame = || geom::Frame::new(Point3::new(0.1, -0.2, 0.3), Vec3::unit_z(), Vec3::unit_x());
+    let (mut tally, mut bad) = (std::collections::BTreeMap::<String, usize>::new(), 0);
+    for n in 0..std::env::var("N").map_or(3000, |s| s.parse().unwrap()) {
+        let c: Curve3<f64> = match n % 3 {
+            0 => Curve3::circle(
+                Point3::new(0.1, -0.2, 0.3),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(2.0),
+                Vec3::unit_x(),
+            ),
+            1 => Curve3::Ellipse(geom::Ellipse::new(
+                frame(),
+                geom_core::Size::fixture(3.0),
+                geom_core::Size::fixture(0.5),
+            )),
+            _ => Curve3::Ellipse(geom::Ellipse::new(
+                frame(),
+                geom_core::Size::fixture(2.0),
+                geom_core::Size::fixture(1.5),
+            )),
+        };
+        let t0 = [0.0, 0.05, 1.3, 3.0][(rnd() * 4.0) as usize];
+        // A short arc, a plain one, or a whole turn from `t0`.
+        let (kind, long) = match (rnd() * 4.0) as usize {
+            0 => ("short", (5.0 + 40.0 * rnd()) * z),
+            1 => ("turn", tau),
+            2 => ("rest", 5.0),
+            _ => ("arc", 1.0),
+        };
+        let speed = |t: f64| c.deriv(t).norm();
+        let long = if kind == "short" {
+            long / speed(t0)
+        } else {
+            long
+        };
+        let t1 = t0 + long;
+        // `b` starts `off` zeros past `a`'s end, and runs on or back to it.
+        let off = (rnd() * 2.0 - 1.0) * [3.0, 15.0, 45.0][(rnd() * 3.0) as usize];
+        let run = match (rnd() * 3.0) as usize {
+            0 => 0.7,
+            1 => (5.0 + 40.0 * rnd()) * z / speed(t1),
+            _ => (tau - long).max(0.3),
+        };
+        let w = [0.0, 0.01, 0.5, 3.0, 12.0][(rnd() * 5.0) as usize];
+        let start = |o: f64| t1 + o * z / speed(t1);
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        let i0 = |x: f64| Interval::from_bounds(x, x);
+        let bi = Interval::from_bounds(start(off - w), start(off + w));
+        let swap = rnd() < 0.5;
+        let far = start(off) + run;
+        if n % 4 != part {
+            continue;
+        }
+        let says = |r: Result<usize, ()>| r.map_or("REFUSED".into(), |k| format!("met {k}"));
+        let log = geom_core::k_stats::Bracket::open();
+        let boxed = {
+            let (a, b) = (
+                Span::new(&ci, (i0(t0), i0(t1))),
+                Span::new(&ci, (bi, i0(far))),
+            );
+            let (x, y) = if swap { (&b, &a) } else { (&a, &b) };
+            says(
+                crate::curve_pair::meet(x, y, band)
+                    .map(|m| m.points.len())
+                    .map_err(drop),
+            )
+        };
+        let clean = log.finish().escalations.is_empty();
+        let of = |o: f64| {
+            let (a, b) = (Span::new(&c, (t0, t1)), Span::new(&c, (start(o), far)));
+            let (x, y) = if swap { (&b, &a) } else { (&a, &b) };
+            says(
+                crate::curve_pair::meet(x, y, band)
+                    .map(|m| m.points.len())
+                    .map_err(drop),
+            )
+        };
+        *tally
+            .entry(format!("w {w} {boxed} clean {clean}"))
+            .or_default() += 1;
+        if boxed == "REFUSED" {
+            continue;
+        }
+        for k in 0..9 {
+            let o = off + w * (f64::from(k) / 4.0 - 1.0);
+            let got = of(o);
+            if got != boxed {
+                bad += 1;
+                *tally
+                    .entry(format!("PART {boxed} against {got} ({kind}) clean {clean}"))
+                    .or_default() += 1;
+                if bad < 12 || clean {
+                    println!(
+                        "ONE {n} {kind} t0 {t0} off {off:.3} w {w} run {run:.3e} swap {swap}: box {boxed} clean {clean}, member {o:.3} {got}"
+                    );
+                }
+                break;
+            }
+        }
+    }
+    println!("{bad} parted: {tally:#?}");
+}
