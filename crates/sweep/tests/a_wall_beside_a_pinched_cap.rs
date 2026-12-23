@@ -108,12 +108,11 @@ fn the_cap_between_two_tangent_rims_and_its_wall_are_embedded() {
             };
             let band = geom_core::Band::linear(tol()).unwrap();
             let verdict = embedded(&of, vec![cap, wall], band, budgets).verdict;
-            println!("{cap:?} {wall:?}: {verdict:?}");
             assert!(
                 matches!(verdict, Embedding::Embedded),
                 "{cap:?} × {wall:?}: {verdict:?}"
             );
         }
     }
-    assert!(asked > 0, "the cap and a wall share a rim at the touch");
+    assert_eq!(asked, 2, "the cap shares a rim at the touch with each wall");
 }

@@ -23143,12 +23143,12 @@ fn first_order(
         .iter()
         .all(|(_, class)| matches!(class, None | Some(crate::EdgeClass::Crease(_))));
     let corner = |ps: &[&Presented<'_>]| ps.iter().any(|p| p.corner);
-    if two && creased {
+    let carried = two && creased;
+    if carried {
         for (sep, other) in [(x, &py), (y, &px)] {
-            let (Some(imp), Ok(other)) = (implicit_of(sep, band), other) else {
+            let Some((psi, other)) = carrier_reads(carried, sep, other, band) else {
                 continue;
             };
-            let psi = Psi::Carrier(imp);
             // Every piece of the other face, each signed and parted, read
             // once. The pieces need not agree in side: each is off the
             // carrier but on its own zero set, which is all the arm
@@ -23217,7 +23217,8 @@ fn first_order(
         }
     }
     // Against a part unpresented at a vertex, the other is stuck there
-    // where its corner is two shared arcs ([`unsigned_against`]) or its
+    // where its corner is two shared arcs ([`unsigned_against`]), but for
+    // a run the carrier arm reads ([`carrier_reads`]), or its
     // side along an edge ending there is a row read alone
     // ([`unsigned_by_row`]; that every smaller cell is read so is read
     // off the code, not shown). A pair stuck together is refused, or read
@@ -23232,10 +23233,10 @@ fn first_order(
                    at: &Stuck,
                    of: &Piece<'_>| {
         let at = at.vertices(of);
-        // The carrier arm above is the one that signs a run, under its own
-        // guard.
-        let carrier = two && creased && implicit_of(of, band).is_some();
-        let mut vs = unsigned_against(p, edges, &near.vertices, &at, carrier, band);
+        // A run is not stuck where the carrier arm above reads the face:
+        // smaller cells may be signed by it.
+        let partner_signs = carrier_reads(carried, of, read, band).is_some();
+        let mut vs = unsigned_against(p, edges, &near.vertices, &at, partner_signs, band);
         for v in unsigned_by_row(p, read, &at) {
             if !vs.contains(&v) {
                 vs.push(v);
@@ -23265,7 +23266,7 @@ fn first_order(
         };
         // A lens's node: the pencil, a carrier arm, under separator 1's
         // own guard.
-        let read = if two && creased {
+        let read = if carried {
             pencil(x, y, near, v, band, &classes, (&sx, &sy))
         } else {
             Pencil::Unread
@@ -23887,8 +23888,8 @@ fn held_to_turns(
 /// the pair shares an edge: where that edge is not shared, a smaller
 /// cell may decide it onto the face's side and read the curve alone,
 /// with nothing past the shared cell; where it is, the run is on the
-/// shared cell and is stuck only against an unpresented partner
-/// ([`unsigned_against`]). At a vertex `near` shares alone it is: no
+/// shared cell and is stuck only against an unpresented partner whose carrier
+/// does not read it ([`unsigned_against`], [`carrier_reads`]). At a vertex `near` shares alone it is: no
 /// cell reads the curve alone there ([`graph_read`]).
 fn stuck(
     piece: &Piece<'_>,
@@ -23913,14 +23914,33 @@ fn stuck(
     }
 }
 
+/// **What the carrier arm of [`first_order`] reads the face `other` by**:
+/// `sep`'s carrier, and the face's presentation. `None` where it does not
+/// read it: the arm is not asked of the pair at all (`carried`: two faces,
+/// every shared edge near a crease or unread), `sep` has no carrier
+/// ([`implicit_of`]), or `other` is not presented in its cell. The arm and the
+/// exemption in [`unsigned_against`] both ask this, so a face is exempt only
+/// where the arm reads it.
+///
+/// A face not presented in this cell for a reason a smaller cell may change is
+/// not read by it: a pair refused so may be one a split would decide.
+fn carrier_reads<'p, 'a>(
+    carried: bool,
+    sep: &Piece<'_>,
+    other: &'p Result<Presentation<'a>, Unpresented>,
+    band: Band,
+) -> Option<(Psi, &'p Presentation<'a>)> {
+    let other = other.as_ref().ok().filter(|_| carried)?;
+    Some((Psi::Carrier(implicit_of(sep, band)?), other))
+}
+
 /// **Where a face is stuck against a partner unpresented at `at`**: the
 /// vertices of `at` the cell holds whose corner, all of the face's
 /// edges there, is two shared arcs ([`OnShared::Both`]) read neither as
 /// one conic nor as one run a carrier signs ([`signs_run`]).
 /// [`corner_read`] asks whether any reading reads a corner; this asks
-/// whether the one a carrier signs does. `carrier` is whether the carrier
-/// arm reads the pair by the partner's carrier at all: under that arm's guard
-/// ([`first_order`]), a carrier it has ([`implicit_of`]).
+/// whether the one a carrier signs does. `partner_signs`: the carrier arm
+/// reads this face by the partner's carrier ([`carrier_reads`]).
 ///
 /// With the partner unpresented there, the one arm left is the
 /// partner's carrier signing this face. Both arcs lie on that carrier,
@@ -23947,7 +23967,7 @@ fn unsigned_against(
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     at: &[VertexKey],
-    carrier: bool,
+    partner_signs: bool,
     band: Band,
 ) -> Vec<VertexKey> {
     let b = piece.boundary;
@@ -23964,7 +23984,9 @@ fn unsigned_against(
                     && !straight_through(piece.surface, b, c, band)
                     && match reading_in(piece.surface, b, piece.whole, c, band) {
                         Some(Reading::Conic) => false,
-                        Some(Reading::Run(_)) => !(carrier && signs_run(piece.surface, b, c, band)),
+                        Some(Reading::Run(_)) => {
+                            !(partner_signs && signs_run(piece.surface, b, c, band))
+                        }
                         _ => true,
                     }
             })
@@ -23976,7 +23998,8 @@ fn unsigned_against(
 /// ([`Curved::run_zero`]): each has an image in space the carrier is read
 /// along. An arc read by its row's enclosures alone has none
 /// ([`Form::psi`]), so no cell signs a run holding one.
-/// Exempting one would only cost splits, so no row holds this check.
+/// Exempt, a pair holding one would split until its budget ran out and refuse
+/// naming that, where it is refused at the root naming the arm.
 fn signs_run(surface: &Surface<Interval>, b: &Boundary, c: Corner, band: Band) -> bool {
     [c.read, c.other].iter().all(|&i| {
         b.edges
@@ -43332,39 +43355,54 @@ mod presentation_rows {
         );
     }
 
-    /// **A run whose second arc leaves the partner's plane is not
-    /// certified, though it is not stuck**: a cylinder wall about
-    /// `(1, ½)` whose two shared arcs are one run, the first a section by
-    /// the plane `z = 1 − ½(x cos 1 + y sin 1)` and the second bending off
-    /// it at the vertex, against a face of that plane its loops pass the
-    /// vertex twice in and no walk reads, so unpresented there. The pair is
-    /// left to the plane's carrier, which signs no such run, and splits.
-    /// Red if the exemption is read as a certificate
-    /// ([`unsigned_against`]), or if the pair is refused at once.
-    #[test]
-    fn a_run_leaving_an_unpresented_partners_plane_is_not_certified() {
-        let crease = crate::EdgeClass::Crease(geom_brep::Convexity::Convex);
-        let at = |t: f64, v: f64, a: f64| on_cyl(1.0 + t, v + a * t.cos());
-        let first = harmonic([1.0, 1.0], 1.0, (-0.5, 0.0, 0.0));
-        let second = harmonic([1.0, 0.0], 1.0, (0.5, 0.0, 0.0));
+    /// **A cylinder wall beside a cap no walk reads, their two shared arcs one
+    /// run**: the wall about `(1, ½)`, its first arc its section by the cap's
+    /// plane `z = 1 − ½(x cos 1 + y sin 1)`, the second, past the vertex, the
+    /// same section on another statement of its ellipse where `on_plane`, else
+    /// the section by `z = ½(x cos 1 + y sin 1)`, which bends off the plane at
+    /// the vertex. The cap's loops pass the vertex twice and it holds no walk,
+    /// so it is unpresented there. Both arcs are classed `class`. The pair near
+    /// both and the vertex, asked of [`first_order`] as `two` faces or one.
+    fn beside_a_pinched_cap(on_plane: bool, class: crate::EdgeClass, two: bool) -> Outcome {
+        let (s, c) = 1.0_f64.sin_cos();
+        let size = |x: f64| geom_core::Size::fixture(iv0(x));
+        // `(1 + t, p + a·cos t)` on the cylinder, over `t`, an ellipse in space.
+        let section = |n: u64, ends: [u64; 2], (p, a): (f64, f64), semi: f64, t: (f64, f64)| {
+            let ellipse = Curve3::ellipse(
+                Point3::new(iv0(0.0), iv0(0.0), iv0(p)),
+                Vec3::new(iv0(-a * c), iv0(-a * s), iv0(1.0)),
+                size(semi),
+                size(1.0),
+                Vec3::new(iv0(c), iv0(s), iv0(a)),
+            )
+            .expect("the section's ellipse");
+            let mut rim = harmonic_rim(n, ends, harmonic([1.0, p], 1.0, (a, 0.0, 0.0)), t);
+            rim.arc = Some((ellipse, (iv0(t.0), iv0(t.1))));
+            rim
+        };
+        let major = 1.25_f64.sqrt();
+        let next = if on_plane { (1.0, -0.5) } else { (0.0, 0.5) };
+        let at = |t: f64, (p, a): (f64, f64)| on_cyl(1.0 + t, p + a * t.cos());
         let wall = Boundary {
             edges: vec![
-                harmonic_rim(10, [3, 1], first, (-0.2, 0.0)),
-                harmonic_rim(11, [1, 4], second, (0.0, 0.2)),
+                section(10, [3, 1], (1.0, -0.5), major, (-0.2, 0.0)),
+                section(11, [1, 4], next, major.next_up(), (0.0, 0.2)),
             ],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(1.0, 0.5)),
-                (vertex(3), at(-0.2, 1.0, -0.5)),
-                (vertex(4), at(0.2, 0.0, 0.5)),
+                (vertex(3), at(-0.2, (1.0, -0.5))),
+                (vertex(4), at(0.2, next)),
+                // Off the section, out of the cell: what the wall's run from
+                // its edges is levered at.
+                (vertex(5), on_cyl(1.0, 1.0)),
             ]),
             extent: Some([(0.7, 1.3), (0.0, 1.0)]),
             ..Boundary::default()
         }
         .with_runs()
-        .with_class(edge(10), crease)
-        .with_class(edge(11), crease);
+        .with_class(edge(10), class)
+        .with_class(edge(11), class);
         let wall = (cylinder(), wall);
-        let (s, c) = 1.0_f64.sin_cos();
         let normal = Vec3::new(iv0(0.5 * c), iv0(0.5 * s), iv0(1.0));
         let flat = Vec3::new(iv0(-s), iv0(c), iv0(0.0));
         let mut cap = pinched_at_vertex_1(
@@ -43384,8 +43422,8 @@ mod presentation_rows {
         cap.1.walk = None;
         cap.1 = cap
             .1
-            .with_class(edge(10), crease)
-            .with_class(edge(11), crease);
+            .with_class(edge(10), class)
+            .with_class(edge(11), class);
         let near = Near {
             edges: vec![(0, 0), (1, 3)],
             vertices: vec![vertex(1)],
@@ -43401,15 +43439,113 @@ mod presentation_rows {
             matches!(&unread, Some(Unpresented::Structural(s)) if *s == at_v),
             "the cap is unpresented at the vertex: {unread:?}"
         );
-        let stuck =
-            |carrier| unsigned_against(&x, &[0, 1], &[vertex(1)], &[vertex(1)], carrier, band());
-        assert_eq!(
-            (stuck(true), stuck(false)),
-            (Vec::new(), vec![vertex(1)]),
-            "the wall's run is exempt"
-        );
-        let got = first_order(&x, &y, &near, band(), true, (&none, &none));
-        assert!(matches!(got, Outcome::Split { .. }), "{got:?}");
+        // Not vacuous: the run states its next arc's image, which the plane is
+        // read along.
+        let read = present(&x, &[0, 1], &[vertex(1)], band(), &poses);
+        let next = match &read {
+            Ok(Presentation::Of(q)) => match &q.zero {
+                Zero::Curve(_, c) => c.run.is_some() && c.next.is_some(),
+                _ => false,
+            },
+            _ => false,
+        };
+        assert!(next, "the wall is read by a run with its next arc's image");
+        first_order(&x, &y, &near, band(), two, (&none, &none), None)
+    }
+
+    /// **A run beside a cap unpresented at its vertex is certified where the
+    /// cap's plane holds both its arcs, and not where the second leaves it**
+    /// ([`beside_a_pinched_cap`]): there the pair splits. Red if an exempt pair
+    /// is certified without the carrier arm's sign, if the arm reads the first
+    /// arc alone ([`Curved::run_zero`]), or if the run is typed stuck.
+    #[test]
+    fn a_run_beside_an_unpresented_cap_is_certified_only_on_its_plane() {
+        let convex = crate::EdgeClass::Crease(geom_brep::Convexity::Convex);
+        let on = beside_a_pinched_cap(true, convex, true);
+        assert!(matches!(on, Outcome::Certified { .. }), "on it: {on:?}");
+        let off = beside_a_pinched_cap(false, convex, true);
+        assert!(matches!(off, Outcome::Split { .. }), "off it: {off:?}");
+    }
+
+    /// **A run the carrier arm is not asked of is stuck beside an unpresented
+    /// cap** ([`carrier_reads`]): the pair certified above, asked as one face
+    /// against itself, or with its arcs seams, is refused at once. And the arm
+    /// reads no face that is not presented. Red if the exemption is wider than
+    /// the arm: the pair would split for an arm that never runs.
+    #[test]
+    fn a_run_the_carrier_arm_does_not_read_is_refused_at_once() {
+        let convex = crate::EdgeClass::Crease(geom_brep::Convexity::Convex);
+        for (what, class, two) in [
+            ("one face", convex, false),
+            ("seams", crate::EdgeClass::Seam, true),
+        ] {
+            let got = beside_a_pinched_cap(true, class, two);
+            assert!(
+                matches!(
+                    got,
+                    Outcome::Refuse(EngineRefusal::Uncertified {
+                        arm: CertificateArm::Departure,
+                        ..
+                    })
+                ),
+                "{what}: {got:?}"
+            );
+        }
+        let (s, b, local) = (floor(), halves(true, 11, None), both_arcs());
+        let sep = piece_on(&s, &b, &local, 1);
+        let local_only = Err(Unpresented::Local(None));
+        assert!(carrier_reads(true, &sep, &local_only, band()).is_none());
+        let read = Ok(Presentation::Vacuous);
+        assert!(carrier_reads(true, &sep, &read, band()).is_some());
+    }
+
+    /// **A run holding an arc no carrier is read along is stuck though the
+    /// partner's carrier reads the face** ([`signs_run`]): the unit circle's
+    /// upper half and a cubic spline tangent to it at `(1, 0)`, one run
+    /// ([`Reading::Run`]), the spline read by its enclosures alone
+    /// ([`Form::Row`]). The control is a half ellipse in its place. Red if the
+    /// form of either arc is not asked.
+    #[test]
+    fn a_run_with_an_arc_of_no_image_is_stuck_beside_any_partner() {
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .expect("knots"),
+            [(1.0, 0.0), (1.0, -0.6), (-1.0, -0.6), (-1.0, 0.0)]
+                .map(|(x, y)| Point3::new(x, y, 0.0))
+                .to_vec(),
+            vec![1.0; 4],
+        )
+        .expect("a net");
+        let spline = Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed);
+        let ellipse = Curve3::ellipse(
+            origin(),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+            geom_core::Size::fixture(iv0(1.0)),
+            geom_core::Size::fixture(iv0(0.5)),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        )
+        .expect("the half ellipse");
+        let (s, local) = (floor(), both_arcs());
+        for (what, curve, end, want) in [
+            ("a spline", spline, 1.0, vec![vertex(1)]),
+            ("an ellipse", ellipse, core::f64::consts::PI, Vec::new()),
+        ] {
+            let b = halves(true, 11, Some((curve, end)));
+            let c = Corner {
+                vertex: vertex(1),
+                read: 0,
+                other: 1,
+                on: OnShared::Both,
+                lens: false,
+            };
+            assert!(
+                matches!(reading_in(&s, &b, false, c, band()), Some(Reading::Run(_))),
+                "the arc and {what} are one run"
+            );
+            let piece = piece_on(&s, &b, &local, 1);
+            let got = unsigned_against(&piece, &[0, 1], &[], &[vertex(1)], true, band());
+            assert_eq!(got, want, "{what}");
+        }
     }
 
     /// **The graph over two runs onto one edge holds both faces' reach of
