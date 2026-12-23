@@ -610,10 +610,15 @@ body has either way: a pcurve row's class, an edge's rest locus, a
 section curve's formula where both answers give the same cells, a
 carrier's recognised kind at import. Zero takes the closed form; in
 band and definite take the general lane, whose certificate does not
-rest on the answer, and every class a lane choice reads has one. A
-lane choice records nothing, never ends as a kernel defect at a build,
-and refuses only where its general lane is not yet written, with the
-closed form's pose as its lever and never a tolerance offer. A closed form before the general lane is a stage of the one
+rest on the answer, and every class a lane choice reads has one. A lane
+choice makes no cells one, so it is no coincidence and no finding; but
+the form it takes on a Zero is that form only while the Zero holds, so a
+proof that reads the form rests on that Zero ([coincidence.structural]).
+An edge a chart needs only to close on itself belongs to the form. A
+lane choice never ends as a kernel defect at a build, and refuses only
+where its general lane is not yet written, with the closed form's pose
+as its lever and never a tolerance offer. A closed form before the
+general lane is a stage of the one
 reading, not a fallback: both state one certificate. A **structural
 act** changes which cells the result has on the answer: a boolean's
 glue, a vertex fusion, an edge join, a split's ON verdict, a section
@@ -2344,7 +2349,18 @@ coincidence is structural there when the kernel's own carrier-pair
 verdict, run on the two cells' symbolic carriers, or the margin that
 decided it, is zero as a polynomial in those symbols with exact
 rational coefficients: a theorem for every value at which the
-construction takes the decisions it took here (E12). The verdicts read
+construction takes the decisions it took here (E12). Such a proof is
+structural only where what it rests on holds across the family. A
+decision that read a definite sign holds at nearby values too; one that
+read Zero holds only where the values make it so. So a proof may rest on
+a Zero only where that Zero is itself such an identity, or is a
+coincidence the lint reads, whose own finding speaks for it. What a
+proof rests on includes every Zero that gave a form it reads, whether or
+not the Zero survives in the margin: two readings of one form can cancel
+it, and a form can have a symmetry its construction lacks. Today the
+form's symbolic data names the Zero it was chosen on, and the door
+answers for each one the row's margin and its cells' carriers reach. The
+verdicts read
 each kind modulo its own symmetry (a plane forgets in-plane motion and
 folds a shift along its normal into its offset; an axis forgets slide
 and spin along itself), so that reduction is written once, and a
@@ -2384,7 +2400,7 @@ the coincidence that backs it. A per-construction table of output
 forms is only ever a cache generated from the symbolic evaluation and
 checked against it, never written by hand. A reading that only chooses
 a cell's form (a lane choice, [verdicts.consumers]) infers no
-coincidence and records nothing; a door that makes cells one on a
+coincidence and is no finding; a door that makes cells one on a
 class it read (the boolean's edge join) records it. A verdict that faces lie on one carrier
 leaves them on one surface record, and the row records why; a verdict
 decided from values moves a face only onto a description it read that
@@ -2479,10 +2495,10 @@ C5) between two bodies: a contact is `g = 0` at two cells, an
 interference `g < 0` over one connected overlap of their material.
 
 **What quiets a finding.** `[assertions.quiet]` Holding assertions
-quiet a finding when they say the same: each reads a `Gap`'s output
-directly and admits only values of the finding's sign (`= 0` for a
-contact; `≤ b` or `= b` with `b` negative for an interference). A
-contact is quiet when such an assertion's `Gap` is taken between the
+quiet a finding when they say the same. One about two bodies meeting
+reads a `Gap`'s output directly and admits only values of the
+finding's sign (`= 0` for a contact; `≤ b` or `= b` with `b` negative
+for an interference). A contact is quiet when such an assertion's `Gap` is taken between the
 finding's two cells as its record carries them, at whatever dimension
 they are (two faces, a vertex or an edge on a face, an edge on an
 edge, two vertices) and wherever they lie, in two arrivals or in two
@@ -2498,10 +2514,13 @@ between opposed faces (a rod resting on a plate) is a contact, and its
 document reads off its cells (a centre on an axis, two axes one or
 meeting, a vertex on a split's plane) is quiet under a holding
 `Distance = 0` between those poses, read off the row's cells or the
-split's tool. Only a relation against zero quiets: a bound is a
-tolerance, not the row. An assertion speaks for nothing else, so a new contact or overlap
-anywhere else is loud until something says otherwise, and an overlap
-the kernel cannot bound is loud and nothing quiets it.
+split's tool. Only a relation against zero quiets such a finding: a
+bound on a length is a tolerance, not the row. A count has no
+tolerance, so a finding that a body is in more pieces than the
+document states is quiet under a holding `solids(x) = n` over that
+body, with `n` the count found. An assertion speaks for nothing else,
+so a new contact or overlap anywhere else is loud until something says
+otherwise, and an overlap the kernel cannot bound is loud and nothing quiets it.
 
 **Families.** Each member of a family is its own arrival, examined
 like any other, and an assertion about each of them is written once,

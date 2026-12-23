@@ -51,7 +51,7 @@ fn a_slab_short_of_the_band_refuses_at_the_fold_at_every_scale() {
                     let msg = e.render(geom_brep::recourse::Reading::Build);
                     assert!(
                         msg.contains(
-                            "sections 1 and 2 do not step along section 1's normal at tolerance"
+                            "sections 2 and 3 do not step along section 2's normal at tolerance"
                         ),
                         "step {step:e}: the refusal names the pair and what it decided: {msg}"
                     );
@@ -134,8 +134,8 @@ fn sections_apart_whose_parameterization_cannot_step_refuse_without_claiming_coi
                 let msg = e.to_string();
                 assert!(
                     msg.contains(&format!(
-                        "Recourse: move section {at} away from section {}",
-                        at - 1
+                        "Recourse: move section {} away from section {at}",
+                        at + 1
                     )),
                     "{what}: the one lever is moving the named section: {msg}"
                 );
@@ -287,14 +287,14 @@ fn a_hinged_section_refuses_naming_its_hinge() {
                 let msg = e.render(geom_brep::recourse::Reading::Build);
                 assert!(
                     msg.contains(&format!(
-                        "loft sections 0 and 1 hold segment {segment} (both its corners) of \
-                         loop 0 at one point, and sections 1 and 2 do not"
+                        "loft sections 1 and 2 hold segment {segment} (both its corners) of \
+                         loop 0 at one point, and sections 2 and 3 do not"
                     )),
                     "{what}: the refusal names the hinge and both slabs: {msg}"
                 );
                 assert!(
                     msg.contains(
-                        "Recourse: move it apart between sections 0 and 1, or loft at \
+                        "Recourse: move it apart between sections 1 and 2, or loft at \
                                   v-degree 1"
                     ),
                     "{what}: {msg}"
