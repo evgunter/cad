@@ -8,7 +8,8 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::join::{
-    StraightError, face_pair_straight, germ_rides_carried, pair_section_straight_at, site_refusal,
+    StraightError, StraightExtent, face_pair_straight, germ_rides_carried,
+    pair_section_straight_at, site_refusal,
 };
 use super::section_table::{SectionTable, Uncarried};
 use super::{BooleanError, HalfGerm, Locus};
@@ -159,7 +160,7 @@ fn the_table_holds_every_pose_through_the_production_path() {
     );
 }
 
-/// **A plane×torus pair is never framed by its kinds**,
+/// **A plane×torus pair is never framed by its kinds**, at any extent,
 /// closed pose or tilted: its section is the value's, carried.
 #[test]
 fn a_plane_torus_pair_is_never_framed_by_its_kinds() {
@@ -176,11 +177,16 @@ fn a_plane_torus_pair_is_never_framed_by_its_kinds() {
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), normal, normal.orthonormal_basis().0),
         };
-        let got = pair_section_straight_at(&plane, &torus, b);
-        assert!(
-            matches!(got, Err(StraightError::Desync(_))),
-            "{what}: plane×torus by its kinds, got {got:?}"
-        );
+        for extent in [
+            StraightExtent::Radii,
+            StraightExtent::Region(geom_brep::ExtentBall::fixture(Point3::origin(), 1.0)),
+        ] {
+            let got = pair_section_straight_at(&plane, &torus, extent, b);
+            assert!(
+                matches!(got, Err(StraightError::Desync(_))),
+                "{what}: plane×torus by its kinds, got {got:?}"
+            );
+        }
     }
 }
 

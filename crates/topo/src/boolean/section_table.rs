@@ -23,15 +23,10 @@
 //!   along; keyed by the germ's operand, its half-edge and the pair it
 //!   was read on, and held with the lane that read it ([`FootLane`]).
 //!
-//! A pair the value reads elsewhere in its pose is held as the value's
-//! own where its door lists the components on the value
-//! ([`geom_brep::ClosedDoor::on_the_value`]: a cone with a sphere or a
-//! torus on its axis, two cones of one aperture on parallel axes), its
-//! section or its refusal. Any other (two planes, two cones through one
-//! apex, a pair no reading classifies) is held among neither its
-//! sections nor its refusals, and only its key is kept
-//! ([`SectionTable::read_elsewhere`]), so a reader can tell it from a
-//! pair no door read.
+//! A pair the value reads elsewhere in its pose (a closed form, or
+//! none) is held among neither its sections nor its refusals, and only
+//! its key is kept ([`SectionTable::read_elsewhere`]), so a reader can
+//! tell it from a pair no door read.
 //!
 //! A pair the value classifies without a march is classified when the
 //! table is built; a spline wall against an implicit partner is held
@@ -201,14 +196,9 @@ pub(crate) struct SectionTable<T: crate::props::AtRestPolicy> {
     /// sweep-only door's empty one (`Default`).
     at_a_door: bool,
     /// The pairs the reader asked whose section the value reads
-    /// elsewhere ([`geom_brep::SectionRead::Elsewhere`]) and whose door
-    /// lists no components on the value: held nowhere above, and no
-    /// desync ([`Self::read_elsewhere`]).
+    /// elsewhere ([`geom_brep::SectionRead::Elsewhere`]): held nowhere
+    /// above, and no desync ([`Self::read_elsewhere`]).
     elsewhere: BTreeSet<PairKey>,
-    /// The pairs held through their door
-    /// ([`geom_brep::ClosedDoor::on_the_value`]), their section or its
-    /// refusal ([`Self::read_through_a_door`]).
-    doors: BTreeSet<PairKey>,
 }
 
 /// **The table's one reader**: it reads pairs into a table at the band
@@ -229,7 +219,6 @@ impl<T: crate::props::AtRestPolicy> Default for SectionTable<T> {
             feet: RefCell::new(BTreeMap::new()),
             at_a_door: false,
             elsewhere: BTreeSet::new(),
-            doors: BTreeSet::new(),
         }
     }
 }
@@ -258,21 +247,9 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
             Entry::Occupied(held) => Some(held.into_mut().read(lane)),
             Entry::Vacant(slot) => {
                 let read = match geom_brep::pair_section(sa, sb, region, lane, band) {
-                    // A door that lists the pair's components on the value
-                    // (a cone with a coaxial sphere or torus, two cones of
-                    // one aperture on parallel axes) is held as the value's
-                    // own: its pose read once, where the value decided it.
-                    Ok(geom_brep::SectionRead::Elsewhere(door)) => {
-                        match door.on_the_value(sa, sb, region, band) {
-                            Some(read) => {
-                                self.table.doors.insert(key);
-                                read
-                            }
-                            None => {
-                                self.table.elsewhere.insert(key);
-                                return None;
-                            }
-                        }
+                    Ok(geom_brep::SectionRead::Elsewhere(_)) => {
+                        self.table.elsewhere.insert(key);
+                        return None;
                     }
                     Ok(geom_brep::SectionRead::Built(section)) => Ok(section),
                     Err(e) => Err(e),
@@ -364,18 +341,6 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// needing the value's section refuses typed.
     pub(super) fn read_elsewhere(&self, a: (&Body<T>, FaceKey), b: (&Body<T>, FaceKey)) -> bool {
         self.elsewhere.contains(&Self::key(a, b))
-    }
-
-    /// **Whether the table holds A's face `fa` against B's `fb` through
-    /// the pair's door** ([`geom_brep::ClosedDoor::on_the_value`]): a
-    /// cone pair the value reads elsewhere, its section listed from the
-    /// door's closed form or the refusal of that listing.
-    pub(super) fn read_through_a_door(
-        &self,
-        a: (&Body<T>, FaceKey),
-        b: (&Body<T>, FaceKey),
-    ) -> bool {
-        self.doors.contains(&Self::key(a, b))
     }
 
     /// The section held for A's face `fa` against B's `fb`, by their

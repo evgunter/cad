@@ -147,8 +147,9 @@
 //! sites on their section's components or their edge's conic — and the
 //! segments are decided before any chord is minted.
 //! Surgery moves no site, but a chord dividing a face moves the
-//! face covers the loci are read against, so every locus and kind arm
-//! the join reads is read in that pre-surgery state ([`SegmentPair`]). A record left whole whose two
+//! face covers a straight pair's proof is levered at ([`straight_extent`]),
+//! so every locus and kind arm the join reads is read in that
+//! pre-surgery state ([`SegmentPair`]). A record left whole whose two
 //! germs are one closed loop through its one site, a wrap edge or a
 //! closed edge's vertex, is one more segment
 //! ([`one_site_segments`]), read with the matched ones
@@ -2668,7 +2669,8 @@ pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
         .map(|()| GermLocus::Straight)
 }
 
-/// **Whether a face pair's section is straight**: [`germ_locus`] for a
+/// **Whether a face pair's section is straight**, levered at the
+/// consumed region's measure ([`straight_extent`]): [`germ_locus`] for a
 /// germ lying inside a face of each operand on a pair no carried section
 /// holds. `Ok` is the proof ([`pair_section_straight_at`]); every other
 /// pair refuses.
@@ -2733,7 +2735,8 @@ pub(super) fn face_pair_straight<T: crate::props::AtRestPolicy>(
     }
     let ((_, sa), (_, sb)) = (keyed_surface(body_a, face_a), keyed_surface(body_b, face_b));
     let refused = |e| straight_refusal(e, (face_a, sa), (face_b, sb));
-    pair_section_straight_at(sa, sb, band).map_err(refused)
+    let extent = straight_extent((sa, body_a, face_a), (sb, body_b, face_b), band);
+    pair_section_straight_at(sa, sb, extent, band).map_err(refused)
 }
 
 /// **What a plane × cone face pair reads at the cone face's reach**:
@@ -2793,6 +2796,45 @@ fn pair_at_the_face<T: crate::props::AtRestPolicy>(
                 (body_b, face_b),
             )
         })
+}
+
+/// **What [`pair_section_straight_at`] levers a pair at**: the consumed
+/// region's measure.
+#[derive(Clone, Debug)]
+pub(super) enum StraightExtent<T: geom_core::Real> {
+    /// Nothing measured: the pair is levered by its radii.
+    Radii,
+    /// The ball of both faces' covers: the region a pose the value reads
+    /// elsewhere is read over (two cones of one aperture on parallel
+    /// axes).
+    Region(geom_brep::ExtentBall<T>),
+}
+
+/// **The consumed region's measure [`pair_section_straight_at`] levers at**,
+/// read off the faces' covers ([`crate::cover::face_cover`]): two cones
+/// are read over the ball of both faces' covers, where both have one,
+/// the region a pose the value reads elsewhere is read over
+/// ([`conic_section_straight_at`]); every other pair is levered by its
+/// radii. A plane×cone pair rides its section value
+/// ([`rides_carried`]) and reaches no straightness proof.
+pub(super) fn straight_extent<T: geom_brep::ScalarLanes>(
+    (sa, body_a, face_a): (&geom::Surface<T>, &Body<T>, FaceKey),
+    (sb, body_b, face_b): (&geom::Surface<T>, &Body<T>, FaceKey),
+    band: Band,
+) -> StraightExtent<T> {
+    if sa.kind() != geom::SurfaceKind::Cone || sb.kind() != geom::SurfaceKind::Cone {
+        return StraightExtent::Radii;
+    }
+    let ball = |body, face| {
+        // cover-reader: two-sided — the two faces' covers' ball is the region the value's two-cone pose is read over where a germ asks whether the pair is straight, read on either sign: a looser cover lengthens the lever, deciding the axes' tilt nonzero sooner, a tighter one reads a decided tilt in band
+        crate::cover::face_cover(body, face, band)
+            .ok()
+            .map(|cover| geom_brep::ExtentBall::of_cover(&cover))
+    };
+    ball(body_a, face_a)
+        .zip(ball(body_b, face_b))
+        .and_then(|(x, y)| geom_brep::ExtentBall::enclosing(&[x, y]))
+        .map_or(StraightExtent::Radii, StraightExtent::Region)
 }
 
 /// The partner face a cone wall's section also lies in, as its cover
@@ -2995,14 +3037,15 @@ impl StraightError {
     }
 }
 
-/// [`pair_section_straight_at`] for a pair handed without its faces.
+/// [`pair_section_straight_at`] for a pair handed without its faces, levered
+/// at its radii.
 #[cfg(test)]
 pub(super) fn pair_section_straight<T: Decide>(
     sa: &geom::Surface<T>,
     sb: &geom::Surface<T>,
     band: Band,
 ) -> Result<(), StraightError> {
-    pair_section_straight_at(sa, sb, band)
+    pair_section_straight_at(sa, sb, StraightExtent::Radii, band)
 }
 
 /// **The loop a germ rides** ([`SectionPick`]), decided where the germ
@@ -3428,11 +3471,6 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             | P::PlaneSphere(_)
             | P::SphereSphere(_)
             | P::PlaneCylinder(_) => true,
-            // A cone pair the value reads elsewhere, listed through its
-            // door: its open conic carries nothing, and the carry refuses
-            // it by name (`GermSectionOpenConic`), with no plane wall lane
-            // to read it on.
-            P::Door(_) => true,
             // A parabola or a hyperbola has no carrier on the value
             // ([`open_conic_pose`]).
             P::PlaneCone(pose) => !open_conic_pose(pose),
@@ -3640,6 +3678,7 @@ fn section_undecided(diag: geom_core::Indeterminate) -> BooleanError {
 pub(super) fn pair_section_straight_at<T: Decide>(
     sa: &geom::Surface<T>,
     sb: &geom::Surface<T>,
+    extent: StraightExtent<T>,
     band: Band,
 ) -> Result<(), StraightError> {
     use geom::Surface as Sf;
@@ -3653,7 +3692,7 @@ pub(super) fn pair_section_straight_at<T: Decide>(
         {
             Ok(())
         }
-        _ => conic_section_straight_at(sa, sb),
+        _ => conic_section_straight_at(sa, sb, extent, band),
     }
 }
 
@@ -3661,16 +3700,38 @@ pub(super) fn pair_section_straight_at<T: Decide>(
 /// by construction. The pairs the section value builds (the conic pairs
 /// among them) are not read here: the operation's section table holds them,
 /// and their germs match by foot parameter on the section's components
-/// ([`along_facing`]). So are the cone pairs the value reads elsewhere
-/// and lists through their door (a sphere or a torus on a cone's axis, two
-/// cones of one aperture on parallel axes,
-/// [`geom_brep::ClosedDoor::on_the_value`]): the table holds them, their
-/// section or its refusal, so no germ of theirs reaches this dispatch; two
-/// cones through one apex take their rulings' plane before it.
+/// ([`along_facing`]). A pair the value reads elsewhere by its pose (a
+/// coaxial cone against a torus) has no arm here either
+/// ([`StraightError::NoArm`]).
 fn conic_section_straight_at<T: Decide>(
     sa: &geom::Surface<T>,
     sb: &geom::Surface<T>,
+    extent: StraightExtent<T>,
+    band: Band,
 ) -> Result<(), StraightError> {
+    // A coaxial cone against a torus is served by kind and read
+    // elsewhere by its pose (the closed form's), so the table holds
+    // nothing for it: no straight locus, and no desync.
+    if let Some(Ok(pose)) = geom_brep::ConeTorusPose::decide(sa, sb, band)
+        && matches!(pose.stance(), geom_brep::KtStance::Coaxial { .. })
+    {
+        return Err(StraightError::NoArm);
+    }
+    // Likewise a sphere on a cone's axis (the closed form's circles).
+    if let Some(Ok(geom_brep::pair_section::ConeRead::Elsewhere(_))) =
+        geom_brep::pair_section::ConeRuledPose::decide_sphere(sa, sb, band)
+    {
+        return Err(StraightError::NoArm);
+    }
+    // Likewise two cones of one aperture on parallel axes (the plane
+    // conic), read over the two faces' region; two through one apex take
+    // their rulings' plane before this dispatch.
+    if let StraightExtent::Region(region) = &extent
+        && let Some(Ok(geom_brep::pair_section::ConeRead::Elsewhere(_))) =
+            geom_brep::pair_section::ConeRuledPose::decide(sa, sb, *region, band)
+    {
+        return Err(StraightError::NoArm);
+    }
     if geom_brep::pair_section::serves(sa.kind(), sb.kind()) {
         return Err(StraightError::Desync(
             "a pair the section value builds is read by its section's components, not as straight",
@@ -6552,7 +6613,7 @@ mod self_check_rows {
 mod frame_dispatch_tests {
     use geom_core::{Point3, Tol, Vec3};
 
-    use super::{StraightError, pair_section_straight, pair_section_straight_at};
+    use super::{StraightError, StraightExtent, pair_section_straight, pair_section_straight_at};
 
     fn band() -> geom_core::Band {
         geom_core::Band::linear(Tol::witness()).expect("a linear band")
@@ -6689,62 +6750,52 @@ mod frame_dispatch_tests {
         }
     }
 
-    /// **A served cone pair the value reads elsewhere is held through its
-    /// door, so a straight ask of it is a desync**: a sphere on a cone's
-    /// axis (the coaxial circles) and two cones of one aperture on parallel
-    /// axes (the plane conic, read over the two faces' region) are read
-    /// elsewhere by the value, and their door lists their components on it
-    /// (`geom_brep::ClosedDoor::on_the_value`), which the section table
-    /// holds, so no germ of theirs asks the straight dispatch: it reads
-    /// them as it reads every pair the value builds, a desync, the same
-    /// sphere off the axis and a tilted cone among them. The dispatch
-    /// decides no pose: before the door listed them it re-decided both
-    /// poses to answer `NoArm`. Red if any of the four answers other than a
-    /// desync, or the door lists nothing for the two poses read elsewhere.
+    /// **A served cone pair the value reads elsewhere refuses its frame
+    /// typed**: a sphere on a cone's axis (the coaxial circles) and two
+    /// cones of one aperture on parallel axes (the plane conic, read over
+    /// the two faces' region) are served by kind, and the table holds no
+    /// section for them, so a germ asks their frame; it answers `NoArm`,
+    /// as a coaxial cone × torus does, and never a desync. The same sphere
+    /// off the axis and a tilted cone, which the table holds, desync: the
+    /// guards read the pose, not the kind. Red if either `Elsewhere` pose
+    /// desyncs, or a guard swallows a held pose.
     #[test]
-    fn a_cone_pair_read_elsewhere_is_held_through_its_door_so_a_straight_ask_desyncs() {
+    fn a_cone_pair_read_elsewhere_refuses_its_frame_typed() {
         let cone = |apex: Point3<f64>| geom::Surface::Cone {
             frame: geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
             half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_6),
         };
-        let ball = |centre: Point3<f64>, radius: f64| geom::Surface::Sphere {
+        let ball = |centre: Point3<f64>| geom::Surface::Sphere {
             frame: geom::Frame::new(centre, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
         };
         let k = cone(Point3::new(0.0, 0.0, 0.0));
-        let ball_region = geom_brep::ExtentBall::of_box(
+        let region = StraightExtent::Region(geom_brep::ExtentBall::of_box(
             Point3::new(-3.0, -3.0, -3.0),
             Point3::new(3.0, 3.0, 3.0),
-        );
+        ));
         let frame =
-            |a: &geom::Surface<f64>, b: &geom::Surface<f64>| pair_section_straight_at(a, b, band());
+            |a: &geom::Surface<f64>, b: &geom::Surface<f64>, extent: StraightExtent<f64>| {
+                pair_section_straight_at(a, b, extent, band())
+            };
         let parallel = cone(Point3::new(1.0, 0.0, 0.0));
-        let on_axis = ball(Point3::new(0.0, 0.0, 2.0), 1.5);
-        for (what, other) in [
-            ("a sphere on the cone's axis", &on_axis),
-            ("a cone of one aperture on a parallel axis", &parallel),
+        let on_axis = ball(Point3::new(0.0, 0.0, 2.0));
+        for (what, other, extent) in [
+            (
+                "a sphere on the cone's axis",
+                &on_axis,
+                StraightExtent::Radii,
+            ),
+            (
+                "a cone of one aperture on a parallel axis",
+                &parallel,
+                region.clone(),
+            ),
         ] {
             for (a, b) in [(&k, other), (other, &k)] {
-                let read = geom_brep::pair_section(
-                    a,
-                    b,
-                    Some(ball_region),
-                    None::<geom_core::NoLane>,
-                    band(),
-                );
-                let Ok(geom_brep::SectionRead::Elsewhere(door)) = read else {
-                    panic!("{what}: the value reads the pose elsewhere: {read:?}");
-                };
-                let listed = door.on_the_value(a, b, Some(ball_region), band());
                 assert!(
-                    matches!(&listed, Some(Ok(section)) if section
-                        .counted()
-                        .is_some_and(|c| c.len() == 2)),
-                    "{what}: the door lists its two components on the value: {listed:?}"
-                );
-                assert!(
-                    matches!(frame(a, b), Err(StraightError::Desync(_))),
-                    "{what}: held through its door, so a straight ask is a desync"
+                    matches!(frame(a, b, extent.clone()), Err(StraightError::NoArm)),
+                    "{what}: refused typed"
                 );
             }
         }
@@ -6756,16 +6807,17 @@ mod frame_dispatch_tests {
             ),
             half_angle: geom::HalfAngle::fixture(0.3),
         };
-        for (what, other) in [
+        for (what, other, extent) in [
             (
                 "a sphere off the axis",
-                ball(Point3::new(0.8, 0.0, 2.0), 0.5),
+                ball(Point3::new(0.8, 0.0, 2.0)),
+                StraightExtent::Radii,
             ),
-            ("a tilted cone", tilted),
+            ("a tilted cone", tilted, region.clone()),
         ] {
             assert!(
-                matches!(frame(&k, &other), Err(StraightError::Desync(_))),
-                "{what} is held by the table, so a straight ask is a desync"
+                matches!(frame(&k, &other, extent), Err(StraightError::Desync(_))),
+                "{what} is held by the table, so a frame ask is a desync"
             );
         }
     }

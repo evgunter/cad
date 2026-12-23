@@ -946,14 +946,6 @@ fn closed_candidates<T: Decide>(
                 why,
             }));
         }
-        // No closed form restates an edge on two cones of one aperture on
-        // parallel axes: the value lists their conic for the Boolean only.
-        SectionRead::Elsewhere(ClosedDoor::ConeConeParallel) => {
-            return Ok(Err(SectionVerdict::Unclassified {
-                kinds: (new.kind(), held.kind()),
-                why: geom_brep::pair_section::cones::CONES_PARALLEL,
-            }));
-        }
         SectionRead::Elsewhere(door) => door,
     };
     let reach = geom_brep::DoorReach::Edge {

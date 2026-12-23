@@ -413,8 +413,6 @@ mod sphere_loop_junctions;
 mod tangent_gap_hull_reads_the_signed_separation;
 #[path = "tangent_witness_reads_limb_2.rs"]
 mod tangent_witness_reads_limb_2;
-#[path = "the_cone_poses_read_elsewhere_are_listed_through_their_door.rs"]
-mod the_cone_poses_read_elsewhere_are_listed_through_their_door;
 #[path = "tori_coincide.rs"]
 mod tori_coincide;
 #[path = "torus_chart_guards.rs"]
