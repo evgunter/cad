@@ -20,3 +20,14 @@ and the turn's own cost are unowned. Banded P1 as a blocker of that P1
 row. Measure first: what the turn reads per call, and whether the first
 speed meters can be cheaper or shared with the certificate that already
 reads the same carrier.
+
+## 2026-12-23: re-measured, the premise no longer holds as written
+
+`decide_turn` is 79 calls and under 1 ms in ball ∪ rod, on main and with
+PRs 9957 and 9707 in: its carriers' speed meters are already held when it
+asks. The first computes did not go away. They are 20 lower-bound
+computes, about 0.3 s, asked first by rung 3, the chord join, the
+projected certificate's parameter rate and the foot search; the upper
+bounds and the acceleration are as much again and more. Numbers and
+method: the 2026-12-23 section of
+`a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build`.
