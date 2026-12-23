@@ -2047,3 +2047,9 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **10043** (the profile's half of the mean widths): head `ca9bd9c3755` is frozen and in review. Letter M, SINGLE, FULL, as logged at 09:26Z.
 - **10020** (a dual holds its value view) is finished and read. It is being run on today's main, with a fix for main's doc gate (two link targets in `topo`'s `ray_walk.rs`), and then merges.
 - **10034** and **10010** are with Ev.
+
+## 2026-12-23 11:34Z — 10020 merged; a second red that 9799 left
+
+- **10020** (a dual holds its value view) merged as `9daae21df77`. A foot on a spline at a dual costs what it does at `f64` plus 4 to 6 µs. It also turned two of main's reds green: the doc gate (`ray_walk.rs`) and `geom`'s foot-seed census.
+- **The census was red by 9799 too**, for two of its three unlisted reads. 9799's local runs were `geom-brep` and `topo`, and the census is a slow row of `geom` that scans every crate's sources. So a unit that reads `Foot::seed` runs that row, whatever crates it touches.
+- **One of the two reads is a weak spot and not only unlisted:** `stored_beside` finds the member's place by a new search from the middle of its span. The lane on `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval` has it.
