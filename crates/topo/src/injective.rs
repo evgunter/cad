@@ -24771,7 +24771,6 @@ mod by_kind_rows {
     /// or any other (`a_sheet_decided_again`), classifies a watched margin.
     #[test]
     fn a_spindle_sheet_is_injective_by_its_kind_and_decides_no_sheet() {
-        use strum::VariantArray as _;
         let face = crate::FaceKey::default();
         let p = |x: f64| Interval::from_bounds(x, x);
         for major in [-0.5, 0.4, 1.0] {

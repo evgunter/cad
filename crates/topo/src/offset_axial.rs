@@ -5703,10 +5703,10 @@ mod frame_route_rows {
         };
         for escalated in [
             geom_brep::SectionError::Carrier(geom::EllipseInvalid::Frame(frame(
-                geom_core::UnitVec3Error::Escalated(diag),
+                geom_core::UnitVec3Error::Escalated(diag.erased()),
             ))),
             geom_brep::SectionError::Spiric(geom::SpiricInvalid::Frame(frame(
-                geom_core::UnitVec3Error::Escalated(diag),
+                geom_core::UnitVec3Error::Escalated(diag.erased()),
             ))),
         ] {
             match rim_section_refused::<f64>(EdgeKey::default(), escalated) {
