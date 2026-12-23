@@ -2150,7 +2150,12 @@ reported as ASSEMBLY A5's interference finding.
 **The `interior_witness` schedule.** A flush seat's trims share a
 boundary, so the region walk refuses `TouchingBoundary`; the witness rung
 turns that refusal into `PositiveArea` by certifying one point strictly
-interior to both trims (`contfp`, both faces' rings). Candidates are
+interior to both trims (`contfp`, both faces' rings). It is asked only
+where the two outlines are not decided apart: past a shared boundary, or a
+reading it cannot decide, the walk reads every pair of their edges
+(`outline_apart::interiors`), and outlines that bound disjoint interiors
+hold no such point. A pair of edges that reading leaves undecided leaves
+the walk undecided, wherever the walk stopped. Candidates are
 uncertified hints in two stages — the trims' own landmarks, then the cell
 centres of the vertical decomposition of both boundaries
 (`decomposition_witness`) — each certified at use, so the schedule

@@ -63,7 +63,10 @@ const ALONG: &str = "outline_along";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Interiors {
     /// The two interiors are disjoint (the module's rule).
-    Apart,
+    Apart {
+        /// Whether the outlines meet: at a cut, a shared run or a corner.
+        touching: bool,
+    },
     /// Every pair and piece was decided and the rule's premise fails: an
     /// edge crosses, a run is walked the same way, or a piece's middle is
     /// not outside.
@@ -73,6 +76,8 @@ pub(crate) enum Interiors {
 /// One edge: its line, its length, and where the other outline cuts it or
 /// runs along it, in distances from its start.
 struct Edge<T: Decide> {
+    /// The outline's own two vertices.
+    ends: [Point2<T>; 2],
     line: Line2<T>,
     length: T,
     cuts: Vec<T>,
@@ -83,22 +88,17 @@ impl<T: Decide> Edge<T> {
     fn of(outline: &[Point2<T>]) -> Vec<Self> {
         (0..outline.len())
             .map(|i| {
-                let dir = outline[(i + 1) % outline.len()] - outline[i];
+                let (from, to) = (outline[i], outline[(i + 1) % outline.len()]);
+                let dir = to - from;
                 Self {
-                    line: Line2 {
-                        origin: outline[i],
-                        dir,
-                    },
+                    ends: [from, to],
+                    line: Line2 { origin: from, dir },
                     length: dir.norm(),
                     cuts: Vec::new(),
                     runs: Vec::new(),
                 }
             })
             .collect()
-    }
-
-    fn ends(&self) -> [Point2<T>; 2] {
-        [self.line.origin, self.line.origin + self.line.dir]
     }
 
     /// The point `height` metres along the edge.
@@ -124,32 +124,21 @@ impl<T: Decide> Edge<T> {
         Ok(())
     }
 
-    /// Cuts the edge at `height` where that is decided between its ends. A
-    /// height decided past one end is no cut, whatever the other reads.
-    fn cut_within(&mut self, height: T, band: Band) -> Result<(), Indeterminate> {
-        let ends = settled(|| {
-            let ends = [height, self.length - height].map(|m| decide(ALONG, Margin::of(m), band));
-            if ends.contains(&Ok(Sign::Negative)) {
-                return Ok(false);
-            }
-            let [from, to] = ends;
-            Ok(from? == Sign::Positive && to? == Sign::Positive)
-        })?;
-        if ends { self.cut(height, band) } else { Ok(()) }
+    /// Cuts the edge at `height` where that is decided between its ends, and
+    /// says whether it is on the edge, its ends included. A height decided
+    /// past one end is not, whatever the other reads.
+    fn cut_within(&mut self, height: T, band: Band) -> Result<bool, Indeterminate> {
+        let held = within([height, self.length - height], band)?;
+        if held == Some(Sign::Positive) {
+            self.cut(height, band)?;
+        }
+        Ok(held.is_some())
     }
 
     /// Whether some run holds the point `height` along the edge.
     fn shared(&self, height: T, band: Band) -> Result<bool, Indeterminate> {
         for &(from, to) in &self.runs {
-            let held = settled(|| {
-                let ends = [height - from, to - height].map(|m| decide(ALONG, Margin::of(m), band));
-                if ends.contains(&Ok(Sign::Negative)) {
-                    return Ok(false);
-                }
-                let [from, to] = ends;
-                Ok(from? == Sign::Positive && to? == Sign::Positive)
-            })?;
-            if held {
+            if within([height - from, to - height], band)? == Some(Sign::Positive) {
                 return Ok(true);
             }
         }
@@ -176,6 +165,20 @@ pub(crate) fn settled<R>(
     out
 }
 
+/// Where a point stands on a span, by its distances from the two ends:
+/// `Positive` between them, `Zero` at one, `None` past one, whatever the
+/// other reads.
+fn within<T: Decide>(ends: [T; 2], band: Band) -> Result<Option<Sign>, Indeterminate> {
+    settled(|| {
+        let ends = ends.map(|m| decide(ALONG, Margin::of(m), band));
+        if ends.contains(&Ok(Sign::Negative)) {
+            return Ok(None);
+        }
+        let [from, to] = ends;
+        Ok(Some(from?.min(to?)))
+    })
+}
+
 /// How an edge of each outline stand to each other.
 enum Placed {
     /// They do not meet, or meet only where a neighbour's pair says so.
@@ -194,7 +197,7 @@ enum Placed {
 fn place<T: Decide>(a: &Edge<T>, b: &Edge<T>, band: Band) -> Result<Placed, Indeterminate> {
     use Sign::{Negative, Positive, Zero};
     let sides = |of: &Edge<T>, to: &Edge<T>| {
-        of.ends()
+        of.ends
             .map(|p| decide(SIDE, Margin::of(to.line.side(p)), band))
     };
     let clear = |s: &[Result<Sign, Indeterminate>; 2]| {
@@ -235,7 +238,7 @@ fn place<T: Decide>(a: &Edge<T>, b: &Edge<T>, band: Band) -> Result<Placed, Inde
 
 /// Whether `of` lies decidedly past one end of `to`, measured along `to`.
 fn beyond<T: Decide>(of: &Edge<T>, to: &Edge<T>, band: Band) -> bool {
-    let heights = of.ends().map(|p| to.line.height(p));
+    let heights = of.ends.map(|p| to.line.height(p));
     let past = |over: [T; 2]| {
         over.into_iter()
             .all(|m| decide(ALONG, Margin::of(m), band) == Ok(Sign::Positive))
@@ -243,31 +246,45 @@ fn beyond<T: Decide>(of: &Edge<T>, to: &Edge<T>, band: Band) -> bool {
     past(heights.map(|h| T::zero() - h)) || past(heights.map(|h| h - to.length))
 }
 
-/// Notes the run `other` shares with `on`, whose line holds both its ends:
-/// whether the two walk it the same way, where they share a length.
+/// How two edges on one line stand along it.
+enum Along {
+    /// Past each other.
+    Clear,
+    /// End to end.
+    Corner,
+    /// Over a shared run, walked opposite ways.
+    Opposed,
+    /// Over a shared run, walked the same way.
+    Alike,
+}
+
+/// Places `other` along `on`, whose line holds both its ends, and notes the
+/// run they share where they walk it opposite ways.
 fn run<T: Decide>(
     on: &mut Edge<T>,
     other: &mut Edge<T>,
     band: Band,
-) -> Result<bool, Indeterminate> {
-    let [s0, s1] = other.ends().map(|p| on.line.height(p));
+) -> Result<Along, Indeterminate> {
+    let [s0, s1] = other.ends.map(|p| on.line.height(p));
     let zero = T::zero();
     let (from, to) = (s0.min(s1).max(zero), s0.max(s1).min(on.length));
-    if decide(ALONG, Margin::of(to - from), band)? != Sign::Positive {
-        return Ok(false);
+    match decide(ALONG, Margin::of(to - from), band)? {
+        Sign::Negative => return Ok(Along::Clear),
+        Sign::Zero => return Ok(Along::Corner),
+        Sign::Positive => {}
     }
     if decide(ALONG, Margin::of(s1 - s0), band)? != Sign::Negative {
-        return Ok(true);
+        return Ok(Along::Alike);
     }
     // Walked opposite ways, so `on`'s start is the far one along `other`.
-    let [near, far] = on.ends().map(|p| other.line.height(p));
+    let [near, far] = on.ends.map(|p| other.line.height(p));
     on.cut_within(s1, band)?;
     on.cut_within(s0, band)?;
     other.cut_within(far, band)?;
     other.cut_within(near, band)?;
     on.runs.push((from, to));
     other.runs.push((far.max(zero), near.min(other.length)));
-    Ok(false)
+    Ok(Along::Opposed)
 }
 
 /// **Whether the interiors of two simple outlines, each walked with its
@@ -283,23 +300,29 @@ pub(crate) fn interiors<T: Decide, E: From<Indeterminate>>(
     band: Band,
 ) -> Result<Interiors, E> {
     let (mut of_a, mut of_b) = (Edge::of(a), Edge::of(b));
-    let mut proven = true;
+    let (mut proven, mut touching) = (true, false);
     for ea in &mut of_a {
         for eb in &mut of_b {
-            match place(ea, eb, band)? {
-                Placed::Clear => {}
-                Placed::Cross => proven = false,
-                Placed::AlongFirst => proven &= !run(ea, eb, band)?,
-                Placed::AlongSecond => proven &= !run(eb, ea, band)?,
-                Placed::Touch(second, first) => {
-                    for (p, _) in eb.ends().into_iter().zip(second).filter(|&(_, on)| on) {
-                        ea.cut_within(ea.line.height(p), band)?;
-                    }
-                    for (p, _) in ea.ends().into_iter().zip(first).filter(|&(_, on)| on) {
-                        eb.cut_within(eb.line.height(p), band)?;
-                    }
+            let along = match place(ea, eb, band)? {
+                Placed::Clear => continue,
+                Placed::Cross => {
+                    proven = false;
+                    continue;
                 }
-            }
+                Placed::AlongFirst => run(ea, eb, band)?,
+                Placed::AlongSecond => run(eb, ea, band)?,
+                Placed::Touch(second, first) => {
+                    for (p, _) in eb.ends.into_iter().zip(second).filter(|&(_, on)| on) {
+                        touching |= ea.cut_within(ea.line.height(p), band)?;
+                    }
+                    for (p, _) in ea.ends.into_iter().zip(first).filter(|&(_, on)| on) {
+                        touching |= eb.cut_within(eb.line.height(p), band)?;
+                    }
+                    continue;
+                }
+            };
+            touching |= !matches!(along, Along::Clear);
+            proven &= !matches!(along, Along::Alike);
         }
     }
     if !proven {
@@ -318,7 +341,7 @@ pub(crate) fn interiors<T: Decide, E: From<Indeterminate>>(
             }
         }
     }
-    Ok(Interiors::Apart)
+    Ok(Interiors::Apart { touching })
 }
 
 #[cfg(test)]
@@ -354,44 +377,46 @@ mod tests {
     /// in either order: the module doc's list, one row a clause.
     #[test]
     fn the_rule_reads_each_way_two_outlines_stand() {
-        use Interiors::{Apart, Unproven};
+        use Interiors::Unproven;
+        const CLEAR: Interiors = Interiors::Apart { touching: false };
+        const TOUCHING: Interiors = Interiors::Apart { touching: true };
         type Outline = &'static [(f64, f64)];
         let cases: [(&str, Outline, Outline, Interiors); 14] = [
             (
                 "clear of each other",
                 &SQUARE,
                 &[(5.0, 0.0), (6.0, 0.0), (6.0, 1.0)],
-                Apart,
+                CLEAR,
             ),
             (
                 "a shared run",
                 &SQUARE,
                 &[(4.0, 1.0), (6.0, 1.0), (6.0, 7.0), (4.0, 7.0)],
-                Apart,
+                TOUCHING,
             ),
             (
                 "one vertex on a vertex",
                 &SQUARE,
                 &[(4.0, 4.0), (6.0, 4.0), (6.0, 6.0)],
-                Apart,
+                TOUCHING,
             ),
             (
                 "one vertex on an edge",
                 &SQUARE,
                 &[(4.0, 2.0), (6.0, 1.0), (6.0, 3.0)],
-                Apart,
+                TOUCHING,
             ),
             (
                 "filling a notch, three runs",
                 &NOTCHED,
                 &[(1.0, 2.0), (3.0, 2.0), (3.0, 4.0), (1.0, 4.0)],
-                Apart,
+                TOUCHING,
             ),
             (
                 "over a notch, two runs apart",
                 &NOTCHED,
                 &[(0.0, 4.0), (4.0, 4.0), (4.0, 5.0), (0.0, 5.0)],
-                Apart,
+                TOUCHING,
             ),
             ("one outline twice", &SQUARE, &SQUARE, Unproven),
             (
@@ -472,6 +497,6 @@ mod tests {
         assert!(interiors((&square, &block(4.0 - near, 1.0)), outside, band).is_err());
         // The block's floor is in band of the square's, a length away.
         let apart = interiors((&square, &block(5.0, near)), outside, band);
-        assert_eq!(apart, Ok(Interiors::Apart));
+        assert_eq!(apart, Ok(Interiors::Apart { touching: false }));
     }
 }
