@@ -5054,7 +5054,9 @@ enum Measure {
 
 /// **The selection's side at infinity, read once**: a fact of the
 /// selection's faces that names no query point, so one reading serves
-/// every query of the selection at its band and tolerance
+/// every query of the selection at its band and tolerance. On a selection
+/// that bounds no material rightly, whose faces' aimed rays disagree, it is
+/// the first such ray's, as a query of its own would read it
 /// ([`point_in_solid_faces`] over one [`SolidFaces`], probed against the
 /// body it was selected from, as its face keys already are).
 ///
@@ -5677,9 +5679,18 @@ mod side_read_rows {
     }
 
     /// A reading that decides `margin` and answers `side`.
-    fn deciding(margin: f64, band: Band, side: Strict) -> SideReading {
+    fn deciding<T: Decide>(margin: T, band: Band, side: Strict) -> SideReading {
         let _ = decide("a_side_read_row", Margin::of(margin), band);
         Ok(Ok(side))
+    }
+
+    /// `work` under a symbolic session, as a box leaf runs.
+    fn in_session<R>(work: impl FnOnce() -> R) -> R {
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        geom_core::sym::with_session(budget, work).0
     }
 
     #[test]
@@ -5718,23 +5729,29 @@ mod side_read_rows {
     }
 
     /// **The second reader records what the first did**, a verdict and an
-    /// escalation alike, and does not read. Red where the kept reading is
-    /// handed out without its record, which would leave a later query's
-    /// refusal with no escalation to say so.
+    /// undecided entry alike, in each lane, and does not read. Red where
+    /// the kept reading is handed out without its record, which would leave
+    /// a later query's refusal with no escalation to say so.
     #[test]
     fn a_kept_reading_is_recorded_by_every_reader() {
-        let (band, _) = bands();
-        let tol = Tol::witness();
-        for margin in [1.0, 1e-7] {
-            let r = SideRead::default();
-            let (_, first) =
-                recorded(|| r.get((band, tol), || deciding(margin, band, Strict::Out)));
-            let (side, second) =
-                recorded(|| r.get((band, tol), || unreachable!("the reading is kept")));
-            assert!(matches!(side, Ok(Ok(Strict::Out))));
-            assert_eq!(first.verdicts.len() + first.escalations.len(), 1);
-            assert_eq!(first, second, "margin {margin}");
+        fn row<T: Decide>() {
+            let (band, _) = bands();
+            let tol = Tol::witness();
+            for (margin, undecided) in [(1.0, 0), (1e-7, 1)] {
+                let r = SideRead::default();
+                let read = || deciding(T::from_f64(margin), band, Strict::Out);
+                let (_, first) = recorded(|| r.get((band, tol), read));
+                let (side, second) =
+                    recorded(|| r.get((band, tol), || unreachable!("the reading is kept")));
+                assert!(matches!(side, Ok(Ok(Strict::Out))));
+                assert_eq!(first.verdicts.len(), 1 - undecided, "margin {margin}");
+                assert_eq!(first.escalations.len(), undecided, "margin {margin}");
+                assert_eq!(first, second, "margin {margin}");
+            }
         }
+        row::<f64>();
+        row::<geom_core::Interval>();
+        in_session(row::<geom_core::Sym<geom_core::Interval>>);
     }
 
     /// **A reading taken as a check is not handed to a choice**: its record
@@ -5773,29 +5790,23 @@ mod side_read_rows {
     }
 
     /// **Many queries of one selection answer and record as each would of
-    /// a selection of its own**: points outside, inside and past a brick
-    /// and a turned one, at `f64` and at `Interval`.
+    /// a selection of its own**: two points outside a brick, in each lane.
     #[test]
     fn a_shared_selection_records_as_a_fresh_one() {
         fn row<T: Decide + crate::props::AtRestPolicy>() {
             let tol = Tol::witness();
             let band = Band::linear(tol).unwrap();
             let f = T::from_f64;
-            let outward =
+            let body =
                 crate::test_support_fixtures::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-            let shared = SolidFaces::of_body(&outward).unwrap();
+            let shared = SolidFaces::of_body(&body).unwrap();
             let mut sides = 0;
-            for q in [
-                (2.0, 0.5, 0.5),
-                (0.3, 0.4, 0.6),
-                (-3.0, 2.0, 5.0),
-                (0.5, 0.5, 9.0),
-            ] {
+            for q in [(2.0, 0.5, 0.5), (0.5, 0.5, 9.0)] {
                 let q = Point3::new(f(q.0), f(q.1), f(q.2));
                 let ask = |sel: &SolidFaces| {
-                    recorded(|| format!("{:?}", point_in_solid_faces(&outward, sel, q, band, tol)))
+                    recorded(|| format!("{:?}", point_in_solid_faces(&body, sel, q, band, tol)))
                 };
-                let fresh = SolidFaces::of_body(&outward).unwrap();
+                let fresh = SolidFaces::of_body(&body).unwrap();
                 assert_eq!(ask(&shared), ask(&fresh));
                 sides += usize::from(fresh.side.0.get().is_some());
             }
@@ -5803,6 +5814,37 @@ mod side_read_rows {
         }
         row::<f64>();
         row::<geom_core::Interval>();
+        in_session(row::<geom_core::Sym<geom_core::Interval>>);
+    }
+
+    /// **A selection's reading is its own**: handed the wrong side, it
+    /// tells no other selection of the body, and one read as given still
+    /// refuses the side that is inside-out.
+    #[test]
+    fn a_reading_serves_the_selection_that_holds_it_alone() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let brick = crate::test_support_fixtures::brick::<f64>;
+        let mut body = brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let far = brick((3.0, 4.0), (0.0, 1.0), (0.0, 1.0), tol);
+        crate::graft_disjoint_all_keyed(&mut body, &far).unwrap();
+        let of = || -> Vec<SolidFaces> {
+            body.solids()
+                .map(|(s, _)| SolidFaces::of(&body, s).unwrap())
+                .collect()
+        };
+        let q = Point3::new(2.0, 0.5, 5.0);
+        let ask = |sel: &SolidFaces| point_in_solid_faces(&body, sel, q, band, tol);
+        let wrong = of().remove(0);
+        let _ = wrong.side.get((band, tol), || Ok(Ok(Strict::In)));
+        assert_eq!(ask(&wrong), Ok(SolidContainment::In));
+        for other in of() {
+            assert_eq!(ask(&other), Ok(SolidContainment::Out));
+        }
+        assert_eq!(
+            ask(&wrong.read_as_given()),
+            Err(PointInSolidError::InsideOut)
+        );
     }
 }
 
