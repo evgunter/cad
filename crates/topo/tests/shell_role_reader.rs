@@ -598,19 +598,19 @@ fn assert_corners(what: &str, points: &[[f64; 3]], corners: &[[f64; 3]], w: f64)
 /// corners the channel's; the bar through `∖` and `∩` in both orders is
 /// one shell, volume `area`, corners the channel's. Every operand and
 /// every built body passes tier 3′ with no contacts. The volumes are
-/// read to `1e-6` at ε 1e-6 and to 5% at ε 1e-9. The built boundary
-/// holds `area` to `1e-8` of itself there too, summed exactly, so the 5%
-/// is the `f64` sum's rounding: each long face's vector area cancels
-/// products of its metre-long edges, about `u = 2⁻⁵³` each, down to `w`,
-/// and `u` is all of `w²` at 10.5ε. Measured, no run rounds by more than
-/// `0.1·u`: under `1e-8` of `area` aligned, 2.6% turned (15ε) and 3.4%
-/// moved (12ε)
+/// read to `1e-6` of `area` at ε 1e-6 and to `0.2·u` m³, `u = 2⁻⁵³`, at
+/// ε 1e-9. The built boundary holds `area` to `1e-8` of itself there too,
+/// summed exactly, so what is left is the `f64` sum's rounding: each long
+/// face's vector area cancels products of its metre-long edges, about `u`
+/// each, down to `w`, whatever `w` is. `u` is all of `w²` at 10.5ε, so a
+/// share of `area` would hold a thin channel to fewer digits of one
+/// rounding than a wide one. Measured, no run rounds by more than `0.1·u`:
+/// `0.07·u` turned (10.5ε, 7% of `area`), `0.093·u` moved (21ε)
 /// (`work/onedoor/a-needle-channels-f64-shell-volume-rounds-by-up-to-8-6-percent-at-eps-1e-9-since-pr-6505.md`).
 fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol, want: impl Fn(&str) -> Want) {
     let e = tol.eps();
     let w = m * e;
     let at_1e9 = (e - 1e-9).abs() < 1e-18;
-    let rel = if at_1e9 { 5e-2 } else { 1e-6 };
     let what = |op: &str| format!("{op} leaving a {m}ε channel, tilt {s}, {pose:?}, at ε {e:e}");
     let c = channel(pose, w, s, tol);
     let hollow = built(&what("brick ∖ slab"), topo::subtract(&c.big, &c.slab, tol));
@@ -680,8 +680,13 @@ fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol, want: impl Fn(&str) -> Wan
             .expect("the shell")
             .enclosure
             .volume;
+        let off = if at_1e9 {
+            0.2 * (f64::EPSILON / 2.0)
+        } else {
+            1e-6 * volume.abs()
+        };
         assert!(
-            ((got - volume) / volume).abs() < rel,
+            (got - volume).abs() < off,
             "{what}: the channel's shell holds {volume:e}, got {got:e}"
         );
         assert_corners(&what, &shell_points(&body, cavity), &c.corners, w);
