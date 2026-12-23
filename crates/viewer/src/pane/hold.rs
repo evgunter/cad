@@ -28,7 +28,8 @@
 //! **A press that changed what the pane edits reaches nothing drawn in
 //! its place** ([`settle`]): the pane is then another set of rows, so a
 //! double click on a tool's Close would put its second press on whatever
-//! came to stand there, a Delete included. Until the pointer moves off
+//! came to stand there, a Delete included, and one on a button that
+//! opens a tool would put it on the tool's Close. Until the pointer moves off
 //! the press or a double click's time has run, the pane takes no press.
 //!
 //! **The pane's rows** are what the pane draws, within the pane (not
@@ -312,7 +313,11 @@ pub(crate) fn settle(ui: &mut egui::Ui, edited: &Edited) {
     let was = hold.base.clone();
     let pointer = hold.pointer;
     if hold.edited != *edited {
-        hold.struck = pointer.map(|at| (at, ui.input(|input| input.time)));
+        // Anywhere in the pane: the rows that came may reach past the
+        // ones the pointer was judged against.
+        hold.struck = ui
+            .input(|input| input.pointer.latest_pos().map(|at| (at, input.time)))
+            .filter(|(at, _)| ui.clip_rect().contains(*at));
     }
     hold.struck = hold.struck.filter(|&struck| still_struck(ui.ctx(), struck));
     if hold.struck.is_some() {

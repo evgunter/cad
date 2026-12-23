@@ -1478,7 +1478,8 @@ impl ViewerBehavior<'_> {
         ui.horizontal(|ui| {
             ui.menu_button(ADD_FEATURE, |ui| {
                 self.new_profile_ui(ui);
-                if door(ui, ToolKind::ProfileOnFace.button()).clicked() {
+                let on_face = door(ui, ToolKind::ProfileOnFace.button());
+                if self.says_what_opening_loses(on_face).clicked() {
                     self.open_on_face();
                 }
                 self.sweep_buttons(ui);
@@ -2328,7 +2329,8 @@ impl ViewerBehavior<'_> {
             for (datum, label) in NewDatum::ALL {
                 let button = ui.add_enabled(space.is_ok(), egui::Button::new(label));
                 let button = match &into {
-                    Ok(into) => button.on_hover_text(into.as_str()),
+                    // Its datum opens the placement editor.
+                    Ok(into) => self.says_what_opening_loses(button.on_hover_text(into.as_str())),
                     Err(fault) => button.on_disabled_hover_text(fault.to_string()),
                 };
                 if let (true, Ok(space)) = (button.clicked(), &space) {
@@ -3261,8 +3263,19 @@ impl ViewerBehavior<'_> {
     /// open — the rule and its argument live in that value rather than
     /// at each door.
     fn tool_door(&mut self, ui: &mut egui::Ui, kind: ToolKind) {
-        if door(ui, kind.button()).clicked() {
+        let entry = door(ui, kind.button());
+        if self.says_what_opening_loses(entry).clicked() {
             self.tools.open(kind);
+        }
+    }
+
+    /// **An entry that opens a tool, its hover saying what goes** while
+    /// the profile editor holds changes: the tool is then what the pane
+    /// edits, and they are let go of.
+    fn says_what_opening_loses(&self, entry: egui::Response) -> egui::Response {
+        match self.drafts.leaving_loses(None) {
+            Some(said) => entry.on_hover_text(crate::offer::opening_loses(said)),
+            None => entry,
         }
     }
 

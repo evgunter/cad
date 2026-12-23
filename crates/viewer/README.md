@@ -1442,7 +1442,11 @@ in no block), a `Close loop` offer, and the profile editor's verdict
 part of its own block, and a control others can arrive ahead of has a
 line of its own; where a block holds several pointables they change
 together, as one thing (a profile row's fields, a status's pointers,
-the selection's header). While the pointer is on the pane's
+the selection's header). A press that changes what the pane edits
+reaches nothing drawn in its place: until the pointer moves off it, or a
+double click's time has run, the pane takes no press, so a double click
+on a tool's **Close** is not one on the **Delete** that comes to stand
+there. While the pointer is on the pane's
 rows, room a block above it gives up is left reserved, and room it
 takes comes from that reserve and then from a scroll, drawn again
 before the frame is shown. The reserve and the scroll are given back
@@ -2771,7 +2775,9 @@ its relations (`pane::properties::drawn_on_ui`), `Draw on…` for every
 profile, a free one included, which has no frame row, beside **Draw
 free** on a profile drawn on a frame (`SessionOp::DrawFree`, one
 `DocEdit::SetDrawnOn` writing it free, its hover saying what moves).
-It has no button
+While the profile's editor holds changes these doors are greyed, since
+each would let go of them, and the hover says what they wait for
+(`offer::waits_for_the_outline`). The tool has no button
 of its own in the palette, and `Tools::open` by kind opens nothing for
 it, because a re-pick with no slot has nothing to aim at. The tool
 holds its pick the way the seated tools hold theirs
@@ -3213,6 +3219,11 @@ lands with the editor closed, and a mate row nothing was picked for holds
 nothing. The Place tool's button reads **Close**, since its landed
 changes stay, and its hover says what goes while something would; every
 other tool's reads **Cancel**, since nothing it holds has landed.
+Opening a tool leaves the profile editor by the same rule, and the hover
+of each entry that opens one says so beforehand while that editor holds
+changes (`offer::opening_loses`), New plane, axis and frame among them.
+A failure's offer of a field leaves the tool for that field
+(`Drafts::take_lead`).
 
 The draft is **mate rows** (`placement::MateRow`), each a kind of
 `placement::MATE_KINDS` (a plane, an axis, a point, a direction, a

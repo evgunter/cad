@@ -301,6 +301,13 @@ impl ViewerBehavior<'_> {
         // gesture's scratch shares the committed graph, whose door the
         // commit enters.
         let tol = self.session.tol();
+        // The doors below act on this node, whose own pending outline
+        // they would let go of: they wait for it.
+        let waits = self
+            .drafts
+            .leaving_loses(None)
+            .map(crate::offer::waits_for_the_outline);
+        let waits = waits.as_deref();
         let mut repick = None;
         for (direction, rows) in [
             (Direction::Reads, &related.reads),
@@ -327,12 +334,14 @@ impl ViewerBehavior<'_> {
                         Direction::Reads => crate::combine::RepickTool::aimed(doc, node, slot, tol),
                         Direction::ReadBy => None,
                     };
-                    if let Some(tool) = relation_rows(ui, doc, direction, rows, self.ops, aim) {
+                    if let Some(tool) =
+                        relation_rows(ui, doc, direction, rows, self.ops, waits, aim)
+                    {
                         repick = Some(tool);
                     }
                 });
         }
-        let drawn = drawn_on_ui(ui, self.session, node, tol, self.ops);
+        let drawn = drawn_on_ui(ui, self.session, node, tol, waits, self.ops);
         if let Some(tool) = repick.or(drawn) {
             self.tools.open_repick(tool);
         }
@@ -2183,13 +2192,14 @@ pub(crate) fn placement_controls(
 ///
 /// **A row whose seat `aim` opens the re-pick tool on carries the
 /// tool's button** ([`ToolKind::button`]), and the answer is the tool a
-/// click opened.
+/// click opened. `waits` greys it, with why.
 pub(crate) fn relation_rows(
     ui: &mut egui::Ui,
     on_screen: &Doc<ProfileProgram>,
     direction: Direction,
     rows: &[crate::relations::RelationRow],
     ops: &mut Vec<SessionOp>,
+    waits: Option<&str>,
     aim: impl Fn(OperandSlot) -> Option<crate::combine::RepickTool>,
 ) -> Option<crate::combine::RepickTool> {
     if rows.is_empty() {
@@ -2212,10 +2222,9 @@ pub(crate) fn relation_rows(
                 crate::relations::Seat::Part | crate::relations::Seat::Constraint { .. } => None,
             };
             if let Some(tool) = tool
-                && ui
-                    .small_button(tool.button())
-                    .on_hover_text(tool.hover())
-                    .clicked()
+                && waiting_door(ui, waits, tool.button(), |ui| {
+                    ui.label(tool.hover());
+                })
             {
                 opened = Some(tool);
             }
@@ -2224,17 +2233,35 @@ pub(crate) fn relation_rows(
     opened
 }
 
+/// **A small button that `waits` greys**, saying why on its hover; drawn
+/// live, it says `hover`. Answers a click.
+fn waiting_door(
+    ui: &mut egui::Ui,
+    waits: Option<&str>,
+    label: impl Into<egui::WidgetText>,
+    hover: impl FnOnce(&mut egui::Ui),
+) -> bool {
+    let button = ui.add_enabled(waits.is_none(), egui::Button::new(label).small());
+    match waits {
+        Some(why) => button.on_disabled_hover_text(why),
+        None => button.on_hover_ui(hover),
+    }
+    .clicked()
+}
+
 /// **Where a profile is drawn**, under its relations, which are folded:
 /// **Draw on…**, which puts it on a face or a datum (a framed profile
 /// has it on its frame's row too), and on a framed profile **Draw
 /// free**, which takes it off its frame ([`SessionOp::DrawFree`]), its
 /// hover saying what moves with it ([`crate::combine::moved_with`]).
 /// Nothing for any other node. The answer is the tool a click opened.
+/// `waits` greys both, with why.
 fn drawn_on_ui(
     ui: &mut egui::Ui,
     session: &crate::session::DocSession,
     node: RecipeNodeId,
     tol: pncad::geom_core::Tol,
+    waits: Option<&str>,
     ops: &mut Vec<SessionOp>,
 ) -> Option<crate::combine::RepickTool> {
     let doc = session.committed_doc();
@@ -2248,10 +2275,9 @@ fn drawn_on_ui(
         }
         let tool = crate::combine::RepickTool::aimed(doc, node, OperandSlot::Frame, tol);
         if let Some(tool) = tool
-            && ui
-                .small_button(tool.button())
-                .on_hover_text(tool.hover())
-                .clicked()
+            && waiting_door(ui, waits, tool.button(), |ui| {
+                ui.label(tool.hover());
+            })
         {
             opened = Some(tool);
         }
@@ -2261,16 +2287,12 @@ fn drawn_on_ui(
                 let moves = session.moved_with(node);
                 crate::combine::moves_line(&moves, pncad::document::Speaker::of(doc))
             };
-            if ui
-                .small_button(DRAW_FREE)
-                .on_hover_ui(|ui| {
-                    ui.label(format!(
-                        "take it off its frame, into its own coordinates; {}",
-                        said()
-                    ));
-                })
-                .clicked()
-            {
+            if waiting_door(ui, waits, DRAW_FREE, |ui| {
+                ui.label(format!(
+                    "take it off its frame, into its own coordinates; {}",
+                    said()
+                ));
+            }) {
                 ops.push(SessionOp::DrawFree { node });
             }
         }

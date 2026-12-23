@@ -2074,10 +2074,12 @@ impl ViewerApp {
             // undo's or a redo's. It never drops work a person has not
             // finished, so where the editor on the selected profile
             // holds changes the document does not, the selection stays,
-            // and the line says what was made.
+            // and the line says what was made. A tool the op opened has
+            // left that editor already.
             // Its outcome is heard like the op's: a selection that
             // refuses (a gesture in flight) is said, never dropped.
             if let Some(next) = &selects
+                && self.tools.open_kind().is_none()
                 && let Some(said) = self.drafts.leaving_loses(next.node())
             {
                 notices.extend(next.node().map(|made| {

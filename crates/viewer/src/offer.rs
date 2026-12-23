@@ -134,6 +134,25 @@ pub struct Dropped {
     pub editor: Editor,
 }
 
+/// **What opening a tool will let go of, before it is opened**: the
+/// changes pending in the profile editor on the profile `said`, in the
+/// words [`Dropped`] then says they went in.
+pub(crate) fn opening_loses(said: &str) -> String {
+    format!(
+        "{said}: the changes pending in the {} are discarded when it opens",
+        Editor::Profile
+    )
+}
+
+/// **Why a door that acts on the profile `said` itself waits** while its
+/// editor holds changes: it would let go of them.
+pub(crate) fn waits_for_the_outline(said: &str) -> String {
+    format!(
+        "{said} has changes pending in the {}: finish them, or discard them, first",
+        Editor::Profile
+    )
+}
+
 /// **A creation that left the selection where it was**, since moving it
 /// would have dropped a draft: what was made is not what the pane shows,
 /// so the line says it was made and what stays open.

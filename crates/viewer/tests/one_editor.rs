@@ -83,9 +83,9 @@ mod driven {
         d
     }
 
-    /// Open `kind` by the door a person opens it by.
-    fn open(d: &mut Driver, kind: ToolKind) {
-        let menu = match kind {
+    /// What a person opens to reach `kind`'s door.
+    fn menu(kind: ToolKind) -> &'static str {
+        match kind {
             ToolKind::ProfileOnFace | ToolKind::Loft => "Add",
             ToolKind::Boolean
             | ToolKind::Split
@@ -97,10 +97,14 @@ mod driven {
             ToolKind::Assertion => "Require",
             // Opened off the selected node's own reads.
             ToolKind::Repick => READS,
-        };
+        }
+    }
+
+    /// Open `kind` by the door a person opens it by.
+    fn open(d: &mut Driver, kind: ToolKind) {
         // The fold stays as it was left.
         if !d.shows(&kind.button()) {
-            click(d, menu);
+            click(d, menu(kind));
         }
         click(d, &kind.button());
         assert!(d.shows(way_out(kind)), "{kind:?} is open: {}", d.dump());
@@ -282,11 +286,9 @@ mod driven {
         assert_eq!(selected(&d), Some(block), "{}", d.dump());
     }
 
-    /// **An unfinished outline goes when a tool opens, and is said**: the
-    /// tool is what the pane edits, so its editor is left.
-    #[test]
-    fn an_unfinished_outline_left_for_a_tool_is_said() {
-        let mut d = empty("one-editor-outline");
+    /// A new profile, a path begun in its editor and left one leg long.
+    fn an_unfinished_outline(label: &str) -> Driver {
+        let mut d = empty(label);
         click(&mut d, "Add");
         click(&mut d, "New profile");
         click(&mut d, "Add path loop");
@@ -297,14 +299,85 @@ mod driven {
         click(&mut d, "pick a verb");
         click(&mut d, "line to");
         assert!(d.dump().contains("pending"), "the premise: {}", d.dump());
-        click(&mut d, "Combine");
-        click(&mut d, "Boolean tool…");
-        let dump = d.dump();
-        assert!(
-            dump.contains(
-                "the changes pending in the profile editor were discarded — a tool was opened"
-            ),
-            "{dump}"
-        );
+        d
+    }
+
+    const LETS_GO: &str = "the changes pending in the profile editor were discarded";
+
+    /// **An unfinished outline goes when a tool opens**, the hover of its
+    /// entry saying so before and the line after: the tool is what the
+    /// pane edits, so the outline's editor is left.
+    #[test]
+    fn an_unfinished_outline_left_for_a_tool_is_said_before_and_after() {
+        for kind in ToolKind::ALL {
+            if kind == ToolKind::Repick {
+                // Its doors on a profile wait for the outline
+                // (`the_draw_doors_wait_for_an_unfinished_outline`).
+                continue;
+            }
+            let mut d = an_unfinished_outline("one-editor-outline");
+            click(&mut d, menu(kind));
+            d.hover(&kind.button(), 0).expect("the entry");
+            let dump = d.dump();
+            assert!(
+                dump.contains("the changes pending in the profile editor are discarded when"),
+                "{kind:?} says before: {dump}"
+            );
+            click(&mut d, &kind.button());
+            let dump = d.dump();
+            assert!(
+                dump.contains(&format!("{LETS_GO} — a tool was opened")),
+                "{kind:?} says after: {dump}"
+            );
+        }
+    }
+
+    /// **A datum's button opens the placement editor, so it is such an
+    /// entry**: the outline is said to go before and after, never to stay
+    /// open, and the datum is selected.
+    #[test]
+    fn an_unfinished_outline_left_for_a_new_datum_is_said() {
+        for button in ["New plane", "New axis", "New frame"] {
+            let mut d = an_unfinished_outline("one-editor-outline-datum");
+            click(&mut d, "Add");
+            d.hover(button, 0).expect("the entry");
+            let dump = d.dump();
+            assert!(
+                dump.contains("the changes pending in the profile editor are discarded when"),
+                "{button} says before: {dump}"
+            );
+            click(&mut d, button);
+            let dump = d.dump();
+            assert!(dump.contains(LETS_GO), "{button} says after: {dump}");
+            assert!(!dump.contains("stay open"), "{button}: {dump}");
+            assert_eq!(noun(&d), Some("Datum"), "{button}: {dump}");
+        }
+    }
+
+    /// **A double click on a button of the pane that opens a tool leaves
+    /// it open, holding nothing more**: what of the tool's comes to stand
+    /// under the pointer, its way out among it, takes no second press.
+    #[test]
+    fn a_double_click_on_a_tools_door_in_the_pane_only_opens_it() {
+        let mut d = a_block("one-editor-double-door");
+        let block = selected(&d).expect("selected");
+        let at = on_the_body(&mut d, block);
+        click(&mut d, "Assemble");
+        click(&mut d, "Place…");
+        click_at(&mut d, at);
+        click(&mut d, "Close");
+        let before = d.session().history().len();
+        for down in [-6.0, -3.0, 0.0, 3.0, 6.0] {
+            // Its near end, where the narrower Close comes to stand.
+            let door = d.find("edit placement", 0).expect("the door") - egui::vec2(35.0, 0.0);
+            double_click(&mut d, door + egui::vec2(0.0, down));
+            let dump = d.dump();
+            assert!(
+                d.shows("Close") && dump.contains("editing the placement"),
+                "open at {down}: {dump}"
+            );
+            assert_eq!(d.session().history().len(), before, "{down}: {dump}");
+            click(&mut d, "Close");
+        }
     }
 }
