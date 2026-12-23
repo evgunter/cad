@@ -425,5 +425,7 @@ mod torus_chart_guards;
 mod torus_doors_ssi;
 #[path = "torus_gap.rs"]
 mod torus_gap;
+#[path = "torus_gap_near_tangent.rs"]
+mod torus_gap_near_tangent;
 #[path = "torus_meridian_radial.rs"]
 mod torus_meridian_radial;
