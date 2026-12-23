@@ -229,7 +229,7 @@ pub(crate) const ROW_CELL_NOT_IN_TABLE: &str =
 const MEET_OF_ONE: &str = "a coincidence meeting resolves to fewer than two cells";
 
 /// One cell of a [`NamedCoincidence`].
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NamedCell {
     /// An entity of an input body of the deciding node, by the read it
     /// entered through and its name in that read's table.
@@ -718,18 +718,6 @@ pub(crate) enum Claim<'a> {
 }
 
 impl Recourse {
-    /// **The recourse as a sentence's ending**, whole: every act, the
-    /// assertion spelled as the claim it is, and why.
-    #[must_use]
-    pub fn words(
-        self,
-        quieting: Option<&crate::checks::quieting::Quieting>,
-        by: crate::spoken::Speaker<'_>,
-    ) -> crate::Sentence {
-        let claim = quieting.map_or(Claim::None, Claim::Said);
-        self.words_at(claim, by, Depth::Whole)
-    }
-
     /// **The recourse at `depth`**, said by `by`: the headline names the
     /// acts, and the whole says why each answers the row, once, and
     /// spells the assertion. Nothing where the assertion is the only act
@@ -837,12 +825,88 @@ pub(crate) const fn relation_words(relation: topo::Relation) -> &'static str {
     }
 }
 
-/// **A row's statement in words**, each cell and each read as `by` says
-/// it: two cells and the clause between them, or every cell of a meeting
-/// of three or more.
+/// **Each of `cells` as a headline or a button says it**, in order: an
+/// entity by its own words, without the history its name carries, a tool
+/// by its plane, a piece as the profile pane numbers it. Two different
+/// cells that would read alike are said as two (`names::beside`), and two
+/// bodies that hold one feature as two copies of it.
 ///
-/// Two copies of one body hold names alike (`names::words`), so where a
-/// cell's words are another's, each is said with the body it is read in.
+/// `part` is the instance the cells entered through, where they are named
+/// in a part's document ([`crate::checks::FindingSubject::through_a_part`]).
+#[must_use]
+pub fn cells_apart(
+    cells: &[&NamedCell],
+    part: Option<RecipeNodeId>,
+    by: crate::spoken::Speaker<'_>,
+) -> Vec<crate::Sentence> {
+    use crate::names::beside;
+    let entities: Vec<beside::Entity<'_>> = cells
+        .iter()
+        .filter_map(|cell| match cell {
+            NamedCell::Entity { input, name } => Some(beside::Entity {
+                read: *input,
+                member: 0,
+                name,
+            }),
+            NamedCell::Tool { .. } | NamedCell::Piece { .. } => None,
+        })
+        .collect();
+    let mut entities = beside::told_apart(&entities, part, by).into_iter();
+    let mut said: Vec<crate::Sentence> = cells
+        .iter()
+        .map(|cell| match cell {
+            NamedCell::Entity { .. } => entities.next().unwrap_or_default(),
+            NamedCell::Tool { .. } | NamedCell::Piece { .. } => cell_words(cell, by),
+        })
+        .collect();
+    beside::such(
+        &mut said,
+        |i, j| cells[i] == cells[j],
+        |i| match cells[i] {
+            NamedCell::Entity { name, .. } => name.kind.noun(),
+            NamedCell::Tool { .. } => "plane",
+            NamedCell::Piece { .. } => "piece",
+        },
+    );
+    said
+}
+
+/// **A row's statement in words, as its headline says it**: its cells
+/// ([`cells_apart`]) and how they stand.
+pub(crate) fn headline_words(
+    row: &NamedCoincidence,
+    part: Option<RecipeNodeId>,
+    by: crate::spoken::Speaker<'_>,
+) -> crate::Sentence {
+    let cells: Vec<&NamedCell> = row.cells.iter().collect();
+    stated(cells_apart(&cells, part, by), row)
+}
+
+/// `cells`, a row's in words, and how they stand: two and the clause
+/// between them, or every cell of a meeting of three or more.
+fn stated(mut cells: Vec<crate::Sentence>, row: &NamedCoincidence) -> crate::Sentence {
+    let last = cells
+        .pop()
+        .unwrap_or_else(|| unreachable!("a coincidence row holds two cells or more: {row:?}"));
+    match cells.as_slice() {
+        [first] => crate::sentence!(
+            first,
+            format_args!(" {} ", relation_words(row.relation)),
+            last
+        ),
+        _ => crate::sentence!(
+            crate::Sentence::joined(cells, ", "),
+            " and ",
+            last,
+            " share one point"
+        ),
+    }
+}
+
+/// **A row's statement in words, whole**: each cell by its whole name and
+/// each read as `by` says it. Two copies of one body hold names alike
+/// (`names::words`), so where a cell's words are another's, each is said
+/// with the body it is read in.
 ///
 /// # Panics
 ///
@@ -870,31 +934,17 @@ pub(crate) fn statement_words(
         Some(read) => crate::sentence!(words[i].clone(), " in ", read),
         None => words[i].clone(),
     };
-    match row.cells.as_slice() {
-        [_, b] => {
-            let second = match (words[0] == words[1], b, told_by(1)) {
-                (true, NamedCell::Entity { name, .. }, Some(read)) => {
-                    crate::sentence!(format_args!("the same {} in ", name.kind.noun()), read)
-                }
-                (true, NamedCell::Entity { name, .. }, None) => {
-                    crate::sentence!(format_args!("another {} of that name", name.kind.noun()))
-                }
-                _ => cell(1),
-            };
-            crate::sentence!(
-                cell(0),
-                format_args!(" {} ", relation_words(row.relation)),
-                second
-            )
-        }
-        [init @ .., _] if !init.is_empty() => crate::sentence!(
-            crate::Sentence::joined((0..init.len()).map(cell), ", "),
-            " and ",
-            cell(init.len()),
-            " share one point"
-        ),
-        _ => unreachable!("a coincidence row holds two cells or more: {row:?}"),
+    let mut said: Vec<crate::Sentence> = (0..row.cells.len()).map(cell).collect();
+    if let [_, NamedCell::Entity { name, .. }] = row.cells.as_slice()
+        && words[0] == words[1]
+    {
+        let kind = name.kind.noun();
+        said[1] = match told_by(1) {
+            Some(read) => crate::sentence!(format_args!("the same {kind} in "), read),
+            None => crate::sentence!(format_args!("another {kind} of that name")),
+        };
     }
+    stated(said, row)
 }
 
 /// A row's cell in words.

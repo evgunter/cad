@@ -20,6 +20,7 @@
 //! birth facts; THIS module (editor-core) names things.
 
 pub(crate) mod attribute;
+pub(crate) mod beside;
 mod borders;
 mod canonical;
 mod defer;

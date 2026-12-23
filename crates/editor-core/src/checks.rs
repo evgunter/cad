@@ -541,6 +541,38 @@ fn copy_said(
     }
 }
 
+/// **Two copies as a headline says them, told apart as they are shown**
+/// ([`crate::names::beside`]): by their names where those differ, as two
+/// pieces of the instance they entered through, as two members of one
+/// family, and else as two copies of the one body, or one body and
+/// another.
+fn copies_apart(
+    a: at_rest::CopyRef,
+    b: at_rest::CopyRef,
+    by: crate::spoken::Speaker<'_>,
+) -> crate::Sentence {
+    if let Some(instance) = at_rest::CopyRef::pair_through(a, b) {
+        return sentence!("two pieces of ", by.node(instance));
+    }
+    if a.var == b.var && a.member != b.member {
+        return sentence!(
+            format_args!("members {} and {} of ", a.member, b.member),
+            by.copy(a.var)
+        );
+    }
+    let (one, other) = (copy_said(a, by), copy_said(b, by));
+    if one.shown() != other.shown() {
+        return sentence!(one, " and ", other);
+    }
+    match (by.copied(a.var), by.copied(b.var)) {
+        (Some(body), Some(theirs)) if body == theirs => {
+            let of = by.read(if by.tells(a.var) { a.var } else { body });
+            sentence!("two copies of ", of)
+        }
+        _ => sentence!("one ", one, " and another ", other),
+    }
+}
+
 // One story, one recourse, in one place, through the document layer's
 // one sink ([`crate::finding`]), each placement said by the speaker the
 // finding is said by, at the depth it is asked at
@@ -595,11 +627,11 @@ impl crate::finding::Finding for SaidFinding<'_> {
 /// **What to do about an overlap of two arrivals**, in the document
 /// whose arrivals they are, rendered from the pair an assertion would
 /// quiet it over ([`quieting::OpposedPair`]): the assertion is offered
-/// only where the finding carries them, the whole naming the two faces.
+/// only where the finding carries them, its two faces said by `faces`,
+/// or left out where that is `None`.
 fn interference_recourse(
     pair: Option<&quieting::OpposedPair>,
-    by: crate::spoken::Speaker<'_>,
-    depth: Depth,
+    faces: Option<crate::spoken::Speaker<'_>>,
 ) -> crate::Sentence {
     match pair {
         Some(pair) => {
@@ -607,10 +639,9 @@ fn interference_recourse(
                 "Recourse: move the two apart, combine them with a boolean if they are one body, \
                  or, for a fit meant to interfere, assert a negative Gap",
             );
-            if depth.whole() {
-                sentence!(edit, " between ", pair.said(by))
-            } else {
-                edit
+            match faces {
+                Some(by) => sentence!(edit, " between ", pair.said(by)),
+                None => edit,
             }
         }
         None => crate::Sentence::from(
@@ -664,9 +695,10 @@ impl<'a> SaidFinding<'a> {
         }
     }
 
-    /// Whether the story names what the finding is about: the cells of a
-    /// coincidence, the two copies of an overlap, the instance a part's
-    /// finding came through.
+    /// Whether the headline's story says what the finding is about, so
+    /// that no subject opens it: a coincidence says its cells, and whether
+    /// two bodies hold them; an overlap its two copies, and that they are
+    /// two; a part's finding the instance it came through.
     fn names_its_subject(&self) -> bool {
         match self.finding.evidence {
             CheckEvidence::UnprovenCoincidence { .. }
@@ -743,9 +775,14 @@ impl<'a> SaidFinding<'a> {
                 restated,
                 ..
             } => {
+                let statement = if whole {
+                    crate::coincide::statement_words(row, by)
+                } else {
+                    crate::coincide::headline_words(row, finding.subject.through_a_part(), by)
+                };
                 say!(
                     f,
-                    crate::coincide::statement_words(row, by),
+                    statement,
                     " at the current values; not proven for others"
                 )?;
                 if !whole {
@@ -773,7 +810,7 @@ impl<'a> SaidFinding<'a> {
                 }
             }
             CheckEvidence::Interference { finding } => {
-                interference_words(f, finding, by, self.depth)
+                interference_words(f, finding, by, self.depth, self.beside)
             }
             CheckEvidence::CarriedInterference { finding } => {
                 finding.route.say_at(f, by, self.depth)?;
@@ -782,7 +819,13 @@ impl<'a> SaidFinding<'a> {
                 } else {
                     IN_ITS_PART
                 })?;
-                interference_words(f, &finding.finding, crate::spoken::Speaker::TAG, self.depth)
+                interference_words(
+                    f,
+                    &finding.finding,
+                    crate::spoken::Speaker::of(&**finding.doc.get()),
+                    self.depth,
+                    false,
+                )
             }
             CheckEvidence::CarriedCoincidence { finding } => {
                 let part = self.of_the_part(finding);
@@ -796,7 +839,20 @@ impl<'a> SaidFinding<'a> {
                 }
                 part.evidence_story(f)
             }
-            CheckEvidence::AtRest { evidence } => evidence.say_at(f, by, self.depth),
+            CheckEvidence::AtRest { evidence } => {
+                if whole {
+                    return say!(
+                        f,
+                        "the census could not look: ",
+                        crate::spoken::Said(evidence, by)
+                    );
+                }
+                if let at_rest::AtRestEvidence::Carried(row) = evidence {
+                    row.route.say_at(f, by, self.depth)?;
+                    f.write_str(": ")?;
+                }
+                f.write_str(evidence.unread())
+            }
             CheckEvidence::Unused { named } => {
                 f.write_str("used by nothing")?;
                 if !whole {
@@ -868,8 +924,9 @@ impl<'a> SaidFinding<'a> {
                 pieces_recourse(*expected, answer, by)
             }
             CheckEvidence::Interference { finding } => {
-                let pair = finding.quieting.as_ref().filter(|_| !self.beside);
-                interference_recourse(pair, by, self.depth)
+                let whole = self.depth.whole();
+                let pair = finding.quieting.as_ref().filter(|_| whole || !self.beside);
+                interference_recourse(pair, (whole && !self.beside).then_some(by))
             }
             CheckEvidence::Unused { .. } => crate::Sentence::from("Recourse: use it, or delete it"),
             CheckEvidence::UnprovenCoincidence {
@@ -882,15 +939,14 @@ impl<'a> SaidFinding<'a> {
                 };
                 recourse.words_at(claim, by, self.depth)
             }
-            // A part's finding is acted on in the part. A carried overlap
-            // holds no part document to speak its faces by, so they are
-            // said by their tags.
+            // A part's finding is acted on in the part.
             CheckEvidence::CarriedInterference { finding } => self.act_in_the_part(
                 &finding.route,
                 interference_recourse(
                     finding.finding.quieting.as_ref(),
-                    crate::spoken::Speaker::TAG,
-                    self.depth,
+                    self.depth
+                        .whole()
+                        .then(|| crate::spoken::Speaker::of(&**finding.doc.get())),
                 ),
             ),
             CheckEvidence::CarriedCoincidence { finding } => {
@@ -904,9 +960,15 @@ impl<'a> SaidFinding<'a> {
                 // A band's refusal states its own.
                 None => self.forwarded_recourse(|| sentence!(format_args!("{}", source.payload()))),
             },
-            CheckEvidence::Unsupported { source } => {
-                self.forwarded_recourse(|| crate::Sentence::from(unsupported(source).as_str()))
-            }
+            // reads-at: build — the shell door's refusal, read at the build the check ran
+            CheckEvidence::Unsupported { source } => match source
+                .recourse(geom_brep::recourse::Reading::Build)
+            {
+                Some(recourse) if !self.depth.whole() => crate::Sentence::from(recourse.as_str()),
+                _ => {
+                    self.forwarded_recourse(|| crate::Sentence::from(unsupported(source).as_str()))
+                }
+            },
             CheckEvidence::NotAtRest { errors } => self.forwarded_recourse(|| {
                 errors.first().map_or_else(crate::Sentence::new, |first| {
                     crate::Sentence::from(not_at_rest(first).as_str())
@@ -1014,16 +1076,20 @@ fn interference_words(
     finding: &at_rest::InterferenceFinding,
     by: crate::spoken::Speaker<'_>,
     depth: Depth,
+    beside: bool,
 ) -> fmt::Result {
+    if !depth.whole() {
+        return say!(f, copies_apart(finding.a, finding.b, by), " overlap");
+    }
     say!(
         f,
         copy_said(finding.a, by),
-        sentence!(" and ", copy_said(finding.b, by), " overlap")
+        " and ",
+        copy_said(finding.b, by),
+        " overlap"
     )?;
-    if !depth.whole() {
-        return Ok(());
-    }
     match &finding.overlap {
+        at_rest::Overlap::Bounded { .. } if beside => f.write_str(", bounded by the faces below"),
         at_rest::Overlap::Bounded { faces } => {
             let names =
                 crate::Sentence::joined(faces.iter().map(|s| sentence!(by.name(&s.face))), ", ");
@@ -1055,8 +1121,10 @@ struct SaidFinding<'a> {
     finding: &'a CheckFinding,
     by: crate::spoken::Speaker<'a>,
     depth: Depth,
-    /// Whether a control beside the words authors the assertion the
-    /// finding carries, so that its recourse leaves that act out.
+    /// Whether controls stand beside the words: one that authors the
+    /// assertion the finding carries, so that the headline's recourse
+    /// leaves that act out, and one for each face that bounds an overlap,
+    /// so that the whole does not name them.
     beside: bool,
 }
 
@@ -1126,7 +1194,7 @@ impl CheckFinding {
     /// says: both are one writer's, at two depths.
     #[must_use]
     pub fn headline(&self, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
-        self.headline_of(by, false)
+        self.said_at(by, Depth::Headline, false)
     }
 
     /// **The headline beside a control that authors the assertion the
@@ -1135,14 +1203,28 @@ impl CheckFinding {
     /// carries none has the one headline.
     #[must_use]
     pub fn headline_beside_its_assertion(&self, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
-        self.headline_of(by, self.carried_assertion().is_some())
+        self.said_at(by, Depth::Headline, self.carried_assertion().is_some())
     }
 
-    fn headline_of(&self, by: crate::spoken::Speaker<'_>, beside: bool) -> crate::Sentence {
+    /// **The whole finding above controls that name an overlap's bounding
+    /// faces**: what its [`crate::spoken::Say`] says, those faces left to
+    /// the controls. Any other finding has the one whole.
+    #[must_use]
+    pub fn whole_above_its_faces(&self, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
+        let beside = matches!(self.evidence, CheckEvidence::Interference { .. });
+        self.said_at(by, Depth::Whole, beside)
+    }
+
+    fn said_at(
+        &self,
+        by: crate::spoken::Speaker<'_>,
+        depth: Depth,
+        beside: bool,
+    ) -> crate::Sentence {
         let said = SaidFinding {
             finding: self,
             by,
-            depth: Depth::Headline,
+            depth,
             beside,
         };
         crate::Sentence::written(|f| crate::finding::compose(f, &said))

@@ -2827,6 +2827,9 @@ pub fn pending_line(report: &ChecksReport) -> Option<String> {
 /// whole and the faces only that names.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckRow {
+    /// Which finding of its report the row is: what its fold is kept open
+    /// by as rows come and go.
+    pub key: RowKey,
     /// How much the finding asks of the reader ([`check_severity`]):
     /// the window lists the highest first.
     pub severity: CheckSeverity,
@@ -2844,16 +2847,50 @@ pub struct CheckRow {
     /// The cells an unproven coincidence names, each a button that
     /// selects it: a face or an edge as itself, any other cell as the
     /// node whose table names it. Empty for every other finding.
-    pub cells: Vec<(String, Selection)>,
-    /// The finding whole, as a log says it: the headline with what it
-    /// stands on.
+    pub cells: Vec<NamedButton>,
+    /// The finding whole: the headline with what it stands on, but for
+    /// the faces bounding an overlap, which [`Self::bounds`] names below
+    /// it ([`CheckFinding::whole_above_its_faces`]).
     pub whole: Sentence,
-    /// The faces bounding an overlap, which only the whole names, each a
-    /// button that selects it as a cell's does. Empty for every other
-    /// finding.
-    pub bounds: Vec<(String, Selection)>,
+    /// The faces bounding an overlap, each a button that selects it as a
+    /// cell's does. Empty for every other finding.
+    pub bounds: Vec<NamedButton>,
     /// The acts the finding offers ([`crate::recourse::offers`]).
     pub offers: Vec<crate::recourse::Offer>,
+}
+
+/// **Which finding of a report a row is**: its check, what it is about,
+/// the cells it names, and which of the report's findings that share all
+/// three, in report order. No two rows of one report have one key.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RowKey {
+    check: pncad::document::CheckId,
+    subject: FindingSubject,
+    cells: Vec<NamedCell>,
+    nth: usize,
+}
+
+/// **A face, an edge or a cell a finding names, as its button.**
+#[derive(Debug, Clone, PartialEq)]
+pub struct NamedButton {
+    /// The button's label: the entity in its own words, unlike every
+    /// other button's of its row ([`pncad::document::coincide::cells_apart`]).
+    pub label: String,
+    /// Its whole name, where that says more: what the button's hover
+    /// says.
+    pub whole: Option<String>,
+    /// What the button selects.
+    pub select: Selection,
+}
+
+/// `label` as the button of the entity or node `named` selects.
+fn named_button(label: &Sentence, (whole, select): (String, Selection)) -> NamedButton {
+    let label = crate::tree::said(label);
+    NamedButton {
+        whole: (whole != label).then_some(whole),
+        label,
+        select,
+    }
 }
 
 /// The heading of a Checks row's fold, which holds the finding whole.
@@ -2865,7 +2902,7 @@ fn overlap_bounds(
     finding: &CheckFinding,
     by: Speaker<'_>,
     landed: &Doc<ProfileProgram>,
-) -> Vec<(String, Selection)> {
+) -> Vec<NamedButton> {
     let CheckEvidence::Interference { finding } = &finding.evidence else {
         return Vec::new();
     };
@@ -2877,18 +2914,22 @@ fn overlap_bounds(
     let part = CopyRef::pair_through(finding.a, finding.b);
     faces
         .iter()
-        .filter_map(|site| match part {
-            Some(instance) => Some((
-                crate::tree::said(&pncad::document::sentence!(by.name(&site.face))),
-                Selection::Node(instance),
-            )),
-            None => cell_selection(site.copy.var, &site.face, by, landed),
+        .zip(pncad::document::faces_apart(faces, part, by))
+        .filter_map(|(site, label)| {
+            let named = match part {
+                Some(instance) => (
+                    crate::tree::said(&pncad::document::sentence!(by.name(&site.face))),
+                    Selection::Node(instance),
+                ),
+                None => cell_selection(site.copy.var, &site.face, by, landed)?,
+            };
+            Some(named_button(&label, named))
         })
         .collect()
 }
 
-/// **The entity `name`, read through `input`, as its button**: its label
-/// and what the button selects. A face or an edge read off a drawn body
+/// **The entity `name`, read through `input`, as its button selects
+/// it**: its whole name and the selection. A face or an edge read off a drawn body
 /// is said as the pick its button makes, on that body. A placement's
 /// piece names no body index the read can say, so it selects the node, as
 /// a vertex or a body does. `None` where `landed` holds no node for the
@@ -2916,8 +2957,8 @@ fn cell_selection(
     })
 }
 
-/// An unproven coincidence's cells as the selections that show them,
-/// each with its button's label: its row's, then those of the fold rows
+/// An unproven coincidence's cells as the buttons that select them: its
+/// row's, then those of the fold rows
 /// it reports with it that its row does not name, each once. A cell
 /// named at an operand READ shows as the node defining that read in
 /// `landed`; a read `landed` holds no node for has no node to select
@@ -2926,50 +2967,51 @@ fn coincidence_cells(
     finding: &CheckFinding,
     by: Speaker<'_>,
     landed: &Doc<ProfileProgram>,
-) -> Vec<(String, Selection)> {
+) -> Vec<NamedButton> {
     let CheckEvidence::UnprovenCoincidence { row, restated, .. } = &finding.evidence else {
         return Vec::new();
     };
     // A row between a part's pieces names its cells in the part's
     // document: each selects the instance they entered through.
-    if let Some(instance) = finding.subject.through_a_part() {
-        return row
-            .cells
-            .iter()
-            .filter_map(|cell| match cell {
-                NamedCell::Entity { name, .. } => Some((
-                    crate::tree::said(&pncad::document::sentence!(by.name(name))),
-                    Selection::Node(instance),
-                )),
-                NamedCell::Tool { .. } | NamedCell::Piece { .. } => None,
-            })
-            .collect();
-    }
+    let part = finding.subject.through_a_part();
     let mut cells: Vec<&NamedCell> = Vec::new();
+    let restated = restated.iter().filter(|_| part.is_none());
     for cell in row
         .cells
         .iter()
-        .chain(restated.iter().flat_map(|(r, _, _)| r.cells.iter()))
+        .chain(restated.flat_map(|(r, _, _)| r.cells.iter()))
     {
         if !cells.contains(&cell) {
             cells.push(cell);
         }
     }
+    let said = |sentence: Sentence| crate::tree::said(&sentence);
     cells
-        .into_iter()
-        .filter_map(|cell| match cell {
-            NamedCell::Entity { input, name } => cell_selection(*input, name, by, landed),
-            NamedCell::Tool { input, .. } => {
-                let node = landed.operation_of(*input)?;
-                Some((
-                    crate::tree::said(&pncad::document::sentence!(by.node(node))),
-                    Selection::Node(node),
-                ))
-            }
-            NamedCell::Piece { profile, .. } => Some((
-                crate::tree::said(&pncad::document::sentence!(by.node(*profile))),
-                Selection::Node(*profile),
-            )),
+        .iter()
+        .zip(pncad::document::coincide::cells_apart(&cells, part, by))
+        .filter_map(|(cell, label)| {
+            let named = match (cell, part) {
+                (NamedCell::Entity { name, .. }, Some(instance)) => (
+                    said(pncad::document::sentence!(by.name(name))),
+                    Selection::Node(instance),
+                ),
+                (NamedCell::Tool { .. } | NamedCell::Piece { .. }, Some(_)) => return None,
+                (NamedCell::Entity { input, name }, None) => {
+                    cell_selection(*input, name, by, landed)?
+                }
+                (NamedCell::Tool { input, .. }, None) => {
+                    let node = landed.operation_of(*input)?;
+                    (
+                        said(pncad::document::sentence!(by.node(node))),
+                        Selection::Node(node),
+                    )
+                }
+                (NamedCell::Piece { profile, .. }, None) => (
+                    said(pncad::document::sentence!(by.node(*profile))),
+                    Selection::Node(*profile),
+                ),
+            };
+            Some(named_button(&label, named))
         })
         .collect()
 }
@@ -3007,6 +3049,24 @@ pub fn finding_node(finding: &CheckFinding, landed: &Doc<ProfileProgram>) -> Opt
     })
 }
 
+/// `finding`'s key, `earlier` those of the report's findings before it.
+fn row_key(finding: &CheckFinding, earlier: &[RowKey]) -> RowKey {
+    let cells = match &finding.evidence {
+        CheckEvidence::UnprovenCoincidence { row, .. } => row.cells.clone(),
+        _ => Vec::new(),
+    };
+    let mut key = RowKey {
+        check: finding.check,
+        subject: finding.subject.clone(),
+        cells,
+        nth: 0,
+    };
+    while earlier.contains(&key) {
+        key.nth += 1;
+    }
+    key
+}
+
 /// **The Checks window's rows**, the most severe first
 /// ([`check_severity`]), each body spoken from `landed`, each
 /// with the acts its finding offers where `current` is the run the
@@ -3029,10 +3089,13 @@ pub fn check_rows(
     current: Option<Current<'_>>,
 ) -> Vec<CheckRow> {
     let by = report.speaker(landed);
+    let mut keys: Vec<RowKey> = Vec::new();
     let mut rows: Vec<CheckRow> = report
         .findings
         .iter()
         .map(|finding| {
+            let key = row_key(finding, &keys);
+            keys.push(key.clone());
             // Read off `current` only where the finding is its own.
             let ran = current.and_then(|current| current.finding(finding));
             let offers = ran.map_or_else(Vec::new, |ran| {
@@ -3058,12 +3121,13 @@ pub fn check_rows(
                 }
             };
             CheckRow {
+                key,
                 severity: check_severity(finding),
                 select,
                 button,
                 headline,
                 cells: coincidence_cells(finding, by, landed),
-                whole: Said(finding, by).sentence(),
+                whole: finding.whole_above_its_faces(by),
                 bounds: overlap_bounds(finding, by, landed),
                 offers,
             }

@@ -53,7 +53,6 @@ use topo::{AtRestPolicy, Body, FaceKey, SolidKey, ValidationError};
 use crate::VarId;
 use crate::doc::Doc;
 use crate::eval::{Evaluation, ValuePayload};
-use crate::finding::Depth;
 use crate::measure::{AssertionRelation, AssertionVerdict, MeasurePrimitive};
 use crate::names::{EntityKey, EntityRef, Entry, NameTable, StableName};
 use crate::node::{Node, RecipeNodeId};
@@ -67,7 +66,7 @@ pub use carried::{
     AtRestRow, CarriedAtRestFinding, CarriedCoincidence, CarriedCoincidenceRows, CarriedFindings,
     CarriedInterference, PinnedDoc, Route, RouteHop,
 };
-pub(crate) use carried::{DocRows, PartRow, Pinned, once_per_part_row};
+pub(crate) use carried::{DocInterference, DocRows, PartRow, Pinned, once_per_part_row};
 
 /// **Why the at-rest check could not look** (CHECKS DS6): one finding,
 /// loud, unquietable, and refusing at no severity, since what the check
@@ -91,50 +90,37 @@ pub enum AtRestEvidence {
     Carried(Box<CarriedAtRestFinding>),
 }
 
+// The kernel's own verdict, forwarded verbatim and ended at rest, the
+// door the check reads it at: its tier-3′ messages end in their own
+// recourse.
 impl crate::spoken::Say for AtRestEvidence {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
-        self.say_at(f, by, Depth::Whole)
+        match self {
+            Self::NoLane(error) | Self::Malformed(error) | Self::InsideArrival(error) => {
+                // reads-at: at_rest — the at-rest check's evidence, read at its door
+                write!(f, "{}", error.render(geom_brep::recourse::Reading::AtRest))
+            }
+            Self::NotGathered(refusal) => say!(
+                f,
+                "its operands do not gather: ",
+                crate::spoken::Said(refusal, by)
+            ),
+            Self::Carried(row) => say!(f, crate::spoken::Said(&**row, by)),
+        }
     }
 }
 
 impl AtRestEvidence {
-    /// The evidence at `depth`: what could not be checked, then the
-    /// kernel's own verdict, forwarded verbatim and ended at rest, the
-    /// door the check reads it at. Its tier-3′ messages end in their own
-    /// recourse.
-    pub(crate) fn say_at(
-        &self,
-        f: &mut crate::Sentence,
-        by: crate::spoken::Speaker<'_>,
-        depth: Depth,
-    ) -> core::fmt::Result {
-        let (unread, error) = match self {
-            Self::NoLane(error) => ("whether two of its bodies overlap is undecided", error),
-            Self::Malformed(error) => ("the body it puts together does not pass validation", error),
-            Self::InsideArrival(error) => (
-                "whether one of its bodies overlaps itself is undecided",
-                error,
-            ),
-            Self::NotGathered(refusal) => {
-                f.write_str("its operands do not gather")?;
-                return if depth.whole() {
-                    say!(f, ": ", crate::spoken::Said(refusal, by))
-                } else {
-                    Ok(())
-                };
-            }
-            Self::Carried(row) => return row.say_at(f, by, depth),
-        };
-        f.write_str(unread)?;
-        if depth.whole() {
-            // reads-at: at_rest — the at-rest check's evidence, read at its door
-            write!(
-                f,
-                ": {}",
-                error.render(geom_brep::recourse::Reading::AtRest)
-            )?;
+    /// **What could not be checked**, in the words a headline opens a
+    /// finding with: the evidence's own sentence is why.
+    pub(crate) fn unread(&self) -> &'static str {
+        match self {
+            Self::NoLane(_) => "whether two of its bodies overlap is undecided",
+            Self::Malformed(_) => "the body it puts together does not pass validation",
+            Self::InsideArrival(_) => "whether one of its bodies overlaps itself is undecided",
+            Self::NotGathered(_) => "its operands do not gather",
+            Self::Carried(row) => row.finding.unread(),
         }
-        Ok(())
     }
 }
 
@@ -1317,6 +1303,26 @@ pub struct FaceSite {
     pub copy: CopyRef,
     /// The face's name.
     pub face: StableName,
+}
+
+/// **Each of `faces` as a button says it**, in order: by its own words,
+/// two that would read alike said as two (`names::beside`). `part` is the
+/// instance their copies entered through ([`CopyRef::pair_through`]).
+#[must_use]
+pub fn faces_apart(
+    faces: &[FaceSite],
+    part: Option<crate::RecipeNodeId>,
+    by: crate::spoken::Speaker<'_>,
+) -> Vec<crate::Sentence> {
+    let faces: Vec<crate::names::beside::Entity<'_>> = faces
+        .iter()
+        .map(|site| crate::names::beside::Entity {
+            read: site.copy.var,
+            member: site.copy.member,
+            name: &site.face,
+        })
+        .collect();
+    crate::names::beside::told_apart(&faces, part, by)
 }
 
 /// **Where two copies overlap.**

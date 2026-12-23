@@ -377,14 +377,20 @@ fn draw_badge(
 
 /// The faces and cells a finding names, each a button that selects it:
 /// the act of the one clicked.
-fn named_buttons(
-    ui: &mut egui::Ui,
-    named: Vec<(String, crate::session::Selection)>,
-) -> Option<SessionOp> {
+fn named_buttons(ui: &mut egui::Ui, named: Vec<frame::NamedButton>) -> Option<SessionOp> {
     let mut clicked = None;
-    for (label, select) in named {
-        if ui
-            .button(label)
+    for frame::NamedButton {
+        label,
+        whole,
+        select,
+    } in named
+    {
+        let button = ui.button(label);
+        let button = match whole {
+            Some(whole) => button.on_hover_text(whole),
+            None => button,
+        };
+        if button
             .on_hover_text("select what the finding names")
             .clicked()
         {
@@ -2656,15 +2662,15 @@ impl ViewerApp {
                                 ops.extend(said.map(SessionOp::Follow));
                             });
                             if let Some(offer) =
-                                crate::widgets::offer_controls(ui, &row.offers, &self.theme, &loses)
+                                crate::widgets::row_offers(ui, &row.offers, &self.theme, &loses)
                             {
                                 taken = Some(offer);
                             }
                             ops.extend(named_buttons(ui, row.cells));
-                            // Keyed by what it says, so a fold left open
-                            // stays its finding's as rows come and go.
+                            // Keyed by which finding it is, so a fold left
+                            // open stays its finding's as rows come and go.
                             egui::CollapsingHeader::new(frame::DETAILS)
-                                .id_salt(row.whole.to_string())
+                                .id_salt(&row.key)
                                 .default_open(false)
                                 .show(ui, |ui| {
                                     let said = crate::widgets::sentence(

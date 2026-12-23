@@ -6258,13 +6258,38 @@ pub(crate) fn offer_controls(
     theme: &Theme,
     loses: Loses<'_>,
 ) -> Option<Taken> {
+    offers_labelled(ui, offers, theme, loses, |_| None)
+}
+
+/// **A Checks row's offers, drawn** as [`offer_controls`] draws them,
+/// beside a sentence that has just said what each is of: a control is
+/// labelled by its act alone where it has one
+/// ([`crate::recourse::Offer::act`]), its whole label on hover.
+pub(crate) fn row_offers(
+    ui: &mut egui::Ui,
+    offers: &[crate::recourse::Offer],
+    theme: &Theme,
+    loses: Loses<'_>,
+) -> Option<Taken> {
+    offers_labelled(ui, offers, theme, loses, crate::recourse::Offer::act)
+}
+
+fn offers_labelled(
+    ui: &mut egui::Ui,
+    offers: &[crate::recourse::Offer],
+    theme: &Theme,
+    loses: Loses<'_>,
+    act: impl Fn(&crate::recourse::Offer) -> Option<&'static str>,
+) -> Option<Taken> {
     let mut taken = None;
     let (controls, words): (Vec<_>, Vec<_>) =
         offers.iter().partition(|offer| offer.label().is_some());
     if !controls.is_empty() {
         ui.horizontal_wrapped(|ui| {
             for offer in controls {
-                taken = taken.take().or(offer_control(ui, offer, theme, loses));
+                taken = taken
+                    .take()
+                    .or(offer_labelled(ui, offer, act(offer), theme, loses));
             }
         });
     }
@@ -6311,14 +6336,30 @@ pub(crate) fn offer_control(
     theme: &Theme,
     loses: Loses<'_>,
 ) -> Option<Taken> {
+    offer_labelled(ui, offer, None, theme, loses)
+}
+
+/// [`offer_control`], its button labelled `act` where there is one, and
+/// the offer's own label then on hover.
+fn offer_labelled(
+    ui: &mut egui::Ui,
+    offer: &crate::recourse::Offer,
+    act: Option<&str>,
+    theme: &Theme,
+    loses: Loses<'_>,
+) -> Option<Taken> {
     use crate::recourse::Offer;
+    let button = |ui: &mut egui::Ui| {
+        let label = offer.label()?;
+        Some(match act {
+            Some(act) => ui.button(act).on_hover_text(label),
+            None => ui.button(label),
+        })
+    };
     match offer {
-        Offer::Commit(commit) => ui
-            .button(offer.label()?)
-            .clicked()
-            .then(|| Taken::Op(commit.op.clone())),
+        Offer::Commit(commit) => button(ui)?.clicked().then(|| Taken::Op(commit.op.clone())),
         Offer::Lead(lead) => {
-            let button = ui.button(offer.label()?);
+            let button = button(ui)?;
             match loses(lead) {
                 Some(goes) => button.on_hover_text(goes),
                 None => button,
