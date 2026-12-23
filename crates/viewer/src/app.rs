@@ -2089,11 +2089,7 @@ impl ViewerApp {
                     .notice()
                 }));
             } else if let Some(selection) = selects {
-                let selected = self
-                    .session
-                    // select-pick: admitted — the selection an operation asked for, performed at
-                    // once; never fed to a tool
-                    .perform(SessionOp::Select(selection));
+                let selected = self.session.select_as_asked(selection);
                 notices.extend(frame::outcome_notices(&selected));
                 if let Some(next) = selected.refusal {
                     let over = self.document_key();

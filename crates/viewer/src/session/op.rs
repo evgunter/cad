@@ -2422,9 +2422,9 @@ pub struct OpOutcome {
     pub made: Option<RecipeNodeId>,
     /// **The selection this operation asks for**: the node a create
     /// gesture made ([`SessionOp::selects_what_it_makes`]), or what an
-    /// undo or a redo goes back to. The holder performs it as a
-    /// [`SessionOp::Select`] of its own, where nothing it holds would be
-    /// lost by it.
+    /// undo or a redo goes back to. The holder performs it
+    /// ([`super::DocSession::select_as_asked`]) where nothing it holds
+    /// would be lost by it.
     pub selects: Option<Selection>,
     /// Why nothing (or nothing more) happened.
     pub refusal: Option<Refusal>,
