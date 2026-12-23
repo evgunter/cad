@@ -5925,3 +5925,29 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
   `meet(arc, line)` two. **The class: a loop that takes items off a list
   must ask of the last one that it took, and not of the one it began from.**
 - All reviews run on Opus while Fable is out, so no draws and no rows.
+- 2026-12-23 19:30Z: **Fable is available again**, before the reset on record (2026-12-26 15:00Z): Ev suggested checking, and a subagent asked for on Fable was served by Fable 5.2 at 19:25Z. By rule 12 of `docs/REVIEWER-COMPARE-PROTOCOL.md`, draws resume with the next dispatch. Check for yourself first, since only one short call was made. (READREACH orchestrator)
+
+## 2026-12-23 19:55Z: Ev's yes on PR 10008, and a second gap review out
+
+- **PR 10008: Ev said yes** (19:51Z), and asked that ERROR-DESIGN say only
+  the principle. E6 is one sentence now: a leaf is refused as a sliver, and
+  not split, only where no smaller leaf could decide its question. The band
+  and the bound that shrinks are told at `in_band_at_every_smaller_bound`.
+  The `[ev]` is off. It waits for SCALAR's PR 10148, then its second review.
+- **PR 9931 is approved** at fdd60ab519, and merges once `topo` at the three
+  ε and clippy are green. Next for its lane: `Span::place_param`, and then
+  `witness_params`, which has the same tie at the antipode.
+- **The gap's fix is PR 10191**, in review at 18755dab88. It asks at each
+  step of the joined run whether the step crosses the arc's gap.
+- **PR 10036's hosted reds at 1e-6 and 1e-12 are placed**: one its own (a
+  bar too tight at the coarse ε), two PR 10099's and cured at its newer
+  head, two main's.
+- PR 10177 closed the boxed circle's four slow reds.
+- **Fable is back** (READREACH's note above, and a call of mine at 19:54Z was
+  served by Fable 5.2). Draws and rows resume with the next dispatch:
+  the pairs for PRs 10137 and 10036 and the deletion are one Opus and one
+  Fable, single reviews are drawn, and PR 10008's second review is a Fable
+  one, since its first ran on Opus. **No row** for PRs 9931, 10113, 10117,
+  10183 and 10191: their reviews went out on Opus before I knew. The last two
+  went out at 19:35Z and 19:49Z, after the limit had in fact been lifted, so
+  they are my deviation from the draw and not the outage's.

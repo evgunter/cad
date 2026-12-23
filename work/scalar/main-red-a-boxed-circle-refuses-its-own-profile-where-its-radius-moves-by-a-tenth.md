@@ -2,11 +2,13 @@
 id: main-red-a-boxed-circle-refuses-its-own-profile-where-its-radius-moves-by-a-tenth
 kind: issue
 title: main red: a circle whose radius is a box wider than a twelfth of it refuses its own profile at arc_span, since PR 10043 asks whether its two arcs lie along each other
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
 refs: [10043]
+closed: 2026-12-23
+pr: 10177
 ---
 
 
@@ -55,9 +57,17 @@ already held each apex past the band from it. `arcs_lie_along` can answer `false
 one along the other turn opposite ways, and are asked as they are now. It holds for any lens and not only for one circle, and asks
 nothing about two carriers being one.
 
-**A fourth red of the same commit** (measured by a BOXFINISH lane,
-2026-12-23): editor-core's `m10_6`
-`scopes_that_meet_are_within_any_upper_bound_over_a_box` is red at
-3b9a1d506a and green at its first parent, like the other three. Its box is
-on a radius, ±0.05, so the same refusal at `ArcSpan` is likely; it was not
-traced.
+## Closed by PR 10177 (2026-12-23)
+
+As the row proposed: `arcs_lie_along` answers `false` where the two arcs turn
+the same way, before it reads a foot. Rows: `seg::pair_contact_tests`
+`two_halves_of_a_disc_are_apart_over_a_box_of_radii` (0.55 ± 0 to 0.5) and
+`two_arcs_lie_along_each_other_by_their_middles`, which holds that the disc
+asks nothing. The drive's cause, which the row inferred, is confirmed: it
+certifies the plate whole with this change alone. So does a fourth slow row
+turn green, `editor-core`
+`m10_6_clearance_assertion_interval::scopes_that_meet_are_within_any_upper_bound_over_a_box`.
+
+Two arcs that bow to one side are asked as before. Over a box a crescent
+gives out: with the outer arc a half turn of radius 0.55 and the inner a
+quarter turn, from ±0.12 at plain `Interval`.
