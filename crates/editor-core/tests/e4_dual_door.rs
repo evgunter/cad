@@ -98,7 +98,7 @@ where
         + editor_core::analysis::AxisScalar
         + editor_core::analysis::SeedScalar
         + editor_core::mate::SolveScalar
-        + editor_core::ProfileLane
+        + editor_core::eval::ProfileLane
         + editor_core::checks::at_rest::LocalizeLane,
 {
 }
@@ -124,7 +124,7 @@ where
         + editor_core::analysis::AxisScalar
         + editor_core::analysis::SeedScalar
         + editor_core::mate::SolveScalar
-        + editor_core::ProfileLane
+        + editor_core::eval::ProfileLane
         + editor_core::checks::at_rest::LocalizeLane
         + editor_core::eval::BoundToRecord,
 {
@@ -145,7 +145,7 @@ where
         + editor_core::analysis::AxisScalar
         + editor_core::analysis::SeedScalar
         + editor_core::mate::SolveScalar
-        + editor_core::ProfileLane
+        + editor_core::eval::ProfileLane
         + editor_core::checks::at_rest::LocalizeLane
         + editor_core::eval::OwnRecord,
 {
@@ -168,7 +168,7 @@ where
         + editor_core::analysis::AxisScalar
         + editor_core::analysis::SeedScalar
         + editor_core::mate::SolveScalar
-        + editor_core::ProfileLane
+        + editor_core::eval::ProfileLane
         + editor_core::checks::at_rest::LocalizeLane,
 {
     requires_the_whole_eval_scalar_set::<T>();
