@@ -3754,7 +3754,8 @@ where
                         // the edge their faces part along; where that does
                         // not certify, on its own cells. Its `near` is the
                         // faces' shared edges, or where they share none
-                        // their shared vertices, which no strip is grown to.
+                        // their shared vertices, which no strip is grown to
+                        // ([`injective::to_vertex`] is, below).
                         injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
                             injective::certify_cells(&px, &py, near, band, faces, kept)
                         })
@@ -3777,6 +3778,14 @@ where
                             }
                             other => other,
                         }
+                    };
+                    // A pair its own cells do not part may be parted on
+                    // cells grown to a vertex its faces share alone.
+                    let read = match read {
+                        Outcome::Split { .. } if !same => {
+                            injective::to_vertex(&px, &py, sh, band, faces).unwrap_or(read)
+                        }
+                        read => read,
                     };
                     // A pair of two faces the certificate splits may be
                     // shown to cross instead; no pair the certificate
