@@ -250,10 +250,8 @@ fn an_edge_the_face_does_not_use_reads_none() {
 /// boundary's other crossing of the plane across it stands at
 /// `2(x·n/a², ..)/(n²/a² ..)` along the normal, computed apart at 60
 /// digits. Among the stations are ones beside the tips, where the chord
-/// is short beside the ellipse and the crossing is far from every end of
-/// a piece. The run is never past the chord, is nine tenths of it off the
-/// tips, and over a box whose ends are a rounding apart its low end is
-/// the same.
+/// is short beside the ellipse. The run is the chord to rounding, and so
+/// is its low end over a box whose ends are a rounding apart.
 #[test]
 fn a_thin_ellipses_run_is_its_normal_chord() {
     const CHORDS: [([f64; 2], f64, f64); 24] = [
@@ -301,13 +299,8 @@ fn a_thin_ellipses_run_is_its_normal_chord() {
                 read <= chord * (1.0 + 1e-6),
                 "{semi:?} at {t}: {read:e} past {chord:e}"
             );
-            let least = if (0.3..=2.8).contains(&t) || t == 4.4 {
-                0.9
-            } else {
-                0.05
-            };
             assert!(
-                read >= least * chord,
+                read >= chord * (1.0 - 1e-6),
                 "{semi:?} at {t}: {read:e} of {chord:e}"
             );
         }

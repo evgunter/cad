@@ -1166,10 +1166,11 @@ mod wedge_reach_rows {
     /// within about 0.011 of its ruling at `u = 0`, while its arcs bulge a
     /// diameter away, its curvature arm 1. Its other side is described as
     /// the plane through that ruling turned `θ` off the cylinder's
-    /// tangent plane, `θ = 30ε`. `sin θ` levered at the vertices' reach is
-    /// in the zero band, and at the cylinder's arm past the band: the two bounds
-    /// straddle it, and the wedge is refused. A single reading at the
-    /// vertices' reach would serve it as smooth. The body is not valid:
+    /// tangent plane, `θ = 30ε`. The two part by `sin²θ/2`, zero over any
+    /// reach, and `sin θ` at the cylinder's arm is past the band: neither a
+    /// tangency's description nor a corner's holds, and the wedge is
+    /// refused. A reading of `sin θ` at the vertices' reach would serve it
+    /// as smooth. The body is not valid:
     /// the plane side is bounded by the cylinder's arcs. It is the reach's
     /// two bounds that it holds to the door, as no body of the suites does.
     /// It is built on the Euler fixtures because no public door was found

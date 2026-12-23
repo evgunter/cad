@@ -3506,7 +3506,7 @@ mod smooth_arm_rows {
                 assert_eq!(
                     (escalation.rung(), escalation.diag().predicate),
                     (geom_brep::WedgeRung::Sign, Some("dihedral_sign")),
-                    "the corner's sign, read along an edge square to its crease"
+                    "the corner's sign, read along an edge square to its crease: {escalation:?}"
                 );
             }
             other => panic!("a corner off the crease refuses at its sign, got {other:?}"),
@@ -3516,26 +3516,43 @@ mod smooth_arm_rows {
     /// **A refused material pairing ends as the pairing, offering a
     /// tolerance that decides it.** The neighbour is a unit cylinder
     /// along the edge, tilted about it so its normal leans `tilt` off the
-    /// section's: arm 1, wedge `w = sin tilt`, pairing margin
-    /// `m = cos tilt`. Each row reads smooth with its pairing refused.
-    /// At `K = 1.2` the 45° and 42° leans decide the pairing zero and the
-    /// 30° lean leaves it in band; at `K = 10` a lean of `w = 0.0998`
-    /// leaves it in band. Where the wedge reads zero at `m/K` (30°) that
-    /// is the offer; elsewhere a tolerance just below `m/K` would leave
-    /// the wedge in band, so the offer is `w/K`, which decides both.
+    /// section's: arm 1, pairing margin `m = cos tilt`, and the wall
+    /// bending back to the plane, a wedge of `w = sin²tilt / 2` from below
+    /// and less than `sin tilt` from above. Each row reads smooth with its
+    /// pairing refused. At `K = 1.2` the 45° and 42° leans decide the
+    /// pairing zero and the 30° lean leaves it in band; at `K = 10` a lean
+    /// of `sin tilt = 0.0998` leaves it in band. Where the wedge from above
+    /// reads zero at `m/K` (30° and `K = 10`) that is the offer; elsewhere
+    /// a tolerance just below `m/K` would leave the wedge undecided, so the
+    /// offer is `w/K`, which decides both.
     #[test]
     fn a_refused_pairing_ends_as_the_pairing_decision() {
         let deg = |d: f64| d.to_radians().sin();
         let rows = [
-            ("45°, decided zero", (0.75, 0.9), deg(45.0), deg(45.0) / 1.2),
-            ("42°, decided zero", (0.75, 0.9), deg(42.0), deg(42.0) / 1.2),
+            (
+                "45°, decided zero",
+                (0.75, 0.9),
+                deg(45.0),
+                deg(45.0).powi(2) / 2.0 / 1.2,
+            ),
+            (
+                "42°, decided zero",
+                (0.75, 0.9),
+                deg(42.0),
+                deg(42.0).powi(2) / 2.0 / 1.2,
+            ),
             (
                 "30°, in band",
                 (0.75, 0.9),
                 deg(30.0),
                 30.0_f64.to_radians().cos() / 1.2,
             ),
-            ("K = 10, in band", (0.0999, 0.999), 0.0998, 0.0998 / 10.0),
+            (
+                "K = 10, in band",
+                (0.0999, 0.999),
+                0.0998,
+                (1.0 - 0.0998_f64.powi(2)).sqrt() / 10.0,
+            ),
         ];
         for (label, (zero, escalate), sin, offered) in rows {
             let band = Band::new(zero, escalate).unwrap();

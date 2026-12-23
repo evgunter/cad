@@ -605,19 +605,17 @@ fn a_tangent_dome_shells_at_its_tangent_circle() {
     }
 }
 
-/// **A dome short of tangent by `gap` shells at its upper root, at
-/// every gap.** The cap's sphere of radius `r + gap` crosses the wall at
+/// **A dome short of tangent by `gap` shells at its upper root, where it
+/// revolves.** The cap's sphere of radius `r + gap` crosses the wall at
 /// a small angle, and so does the cavity's at `r − t + gap` against the
 /// cavity's wall at `r − t`: two roots `±√((r − t + gap)² − (r − t)²)`
-/// about the sphere's centre station, the upper one the corner. At a gap
-/// inside the band that is still a crossing, not the foot between the
-/// roots, where the moved surfaces are tangent and the edge's crossing
-/// description would not certify. The gaps are the run's `ε` scaled: at
-/// `ε/1000` the roots are too close for nearness to choose and the old
-/// corner's side of the foot does, at `ε/2` nearness does, and at `20ε`
-/// (a joint the profile no longer takes as tangent) the pair is plainly
-/// transversal. Each is tier-3 valid with the cavity's corner on the
-/// upper root, at the closed form.
+/// about the sphere's centre station, the upper one the corner. Past the
+/// joint the dome and the wall part by `gap` at the most (`sin²/2κ`, with
+/// `sin² = 2·gap/ρ` and `κ = 1/ρ`), whichever radius they are offset to,
+/// so the shell's crossing is under the meter only where its operand's
+/// is, and there is no operand: at gaps of `ε/1000` and `ε/2` the revolve
+/// refuses the join its sliver. At `20ε` the vessel shells, tier-3 valid
+/// with the cavity's corner on the upper root, at the closed form.
 #[test]
 fn a_dome_short_of_tangent_shells_at_its_upper_root() {
     let tol = Tol::witness();
@@ -625,6 +623,12 @@ fn a_dome_short_of_tangent_shells_at_its_upper_root() {
     let eps = tol.eps();
     for gap in [1e-3 * eps, 0.5 * eps, 20.0 * eps] {
         let (body, rho, centre) = nearly_domed_vessel(r, h, gap);
+        let body = match body {
+            Err(sweep::RevolveError::SliverJoin { .. }) if gap < eps => continue,
+            Err(e) => panic!("gap = {gap:e}: the vessel revolves, got {e:?}"),
+            Ok(_) if gap < eps => panic!("gap = {gap:e}: the join refuses its sliver"),
+            Ok(body) => body,
+        };
         let (a, inner) = (r - t, rho - t);
         let corner = centre + (inner * inner - a * a).sqrt();
         let outer = PI * r * r * h + cap_volume(rho, rho - (h - centre));

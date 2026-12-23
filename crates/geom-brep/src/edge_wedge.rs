@@ -196,10 +196,10 @@ pub(crate) enum ContactRefusal {
 }
 
 impl ContactRefusal {
-    /// The refusal as the wedge reads it. A crossing read against
-    /// stations whose faces part within the band is a sliver
-    /// ([`sliver_of`]): the angle is one a corner's description holds and
-    /// a tangency's does not, and the bend closes it. Any other contrary
+    /// The refusal as the wedge reads it. A crossing, or nothing decided,
+    /// read against stations whose faces part within the band and are not
+    /// parallel is a sliver ([`sliver_of`]): the angle is one a tangency's
+    /// description does not hold, and the bend closes it. Any other contrary
     /// class is a decided disagreement, the reader's class against the
     /// stations', so it is [`MixedStations::Contrary`], not an edge
     /// nothing reads.
@@ -210,6 +210,9 @@ impl ContactRefusal {
         band: Band,
     ) -> WedgeRefusal {
         match self {
+            Self::Wedge(WedgeRefusal::InBand(cause)) => {
+                WedgeRefusal::InBand(sliver_of(stations, reach, band).unwrap_or(cause))
+            }
             Self::Wedge(refusal) => refusal,
             Self::Contrary { crossing: true } => sliver_of(stations, reach, band).map_or(
                 WedgeRefusal::Mixed(MixedStations::Contrary { crossing: true }),
@@ -1109,30 +1112,22 @@ impl<T: Decide> WedgeWalk<'_, T> {
     }
 }
 
-/// **The first station two faces cross at by their angle and touch at by
-/// their parting**: the parting within the band, the sine at the faces'
-/// arm past it, a joint drawn just off tangent. Neither a corner's
-/// description nor a tangency's holds there, so it is the straddle of the
-/// two readings, refused at the wedge. `None` where no station reads so.
-fn sliver_of<T: Decide>(
+/// **The first station two faces touch at by their parting and not by
+/// their angle** ([`crate::parting::sliver_at`]): neither a corner's
+/// description nor a tangency's holds there, so it is refused at the
+/// wedge. `None` where no station reads so.
+pub(crate) fn sliver_of<T: Decide>(
     stations: &[StationRead<'_, T>],
     reach: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> Option<WedgeEscalation> {
     let (read, log) = geom_core::k_stats::detached(|| {
         stations.iter().find_map(|(sample, station, faces)| {
-            crate::parting::parting_and_angle(*faces, station, reach, band)
-                .map(|(parting, angle)| (*sample, parting, angle))
+            crate::parting::sliver_at(*faces, station, reach, band).map(|cause| (*sample, cause))
         })
     });
     geom_core::k_stats::splice_superseded(log);
-    let (sample, parting, angle) = read?;
-    let diag = geom_core::k_stats::straddle(
-        crate::dihedral::DIHEDRAL_WEDGE_STRADDLE,
-        parting,
-        angle,
-        band,
-    );
+    let (sample, diag) = read?;
     Some(WedgeEscalation::from(crate::LeverEscalation::reading(diag)).at_station(sample))
 }
 

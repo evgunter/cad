@@ -529,7 +529,7 @@ fn read_faces<T: Decide>(
     let reading = Reading {
         gradients: [g1, g2],
         arm: match class {
-            DihedralClass::Transverse => parting,
+            DihedralClass::Transverse => parting[0],
             DihedralClass::Smooth => arm.below(),
         },
         parting,
@@ -545,13 +545,13 @@ fn read_faces<T: Decide>(
 /// gradient as its carrier states it (no sense folded in, not
 /// normalized), in the order the faces were given, with the lever each of
 /// its class's questions is metered over: `arm`, a corner's parting lever
-/// or a tangency's folded arm, and `parting`, the parting's
-/// ([`crate::parting`]).
+/// or a tangency's folded arm, and `parting`, the parting's from below and
+/// from above ([`crate::parting`]).
 #[derive(Clone, Copy, Debug)]
 struct Reading<T: Real> {
     gradients: [geom_core::Vec3<T>; 2],
     arm: geom_core::Lever<T>,
-    parting: geom_core::Lever<T>,
+    parting: [geom_core::Lever<T>; 2],
 }
 
 /// **A decided dihedral**, as its class's token: what
@@ -759,7 +759,7 @@ impl<T: Decide> Tangency<T> {
         band: Band,
     ) -> Result<MaterialPairing, WedgeEscalation> {
         let [n_plus, n_minus] = self.0.outward(senses);
-        smooth_pairing(n_plus, n_minus, [self.0.arm, self.0.parting], band)
+        smooth_pairing(n_plus, n_minus, self.0.arm, self.0.parting, band)
             .map_err(|diag| WedgeEscalation::at(WedgeRung::Pairing, diag))
     }
 }
@@ -1387,7 +1387,14 @@ fn wedge_of<T: Decide>(
     bend: impl FnOnce(T) -> AcrossBend<T>,
     station: Option<&Station<T>>,
     band: Band,
-) -> Result<(DihedralClass, geom_core::MarginDiag, geom_core::Lever<T>), FirstOrderEscalation> {
+) -> Result<
+    (
+        DihedralClass,
+        geom_core::MarginDiag,
+        [geom_core::Lever<T>; 2],
+    ),
+    FirstOrderEscalation,
+> {
     let magnitudes = n1.norm() * n2.norm();
     let sin_theta = n1.cross(n2).norm() / magnitudes;
     // The collapsed-arm gate (module docs): the wedge margin is only
@@ -1396,14 +1403,10 @@ fn wedge_of<T: Decide>(
     let lo = arm.below();
     let bend = bend(sin_theta);
     decide_positive("dihedral_arm", Margin::of(lo.length()), band).map_err(|gate| {
-        let parting = crate::parting::lever_below(sin_theta, bend, arm, station);
+        let partings = crate::parting::levers(sin_theta, bend, arm, station)
+            .map(|lever| Margin::levered(sin_theta, lever));
         let gate = LeverEscalation::arm(gate);
-        FirstOrderEscalation::Lever(at_wedge(
-            gate,
-            lo,
-            Margin::levered(sin_theta, parting),
-            band,
-        ))
+        FirstOrderEscalation::Lever(at_wedge(gate, lo, partings, band))
     })?;
     // The cause of an invalid margin, read only once the decision has
     // refused, so no verdict can move. Past a certified arm, `sin θ` is
@@ -1435,8 +1438,8 @@ fn wedge_of<T: Decide>(
 }
 
 /// **The arm gate's escalation, quoted at the wedge it meters**: the arm
-/// is in band or decided zero, and the reading behind it is `wedge`, the
-/// faces' parting from below ([`crate::parting`]). A tolerance that decides the
+/// is in band or decided zero, and the reading behind it is the wedge,
+/// the faces' parting from below and from above ([`crate::parting`]). A tolerance that decides the
 /// arm but leaves that wedge in band reads no class, so the escalation
 /// carries the wedge's own margin, through the arm gate's funnel
 /// (`"dihedral_arm_wedge"`), and the tolerance it offers decides both.
@@ -1453,7 +1456,7 @@ fn wedge_of<T: Decide>(
 fn at_wedge<T: Decide>(
     escalation: LeverEscalation,
     arm: geom_core::Lever<T>,
-    wedge: Margin<T>,
+    [wedge, most]: [Margin<T>; 2],
     band: Band,
 ) -> LeverEscalation {
     let Some(offered) = escalation.diag().offered_band() else {
@@ -1462,7 +1465,7 @@ fn at_wedge<T: Decide>(
     // `arm / wedge` is finite unless the wedge is exactly zero, or poison
     // (a gradient the arm's decided zero leaves unread, at a cone's apex).
     if !geom_core::is_finite_length(arm.length() / wedge.value())
-        || wedge_reads_zero_at_the_offer("dihedral_wedge_at_arm", wedge, offered)
+        || wedge_reads_zero_at_the_offer("dihedral_wedge_at_arm", most, offered)
     {
         return escalation;
     }
@@ -2071,19 +2074,22 @@ pub fn must_carry_over_edge<T: Decide>(
         .iter()
         .map(|read| (read.sample, read.station, read.faces))
         .collect();
+    // A sliver, read at one station.
+    let sliver = |escalation: WedgeEscalation| {
+        let read = MustCarryEscalation::from(LeverEscalation::reading(escalation.diag()));
+        match escalation.station() {
+            Some(sample) => read.at_station(sample),
+            None => read,
+        }
+    };
     match pair_contact_class(s1, s2, carrier, (t0, t1), !crease, reach, band)
         .map_err(|refusal| refusal.wedge(&stations, reach, band))
     {
         Ok(_) if crease => return MustCarryVerdict::Transverse,
         Ok(_) => {}
         Err(crate::WedgeRefusal::Mixed(mixed)) => return MustCarryVerdict::Mixed(mixed),
-        // A sliver, read at one station.
         Err(crate::WedgeRefusal::InBand(escalation)) if escalation.rung() == WedgeRung::Wedge => {
-            let read = MustCarryEscalation::from(LeverEscalation::reading(escalation.diag()));
-            return MustCarryVerdict::InBand(match escalation.station() {
-                Some(sample) => read.at_station(sample),
-                None => read,
-            });
+            return MustCarryVerdict::InBand(sliver(escalation));
         }
         Err(crate::WedgeRefusal::InBand(escalation)) => {
             return MustCarryVerdict::InBand(MustCarryEscalation::at(
@@ -2109,7 +2115,14 @@ pub fn must_carry_over_edge<T: Decide>(
         SecondOrderWalk::Stopped(never) => match never {},
     };
     match Settled::tangency(bend, carrier, s1, s2) {
-        Settled::Tangency { demanded: true } => MustCarryVerdict::JetDeterminate,
+        // The description demanded holds the faces' normals parallel at
+        // their arm, which a parting in the band does not show.
+        Settled::Tangency { demanded: true } => {
+            match crate::edge_wedge::sliver_of(&stations, reach, band) {
+                Some(escalation) => MustCarryVerdict::InBand(sliver(escalation)),
+                None => MustCarryVerdict::JetDeterminate,
+            }
+        }
         _ => MustCarryVerdict::UnderDetermined,
     }
 }
@@ -2961,11 +2974,13 @@ pub(crate) fn normals_alignment<T: Decide>(
 /// **A smooth point's material pairing** ([`normals_alignment`] as a
 /// pairing): the refusal quoted at the wedge where its tolerance would
 /// not decide the wedge ([`pairing_at_wedge`]). The pairing is read over
-/// `arm`, the wedge over the parting's own lever, `parting`.
+/// `arm`, the wedge over the parting's own levers, `parting`, from below
+/// and from above.
 fn smooth_pairing<T: Decide>(
     n_plus: OutwardNormal<T>,
     n_minus: OutwardNormal<T>,
-    [arm, parting]: [geom_core::Lever<T>; 2],
+    arm: geom_core::Lever<T>,
+    parting: [geom_core::Lever<T>; 2],
     band: Band,
 ) -> Result<MaterialPairing, Indeterminate> {
     // A gate that passes only a definite sign: a Zero is `Perpendicular`,
@@ -2983,12 +2998,12 @@ fn smooth_pairing<T: Decide>(
 /// **The pairing's refusal, quoted at the wedge where its tolerance would
 /// not decide the wedge.** At the tolerance its refusal offers the
 /// pairing decides, but the same smaller tolerance re-reads the wedge,
-/// the faces' parting `sin θ · parting` the smooth verdict was read on
-/// ([`crate::parting`]), and where that lands in
+/// the faces' parting, `sin θ` over `parting`, its levers from below and
+/// from above ([`crate::parting`]), and where that lands in
 /// band the edge refuses on its dihedral instead. So where the wedge does
 /// not read zero at the pairing's offered tolerance
-/// ([`wedge_reads_zero_at_the_offer`]), the refusal carries the wedge's
-/// own margin through its funnel (`"material_pairing_wedge"`), and the
+/// ([`wedge_reads_zero_at_the_offer`], from above), the refusal carries
+/// the wedge's own margin from below through its funnel (`"material_pairing_wedge"`), and the
 /// tolerance it offers decides the wedge positive: the edge reads as a
 /// crease, and the pairing is not asked. A refusal that offers no
 /// tolerance keeps its margin, as does a wedge decided positive, whose
@@ -2996,17 +3011,21 @@ fn smooth_pairing<T: Decide>(
 fn pairing_at_wedge<T: Decide>(
     refusal: Indeterminate,
     sin_theta: T,
-    parting: geom_core::Lever<T>,
+    [below, above]: [geom_core::Lever<T>; 2],
     band: Band,
 ) -> Indeterminate {
     let Some(offered) = refusal.offered_band() else {
         return refusal;
     };
-    let wedge = Margin::levered(sin_theta, parting);
-    if wedge_reads_zero_at_the_offer("material_pairing_offer_wedge", wedge, offered) {
+    let most = Margin::levered(sin_theta, above);
+    if wedge_reads_zero_at_the_offer("material_pairing_offer_wedge", most, offered) {
         return refusal;
     }
-    match decide_positive("material_pairing_wedge", wedge, band) {
+    match decide_positive(
+        "material_pairing_wedge",
+        Margin::levered(sin_theta, below),
+        band,
+    ) {
         Err(wedge) => wedge,
         Ok(()) => refusal,
     }
@@ -4004,6 +4023,7 @@ mod tests {
                         Vec3::new(0.0, theta.sin(), theta.cos()).map(T::from_f64),
                         crate::FaceSense::ALONG,
                     ),
+                    fixture_lever(T::from_f64(arm)),
                     [fixture_lever(T::from_f64(arm)); 2],
                     b,
                 )
