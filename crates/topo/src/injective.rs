@@ -49717,6 +49717,85 @@ mod presentation_rows {
         );
     }
 
+    /// **A cylinder's horn at a vertex the pair shares alone is read about
+    /// its ray** ([`horn_axes`]): two ellipses' arcs, `v = ½ + a·(1 −
+    /// cos(u − 1))` at `a = ∓½`, leaving `(1, ½)` along the parallel, the
+    /// face between them, tied by tier 3 along it with the second past the
+    /// first up the axis. It is the quadrant with its corner at the vertex,
+    /// and the plane square to the parallel parts it from the ruling's
+    /// corner behind it. The complement is not read, nor is the horn with
+    /// no tie kept. Red if a horn is read on a plane alone, or its side is
+    /// read off anything but the tie and the loop.
+    #[test]
+    fn a_cylinders_horn_at_a_vertex_alone_is_read_about_its_ray() {
+        let s = cylinder();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let cell = ((0.98, 1.02), (0.48, 0.52));
+        let horn = |between: bool, tied: bool| {
+            let (sin, cos) = 1.0_f64.sin_cos();
+            let arc = |n: u64, far: u64, a: f64, plus: bool| {
+                let image = harmonic([0.0, 0.5 + a], 1.0, (-a * cos, -a * sin, 0.0));
+                let mut rim = harmonic_rim(n, [1, far], image, (1.0, 1.8));
+                rim.uses[0].plus = plus;
+                rim
+            };
+            let top = 0.5 * (1.0 - 0.8_f64.cos());
+            let mut b = Boundary {
+                edges: vec![arc(10, 2, -0.5, between), arc(11, 3, 0.5, !between)],
+                vertices: BTreeMap::from([
+                    (vertex(1), on_cyl(1.0, 0.5)),
+                    (vertex(2), on_cyl(1.8, 0.5 - top)),
+                    (vertex(3), on_cyl(1.8, 0.5 + top)),
+                ]),
+                ..vertex_quadrant(10, true, true, geom_brep::FaceSense::ALONG, None)
+            }
+            .with_runs()
+            .with_vertex_runs(&[vertex(1)]);
+            if let (true, Some(f)) = (tied, b.facts.as_mut()) {
+                let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+                f.ties.insert(
+                    vertex(1),
+                    vec![Tie {
+                        edges: [edge(10), edge(11)],
+                        ends: [End::Start; 2],
+                        ray: v3(-sin, cos, 0.0),
+                        parting_dir: v3(0.0, 0.0, 1.0),
+                        arm: geom_core::test_support::fixture_lever(iv0(0.5)),
+                    }],
+                );
+            }
+            b
+        };
+        let read_of = |b: &Boundary| {
+            let piece = quadrant_piece(&s, b, &local, 1, cell);
+            matches!(
+                present_chart(&piece, &[], &[vertex(1)], band()),
+                Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Point(_, _, v) if v == vertex(1))
+            )
+        };
+        assert!(read_of(&horn(true, true)), "the horn");
+        assert!(!read_of(&horn(false, true)), "the complement");
+        assert!(!read_of(&horn(true, false)), "no tie kept");
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let tip = horn(true, true);
+        let behind = vertex_quadrant(20, true, true, geom_brep::FaceSense::ALONG, None);
+        let (a, b) = (
+            quadrant_piece(&s, &tip, &local, 1, cell),
+            quadrant_piece(&s, &behind, &local, 2, cell),
+        );
+        let got = certify_pair(&a, &b, &near, band());
+        assert!(
+            matches!(got, Outcome::Certified { .. }),
+            "the corner behind it: {got:?}"
+        );
+    }
+
     /// **Two cylinder corners at a vertex they share alone**
     /// ([`certify_pair_in`]): the face above the parallel and left of the
     /// ruling against the one below it and right, diagonally opposite
@@ -73053,6 +73132,111 @@ mod lens_reading_rows {
             !coplanar_at_v(&horn, &horn_along(1.0, [3, 4])),
             "one horn over the other: never parted"
         );
+    }
+
+    /// A plane horn of two arcs on `z = 0` whose tip is at `V`, the origin,
+    /// opening along the ray at `ray` degrees: `O` (key `keys[0]`) and `E`
+    /// (key `keys[1]`), of curvatures `bends` toward the ray's left, each a
+    /// tenth long. The face is between the two where the first bends the
+    /// less and `between`, else all round them. Tied by tier 3 along the
+    /// ray, `E` past `O` toward its left. The cell is a square about `V`.
+    fn arc_horn(ray: f64, bends: [f64; 2], keys: [u64; 2], between: bool) -> Piece<'static> {
+        let (sin, cos) = ray.to_radians().sin_cos();
+        let turned = |(x, y): (f64, f64)| (x * cos - y * sin, x * sin + y * cos);
+        let arc = |k: f64| {
+            let r = 1.0 / k.abs();
+            let c = circle_from(turned((0.0, 1.0 / k)), (0.0, 0.0), r, k.signum());
+            let t = 0.1 / r;
+            let far = turned((r * t.sin(), (1.0 - t.cos()) / k));
+            ((c, (iv0(0.0), iv0(t))), far)
+        };
+        let [(o, o_far), (e, e_far)] = bends.map(arc);
+        let tie = Tie {
+            ray: v3(cos, sin, 0.0),
+            parting_dir: v3(-sin, cos, 0.0),
+            ..tie(keys, 1.0, 1.0, 0.05)
+        };
+        plane_piece(
+            vec![
+                rim(keys[0], [11, 13], o, between),
+                rim(keys[1], [11, 12], e, !between),
+            ],
+            &[(11, (0.0, 0.0)), (12, e_far), (13, o_far)],
+            vec![(11, tie)],
+            ((-0.02, 0.02), (-0.02, 0.02)),
+        )
+    }
+
+    /// **Two horns of two arcs at a vertex they share alone are parted
+    /// where their rays differ and never where they do not**
+    /// ([`horn_axes`]): coplanar, tip to tip, square and at 30°, by the
+    /// plane between their quadrants. Along one ray they are not, one over
+    /// the other or one beside the other. A hair apart, from a tenth of the
+    /// band to a hundredth of a radian, two that overlap in the cell are
+    /// never parted. The complement of a horn holds every other ray, so it
+    /// is parted from none. Red if a horn's axes stand off its ray, or if
+    /// the face all round the arcs is read as the one between.
+    #[test]
+    fn two_horns_of_arcs_at_a_vertex_alone_are_parted_by_their_rays() {
+        let horn = |ray, bends, between| arc_horn(ray, bends, [1, 2], between);
+        let other = |ray, bends| arc_horn(ray, bends, [3, 4], true);
+        for bends in [[-1.0, 1.0], [1.0, 2.0], [-2.0, -1.0]] {
+            let one = horn(0.0, bends, true);
+            for ray in [180.0, 90.0, -90.0, 30.0, -30.0] {
+                assert!(
+                    coplanar_at_v(&one, &other(ray, bends)),
+                    "bends {bends:?}, rays {ray}° apart: parted"
+                );
+                assert!(
+                    !coplanar_at_v(&horn(0.0, bends, false), &other(ray, bends)),
+                    "bends {bends:?}, the complement against the ray {ray}°: never parted"
+                );
+            }
+            assert!(
+                !coplanar_at_v(&one, &other(0.0, bends)),
+                "bends {bends:?}, one over the other: never parted"
+            );
+            let hairs = [
+                0.1 * band().escalate(),
+                10.0 * band().escalate(),
+                1e-4,
+                1e-2,
+            ];
+            for hair in hairs.into_iter().flat_map(|h| [h, -h]) {
+                assert!(
+                    !coplanar_at_v(&one, &other(hair.to_degrees(), bends)),
+                    "bends {bends:?}, rays {hair:e} rad apart, overlapping: never parted"
+                );
+            }
+        }
+        assert!(
+            !coplanar_at_v(&horn(0.0, [-2.0, -1.0], true), &other(0.0, [1.0, 2.0])),
+            "beside one another along one ray: refused"
+        );
+    }
+
+    /// **A horn far thinner than its quadrant is read as the quadrant**:
+    /// its arcs' curvatures a ten-thousandth apart, a hundred-thousandth of
+    /// the quadrant's opening at the cell's side. A coplanar sector off the
+    /// quadrant is parted from it. One inside the quadrant and off the face
+    /// is not: the reading costs that certificate, it does not claim it. One
+    /// over the face is not parted. Red if the quadrant is read as the
+    /// face, or is narrower than the two arcs' bend over the cell.
+    #[test]
+    fn a_horn_thinner_than_its_quadrant_is_read_as_the_quadrant() {
+        let thin = arc_horn(0.0, [1.0, 1.0001], [1, 2], true);
+        for (from, to) in [(10.0, 80.0), (100.0, 260.0), (-80.0, -10.0)] {
+            assert!(
+                horn_against_sector(&thin, from, to),
+                "the sector {from}° to {to}°, off the quadrant: parted"
+            );
+        }
+        for (from, to) in [(1.5, 3.0), (-3.0, -0.1), (-1.0, 1.0), (0.1, 0.4)] {
+            assert!(
+                !horn_against_sector(&thin, from, to),
+                "the sector {from}° to {to}°, in the quadrant: not parted"
+            );
+        }
     }
 
     /// **A horn whose arc leaves its tip a rounding off its line is read
