@@ -70,5 +70,6 @@ with no row filed: `parallel_cylinder_join`'s
 `seams_lying_on_the_walls_read_the_axes_across_the_region` and
 `one_face_walls_read_their_axes_as_an_angle`. Their tipped caps read
 through their own records now, and each run is within `2e-13` of its
-closed form where it was `1.2e-7` to `2.8e-7` under. Both pins are lifted
-in the same PR.
+closed form where it was `1.2e-7` to `2.8e-7` under. Both stops
+stop at the merge's first parent and pass at the merge (`361a528204`), run
+at ε 1e-6. Both pins are lifted in the same PR.
