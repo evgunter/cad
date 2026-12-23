@@ -10,3 +10,4 @@
 - R1: session_018u3gVKWR1ueZE5TezUPiwn (Opus), dispatched 23:25:24Z. R2: session_018u3gVGZcAWFKHLy1w9LRt5 (Fable), dispatched 23:25:26Z.
 - Implementer: session_018u3gVGrB52fBojWRJ7UWaf, trace dispatched 20:44:55Z, build ordered about 21:43Z, head pushed 22:51Z.
 - Hosted probe (topo and sweep, default ε) on 3af2ad7667, two comment-and-fixture commits before the reviewed head: green, 23:48Z.
+- R1 reported 2026-12-23T00:30:38Z (65 min from dispatch): APPROVE-WITH-FIXES, 0 MAJOR / 7 MINOR / 3 NOTE. Tokens: input 116, output 80,101, cache write 317,199, cache read 17,753,235. Report verbatim in `PR-9827-R1.md`. Not read by R2; no finding acted on before R2 reports.
