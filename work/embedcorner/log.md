@@ -2500,3 +2500,9 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - Ev (2026-12-22, in the Duet chat): fix the new P1; P2s are not dispatched. The sitting ends once this P1 is done.
 - `main-red-the-lens-slivers-interval-row-is-red-at-1e-12-since-it-landed` (P1, filed 2026-12-20 by BOXFINISH's nightly lane; red since PR 9520 of this program landed the row) → `embedcorner/lens-1e12`, trace then fix, Opus implementer. Brief `briefs/lens-1e12.md` on `embedcorner/briefs`. The review tier and letter are set after the trace, before the reviewer-comparison draw (`docs/REVIEWER-COMPARE-PROTOCOL.md`, which replaced the second-reviewer protocol on 2026-12-22).
 - Later escape (`REVIEWER-COMPARE-PROTOCOL` rule 10 / the concluded second-reviewer log): the row came in with PR 9520; its first review did not raise the 1e-12 red.
+
+## 2026-12-23 — the lens 1e-12 unit: ruling on the trace, tier and letter (before the draw)
+
+- The trace (PR 9811): the turned and mirrored poses' refusal at `Interval` 1e-12 is honest. The minted section's carrier residual is centred within 2e-16 of zero, and its ±1.18e-12 width comes from the arc-held tilted section's construction, CONIC's open P2 `work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`. Neither pose builds at `Interval` at any ε, so no `Embedded` reading is at stake.
+- **Ruling (orchestrator):** pin the typed refusal, test-only, for those two poses below ε 1e-9, naming the CONIC row; the narrowing stays CONIC's; reading residuals at point stations in `certify.rs` is a design change and is not taken. Brief `briefs/lens-1e12-pin.md` on `embedcorner/briefs`; the same lane's PR carries it.
+- **Letter S. Tier: single, FULL review** (claims to falsify): a test-only change, but it widens what the row accepts, and a too-wide pin would hide a kernel defect.
