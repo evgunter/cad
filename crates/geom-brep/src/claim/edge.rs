@@ -17,7 +17,7 @@
 //! - *Tangents 60° or more apart*: [`EdgeSide::Apart`]. Neither runs along
 //!   the other, so the order of the two directions is the order of the
 //!   edges once both are shown clear of the point.
-//! - *Two edges in one plane square to the normal*: a walk ([`walk`])
+//! - *Two edges in one plane square to the normal*: a walk
 //!   out along the shorter edge, each piece's range of the signed distance
 //!   from the other edge bounded by its value and slope at the middle and
 //!   the two edges' curvature over the piece.
