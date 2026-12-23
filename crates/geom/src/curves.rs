@@ -2705,22 +2705,16 @@ mod tests {
         );
     }
 
-    /// **A quarter turn of an ellipse's seam keeps the merge base's
-    /// bits**: the turned seam is the merge base's own formula,
-    /// `axis × u_ref` normalized with no re-projection onto the plane
-    /// square to the axis (`f7f9c07ad`'s `quarter_turned_where`:
-    /// `u_ref = v_ref().normalize()`, `v_ref = axis × u_ref`), spelled
-    /// here off the stored axis and seam with the plain vector cross and
-    /// `Vec3::normalize`, neither of which this change touched. The axis
-    /// is kept bit for bit. Over 4096 random poses and 512 near-axis ones
-    /// (an axis a few ulps to `1e-3` off a world axis, a seam nearly along
-    /// it), and a pose where the re-squared spelling and the frame's own
-    /// `v` each part from it. Red under `Frame::quarter_turned()` (the
-    /// exact permutation) and under the seam re-squared to the axis
-    /// (`RigidMotion::squared_about` of `v_ref.normalize()`, the arm this
-    /// row replaced).
+    /// **A quarter turn of an ellipse's seam is the frame's own axes
+    /// permuted and signed**: the turned `u` is the stored `v`, the turned
+    /// `v` the stored `u` negated, and the axis is kept, each bit for bit,
+    /// with the semi-axes swapped. Over 4096 random poses and 512 near-axis
+    /// ones (an axis a few ulps to `1e-3` off a world axis, a seam nearly
+    /// along it), each moved by a general turn, so that some store a `v`
+    /// whose bits are not `axis × u_ref` normalized. Red under the seam
+    /// formed again as that product.
     #[test]
-    fn a_quarter_turned_seam_is_the_base_formula_bit_for_bit() {
+    fn a_quarter_turned_seam_is_the_stored_second_axis() {
         let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
         let mut state = 0x9e37_79b9_7f4a_7c15_u64;
         let mut unit = move || {
@@ -2741,52 +2735,39 @@ mod tests {
             let seam = Vec3::new(unit() - 0.5, unit() - 0.5, unit() - 0.5);
             poses.push((world + off, seam + world * (10.0 * unit())));
         }
-        let (mut parted_squared, mut parted_exact) = (0, 0);
+        let turn = geom_core::RigidMotion::rotation(
+            geom_core::UnitVec3::squared(Vec3::new(0.3, -0.7, 0.2)),
+            1.234,
+        )
+        .unwrap();
+        let mut parted = 0;
         for (k, &(axis, u_ref)) in poses.iter().enumerate() {
             let e = crate::Ellipse::new(
-                crate::Frame::new(Point3::new(1.0, -2.0, 0.5), axis, u_ref),
+                crate::Frame::new(Point3::new(1.0, -2.0, 0.5), axis, u_ref).moved(&turn),
                 geom_core::Size::fixture(5.0),
                 geom_core::Size::fixture(2.0),
             );
-            let (a, u) = (e.frame().axis(), e.frame().u_ref());
-            let base = Vec3::new(
-                a.y * u.z - a.z * u.y,
-                a.z * u.x - a.x * u.z,
-                a.x * u.y - a.y * u.x,
-            )
-            .normalize();
             let turned = e.quarter_turned_where(1.0);
-            assert_eq!(bits(turned.frame().u_ref()), bits(base), "pose {k}");
-            assert_eq!(
-                bits(turned.frame().axis()),
-                bits(a),
-                "pose {k}: the axis is kept"
-            );
+            let (f, t) = (e.frame().motion(), turned.frame().motion());
+            assert_eq!(bits(t.u().get()), bits(f.v().get()), "pose {k}: u");
+            assert_eq!(bits(t.v().get()), bits(-f.u().get()), "pose {k}: v");
+            assert_eq!(bits(t.w().get()), bits(f.w().get()), "pose {k}: w");
             assert_eq!((turned.semi_u(), turned.semi_v()), (2.0, 5.0), "pose {k}");
-            if bits(
-                geom_core::RigidMotion::squared_about(e.frame().origin(), e.axis_unit(), base)
-                    .u()
-                    .get(),
-            ) != bits(base)
-            {
-                parted_squared += 1;
-            }
-            if bits(e.frame().v_ref()) != bits(base) {
-                parted_exact += 1;
+            if bits(f.w().get().cross(f.u().get()).normalize()) != bits(f.v().get()) {
+                parted += 1;
             }
         }
         assert!(
-            parted_squared > 0 && parted_exact > 0,
-            "no pose parts the base formula from the re-squared seam ({parted_squared}) or \
-             from the frame's own v ({parted_exact}): the row pins nothing"
+            parted > 0,
+            "every stored v is axis × u_ref normalized: the row tells no spelling apart"
         );
     }
 
     /// **A re-seam goes to the principal vertex its direction names**,
     /// with the documented tie-break: an exact tie keeps the seam's own
     /// axis, and a zero component points forward. The turned seam is
-    /// renormalized: a frame whose `axis × u_ref` reads 4 ulp long turns
-    /// to a seam unit to within one.
+    /// unit: axes stated 2 ulp long each turn to a seam unit to within
+    /// one.
     #[test]
     fn a_reseam_goes_to_the_vertex_its_direction_names() {
         let at = |axis: Vec3<f64>, u_ref: Vec3<f64>| {

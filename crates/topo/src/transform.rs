@@ -1055,7 +1055,7 @@ mod tests {
         let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band");
         let n = geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 2.0) / 3.0, "mirror", band)
             .expect("a unit normal");
-        crate::mirror::Reflection::across_unit(Point3::new(0.3, -0.2, 0.1), n)
+        geom_core::Reflection::across_unit(Point3::new(0.3, -0.2, 0.1), n)
     }
 
     /// **A reflection keeps each carrier kind's parameter**: the image
@@ -1370,8 +1370,8 @@ mod approx_rows {
 mod chain_rows {
     use geom_core::{Tol, Vec3};
 
-    /// **A brick moved forty times keeps its lines unit and on their
-    /// vertices** (`[topology.tiers]`): sixty poses, each a chain of forty
+    /// **A brick moved many times keeps its lines unit and on their
+    /// vertices** (`[topology.tiers]`): fifteen poses, each a chain of 160
     /// rigid motions about skew axes, each with a short translation,
     /// applied to a long brick about the origin in turn, so it stays in
     /// the session box. After every chain each line carrier's direction
@@ -1386,7 +1386,7 @@ mod chain_rows {
     /// read under `8e-13 m` here), so the ends' bound holds with it or
     /// without; it is kept because it is the map's exact reading.
     #[test]
-    fn a_brick_moved_forty_times_keeps_its_lines_unit_and_on_their_vertices() {
+    fn a_brick_moved_many_times_keeps_its_lines_unit_and_on_their_vertices() {
         use super::{Body, Curve3, CurveGeom, RigidMotion, transform_rigid};
         use geom_core::UnitVec3;
         let tol = Tol::witness();
@@ -1415,9 +1415,9 @@ mod chain_rows {
                 .collect()
         };
         let mut stretched = 0;
-        for pose in 0..60 {
+        for pose in 0..15 {
             let mut body = start.clone();
-            for _ in 0..40 {
+            for _ in 0..160 {
                 let axis = UnitVec3::squared(Vec3::new(next(), next(), next()));
                 let motion = RigidMotion::rotation_then_translation(
                     axis,
@@ -1456,20 +1456,17 @@ mod chain_rows {
         );
     }
 
-    /// **A brick moved a thousand times by a motion a little off rigid
+    /// **A brick moved a thousand times by a map stated a little off rigid
     /// keeps its frames and lines rigid and its ends on its vertices**:
-    /// the motion is a rotation whose columns are scaled by `1 + 4ε`,
-    /// which [`RigidMotion::check_rigid`] admits (each column `8ε` off
-    /// unit, within its `16ε`), applied a thousand times to a `2 m`
-    /// brick. Unmeasured, the frames' axes drift by about `8ε` a move
-    /// (`809ε` at a hundred) and fail the door; measured, each surface's
-    /// frame stays within the door's rounding, each line unit to its
-    /// rounding, each line edge's ends within `2e-13 m` of its vertices,
-    /// and the body valid at tier 3. Red under the frame door keeping
-    /// what it should square (the frames fail the door), under the line
-    /// door the same, and under a squared line keeping its span: a line
-    /// is squared every second move or so, and its ends then stand about
-    /// `2e-12 m` off their vertices.
+    /// the map is a rotation whose columns are scaled by `1 + 4ε`, which
+    /// [`RigidMotion::check_rigid`] admits as the rotation nearest it,
+    /// applied a thousand times to a `2 m` brick. Applied as given, it
+    /// would stretch the brick by about `4ε` a move. Each surface's frame
+    /// stays within the door's rounding, each line unit to its rounding,
+    /// each line edge's ends within `2e-13 m` of its vertices, and the
+    /// body valid at tier 3. Red with the frames' images stored as
+    /// computed (they drift until they fail the door), and under the line
+    /// door keeping every image.
     #[test]
     fn a_brick_moved_by_a_motion_off_rigid_keeps_its_frames_and_its_ends() {
         // Each move translates the brick; a small step keeps a thousand

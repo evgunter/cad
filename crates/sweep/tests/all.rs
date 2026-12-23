@@ -182,6 +182,8 @@ mod a_mirrored_loft_placement_is_no_sketch_plane;
 mod a_move_through_a_neighbour_inverts_the_body;
 #[path = "a_moved_cap_beside_a_tapered_wall_is_the_walls_iso.rs"]
 mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
+#[path = "a_moved_cylinders_axis_is_decided_along_its_caps_normal.rs"]
+mod a_moved_cylinders_axis_is_decided_along_its_caps_normal;
 #[path = "a_one_band_face_covers_its_face.rs"]
 mod a_one_band_face_covers_its_face;
 #[path = "a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs"]
@@ -1581,8 +1583,8 @@ mod a_cone_with_a_tilted_seam;
 mod a_cylinder_and_an_annulus_pinched_along_one_circle;
 #[path = "a_cylinder_through_a_hole_tangent_to_its_wall.rs"]
 mod a_cylinder_through_a_hole_tangent_to_its_wall;
-#[path = "a_frame_within_its_rounding_is_kept_and_one_beyond_it_refuses.rs"]
-mod a_frame_within_its_rounding_is_kept_and_one_beyond_it_refuses;
+#[path = "a_frame_within_its_rounding_is_admitted_and_one_beyond_it_refuses.rs"]
+mod a_frame_within_its_rounding_is_admitted_and_one_beyond_it_refuses;
 #[path = "a_mirrored_body_is_its_image.rs"]
 mod a_mirrored_body_is_its_image;
 #[path = "a_moved_body_keeps_its_verdict.rs"]

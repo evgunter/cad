@@ -54508,33 +54508,33 @@ mod presentation_rows {
         );
     }
 
-    /// **A rounded quarter turn states another ellipse; an exact one, and
-    /// an ellipse held at its centre against the same one held on its
-    /// arc, state one, and both readings say so alike** ([`one_stated_conic`],
-    /// [`one_conic`]). In a generic frame the turn rounds
-    /// ([`geom::Ellipse::quarter_turned_where`]): the turned `v` is no
-    /// negation of the old `u_ref`, asserted here, and the two are not
-    /// one. On the grid's axes the turn is exact, the two state one point
-    /// set, and both the stated reading and the lifts read one. An
+    /// **A quarter turn states the ellipse it turned, and so does an
+    /// ellipse held at its centre against the same one held on its arc,
+    /// and both readings say so alike** ([`one_stated_conic`],
+    /// [`one_conic`]). The turn permutes and signs the stored axes
+    /// ([`geom::Ellipse::quarter_turned_where`]), so in a generic frame as
+    /// on the grid's axes the turned `v` is the old `u` negated, asserted
+    /// here, the two state one point set, and both readings read one. An
     /// ellipse about the origin and the same ellipse anchored at its
     /// vertex, `2` from it along `x̂` with semi-axis `2`, state one point
     /// set (the anchor less `2·x̂` is the origin in ℝ), and both readings
     /// read one; anchored `2⁻⁶⁰` apart they are two
-    /// (`two_stored_ellipses_are_one_only_where_stated_alike`). Red if a
-    /// rounded quarter turn reads one, or if the stated reading and the
-    /// lifts disagree on the exact pairs.
+    /// (`two_stored_ellipses_are_one_only_where_stated_alike`). Red if the
+    /// turned seam is formed by an arithmetic of its own, or if the stated
+    /// reading and the lifts disagree.
     #[test]
-    fn a_quarter_turned_seam_and_a_derived_centre_state_other_ellipses() {
+    fn a_quarter_turned_seam_and_a_derived_centre_state_one_ellipse() {
         let rim = |e| ellipse_rim(e, (0.0, 1.0), [1, 2]);
         let stated = |a, b| one_stated_conic(&Curve3::Ellipse(a), &Curve3::Ellipse(b));
         let e = generic_arc_held();
         let q = e.quarter_turned_where(1.0);
         let (m, n) = (e.frame().motion(), q.frame().motion());
         assert!(
-            !n.v().get().equals_exactly(-m.u().get()),
-            "the turned v is a rounding off the old u_ref's negation: {m:?} {n:?}"
+            n.v().get().equals_exactly(-m.u().get()),
+            "the turned v is the old u negated: {m:?} {n:?}"
         );
-        assert!(!one_conic(&rim(e), &rim(q)), "a quarter turn, rounded");
+        assert!(stated(e, q), "a quarter turn, as stated");
+        assert!(one_conic(&rim(e), &rim(q)), "a quarter turn, by the lifts");
         let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
         let on_grid = geom::Ellipse::anchored(
             Point3::new(2.0, 0.0, 0.0),
@@ -54544,10 +54544,13 @@ mod presentation_rows {
             geom_core::Size::fixture(1.0),
         );
         let turned = on_grid.quarter_turned_where(1.0);
-        assert!(stated(on_grid, turned), "a quarter turn, exact, as stated");
+        assert!(
+            stated(on_grid, turned),
+            "a quarter turn on the grid, as stated"
+        );
         assert!(
             one_conic(&rim(on_grid), &rim(turned)),
-            "a quarter turn, exact, by the lifts"
+            "a quarter turn on the grid, by the lifts"
         );
         let centred = geom::Ellipse::new(
             geom::Frame::new(Point3::origin(), z, x),

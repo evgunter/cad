@@ -311,8 +311,11 @@ impl Frame<f64> {
             linear: geom_core::Mat3::from_cols(u_ref, axis.cross(u_ref), axis),
             translation: origin - Point3::origin(),
         };
-        let motion = RigidMotion::check_rigid(&map).ok()?;
-        Some(Self::of_motion(&motion))
+        RigidMotion::check_rigid(&map).ok()?;
+        // Admitted: the suites' door stores the entries as given.
+        geom_core::test_support::admitted(&map, geom_core::Tol::witness())
+            .ok()
+            .map(|motion| Self::of_motion(&motion))
     }
 }
 
@@ -554,7 +557,7 @@ mod tests {
             .spun_toward(geom_core::Vec2::new(box_(0.3, 0.31), box_(-0.7, -0.7)));
         holds("spun toward a direction", &Frame::of_motion(&toward));
         let read = f.included::<Interval>();
-        let mirror = geom_core::linalg::frame::mirror_across_plane(
+        let mirror = geom_core::Reflection::across(
             Point3::new(0.2, 0.1, -0.3).map(Interval::from_f64),
             lift(Vec3::new(3.0, -6.0, 2.0) / 7.0),
             Tol::witness(),

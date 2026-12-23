@@ -1335,7 +1335,8 @@ impl<T: Real> RigidMotion<T> {
 
     /// **[`Affine3::rotation_about_axis`] as a mint**: the rotation by
     /// `angle` radians about the line through `point` along `axis`
-    /// normalized first, bit for bit that map's arithmetic. The normalized
+    /// normalized first, that map's arithmetic at the nearest rotation. The
+    /// normalized
     /// axis is unit at every point an enclosure spans, so the Rodrigues
     /// entries over it are one rotation per point: rigid by construction,
     /// whatever nonzero `axis` is. For a caller whose arithmetic is that
@@ -1937,9 +1938,8 @@ impl<T: Real> RigidMotion<T> {
     pub fn spun_onto(self, c: UnitVec2<T>) -> Self {
         let c = c.get();
         let along = Vec3::new(c.x, c.y, T::zero());
-        // `0 − y`, not `UnitVec2::quarter_turn`'s `−y`: the turned `v` is
-        // the placed left normal bit for bit, signed zero included, as
-        // a difference of two placed points would.
+        // `0 − y`, not `UnitVec2::quarter_turn`'s `−y`: the image's `v`
+        // reads a zero `+0`, as a difference of two placed points would.
         let left = Vec3::new(T::zero() - c.y, c.x, T::zero());
         let turn = Mat3::from_cols(along, left, Vec3::unit_z());
         let image = Mat3::from_cols(
@@ -3523,7 +3523,7 @@ mod tests {
     /// u × v normalized)`. For the aim mints it is
     /// `from_cols(x, aim × x normalized, aim)` — the arithmetic the retired
     /// aiming frame constructor spelled, its `v` normalized — where `w` is the aim
-    /// VERBATIM and `u × v` is a rounding away from it, which is the
+    /// and `u × v` is a rounding away from it, which is the
     /// reason this row carries both corpora rather than recomputing
     /// `u × v` for all of them.
     #[test]
@@ -6024,7 +6024,7 @@ mod mint_rows {
     }
 
     /// **A chain of compositions stays within the mint invariant at every
-    /// depth**: 32 chains of 4,000 random turns, each product
+    /// depth**: 12 chains of 10,000 random turns, each product
     /// [`RigidMotion::compose`]'s and, on alternate chains,
     /// [`RigidMotion::carried_by`]'s. Each is taken to its nearest rotation
     /// ([`nearest_rotation`]), so no depth drifts past the bound. Red where
@@ -6034,9 +6034,9 @@ mod mint_rows {
     fn a_chain_of_compositions_stays_within_the_bound() {
         let mut rng = fuzz::start("rigid_motion::mint_rows::chains");
         let mut worst = 0.0_f64;
-        for chain in 0..32 {
+        for chain in 0..12 {
             let mut m = turn(&mut rng);
-            for depth in 0..4_000 {
+            for depth in 0..10_000 {
                 let t = turn(&mut rng);
                 m = if chain % 2 == 0 {
                     t.compose(m).unwrap()

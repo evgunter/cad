@@ -215,7 +215,7 @@ fn a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
         )
     };
     let mut restated = 0;
-    for n in 1..=400 {
+    for n in 1..=800 {
         let next = topo::transform_rigid(&body, &motion)
             .unwrap_or_else(|e| panic!("step {n}: the L moves: {e:?}"));
         for (ek, e) in body.edges() {
@@ -260,5 +260,5 @@ fn a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
         }
         body = next;
     }
-    panic!("400 steps restated only {restated} closed-form rows on squared lines");
+    panic!("800 steps restated only {restated} closed-form rows on squared lines");
 }

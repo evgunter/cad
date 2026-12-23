@@ -553,3 +553,66 @@ fn a_body_the_door_did_not_touch_is_bit_identical() {
         "and no other face"
     );
 }
+
+/// **An offset keeps the same edges' rows on a turned body as on the body
+/// unturned.** Each face of a tube, a frustum's shell and a prism is
+/// offset, on the body as built and on its image under eight general
+/// turns, and the half-edges whose stored rows the offset leaves as they
+/// were, and those with a row at all, are the same. The door keeps a row
+/// where an edge's carrier and interval are restated by value
+/// (`Body::set_face_surfaces_describing`) and drops it silently where they
+/// are not, so a carrier with two images would lose rows here and refuse
+/// nothing.
+#[test]
+fn an_offset_keeps_the_same_rows_on_a_turned_body() {
+    let rows = |body: &Body<f64>| -> std::collections::BTreeMap<topo::HalfEdgeKey, String> {
+        body.pcurves()
+            .map(|(he, row)| (he, format!("{row:?}")))
+            .collect()
+    };
+    let frustum = revolved(&[(0.0, 0.0), (0.8, 0.0), (0.5, 0.6), (0.0, 0.6)]);
+    let mut kept = 0;
+    let mut dropped = 0;
+    for (name, body) in [
+        ("tube", tube(0.4, 0.8, 0.6)),
+        ("frustum", frustum),
+        ("prism", prism()),
+    ] {
+        let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+        for face in faces {
+            let read = |body: &Body<f64>| {
+                let before = rows(body);
+                let mut moved = body.clone();
+                let built = topo::replace_face_offset(&mut moved, face, 0.05, Tol::witness());
+                let after = rows(&moved);
+                let same: Vec<_> = after
+                    .iter()
+                    .filter(|(he, row)| before.get(he) == Some(row))
+                    .map(|(he, _)| *he)
+                    .collect();
+                (built.is_ok(), same, after.into_keys().collect::<Vec<_>>())
+            };
+            let want = read(&body);
+            if want.0 {
+                kept += want.1.len();
+                dropped += want.2.len() - want.1.len();
+            }
+            for k in 0..8 {
+                let turn = geom_core::RigidMotion::rotation_about_axis(
+                    geom_core::Point3::new(0.3, -1.2, 0.7),
+                    geom_core::UnitVec3::squared(geom_core::Vec3::new(
+                        0.3,
+                        -0.7,
+                        0.2 + 0.1 * f64::from(k),
+                    )),
+                    0.37 + f64::from(k),
+                )
+                .unwrap();
+                let turned = topo::transform_rigid(&body, &turn).unwrap();
+                assert_eq!(read(&turned), want, "{name}, {face:?}, turn {k}");
+            }
+        }
+    }
+    println!("rows kept {kept}, minted anew {dropped}");
+    assert!(kept > 0, "no offset keeps a row: the row reads nothing");
+}

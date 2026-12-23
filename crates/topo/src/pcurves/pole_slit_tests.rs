@@ -1606,3 +1606,81 @@ fn a_pole_turn_stored_as_another_is_loud() {
         );
     }
 }
+
+/// **A slit still pairs after a general turn** (`region::mark_slits`): the
+/// cap's meridian slit as two edges stated on one carrier over one span,
+/// run opposite ways, marked as the unmoved body marks them on every one
+/// of 64 turns, each composed onto the last. The pairing reads the two
+/// carriers' values, so it holds where one carrier has one image; a slit
+/// that did not pair would refuse nothing and mark nothing.
+#[test]
+fn a_slit_pairs_after_a_general_turn() {
+    let tol = Tol::witness();
+    let (mut body, _, members) = slit_cap();
+    let edge = |body: &Body<f64>, he: crate::HalfEdgeKey| body.get_half_edge(he).unwrap().edge;
+    let strut = members
+        .iter()
+        .copied()
+        .find(|&he| edge(&body, he) == edge(&body, body.get_half_edge(he).unwrap().next))
+        .expect("the strut runs up and back");
+    let down = body.get_half_edge(strut).unwrap().next;
+    let held = body.proven_edge(edge(&body, strut)).certified().unwrap();
+    let (carrier, (t0, t1)) = (held.carrier().clone(), held.params());
+    let sphere = body
+        .get_face(body.face_of_half_edge(strut).unwrap())
+        .unwrap()
+        .surface;
+    let plane = body.add_surface(Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_y(),
+            Vec3::new(-1.0, 0.0, 0.0),
+        ),
+    });
+    let spec = EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Intersection {
+            pair: SurfacePair::new(sphere, plane),
+            selector: geom_brep::CurveSelector::Witness(at(PI, 0.5 * (0.5 + FRAC_PI_2))),
+        },
+        carrier,
+        param_start: t0,
+        param_end: t1,
+    };
+    let twin = body
+        .mef(
+            MefSite::Chords {
+                he1: strut,
+                he2: down,
+            },
+            spec,
+            FaceSurface::Shared {
+                key: sphere,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+            tol,
+        )
+        .unwrap();
+    let marks = |body: &Body<f64>| {
+        let cap = body.face_of_half_edge(down).unwrap();
+        crate::region::boundary(body, cap, &[geom::CurveKind::Circle])
+            .unwrap()
+            .unwrap()
+            .iter()
+            .map(|e| (e.edge, e.slit))
+            .collect::<Vec<_>>()
+    };
+    let want = marks(&body);
+    let slits: Vec<_> = want.iter().filter(|e| e.1).map(|e| e.0).collect();
+    assert_eq!(slits.len(), 2, "the slit pairs unmoved: {want:?}");
+    assert!(slits.contains(&edge(&body, down)) && slits.contains(&edge(&body, twin.he_plus)));
+    for k in 0..64 {
+        let turn = geom_core::RigidMotion::rotation_about_axis(
+            Point3::new(0.3, -1.2, 0.7),
+            geom_core::UnitVec3::squared(Vec3::new(0.3, -0.7, 0.2 + 0.05 * f64::from(k))),
+            0.37 + f64::from(k),
+        )
+        .unwrap();
+        body = crate::transform_rigid(&body, &turn).unwrap();
+        assert_eq!(marks(&body), want, "after turn {k}");
+    }
+}

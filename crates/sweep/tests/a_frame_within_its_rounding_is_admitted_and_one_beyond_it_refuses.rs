@@ -1,14 +1,14 @@
-//! **A frame within its rounding is kept by the `f64` door, and one off
-//! unit beyond it refuses** (`RigidMotion::check_rigid`). A literal
+//! **A frame within its rounding is admitted by the `f64` door as the
+//! rotation nearest it, and one off unit beyond it refuses** (`RigidMotion::check_rigid`). A literal
 //! frame, a rotation about `z` with its first column stretched off unit,
 //! places a cylinder of radius 2.5 m about 990 m from the origin.
 //!
 //! Within the rounding the frame's own arithmetic carries, the door
-//! admits it with its bits kept, and the cylinder it places passes tier
-//! 3's check 1, which reads its frame's unit-ness at the radius. Beyond
+//! admits it with the stretch taken out, and the cylinder it places passes
+//! tier 3's check 1, which reads its frame's unit-ness at the radius. Beyond
 //! it, however small the defect against any length, the door refuses
 //! `NotRigid`, naming the column, before any body is placed: no band
-//! enters, and no frame is re-minted on the document's behalf
+//! enters
 //! (`work/onehome/a-rigid-map-admitted-on-the-metre-band-mints-frames-check-1-refuses.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -61,16 +61,17 @@ fn frame(stretch: f64) -> Affine3<f64> {
 }
 
 #[test]
-fn a_frame_within_its_rounding_is_kept_and_places_its_cylinder() {
+fn a_frame_within_its_rounding_is_admitted_and_places_its_cylinder() {
     let stretch = f64::EPSILON;
-    let kept = RigidMotion::check_rigid(&frame(stretch))
+    let admitted = RigidMotion::check_rigid(&frame(stretch))
         .unwrap_or_else(|e| panic!("a column {stretch:e} off unit is admitted: {e}"));
-    assert_eq!(
-        kept.u().get().x.to_bits(),
-        frame(stretch).linear.c0.x.to_bits(),
-        "the door admits the frame as given"
+    let off = |u: Vec3<f64>| (u.dot(u) - 1.0).abs();
+    let (given, stored) = (off(frame(stretch).linear.c0), off(admitted.u().get()));
+    assert!(
+        stored <= f64::EPSILON && stored < given,
+        "the door stores the nearest rotation: {stored:e} off unit, given {given:e}"
     );
-    let placed = topo::transform_rigid(&cylinder(), &kept).unwrap();
+    let placed = topo::transform_rigid(&cylinder(), &admitted).unwrap();
     if let Err(refusal) = topo::finish(topo::Built::of(placed), tol()) {
         panic!("the placed cylinder refuses at rest: {refusal}");
     }

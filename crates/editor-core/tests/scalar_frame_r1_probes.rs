@@ -39,22 +39,20 @@ fn bits12(a: &Affine3<f64>) -> [u64; 12] {
 /// `x = (aim × (x₀ × aim)) / |…|`, then `y = aim × x`, columns
 /// `(x, y, aim)`, translation `origin − O`. The retired recipe stopped at
 /// `x₀`, whose cross with the aim stands off square by its rounding over
-/// the roll's sine (`geom_core`'s mint invariant, the keep). Where the
-/// keep does not keep the three columns, `y` is normalized.
+/// the roll's sine. Every column is taken over its own length.
 fn recipe(origin: Point3<f64>, aim: Vec3<f64>, reference: Vec3<f64>) -> Affine3<f64> {
     let unit = aim / aim.norm();
     let perp = reference.cross(unit);
     let x0 = perp / perp.norm();
-    let x = unit.cross(x0.cross(unit)) + Vec3::zero();
+    // The frame takes the decided aim over its length, as every column.
+    let w = unit / unit.norm();
+    let x = w.cross(x0.cross(w)) + Vec3::zero();
     let x = x / x.norm();
-    let y = unit.cross(x);
-    let t = origin - Point3::origin();
-    let raw = Affine3::from_parts(Mat3::from_cols(x, y, unit), t);
-    // The keep's own test, read through the door: kept as given, or not.
-    match RigidMotion::check_rigid(&raw) {
-        Ok(m) if bits12(&m.to_affine()) == bits12(&raw) => raw,
-        _ => Affine3::from_parts(Mat3::from_cols(x, y / y.norm(), unit), t),
-    }
+    let y = w.cross(x);
+    Affine3::from_parts(
+        Mat3::from_cols(x, y / y.norm(), w),
+        origin - Point3::origin(),
+    )
 }
 
 /// **The aiming door returns its recipe bit for bit.** It is
