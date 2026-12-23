@@ -17,11 +17,15 @@ use geom::{Circle, Curve3, Ellipse, Frame, StoresFoot};
 use geom_core::k_stats::Bracket;
 use geom_core::sym::with_session_rules;
 use geom_core::{
-    Band, Interval, ParamSymbol, Point3, Real, Sign, Size, Sym, SymBudget, SymRules, UnitVec3, Vec3,
+    Band, Interval, MarginDiag, ParamSymbol, Point3, Real, Sign, Size, Sym, SymBudget, SymRules,
+    UnitVec3, Vec3,
 };
 use test_utils::fuzz::{self, Rng};
 
-use super::{MeetRefusal, Meetings, Span, meet};
+use super::{
+    Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, Span, WindowBound, WindowSpans, meet,
+    posed,
+};
 
 type Boxed = Sym<Interval>;
 type Met<T> = Result<Meetings<T>, MeetRefusal<T>>;
@@ -435,6 +439,54 @@ fn two_circles_boxed_from_a_kiss_to_a_crossing_refuse() {
             assert_eq!(boxed, [None; 2], "[{lo}, {hi}]");
         }
     }
+}
+
+/// **A candidate in an open ring is held or off a span, by either door**,
+/// so a list a ring leaves short is not whole: the found meeting is the
+/// origin of the line along `x`, the candidate a line's own crossing of it
+/// at `p` in `[0, 1e-3]`, or that line's point a metre over it. The window
+/// states a floor that clears nothing. Red where the candidate is dropped
+/// with nothing held.
+#[test]
+fn a_candidate_in_an_open_ring_is_held_or_off() {
+    let whole = |height: f64, windowed: bool| {
+        over_a_box(5e-4, 5e-4, |p| {
+            let k = Boxed::from_f64;
+            let x = line(Point3::origin(), [1.0, 0.0, 0.0]);
+            let y = line(Point3::new(p, k(0.0), k(height)), [0.0, 1.0, 0.0]);
+            let (a, b) = (
+                Span::new(&x, (k(-1.0), k(1.0))),
+                Span::new(&y, (k(-1.0), k(1.0))),
+            );
+            let mut found = Found::default();
+            let on = Hit::On {
+                t: k(0.0),
+                margin: MarginDiag::value(0.0),
+            };
+            found.points.push(Meeting {
+                point: Point3::origin(),
+                on_a: on,
+                on_b: on,
+            });
+            let c = Candidate {
+                point: Point3::new(p, k(0.0), k(0.0)),
+                ta: p,
+                tb: k(0.0),
+                bound: windowed.then(|| WindowBound {
+                    floor: k(f64::NEG_INFINITY),
+                    reach: k(f64::INFINITY),
+                    bend: k(f64::INFINITY),
+                    spans: WindowSpans::Held,
+                }),
+            };
+            posed(&mut found, &a, &b, c, band());
+            (found.points.len(), found.whole())
+        })
+    };
+    assert_eq!(whole(0.0, false), (1, false), "read as a point, on both");
+    assert_eq!(whole(0.0, true), (1, false), "read as a pair, on both");
+    assert_eq!(whole(1.0, false), (1, true), "read as a point, off one");
+    assert_eq!(whole(1.0, true), (1, false), "a window nothing clears");
 }
 
 /// Whether `row` answered `sign` for the line through the conic's vertex

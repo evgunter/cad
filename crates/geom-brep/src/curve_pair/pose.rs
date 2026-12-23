@@ -1024,7 +1024,7 @@ pub(super) fn closed<T: geom::StoresFoot>(
             b,
             a,
             Coplanar::Ellipses,
-            &flipped.found,
+            &flipped,
             band,
         )?)),
         Arm::EllipseEllipse => conic_conic(a, b, Coplanar::Ellipses, known, band),
