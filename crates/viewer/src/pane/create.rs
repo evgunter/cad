@@ -1946,7 +1946,6 @@ impl ViewerBehavior<'_> {
                 let struck = super::hold::block(ui, "place strike", |ui| {
                     crate::widgets::losing(ui, "strike", old, |ui| {
                         ui.button(format!("strike the {reading} that read {space}"))
-                            .clicked()
                     })
                 });
                 if struck {
@@ -2216,7 +2215,6 @@ impl ViewerBehavior<'_> {
                 }
                 removing = crate::widgets::losing(ui, "remove row", key, |ui| {
                     ui.small_button(crate::pane::properties::REMOVE_CONSTRAINT)
-                        .clicked()
                 });
                 if let Some(senses) = crate::placement::senses(row.kind()) {
                     for (label, flip) in senses {
