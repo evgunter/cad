@@ -6,6 +6,7 @@ status: open
 opened: 2026-10-29
 priority: P1
 cost: M
+design: true
 ---
 
 Found by INTENT stage 6 PR B's review (probe `r2_probe_split_bore`, adopted as `coincidence_door::a_wall_whose_two_ends_are_two_variables_is_not_one_radius`).
