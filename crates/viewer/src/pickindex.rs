@@ -1605,6 +1605,52 @@ impl PickIndex {
             })
     }
 
+    /// **The joints of the rim `edge` is an arc of**, where no corner is
+    /// on it: the vertices that only divide it into its arcs. None of an
+    /// edge on no closed rim, or of a rim with a corner, whose corners
+    /// [`Self::drawn_corners`] has.
+    pub fn rim_joints(&self, eval: &Evaluation<f64>, edge: &EdgeSelection) -> Vec<VertexSelection> {
+        let (node, body) = (edge.node, edge.body);
+        let Some(part) = self.part_of(node, body) else {
+            return Vec::new();
+        };
+        // The table holds the rims of several arcs: an edge it does not
+        // hold is a rim only where it closes on itself.
+        let (arcs, alone) = match self.rims.rim_holding(edge) {
+            Some(Ok(arcs)) => (arcs, false),
+            Some(Err(_)) => return Vec::new(),
+            None => (core::slice::from_ref(&edge.name), true),
+        };
+        let mut joints: Vec<VertexSelection> = Vec::new();
+        for &id in self.edges_in(node, body) {
+            if !self.edge_name_of(id).is_ok_and(|name| arcs.contains(name)) {
+                continue;
+            }
+            let Ok(Some(ends)) = part.boundary_end_names(eval, id.boundary) else {
+                return Vec::new();
+            };
+            if alone && ends[0] != ends[1] {
+                return Vec::new();
+            }
+            for name in ends.into_iter().flatten() {
+                let joint = VertexSelection { name, node, body };
+                let key = (node, body, joint.name.clone());
+                if !self
+                    .vertices
+                    .marks
+                    .get(&key)
+                    .is_some_and(|drawn| drawn.divides)
+                {
+                    return Vec::new();
+                }
+                if !joints.contains(&joint) {
+                    joints.push(joint);
+                }
+            }
+        }
+        joints
+    }
+
     /// **Where the picture draws a vertex**, carried through the
     /// display's probe frame; `None` where the part is hidden or draws no
     /// vertex of that name.
@@ -1952,7 +1998,7 @@ impl PickIndex {
             .zip(boxes)
             .filter(|(part, _)| !display.hides(part.node(), part.body()))
             .map(|(part, faces)| {
-                let map = display_map(display, part);
+                let map = drawn(display, part);
                 DrawnBoxes {
                     space: self.spaces.get(&part.node()).copied(),
                     faces: faces
@@ -1982,7 +2028,7 @@ impl PickIndex {
             .and_then(|part| Some((part, part.mesh().patches.get(face.patch)?)))
             .into_iter()
             .flat_map(|(part, patch)| {
-                let map = display_map(display, part);
+                let map = drawn(display, part);
                 patch.triangles.iter().filter_map(move |corners| {
                     let at = |i: u32| {
                         let p = *part.mesh().positions.get(i as usize)?;
@@ -1994,36 +2040,93 @@ impl PickIndex {
     }
 
     /// **Where the patch `id` is drawn**: the mean of its triangles'
-    /// corners, under the display map its part is drawn with
-    /// ([`Self::scene_marked`]) — the point a failure's callout stands
-    /// on ([`crate::marks::SiteMark::anchors`]). `None` for an id no
-    /// drawn part carries.
+    /// corners ([`Self::patch_corners`]) — the point a failure's callout
+    /// stands on ([`crate::marks::SiteMark::anchors`]). `None` for an id
+    /// no drawn part carries.
     pub fn patch_centre(&self, id: u32, display: &DisplayView) -> Option<Point3<f64>> {
-        let part = self.parts.iter().find(|part| {
-            !display.hides(part.node(), part.body())
-                && self
-                    .patches
-                    .in_target(part.node(), part.body())
-                    .contains(&id)
-        })?;
-        let ids = self.patches.in_target(part.node(), part.body());
-        let index = ids.iter().position(|&at| at == id)?;
-        let mesh = part.mesh();
-        let corners: Vec<Point3<f64>> = mesh
-            .patches
-            .get(index)?
-            .triangles
+        mean(&self.patch_corners(id, display))
+    }
+
+    /// **The corners of the patch `id`'s triangles, where they are
+    /// drawn**, each as often as a triangle has it: under the display map
+    /// its part is drawn with ([`Self::scene_marked`]). Empty for an id no
+    /// drawn part carries.
+    pub fn patch_corners(&self, id: u32, display: &DisplayView) -> Vec<Point3<f64>> {
+        let Some((part, triangles)) = self.patch_triangles(id, display) else {
+            return Vec::new();
+        };
+        let drawn = placement(display, part);
+        triangles
             .iter()
             .flatten()
-            .filter_map(|&i| mesh.positions.get(i as usize).copied())
-            .collect();
-        let n = corners.len() as f64;
-        let sum = corners.iter().fold([0.0; 3], |acc, p| {
-            [acc[0] + p.x, acc[1] + p.y, acc[2] + p.z]
-        });
-        let centre = Point3::new(sum[0] / n, sum[1] / n, sum[2] / n);
-        let map = display_map(display, part);
-        (!corners.is_empty()).then(|| map.map_or(centre, |map| map.transform_point(centre)))
+            .filter_map(|&i| part.mesh().positions.get(i as usize).copied())
+            .map(drawn)
+            .collect()
+    }
+
+    /// **The loops that bound the patch `id`, where they are drawn**, each
+    /// as its points in no order: its outline, and one for each hole in it.
+    /// Two that share a point are one.
+    pub fn patch_loops(&self, id: u32, display: &DisplayView) -> Vec<Vec<Point3<f64>>> {
+        let Some((part, triangles)) = self.patch_triangles(id, display) else {
+            return Vec::new();
+        };
+        // A side one triangle alone has is on the patch's boundary.
+        let mut sides: BTreeMap<[u32; 2], usize> = BTreeMap::new();
+        for &[a, b, c] in triangles {
+            for [p, q] in [[a, b], [b, c], [c, a]] {
+                *sides.entry([p.min(q), p.max(q)]).or_default() += 1;
+            }
+        }
+        let mut loops: Vec<BTreeSet<u32>> = Vec::new();
+        for (side, _) in sides.into_iter().filter(|&(_, on)| on == 1) {
+            let (met, apart): (Vec<_>, Vec<_>) = loops
+                .into_iter()
+                .partition(|points| side.iter().any(|at| points.contains(at)));
+            loops = apart;
+            loops.push(met.into_iter().flatten().chain(side).collect());
+        }
+        let drawn = placement(display, part);
+        loops
+            .into_iter()
+            .map(|points| {
+                points
+                    .into_iter()
+                    .filter_map(|i| part.mesh().positions.get(i as usize).copied())
+                    .map(&drawn)
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// The triangles of the patch `id`, and the part drawing it, which
+    /// their indices are into.
+    fn patch_triangles(&self, id: u32, display: &DisplayView) -> Option<(&NodePick, &[[u32; 3]])> {
+        self.parts.iter().find_map(|part| {
+            if display.hides(part.node(), part.body()) {
+                return None;
+            }
+            let ids = self.patches.in_target(part.node(), part.body());
+            let at = ids.iter().position(|&at| at == id)?;
+            Some((part, part.mesh().patches.get(at)?.triangles.as_slice()))
+        })
+    }
+
+    /// **Every point of the drawn body `(node, body)`'s mesh, where it is
+    /// drawn**; empty where the picture does not draw it.
+    pub fn body_points(
+        &self,
+        node: RecipeNodeId,
+        body: u32,
+        display: &DisplayView,
+    ) -> Vec<Point3<f64>> {
+        if display.hides(node, body) {
+            return Vec::new();
+        }
+        self.part_of(node, body).map_or_else(Vec::new, |part| {
+            let drawn = placement(display, part);
+            part.mesh().positions.iter().map(|&at| drawn(at)).collect()
+        })
     }
 
     /// **The middle of `node`'s drawing**, in its space's coordinates: of
@@ -3416,6 +3519,15 @@ struct Candidate {
     ends: [Point3<f64>; 2],
 }
 
+/// The mean of `points`; `None` of none.
+fn mean(points: &[Point3<f64>]) -> Option<Point3<f64>> {
+    let n = points.len() as f64;
+    let sum = points.iter().fold([0.0; 3], |acc, p| {
+        [acc[0] + p.x, acc[1] + p.y, acc[2] + p.z]
+    });
+    (!points.is_empty()).then(|| Point3::new(sum[0] / n, sum[1] / n, sum[2] / n))
+}
+
 /// Where a drawn part's geometry actually lands: its own coordinates,
 /// or those coordinates through the display map the display view puts
 /// the owning node under ([`DisplayView::display_map`]).
@@ -3597,16 +3709,6 @@ fn face_boxes((at, part): (usize, &NodePick)) -> Vec<FaceBox> {
             })
         })
         .collect()
-}
-
-/// The map `part` is drawn under, from its mesh's coordinates: its
-/// frame in its space, a preview's carry, then its space's own frame.
-/// `None` where it is drawn where its mesh stands.
-fn display_map(display: &DisplayView, part: &NodePick) -> Option<Affine3<f64>> {
-    crate::scene::composed(
-        display.space_frame(part.node()).map(|frame| frame.affine()),
-        crate::scene::composed(display.preview_carry(part.node()), in_space_of(part)),
-    )
 }
 
 /// The part's frame in its space, `None` where its body is in its

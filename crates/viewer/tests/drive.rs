@@ -650,7 +650,10 @@ mod inspector_surfaces {
         d.settle().expect("settles");
         d.click("Revolve 1", 0).expect("the revolve's box");
         d.settle().expect("settles");
-        assert!(matches!(d.session().selection(), Selection::Node(n) if *n == revolve));
+        assert!(
+            matches!(d.session().selection(), Selection::Node(n) if *n != revolve),
+            "the premise: the pick placed it, and the placement is selected"
+        );
         let dump = d.dump();
         assert!(dump.contains("editing the copy of Revolve 1."), "{dump}");
         assert!(!dump.contains(&tag), "tag {tag} in plain view: {dump}");
@@ -1762,7 +1765,8 @@ mod one_reader {
         assert!(!d.shows("Cancel"), "{}", d.dump());
         d.hover("Close", 0).expect("the way out");
         assert!(
-            d.dump().contains("the changes pending here are discarded"),
+            d.dump()
+                .contains("the changes pending in the placement editor will be discarded"),
             "the hover says what goes: {}",
             d.dump()
         );
@@ -1802,33 +1806,107 @@ mod one_reader {
         click(d, "line to");
     }
 
-    /// **An unfinished outline is let go of, and said, when a pick of
-    /// the tool "Draw on…" opened moves the selection off its profile**:
-    /// it stands while its profile is still the selection, the tool open
-    /// or not.
+    /// **A failure's offer to set the field that caused it leaves the
+    /// open tool for that field**: the field is on the failed node's rows,
+    /// which the tool stands in place of. Red where the offer leaves the
+    /// tool open over it.
     #[test]
-    fn an_unfinished_outline_left_for_draw_on_is_said() {
-        let mut d = plate("one-reader-draw-on");
+    fn a_failures_field_offer_leaves_the_tool_for_the_field() {
+        let mut d = plate("one-reader-lead-under-a-tool");
+        pick_an_edge_for_a_blend(&mut d);
+        press(&mut d, "Commit blend", 0);
+        enter(&mut d, "900 mm", false);
+        d.settle().expect("settles");
+        let blend = selected_node(&d);
+        click(&mut d, "Combine");
+        click(&mut d, "Boolean tool…");
+        let dump = d.dump();
+        click(&mut d, "radius…");
+        assert!(!d.shows(BOOLEAN), "the tool is left: {}", d.dump());
+        enter(&mut d, "0.3 mm", false);
+        let size = literal(&d, blend, pncad::document::SlotId::Radius).expect("a size");
+        assert!((size - 0.0003).abs() < 1e-12, "typed: {size}: {dump}");
+    }
+
+    /// **Each of two redos in a row says what it made** where an
+    /// unfinished outline keeps the selection: the selection kept is no
+    /// choice of the person's. Red where the second redo takes it for
+    /// one, and makes its node without a word.
+    #[test]
+    fn a_second_redo_over_an_unfinished_outline_says_what_it_made() {
+        let mut d = plate("one-reader-second-redo");
         click(&mut d, "Add");
         click(&mut d, "New profile");
-        begin_a_path(&mut d, 0);
-        let dump = d.dump();
-        assert!(
-            dump.contains("pending"),
-            "the premise: a held draft: {dump}"
-        );
-        click(&mut d, "Draw on…");
-        let dump = d.dump();
-        assert!(
-            dump.contains("Start") && !dump.contains("discarded"),
-            "the draft stands while its profile is selected: {dump}"
-        );
+        click(&mut d, "Add rectangle loop");
+        let profile = d.session().selection().clone();
+        // Past the graph's box of that name.
+        press(&mut d, "Extrude", 1);
+        d.settle().expect("settles");
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        click(&mut d, "Undo");
+        click(&mut d, "Undo");
+        assert_eq!(*d.session().selection(), profile, "the premise");
+        begin_a_path(&mut d, 1);
+        for made in ["Extrude", "Profile"] {
+            click(&mut d, "Redo");
+            let dump = d.dump();
+            let said = dump
+                .lines()
+                .find(|line| line.contains("made; the changes pending in the profile editor"));
+            assert!(
+                said.is_some_and(|line| line.contains(made)),
+                "the {made} redone is said: {dump}"
+            );
+            assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
+        }
+    }
+
+    /// **"Draw on…" and "Draw free" wait for their own profile's
+    /// outline**: while it is unfinished they are greyed, the hover says
+    /// what they wait for, and a press loses nothing; discarded, they are
+    /// live. Red where either answers a press over the outline.
+    #[test]
+    fn the_draw_doors_wait_for_an_unfinished_outline() {
+        let mut d = plate("one-reader-draw-doors");
+        click(&mut d, "Add");
+        click(&mut d, "New profile on a face…");
         pick_the_face(&mut d);
-        let dump = d.dump();
+        press(&mut d, FORM, 0);
+        d.settle().expect("settles");
         assert!(
-            dump.contains("the changes pending in the profile editor were discarded"),
-            "{dump}"
+            d.shows("Draw free"),
+            "the premise: it is on the face: {}",
+            d.dump()
         );
+        begin_a_path(&mut d, 0);
+        let steps = d.session().history().len();
+        let reads = d
+            .screen()
+            .iter()
+            .find(|line| line.text.starts_with("Reads ("))
+            .map(|line| line.text.clone())
+            .expect("the fold");
+        click(&mut d, &reads);
+        let draw_on = d.dump().matches("Draw on…").count();
+        assert_eq!(draw_on, 2, "the row's and the profile's: {}", d.dump());
+        for (door, nth) in [("Draw on…", 0), ("Draw on…", 1), ("Draw free", 0)] {
+            d.hover(door, nth).expect("the door");
+            let dump = d.dump();
+            assert!(
+                dump.contains("has changes pending in the profile editor: finish them, or discard"),
+                "{door} {nth} says what it waits for: {dump}"
+            );
+            press(&mut d, door, nth);
+            d.settle().expect("settles");
+            let dump = d.dump();
+            assert!(!d.shows("Cancel"), "{door} {nth} opens nothing: {dump}");
+            assert!(dump.contains("pending"), "the outline stands: {dump}");
+            assert_eq!(d.session().history().len(), steps, "{door} {nth}: {dump}");
+        }
+        click(&mut d, "Discard pending changes");
+        click(&mut d, "Draw on…");
+        assert!(d.shows("Cancel"), "live again: {}", d.dump());
     }
 
     /// The Blend tool open, holding the first edge of the plate a scan of

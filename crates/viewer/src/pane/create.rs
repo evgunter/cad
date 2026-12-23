@@ -27,7 +27,7 @@ use crate::session::{
     CombineOffer, Creation, NodeKindWanted, PlaceTarget, Refusal, Selection, SessionOp, admits,
 };
 use crate::theme::Theme;
-use crate::tools::{FormKind, ToolKind, ToolNotice};
+use crate::tools::{FormKind, ToolKind, ToolNotice, Way};
 use crate::tree;
 use crate::tree::DrawnBody;
 use crate::widgets::{CANCEL, count_field, door};
@@ -311,8 +311,8 @@ pub(crate) fn boolean_prompt(op: BooleanOp) -> &'static str {
 /// a link; the `to` line links the body its seats are on, and the `on`
 /// line's is the copy the panel is about.
 ///
-/// The swatch is on a plate while the row is the focused one, whose seats
-/// are the ones lit. A hold block of its own, as every held-picks line is
+/// The swatch is on a plate while the row is the one lit
+/// ([`PlacementEditor::lit_row`]). A hold block of its own, as every held-picks line is
 /// ([`picks_line_ui`]).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn mate_picks_row(
@@ -326,7 +326,7 @@ pub(crate) fn mate_picks_row(
     ops: &mut Vec<SessionOp>,
 ) {
     let seats = tool.seats(row, by);
-    let focused = tool.active() == Some(row);
+    let focused = tool.lit_row() == Some(row);
     super::hold::block(ui, ("tool_picks", ("mate", key)), |ui| {
         for side in [MateSide::On, MateSide::To] {
             if !seats.iter().any(|seat| seat.side == side) {
@@ -1209,11 +1209,6 @@ const DEFAULT_ELBOW_WINDOW: [f64; 2] = [0.0, core::f64::consts::FRAC_PI_2];
 const EDITING_KEEPS_THE_PICKS: &str =
     "opens the placement editor; the boolean tool comes back with its picks when it closes";
 
-/// What the Place tool's Close says on its hover while it holds changes
-/// closing loses ([`PlacementEditor::closing_loses`]).
-const CLOSING_LOSES: &str =
-    "the placement keeps what it holds; the changes pending here are discarded";
-
 /// The form's latch for the face the profile is drawn on, on its chart.
 pub(crate) const ON_THE_FACE: &str = "on";
 
@@ -1610,7 +1605,11 @@ impl ViewerBehavior<'_> {
         ui.horizontal(|ui| {
             ui.menu_button(ADD_FEATURE, |ui| {
                 self.new_profile_ui(ui);
-                if door(ui, ToolKind::ProfileOnFace.button()).clicked() {
+                let on_face = door(ui, ToolKind::ProfileOnFace.button());
+                if self
+                    .says_what_leaving_loses(Way::Open(ToolKind::ProfileOnFace), on_face)
+                    .clicked()
+                {
                     self.open_on_face();
                 }
                 self.sweep_buttons(ui);
@@ -1652,32 +1651,21 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The open tool, in the inspector's first rows**: its prompt, its
-    /// picks and its commit — one dispatch on which tool is open
-    /// ([`crate::tools::Tools::open_kind`]), then the part chooser where
-    /// it is open. Nothing at all while none is.
-    pub(crate) fn open_tool_ui(&mut self, ui: &mut egui::Ui) {
-        let open = self.tools.open_kind();
+    /// picks and its commit — one dispatch on which tool is open.
+    pub(crate) fn open_tool_ui(&mut self, ui: &mut egui::Ui, open: ToolKind) {
         match open {
-            Some(ToolKind::Place) => self.place_tool_ui(ui),
-            Some(ToolKind::Boolean) => self.boolean_tool_ui(ui),
-            Some(ToolKind::Split) => self.split_tool_ui(ui),
-            Some(ToolKind::Pattern) => self.pattern_tool_ui(ui),
-            Some(ToolKind::Blend) => self.blend_tool_ui(ui),
-            Some(ToolKind::Part) => self.projection_tool_ui(ui),
-            Some(ToolKind::Mirror) => self.mirror_tool_ui(ui),
-            Some(ToolKind::Assertion) => self.assertion_tool_ui(ui),
-            Some(ToolKind::Loft) => self.loft_tool_ui(ui),
-            Some(ToolKind::Shell) => self.shell_tool_ui(ui),
-            Some(ToolKind::Repick) => self.repick_tool_ui(ui),
-            Some(ToolKind::ProfileOnFace) => self.profile_on_face_ui(ui),
-            None => {}
-        }
-        if open != Some(ToolKind::Place) {
-            self.drafts.sync_placement_edits(None, &[]);
-        }
-        self.add_part_ui(ui);
-        if open.is_some() {
-            ui.separator();
+            ToolKind::Place => self.place_tool_ui(ui),
+            ToolKind::Boolean => self.boolean_tool_ui(ui),
+            ToolKind::Split => self.split_tool_ui(ui),
+            ToolKind::Pattern => self.pattern_tool_ui(ui),
+            ToolKind::Blend => self.blend_tool_ui(ui),
+            ToolKind::Part => self.projection_tool_ui(ui),
+            ToolKind::Mirror => self.mirror_tool_ui(ui),
+            ToolKind::Assertion => self.assertion_tool_ui(ui),
+            ToolKind::Loft => self.loft_tool_ui(ui),
+            ToolKind::Shell => self.shell_tool_ui(ui),
+            ToolKind::Repick => self.repick_tool_ui(ui),
+            ToolKind::ProfileOnFace => self.profile_on_face_ui(ui),
         }
     }
 
@@ -2007,7 +1995,7 @@ impl ViewerBehavior<'_> {
                     }
                 });
             }
-            // Said on its row, with what to pick.
+            // Said on its row, whose seats say what to pick.
             Some(Err(
                 crate::placement::PlacementError::KindDoesNotRead { row, .. }
                 | crate::placement::PlacementError::SeatEmpty { row, .. },
@@ -2102,16 +2090,16 @@ impl ViewerBehavior<'_> {
         });
         // Close first on its line, so the discard arriving beside it
         // moves no control.
+        let goes = self.leaving_loses(Way::Close);
         let (close, discard) = ui
             .horizontal(|ui| {
                 let button = ui.button(crate::widgets::CLOSE);
-                let loses = edited.closing_loses().is_some();
-                let close = if loses {
-                    button.on_hover_text(CLOSING_LOSES)
-                } else {
-                    button
+                let close = match goes {
+                    Some(goes) => button.on_hover_text(goes),
+                    None => button,
                 }
                 .clicked();
+                let loses = edited.closing_loses().is_some();
                 let discard = crate::pane::profile::discard_control(ui, loses);
                 (close, discard)
             })
@@ -2173,7 +2161,11 @@ impl ViewerBehavior<'_> {
                 }
                 ui.label(name);
                 for (kind, label) in MATE_KINDS {
-                    if ui.selectable_label(row.kind() == kind, label).clicked() {
+                    let mut button = ui.selectable_label(row.kind() == kind, label);
+                    if let Some(does) = crate::placement::kind_does(kind) {
+                        button = button.on_hover_text(does);
+                    }
+                    if button.clicked() {
                         edited.focus(at);
                         edited.choose_kind(at, kind, self.session.landed_pair());
                     }
@@ -2703,7 +2695,11 @@ impl ViewerBehavior<'_> {
             for (datum, label) in NewDatum::ALL {
                 let button = ui.add_enabled(space.is_ok(), egui::Button::new(label));
                 let button = match &into {
-                    Ok(into) => button.on_hover_text(into.as_str()),
+                    // Its datum opens the placement editor.
+                    Ok(into) => self.says_what_leaving_loses(
+                        Way::Open(ToolKind::Place),
+                        button.on_hover_text(into.as_str()),
+                    ),
                     Err(fault) => button.on_disabled_hover_text(fault.to_string()),
                 };
                 if let (true, Ok(space)) = (button.clicked(), &space) {
@@ -3288,7 +3284,9 @@ impl ViewerBehavior<'_> {
             )
         });
         let (taken, edit) = super::hold::block(ui, "combine ways on", |ui| {
-            let taken = crate::widgets::offer_controls(ui, &drawn, &self.theme);
+            let taken = crate::widgets::offer_controls(ui, &drawn, &self.theme, &|lead| {
+                self.leaving_loses(lead.way())
+            });
             let edit = (!edits.is_empty() || !offers.heard.is_empty())
                 && ui
                     .button(crate::recourse::EDIT_THE_PLACEMENT)
@@ -3724,9 +3722,30 @@ impl ViewerBehavior<'_> {
     /// open — the rule and its argument live in that value rather than
     /// at each door.
     fn tool_door(&mut self, ui: &mut egui::Ui, kind: ToolKind) {
-        if door(ui, kind.button()).clicked() {
+        let entry = door(ui, kind.button());
+        if self
+            .says_what_leaving_loses(Way::Open(kind), entry)
+            .clicked()
+        {
             self.tools.open(kind);
         }
+    }
+
+    /// **A control that opens or closes a tool, its hover saying what
+    /// goes**: what the open tool holds, or with none open the changes
+    /// the profile editor holds.
+    fn says_what_leaving_loses(&self, way: Way, control: egui::Response) -> egui::Response {
+        match self.leaving_loses(way) {
+            Some(goes) => control.on_hover_text(goes),
+            None => control,
+        }
+    }
+
+    /// **What leaving the open editor by `way` lets go of**, whichever it
+    /// is, as a hover says it.
+    pub(crate) fn leaving_loses(&self, way: Way) -> Option<String> {
+        let landed = self.session.landed_pair();
+        crate::offer::Lost::all_go(&self.drafts.opening_loses(self.tools, way, landed))
     }
 
     /// **The kind noun of the node a tool's commit creates** —
@@ -3860,6 +3879,7 @@ impl ViewerBehavior<'_> {
             self.creation_label_row(ui, noun);
         }
         let mut clear = false;
+        let loses = self.leaving_loses(Way::Close);
         let closing = withheld_commit_row(
             ui,
             &self.theme,
@@ -3881,7 +3901,11 @@ impl ViewerBehavior<'_> {
                 }
             }
         }
-        if closing.cancel {
+        let cancel = match loses {
+            Some(goes) => closing.cancel.on_hover_text(goes),
+            None => closing.cancel,
+        };
+        if cancel.clicked() {
             self.tools.close();
         }
         clear

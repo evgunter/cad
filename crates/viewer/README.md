@@ -122,12 +122,26 @@ the toolbar (**Add**, **Combine**, **Reshape**, **Assemble**,
 **Require**) lists everything that can be made, always, and never
 wraps. An entry that cannot apply now is greyed and its hover says
 what it waits for: **Extrude** and **Revolve** wait for a selected
-profile with a loop. The Properties pane is the inspector of the
-focus, top to bottom: the open tool, if one is open (its prompt, its
-picks, Commit and Cancel, or Close for the Place tool, whose changes
-land as they are made); the selected node's name, renamed in place,
-its status and **Delete**; the acts that take it (**Extrude**,
-**Revolve**, **Add to the product**), enabled only while they would
+profile with a loop.
+
+**The Properties pane edits one thing at a time.** A click in the
+picture or the graph has one reader. While a tool is open the tool reads
+it, and the tool is what the pane edits; with no tool open the selection
+is. What the pane edits is one value, derived from the open tool and the
+selection and never stored, and the pane draws by matching on it, so two
+editors have nowhere to be drawn. Today's means: with a tool open the
+pane draws the tool alone (its prompt, its picks, its values, Commit
+where it has one, and its way out), and the form that draws a profile on
+a face is such a tool. The one thing drawn under it is a failure: where
+the selected node failed, its name and its whole failure, with the
+offers that failure carries, because this pane is the only place a
+failure is read in full (GUI-DESIGN G6). Closing a tool leaves the
+selection as it stands, and a commit selects what it made. An editor
+left while it holds an unfinished draft lets the draft go and says so.
+
+With no tool open the pane is the selected node's, top to bottom: its
+name, renamed in place, its status and **Delete**; the acts that take it
+(**Extrude**, **Revolve**, **Add to the product**), enabled only while they would
 produce something and reading the same admission as the menu bar; the
 node's own values; then, folded, **Reads / read by** and **Display**
 (shown, the free-move probe). What edits a node is one value,
@@ -1514,7 +1528,13 @@ in no block), a `Close loop` offer, and the profile editor's verdict
 part of its own block, and a control others can arrive ahead of has a
 line of its own; where a block holds several pointables they change
 together, as one thing (a profile row's fields, a status's pointers,
-the selection's header). While the pointer is on the pane's
+the selection's header). A press that changes what the pane edits is
+not pressed twice (`pane::hold::judge`): a second one within egui's
+click distance of where it landed, and within its double-click time of
+its release, never reaches the pane, so a double click on a tool's
+**Close** is not one on the **Delete** that comes to stand there; nor
+does one within them reach what was behind a menu the first press closed.
+Every other press is taken. While the pointer is on the pane's
 rows, room a block above it gives up is left reserved, and room it
 takes comes from that reserve and then from a scroll, drawn again
 before the frame is shown. The reserve and the scroll are given back
@@ -2507,9 +2527,8 @@ press replaced, and its redo selects what the press made again, unless
 something has been selected since the last undo or redo. The session keeps this with the
 step, in memory (`OpOutcome::selects`). An act a finding offers
 (`SessionOp::AssertQuieting`) is no create gesture and keeps the
-selection, as does Place, which opens the placement editor on the
-placement it made, and "Place <body> here and mate to that copy", whose
-copy is made for the placement being edited. A default is the
+selection, as does "Place <body> here and mate to that copy", whose copy
+is made for the placement being edited. A default is the
 smallest sensible value, worked out from the reads where it can be
 (Ev, 2026-12-10: things should not have defaults unless people are
 likely to keep them): a revolve's axis lies off its profile's extent;
@@ -2848,7 +2867,9 @@ its relations (`pane::properties::drawn_on_ui`), `Draw on…` for every
 profile, a free one included, which has no frame row, beside **Draw
 free** on a profile drawn on a frame (`SessionOp::DrawFree`, one
 `DocEdit::SetDrawnOn` writing it free, its hover saying what moves).
-It has no button
+While the profile's editor holds changes these doors are greyed, since
+each would let go of them, and the hover says what they wait for
+(`offer::waits_for_the_outline`). The tool has no button
 of its own in the palette, and `Tools::open` by kind opens nothing for
 it, because a re-pick with no slot has nothing to aim at. The tool
 holds its pick the way the seated tools hold theirs
@@ -3037,6 +3058,25 @@ the ground and the body in every palette (`tests/theme.rs`). A click that fills 
 leaves its entity in the seat's mark and not in the selection's. The
 mark is a list of entities, each with its role (`marks::Paired`), and
 knows nothing of mates.
+
+**What a relation takes of an entity is drawn beside it**
+(`marks::given`): a mate equates a plane, an axis, a point or a
+direction, which no part of the body is, so lighting a tube's wall does
+not say which axis it reads. A plane is a circle on its face, inside its
+corners and on no edge of a hole in it (`marks::clear_radius`), with the
+normal standing off it; an axis a line past both ends
+of the body, an arrowhead at the end it points to and a dot at each, so
+one seen end-on is still a mark; a point a dot. The pose drawn is the
+evaluator's own read of the entity (`pncad::select::entity_pose`), so
+the line is the one the mate equates: a ring's or an elbow's wall gives
+the axis the whole ring turns about, and the tube's own axis at one end
+is its end rim's. Of a datum it is the axis, plane or origin the mate
+reads its frame through, and of an entity a pose is built on, nothing
+but the entity. Each is thin and seen through the solid, edged in the
+body's colour so that it is read over a face striped in its own, and in
+its role's mark: solid for what a seat holds (`EdgeOverlay::given`), and
+dashed, its dots open, for what a click where the pointer is would give
+(`EdgeOverlay::offered`).
 
 A failed profile stands in the same way, as the loops it writes: they
 are drawn where the document puts them, in the stand-in mark, as far as
@@ -3292,7 +3332,8 @@ seen, at the angle and distance it was. Once the editor closes it is
 followed until the camera is moved. What
 reads the copy being placed moves with it, so a pick of it, body or
 datum, is no far side of its mates and is said
-(`PlacementEvent::MovesWithTheCopy`). **The opening pick only
+(`PlacementEvent::MovesWithTheCopy`); a hover over it draws nothing, and
+none of its corners is asked for. **The opening pick only
 chooses the placement**: it seats nothing, and no row is focused when
 the editor opens. With no row focused a pick starts a new mate row, so
 mating a copy cold from the picture takes three picks (the copy, then
@@ -3320,17 +3361,32 @@ says everything that fills it, read off the rule that admits the pick
 (`placement::MateReading`). A swatch stands for a mark the picture draws:
 a seat whose entity it does not draw says so instead, `gone from` the body
 or `hidden` (`marks::shown`). A swatch is on a plate of the body's colour
-while its row is the focused one. The `to` line links the body it is on;
+while its row is the one lit. The `to` line links the body it is on;
 the `on` line's is the copy the panel is about. **The focused row's seats are lit on their bodies**
 (`PlacementEditor::pairs`): what `on` and `to` read at one seat in one
 mark, a point in the other, so what is brought together wears one
-colour on both bodies ("What the picture shows"). While a focused row
+colour on both bodies ("What the picture shows"), with the plane, axis
+or point each gives drawn beside it; the row a landing wrote stays lit
+until the next pick or another row takes the focus
+(`PlacementEditor::lit_row`). **Hovering an entity draws what a click on
+it would do** (`PlacementEditor::offered`), asked of the rule the click
+goes by: the seat it fills, under the focused row's kind or, with none
+focused, the kind of the row it starts. That is the kind the person last
+chose where it reads the pick, and otherwise the pick's own: a flat
+face's plane, an edge's or a round wall's axis, a corner's point, a
+datum's frame. A click that seats an entity the kind reads nothing off
+draws nothing, and the hover says what to pick instead; a click that
+fills no seat, as on the datum being placed, says and draws nothing. A kind's button says in its
+hover what the joint does (`placement::kind_does`). While a focused row
 has an empty seat a vertex can fill, the corners of that seat's side
 are drawn as dots (`PlacementEditor::point_candidates`) and picked from
 `SEAT_VERTEX_PICK_RADIUS_PX`. A vertex that only divides one curve, as
 the joints of a rim's arcs do, is no corner: it is drawn as no dot and
 picked from no further off than under any other row
-(`NodePick::boundary_ends_dividing`). **Each change is offered live**: a pick seated, a kind or
+(`NodePick::boundary_ends_dividing`), except where a frame's side has its
+rim, its point seat is empty and that rim has no corner. Its joints are
+then all of it that seat can take, so they are asked for as corners are
+(`PlacementEditor::rims_without_a_point`, `PickIndex::rim_joints`). **Each change is offered live**: a pick seated, a kind or
 a sense chosen, a row added or removed, a value field committed, each
 offered to the document's door as it is made (`PlacementEditor::offer`) once
 the picture answers the committed document and, taken, written as one
@@ -3417,14 +3473,30 @@ frame would freeze. While a value is dragged the answer last given
 stays, and it is judged again where the drag ends.
 
 **One leaving rule**: `Tools` holds the open tool and has one writer of
-it (`Tools::put`), so however the editor closes, a draft whose changes
-land nowhere is let go of there and said on the status line with why
-(`offer::Dropped`, the profile editor's drops said the same way).
-`PlacementEditor::closing_loses` is what counts: a change already taken
-lands with the editor closed, and a mate row nothing was picked for holds
-nothing. The Place tool's button reads **Close**, since its landed
-changes stay, and its hover says what goes while something would; every
-other tool's reads **Cancel**, since nothing it holds has landed.
+it (`Tools::swap`), so however a tool closes (its own button, another tool,
+a failure's offer that leaves it, another document), what it holds that
+is in no document is let go of there and said on the status line with why
+(`offer::Dropped`, the profile editor's drops said the same way). What a
+tool holds has one answer (`Tools::leaving_loses`, an `offer::Lost`): the
+placement editor's changes, by `PlacementEditor::closing_loses` (a change
+already taken lands with the editor closed, and a mate row nothing was
+picked for holds nothing), and every other tool's picks, named with their
+seats, or counted past two. The profile-on-a-face tool keeps the face or
+datum it draws on for its next opening, and loses it only with the
+document. A Boolean tool waiting behind the placement editor
+(`Tools::edit_in_the_way`) is lost by each way out (`tools::Way`) that
+neither brings it back, as closing the editor does, nor leaves it
+waiting, as another placement's editor does. A commit loses nothing
+(`Tools::committed`). The Place tool's
+button reads **Close**, since its landed changes stay; every other
+tool's reads **Cancel**. The hover of each control that leaves an editor
+says beforehand what goes while something would: that button, each entry
+that opens a tool (New plane, axis and frame among them), over the open
+tool's holdings or the profile editor's, a failure's offer of a form or a
+field wherever it is drawn (`Drafts::take_lead`), and Undo where it is
+spent on what an editor holds (`undo_loses`). A refusal's offer that would
+commit the open tool's edit goes once the tool holds something else, since
+it was read off what the tool held (`app::Standing`).
 
 The draft is **mate rows** (`placement::MateRow`), each a kind of
 `placement::MATE_KINDS` (a plane, an axis, a point, a direction, a
@@ -3450,8 +3522,9 @@ seat an edge fills and a point seat a vertex fills, written
 edge's line as an axis, a vertex or a carrier's or a circle's centre as
 a point, a face's normal or an edge's line as a direction. Whether the
 pose's read admits the entity is the kernel's seat; the cursor's rule
-follows the focused row's kind (`placement::pick_kinds`). **Choosing a
-row's kind is as if everything given it were given again under that
+follows the focused row's kind (`placement::pick_kinds`), and with none
+focused takes what any kind reads (`PlacementEditor::pick_kinds`).
+**Choosing a row's kind is as if everything given it were given again under that
 kind.** The row holds what it was given, its picks or its sides as
 written, its sense and its offset, and nothing of the kind's reading of
 them: which entity fills a seat, which seat waits and what the row says
@@ -3463,9 +3536,9 @@ mate names it in, a family's member in that member. Where the evaluation
 says none there, as while the body fails, a mate that reads the entity
 one way or another by its carrier is held until it does, and names the
 failed node where there is one (`PlacementError::EntityUnknown`). The
-row says what a side was given that its kind does not read and what to pick instead
-(`PlacementEditor::let_go`), its seats empty and lighting nothing, until
-the side is picked again, which replaces it. The sense and the offset given
+row says what a side was given that its kind does not read
+(`PlacementEditor::let_go`), its seats empty and lighting nothing, each
+saying what to pick, until the side is picked again, which replaces it. The sense and the offset given
 stand under every kind that has one; under one with no offset the row
 says the offset is not used (`PlacementEditor::unused_offset`), and keeps
 it while the editor is open and the mate is in the bundle, through Undo

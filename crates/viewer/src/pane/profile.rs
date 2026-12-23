@@ -3053,6 +3053,11 @@ mod tests {
         )
     }
 
+    /// What the pane edits with `profile` selected and no tool open.
+    fn editing(profile: pncad::document::RecipeNodeId) -> crate::tools::Edited {
+        crate::tools::Edited::Selection(crate::session::Selection::Node(profile))
+    }
+
     /// **The edit door, clicked** — the `nth` painting of `target`,
     /// over the draft `drafts` holds of `profile`, through
     /// [`super::edit_door_ui`]. Answers what the door painted once
@@ -4020,7 +4025,7 @@ mod tests {
         assert!(session.perform(op.clone()).refusal.is_none());
         drafts.landed(&op, Some(session.committed_doc()));
         assert!(session.perform(SessionOp::Undo).refusal.is_none());
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         assert_eq!(
             drafts
                 .take_dropped()
@@ -4037,7 +4042,7 @@ mod tests {
         let op = waiting(&session, &mut drafts);
         assert!(session.perform(op.clone()).refusal.is_none());
         drafts.landed(&op, Some(session.committed_doc()));
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         assert!(drafts.take_dropped().is_empty(), "landed, nothing is lost");
         let edit = drafts.profile_edit.as_mut().expect("reloaded");
         assert_eq!(edit.take_deferred().len(), 1, "the removal is made over it");
@@ -4171,11 +4176,11 @@ mod tests {
         let out = session.perform(formed.expect("the removal formed the op"));
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         let landed = session.committed_doc().clone();
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         let (_, formed) = click_row_menu(&session, &mut drafts, profile, super::MOVE_EARLIER, 3);
         assert!(formed.is_none(), "the second change is pending");
         assert!(session.perform(SessionOp::Undo).refusal.is_none());
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         assert!(
             session.committed_doc().bit_eq(&square),
             "undo took the removal back"
@@ -4188,7 +4193,7 @@ mod tests {
             "the pending draft went with the program it was made over"
         );
         assert!(session.perform(SessionOp::Redo).refusal.is_none());
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         assert!(
             session.committed_doc().bit_eq(&landed),
             "redo restores the removal"
@@ -4567,7 +4572,7 @@ mod tests {
         drafts: &mut Drafts,
         profile: pncad::document::RecipeNodeId,
     ) -> f64 {
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         let held = drafts
             .door_loops(session.doc(), session.tol())
             .expect("the edit door holds loops");
@@ -4683,7 +4688,7 @@ mod tests {
         drafts: &mut Drafts,
         profile: pncad::document::RecipeNodeId,
     ) -> (String, bool) {
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         let painted = crate::pane::headless::painted_text(|ui| {
             let edit = drafts
                 .profile_edit(session.committed_doc(), profile)
@@ -4851,7 +4856,7 @@ mod tests {
         profile: pncad::document::RecipeNodeId,
         nth: usize,
     ) -> Result<crate::session::OpOutcome, String> {
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         match click_door(session, drafts, profile, super::REMOVE_LOOP, nth) {
             (_, Some(op)) => Ok(session.perform(op)),
             (painted, None) => Err(painted),
@@ -4941,13 +4946,13 @@ mod tests {
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         assert_eq!(strands(&out), 1, "the removal strands the shell's name");
         let removed = session.committed_doc().clone();
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         let added = super::add_loop_label(ShapeKind::Circle);
         let (painted, formed) = click_door(&session, &mut drafts, profile, &added, 0);
         let out = session.perform(formed.unwrap_or_else(|| panic!("the circle lands: {painted}")));
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         let crossing = session.committed_doc().clone();
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         let edit = drafts
             .profile_edit(session.committed_doc(), profile)
             .expect("open");
@@ -5084,7 +5089,7 @@ mod tests {
             });
             assert!(out.refusal.is_none(), "{:?}", out.refusal);
         }
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         let kept = drafts
             .profile_edit
             .as_ref()

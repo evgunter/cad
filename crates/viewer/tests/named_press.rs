@@ -21,7 +21,9 @@ mod driven {
     use pncad::document::{Doc, DocEdit, Node, Operand, ProfileProgram, RecipeNodeId};
     use pncad::geom_core::Tol;
     use viewer::app::drive::Driver;
+    use viewer::placement::PlacementEditor;
     use viewer::session::{BooleanSpec, DocSession, PatternRuleSpec, Refusal, Relation, SessionOp};
+    use viewer::tools::{ToolKind, Tools, Way};
 
     /// The plate: 160 × 40 × 10 mm.
     const PLATE: [f64; 3] = [0.16, 0.04, 0.01];
@@ -459,64 +461,175 @@ mod driven {
         assert!(typed(&driver), "{}", driver.dump());
     }
 
+    /// A boolean tool holding the plate and the held copy, waiting behind
+    /// the placement editor on that copy.
+    fn waiting(doc: &Doc<ProfileProgram>, picks: [RecipeNodeId; 2]) -> Tools {
+        let mut tools = Tools::new();
+        tools.open(ToolKind::Boolean);
+        for pick in picks {
+            tools.boolean_mut().expect("open").pick(doc, pick);
+        }
+        let news = tools.edit_in_the_way(|tools| {
+            tools.open_placement_or_news(PlacementEditor::edit(doc, picks[1]))
+        });
+        assert!(news.is_none() && tools.placement().is_some(), "premise");
+        tools
+    }
+
+    /// The waiting tool's picks, as they are said.
+    const WAITING: &str = "boolean tool: member 1 (Extrude 1) and member 2 (Place 2)";
+
+    /// What was let go of, as the line says it.
+    fn dropped(tools: &mut Tools) -> Vec<String> {
+        let dropped = tools.take_dropped(None);
+        dropped.iter().map(ToString::to_string).collect()
+    }
+
     /// **The tool waits behind every placement editor, and nothing
     /// else**: one opened from another closes onto it with its picks, and
     /// another tool or document lets them go, said by name.
     #[test]
     fn a_waiting_boolean_tool_comes_back_or_is_said() {
-        use viewer::placement::PlacementEditor;
-        use viewer::tools::{ToolKind, Tools};
         let tol = pncad::tolerance::witness();
         let (session, plate, held) = mated_copies("named-press-waits", tol);
         let doc = session.committed_doc();
         let other = doc.placements()[0];
         assert_ne!(other, held, "premise: another placement");
-        let waiting = || {
-            let mut tools = Tools::new();
-            tools.open(ToolKind::Boolean);
-            for pick in [plate, held] {
-                tools.boolean_mut().expect("open").pick(doc, pick);
-            }
-            let _ = tools.edit_in_the_way(|tools| {
-                tools.open_placement_or_news(PlacementEditor::edit(doc, held))
-            });
-            tools
-        };
+        let waiting = || waiting(doc, [plate, held]);
         for next in [held, other] {
             let mut tools = waiting();
             let _ = tools.open_placement_or_news(PlacementEditor::edit(doc, next));
             assert_eq!(tools.open_kind(), Some(ToolKind::Place));
             tools.close();
             assert_eq!(tools.boolean().expect("back").picks(), [plate, held]);
-            assert!(tools.take_dropped().is_empty(), "nothing is lost");
+            assert_eq!(dropped(&mut tools), [""; 0], "nothing is lost");
         }
-        let said = |mut tools: Tools| -> Vec<String> {
+        type Door<'a> = (&'a str, &'a dyn Fn(&mut Tools));
+        let doors: [Door; 3] = [
+            ("another tool was opened", &|tools| {
+                tools.open(ToolKind::Shell)
+            }),
+            ("another document took this one's place", &|tools| {
+                tools.document_replaced()
+            }),
+            ("the tool was closed", &|tools| tools.leave()),
+        ];
+        for (why, leave) in doors {
+            let mut tools = waiting();
+            leave(&mut tools);
             tools.close();
             assert!(tools.boolean().is_none(), "it is gone");
-            tools
-                .take_dropped()
-                .iter()
-                .map(ToString::to_string)
-                .collect()
+            assert_eq!(
+                dropped(&mut tools),
+                [format!("{WAITING} were discarded — {why}")]
+            );
+        }
+    }
+
+    /// **What each way out says beforehand is what it then lets go of**:
+    /// the editor's changes whichever way, the waiting picks only where
+    /// the tool does not wait on or come back.
+    #[test]
+    fn a_way_out_says_the_waiting_picks_only_where_they_go() {
+        let tol = pncad::tolerance::witness();
+        let (session, plate, held) = mated_copies("named-press-ways", tol);
+        let doc = session.committed_doc();
+        for changed in [false, true] {
+            for (way, picks_go) in [
+                (Way::Close, false),
+                (Way::Open(ToolKind::Boolean), false),
+                (Way::Open(ToolKind::Place), false),
+                (Way::Open(ToolKind::Shell), true),
+                (Way::Leave, true),
+            ] {
+                let mut tools = waiting(doc, [plate, held]);
+                if changed {
+                    let editor = tools.placement_mut().expect("open");
+                    editor.strike(0, true);
+                }
+                let before: Vec<String> = tools
+                    .leaving_loses(way, None)
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect();
+                match way {
+                    Way::Close => tools.close(),
+                    Way::Open(kind) => tools.open(kind),
+                    Way::Leave => tools.leave(),
+                }
+                let after = dropped(&mut tools);
+                let at = format!("{way:?}, changed: {changed}: {before:?}, {after:?}");
+                assert_eq!(before.len(), after.len(), "{at}");
+                for (before, after) in before.iter().zip(&after) {
+                    assert!(after.starts_with(before.as_str()), "{at}");
+                }
+                assert_eq!(
+                    before.len(),
+                    usize::from(changed) + usize::from(picks_go),
+                    "{at}"
+                );
+                assert_eq!(before.iter().any(|said| said == WAITING), picks_go, "{at}");
+            }
+        }
+    }
+
+    /// **The hovers say it, and the pane shows the editor alone**: Close
+    /// gives the picks back and names none, another tool's entry names
+    /// them.
+    #[test]
+    fn the_waiting_picks_are_named_where_a_press_drops_them() {
+        let tol = pncad::tolerance::witness();
+        let (mut session, ..) = mated_copies("named-press-hovers", tol);
+        let picks = ["Place 4", "Place 2"];
+        let mut driver = tool_holding("named-press-hovers", &mut session, "subtract", &picks);
+        driver
+            .click(viewer::recourse::EDIT_THE_PLACEMENT, 0)
+            .expect("the editor");
+        driver.settle().expect("settles");
+        assert!(
+            !driver.shows("Clear picks"),
+            "the editor alone: {}",
+            driver.dump()
+        );
+        let warns = |driver: &mut Driver, over: &str| {
+            driver.hover(over, 0).expect("drawn");
+            let said = driver.dump().replace('⏎', " ");
+            let changes = "Place 2: the changes pending in the placement editor will be discarded";
+            assert!(said.contains(changes), "the held target: {said}");
+            said.contains("(Place 2) will be discarded")
         };
-        let mut tools = waiting();
-        tools.open(ToolKind::Shell);
-        assert_eq!(
-            said(tools),
-            [
-                "Extrude 1, Place 2: the picks held in the boolean tool were discarded — another \
-              tool was opened"
-            ]
+        assert!(!warns(&mut driver, "Close"), "{}", driver.dump());
+        driver.click("Combine", 0).expect("the menu");
+        driver.settle().expect("settles");
+        for (entry, goes) in [(ToolKind::Boolean, false), (ToolKind::Split, true)] {
+            assert_eq!(
+                warns(&mut driver, &entry.button()),
+                goes,
+                "{entry:?}: {}",
+                driver.dump()
+            );
+        }
+        driver
+            .click(&ToolKind::Split.button(), 0)
+            .expect("another tool");
+        driver.settle().expect("settles");
+        let said = driver.dump().replace('⏎', " ");
+        assert!(
+            said.contains("Place 2) were discarded — another tool was opened"),
+            "{said}"
         );
-        let mut tools = waiting();
-        tools.document_replaced();
-        assert_eq!(
-            said(tools),
-            [
-                "Extrude 1, Place 2: the picks held in the boolean tool were discarded — the \
-              document changed under them"
-            ]
-        );
+    }
+
+    /// **A commit made while the tool waits brings it back too**, and
+    /// nothing is let go of.
+    #[test]
+    fn a_commit_brings_the_waiting_boolean_tool_back() {
+        let tol = pncad::tolerance::witness();
+        let (session, plate, held) = mated_copies("named-press-committed", tol);
+        let mut tools = waiting(session.committed_doc(), [plate, held]);
+        tools.committed();
+        assert_eq!(tools.boolean().expect("back").picks(), [plate, held]);
+        assert_eq!(dropped(&mut tools), [""; 0], "nothing is lost");
     }
 
     /// **A pick whose body goes while the placement is edited is left
@@ -524,7 +637,6 @@ mod driven {
     /// back.
     #[test]
     fn a_pick_lost_behind_the_placement_editor_is_said() {
-        use viewer::tools::{ToolKind, Tools};
         let tol = pncad::tolerance::witness();
         let (mut session, plate, held) = mated_copies("named-press-lost", tol);
         let gone = common::xy_box_in(&mut session, PIN);
