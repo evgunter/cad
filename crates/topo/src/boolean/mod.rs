@@ -620,7 +620,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "curve_face_cross_end_reach" => CrossingDecision::OnEdge.subject(),
         // The end rule's run, read on the face's carrier
         // (`geom_brep::curve_face::carrier_distance::run_within`): whether
-        // a crossing is its edge's end's.
+        // a crossing is its edge's end's, or one meeting with a place the
+        // edge meets the face's boundary (`curve_face::Stored::until`).
         "curve_face_end_run"
         | "curve_face_end_run_at"
         | "curve_face_end_run_off_axis"
@@ -629,12 +630,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         }
         // How far along its edge a crossing is asked against the face's
         // boundary (`geom_brep::curve_face::Stored::near`).
-        // Whether the edge stays on the carrier from the crossing to a place
-        // it meets that boundary (`geom_brep::curve_face::Stored::until`).
-        "curve_face_near_surface"
-        | "curve_face_between"
-        | "curve_face_between_at"
-        | "curve_face_between_off_axis" => {
+        "curve_face_near_surface" => {
             "whether an edge has left the face's carrier beside a crossing"
         }
         // The order of that reading's probes along the edge
@@ -6226,10 +6222,10 @@ impl BooleanError {
             } => write!(
                 f,
                 "an edge of the {} operand crosses a face of the other operand within the \
-                 input tolerance of that face's boundary: {}. Recourse: {}",
+                 input tolerance of that face's boundary: {}. {}",
                 operand_word(*operand),
                 trim.said(),
-                geom_core::COINCIDENCE_RECOURSE,
+                geom_core::MOVE_RECOURSE,
             ),
             Self::CurvedPierceUnsupported { operand, .. } => write!(
                 f,

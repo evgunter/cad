@@ -1894,6 +1894,8 @@ fn a_crossing_is_not_read_as_a_meeting_past_a_dip_the_probes_step_over() {
 
 /// How the one crossing of `carrier` over `run` reads against `face` of `y`,
 /// and what `at` says of the point it is placed at.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls face_crossings, which
+// carries the bound; reads no bracket of its own
 fn one_side<T>(
     (y, face): (&Body<T>, FaceKey),
     carrier: &Curve3<T>,
@@ -2058,6 +2060,8 @@ fn a_crossing_over_a_lone_vertex_reads_the_vertex() {
 fn a_crossing_at_the_trims_edge_is_split_with_the_models_tangent() {
     use geom_core::{Bounds, Dual, Interval, Real, TangentSlot};
     const SINE: f64 = 1e-3;
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls face_crossings, which
+    // carries the bound; reads no bracket of its own
     fn slid<B>(slide: Dual<B>, spline: bool, behind: f64) -> Dual<B>
     where
         B: Real,
