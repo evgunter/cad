@@ -323,31 +323,36 @@ fn line_run<T: Decide>(
     use super::line_quadric::{sphere_approach, wall_approach};
     let line = carrier.as_line()?;
     let as_the_ends = as_the_ends(open);
-    let (approach, radius) = match *surface {
+    // `across` the line's rate across the axis, or past the centre.
+    let (approach, across, radius) = match *surface {
         geom::Surface::Plane { .. } => return Some(as_the_ends),
         geom::Surface::Cylinder { frame, radius, .. } => {
             let axis = geom::Line {
                 origin: frame.origin(),
                 dir: frame.axis_unit(),
             };
-            let approach = wall_approach(line, axis, run.ascending());
-            if !approach.free.is_bounded() {
-                let (at, ..) = distance(surface, carrier.eval(run.end))?;
-                let drift = line.dir.get().cross(axis.dir.get()).norm() * (run.end - run.root);
-                return Some(match run_piece(at.abs() + drift.abs(), band) {
-                    Ok(Sign::Zero) => as_the_ends,
-                    Ok(_) => Pieces::Neither(open),
-                    Err(diag) => Pieces::Neither(Some(open.unwrap_or(diag))),
-                });
-            }
-            (approach, radius.get())
+            (
+                wall_approach(line, axis, run.ascending()),
+                line.dir.get().cross(axis.dir.get()).norm(),
+                radius.get(),
+            )
         }
         geom::Surface::Sphere { frame, radius, .. } => (
             sphere_approach(line, frame.origin(), run.ascending()),
+            T::one(),
             radius.get(),
         ),
         _ => return None,
     };
+    if !approach.free.is_bounded() {
+        let (at, ..) = distance(surface, carrier.eval(run.end))?;
+        let drift = across * (run.end - run.root);
+        return Some(match run_piece(at.abs() + drift.abs(), band) {
+            Ok(Sign::Zero) => as_the_ends,
+            Ok(_) => Pieces::Neither(open),
+            Err(diag) => Pieces::Neither(Some(open.unwrap_or(diag))),
+        });
+    }
     let diag = match run_point(approach.least - radius, band) {
         Ok(Sign::Zero) => return Some(as_the_ends),
         Ok(Sign::Positive | Sign::Negative) => return Some(Pieces::Off),

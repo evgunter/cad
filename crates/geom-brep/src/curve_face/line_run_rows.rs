@@ -183,6 +183,13 @@ fn a_run_reads_the_dip_between_its_ends_and_no_other() {
 /// **A line parallel to a wall's axis reads its one distance**, having no
 /// nearest point: `0.9ε` off it is on, `5ε` off it neither, `20ε` off it
 /// off, whatever the run's length.
+///
+/// At `Interval` a direction enclosed to a milliradian either way of the
+/// axis may be the axis's or cross it, dipping a tenth of a micron into
+/// the wall over a metre between two ends on it. So such a run is neither
+/// on nor off, though its end is read exactly on.
+///
+/// Mutant: the drift across the axis not read, red at the last.
 #[test]
 fn a_run_parallel_to_the_axis_reads_its_one_distance() {
     let eps = band().zero();
@@ -204,6 +211,16 @@ fn a_run_parallel_to_the_axis_reads_its_one_distance() {
             }
         }
     }
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let lifted = straight.fixture_at(geom_core::lift::Stated(&point));
+    let (none, one) = (point(0.0), point(1.0));
+    let dir = Vec3::new(none, Interval::from_bounds(-1e-3, 1e-3), one);
+    let c = Curve3::line(Point3::new(one, none, none), UnitVec3::squared(dir));
+    let got = between(&lifted, &c, (one, none), band());
+    assert!(
+        matches!(got, Between::Undecided(Some(_))),
+        "a direction not told from the axis's: {got:?}"
+    );
 }
 
 /// **A root enclosed over a long stretch loses no run that the exact root
@@ -218,7 +235,9 @@ fn a_run_parallel_to_the_axis_reads_its_one_distance() {
 /// - the same dip under a root whose enclosure holds both its crossings:
 ///   neither on nor off, since from one of them the run crosses the dip.
 ///
-/// Mutant: the nearest approach's side not asked, red at the second.
+/// Mutants: the nearest approach's side not asked, red at the second; the
+/// approach's distance read without its reading from the free approach
+/// (`line_quadric`), red at the first at ε 1e-12.
 #[test]
 fn a_wide_root_joins_what_the_exact_root_joins() {
     let eps = band().zero();
