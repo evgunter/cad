@@ -1057,8 +1057,8 @@ fn the_hard_loops_beside_the_edge_decline() {
 /// middle leaves the axis and comes back to it once, a fifth of the radius
 /// past the face, so that one side of the wall touches the cylinder there
 /// and the other is tangent to it all along. With a face that reaches past
-/// the touch it declines, which is the control. Red with a point past the
-/// end read as a contact.
+/// the touch it declines, which is the control. Red with the wall at the end
+/// not set aside.
 #[test]
 fn a_tube_off_the_rim_that_touches_again_past_it_clears() {
     let [frame, _] = frames();
