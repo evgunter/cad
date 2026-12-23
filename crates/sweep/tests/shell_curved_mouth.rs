@@ -1137,13 +1137,9 @@ fn a_band_of_two_branches_refuses_typed() {
     }
 }
 
-/// The unit ball cut to `z ≥ h`, its pole along `pole`, with its sphere
-/// face opened at thickness `t`; and the closed form of its volume.
-fn opened_cap(
-    h: f64,
-    pole: Vec3<f64>,
-    t: f64,
-) -> (Result<topo::Shelled<f64>, ShellError<f64>>, f64) {
+/// The unit ball cut to `z ≥ h`, its pole along `pole`: the boolean's
+/// refusal where the cut's plane passes the pole in band.
+fn cap(h: f64, pole: Vec3<f64>) -> Result<Body<f64>, topo::BooleanError> {
     let tol = Tol::witness();
     let slab: Body<f64> = sweep::test_support::brick((-2.0, 2.0), (-2.0, 2.0), (h, 2.0), tol);
     let ball = ball_poled(1.0, Vec3::new(0.0, 0.0, 0.0), pole.normalize(), tol);
@@ -1151,14 +1147,18 @@ fn opened_cap(
         &finished("ball", ball, tol),
         &finished("slab", slab, tol),
         tol,
-    )
-    .expect("the cap is cut");
-    let cap = &cut.body().expect("the cap is a body").body;
-    let volume = cap_volume(1.0, 1.0 - h) - cap_volume(1.0, 1.0 - h - t);
-    (
-        open(cap, &faces_on(cap, geom::SurfaceKind::Sphere), t),
-        volume,
-    )
+    )?;
+    Ok(Body::clone(&cut.body().expect("the cap is a body").body))
+}
+
+/// `cap`'s sphere face opened at thickness `t`.
+fn opened(cap: &Body<f64>, t: f64) -> Result<topo::Shelled<f64>, ShellError<f64>> {
+    open(cap, &faces_on(cap, geom::SurfaceKind::Sphere), t)
+}
+
+/// The volume left of the cap `z ≥ h` opened at thickness `t`.
+fn rim_volume(h: f64, t: f64) -> f64 {
+    cap_volume(1.0, 1.0 - h) - cap_volume(1.0, 1.0 - h - t)
 }
 
 /// The opened `shelled` is one seamed band between two discs, holds
@@ -1197,8 +1197,8 @@ fn a_cap_whose_pole_is_near_its_rim_opens_to_a_seamed_band() {
     ] {
         let at = format!("d = {d}, direction {k}");
         let (s, c) = (f64::from(k) * PI / 9.0).sin_cos();
-        let (shelled, volume) = opened_cap(0.5, Vec3::new(d * rho * c, d * rho * s, 0.5), 0.01);
-        is_a_seamed_band(&at, &shelled.expect(&at), volume);
+        let cap = cap(0.5, Vec3::new(d * rho * c, d * rho * s, 0.5)).expect(&at);
+        is_a_seamed_band(&at, &opened(&cap, 0.01).expect(&at), rim_volume(0.5, 0.01));
     }
 }
 
@@ -1206,7 +1206,8 @@ fn a_cap_whose_pole_is_near_its_rim_opens_to_a_seamed_band() {
 /// too.** The rim's one vertex is the pole, so the rim has no turn about
 /// the axis; the cap holds the near pole inside, and its boundary goes
 /// round that. With the rim off the pole by rounding, or by about ε at
-/// the default tolerance, the cap opens the same way or refuses.
+/// the default tolerance, the cap opens the same way, or its cut or its
+/// opening refuses.
 #[test]
 fn a_cap_whose_rim_passes_through_a_pole_opens_to_a_seamed_band() {
     let (h, rho) = (-0.3, 0.91f64.sqrt());
@@ -1215,9 +1216,15 @@ fn a_cap_whose_rim_passes_through_a_pole_opens_to_a_seamed_band() {
         for off in [0.0, 1e-13, 1e-9, -1e-9] {
             let at = format!("direction {k}, off by {off}");
             let d = 1.0 + off;
-            let (shelled, volume) = opened_cap(h, Vec3::new(d * rho * c, d * rho * s, h), 0.01);
-            match shelled {
-                Ok(shelled) => is_a_seamed_band(&at, &shelled, volume),
+            let cap = match cap(h, Vec3::new(d * rho * c, d * rho * s, h)) {
+                Ok(cap) => cap,
+                Err(e) => {
+                    assert!(off != 0.0, "{at}: the cut: {e:?}");
+                    continue;
+                }
+            };
+            match opened(&cap, 0.01) {
+                Ok(shelled) => is_a_seamed_band(&at, &shelled, rim_volume(h, 0.01)),
                 Err(e) => assert!(off != 0.0, "{at}: {e:?}"),
             }
         }

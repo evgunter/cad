@@ -17,7 +17,7 @@ of an edge's nine stations to the next. Where the chart's axis passes
 between the arc and the chord of two stations, that step goes the wrong
 way round, and a rim that winds the period is laid flat as one that comes
 back. `canonicalize_chart` asks this ordering of a slit's two sides before
-it asks `band_seam` whether the slit is a band's seam, so two such rims
+it asks `sides_turn` whether the slit is a band's seam, so two such rims
 could be read as a hole and its outer loop.
 
 **No verb reaches it as far as measured.** It needs a chart that wraps
