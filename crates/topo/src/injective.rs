@@ -62228,16 +62228,36 @@ mod posed_rows {
         );
         let (read, first) = taken_by(all);
         assert_eq!(first, fresh, "each is presented");
-        // Two asks that differ in one part of the key alone, presented apart.
-        for (part, one, other) in [
-            ("u's low end", (0, 0), (12, 0)),
-            ("u's high end", (0, 0), (4, 0)),
-            ("v's low end", (0, 0), (3, 0)),
-            ("v's high end", (0, 0), (1, 0)),
-            ("the edges", (0, 0), (0, 2)),
-            ("the vertices", (0, 0), (0, 1)),
-        ] {
-            assert_ne!(read[one.0][one.1], read[other.0][other.1], "{part}");
+        // For each part of the key, two asks that differ in it alone and are
+        // presented apart.
+        let mut asks = Vec::new();
+        for ((u, v), row) in cells.iter().zip(&read) {
+            for ((edges, vertices), read) in nears.iter().zip(row) {
+                let part = |x: &dyn core::fmt::Debug| format!("{x:?}");
+                let key = [
+                    part(&u.0),
+                    part(&u.1),
+                    part(&v.0),
+                    part(&v.1),
+                    part(edges),
+                    part(vertices),
+                ];
+                asks.push((key, read));
+            }
+        }
+        for (i, part) in ["u.0", "u.1", "v.0", "v.1", "edges", "vertices"]
+            .into_iter()
+            .enumerate()
+        {
+            let apart = asks.iter().enumerate().any(|(n, (k, read))| {
+                asks[..n].iter().any(|(l, other)| {
+                    read != other && (0..k.len()).all(|j| (k[j] == l[j]) == (j != i))
+                })
+            });
+            assert!(
+                apart,
+                "no two asks differ in {part} alone and in what they read"
+            );
         }
         assert_eq!(taken_by(all).1, kept, "and then kept");
         store.age();
