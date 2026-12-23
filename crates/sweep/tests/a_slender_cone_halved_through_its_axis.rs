@@ -67,15 +67,22 @@ const TANK: (f64, f64, f64) = (10.0, 1e-4, 10.0);
 const TUBE: (f64, f64, f64) = (1.0, 1e-5, 10.0);
 const COLUMN: (f64, f64, f64) = (0.5, 2e-3, 5.0);
 
-/// Whether the run reads the vessels whose apexes are 1,000 km off.
-fn reads_the_far_apexes() -> bool {
+/// Whether the run's box holds the wall of a vessel whose apex is 1,000 km
+/// off.
+fn reads_the_tank() -> bool {
     test_utils::eps_row(Tol::witness().eps()) != "least"
+}
+
+/// [`reads_the_tank`], where the tube's taper is also decided: at 1e-6 it
+/// is inside the band.
+fn reads_the_tube() -> bool {
+    test_utils::eps_row(Tol::witness().eps()) == "1e-9"
 }
 
 /// *Breaks if* a plane through a cone's apex stores its rulings there.
 #[test]
 fn a_tank_meets_half_a_space() {
-    if reads_the_far_apexes() {
+    if reads_the_tank() {
         halves(TANK, topo::intersect);
     }
 }
@@ -83,7 +90,7 @@ fn a_tank_meets_half_a_space() {
 /// *Breaks if* as [`a_tank_meets_half_a_space`].
 #[test]
 fn a_tank_less_half_a_space() {
-    if reads_the_far_apexes() {
+    if reads_the_tank() {
         halves(TANK, topo::subtract);
     }
 }
@@ -91,7 +98,7 @@ fn a_tank_less_half_a_space() {
 /// *Breaks if* as [`a_tank_meets_half_a_space`].
 #[test]
 fn a_tube_meets_half_a_space() {
-    if reads_the_far_apexes() {
+    if reads_the_tube() {
         halves(TUBE, topo::intersect);
     }
 }
@@ -99,7 +106,7 @@ fn a_tube_meets_half_a_space() {
 /// *Breaks if* as [`a_tank_meets_half_a_space`].
 #[test]
 fn a_tube_less_half_a_space() {
-    if reads_the_far_apexes() {
+    if reads_the_tube() {
         halves(TUBE, topo::subtract);
     }
 }

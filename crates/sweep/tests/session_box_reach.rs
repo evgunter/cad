@@ -1250,16 +1250,16 @@ fn a_round_piece_near_the_middle_is_asked_its_carriers_extent() {
 
 /// **A 5 km mirror builds at 1e-9 and is refused at the least ε** (the
 /// geom-core README, "Stored lengths"): a slab 20 m across whose one side
-/// is an arc of radius 5 km, its cylinder's stored extent reaching about
-/// 10 km along `y`, inside the scaled box at the default ε and at 1e-6,
-/// past the session box itself at the least ε, where it is refused as a
-/// limit of the kernel naming the cylinder's axis point. *Breaks if* the
+/// is an arc of radius 5 km, its stored extent reaching about 10 km along
+/// `y`, inside the scaled box at the default ε and at 1e-6, past the
+/// session box itself at the least ε, where it is refused as a limit of
+/// the kernel naming its arc edge's centre. *Breaks if* the
 /// door's box at the least ε grows tenfold, or the mirror stops building
 /// at the default ε.
 #[test]
 fn a_5_km_mirror_builds_at_1e_9_and_is_refused_at_the_least_eps() {
     let tol = Tol::witness();
-    let got = extent_verdict(arc_slab(5e3, 10.0, tol), AxisPoint, tol);
+    let got = extent_verdict(arc_slab(5e3, 10.0, tol), Centre, tol);
     assert_eq!(got.is_ok(), !at_least(tol), "the mirror: {got:?}");
 }
 

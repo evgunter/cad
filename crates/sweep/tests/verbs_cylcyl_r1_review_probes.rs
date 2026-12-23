@@ -240,11 +240,11 @@ fn externally_tangent_walls_touch_at_every_op() {
 /// frontier, so it has none, and an answer there is held to the ceiling
 /// alone.
 ///
-/// | pose | 1e-6 | 1e-9 | 1e-12 |
+/// | pose | 1e-6 | 1e-9 | least ε |
 /// |---|---|---|---|
 /// | perpendicular unequal radii | 2.1e-6 | 3.5e-9 | 4.0e-11 |
-/// | skew axes, crossing walls | 4.8e-6 | 8.7e-9 | 5.6e-11 |
-/// | tall thin through short fat | 5.8e-7 | 1.7e-10 | 4.1e-12 |
+/// | skew axes, crossing walls | 4.8e-6 | 8.7e-9 | 4.7e-11 |
+/// | tall thin through short fat | 5.8e-7 | 1.7e-10 | 3.6e-12 |
 const CROSSED_GUARDS: &[(&str, &[(&str, f64)])] = &[
     (
         "perpendicular unequal radii",
@@ -252,11 +252,11 @@ const CROSSED_GUARDS: &[(&str, &[(&str, f64)])] = &[
     ),
     (
         "skew axes, crossing walls",
-        &[("1e-6", 2.0e-5), ("1e-9", 3.5e-8), ("least", 2.3e-10)],
+        &[("1e-6", 2.0e-5), ("1e-9", 3.5e-8), ("least", 1.9e-10)],
     ),
     (
         "tall thin through short fat",
-        &[("1e-6", 2.4e-6), ("1e-9", 7.0e-10), ("least", 1.7e-11)],
+        &[("1e-6", 2.4e-6), ("1e-9", 7.0e-10), ("least", 1.5e-11)],
     ),
 ];
 

@@ -2007,6 +2007,15 @@ failure-output = "immediate-final"
 #    4.7 s   geom-brep admission_family_rows::every_family_holds_its_reading_within_the_floor_at_the_diagonal
 #    0.43 s  profile admission_family_rows::the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal
 #    1.6 s   topo admission_family_rows::the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal
+# A slender cone cut through its axis, and three rows of the session box
+# whose file the admission-floor PR edits (local dev, ci profile, alone):
+#    0.26 s  sweep::all a_slender_cone_halved_through_its_axis::a_column_meets_half_a_space
+#    0.26 s  sweep::all a_slender_cone_halved_through_its_axis::a_tank_meets_half_a_space
+#    0.25 s  sweep::all a_slender_cone_halved_through_its_axis::a_tube_meets_half_a_space
+#    0.24 s  sweep::all a_slender_cone_halved_through_its_axis::a_column_less_half_a_space (at the line)
+#    0.37 s  sweep::all session_box_reach::a_slender_cone_face_reads_no_apex_cut_or_not
+#    0.30 s  sweep::all session_box_reach::a_bar_cutting_a_large_torus_inside_the_box_builds
+#    0.24 s  sweep::all session_box_reach::an_approximated_cap_reads_its_fits_net (at the line)
 # The stored extent's boundary row at the default eps, three 600 m slabs
 # extruded and gated (local dev, ci profile, alone):
 #    0.250 s sweep::all session_box_reach::a_round_piece_near_the_middle_is_asked_its_carriers_extent
@@ -2259,6 +2268,7 @@ not (
   (binary_id(topo) & test(=admission_family_rows::the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal)) |
   (binary_id(sweep::all) & (test(=torus_touch_off_faces::a_touch_along_a_parallel_refuses_off_its_face))) |
   (binary_id(sweep::all) & test(=session_box_reach::a_round_piece_near_the_middle_is_asked_its_carriers_extent)) |
+  (binary_id(sweep::all) & (test(=a_slender_cone_halved_through_its_axis::a_column_meets_half_a_space) | test(=a_slender_cone_halved_through_its_axis::a_tank_meets_half_a_space) | test(=a_slender_cone_halved_through_its_axis::a_tube_meets_half_a_space) | test(=a_slender_cone_halved_through_its_axis::a_column_less_half_a_space) | test(=session_box_reach::a_slender_cone_face_reads_no_apex_cut_or_not) | test(=session_box_reach::a_bar_cutting_a_large_torus_inside_the_box_builds) | test(=session_box_reach::an_approximated_cap_reads_its_fits_net))) |
   (binary_id(sweep::all) & (test(=tilted_sphere_pair::a_pierce_off_the_seam_plane_builds_under_every_boolean))) |
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
   (binary_id(geom-brep) & (test(=pair_section::spline_implicit::curved::cone_rows::a_wall_just_off_the_apex_meets_the_cone_in_a_small_loop) | test(=pair_section::spline_implicit::curved::cone_rows::a_wall_across_the_axis_meets_either_nappe_in_a_loop) | test(=pair_section::spline_implicit::curved::cone_rows::a_saddle_on_the_flank_lists_its_node_and_arcs) | test(=pair_section::spline_implicit::curved::cone_rows::a_node_within_the_band_of_the_apex_refuses) | test(=pair_section::spline_implicit::curved::cone_rows::a_wall_within_the_band_of_the_apex_is_never_misread) | test(=pair_section::spline_implicit::curved::cone_rows::a_classification_agrees_with_the_sampled_form))) |
