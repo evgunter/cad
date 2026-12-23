@@ -23,7 +23,7 @@ fn band() -> Band {
 fn about<T: Decide>(x: T, want: f64) -> bool {
     let band = Band::new(1e-6, 1e-3).unwrap();
     let off = geom_core::Margin::of(x - T::from_f64(want));
-    crate::validate::decide("tied_across_rows", off, band) == Ok(geom_core::Sign::Zero)
+    crate::validate::decide("tied_vertex_ray", off, band) == Ok(geom_core::Sign::Zero)
 }
 
 /// `body` moved by `map`, a rigid motion.
