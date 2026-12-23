@@ -2736,8 +2736,7 @@ mod plain_text_tests {
                     continue;
                 };
                 let mut body = code[open..=close].to_owned();
-                for door in ["said(&", "said_in(", "said_landed("] {
-                    let name = door.find('(').expect("a call");
+                for (door, name) in [("said(&", 4), ("said_in(", 7), ("said_landed(", 11)] {
                     while let Some(start) = body.find(door) {
                         let Some(end) = matched(&body, start + name) else {
                             break;
