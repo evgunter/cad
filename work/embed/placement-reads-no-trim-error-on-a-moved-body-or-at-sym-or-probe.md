@@ -22,11 +22,9 @@ Found by the review of PR 9642 (`placement-decides-at-the-trims-certified-error-
 
 Either must keep the bound a fact about this edge and this face, not a value assumed.
 
-## A third case: faces with a chart singularity (2026-12-20)
+## A third case: spindle sheets and collapsed splines
 
-The fix pass also places every face whose carrier has a chart singularity at the verdict band, whatever its trims carry. This covers spheres, tori and spindles, and any carrier `chart_singularity::singular_points` names: a cone's apex, a spline's collapsed side. The site is `placement_band` in `crates/topo/src/cell_region.rs`, pinned by `a_face_with_a_chart_singularity_is_placed_at_the_band`.
-
-This is conservative and safe, but it narrows the mend's reach again. R2's delta check of the fix noted it, and it is in the same family as the two cases above. A mend would read the trim's error away from the singular set and keep the band only in cells that hold a singular point.
+A face on a spindle sheet, or on a spline with a collapsed side, is placed at the verdict band whatever its trims carry (`placed_at_the_band`, `crates/topo/src/cell_region.rs`). A sphere, a ring torus and a cone are placed at their trim's error, pinned by `a_face_is_placed_at_its_trims_error_whatever_its_charts_singular_points`.
 
 ## It blocks the rest ask's wiring (2026-12-23)
 
@@ -66,7 +64,6 @@ read where its support is bit-identical and derived where it is not).
 - `Sym` and the probe answer that no two values are the same, so they
   derive too, from their brackets.
 
-The third case (a chart with a singular point is placed at the band) is
-`embed/near-region-singular-charts`'s, and this row stays open for it.
+This row stays open for the third case.
 
 **Review tier: dual, letter M** (EMBED orchestrator, 2026-12-23, before any draw): a mistake is a silent wrong verdict on a short argument.
