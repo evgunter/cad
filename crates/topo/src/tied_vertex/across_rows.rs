@@ -278,11 +278,11 @@ fn facts(body: &Body<f64>, pairs: &[[VertexKey; 2]], read: bool) -> crate::Tier3
     facts
 }
 
-/// The gate's budgets, each of its searches cut short: a pair embedded here
-/// takes under fifty splits, and one that is not refuses on them as it does
-/// on the gate's own.
+/// The gate's budgets, cut short: a pair embedded here takes under fifty
+/// splits, and one that is not refuses on these as it does on the gate's own.
 const FEW: crate::clearance::Budgets = crate::clearance::Budgets {
-    max_cell_pairs: 256,
+    max_cell_pairs: 96,
+    max_decisions: 1 << 17,
     ..crate::clearance::GATE_BUDGETS
 };
 
