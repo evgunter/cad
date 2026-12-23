@@ -413,7 +413,7 @@ changes the rule above.
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section: the one place where a failure is said in words |
 | `pane::view` | the view pane |
-| `pane::captions` | the captions under the bodies of a space that is not the world |
+| `pane::captions` | the captions under the bodies of a space that is not the world, and under a stand-in |
 | `pane::viewport` | the viewport pane |
 | `widgets` | the helpers over `egui::Ui` that the panes share |
 | `widgets::escape` | every read of the Escape key |
@@ -987,14 +987,17 @@ decided
 
 G6 has the decision. **Where a box stands depends on the recipe's
 structure alone**, so every box has one size, and a long name is cut and
-never widens it. So a changed value moves nothing. The pane fits the
-graph until the user moves it or drags its divider, and then leaves it
-alone. A selection made elsewhere brings its box into view by the least
-pan, once it has a box to bring: a node just made gets its when the
-document that holds it is evaluated, and moving the strip by hand
-first calls that pan off. One made here does not pan, and one
-made elsewhere waits while the pointer is on the pane, so no box moves
-from under it.
+never widens it. So a changed value moves nothing. The pane has the same
+share of the side panel whatever the graph holds, until the user drags
+its divider, so a node made moves nothing under it. It fits the graph
+until the user moves it, and then leaves it alone. It never makes the
+names too small to read by itself: a graph too large for that opens on
+the last thing made, and **Fit** shows all of it. A selection made
+elsewhere brings its box into view by the least pan, once it has a box
+to bring: a node just made gets its when the document that holds it is
+evaluated, and moving the strip by hand first calls that pan off. One
+made here does not pan, and one made elsewhere waits while the pointer
+is on the pane, so no box moves from under it.
 
 A box's status is a glyph, whose shape says which and whose tone says
 how loud. Every box can be reached by keyboard and screen reader, with
@@ -1049,15 +1052,30 @@ axes, and a bar shows a round length at the target's depth.
 misread**: "in the space of Extrude 1, not in the world", under its
 bodies. A body in a space of its own is drawn where it was written, so
 without the words it looks as if it stands among the world's. A picture
-of one body, or with all its bodies in the world, has no caption.
+of one body, or with all its bodies in the world, has no caption for a
+space.
+
+**A stand-in is captioned the same way**, whatever else is drawn:
+"showing Extrude 1 in place of Fillet 1", with every node that has no
+value and reads it. A body with both captions has its space's first and
+the other under it.
 
 - **A caption has one place, or is not drawn.** The place is clear of
-  everything drawn, of what else is written there, and of the other
-  captions' places. It is under a body that it is about, and no
-  body of another space reaches nearly as low there.
+  everything drawn, of what else is written there, callouts included,
+  and of the other captions' places. It is under a body that it is
+  about, and no body that it is not about reaches nearly as low there.
 - **Only the camera and the picture move it**: no caption comes, goes or
-  moves for another. It takes no pointer. Where it is not drawn, the
-  Properties pane still says the space.
+  moves for another. It takes no pointer.
+- **A stand-in is always said on the picture**, since a failed union
+  drawn as its parts looks like one that worked. One whose caption is not
+  drawn is said in a line in the corner, under the one that counts the
+  failures. The line says what it has room for, counts the rest, and says
+  them all on hover. Its place is fixed, and the callouts keep clear of it
+  while the picture shows a stand-in, whether it is drawn or not. A
+  viewport too low for it has none.
+- **The Properties pane says it of the selected body**, whether the
+  picture does or not, and of a node that a stand-in is drawn in place
+  of, with a tool open too.
 
 ## Placing
 
