@@ -589,3 +589,13 @@ change to what every constructor, split, shell and boolean calls an edge,
 with real shapes refused, so a mistake is broad and hard to back out:
 that is the dual tier. Decided before any draw. FULL reviews, a
 concurrent pair on the frozen head `954846265e4`.
+
+**The meter's run: a ruling of mine that looks wrong (2026-12-23).**
+"The greater of two runs" above let a face wide anywhere, even past the
+edge's end, answer for a strip that is narrow all along the edge: a strip
+1e-7 wide at slope 5e-5 is refused by itself, and passes as an L. The
+README says the run is *across the edge*. Candidate, being measured
+before the reviews are adjudicated: `R` is the greatest run straight
+across the edge over the edge's own stations. One value for the edge, so
+an acute corner and a sliver's tip read the edge's widest place, and a
+part of the face that lies past the edge's end lends nothing.
