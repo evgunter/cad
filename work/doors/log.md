@@ -301,3 +301,5 @@ AUTHOR's narrative is recoverable from
 - 2026-12-12 — (DOCTAIL orchestrator) Noted on `a-union-that-becomes-flush-later-can-only-be-deleted-and-re-added` that `no-docedit-splices-a-deleted-node` is closed and the DM6 it quotes is now "No edit infers a re-point" (PR 6353); the row's own question stands.
 - 2026-12-13 — (UX orchestrator) Exploratory drive 2 left evidence on `the-viewer-cannot-author-a-sweep`: a first-time author asked to sweep finds no door anywhere. By UX's bands (Ev, 2026-12-10: P0 if a thing cannot be authored at all) it reads as P0 at the window, and the node now builds. The band is DOORS' call; UX has not changed it.
 - 2026-12-20 — (cross-program sitting) Worked `a-takeover-leaves-a-feature-on-a-mirror-of-the-copy-stale` (P1) while DOORS is `ready`, on branch `doors/mirror-of-copy-repoint`. The takeover's rounds ended one round early: a name read downstream of a chain body that did not evaluate in that round read as unmoved. Fixed in `take_over::rebinds_of`; the viewer row is un-ignored and an editor-core row pins it.
+
+- 2026-12-23 — (survey session, on request in chat) `the-viewer-cannot-author-a-sweep` went P0.

@@ -1054,7 +1054,8 @@ The type is `EdgeDescription<T>`
   transverse to the locus. A locus certifiable as neither fails loudly,
   at construction exactly as at import, and so does one that reads
   definitely transverse at some stations and definitely smooth at
-  others.
+  others, unless the smooth ones lie beside an end toward which its
+  faces close (`crates/geom-brep/README.md`, C7).
 - **Whether the surfaces cross or touch is read, not stored.** The
   certificate reads it (`Intersection`, or `TangentIntersection` to
   order k), and the description keeps no second record of it. *Not yet:*
@@ -2167,7 +2168,7 @@ otherwise.
   edit recomputes only what is downstream of it. Tessellation is
   memoized per face the same way (`crates/mesh/src/memo.rs`). *Not yet:*
   a resident cache (the memo is the prior `Evaluation` the caller hands
-  back).
+  back; `work/doctail/evaluation-has-no-resident-cache.md`).
 - **Picking**: tessellation carries source-`Face` and source-`Edge`
   keys, and one service turns a ray into a `StableName`
   (`editor_core::resolve::pick::pick_face`). Each target is read under
@@ -2183,7 +2184,8 @@ otherwise.
   stopped part-way holds no result. The budget counts index values as
   families are listed, before anything is built, and no document caps a
   family. *Not yet:* progress reporting, and yield points inside one
-  long operation.
+  long operation
+  (`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`).
 - **Selection stability across edits**, the user face of [identity]: one
   `StableName` type for recipe references and selections, with
   resolution, a diagnosis ladder, and `Rebind`, which offers and never
@@ -2338,7 +2340,7 @@ pages condense have notes in `docs/doc-ledger/`. Live work is on
 | `crates/topo/README.md` | CONTACT-DESIGN C1–C8, contact census, glued contact and the routing of a tangent rim (C7); the CENSUS-REST-CLOSURE-DESIGN clauses, at-rest identity | #178; #965 |
 | `crates/profile/README.md` | PROFILES-V2-DESIGN V1–V8, profiles as programs; ENCLOSING-TANGENCY-DESIGN, the ρ < 0 fillet tangency nothing reaches | V1–V8; #1210 |
 | `crates/sweep/README.md` | ARMS3-DESIGN A3-1…A3-3, the sphere×sphere fillet and run-outs; the blend vocabulary V1–V4 | #992 |
-| `crates/verbs/README.md` | VERB-SEAT-DESIGN S1–S4, V1–V4, P1–P3, one verb vocabulary | #1388, #1870, #1983, #1997, #5457 |
+| `crates/verbs/README.md` | VERB-SEAT-DESIGN S1–S4, V1–V4, P1, one verb vocabulary | #1388, #1870, #1983, #1997, #5457 |
 | `crates/mesh/README.md` | `[mesh.sizing]`, the mesher's sizing rule | #5708 |
 | `crates/editor-core/README.md` | SOLVER-DESIGN W1–W9, the witness mechanism; PROFILE-LIFT-DESIGN PP1–PP6, the profile-parameter lift; GROUP-BOOLEAN-DESIGN, a union over copies | #79; #1151, with a recorded hedge; #496, option A′ |
 | `crates/editor-core/src/names/README.md` | NAMING-DESIGN N1–N7, persistent naming | #74 |
@@ -2364,7 +2366,7 @@ pages condense have notes in `docs/doc-ledger/`. Live work is on
 
 | Document | What it is |
 |---|---|
-| `docs/KERNEL-VERBS.md` | The modeling verbs the kernel has and lacks |
+| `docs/KERNEL-VERBS.md` | The modeling verbs the kernel lacks, and the limits of those it has |
 | `docs/K-REPORT.md` | The evidence behind K = 10 |
 | `docs/predicate-dimension-audit.md` | Which predicates compare dimensioned quantities; its *Findings* section is live |
 | `work/perf/plan.md` | The performance plan (PERF-PLAN); what is ratified of it is in [determinism] |
@@ -2443,7 +2445,7 @@ Where the clauses of this document at commit `95c77e152a` now live.
 | Old | Now |
 |---|---|
 | The central commitment | [pure-model] |
-| D1 | [topology]; D1's frontier (c)–(f) moved to `docs/KERNEL-VERBS.md`, where (c), (d) and (f) stand and (e) is discharged |
+| D1 | [topology]; D1's frontier (c)–(f) moved to `docs/KERNEL-VERBS.md`, where (c) and (f) stand and the others are discharged |
 | D2 | [edges] |
 | D3 | [surfaces]; "One reading per question" is [one-way.readings]; "What a consumer does with the answer" is [verdicts.consumers] |
 | D4 | [tolerance]; ¶1 is [tolerance.epsilon] with [tolerance.recourse] (the two-tolerance principle and its (i)–(iv)), [tolerance.chordal], [tolerance.measure] and [tolerance.margins]; ¶2 [tolerance.residuals]; ¶3 [tolerance.typed-failure]; ¶4 [tolerance.units]; ¶5 [tolerance.boundary] |
