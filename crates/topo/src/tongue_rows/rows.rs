@@ -617,10 +617,22 @@ fn the_pair_read_but(
     let built = built.expect("a build that does not panic returns its body");
     let geometric = match crate::test_support::geometric_but(&built.body, tol(), expected) {
         Ok(geometric) => geometric,
+        // An edge shorter than the band never clears a face it leaves
+        // along, so a scaffold's edges refuse against their faces too.
         Err(errors)
             if errors
                 .iter()
-                .all(|e| matches!(e, crate::ValidationError::ScaffoldAtRest { .. })) =>
+                .any(|e| matches!(e, crate::ValidationError::ScaffoldAtRest { .. }))
+                && errors.iter().all(|e| {
+                    matches!(
+                        e,
+                        crate::ValidationError::ScaffoldAtRest { .. }
+                            | crate::ValidationError::EdgeAlongFaceUnread {
+                                cause: crate::AlongRefused::Flat,
+                                ..
+                            }
+                    )
+                }) =>
         {
             return Err(Unbuilt::ScaffoldAtRest);
         }
