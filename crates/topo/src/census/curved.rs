@@ -534,7 +534,7 @@ fn on_conventional_vertex<T: Decide>(body: &Body<T>, r: &Read<T>) -> bool {
 /// A meeting on two edges' interiors, as pass 5′ reports it.
 pub(crate) struct Interior<T: Real> {
     /// The meeting's point.
-    pub(super) point: Point3<T>,
+    pub(crate) point: Point3<T>,
     /// The margin the first edge's reading put it on that edge by.
     pub(super) margin: MarginDiag,
     /// Its parameter on each edge's carrier, the first edge's first.
@@ -618,27 +618,36 @@ pub(super) fn meet_unlogged<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    meet_unlogged_where(a, b, band, true)
+    meet_unlogged_past(a, b, &[], band).0
 }
 
-/// [`meet_unlogged`], its refusal's escalations on the log only where
-/// `rests`: a reader that finds nothing in a refusal (tier 3's loop
-/// arm on two edges that share a point, `crate::loop_crossing`) rests no
-/// answer on them, so they are no cue to refine.
+/// [`meet_unlogged`], with what it could not read past the ends `ends`
+/// the two spans share
+/// ([`geom_brep::curve_pair::MeetRefusal::past_ends`]). Its escalations
+/// are on the log only where something is: a reader whose corner arm reads
+/// the shared end (tier 3's loop arm, `crate::loop_crossing`) rests no
+/// answer on a refusal about that end alone, so it is no cue to refine.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it refuses its escalations are the node's cue, where it decides they were superseded by the decision"
 )]
-pub(crate) fn meet_unlogged_where<T: geom::StoresFoot>(
+pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
+    ends: &[(SpanEnd, SpanEnd)],
     band: Band,
-    rests: bool,
-) -> Result<Meetings<T>, MeetRefusal<T>> {
+) -> (Result<Meetings<T>, MeetRefusal<T>>, Option<MeetFault>) {
     geom_core::k_stats::unlogged_but_escalations(
         "F54",
-        || geom_brep::curve_pair::meet(a, b, band),
-        |met| rests && met.is_err(),
+        || {
+            let met = geom_brep::curve_pair::meet(a, b, band);
+            let past = match &met {
+                Ok(_) => None,
+                Err(refusal) => refusal.past_ends(a, b, ends),
+            };
+            (met, past)
+        },
+        |(_, past)| past.is_some(),
     )
 }
 

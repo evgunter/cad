@@ -120,39 +120,19 @@ impl RecordedPairs {
 /// **The meetings tier 3 handed on that no record backs**
 /// (`[topology.tiers]` item 3), as the census names a meeting it finds
 /// unrecorded:
-///
-/// - each pair of edges leaving a vertex along one carrier
-///   ([`crate::rest_facts::Coincident`]) that no edge–edge record backs,
-///   witnessed at the vertex;
-/// - each touch of a face's boundary with itself
-///   ([`crate::rest_facts::SelfTouch`]) that no record of its two cells
-///   backs.
+/// each ([`crate::rest_facts::SelfTouch`]) that no record of its two
+/// cells backs, an overlap's an edge–edge one.
 ///
 /// Shared bounds back nothing: two edges between the same two point keys
 /// are owed their record. A pair a record backs is the confirmation's
 /// ([`confirm_only`]), which reads a coincidence's two wedges.
-pub(crate) fn unbacked<T: geom_core::Real>(
-    body: &Body<T>,
+pub(crate) fn unbacked(
     handed: crate::rest_facts::Coincidences,
     recorded: &RecordedPairs,
 ) -> Vec<ValidationError> {
-    use super::CensusContact as C;
-    let (pairs, touches) = handed.into_parts();
-    let coincident = pairs.into_iter().map(|c| {
-        let [a, b] = c.edges;
-        let Some(vertex) = body.get_vertex(c.vertex) else {
-            unreachable!(
-                "tier 3 handed on a coincidence at {:?}, which the body it read does not hold",
-                c.vertex
-            )
-        };
-        crate::rest_facts::SelfTouch {
-            contact: C::EdgeEdgeOverlap { a, b },
-            witness: super::witness(body.point_of(c.vertex, vertex)),
-        }
-    });
-    coincident
-        .chain(touches)
+    handed
+        .into_touches()
+        .into_iter()
         .filter(|touch| !recorded.states(&touch.contact))
         .map(|touch| ValidationError::UnrecordedContact {
             contact: touch.contact,

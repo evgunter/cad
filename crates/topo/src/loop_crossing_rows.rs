@@ -112,7 +112,7 @@ fn arm(body: &Body<f64>) -> (Vec<ValidationError>, Vec<CensusContact>) {
             )
         })
         .collect();
-    let touches = handed.into_parts().1;
+    let touches = handed.into_touches();
     (
         words,
         touches

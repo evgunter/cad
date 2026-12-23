@@ -218,64 +218,38 @@ pub struct Tier3Facts<T: geom_core::Real> {
 /// DL5.3). Kept beside the verdict, never decided again here.
 pub type HeldResidual<T> = <T as geom_core::Real>::Carries<Option<geom_brep::Recorded<T>>>;
 
-/// **Two edges leaving a vertex along one carrier**, as tier 3 found
-/// them (`crate::tied_vertex::settle`): a coincidence, not a tie, so no
-/// fact of it is kept.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Coincident {
-    pub(crate) vertex: VertexKey,
-    /// The two edges, in key order.
-    pub(crate) edges: [EdgeKey; 2],
-}
-
-/// **A face's boundary touching itself**, as tier 3 found it
-/// (`crate::loop_crossing`): the touch in the census's words, with the
-/// point it was read at. A touch is the solid meeting itself, so no fact
-/// of it is kept.
+/// **A place the solid meets itself**, as tier 3 found it, in the
+/// census's words: two edges leaving a vertex along one carrier
+/// (`crate::tied_vertex::settle`), a coincidence and not a tie, or a
+/// face's boundary touching itself (`crate::loop_crossing`). No fact of
+/// it is kept.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SelfTouch {
     pub(crate) contact: crate::CensusContact,
-    /// The point, as [`crate::census::witness`] spells it.
+    /// A point it was read at, as [`crate::census::witness`] spells it.
     pub(crate) witness: String,
 }
 
-/// **The meetings tier 3 found and leaves to the gate**: the
-/// coincidences and the self-touches, each once, returned beside its
-/// facts and never among them. The at-rest gate takes them
-/// ([`Self::into_parts`]) and refuses each that no record backs; every
-/// other reader of tier 3 says it leaves them
-/// ([`Self::left_to_the_gate`]).
+/// **The meetings tier 3 found and leaves to the gate**
+/// ([`SelfTouch`]), each once, returned beside its facts and never among
+/// them. The at-rest gate takes them ([`Self::into_touches`]) and refuses
+/// each that no record backs; every other reader of tier 3 says it leaves
+/// them ([`Self::left_to_the_gate`]).
 #[derive(Debug, Default)]
 #[must_use]
-pub(crate) struct Coincidences {
-    pairs: Vec<Coincident>,
-    touches: Vec<SelfTouch>,
-}
+pub(crate) struct Coincidences(Vec<SelfTouch>);
 
 impl Coincidences {
-    /// Hands on `found`, once per pair of edges.
-    pub(crate) fn hand_on(&mut self, found: Coincident) {
-        if !self.pairs.iter().any(|c| c.edges == found.edges) {
-            self.pairs.push(found);
+    /// Hands on `found`, once per contact.
+    pub(crate) fn hand_on(&mut self, found: SelfTouch) {
+        if !self.0.iter().any(|t| t.contact == found.contact) {
+            self.0.push(found);
         }
     }
 
-    /// Hands on `found`, once per touch, and not where two edges' overlap
-    /// is handed on as their coincidence already.
-    pub(crate) fn hand_on_touch(&mut self, found: SelfTouch) {
-        let coincident = matches!(
-            found.contact,
-            crate::CensusContact::EdgeEdgeOverlap { a, b }
-                if self.pairs.iter().any(|c| c.edges == [a, b])
-        );
-        if !coincident && !self.touches.iter().any(|t| t.contact == found.contact) {
-            self.touches.push(found);
-        }
-    }
-
-    /// The pairs and the touches, for the gate that reads them.
-    pub(crate) fn into_parts(self) -> (Vec<Coincident>, Vec<SelfTouch>) {
-        (self.pairs, self.touches)
+    /// The meetings, for the gate that reads them.
+    pub(crate) fn into_touches(self) -> Vec<SelfTouch> {
+        self.0
     }
 
     /// **Read by no one here**: a door that runs tier 3 alone, or a

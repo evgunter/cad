@@ -29,11 +29,13 @@
 //! backs. Tier 3 keeps no fact of it.
 //!
 //! **What refuses undecided.** A decided meeting whose sectors do not
-//! read, and two edges that share no point key where the reader does not
-//! decide whether they meet. Two edges that share a point key always
-//! stand within the band of each other beside it, so a refusal of the
-//! reader is no finding there: such a pair is read for a crossing alone,
-//! at the meetings decided.
+//! read, and two edges where the reader does not decide whether they
+//! meet. Two edges that share a point key stand within the band of each
+//! other beside it, so the reader may place no cut there, and says so of
+//! the one piece of an edge that holds the shared end
+//! ([`geom_brep::curve_pair::MeetRefusal::past_ends`]). That piece is the
+//! corner's, whose sides the corner arm reads; whatever else the reader
+//! could not read refuses, and every meeting it decided is read.
 //!
 //! **The residue.** An edge on a `Spiric`, NURBS or periodic carrier is
 //! not read against another: the reader would walk it, which no closed
@@ -122,10 +124,13 @@ impl<T: geom_core::Real> Read<'_, T> {
         }
     }
 
-    fn shares_a_point(&self, other: &Self) -> bool {
-        self.ends
-            .iter()
-            .any(|(_, k)| other.ends.iter().any(|(_, l)| k == l))
+    /// The ends of each at which the two stand on one point key.
+    fn shared_ends(&self, other: &Self) -> Vec<(SpanEnd, SpanEnd)> {
+        const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
+        ENDS.into_iter()
+            .flat_map(|x| ENDS.map(|y| (x, y)))
+            .filter(|&(x, y)| self.end(x).1 == other.end(y).1)
+            .collect()
     }
 
     fn shares_a_vertex(&self, other: &Self) -> bool {
@@ -313,50 +318,49 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         if a.straight && b.straight && a.shares_a_vertex(b) {
             return None;
         }
-        let near = a.shares_a_point(b);
-        let (points, shared) =
-            match crate::census::meet_unlogged_where(&a.span, &b.span, self.band, !near) {
-                Ok(met) => (met.points, met.shared),
-                Err(refusal) => {
-                    if !near {
-                        let cells = [Cell::Edge(a.edge), Cell::Edge(b.edge)];
-                        let named = format_args!("loop edges {:?} and {:?}", a.edge, b.edge);
-                        self.undecide(
-                            cells,
-                            match crate::census::meeting_unread(refusal.fault, named) {
-                                Ok(why) => SelfMeetingUnread::Unread(why),
-                                Err(diag) => SelfMeetingUnread::Escalated(diag),
-                            },
-                        );
-                    }
-                    (refusal.found, refusal.shared)
-                }
-            };
-        let run = shared.is_some() && self.share_a_run(a, b);
-        if let (true, Some(sense), Some(first)) = (run, shared, points.first()) {
+        let ends = a.shared_ends(b);
+        let (met, unread) =
+            crate::census::meet_unlogged_past(&a.span, &b.span, &ends, self.band);
+        if let Some(fault) = unread {
+            let cells = [Cell::Edge(a.edge), Cell::Edge(b.edge)];
+            let named = format_args!("loop edges {:?} and {:?}", a.edge, b.edge);
+            self.undecide(
+                cells,
+                match crate::census::meeting_unread(fault, named) {
+                    Ok(why) => SelfMeetingUnread::Unread(why),
+                    Err(diag) => SelfMeetingUnread::Escalated(diag),
+                },
+            );
+        }
+        let (points, shared) = match met {
+            Ok(met) => (met.points, met.shared),
+            Err(refusal) => (refusal.found, refusal.shared),
+        };
+        let run = shared.and_then(|sense| Some((sense, self.shared_run(a, b)?)));
+        if let Some((sense, on_run)) = run {
             // The face's half-disc lies on one side of each run as the
             // loop runs it.
             if (a.forward == b.forward) == (sense == Sense::Same) {
                 return Some([Cell::Edge(a.edge), Cell::Edge(b.edge)]);
             }
             let [a, b] = crate::census::ordered(a.edge, b.edge);
-            self.touch(CensusContact::EdgeEdgeOverlap { a, b }, first.point);
+            self.touch(CensusContact::EdgeEdgeOverlap { a, b }, on_run);
         }
         points
             .iter()
             // A point of the run inside both edges is no meeting of its own.
-            .filter(|m| !(run && matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }))))
+            .filter(|m| !(run.is_some() && matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }))))
             .find_map(|m| self.meeting(a, b, m))
     }
 
-    /// Whether two edges read as one curve run along each other for a
-    /// length, as the census reads an overlap: two arcs of one circle may
-    /// share its curve and meet at their ends alone.
-    fn share_a_run(&self, a: &Read<'_, T>, b: &Read<'_, T>) -> bool {
+    /// Where two edges read as one curve run along each other for a
+    /// length, a point of the run as the census reads an overlap: two arcs
+    /// of one circle may share its curve and meet at their ends alone.
+    fn shared_run(&self, a: &Read<'_, T>, b: &Read<'_, T>) -> Option<Point3<T>> {
         if a.straight {
             crate::census::line_overlap(self.body, a.edge, b.edge, self.band)
         } else {
-            crate::census::curved_overlap(self.body, a.edge, b.edge, self.band).is_some()
+            crate::census::curved_overlap(self.body, a.edge, b.edge, self.band).map(|met| met.point)
         }
     }
 
