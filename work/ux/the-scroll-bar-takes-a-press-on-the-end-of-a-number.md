@@ -5,7 +5,7 @@ title: A pane's scroll bar floats over the last 10 points of its rows and takes 
 status: open
 opened: 2026-12-23
 priority: P2
-cost: S
+cost: M
 ---
 
 Found by the second review of PR 10166 (`ux/narrow-window`).
