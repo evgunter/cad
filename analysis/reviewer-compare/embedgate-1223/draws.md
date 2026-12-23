@@ -24,6 +24,7 @@ Protocol a1a39cc344c.
 | 2026-12-23 | PR 10028 (a plane's horn of two arcs, beside a shared arc and at a vertex shared alone; into the gate) | H | DUAL, concurrent on 4df73ac1564: two readings that certify where nothing did. The byte was drawn a moment before the letter was written down, against rule 2; the letter was set without regard to it | 121 | odd, by the protocol's rule |
 | 2026-12-23 | PR 10147 (tests measure the finished body an operation returned; into main) | S | SINGLE, light, on 3a1ec3920dc: tests only, but 220 calls change what they measure | 147 | odd, by the protocol's rule |
 | 2026-12-23 | PR 10135 (a cluster of a sphere's shared row conceded only where its own width is within the band; into main) | M | SINGLE, full, on a805c7174d3: it withholds more, but the concession certifies | 228 | even, by the protocol's rule |
+| 2026-12-23 | PR 10151 (two faces of one torus across a seam of two shared edges; into main) | M | SINGLE, full, on 7db077d21b0: main's graph over the circle, offered on one more shape | 176 | even, by the protocol's rule |
 
 No draw was taken, and no row will be recorded, for units whose reviews were dispatched before this file on the orchestrator's standing Opus instruction from the Fable outage of 2026-12-06: PRs 9876, 9880, 9885, 9894, 9903, 9959 and the branch embedgate/pinned-two-face-pair. That instruction had lapsed; the orchestrator's error.
 
