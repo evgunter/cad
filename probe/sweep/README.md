@@ -4,6 +4,8 @@
   `boxfinish/probe-delete2-harness` at `69d488e368`, and one commit).
 - **Main tree:** `070c2daef1` with `probe/sweep/main-tree.patch` applied.
 - **Build,** in each: `cargo test --no-run -p editor-core --test all`, debug info off.
+- **Lists:** `ZZ_SET=every` is the narrow list with every variable singly;
+  `ZZ_SET=wide` too takes every variable, and `ZZ_W=1e-5,1e-6` replaces its widths.
 - **Run,** from `crates/editor-core`: `ZZ_CASE=<index or name> RUST_MIN_STACK=8388608
   <binary> zz_sweep::zz_case --exact --nocapture`. `ZZ_SET=wide` picks the
   list at real widths, `ZZ_LEAVES` the leaf budget (8). `sweep.py` runs a

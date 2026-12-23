@@ -6,7 +6,8 @@
 //! records around the parting.
 //!
 //! A case is built only when it is driven: `ZZ_SET=narrow` (the default) is
-//! the list above, `ZZ_SET=wide` the one at real widths, `ZZ_LEAVES` the leaf
+//! the list above, `ZZ_SET=every` that list with every variable singly,
+//! `ZZ_SET=wide` the one at real widths, `ZZ_LEAVES` the leaf
 //! budget (8), and `zz_vars` prints each wide case's boxed variables.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, unused)]
 use crate::fixture::{self, Recorder, len};
@@ -201,7 +202,8 @@ type Cases = Vec<(String, Build)>;
 fn put(out: &mut Cases, n: impl Into<String>, f: impl Fn() -> ProfileDoc + 'static) {
     out.push((n.into(), Box::new(f)));
 }
-/// A corpus document's sets of boxed variables: all, and up to four singly.
+/// A corpus document's sets of boxed variables: all, and up to four singly;
+/// each singly in the `every` list (the narrow one, whole) and the wide one.
 fn sets(name: &str, doc: &ProfileDoc) -> Vec<(String, Vec<VarId>)> {
     let ids: Vec<VarId> = vars(doc).iter().map(|x| x.0).collect();
     if ids.is_empty() {
@@ -209,6 +211,14 @@ fn sets(name: &str, doc: &ProfileDoc) -> Vec<(String, Vec<VarId>)> {
         return vec![];
     }
     let mut out = vec![(format!("{name}#all{}", ids.len()), ids.clone())];
+    if std::env::var("ZZ_SET").is_ok_and(|s| s != "narrow") {
+        out.extend(
+            ids.iter()
+                .enumerate()
+                .map(|(i, id)| (format!("{name}#v{i}"), vec![*id])),
+        );
+        return out;
+    }
     let k = ids.len().min(4);
     for j in 0..k {
         let i = (2 * j + 1) * ids.len() / (2 * k);
@@ -288,10 +298,14 @@ fn narrow() -> Cases {
 fn wide() -> Cases {
     let tol = Tol::witness();
     let mut out: Cases = vec![];
-    const W: [f64; 2] = [1.0e-4, 1.0e-3];
+    // `ZZ_W` replaces the two widths, as `1e-5,1e-6`.
+    let widths: Vec<f64> = std::env::var("ZZ_W").map_or_else(
+        |_| vec![1.0e-4, 1.0e-3],
+        |w| w.split(',').map(|w| w.parse().unwrap()).collect(),
+    );
     for cd in crate::corpus::documents() {
         for (n, ids) in sets(cd.name, &cd.doc) {
-            for w in W {
+            for w in widths.clone() {
                 let (doc, ids) = (cd.doc.clone(), ids.clone());
                 put(&mut out, format!("{n}~{w:e}"), move || {
                     relative(&doc, &ids, w)
@@ -330,7 +344,7 @@ fn wide() -> Cases {
     for (n, at) in studies {
         let a = at.clone();
         put(&mut out, format!("study:{n}@1"), move || a(1.0));
-        for w in W {
+        for w in widths.clone() {
             let a = at.clone();
             put(&mut out, format!("{n}~{w:e}"), move || {
                 let doc = a(1.0);
@@ -588,6 +602,15 @@ fn zz_case() {
                                     )
                                 })
                             });
+                            if let Some(e) = b
+                                .and_then(|r| r.escalations())
+                                .and_then(|v| v.iter().next().map(|e| format!("{e:?}")))
+                            {
+                                println!(
+                                    "   ESC {i} {id:?} {}",
+                                    e.chars().take(900).collect::<String>()
+                                );
+                            }
                             let err = ev.node_error(*id).map(|e| {
                                 format!("{:?}", e.kind)
                                     .chars()
