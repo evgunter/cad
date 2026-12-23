@@ -182,7 +182,8 @@ impl<T: Real> Run<T> {
 }
 
 /// The question whether an end of a run is decided off the object
-/// ([`run_within_reading`]), read end first and then root.
+/// ([`run_within_reading`]), read end first and then root: `Positive`
+/// where one is, whichever side it lies on.
 const END_RUN_OFF: &str = "curve_face_end_run_off";
 
 /// The most pieces [`run_on`] reads before it certifies nothing.
@@ -564,17 +565,18 @@ pub fn run_within_reading<T: Decide>(
     // and this reading leaves it open.
     let ended = |ending| Err(Ended { ending, report: () });
     let off = k_stats::read_in_turn(END_RUN_OFF, [run.end, run.root], |t| {
-        Ok::<_, core::convert::Infallible>(match dist(carrier.eval(t)) {
-            None => ended(AttemptEnd::Unread),
-            Some((dist, _)) => match decide("curve_face_end_run_at", Margin::of(dist), band) {
-                Ok(Sign::Zero) => ended(AttemptEnd::Unread),
-                Ok(side) => Ok(side),
-                Err(diag) => ended(AttemptEnd::Undecided(diag)),
-            },
+        let read = dist(carrier.eval(t)).map(|(dist, _)| end_at(dist, band));
+        Ok::<_, core::convert::Infallible>(match read {
+            Some(RunReading::Off) => Ok(Sign::Positive),
+            Some(RunReading::Uncertified(Some(diag))) => ended(AttemptEnd::Undecided(diag)),
+            Some(RunReading::On | RunReading::Unread | RunReading::Uncertified(None)) | None => {
+                ended(AttemptEnd::Unread)
+            }
         })
     });
     let an_end_in_the_gap = match off {
         Ok(Ok(_)) => return RunReading::Off,
+        // reader_door: an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out — an end in the gap leaves its escalation on the node, and the run is read on its pieces
         Ok(Err(unanswered)) => matches!(unanswered, Unanswered::Escalated { .. }),
         Err(never) => match never {},
     };

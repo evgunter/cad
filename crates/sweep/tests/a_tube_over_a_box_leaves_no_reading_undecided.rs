@@ -153,9 +153,27 @@ fn a_bend_decides_at_sym_at_a_sixteenth_of_eps() {
     a_bend_decides_at_sym("minor", narrow(), false);
 }
 
+/// Whether the door builds a bend over a box of microns: its own chart
+/// incidence is second order in the box, `5e-12` at `± 1e-6`, which an ε
+/// under `1e-9` does not decide (`pcurve_torus_chart_incident`), so no
+/// finish is reached there and the row stands down.
+fn the_door_builds_over_microns() -> bool {
+    let builds = Tol::witness().eps() >= 1e-9;
+    if !builds {
+        test_utils::vacuity::stood_down(
+            "ε below 1e-9",
+            "the tube door refuses a box of microns, before any finish (`pcurve_torus_chart_incident`)",
+        );
+    }
+    builds
+}
+
 /// **At `± 1e-6` on the tube's radius and on the major radius.**
 #[test]
 fn a_bend_decides_at_sym_at_a_micron() {
+    if !the_door_builds_over_microns() {
+        return;
+    }
     a_bend_decides_at_sym("minor", 1e-6, false);
     a_bend_decides_at_sym("major", 1e-6, false);
 }
@@ -168,6 +186,9 @@ fn a_bend_decides_at_sym_at_a_micron() {
 /// record to say so.
 #[test]
 fn a_bend_decides_at_sym_at_ten_microns() {
+    if !the_door_builds_over_microns() {
+        return;
+    }
     a_bend_decides_at_sym("minor", 1e-5, false);
 }
 

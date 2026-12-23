@@ -9,6 +9,7 @@ cost: M
 branch: boxfinish/a-tubes-end-run-over-a-box
 refs: [delete-the-box-scalar-sweep-leaf-switch, an-indeterminate-torus-margin-builds-forms-of-a-thousand-terms-and-proves-nothing]
 closed: 2026-12-23
+pr: 9953
 ---
 
 
