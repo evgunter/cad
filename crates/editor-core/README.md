@@ -55,10 +55,11 @@ is the stored datum saying which one the user meant. Selection is
 a branch along the path of edits is banned, because the result would
 then depend on how the document was reached.
 
-*Not yet built:* the sketch solver. What exists is the document's side
-of this contract: the datum, its doors and its refusal types. No
-evaluation constructs `WitnessBifurcation`, and no predicate is named
-`solver_branch_margin`.
+*Not yet built:* the sketch solver
+(`work/doctail/a-sketch-has-no-constraint-solver.md`). What exists is
+the document's side of this contract: the datum, its doors and its
+refusal types. No evaluation constructs `WitnessBifurcation`, and no
+predicate is named `solver_branch_margin`.
 
 **W1 — The witness is the committed solved assignment**: every solved
 coordinate, at the last committed sketch edit, with the parameters it
@@ -93,7 +94,7 @@ through the document.
 - `ReWitnessBulk` adopts many at once, and is legitimate exactly when
   the W2 certificate proves each old witness and its new solution share
   one region, since then no outcome changes. *Not yet:* `apply` checks
-  only its shape.
+  only its shape (`work/doctail/a-sketch-has-no-constraint-solver.md`).
 - A drag is a path the user supplies, so it may author the proposal.
   Crossing the wall where the margin vanishes is recorded as their
   explicit intent.
@@ -116,13 +117,14 @@ answer right either way.
 
 **W8 — Mates take the same contract.** A mate node can store points of
 ∏SE(3) in the same opaque datum. The box is then in a chart that is a
-deterministic function of the witness. *Not yet designed:* the
-mechanism. `src/mate/` places instances by a constructive fold with no
-witness.
+deterministic function of the witness. *Not yet designed:* the mechanism
+(`work/msolve/mates-that-need-a-numerical-solve-refuse.md`). `src/mate/`
+places instances by a constructive fold with no witness.
 
 **W9 — The structural layer is a function of the constraint graph**
 alone, exact and free of floats. It may key a cache and never reads a
-coordinate. *Not yet built.*
+coordinate. *Not yet built*
+(`work/doctail/a-sketch-has-no-constraint-solver.md`).
 
 ## A union over copies
 

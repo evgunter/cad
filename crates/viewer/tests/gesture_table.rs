@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 84;
+const OP_COUNT: usize = 86;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -450,6 +450,8 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             bodies: vec![node.into()],
         },
         SessionOp::AddToProduct { node, body: None },
+        SessionOp::ProductIntoWorld,
+        SessionOp::TakeFromProduct { node, body: None },
         SessionOp::RepointPlacements {
             source: pncad::document::VarId::WORLD,
             onto: node.into(),
@@ -681,6 +683,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetSpaceHidden { .. } => (59, true),
         // What the document makes, as `SetProduct` is.
         SessionOp::AddToProduct { .. } => (60, false),
+        SessionOp::ProductIntoWorld => (84, false),
+        SessionOp::TakeFromProduct { .. } => (85, false),
         // What the placements place: a document edit, fenced with every
         // other one.
         SessionOp::RepointPlacements { .. } => (29, false),
@@ -1247,6 +1251,8 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
+        | SessionOp::ProductIntoWorld
+        | SessionOp::TakeFromProduct { .. }
         | SessionOp::RepointPlacements { .. }
         | SessionOp::CreateLabelled { .. } => false,
     }
