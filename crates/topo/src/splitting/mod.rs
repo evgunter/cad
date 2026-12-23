@@ -125,7 +125,7 @@ impl<T: Real> SplitPlane<T> {
     /// The plane as a surface, for the curve × face reading, charted in
     /// the plane's own frame ([`geom::cover::BoxAxes::aimed`], the frame
     /// the carrier gate reads reaches in).
-    pub(in crate::splitting) fn surface(&self) -> geom::Surface<T> {
+    pub(crate) fn surface(&self) -> geom::Surface<T> {
         geom::Surface::Plane {
             frame: self.frame(),
         }

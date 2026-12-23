@@ -1560,6 +1560,15 @@ pub enum PlanePlaneSection<T: Real> {
     Parallel,
 }
 
+/// **The direction of two planes' common line**, `n₁ × n₂` over its length.
+/// The length is the sine between the normals, which the caller has decided
+/// clear of zero: [`plane_plane_section`] over the arm it is read on, and a
+/// section edge's line against a sine that conditions it
+/// ([`crate::planes_segment`]).
+pub(crate) fn planes_direction<T: Real>(n1: Vec3<T>, n2: Vec3<T>) -> UnitVec3<T> {
+    UnitVec3::squared(n1.cross(n2))
+}
+
 /// Classifies and constructs the plane×plane section (C5 rung 1).
 ///
 /// One trilean, the pair's pose: whether the normals are parallel over
@@ -1599,7 +1608,7 @@ pub fn plane_plane_section<T: Decide>(
     {
         return Ok(PlanePlaneSection::Parallel);
     }
-    let dir = UnitVec3::squared(n1.cross(n2));
+    let dir = planes_direction(n1, n2);
     // Solved for the offset `x` from `at`: the third plane, across the
     // line through `at`, has a zero right-hand side.
     let d = dir.get();

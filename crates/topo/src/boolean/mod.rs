@@ -396,8 +396,10 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | crate::vertex_section::VERTEX_SECTION_SINE_STRADDLE => {
             "whether a face of the other solid is tangent at a vertex to a face its plane cuts there"
         }
-        // Whether a line an edge held still holds it, read beside its faces
-        // where the edge is described again or joined.
+        // Where a section edge of two planes takes its line from.
+        "chord_planes_sine" => "whether two planes cross steeply enough to give their edge its line",
+        // Whether a line holds an edge, read beside its faces where the edge
+        // is minted on a section, described again or joined.
         "edge_line_holds" => BooleanDecision::EdgeOnFaces.subject(),
         crate::euler::VERTICES_JOIN => "whether two stored points are one point",
         crate::session_box::SESSION_BOX_REACH => "whether a body lies inside the session box",

@@ -1007,15 +1007,20 @@ after that the one it holds.
 
 An edge first gets its line where an operation cuts it, and its two
 surfaces fix that line however short the edge is, where its two ends do
-not. So a section edge takes the line its surfaces determine, as long as
-that line holds it. Today that is the cross of the normals for two planes
-(`planes_segment`), and the axis for a plane that cuts a cylinder in a
-ruling (`ruling_segment`), run through the edge's first vertex.
+not. So a section edge takes the line its surfaces determine, where they
+condition it and it holds the edge. Today that is the cross of the normals
+for two planes (`planes_segment`), and the axis for a plane that cuts a
+cylinder in a ruling (`ruling_segment`), run through the edge's first
+vertex. Two planes condition their line where the sine between their
+normals, which divides its direction, is over a hundredth. That is a pose
+decided before anything divides by it. Under it the edge takes the chord
+between its vertices.
 
 From then on the edge keeps it. An edge is described again by every
 operation that touches its faces, and a line drawn afresh between its two
 vertices would turn a little each time: by their rounding over the edge's
-length, and over a parameter box by the box's width over it. So `edge_line` gives an edge the line it has, and a
+length, and over a parameter box by the box's width over it. So
+`edge_line` gives an edge the line it has, and a
 joined edge the line of one of its two pieces, as long as that line holds
 it: the edge's ends and both its surfaces lie within half of the band's
 zero of the line, all along the edge. Otherwise the line is the chord

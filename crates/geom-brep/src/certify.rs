@@ -4927,8 +4927,9 @@ pub struct EdgeLine<T: Real> {
 /// the box's width over it. So an edge described again asks the line it
 /// has, and a joined edge its two pieces' in turn.
 ///
-/// This is the one home of that rule; an edge described again and a joined
-/// edge both ask it.
+/// This is the one home of that rule: an edge described again asks it, a
+/// joined edge, and a section edge as it is minted ([`planes_segment`],
+/// [`ruling_segment`]).
 ///
 /// **What holds an edge** (`edge_line_holds`): each end within
 /// [`HELD_SHARE`] of the band's zero of the line, and the line within as
@@ -5026,28 +5027,39 @@ fn holding_spare<T: Real>(
     Some(band.zero_width().at::<T>() * T::from_f64(HELD_SHARE) - miss)
 }
 
+/// **The least sine between two planes' normals at which a section edge
+/// takes their line** ([`planes_segment`]). The line's direction carries the
+/// normals' error over the sine, a hundred times it here: an edge of ten
+/// metres is then missed by about a hundredth of what [`edge_line`] allows,
+/// where under a thousandth the enclosures of an edge with no box at all
+/// begin to pass it. A box that holds the threshold is refused, so it stands
+/// no higher than that needs.
+const PLANES_LINE_SINE: f64 = 0.01;
+
 /// **The scaffold of a straight edge two planes cut, between `ends`**: on
-/// the planes' line where that holds the edge, and on the chord of the ends
-/// otherwise ([`edge_line`]). `None` where `planes` are not two planes.
+/// the planes' line where they condition it and it holds the edge, and on
+/// the chord of the ends otherwise ([`edge_line`]). `None` where `planes`
+/// are not two planes.
 ///
-/// The planes determine the direction, `n₁ × n₂`, whatever the edge's
-/// length. The chord's is worth the ends' error over the length, and over a
-/// parameter box the ends' width over it. So the line offered runs along
-/// `n₁ × n₂` through the start vertex, which brings in no error that the
-/// vertex does not have, and it is asked as it is stored, carrying the
-/// start vertex's own stand-off to the end.
+/// The planes determine the direction ([`crate::intersect::planes_direction`]),
+/// whatever the edge's length. The chord's is worth the ends' error over the
+/// length, and over a parameter box the ends' width over it. So the line
+/// offered runs along the planes' direction through the start vertex, which
+/// brings in no error that the vertex does not have, and it is asked as it
+/// is stored, carrying the start vertex's own stand-off to the end.
 ///
-/// Nearly parallel planes give a poor direction, and need no rule of their
-/// own: it misses the end vertex by its error times the length, which is
-/// what `edge_line` reads. Exactly parallel planes give none, and the line
-/// is poison. An edge is cut by two planes that cross, which its caller has
-/// decided, so that is refused and not drawn as a chord.
+/// The sine between the normals divides that direction, so it is decided
+/// first (`chord_planes_sine`, against [`PLANES_LINE_SINE`], metered by the
+/// chord's length), and at or under it, parallel planes with it, the chord
+/// is drawn. This is not the question [`crate::plane_plane_section`] asks of
+/// the same two normals, whether the planes part by more than the band over
+/// an arm: a pair that crosses there can still give too poor a direction
+/// here. It is on the record for [`edge_line`]'s reason.
 ///
 /// # Errors
 ///
-/// `edge_line_holds`, undecided: over a box whose members part on whether
-/// the planes' line holds the edge, and on a margin that is no number where
-/// the planes are parallel, or a box of them holds a parallel pair.
+/// A box that leaves undecided whether the planes condition their line, or
+/// whether it holds the edge.
 pub fn planes_segment<T: Decide>(
     planes: [&Surface<T>; 2],
     ends: (Point3<T>, Point3<T>),
@@ -5057,51 +5069,53 @@ pub fn planes_segment<T: Decide>(
     let [Some(one), Some(other)] = planes.map(|p| p.site()) else {
         return Ok(None);
     };
-    let line = geom::Line {
-        origin: ends.0,
-        dir: geom_core::UnitVec3::squared(one.normal().cross(other.normal())),
+    let across = one.normal().cross(other.normal());
+    let spare = (across.norm() - T::from_f64(PLANES_LINE_SINE)) * (ends.1 - ends.0).norm();
+    let line = match geom_core::k_stats::prove("chord_planes_sine", Margin::of(spare))? {
+        Sign::Positive => Some(geom::Line {
+            origin: ends.0,
+            dir: crate::intersect::planes_direction(one.normal(), other.normal()),
+        }),
+        Sign::Zero | Sign::Negative => None,
     };
     segment_on(line, ends, planes, band)
 }
 
-/// **The scaffold of a straight edge between `ends` along the ruling a
-/// plane cuts a cylinder in**, or on the chord of the ends where that does
-/// not hold the edge ([`edge_line`]). `None` where `wall` is no cylinder.
-/// The direction is the axis, which the cylinder holds: it is conditioned
-/// however near to tangent the plane stands. Only the ruling's place is
-/// not, which the start vertex gives.
+/// **The scaffold of a straight edge between `ends` along `ruling`, a line
+/// a plane cuts a cylinder in**, or on the chord of the ends where that
+/// does not hold the edge ([`edge_line`]). `None` where `ruling` is no
+/// line. Only the ruling's direction is read, the cylinder's axis, which is
+/// conditioned however near to tangent the plane stands. Its place is not,
+/// and the start vertex gives that.
 ///
 /// # Errors
 ///
 /// A box that leaves undecided whether the ruling holds the edge.
 pub fn ruling_segment<T: Decide>(
-    plane: &Surface<T>,
-    wall: &Surface<T>,
+    ruling: &Curve3<T>,
+    surfaces: [&Surface<T>; 2],
     ends: (Point3<T>, Point3<T>),
     band: Band,
 ) -> Result<Option<EdgeCurveSpec<T>>, Indeterminate> {
-    let Some(axis) = wall
-        .axis_line()
-        .filter(|_| wall.kind() == geom::SurfaceKind::Cylinder)
-    else {
+    let Some(ruling) = ruling.as_line() else {
         return Ok(None);
     };
     let line = geom::Line {
         origin: ends.0,
-        dir: axis.dir,
+        dir: ruling.dir,
     };
-    segment_on(line, ends, [plane, wall], band)
+    segment_on(Some(line), ends, surfaces, band)
 }
 
 /// The scaffold between `ends` on the line [`edge_line`] gives, offered
 /// `line`.
 fn segment_on<T: Decide>(
-    line: geom::Line<T>,
+    line: Option<geom::Line<T>>,
     ends: (Point3<T>, Point3<T>),
     surfaces: [&Surface<T>; 2],
     band: Band,
 ) -> Result<Option<EdgeCurveSpec<T>>, Indeterminate> {
-    let EdgeLine { line, length } = edge_line([line], ends, surfaces, band)?;
+    let EdgeLine { line, length } = edge_line(line, ends, surfaces, band)?;
     Ok(EdgeCurveSpec::segment_of_line(
         Curve3::Line(line),
         T::zero(),
@@ -8462,16 +8476,17 @@ mod tests {
         }
     }
 
-    /// **An edge two planes cut takes their line where it holds the edge,
-    /// and its chord otherwise, whatever their angle.** A millimetre edge
-    /// along x 500 m out, on the floor and a wall through it leaned by
-    /// `sine`, its far vertex `2e-13` aside. Down to a sine of `1e-3` the
-    /// line runs along x to the normals' rounding over the sine, whichever
-    /// plane is first, where the chord is turned by `2e-10`. With a vertex
-    /// `0.6ε` off the floor it is the chord though the planes are square.
-    /// Red with the chord always, and with the line whether or not it holds.
+    /// **An edge two planes cut takes their line where they condition it and
+    /// it holds the edge, and its chord otherwise.** A millimetre edge along
+    /// x 500 m out, on the floor and a wall through it leaned by `sine`, its
+    /// far vertex `2e-13` aside. Down to a sine of a fiftieth the line runs
+    /// along x to the normals' rounding over the sine, whichever plane is
+    /// first, where the chord is turned by `2e-10`. At a two-hundredth it is
+    /// the chord though the line holds the edge, on parallel planes too, and
+    /// with a vertex `0.6ε` off the floor though the planes are square. Red
+    /// with either reading left out.
     #[test]
-    fn a_line_is_taken_from_two_planes_where_it_holds_the_edge() {
+    fn a_line_is_taken_from_two_planes_where_they_condition_it() {
         let eps = band().zero();
         let start = Point3::new(500.0, 300.0, 200.0);
         let turn = |sine: f64, lift: f64, wall_first: bool| {
@@ -8496,8 +8511,11 @@ mod tests {
         };
         let (planes, chord) = ((true, false), (false, true));
         for wall_first in [false, true] {
-            for sine in [1.0, 0.25, 0.05, 1e-3] {
+            for sine in [1.0, 0.25, 0.02] {
                 assert_eq!(turn(sine, 0.0, wall_first), planes, "a sine of {sine}");
+            }
+            for sine in [5e-3, 0.0] {
+                assert_eq!(turn(sine, 0.0, wall_first), chord, "a sine of {sine}");
             }
             assert_eq!(turn(1.0, 0.4 * eps, wall_first), planes, "within the slack");
             assert_eq!(turn(1.0, 0.6 * eps, wall_first), chord, "a vertex off");
@@ -8528,40 +8546,21 @@ mod tests {
         assert!((line.distance(ends.1) - 2.0 * lift).abs() < 1e-3 * lift);
     }
 
-    /// **Parallel planes cut no edge, and are refused, not drawn as a
-    /// chord**: one plane twice at `f64`, and over a box a pair whose sine
-    /// is `0 ± 1e-3`. Red with either answered a line.
-    #[test]
-    fn parallel_planes_are_refused() {
-        fn refused<T: Decide>(sine: T) -> Option<&'static str> {
-            let floor = plane_at(Point3::origin(), Vec3::unit_z());
-            let up = (T::one() - sine * sine).sqrt();
-            let other = plane_at(Point3::origin(), Vec3::new(T::zero(), sine, up));
-            let ends = (
-                Point3::origin(),
-                Point3::new(T::one(), T::zero(), T::zero()),
-            );
-            let left = planes_segment([&floor, &other], ends, band()).err();
-            left.map(|diag| diag.predicate.unwrap())
-        }
-        assert_eq!(refused(0.0), Some("edge_line_holds"));
-        let over = geom_core::Interval::from_bounds(-1e-3, 1e-3);
-        assert_eq!(refused(over), Some("edge_line_holds"));
-    }
-
     /// **A box whose members take different lines takes neither.** A metre
     /// edge whose far vertex stands 0.45 to 0.55 of the band's zero off the
-    /// planes' line: a member at one end takes the line and one at the other
-    /// the chord, each with a record of its own, and the box escalates. Red
-    /// where the box falls to the chord undecided, or the pick is left off
-    /// the record.
+    /// planes' line, and one whose planes' sine is 0.009 to 0.011: a member
+    /// at one end takes the line and one at the other the chord, each with a
+    /// record of its own, and the box escalates. A box of sines under the
+    /// threshold, parallel planes in it, takes the chord. Red where a box
+    /// falls to the chord undecided, or a pick is left off the record.
     #[test]
     fn a_box_whose_members_take_different_lines_takes_neither() {
         use geom_core::{Interval, k_stats::Bracket};
-        fn minted<T: Decide>(lift: T) -> (Option<&'static str>, Vec<Sign>) {
+        fn minted<T: Decide>(sine: T, lift: T) -> (Option<&'static str>, Vec<Sign>) {
             let start = Point3::origin();
             let floor = plane_at(start, Vec3::unit_z());
-            let wall = plane_at(start, Vec3::unit_y());
+            let up = (T::one() - sine * sine).sqrt();
+            let wall = plane_at(start, Vec3::new(T::zero(), sine, up));
             let end = Point3::new(T::one(), T::zero(), lift);
             let log = Bracket::open();
             let spec = planes_segment([&floor, &wall], (start, end), band());
@@ -8570,12 +8569,32 @@ mod tests {
             let left = spec.err().map(|diag| diag.predicate.unwrap());
             (left, log.verdicts.iter().map(|v| v.sign).collect())
         }
+        use Sign::{Negative, Positive};
         let zero = band().zero();
-        let (near, far) = (0.45 * zero, 0.55 * zero);
-        assert_eq!(minted(near), (None, vec![Sign::Positive]), "the line's");
-        assert_eq!(minted(far), (None, vec![Sign::Negative]), "the chord's");
-        let over = minted(Interval::from_bounds(near, far));
-        assert_eq!(over.0, Some("edge_line_holds"));
+        for (line, chord, name, passed_over) in [
+            (
+                (1.0, 0.45 * zero),
+                (1.0, 0.55 * zero),
+                "edge_line_holds",
+                vec![Positive, Negative],
+            ),
+            (
+                (0.011, 0.0),
+                (0.009, 0.0),
+                "chord_planes_sine",
+                vec![Negative],
+            ),
+        ] {
+            let taken = (None, vec![Positive, Positive]);
+            assert_eq!(minted(line.0, line.1), taken, "{name}: the line's member");
+            let passed = (None, passed_over);
+            assert_eq!(minted(chord.0, chord.1), passed, "{name}: the chord's");
+            let over = |a: f64, b: f64| Interval::from_bounds(a.min(b), a.max(b));
+            let both = minted(over(line.0, chord.0), over(line.1, chord.1));
+            assert_eq!(both.0, Some(name));
+        }
+        let under = minted(Interval::from_bounds(-1e-3, 1e-3), Interval::zero());
+        assert_eq!(under, (None, vec![Negative]), "parallel planes among them");
     }
 
     /// **The box is asked before the span, whatever the span**: an edge
