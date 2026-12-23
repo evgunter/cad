@@ -4,4 +4,7 @@ Protocol: docs/DESIGN-FORK-PROTOCOL.md at e4f7f90fbdb
 Dispatched: 2026-12-23
 Byte 1 (arm): 229, two designers
 Byte 2 (labels): 187, odd: A is Fable, B is Opus
-Exact versions: to be filled in from each session's last_served_model.
+A: Fable 5.2; B: Opus 5.6 (each session's last_served_model, 2026-12-23)
+
+Outcome: both first reports recommend the same final state: each smooth corner read as two pieces cut at the vertex by a ray into the face, each piece pair under its own plane, at first order; no new separator, no tier 3 fact. No round was needed.
+No [ev] PR and so no row: the reading, order, separators and refusals are ones the question already has (PR 7627 does this for two-line corners), and the ratified text already says that faces leaving along different directions part at first order. The README's wording follows with the code.
