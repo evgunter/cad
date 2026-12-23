@@ -6664,9 +6664,6 @@ mod cone_ring_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod island_rows;
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod planes_chord_rows;
-#[cfg(test)]
 mod ring_side_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

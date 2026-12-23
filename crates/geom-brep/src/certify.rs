@@ -5006,12 +5006,15 @@ pub fn ruling_segment<T: Decide>(
     ends: (Point3<T>, Point3<T>),
     band: Band,
 ) -> Result<Option<EdgeCurveSpec<T>>, Indeterminate> {
-    let Surface::Cylinder { frame, .. } = wall else {
+    let Some(axis) = wall
+        .axis_line()
+        .filter(|_| wall.kind() == geom::SurfaceKind::Cylinder)
+    else {
         return Ok(None);
     };
     let wall_off = |at| crate::curve_face::carrier_distance::height(wall, at).map(|(off, _)| off);
     segment_along(
-        frame.axis_unit(),
+        axis.dir,
         ends,
         |at| [Some(plane.offset(at)), wall_off(at)],
         band,
@@ -8310,8 +8313,9 @@ mod tests {
                 line(sine, 0.0, true).unwrap(),
             );
             assert!((one - Vec3::unit_x()).norm() < 1e-15, "{sine}: {one:?}");
-            assert!(
-                (one - other).norm() == 0.0,
+            assert_eq!(
+                [one.x, one.y, one.z],
+                [other.x, other.y, other.z],
                 "{sine}: one direction, whichever plane is first"
             );
         }

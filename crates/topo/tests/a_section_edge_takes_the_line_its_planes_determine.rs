@@ -1,18 +1,17 @@
 //! **A section edge two planes cut lies along their line, and one a plane
-//! cuts a cylinder in along its axis** ([`super::planes_chord`],
-//! [`super::ruling_chord`]), whatever its length and wherever it stands.
+//! cuts a cylinder in along its axis** (`chord_join`'s `planes_chord` and
+//! `ruling_chord`), whatever its length and wherever it stands.
 //!
 //! The body is a brick a millimetre along x, turned `TURN` about z and
 //! carried 500 m out. Its vertices are worth about `1e-13` m there, so the
 //! chord of a millimetre edge turns by about `1e-11`, where the two planes'
 //! normals determine the direction to rounding.
 
+#![allow(clippy::unwrap_used)]
+
 use geom_core::{Point3, RigidMotion, Tol, UnitVec3, Vec3};
-
-use crate::Body;
-use crate::test_support_fixtures::brick;
-
-type Finished = <f64 as crate::AtRestPolicy>::Finished;
+use topo::test_support::{brick, finished, seamless_drum, split_plane};
+use topo::{AtRestBody, Body};
 
 /// The turn of the brick about z.
 const TURN: f64 = 0.3;
@@ -24,7 +23,7 @@ const OUT: Vec3<f64> = Vec3::new(500.1, 300.7, 200.3);
 const SLACK: f64 = 1e-14;
 
 /// The brick `[0, 1e-3] × [0, 1] × z`, turned and carried out.
-fn far_sliver(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Finished {
+fn far_sliver(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
     carried_out(
         &brick::<f64>(x, y, z, Tol::witness()),
         RigidMotion::rotation(UnitVec3::exact_z(), TURN).unwrap(),
@@ -32,10 +31,10 @@ fn far_sliver(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Finished {
 }
 
 /// `body` turned by `turn` and then carried out by `OUT`.
-fn carried_out(body: &Body<f64>, turn: RigidMotion<f64>) -> Finished {
-    let motion = |body: &Body<f64>, motion| crate::transform_rigid(body, &motion).unwrap();
+fn carried_out(body: &Body<f64>, turn: RigidMotion<f64>) -> AtRestBody<f64> {
+    let motion = |body: &Body<f64>, motion| topo::transform_rigid(body, &motion).unwrap();
     let out = motion(&motion(body, turn), RigidMotion::translation(OUT).unwrap());
-    crate::test_support::finished("the body carried out", out, Tol::witness())
+    finished("the body carried out", out, Tol::witness())
 }
 
 /// The most any edge of `body` lying at height `z` turns from the brick's
@@ -67,12 +66,8 @@ fn section_turn(body: &Body<f64>, z: f64) -> (usize, f64) {
 fn a_splits_section_edges_lie_along_their_planes_lines() {
     let sliver = far_sliver((0.0, 1e-3), (0.0, 1.0), (0.0, 1.0));
     let z = OUT.z + 0.625;
-    let plane = crate::test_support::split_plane(
-        Point3::new(OUT.x, OUT.y, z),
-        Vec3::unit_z(),
-        Tol::witness(),
-    );
-    let cut = crate::splitting::split(&sliver, &plane, Tol::witness()).unwrap();
+    let plane = split_plane(Point3::new(OUT.x, OUT.y, z), Vec3::unit_z(), Tol::witness());
+    let cut = topo::split(&sliver, &plane, Tol::witness()).unwrap();
     for side in [&cut.above, &cut.below] {
         let (edges, turn) = section_turn(side.body().unwrap(), z);
         assert_eq!(edges, 4, "the section is a rectangle");
@@ -86,7 +81,7 @@ fn a_splits_section_edges_lie_along_their_planes_lines() {
 fn a_booleans_seam_edges_lie_along_their_planes_lines() {
     let sliver = far_sliver((0.0, 1e-3), (0.0, 1.0), (0.0, 1.0));
     let block = far_sliver((-1.0, 1.0), (-1.0, 2.0), (0.625, 2.0));
-    let kept = crate::boolean::subtract(&sliver, &block, Tol::witness()).unwrap();
+    let kept = topo::subtract(&sliver, &block, Tol::witness()).unwrap();
     let (edges, turn) = section_turn(&kept.body().unwrap().body, OUT.z + 0.625);
     assert_eq!(edges, 4, "the seam is a rectangle");
     assert!(turn < SLACK, "a seam edge turned by {turn:e}");
@@ -99,16 +94,16 @@ fn a_booleans_seam_edges_lie_along_their_planes_lines() {
 #[test]
 fn a_splits_rulings_lie_along_the_cylinders_axis() {
     let tol = Tol::witness();
-    let drum = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1e-3, tol);
+    let drum = seamless_drum::<f64>(1.0, 1e-3, tol);
     let tilt = RigidMotion::rotation(UnitVec3::exact_x(), TURN).unwrap();
     let axis = Vec3::new(0.0, -TURN.sin(), TURN.cos());
     let drum = carried_out(&drum, tilt);
-    let plane = crate::test_support::split_plane(
+    let plane = split_plane(
         Point3::origin() + OUT + Vec3::unit_x() * 0.25,
         Vec3::unit_x(),
         tol,
     );
-    let cut = crate::splitting::split(&drum, &plane, tol).unwrap();
+    let cut = topo::split(&drum, &plane, tol).unwrap();
     for side in [&cut.above, &cut.below] {
         let body = side.body().unwrap();
         let mut rulings = 0;

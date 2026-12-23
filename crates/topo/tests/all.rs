@@ -106,6 +106,8 @@ mod a_keel_wrapped_at_both_ends_splits_as_a_ring;
 mod a_rim_moved_down_a_chain_keeps_its_arm;
 #[path = "a_rotation_squares_a_line_direction_how_often.rs"]
 mod a_rotation_squares_a_line_direction_how_often;
+#[path = "a_section_edge_takes_the_line_its_planes_determine.rs"]
+mod a_section_edge_takes_the_line_its_planes_determine;
 #[path = "a_slit_tip_at_a_cone_apex_reads_its_full_turn.rs"]
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 #[path = "a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs"]
