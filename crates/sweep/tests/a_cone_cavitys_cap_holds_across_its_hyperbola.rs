@@ -12,16 +12,15 @@
 //!   a hundred units out and mirrored across a generic plane, and built
 //!   off the dyadic grid, at `f64`; at `Interval` the cavity is not built
 //!   (the shell refuses), pinned;
-//! - the whole hollow refuses at the depth budget by an outer plane face
-//!   and the cavity's cone, which share no cell (EMBEDWALK's walk).
+//! - the whole hollow holds, an outer plane face and the cavity's cone,
+//!   which share no cell, among its pairs.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom::Surface;
 use geom_core::{Band, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol, Vec2};
 use profile::{Profile, SketchPlane};
 use sweep::{Revolution, RevolveAxis, revolve};
-use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
 use topo::{Body, FaceKey};
 
 /// The default whole-query budget the document door runs at.
@@ -269,46 +268,19 @@ fn the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola() 
     caps_hold("the frustum", FRUSTUM);
 }
 
-/// **The whole hollow refuses at the pair budget, by an outer plane face
-/// and the cavity's cone**, as built: the two share no cell, and the
-/// cone, bounded by the spline hyperbolas, has no region the walk drops
-/// a cell by (`work/embedwalk/the-walk-drops-no-cell-of-a-cylinder-or-cone-face-a-spline-edge-bounds.md`).
-/// Each cell halved to its own depth floor (`topo::clearance`'s
-/// `at_floor`), the pair spends the pair budget before any cell
-/// reaches it. Red if any other pair refuses first, or the hollow holds.
+/// **The whole hollow holds**, as built: an outer plane face and the
+/// cavity's cone share no cell, and the walk drops every cell of the
+/// cone off the region its spline hyperbolas bound. Red where the cone
+/// has no region: the pair then spends the pair budget.
 #[test]
-fn the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone() {
+fn the_hollows_hold_whole() {
     for (what, c) in [("the wedge", WEDGE), ("the frustum", FRUSTUM)] {
         let body = c.hollow::<f64>();
-        let cavity_cone: Vec<FaceKey> = across_hyperbolas(&body)
-            .into_iter()
-            .flat_map(|(a, b)| [a, b])
-            .filter(|&k| matches!(body.face_surface(k), Ok(Surface::Cone { .. })))
-            .collect();
         let verdict = embedding(&body, body.faces().map(|(k, _)| k).collect());
         println!("[verdict-read] {what} whole: {verdict:?}");
-        let Embedding::Refused(EngineRefusal::Budget {
-            stop: topo::clearance::CellBudget::Pairs { .. },
-            a,
-            b,
-        }) = verdict
-        else {
-            panic!("{what} refuses at the pair budget: {verdict:?}");
-        };
-        let shell = |k: FaceKey| body.faces().find(|&(f, _)| f == k).map(|(_, f)| f.shell);
-        let (outer, cone) = if cavity_cone.contains(&b) {
-            (a, b)
-        } else {
-            (b, a)
-        };
         assert!(
-            cavity_cone.contains(&cone),
-            "{what}: one face is the cavity's cone: {verdict:?}"
-        );
-        assert!(
-            matches!(body.face_surface(outer), Ok(Surface::Plane { .. }))
-                && shell(outer) != shell(cone),
-            "{what}: the other a plane face of the outer shell: {verdict:?}"
+            matches!(verdict, Embedding::Embedded),
+            "{what}: {verdict:?}"
         );
     }
 }
