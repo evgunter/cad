@@ -386,3 +386,124 @@ fn a_sphere_and_a_torus_sharing_two_halves_of_their_section_are_embedded() {
         "{ball_face:?}, {donut_face:?}: {verdict:?}"
     );
 }
+
+/// Reviewer probe (PR 9827): a union's whole solid, asked as the gate asks.
+fn review_whole(what: &str, x: &AtRestBody<f64>, y: &AtRestBody<f64>) {
+    let tol = Tol::witness();
+    let built = topo::union(x, y, tol).expect("the union builds");
+    let at = &built.body().expect("a body").body;
+    let g = at.geometric();
+    let band = geom_core::Band::linear(tol).expect("the run's band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let faces: Vec<_> = at.faces().map(|(f, _)| f).collect();
+    let start = std::time::Instant::now();
+    let verdict = topo::clearance::embedded(&g, faces, band, budgets).verdict;
+    println!("REVIEW whole {what}: {verdict:?} in {:?}", start.elapsed());
+    assert!(matches!(verdict, topo::clearance::Embedding::Embedded), "{what}: {verdict:?}");
+}
+
+#[test]
+fn review_ball_donut_whole_solid_on_this_head() {
+    let about = placed(&donut(), Vec3::new(1.0, 1.0, 0.0), 0.9, Vec3::new(0.05, 0.1, 0.02));
+    let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
+    review_whole("ball ∪ donut", &ball0, &about);
+}
+
+#[test]
+fn review_donut_ball_whole_solid_on_this_head() {
+    let about = placed(&donut(), Vec3::new(1.0, 1.0, 0.0), 0.9, Vec3::new(0.05, 0.1, 0.02));
+    let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
+    review_whole("donut ∪ ball", &about, &ball0);
+}
+
+/// Reviewer probe: a placement of the reviewer's own, every sphere/torus
+/// pair that shares two edges, each alone.
+#[test]
+fn review_a_placement_of_my_own_each_section_pair() {
+    let tol = Tol::witness();
+    let about = placed(&donut(), Vec3::new(0.4, 1.0, 0.3), 0.55, Vec3::new(-0.08, 0.06, 0.05));
+    let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
+    let built = match topo::union(&ball0, &about, tol) {
+        Ok(b) => b,
+        Err(e) => {
+            println!("REVIEW own placement: the union refuses: {e:?}");
+            return;
+        }
+    };
+    let at = &built.body().expect("a body").body;
+    let g = at.geometric();
+    let band = geom_core::Band::linear(tol).expect("the run's band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let faces: Vec<_> = at.faces().map(|(f, _)| f).collect();
+    let of = |f, kind| topo::query::face_surface_kind(at, f) == Some(kind);
+    let pairs: Vec<_> = faces
+        .iter()
+        .flat_map(|&a| faces.iter().map(move |&b| (a, b)))
+        .filter(|&(a, b)| of(a, SurfaceKind::Sphere) && of(b, SurfaceKind::Torus))
+        .filter_map(|(a, b)| topo::query::edges_between(at, a, b).map(|e| (a, b, e.len())))
+        .collect();
+    println!("REVIEW own placement: {} faces, sphere/torus pairs {pairs:?}", faces.len());
+    for (a, b, n) in pairs {
+        let start = std::time::Instant::now();
+        let verdict = topo::clearance::embedded(&g, vec![a, b], band, budgets).verdict;
+        println!("REVIEW own placement: {a:?} {b:?} sharing {n}: {verdict:?} in {:?}", start.elapsed());
+    }
+}
+
+/// Reviewer probe: a ball ∪ a tilted rod of the reviewer's own, each
+/// sphere/cylinder pair that shares two edges, each alone.
+#[test]
+fn review_a_ball_and_a_tilted_rod_each_section_pair() {
+    use sweep::{ExtrudeSide, Extrusion, extrude};
+    let tol = Tol::witness();
+    let lp = profile::circle(Point2::new(0.0, 0.0), 0.25, tol).unwrap();
+    let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, -2.0));
+    let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
+    let rod = extrude(
+        &profile,
+        Extrusion::Distance {
+            depth: 4.0,
+            side: ExtrudeSide::Along,
+        },
+        tol,
+    )
+    .unwrap()
+    .body
+    .into_body();
+    let rod = placed(&rod, Vec3::new(1.0, 0.3, 0.0), 0.55, Vec3::new(0.12, -0.07, 0.0));
+    let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
+    let built = match topo::union(&ball0, &rod, tol) {
+        Ok(b) => b,
+        Err(e) => {
+            println!("REVIEW rod: the union refuses: {e:?}");
+            return;
+        }
+    };
+    let at = &built.body().expect("a body").body;
+    let g = at.geometric();
+    let band = geom_core::Band::linear(tol).expect("the run's band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let faces: Vec<_> = at.faces().map(|(f, _)| f).collect();
+    let of = |f, kind| topo::query::face_surface_kind(at, f) == Some(kind);
+    let pairs: Vec<_> = faces
+        .iter()
+        .flat_map(|&a| faces.iter().map(move |&b| (a, b)))
+        .filter(|&(a, b)| of(a, SurfaceKind::Sphere) && of(b, SurfaceKind::Cylinder))
+        .filter_map(|(a, b)| topo::query::edges_between(at, a, b).map(|e| (a, b, e.len())))
+        .collect();
+    println!("REVIEW rod: {} faces, sphere/cylinder pairs {pairs:?}", faces.len());
+    for (a, b, n) in pairs {
+        let start = std::time::Instant::now();
+        let verdict = topo::clearance::embedded(&g, vec![a, b], band, budgets).verdict;
+        println!("REVIEW rod: {a:?} {b:?} sharing {n}: {verdict:?} in {:?}", start.elapsed());
+    }
+}
