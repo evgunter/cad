@@ -1,0 +1,8 @@
+[package]
+name = "host"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+wasmi = "2"
+font_old = { path = "../old" }
+font_new = { path = "../new" }
