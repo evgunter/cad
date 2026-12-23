@@ -323,6 +323,9 @@ const CIRCLES: [&[[f64; 2]]; 6] = [
     &[[3.0, 3.0], [9.0, 3.0]],
 ];
 
+/// The loops that close, each with the written loop it is.
+type ClosedLoops = Vec<(u32, ConstructedLoop<f64>)>;
+
 /// **What the chains owe**, each read on its own.
 enum Owed {
     /// Every one is a loop, or a path.
@@ -334,7 +337,7 @@ enum Owed {
 
 /// What `chains` owe, with each closed one and its written loop: `None`
 /// where a step found from the pen makes them no recorded ones.
-fn owed(shape: Shape, chains: &Chains) -> Option<(Owed, Vec<(u32, ConstructedLoop<f64>)>)> {
+fn owed(shape: Shape, chains: &Chains) -> Option<(Owed, ClosedLoops)> {
     let tol = Tol::witness();
     let mut steps: Vec<Vec<Step<f64>>> = (chains.iter())
         .map(|c| recorded(c))
@@ -403,7 +406,7 @@ fn is_refusal(error: &profile::ReplayError<f64>, owed: &profile::ReplayError<f64
 fn answers(
     kind: Option<&NodeErrorKind>,
     path: bool,
-    (owed, closed): (Owed, Vec<(u32, ConstructedLoop<f64>)>),
+    (owed, closed): (Owed, ClosedLoops),
     reached: &mut Reached,
 ) -> Result<(), String> {
     // What refuses the closed loops, and which written loops it names.
