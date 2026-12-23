@@ -9,3 +9,4 @@ Round 0, B: tier 3 keeps one face tie per (vertex, face pair), built from check 
 
 Agreed at round 0: the owner (tier 3), the question reading the fact, the pencil as proof, the levered readings going, PR 9753's refusal standing. Apart: the source of the fact (a general sector reading taken from the link's lens reading, or check 4's closing rates) and the text (three edits with an offset read as a product of factors, or one sentence reading the curvature across each shared edge).
 Round 1: each is shown the other's round 0.
+Round 1, A: confirms B's claim on check 4; holds on reading the curvature at the vertex (one three-number form shared with the link), takes B's folded-crease detection and naming; withdraws two of its three edits, holds that the depth clause must say what a shared edge's cell reads and concedes.
