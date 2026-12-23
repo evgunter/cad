@@ -2,10 +2,11 @@
 id: a-touching-pairs-shared-area-is-answered-off-the-first-shared-run-so-a-box-passes-a-members-overlap-in-silence
 kind: issue
 title: The chart-region walk stops at the first shared run, so over a box a pair that overlaps at some member can answer as touching with nothing recorded
-status: open
+status: review
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: boxfinish/a-shared-chart-areas-sign-over-a-box
 refs: [a-shared-chart-areas-sign-is-undecided-at-a-sixteenth-of-the-tolerance-where-main-certifies]
 ---
 

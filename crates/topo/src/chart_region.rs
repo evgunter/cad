@@ -4153,7 +4153,7 @@ fn walk_or_apart<T: Decide + Bounds>(
         ChartRegionError::refusal,
         band,
     );
-    if let Ok(Interiors::Apart { touching }) = outlines {
+    if let Ok(Interiors::Disjoint { touching }) = outlines {
         geom_core::k_stats::splice_superseded(recording);
         return if touching {
             Err(Ended {

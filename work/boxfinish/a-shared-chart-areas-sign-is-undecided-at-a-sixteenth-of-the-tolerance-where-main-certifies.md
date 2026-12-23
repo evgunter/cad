@@ -2,7 +2,7 @@
 id: a-shared-chart-areas-sign-is-undecided-at-a-sixteenth-of-the-tolerance-where-main-certifies
 kind: issue
 title: kitchen_sink's union asks a face pair's shared chart area and leaves it undecided over a sixteenth of ε on two of its variables, once the gate runs at the node
-status: dispatched
+status: review
 opened: 2026-12-23
 priority: P1
 cost: M
@@ -55,6 +55,3 @@ prism ends side by side, the parameter moving the shared edge): turned off
 the axes, every pair of 24 escalates at `1e-6`, `1e-5` and `1e-4`, and 3 of
 24 at `6.25e-11`; square to the axes, none does at any width. Of the
 corpus documents screened only `kitchen_sink` reaches a touching pair.
-
-The probes are `probe/shared-area/` on this row's branch, and come out
-before it merges.
