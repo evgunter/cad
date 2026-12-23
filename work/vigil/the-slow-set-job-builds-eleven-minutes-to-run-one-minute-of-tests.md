@@ -9,8 +9,7 @@ cost: M
 ---
 
 `ci.yml`'s `slow` job runs, on a runner of its own, the slow-set tests a diff
-adds or edits. It has the median to beat once the rest of the gate is shorter,
-and it is the largest single user of pull-request runner time.
+adds or edits. It is the largest single user of pull-request runner time.
 
 ## Measured
 
@@ -32,16 +31,15 @@ Over the same runs, on top of the cuts in
 
 | | running-time median (min) | runner minutes |
 |---|---|---|
-| that row's cuts alone | 17.9 | -8% |
-| and a selection whose tests take 2 minutes or less runs in the test job | 18.0 | -16% |
-| and one of 5 minutes or less does | 18.0 | -17% |
+| that row's cuts alone | 16.3 | -15% |
+| and a selection whose tests take 2 minutes or less runs in the test job | 16.5 | -20% |
 
 So moving the small selections into the test job, which already holds their
-binaries, runs every test it runs today and gives back a runner for eleven
-minutes on two runs in three, at no cost to the median. What it needs is a way
+binaries, runs every test it runs today and gives back a runner for about
+eight minutes on two runs in three, for 0.2 minutes of the median. What it needs is a way
 to know the size beforehand: the filter names the tests but not their times.
 The nightly's junit reports have them; a committed table of times would go
 stale. Not built for that reason.
 
-Not running the slow set on a pull request at all would take the median to 16.5
-and the minutes to -28%. That changes what the gate runs, so it is Ev's.
+Not running the slow set on a pull request at all would take the median to 15.4
+and the minutes to -31%. That changes what the gate runs, so it is Ev's.

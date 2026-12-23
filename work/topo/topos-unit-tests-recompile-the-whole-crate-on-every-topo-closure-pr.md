@@ -39,3 +39,12 @@ is cpu-s on a throughput-bound build (parallelism 3.5 of 4), so it is
 roughly wall-time.
 
 — filed by the CI wall-time lane (NURBS)
+
+## 2026-12-23: the harness also waited for the library (VIGIL, `vigil/gate-long-pole`)
+
+topo's dev-dependency on itself (`topo = { path = ".", … }`) made cargo hold the
+harness until topo's library was built. The gate's builds drop that edge now
+(`scripts/cut-self-dev-deps.py`), so the harness starts four and a half to
+seven minutes sooner on a hosted runner. It is still the last unit to finish: 579 and 747
+seconds of a 685 and 883 second build (run 51265574944), so what this row asks
+is the next cut of `test (kernel)` and of the slow set's job alike.
