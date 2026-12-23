@@ -562,3 +562,14 @@ is P0, the next unit of the lane that wrote the arm, as its own PR
 stacked on 9830. Tier: single FULL review, letter H, drawn at dispatch.
 The at-rest gate will refuse such bodies too once it asks the embedding
 question, which has no date.
+
+**PR 9830 refuses a valid body, and waits (2026-12-23).** SECTARMS ran
+the slow set on it; four rows are red, and the same four on its later
+head. Three slabs stand at the band's edge itself, where a refusal is
+allowed: restated. The fourth is a finger 12ε wide that main builds
+(HONE's `a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap`
+reads it at half its width in the census too): to be fixed in the
+reading. An arm that asks every planar face of every body has its slow
+set run before its review and not after, since the gate does not run it.
+The corner's reading, new in the fix pass, is re-reviewed by the same
+reviewer. SECTARMS' PR 10188 (rings) lands without waiting for 9830.
