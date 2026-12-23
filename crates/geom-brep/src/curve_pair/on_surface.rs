@@ -2213,7 +2213,8 @@ mod tests {
     /// from its centre: zero on the edge, `1e-4` wide, in band.
     #[test]
     fn a_ring_meridians_side_is_decided_over_a_box() {
-        use geom_core::{Bounds, Interval, k_stats};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, k_stats};
         let boxed = |x: f64| {
             if x == 1.5 {
                 Interval::from_bounds(x - 1e-4, x + 1e-4)

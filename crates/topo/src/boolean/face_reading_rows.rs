@@ -2415,6 +2415,7 @@ fn a_crossing_over_a_lone_vertex_reads_the_vertex() {
 /// tangent.
 #[test]
 fn a_crossing_at_the_trims_edge_is_split_with_the_models_tangent() {
+    use geom_core::test_support::RawEnds as _;
     use geom_core::{Bounds, Dual, Interval, Real, TangentSlot};
     const SINE: f64 = 1e-3;
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls face_crossings, which

@@ -1048,7 +1048,8 @@ fn splits_at(
     boundary: (&[Point3<f64>; 3], bool),
     want: [(f64, f64); 2],
 ) {
-    use geom_core::{Bounds, Dual, Interval, Real, TangentSlot};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Dual, Interval, Real, TangentSlot};
     let over_f64 = split_with_the_boundary(Dual::variable(0.0), swept, boundary);
     let slide = Dual::variable(Interval::from_f64(0.0));
     let over_interval = split_with_the_boundary(slide, swept, boundary);

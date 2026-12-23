@@ -2,9 +2,8 @@
 //! tangents [`meet`] hands out, and the base scalar's answer unmoved.
 
 use geom::{Curve3, Frame};
-use geom_core::{
-    Band, Dual, Interval, Point3, Real, Size, SpanLocate, TangentSlot, Tol, UnitVec3, Vec3,
-};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Dual, Interval, Point3, Real, Size, TangentSlot, Tol, UnitVec3, Vec3};
 
 use crate::curve_pair::{Hit, Meetings, Pose, Span, meet, pose};
 
@@ -260,7 +259,7 @@ type Read = [(f64, (f64, f64)); 2];
 macro_rules! lane {
     ($name:ident, $base:ty) => {
         fn $name(pick: Pick<Dual<$base>>, plain: Pick<$base>) -> Vec<Read> {
-            let bracket = |x: $base| x.structure_bracket().unwrap_or((f64::NAN, f64::NAN));
+            let bracket = |x: $base| (x.lo(), x.hi());
             let sides = |on_a: Hit<Dual<$base>>, on_b: Hit<Dual<$base>>| {
                 [on_a, on_b].map(|hit| {
                     let Hit::On { t, .. } = hit else {
@@ -500,12 +499,12 @@ macro_rules! as_root {
                 panic!("inside both spans")
             };
             assert_eq!(
-                t.value.structure_bracket(),
-                s.value.structure_bracket(),
+                (t.value.lo(), t.value.hi()),
+                (s.value.lo(), s.value.hi()),
                 "the value stands"
             );
             let slope = s.slot(TangentSlot(0)).unwrap();
-            slope.structure_bracket().unwrap_or((f64::NAN, f64::NAN))
+            (slope.lo(), slope.hi())
         })
     }};
 }
@@ -573,9 +572,7 @@ fn an_unread_saddle_has_no_tangent() {
                     panic!("the side stands")
                 };
                 let slope = t.slot(TangentSlot(0)).unwrap();
-                slope
-                    .structure_bracket()
-                    .is_some_and(|(lo, hi)| lo.is_finite() && hi.is_finite())
+                slope.lo().is_finite() && slope.hi().is_finite()
             })
         }};
     }
@@ -623,7 +620,8 @@ fn a_parameter_beside_an_end_is_its_foot() {
             let Hit::On { t, .. } = m.on_a else {
                 panic!("the side stands")
             };
-            t.slot(TangentSlot(0)).unwrap().structure_bracket().unwrap()
+            let slope = t.slot(TangentSlot(0)).unwrap();
+            (slope.lo(), slope.hi())
         }};
     }
     for (lo, hi) in [at!(f64), at!(Interval)] {
@@ -665,8 +663,8 @@ fn an_unread_box_that_may_be_a_touch_has_no_tangent() {
         let Hit::On { t, .. } = super::meeting((&a, &b), root, at, band).on_a else {
             panic!("the side stands")
         };
-        let slope = t.slot(TangentSlot(0)).unwrap().structure_bracket();
-        slope.is_some_and(|(lo, hi)| lo.is_finite() && hi.is_finite())
+        let slope = t.slot(TangentSlot(0)).unwrap();
+        slope.lo().is_finite() && slope.hi().is_finite()
     });
     assert_eq!(real, [true, false]);
 }

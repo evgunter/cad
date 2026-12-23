@@ -19,6 +19,7 @@ use crate::contain::FaceContainment;
 use crate::props::AtRestPolicy;
 use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
 use crate::{Body, EdgeKey, FaceKey};
+use geom_core::test_support::RawEnds;
 use geom_core::{
     Affine3, Band, Bounds, Decide, Dual, Interval, Point3, Real, Sign, TangentSlot, Tol, Vec3,
 };
@@ -69,7 +70,7 @@ fn edge_near<T: Decide + AtRestPolicy>(body: &Body<T>, at: [f64; 3]) -> EdgeKey 
         [p.x, p.y, p.z]
             .iter()
             .zip(at)
-            .map(|(x, want)| (x.structure_bracket().unwrap().0 - want).abs())
+            .map(|(x, want)| (RawEnds::lo(*x) - want).abs())
             .sum::<f64>()
     };
     body.edges()
@@ -289,7 +290,8 @@ fn a_touch_on_a_spline_faces_boundary_keeps_its_tangents() {
 /// Every number the body's edges and vertices store, on the value channel.
 fn stored_values<T: Decide + AtRestPolicy>(body: &Body<T>) -> Vec<[u64; 2]> {
     let bits = |x: T| {
-        let (lo, hi) = x.structure_bracket().unwrap();
+        let (lo, hi) = (RawEnds::lo(x), RawEnds::hi(x));
+        assert!(lo <= hi, "a stored number is a number: {x:?}");
         [lo.to_bits(), hi.to_bits()]
     };
     let mut out = Vec::new();
@@ -334,7 +336,7 @@ fn a_tangent_that_is_not_real_moves_no_value() {
             let root = Dual::variable(zero).sqrt();
             let t = Dual::constant(<$base as Real>::from_f64(0.4)) + root;
             let slope = t.slot(TangentSlot(0)).unwrap();
-            assert!(!Bounds::hi(slope).is_finite(), "the premise: {t:?}");
+            assert!(!RawEnds::hi(slope).is_finite(), "the premise: {t:?}");
             let real = Dual::constant(t.value);
             assert_eq!(stored_values(&split(t)), stored_values(&split(real)));
         }};

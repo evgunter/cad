@@ -68,9 +68,10 @@ use geom::Surface;
 use geom::{Curve3, EllipseInvalid};
 use geom_brep::{Convexity, SurfaceSide};
 use geom_core::UnitVec3;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{
-    Band, Bounds, Decide, Lever, Margin, MarginDiag, OrthonormalizeError, Point3, Real, Sign, Size,
-    Vec3,
+    Band, Bounds, Decide, Ends, Lever, Margin, MarginDiag, OrthonormalizeError, Point3, Real, Sign,
+    Size, Vec3,
 };
 use topo::{Body, EdgeKey, EntityId, FaceKey, SolidKey, SurfaceKey, VertexKey};
 
@@ -147,7 +148,7 @@ use super::{
 // constructor writes no K-telemetry sample
 fn holds_enclosures<T: Bounds>() -> Spelling {
     let third = T::from_f64(1.0) / T::from_f64(3.0);
-    if third.lo() < third.hi() {
+    if third.ends().is_some_and(|e| e.lo() < e.hi()) {
         Spelling::Enclosure
     } else {
         Spelling::Value
@@ -180,10 +181,9 @@ enum Spelling {
 // `MarginDiag` and stop, so a refusal reports the enclosure its scalar held rather than one
 // endpoint of it. Nothing downstream branches on it
 pub(crate) fn measured<T: Bounds>(value: T) -> MarginDiag {
-    let (lo, hi) = (value.lo(), value.hi());
-    if lo.is_nan() || hi.is_nan() {
+    let Some((lo, hi)) = value.ends().map(Ends::pair) else {
         return MarginDiag::INVALID;
-    }
+    };
     match holds_enclosures::<T>() {
         Spelling::Value => MarginDiag::value(lo),
         Spelling::Enclosure => MarginDiag::enclosure(lo, hi),
@@ -356,7 +356,7 @@ impl<T: Bounds> NotRegulated<T> {
         };
         let irregular = |margin: ClassifiedMargin, ball: Size<T>| BlendError::SpineIrregular {
             margin,
-            radius: ball.get().lo(),
+            radius: certified_lo(ball.get()),
         };
         match why {
             Unregulated::Escalated(source) => escalated(source),
@@ -654,7 +654,7 @@ pub fn radius_headroom<T: Decide + Bounds>(
         sign => Err(BlendError::RadiusHeadroom {
             face,
             margin: classified(BlendDecision::RadiusHeadroom, margin, band, sign),
-            radius: radius.lo(),
+            radius: certified_lo(radius),
         }),
     }
 }
@@ -727,8 +727,8 @@ pub fn face_clearance<T: Decide + Bounds>(
     let setback = setback_here + setback_there;
     let claim = ClearanceClaim {
         size: None,
-        setback: setback.hi(),
-        room: gap.lo(),
+        setback: certified_hi(setback),
+        room: certified_lo(gap),
         room_kind: super::Room::BetweenEdges,
     };
     face_clearance_margin(face, gap - setback, gap, Some(claim), cross_chain, band)
@@ -1015,7 +1015,7 @@ fn room_at<T: Decide + Bounds>(
         Sign::Positive => Ok(BallRoom(())),
         sign => {
             let margin = classified(decision, room, band, sign);
-            let radius = radius.lo();
+            let radius = certified_lo(radius);
             Err(match branch {
                 Branch::Knife(_) => BlendError::KnifeEdge {
                     meet: at.meet,
@@ -2010,7 +2010,7 @@ fn chain_turns<T: Decide + Bounds, B: Banded<T>>(
                     // `min` is a total lattice op: no comparison
                     // operator, no branch on a scalar the interval
                     // lane cannot answer.
-                    if d0.min(d1).lo() == d0.lo() {
+                    if certified_lo(d0.min(d1)) == certified_lo(d0) {
                         -c.deriv(t0)
                     } else {
                         c.deriv(t1)
@@ -2035,7 +2035,7 @@ fn chain_turns<T: Decide + Bounds, B: Banded<T>>(
             Ok(margin) => tangent.push(row(
                 [a.edge(), b.edge()].map(|e| topo::RowCell::edge(topo::Operand::A, e)),
                 topo::Relation::Tangent {
-                    aligned: tau_a.dot(tau_b).hi() < 0.0,
+                    aligned: certified_hi(tau_a.dot(tau_b)) < 0.0,
                 },
                 topo::DecisionSite::BatteryJoint,
                 margin,
@@ -3874,9 +3874,9 @@ fn consumption_sweep<T: Decide + Bounds>(
                     .and_then(|sizes| sizes.first().copied())
                     .filter(|_| !cross_chain);
                 let claim = ClearanceClaim {
-                    size: size.map(|size| size.lo()),
-                    setback: (here + there).hi(),
-                    room: gap.lo(),
+                    size: size.map(certified_lo),
+                    setback: certified_hi(here + there),
+                    room: certified_lo(gap),
                     room_kind: super::Room::BetweenEdges,
                 };
                 screen.meter(
@@ -3944,7 +3944,7 @@ fn chain_apart<T: Decide + Bounds>(
         }
         // Walk order along the chain, so links `i` and `i + 1` meet.
         let half = T::pi();
-        let below = |sum: T| (sum - half).hi() < 0.0;
+        let below = |sum: T| certified_hi(sum - half) < 0.0;
         // A closed chain's pair `(i, i + k)` is joined one way round by
         // the links between; an open chain's only by those before `n`.
         for i in 0..n {

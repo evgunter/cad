@@ -6,13 +6,14 @@
 //! row where only its own respect is moved. The sector condition and the
 //! cone's lever refuse typed rather than bound.
 
+use geom_core::test_support::RawEnds as _;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::tolerance::Tol;
-use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use geom_core::{Interval, Point3, Real, Vec3};
 use test_utils::fuzz;
 
 use super::super::projected::{

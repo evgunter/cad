@@ -3,9 +3,8 @@
 //! is read at that one, whatever the run's.
 
 use geom::{Curve3, Frame};
-use geom_core::{
-    Band, Dual, Interval, Point3, Real, Size, SpanLocate, TangentSlot, UnitVec3, Vec3,
-};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Dual, Interval, Point3, Real, Size, TangentSlot, UnitVec3, Vec3};
 
 use crate::curve_pair::{Hit, Span, meet};
 
@@ -73,7 +72,7 @@ macro_rules! read {
         let over =
             |(lo, hi): (f64, f64)| (Dual::<$base>::from_f64(lo), Dual::<$base>::from_f64(hi));
         let (sa, sb) = (Span::new(&a.0, over(a.1)), Span::new(&b.0, over(b.1)));
-        let br = |x: $base| x.structure_bracket().unwrap_or((f64::NAN, f64::NAN));
+        let br = |x: $base| (x.lo(), x.hi());
         match meet(&sa, &sb, Band::new(1e-9, 1e-8).unwrap()) {
             Err(e) => Err(format!("{e:?}").chars().take(60).collect::<String>()),
             Ok(met) => Ok(met
