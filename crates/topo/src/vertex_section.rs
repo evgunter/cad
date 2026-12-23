@@ -142,26 +142,17 @@ pub(crate) enum VertexRefusal {
     /// The split's record held no side for a far vertex the reading
     /// asked about.
     Walk(SplitReduceError),
-    /// An edge in the corner of `face` lies in the plane by the claim of a
-    /// face beside it, and the split's record holds its far vertex off the
-    /// plane.
-    EndsOff {
-        /// The face whose corner the edge bounds.
-        face: FaceKey,
-        /// The far vertex.
-        far: VertexKey,
-    },
     /// The star could not read a corner the reading asked about: its
     /// face's resolution, its shape, or its refinement against the
     /// plane. Each verb maps it as its own walk's fault.
     Star(StarFault),
-    /// A curved edge's or a divider's side of the plane, in the corner
-    /// of `face`, lies in the band.
+    /// An edge's or a divider's side of the plane, in the corner of
+    /// `face`, did not read.
     Side {
         /// The face whose corner the bound bounds.
         face: FaceKey,
-        /// The escalation.
-        diag: Indeterminate,
+        /// Why not.
+        why: crate::bound_side::Unread,
     },
     /// The door could not read its plane into the section table; the
     /// clause says why.
@@ -470,8 +461,7 @@ fn entered_faces<T: Decide>(
         bound_side(body, bound, (plane.reference, in_plane), far, band).map_err(|fault| match fault
         {
             EntryFault::Far(e) => e,
-            EntryFault::Undecided(diag) => VertexRefusal::Side { face, diag },
-            EntryFault::EndsOff(far) => VertexRefusal::EndsOff { face, far },
+            EntryFault::Unread(why) => VertexRefusal::Side { face, why },
         })
     };
     let edges = (0..n)

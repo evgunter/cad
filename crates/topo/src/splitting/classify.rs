@@ -332,15 +332,10 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
             },
             VertexRefusal::Reach { face, why } => SplitReduceError::UncoveredFace { face, why },
             VertexRefusal::Star(fault) => fault.split_refusal(vertex_key, band),
-            VertexRefusal::Side { face, diag } => SplitReduceError::SliverSector {
+            VertexRefusal::Side { face, why } => SplitReduceError::SliverSector {
                 vertex: vertex_key,
                 face,
-                reading: crate::splitting::SectorReading::Escalated(diag),
-            },
-            VertexRefusal::EndsOff { face, far } => SplitReduceError::SliverSector {
-                vertex: vertex_key,
-                face,
-                reading: crate::splitting::SectorReading::InPlaneFaceEndsOffIt { far },
+                reading: why.into(),
             },
             VertexRefusal::Plane(what) => unreachable!(
                 "{vertex_key:?}: the split plane reads into the table whole, yet {what}"

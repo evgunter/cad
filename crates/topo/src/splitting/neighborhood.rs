@@ -23,14 +23,14 @@
 //! `dir(he_i)`** — the corner between the loop's incoming direction
 //! reversed and its outgoing direction.
 
-use geom_core::{Band, Decide, Indeterminate};
+use geom_core::{Band, Decide};
 use slotmap::SecondaryMap;
 
 use super::parallel_face::FaceClaims;
 use super::rules;
 use super::{PlaneSide, SectorReading, SplitPlane, SplitReduceError};
 use crate::body::Body;
-use crate::bound_side::{BoundSide, BoundSupport, Descent, Side};
+use crate::bound_side::{BoundSide, BoundSupport, Descent, Side, Unread};
 use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::sector_face::{SectorCarrier, SectorFaceError};
 use crate::sector_shape::SlitTips;
@@ -121,16 +121,13 @@ pub(super) fn split_star<T: Decide>(
 }
 
 /// Why [`bound_side`] read no side: the far vertex's (`far`'s), or an
-/// escalated reading, which the caller names its sector for.
+/// bound's own ([`Unread`]), which the caller names its sector for.
 #[derive(Debug)]
 pub(crate) enum EntryFault<E> {
     /// The far vertex's side did not read.
     Far(E),
-    /// A curved edge's or a divider's reading lies in the band.
-    Undecided(Indeterminate),
-    /// The edge lies in the plane by the claim of a face beside it, and
-    /// its far vertex is recorded off the plane.
-    EndsOff(VertexKey),
+    /// The bound's own reading gave no side.
+    Unread(Unread),
 }
 
 /// **Which side of the plane a bound of `vertex`'s star leaves into**:
@@ -140,7 +137,7 @@ pub(crate) enum EntryFault<E> {
 /// - A bound beside a face proved in the plane (`in_plane`, asked by
 ///   `FaceClaims::beside`): On, every point of it being a point of that
 ///   face. An edge's far vertex is one too, so one recorded off the plane
-///   (`far`) disagrees, and refuses ([`EntryFault::EndsOff`]).
+///   (`far`) disagrees, and refuses ([`Unread::EndsOff`]).
 /// - A LINE edge: its far vertex's side (`far`); a straight edge's
 ///   interior is the chord.
 /// - Every other bound, a curved edge or a divider: through the one
@@ -178,7 +175,7 @@ fn bound_reading<T: Decide, E>(
         if bound.real() {
             let end = body.proven_half_edge_end(bound.he);
             if far(end).map_err(EntryFault::Far)? != PlaneSide::On {
-                return Err(EntryFault::EndsOff(end));
+                return Err(EntryFault::Unread(Unread::EndsOff(end)));
             }
         }
         return Ok((PlaneSide::On, false));
@@ -197,7 +194,7 @@ fn bound_reading<T: Decide, E>(
         }
         Ok(BoundSide::Tied(Descent::Rides)) => Ok((PlaneSide::On, false)),
         Ok(BoundSide::Tied(Descent::Unresolved(_))) => Ok((PlaneSide::On, true)),
-        Err(fault) => Err(EntryFault::Undecided(fault.diag())),
+        Err(fault) => Err(EntryFault::Unread(Unread::InBand(fault.diag()))),
     }
 }
 
@@ -296,8 +293,7 @@ pub(super) fn classify<T: geom_brep::ScalarLanes>(
             bound_reading(body, bound, (reference, in_plane), far, band).map_err(|fault| {
                 match fault {
                     EntryFault::Far(e) => e,
-                    EntryFault::Undecided(diag) => refuse(SectorReading::Escalated(diag)),
-                    EntryFault::EndsOff(far) => refuse(SectorReading::InPlaneFaceEndsOffIt { far }),
+                    EntryFault::Unread(why) => refuse(why.into()),
                 }
             })?;
         classes.push(class);

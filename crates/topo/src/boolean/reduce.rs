@@ -821,14 +821,18 @@ fn vertex_refusal(
             kind,
         },
         VertexRefusal::Star(fault) => super::sectors::star_fault(fault, x_is, vertex, band),
-        VertexRefusal::Side { diag, .. } => {
-            BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag)
-        }
+        VertexRefusal::Side {
+            why: crate::bound_side::Unread::InBand(diag),
+            ..
+        } => BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag),
         VertexRefusal::Walk(_) => BooleanError::ClassificationInvariant {
             what: "the vertex section asked the split's record for a far vertex's side, which \
                    the Boolean's reading does not keep",
         },
-        VertexRefusal::EndsOff { .. } => BooleanError::ClassificationInvariant {
+        VertexRefusal::Side {
+            why: crate::bound_side::Unread::EndsOff(_),
+            ..
+        } => BooleanError::ClassificationInvariant {
             what: "the vertex section read an edge in the plane by a face's claim, which the \
                    Boolean's reading does not make",
         },

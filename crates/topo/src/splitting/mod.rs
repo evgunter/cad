@@ -836,6 +836,16 @@ pub struct TangencyReadings {
     pub band: Band,
 }
 
+impl From<crate::bound_side::Unread> for SectorReading {
+    fn from(why: crate::bound_side::Unread) -> Self {
+        use crate::bound_side::Unread;
+        match why {
+            Unread::InBand(diag) => Self::Escalated(diag),
+            Unread::EndsOff(far) => Self::InPlaneFaceEndsOffIt { far },
+        }
+    }
+}
+
 impl SectorReading {
     /// The refused arm the shared table reads this reading as.
     #[must_use]
