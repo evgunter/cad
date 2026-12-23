@@ -6943,6 +6943,98 @@ struct Row {
     meets: bool,
 }
 
+/// How many stretches [`box_of`] reads a row in toward each end, each a
+/// quarter of the one before: the last a thousandth of the span.
+const STRETCHES: i32 = 5;
+
+/// **A row's box over its span, read by its rate where the row does not turn**:
+/// in stretches that close on each of its ends. Over a stretch where the
+/// row's rate on an axis has one decided sign, the row lies on that axis
+/// between its values at the stretch's two ends, so those two hold it; the
+/// half between the stretches, and a stretch whose rate is not decided, is
+/// read by its box.
+///
+/// **Nothing is conceded**: it is a second enclosure of the row over the same
+/// span, and what is read is where it and [`geom_brep::Pcurve::chart_box`]
+/// agree. It is wanted at the ends, where a row meets the line of its next
+/// edge. A projected row's box is loose by its curve's bend over a piece, so
+/// it runs past that line though the row does not, and a cell just past it
+/// is then read as meeting the face.
+fn box_of(
+    row: &Pcurve<Interval>,
+    (t0, t1): (Interval, Interval),
+) -> geom_brep::ChartWindow<Interval> {
+    let own = row.chart_box(t0, t1);
+    let read = |k: usize, (lo, hi): (Interval, Interval)| {
+        read_at_its_ends(row, (t0, t1), k)
+            .zip(injective::bounds(lo, hi))
+            .and_then(|(x, y)| overlap(x, y)?.ends())
+            .map_or((lo, hi), |x| {
+                (Interval::from_f64(x.lo()), Interval::from_f64(x.hi()))
+            })
+    };
+    let (u, v) = (
+        read(0, (own.u_min, own.u_max)),
+        read(1, (own.v_min, own.v_max)),
+    );
+    geom_brep::ChartWindow {
+        u_min: u.0,
+        u_max: u.1,
+        v_min: v.0,
+        v_max: v.1,
+    }
+}
+
+/// [`box_of`]'s second enclosure of the row on the axis `k`; `None` where a
+/// box of a part of it does not certify.
+fn read_at_its_ends(
+    row: &Pcurve<Interval>,
+    (t0, t1): (Interval, Interval),
+    k: usize,
+) -> Option<Interval> {
+    let (a, b) = (t0.ends()?.lo(), t1.ends()?.hi());
+    // From `a` in to a quarter of the span, and out from the last to `b`.
+    let share = |n: i32| (b - a) * 0.25_f64.powi(n);
+    let low = (1..=STRETCHES).rev().map(|n| a + share(n));
+    let high = (1..=STRETCHES).map(|n| b - share(n));
+    let cuts: Vec<f64> = core::iter::once(a)
+        .chain(low)
+        .chain(high)
+        .chain([b])
+        .collect();
+    if !cuts.is_sorted_by(|x, y| x < y) {
+        return None;
+    }
+    let side = |w: geom_brep::ChartWindow<Interval>| match k {
+        0 => injective::bounds(w.u_min, w.u_max),
+        _ => injective::bounds(w.v_min, w.v_max),
+    };
+    let at = |x: f64, y: f64| side(row.chart_box(Interval::from_f64(x), Interval::from_f64(y)));
+    let hull = |x: Interval, y: Interval| {
+        let (x, y) = (x.ends()?, y.ends()?);
+        Some(Interval::from_bounds(
+            x.lo().min(y.lo()),
+            x.hi().max(y.hi()),
+        ))
+    };
+    let stretch = |x: f64, y: f64| {
+        let rate = row.rate_box(Interval::from_f64(x), Interval::from_f64(y));
+        let turnless = rate
+            .ok()
+            .and_then(side)
+            .and_then(Bounds::ends)
+            .is_some_and(|r| r.lo() > 0.0 || r.hi() < 0.0);
+        if turnless {
+            hull(at(x, x)?, at(y, y)?)
+        } else {
+            at(x, y)
+        }
+    };
+    let mut read = cuts.windows(2).map(|w| stretch(w[0], w[1]));
+    let first = read.next()??;
+    read.try_fold(first, |all, part| hull(all, part?))
+}
+
 /// **A row read for [`extent_of`]**, its `ends` in chain order. On an
 /// axis the row is not monotone on, its extreme can lie between its ends
 /// (a harmonic channel's anywhere, a focal image's slant at the section's
@@ -6963,9 +7055,9 @@ fn row_of<T: CertifiedBounds>(
         [AxisRead::Ends; 2]
     } else {
         let w = match image {
-            LiftedImage::Placed(pcurve) => bracketed(pcurve, lift)?.chart_box(t0, t1),
+            LiftedImage::Placed(pcurve) => box_of(&bracketed(pcurve, lift)?, (t0, t1)),
             LiftedImage::Beside { stored, by } => {
-                let w = bracketed(stored, lift)?.chart_box(t0, t1);
+                let w = box_of(&bracketed(stored, lift)?, (t0, t1));
                 let (du, dv) = (lift.of(by.x), lift.of(by.y));
                 #[cfg(test)]
                 let (du, dv) = if crate::fit_mutants::clearance_beside_unmoved() {
@@ -10748,6 +10840,179 @@ mod extent_rows {
             top > p.eval(t0).y.max(p.eval(t1).y) + 0.1,
             "the height's extreme is between the ends: {top}"
         );
+    }
+
+    /// The clamped net of `degree` through the chart points `points`, its
+    /// interior knots `inner`, over `[0, 1]`.
+    fn chart_net(degree: usize, inner: &[f64], points: &[[f64; 2]]) -> Pcurve<Interval> {
+        let ends = |x: f64| core::iter::repeat_n(x, degree + 1);
+        let knots = ends(0.0).chain(inner.iter().copied()).chain(ends(1.0));
+        let net = geom::NurbsCurve2::new(
+            geom_core::spline::KnotVector::clamped(knots.collect(), degree).expect("knots"),
+            points
+                .iter()
+                .map(|p| geom_core::Point2::new(p[0], p[1]))
+                .collect(),
+            vec![1.0; points.len()],
+        )
+        .expect("a net");
+        let row = Pcurve::General(std::sync::Arc::new(net));
+        super::certified_lift(|lift| super::bracketed(&row, lift))
+            .flatten()
+            .expect("a row")
+    }
+
+    /// [`super::box_of`] over `[t0, t1]`, `[u, v]`, checked to lie in the
+    /// row's own box and to hold the row at 4,001 parameters, half of them in
+    /// its first and last thousandths.
+    fn boxed_at_its_ends(row: &Pcurve<Interval>, (t0, t1): (f64, f64)) -> [(f64, f64); 2] {
+        let one = Interval::from_f64;
+        let sides = |w: geom_brep::ChartWindow<Interval>| {
+            [(w.u_min.lo(), w.u_max.hi()), (w.v_min.lo(), w.v_max.hi())]
+        };
+        let read = sides(super::box_of(row, (one(t0), one(t1))));
+        let own = sides(row.chart_box(one(t0), one(t1)));
+        for k in 0..2 {
+            assert!(own[k].0 <= read[k].0 && read[k].1 <= own[k].1, "no wider");
+        }
+        for n in 0..=4000_u32 {
+            let s = match n {
+                0..1000 => f64::from(n) * 1e-6,
+                1000..2000 => 1.0 - f64::from(n - 1000) * 1e-6,
+                _ => f64::from(n - 2000) / 2000.0,
+            };
+            let t = (t0 + (t1 - t0) * s).min(t1);
+            let point = sides(row.chart_box(one(t), one(t)));
+            for k in 0..2 {
+                assert!(
+                    read[k].0 <= point[k].1 && point[k].0 <= read[k].1,
+                    "t = {t} on axis {k}: {:?} outside {:?}",
+                    point[k],
+                    read[k]
+                );
+            }
+        }
+        read
+    }
+
+    /// **A projected row's box ends where the row does** ([`super::box_of`]):
+    /// a cubic on the ring torus `(2, 0.5)`, its latitude rising toward `1.5`,
+    /// read over a part of its span that ends inside a leg, as a section's
+    /// edge ends inside its spline. Its own box runs past the row's end by
+    /// more than `1e-6`, over its last thousandth alone too. One rises
+    /// throughout and one falls first, so that its rate has no one sign over
+    /// the span. The box read ends within `1e-12` of the row's own end, at either
+    /// end of its parameter, and holds the row. Red if a stretch is read by
+    /// its box alone, or if the last stretch is the only one.
+    #[test]
+    fn a_projected_rows_box_ends_where_the_row_does() {
+        // On the torus at the control points, so at the ends; within a few
+        // millimetres of it between, which the band admits. The row is the
+        // cubic's projection either way.
+        let on = |turns: bool, s: f64| {
+            // Falling first, it rises from the third point as the other does.
+            let up = if turns { s.max(2.0 / 3.0 - s) } else { s };
+            let (u, v) = (0.7 + 0.2 * s, 0.8 + 0.7 * up);
+            let rho = 2.0 + 0.5 * f64::cos(v);
+            Point3::new(rho * f64::cos(u), rho * f64::sin(u), 0.5 * f64::sin(v))
+        };
+        let surface = geom::Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        let band = geom_core::Band::new(0.02, 0.2).expect("a band over the fit");
+        let (t0, t1) = (0.07, 0.93);
+        for (turns, turned) in [(false, false), (false, true), (true, false), (true, true)] {
+            let mut points: Vec<_> = (0..=9).map(|k| on(turns, f64::from(k) / 9.0)).collect();
+            if turned {
+                points.reverse();
+            }
+            let ends = |x: f64| core::iter::repeat_n(x, 4);
+            let knots = ends(0.0)
+                .chain((1..=6).map(|k| f64::from(k) / 7.0))
+                .chain(ends(1.0));
+            let weights = vec![1.0; points.len()];
+            let net = geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(knots.collect(), 3)
+                    .expect("a clamped cubic"),
+                points,
+                weights,
+            )
+            .expect("a net");
+            let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+            let row = geom_brep::chart_pcurve_over(&carrier, t0, t1, &surface, band)
+                .expect("a row on the torus");
+            assert!(matches!(row, Pcurve::Projected(_)), "a projected row");
+            let row = super::certified_lift(|lift| super::bracketed(&row, lift))
+                .flatten()
+                .expect("a row");
+            let one = Interval::from_f64;
+            let top = |x: f64, y: f64| row.chart_box(one(x), one(y)).v_max.hi();
+            let end = top(if turned { t0 } else { t1 }, if turned { t0 } else { t1 });
+            let part = (t1 - t0) / 1024.0;
+            let last = if turned {
+                top(t0, t0 + part)
+            } else {
+                top(t1 - part, t1)
+            };
+            assert!(
+                end + 1e-6 < last,
+                "its own box is loose there, turns {turns}: {last} for {end}"
+            );
+            let [_, (_, hi)] = boxed_at_its_ends(&row, (t0, t1));
+            assert!(
+                (hi - end).abs() < 1e-12,
+                "turns {turns}, turned {turned}: {hi} for {end}"
+            );
+        }
+    }
+
+    /// **What a row really does past its end's line stays in its box**
+    /// ([`super::box_of`]), so a cell the face reaches into past a corner is
+    /// not missed: rows that come to the line `u = 0` and run `3 ε` and `30 ε`
+    /// past it, turning back within their last ten-thousandth to end on it; that
+    /// do so earlier; and that start on it and leave past it by that much, as
+    /// the next edge of a corner a little reflex does. Each either way round.
+    /// Red if a stretch whose rate has no one sign is read at its ends, or if
+    /// a part of the span is not read.
+    #[test]
+    fn a_row_that_runs_past_its_ends_line_keeps_that_in_its_box() {
+        let eps = geom_core::Tol::witness().eps();
+        for past in [3.0 * eps, 30.0 * eps] {
+            // Control points at `−2·past` put a parabola's leg past the line
+            // by at least half that.
+            let late = [[0.3, 0.0], [0.1, 0.4], [-2.0 * past, 0.5], [0.0, 0.5]];
+            let early = [
+                [0.3, 0.0],
+                [-2.0 * past, 0.3],
+                [-2.0 * past, 0.4],
+                [0.0, 0.5],
+            ];
+            let leaves = [[0.0, 0.5], [-0.5 * past, 0.7], [-past, 1.0]];
+            for (what, degree, inner, points) in [
+                ("late", 2, &[1.0 - 1e-4][..], &late[..]),
+                ("early", 2, &[0.5][..], &early[..]),
+                ("leaves", 2, &[][..], &leaves[..]),
+            ] {
+                for turned in [false, true] {
+                    let (mut points, mut inner) = (points.to_vec(), inner.to_vec());
+                    if turned {
+                        points.reverse();
+                        inner = inner.iter().map(|t| 1.0 - t).collect();
+                    }
+                    let row = chart_net(degree, &inner, &points);
+                    let [(lo, _), _] = boxed_at_its_ends(&row, (0.0, 1.0));
+                    assert!(
+                        lo < -0.9 * past,
+                        "{what}, turned {turned}, {past:e} past: kept to {lo:e}"
+                    );
+                }
+            }
+        }
     }
 
     /// **A fit read beside its deck element is read on the lift's sheet**
