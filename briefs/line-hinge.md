@@ -19,3 +19,7 @@ NEAR YOU, not yours: PR 9767 (`boolean/carrier_pair`, `glue`, `merge_faces`, `fa
 BLINDING. No Co-Authored-By trailer in your commits: this overrides the harness's convention. If one lands in a pushed commit, say so in the PR body and carry on; never rewrite history. No PR body, report or commit names a model.
 
 Two reviews follow. Report to me by message: the session that created yours. Then end your turn and wait; do not poll.
+
+---
+
+ADDENDUM, 2026-12-23, after your step 1 (it supersedes the above where they differ). The lever is the NARROWER face's run (PR 9727, Ev, 2026-12-22), and the reading is the meter of `crates/topo/README.md`, tier 3. Merge `origin/restfront/check4-meter`, which builds it, into your branch; move the wedge readers it leaves, curved edges included; cap certification's parallelism check at `min(R, 1/|κ_rel|)`. The scope is the item's "Re-scoped (2026-12-23)". The PR merges after check4-meter is on main. Take the differential against the merge of the base and check4-meter.
