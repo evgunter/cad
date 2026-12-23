@@ -45,12 +45,15 @@ fn an_end_across_a_gap_is_a_second_meeting() {
 
 It is the one place where the review found a box and its member to disagree.
 
-## Owed
+## Closed
 
-The run is asked for on the other *span*. By reading, a short change:
-`run_on_curve` stays, and the join also needs the run's middle read on the
-other span (`Span::contact`), as `stretches` reads it. A middle in the gap of
-both of the arc's ends is undecided, so nothing is joined, and `stretches`
-then refuses.
+`joined_to_ends` asks it where the two meetings sit at the other span's two
+different ends, the one place where a run on the carrier can cross a gap. Along
+the span, the span's own middle is nearer the run's middle than the span's ends
+are to each other; over a gap it is across the circle.
 
-**Closes when** the row above is in and green.
+Asking instead whether the run's middle reads on the other span, as this row
+first had it, loses the short arcs that lie along the line: on one 10 to 20 ε
+long the middle is in the gap of both its ends.
+
+Row: `end_rule_rows::a_run_over_the_other_spans_gap_joins_nothing`.

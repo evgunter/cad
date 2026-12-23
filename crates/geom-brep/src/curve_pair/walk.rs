@@ -899,11 +899,9 @@ fn one_spline_run<T: geom::StoresFoot>(
                 }
             };
             match super::ring(super::points_of(&beside), m.point, band) {
-                super::Ring::In => {}
+                super::Ring::In(_) => {}
                 super::Ring::Out => beside.push(m),
-                super::Ring::Open(open) => {
-                    fault = fault.or(Some(MeetFault::Escalated(open.stands())));
-                }
+                super::Ring::Open(open) => fault = fault.or(Some(open.refuses())),
             }
         }
     }

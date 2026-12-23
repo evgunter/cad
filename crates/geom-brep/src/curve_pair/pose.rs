@@ -2882,7 +2882,7 @@ fn reflected<T: Decide>(
     // both roots are read.
     let open = match super::ring([j.point], k.point_at(mirror), band) {
         super::Ring::Out => return true,
-        super::Ring::In => None,
+        super::Ring::In(_) => None,
         super::Ring::Open(open) => Some(open),
     };
     let tau = T::pi() + T::pi();
@@ -2892,9 +2892,7 @@ fn reflected<T: Decide>(
     let angle = geom_core::k_stats::param_order(row::REFLECTION_FAR, least, ring);
     match (open, angle.is_ok()) {
         (Some(open), true) => open.passed(),
-        (Some(open), false) => {
-            let _ = open.stands();
-        }
+        (Some(open), false) => open.stands(),
         (None, _) => {}
     }
     matches!(angle, Ok(Sign::Negative | Sign::Zero))
