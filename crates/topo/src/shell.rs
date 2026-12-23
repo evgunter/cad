@@ -3005,7 +3005,7 @@ impl TurnUnread {
     /// escalates; a class reading or the general lane's own is a lane
     /// not built for the pose, whose finding ends "not yet"
     /// ([`geom_brep::PcurveCheck::GeneralLane`]).
-    fn of(half_edge: HalfEdgeKey, error: geom_brep::PcurveCertifyError) -> Self {
+    fn of(half_edge: HeKey, error: geom_brep::PcurveCertifyError) -> Self {
         use geom_brep::{PcurveCertifyError, PcurveCheck};
         match error {
             PcurveCertifyError::Escalated { check, cause, .. }
