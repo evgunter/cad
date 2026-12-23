@@ -2,10 +2,11 @@
 id: an-added-part-is-drawn-partly-outside-the-window
 kind: issue
 title: a part just added is drawn beside what is there, and may be cut off by the edge of the picture, since the view does not move
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/part-version
 ---
 
 ## Finding

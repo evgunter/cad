@@ -2,10 +2,11 @@
 id: the-placement-editors-fields-take-no-bare-number-and-do-not-select-on-a-click
 kind: issue
 title: in the placement editor "6" typed over "8 mm" is refused as a count, and a click does not select the old text, where every other number field takes both
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: M
+branch: ux/mate-sense
 ---
 
 ## Finding

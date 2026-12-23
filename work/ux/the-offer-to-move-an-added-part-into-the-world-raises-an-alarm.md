@@ -2,10 +2,11 @@
 id: the-offer-to-move-an-added-part-into-the-world-raises-an-alarm
 kind: issue
 title: pressing "Move … into the world and add to the product" on a part just added says "a committed placement was discarded", for a move that the person never made
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/mate-sense
 ---
 
 ## Finding

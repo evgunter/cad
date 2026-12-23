@@ -2,10 +2,11 @@
 id: a-click-on-the-body-seats-a-subtraction-the-wrong-way-round
 kind: issue
 title: the Boolean tool opens with the newest body as the one to keep, so clicking the part then removes the part
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/undo-keys
 ---
 
 

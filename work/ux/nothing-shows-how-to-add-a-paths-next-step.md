@@ -2,10 +2,11 @@
 id: nothing-shows-how-to-add-a-paths-next-step
 kind: issue
 title: a path with a start point shows no way to add its next step, which is inside the menu of the row's ☰
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: E
+branch: ux/path-steps
 ---
 
 

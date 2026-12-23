@@ -2,10 +2,11 @@
 id: enter-does-not-create-the-named-document
 kind: issue
 title: in New…, Enter in the document name field does nothing
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/variable-offer
 ---
 
 

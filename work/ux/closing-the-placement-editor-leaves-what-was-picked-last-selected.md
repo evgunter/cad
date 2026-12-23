@@ -2,11 +2,12 @@
 id: closing-the-placement-editor-leaves-what-was-picked-last-selected
 kind: issue
 title: after a copy is mated and the editor closed, the pane holds the face picked last, with a Delete for the plate, and nothing says that the copy is not in the product
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: E
 refs: [five-creations-leave-the-selection-on-what-they-read]
+branch: ux/mate-sense
 ---
 
 ## Finding

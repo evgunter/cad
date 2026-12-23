@@ -2,10 +2,11 @@
 id: the-keyboard-has-no-undo-or-save
 kind: issue
 title: Ctrl+Z, Ctrl+Shift+Z and Ctrl+S do nothing, and nothing says so
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/undo-keys
 ---
 
 

@@ -2,10 +2,11 @@
 id: the-spaces-of-two-added-parts-are-both-called-space
 kind: issue
 title: two parts added one after the other each stand in a space called "Space", so a refused mate reads "mate 1's to is in Space; this placement is into Space"
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/mate-sense
 ---
 
 ## Finding

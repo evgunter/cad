@@ -2,11 +2,12 @@
 id: a-clicked-face-of-an-added-part-is-said-as-not-in-this-document
 kind: issue
 title: a click on a face of an added part titles the pane "the side wall over a profile step not in this document of a node not in this document, through a read at a node not in this document …"
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: M
 refs: [a-parts-names-read-at-a-colliding-id-attribute-to-a-host-feature]
+branch: ux/part-version
 ---
 
 ## Finding

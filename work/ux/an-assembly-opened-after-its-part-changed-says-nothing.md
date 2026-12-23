@@ -2,11 +2,12 @@
 id: an-assembly-opened-after-its-part-changed-says-nothing
 kind: issue
 title: an assembly opened after its part's file was changed draws the old part, and says so only by a 2-pixel mark in the graph
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
 refs: [a-part-served-from-its-kept-version-is-silent-that-its-file-is-gone]
+branch: ux/part-version
 ---
 
 ## Finding

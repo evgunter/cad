@@ -2,10 +2,11 @@
 id: every-loop-of-one-shape-is-numbered-zero-in-the-picture
 kind: issue
 title: in the viewport every circle and rectangle of a profile is labelled 0, where the pane says loop 0 to loop 4
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/path-steps
 ---
 
 

@@ -2,10 +2,11 @@
 id: the-same-value-menu-button-is-an-empty-box
 kind: issue
 title: the button beside "same value as" is drawn as an empty box, because the app's fonts hold no ▾
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/variable-offer
 ---
 
 

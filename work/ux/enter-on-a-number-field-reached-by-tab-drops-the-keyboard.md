@@ -2,10 +2,11 @@
 id: enter-on-a-number-field-reached-by-tab-drops-the-keyboard
 kind: issue
 title: Enter on a number field that Tab reached drops the keyboard, and the number typed next is lost
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/small-ends
 ---
 
 ## Finding

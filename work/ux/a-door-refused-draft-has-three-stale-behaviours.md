@@ -2,11 +2,13 @@
 id: a-door-refused-draft-has-three-stale-behaviours
 kind: issue
 title: a profile draft the door refuses is undone before later history, greys Undo on a fresh file, and is dropped when the selection leaves
-status: open
+status: parked
 opened: 2026-12-13
 priority: P1
 cost: M
 refs: [9035]
+blocked_on: [10075]
+design: true
 ---
 
 

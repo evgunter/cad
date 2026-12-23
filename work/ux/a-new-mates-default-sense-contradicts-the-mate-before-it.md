@@ -2,11 +2,12 @@
 id: a-new-mates-default-sense-contradicts-the-mate-before-it
 kind: issue
 title: a face mate added beside an axis mate opens "opposed", which contradicts the axis when both faces look the same way, and the refusal says the two repeat each other
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
 refs: [an-overconstrained-mate-refusal-names-no-way-out, an-overconstrained-refusal-says-what-each-mate-fixes-and-names-the-one-mate]
+branch: ux/mate-sense
 ---
 
 ## Finding
