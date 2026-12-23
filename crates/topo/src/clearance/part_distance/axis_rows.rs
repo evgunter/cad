@@ -261,3 +261,178 @@ fn a_curve_tangent_to_a_cones_axis_at_its_apex_is_read_by_its_pieces() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// The least distance from `p` to `surface` over its own points, on the
+/// meridian at `p`'s azimuth `u`, where the nearest one lies: `v` over the
+/// chart's range, the best of a coarse pass closed in on. Never less than
+/// the least distance.
+fn to_its_points(surface: &Surface<f64>, u: f64, p: Point3<f64>) -> f64 {
+    use core::f64::consts::{FRAC_PI_2, PI};
+    let (mut lo, mut hi) = match surface {
+        Surface::Sphere { .. } => (-FRAC_PI_2, FRAC_PI_2),
+        Surface::Torus { .. } => (-PI, PI),
+        Surface::Spindle { sheet, .. } => {
+            let (major, minor) = sheet.radii();
+            let end = (-major / minor).acos();
+            (-end, end)
+        }
+        // One nappe, as a face has.
+        Surface::Cone { .. } => (0.0, 8.0),
+        Surface::Cylinder { .. } => (-8.0, 8.0),
+        _ => unreachable!("a surface of revolution"),
+    };
+    let (first, last) = (lo, hi);
+    let mut best = f64::INFINITY;
+    for _ in 0..4 {
+        let step = (hi - lo) / 32.0;
+        let mut at = lo;
+        for i in 0..=32 {
+            let v = (lo + step * f64::from(i)).clamp(first, last);
+            let d = (surface.eval(u, v) - p).norm();
+            if d < best {
+                (best, at) = (d, v);
+            }
+        }
+        (lo, hi) = ((at - step).max(first), (at + step).min(last));
+    }
+    best
+}
+
+/// **The half-plane reading is never past the true distance, at each
+/// formula's boundary**: against the surface's own points and not the
+/// formula, a sheet beside `R = 0` on either side, at the horn and a
+/// thousandth short of it, and a lemon about to close, with a sphere, a
+/// ring torus, a cylinder and a cone's one nappe. The stretches cross the
+/// axis (an enclosure of `ρ` that straddles it), run along it through each
+/// pole and past an apex, start nearer the other sheet of the pair than
+/// their own, and are spread about the surface; each is read whole and in
+/// quarters, as a segment and as an arc through its ends. The reading may be
+/// loose, and on each surface some stretch reads more than half its
+/// distance. Red where a surface is read off another's formula.
+#[test]
+fn the_half_plane_reading_is_never_past_the_distance_to_the_surfaces_points() {
+    let near_zero = 20.0 * band().escalate();
+    let sheet = |major| Surface::Spindle {
+        frame: about_z(),
+        sheet: geom::SpindleSheet::fixture(major, 1.0, tol()),
+    };
+    let surfaces = [
+        ("apple beside the sphere", sheet(near_zero)),
+        ("lemon beside the sphere", sheet(-near_zero)),
+        ("apple", sheet(0.4)),
+        ("lemon", sheet(-0.4)),
+        ("horn", sheet(1.0)),
+        ("apple beside the horn", sheet(0.999)),
+        ("lemon about to close", sheet(-0.999)),
+        (
+            "sphere",
+            Surface::Sphere {
+                frame: about_z(),
+                radius: geom::Radius::fixture(1.0, tol()),
+            },
+        ),
+        (
+            "ring torus",
+            Surface::Torus {
+                frame: about_z(),
+                ring: geom::RingTorus::fixture(1.0, 0.3, tol()),
+            },
+        ),
+        (
+            "cylinder",
+            Surface::Cylinder {
+                frame: about_z(),
+                radius: geom::Radius::fixture(0.7, tol()),
+            },
+        ),
+        (
+            "cone",
+            Surface::Cone {
+                frame: about_z(),
+                half_angle: geom::HalfAngle::fixture(0.4),
+            },
+        ),
+    ];
+    let mut chords: Vec<([f64; 3], [f64; 3])> = vec![
+        // Across the axis: through it, and past it.
+        ([-0.2, 0.0, 0.3], [0.2, 0.0, 0.5]),
+        ([-0.3, 1e-3, -0.1], [0.3, 1e-3, 0.1]),
+        // Along it: through every pole, and past an apex either way.
+        ([0.0, 0.0, -1.5], [0.0, 0.0, 1.5]),
+        ([0.0, 0.0, -1.0], [0.0, 0.0, -0.05]),
+        ([1e-3, 0.0, 0.93], [0.0, 1e-3, 1.4]),
+        // Inside the lemon of `R = ±0.4`, beside its wall, and between it
+        // and the apple.
+        ([0.55, 0.0, -0.1], [0.55, 0.0, 0.1]),
+        ([0.65, 0.0, -0.2], [0.7, 0.1, 0.2]),
+    ];
+    let mut x = 0.321_f64;
+    let mut next = || {
+        x = (x * 3.917 + 0.31).fract();
+        2.0 * x - 1.0
+    };
+    for _ in 0..5 {
+        let p = [1.5 * next(), 1.5 * next(), 1.5 * next()];
+        chords.push((
+            p,
+            [
+                p[0] + 0.5 * next(),
+                p[1] + 0.5 * next(),
+                p[2] + 0.5 * next(),
+            ],
+        ));
+    }
+    let mut wrong = Vec::new();
+    for (what, surface) in &surfaces {
+        let lifted = surface.fixture_at(geom_core::lift::Certified);
+        let mut near_the_truth = false;
+        for (k, (a, b)) in chords.iter().enumerate() {
+            let [a, b] = [a, b].map(|q| Point3::new(q[0], q[1], q[2]));
+            let chord = b - a;
+            let side = chord.cross(Vec3::new(0.3, 0.5, 0.7));
+            // The segment, and the half circle on it.
+            let curves = [
+                (
+                    Curve3::line(a, UnitVec3::squared(chord.normalize())),
+                    chord.norm(),
+                ),
+                (
+                    Curve3::circle(
+                        a + chord * 0.5,
+                        side,
+                        geom_core::Size::fixture(0.5 * chord.norm()),
+                        -chord,
+                    ),
+                    core::f64::consts::PI,
+                ),
+            ];
+            for (curve, end) in curves {
+                let at = curve.fixture_at(geom_core::lift::Certified);
+                let quarter = end / 4.0;
+                let pieces = (0..4).map(|i| (quarter * f64::from(i), quarter * f64::from(i + 1)));
+                for (t0, t1) in pieces.chain([(0.0, end)]) {
+                    let truth = (0..=8)
+                        .map(|i| {
+                            let p = curve.eval(t0 + (t1 - t0) * f64::from(i) / 8.0);
+                            to_its_points(surface, p.y.atan2(p.x), p)
+                        })
+                        .fold(f64::INFINITY, f64::min);
+                    let along = off_round_along(&lifted, &Stretch::of(&at, (t0, t1)).unwrap());
+                    let arc = geom::cover::arc_off_round(&lifted, &at, (t0, t1));
+                    for (reading, got) in [("along", along), ("arc", arc)] {
+                        if got.is_nan() || got > truth + 1e-12 {
+                            wrong.push(format!(
+                                "{what}, chord {k} over ({t0}, {t1}), {reading}: {got:e} past {truth:e}"
+                            ));
+                        }
+                    }
+                    near_the_truth |= truth > 1e-3 && along > 0.5 * truth;
+                }
+            }
+        }
+        if !near_the_truth {
+            wrong.push(format!("{what}: no stretch reads half its distance"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

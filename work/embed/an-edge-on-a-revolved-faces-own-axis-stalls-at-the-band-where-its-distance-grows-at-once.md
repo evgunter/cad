@@ -76,6 +76,6 @@ five and not off a cone and a ring torus alone.
   carrier. An edge on the axis on the far side of the apex from the face's nappe
   stands `|h|` from the face and reads `|h| sin a`. The later readings then
   read it as before.
-- **Cost.** By instructions counted with this reading on and off (the arc's
-  new carriers in both), two sweep rows move by +0.09% and
-  -0.003%.
+- **Cost.** By instructions counted, on and off: with the arc's new surfaces in
+  both, two sweep rows move by +0.09% and -0.003%; with those switched too, on
+  two bodies with no edge near an axis, by +0.0013% and +0.0006%.
