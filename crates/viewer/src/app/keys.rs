@@ -275,11 +275,9 @@ impl Pressed {
             egui::Event::WindowFocused(false) => self.held = None,
             egui::Event::PointerButton {
                 pos, pressed: true, ..
-            } => {
-                if next.aim.is_some_and(|aim| aim != self.aim(ctx, *pos, over)) {
-                    outrun();
-                    return false;
-                }
+            } if next.aim.is_some_and(|aim| aim != self.aim(ctx, *pos, over)) => {
+                outrun();
+                return false;
             }
             _ => {}
         }
