@@ -7,6 +7,7 @@ opened: 2026-12-22
 priority: P2
 cost: M
 branch: ux/callouts-measured-first
+pr: 9837
 ---
 
 ## Finding

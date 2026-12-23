@@ -1899,3 +1899,6 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - One finding stands as the code has it: a crossing within the band of one edge, with a second edge in the band's gap, is the first edge's. The fragments are read again, so the second edge is theirs.
 - **9771** (an end read ON): the second fix pass (`3e753eb6213`) replaces the monotone bracket with a stop that is past the form's own rounding, and removes `past_the_end_reach`. The same reviewer re-reads that change beside the lane's runs.
 - **9245** (an admitted fit's own arm): I read the change since the reviewed head (`54c961ad88e..21f75646351`) and accept it. It merges on the lane's local runs.
+- 2026-12-23 — **Verify once, locally or on CI, whichever is faster; a green local run needs no wait for the hosted one** (prompt review, at Ev's request in chat). `scalar/briefs` is changed to say so (`implementer-common.md`, and PR 9245's two briefs).
+  - **Older text said otherwise**, and lanes were waiting on CI they knew would be green. The rule is `docs/prompts/implementer-discipline.md` §2, with "Merging is your judgement" in `memories/orchestration-model.md`. Tell any running lane whose brief predates this.
+  - **Point at a general rule; do not copy it** into a brief or a plan. The copies are what outlived this one.
