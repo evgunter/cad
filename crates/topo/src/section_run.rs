@@ -170,11 +170,7 @@ impl<T: Decide> Rim<T> {
     /// The nearest crossing of the plane across the first of `pieces` at
     /// its station, off the boundary without `own` and off each piece past
     /// its own touch there.
-    fn run_over(
-        &self,
-        own: &[EdgeKey],
-        pieces: &[(&Curve3<T>, (T, T), Station<T>)],
-    ) -> Option<Lever<T>> {
+    fn run_over(&self, own: &[EdgeKey], pieces: &[OwnPiece<'_, T>]) -> Option<Lever<T>> {
         let (_, _, station) = pieces.first()?;
         let p = station.point();
         let tau = station.tangent().normalize();
@@ -203,12 +199,11 @@ impl<T: Decide> Rim<T> {
             .filter(|edge| !own.contains(&edge.key))
             .map(|edge| nearest(&edge.pieces))
             .fold(far, T::min);
-        let again =
-            |(carrier, span, station): &(&Curve3<T>, (T, T), Station<T>)| match carrier.conic() {
-                Some(conic) => conic_again(conic, *span, station),
-                None if carrier.kind() == geom::CurveKind::Line => far,
-                None => nearest(&carrier.pieces_over(&rest_beside(carrier, *span, station))),
-            };
+        let again = |(carrier, span, station): &OwnPiece<'_, T>| match carrier.conic() {
+            Some(conic) => conic_again(conic, *span, station),
+            None if carrier.kind() == geom::CurveKind::Line => far,
+            None => nearest(&carrier.pieces_over(&rest_beside(carrier, *span, station))),
+        };
         let run = pieces.iter().map(again).fold(others, T::min);
         // The boundary meets the plane again wherever the edge leaves it
         // once, so a run no crossing ends is a reading that missed one.
@@ -223,6 +218,10 @@ impl<T: Decide> Rim<T> {
         (!run.is_poison()).then(|| geom_brep::face_run_lever(run))
     }
 }
+
+/// A piece of the edge a run is read across: its carrier, its span, and
+/// the station of it the run leaves from.
+type OwnPiece<'c, T> = (&'c Curve3<T>, (T, T), Station<T>);
 
 /// A crossing at `at`, or none, as far as can be, where the plane stands
 /// clear of it by `gap`. One whose gap is not read positive counts whole,
