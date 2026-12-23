@@ -6,6 +6,7 @@ status: closed
 opened: 2026-12-23
 closed: 2026-12-23
 branch: embedgate/pinched-run
+pr: 10229
 priority: P1
 cost: M
 ---
