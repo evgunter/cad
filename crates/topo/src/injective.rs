@@ -18248,21 +18248,33 @@ enum Uncut {
 /// by the narrowest of [`LEANS`] alone, so that pieces not parted here are
 /// parted in no smaller cell.
 ///
-/// **Why the two hold the face's part of the cell.** Each quadrant's
-/// reach is convex, holds the cell and `V`, and meets no edge of the face
-/// but these two; its own edge stays in it over that reach. Let `p` be a
-/// point of the face in the cell, off both quadrants. The segment from
-/// `p` to `V` is in both reaches and, the quadrants being cones at `V`,
-/// off both, so it meets neither edge and reaches `V` inside the face.
-/// But at `V` the face is the sector from one tangent through the ray to
-/// the other, which the two quadrants hold.
+/// **Why the two hold the face's part of the cell**, but for a triangle at
+/// `V` (below). Each quadrant's reach is convex, holds the cell and `V`,
+/// and meets no edge of the face but these two; its own edge stays in it
+/// over that reach. Were the two edges to end at `V` itself, let `p` be a
+/// point of the face in the cell, off both quadrants. The segment from `p`
+/// to `V` is in both reaches and, the quadrants being cones at `V`, off
+/// both, so it meets neither edge and reaches `V` inside the face. But at
+/// `V` the face is the sector from one tangent through the ray to the
+/// other, which the two quadrants hold.
 ///
 /// **The two edges' ends are each `V` only within ε**, so the cut rays
-/// from them may leave a strip between them that thin. The first
-/// quadrant's corner is moved back along its own axis until its ray is the
-/// second's, so the two hold the strip as well. The corner moved is the one
+/// from them may leave a strip between them that thin. One quadrant's
+/// corner is moved back along its own edge's tangent until its ray is the
+/// other's, so the two hold the strip as well. The corner moved is the one
 /// a separator reads ([`sign_on`]), so the strip is conceded no more than
-/// any corner is.
+/// any corner is. What neither quadrant holds is the triangle between the
+/// two ends and the corner moved, no farther from `V` than its own three
+/// corners are.
+///
+/// **What is lost.** The corner moves by the ends' gap across the ray over
+/// the sine of half the sector, and is then read within ε as any corner is:
+/// ends about ε apart, or nearer than that beside a sector near a full
+/// turn, may leave a pair unread that the two ends alone would not. A
+/// curve's quadrant must hold its start too, within ε of the corner
+/// ([`leaves_line`]), so the corner moved is a line's where there is one,
+/// and else that of the lesser key: what is read does not turn on the order
+/// the edges are stored in.
 ///
 /// One plane through `V` signs no sector of a straight angle or more;
 /// each piece is under one, and each piece pair takes its own plane
@@ -18318,7 +18330,10 @@ fn present_cut_corner<'a>(
         let chord = (*far - *near).norm();
         Ok((corner, away, into_face(r, u, v, away, b), chord, leg))
     };
-    let (mut e, f) = (arm(walls[0])?, arm(walls[1])?);
+    let key = |i: usize| b.edges.get(i).map(|r| r.key);
+    let mut arms = [(arm(walls[0])?, walls[0]), (arm(walls[1])?, walls[1])];
+    arms.sort_by_key(|(a, i)| (a.4.is_some(), key(*i)));
+    let [(mut e, first), (f, second)] = arms;
     let sine = dot(e.2, f.1);
     let chord = Interval::from_bounds(e.3.lo().min(f.3.lo()), e.3.hi().min(f.3.hi()));
     if interval_sign_as(sine * chord, SELF_INTERSECTION_CORNER, band) == Some(Sign::Positive) {
@@ -18327,7 +18342,8 @@ fn present_cut_corner<'a>(
     let ray = ray_between([e.2, f.2], [e.2, f.2]).ok_or(Uncut::OneRay)?;
     let ray = ray.map(|x| at(mid(x)));
     // The strip: how far the first edge's ray stands short of the second's,
-    // along the first edge.
+    // along the first edge's tangent. Where it does not, the quadrants
+    // overlap already and hold what is between them, so no corner is moved.
     let gap = [0, 1].map(|k| e.0[k] - f.0[k]);
     let back = (cross(ray, gap) / cross(ray, e.1)).hi().max(0.0);
     e.0 = [0, 1].map(|k| e.0[k] - at(back) * e.1[k]);
@@ -18343,8 +18359,8 @@ fn present_cut_corner<'a>(
             _ => Err(Uncut::Reach(corner.map(mid))),
         }
     };
-    let own = half(e, walls)?;
-    Ok(Presentation::Pair(own, half(f, [walls[1], walls[0]])?))
+    let own = half(e, [first, second])?;
+    Ok(Presentation::Pair(own, half(f, [second, first])?))
 }
 
 /// **Whether a smaller cell about the vertex `v` cuts the corner this cell

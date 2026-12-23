@@ -7,7 +7,7 @@
 //! of the question's: none where neither face is moved, and else none
 //! outside what [`Pair::held_to_the_grant`] states.
 
-use core::f64::consts::{FRAC_PI_2, PI};
+use core::f64::consts::{FRAC_PI_2, PI, SQRT_2};
 
 use super::*;
 
@@ -109,13 +109,13 @@ impl Face {
     }
 
     /// Where the line `q + t·d` of the face's plane crosses an arm's
-    /// circle or a middle ray's line.
+    /// circle, a middle ray's line, or the line square to it at its start.
     fn crossings(&self, q: V, d: V) -> Vec<f64> {
-        let (_, across) = self.middle();
+        let (ray, across) = self.middle();
         let mut found = Vec::new();
         for (c, (a, k)) in self.ends().into_iter().zip([self.out, self.into]) {
             let (q, (_, left)) = (along(q, c, -1.0), self.heading(a));
-            found.push(-dot(q, across) / dot(d, across));
+            found.extend([across, ray].map(|w| -dot(q, w) / dot(d, w)));
             // `k|x|² = 2x·left` for `x` from the arm's end.
             let b = k * dot(q, d) - dot(d, left);
             let c = k.mul_add(dot(q, q), -2.0 * dot(q, left));
@@ -128,6 +128,16 @@ impl Face {
     fn normal(&self) -> V {
         let ([a, b, c], [d, e, f]) = (self.u, self.w);
         [b * f - c * e, c * d - a * f, a * e - b * d]
+    }
+
+    /// A corner about `+x` whose arms end `half` either side of the vertex,
+    /// across it.
+    fn apart_by(self, half: f64) -> Self {
+        Self {
+            shift: [0.0, -half, 0.0],
+            apart: [0.0, 2.0 * half],
+            ..self
+        }
     }
 
     /// The face slid by `slide` in its chart and lifted by `lift` off its
@@ -291,7 +301,10 @@ impl Pair<'_> {
     /// separator that parts the two pieces the point is in, it is no deeper
     /// than ε off it, and no farther than ε over the piece's lesser
     /// departure sine from the corner of the piece on whose wrong side it
-    /// is. How far the farthest is from the vertex, over ε.
+    /// is. A point in no piece is in the triangle between a corner's two
+    /// ends and the corner moved ([`present_cut_corner`]), so no farther
+    /// from the vertex than a slide and a lift of ε each. How far the
+    /// farthest is from the vertex, over ε.
     fn held_to_the_grant(&self) -> f64 {
         let eps = Tol::witness().eps();
         let common = self.common();
@@ -369,7 +382,10 @@ impl Pair<'_> {
                         }
                     }
                 }
-                assert!(read > 0, "a common point no separator reads: {self:?}");
+                assert!(
+                    read > 0 || dot(p, p).sqrt() <= 1.000_001 * SQRT_2 * eps,
+                    "a common point no separator reads: {self:?}"
+                );
                 farthest = farthest.max(dot(p, p).sqrt() / eps);
             }
             farthest
@@ -705,7 +721,7 @@ fn drawn_faces_moved_within_eps_meet_only_inside_the_grant() {
         let mut face = |plane| {
             let (slide, lift) = (draw.slide(1.3 * eps), draw.of(-1.3, 1.3) * eps);
             let face = draw.face(plane).posed(slide, lift);
-            let apart = draw.slide(0.5 * eps);
+            let apart = draw.slide(1.2 * eps);
             // A corner under a straight angle is one quadrant about one
             // arm's end, and main's.
             let cut = face.into.0 - face.out.0 > PI;
@@ -770,24 +786,58 @@ fn a_lift_within_eps_may_leave_a_common_run_far_along_a_shallow_angle() {
     );
 }
 
-/// **The strip between two edges' ends is in the pieces**: a reflex corner
-/// about `+x` whose two arms end 0.4ε either side of the vertex, and a face
-/// slid 0.5ε onto it along that strip. They share the strip's half ε at the
-/// vertex, which both corners' slides grant, and are certified. Red if each
-/// piece keeps its own edge's end for its corner: the run is then in
-/// neither, and no separator reads it.
+/// **The strip between two arms' ends is in the pieces**, across its whole
+/// width: a reflex corner about `+x` whose arms end 0.4ε either side of the
+/// vertex, and a face on a plane 0.3 rad off its own whose straight rim
+/// slants 0.3 rad across the strip, slid 0.8ε onto it. Its common line runs
+/// along the strip at five places across it, for 1.6ε or more. Red if either
+/// piece keeps its own edge's end for its corner, or a corner moves part of
+/// the way: the run's far end is then in neither piece, past the triangle at
+/// the vertex, and no separator reads it.
 #[test]
 fn the_strip_between_two_arms_ends_is_held_by_the_pieces() {
     let eps = Tol::witness().eps();
-    let (f, g) = about_x(4.0, 0.5);
-    let f = Face {
-        shift: [0.0, -0.4 * eps, 0.0],
-        apart: [0.0, 0.8 * eps],
-        ..f
+    let f = about_x(4.0, 0.5).0.apart_by(0.4 * eps);
+    let (s, c) = 0.3_f64.sin_cos();
+    let g = Face {
+        u: [c, s * c, s * s],
+        w: [-s, c * c, c * s],
+        ..Face::beside(X, 1.0, (0.2, 0.2))
     };
-    let g = g.moved(0.5 * eps);
-    assert!(meet(&f, &g), "the strip is shared");
-    assert!(certified_in(&f, &g, 0.01));
+    for y in [-0.35, -0.2, 0.0, 0.2, 0.35] {
+        let onto = g.normal()[1] * y * eps;
+        let g = g.posed([0.0, -0.8 * eps], onto);
+        let pair = Pair {
+            f: &f,
+            g: &g,
+            half: 0.01,
+        };
+        let far = |r: &Run| dot(r.to, r.to).max(dot(r.from, r.from)).sqrt();
+        assert!(
+            pair.common().iter().any(|r| far(r) > 1.5 * eps),
+            "{y}: {pair:?}"
+        );
+        assert!(certified_in(&f, &g, 0.01), "{y}ε across");
+    }
+}
+
+/// **A corner is read alike whichever of its arms is stored first**, a line
+/// and an arc whose ends stand up to 0.75ε either side of the vertex, or two
+/// arcs. Red if the corner moved is the first stored, an arc's: it then
+/// starts past ε from its quadrant's corner, and is not read.
+#[test]
+fn a_corner_is_cut_alike_whichever_arm_is_stored_first() {
+    let eps = Tol::witness().eps();
+    for (ks, half) in [((0.0, 0.5), 0.75), ((0.5, 0.0), 0.75), ((0.5, 0.5), 0.4)] {
+        let (f, g) = about_x(3.6, 0.5);
+        let f = Face {
+            out: (f.out.0, ks.0),
+            into: (f.into.0, ks.1),
+            ..f
+        }
+        .apart_by(half * eps);
+        assert!(certified_in(&f, &g, 0.01), "{ks:?}");
+    }
 }
 
 /// A corner of the plane `z = 0` about `+x`, `turn` wide between two arcs
