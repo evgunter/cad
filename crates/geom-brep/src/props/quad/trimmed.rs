@@ -19,7 +19,7 @@ use super::run::{
     Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
 };
 use crate::props::PropsError;
-use crate::props::bracket::{lo_or_refuse, mid, pt};
+use crate::props::bracket::{AbsEnclosure, lo_or_refuse, mid, pt};
 
 /// Weight of one chord cell of the trimmed lane's exact arm, by the
 /// chart's bidegree `(p_u, p_v)`, read at face entry. A cell is one nested
@@ -2553,16 +2553,52 @@ fn trim_box(chords: &[TrimChord]) -> (Interval, Interval) {
     (bu, bv)
 }
 
-/// The traversal's signed chart area (the shoelace) — whose SIGN is
-/// the S10 winding, exactly as the rectangle lane reads it: the area
-/// is `|w|`-weighted and the flux is `w`-weighted, so Green's own
-/// signed answer IS the flux and the area takes this sign.
-fn polygon_winding(cells: &[TrimCell]) -> f64 {
-    let mut acc = 0.0f64;
-    for c in cells {
-        acc += c.a.0 * c.b.1 - c.b.0 * c.a.1;
+/// **Which way the loop's own images wind**, proved: `Some(true)` for
+/// counterclockwise (`+`), `None` where a level's cells do not prove it.
+///
+/// Green's answer is `w`-weighted, `w = ±1` the loop's winding: the flux
+/// takes it as it stands and the area is its magnitude ([`Winding::area`]).
+/// The sign is the images', so it is read off the enclosure of the images'
+/// signed chart area: the chord polygon's, widened by every lune and by
+/// what closes it (`vertex_pad`, and `gap_u` over the polygon's height).
+/// The polygon's own area shows nothing alone, since a coarse chord can
+/// fold it over a region that lies the other way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Winding(Option<bool>);
+
+impl Winding {
+    fn of(cells: &[TrimCell], vertex_pad: f64, gap_u: f64) -> Self {
+        let ends = || cells.iter().flat_map(|c| [c.a.1, c.b.1]);
+        let low = ends().fold(f64::INFINITY, f64::min);
+        let high = ends().fold(f64::NEG_INFINITY, f64::max);
+        // `−∮ (v − low) du`, from the polygon's own lowest point, so a thin
+        // region far along its chart keeps its digits.
+        let (mut polygon, mut lunes) = (pt(0.0), 0.0f64);
+        for c in cells {
+            let heights = (pt(c.a.1) - pt(low)) + (pt(c.b.1) - pt(low));
+            polygon = polygon + (pt(c.a.0) - pt(c.b.0)) * heights * pt(0.5);
+            lunes += c.lune_pad;
+        }
+        let area = widen(polygon, lunes + vertex_pad + gap_u * (high - low));
+        Self(if lo_or_refuse(area) > 0.0 {
+            Some(true)
+        } else if certified_hi(area) < 0.0 {
+            Some(false)
+        } else {
+            None
+        })
     }
-    acc
+
+    /// The area whose Green's sum `signed` encloses: turned the way the
+    /// loop winds where that is proved, and `|signed|` where it is not,
+    /// which holds the area whichever way it winds.
+    fn area(self, signed: Interval) -> Interval {
+        match self.0 {
+            Some(true) => signed,
+            Some(false) => -signed,
+            None => signed.abs_enclosure(),
+        }
+    }
 }
 
 /// **The trimmed-region quadrature** (TRIM-2): certified flux and area
@@ -2917,8 +2953,7 @@ struct Polygon {
     sliver: f64,
     /// The `General` chords' part of `sliver`.
     arc_sliver: f64,
-    /// The shoelace's signed area, whose sign is the winding.
-    winding: f64,
+    winding: Winding,
 }
 
 impl Polygon {
@@ -2992,7 +3027,7 @@ impl Polygon {
             lune_f += a * hf.mag();
             lune_g += a * (hc[0].sqr() + hc[1].sqr() + hc[2].sqr()).sqrt().mag();
         }
-        let winding = polygon_winding(&cells);
+        let winding = Winding::of(&cells, vertex_pad, gap_u);
         Ok(Self {
             cells,
             gap_u,
@@ -3059,14 +3094,13 @@ impl AreaRule<'_> {
             let work = read.saturating_mul(self.weight);
             run.charge_entry(work);
             spent = spent.saturating_add(work);
-            let signed = if poly.winding < 0.0 { -raw } else { raw };
-            let area = widen(
-                signed,
+            let area = poly.winding.area(widen(
+                raw,
                 poly.lune_g
                     + (poly.vertex_pad + poly.sliver) * self.sup_g
                     + poly.gap_u * self.col_g * self.v_reach
                     + poly.boundary_defect,
-            );
+            ));
             if whole || scale.is_infinite() || area_settled(area, poly.perimeter, band) {
                 let halved = u_pads + poly.lune_g + poly.arc_sliver * self.sup_g;
                 return (area, halved, spent);
@@ -5868,6 +5902,249 @@ mod tests {
             })
             .collect();
         assert_eq!(levels, [0, 1, 2], "a larger budget climbs further");
+    }
+
+    /// The quadratic Bézier through `points`, held at its first point over
+    /// `[0, at]` and run on `[at, 1]`: a coarse cut takes it for its chord.
+    fn late(points: [(f64, f64); 3], at: f64) -> TrimChord {
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, at, at, 1.0, 1.0, 1.0], 2).unwrap();
+        let net = [points[0], points[0], points[0], points[1], points[2]];
+        TrimChord {
+            piece: Some(
+                TrimPiece::new(
+                    kv,
+                    net.iter().map(|q| (pt(q.0), pt(q.1))).collect(),
+                    vec![1.0; net.len()],
+                )
+                .unwrap(),
+            ),
+            ..general(&points, 0.0)
+        }
+    }
+
+    /// A chart `(x(u), v, 1/2)` with `x′` one slope before `u = 1/2` and
+    /// another past it, and a loop on it: a bar from `left` to `0.7`, `tall`
+    /// high under `v = 1/2`, and a strip `wide` across between two copies of
+    /// one arc, `bulge` out, that climbs from the bar's corner. The right
+    /// copy runs on the last part of its parameter and the left one evenly,
+    /// so a coarse polygon crosses itself, the strip's part of it lying the
+    /// other way. Returns the net, the loop (clockwise where `back`) and the
+    /// face's area.
+    struct Folded {
+        slopes: (f64, f64),
+        left: f64,
+        tall: f64,
+        wide: f64,
+        bulge: f64,
+        late_at: f64,
+        back: bool,
+    }
+
+    impl Folded {
+        fn face(&self) -> ((KnotVector, KnotVector, Vec<RVec3>), Vec<TrimChord>, f64) {
+            let (s0, s1) = self.slopes;
+            let ku = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+            let kvv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let control = [0.0, 0.5 * s0, 0.5 * (s0 + s1)]
+                .into_iter()
+                .flat_map(|x| [0.0, 1.0].map(|v| [pt(x), pt(v), pt(0.5)]))
+                .collect();
+            let right = 0.7 + self.wide;
+            let low = 0.5 - self.tall;
+            let arc = |u: f64| [(u, 0.5), (u + self.bulge, 0.7), (u, 0.9)];
+            let turned = |[a, b, c]: [(f64, f64); 3]| [c, b, a];
+            let chords = if self.back {
+                vec![
+                    iso((self.left, low), (self.left, 0.5)),
+                    iso((self.left, 0.5), (0.7, 0.5)),
+                    general(&arc(0.7), 0.0),
+                    iso((0.7, 0.9), (right, 0.9)),
+                    late(turned(arc(right)), self.late_at),
+                    iso((right, 0.5), (right, low)),
+                    iso((right, low), (self.left, low)),
+                ]
+            } else {
+                vec![
+                    iso((self.left, low), (right, low)),
+                    iso((right, low), (right, 0.5)),
+                    late(arc(right), self.late_at),
+                    iso((right, 0.9), (0.7, 0.9)),
+                    general(&turned(arc(0.7)), 0.0),
+                    iso((0.7, 0.5), (self.left, 0.5)),
+                    iso((self.left, 0.5), (self.left, low)),
+                ]
+            };
+            let bar = s0 * (0.5 - self.left) + s1 * (right - 0.5);
+            let area = bar * self.tall + s1 * self.wide * 0.4;
+            ((ku, kvv, control), chords, area)
+        }
+    }
+
+    /// The polygon's own signed area, which proves nothing of its images.
+    fn shoelace(cells: &[TrimCell]) -> f64 {
+        cells
+            .iter()
+            .map(|c| 0.5 * (c.a.0 * c.b.1 - c.b.0 * c.a.1))
+            .sum()
+    }
+
+    /// Holds `face`'s area to each level's polygon and to a run's last
+    /// round. Returns how many levels' polygons lie the other way from the
+    /// loop.
+    fn folded_reads(face: &Folded, label: &str) -> usize {
+        let ((ku, kvv, control), chords, area) = face.face();
+        let net = patch(&ku, &kvv, &control, &[1.0; 6]);
+        let (tb_u, tb_v) = trim_box(&chords);
+        let read = Chart::of(&net, tb_u, tb_v).unwrap();
+        let steep = face.slopes.0.max(face.slopes.1);
+        let rule = AreaRule {
+            chart: &read,
+            net: &net,
+            sup_g: steep,
+            col_g: steep,
+            v_reach: 1.0,
+            weight: 1,
+        };
+        let vbreaks: Vec<f64> = net.knots_v().breakpoints().collect();
+        let band = Band::linear(Tol::witness()).unwrap();
+        let mut against = 0;
+        for level in 0..6 {
+            let polygon = Polygon::at(
+                &chords,
+                IMAGE_INIT_PIECES << level,
+                &read,
+                (steep, 1.0),
+                &vbreaks,
+                CrossingCut::Midpoint,
+            )
+            .unwrap();
+            let (lies, winds) = (shoelace(&polygon.cells) > 0.0, !face.back);
+            against += usize::from(lies != winds);
+            assert!(
+                polygon.winding.0.is_none_or(|proved| proved == winds),
+                "{label}, level {level}: {:?}",
+                polygon.winding
+            );
+            let mut run = Run::enter(
+                RoundWindow {
+                    first: 0,
+                    last: 0,
+                    budget: usize::MAX,
+                },
+                &|_| 1,
+            );
+            let (held, ..) = rule.read(&mut run, &polygon, band);
+            encloses(held, area, &format!("{label}, level {level}: read"));
+        }
+        let mut last = None;
+        trimmed_patch_face_rounds::<f64>(
+            &net,
+            &chords,
+            band,
+            RoundWindow {
+                first: 0,
+                last: 3,
+                budget: usize::MAX,
+            },
+            None,
+            &mut |b, _| {
+                encloses(b.area, area, &format!("{label}: a round"));
+                last = Some(b.area);
+                Ok(false)
+            },
+        )
+        .unwrap_or_else(|refusal| panic!("{label}: {refusal:?}"));
+        assert!(last.is_some_and(lever_met), "{label}: {last:?} of {area}");
+        against
+    }
+
+    /// **A polygon that folds the other way turns no area over.** A bar of
+    /// area `0.192` where the chart is steep, whose first level's polygon
+    /// lies clockwise: the strip's right side is one straight chord there,
+    /// and the region it cuts off outweighs the bar in the chart. The
+    /// area is held at every level, walked either way, and the
+    /// face measures.
+    ///
+    /// Red against taking the sign from the polygon alone, which settles on
+    /// the area's negative.
+    #[test]
+    fn a_folded_polygon_turns_no_area_over() {
+        for back in [false, true] {
+            let face = Folded {
+                slopes: (20.0, 0.02),
+                left: 0.02,
+                tall: 0.02,
+                wide: 1e-3,
+                bulge: 0.2,
+                late_at: 0.9,
+                back,
+            };
+            let against = folded_reads(&face, &format!("back {back}"));
+            assert!(against > 0, "back {back}: no level's polygon folds over");
+        }
+    }
+
+    /// **The same over random bars, strips, slopes and parameters**, the
+    /// arcs bulging either way.
+    #[test]
+    fn folded_polygons_areas_are_held() {
+        let mut rng = test_utils::fuzz::start("trim_folded_polygon");
+        let mut against = 0;
+        for case in 0..test_utils::fuzz::scaled(40) {
+            let face = Folded {
+                slopes: (rng.log_uniform(0.02, 20.0), rng.log_uniform(0.02, 20.0)),
+                left: rng.range(0.02, 0.45),
+                tall: rng.log_uniform(1e-3, 0.1),
+                wide: rng.log_uniform(1e-4, 0.05),
+                bulge: rng.range(-0.25, 0.25),
+                late_at: rng.range(0.7, 0.97),
+                back: rng.below(2) == 0,
+            };
+            let label = format!(
+                "case {case}, slopes {:?}, left {}, tall {}, wide {}, bulge {}, late at {}, \
+                 back {}, {}",
+                face.slopes,
+                face.left,
+                face.tall,
+                face.wide,
+                face.bulge,
+                face.late_at,
+                face.back,
+                test_utils::fuzz::replay()
+            );
+            against += folded_reads(&face, &label);
+        }
+        assert!(against > 0, "no polygon folds over");
+    }
+
+    /// **A thin region far along its chart winds as it winds.** Slivers
+    /// `1e-10` to `1e-8` on a side near `(0.9, 0.9)`, whose shoelace about
+    /// the chart's origin is all rounding.
+    #[test]
+    fn a_sliver_far_along_its_chart_winds_as_it_winds() {
+        let mut rng = test_utils::fuzz::start("trim_far_sliver");
+        let mut rounded_over = 0;
+        for case in 0..test_utils::fuzz::scaled(200) {
+            let (u, v) = (rng.range(0.85, 0.95), rng.range(0.85, 0.95));
+            let (w, h) = (rng.log_uniform(1e-10, 1e-8), rng.log_uniform(1e-10, 1e-8));
+            let mut corners = vec![(u, v), (u + w, v), (u + w, v + h), (u, v + h)];
+            let back = rng.below(2) == 0;
+            if back {
+                corners.reverse();
+            }
+            let chords: Vec<TrimChord> = (0..4)
+                .map(|i| iso(corners[i], corners[(i + 1) % 4]))
+                .collect();
+            let cells = trim_cells(&chords, IMAGE_INIT_PIECES).unwrap();
+            rounded_over += usize::from((shoelace(&cells) > 0.0) == back);
+            assert_eq!(
+                Winding::of(&cells, 0.0, 0.0),
+                Winding(Some(!back)),
+                "case {case}: {corners:?}, {}",
+                test_utils::fuzz::replay()
+            );
+        }
+        assert!(rounded_over > 0, "no shoelace rounds over");
     }
 
     /// **A finer level's refusal is not the face's.** On the (2, 1)
