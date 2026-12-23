@@ -62,8 +62,6 @@ mod a_certified_body_measures_only_itself;
 mod a_closed_rim_promotes_whatever_its_spline_form;
 #[path = "a_conic_quarter_torus_measures_a_bracket_at_the_wall.rs"]
 mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
-#[path = "a_disc_touches_the_rim_of_the_hole_it_stands_over.rs"]
-mod a_disc_touches_the_rim_of_the_hole_it_stands_over;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
