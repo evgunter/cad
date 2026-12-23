@@ -1633,3 +1633,108 @@ fn a_lines_crossing_of_a_spline_chart_on_far_knots_is_unstored() {
         );
     }
 }
+
+/// The face `y = 0` of a brick, facing `−y`.
+fn low_y_face(y: &Body<f64>) -> FaceKey {
+    y.faces()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            crate::face_normal::face_plane(y, k)
+                .is_some_and(|plane| plane.normal.dot(Vec3::unit_y()) < -0.5)
+        })
+        .expect("the brick has the face")
+}
+
+/// How [`face_crossings`] reads each crossing of `carrier` over `run`
+/// with the brick's face `y = 0`, and the point each stands at.
+fn each_side(
+    y: &Body<f64>,
+    carrier: &Curve3<f64>,
+    run: (f64, f64),
+) -> Result<Vec<(Point3<f64>, String)>, String> {
+    let face = low_y_face(y);
+    let surface = y.proven_face(face).expect_described().clone();
+    let span = Span::new(carrier, run);
+    let answer = geom_brep::curve_face::cross(&span, &surface, band());
+    let got = face_crossings(
+        (y, Operand::B),
+        face,
+        &surface,
+        &span,
+        answer,
+        &|place| place.stored(&span, &surface, band()),
+        band(),
+    );
+    match got {
+        Ok(FaceCrossings::Met { meetings, .. }) => Ok(meetings
+            .into_iter()
+            .filter_map(|m| match m {
+                FaceMeeting::Inside { p, placed, .. } => Some((
+                    p,
+                    match placed {
+                        crate::boolean::reduce::Placed::At(at, _) => format!("{at:?}"),
+                        crate::boolean::reduce::Placed::Out => "Out".to_owned(),
+                        _ => "another placement".to_owned(),
+                    },
+                )),
+                _ => None,
+            })
+            .collect()),
+        Ok(FaceCrossings::Refused(why)) => Err(format!("refused: {:?}", why.why)),
+        Ok(_) => Err("another reading".to_owned()),
+        Err(why) => Err(format!("{why:?}")),
+    }
+}
+
+/// **A crossing is not one meeting with a trim edge its curve reaches only
+/// after it has left the face's carrier past the band.** A unit circle
+/// rises through the face `y = 0`, stands `over` zero bands above it at its
+/// top, and comes down through the face's trim edge. Past the escalation
+/// at its top, its first crossing stands deep inside the face, hundreds of
+/// microns from the trim edge, and reads `In` there.
+#[test]
+fn a_crossing_is_told_apart_from_the_curves_next_crossing_on_the_trim() {
+    let mut wrong = Vec::new();
+    for over in [12.0, 15.0, 19.0, 21.0, 25.0, 40.0] {
+        let h = over * band().zero();
+        // The half chord the circle cuts on `y = 0`.
+        let c = (h * (2.0 - h)).sqrt();
+        let y: Body<f64> = crate::test_support::brick((-1.0, c), (0.0, 1.0), (-1.0, 1.0), tol());
+        let circle = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(0.0, h - 1.0, 0.0),
+                -Vec3::unit_z(),
+                Vec3::new(0.0, -1.0, 0.0),
+            ),
+            geom_core::Size::fixture(1.0),
+        ));
+        // From `−y` up over the top at `π` and down again.
+        let read = each_side(
+            &y,
+            &circle,
+            (std::f64::consts::PI - 0.5, std::f64::consts::PI + 0.5),
+        );
+        let good = matches!(&read, Ok(all) if matches!(
+            all.first(),
+            Some((p, at)) if at == "In" && (p.x + c).abs() < 0.1 * c
+        ));
+        if !good {
+            wrong.push(format!("{over} over, half chord {c:e}: {read:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// **`Interval` refuses where `f64` does beside two edges of the trim**:
+/// a straight spline within half a zero band of two opposite edges, a
+/// thousand zero bands apart. The pass reads neither edge at `Interval`
+/// (`work/cpair/a-straight-spline-against-a-line-exhausts-the-walk-at-interval.md`),
+/// and a point of the spline that reads on one of them does not say which
+/// of the two is the crossing's.
+#[test]
+fn an_interval_crossing_near_two_edges_of_the_trim_refuses() {
+    for spline in [false, true] {
+        let got = beside_the_trim::<geom_core::Interval>(spline, 0.5, Some(0.5));
+        assert_ne!(got, "edge", "spline {spline}: two edges stand as near");
+    }
+}
