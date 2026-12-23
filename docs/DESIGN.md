@@ -1266,20 +1266,34 @@ tiers".
     the ray is one of the face's edges, the case above);
   - **two faces at a vertex:** their corners overlap in one tangent
     plane, so they are tangent along a whole sector of directions.
+    They may share one or both of the edges that bound that sector, as
+    the two faces at the node of two equal cylinders with meeting axes
+    share both. Along a shared edge both hold its curve, so their
+    relative curvature is zero there: that zero is what they share, not
+    an undecided reading. Their side is its one sign over the other
+    directions their corners share, and where it changes sign there the
+    faces cross.
 
   There the second derivative is the two cells' relative curvature
   across the contact, and the depth is how deep they could cross
-  beside it. A cell where either reading does not resolve is split.
-  Where no smaller cell can resolve it the question refuses, naming
-  the contact; its recourse is the relative curvature's reciprocal
-  ([tolerance.epsilon]).
+  beside it. Where two faces also share a crease at the vertex, they
+  part across it at first order away from the vertex, so no depth
+  bounds a cell that holds both the crease and the vertex. The offset
+  of one face from the other's surface is read there as a product of
+  factors, each zero on the face only on what the two share and each
+  leaving it at order one. Each factor is decided one sign, and the
+  distance conceded is how far the product stands from that offset,
+  decided within ε. A cell where either reading does not resolve is
+  split. Where no smaller cell can resolve it the question refuses,
+  naming the contact; its recourse is the relative curvature's
+  reciprocal ([tolerance.epsilon]).
 
   Two things are not decided again over a cell. That the two
   curvatures are apart is tier 3's fact where it holds one (an end, a
-  tied vertex). How far the faces part is asked by the distances
-  between faces that meet, listed above. Where tier 3 has not read a
-  tangency of the body, the question refuses, naming the vertex or
-  edge and the reading tier 3 lacks.
+  tied vertex of two edges or of two faces). How far the faces part is
+  asked by the distances between faces that meet, listed above. Where
+  tier 3 has not read a tangency of the body, the question refuses,
+  naming the vertex or edge and the reading tier 3 lacks.
 
   **The proof's tangency.** A cell is tangent to a separator the proof
   chose, and shares its leaving ray with no other cell. The body is
