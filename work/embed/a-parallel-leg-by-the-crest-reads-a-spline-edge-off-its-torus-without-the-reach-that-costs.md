@@ -57,7 +57,8 @@ No reach is owed, and the edge's certified error is not asked.
   reading cannot tell the cone's nappes apart (its past-the-band reading
   divides by the edge's greatest distance from the apex), so a parallel
   leg there gives no reading. The meridians and the aimed paths place
-  every station of the rows all the same.
+  every station of the rows all the same, and leave a few of others:
+  `work/embed/a-parallel-leg-near-an-equator-is-refused-where-its-own-plane-reads-it.md`.
 
 **Review tier: dual, letter M** (EMBED orchestrator, 2026-12-23, before
 any draw): a wrong side is a silent wrong verdict, on a short argument

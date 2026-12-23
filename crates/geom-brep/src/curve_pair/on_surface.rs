@@ -3,11 +3,12 @@
 //! lie on one surface record, so their gap is zero in the model: a 3D
 //! curve-pair reading ([`super::meet`]) of the pair decides only the
 //! construction's rounding against the band. They meet instead where one
-//! crosses the other's plane, through the curve × face crossing reading
+//! crosses the other's plane, or a surface square to the face along the
+//! other, through the curve × face crossing reading
 //! ([`crate::curve_face::cross()`], whose plane arm reads
 //! [`geom::Conic::height_along`], the one [`super::meet`]'s transverse reading is
-//! built on), at a meeting that lies on both curves' own sections of their
-//! planes ([`Section`]). Which one crosses which plane is fixed per pair
+//! built on), at a meeting that lies on both curves' own sections of those
+//! surfaces ([`Section`]). Which one crosses which is fixed per pair
 //! of a curve's family and an edge's kind by the arm's direction table
 //! ([`direction`]), on the transversality rule, and read by
 //! [`OnSurface::meet`], which places each meeting on the edge's span. A
@@ -82,8 +83,10 @@ const NAPPES: geom_core::Lit = geom_core::lit!(8.0);
 /// point may lie off its circle in a debug build.
 const ON_CIRCLE: f64 = 1e-6;
 
-/// **Which of the curves its plane cuts from the surface a curve is**:
-/// what a root on that plane is read against ([`SurfaceCurve::section_of`]).
+/// **Which of the curves its plane, or the surface square to the face
+/// along it, cuts from the surface a curve is**: what a root on that plane
+/// or surface is read against ([`SurfaceCurve::section_of`],
+/// [`SurfaceCurve::section_side_as`]).
 #[derive(Clone, Copy, Debug)]
 pub enum Section<T: Real> {
     /// The plane cuts the surface in this curve alone.
@@ -217,7 +220,8 @@ pub enum Family {
     SmallCircle,
 }
 
-/// **Which curve of a co-surface pair crosses the other's plane**
+/// **Which curve of a co-surface pair crosses the other's plane, or the
+/// surface square to the face along it**
 /// ([`direction`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Read {
@@ -1075,8 +1079,9 @@ impl<T: Decide> SurfaceCurve<T> {
     ///
     /// The sphere alone would not serve both: towards an equator its radius
     /// passes the session box the crossing reading is posed in, on a torus
-    /// of some tens of metres already, and a plane that took over sooner
-    /// would leave a share of `m` the band can read.
+    /// of some tens of metres already. A plane that took over sooner would
+    /// leave `m·|sin v|`, which the band can read only where it takes over
+    /// far from the equator.
     ///
     /// Neither remainder is a length the band can read: each is `m` times
     /// at most a few bands over `ρ`. The sphere cuts the tube in two
@@ -1084,10 +1089,11 @@ impl<T: Decide> SurfaceCurve<T> {
     /// and the cone's nappe in two on opposite sides of the tube's centre
     /// ([`Section::Square`]).
     ///
-    /// The first is built wherever the second is not proved the nearer.
-    /// Between the plane and a cone whose nappes the band can tell apart
-    /// along an edge, the crossing reading leaves windows: such a leg, some
-    /// `√band` from an equator, gives no reading.
+    /// The sphere is built where neither is decided the nearer. Between the
+    /// plane and a cone whose nappes the band can tell apart along an edge,
+    /// the crossing reading leaves windows: such a leg, some `√band` from an
+    /// equator, gives no reading
+    /// (work/embed/a-parallel-leg-near-an-equator-is-refused-where-its-own-plane-reads-it.md).
     ///
     /// # Errors
     ///
@@ -1156,7 +1162,9 @@ impl<T: Decide> SurfaceCurve<T> {
     /// there is the curve's (`Positive`). Each margin it reads (a distance
     /// from a centre, a component along a unit, a height) moves by at most
     /// the reach between two points, so each is decided with the reach as
-    /// its allowance ([`decide_reaching_signed`]).
+    /// its allowance ([`decide_reaching_signed`]). A point of another
+    /// surface that an edge was read across is
+    /// [`Self::section_side_as`]'s.
     ///
     /// # Errors
     ///
@@ -1171,10 +1179,15 @@ impl<T: Decide> SurfaceCurve<T> {
         self.section_side_as(self.section, y, reach, row, band)
     }
 
-    /// [`Self::section_of`] for the curve's own `section` of the surface
-    /// `y` lies on: its plane's, or that of the one square to it
-    /// ([`Self::square`]).
-    fn section_side_as(
+    /// [`Self::section_of`] for the curve's own `section` of the surface an
+    /// edge was read across: its plane, or the one square to the face along
+    /// it. A reading hands it on with what it leaves to the caller
+    /// ([`Met::InPlane`], [`MeetRefusal::Windows`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::section_of`]'s.
+    pub fn section_side_as(
         &self,
         section: Section<T>,
         y: Point3<T>,
@@ -1344,8 +1357,8 @@ impl<V: Real> Reached<V> {
 }
 
 /// **A meeting of an edge and a curve on one surface**
-/// ([`OnSurface::meet`]): on both curves' own sections of their planes,
-/// placed on the edge's span.
+/// ([`OnSurface::meet`]): on both curves' own sections of the planes or
+/// surfaces they are read across, placed on the edge's span.
 ///
 /// Its point and its parameter are on the value channel ([`Real::Value`]):
 /// a reader of it decides, and stores nothing, and a spline edge's
@@ -1370,7 +1383,7 @@ pub enum MeetSide {
     /// On the curve's own section, at every point the meeting could be.
     Own,
     /// The section reading could not tell the curve from another of its
-    /// plane's at any point the meeting could be (a point both share: the
+    /// section's at any point the meeting could be (a point both share: the
     /// axis, where a chart's angle has no direction).
     Shared,
     /// The reading decided nothing: in band, or one way at one bound of
@@ -1384,11 +1397,12 @@ pub enum MeetSide {
 /// table** ([`OnSurface::meet`]).
 #[derive(Debug)]
 pub enum Met<T: Real> {
-    /// The two lie in one plane: the caller reads whether the edge is on
-    /// the curve's own section of it ([`SurfaceCurve::section_of`]).
-    InPlane,
-    /// The read curve touches the other's plane: a double root, no
-    /// crossing.
+    /// The edge lies in the curve's plane, or in the surface square to the
+    /// face it is read across: the caller reads whether the edge is on
+    /// the curve's own of this section ([`SurfaceCurve::section_side_as`]).
+    InPlane(Section<T>),
+    /// The read curve touches the plane or surface it is read across: a
+    /// double root, no crossing.
     Touch,
     /// The meetings, in the read curve's order.
     Meets(Vec<CoMeeting<T>>),
@@ -1398,16 +1412,19 @@ pub enum Met<T: Real> {
 #[derive(Clone, Debug)]
 pub enum MeetRefusal<T: Real> {
     /// The crossing reading left windows, in the parameter of the curve
-    /// `read` names as read across the other's plane: the meetings
-    /// decided outside every window, on both sections and placed on the
-    /// edge.
+    /// `read` names as read across the other's plane or square surface: the
+    /// meetings decided outside every window, on both sections and placed
+    /// on the edge.
     Windows {
-        /// Which curve was read across the other's plane.
+        /// Which curve was read across the other's.
         read: Read,
         /// The meetings decided outside every window; none where the curve
         /// was read across the edge's plane, whose window leaves open how
         /// far from the edge a root beside it stands.
         found: Vec<CoMeeting<T>>,
+        /// The curve's section of the surface the edge was read across, or
+        /// of its own plane ([`SurfaceCurve::section_side_as`]).
+        section: Box<Section<T>>,
         /// The stretches not read.
         windows: Vec<crate::curve_face::Undecided<T, crate::curve_face::CrossWhy>>,
     },
@@ -1419,7 +1436,8 @@ pub enum MeetRefusal<T: Real> {
     /// plane.
     Grazes(Indeterminate),
     /// A torus's parallel holds no surface square to it: its radius or its
-    /// tube angle is enclosed too loosely, or it is too near a point.
+    /// tube angle is enclosed too loosely, its tube angle straddles the
+    /// border between the cone and the plane, or it is too near a point.
     NoSquare,
     /// The edge is read by its plane on a surface that is no torus or
     /// spindle sheet, where how far it stands off the surface is not
@@ -1439,7 +1457,9 @@ pub enum MeetRefusal<T: Real> {
 }
 
 /// **Where an edge on a surface crosses a curve on it**
-/// ([`OnSurface::across`]).
+/// ([`OnSurface::across`]), read across the curve's plane; within
+/// [`OnSurface::meet`], also across the surface square to the face along
+/// the curve, or the curve across the edge's plane.
 #[derive(Debug)]
 pub enum CoSurface<T: Real> {
     /// The edge lies in the curve's plane: on the curve's own section or
@@ -1806,11 +1826,12 @@ impl<'a, T: Decide> OnSurface<'a, T> {
 
     /// **Where the edge meets `curve`**, read in the direction the table
     /// fixes for the pair ([`direction`]): one curve across the other's
-    /// plane by the crossing reading.
+    /// plane, or the edge across the surface square to the face along the
+    /// curve ([`SurfaceCurve::square`]), by the crossing reading.
     ///
     /// Each meeting is kept where it lies on both curves' own sections of
-    /// their planes: the read curve's by construction, the other's decided
-    /// on `row`, and one that reading cannot tell, or reads in band, kept
+    /// what they are read across: the read curve's by construction, the
+    /// other's decided on `row`, and one that reading cannot tell, or reads in band, kept
     /// with what it said ([`CoMeeting::side`]) for the caller to place. A
     /// searched crossing's side is decided for every point within its
     /// reach ([`Reached`]): where the reach's two bounds read apart, that
@@ -1979,11 +2000,12 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             Ok(out)
         };
         match reading {
-            Ok(CoSurface::InPlane) => Ok(Met::InPlane),
+            Ok(CoSurface::InPlane) => Ok(Met::InPlane(section)),
             Ok(CoSurface::Touch) => Ok(Met::Touch),
             Ok(CoSurface::Roots(meetings)) => Ok(Met::Meets(keep(meetings)?)),
             Err(AcrossRefusal::Windows(refusal)) => Err(MeetRefusal::Windows {
                 read,
+                section: Box::new(section),
                 found: match read {
                     Read::EdgeOverLeg => keep(refusal.found)?,
                     Read::LegOverEdge => Vec::new(),
@@ -2063,14 +2085,15 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     }
 }
 
-/// The crossing reading of `span` against `plane`, as the pair's reading
+/// The crossing reading of `span` against `surface`, a curve's plane or the
+/// surface square to the face along it, as the pair's reading
 /// ([`CoSurface`]).
 fn co_surface<T: crate::ScalarLanes>(
     span: &super::Span<'_, T>,
-    plane: &geom::Surface<T>,
+    surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<CoSurface<T>, AcrossRefusal<T>> {
-    let read = crate::curve_face::cross(span, plane, band).map_err(AcrossRefusal::Windows)?;
+    let read = crate::curve_face::cross(span, surface, band).map_err(AcrossRefusal::Windows)?;
     Ok(match read.pose {
         Pose::Lies(_) => CoSurface::InPlane,
         Pose::Tangent(_) => CoSurface::Touch,
@@ -2876,6 +2899,56 @@ mod tests {
             matches!(past, Ok(Met::Meets(ref m)) if m.is_empty()),
             "a span past the meeting: {past:?}"
         );
+    }
+
+    /// **An edge off its torus is met where its foot meets the parallel**
+    /// ([`SurfaceCurve::square`]), at every tube angle and either way off:
+    /// a straight spline edge `m` off the torus, oblique to the leg, its
+    /// point over the leg known in closed form. The leg's own plane meets
+    /// the edge `m·|tan v|/0.6` along it from there, `0.6` the edge's sine
+    /// to the leg: 167 `m` by the crests, and 150 times what is allowed at
+    /// the least here. No angle is nearer an equator than the plane may
+    /// come to serve.
+    #[test]
+    fn a_spline_off_its_torus_meets_a_parallel_at_its_foot() {
+        let (big, minor, stand) = (5.0, 1.5, 0.9e-9);
+        let torus = torus();
+        let on = on(&torus);
+        for v in [0.1, 0.7, 0.9, FRAC_PI_2 - 1e-2, FRAC_PI_2 + 1e-2] {
+            for v in [v, PI - v, -v, v - PI] {
+                for off in [stand, -stand] {
+                    let parallel = SurfaceCurve::parallel(&on, Point2::new(0.0, v), true).unwrap();
+                    let (sin, cos) = v.sin_cos();
+                    let foot = Point3::new(big + minor * cos, 0.0, minor * sin);
+                    let over = foot + Vec3::new(cos, 0.0, sin) * off;
+                    let run = Vec3::new(-0.6 * sin, 0.8, 0.6 * cos);
+                    let spline = geom::NurbsCurve3::new(
+                        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1)
+                            .unwrap(),
+                        vec![over - run * 0.1, over + run * 0.15],
+                        vec![1.0; 2],
+                    );
+                    let edge = Curve3::Nurbs(std::sync::Arc::new(spline.unwrap()));
+                    let met = OnSurface::edge(key(), &edge, (0.0, 1.0)).meet(
+                        &parallel,
+                        || ((-PI, PI), true),
+                        ROW,
+                        b(),
+                    );
+                    let Ok(Met::Meets(meets)) = met else {
+                        panic!("at {v}, {off:e} off: {met:?}")
+                    };
+                    let [m] = meets[..] else {
+                        panic!("at {v}, {off:e} off: {meets:?}")
+                    };
+                    let miss = (m.at.into_parts().0 - over).norm();
+                    assert!(
+                        matches!(m.side, MeetSide::Own) && miss < 1e-12,
+                        "at {v}, {off:e} off: {miss:e} from the foot, {m:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// **The crest probe** ([`direction`]'s torus rows): a parallel leg
