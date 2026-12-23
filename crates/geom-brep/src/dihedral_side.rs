@@ -760,8 +760,9 @@ type LineSide<T> = (T, SpanBeside);
 /// **A spline face's jets at a station of a wedge, just before and just
 /// after it along the walk** (module docs): `chart`'s jet at `(u, v)`,
 /// the chart parameters of `station`'s point on the face's own sheet, in
-/// the chart's cover ([`crate::chart_cover::named_in_domain`]), gated where its normal is defined ([`conditioned`]), read once for
-/// both unless the station lies on a line the normal may break across.
+/// the chart's cover ([`crate::chart_cover::named_in_domain`]), gated where
+/// its normal is defined ([`conditioned`]), read once for both unless the
+/// station lies on a line the normal may break across.
 ///
 /// A line is an interior crease run, or a closed chart's seam (its two
 /// domain ends decided one line where the station is, by the distance
@@ -956,10 +957,9 @@ pub(crate) fn chart_station_jets<T: Decide>(
 /// other; for a seam, the domain end the box touches (beside the first
 /// run, above it, or the last, below it), and not the other, or, for a box
 /// that runs on past an end in the chart's cover, the side it runs on to.
-/// Each reach
-/// is a signed parameter difference metered at the chart's speed across
-/// the line on that side's span at `(u, v)`; a reach decided positive is
-/// past, one decided zero or negative is not.
+/// Each reach is a signed parameter difference metered at the chart's speed
+/// across the line on that side's span at `(u, v)`; a reach decided positive
+/// is past, one decided zero or negative is not.
 ///
 /// # Errors
 ///

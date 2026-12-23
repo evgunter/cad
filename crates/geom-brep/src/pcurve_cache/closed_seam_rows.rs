@@ -770,6 +770,43 @@ fn a_point_in_the_cover_is_the_walls_a_whole_number_of_lengths_back() {
     }
 }
 
+/// **A wedge's station past the seam reads the wall's own normal**, on
+/// every copy of its parameters: beside the seam, on it, and far past it,
+/// where the boundary cell's extension leans by up to a radian.
+#[test]
+fn a_station_past_the_seam_reads_the_walls_normal() {
+    use crate::dihedral_side::{Runs, chart_station_jets};
+    for domain in INEXACT {
+        let wall = tube_over(domain);
+        let (a, b) = ((0.8, 0.2), (1.3, 0.8));
+        let carrier = on_wall(&tube(), a, b);
+        for t in [0.1, 0.4, 0.5, 0.7, 0.95] {
+            let f = a.0 + t * (b.0 - a.0);
+            let v = a.1 + t * (b.1 - a.1);
+            let own = tube().ders(f - f.floor(), v);
+            let want = own.du.cross(own.dv).normalize();
+            for k in [-2.0, 0.0, 1.0] {
+                let (jets, _) = chart_station_jets(
+                    &wall,
+                    (over(domain, f + k), v),
+                    &crate::dihedral::Station::on(&carrier, t),
+                    (crate::FaceSense::ALONG, Runs::Along),
+                    2.0,
+                    band(),
+                )
+                .unwrap_or_else(|e| panic!("{domain:?}, {f} + {k}: {e:?}"));
+                for jet in jets {
+                    let got = jet.du.cross(jet.dv).normalize();
+                    assert!(
+                        (got - want).norm() < 1e-9,
+                        "{domain:?}, {f} + {k}: {got:?} for {want:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// **A window in the cover is read as its parts in the domain**, joined
 /// across the seams at the normal's own turn there: nothing on the tube,
 /// which is smooth at its seam, and a right angle on a square one.

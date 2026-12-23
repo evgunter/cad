@@ -135,9 +135,9 @@
 //! wherever the curve may be on a seam, both sides' cells are read. A
 //! cell is read over the whole span unless the span's coefficients show
 //! the curve outside its interior, on its edge at a span end at most;
-//! there the cell's value at that end is read. So a span that lies along a seam is
-//! held to both boundary rows over its whole length, and one that stops
-//! on a seam is charged their gap at the end that does.
+//! there the cell's value at that end is read. So a span that lies along a
+//! seam is held to both boundary rows over its whole length, and one that
+//! stops on a seam is charged their gap at the end that does.
 //!
 //! A span wider than a domain length is answered `+∞` without being read.
 //! That is a guard on cost, not on soundness: it touches every cell, each
