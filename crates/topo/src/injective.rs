@@ -23355,7 +23355,9 @@ fn stuck(
 /// holding both is signed where the face's presentation carries the
 /// next arc's own image and the carrier vanishes along it too
 /// ([`Curved::run_zero`]), so it is not stuck where both arcs have an
-/// image a carrier reads. Where the run is not
+/// image a carrier reads. **The exemption certifies nothing**: it takes away
+/// a refusal made before the arms were asked, and the pair is certified only
+/// by an arm that proves it. Where the run is not
 /// signed the locus is true at every depth, and [`stuck_together`]
 /// refuses what exhaustion would. A conic read on through the vertex is
 /// signed, so it is not stuck. Nor is a straight angle of two walls straight in the chart
@@ -23401,6 +23403,7 @@ fn unsigned_against(
 /// ([`Curved::run_zero`]): each has an image in space the carrier is read
 /// along. An arc read by its row's enclosures alone has none
 /// ([`Form::psi`]), so no cell signs a run holding one.
+/// Exempting one would only cost splits, so no row holds this check.
 fn signs_run(surface: &Surface<Interval>, b: &Boundary, c: Corner, band: Band) -> bool {
     [c.read, c.other].iter().all(|&i| {
         b.edges
@@ -42119,6 +42122,86 @@ mod presentation_rows {
             stuck,
             "the same run, the partner with no carrier to sign it"
         );
+    }
+
+    /// **A run whose second arc leaves the partner's plane is not
+    /// certified, though it is not stuck**: a cylinder wall about
+    /// `(1, ½)` whose two shared arcs are one run, the first a section by
+    /// the plane `z = 1 − ½(x cos 1 + y sin 1)` and the second bending off
+    /// it at the vertex, against a face of that plane its loops pass the
+    /// vertex twice in and no walk reads, so unpresented there. The pair is
+    /// left to the plane's carrier, which signs no such run, and splits.
+    /// Red if the exemption is read as a certificate
+    /// ([`unsigned_against`]), or if the pair is refused at once.
+    #[test]
+    fn a_run_leaving_an_unpresented_partners_plane_is_not_certified() {
+        let crease = crate::EdgeClass::Crease(geom_brep::Convexity::Convex);
+        let at = |t: f64, v: f64, a: f64| on_cyl(1.0 + t, v + a * t.cos());
+        let first = harmonic([1.0, 1.0], 1.0, (-0.5, 0.0, 0.0));
+        let second = harmonic([1.0, 0.0], 1.0, (0.5, 0.0, 0.0));
+        let wall = Boundary {
+            edges: vec![
+                harmonic_rim(10, [3, 1], first, (-0.2, 0.0)),
+                harmonic_rim(11, [1, 4], second, (0.0, 0.2)),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cyl(1.0, 0.5)),
+                (vertex(3), at(-0.2, 1.0, -0.5)),
+                (vertex(4), at(0.2, 0.0, 0.5)),
+            ]),
+            extent: Some([(0.7, 1.3), (0.0, 1.0)]),
+            ..Boundary::default()
+        }
+        .with_runs()
+        .with_class(edge(10), crease)
+        .with_class(edge(11), crease);
+        let wall = (cylinder(), wall);
+        let (s, c) = 1.0_f64.sin_cos();
+        let normal = Vec3::new(iv0(0.5 * c), iv0(0.5 * s), iv0(1.0));
+        let flat = Vec3::new(iv0(-s), iv0(c), iv0(0.0));
+        let mut cap = pinched_at_vertex_1(
+            PZ,
+            PX,
+            &[
+                (heading(0.0), heading(50.0)),
+                (heading(200.0), heading(235.0)),
+            ],
+            &[10, 12, 13, 11],
+        );
+        let up = Point3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        cap.0 = Surface::Plane {
+            frame: geom::Frame::new(up, normal * (iv0(1.0) / normal.norm()), flat),
+        };
+        cap.1.vertices.insert(vertex(1), on_cyl(1.0, 0.5));
+        cap.1.walk = None;
+        cap.1 = cap
+            .1
+            .with_class(edge(10), crease)
+            .with_class(edge(11), crease);
+        let near = Near {
+            edges: vec![(0, 0), (1, 3)],
+            vertices: vec![vertex(1)],
+        };
+        let (on_wall, on_cap) = (both_arcs(), its_rims_and_vertex_1(&cap));
+        let x = cell_keyed(1, &wall, &on_wall, (0.98, 1.02), (0.48, 0.52));
+        let y = cell_keyed(2, &cap, &on_cap, (-0.02, 0.02), (-0.02, 0.02));
+        let at_v = Stuck::at(vertex(1));
+        let none = FacePoses::default();
+        let poses = Poses::of(&none);
+        let unread = present(&y, &[0, 3], &[vertex(1)], band(), &poses).err();
+        assert!(
+            matches!(&unread, Some(Unpresented::Structural(s)) if *s == at_v),
+            "the cap is unpresented at the vertex: {unread:?}"
+        );
+        let stuck =
+            |carrier| unsigned_against(&x, &[0, 1], &[vertex(1)], &[vertex(1)], carrier, band());
+        assert_eq!(
+            (stuck(true), stuck(false)),
+            (Vec::new(), vec![vertex(1)]),
+            "the wall's run is exempt"
+        );
+        let got = first_order(&x, &y, &near, band(), true, (&none, &none));
+        assert!(matches!(got, Outcome::Split { .. }), "{got:?}");
     }
 
     /// **The graph over two runs onto one edge holds both faces' reach of

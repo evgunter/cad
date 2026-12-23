@@ -44,3 +44,18 @@ arcs have an image a carrier is read along (`signs_run`) and the carrier arm
 reads the pair by the partner's carrier (its guard in `first_order`). Nothing
 is certified by it: the pair is left to that arm, which signs the run or does
 not.
+
+## What is left on the gate
+
+This alone turns neither test green on `embedgate/gate`. With it, on
+`4fc26d2e47`, the cap and the outer wall pass and both tests stop at the body's
+two walls at the same touch: the tied-vertex arm reads no rim run on along a
+second arc
+(`embedgate/the-tied-vertex-arm-reads-no-rim-run-on-along-a-second-arc` on
+`embedgate/tangent-at-a-vertex`).
+
+**`sweep`'s
+`a_wall_beside_a_pinched_cap::the_cap_between_two_tangent_rims_and_its_wall_are_embedded`
+is red on the gate until that is fixed.** It asks the cap and its walls alone,
+but it builds the body by a union, and the gate refuses the body. It passes on
+main, whose at-rest gate does not ask.
