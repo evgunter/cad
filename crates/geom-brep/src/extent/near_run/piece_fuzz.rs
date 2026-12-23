@@ -36,7 +36,11 @@ fn off_segment(q: Point3<f64>, a: Point3<f64>, b: Point3<f64>) -> f64 {
 fn stretch(r: &mut Rng, trial: usize) -> Option<(Curve3<f64>, (f64, f64))> {
     let (c, (a, b)) = super::super::locus_fuzz::carrier(r, trial % 5)?;
     let (a, b) = (a.min(b), a.max(b));
-    let out = if trial / 5 % 2 == 0 { 0.0 } else { 100.0 };
+    let out = if (trial / 5).is_multiple_of(2) {
+        0.0
+    } else {
+        100.0
+    };
     let c = shifted(&c, Vec3::new(out, -out, out));
     let length = (b - a) * r.log_uniform(1e-6, 1.0);
     let start = a + (b - a - length) * r.unit();
