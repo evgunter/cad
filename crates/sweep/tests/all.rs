@@ -594,6 +594,8 @@ mod tube_rim_touch_rows;
 mod two_new_walls_crossing_refuse_beside_an_operand;
 #[path = "two_rims_review_probes.rs"]
 mod two_rims_review_probes;
+#[path = "two_rings_on_one_rim.rs"]
+mod two_rings_on_one_rim;
 #[path = "two_rods_one_tilted_union.rs"]
 mod two_rods_one_tilted_union;
 #[path = "two_tubes_in_the_zero_band.rs"]

@@ -968,8 +968,9 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    whole, and each face keeps its run from the point), a vertex a record
    ties inside a planar face is one shared vertex with the point it rests
    on, a puncture of the face (a vertex of its lifted boundary on no rim,
-   the face keeping its run from the point), two line edges a record
-   ties end to end are one shared edge, and two line edges between
+   the face keeping its run from the point), two edges a record ties end
+   to end, line edges on one segment or arcs that run between the same
+   ends of one curve the same way round, are one shared edge, and two line edges between
    planar faces a record ties along part of one line are one shared edge
    over the span they share: each is cut where the other ends inside it,
    and the pieces between the span's two ends are tied. Each end of the

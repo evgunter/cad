@@ -3142,7 +3142,8 @@ pub enum UnreadTie {
     /// end to another edge: the edge is read as one with the other, and is
     /// not cut.
     EdgeSpanOnTiedEdge,
-    /// Two edges along one curve.
+    /// Two edges along part of one curve: overlapping on one carrier, and
+    /// not running between the same two ends the same way round.
     EdgeCurve,
     /// Two line edges end to end that the class of tied edges names as
     /// one, but no record of their own states: a tie is never inferred
@@ -3206,7 +3207,7 @@ impl UnreadTie {
             Self::EdgeSpanOnTiedEdge => {
                 "two edges along part of one line where an edge is tied end to end to another"
             }
-            Self::EdgeCurve => "two edges along one curve",
+            Self::EdgeCurve => "two edges along part of one curve",
             Self::EdgeUnrecordedPair => "two edges on one segment that no record of their own ties",
             Self::EdgeFace => "an edge on a face that is not one overlap",
             Self::EdgeFaceOffPlanes => {
