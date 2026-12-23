@@ -85,6 +85,7 @@ pub use crate::forms::FieldWriting;
 #[cfg(all(any(test, feature = "test-support"), not(target_family = "wasm")))]
 #[doc(hidden)]
 pub mod drive;
+mod keys;
 mod leave;
 mod page;
 
@@ -594,6 +595,14 @@ impl Control {
     }
 }
 
+/// **How a control stands** ([`ViewerApp::stands`]).
+struct Stands {
+    /// Why it cannot be pressed now, `None` while it can.
+    blocked: Option<String>,
+    /// What it does.
+    words: String,
+}
+
 /// The label of the menu a narrow toolbar folds its controls into.
 const MORE_CONTROLS: &str = "…";
 
@@ -880,6 +889,8 @@ pub struct ViewerApp {
     /// What this frame's controls asked of the page, done once the
     /// frame's ops have landed ([`ViewerApp::perform_page_acts`]).
     page_acts: Vec<page::PageAct>,
+    /// The toolbar's controls pressed by their keys, not yet done.
+    pressed: keys::Pressed,
     /// How far what takes the open document away has come.
     leaving: leave::Leaving,
     /// **What the system's file dialogs answer**, the next one first,
@@ -1509,6 +1520,7 @@ impl ViewerApp {
             chooser: platform::chooser_backend(),
             page: None,
             page_acts: Vec::new(),
+            pressed: keys::Pressed::default(),
             leaving: leave::Leaving::default(),
             #[cfg(any(test, feature = "test-support"))]
             dialog_answers: None,
@@ -2255,6 +2267,8 @@ impl ViewerApp {
             let tool_edit = self.tools.commits_open_tool(&op);
             let accepted_op = op.clone();
             let answers = answers_a_save_choice(&op);
+            let stepped = matches!(op, SessionOp::Undo | SessionOp::Redo);
+            let typed_for = self.drafts.typed_for(self.session.committed_doc());
             // The open tool's picks are held outside the
             // document: a takeover reads where they go, and they follow
             // it at the commit, with the session's selection.
@@ -2359,6 +2373,12 @@ impl ViewerApp {
                     self.drafts
                         .creation_landed(self.session.committed_doc(), made);
                 }
+            }
+            // Another document's texts went as it took this one's place.
+            if committed && !replaced {
+                let doc = self.session.committed_doc();
+                let gone = self.drafts.fields_gone(typed_for, stepped, doc);
+                notices.extend(gone.iter().map(crate::offer::TextGone::notice));
             }
             // **The one selection the program makes**: a creation's of
             // what it made, which opens that node's edit surface, and an
@@ -2801,7 +2821,8 @@ impl ViewerApp {
     /// [`InputMap::map`] and [`InputMap::pick`] read, of the map this
     /// session resolved from its preferences — so the window lists
     /// what the viewport in front of the reader does, and nothing
-    /// here words a binding.
+    /// here words a binding. Under them, the toolbar's controls that have
+    /// keys, off the table that reads the keys ([`Control::keys`]).
     fn controls_window(&mut self, ctx: &egui::Context, room: egui::Rect) {
         if !self.controls_shown {
             return;
@@ -2821,6 +2842,14 @@ impl ViewerApp {
                             ui.label(binding.gesture());
                             ui.label(binding.action());
                             ui.end_row();
+                        }
+                        for control in Control::ROW {
+                            let keys = control.keys(ui.ctx(), self.page.is_some());
+                            if let (Some(keys), Some(does)) = (keys, control.does()) {
+                                ui.label(keys);
+                                ui.label(does);
+                                ui.end_row();
+                            }
                         }
                     });
             });
@@ -3067,97 +3096,70 @@ impl ViewerApp {
     }
 
     /// **One of the toolbar's controls**, on its row or in the menu a
-    /// narrow row folds it into: the same control either way.
+    /// narrow row folds it into: the same control either way. A click is
+    /// its press ([`Self::press`]), as its keys are, and its hover says
+    /// them.
     fn control_ui(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, control: Control) {
+        let Stands { blocked, words } = self.stands(control);
+        let said = blocked.as_ref().unwrap_or(&words);
+        let hover = self.with_its_keys(ui.ctx(), control, said);
+        let clicked = crate::widgets::gated_button(
+            ui,
+            egui::Button::new(control.label()),
+            blocked.is_some().then_some(hover.as_str()),
+            Some(&hover),
+        );
+        if clicked {
+            self.press(ui.ctx(), control, ops);
+        }
+    }
+
+    /// **Whether a control can be pressed now, and what it says of
+    /// itself**: the one answer its button's drawing, its hover and its
+    /// keys read.
+    fn stands(&self, control: Control) -> Stands {
+        // A page's files need no backend, and its controls are its own.
+        if let Some(stands) = self.page_stands(control) {
+            return stands;
+        }
         // With confidently NO backend the dialogs are disabled UP FRONT
         // with the reason as their tooltip, because a dead click is
         // exactly the silent failure #1097 reported. **That tooltip is
-        // the whole surface** — why it is the only one is the viewer
-        // README's, under *"A missing file-chooser backend is not on the
-        // line at all"*. Under a plausibly-present backend a dialog
-        // handing back `None` is a genuine cancel, which says nothing.
-        // A page's files need no backend, and its controls are its own.
-        if self.page.is_some() && self.page_control_ui(ui, control) {
-            return;
-        }
-        let no_chooser = self.chooser.unusable();
-        let dialog = |ui: &mut egui::Ui, label: &str| match no_chooser {
-            Some(reason) => ui
-                .add_enabled(false, egui::Button::new(label))
-                .on_disabled_hover_text(reason),
-            None => ui.button(label),
+        // the button's whole surface** — why is the viewer README's,
+        // under *"A missing file-chooser backend is not on the line at
+        // all"*. Under a plausibly-present backend a dialog handing back
+        // `None` is a genuine cancel, which says nothing.
+        let no_chooser = || self.chooser.unusable().map(str::to_owned);
+        let says = |blocked, words: &str| Stands {
+            blocked,
+            words: words.to_owned(),
         };
+        let does = control.does().unwrap_or_default();
         match control {
-            Control::New => {
-                if crate::widgets::door(ui, control.label()).clicked() {
-                    self.drafts.new_doc_name = Some(String::new());
-                    crate::widgets::open_door(ui.ctx(), egui::Id::new(NEW_DOCUMENT_FIELD));
-                }
-            }
-            Control::Open => {
-                if dialog(ui, control.label()).clicked() {
-                    // Unreachable on wasm, whose page took the control
-                    // above, but unreachable code still has to compile,
-                    // and `Self::file_dialog` does not exist on that
-                    // target.
-                    #[cfg(not(target_family = "wasm"))]
-                    if let Some(path) = self.file_dialog(FileDialog::Open) {
-                        ops.push(SessionOp::Open(path));
-                    }
-                }
-            }
+            Control::New => says(None, does),
+            Control::Open | Control::SaveAs => says(no_chooser(), does),
             // Save writes at the session's own path and needs no dialog;
             // with no path it is Save As….
-            Control::Save => {
-                let save = match self.session.path() {
-                    None => dialog(ui, control.label()),
-                    Some(_) => ui.button(control.label()),
-                };
-                if save.clicked() {
-                    let path = self.session.path().map(std::path::Path::to_path_buf);
-                    // The dialog is unreachable on wasm, for the reason
-                    // the Open… arm above states.
-                    #[cfg(not(target_family = "wasm"))]
-                    let path = path.or_else(|| self.file_dialog(FileDialog::SaveAs));
-                    if let Some(path) = path {
-                        ops.push(SessionOp::Save(path));
-                    }
-                }
-            }
-            Control::SaveAs => {
-                if dialog(ui, control.label()).clicked() {
-                    // Unreachable on wasm, for the reason the Open… arm
-                    // above states.
-                    #[cfg(not(target_family = "wasm"))]
-                    if let Some(path) = self.file_dialog(FileDialog::SaveAs) {
-                        ops.push(SessionOp::Save(path));
-                    }
-                }
-            }
-            // A page's alone, and drawn by it above.
-            Control::CopyDocument => {}
+            Control::Save => says(
+                self.session.path().is_none().then(no_chooser).flatten(),
+                does,
+            ),
             // **The history controls**, drawn at rest as well, and
             // disabled rather than absent when they can do nothing: the
             // refusal the step would be answered with decides both
-            // whether the button is live and what it says while it is
-            // not (`Self::nothing_to_step`). These two buttons are the
-            // only hand that pushes `SessionOp::Undo` or
-            // `SessionOp::Redo`, so a sentence they do not show is one no
-            // reader ever meets — and the refusal names ITS OWN
+            // whether the control is live and what it says while it is
+            // not (`Self::nothing_to_step`). The refusal names ITS OWN
             // direction, because a redo waiting on the branch the cursor
             // just left makes a sentence about both false of the half
             // that is live.
             Control::Undo | Control::Redo => {
-                let (direction, op) = if control == Control::Undo {
-                    (Step::Undo, SessionOp::Undo)
-                } else {
-                    (Step::Redo, SessionOp::Redo)
-                };
+                let undo = control == Control::Undo;
+                let direction = if undo { Step::Undo } else { Step::Redo };
                 let blocked = self
                     .nothing_to_step(direction)
                     .map(|refusal| crate::shown(&refusal));
                 // An undo spent on what an editor holds says what goes.
-                let loses = (direction == Step::Undo)
+                let loses = undo
                     .then(|| {
                         let doc = self.session.committed_doc();
                         self.drafts
@@ -3166,36 +3168,64 @@ impl ViewerApp {
                     })
                     .flatten()
                     .map(|lost| lost.goes());
-                if crate::widgets::gated_button(
-                    ui,
-                    egui::Button::new(control.label()),
-                    blocked.as_deref(),
-                    loses.as_deref(),
-                ) {
-                    ops.push(op);
+                says(blocked, loses.as_deref().unwrap_or(does))
+            }
+            Control::ZoomToFit => says(None, "frame the whole model in the viewport"),
+            Control::Controls => says(None, "what the mouse does in the viewport, and the keys"),
+            // A page's alone, and answered by it above.
+            Control::CopyDocument => says(None, ""),
+        }
+    }
+
+    /// **A control pressed**, by a click or by its keys: only while it
+    /// [`stands`](Self::stands) unblocked.
+    fn press(&mut self, ctx: &egui::Context, control: Control, ops: &mut Vec<SessionOp>) {
+        if self.page_press(control) {
+            return;
+        }
+        match control {
+            Control::New => {
+                // Pressed by its keys while its form is open, it goes
+                // back to the name typed there.
+                self.drafts.new_doc_name.get_or_insert_default();
+                crate::widgets::open_door(ctx, egui::Id::new(NEW_DOCUMENT_FIELD));
+            }
+            // Unreachable on wasm, whose page took the control above, but
+            // unreachable code still has to compile, and
+            // `Self::file_dialog` does not exist on that target.
+            Control::Open =>
+            {
+                #[cfg(not(target_family = "wasm"))]
+                if let Some(path) = self.file_dialog(FileDialog::Open) {
+                    ops.push(SessionOp::Open(path));
                 }
             }
-            Control::ZoomToFit => {
-                if ui
-                    .button(control.label())
-                    .on_hover_text("frame the whole model in the viewport")
-                    .clicked()
-                {
-                    // The toolbar has no pane rectangle, so it asks for a
-                    // fit rather than performing one; the viewport takes
-                    // it at the real aspect.
-                    self.pending_fit = true;
+            Control::Save => {
+                let path = self.session.path().map(std::path::Path::to_path_buf);
+                // The dialog is unreachable on wasm, for the reason the
+                // Open… arm above states.
+                #[cfg(not(target_family = "wasm"))]
+                let path = path.or_else(|| self.file_dialog(FileDialog::SaveAs));
+                ops.extend(path.map(SessionOp::Save));
+            }
+            // Unreachable on wasm, for the reason the Open… arm above
+            // states.
+            Control::SaveAs =>
+            {
+                #[cfg(not(target_family = "wasm"))]
+                if let Some(path) = self.file_dialog(FileDialog::SaveAs) {
+                    ops.push(SessionOp::Save(path));
                 }
             }
-            Control::Controls => {
-                if ui
-                    .button(control.label())
-                    .on_hover_text("what each pointer gesture does in the viewport")
-                    .clicked()
-                {
-                    self.controls_shown = !self.controls_shown;
-                }
-            }
+            // A page's alone, and done by it above.
+            Control::CopyDocument => {}
+            Control::Undo => ops.push(SessionOp::Undo),
+            Control::Redo => ops.push(SessionOp::Redo),
+            // The toolbar has no pane rectangle, so it asks for a fit
+            // rather than performing one; the viewport takes it at the
+            // real aspect.
+            Control::ZoomToFit => self.pending_fit = true,
+            Control::Controls => self.controls_shown = !self.controls_shown,
         }
     }
 
@@ -3480,17 +3510,20 @@ impl ViewerApp {
 }
 
 impl eframe::App for ViewerApp {
-    /// Between one frame and the next: settles what egui holds that takes
-    /// an Escape ([`crate::widgets::escape::between_frames`]), and takes
-    /// out of the frame's input a held Escape's repeats, the Escape that
-    /// answers the question on screen, and each press aimed at what is no
-    /// longer there ([`crate::pane::hold::judge`]). Notes where the
-    /// pointer rested ([`crate::widgets::arrival`]). The last reads the
-    /// pointer's events alone and the others the Escape key's, so only the
-    /// order of those matters: the repeats go before the question looks.
-    /// Then, over what is left, where the keyboard goes on from a field
-    /// Enter or Escape left ([`crate::widgets::tabbing`]).
+    /// Between one frame and the next. First the frame is handed what it
+    /// does of what has arrived, the keys that press the toolbar's
+    /// controls taken out ([`Self::read_keys`]), so that every reader
+    /// after it, egui's own included, sees one frame's input and no more.
+    /// Then what egui holds that takes an Escape is settled
+    /// ([`crate::widgets::escape::between_frames`]), and a held Escape's
+    /// repeats go, before the question on screen looks for the Escape that
+    /// answers it, and with it each press aimed at what is no longer there
+    /// ([`crate::pane::hold::judge`]). Where the pointer rested is noted
+    /// ([`crate::widgets::arrival`]), and over what is left, where the
+    /// keyboard goes on from a field Enter or Escape left
+    /// ([`crate::widgets::tabbing`]).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.read_keys(ctx, raw_input);
         crate::widgets::escape::between_frames(ctx);
         crate::widgets::arrival::between_frames(ctx);
         crate::widgets::escape::drop_repeats(ctx, raw_input);
@@ -3528,10 +3561,14 @@ impl eframe::App for ViewerApp {
         // field, so that field's commit (formed in the panes below, this
         // same frame) is the change the person made first: Undo, Redo or
         // Save act on the document with it.
+        // A control pressed by its key is pressed here, ahead of the
+        // panes for the same reason.
         let mut toolbar_ops: Vec<SessionOp> = Vec::new();
+        self.press_due(ui.ctx(), &mut toolbar_ops);
         let toolbar = egui::Panel::top("viewer_toolbar").show(ui, |ui| {
             self.toolbar_ui(ui, &mut toolbar_ops, &mut chosen);
         });
+        self.pressed.drew_toolbar(toolbar.response.rect);
         let below_toolbar = floating_window_room(ui.ctx().content_rect(), toolbar.response.rect);
 
         if chosen != self.theme {
@@ -5511,14 +5548,15 @@ mod tests {
 
         // A freshly assembled session is at the root of a history with
         // no branch beyond it, so all three are refused at once.
-        for (label, op) in [
-            ("Undo", SessionOp::Undo),
-            ("Redo", SessionOp::Redo),
+        for (label, op, keys) in [
+            ("Undo", SessionOp::Undo, "\nCtrl+Z"),
+            ("Redo", SessionOp::Redo, "\nCtrl+Shift+Z or Ctrl+Y"),
             (
                 super::NEW_DOCUMENT_COMMIT,
                 SessionOp::NewDocument {
                     name: String::new(),
                 },
+                "",
             ),
         ] {
             let shown = toolbar.reason_shown_on(label).unwrap_or_else(|| {
@@ -5533,8 +5571,9 @@ mod tests {
                 .unwrap_or_else(|| panic!("{label}'s own operation refuses in this state"));
             assert_eq!(
                 shown,
-                refused.to_string(),
-                "{label}: the words the reader sees are the words its own operation refuses with"
+                format!("{refused}{keys}"),
+                "{label}: the words the reader sees are the words its own operation refuses \
+                 with, and its keys under them"
             );
         }
 
@@ -5578,7 +5617,8 @@ mod tests {
 
     /// **A dialog with no backend to open it says why on its own
     /// control**, in the words `ChooserBackend::unusable` answers —
-    /// and a dialog that can open is drawn live and says nothing.
+    /// and a dialog that can open is drawn live and says what it does;
+    /// either way its keys are under the words.
     ///
     /// Read off the painted frame, because the words a reader sees
     /// exist nowhere else (`painted_text`): a row over
@@ -5598,15 +5638,22 @@ mod tests {
             ChooserBackend::Absent,
         ] {
             toolbar.app.chooser = backend;
-            for label in ["Open…", "Save As…"] {
+            for (label, does, keys) in [
+                ("Open…", "open a document", "Ctrl+O"),
+                (
+                    "Save As…",
+                    "save the document to another file",
+                    "Ctrl+Shift+S",
+                ),
+            ] {
                 assert_eq!(
                     toolbar.drawn_live(label),
                     backend.unusable().is_none(),
                     "{label} under {backend:?}: live exactly when the backend is usable"
                 );
                 assert_eq!(
-                    toolbar.reason_shown_on(label).as_deref(),
-                    backend.unusable(),
+                    toolbar.reason_shown_on(label),
+                    Some(format!("{}\n{keys}", backend.unusable().unwrap_or(does))),
                     "{label} under {backend:?}: the hover says the backend's reason, and only \
                      when it has one"
                 );
@@ -16337,7 +16384,8 @@ mod properties_pane_tests {
     }
 
     /// **The Controls button opens a guide whose rows are exactly the
-    /// bindings of the session's input map, and closes it again.** The
+    /// bindings of the session's input map, then the toolbar's keys, and
+    /// closes it again.** The
     /// map installed is one no preset registers, so a window that
     /// worded its own bindings would not show them; and everything
     /// the opened window paints is accounted for, so a row written
@@ -16378,6 +16426,20 @@ mod properties_pane_tests {
                     .bindings
                     .iter()
                     .flat_map(|binding| [binding.gesture(), binding.action().to_owned()]),
+            )
+            // The keys are not the map's: the same under every map.
+            .chain(
+                [
+                    ["Ctrl+N", "start a new document"],
+                    ["Ctrl+O", "open a document"],
+                    ["Ctrl+S", "save the document"],
+                    ["Ctrl+Shift+S", "save the document to another file"],
+                    ["Ctrl+Z", "undo the last change"],
+                    ["Ctrl+Shift+Z or Ctrl+Y", "redo the change last undone"],
+                ]
+                .into_iter()
+                .flatten()
+                .map(str::to_owned),
             )
             .collect();
         let before = driven.quiet();
