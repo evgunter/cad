@@ -76,6 +76,13 @@ the silence is masked there, not harmless.
 On main, read and not driven: only the census's `meet_unlogged` drops the
 escalation. `meet`'s other callers leave it on the node.
 
+**The line and the arc come round: not drawable as tried.** A ring with a
+radial slot `w` wide, alone, beside a block with an edge through the
+arc's start, and cut by it: at every member tried with `w` from 1.2e-8 to
+1e-6 the profile refuses (`NearFullArc`), so the boxes there do not start.
+At `w = 1e-3` it builds and the gap is no ring's. An arc a Boolean leaves
+that nearly closes was not tried.
+
 ## What a ring that keeps the undecided case costs
 
 A probe reads the ring in three: within the escalation at every member
