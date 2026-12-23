@@ -784,7 +784,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // The readings that classify the ring half's value as a parallel's,
         // not the ring's. Any other is a reader of the ring, the region's
         // axis guard (`bool_torus_frame_radius`) and its chart's read-back
-        // (`chart_point_on_axis`) among them: a station of the torus's own
+        // (`geom::ChartPointRead::OnAxis`) among them: a station of the torus's own
         // chart is off its axis by the ring's decision and read at its own
         // coordinates (`TorusFaceRegion::contains_at_chart`).
         //

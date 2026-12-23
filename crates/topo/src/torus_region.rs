@@ -943,10 +943,11 @@ mod tests {
     /// `R − r` itself: placed at the chart ([`TorusFaceRegion::contains_at_chart`])
     /// they answer as the point does ([`TorusFaceRegion::contains`]), and
     /// decide nothing under `bool_torus_frame_radius` or
-    /// `chart_point_on_axis`, where the point's reading decides both. Red
-    /// where a ring station asks the axis again, or reads its chart back.
+    /// [`geom::ChartPointRead::OnAxis`], where the point's reading decides
+    /// both. Red where a ring station asks the axis again, or reads its chart back.
     #[test]
     fn a_ring_torus_station_is_off_its_axis_by_the_ring() {
+        const READ_BACK: &str = geom::ChartPointRead::OnAxis.key();
         let b = Band::new(1e-9, 1e-8).unwrap();
         let region = band(1.0, 5.0);
         let surface = Legs::charted(&region).surface().clone();
@@ -961,13 +962,11 @@ mod tests {
                 })
             };
             assert_eq!(asked(FRAME_RADIUS), 0, "({u}, {v}): the axis asked again");
-            assert_eq!(
-                asked("chart_point_on_axis"),
-                0,
-                "({u}, {v}): the chart read back"
-            );
+            assert_eq!(asked(READ_BACK), 0, "({u}, {v}): the chart read back");
             let read = decided_under(FRAME_RADIUS, || at_point = Some(region.contains(p, b)));
             assert!(read > 0, "({u}, {v}): the point's reading asks the axis");
+            let read = decided_under(READ_BACK, || at_point = Some(region.contains(p, b)));
+            assert!(read > 0, "({u}, {v}): the point's chart is read back");
             assert_eq!(
                 at_chart, at_point,
                 "({u}, {v}): one answer at the chart and the point"
