@@ -31,7 +31,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::corpus;
-use editor_core::{BooleanValue, Evaluation, Framed, NodeResult, SplitSide, ValuePayload};
+use editor_core::{BooleanValue, Evaluation, Framed, NodeStanding, SplitSide, Stand, ValuePayload};
 use geom_core::{Dual64, Tol};
 
 /// The fields a copy derives again rather than carry
@@ -44,7 +44,9 @@ const CERTIFICATE_KIND: [&str; 3] = [": certificate", ": locus", ": support"];
 const COMPARED: usize = 311;
 
 /// The bodies a node built, by slot, `None` where a slot holds none.
-fn bodies<T: topo::AtRestPolicy + geom_core::Decide>(r: &NodeResult<T>) -> Vec<Option<&Framed<T>>> {
+fn bodies<T: topo::AtRestPolicy + geom_core::Decide>(
+    r: Result<Stand<'_, T>, NodeStanding>,
+) -> Vec<Option<&Framed<T>>> {
     fn side<T: topo::AtRestPolicy + geom_core::Decide>(s: &SplitSide<T>) -> Option<&Framed<T>> {
         match s {
             SplitSide::Body(b) => Some(b),
@@ -52,7 +54,7 @@ fn bodies<T: topo::AtRestPolicy + geom_core::Decide>(r: &NodeResult<T>) -> Vec<O
         }
     }
     match r {
-        NodeResult::Ok(v) => match &v.payload {
+        Ok(Stand::Value(v)) => match &v.payload {
             ValuePayload::Body(b) => vec![Some(b)],
             ValuePayload::Boolean(BooleanValue::Body { body, .. }) => vec![Some(body)],
             ValuePayload::Boolean(BooleanValue::Empty) => vec![None],
@@ -63,11 +65,11 @@ fn bodies<T: topo::AtRestPolicy + geom_core::Decide>(r: &NodeResult<T>) -> Vec<O
             | ValuePayload::Assertion(_)
             | ValuePayload::Datum(_) => vec![],
         },
-        NodeResult::Members(family) => (0u8..)
+        Ok(Stand::Family(family)) => (0u8..)
             .map_while(|port| family.bodies(port).ok())
             .flat_map(|bodies| bodies.bodies())
             .collect(),
-        NodeResult::Failed(_) | NodeResult::Poisoned { .. } => vec![],
+        Err(_) => vec![],
     }
 }
 
@@ -76,9 +78,9 @@ fn bodies<T: topo::AtRestPolicy + geom_core::Decide>(r: &NodeResult<T>) -> Vec<O
 fn copies_out(name: &str, dual: &Evaluation<Dual64>, plain: &Evaluation<f64>) -> usize {
     let tol = Tol::witness();
     let mut compared = 0;
-    for (id, result) in &plain.nodes {
+    for (id, result) in plain.stands() {
         let theirs = bodies(result);
-        let ours = dual.nodes.get(id).map(bodies).unwrap_or_default();
+        let ours = bodies(dual.stand(id));
         assert_eq!(
             ours.len(),
             theirs.len(),

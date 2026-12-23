@@ -59,7 +59,7 @@ macro_rules! name_free_node {
 }
 
 /// A stable recipe-node identity (spec D3, NAMING-DESIGN N1's
-/// substrate): minted from the document's mint chain ([`crate::Mint`])
+/// substrate): minted from the document's mint chain ([`crate::mint::Mint`])
 /// at insertion, never reused (deletion does not free it). Of two
 /// nodes one document holds, the one inserted first has the lesser id
 /// ([`MintId`]). Its stability is a contract, pinned by test.
@@ -70,7 +70,7 @@ pub struct RecipeNodeId(pub MintId);
 
 /// **A profile program step's identity** (`names/README.md`, "N1, the
 /// profile pieces"): minted from the document's mint chain
-/// ([`crate::Mint`]) when the step is authored — by `InsertNode`
+/// ([`crate::mint::Mint`]) when the step is authored — by `InsertNode`
 /// or `SetProgram` — never reused, never positional, and unique across
 /// the document, ordered as minted ([`MintId`]). A profile piece's name
 /// spells it ([`crate::names::ProfileEdgeRef`]).
@@ -80,7 +80,7 @@ pub struct RecipeNodeId(pub MintId);
 pub struct StepId(pub MintId);
 
 /// **A loft section's identity** (`names/README.md`, N1): minted from
-/// the document's mint chain ([`crate::Mint`]) when the section is
+/// the document's mint chain ([`crate::mint::Mint`]) when the section is
 /// authored — by `InsertNode`, or by `SetLoftSections` for a section
 /// it adds — never reused, never positional, and unique across the
 /// document. A loft's walls, seams and interior rings are named by the
@@ -155,7 +155,7 @@ impl core::fmt::Display for SectionIdFault {
 impl core::error::Error for SectionIdFault {}
 
 /// **A constraint's identity** (D10, FORK-S3M): minted from the
-/// document's mint chain ([`crate::Mint`]) by the edit that adds it to
+/// document's mint chain ([`crate::mint::Mint`]) by the edit that adds it to
 /// a placement ([`crate::DocEdit::AddConstraint`]), never reused and
 /// never positional. A constraint is addressed by its placement and
 /// this id.
@@ -1611,7 +1611,7 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// chain of line and arc legs, written in the PATHS steps with no
     /// closing step, its numbers read only against each other. It
     /// holds the profile's payload, held to one chain drawn on no frame
-    /// ([`crate::ProfilePayload::path_fault`]), and replays it as a
+    /// ([`crate::program::ProfilePayload::path_fault`]), and replays it as a
     /// path (`profile::replay_open`).
     Path(P),
     /// Extrude an upstream profile by a signed Length depth `d` along
@@ -2303,7 +2303,7 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
     /// order — the domain of [`Node::expr`]. Profile nodes enumerate
     /// their PROGRAM's slots (LIB-SWITCH §4c behavior delta 3: the
     /// formerly slot-free payload now carries one slot per continuous
-    /// step argument), through the payload's own [`crate::ProfilePayload`]
+    /// step argument), through the payload's own [`crate::program::ProfilePayload`]
     /// rows.
     pub fn slots(&self) -> Vec<SlotId> {
         self.rows().into_iter().map(|(slot, _)| slot).collect()
@@ -2386,7 +2386,7 @@ impl<P> Node<P> {
     /// compile until it is stated an operand or not.
     pub fn operand_rows(&self) -> Vec<(crate::OperandSlot, VarId)>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         use crate::OperandSlot as O;
         match self {
@@ -2495,7 +2495,7 @@ impl<P> Node<P> {
     /// re-point rewrites.
     pub(crate) fn operand_rows_mut(&mut self) -> Vec<(crate::OperandSlot, &mut VarId)>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         use crate::OperandSlot as O;
         // Every field named, as `operand_rows` names it: a field added
@@ -2632,7 +2632,7 @@ impl<P> Node<P> {
     /// ([`crate::SelectionFault`]).
     pub fn input_fault(&self, doc: &crate::doc::Doc<P>) -> Option<InputFault>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         // An indexed read carries its family's rank of indices, and a
         // family argument none: at every list seat alike.
@@ -3327,13 +3327,13 @@ impl<P, S: Slot> Node<P, S> {
 /// and its profile, if it is one, the authored program. The edit door
 /// lowers it to the [`Node`] a document stores.
 pub type AuthoredNode<P = crate::ProfileProgram> =
-    Node<<P as crate::ProfilePayload>::Authored, crate::Formula>;
+    Node<<P as crate::program::ProfilePayload>::Authored, crate::Formula>;
 
-impl<P: crate::ProfilePayload> Node<P> {
+impl<P: crate::program::ProfilePayload> Node<P> {
     /// **This node re-authored**: every slot a formula reading its
     /// variable by id ([`crate::Formula::var`]), at the dimension the
     /// slot's address reads it at, its profile's payload re-authored
-    /// the same way ([`crate::ProfilePayload::authored_with`]). The edit door lowers it
+    /// the same way ([`crate::program::ProfilePayload::authored_with`]). The edit door lowers it
     /// back to this node, bit for bit: a lone variable lowers to
     /// itself, so every unchanged argument keeps its variable and
     /// that variable's distribution.
@@ -3415,7 +3415,7 @@ impl<P: crate::ProfilePayload> Node<P> {
     }
 }
 
-impl<P: crate::ProfilePayload> Node<P> {
+impl<P: crate::program::ProfilePayload> Node<P> {
     /// **The variables the expressions no slot addresses read**, each
     /// with the dimension it is read at ([`payload_exprs`]'s order): an
     /// assertion's value and bound at their variables' kinds — or,

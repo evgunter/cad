@@ -23,3 +23,21 @@ Filed by PR 7225 (`oneround/box-region`), on its reviewers' fix-pass finding (r1
 **Why P2.** It refuses a valid in-box body that main admitted. The box is not wrong, but the bound is too loose to read the body.
 
 **The shape of a fix.** `Pcurve::chart_box` already bounds every image kind conservatively, `Spiric` among them, by its whole-period box (`crates/geom-brep/src/pcurve_cache.rs`, the `Spiric` arm). Reading it where the walk now abandons would give a window. But a whole-period spiric box can span the whole channel, so it would tighten only some faces. A certified window from the trim loops' own spans is the real fix. The slack argument (`torus_window_slack`) would have to be re-derived for images whose chart box is not their span's. Measure the class this moves with the PR's differential.
+
+## What is left (2026-12-23)
+
+Two readers no longer pay for this. The session box and every aimed cover
+(`cover::face_cover_toward`: the census's and the boolean's pair doors, and
+the split's gate) read the face's support along the direction, off its
+boundary and its carrier's crest (`a-face-reaches-a-box-wall-by-its-support`).
+So the piece measured above is admitted
+(`a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_tube_pokes_out`),
+and a cap or a plane between two such patches clears them
+(`pair_doors_read_apart::a_cap_and_a_split_between_a_rings_lumps_clear_their_torus_patches`).
+
+Left is the cover itself, still the whole tube, for the readers that take
+no direction: the box sweeps (`census::face_reach_in`, the boolean's operand
+boxes), which admit pairs a window would cull; the reaches, balls and axial
+ranges that lever a decision (`face_reach_from`, `face_ball_about`,
+`face_axial_range`); and the pair doors' first, unaimed pass and their
+depth gap.
