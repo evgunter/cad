@@ -1,0 +1,29 @@
+[package]
+name = "screw-proto"
+edition = "2024"
+version = "0.0.0"
+publish = false
+
+# Its own workspace: a prototype, which nothing merges.
+[workspace]
+
+[dependencies]
+geom = { path = "../../crates/geom" }
+geom-brep = { path = "../../crates/geom-brep" }
+geom-core = { path = "../../crates/geom-core" }
+topo = { path = "../../crates/topo" }
+mesh = { path = "../../crates/mesh" }
+sweep = { path = "../../crates/sweep" }
+profile = { path = "../../crates/profile" }
+quantity = { path = "../../crates/quantity" }
+
+# The repository's own release profile, restated.
+[profile.release]
+debug-assertions = true
+
+# For iterating only: no reported number comes from it.
+[profile.iter]
+inherits = "release"
+incremental = true
+codegen-units = 256
+opt-level = 2
