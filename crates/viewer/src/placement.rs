@@ -228,18 +228,6 @@ fn pick_kinds_of(read: &[PickedKind]) -> PickKinds {
         .unwrap_or_default()
 }
 
-/// **What the cursor may pick while no row is focused**: what any kind of
-/// mate reads, since the pick says the kind the new row takes.
-#[must_use]
-pub fn pick_kinds_unfocused() -> PickKinds {
-    pick_kinds_of(&[
-        PickedKind::Face,
-        PickedKind::Edge,
-        PickedKind::Vertex,
-        PickedKind::Datum,
-    ])
-}
-
 /// **A mate pick**: the face, edge or vertex picked in the viewport, by
 /// the selection vocabulary it was picked in. What it reads as is its
 /// name's entity kind ([`MatePick::entity`]).
@@ -3263,6 +3251,24 @@ impl PlacementEditor {
             .into_iter()
             .flat_map(|(_, seat, read)| self.lights(row, seat, &read))
             .collect()
+    }
+
+    /// **What the cursor may pick**: with a placement open and no row
+    /// focused, what any kind of mate reads, since the pick says the kind
+    /// of the row it starts; else what the row's kind reads
+    /// ([`pick_kinds`]), a pick that opens the editor or chooses the
+    /// target seating nothing.
+    #[must_use]
+    pub fn pick_kinds(&self) -> PickKinds {
+        if self.draft.is_none() || self.picking_target || self.active().is_some() {
+            return pick_kinds(self.active_kind());
+        }
+        pick_kinds_of(&[
+            PickedKind::Face,
+            PickedKind::Edge,
+            PickedKind::Vertex,
+            PickedKind::Datum,
+        ])
     }
 
     /// **The row the picture lights**: the focused one, or, with none

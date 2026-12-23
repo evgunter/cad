@@ -933,10 +933,7 @@ impl Tools {
     /// carries the rule); the bare cursor's rule with nothing open.
     pub fn pick_kinds(&self) -> PickKinds {
         match &self.open {
-            Some(OpenTool::Place(tool)) => match tool.active() {
-                Some(_) => crate::placement::pick_kinds(tool.active_kind()),
-                None => crate::placement::pick_kinds_unfocused(),
-            },
+            Some(OpenTool::Place(tool)) => tool.pick_kinds(),
             Some(OpenTool::Repick(tool)) => tool.pick_kinds(),
             _ => self
                 .open_kind()

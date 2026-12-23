@@ -3225,7 +3225,7 @@ edge's line as an axis, a vertex or a carrier's or a circle's centre as
 a point, a face's normal or an edge's line as a direction. Whether the
 pose's read admits the entity is the kernel's seat; the cursor's rule
 follows the focused row's kind (`placement::pick_kinds`), and with none
-focused takes what any kind reads. A lost pick
+focused takes what any kind reads (`PlacementEditor::pick_kinds`). A lost pick
 empties its seat, typed (`PlacementEvent::PickLost`), the seated tools'
 rule.
 
