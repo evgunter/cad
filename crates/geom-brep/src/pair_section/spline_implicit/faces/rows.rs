@@ -163,14 +163,19 @@ fn on_plane(graph: &Graph, lo: f64) -> FacesRead {
     a
 }
 
-/// `φ = a·(u − ½)² + b·(v − c)² − r²`, an ellipse's bowl.
-fn bowl(u: &Along, v: &Along, (a, b): (f64, f64), c: f64, r2: f64) -> Sum {
+/// `φ = a·(u − c₀)² + b·(v − c₁)² − r²`, an ellipse's bowl about `c`.
+fn bowl(u: &Along, v: &Along, (a, b): (f64, f64), (d, c): (f64, f64), r2: f64) -> Sum {
     vec![
-        (u.poly(&[a * 0.25, -a, a]), v.poly(&[1.0])),
+        (u.poly(&[a * d * d, -2.0 * a * d, a]), v.poly(&[1.0])),
         (u.poly(&[1.0]), v.poly(&[b * c * c - r2, -2.0 * b * c, b])),
     ]
 }
 
+fn declines(r: FacesRead) -> bool {
+    matches!(r, FacesRead::Declined(_))
+}
+
+/// Whether the read leaves no loop to any side.
 fn clears(r: FacesRead) -> bool {
     matches!(r, FacesRead::Clear(reach) if !reach.any())
 }
@@ -204,11 +209,11 @@ fn high(row: f64, down: bool) -> Graph {
     Graph { u, v, h, phi }
 }
 
-/// A loop round `(½, ½)`, the wall half an ε under the end where
+/// A loop round `(0.65, ½)`, the wall half an ε under the end where
 /// `u ≥ ½` and going off by `side` where it is less.
 fn part(side: f64) -> Graph {
     let (u, v) = (Along::new(2, &[0.5]), Along::new(2, &[]));
-    let phi = bowl(&u, &v, (1.0, 1.0), 0.5, 0.16);
+    let phi = bowl(&u, &v, (1.0, 1.0), (0.65, 0.5), 0.09);
     let h = vec![
         (one(&u), v.poly(&[-0.5 * band().zero()])),
         (u.below(0.5), v.poly(&[side])),
@@ -219,7 +224,7 @@ fn part(side: f64) -> Graph {
 /// A loop on a wall `depth` under the end everywhere.
 fn pocket(depth: f64) -> Graph {
     let (u, v) = (Along::new(2, &[]), Along::new(2, &[]));
-    let phi = bowl(&u, &v, (1.0, 1.0), 0.5, 0.16);
+    let phi = bowl(&u, &v, (1.0, 1.0), (0.5, 0.5), 0.16);
     let h = vec![(one(&u), v.poly(&[-depth]))];
     Graph { u, v, h, phi }
 }
@@ -230,7 +235,7 @@ fn pocket(depth: f64) -> Graph {
 fn hook(on: f64) -> Graph {
     let e = band().zero();
     let (u, v) = (Along::new(2, &[]), Along::new(2, &[0.2]));
-    let phi = bowl(&u, &v, (4.0, 1.0), 0.55, 0.2025);
+    let phi = bowl(&u, &v, (4.0, 1.0), (0.5, 0.55), 0.2025);
     let h = vec![
         (one(&u), v.poly(&[-0.9 * e, 3.0 * e])),
         (one(&u), times(on, v.past(0.2))),
@@ -273,7 +278,7 @@ fn peanut(on: f64) -> Graph {
 fn two(width: f64) -> Graph {
     let e = band().zero();
     let (u, v) = (Along::new(2, &[]), Along::new(2, &[0.2, 0.5, 0.8]));
-    let phi = bowl(&u, &v, (4.0, 1.0), 0.5, 0.16);
+    let phi = bowl(&u, &v, (4.0, 1.0), (0.5, 0.5), 0.16);
     let step = v
         .past(0.2)
         .iter()
@@ -300,7 +305,7 @@ fn a_wall_that_comes_back_under_the_end_declines() {
         assert!(clears(up), "row {row}: {up:?}");
         let frame = &frames()[0];
         let down = placed_on_plane(frame, &high(row * e, true), -1.0);
-        assert!(!clears(down), "row {row}: {down:?}");
+        assert!(declines(down), "row {row}: {down:?}");
     }
 }
 
@@ -310,7 +315,7 @@ fn a_wall_that_comes_back_under_the_end_declines() {
 #[test]
 fn a_loop_partly_at_the_end_declines() {
     let down = on_plane(&part(-0.2), -1.0);
-    assert!(!clears(down), "{down:?}");
+    assert!(declines(down), "{down:?}");
     let up = on_plane(&part(0.2), -1.0);
     assert!(clears(up), "{up:?}");
 }
@@ -320,16 +325,71 @@ fn a_loop_partly_at_the_end_declines() {
 #[test]
 fn a_loop_that_hooks_under_the_end_declines() {
     let down = on_plane(&hook(-0.1), -1.0);
-    assert!(!clears(down), "{down:?}");
+    assert!(declines(down), "{down:?}");
     let up = on_plane(&hook(0.1), -1.0);
     assert!(clears(up), "{up:?}");
+}
+
+/// **A loop past the end all round, about a stretch of the wall that is
+/// not, clears.** Red with the wall set aside joining nothing: the bottom of
+/// the bowl, off the partner inside the loop, is enclosed.
+#[test]
+fn a_loop_past_the_end_about_a_wall_under_it_clears() {
+    let (u, v) = (Along::new(2, &[]), Along::new(2, &[]));
+    let phi = bowl(&u, &v, (1.0, 1.0), (0.5, 0.5), 0.16);
+    let h = bowl(&u, &v, (1.0, 1.0), (0.5, 0.5), 0.02);
+    let read = on_plane(&Graph { u, v, h, phi }, -1.0);
+    assert!(clears(read), "{read:?}");
+}
+
+/// **A loop on the edge is parted from a branch of the section by the wall
+/// off the partner between them**, and clears, the branch ending on the
+/// wall's sides. One branch stands beside the end; red with every border
+/// joining two cells. The other runs on from the end under it, in the widest
+/// cell with the loop; red with one width of cell at an end.
+#[test]
+fn a_loop_on_the_edge_beside_a_branch_clears() {
+    use crate::ssi::ChartAxis;
+    let (d, c, r2) = (0.75, 0.4, 0.01);
+    for (off, fixed) in [(ChartAxis::U, ChartAxis::V), (ChartAxis::V, ChartAxis::U)] {
+        let (u, v) = (Along::new(3, &[0.5]), Along::new(3, &[]));
+        // The bowl about `(d, c)`, times a coordinate less `at`.
+        let square = |o: f64, r2: f64| [o * o - r2, -2.0 * o, 1.0];
+        let less = |[k, l, q]: [f64; 3], at: f64| [-at * k, k - at * l, l - at * q, q];
+        let phi = if off == ChartAxis::U {
+            vec![
+                (u.poly(&less(square(d, 0.0), 0.4)), one(&v)),
+                (u.poly(&[-0.4, 1.0]), v.poly(&square(c, r2))),
+            ]
+        } else {
+            vec![
+                (u.poly(&square(d, r2)), v.poly(&[-0.9, 1.0])),
+                (one(&u), v.poly(&less(square(c, 0.0), 0.9))),
+            ]
+        };
+        let h = vec![
+            (one(&u), v.poly(&[-0.5 * band().zero()])),
+            (u.below(0.5), v.poly(&[-1.0])),
+        ];
+        // In the turned frame the net's box holds more of the partner, and
+        // the wall between the two is not read off it at the widths taken.
+        let [frame, _] = frames();
+        let read = placed_on_plane(&frame, &Graph { u, v, h, phi }, -1.0);
+        let FacesRead::Clear(reach) = read else {
+            panic!("off along {off:?}: {read:?}")
+        };
+        assert!(
+            reach.sides().count() == 2 && reach.sides().all(|s| s.fixed == fixed),
+            "off along {off:?}: {reach:?}"
+        );
+    }
 }
 
 /// [`a_loop_partly_at_the_end_declines`], of a waist.
 #[test]
 fn a_loop_with_its_waist_at_the_end_declines() {
     let down = placed_on_plane(&frames()[0], &peanut(-10.0), -1.0);
-    assert!(!clears(down), "{down:?}");
+    assert!(declines(down), "{down:?}");
     let up = on_plane(&peanut(10.0), -1.0);
     assert!(clears(up), "{up:?}");
 }
@@ -340,7 +400,7 @@ fn a_loop_with_its_waist_at_the_end_declines() {
 fn a_loop_from_end_to_end_declines() {
     let wall = two(0.2);
     let in_both = on_plane(&wall, -0.2);
-    assert!(!clears(in_both), "{in_both:?}");
+    assert!(declines(in_both), "{in_both:?}");
     let [frame, _] = frames();
     let beyond = read(
         &Surface::Plane { frame },
@@ -420,7 +480,7 @@ fn ends_of(
     let [frame, _] = frames();
     let pose = SplineImplicitPose::of(&partner(frame), &over(p, n, t, 0.1, &frame)).unwrap();
     let held = SsiLane::marched().faces(&pose, &holds, band());
-    assert!(!clears(held), "{holds:?}: {held:?}");
+    assert!(declines(held), "{holds:?}: {held:?}");
     for frame in frames() {
         let wall = over(p, n, t, 0.1, &frame);
         let partner = partner(frame);
@@ -500,8 +560,8 @@ fn torus(frame: Frame<f64>) -> Surface<f64> {
 /// **A torus's face is read by its two angles**: a turn no wider than a half
 /// by each of its ends, a wider one by the wedge past both, and the tube by
 /// the face's highest and lowest points. Red with a turn past a half read as
-/// two ends, which sets a loop in the face aside; and with the tube's crown
-/// inside the face not read.
+/// two ends, which sets a loop in the face aside; and with the tube's lowest
+/// point inside the face not read.
 #[test]
 fn a_torus_face_is_read_by_its_angles() {
     let wide = (-1.0, 1.0);
@@ -520,7 +580,9 @@ fn a_torus_face_is_read_by_its_angles() {
             ring(wide, (0.6, 2.5), 0.0),
         ],
     );
-    ends_of(torus, at, ring((-2.5, 2.5), (-2.0, 1.0), 0.0), &[]);
+    ends_of(torus, at, ring((-1.0, 3.5), wide, 0.0), &[]);
+    let under = ([1.0, 0.0, -0.3], [0.0, 0.0, -1.0], [X, Y]);
+    ends_of(torus, under, ring(wide, (-2.5, -0.3), 0.0), &[]);
 }
 
 /// **A torus's face reaches past its edges' images by the allowance**, and
@@ -542,24 +604,31 @@ fn a_torus_face_reaches_past_its_images_by_the_allowance() {
         ),
     ] {
         assert!(clears(read(&partner, &wall, &short)), "{short:?}");
-        assert!(!clears(read(&partner, &wall, &past)), "{past:?}");
+        assert!(declines(read(&partner, &wall, &past)), "{past:?}");
     }
 }
 
-/// **A sphere's pole and a torus's crown are no edge**: a loop within ε of
+/// **A sphere's pole, a torus's crown and a cone's apex are no edge**: a loop
+/// within ε of
 /// one, all inside the face, is not on an edge of it. Red with every end of
-/// a range read as an edge: both clear.
+/// a range read as an edge: they clear.
 #[test]
-fn a_loop_at_a_pole_or_a_crown_declines() {
+fn a_loop_at_a_pole_a_crown_or_an_apex_declines() {
     let e = band().zero();
     let [frame, _] = frames();
-    let wall = |top: [f64; 3]| {
-        let along = Along::new(2, &[]);
-        let (y, y2) = (along.poly(&[-0.1, 0.2]), along.poly(&[0.01, -0.04, 0.04]));
-        let points = (0..9).map(|k| (k / 3, k % 3)).map(|(i, j)| {
-            Point3::new(top[0] + y[i], top[1] + y[j], top[2] - 0.9 * e + 0.5 * y2[j])
+    // Two sheets that meet in a crease 0.8 ε within the face from `top`
+    // (within ε along the cone's ruling too), and
+    // go off past it to either side.
+    let wall = |top: [f64; 3], out: f64| {
+        let (u, v) = (Along::new(1, &[]), Along::new(1, &[0.5]));
+        let points = (0..6).map(|k| (k / 3, k % 3)).map(|(i, j)| {
+            Point3::new(
+                top[0] + [-0.1, 0.1][i],
+                top[1] + [-0.1, 0.0, 0.1][j],
+                top[2] + out * ([0.05, 0.0, 0.05][j] - 0.8 * e),
+            )
         });
-        spline(&along, &along, points.collect())
+        spline(&u, &v, points.collect())
     };
     let sphere = Surface::Sphere {
         frame,
@@ -567,16 +636,45 @@ fn a_loop_at_a_pole_or_a_crown_declines() {
     };
     let on_sphere = read(
         &sphere,
-        &wall([0.0, 0.0, 1.0]),
+        &wall([0.0, 0.0, 1.0], 1.0),
         &FaceEnds::Axial((0.5, 1.0)),
     );
-    assert!(!clears(on_sphere), "{on_sphere:?}");
+    assert!(declines(on_sphere), "{on_sphere:?}");
     let on_torus = read(
         &torus(frame),
-        &wall([1.0, 0.0, 0.3]),
+        &wall([1.0, 0.0, 0.3], 1.0),
         &ring((-1.0, 1.0), (0.6, 2.5), 0.0),
     );
-    assert!(!clears(on_torus), "{on_torus:?}");
+    assert!(declines(on_torus), "{on_torus:?}");
+    let cone = Surface::Cone {
+        frame,
+        half_angle: geom::HalfAngle::new(0.5).unwrap(),
+    };
+    let on_cone = read(
+        &cone,
+        &wall([0.0, 0.0, 0.0], -1.0),
+        &FaceEnds::Axial((0.0, 1.0)),
+    );
+    assert!(declines(on_cone), "{on_cone:?}");
+}
+
+/// **A touch inside the partner's face declines as a touch**, and one off it
+/// is the face's to clear. Red with the touch's region taken as settled.
+#[test]
+fn a_touch_in_the_face_declines_and_one_past_its_end_clears() {
+    let touch = |h: f64| {
+        let (u, v) = (Along::new(2, &[]), Along::new(2, &[]));
+        let phi = bowl(&u, &v, (1.0, 1.0), (0.5, 0.5), 0.0);
+        let h = vec![(one(&u), v.poly(&[h]))];
+        on_plane(&Graph { u, v, h, phi }, -1.0)
+    };
+    let inside = touch(-0.5);
+    assert!(
+        matches!(inside, FacesRead::Declined(FacesDeclined::Touch)),
+        "{inside:?}"
+    );
+    let past = touch(0.5);
+    assert!(clears(past), "{past:?}");
 }
 
 /// **Surfaces nowhere decided apart clear only where the whole wall is off
@@ -597,4 +695,89 @@ fn a_wall_in_band_of_the_partner_clears_only_off_its_face() {
     assert_eq!(on, FacesRead::Declined(FacesDeclined::Coincident));
     let off = on_plane(&wall(0.5), -1.0);
     assert!(clears(off), "{off:?}");
+}
+
+/// The hard cases (`cases.txt`): walls of degree 5 × 3 about the unit
+/// cylinder and the unit sphere, each a loop inside both faces beside its
+/// twin with none. A line a case, tab-parted: its name, its ε, the knots
+/// along `u` and `v`, the points, the weights, the partner, and the range of
+/// its face's heights. They are rounded from 60 digits, where each name's
+/// `loop` or `twin` was checked.
+const CASES: &str = include_str!("cases.txt");
+
+/// Reads the cases of `families` at this band: no loop clears but `on_edge`
+/// ones, and `clear` of the twins do.
+fn cases(families: &[&str], on_edge: bool, clear: usize) {
+    let numbers = |s: &str| -> Vec<f64> { s.split(' ').map(|x| x.parse().unwrap()).collect() };
+    let e = band().zero();
+    let mut twins = 0;
+    let mut asked = 0;
+    for line in CASES.lines() {
+        let field: Vec<&str> = line.split('\t').collect();
+        let [name, eps, ku, kv, points, weights, partner, face] = field[..] else {
+            panic!("a case of eight fields")
+        };
+        let family = name.split('|').next().unwrap();
+        #[allow(clippy::float_cmp)] // the band's own ε, or another's
+        if !families.contains(&family) || eps.parse::<f64>().unwrap() != e {
+            continue;
+        }
+        asked += 1;
+        let points = numbers(points);
+        let wall = Surface::Nurbs(Arc::new(
+            NurbsSurface::new(
+                KnotVector::clamped(numbers(ku), 5).unwrap(),
+                KnotVector::clamped(numbers(kv), 3).unwrap(),
+                points
+                    .chunks(3)
+                    .map(|p| Point3::new(p[0], p[1], p[2]))
+                    .collect(),
+                numbers(weights),
+            )
+            .unwrap(),
+        ));
+        let [frame, _] = frames();
+        let radius = sized(1.0);
+        let partner = match partner {
+            "cyl" => Surface::Cylinder { frame, radius },
+            "sphere" => Surface::Sphere { frame, radius },
+            other => panic!("a partner of no case: {other}"),
+        };
+        let face = numbers(face);
+        let ends = FaceEnds::Axial((face[0], face[1].min(1.0)));
+        let read = SsiLane::marched().faces(
+            &SplineImplicitPose::of(&partner, &wall).unwrap(),
+            &ends,
+            band(),
+        );
+        if name.ends_with("|loop") {
+            assert_eq!(clears(read), on_edge, "{name}: {read:?}");
+        } else {
+            twins += usize::from(clears(read));
+        }
+    }
+    assert!(asked > 0, "no case at ε = {e:e}");
+    assert_eq!(twins, clear, "the twins of {families:?} that clear");
+}
+
+/// **No loop of the hard families clears**, whichever row it starts from.
+#[test]
+fn the_hard_loops_that_finish_decline_and_their_twins_clear() {
+    cases(&["high", "lip2", "two2", "cap"], false, 9);
+}
+
+/// The families whose sweeps do not finish in the budget: none clears.
+#[test]
+fn the_hard_loops_that_run_long_decline() {
+    cases(
+        &["part", "part-tan", "lip", "lip-tan", "two", "round"],
+        false,
+        0,
+    );
+}
+
+/// The loop wholly within ε of the rim clears, the rim's to answer.
+#[test]
+fn the_hard_loop_on_the_edge_is_set_aside() {
+    cases(&["pocket"], true, 1);
 }
