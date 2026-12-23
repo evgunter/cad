@@ -15,7 +15,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
-use topo::clearance::{CertificateArm, Crossing, Embedding, EngineRefusal};
+use topo::clearance::{CertificateArm, Crossing, Embedding, EngineRefusal, SharedCell};
 use topo::{Body, Cell, EdgeKey, FaceKey, ValidationError};
 
 fn tol() -> Tol {
@@ -145,26 +145,26 @@ fn two_rings_with_a_gap_between_their_lips_are_embedded_on_their_record() {
 /// flat top and arches down through it near radius 2.7, so the wedges read
 /// apart at every point of the rim and the sides say nothing. The question
 /// is asked of the two lips alone, which share the tied rim and nothing
-/// else (the whole body crosses elsewhere too), and names them. *Breaks if* a pair of faces is not asked because a tie names an edge of both, or
-/// if tier 3′'s sides are taken for the whole of the tie.
+/// else (the whole body crosses elsewhere too), and finds a path of one
+/// through the other. *Breaks if* a pair of faces is not asked because a tie
+/// names an edge of both, or if tier 3′'s sides are taken for the whole of
+/// the tie.
 #[test]
 fn a_lip_that_comes_back_through_the_other_is_refused_at_that_pair() {
     let r = rings("back through", (0.9, -0.3356));
     let (sides, verdict) = asked(&r, r.lips.to_vec());
     assert!(sides.is_empty(), "{sides:?}");
     assert!(
-        crosses_at(&verdict, &r.lips[..1], &r.lips[1..]),
+        matches!(&verdict, Embedding::Crosses(Crossing::SideChange(at))
+            if one_of_each(at.faces, &r.lips[..1], &r.lips[1..])),
         "the lips {:?}: {verdict:?}",
         r.lips
     );
 }
 
-/// Whether `verdict` finds a crossing of a face of `a` with one of `b`.
-fn crosses_at(verdict: &Embedding, a: &[FaceKey], b: &[FaceKey]) -> bool {
-    let Embedding::Crosses(Crossing::Coincidence { faces: (x, y), .. }) = verdict else {
-        return false;
-    };
-    (a.contains(x) && b.contains(y)) || (a.contains(y) && b.contains(x))
+/// Whether `x` and `y` are a face of `a` and one of `b`, either way round.
+fn one_of_each((x, y): (FaceKey, FaceKey), a: &[FaceKey], b: &[FaceKey]) -> bool {
+    (a.contains(&x) && b.contains(&y)) || (a.contains(&y) && b.contains(&x))
 }
 
 /// **Two lips that leave the rim along one tangent are not certified.** The
@@ -176,7 +176,9 @@ fn crosses_at(verdict: &Embedding, a: &[FaceKey], b: &[FaceKey]) -> bool {
 /// *Breaks if* that refusal is dropped as one the sides already make.
 #[test]
 fn two_lips_tangent_along_the_rim_are_refused_by_the_question_alone() {
-    let r = rings("tangent", (1.24, 0.146_77));
+    // The bulge whose arc leaves the rim along the flat top: the tangent of
+    // half the chord's angle, a rise of 0.24 over 0.8.
+    let r = rings("tangent", (1.24, (1.09_f64.sqrt() - 1.0) / 0.3));
     let (sides, verdict) = asked(&r, r.lips.to_vec());
     assert!(sides.is_empty(), "{sides:?}");
     assert!(
@@ -300,7 +302,9 @@ fn collared(
 /// point, and the order of the sheets at the rim never changes. The tube
 /// then bends toward its own axis, and on that side alone comes out through
 /// the bore, at `z` about four times the flare. The question, asked of the
-/// tube's walls and the bore alone, names two of them. Flared past what the tube bends over the collar's
+/// tube's walls and the bore alone, refuses one of them against the bore: an
+/// edge that ends the bore is within the band of that wall, where the
+/// crossing leaves the collar. Flared past what the tube bends over the collar's
 /// height, the solid is embedded. *Breaks if* the sides read at the rim are
 /// taken for the whole of the tie, or the two lips are not asked.
 #[test]
@@ -314,7 +318,8 @@ fn a_lip_that_crosses_the_other_part_of_the_way_round_is_refused() {
     let (sides, verdict, walls, bore) = collared(0.05, true);
     assert!(sides.is_empty(), "the bore it crosses: {sides:?}");
     assert!(
-        crosses_at(&verdict, &walls, &bore),
+        matches!(&verdict, Embedding::Refused(EngineRefusal::Sliver { a, b, near: Some(near), .. })
+            if one_of_each((*a, *b), &walls, &bore) && matches!(near.shared, SharedCell::Edge(_))),
         "a wall of {walls:?} and the bore {bore:?}: {verdict:?}"
     );
 }
