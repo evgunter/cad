@@ -882,12 +882,16 @@ jobs:
         run: |
           [ "$EPS" = default ] || export CAD_TOLERANCE_EPS="$EPS"
           cg=/sys/fs/cgroup/nightly-suite
-          grep -qw memory /sys/fs/cgroup/cgroup.subtree_control \
-            || echo +memory | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null
-          sudo mkdir -p "$cg"
-          echo "$SUITE_MEMORY_MAX" | sudo tee "$cg/memory.max" >/dev/null
-          echo $$ | sudo tee "$cg/cgroup.procs" >/dev/null
-          echo "the suite runs in $cg (memory.max $(cat "$cg/memory.max") bytes)"
+          cap_suite() {
+            { grep -qw memory /sys/fs/cgroup/cgroup.subtree_control \
+                || echo +memory | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null; } &&
+              sudo mkdir -p "$cg" &&
+              echo "$SUITE_MEMORY_MAX" | sudo tee "$cg/memory.max" >/dev/null &&
+              echo $$ | sudo tee "$cg/cgroup.procs" >/dev/null &&
+              echo "the suite runs in $cg (memory.max $(cat "$cg/memory.max") bytes)"
+          }
+          # An uncapped leg can still report; a leg that never starts cannot.
+          cap_suite || echo "::warning title=$LABEL has no memory cap::the cgroup could not be set up (above), so a test that outgrows the runner takes this leg with it"
           scripts/ci-resource-sampler.sh 120 &
           sampler=$!
           rc=0
@@ -898,7 +902,7 @@ jobs:
             --profile ci --ignore-default-filter --no-fail-fast \
             ${PARTITION:+--partition "$PARTITION"} || rc=$?
           kill "$sampler" || true
-          echo "the suite cgroup's memory.events: $(tr '\n' ' ' < "$cg/memory.events")"
+          echo "the suite cgroup's memory.events: $(tr '\n' ' ' < "$cg/memory.events" || true)"
           echo "its peak: $(( $(cat "$cg/memory.peak" 2>/dev/null || echo 0) / 1048576 )) MB of memory, $(( $(cat "$cg/memory.swap.peak" 2>/dev/null || echo 0) / 1048576 )) MB of swap"
           # Before nextest-failures.py, which deletes the junit report.
           cp target/nextest/ci/junit.xml "$RUNNER_TEMP/junit.xml" 2>/dev/null || true
@@ -912,9 +916,9 @@ jobs:
             echo "::error title=$LABEL ran out of time::$msg"
             echo "FAIL [$LABEL] $msg" >> "$RUNNER_TEMP/nextest-failures.txt"
           fi
-          killed=$(awk '$1 == "oom_kill" {print $2}' "$cg/memory.events")
+          killed=$(awk '$1 == "oom_kill" {print $2}' "$cg/memory.events" 2>/dev/null || true)
           if [ "${killed:-0}" -gt 0 ]; then
-            msg="$LABEL ran out of memory: the kernel killed $killed of its processes at the ${SUITE_MEMORY_MAX} cap with the swap full. Each killed test is reported as aborted with signal 9, and the sampler's lines show what it held"
+            msg="$LABEL ran out of memory: the kernel killed $killed of its processes, past the ${SUITE_MEMORY_MAX} cap with the swap full too. Each killed test is reported as aborted with signal 9, and the sampler's lines show what it held"
             echo "::error title=$LABEL ran out of memory::$msg"
             echo "FAIL [$LABEL] $msg" >> "$RUNNER_TEMP/nextest-failures.txt"
           fi

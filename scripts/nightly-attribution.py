@@ -132,8 +132,9 @@ def read_junit_dir(base: Path) -> dict[str, dict[str, Case]]:
     """{row: {"<binary-id> <test>": Case}} over `<base>/full-suite-junit-<leg>/junit.xml`.
 
     A test that died of SIGINT was running when its leg stopped at its budget.
-    Any other signal is the test's own red: the kernel's SIGKILL at the leg's
-    memory cap, a stack overflow's SIGABRT."""
+    Any other signal is read as the test's own red: the kernel's SIGKILL at the
+    leg's memory cap, a stack overflow's SIGABRT. A test that ignores the budget's
+    SIGINT is killed by nextest with the same SIGKILL, so it is read as a red too."""
     rows: dict[str, dict[str, Case]] = {}
     for report in sorted(base.glob(f"{JUNIT_PREFIX}*/junit.xml")):
         leg = report.parent.name[len(JUNIT_PREFIX) :]

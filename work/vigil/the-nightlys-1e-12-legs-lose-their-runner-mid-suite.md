@@ -72,11 +72,12 @@ Since then those rows have not brought a leg under 6.4 GB available.
 
 The leg's suite runs in a cgroup with `memory.max` 12 GB, and the leg adds
 20 GB of swap (12 before). Past 12 GB the suite pages itself out while the
-runner's agent keeps about 2 GB. With the swap full too, at 35 GB in all,
+runner's agent keeps about 4 GB. With the swap full too, at 35 GB in all,
 the kernel kills the largest process in the cgroup, so a runaway row ends
 as one named red row (`process aborted with signal 9`) and the leg goes on.
 The step prints the cgroup's `memory.events` and peaks, and an `::error`
-when anything was killed.
+when anything was killed. If the cgroup cannot be set up the leg runs
+uncapped, with a warning.
 
 There is no `memory.high`, which the build job's cgroup (PR 9593) has. Once
 swap is full, `memory.high` puts each allocating task to sleep by the
@@ -96,9 +97,13 @@ Scheduled nightlies are the measurement; nothing here was dispatched.
 - **Confirms:** no `full suite` leg ends "shutdown signal" or "lost
   communication"; `full suite coverage` says "no junit report" of none; in
   the five legs above the sampler's `avail` stays over about 1.5 GB while
-  `swap` climbs; and `memory.events` reads `max` over 0. `oom_kill` over 0
-  confirms too, if the killed row is named in that leg's failing tests and
-  the leg ran on.
+  `swap` climbs. `oom_kill` over 0 confirms too, if the killed row is named
+  in that leg's failing tests and the leg ran on. `max` over 0 says nothing
+  by itself: page cache counts, and a leg unpacks about 7.4 GB of binaries.
+- **What the cap costs an ordinary leg:** its `swap` stays at 0, and its
+  suite takes no longer than on the earlier nights' runners (up to 1.7 times
+  apart by themselves). The largest ordinary leg used about 9.5 GB, so it
+  has about 2.5 GB before it pages.
 - **Refutes:** a leg is lost with `avail` still over 1.5 GB in its last
   samples (then memory is not the cause); `oom_kill` takes a row that is
   not the runaway one; or a row that passed in under 25 minutes before
@@ -107,5 +112,5 @@ Scheduled nightlies are the measurement; nothing here was dispatched.
   lever).
 
 Close this after three scheduled nights in a row with every leg's report.
-If the runaway rows are fixed first, those nights no longer test the cap, and the `memory.events` line of a leg that reaches it is what
-to wait for.
+If the runaway rows are fixed first, those nights no longer test the cap, and the `memory.events` line of a leg that reaches it is what to
+wait for.
