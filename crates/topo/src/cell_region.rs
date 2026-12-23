@@ -1666,11 +1666,13 @@ mod margin_rows {
         );
     }
 
-    /// **A face whose chart has a singular point inside it is placed at the
-    /// band**: a cone cap holding its apex, and a sphere cap over its pole.
-    /// Red where step 2 places either at its trim's certified error.
+    /// **A cone cap holding its apex and a sphere cap over its pole are
+    /// placed at their trim's certified error**, as a plane face is; the
+    /// same trim on a spindle sheet at the band. Red where a chart's
+    /// singular point alone puts a face at the band, or a sheet is not put
+    /// there.
     #[test]
-    fn a_face_with_a_chart_singularity_is_placed_at_the_band() {
+    fn a_face_is_placed_at_its_trims_error_whatever_its_charts_singular_points() {
         let caps = [
             (
                 "cone cap",
@@ -1689,7 +1691,19 @@ mod margin_rows {
             let surface = body.face(face).unwrap().surface().unwrap().clone();
             let stops = lift_boundary(&body, face);
             let placed = placement_band(&surface, &stops, band());
-            assert_eq!(placed, band(), "{what}: placed at the band ({stops:?})");
+            assert!(
+                (band().zero()..1.01 * band().zero()).contains(&placed.escalate()),
+                "{what}: placed at the trim's error: {placed:?}"
+            );
+            let sheet = geom::Surface::Spindle {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                sheet: geom::SpindleSheet::fixture(0.4, 1.0, tol()),
+            };
+            assert_eq!(
+                placement_band(&sheet, &stops, band()),
+                band(),
+                "a sheet on the {what}'s trim"
+            );
         }
     }
 }

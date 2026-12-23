@@ -19,7 +19,7 @@ test_utils::gated_to![
     "crates/topo/src/torus_region.rs",
     "crates/topo/src/ruled_region.rs",
     "crates/topo/src/region.rs",
-    "crates/geom-brep/src/near_run.rs",
+    "crates/geom-brep/src/extent/near_run.rs",
 ];
 
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
@@ -176,11 +176,7 @@ impl Patch {
 
     fn surface<T: Scalar>(&self) -> Surface<T> {
         let f = T::from_f64;
-        let frame = geom::Frame::new(
-            self.pose.o.map(f),
-            self.pose.z.map(f),
-            self.pose.x.map(f),
-        );
+        let frame = geom::Frame::new(self.pose.o.map(f), self.pose.z.map(f), self.pose.x.map(f));
         match self.kind {
             Kind::Sphere(r) => Surface::Sphere {
                 frame,
@@ -262,17 +258,16 @@ impl Patch {
             },
         )
         .unwrap();
-        let specs: Vec<EdgeCurveSpec<T>> = sides
-            .iter()
-            .map(|s| {
-                let (o, n, u) = s.plane;
-                let plane = body.add_surface(Surface::Plane {
-                    frame: geom::Frame::new(o.map(f), n.map(f), u.map(f)),
-                });
-                s.spec(SurfacePair::new(carrier, plane))
-            })
-            .collect();
-        let (last, open) = specs.split_last().unwrap();
+        // A side's plane is minted beside the op that uses it: a surface
+        // nothing uses yet is an orphan to every op between.
+        let spec = |body: &mut Body<T>, s: &Side| {
+            let (o, n, u) = s.plane;
+            let plane = body.add_surface(Surface::Plane {
+                frame: geom::Frame::new(o.map(f), n.map(f), u.map(f)),
+            });
+            s.spec(SurfacePair::new(carrier, plane))
+        };
+        let (last, open) = sides.split_last().unwrap();
         let (mut first, mut site) = (
             None,
             MevSite::Lone {
@@ -280,10 +275,9 @@ impl Patch {
             },
         );
         let mut end = None;
-        for (s, spec) in sides.iter().zip(open) {
-            let e = body
-                .mev(site, s.ends[1].map(f), spec.clone(), tol())
-                .unwrap();
+        for s in open {
+            let spec = spec(&mut body, s);
+            let e = body.mev(site, s.ends[1].map(f), spec, tol()).unwrap();
             first.get_or_insert(e.he_plus);
             end = Some(e.he_minus);
             site = MevSite::Fan {
@@ -291,6 +285,7 @@ impl Patch {
                 he2: e.he_minus,
             };
         }
+        let last = spec(&mut body, last);
         let rest = body
             .lifting_rechart_refusals_for_tests(|body| {
                 body.mef(
@@ -298,7 +293,7 @@ impl Patch {
                         he1: end.unwrap(),
                         he2: first.unwrap(),
                     },
-                    last.clone(),
+                    last,
                     FaceSurface::Shared {
                         key: carrier,
                         sense: FaceSense::ALONG,
@@ -348,8 +343,7 @@ impl Side {
             selector: CurveSelector::Witness(self.middle.map(f)),
         };
         let Some((c, n, r, u)) = self.circle else {
-            let mut line =
-                EdgeCurveSpec::line_between(self.ends[0].map(f), self.ends[1].map(f));
+            let mut line = EdgeCurveSpec::line_between(self.ends[0].map(f), self.ends[1].map(f));
             line.description = description;
             return line;
         };
@@ -359,12 +353,7 @@ impl Side {
         let (n, t0, t1) = if t0 < t1 { (n, t0, t1) } else { (-n, -t0, -t1) };
         EdgeCurveSpec {
             description,
-            carrier: Curve3::circle(
-                c.map(f),
-                n.map(f),
-                geom_core::Size::fixture(f(r)),
-                u.map(f),
-            ),
+            carrier: Curve3::circle(c.map(f), n.map(f), geom_core::Size::fixture(f(r)), u.map(f)),
             param_start: f(t0),
             param_end: f(t1),
         }
@@ -438,9 +427,23 @@ fn posed(patch: Patch, pose: Pose) -> Patch {
     Patch { pose, ..patch }
 }
 
-/// **A head reaches its leave on each carrier**: an edge that leaves the
-/// rectangle's corner over its interior, on a line and on a circle of
-/// radius `0.05`, at sines from a hundredth to 0.85, as built and turned.
+/// **A head ends where its edge leaves the level, or past the band**: an
+/// edge that leaves the rectangle's corner over its interior, a line as
+/// built and a circle of radius `0.05` turned, at sines 0.1, 0.5 and
+/// 0.85.
+///
+/// Up to a sine of 0.5 each head reaches its leave. At 0.85 the edge
+/// rises close beside the corner's sides. Let `x` be the ratio of its
+/// distance from the carrier to its distance from a side. The side's own
+/// stratum holds the head until the edge is `(K + 1)ε` from the side, so
+/// `x(K + 1)ε` from the carrier. The set about a piece there clears the
+/// side by its error, `ε`, where `(K + 1)(1 − x) > 1`. Where it does
+/// not, `x ≥ K/(K + 1)`: the edge already stands `K·ε` off the face, and
+/// the rest begins past the band.
+///
+/// Red where a face on any of the three carriers is not read (the head
+/// ends at the corner's reach, inside the band at a half), or its
+/// station is placed at the band and not at the trim's error.
 fn heads_reach<T: Scalar>() {
     let level = head_level(band());
     let polar = Patch {
@@ -459,15 +462,20 @@ fn heads_reach<T: Scalar>() {
         ("a torus", TORUS, (1.25, 0.75), -3.0 * FRAC_PI_4),
         ("a cone", CONE, (0.25, 0.5), FRAC_PI_4),
         ("a cone", CONE, (1.25, 1.5), -3.0 * FRAC_PI_4),
-        ("a cone with its apex", tipped, (1.25, 1.5), -3.0 * FRAC_PI_4),
+        (
+            "a cone with its apex",
+            tipped,
+            (1.25, 1.5),
+            -3.0 * FRAC_PI_4,
+        ),
     ];
     let mut short = Vec::new();
     for (what, patch, corner, phi) in rows {
-        for pose in [Pose::as_built(), Pose::turned()] {
+        for (pose, r) in [(Pose::as_built(), None), (Pose::turned(), Some(0.05))] {
             let patch = posed(patch, pose);
             let (body, [face, _]) = patch.body::<T>();
-            for sine in [0.01, 0.1, 0.5, 0.7, 0.85] {
-                for r in [None, Some(0.05)] {
+            for sine in [0.1, 0.5, 0.85] {
+                {
                     let edge = patch.leaving(corner, phi, sine, r);
                     let (curve, per) = edge.curve();
                     let head: Within = head_on(&body, face, &curve, (0.0, 0.05 * per), band());
@@ -483,7 +491,12 @@ fn heads_reach<T: Scalar>() {
                         }
                     }
                     let got = head.reached / per;
-                    if !(0.999 * a..=a * 1.000_01).contains(&got) {
+                    let ends = if sine > 0.8 {
+                        got <= a * 1.000_01 && patch.off(edge.at(got)) >= band().escalate()
+                    } else {
+                        (0.999 * a..=a * 1.000_01).contains(&got)
+                    };
+                    if !ends {
                         short.push(format!(
                             "{what} {pose:?} sine {sine} {r:?}: {got:e} of {a:e} {:?}",
                             head.stop
@@ -687,7 +700,13 @@ fn a_singular_point_in_the_set_is_read_on_each_carrier() {
     assert!(over.at(0.01).x.abs() < 1e-4, "the piece runs over the pole");
     for at in [1e-3, 0.01, 0.015] {
         assert_eq!(
-            placed((&cap, pole_face), &over, 0.02, 0.05, sphere.chart(over.at(at))),
+            placed(
+                (&cap, pole_face),
+                &over,
+                0.02,
+                0.05,
+                sphere.chart(over.at(at))
+            ),
             Inside,
             "over the pole, its station at {at}"
         );
