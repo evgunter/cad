@@ -570,3 +570,4 @@ if it is ever revisited.
   - **Filed:** P3 design row `the-large-k-pin-cannot-see-a-new-rule-1-family-inside-its-count`.
   - **Track handed back.** INSTR has no open P0/P1 rows. (INSTR orchestrator)
 - 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) Closed `main-red-the-baseline-census-sums-427802-triangles-against-its-pin-of-428290`: every literal of tess-lint's `the_committed_baseline_sizes_this_much` is re-taken from the committed baseline.
+- 2026-12-23 — (tracker sweep) BUDGET merged back in, fifteen P3 and P4 rows by `git mv` (`docs/doc-ledger/budget-merges-into-instr.md`), and VERDICT closed, its `k-lint-roster-wants-a-kernel-side-vocabulary` (P3, M, design) moving here beside the row parked on it (`docs/doc-ledger/verdict-leaves-the-tracker.md`).

@@ -221,6 +221,40 @@ pub fn sheet_apexes<T: Real>(
     ]
 }
 
+/// **Which copy of a spindle sheet's apex a chart end at it names, the
+/// one home**: a sheet's tube angle is named in `(−π, π]`
+/// ([`geom::Window::Sheet`]), so its images lie in its window `[−v*, v*]`
+/// and an end at an apex reads `±v*`. The copy is the sign of the end's
+/// `v`, metred at the polar radius `minor` (`pcurve_sheet_apex_copy`), a
+/// margin of `r·v*`: positive for the copy at `+v*`
+/// ([`Singularity::SheetApexUp`]), negative for `−v*`. On a horn the two
+/// are one cusp, so only the face's own chart ends say which it reaches: the
+/// joint decision reads it there (`topo::pcurves`), and a reader of a
+/// face's loop reads it off the stored lift's ends the same way
+/// ([`crate::props::LiftedEnd`]). `Ok(None)` where `v` decides zero.
+///
+/// # Errors
+///
+/// The escalation of a `v` in the band: a sheet whose apexes lie within
+/// the band of its centre's plane.
+pub fn sheet_apex_copy<T: Decide>(
+    v: T,
+    minor: geom_core::SupSpeed<T>,
+    band: Band,
+) -> Result<Option<NonzeroSign>, Indeterminate> {
+    Ok(
+        match decide(
+            "pcurve_sheet_apex_copy",
+            Margin::metered_sup(v, minor),
+            band,
+        )? {
+            Sign::Positive => Some(NonzeroSign::Positive),
+            Sign::Negative => Some(NonzeroSign::Negative),
+            Sign::Zero => None,
+        },
+    )
+}
+
 /// **A sphere's two poles**, north first: its centre plus and minus its
 /// unit `axis` times its radius. The one spelling of them, which
 /// [`singular_points`] states for a sphere's chart.

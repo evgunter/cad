@@ -12,7 +12,7 @@ rest is DESIGN `[assertions]`. The census and its contacts are
 | Decisions | Modules |
 |---|---|
 | A2 evaluation seam, memo | `src/part.rs` (`PartResolver`, `ResolveFault`), `src/eval/parts.rs` (`PartStore`, `Reached`, `PartFault`); `graft_disjoint_all_keyed` in `crates/topo/src/instance.rs`; the copy's frame in `src/eval/framed.rs` |
-| A2a pairing doors | `mispaired`, `Mispaired` in `src/ident.rs`; the doors in `src/product.rs`, `src/mate/solve.rs`, `src/checks.rs`, `src/resolve/mod.rs`, `src/resolve/pick.rs`, `src/stackup.rs`; the memo's drop and the dual's build of record (`evaluate_recorded`, `RecordMispaired`) in `src/eval/mod.rs` |
+| A2a pairing doors | `mispaired`, `Mispaired` in `src/ident.rs`; the doors in `src/product.rs`, `src/mate/solve.rs`, `src/checks.rs`, `src/resolve/mod.rs`, `src/resolve/pick.rs`, `src/stackup.rs`, `src/drive.rs`; the memo's drop and the dual's build of record (`evaluate_recorded`, `RecordMispaired`) in `src/eval/mod.rs` |
 | A3, A11 placements, mates, solve | `Node::Place`, `Node::World`, `Node::Space`, `InstantiatePart`'s `target` and `constraints` in `src/node.rs`; `src/mate.rs` (`Constraint`, `Mate`, `Value`, `Coord`, `MateRef`, `MateFault`), `src/mate/orient.rs` (`Orientation`), `src/mate/coset.rs`, `src/mate/solve.rs`, `src/mate/value.rs`, `src/mate/pin.rs` (`Placed`, `stand`), `src/mate/corner.rs` (`corner_frame`), `src/mate/unobservable.rs`; the fold in `src/eval/wire.rs` (`fold_with`); `DocEdit::SetConstraints`/`AddConstraint`/`RemoveConstraint` in `src/edit.rs` |
 | A4, A13 identity, pins, update | `src/ident.rs`, `src/update.rs`, `DocEdit::UpdateReference` in `src/edit.rs` |
 | A4 split, inline and flatten | `src/refactor.rs`; `InterfaceRecord` in `src/node.rs` |
@@ -59,6 +59,7 @@ a value of one refuses a mismatch before reading the value (DESIGN
 - `resolve::apply_with_names`, which reads the evaluation's names;
 - the pick doors: `NodePick::patch_names`, `NodePick::boundary_names`,
   `pick_face`, `pick_front`, `mark_in_front`;
+- `drive::certifying_vector`, which reads which rows are assertions;
 - `range::admit`; `stackup::sensitivities` and `stackup::stackup`; and
   `eval::evaluate_recorded`. The last three bind a build of record, so
   they compare more than the document (DUAL-DESIGN DL3).
@@ -74,9 +75,6 @@ was built from and puts it on every `PickTarget`, whose only mint it is
 outside this crate's own tests. The document is compared before a
 target's node, because two documents built from one recipe mint the same
 node ids.
-
-*Not yet:* `drive::certifying_vector` does not compare
-(`work/verdict/pair-doors-outside-the-three-do-not-check-document-identity.md`).
 
 ## Nodes and mates
 

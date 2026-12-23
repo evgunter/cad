@@ -55,7 +55,7 @@ fn names_node<T: pncad::document::Say + ?Sized>(value: &T, node: RecipeNodeId) -
 
 /// `value`'s sentence as the viewer writes it as plain text.
 fn plain<T: pncad::document::Say + ?Sized>(value: &T) -> String {
-    viewer::tree::said(&Said(value, Speaker::TAG).sentence())
+    viewer::nodes::said(&Said(value, Speaker::TAG).sentence())
 }
 
 /// Whether a rendering looks like a derived `Debug` rather than prose:
@@ -434,9 +434,9 @@ fn pick_error_forwards_its_hit_test_arm() {
 fn edge_name_fault_forwards_its_unnamed_arm() {
     let inner = UnnamedEntity {
         node: RecipeNodeId::new(0, tagged(4)),
-        entity: editor_core::EntityRef {
+        entity: editor_core::names::EntityRef {
             body: 0,
-            key: editor_core::EntityKey::Edge(pncad::topo::EdgeKey::default()),
+            key: editor_core::names::EntityKey::Edge(pncad::topo::EdgeKey::default()),
         },
     };
     let outer = EdgeNameFault::Unnamed(inner).to_string();
@@ -462,7 +462,7 @@ fn edge_names_refused_forwards_its_first_refusal() {
         refused: 1,
     }
     .to_string();
-    let fault = viewer::tree::said(
+    let fault = viewer::nodes::said(
         &Said(
             &EdgeNameFault::Unnamed(first),
             Speaker::TAG.about(RecipeNodeId::new(0, tagged(4))),
@@ -575,7 +575,7 @@ fn startup_error_forwards_every_payload_arm() {
 }
 
 /// **A read said with no document reads as English**: `Speaker::read`
-/// with no document is a `ByTag::Read` run, which `tree::by_tag_text`
+/// with no document is a `ByTag::Read` run, which `nodes::by_tag_text`
 /// words as an unnamed variable (the carry's `ByTag::Carry` keeps `a
 /// read`) — here a mate fault, as a refusal's `Display` (by
 /// `Speaker::TAG`) says it.

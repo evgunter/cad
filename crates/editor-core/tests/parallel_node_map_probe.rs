@@ -19,7 +19,7 @@
 
 use crate::fixture::{on_pool, two_blocks_and_their_union};
 
-use editor_core::{CancelToken, EvalOptions, Evaluation, NodeResult, evaluate};
+use editor_core::{CancelToken, EvalOptions, Evaluation, evaluate};
 use geom_core::Tol;
 use geom_core::k_stats::{self, MarginSample, Probe};
 
@@ -52,9 +52,9 @@ fn recorded(parallel: bool) -> (Evaluation<Probe>, Vec<MarginSample>) {
 #[test]
 fn the_sample_population_is_the_serial_walks_at_one_and_four_threads() {
     let (serial_ev, serial) = recorded(false);
-    for (&id, result) in &serial_ev.nodes {
+    for (id, result) in serial_ev.stands() {
         assert!(
-            matches!(result, NodeResult::Ok(_)),
+            matches!(result, Ok(editor_core::Stand::Value(_))),
             "node {} must evaluate for the population to mean anything",
             id.0
         );

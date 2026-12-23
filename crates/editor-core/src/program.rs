@@ -564,7 +564,7 @@ pub struct ProfileProgram<S: crate::expr::Slot = crate::VarId> {
     /// profile pieces").
     ///
     /// The document's edit doors mint them from its mint chain
-    /// ([`crate::Mint`]) — `InsertNode` every one, `SetProgram` each step it does
+    /// ([`crate::mint::Mint`]) — `InsertNode` every one, `SetProgram` each step it does
     /// not keep — so a program on its way IN carries none (`InsertNode`
     /// refuses one that does), and a program at rest carries exactly
     /// one per step, unique across the document, which the load door
@@ -1031,7 +1031,7 @@ pub trait SlotPayload<S> {
 /// payloads — the defaults are the slot-free, check-free behavior the
 /// retired opaque payload had). `Serialize`, because the insert door
 /// mints a node's id from the node's bytes, payload included
-/// ([`crate::Mint`]).
+/// ([`crate::mint::Mint`]).
 pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
     /// **The payload this one is authored as**: the same program, its
     /// slots holding the formulas an edit carries ([`crate::Formula`]).
@@ -1141,7 +1141,7 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
         None
     }
     /// **Mints an id for every authored step** of this payload from the
-    /// document's mint ([`crate::Mint`]), after the insert door minted
+    /// document's mint ([`crate::mint::Mint`]), after the insert door minted
     /// the payload's node from it: the insert door's half of N1's
     /// minting. A payload with no program mints nothing.
     ///
@@ -1149,7 +1149,7 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
     ///
     /// [`StepIdFault::Preminted`] where the program already carries
     /// ids; the mint's own refusals.
-    fn mint_step_ids(&mut self, _mint: &mut crate::Mint) -> Result<(), StepIdFault> {
+    fn mint_step_ids(&mut self, _mint: &mut crate::mint::Mint) -> Result<(), StepIdFault> {
         Ok(())
     }
     /// **This payload drawn on `on`**, its loops and step ids kept: the
@@ -4310,7 +4310,7 @@ impl ProfilePayload for ProfileProgram {
             on,
         })
     }
-    fn mint_step_ids(&mut self, mint: &mut crate::Mint) -> Result<(), StepIdFault> {
+    fn mint_step_ids(&mut self, mint: &mut crate::mint::Mint) -> Result<(), StepIdFault> {
         if self.holds_id_lists() {
             return Err(StepIdFault::Preminted);
         }
@@ -5332,7 +5332,7 @@ mod partition_tests {
             on: None,
         };
         program
-            .mint_step_ids(&mut crate::Mint::empty())
+            .mint_step_ids(&mut crate::mint::Mint::empty())
             .expect("a fresh program mints");
         let partition = program.partition().expect("a rectangle draws");
         let Some(ProfileEdgeRef::Piece { step, role, member }) =

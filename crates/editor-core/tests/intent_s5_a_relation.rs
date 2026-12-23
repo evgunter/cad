@@ -9,8 +9,8 @@ use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, RefusalReason, SymbolicDials, assertion_at, drive};
 use editor_core::{
     AssertionRelation, AssertionVerdict, CapEnd, Dimension, Distribution, DocEdit, Formula,
-    FreeVar, MeasurePrimitive, Node, NodeResult, PersistError, ProfileDoc, RecipeNodeId,
-    UnevaluatedReason, ValuePayload, VarDecl, VarName, load, save,
+    FreeVar, MeasurePrimitive, Node, PersistError, ProfileDoc, RecipeNodeId, UnevaluatedReason,
+    ValuePayload, VarDecl, VarName, load, save,
 };
 use geom_core::Tol;
 
@@ -60,8 +60,8 @@ pub(crate) fn assert_on(
 }
 
 fn verdict(doc: &ProfileDoc, id: RecipeNodeId) -> AssertionVerdict<f64> {
-    match crate::corpus::eval::<f64>(doc).result(id) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match crate::corpus::eval::<f64>(doc).usable(id) {
+        Ok(v) => match &v.payload {
             ValuePayload::Assertion(verdict) => verdict.clone(),
             other => panic!("{id:?} is a {}", other.kind_name()),
         },

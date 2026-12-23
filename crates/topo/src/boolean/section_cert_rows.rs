@@ -507,31 +507,74 @@ fn a_marched_witness_is_placed_padded() {
 }
 
 /// **R-reach**: a cone whose apex lies on a torus off its axis (a node,
-/// which no march ends a branch at) and a spline. (A cone against a torus
+/// which no march ends a branch at). (A cone against a torus
 /// clear of its apex is the section value's, marched; a
 /// cone against a cylinder or another cone is the section value's,
 /// `section_cert_cone_pair_rows`; a torus on a
-/// parallel axis is `section_cert_parallel_tori_rows`'.)
+/// parallel axis is `section_cert_parallel_tori_rows`'; a cone against a
+/// spline is [`a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis`].)
 #[test]
 fn intractable_poses_refuse_on_reach() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
         half_angle: geom::HalfAngle::fixture(0.4),
     };
-    for (what, partner) in [
+    let partner = torus(p(-2.5, 0.0, 3.0), 2.0, 0.5);
+    for (what, f, g) in [
+        ("the cone and a torus its apex lies on", &cone, &partner),
         (
-            "a torus its apex lies on",
-            torus(p(-2.5, 0.0, 3.0), 2.0, 0.5),
+            "a torus the cone's apex lies on, and the cone",
+            &partner,
+            &cone,
         ),
-        ("a spline", bump()),
     ] {
+        assert!(matches!(classify(f, g), Section::Intractable), "{what}");
+    }
+}
+
+/// **A cone over a bump meets it in one loop about its axis.** The apex
+/// stands at `z = 3`, over the bump's top at `1.125`, so only the lower
+/// nappe reaches the bump, and there it is the graph `z = 3 − ρ/tan 0.4`,
+/// falling by 2.36 per unit of `ρ`. The bump is the graph
+/// `z = 18·(¼ − x²/16)·(¼ − y²/16)`, whose slope is under 1.6 everywhere.
+/// So along every ray from the axis the cone starts above the bump and
+/// crosses it once: one loop, about the axis, reaching no side of the
+/// bump, whose corners the cone passes under. The loop is essential on the
+/// cone, which a spline pair's arm does not read, so it claims it on
+/// neither (module docs, "an arm that does not read it claims none").
+#[test]
+fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
+    let angle = 0.4;
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(angle),
+    };
+    for (what, s) in [
+        ("the cone and the bump", classify(&cone, &bump())),
+        ("the bump and the cone", classify(&bump(), &cone)),
+    ] {
+        let Section::Components { parts, single } = &s else {
+            panic!("{what}: {s:?}")
+        };
+        let [part] = &parts[..] else {
+            panic!("{what}: {s:?}")
+        };
         assert!(
-            matches!(classify(&cone, &partner), Section::Intractable),
-            "the cone and {what}"
+            *single && !part.unbounded && part.reaches.is_none(),
+            "{what}: {s:?}"
+        );
+        assert!(!part.essential_f && !part.essential_g, "{what}: {s:?}");
+        let w = part.witness.expect("a loop has its witness");
+        let off_cone = w.x.hypot(w.y) * angle.cos() - (3.0 - w.z) * angle.sin();
+        let off_bump = w.z - 18.0 * (0.25 - w.x * w.x / 16.0) * (0.25 - w.y * w.y / 16.0);
+        let room = part.pad + 1e-12;
+        assert!(
+            off_cone.abs() <= room,
+            "{what}: {off_cone:e} off the cone, {s:?}"
         );
         assert!(
-            matches!(classify(&partner, &cone), Section::Intractable),
-            "{what} and the cone"
+            off_bump.abs() <= 2.0 * room,
+            "{what}: {off_bump:e} off the bump, {s:?}"
         );
     }
 }

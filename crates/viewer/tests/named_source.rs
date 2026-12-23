@@ -14,8 +14,8 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::RoleSeg;
+use viewer::nodes::RowStatus;
 use viewer::session::{DocSession, Refusal, SessionOp};
-use viewer::tree::RowStatus;
 
 const SIZE: [f64; 3] = [0.02, 0.02, 0.01];
 
@@ -232,7 +232,7 @@ fn accepting_the_offer_redefines_the_source_once() {
         [(Some(bracket), doc.output(fillet, 0)); 2],
         "both copies read bracket, and show F"
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     assert_eq!(
@@ -578,7 +578,7 @@ fn accept_then_delete_f_is_the_identity_on_the_variables() {
     let out = session.perform(SessionOp::DeleteNode { node: f });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     session.pump();
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     let after = (
@@ -698,7 +698,7 @@ fn a_feature_on_an_unpressed_fillet_offers_bracket() {
             selection: vec![carried],
         },
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     let doc = session.committed_doc().clone();
@@ -719,11 +719,11 @@ fn a_feature_on_an_unpressed_fillet_offers_bracket() {
         [viewer::frame::PlacementOffer {
             said: format!(
                 "bracket (2 copies) copies {}, which this body is built on",
-                viewer::tree::said(&pncad::document::sentence!(by.read(b)))
+                viewer::nodes::said(&pncad::document::sentence!(by.read(b)))
             ),
             label: format!(
                 "Re-point bracket onto {}",
-                viewer::tree::said(&pncad::document::sentence!(by.node(g)))
+                viewer::nodes::said(&pncad::document::sentence!(by.node(g)))
             ),
             op: SessionOp::RepointPlacements {
                 source: bracket,
@@ -785,7 +785,7 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
             relates: Vec::new(),
         },
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
     let doc = session.committed_doc().clone();
@@ -820,7 +820,7 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
         tool_row.said,
         format!(
             "the copy of {} copies a body this one is built on",
-            viewer::tree::said_in(&doc, &pncad::document::sentence!(by.read(t)))
+            viewer::nodes::said_in(&doc, &pncad::document::sentence!(by.read(t)))
         ),
         "the tool's row names its copy by the body it copies, once"
     );
@@ -1343,7 +1343,7 @@ fn a_source_links_its_variable_and_body_and_the_body_lists_its_placements() {
         "the body lists both copies made: {read_by:?}"
     );
     assert_eq!(
-        common::row_of(&session.tree_rows(), body).placements,
+        common::row_of(&session.node_rows(), body).placements,
         [first, second],
         "the badge counts the two copies made"
     );

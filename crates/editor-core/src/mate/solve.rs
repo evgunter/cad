@@ -32,13 +32,14 @@
 //! refuses as its placement's node does, and the placements that read
 //! that copy are poisoned through it, as any reader is.
 
+use super::MateRead;
 use crate::say;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::linalg::Affine3;
 use geom_core::{Decide, Real};
 
-use super::coset::{Arm, Coset, PoseSymmetry, SubgroupFamily};
+use super::coset::{Arm, Coset, PoseSymmetry, SubgroupFamily, every, stands_on};
 use super::{MateFault, MateRef, MateSide};
 use crate::doc::Doc;
 use crate::node::{Node, RecipeNodeId};
@@ -163,7 +164,7 @@ pub(crate) fn box_atan2<T: SolveScalar>(y: T, x: T) -> T {
         };
     }
     geom_core::k_stats::unlogged("F31", || {
-        azimuth.principal_as("mate_spin_cut_side", geom_core::predicate::Band::least())
+        azimuth.principal_as(MateRead::SpinCutSide, geom_core::predicate::Band::least())
     })
 }
 
@@ -484,7 +485,7 @@ pub(crate) fn tightened<T: SolveScalar>(pose: PoseValue<T>) -> PoseValue<T> {
 /// placement's values chart on its target space's axes, so it is
 /// coupled to the node defining that space: two copies placed into the
 /// world share the world.
-pub fn relative_freedom_components<P: crate::ProfilePayload>(
+pub fn relative_freedom_components<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
 ) -> Vec<Vec<RecipeNodeId>> {
     let mut adjacency: BTreeMap<RecipeNodeId, BTreeSet<RecipeNodeId>> = BTreeMap::new();
@@ -637,46 +638,46 @@ pub fn mate_coset<T: SolveScalar>(
 }
 
 /// **Whether a copy standing at `at` holds the mate** of `on` with `to`:
-/// whether `at` is one of the poses the mate allows ([`mate_coset`]),
-/// decided over the session box. `None` where the tolerance cannot tell,
-/// or `at` is no rigid motion.
+/// whether the copy's pose carried there is the target's, decided over
+/// the session box. `None` where the tolerance cannot tell, `at` is no
+/// rigid motion, or the two poses are of different kinds.
 #[must_use]
 pub fn mate_holds(
     (on, to): (&PoseValue<f64>, &PoseValue<f64>),
     at: &geom_core::Affine3<f64>,
     band: geom_core::Band,
 ) -> Option<bool> {
-    let allowed = mate_coset(on, to).ok()?;
+    if on.kind() != to.kind() {
+        return None;
+    }
     let at = geom_core::RigidMotion::check_rigid(at).ok()?;
-    let off = at.compose(allowed.representative.inverse().ok()?).ok()?;
-    let arm = super::coset::Arm::over_the_session_box(1.0).ok()?;
-    allowed.subgroup.holds_motion(off, band, arm).ok()
+    let arm = Arm::over_the_session_box(1.0).ok()?;
+    stands_on(on, to, at, band, arm).ok()
 }
 
 /// **Whether every pose the mate `kept` allows holds the mate `other`**,
 /// so `other` beside it asks nothing more: each mate its copy's pose and
-/// its target's, read off the two cosets ([`mate_coset`]) and never off
-/// the kinds. `None` where the tolerance cannot tell.
+/// its target's. The poses `kept` allows are one of them moved by each
+/// motion keeping its target ([`mate_coset`]), so `other` is held
+/// throughout where that one holds it and each of those motions keeps
+/// `other`'s target too. `None` where the tolerance cannot tell, or
+/// either mate's two poses are of different kinds.
 #[must_use]
 pub fn mate_implies(
     kept: (&PoseValue<f64>, &PoseValue<f64>),
-    other: (&PoseValue<f64>, &PoseValue<f64>),
+    (on, to): (&PoseValue<f64>, &PoseValue<f64>),
     band: geom_core::Band,
 ) -> Option<bool> {
-    let (kept, other) = (
-        mate_coset(kept.0, kept.1).ok()?,
-        mate_coset(other.0, other.1).ok()?,
-    );
-    let arm = super::coset::Arm::over_the_session_box(1.0).ok()?;
-    // `G·a` lies in `H·b` where `G` lies in `H` and `a·b⁻¹` is in `H`.
-    let off = kept
-        .representative
-        .compose(other.representative.inverse().ok()?)
-        .ok()?;
-    Some(
-        other.subgroup.includes(&kept.subgroup, band, arm)?
-            && other.subgroup.holds_motion(off, band, arm).ok()?,
-    )
+    if kept.0.kind() != kept.1.kind() || on.kind() != to.kind() {
+        return None;
+    }
+    let kept = mate_coset(kept.0, kept.1).ok()?;
+    let arm = Arm::over_the_session_box(1.0).ok()?;
+    every([
+        to.symmetry().includes(&kept.subgroup, band, arm),
+        stands_on(on, to, kept.representative, band, arm),
+    ])
+    .ok()
 }
 
 /// **One constraint's equations, as the bundle rule reads them**

@@ -2,13 +2,13 @@
 id: a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge
 kind: issue
 title: a direction's image is kept, squared or refuted on a rounding charge, and a line's parameter is rescaled by the length the squaring divided by
-status: open
+status: parked
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
-design: true
-refs: [8299]
+blocked_on: [a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation]
+refs: [8299, 9965, a-square-at-f64-is-an-uninlined-call-to-the-general-power-loop]
 ---
 
 
@@ -30,24 +30,17 @@ question.
   rounding-size number held and combined by a site, which PR 8299's
   sentence rules out.
 
-The designers' lean, unweighed: normalise an image unconditionally at
-`f64`, re-normalising what an image's arithmetic rounded and not every
-image (the rigid-motion fork's rule: a mint steps where its arithmetic
-can add stretch), and take isometry types, not a bare `Mat3`. Whether a
-line's parameter may be rescaled at all is the open question
-(`design: true`): it wants its own designers once the rigid-motion
-answer is in, since it applies the same rule one type over.
+## Decided (Ev, PR 9965, 2026-12-23)
 
-## With Ev (PR 9965, 2026-12-23)
+One type for every direction that is stored or moved, holding its
+vector as made, whose one way out is a read of the unit vector; a
+line's parameter is arc length, and no motion changes it; nothing can
+claim that three numbers are unit. The rule is in
+`crates/geom-core/README.md`, "A stored direction". The reports, probes
+and six rounds are on
+`analysis/design-fork/what-a-moved-direction-holds`.
 
-Two designers agree on one final state, and it is asked as two
-decisions: a stored direction means the unit vector along its numbers,
-so an operation that can shift the length always makes its result unit
-again and moving a line changes no parameter; and no door takes three
-numbers for a direction on a caller's word. The reports, probes and
-rounds are on `analysis/design-fork/what-a-moved-direction-holds`.
-
-What the build owes, if Ev agrees:
+What the build owes:
 
 - **It lands with or after**
   `a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation`,
@@ -62,8 +55,17 @@ What the build owes, if Ev agrees:
 - `half_turned` on a direction goes (no production caller). A
   reflection's image is the reflection's own act, so `Reflection` moves
   beside `RigidMotion`.
-- At `Interval`, a caller that can name its construction does; one that
-  must normalize has its box measured, and a row that goes from decided
-  to in band is reported before the push.
+- At `Interval` the read is each component's range over the box, found at
+  two corners, and not the plain quotient, which loses a verdict
+  (`round-4/A.md`). Only lines were converted for that measurement: run
+  the `Interval` and `Sym` rows over the other forty stored directions
+  (the editor's poses, axes and mate values, the revolve's and the
+  sweep's axes, `Seat::turn`), mates first. If a verdict is lost there
+  for good, the type divides when a direction is made; the rule stands,
+  and Ev is told.
+- It needs `a-square-at-f64-is-an-uninlined-call-to-the-general-power-loop`
+  (PERF) with it, or a union costs 8% and not 4%.
+- `Frame::radial` and `slope_along` pass unit vectors as bare `Vec3`; they
+  return and take a direction.
 - `UnitVec2::turned_by` and `reflected_across` form products and never
   normalize: the same rule in the plane, weighed in this unit.

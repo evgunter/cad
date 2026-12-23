@@ -21,7 +21,7 @@
 //!    great circle `cos s·p̂ + sin s·t`, `s ∈ (0, 2π)`, in the plane
 //!    through the centre with normal `ĝ = p̂ × t`.
 //! 2. Every arc of every loop meets the ray where the arc crosses the
-//!    ray's plane ([`region::landings`], through the plane door, a
+//!    ray's plane ([`region::meetings`], through the plane door, a
 //!    spline's piece by piece): the
 //!    plane cuts the sphere in the ray's circle alone, so every root of
 //!    the arc on it is a meeting, and a root within the band of an arc's
@@ -142,7 +142,7 @@
 //!   ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)'s rows).
 //! - Where a spline arc crosses a leg's plane, and whether an end of it
 //!   is near the plane, is the ring composite's (`spline_composite_*`,
-//!   [`region::landings`]).
+//!   [`region::meetings`]).
 
 use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 
@@ -158,6 +158,7 @@ use crate::region::{
     circle_edge_hit, spline_edge_hit, targets,
 };
 use crate::solid_contain::PointInSolidError;
+use crate::stands::Strict;
 use crate::validate::decide;
 
 /// A circle arc's boundary reading's rows (module docs).
@@ -208,7 +209,7 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 /// its certified carrier (a periodic cubic's clamped view over the
 /// edge's span), which tier 3 places on the face's sphere, as every
 /// edge of the face, and crossed with a leg's plane by the curve × face
-/// table's ring composite at the region's scalar ([`region::landings`]).
+/// table's ring composite at the region's scalar ([`region::meetings`]).
 ///
 /// # Errors
 ///
@@ -309,29 +310,33 @@ impl<T: Decide> SphereFaceRegion<T> {
             )
         });
         ray_walk::walk(
+            <Self as region::Legs<T>>::READ,
             rays.chain(paths),
-            |probe| match probe {
-                Probe::Ray(toward) => {
-                    let raw = toward - a * a.dot(toward);
-                    let arm = Margin::levered(
-                        raw.norm() / toward.norm(),
-                        geom_brep::uniform_curvature_arm(self.charted.surface()),
-                    );
-                    match decide("bool_sphere_region_arm", arm, band) {
-                        Ok(Sign::Positive) => self
-                            .ray(foot, tangent(a, raw))
-                            .and_then(|leg| region::read_leg(self, &leg, band)),
-                        // Along the normal, or aimed at `p` or its antipode:
-                        // no tangent direction to cast.
-                        Ok(Sign::Zero | Sign::Negative) => Err(RayFault::Unread),
-                        Err(diag) => Err(RayFault::InBand(RegionRefusal::Escalated(diag))),
+            |probe| {
+                match probe {
+                    Probe::Ray(toward) => {
+                        let raw = toward - a * a.dot(toward);
+                        let arm = Margin::levered(
+                            raw.norm() / toward.norm(),
+                            geom_brep::uniform_curvature_arm(self.charted.surface()),
+                        );
+                        match decide("bool_sphere_region_arm", arm, band) {
+                            Ok(Sign::Positive) => self
+                                .ray(foot, tangent(a, raw))
+                                .and_then(|leg| region::read_leg(self, &leg, band)),
+                            // Along the normal, or aimed at `p` or its antipode:
+                            // no tangent direction to cast.
+                            Ok(Sign::Zero | Sign::Negative) => Err(RayFault::Unread),
+                            Err(diag) => Err(RayFault::InBand(RegionRefusal::Escalated(diag))),
+                        }
                     }
+                    Probe::Path(path) => region::read_path(self, foot, path, band),
                 }
-                Probe::Path(path) => region::read_path(self, foot, path, band),
+                .map(Strict::of_inside)
             },
             || RegionRefusal::RayExhausted,
         )
-        .map(Some)
+        .map(|side| Some(side == Strict::In))
     }
 
     /// A point of the face the side-at-infinity reader may aim at, found
@@ -552,6 +557,7 @@ impl<T: geom::StoresFoot> Legs<T> for SphereFaceRegion<T> {
 
     const COMPONENT: &'static str = "bool_sphere_region_component";
 
+    const READ: &'static str = "bool_sphere_region_read";
     const SIDE_ROWS: (&'static str, &'static str) =
         ("bool_sphere_region_order", "bool_sphere_region_cross");
 
@@ -718,7 +724,7 @@ mod tests {
                         matches!(
                             region.contains(at(rim + off, az), band),
                             Err(RegionRefusal::Escalated(diag))
-                                if diag.predicate == Some("curve_carrier_gap")
+                                if diag.predicate == Some(geom::CarrierRead::Gap.key())
                         ),
                         "in the band: forward {forward}, azimuth {az}, {off:e} off"
                     );
@@ -1036,7 +1042,7 @@ mod tests {
                     matches!(
                         region.contains(off_meridian(theta, off), band),
                         Err(RegionRefusal::Escalated(diag))
-                            if diag.predicate == Some("curve_carrier_gap")
+                            if diag.predicate == Some(geom::CarrierRead::Gap.key())
                     ),
                     "in band: theta {theta}, {off:e}"
                 );

@@ -13,8 +13,8 @@ use viewer::session::BooleanSpec;
 use pncad::document::{Doc, DocEdit, Label, Node, ProfileProgram, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
 use test_utils::refusal::tag;
+use viewer::nodes::{Headline, headline, proposed_label};
 use viewer::session::{Creation, DocSession, SessionOp};
-use viewer::tree::{Headline, headline, proposed_label};
 
 fn label(text: &str) -> Label {
     Label::new(text).expect("a valid label")
@@ -145,7 +145,7 @@ fn a_rows_headline_is_its_node_as_a_sentence_spells_it() {
     let tol = Tol::witness();
     let (doc, extrude) = extruded("viewer-node-labels-headline", tol);
     assert_eq!(
-        headline(viewer::tree::name_of(&doc, extrude), None),
+        headline(viewer::nodes::name_of(&doc, extrude), None),
         Headline {
             lead: "Extrude".to_owned(),
             muted: None,
@@ -153,7 +153,7 @@ fn a_rows_headline_is_its_node_as_a_sentence_spells_it() {
     );
     let doc = relabelled(&doc, extrude, "base plate", tol);
     assert_eq!(
-        headline(viewer::tree::name_of(&doc, extrude), Some("unused pose")),
+        headline(viewer::nodes::name_of(&doc, extrude), Some("unused pose")),
         Headline {
             lead: "base plate".to_owned(),
             muted: Some("— unused pose".to_owned()),
@@ -432,6 +432,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
+        | SessionOp::DeclareInto { .. }
         | SessionOp::RenameVar { .. }
         | SessionOp::DeleteVar { .. }
         | SessionOp::BeginGesture { .. }
@@ -924,11 +925,11 @@ fn a_failed_row_speaks_its_node_with_the_label_it_has_now() {
     let doc = relabelled(&doc, extrude, "pocket", tol);
     let mut session = DocSession::inline(doc, tol);
     session.pump();
-    let failed = |rows: &[viewer::tree::TreeRow]| match common::status_of(rows, extrude) {
-        viewer::tree::RowStatus::Failed { failure, .. } => failure.line.to_string(),
+    let failed = |rows: &[viewer::nodes::NodeRow]| match common::status_of(rows, extrude) {
+        viewer::nodes::RowStatus::Failed { failure, .. } => failure.line.to_string(),
         other => panic!("the extrude fails: {other:?}"),
     };
-    let before = failed(&session.tree_rows());
+    let before = failed(&session.node_rows());
     assert!(
         before.starts_with(&format!(
             "\"pocket\" ({}) failed: ",
@@ -941,7 +942,7 @@ fn a_failed_row_speaks_its_node_with_the_label_it_has_now() {
     let slot = relabelled(session.committed_doc(), extrude, "slot", tol);
     let files = viewer::parts::PartFiles::default();
     let over =
-        |doc: &Doc<ProfileProgram>| failed(&viewer::tree::rows(doc, Some(evaluation), &files));
+        |doc: &Doc<ProfileProgram>| failed(&viewer::nodes::rows(doc, Some(evaluation), &files));
     let expected = before.replacen("\"pocket\"", "\"slot\"", 1);
     assert_eq!(
         over(session.committed_doc()),
@@ -961,7 +962,7 @@ fn a_failed_row_speaks_its_node_with_the_label_it_has_now() {
     assert!(renamed.refusal.is_none(), "{:?}", renamed.refusal);
     session.pump();
     assert_eq!(
-        failed(&session.tree_rows()),
+        failed(&session.node_rows()),
         expected,
         "the rename moves the label and nothing else the row says"
     );
@@ -1248,20 +1249,19 @@ fn the_checks_window_speaks_from_the_landed_document() {
         .find(|row| row.select == viewer::Selection::Node(big))
         .expect("the two overlapping boxes are an interference finding about the big one");
     assert_eq!(row.button, "big block");
-    // The finding is about the two copies, and names them by their
-    // placements (A10).
-    let copy = |body| tag(common::copy_of(landed, body).0.digest());
+    // The finding is about the two copies, neither placement labelled, and
+    // says each by the body it copies.
     assert!(
-        row.sentence.to_string().contains(&format!(
-            "Place {} and Place {} overlap",
-            copy(big),
-            copy(small)
+        row.headline.to_string().contains(&format!(
+            "a copy of \"big block\" ({}) and a copy of Extrude {} overlap",
+            tag(big.0.digest()),
+            tag(small.0.digest())
         )),
         "the finding speaks both copies from the landed document: {}",
-        row.sentence
+        row.headline
     );
     assert!(
-        !row.sentence.to_string().contains("renamed") && !row.button.contains("renamed"),
+        !row.headline.to_string().contains("renamed") && !row.button.contains("renamed"),
         "and never the committed label: {row:?}"
     );
 }
@@ -1314,11 +1314,11 @@ fn an_unused_variables_row_selects_the_variable() {
     assert_eq!(rows[1].button, "spare");
     assert!(
         rows[1]
-            .sentence
+            .headline
             .to_string()
-            .contains("check unused: spare: used by nothing"),
+            .contains("spare: used by nothing"),
         "{}",
-        rows[1].sentence
+        rows[1].headline
     );
 }
 
@@ -1356,7 +1356,7 @@ fn a_labelled_creation_keeps_its_label_through_save_and_reopen() {
     assert!(opened.refusal.is_none(), "{:?}", opened.refusal);
     assert_eq!(reopened.committed_doc().label(node), Some(&label(text)));
     assert_eq!(
-        headline(viewer::tree::name_of(reopened.committed_doc(), node), None).lead,
+        headline(viewer::nodes::name_of(reopened.committed_doc(), node), None).lead,
         text,
         "the reopened row leads with the label"
     );

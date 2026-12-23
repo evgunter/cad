@@ -9,8 +9,8 @@
 use crate::blocks::{block, block_on, census_of};
 use crate::fixture::{self, insert, len, slid};
 use editor_core::{
-    Bodies, BodyRead, BooleanValue, Evaluation, Formula, LoopProgram, NamedCell, Node, NodeResult,
-    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, ValuePayload,
+    Bodies, BodyRead, BooleanValue, Evaluation, Formula, LoopProgram, NamedCell, Node,
+    NodeStanding, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, ValuePayload,
 };
 use geom_core::Tol;
 use std::collections::BTreeMap;
@@ -87,7 +87,7 @@ fn the_body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::Body<f64> {
         Some(ValuePayload::Boolean(BooleanValue::Body { body, .. }) | ValuePayload::Body(body)) => {
             body.body()
         }
-        _ => panic!("{id:?} is not one body: {:?}", ev.result(id)),
+        _ => panic!("{id:?} is not one body: {:?}", ev.stand(id)),
     }
 }
 
@@ -113,12 +113,15 @@ struct Shape {
 }
 
 fn shape(ev: &Evaluation<f64>, id: RecipeNodeId) -> Result<Shape, String> {
-    match ev.result(id) {
-        Some(NodeResult::Failed(e)) => return Err(format!("{:?}", e.kind)),
-        Some(NodeResult::Poisoned { through }) => {
+    match ev.usable(id) {
+        Err(NodeStanding::Failed { .. }) => {
+            let e = crate::fixture::own_failure(ev, id).expect("a failed node's own error");
+            return Err(format!("{:?}", e.kind));
+        }
+        Err(NodeStanding::Poisoned { through, .. }) => {
             return Err(format!(
                 "poisoned through {through:?}: {:?}",
-                ev.result(*through)
+                ev.node_error(through)
             ));
         }
         _ => {}

@@ -10,6 +10,8 @@
 use editor_core::PoseValue;
 use editor_core::mate::{mate_holds, mate_implies};
 use geom_core::linalg::{Affine3, Point3, UnitVec3, Vec3};
+use geom_core::running::{SHORT_CHAIN_ULPS, UNIT_ROUNDOFF};
+use geom_core::tolerance::session_box_reach_from;
 use geom_core::{Band, RigidMotion, Tol};
 
 type Pose = PoseValue<f64>;
@@ -226,10 +228,19 @@ fn a_mate_turned_round_is_not_implied() {
     }
 }
 
+/// The length a turn is judged over: the session box's diameter.
+fn arm() -> f64 {
+    session_box_reach_from(session_box_reach_from(0.0))
+}
+
 /// How far apart two poses of one kind stand, as the greatest move of
-/// what they say within a metre.
+/// what they say within the session box.
 fn apart(a: &Pose, b: &Pose) -> f64 {
-    let turned = |a: UnitVec3<f64>, b: UnitVec3<f64>| (a.get() - b.get()).norm();
+    let turned = |a: UnitVec3<f64>, b: UnitVec3<f64>| {
+        let (a, b) = (a.get(), b.get());
+        let sine = a.cross(b).norm();
+        arm() * if a.dot(b) > 0.0 { sine } else { 2.0 - sine }
+    };
     match (a, b) {
         (PoseValue::Point { position: a }, PoseValue::Point { position: b }) => (*a - *b).norm(),
         (PoseValue::Direction { dir: a }, PoseValue::Direction { dir: b }) => turned(*a, *b),
@@ -276,57 +287,129 @@ impl Dice {
     }
 }
 
-/// `to`'s own motions, several in a row, each by an amount of its own.
+/// One of `to`'s own motions, by amounts of its own: a turn and a slide
+/// reach every one of them.
 fn wander(to: &Pose, dice: &mut Dice) -> RigidMotion<f64> {
     let o = Point3::origin();
-    let mut out = RigidMotion::identity();
-    for _ in 0..3 {
-        let by = 3.0 * dice.roll();
-        let far = 0.5 * dice.roll();
-        let any = dice.unit();
-        let next = match *to {
-            PoseValue::Point { position } => turn(position, any, by),
-            PoseValue::Direction { dir } => {
-                slide(any.get() * far).compose(turn(o, dir, by)).unwrap()
-            }
-            PoseValue::Axis(line) => slide(line.dir().get() * far)
-                .compose(turn(line.foot(), line.dir(), by))
-                .unwrap(),
-            PoseValue::Plane { normal, .. } => {
-                let n = normal.get();
-                let across = any.get() - n * n.dot(any.get());
-                slide(across * far).compose(turn(o, normal, by)).unwrap()
-            }
-            PoseValue::Frame(_) => RigidMotion::identity(),
-        };
-        out = next.compose(out).unwrap();
+    let by = 3.0 * dice.roll();
+    let far = 0.5 * dice.roll();
+    let any = dice.unit();
+    match *to {
+        PoseValue::Point { position } => turn(position, any, by),
+        PoseValue::Direction { dir } => slide(any.get() * far).compose(turn(o, dir, by)).unwrap(),
+        PoseValue::Axis(line) => slide(line.dir().get() * far)
+            .compose(turn(line.foot(), line.dir(), by))
+            .unwrap(),
+        PoseValue::Plane { normal, .. } => {
+            let n = normal.get();
+            let across = any.get() - n * n.dot(any.get());
+            slide(across * far).compose(turn(o, normal, by)).unwrap()
+        }
+        PoseValue::Frame(_) => RigidMotion::identity(),
     }
-    out
 }
 
-/// **Over random pairs of mates, a mate is said to imply another only
-/// where every pose it allows holds the other**, and `mate_holds` says
-/// the same of each pose: every pair of kinds, on shared and separate
-/// lines, along shared, turned-round, square and free directions, the
-/// second mate exact, or off by from a tenth of the tolerance to a
-/// millimetre.
+/// `to` moved by `by` in each way its kind can tell, and in no other: a
+/// turn moves what it says by that much at the far side of the session
+/// box.
+fn moved(to: &Pose, by: f64) -> Vec<Pose> {
+    let square = |d: UnitVec3<f64>| RigidMotion::aimed(Point3::origin(), d).unwrap().u();
+    let turned = |p, d| turn(p, d, by / arm());
+    let slid = |d: UnitVec3<f64>| slide(d.get() * by);
+    match *to {
+        PoseValue::Point { .. } => vec![slid(unit(1.0, 2.0, -1.0))],
+        PoseValue::Direction { dir } => vec![turned(Point3::origin(), square(dir))],
+        PoseValue::Axis(line) => {
+            let across = square(line.dir());
+            vec![turned(line.foot(), across), slid(across)]
+        }
+        PoseValue::Plane { normal, offset } => {
+            let foot = PoseValue::plane_foot(normal, offset);
+            vec![turned(foot, square(normal)), slid(normal)]
+        }
+        PoseValue::Frame(f) => vec![
+            turned(f.origin(), f.u()),
+            turned(f.origin(), f.w()),
+            slid(unit(1.0, 2.0, -1.0)),
+        ],
+    }
+    .into_iter()
+    .map(|by| carried(by, to))
+    .collect()
+}
+
+/// **A mate broken by a little more than the band is not implied, and by
+/// twice the band is plainly out**, at whatever tolerance the run is at:
+/// beside the mate it was before it was broken, and beside the frame
+/// mate, which leaves the copy nowhere to go. Half the tolerance off is
+/// never said to be out.
+#[test]
+fn a_mate_broken_by_more_than_the_band_is_not_implied() {
+    let (zero, out) = (band().zero(), band().escalate());
+    let at = stands();
+    let frame =
+        PoseValue::Frame(RigidMotion::aimed(Point3::origin(), unit(1.0, 2.0, 2.0)).unwrap());
+    for on in poses() {
+        let to = carried(at, &on);
+        for kept in [on.clone(), frame.clone()] {
+            let kept_to = carried(at, &kept);
+            let answers = |asked: &Pose| {
+                [
+                    mate_implies((&kept, &kept_to), (&on, asked), band()),
+                    mate_holds((&on, asked), &at.to_affine(), band()),
+                ]
+            };
+            for asked in moved(&to, 0.5 * zero) {
+                let said = answers(&asked);
+                assert!(
+                    !said.contains(&Some(false)),
+                    "{on:?} on {asked:?}: {said:?}"
+                );
+            }
+            for asked in moved(&to, 1.2 * out) {
+                let said = answers(&asked);
+                assert!(!said.contains(&Some(true)), "{on:?} on {asked:?}: {said:?}");
+            }
+            for asked in moved(&to, 2.0 * out) {
+                assert_eq!(answers(&asked), [Some(false); 2], "{on:?} on {asked:?}");
+            }
+        }
+    }
+}
+
+/// **Over random pairs of mates, `mate_holds` says where a pose stands
+/// against the band, and a mate is said to imply another only where every
+/// pose it allows holds the other**: every pair of kinds, on shared and
+/// separate lines, along shared, turned-round, square and free
+/// directions, the second mate exact, inside the tolerance, just past the
+/// band or a millimetre off.
+///
+/// The floors are the band's, and the rounding of the reads over the
+/// session box, a turn's lever. At a tolerance of 1e-12 the second is as
+/// large as the first, and a pair that agrees may be answered `None`; it
+/// is never answered `Some(false)`.
 #[test]
 fn rv_random_pairs_are_implied_only_where_every_pose_holds() {
-    let eps = band().zero();
+    let (zero, out) = (band().zero(), band().escalate());
+    // An axis's foot moves with its tilt too, by less than a twentieth
+    // of the turn's own miss for a body this near.
+    let near = 1.05;
+    // This file and the door read one turned direction; their cross
+    // products each round within two units.
+    let read = 2.0 * UNIT_ROUNDOFF * arm();
+    // A sampled pose is a short chain of motions.
+    let sampled = SHORT_CHAIN_ULPS * UNIT_ROUNDOFF * arm();
     let mut dice = Dice(0x9796_0001);
-    let mut said = std::collections::BTreeMap::<(usize, usize), [usize; 3]>::new();
+    let mut said = std::collections::BTreeMap::<(usize, usize), usize>::new();
     let mut wrong = Vec::new();
     let kind = |k: usize, p: Point3<f64>, d: UnitVec3<f64>| match k {
         0 => PoseValue::Direction { dir: d },
         1 => PoseValue::axis_through(p, d),
-        2 => PoseValue::Plane {
-            normal: d,
-            offset: d.get().dot(p - Point3::origin()),
-        },
+        2 => PoseValue::plane_through(p, d),
         3 => PoseValue::Point { position: p },
         _ => PoseValue::Frame(RigidMotion::aimed(p, d).unwrap()),
     };
-    for round in 0..6000 {
+    for round in 0..1500 {
         let far = [0.05, 1.0, 50.0][dice.of(3)];
         let p = Point3::new(far * dice.roll(), far * dice.roll(), far * dice.roll());
         let d = dice.unit();
@@ -344,11 +427,11 @@ fn rv_random_pairs_are_implied_only_where_every_pose_holds() {
         let other = kind(j, q, e);
         let to = carried(at, &on);
         let agrees = carried(at, &other);
-        let off = [0.0, 0.0, 0.1 * eps, 5.0 * eps, 100.0 * eps, 1e-3][dice.of(6)];
+        let off = [0.0, 0.0, 0.5 * zero, 1.5 * out, 100.0 * out, 1e-3][dice.of(6)];
         let nudge = if dice.of(2) == 0 {
             slide(dice.unit().get() * off)
         } else {
-            turn(at.transform_point(q), dice.unit(), off)
+            turn(at.transform_point(q), dice.unit(), off / arm())
         };
         let other_to = carried(nudge, &agrees);
         let mut worst = 0.0_f64;
@@ -357,26 +440,31 @@ fn rv_random_pairs_are_implied_only_where_every_pose_holds() {
             let misses = apart(&carried(x, &other), &other_to);
             worst = worst.max(misses);
             let holds = mate_holds((&other, &other_to), &x.to_affine(), band());
-            // Off by ten times what the tolerance lets pass is no hold.
-            if holds == Some(true) && misses > 20.0 * eps || holds == Some(false) && misses < 1e-13
-            {
+            let honest = match holds {
+                Some(true) => misses <= near * zero + read,
+                None => misses >= zero / near - read && misses <= near * out + read,
+                Some(false) => misses >= out / near - read,
+            };
+            if !honest {
                 wrong.push(format!("{round}: holds {holds:?} off by {misses:e}"));
             }
         }
         let implied = mate_implies((&on, &to), (&other, &other_to), band());
-        if implied == Some(true) && worst > 20.0 * eps
-            || implied == Some(false) && worst < 1e-13
-            || implied.is_none() && (off == 0.0 && worst < 1e-13)
-        {
+        // The mate's own pose misses by one threshold, and a turn about an
+        // axis a threshold off moves what it carries by two more.
+        let honest = match implied {
+            Some(true) => worst <= 3.0 * near * zero + sampled,
+            None => worst >= zero / 2.0 - sampled && worst <= 3.0 * near * out + sampled,
+            // A no rests on one read past the band, and a turn about an
+            // axis reads twice its offset.
+            Some(false) => worst > zero.max(out / 2.0 - sampled),
+        };
+        if !honest {
             wrong.push(format!(
                 "{round}: {on:?} implies {other:?} on {other_to:?} {implied:?}, off by {worst:e}"
             ));
         }
-        said.entry((k, j)).or_default()[match implied {
-            Some(false) => 0,
-            Some(true) => 1,
-            None => 2,
-        }] += 1;
+        *said.entry((k, j)).or_default() += 1;
     }
     assert!(
         wrong.is_empty(),
@@ -385,4 +473,64 @@ fn rv_random_pairs_are_implied_only_where_every_pose_holds() {
         &wrong[..wrong.len().min(8)]
     );
     assert_eq!(said.len(), 25, "every pair of kinds met");
+}
+
+/// **What the kept mate leaves free is read, and not its one pose alone**:
+/// on a copy standing unturned that pose holds both mates of each pair,
+/// and the kept mate's turns and slides do not. Two plates with an axis
+/// mate on each of two holes are the first.
+#[test]
+fn rv_a_mate_beside_its_parallel_is_not_implied_by_an_unturned_copy() {
+    let z = unit(0.0, 0.0, 1.0);
+    let (p, q) = (Point3::new(0.02, 0.01, 0.05), Point3::new(0.05, 0.01, 0.0));
+    let pairs = [
+        (PoseValue::axis_through(p, z), PoseValue::axis_through(q, z)),
+        (
+            PoseValue::Point { position: p },
+            PoseValue::Point { position: q },
+        ),
+        (
+            PoseValue::Direction { dir: z },
+            PoseValue::axis_through(p, z),
+        ),
+        (
+            PoseValue::Direction { dir: z },
+            PoseValue::plane_through(p, z),
+        ),
+        (
+            PoseValue::plane_through(p, z),
+            PoseValue::plane_through(p, unit(0.0, 1.0, 0.0)),
+        ),
+    ];
+    for at in [RigidMotion::identity(), slide(Vec3::new(0.3, -0.2, 0.1))] {
+        for (kept, other) in &pairs {
+            let (kept_to, other_to) = (carried(at, kept), carried(at, other));
+            let holds = mate_holds((other, &other_to), &at.to_affine(), band());
+            assert_eq!(holds, Some(true), "premise: {other:?} held");
+            let implied = mate_implies((kept, &kept_to), (other, &other_to), band());
+            assert_eq!(implied, Some(false), "{kept:?} beside {other:?}");
+        }
+    }
+}
+
+/// **A mate of two different kinds is no mate**, and neither door
+/// answers for one, whichever side of the question it stands on.
+#[test]
+fn a_mate_of_two_kinds_is_not_answered() {
+    let at = stands();
+    for on in poses() {
+        for to in poses() {
+            if on.kind() == to.kind() {
+                continue;
+            }
+            let whole = PoseValue::Point {
+                position: Point3::origin(),
+            };
+            let whole_to = carried(at, &whole);
+            let (odd, sound) = ((&on, &to), (&whole, &whole_to));
+            assert_eq!(mate_holds(odd, &at.to_affine(), band()), None);
+            assert_eq!(mate_implies(odd, sound, band()), None);
+            assert_eq!(mate_implies(sound, odd, band()), None);
+        }
+    }
 }

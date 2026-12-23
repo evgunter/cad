@@ -2,8 +2,8 @@
 //! parts.** The census parts two solids' faces along directions their
 //! own geometry aims (an axis toward the other face's nearest boundary
 //! point, an arc's chord, the line between two axes or centres) and
-//! reads a sphere patch no further than its rim at a pole it does not
-//! hold (`cross_solid_apart`). The operand gate and the split's carrier
+//! reads a sphere, torus or spindle patch no further than its rim where
+//! it does not hold its carrier's crest (`cross_solid_apart`). The operand gate and the split's carrier
 //! gate refuse a face kind only through a pair or a plane it may meet,
 //! and read the same directions and the same reach
 //! (`topo::separating::faces_apart`, `cover::face_cover_toward`).
@@ -12,7 +12,7 @@
 //! containment fallback's section pass reads it against the faces it may
 //! meet) or a certified `Approx` (off the operand gate's roster), set
 //! beside a rod's wall or between the two lumps a bar leaves cut through
-//! a ball.
+//! a ball or a ring.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -289,4 +289,74 @@ fn a_split_between_the_lumps_clears_their_sphere_patches() {
             split.err()
         );
     }
+}
+
+/// The two lumps a ring torus (`R = 8`, `r = 2`, about `z`) leaves of the
+/// bar `[5, 11] × [−0.2, 0.25] × zs`, each holding a patch of the torus
+/// bounded by spiric arcs, whose cover is the whole tube
+/// (`x ∈ [−10, 10]`). The ring's seams are its top and bottom circles and a
+/// meridian a radian off the bar, so none is on a patch.
+fn ring_lumps(zs: (f64, f64)) -> AtRestBody<f64> {
+    let ring = sweep::test_support::revolved_about_y(
+        vec![(Point2::new(8.0, -2.0), 1.0), (Point2::new(8.0, 2.0), 1.0)],
+        sweep::Revolution::Full,
+        tol(),
+    );
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let stood = moved(&ring, Some((Vec3::unit_x(), FRAC_PI_2)), still);
+    let stood = moved(&stood, Some((Vec3::unit_z(), 1.0)), still);
+    let bar = sweep::test_support::brick::<f64>((5.0, 11.0), (-0.2, 0.25), zs, tol());
+    let Ok(BooleanResult::Body(lumps)) = topo::subtract(
+        &finished("the bar", bar, tol()),
+        &finished("the ring", stood, tol()),
+        tol(),
+    ) else {
+        panic!("bar ∖ ring builds");
+    };
+    lumps.body
+}
+
+/// **A torus patch reads no further than its boundary where it does not
+/// hold its carrier's crest, and to the crest where it does**, though its
+/// cover is the whole tube.
+///
+/// The [`ring_lumps`] over `z ∈ [0.1, 0.4]` hold neither crest along `x`:
+/// their patches lie in `x ∈ [6, 6.05]` and `[9.95, 10]`. An `Approx` cap
+/// stood between them at `x = 7.5` and `9.9`, inside the tube, parts from
+/// both, and the union is the three solids; splits by planes clear of both
+/// patches, inside the lumps and between them, build.
+///
+/// Over `z ∈ [−0.1, 0.4]` the outer patch holds the crest `(10, 0, 0)`,
+/// and its boundary stays under `x = 9.9985`. The plane `x = 9.9995` meets
+/// no edge of the patch and cuts it near the crest, so what refuses the
+/// split is the patch's reach. Red where a pair door or the split's gate reads
+/// a torus face by its cover alone, and where a held crest is dropped.
+#[test]
+fn a_cap_and_a_split_between_a_rings_lumps_clear_their_torus_patches() {
+    let lumps = ring_lumps((0.1, 0.4));
+    let [_, (name, cap)] = caps();
+    let apart = volume("the lumps", &lumps) + 4.0;
+    for x in [7.5, 9.9] {
+        let built = union_of(&lumps, &stood_at(name, &cap, x));
+        assert!(side_by_side(&built, 3, apart), "{name} at {x}: {built:?}");
+    }
+    for c in [5.9, 6.5, 8.0, 9.9] {
+        let split = topo::split(&lumps, &plane_at(c, Vec3::unit_x()), tol());
+        assert!(split.is_ok(), "the plane x = {c}: {:?}", split.err());
+    }
+    let holding = ring_lumps((-0.1, 0.4));
+    let split = topo::split(&holding, &plane_at(9.9995, Vec3::unit_x()), tol());
+    assert!(
+        matches!(
+            split,
+            Err(topo::SplitError::Reduce(
+                topo::SplitReduceError::CurvedBooleanUnsupported {
+                    kind: geom::SurfaceKind::Torus,
+                    ..
+                }
+            ))
+        ),
+        "the plane x = 9.9995 cuts the patch: {:?}",
+        split.err()
+    );
 }

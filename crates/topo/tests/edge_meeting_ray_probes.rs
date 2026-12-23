@@ -149,9 +149,11 @@ fn probe_needles_point_in_solid() {
             ("far", Point3::new(0.5, 0.5 * w, 3.0 * w + 30.0 * e)),
             ("beyond", Point3::new(1.5, 0.5 * w, 0.5 * w)),
         ] {
+            let watch = geom_core::k_stats::door_watch::watch();
             let bracket = geom_core::k_stats::Bracket::open();
             let got = topo::point_in_solid(&body, q, band, tol);
             let log = bracket.finish();
+            let answered = watch.finish();
             let mut in_band: Vec<&str> = log
                 .escalations
                 .iter()
@@ -159,18 +161,11 @@ fn probe_needles_point_in_solid() {
                 .collect();
             in_band.sort_unstable();
             in_band.dedup();
-            let aimed = log
-                .verdicts
-                .iter()
-                .filter(|v| v.predicate.starts_with("side_at_infinity"))
-                .count();
-            let volume = log
-                .verdicts
-                .iter()
-                .filter(|v| v.predicate == "bool_point_in_solid_infinity")
-                .count();
+            // The readers' rays leave nothing on the log: which attempt
+            // answered each question is the door watch's to say.
+            let answered: Vec<_> = answered.iter().map(|a| (a.name, a.at)).collect();
             println!(
-                "EMR pis eps={e:e} m={m} {name}: {} | in band on {} rows {in_band:?} | aimed verdicts {aimed} | volume verdicts {volume}",
+                "EMR pis eps={e:e} m={m} {name}: {} | in band on {} rows {in_band:?} | answered at attempt {answered:?}",
                 short(&format!("{got:?}")),
                 log.escalations.len(),
             );

@@ -30,12 +30,13 @@ use geom::{Curve3, Surface};
 use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, SurfacePair};
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
-use crate::cell_region::{
-    CellRegion, Near, NearPiece, cell_region, lift_boundary, near_region_lifted,
-};
+use crate::cell_region::margin_rows::set_side;
+use crate::cell_region::{CellRegion, Near, NearPiece, Reach, cell_region, lift_boundary};
 use crate::clearance::{Within, head_level, head_on, piece_farthest_from_carrier, piece_off_plane};
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::{Body, FaceKey};
+
+mod door_rows;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -49,8 +50,13 @@ fn band() -> Band {
 #[derive(Clone, Copy, Debug)]
 enum Kind {
     Sphere(f64),
+    /// The major radius, then the tube's: a spindle's sheet where the first
+    /// is the less.
     Torus(f64, f64),
     Cone(f64),
+    /// Its rulings meet nowhere, where a cone's meet at the apex: only the
+    /// door's rows ([`door_rows`]) ask for that, and only they build it.
+    Cylinder(f64),
 }
 
 /// A right-handed frame: where the carrier stands.
@@ -100,7 +106,8 @@ impl Pose {
 }
 
 /// **A chart rectangle of a carrier**: `u` its azimuths, `v` a sphere's
-/// latitudes, a torus's tube angles or a cone's slants. A sphere's `v`
+/// latitudes, a torus's tube angles, a cone's slants or a cylinder's
+/// heights. A sphere's `v`
 /// ending at `π/2`, or a cone's starting at 0, is a triangle with the
 /// pole or the apex its vertex.
 #[derive(Clone, Copy, Debug)]
@@ -122,6 +129,7 @@ impl Patch {
                 let (s, c) = a.sin_cos();
                 (v * s, v * c, (s, c), (c, -s))
             }
+            Kind::Cylinder(r) => (r, v, (0.0, 1.0), (1.0, 0.0)),
         };
         let turn = |(r, h): (f64, f64)| self.pose.along([r * cu, r * su, h]);
         (
@@ -141,6 +149,7 @@ impl Patch {
                 let (s, c) = a.sin_cos();
                 (rho * c - h.abs() * s).abs()
             }
+            Kind::Cylinder(r) => (rho - r).abs(),
         }
     }
 
@@ -157,6 +166,7 @@ impl Patch {
             // The mirror nappe's slants are negative, its azimuth no
             // matter: no rectangle holds one.
             Kind::Cone(_) => (u, rho.hypot(h).copysign(h)),
+            Kind::Cylinder(_) => (u, h),
         }
     }
 
@@ -174,6 +184,10 @@ impl Patch {
                 frame,
                 radius: geom::Radius::fixture(f(r), tol()),
             },
+            Kind::Torus(big, r) if big < r => Surface::Spindle {
+                frame,
+                sheet: geom::SpindleSheet::fixture(f(big), f(r), tol()),
+            },
             Kind::Torus(big, r) => Surface::Torus {
                 frame,
                 ring: geom::RingTorus::fixture(f(big), f(r), tol()),
@@ -181,6 +195,10 @@ impl Patch {
             Kind::Cone(a) => Surface::Cone {
                 frame,
                 half_angle: geom::HalfAngle::fixture(f(a)),
+            },
+            Kind::Cylinder(r) => Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(f(r), tol()),
             },
         }
     }
@@ -190,7 +208,7 @@ impl Patch {
         let out = self.pose.along([u.cos(), u.sin(), 0.0]);
         let normal = out.cross(self.pose.z);
         let carrier = match self.kind {
-            Kind::Cone(_) => None,
+            Kind::Cone(_) | Kind::Cylinder(_) => None,
             Kind::Sphere(r) => Some((self.pose.o, normal, r, out)),
             Kind::Torus(big, r) => Some((self.pose.o + out * big, normal, r, out)),
         };
@@ -235,8 +253,15 @@ impl Patch {
     /// the carrier's intersection with its side's plane: the
     /// rectangle's face, then the rest's.
     fn body<T: geom_core::Decide + crate::props::AtRestPolicy>(&self) -> (Body<T>, [FaceKey; 2]) {
+        self.bounded_by(&self.sides())
+    }
+
+    /// [`Self::body`], its face bounded by `sides` in turn.
+    fn bounded_by<T: geom_core::Decide + crate::props::AtRestPolicy>(
+        &self,
+        sides: &[Side],
+    ) -> (Body<T>, [FaceKey; 2]) {
         let f = T::from_f64;
-        let sides = self.sides();
         let mut body = Body::<T>::new();
         let seed = body
             .mvfs(sides[0].ends[0].map(f), FaceSense::ALONG)
@@ -438,12 +463,11 @@ fn posed(patch: Patch, pose: Pose) -> Patch {
 
 /// **A head ends where its edge leaves the level, or past the band**: an
 /// edge that leaves the rectangle's corner over its interior (a sphere's
-/// pole among them), a line as
-/// built and a circle of radius `0.05` turned, at sines 0.1, 0.5 and
-/// 0.85.
+/// pole and a cone's apex among them), a line as built and a circle of
+/// radius `0.05` turned, at sines from `1e-6` to 0.85.
 ///
-/// Up to a sine of 0.5 each head reaches its leave, and at 0.85 from the
-/// pole, whose sides stand near a right angle from the edge. At 0.85 from
+/// Up to a sine of 0.8 each head reaches its leave, and at 0.85 from the
+/// pole and the apex, whose sides stand farther from the edge. At 0.85 from
 /// a square corner the edge rises close beside the two sides, at `π/4` to
 /// each. Let `x` be the ratio of its distance from the carrier to its
 /// distance from a side. The side's own stratum holds the head until the
@@ -454,8 +478,9 @@ fn posed(patch: Patch, pose: Pose) -> Patch {
 ///
 /// Red where a face on any of the three carriers is not read (the head
 /// ends at the corner's reach, inside the band at a half), its station is
-/// placed at the band and not at the trim's error, or a foot near a pole
-/// names no station.
+/// placed at the band and not at the trim's error, a foot near a pole or
+/// an apex names no place, or the trim is cleared from the edge itself and
+/// not from its path.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
 // bracket; the bound carries the row's body to the clearance engine's doors, which read it
 fn heads_reach<
@@ -479,6 +504,10 @@ fn heads_reach<
         v: (0.0, 1.5),
         ..CONE
     };
+    let fan = Patch {
+        u: (-1.4, 1.4),
+        ..tipped
+    };
     // The corner, and the direction into the face there.
     let rows = [
         ("a sphere", SPHERE, (0.25, -0.25), FRAC_PI_4),
@@ -499,53 +528,53 @@ fn heads_reach<
             (1.25, 1.5),
             -3.0 * FRAC_PI_4,
         ),
+        ("a cone, from its apex", fan, (0.0, 0.0), FRAC_PI_2),
+        // A side of the face stands a third of a radian off the edge.
+        ("a cone, from its apex", fan, (0.7, 0.0), FRAC_PI_2),
     ];
     let mut short = Vec::new();
     for (what, patch, corner, phi) in rows {
         for (pose, r) in [(Pose::as_built(), None), (Pose::turned(), Some(0.05))] {
             let patch = posed(patch, pose);
             let (body, [face, _]) = patch.body::<T>();
-            for sine in [0.1, 0.5, 0.85] {
-                {
-                    let edge = patch.leaving(corner, phi, sine, r);
-                    let (curve, per) = edge.curve();
-                    let head: Within =
-                        head_on(&body, face, &curve, (0.0, 0.05 * per), band()).unwrap();
-                    // The leave: the first length where the edge stands
-                    // the level off the carrier, its feet in the face.
-                    let (mut a, mut b) = (0.0, 4.0 * level / sine);
-                    for _ in 0..80 {
-                        let m = 0.5 * (a + b);
-                        if patch.off(edge.at(m)) <= level {
-                            a = m;
-                        } else {
-                            b = m;
-                        }
-                    }
-                    let got = head.reached / per;
-                    let ends = if sine > 0.8 {
-                        // The share of its leave the head reaches: `x`, or
-                        // from the pole the whole of it.
-                        let share = if phi == -FRAC_PI_2 {
-                            1.0
-                        } else {
-                            sine / (sine * sine + 0.5 * (1.0 - sine * sine)).sqrt()
-                        };
-                        // A hundred roundings of a coordinate: at ε 1e-12
-                        // the turned circle's head ends 2.7e-14 short.
-                        let rounding = 5e-14;
-                        got >= 0.999 * share * a - rounding
-                            && got <= a * 1.000_01
-                            && patch.off(edge.at(got)) >= band().escalate()
+            for sine in [1e-6, 1e-4, 1e-2, 0.1, 0.5, 0.8, 0.85] {
+                let edge = patch.leaving(corner, phi, sine, r);
+                let (curve, per) = edge.curve();
+                let head: Within = head_on(&body, face, &curve, (0.0, 0.05 * per), band()).unwrap();
+                // The leave: the first length where the edge stands the
+                // level off the carrier, its feet in the face.
+                let (mut a, mut b) = (0.0, level);
+                while patch.off(edge.at(b)) <= level {
+                    (a, b) = (b, 1.05 * b);
+                }
+                for _ in 0..80 {
+                    let m = 0.5 * (a + b);
+                    if patch.off(edge.at(m)) <= level {
+                        a = m;
                     } else {
-                        (0.999 * a..=a * 1.000_01).contains(&got)
-                    };
-                    if !ends {
-                        short.push(format!(
-                            "{what} {r:?} sine {sine}: {got:e} of {a:e} {:?}",
-                            head.stop
-                        ));
+                        b = m;
                     }
+                }
+                // At a wide ε the shallowest edge ends before it leaves.
+                let a = a.min(0.05);
+                let got = head.reached / per;
+                // The share of its leave the head reaches: `x` from a
+                // square corner at the steepest, else the whole of it.
+                let square = phi.abs() != FRAC_PI_2;
+                let share = if sine > 0.8 && square {
+                    sine / (sine * sine + 0.5 * (1.0 - sine * sine)).sqrt()
+                } else {
+                    1.0
+                };
+                // A hundred roundings of a coordinate: at ε 1e-12 the
+                // turned circle's head ends 2.7e-14 short.
+                let rounding = 5e-14;
+                let past = share == 1.0 || patch.off(edge.at(got)) >= band().escalate();
+                if !(past && got >= 0.999 * share * a - rounding && got <= a * 1.000_01) {
+                    short.push(format!(
+                        "{what} {r:?} sine {sine}: {got:e} of {a:e} {:?}",
+                        head.stop
+                    ));
                 }
             }
         }
@@ -561,6 +590,48 @@ fn a_head_reaches_its_leave_on_each_carrier_at_f64() {
 #[test]
 fn a_head_reaches_its_leave_on_each_carrier_at_interval() {
     heads_reach::<Interval>();
+}
+
+/// **A head on a spindle's sheet** (an apple's, a lemon's), from two
+/// corners of a rectangle of it, turned: to the edge's leave where its path
+/// is past the band of the sides when their own strata let the edge go, and
+/// past the corner's reach at a half, where it is not. A sheet's stations
+/// are placed at the band whatever its trim certifies
+/// (`cell_region::placed_at_the_band`), so there a head may stop short, by
+/// where the halving falls. Red where a sheet's chart is not read (the head
+/// of the sine 0.1 stops where the corner's sides leave the level).
+#[test]
+fn a_head_reaches_its_leave_on_a_spindles_sheet() {
+    let level = head_level(band());
+    for (big, r) in [(0.4, 1.0), (-0.1, 0.9)] {
+        let patch = Patch {
+            kind: Kind::Torus(big, r),
+            pose: Pose::turned(),
+            u: (-0.5, 0.7),
+            v: (-0.3, 0.6),
+        };
+        let (body, [face, _]) = patch.body::<f64>();
+        for (corner, phi) in [((-0.5, -0.3), FRAC_PI_4), ((0.7, 0.6), -3.0 * FRAC_PI_4)] {
+            for sine in [1e-4, 1e-2, 0.1, 0.5] {
+                let edge = patch.leaving(corner, phi, sine, None);
+                let (curve, per) = edge.curve();
+                let len = 0.05;
+                let head = head_on(&body, face, &curve, (0.0, len * per), band()).unwrap();
+                let got = head.reached / per;
+                let off = patch.off(edge.at(got));
+                let leaves = off >= 0.999 * level || got >= len;
+                assert!(
+                    off <= 1.000_01 * level
+                        && if sine < 0.5 {
+                            leaves
+                        } else {
+                            got > 1.2 * level
+                        },
+                    "{big} {r} from {corner:?} at sine {sine}: {got:e}, {off:e} off there"
+                );
+            }
+        }
+    }
 }
 
 /// Where the set of `face`'s carrier within `within` of `edge` over
@@ -582,11 +653,14 @@ fn placed<
     let piece = edge.piece(len);
     let stored = body.face(face).unwrap().surface().unwrap();
     let surface = geom_core::scalar_map::Reads::read_brackets(stored);
-    near_region_lifted(
+    set_side(
         body,
         face,
         (stored, &surface, &lift_boundary(body, face, band())),
-        &Near { piece, within },
+        &Near {
+            piece,
+            reach: Reach::of(within),
+        },
         uv,
         band(),
     )
