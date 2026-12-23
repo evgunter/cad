@@ -2154,6 +2154,40 @@ shared material at a boundary touch certify the interiors apart, which
 is a flush row. A meeting is no row, and a reading it cannot take is the
 pair's `CensusUndecidable`.
 
+## What a split reads of a face at a vertex on its plane `[topo.split-face]`
+
+Where a face meets a split's plane at a vertex, the split acts on it
+only on a claim about the face's own points
+(`crates/geom-core/README.md`, "The consumed extent"), or on the wedge
+of an edge: one that lies on the plane, or the one the cut would leave.
+How the plane stands to the face's tangent plane at the vertex licenses
+no act by itself. The acts, in order:
+
+- **The face lies in the plane** where its region is `AllZero` against
+  the plane, whatever its kind. It goes whole with its material.
+- **The cut would leave a knife edge** where the material between the
+  plane and the face has a wedge of angle zero at the vertex. This is
+  the reading tier 3 makes of an edge (a crease or a tangency, above),
+  taken across the edge the cut would leave, over the face's own run
+  from the vertex. Where the plane does not lean across the face, it is
+  a tangency. At a cone's apex it is taken along each ruling on the
+  plane that bounds a sector of the face there. The split refuses a
+  tangency, and refuses in band where neither is decided. Today only a
+  cylinder's or cone's face with its material outside can leave one. The
+  rest of that edge is tier 3's to read, on the result.
+- **An edge on the plane with a corner goes by its own wedge.**
+- **An edge on the plane without one goes to the side its neighbours
+  about the vertex both lie on** where every face beside it is
+  `AllOnSide` there over its region; so does a direction drawn in a face
+  whose own side is not decided. Otherwise the split refuses: as two
+  readings that disagree where a known point of the face stands on the
+  other side, and else in band or unread.
+
+Two acts that give one thing two sides are a disagreement, and refuse;
+so is a face `AllOnSide` of one side with an edge at the vertex read on
+the other. Nothing else is asked of a face, so one that only crosses the
+plane owes no claim.
+
 ## One record per coincidence verdict `[topo.one-record]`
 
 A verdict that faces lie on one carrier ends with them on one surface
