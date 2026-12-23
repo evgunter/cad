@@ -8,19 +8,20 @@
 //! ([`landings`]), by the co-surface arm: the edge against the leg's
 //! plane, or the leg against the edge's, as the arm's direction table
 //! fixes, and the root then on both planes' section curves. A spline
-//! edge is crossed with the leg's plane, or on a torus with the surface
-//! square to it along a parallel leg, by the curve × face table's ring
-//! composite, the table's own arm at the door's scalar.
+//! edge is crossed by the curve × face table's ring composite, the table's
+//! own arm at the door's scalar.
 //!
 //! # Co-surface carriers
 //!
 //! A leg and an edge of one face lie on one surface, so their gap is
 //! zero in the model, and a reading of it reads only the construction's
-//! rounding. Where they meet is instead a crossing of a plane: the
-//! leg's plane cuts the surface in the leg and a few other curves (a
-//! cylinder's meridian plane in two rulings, a cone's in four
-//! half-generators, a torus's planes in two circles), so a root of the
-//! edge against it is a meeting where it lies on the leg's own curve
+//! rounding. Where they meet is instead a crossing of the leg's plane, or
+//! for a parallel leg whose plane does not hold the face's normals, of the
+//! sphere square to the face along it. Either cuts the surface in the leg
+//! and a few other curves (a cylinder's meridian plane in two rulings, a
+//! cone's in four half-generators, a torus's planes in two circles), so a
+//! root of the edge against it is a meeting where it lies on the leg's own
+//! curve
 //! ([`Section`](geom_brep::curve_pair::on_surface::Section)). A leg read across an edge's plane crosses the
 //! surface's section by that plane, and how far along the leg the edge
 //! may be from there is the meeting's reach. That is `geom_brep`'s co-surface arm
@@ -426,10 +427,10 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     use geom_brep::curve_pair::on_surface::OnEdge;
     use geom_brep::roots::Unsettled;
     let curve = leg.course.curve();
-    let on_leg = |y: Point3<T>, reach: Option<T>| -> Result<bool, Fault> {
+    let on_leg = |section, y: Point3<T>, reach: Option<T>| -> Result<bool, Fault> {
         on_section(
             curve
-                .section_of(y, reach, D::COMPONENT, band)
+                .on_section(section, y, reach, D::COMPONENT, band)
                 .map_err(reached)?,
         )
     };
@@ -440,8 +441,8 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     let off_leg = |y, reach| off_leg(&values, y, reach, D::AT, band);
     // An edge in the leg's plane: run along where it lies on the leg's
     // own curve, read at its middle.
-    let in_plane = || -> Result<Vec<Landing<T>>, Fault> {
-        if on_leg(edge.at(geom::mid_param(edge.t0, edge.t1)), None)? {
+    let in_plane = |section| -> Result<Vec<Landing<T>>, Fault> {
+        if on_leg(section, edge.at(geom::mid_param(edge.t0, edge.t1)), None)? {
             leg.along(edge, D::AT, band)?;
         }
         Ok(Vec::new())
@@ -451,11 +452,12 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     // ([`Leg::place`]).
     let span = || leg.course.span();
     let meetings = match on.meet(&curve, span, D::COMPONENT, band) {
-        Ok(Met::InPlane) => return in_plane(),
+        Ok(Met::InPlane(section)) => return in_plane(section),
         Ok(Met::Touch) => return Err(RayFault::Graze),
         Ok(Met::Meets(meetings)) => meetings,
         Err(MeetRefusal::Windows {
             read,
+            section,
             found,
             windows,
         }) => {
@@ -483,7 +485,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                     Ok(off_leg(
                         y.map(T::without_tangent),
                         Some(MeetingReach::Space(reach.without_tangent())),
-                    ) || !on_leg(y, Some(reach))?)
+                    ) || !on_leg(section, y, Some(reach))?)
                 }
                 // A crossing the kernel could not place along the edge for
                 // every point it could stand at: no reading of it carries a
@@ -1327,10 +1329,10 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
             };
             // The heading and the face's side are read at the point and
             // the edge's parameter alone, and stand for the whole reach.
-            // An edge read across the leg's plane, or the surface square to
-            // a torus along it: the side's sign is the edge's side of that
-            // surface, which the crossing's door proved one-signed over its
-            // bracket.
+            // An edge read across the leg's plane, or the sphere square to
+            // the face along it: the side's sign is the edge's side of that
+            // surface, which stands along the face's normals on the leg and
+            // which the crossing's door proved one-signed over its bracket.
             //
             // A leg read across the edge's plane: the sine at which the two
             // cross keeps its sign from the root to the edge's own crossing.
