@@ -1,5 +1,5 @@
 import sys,glob,re,os
-D=sys.argv[1]; mode=sys.argv[2] if len(sys.argv)>2 else 'all'
+D=sys.argv[1] if len(sys.argv)>1 else ""; mode=sys.argv[2] if len(sys.argv)>2 else 'all'
 def rd(f):
     if not os.path.exists(f): return None
     L=open(f).read().split('\n'); row=next((l for l in L if l.startswith('ROW ')),None)

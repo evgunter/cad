@@ -1,5 +1,5 @@
 diff --git a/crates/editor-core/tests/a_boxed_rectangle_certifies_over_its_box.rs b/crates/editor-core/tests/a_boxed_rectangle_certifies_over_its_box.rs
-index 9bdfe31d0..892eb2066 100644
+index 9bdfe31d00..892eb20661 100644
 --- a/crates/editor-core/tests/a_boxed_rectangle_certifies_over_its_box.rs
 +++ b/crates/editor-core/tests/a_boxed_rectangle_certifies_over_its_box.rs
 @@ -29,7 +29,7 @@ use geom_core::{SymRules, Tol};
@@ -21,7 +21,7 @@ index 9bdfe31d0..892eb2066 100644
      r.push(DocEdit::DeclareVar {
          name: VarName::from_static("w"),
 diff --git a/crates/editor-core/tests/a_driven_leaf_holds_its_members_wall_normals.rs b/crates/editor-core/tests/a_driven_leaf_holds_its_members_wall_normals.rs
-index b9bde20f3..b361c69d0 100644
+index b9bde20f3e..b361c69d00 100644
 --- a/crates/editor-core/tests/a_driven_leaf_holds_its_members_wall_normals.rs
 +++ b/crates/editor-core/tests/a_driven_leaf_holds_its_members_wall_normals.rs
 @@ -82,7 +82,7 @@ fn named(name: &'static str) -> Formula {
@@ -34,7 +34,7 @@ index b9bde20f3..b361c69d0 100644
      // The quotient hop's boxes sit inside the band, so `v − w` reads
      // Zero over the whole box with nothing to prove it.
 diff --git a/crates/editor-core/tests/a_gather_records_its_gate_once_at_every_taker.rs b/crates/editor-core/tests/a_gather_records_its_gate_once_at_every_taker.rs
-index 78d1bac9e..3018a0d3d 100644
+index 78d1bac9e4..3018a0d3dd 100644
 --- a/crates/editor-core/tests/a_gather_records_its_gate_once_at_every_taker.rs
 +++ b/crates/editor-core/tests/a_gather_records_its_gate_once_at_every_taker.rs
 @@ -41,7 +41,7 @@ fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
@@ -47,7 +47,7 @@ index 78d1bac9e..3018a0d3d 100644
      r.push(DocEdit::DeclareVar {
          name: VarName::from_static("theta"),
 diff --git a/crates/editor-core/tests/a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs b/crates/editor-core/tests/a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs
-index c0de98776..699244e57 100644
+index c0de987768..699244e579 100644
 --- a/crates/editor-core/tests/a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs
 +++ b/crates/editor-core/tests/a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs
 @@ -23,7 +23,7 @@ use geom_core::Tol;
@@ -60,7 +60,7 @@ index c0de98776..699244e57 100644
      r.push(DocEdit::DeclareVar {
          name: VarName::from_static("depth"),
 diff --git a/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs b/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs
-index 4ad1083d8..a6125a3fa 100644
+index 4ad1083d88..a6125a3fa9 100644
 --- a/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs
 +++ b/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs
 @@ -34,7 +34,7 @@ use editor_core::{
@@ -73,7 +73,7 @@ index 4ad1083d8..a6125a3fa 100644
      let (doc, _) = step(
          doc,
 diff --git a/crates/editor-core/tests/all.rs b/crates/editor-core/tests/all.rs
-index 77233484b..042d30fc7 100644
+index 77233484b7..042d30fc7c 100644
 --- a/crates/editor-core/tests/all.rs
 +++ b/crates/editor-core/tests/all.rs
 @@ -1085,3 +1085,9 @@ mod review_binders_delta;
@@ -87,7 +87,7 @@ index 77233484b..042d30fc7 100644
 +#[path = "zz_member.rs"]
 +mod zz_member;
 diff --git a/crates/editor-core/tests/corpus_finish_count.rs b/crates/editor-core/tests/corpus_finish_count.rs
-index 9c0dd6aaa..f59daa6d5 100644
+index 9c0dd6aaaa..f59daa6d5c 100644
 --- a/crates/editor-core/tests/corpus_finish_count.rs
 +++ b/crates/editor-core/tests/corpus_finish_count.rs
 @@ -15,7 +15,7 @@ use geom_core::Tol;
@@ -100,7 +100,7 @@ index 9c0dd6aaa..f59daa6d5 100644
          .into_iter()
          .map(|d| {
 diff --git a/crates/editor-core/tests/docm9_range.rs b/crates/editor-core/tests/docm9_range.rs
-index 35d264418..9d28f7b8d 100644
+index 35d2644181..9d28f7b8da 100644
 --- a/crates/editor-core/tests/docm9_range.rs
 +++ b/crates/editor-core/tests/docm9_range.rs
 @@ -171,7 +171,7 @@ fn slab_slot(depth: f64) -> (ProfileDoc, RecipeNodeId) {
@@ -113,7 +113,7 @@ index 35d264418..9d28f7b8d 100644
      declare(&mut r, "depth", 1.0);
      r.push(DocEdit::DeclareVar {
 diff --git a/crates/editor-core/tests/gap_reads_a_cell_against_a_round_face.rs b/crates/editor-core/tests/gap_reads_a_cell_against_a_round_face.rs
-index cb36dabfd..355502d40 100644
+index cb36dabfd0..355502d400 100644
 --- a/crates/editor-core/tests/gap_reads_a_cell_against_a_round_face.rs
 +++ b/crates/editor-core/tests/gap_reads_a_cell_against_a_round_face.rs
 @@ -143,7 +143,7 @@ fn cube_at(doc: ProfileDoc, corner: V) -> (ProfileDoc, SitedRef, SitedRef) {
@@ -144,7 +144,7 @@ index cb36dabfd..355502d40 100644
      if bore {
          [mid[0] + 0.2, mid[1] - 0.1, mid[2] - 0.5]
 diff --git a/crates/editor-core/tests/m10_3_driver_interval.rs b/crates/editor-core/tests/m10_3_driver_interval.rs
-index 664c7baa2..ad7b9fbf9 100644
+index 664c7baa20..ad7b9fbf9b 100644
 --- a/crates/editor-core/tests/m10_3_driver_interval.rs
 +++ b/crates/editor-core/tests/m10_3_driver_interval.rs
 @@ -186,7 +186,7 @@ pub(crate) fn notch_with(nominal: f64, dist: Distribution, height: Formula) -> P
@@ -157,7 +157,7 @@ index 664c7baa2..ad7b9fbf9 100644
      r.push(DocEdit::DeclareVar {
          name: name("hole_r"),
 diff --git a/crates/editor-core/tests/m10_4_stackup_interval.rs b/crates/editor-core/tests/m10_4_stackup_interval.rs
-index 9a8697b38..d4c24d726 100644
+index 9a8697b38b..d4c24d7267 100644
 --- a/crates/editor-core/tests/m10_4_stackup_interval.rs
 +++ b/crates/editor-core/tests/m10_4_stackup_interval.rs
 @@ -390,7 +390,7 @@ fn kink(dist: Distribution) -> (ProfileDoc, VarId) {
@@ -170,7 +170,7 @@ index 9a8697b38..d4c24d726 100644
      r.push(DocEdit::DeclareVar {
          name: name("depth"),
 diff --git a/crates/editor-core/tests/m10_5_r1_probes_interval.rs b/crates/editor-core/tests/m10_5_r1_probes_interval.rs
-index 8adcf67b6..cf65f9d9a 100644
+index 8adcf67b6d..cf65f9d9a0 100644
 --- a/crates/editor-core/tests/m10_5_r1_probes_interval.rs
 +++ b/crates/editor-core/tests/m10_5_r1_probes_interval.rs
 @@ -926,7 +926,7 @@ fn the_fold_is_the_same_under_both_driver_schedules() {
@@ -183,7 +183,7 @@ index 8adcf67b6..cf65f9d9a 100644
      declare_with(&mut r, "place", 0.0, place_half);
      let channel = extruded(
 diff --git a/crates/editor-core/tests/m10_6_ci_rows_interval.rs b/crates/editor-core/tests/m10_6_ci_rows_interval.rs
-index 47aa81061..dce347bc5 100644
+index 47aa81061c..dce347bc54 100644
 --- a/crates/editor-core/tests/m10_6_ci_rows_interval.rs
 +++ b/crates/editor-core/tests/m10_6_ci_rows_interval.rs
 @@ -216,7 +216,7 @@ fn registry() -> Vec<Entry> {
@@ -214,7 +214,7 @@ index 47aa81061..dce347bc5 100644
      let profile = r.insert(Node::Profile(ProfileProgram {
          loops: vec![
 diff --git a/crates/editor-core/tests/m10_6_r1_probes_interval.rs b/crates/editor-core/tests/m10_6_r1_probes_interval.rs
-index 1a2246f9a..1dabed74c 100644
+index 1a2246f9ae..1dabed74c5 100644
 --- a/crates/editor-core/tests/m10_6_r1_probes_interval.rs
 +++ b/crates/editor-core/tests/m10_6_r1_probes_interval.rs
 @@ -425,7 +425,7 @@ fn a_body_against_itself_meets_itself_at_zero_clearance() {
@@ -236,7 +236,7 @@ index 1a2246f9a..1dabed74c 100644
  }
  
 diff --git a/crates/editor-core/tests/read_door_cost_interval.rs b/crates/editor-core/tests/read_door_cost_interval.rs
-index 26a16ce82..3766c4848 100644
+index 26a16ce82b..3766c48485 100644
 --- a/crates/editor-core/tests/read_door_cost_interval.rs
 +++ b/crates/editor-core/tests/read_door_cost_interval.rs
 @@ -20,7 +20,7 @@ use geom_core::Tol;
@@ -250,7 +250,7 @@ index 26a16ce82..3766c4848 100644
          doc = step(
 diff --git a/crates/editor-core/tests/zz_hist.rs b/crates/editor-core/tests/zz_hist.rs
 new file mode 100644
-index 000000000..37ccc0f86
+index 0000000000..37ccc0f860
 --- /dev/null
 +++ b/crates/editor-core/tests/zz_hist.rs
 @@ -0,0 +1,332 @@
@@ -588,10 +588,10 @@ index 000000000..37ccc0f86
 +}
 diff --git a/crates/editor-core/tests/zz_member.rs b/crates/editor-core/tests/zz_member.rs
 new file mode 100644
-index 000000000..1e2641603
+index 0000000000..1c32f0902f
 --- /dev/null
 +++ b/crates/editor-core/tests/zz_member.rs
-@@ -0,0 +1,206 @@
+@@ -0,0 +1,320 @@
 +//! NEVER MERGE. The members of a certified box, at `f64` on main: `ZZ_CASE`
 +//! names wide cases (`a;b`), each a document with boxed variables. For each
 +//! variable alone, and each offset, whether every node builds, whether the
@@ -798,9 +798,123 @@ index 000000000..1e2641603
 +        }
 +    }
 +}
++
++/// `ZZ_CASE` at the member `ZZ_OFF` metres from its nominal: the checks'
++/// report in its own words, and each interference's two copies and overlap.
++#[test]
++fn zz_say() {
++    let all = crate::zz_sweep::cases();
++    let off: f64 = std::env::var("ZZ_OFF").unwrap().parse().unwrap();
++    for want in std::env::var("ZZ_CASE").unwrap().split(';') {
++        let doc = all.iter().find(|(n, _)| n == want).expect("a case").1();
++        let (id, value) = doc
++            .free_vars()
++            .find_map(|(id, p)| match p {
++                FreeVar::Continuous {
++                    value,
++                    distribution: Some(_),
++                    ..
++                } => Some((id, *value)),
++                _ => None,
++            })
++            .unwrap();
++        let doc = doc
++            .apply(
++                &DocEdit::SetVarValue {
++                    var: editor_core::VarRef::Id(id),
++                    value: FreeValue::Continuous(value + off),
++                },
++                Tol::witness(),
++            )
++            .expect("moves")
++            .doc;
++        let ev: Evaluation<f64> = evaluate(
++            &doc,
++            None,
++            &CancelToken::new(),
++            &EvalOptions::default(),
++            Tol::witness(),
++        );
++        let report = editor_core::run_checks(
++            &doc,
++            &ev,
++            &ChecksConfig::default(),
++            &editor_core::Stop::default(),
++            Tol::witness(),
++        )
++        .expect("the checks run");
++        println!("REPORT {want} {value}{off:+e}\n{}", report.spoken(&doc));
++        for f in &report.findings {
++            if let editor_core::CheckEvidence::Interference { finding } = &f.evidence {
++                println!("SAY {want} {value}{off:+e}");
++                println!(
++                    "  a {:?}\n  b {:?}\n  overlap {:?}",
++                    finding.a, finding.b, finding.overlap
++                );
++            }
++        }
++    }
++}
++
++/// What each variable of the corpus documents named in `ZZ_CASE` (`a;b`) is:
++/// its index, value, dimension, and the first node or definition reading it.
++#[test]
++fn zz_uses() {
++    let want: Vec<String> = std::env::var("ZZ_CASE")
++        .unwrap()
++        .split(';')
++        .map(str::to_owned)
++        .collect();
++    for cd in crate::corpus::documents() {
++        if !want.iter().any(|w| w == cd.name) {
++            continue;
++        }
++        let vars: Vec<_> = cd
++            .doc
++            .free_vars()
++            .filter_map(|(id, p)| match p {
++                FreeVar::Continuous { value, dim, .. } => Some((id, *value, *dim)),
++                _ => None,
++            })
++            .collect();
++        let nodes: Vec<_> = cd
++            .doc
++            .ids()
++            .into_iter()
++            .map(|n| (n, format!("{:?}", cd.doc.node(n).unwrap())))
++            .collect();
++        for (i, (id, value, dim)) in vars.iter().enumerate() {
++            let key = format!("{id:?}");
++            let by: Vec<String> = nodes
++                .iter()
++                .filter_map(|(n, s)| {
++                    s.find(&key).map(|p| {
++                        let from = s[..p].char_indices().rev().nth(45).map_or(0, |c| c.0);
++                        let kind = s.split([' ', '(', '{']).next().unwrap_or("");
++                        format!(
++                            "{kind}@{} ..{}",
++                            format!("{n:?}")
++                                .chars()
++                                .skip(35)
++                                .take(5)
++                                .collect::<String>(),
++                            &s[from..p]
++                        )
++                    })
++                })
++                .collect();
++            println!(
++                "USES {} {i} {value} {dim:?} n{} {:?}",
++                cd.name,
++                by.len(),
++                by.first()
++            );
++        }
++    }
++}
 diff --git a/crates/editor-core/tests/zz_sweep.rs b/crates/editor-core/tests/zz_sweep.rs
 new file mode 100644
-index 000000000..88af0870c
+index 0000000000..88af0870c2
 --- /dev/null
 +++ b/crates/editor-core/tests/zz_sweep.rs
 @@ -0,0 +1,652 @@

@@ -26,3 +26,23 @@ box at `f64` and compares each with the nominal: every node's record, the
 product gather's finish record and the checks' findings. `ZZ_AT=-0.37,0.37`
 picks the members as fractions of the half-width; `ZZ_LONG=1` takes ±1e-9 to
 ±1e-4 and prints which node reads the variable.
+
+## Results
+
+`results/*.txt.gz`: each run's `END`, `ROW`, `NODE` and `ESC` lines. A
+result's suffix names its tree: `main` 070c2daef1; `del` the deletion at
+700b45667e; `all` the first integration tree (be7278878a, less its trace
+hook); `all2` 70c95e0467; `all3` ea5daeaf7e; `a4` 89209c9a78.
+
+- `r0`, `p1`: the narrow sweep, 0 to 119 (the deletion's lane) and 120 to 196.
+- `scr`, `scr16`: the screen at 1e-4, main and deletion, 1 and 16 leaves.
+  `a4`, `f4`, `h4`: the same on the integration trees, with `kitchen_sink`.
+- `lad`, `lad16`, `a1`, `g1`, `h1`: 1e-5 to 1e-7.
+- `e1`, `g2`, `f1`: every single variable at eps/16. `e0`, `g0`: the lofts
+  and the cases the deletion alone lost.
+- `rows1`, `w1`, `ctl`: rows at their own widths, the studies, the controls.
+- `t1`-`t3`, `u1`-`u3`: timings, one process at a time.
+- `members`, `say`: a certified box's members at `f64`, and the checks' report.
+
+`final.sh TREE MAIN` is the run on the final tree, in order; it resumes.
+`certs-narrow.txt` and `certs-1e-4.txt` are the variables main certifies.

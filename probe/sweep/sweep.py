@@ -26,5 +26,5 @@ def job(j):
     k='ok' if rc==0 and row else 'timeout' if rc in(124,137) else 'mem' if 'memory allocation' in o else 'rc'
     h=f'END {c} {t} {k} rc={rc} row={row} wall={d:.1f} rss={ru.ru_maxrss//1024}M\n'
     open(f+'.tmp','w').write(h+o); os.rename(f+'.tmp',f); os.remove(f+'.raw'); open(out+'/log','a').write(h)
-with ThreadPoolExecutor(W) as ex: list(ex.map(job,[(c,t) for c in cases for t in('main','del')]))
+with ThreadPoolExecutor(W) as ex: list(ex.map(job,[(c,t) for c in cases for t in os.environ.get('TREES','main,del').split(',')]))
 open(out+'/done','w').write('done\n')
