@@ -4014,3 +4014,4 @@ Times in this entry are clock readings where given. The first three items happen
   - Review: **M, single, FULL.** It changes what every reading of a cone gathered over several vertices is charged, in the Boolean's vertex and edge passes, and one charge goes to nothing; whether that is sound takes an argument and poses, not a reading.
   - It newly refuses one pose (a vertex between two corners, an edge a few zero-bands long), allowed at 00:28Z under Ev's word on PR 8299.
 - 2026-12-23 09:50Z — PR 10017's review is dispatched on the frozen head (`briefs/review-gathered-tie.md` on `oneround/briefs`; session `session_01EdpJs7ZyjdV5C7re8TZGFX`).
+- 2026-12-23 10:06Z — **PR 9907's fix pass is read and accepted** at `ec7fea9d88`: every item of the list is in, and a dual's roles are now asked by the one question that `Round::certify` asks. It conflicts with main in one README; its lane merges main and re-runs the fast sets. Then the review's row, and the merge.
