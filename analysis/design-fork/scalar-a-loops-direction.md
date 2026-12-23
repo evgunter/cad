@@ -13,3 +13,4 @@ Protocol `e4f7f90fbdb` (`docs/DESIGN-FORK-PROTOCOL.md`). Brief: `briefs/designer
 - 09:25Z: the same page of measured facts to all three (`briefs/designer-a-loops-direction-facts.md`), after the lane found that no site has a guard that holds. It adds `chart_region`'s orientation, the `props` signs and `face_extent` to the question. It gives the measurements and not the lane's recommendation.
 - B's first report was queued 09:25:44Z, at about the time that the facts went out, and was written without them: `scalar-a-loops-direction/round-1/B.md`.
 - B's addendum, with the facts: `scalar-a-loops-direction/round-1/B-addendum.md` (09:27Z). The recommendation stands. The judge of thinness is corrected from the census to the embedding question, which is not built.
+- A's first report: `scalar-a-loops-direction/round-1/A.md` (09:39Z). It does not take the facts page into account (it takes the first list's sites as guarded). An addendum is owed.
