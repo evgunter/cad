@@ -321,7 +321,7 @@ enum SlotRead {
 }
 
 impl SlotRead {
-    fn of(lifted: Result<(), RingPlacementError>) -> Self {
+    fn of(lifted: Result<(), RingPlacementError>, band: Band) -> Self {
         use RingPlacementError as R;
         match lifted {
             Ok(()) => Self::Places,
@@ -339,9 +339,10 @@ impl SlotRead {
                     .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided),
             ),
             // A work bound on the shifts, a lift with no rows, a trim no
-            // reader read: nothing said of where the rings lie.
+            // reader read: nothing said of where the rings lie, and that is
+            // on the record where no slot answers.
             Err(R::Copies { .. } | R::Gap(_) | R::SplineTrimUnread { .. }) => {
-                Self::Unread(AttemptEnd::Unsettled)
+                Self::Unread(AttemptEnd::Undecided(crate::pcurves::unread::<f64>(band)))
             }
         }
     }
@@ -359,10 +360,11 @@ impl SlotRead {
 fn outline_slots(
     slots: &[Option<usize>],
     lifted: impl Fn(Option<usize>) -> Result<(), RingPlacementError>,
+    band: Band,
 ) -> Vec<Option<usize>> {
     let (reads, runs): (Vec<_>, Vec<_>) = slots
         .iter()
-        .map(|&slot| detached(|| SlotRead::of(lifted(slot))))
+        .map(|&slot| detached(|| SlotRead::of(lifted(slot), band)))
         .unzip();
     let placed_beside = |at: usize| {
         reads
@@ -3409,7 +3411,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// ([`OUTLINE_SLOT`]): does this slot place every ring? The slot's own
     /// lift reads it, and where that does not settle, another slot that
     /// places every ring answers it no. So the record holds one answer per
-    /// slot and nothing of the readings.
+    /// slot and nothing of the readings, and where no slot answers for one
+    /// that could not be read, one escalation.
     ///
     /// **Why another slot answers it.** Two slots cannot both place every
     /// ring. A lift is closed in the chart's cover, and a ring is moved by
@@ -3495,7 +3498,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let slots: Vec<Option<usize>> = core::iter::once(None)
             .chain((0..record.rings.len()).map(Some))
             .collect();
-        let placed = outline_slots(&slots, lifted);
+        let placed = outline_slots(&slots, lifted, band);
         match placed[..] {
             [slot] => Ok(slot),
             _ => Err(MergeCoplanarError::PeriodClosure {
@@ -4207,21 +4210,25 @@ mod tests {
                 .chain((1..script.len()).map(|i| Some(i - 1)))
                 .collect();
             let bracket = geom_core::k_stats::Bracket::open();
-            let placed = outline_slots(&slots, |slot| match script[slot.map_or(0, |i| i + 1)] {
-                b'p' => Ok(()),
-                b'n' => Err(R::NoShift { ring }),
-                b'c' => Err(R::Copies { ring }),
-                _ => {
-                    let margin = Margin::of(0.5 * (band.zero() + band.escalate()));
-                    let cause = crate::validate::decide("test_outline_slot", margin, band)
-                        .map(|sign| panic!("in band, read {sign:?}"))
-                        .unwrap_err();
-                    Err(R::Undecided {
-                        ring,
-                        cause: crate::pcurves::ChainSideUnread::InBand(cause),
-                    })
-                }
-            });
+            let placed = outline_slots(
+                &slots,
+                |slot| match script[slot.map_or(0, |i| i + 1)] {
+                    b'p' => Ok(()),
+                    b'n' => Err(R::NoShift { ring }),
+                    b'c' => Err(R::Copies { ring }),
+                    _ => {
+                        let margin = Margin::of(0.5 * (band.zero() + band.escalate()));
+                        let cause = crate::validate::decide("test_outline_slot", margin, band)
+                            .map(|sign| panic!("in band, read {sign:?}"))
+                            .unwrap_err();
+                        Err(R::Undecided {
+                            ring,
+                            cause: crate::pcurves::ChainSideUnread::InBand(cause),
+                        })
+                    }
+                },
+                band,
+            );
             let log = bracket.finish();
             let signs: Vec<_> = log
                 .verdicts
@@ -4242,7 +4249,7 @@ mod tests {
         assert_eq!(read(b"un"), (vec![], vec![no], vec![Some(OUTLINE_SLOT)]));
         assert_eq!(read(b"nn"), (vec![], vec![no, no], vec![]));
         assert_eq!(read(b"cp"), (vec![Some(0)], vec![no, yes], vec![]));
-        assert_eq!(read(b"cn"), (vec![], vec![no], vec![]));
+        assert_eq!(read(b"cn"), (vec![], vec![no], vec![Some(OUTLINE_SLOT)]));
     }
 
     /// Runs the public door on the split ringed top — whose merge

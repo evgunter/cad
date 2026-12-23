@@ -380,7 +380,7 @@ pub use crate::chain_parity::{ChainSideStop, ChainSideUnread};
 pub use rings::{FaceLift, PlacedRing, RingPlacementError, SplineTrimGap};
 pub(crate) use rings::{
     HALVINGS, PIECE_VISITS, RingMiss, SHIFTS, Shift, WINDOW_SHARE, face_lift, face_lift_as,
-    place_ring, placed, recorded,
+    place_ring, placed, recorded, unread,
 };
 
 #[cfg(test)]

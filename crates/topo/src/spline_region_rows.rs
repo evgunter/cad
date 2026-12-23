@@ -1051,6 +1051,56 @@ fn a_trims_step_in_band_is_decided_past() {
     read(&shelves, &cells, (0.2, 0.4 + 0.5 * b.escalate()));
 }
 
+/// **A query off the chart is undecided on the arm in band its wider
+/// window met**, and not on having no window: the first window round it
+/// reaches the chart, where the `u` arm is half a band long, and the next
+/// does not.
+#[test]
+fn a_query_off_the_chart_keeps_the_arm_its_wider_window_met() {
+    let b = band();
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    // A trapezoid as wide at `v = 1` as half the band.
+    let half = 0.25 * b.escalate();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.5 - half, 1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(0.5 + half, 1.0, 0.0),
+    ];
+    let chart = NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap();
+    let cells = bezier_cells(&chart).unwrap();
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let p = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]].map(super::Piece::vertex);
+    let square = (0..4)
+        .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
+        .collect();
+    let trim = Trim::from_pieces(square, unit, [0.0; 2], [None, None], Caps::READ.pieces).unwrap();
+    let read = |v: f64| {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let side = trim.place(&cells, super::Rect::point(0.5, v), b);
+        (side, bracket.finish().escalations.len())
+    };
+    // Windows a sixteenth and a thirty-second of the domain round it.
+    let (side, raised) = read(1.0 + 3.0 / 64.0);
+    assert!(
+        matches!(side, Side::Near(ChainSideUnread::InBand(_))),
+        "{side:?}"
+    );
+    assert_eq!(raised, 1);
+    let (side, raised) = read(1.5);
+    assert!(
+        matches!(
+            side,
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoWindow))
+        ),
+        "no window reaches the chart: {side:?}"
+    );
+    assert_eq!(raised, 0);
+}
+
 /// **A trim whose ring is undecided says so on the record**
 /// ([`Trim::with_rings`]): a ring starting on the outer loop's edge, one
 /// starting in band of it, and one starting off the chart, where the
@@ -2362,32 +2412,43 @@ fn a_rectangle_across_the_trim_keeps_its_cause_through_the_door() {
 }
 
 /// **A ring whose first node has no box is on the record as unread**
-/// ([`Trim::with_rings`]): a coordinate with no value.
+/// ([`Trim::with_rings`]): a coordinate with no value. So is one with more
+/// shifts to try than the rule does.
 #[test]
 fn a_trims_ring_with_no_box_is_on_the_record() {
     let b = band();
     let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
     let p = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]].map(super::Piece::vertex);
-    let square = (0..4)
+    let square: Vec<_> = (0..4)
         .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
         .collect();
     let unit = super::Rect {
         u: (0.0, 1.0),
         v: (0.0, 1.0),
     };
-    let trim = Trim::from_pieces(square, unit, [0.0; 2], [None, None], Caps::READ.pieces).unwrap();
+    let chart = |period: Option<f64>| {
+        let chain = Vec::clone(&square);
+        Trim::from_pieces(chain, unit, [0.0; 2], [period, None], Caps::READ.pieces).unwrap()
+    };
     let blind = [f64::NAN, 1.0, 1.0];
-    let ring = vec![super::Piece::segment(blind, blind)];
-    assert!(ring[0].start_box().is_none(), "the node has no box");
-    let bracket = geom_core::k_stats::Bracket::open();
-    let placed = trim.with_rings(&cells, vec![crate::spline_trim::Chain::stated(ring)], b);
-    let log = bracket.finish();
-    assert!(placed.is_none());
-    assert_eq!(
-        log.escalations
-            .iter()
-            .map(|e| e.source.predicate)
-            .collect::<Vec<_>>(),
-        [Some("ring_place_unread")]
-    );
+    let no_box = super::Piece::segment(blind, blind);
+    assert!(no_box.start_box().is_none(), "the node has no box");
+    let middle = super::Piece::vertex([0.5, 0.5]);
+    // The outline is twelve of the periods long.
+    let point = super::Piece::segment(middle, middle);
+    for (what, trim, ring) in [
+        ("no box", chart(None), no_box),
+        ("too many shifts", chart(Some(0.05)), point),
+    ] {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let placed = trim.with_rings(
+            &cells,
+            vec![crate::spline_trim::Chain::stated(vec![ring])],
+            b,
+        );
+        let log = bracket.finish();
+        let raised: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
+        assert!(placed.is_none(), "{what}");
+        assert_eq!(raised, [Some("ring_place_unread")], "{what}");
+    }
 }

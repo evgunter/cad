@@ -2169,8 +2169,8 @@ impl<S: Decide<Value = S>> Trim<S> {
             pieces.extend(ring.pieces.iter().map(|p| p.shifted(d)));
         }
         let Some(reach) = Self::reach_of(&pieces) else {
-            crate::pcurves::recorded::<S>(NO_BOX, band).ok()?;
-            unreachable!("a clearance nothing read is poison")
+            crate::pcurves::unread::<S>(band);
+            return None;
         };
         Some(Self {
             pieces,

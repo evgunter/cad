@@ -284,10 +284,19 @@ pub(crate) enum RingMiss {
     Undecided(ChainSideUnread),
 }
 
-/// **The rule's answer, an undecided one on the record**: a reading that
-/// stopped on no decision showed no clearance, and that unread clearance
-/// is refused here ([`RING_PLACE_UNREAD`]); one stopped in band left its
-/// own escalation.
+/// **A place nothing read, on the record**: no reading showed a
+/// clearance, and that unread clearance is refused ([`RING_PLACE_UNREAD`]),
+/// an escalation with no margin.
+pub(crate) fn unread<T: Decide>(band: Band) -> Indeterminate {
+    match gate_measured(RING_PLACE_UNREAD, T::from_f64(f64::NAN), band) {
+        Err(diag) => diag,
+        Ok(_) => unreachable!("a clearance nothing read is poison"),
+    }
+}
+
+/// **The rule's answer, one it did not reach on the record** ([`unread`]):
+/// a reading that stopped on no decision, or shifts past the count it
+/// tries. One stopped in band left its own escalation.
 ///
 /// # Errors
 ///
@@ -296,9 +305,8 @@ pub(crate) fn recorded<T: Decide>(
     read: Result<Shift, RingMiss>,
     band: Band,
 ) -> Result<Shift, RingMiss> {
-    if let Err(miss @ RingMiss::Undecided(ChainSideUnread::Stopped(_))) = read {
-        let unread = T::from_f64(f64::NAN);
-        gate_measured(RING_PLACE_UNREAD, unread, band).map_err(|_| miss)?;
+    if let Err(RingMiss::Undecided(ChainSideUnread::Stopped(_)) | RingMiss::Copies) = read {
+        unread::<T>(band);
     }
     read
 }
