@@ -29,7 +29,7 @@ Dumped on `embedgate/merge-main` `eb80d42a8`: `three_solids_on_one_line`'s `the_
 
 - `segment` refuses the rim's two uses, `Structural` along the whole edge, and the partner's side runs on past the shared edge, which the carrier arm does not read. So no arm reads the pair.
 - Read as two sides, the pair meets a second fact: `class_of` gives the name one crease, so the half of `17v3` across the line is held to the turn of an edge it does not bound, and `17v3`/`26v7` refuses `TurnContradicted`. The rim keeps no edge per use.
-- A prototype (`probes/plane-vertex-many-edges/`) that reads the two visits as sectors, the edge alone as two half-planes, and no class there, passes both tests whole. Holding each half to its own edge's turn is the reading to weigh against it.
+- A prototype (`probes/plane-vertex-many-edges/` on `embedgate/plane-vertex-many-edges`) that reads the two visits as sectors, the edge alone as two half-planes, and no class there, passes both tests whole. Holding each half to its own edge's turn is the reading to weigh against it.
 
 The record rows' "through a corner" cases were not run.
 
@@ -38,4 +38,4 @@ The record rows' "through a corner" cases were not run.
 - A slit the pair shares that ends at a rim vertex cuts the loops' one visit there in two, each part a two-line corner with the slit for a side. `record_ties`' "partly over, out through a corner" and "through two corners" are embedded, and the same bodies with a block through the edge past the face, or through the face, still cross.
 - Two edges of one face tied into one name are the face's rim on both sides, each half held to its own edge's turn. The two `three_solids_on_one_line` tests pass.
 
-A slit ending where the loops make more than one visit is not read, and refuses. No body is known to need it.
+A slit ending where the loops make more than one visit is not read, and refuses. No body is known to need it. It has its own row, `a-slit-ending-where-the-loops-make-more-than-one-visit-is-read-by-no-sectors`.

@@ -23,7 +23,7 @@ Traced on `embedgate/merge-main` `eb80d42a8` (default ε, `f64`). `injective::pr
 
 ## Next
 
-Keep every loop's walk in the lift, a cut rim's pieces in their order, and let `sectors` read any number of visits. It is the same reading, separators and refusals: each visit is a two-line corner, and the visits are read off the walk, not decided. A prototype (`probes/plane-vertex-many-edges/`) does this. The pinched cube passes with it alone, and so do the four slit-end tests, whose other face is then not needed.
+Keep every loop's walk in the lift, a cut rim's pieces in their order, and let `sectors` read any number of visits. It is the same reading, separators and refusals: each visit is a two-line corner, and the visits are read off the walk, not decided. A prototype (`probes/plane-vertex-many-edges/` on `embedgate/plane-vertex-many-edges`) does this. The pinched cube passes with it alone, and so do the four slit-end tests, whose other face is then not needed.
 
 ## Closed
 

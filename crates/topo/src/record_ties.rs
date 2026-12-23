@@ -1852,6 +1852,80 @@ fn cube_floor(body: &Body<f64>, parts: &[VertexKey]) -> crate::FaceKey {
         .expect("the cube's face z = 0")
 }
 
+/// **A face a tie cuts lists its walk as its loop runs it, and the edge
+/// behind each side** (`clearance::boundary_of`): the unit cube with a part
+/// whose edge is tied to the cube's along `y = z = 0` from `x = 1/2` to
+/// `1`, the part's carrier running the cube's way and against it. Each of
+/// the two edges is cut in two, so the four faces holding one walk five
+/// rows. On every face each row ends where the next starts and runs its
+/// rim the way the face's use of it does, and the side it is on is the
+/// face's own edge there.
+///
+/// Red if a cut rim's pieces are listed in the edge's order where the loop
+/// runs against it, or a piece's own turn is not read.
+#[test]
+fn a_cut_faces_walk_lists_its_rims_pieces_as_its_loop_runs_them() {
+    use crate::rest_facts::SpanTie;
+    let (low, deep) = ([0.0, -0.3, -0.1], [0.0, -0.1, -0.3]);
+    for (what, part) in [
+        ("along", ([0.5, 0.0, 0.0], [0.8, 0.0, 0.0], low, deep)),
+        ("against", ([1.3, 0.0, 0.0], [-0.8, 0.0, 0.0], deep, low)),
+    ] {
+        let (body, _, cube) = cube_and_parts(&[part]);
+        let ends = |e| <[VertexKey; 2]>::from(crate::query::edge_ends(&body, e));
+        let x_of = |v| {
+            let (_, p) = body.vertex_points().find(|&(w, _)| w == v).unwrap();
+            (p.y == 0.0 && p.z == 0.0).then_some(p.x)
+        };
+        let on_line = |e: &crate::EdgeKey| ends(*e).iter().all(|&v| x_of(v).is_some());
+        let own = body.edges().map(|(e, _)| e);
+        let own = own
+            .filter(|&e| e != cube)
+            .find(on_line)
+            .expect("the part's edge");
+        let end = |e, near: f64| {
+            let off = |v| (x_of(v).unwrap() - near).abs();
+            let [a, b] = ends(e);
+            if off(a) < off(b) { a } else { b }
+        };
+        let (from, to) = (end(own, 0.5), end(cube, 1.0));
+        let ties = RecordTies {
+            on_edges: vec![(from, cube), (to, own)],
+            spans: vec![SpanTie {
+                edges: [cube, own],
+                ends: [from, to],
+            }],
+            ..RecordTies::default()
+        };
+        let ties = crate::clearance::PointTies::of_tied(&body, &ties);
+        let mut cut = 0;
+        for (face, _) in body.faces() {
+            let (_, b, named) =
+                crate::clearance::boundary_of(&body, face, &ties).expect("it lifts");
+            let walk = b.walk.as_ref().expect("its walk");
+            assert!(walk.rings.is_empty(), "{what}: no ring");
+            let run = |(i, plus): crate::injective::Step| {
+                let r = &b.edges[i];
+                assert_eq!(r.uses.len(), 1, "{what}: used once");
+                assert_eq!(r.uses[0].plus, plus, "{what}: run as the face uses it");
+                if plus { r.ends } else { [r.ends[1], r.ends[0]] }
+            };
+            let next = walk.outer.iter().cycle().skip(1);
+            for (&step, &next) in walk.outer.iter().zip(next) {
+                assert_eq!(run(step)[1], run(next)[0], "{what}: end to start");
+                let behind = named.behind_side((b.edges[step.0].key, step.1));
+                assert!(
+                    behind.is_some_and(|e| crate::census::bounds_face(&body, e, face)),
+                    "{what}: the side's edge is the face's own: {behind:?}"
+                );
+            }
+            cut += usize::from(walk.outer.len() == 5);
+            assert!(matches!(walk.outer.len(), 4 | 5), "{what}: a square's rows");
+        }
+        assert_eq!(cut, 4, "{what}: two faces on each edge");
+    }
+}
+
 /// **A line edge tied along part of a face's interior is one shared edge
 /// with the face there, a slit of it, and nothing else.** The unit cube
 /// with parts whose edge lies in its face `z = 0`, each turned away below
@@ -1955,6 +2029,14 @@ fn a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else() {
             true,
         ),
         row(
+            "partly over, and a block through the face",
+            vec![partly, block([0.6, 0.1, -0.1], 0.1)],
+            [1.3, 1.3, 0.0],
+            "in-corner",
+            true,
+            false,
+        ),
+        row(
             "partly over, and a block through the edge past the face",
             vec![partly, block([1.1, 1.1, -0.05], 0.1)],
             [1.3, 1.3, 0.0],
@@ -1985,6 +2067,22 @@ fn a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else() {
             "corner-corner",
             true,
             true,
+        ),
+        row(
+            "through two corners, and a block through the face",
+            vec![through, block([0.6, 0.1, -0.1], 0.1)],
+            [1.2, 1.2, 0.0],
+            "corner-corner",
+            true,
+            false,
+        ),
+        row(
+            "through two corners, and a block through the edge past the face",
+            vec![through, block([1.1, 1.1, -0.05], 0.1)],
+            [1.2, 1.2, 0.0],
+            "corner-corner",
+            true,
+            false,
         ),
         row(
             "rim to rim, and a block through the face on one side",

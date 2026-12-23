@@ -39,7 +39,7 @@ On `embedgate/merge-main` `eb80d42a8` all four tests are this vertex, and so is 
 - **The slit's face** holds the rim's two edges and the slit's piece, and `segment` refuses the slit's two uses. An unshared slit bounds nothing of the face, so the face without it is a superset of its part, read by `straight` or `pieces` as it is today.
 - **The partner** (the four `three_solids_on_one_line` tests) is `the-lift-lists-no-walk-of-a-ringed-or-tie-cut-face-so-a-plane-vertex-passed-twice-refuses`.
 
-In a prototype (`probes/plane-vertex-many-edges/`) either fix alone passes the four, and the first alone passes the fifth.
+In a prototype (`probes/plane-vertex-many-edges/` on `embedgate/plane-vertex-many-edges`) either fix alone passes the four, and the first alone passes the fifth.
 
 ## Closed
 
