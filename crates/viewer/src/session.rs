@@ -643,6 +643,14 @@ pub struct DocSession {
         crate::placement::ProposalInputs,
         crate::placement::Proposed,
     >,
+    /// **The one mate offered for the editor's refused pair**
+    /// ([`DocSession::one_mate`]), kept as [`Self::proposals`] is, with
+    /// whether the draft is held over a refusal: finding it solves the
+    /// offer.
+    one_mates: crate::generation::GenerationMemo<
+        (crate::placement::ProposalInputs, bool),
+        Option<crate::one_mate::OneMate>,
+    >,
     /// **What would relate the bodies of a draft held between two spaces**
     /// ([`DocSession::relating`]), kept per landed generation and draft:
     /// the panel draws it every frame, and each act is a scratch solve.
@@ -1401,6 +1409,7 @@ impl DocSession {
             repoints: crate::generation::GenerationMap::default(),
             bundles: crate::generation::GenerationMemo::default(),
             proposals: crate::generation::GenerationMemo::default(),
+            one_mates: crate::generation::GenerationMemo::default(),
             relating: crate::generation::GenerationMemo::default(),
             landing: None,
         };
@@ -6492,6 +6501,41 @@ impl DocSession {
         Some(crate::placement::LandedProposal { doc, proposed })
     }
 
+    /// **The one mate that says what `tool`'s two refused mates say**
+    /// ([`crate::one_mate::OneMate::find`]), kept per landed generation
+    /// and draft. Judged by the door's own judgement of the change
+    /// ([`Self::bundle_judgement`]), which the press then lands with.
+    /// While a value is dragged it is the answer last given for the
+    /// draft, neither solved again at each landing nor taken away; asked
+    /// otherwise while the picture answers an older document than the
+    /// committed one, which it would be judged against, it is `None`.
+    pub fn one_mate(
+        &self,
+        tool: &crate::placement::PlacementEditor,
+    ) -> Option<crate::one_mate::OneMate> {
+        let key = (tool.proposal_inputs(), tool.pending().is_some());
+        if self.gesture.held().is_some() {
+            return self.one_mates.last(|kept| *kept == key)?;
+        }
+        if self.busy() {
+            return None;
+        }
+        let landed = self.landed_generation()?;
+        let (doc, ev) = self.landed_pair()?;
+        self.one_mates.get_or(landed, &key, || {
+            crate::one_mate::OneMate::find(doc, ev, self.tol, tool, |op| {
+                let SessionOp::SetBundle { placement, .. } = op else {
+                    return None;
+                };
+                match self.bundle_judgement(op).ok()? {
+                    Some(stood) => Some(stood.copies.get(placement)?.1.affine()),
+                    // The document's own bundle: the copy stays put.
+                    None => pncad::document::SolvedPoses::of(doc, ev).relative_map(*placement),
+                }
+            })
+        })
+    }
+
     /// **Where the last `SetBundle` committed stands every copy, until
     /// its run lands**: while no run of its generation or a later one has
     /// landed, and the document still holds the bundle it wrote (an undo
@@ -6826,7 +6870,8 @@ impl DocSession {
         Ok((staged, stood))
     }
 
-    /// [`Self::bundle_judgement`] of a `SetBundle`'s parts, solved.
+    /// [`Self::bundle_judgement`] of a `SetBundle`'s parts, solved from
+    /// the landed run, so only what the bundle moves is worked out again.
     fn bundle_judged(
         &self,
         placement: RecipeNodeId,
@@ -6847,13 +6892,16 @@ impl DocSession {
     }
 
     /// **Where `doc`, a scratch document, stands every copy**, solved
-    /// over the run `prior`; refused where `placement`'s does not stand.
+    /// over the run `prior`; refused as its commit would be, where the
+    /// history cannot hold it, and where `placement`'s does not stand.
     fn stood(
         &self,
         doc: &Doc<ProfileProgram>,
         placement: RecipeNodeId,
         prior: Option<&Evaluation<f64>>,
     ) -> Result<Stood, BundleRefusal> {
+        pncad::workspace::history::Version::of(doc, self.tol)
+            .map_err(|error| BundleRefusal::Unsaved(Arc::new(error)))?;
         let evaluation = self.scratch_run(doc, prior);
         let solved = pncad::document::SolvedPoses::of(doc, &evaluation);
         match (solved.fault(placement), solved.relative(placement)) {
@@ -8560,6 +8608,7 @@ impl core::fmt::Debug for DocSession {
             repoints: _,
             bundles: _,
             proposals: _,
+            one_mates: _,
             relating: _,
             landing: _,
         } = self;
