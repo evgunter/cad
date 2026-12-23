@@ -9235,10 +9235,10 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
 
 /// **A metric bound still reads a violation past a refusal.** The
 /// plate's top against the four faces of its void, asked `≥ 0.2`, beside
-/// two bricks 30ε across grafted onto the plate's body half the band's
-/// escalation nearer than `0.2`, one on each side of the ask: the bricks'
-/// facing cells come to lie wholly inside the band past the bound, a
-/// sliver no refinement decides, on the first levels, before the pair at the void's apex is
+/// two bricks 30ε across grafted onto the plate's body 3ε nearer than
+/// `0.2`, one on each side of the ask: the bricks' facing cells come to
+/// lie wholly inside the band past the bound, a sliver no refinement
+/// decides, on the first levels, before the pair at the void's apex is
 /// confirmed closer than the bound. The verdict is the violation, and
 /// the walk ends at it, which is why pairs are left abandoned. Red,
 /// refused as a sliver, where the metric question ends at its first
@@ -9269,7 +9269,11 @@ fn a_metric_bound_reads_a_violation_past_a_refusal() {
                 .collect()
         };
         let near = graft(5.0);
-        let far = graft(5.0 + s + 0.2 - 0.5 * band().escalate());
+        // Within the band, how near decides at which level the bricks'
+        // cells first lie in it: at 2ε, 3ε and 4ε that is before the apex
+        // pair is confirmed at every tolerance the suite runs, and at 5ε
+        // not at 1e-12.
+        let far = graft(5.0 + s + 0.2 - 3.0 * tol().eps());
         let window = |faces: Vec<FaceKey>, which| {
             Side {
                 body: &plate,
