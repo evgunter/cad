@@ -215,7 +215,7 @@ mod undecided_text {
         );
         check(
             "a lever-only decision",
-            |m| node("revolve_full_vs_partial", m),
+            |m| node(crate::eval::EvalRead::RevolveFullTurn.key(), m),
             [
                 "whether the revolve makes a full turn is undecided: margin 5e-9 lies inside the \
                  ambiguity band (1e-9, 1e-8). Recourse: move the geometry",

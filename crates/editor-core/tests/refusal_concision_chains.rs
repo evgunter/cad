@@ -1980,19 +1980,19 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "Escalated",
             NodeErrorKind::Escalated {
-                source: named(editor_core::EvalRead::RevolveFullTurn),
+                source: named(editor_core::EvalRead::RevolveFullTurn.key()),
             },
         ),
         row(
             "MeasureEscalated",
             NodeErrorKind::MeasureEscalated {
-                source: named(geom_brep::PlaneEqRead::Parallel),
+                source: named(geom_brep::PlaneEqRead::Parallel.key()),
             },
         ),
         row(
             "PlacementAxisEscalated",
             NodeErrorKind::PlacementAxisEscalated {
-                source: named(editor_core::EvalRead::DirectionNorm),
+                source: named(editor_core::EvalRead::DirectionNorm.key()),
             },
         ),
         row(
@@ -2096,7 +2096,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
                 vertex_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
-                    named(geom_brep::WedgeRead::Wedge),
+                    named(geom_brep::WedgeRead::Wedge.key()),
                 ),
             },
         ),
@@ -2107,7 +2107,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
                 vertex_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
-                    named(geom_brep::WedgeRead::SecondOrder),
+                    named(geom_brep::WedgeRead::SecondOrder.key()),
                 ),
             },
         ),
@@ -2118,7 +2118,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
                 segment_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
-                    named(geom_brep::WedgeRead::Wedge),
+                    named(geom_brep::WedgeRead::Wedge.key()),
                 ),
             },
         ),
@@ -2137,7 +2137,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
                 segment_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
-                    named(geom_brep::WedgeRead::SecondOrder),
+                    named(geom_brep::WedgeRead::SecondOrder.key()),
                 ),
             },
         ),
@@ -2284,7 +2284,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 vertex_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
-                    named(geom_brep::WedgeRead::Wedge),
+                    named(geom_brep::WedgeRead::Wedge.key()),
                 ),
             },
         ),
@@ -2295,7 +2295,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 vertex_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
-                    named(geom_brep::WedgeRead::SecondOrder),
+                    named(geom_brep::WedgeRead::SecondOrder.key()),
                 ),
             },
         ),
@@ -2306,7 +2306,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 segment_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
-                    named(geom_brep::WedgeRead::Wedge),
+                    named(geom_brep::WedgeRead::Wedge.key()),
                 ),
             },
         ),
@@ -2317,7 +2317,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 segment_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
-                    named(geom_brep::WedgeRead::SecondOrder),
+                    named(geom_brep::WedgeRead::SecondOrder.key()),
                 ),
             },
         ),
@@ -2392,7 +2392,7 @@ fn tube() -> Vec<(String, NodeErrorKind)> {
             "Escalated",
             E::Escalated {
                 decision: sweep::TubeDecision::WindowSpan,
-                source: named(sweep::TubeDecision::WindowSpan),
+                source: named(sweep::TubeDecision::WindowSpan.key()),
             },
         ),
         (
@@ -2742,7 +2742,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                         geom_core::OrthonormalizeError {
                             axis: geom_core::OrthoAxis::V,
                             error: geom_core::UnitVec3Error::Escalated(payloads::named(
-                                geom::EllipseFrame::Basis,
+                                geom::EllipseFrame::Basis.key(),
                             )),
                         },
                     )),
@@ -4138,7 +4138,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "ConvexitySignFlip",
             E::ConvexitySignFlip {
                 edge,
-                margin: decided(geom_brep::WedgeRead::Sign, -1e-3, Sign::Negative),
+                margin: decided(geom_brep::WedgeRead::Sign.key(), -1e-3, Sign::Negative),
                 chain: sweep::blend::Convexity::Convex,
             },
         ),
@@ -4607,7 +4607,7 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: EscalationSite::Segment(a),
                 gate: profile::Gate::VertexSeparation,
-                source: named(profile::Gate::VertexSeparation),
+                source: named(profile::Gate::VertexSeparation.key()),
             },
         ),
         (
@@ -4615,7 +4615,7 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: EscalationSite::SegmentPair(a, b),
                 gate: profile::Gate::CollinearOverlap,
-                source: named(profile::Gate::CollinearOverlap),
+                source: named(profile::Gate::CollinearOverlap.key()),
             },
         ),
         ("Structure", E::Structure(structure_refusal())),
@@ -4648,7 +4648,7 @@ fn structure_refusal_indeterminate() -> profile::StructureRefusal {
         },
         kind: StructureRefusalKind::Indeterminate {
             gate: profile::Gate::LoopOrientation,
-            source: payloads::named(profile::Gate::LoopOrientation),
+            source: payloads::named(profile::Gate::LoopOrientation.key()),
         },
     }
 }
@@ -4884,7 +4884,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             P::Escalated {
                 site: profile::EscalatedAt::Door,
                 gate: profile::Gate::RaySide,
-                source: named(profile::Gate::RaySide),
+                source: named(profile::Gate::RaySide.key()),
             },
         ),
         (
@@ -5695,7 +5695,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated",
             NamingError::Escalated {
-                source: named(editor_core::NameRead::OnMemberEdge),
+                source: named(editor_core::NameRead::OnMemberEdge.key()),
             },
         ),
     ];

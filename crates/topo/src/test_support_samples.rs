@@ -841,7 +841,7 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::Escalated {
             check: CertCheck::TransversalityArm,
             sample: 4,
-            cause: rejected_negative_as(geom_brep::WedgeRead::Arm),
+            cause: rejected_negative_as(geom_brep::WedgeRead::Arm.key()),
         },
         CertifyError::Escalated {
             check: CertCheck::ParamSpanMeter,

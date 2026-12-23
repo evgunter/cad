@@ -510,7 +510,7 @@ fn a_downward_direction_reads_one_expression_either_side_of_x_zero() {
     use geom_core::sym::with_session;
     use geom_core::{ParamSymbol, Real, Sym, SymBudget};
 
-    use super::{Along, Azimuth, Levers, Placement};
+    use super::{Along, Azimuth, ChartClass, ChartClosure, Levers, Placement, PlacementRead};
 
     type S = Sym<f64>;
     let budget = SymBudget {
@@ -542,8 +542,15 @@ fn a_downward_direction_reads_one_expression_either_side_of_x_zero() {
             decisions
                 .iter()
                 .filter(|d| {
-                    d.predicate.starts_with("pcurve_chart_")
-                        || d.predicate == geom::AzimuthCut::Chart.key()
+                    [
+                        ChartClosure::UClosed.key(),
+                        ChartClosure::VClosed.key(),
+                        ChartClass::RadialMoving.key(),
+                        ChartClass::Orientation.key(),
+                        PlacementRead::ChartPlacement.key(),
+                        geom::AzimuthCut::Chart.key(),
+                    ]
+                    .contains(&d.predicate)
                 })
                 .map(|d| (d.predicate, d.value, revalue(d.node, &env)))
                 .collect::<Vec<_>>()
@@ -681,7 +688,7 @@ fn an_undecided_cut_side_reads_the_turned_formula() {
 fn a_far_half_polar_angle_at_an_equator_start_reads_narrow() {
     use geom_core::{Bounds, Interval, Real};
 
-    use super::{Along, Azimuth, Levers, Placement};
+    use super::{Along, Azimuth, ChartClass, ChartClosure, Levers, Placement, PlacementRead};
 
     let f = Interval::from_f64;
     for (lo, hi) in [(0.0, 0.0), (-1e-17, 1e-17), (-1e-12, 1e-12)] {

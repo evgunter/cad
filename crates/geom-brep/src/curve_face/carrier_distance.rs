@@ -25,6 +25,12 @@ geom_core::decisions! {
     /// face's carrier.
     pub enum WallRead {
         /// The wall's axis has a direction to be framed on.
+        ///
+        /// The frame a wall surface is minted on: a plane's
+        /// ([`geom_core::RigidMotion::from_axis_and_reference`] in
+        /// `plane_through`) and a cylinder's
+        /// ([`geom_core::RigidMotion::from_aim_and_reference`] in
+        /// `cylinder_over`).
         Frame,
         /// Which of two walls stands the squarer to the face.
         Kind,

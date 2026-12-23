@@ -4874,7 +4874,13 @@ mod tests {
         });
         let limb2 = decisions
             .into_iter()
-            .filter(|d| matches!(d.predicate, "ssi_hull_sup" | "ssi_hull_value"))
+            .filter(|d| {
+                [
+                    SectionLimbRead::HullSup.key(),
+                    SectionLimbRead::HullValue.key(),
+                ]
+                .contains(&d.predicate)
+            })
             .collect();
         (result, limb2)
     }

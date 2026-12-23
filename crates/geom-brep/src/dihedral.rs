@@ -191,6 +191,23 @@ geom_core::decisions! {
     /// join, or a cusp.
     pub enum WedgeRead {
         /// The edge is convex or concave.
+        ///
+        /// The name a corner's sign is decided under
+        /// ([`Corner::convexity`], read only through
+        /// [`crate::edge_wedge_over`]).
+        ///
+        /// **One population, two roles.** Each verdict records
+        /// which way one corner turns at one station. Tier 3's
+        /// check 4 reads it off a body already built, under the
+        /// at-rest doors' check scope; the boolean's shared-rim
+        /// routing and the constructors that store an edge by its
+        /// wedge (`topo::edge_wedge_description`) route a crease of
+        /// either turn alike, so they record it as a check too
+        /// ([`crate::edge_wedge_over_as`]'s side,
+        /// [`crate::WedgeClass`]). The blend builds from it, since
+        /// the sign picks the side its ball rolls on, and records
+        /// it as a choice. Which one a verdict is, the verdict says
+        /// (`geom_core::k_stats::Role`); the name does not.
         Sign,
         /// The faces' tangent planes differ: the first-order wedge.
         Wedge,

@@ -192,7 +192,7 @@ fn rim_level_scales_linearly(
     };
     let (mm, m) = (read(1e-3), read(1.0));
     let pairs =
-        Twins::of(geom_brep::RimRead::Level, &mm, &m).decisive_pairs(Pairing::Rank, |_| true);
+        Twins::of(geom_brep::RimRead::Level.key(), &mm, &m).decisive_pairs(Pairing::Rank, |_| true);
     assert!(
         !pairs.is_empty(),
         "{what}: the twins decide no geom_brep::RimRead::Level margin"

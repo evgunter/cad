@@ -775,7 +775,7 @@ fn distance<T: Decide>(
         ) => {
             let planes = geom_brep::Directions::PlaneNormals;
             if !parallel(planes, *na, *nb, arm(a, b), band)? {
-                return not_parallel("distance", planes.name(), a, b);
+                return not_parallel("distance", planes.name().key(), a, b);
             }
             Ok(magnitude((*ob - *oa).dot(na.get())))
         }
@@ -788,7 +788,7 @@ fn distance<T: Decide>(
         (Carrier::Cylinder { axis: la, .. }, Carrier::Cylinder { axis: lb, .. }) => {
             let axes = geom_brep::Directions::Axes;
             if !parallel(axes, la.dir, lb.dir, arm(a, b), band)? {
-                return not_parallel("distance", axes.name(), a, b);
+                return not_parallel("distance", axes.name().key(), a, b);
             }
             Ok(la.distance(lb.origin))
         }

@@ -656,7 +656,7 @@ impl BlendDecision {
     fn sized_on(self, arm: &RefusedArm<'_>) -> Option<(&'static str, SizedPass)> {
         match (self, arm) {
             (Self::MaterialSide, RefusedArm::Undecided(source))
-                if source.predicate == Some("material_pairing_wedge") =>
+                if source.predicate == Some(geom_brep::WedgeRead::PairingWedge.key()) =>
             {
                 Some(("wedge opening", SizedPass::Positive))
             }

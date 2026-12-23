@@ -472,12 +472,12 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
                     | SsiLimb::HullValueChart,
                 ref cause,
             }) if matches!(
-                cause.predicate,
+                cause.decided::<geom_brep::SectionLimbRead>(),
                 Some(
-                    "ssi_hull_sup"
-                        | "ssi_hull_sup_chart"
-                        | "ssi_hull_value"
-                        | "ssi_hull_value_chart"
+                    geom_brep::SectionLimbRead::HullSup
+                        | geom_brep::SectionLimbRead::HullSupChart
+                        | geom_brep::SectionLimbRead::HullValue
+                        | geom_brep::SectionLimbRead::HullValueChart
                 )
             ) =>
             {
@@ -498,7 +498,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
             Err(SsiError::CertificateEscalated {
                 limb: SsiLimb::OnLocus,
                 ref cause,
-            }) if cause.predicate == Some("ssi_on_locus") => {
+            }) if cause.predicate == Some(geom_brep::SectionLimbRead::OnLocus.key()) => {
                 break;
             }
             Err(e) => panic!("LIMB-2: unexpected refusal while scanning: {e}"),

@@ -549,10 +549,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             _ => return None,
         });
     }
-    if geom_brep::EdgePairPose::of_key(predicate).is_some() {
-        return Some("how two edges' carriers meet");
-    }
-    if geom_brep::PolishRead::of_key(predicate).is_some() {
+    if <geom_brep::EdgePairPose as geom_core::decision::Decision>::of_key(predicate).is_some()
+        || <geom_brep::PolishRead as geom_core::decision::Decision>::of_key(predicate).is_some()
+    {
         return Some("how two edges' carriers meet");
     }
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
@@ -10355,7 +10354,9 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
         // A witness of no length reads every pair's normals square: the
         // alignment's lever gate refused it, which is the line's length
         // and not the contact.
-        TangentVerdict::InBand(diag) if diag.predicate == Some("gradient_alignment_lever") => {
+        TangentVerdict::InBand(diag)
+            if diag.predicate == Some(geom_brep::WedgeRead::AlignmentLever.key()) =>
+        {
             return Err(Refused(BooleanError::of_lever_rung(
                 refusal_routes::LeverArm::TangentLocus,
                 read,

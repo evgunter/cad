@@ -192,8 +192,22 @@ geom_core::decisions! {
         /// The surfaces cross all along the tube.
         TubeTransversality,
         /// The crossing's enclosure straddles the band.
+        ///
+        /// **Limb 3's straddle row**: a transversality enclosure
+        /// that does not clear the band but reaches past it, its
+        /// two ends decided on either side of the band
+        /// ([`geom_core::k_stats::straddle`]). It proves no bound,
+        /// so it is the tube's failure to read the crossing, not a
+        /// reading in the band.
         TubeTransversalityStraddle,
         /// One end of an enclosure that holds zero.
+        ///
+        /// **Limb 3's enclosure ends**: the far end of an enclosure
+        /// whose near end does not clear the band, and each end of
+        /// one that holds zero, decided one at a time. An end left
+        /// inside the escalation band escalates under this name, so
+        /// that escalation too reads as the tube's failure to read
+        /// the crossing ([`tube_enclosure_undecided`]).
         TubeTransversalityStraddleEnd,
     }
 }
@@ -4646,8 +4660,11 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
 #[must_use]
 pub fn tube_enclosure_undecided(cause: &Indeterminate) -> bool {
     matches!(
-        cause.predicate,
-        Some("ssi_tube_transversality_straddle" | "ssi_tube_transversality_straddle_end")
+        cause.decided::<SectionLimbRead>(),
+        Some(
+            SectionLimbRead::TubeTransversalityStraddle
+                | SectionLimbRead::TubeTransversalityStraddleEnd
+        )
     )
 }
 

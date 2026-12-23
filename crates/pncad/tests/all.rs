@@ -739,7 +739,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     );
     assert_eq!(
         blend_size_refusal_is_matchable(&BlendSizeRefusal::Band(ClassifiedMargin {
-            predicate: sweep::blend::BlendDecision::Size.key(),
+            predicate: BlendDecision::Size.key(),
             reading: MarginDiag::value(1e-12),
             band,
             sign: Sign::Zero,
@@ -749,7 +749,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     assert_eq!(
         pair_miss_and_knife_refusal_are_matchable(
             PairMiss::NotCoaxial(ClassifiedMargin {
-                predicate: sweep::blend::BlendDecision::SupportCoaxiality.key(),
+                predicate: BlendDecision::SupportCoaxiality.key(),
                 reading: MarginDiag::value(1e-3),
                 band,
                 sign: Sign::Positive,
@@ -7353,7 +7353,19 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   which `Doc::mint` answers. The doors read it and a consumer never
 ///   writes it; what a consumer holds is the ids themselves
 ///   (`RecipeNodeId`, `StepId`), carried.
-const NOT_CARRIED: [&str; 97] = [
+/// - **What the layer's own doors decide** (`EvalRead`, `MateRead`,
+///   `MeasureRead`, `NameRead`, `TraceRead`, `AtRestRead`): the
+///   decisions its escalations and its record are kept under. A
+///   consumer reads one off a refusal's text; the two whose refusals a
+///   report's reader matches (`AssertionRead`, `SelectionRead`) are
+///   carried.
+const NOT_CARRIED: [&str; 103] = [
+    "AtRestRead",
+    "EvalRead",
+    "MateRead",
+    "MeasureRead",
+    "NameRead",
+    "TraceRead",
     "AppearanceLoss",
     "AppearanceLossCause",
     "AppearanceKey",
@@ -9342,10 +9354,10 @@ mod the_hollowed_box_through_the_facade {
 
 /// The three consistency checks D1 puts on a stored arc.
 const CONSISTENCY: [&str; 4] = [
-    profile::Gate::ArcRadius.key(),
-    profile::Gate::ArcStartOnCarrier.key(),
-    profile::Gate::ArcLanding.key(),
-    profile::Gate::ArcSweepRange.key(),
+    Gate::ArcRadius.key(),
+    Gate::ArcStartOnCarrier.key(),
+    Gate::ArcLanding.key(),
+    Gate::ArcSweepRange.key(),
 ];
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
@@ -9419,7 +9431,7 @@ fn validated_decides_no_consistency_check_on_a_lattice_built_loop() {
     if 0.25 * landing_reach(tol) < d_shape_reach() {
         match d_shape(1.0, tol).map_err(|e| e.refusal().clone()) {
             Err(PathError::ArcMissBelowSceneResolution { read, .. }) => {
-                assert_eq!(read.gate(), profile::Gate::PathArcLanding);
+                assert_eq!(read.gate(), Gate::PathArcLanding);
             }
             other => panic!("the 40 km D past the scene's resolution: {other:?}"),
         }
@@ -9449,7 +9461,7 @@ fn validated_decides_no_consistency_check_on_a_lattice_built_loop() {
         let _ = Profile::new(SketchPlane::xy(), vec![far_d_shape(tol).into()]).validate(tol);
     });
     assert!(
-        asked.contains(&profile::Gate::ArcStartOnCarrier.key()),
+        asked.contains(&Gate::ArcStartOnCarrier.key()),
         "the table decides the checks: {asked:?}"
     );
 }
@@ -9491,7 +9503,7 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
         pncad::sweep::loft_parameters(&tables, &places, 1, tol).expect("the tables skin");
     });
     assert!(
-        asked.contains(&profile::Gate::ArcStartOnCarrier.key()),
+        asked.contains(&Gate::ArcStartOnCarrier.key()),
         "the tables decide the checks: {asked:?}"
     );
 }

@@ -943,8 +943,17 @@ fn the_hinge(phi: f64, len: f64, c: [[f64; 2]; 3]) -> Built {
 }
 
 /// Where a hinge's pose is measured not to build: at `(scalar, ε)`, each
-/// pose's name with the substring its builder's panic is named by.
-type HingeUnbuilt = (&'static str, f64, &'static [(&'static str, &'static str)]);
+/// pose's name with the substrings its builder's panic is named by one of.
+type HingeUnbuilt = (
+    &'static str,
+    f64,
+    &'static [(&'static str, &'static [&'static str])],
+);
+
+/// A carrier read off either of its edge's surfaces.
+const OFF_ITS_SURFACE: &[&str] = &[ON_1, ON_2];
+const ON_1: &str = geom_brep::CertifyRead::OnSurface1.key();
+const ON_2: &str = geom_brep::CertifyRead::OnSurface2.key();
 
 /// [`the_hinge`]'s pair `A`, `B` alone and, with `every_face`, every
 /// face, as built and with its corners mirrored across the hinge's
@@ -971,7 +980,7 @@ fn the_hinge_is_embedded(
     let eps = tol().eps();
     let at = |e: f64| (e / eps - 1.0).abs() < 1e-9;
     let measured = MEASURED_EPS.iter().any(|&e| at(e));
-    let pinned: &[(&str, &str)] = unbuilt
+    let pinned: &[(&str, &[&str])] = unbuilt
         .iter()
         .find(|&&(scalar, e, _)| scalar == SCALAR && at(e))
         .map_or(&[], |&(_, _, poses)| poses);
@@ -988,7 +997,7 @@ fn the_hinge_is_embedded(
         })) {
             assert!(
                 match pin {
-                    Some(&(_, why)) => message.contains(why),
+                    Some(&(_, why)) => why.iter().any(|why| message.contains(why)),
                     None => {
                         !measured
                             && SCALAR == "Interval"
@@ -1067,19 +1076,14 @@ fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
     let lean = 5.0_f64.to_radians();
     let c2 = [1.0 + 5.0 * lean.cos(), 5.0 * lean.sin()];
     let c3 = [c2[0] - 1.46 * lean.sin(), c2[1] + 1.46 * lean.cos()];
+    const OFF_PLANE: &str = geom_brep::NewellRead::PlaneResidual.key();
+    const UNPLANED: &[(&str, &[&str])] = &[("as built", &[OFF_PLANE]), ("mirrored", &[OFF_PLANE])];
     the_hinge_is_embedded(
         "the hinge with an obtuse corner",
         5.0 * band(),
         [c2, c3, [0.0, 2.0]],
         true,
-        &[(
-            "Interval",
-            1e-12,
-            &[
-                ("as built", geom_brep::NewellRead::PlaneResidual.key()),
-                ("mirrored", geom_brep::NewellRead::PlaneResidual.key()),
-            ],
-        )],
+        &[("Interval", 1e-12, UNPLANED)],
     );
 }
 
@@ -1112,6 +1116,6 @@ fn a_thin_wedge_whose_hinge_ends_at_an_acute_corner_is_embedded() {
         120.0 * band(),
         [[0.1022, 0.0628], [0.0242, 0.0451], [0.0054, 0.0303]],
         false,
-        &[("Interval", 1e-12, &[("mirrored", "carrier_on_surface")])],
+        &[("Interval", 1e-12, &[("mirrored", OFF_ITS_SURFACE)])],
     );
 }

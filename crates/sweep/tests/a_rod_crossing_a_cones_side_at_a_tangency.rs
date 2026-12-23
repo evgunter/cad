@@ -1118,7 +1118,7 @@ fn a_ball_crossing_the_cones_side_refuses_at_its_pose_in_every_order() {
                             predicate
                         }),
                         ..
-                    } if predicate == geom_brep::ConeDecision::SphereTangency.key())
+                    } if *predicate == geom_brep::ConeDecision::SphereTangency.key())
             })
         },
         tol,
