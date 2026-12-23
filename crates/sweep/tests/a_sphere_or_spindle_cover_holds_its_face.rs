@@ -321,17 +321,17 @@ fn holds<T: geom_brep::ScalarLanes>(
         let near = cover
             .distance_range(&Site::Point(lift(p)))
             .0
-            .structure_bracket()
+            .structure_ends()
             .unwrap()
-            .0;
+            .lo();
         assert!(near <= round, "{what}: {p:?} stands {near:e} off the cover");
     }
     for d in directions() {
         let support = cover
             .support(d.map(T::from_f64))
-            .structure_bracket()
+            .structure_ends()
             .unwrap()
-            .1;
+            .hi();
         for &p in points {
             let reach = (p - Point3::origin()).dot(d);
             assert!(

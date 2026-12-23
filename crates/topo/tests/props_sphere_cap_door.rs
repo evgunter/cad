@@ -596,7 +596,7 @@ where
     )
     .unwrap();
     let lift = |p: Point3<f64>| p.map(T::from_f64);
-    let ends = |x: T| x.structure_bracket().unwrap();
+    let ends = |x: T| x.structure_ends().unwrap().pair();
     let golden = core::f64::consts::PI * (3.0 - 5f64.sqrt());
     let on = |h: f64, u: f64| {
         let rho = (1.0 - h * h).sqrt();

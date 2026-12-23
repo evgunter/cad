@@ -18,7 +18,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Bounds, Interval, Point3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3};
 use sweep::blend::build::{chamfer_edges, fillet_edges};
 use sweep::blend::{BlendError, FILLET3_MIXED_CORNER_RECOURSE, UnbuiltEnd};
 use sweep::test_support::{assert_naming_totality, corners, finished, prism_at, realized};
