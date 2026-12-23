@@ -8,8 +8,8 @@ priority: P0
 cost: X
 points: 24
 refs: [c5-plane-torus-cone-cylinder-arms, nurbs-edge-crossing-rung-is-the-ring-composite, joining-a-spline-carrier-is-unbuilt]
-pr: 6347
-branch: sectarms/nurbs-implicit-arm-stage2
+pr: 9817
+branch: sectarms/nurbs-cone-arm
 ---
 
 
@@ -137,3 +137,19 @@ On main `cef6ddf28e` klein walls 3 and 4 stop on the cone partner at every
 b_face: 3v3, b_kind: Nurbs }` at 1e-6, 1e-9 and 1e-12
 (`klein::wall3_pinned` holds at each), after 66, 74 and 157 s for the
 union (`ci-tour` profile). No other curved demo join stops on this row.
+
+## The cone partner (2026-12-22, PR 9817)
+
+The cone is a partner of the arm: `f = cos²α·(x² + y²) − sin²α·z²`, read
+by the hull, the boundary pass, the sweep, the whole reading, limb 3 at
+the trace and at rest, and `topo`'s classification
+(`crates/geom-brep/src/ssi/residual.rs`, `Form::Cone`). A lofted prism
+against a cone across its wall builds every operation at its volume
+(`crates/sweep/tests/a_cone_across_a_lofted_wall_is_joined_on_its_section_value.rs`).
+With it every partner this row names is read. One reading of the cone's
+is not built: a wall crossing itself at the apex,
+`a-spline-wall-crossing-a-cone-at-its-apex-lists-no-node`.
+
+Klein walls 3 and 4 needed it and now stop past the join, each on its
+own row: `a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description`
+and `inside/point-in-solid-refuses-a-ruled-face-a-spline-bounds`.
