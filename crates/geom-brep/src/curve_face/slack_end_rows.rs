@@ -457,12 +457,8 @@ fn a_run_whose_middle_is_in_the_gap_is_uncertified() {
         carrier.eval(geom::mid_param(r0.min(r1), r0.max(r1))),
     )
     .map(|(dist, ..)| {
-        geom_core::k_stats::decide(
-            super::carrier_distance::EndRunRead::At,
-            geom_core::Margin::of(dist),
-            band,
-        )
-        .map_err(geom_core::Escalation::erased)
+        geom_core::k_stats::decide(EndRunRead::At, geom_core::Margin::of(dist), band)
+            .map_err(geom_core::Escalation::erased)
     });
     let Some(Err(widest)) = at_middle else {
         panic!("the run's middle reads in the gap, got {at_middle:?}")
