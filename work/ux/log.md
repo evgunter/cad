@@ -3411,3 +3411,26 @@ largest demo, from 1.17 s: accepted with a filed row, although my limit was
 50 ms over main, because the state is rare and the last P0 waits on this PR.
 Five lanes had not pushed for an hour or more and were asked to (9153, 9783,
 9804, 9818, 9819). 152 hosted runs are queued.
+
+**00:54Z. 9783 (the group, last P0): five more MAJORs from its full review, all
+accepted and ruled.** One principle settles most of them: a press changes only
+the placement its label names, and takes only the body that was clicked and
+what is mated to it; where the click doesn't say which of several is meant,
+there is no button and the words name them.
+
+- The other placements of a shared source no longer follow into the group (a
+  second bolt appeared). This drops a line of the PR's own table.
+- A mate reaches one drawn body, not every body made from its anchor.
+- What a listed body becomes is written into the group's own list, so no press
+  writes a `⊔` inside a `⊔`.
+- Trying an act leaves the UI thread for a service beside the checks' two, and
+  nothing is asked during a gesture: on the die it cost 3.4 s per landed
+  document, and 0.8 s on every tick of a drag, in a release build.
+
+**9837 (callouts measured first): one MAJOR early, ruled.** The overflow line
+jumped as the view moved. It captions no point of the picture, so it keeps its
+corner and the callouts give way.
+
+**9804 (files in the browser): fixes in at d43b59af2f, with its reviewer.** A
+number an unfinished tool has taken is not asked about, like its picks; what a
+create form holds survives Open…, so only closing the tab counts it.
