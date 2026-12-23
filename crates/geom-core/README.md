@@ -13,6 +13,7 @@ topology.
 | Levers and extents | At what length a tilt is held against ε, and what region that length is read off |
 | The session box | What is asked whether it is in the box, and who asks |
 | A stored frame | What twelve rounded numbers mean as a rigid motion |
+| A stored direction | What three rounded numbers mean as a unit vector, and what a line's parameter is |
 | The recourse rules at each door | How a refusal ends |
 | A number told to a person | How a number in a sentence is held and spelled |
 | The spline layer's pairing rule (S1) | Why a span cannot be used with the wrong knots |
@@ -453,6 +454,27 @@ share it is held by their construction, or decided at the band.
 **No door takes twelve numbers.** A motion is made by a construction, as
 an axis and an angle, so a mirror, a scale and a shear cannot be
 spelled.
+
+## A stored direction
+
+**A stored direction means the unit vector along its three numbers**,
+whose length at `f64` is never exactly 1. It is read as a stored frame
+is: a reader at `f64` reads the numbers as that vector, and nothing
+measures how far off they are. At `Interval` the direction is an
+enclosure of it.
+
+An operation whose rounding can move the length stores its result made
+unit again, today by dividing it by its length. One that rounds nothing,
+as a sign or a motion whose entries are all 0 or ±1, stores what it
+computed, and an enclosure scalar keeps the box that it computed.
+
+**A line's point at `t` is its origin plus `t` times that unit vector**,
+so `t` is arc length. A rigid motion keeps arc length, so moving a line
+changes no parameter on it.
+
+**No door takes three numbers for a direction on a caller's word.** One
+is made by normalizing a vector, or by a construction whose arguments
+make it unit.
 
 ## The recourse rules at each door
 
