@@ -71,7 +71,20 @@ other arc crossed to the far side within the cell.
 - The tie alone certifies nothing: a tie stored on the wrong side meets a
   bend of the wrong sign. No tie, no reading.
 
-Row: `a_plane_horn_of_two_arcs_is_read_from_its_tie_and_its_bend`.
+Rows:
+- `a_plane_horn_of_two_arcs_is_read_from_its_tie_and_its_bend` and
+  `a_plane_horn_whose_arcs_cross_again_is_not_read`, the reading alone.
+- `a_horn_whose_arcs_cross_again_beside_its_vertex_refuses`, a body.
+- `a_horn_whose_arcs_curve_alike_within_the_band_refuses_typed` was there
+  already: tier 3 refuses the body, so no tie reaches this reading.
+- `a_cap_closing_in_a_horn_of_two_arcs_finishes_at_interval`: the module's
+  three shapes (rod past plate, tube past tube, bore past rod) at
+  `Interval`. The module's own tests are `f64` alone.
+
+A cusp prism (`tier3_tests::cusp_prism`) has this horn at both caps and
+certified before: its walls stay on one side of the cap's plane, which parts
+the pair. A wall that runs on past the cap crosses that plane at the foot, so
+the cap itself must be read.
 
 ## Measured
 
@@ -80,8 +93,8 @@ The eight tests, `f64`, one build with the reading switched off and on:
 | ε | off | on |
 |---|---|---|
 | 1e-9 | 8 refused, every one with the exit above | 7 pass |
-| 1e-6 | not run | 8 pass |
-| 1e-12 | not run | 7 pass |
+| 1e-6 | 8 refused | 8 pass |
+| 1e-12 | 8 refused | 7 pass |
 
 The one left is `a_seam_in_a_running_walls_strip_…`, at another exit, filed
 as `a-short-shared-arc-between-a-tangent-arc-and-its-own-conic-is-read-by-no-corner`.

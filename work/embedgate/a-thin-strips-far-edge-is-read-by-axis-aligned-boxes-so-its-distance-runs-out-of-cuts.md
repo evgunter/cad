@@ -56,7 +56,34 @@ is refused as in the band. Walking on would not certify these.
 
 ## What a fix needs
 
-A lower bound that follows the arc: the gap across the piece's own chord,
-less the bulge of the two pieces. A bulge falls as the square of a piece's
-length, so about a hundred pieces would do where boxes need tens of
-thousands (an estimate, not measured). Not built.
+**A near run does not fit as it is.** `geom_brep::NearRun` reads an edge
+against edges and vertices, and the ask already reads the far arc against
+the wall's boundary with it, which clears. What is left is the wall's
+interior. `by_placement` would settle that from the cleared trim, but it
+needs a carrier with a closed-form distance, which a spline has not.
+
+**Measured on a prototype** (not on this branch's code): the gap between a
+piece and a spline cell read along the cell's middle normal, each by its
+mean value over its own extent (`C'` over the piece, `S_u` and `S_v` over
+the cell). It under-reads by the square of the lengths. A normal chosen
+badly costs a bound, never a wrong one. At the default ε, `f64`:
+
+| tests | with the bound, stall at 256 | time | time with the gate's refusal passed over |
+|---|---|---:|---:|
+| `the_session_blocks_bodies_…` | passes | 145 s | 144 s |
+| `the_walk_matches_…` | passes | 246 s | 245 s |
+| `the_sign_walks_narrower_bracket_…` | `BandGap` still | 4.5 s | 3.1 s |
+| `the_sign_walk_takes_every_…` | `BandGap` still | 10.0 s | 6.6 s |
+| `a_void_read_off_its_volume_…` | `BandGap` still | 4.9 s | 3.5 s |
+
+The times of the last three are at a stall of 512, where all three pass. The
+first of them also passes at 768 and 1024, and refuses at 384. Its asks clear
+in 1102 to 1765 cuts, under `RUN_CUTS`. They stall because a cut counts as
+idle until a half's lower end rises above zero, and on this strip a few
+hundred are needed before any does.
+
+## Open
+
+How the stall should count a cut whose bound improves while it is still
+below zero: a larger constant, or the bound kept with its sign. Both change
+what a part at the band costs before it refuses, so neither is taken here.

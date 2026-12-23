@@ -15579,14 +15579,31 @@ fn line_advances(l: &Leaving, column: Axis, toward: Sign) -> bool {
 /// does not tighten those.
 ///
 /// **At a plane's horn** `η′` holds zero at the vertex too, and the edge
-/// leaves back along the curve's own ray. Where tier 3 keeps the tie
-/// there and puts the edge past the curve toward the face
-/// ([`horn_beside`]), the piece at the vertex is read by the same bend
-/// and the same depth. The columns behind the vertex are the ones the
-/// curve came by, and `g′` and `g″` are read over them, so `η` is the
-/// height over the curve itself there. The face is then between the two:
-/// the loop's traversal names the curve's side it is on, and the edge
-/// stands on that side.
+/// leaves back along the curve's own ray, over the columns the curve came
+/// by. Where tier 3 keeps the tie there and puts the edge past the curve
+/// toward the face ([`horn_beside`]), the piece at the vertex is read by
+/// the same bend and the same depth. What keeps the edge on the face's
+/// side in every column of `R`, those behind the vertex included:
+/// - **the curve is one graph over them.** [`graph_read`]'s step 1 reads
+///   one monotone run of the curve across all the columns, both sides of
+///   the vertex, and holds its other runs apart from `R`. Behind the
+///   vertex that run is the curve's own arc, up to its far end where that
+///   is in the columns and continued past it. So `g` there is the curve,
+///   and `η` is the edge's height over it.
+/// - **the first piece** stands on the face's side but for the depth: `η″`
+///   is one sign over the whole piece, `g′` and `g″` enclosed over every
+///   column.
+/// - **every later piece in `R`** rises too, by `η′` at first order, and
+///   the run advances one way along the columns, so a height past the
+///   first piece only grows.
+/// - **the edge cannot come back into `R`**: a piece that meets `R` once
+///   the run has left it is read by nothing ([`walk_from_vertex`]), nor is
+///   one whose advance turns.
+///
+/// So the two arcs meet in `R` at the vertex alone, but for the conceded
+/// depth, and arcs that cross again within `R` are not read. The loop's
+/// traversal names the curve's side the face is on, the edge is on that
+/// side, and the face is between the two.
 ///
 /// **Defence, not load-bearing.** The height alone keeps the edge on
 /// the face's side wherever it is in the columns, since `g′` is read
@@ -15710,6 +15727,17 @@ fn leaves_curve(
 /// its parting puts the other edge past the curve toward the face
 /// (`above` it on the axis across `column`). `None` where no tie is kept
 /// or the chart is no plane's.
+///
+/// The product with the parting is read by its sign alone, off its
+/// enclosure ([`enclosure_sign_as`]), so no length or scale of either
+/// vector enters. The parting is square to the ray the two arcs leave by,
+/// so against the axis across `column`, which that ray is not along, its
+/// sign is its side of the curve.
+///
+/// **Planes are the scope, not a condition of the argument.** The bend and
+/// the depth are read in the chart on any surface. On a chart with a
+/// periodic axis [`reading_in`] gives two tangent curves no reading, and
+/// no body measured needs one there.
 fn horn_beside(
     piece: &Piece<'_>,
     th: &Through,
@@ -71876,15 +71904,22 @@ mod lens_reading_rows {
     /// index `shared` is on the shared cell, with `V`. Read by
     /// [`present_plane`]: the key of the zero's one edge, or `None` where
     /// it is not read so.
-    fn horn_of_two_arcs(kappa: f64, parting: f64, shared: usize) -> Option<EdgeKey> {
+    ///
+    /// `O` leaves `V` turned by `lean` toward `E`: positive, it starts on
+    /// `E`'s far side and crosses it again `2·lean / (2 − kappa)` on.
+    fn horn_of_two_arcs(kappa: f64, lean: f64, parting: f64, shared: usize) -> Option<EdgeKey> {
         use super::margin_rows::key;
-        let arc = |k: f64| {
+        let arc = |k: f64, lean: f64| {
+            let turned = |(x, y): (f64, f64)| {
+                let (s, c) = lean.sin_cos();
+                (x * c - y * s, x * s + y * c)
+            };
             let r = 1.0 / k.abs();
-            let c = circle_from((0.0, 1.0 / k), (0.0, 0.0), r, k.signum());
-            let far = (r * 1.0_f64.sin(), (1.0 - 1.0_f64.cos()) / k);
+            let c = circle_from(turned((0.0, 1.0 / k)), (0.0, 0.0), r, k.signum());
+            let far = turned((r * 1.0_f64.sin(), (1.0 - 1.0_f64.cos()) / k));
             ((c, (iv0(0.0), iv0(1.0))), far)
         };
-        let ((o, o_far), (e, e_far)) = (arc(kappa), arc(2.0));
+        let ((o, o_far), (e, e_far)) = (arc(kappa, lean), arc(2.0, 0.0));
         let ties = if parting == 0.0 {
             Vec::new()
         } else {
@@ -71927,13 +71962,13 @@ mod lens_reading_rows {
         for (kappa, what) in [(-1.0, "bent apart"), (1.0, "bent one way")] {
             for shared in [0, 1] {
                 assert_eq!(
-                    horn_of_two_arcs(kappa, 1.0, shared),
+                    horn_of_two_arcs(kappa, 0.0, 1.0, shared),
                     Some(key([1, 2][shared])),
                     "{what}, edge {shared} shared, tied toward the face"
                 );
                 for (parting, why) in [(-1.0, "tied away"), (0.0, "no tie kept")] {
                     assert_eq!(
-                        horn_of_two_arcs(kappa, parting, shared),
+                        horn_of_two_arcs(kappa, 0.0, parting, shared),
                         None,
                         "{what}, edge {shared} shared, {why}"
                     );
@@ -71943,10 +71978,31 @@ mod lens_reading_rows {
         for (parting, why) in [(-1.0, "its own tie"), (1.0, "a tie that lies")] {
             for shared in [0, 1] {
                 assert_eq!(
-                    horn_of_two_arcs(4.0, parting, shared),
+                    horn_of_two_arcs(4.0, 0.0, parting, shared),
                     None,
                     "bent past, edge {shared} shared, {why}"
                 );
+            }
+        }
+    }
+
+    /// **Arcs that cross again beside the vertex are read as no horn**,
+    /// tier 3's tie said to hold and put toward the face all the same:
+    /// `O` leaves `V` on `E`'s far side by `lean` and crosses it within the
+    /// cell's reach, `4e-3` across, or past it. The face `E`'s side names
+    /// is not where the boundary has it. Red if the horn is read off the
+    /// tie and the bend without the rate at the vertex.
+    #[test]
+    fn a_plane_horn_whose_arcs_cross_again_is_not_read() {
+        for kappa in [-1.0, 1.0] {
+            for lean in [1e-3, 1e-6, 1e-9, 1e-12] {
+                for shared in [0, 1] {
+                    assert_eq!(
+                        horn_of_two_arcs(kappa, lean, 1.0, shared),
+                        None,
+                        "curvature {kappa}, leaning {lean}, edge {shared} shared"
+                    );
+                }
             }
         }
     }
