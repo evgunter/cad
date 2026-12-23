@@ -1261,7 +1261,7 @@ pub enum SectionIdBreak {
     /// sections were minted (`names/README.md`, N1) — a format break,
     /// not a fault of the document's history.
     Unminted {
-        /// The section's position, first section 1.
+        /// The section, in skin order (the first is `0`).
         section: usize,
     },
     /// An id the mint log does not hold as a section's.
@@ -2344,7 +2344,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
         let ids = ids
             .iter()
             .enumerate()
-            .map(|(k, id)| id.ok_or(fault(SectionIdBreak::Unminted { section: k + 1 })))
+            .map(|(k, id)| id.ok_or(fault(SectionIdBreak::Unminted { section: k })))
             .collect::<Result<Vec<_>, _>>()?;
         crate::mint::admit_ids(ids, |s| doc.mint.has_section(s), &mut seen_sections).map_err(
             |e| {
