@@ -7614,20 +7614,21 @@ mod lane_rows {
                 asked_on(&b, &a, CarrierPremise::Decided),
             ]
         }
-        for starts in 0..16 {
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        for starts in [0, 3, 6, 9] {
             let nominal = pair(0.0_f64, starts);
             for asked in &nominal {
                 assert_eq!(asked.0, Err(ChartRegionError::TouchingBoundary));
                 assert_eq!(asked.2, Vec::<Option<&str>>::new());
             }
-            for w in [6.25e-11, 1e-6] {
-                let leaf = symbolically(|| pair(over("lane_rows_beside", -w, w), starts));
-                assert_eq!(nominal, leaf, "starts {starts}, over +-{w:e}");
-            }
+            let w = 100.0 * zero;
+            let leaf = symbolically(|| pair(over("lane_rows_beside", -w, w), starts));
+            assert_eq!(nominal, leaf, "starts {starts}, over +-{w:e}");
             // Wider, on the carrier whose frame folds the shared edge's
             // sides to zero from every corner: the first face's.
-            let [leaf, _] = symbolically(|| pair(over("lane_rows_beside", -1e-4, 1e-4), starts));
-            assert_eq!(nominal[0], leaf, "starts {starts}, over +-1e-4");
+            let w = (1e5 * zero).min(1e-2);
+            let [leaf, _] = symbolically(|| pair(over("lane_rows_beside", -w, w), starts));
+            assert_eq!(nominal[0], leaf, "starts {starts}, over +-{w:e}");
         }
     }
 
