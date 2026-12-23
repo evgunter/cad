@@ -4439,3 +4439,12 @@ step of it will be an ordinary edit: saved, undone and redone.
   the part's solid is off the screen until the outline closes again.
 - The build is `ux/outline-held`: the doors and evaluation first, and the
   profile editor once the three branches that are in `drafts.rs` have landed.
+
+**17:07Z. Two more lanes, while the outline lane works.** No P0 or P1 row is
+left to dispatch, but the sitting has `ux/outline-held` to wait for, so the
+easy rows that this sitting knows best go out now: `ux/planes-drawn` (the plane
+that split and mirror take, a plane's circle on its own outline, callouts over
+the axes) and `ux/narrow-window` (what a narrow window cuts, a file dropped on
+the window, the unit picker's `mixed`). One full review each, since both are
+judged by what a person sees. Also out, with one full review each:
+`ux/measure-faces` and `ux/frame-cost`.

@@ -2,10 +2,11 @@
 id: split-and-mirror-do-not-draw-the-plane-they-take
 kind: issue
 title: split and mirror light the picked face but not the plane they take of it, and mark a held variable or datum plane nowhere
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/planes-drawn
 ---
 
 ## Finding

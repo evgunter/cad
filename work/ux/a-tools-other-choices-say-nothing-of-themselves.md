@@ -2,10 +2,11 @@
 id: a-tools-other-choices-say-nothing-of-themselves
 kind: issue
 title: the pattern, blend and boolean tools offer radio choices with no word on what each does
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/measure-faces
 ---
 
 ## Finding

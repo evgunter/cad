@@ -2,10 +2,11 @@
 id: a-count-field-cuts-the-fraction-off-what-is-typed
 kind: issue
 title: 2.5 typed in a count's field writes 2 and says nothing
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/measure-faces
 ---
 
 ## Finding
