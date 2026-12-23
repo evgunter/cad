@@ -230,7 +230,13 @@ fn the_weight_is_the_closed_forms() {
     let branch = section
         .branch_at(Point3::new(d, 0.0, 2.0), band())
         .expect("a branch");
-    for (y0, y1) in [(0.1, 0.2), (-0.5, 0.8), (-0.01, 6.0), (-40.0, 30.0), (-400.0, 700.0)] {
+    for (y0, y1) in [
+        (0.1, 0.2),
+        (-0.5, 0.8),
+        (-0.01, 6.0),
+        (-40.0, 30.0),
+        (-400.0, 700.0),
+    ] {
         let arc = branch
             .arc(
                 vertical_point(alpha, d, y0, 1.0),
