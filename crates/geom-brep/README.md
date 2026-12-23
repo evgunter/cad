@@ -728,6 +728,10 @@ numbers are cited from code.
    it stopped. It is never an uncertified quadrature, and never refuses
    for being wide. *Not yet*: a rational pcurve, which refuses
    `QuadratureUnsupported`.
+   A face past its closed chart's seam is integrated over the chart's net
+   repeated over the laps that its boundary touches. The seam's row there
+   is the hull of the two rows that close, so the gap between them is in
+   the enclosure, and so is the rounding of a knot moved a lap on.
 8. **Linear algebra** is the kernel's own, with a fixed order of
    elimination (`geom-core/src/linalg`), since the result has to repeat
    (D9).
