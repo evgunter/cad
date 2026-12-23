@@ -562,11 +562,7 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// **One head, asked alone** (test support): how far along `carrier`
 /// from the start of `span` every point is within the head's level of
 /// `face` ([`part_distance::within_band_from`]), through the engine's own
-/// region door.
-///
-/// # Panics
-///
-/// Where the face's window does not build.
+/// region door; `Err` where the face's window is not built.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
 // bracket; the bound carries the body to window_of and the region memo, which read it
 #[cfg(test)]
@@ -576,10 +572,8 @@ pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::Sca
     carrier: &geom::Curve3<Interval>,
     span: (f64, f64),
     band: Band,
-) -> Within {
-    let Ok(w) = window_of(body, face, Which::First, None) else {
-        panic!("the face's window builds");
-    };
+) -> Result<Within, EngineRefusal> {
+    let w = window_of(body, face, Which::First, None)?;
     let mut memo = RegionMemo::at(band);
     let mut locals = LocalMemo::default();
     let mut read = |of: &FaceRead<'_>, ask: RegionAsk| match ask {
@@ -590,7 +584,7 @@ pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::Sca
             RegionAnswer::Part(part_gap(&mut locals, (of.side_b, 0), &w, cell, enc, band))
         }
     };
-    part_distance::within_band_from(
+    Ok(part_distance::within_band_from(
         carrier,
         span,
         false,
@@ -599,7 +593,7 @@ pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::Sca
         &mut Regions { read: &mut read },
         head_level(band),
         band,
-    )
+    ))
 }
 
 /// **Every rest of every pair of `body`'s faces that share an edge or a

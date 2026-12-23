@@ -791,13 +791,14 @@ fn cuts_in_one_piece(
     within: f64,
     band: Band,
 ) -> bool {
-    if let Surface::Cone { frame, .. } = surface {
-        return piece_off_plane((frame.origin(), frame.axis_unit()), piece).is_some_and(|height| {
-            let reach = Interval::from_bounds(within, within);
-            clear_at_band(CELL_REGION_SINGULAR, height, reach, band)
-        });
+    if surface.kind() != geom::SurfaceKind::Cone {
+        return one_disc_radius(surface).is_some_and(|quarter| within < quarter);
     }
-    one_disc_radius(surface).is_some_and(|quarter| within < quarter)
+    let radius = Interval::from_bounds(within, within);
+    surface
+        .frame()
+        .and_then(|frame| piece_off_plane((frame.origin(), frame.axis_unit()), piece))
+        .is_some_and(|height| clear_at_band(CELL_REGION_SINGULAR, height, radius, band))
 }
 
 /// **Where a set of a face's carrier read about a piece lies** ([`Near`]):

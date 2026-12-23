@@ -517,12 +517,12 @@ fn foot_station(
 ) -> Option<(f64, f64)> {
     let foot = surface.chart_point(p, band).ok()?;
     let v = place_mid(foot.uv.y);
-    let geom::Surface::Sphere { frame, .. } = surface else {
+    let Some(frame) = surface.frame().filter(|_| is_sphere(surface)) else {
         return (!foot.singular).then(|| (place_mid(foot.uv.x), v));
     };
     let (x, y, _) = frame.local(p);
     let (x, y) = (place_mid(x), place_mid(y));
-    let rho = (x * x + y * y).sqrt();
+    let rho = (x.powi(2) + y.powi(2)).sqrt();
     if rho == 0.0 {
         return Some((0.0, v));
     }
@@ -1536,6 +1536,11 @@ fn within_by_surface(
 /// Whether a carrier is a plane.
 fn is_plane(surface: &geom::Surface<Interval>) -> bool {
     matches!(surface.kind(), geom::SurfaceKind::Plane)
+}
+
+/// Whether a carrier is a sphere.
+fn is_sphere(surface: &geom::Surface<Interval>) -> bool {
+    matches!(surface.kind(), geom::SurfaceKind::Sphere)
 }
 
 /// **A stretch's greatest distance to the whole carrier, from above**: a

@@ -10,6 +10,8 @@
 //! against it by the patch's own closed form ([`Patch::holds`]), which
 //! shares nothing with the kernel.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 // A counterexample search over the placement, the region doors it asks and
 // the near run it clears a stop by.
 test_utils::gated_to![
@@ -40,18 +42,6 @@ fn tol() -> Tol {
 fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
-
-/// The scalars a row builds its body at.
-trait Scalar:
-    geom_core::Decide
-    + geom_core::Certifies
-    + geom_core::CertifiedBounds
-    + geom_brep::ScalarLanes
-    + crate::props::AtRestPolicy
-{
-}
-impl Scalar for f64 {}
-impl Scalar for Interval {}
 
 /// A carrier of a row, by its lengths and angle.
 #[derive(Clone, Copy, Debug)]
@@ -174,7 +164,7 @@ impl Patch {
         (self.u.0..=self.u.1).contains(&u) && (self.v.0..=self.v.1).contains(&v)
     }
 
-    fn surface<T: Scalar>(&self) -> Surface<T> {
+    fn surface<T: geom_core::Decide + crate::props::AtRestPolicy>(&self) -> Surface<T> {
         let f = T::from_f64;
         let frame = geom::Frame::new(self.pose.o.map(f), self.pose.z.map(f), self.pose.x.map(f));
         match self.kind {
@@ -242,7 +232,7 @@ impl Patch {
     /// The body of the rectangle and the rest of the carrier, every edge
     /// the carrier's intersection with its side's plane: the
     /// rectangle's face, then the rest's.
-    fn body<T: Scalar>(&self) -> (Body<T>, [FaceKey; 2]) {
+    fn body<T: geom_core::Decide + crate::props::AtRestPolicy>(&self) -> (Body<T>, [FaceKey; 2]) {
         let f = T::from_f64;
         let sides = self.sides();
         let mut body = Body::<T>::new();
@@ -323,20 +313,25 @@ impl Patch {
     }
 }
 
+/// A circle: its centre, axis, radius and zero direction.
+type Round = (Point3<f64>, Vec3<f64>, f64, Vec3<f64>);
+
 /// A side of a [`Patch`].
 struct Side {
     /// Its plane: a point, the normal, a reference in it.
     plane: (Point3<f64>, Vec3<f64>, Vec3<f64>),
-    /// Its circle: centre, axis, radius, zero direction; `None` where it
-    /// is the line between its ends.
-    circle: Option<(Point3<f64>, Vec3<f64>, f64, Vec3<f64>)>,
+    /// Its circle; `None` where it is the line between its ends.
+    circle: Option<Round>,
     t: (f64, f64),
     ends: [Point3<f64>; 2],
     middle: Point3<f64>,
 }
 
 impl Side {
-    fn spec<T: Scalar>(&self, pair: SurfacePair) -> EdgeCurveSpec<T> {
+    fn spec<T: geom_core::Decide + crate::props::AtRestPolicy>(
+        &self,
+        pair: SurfacePair,
+    ) -> EdgeCurveSpec<T> {
         let f = T::from_f64;
         let description = EdgeDescriptionSpec::Intersection {
             pair,
@@ -446,7 +441,14 @@ fn posed(patch: Patch, pose: Pose) -> Patch {
 /// ends at the corner's reach, inside the band at a half), its station is
 /// placed at the band and not at the trim's error, or a foot near a pole
 /// names no station.
-fn heads_reach<T: Scalar>() {
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
+// bracket; the bound carries the row's body to the clearance engine's doors, which read it
+fn heads_reach<
+    T: geom_core::Certifies
+        + geom_core::CertifiedBounds
+        + geom_brep::ScalarLanes
+        + crate::props::AtRestPolicy,
+>() {
     let level = head_level(band());
     let polar = Patch {
         v: (0.5, FRAC_PI_2),
@@ -492,7 +494,8 @@ fn heads_reach<T: Scalar>() {
                 {
                     let edge = patch.leaving(corner, phi, sine, r);
                     let (curve, per) = edge.curve();
-                    let head: Within = head_on(&body, face, &curve, (0.0, 0.05 * per), band());
+                    let head: Within =
+                        head_on(&body, face, &curve, (0.0, 0.05 * per), band()).unwrap();
                     // The leave: the first length where the edge stands
                     // the level off the carrier, its feet in the face.
                     let (mut a, mut b) = (0.0, 4.0 * level / sine);
@@ -535,7 +538,14 @@ fn a_head_reaches_its_leave_on_each_carrier_at_interval() {
 
 /// Where the set of `face`'s carrier within `within` of `edge` over
 /// `[0, len]` lies, its station at the chart point `uv`.
-fn placed<T: Scalar>(
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
+// bracket; the bound carries the row's body to the clearance engine's doors, which read it
+fn placed<
+    T: geom_core::Certifies
+        + geom_core::CertifiedBounds
+        + geom_brep::ScalarLanes
+        + crate::props::AtRestPolicy,
+>(
     (body, face): (&Body<T>, FaceKey),
     edge: &Leaving,
     len: f64,
@@ -573,7 +583,14 @@ fn placed<T: Scalar>(
 /// Red where any side's stop is dropped, where the set's reach is not
 /// taken off a stop's distance, or where the piece's own distance to the
 /// carrier is not held to the reach.
-fn a_set_at_the_trim<T: Scalar>() {
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
+// bracket; the bound carries the row's body to the clearance engine's doors, which read it
+fn a_set_at_the_trim<
+    T: geom_core::Certifies
+        + geom_core::CertifiedBounds
+        + geom_brep::ScalarLanes
+        + crate::props::AtRestPolicy,
+>() {
     use CellRegion::{Inside, Outside, Undecided};
     let flip = |r| match r {
         Inside => Outside,
