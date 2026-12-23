@@ -918,6 +918,9 @@ failure-output = "immediate-final"
 # The same, over random carriers periodic loops among them, at the
 # gate's test profile alone:
 #    0.34 s  geom-brep extent::locus_fuzz::a_pieced_locus_reads_random_stations_as_its_covers_do
+# The near run's pieces against sampled points, alone, three passes, gate
+# profile (libs and tests opt 1), on embed/near-run-chord:
+#    0.56 s  geom-brep extent::near_run::piece_fuzz::no_piece_leaves_its_bulge_and_no_low_end_passes_a_sampled_distance
 # Tier 3's kept runs held to the same reference at every slot of three
 # bodies, at both scalars (a local debug run):
 #    3.36 s  sweep::all self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover
@@ -1900,6 +1903,7 @@ not (
   (binary_id(geom-brep) & test(=curve_pair::section_side_oracle_rows::a_far_curved_edges_reading_never_answers_against_its_crossing)) |
   (binary_id(geom-brep) & test(=curve_pair::section_side_oracle_rows::a_near_curved_edges_reading_is_its_crossings)) |
   (binary_id(geom-brep) & test(=extent::locus_fuzz::a_pieced_locus_reads_random_stations_as_its_covers_do)) |
+  (binary_id(geom-brep) & test(=extent::near_run::piece_fuzz::no_piece_leaves_its_bulge_and_no_low_end_passes_a_sampled_distance)) |
   (binary_id(geom-brep) & test(=ssi::certify::tests::a_genuine_dip_past_the_rim_is_refused_through_refinement)) |
   (binary_id(geom-brep) & test(=pcurve_cache::carrier_image_rows::an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_band)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover)) |
