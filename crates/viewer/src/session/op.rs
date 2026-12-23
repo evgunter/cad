@@ -2399,6 +2399,19 @@ pub enum ToolPlane {
     Read(pncad::document::pose::RoleRead<Operand>),
 }
 
+/// **Where a [`ToolPlane`] lies**
+/// ([`crate::session::DocSession::plane_taken`]), in its space's
+/// coordinates.
+#[derive(Debug, Clone, Copy)]
+pub struct TakenPlane {
+    /// The space it is read in.
+    pub space: Option<VarId>,
+    /// The point of it nearest that space's origin.
+    pub foot: pncad::geom_core::Point3<f64>,
+    /// Its unit normal.
+    pub normal: pncad::geom_core::Vec3<f64>,
+}
+
 /// **What a re-pick writes into its slot** ([`SessionOp::Repick`]), as
 /// the tool that inserts the node holds it.
 #[derive(Debug, Clone, PartialEq)]

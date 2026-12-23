@@ -47,7 +47,7 @@ use pncad::select::SplitHalf;
 use crate::blend::{BlendEvent, BlendTool};
 use crate::combine::{
     AssertionEvent, AssertionTool, BooleanTool, LoftTool, MirrorTool, PartTool, PatternTool,
-    PlaneEvent, RepickEvent, RepickTool, SplitTool,
+    PlaneEvent, PlaneSeats, RepickEvent, RepickTool, SplitTool,
 };
 use crate::offer::{DropWhy, Dropped, Editor, Lost, LostPick};
 use crate::onface::{OnFaceEvent, OnFaceTool};
@@ -1494,6 +1494,15 @@ impl Tools {
     pub fn part(&self) -> Option<PartTool> {
         match &self.open {
             Some(OpenTool::Part(tool)) => Some(tool.clone()),
+            _ => None,
+        }
+    }
+
+    /// **The body and the plane the open split or mirror tool holds**.
+    pub fn plane_seats(&self) -> Option<&PlaneSeats> {
+        match &self.open {
+            Some(OpenTool::Split(tool)) => Some(tool.held_plane()),
+            Some(OpenTool::Mirror(tool)) => Some(tool.held_plane()),
             _ => None,
         }
     }

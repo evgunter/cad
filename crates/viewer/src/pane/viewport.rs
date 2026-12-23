@@ -1129,7 +1129,7 @@ fn corner_places(rect: egui::Rect, style: &egui::Style) -> Option<Corner> {
 /// those has a place, the first that has one alone is. So which are tried
 /// is decided by the callouts and their sizes and not by the camera, and
 /// one is drawn wherever one fits. `None` is a callout said in the
-/// overflow line instead, whose rect is `line`.
+/// overflow line instead, whose rect is one of `kept`.
 ///
 /// `size` lays one out ([`laid_out_size`]), and is asked only of those
 /// tried: however many there are, no more than the share holds and one
@@ -1138,7 +1138,7 @@ fn corner_places(rect: egui::Rect, style: &egui::Style) -> Option<Corner> {
 fn place_callouts(
     rect: egui::Rect,
     wanted: &[CalloutWanted],
-    line: egui::Rect,
+    kept: &[egui::Rect],
     mut size: impl FnMut(usize) -> egui::Vec2,
 ) -> Vec<Option<egui::Rect>> {
     let mut tried: Vec<usize> = (0..wanted.len()).collect();
@@ -1158,7 +1158,7 @@ fn place_callouts(
     }
     let within = sized.len() - usize::from(over);
     let mut places = vec![None; wanted.len()];
-    for (&i, place) in tried.iter().zip(place_each(rect, &sized[..within], line)) {
+    for (&i, place) in tried.iter().zip(place_each(rect, &sized[..within], kept)) {
         places[i] = place;
     }
     if places.iter().all(Option::is_none) {
@@ -1167,7 +1167,7 @@ fn place_callouts(
                 Some(one) => *one,
                 None => (wanted[i], size(i)),
             };
-            if let Some(place) = place_each(rect, &[one], line).pop().flatten() {
+            if let Some(place) = place_each(rect, &[one], kept).pop().flatten() {
                 places[i] = Some(place);
                 break;
             }
@@ -1183,19 +1183,20 @@ fn place_callouts(
 /// (above its anchor, or under the docked ones already placed), inside
 /// `rect` less a gap, clear by a gap of every callout placed before it
 /// and of the square about each of their anchors, so what a callout
-/// points at stays pickable, and of the overflow line's rect, `line`,
-/// over an anchor or not. `None` is a callout with no such place.
+/// points at stays pickable, and of what is written at a place of its own
+/// (`kept`: the overflow line and the bearings), over an anchor or not.
+/// `None` is a callout with no such place.
 fn place_each(
     rect: egui::Rect,
     wanted: &[(CalloutWanted, egui::Vec2)],
-    line: egui::Rect,
+    kept: &[egui::Rect],
 ) -> Vec<Option<egui::Rect>> {
     let room = rect.shrink(CALLOUT_GAP);
     let mut taken: Vec<egui::Rect> = wanted
         .iter()
         .filter_map(|(w, _)| w.stands.anchor())
         .map(|at| egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE)))
-        .chain([line])
+        .chain(kept.iter().copied())
         .collect();
     let inside = |r: egui::Rect| {
         let dx = (room.left() - r.left()).max(0.0) - (r.right() - room.right()).max(0.0);
@@ -1747,10 +1748,8 @@ mod composed {
         // One tool is open at a time, so the mirror's or the split's
         // plane and the assertion tool's face seats share these two
         // slots.
-        let plane = tools
-            .mirror()
-            .and_then(crate::combine::MirrorTool::face)
-            .or_else(|| tools.split().and_then(crate::combine::SplitTool::face));
+        let cutting = tools.plane_seats();
+        let plane = cutting.and_then(crate::combine::PlaneSeats::face);
         let [a, b] = match (plane, tools.assertion()) {
             (Some(plane), _) => [Some(plane), None],
             (None, Some(tool)) => [tool.face(0), tool.face(1)],
@@ -1818,6 +1817,28 @@ mod composed {
                     None => marks::drawn_legs(index, display, &pair.what),
                 };
             }
+        }
+        // No placement editor is open beside a split or a mirror, so
+        // their plane takes the first role's lanes.
+        if let (Some(seats), Some(landed)) = (cutting, session.landed_pair()) {
+            let across = |seats: &crate::combine::PlaneSeats| {
+                let plane = session.plane_taken(&seats.taken()?)?;
+                let body = seats.body();
+                Some(marks::plane_across(
+                    index,
+                    display,
+                    landed,
+                    &plane,
+                    body.as_ref(),
+                ))
+            };
+            let role = marks::PairRole::First as usize;
+            edges.given[role] = across(seats).unwrap_or_default();
+            let clicked = session
+                .hover()
+                .map(|over| seats.clicked(session.doc(), &over.selection()))
+                .filter(|clicked| clicked.taken() != seats.taken());
+            edges.offered[role] = clicked.as_ref().and_then(across).unwrap_or_default();
         }
         Composed { highlight, edges }
     }
@@ -2901,7 +2922,8 @@ impl ViewerBehavior<'_> {
     /// failure whose site lights nothing, or stands out of view, docks at
     /// the viewport's top edge. Every callout tried is laid out before any
     /// is placed ([`laid_out_size`], [`place_callouts`]),
-    /// none over another nor over the anchor of one drawn, and together
+    /// none over another, over the anchor of one drawn or over the
+    /// bearings ([`bearings_places`]), and together
     /// they leave most of the picture free; the rest are said in one row in
     /// the top right corner, "and 2 more failures:", naming the failed
     /// nodes as links to them ([`overflow_contents`]), and that corner is
@@ -3055,8 +3077,11 @@ impl ViewerBehavior<'_> {
             .iter()
             .map(|(node, ..)| crate::nodes::name_of(doc, *node))
             .collect();
-        let kept = stand_in_line.map_or(line_place, |line| line.union(line_place));
-        let places = place_callouts(rect, &wanted, kept, |i| {
+        // All fixed to the viewport, so no callout moves for them as the
+        // camera turns.
+        let [triad, scale] = bearings_places(rect);
+        let corner = stand_in_line.map_or(line_place, |line| line.union(line_place));
+        let places = place_callouts(rect, &wanted, &[corner, triad, scale], |i| {
             let (node, words, _) = &shown[i];
             laid_out_size(&ctx, callout_area(*node), |ui| {
                 callout_contents(ui, frame, width, words, &|_| None);
@@ -6846,7 +6871,7 @@ mod callout_leader_tests {
         line: egui::Rect,
     ) -> Vec<Option<egui::Rect>> {
         let asked: Vec<CalloutWanted> = wanted.iter().map(|(wanted, _)| *wanted).collect();
-        place_callouts(rect, &asked, line, |i| wanted[i].1)
+        place_callouts(rect, &asked, &[line], |i| wanted[i].1)
     }
 
     /// **Callouts are laid out only as far as they can be placed**: of two
@@ -6861,7 +6886,7 @@ mod callout_leader_tests {
             sited: false,
         };
         let mut laid = 0;
-        let places = place_callouts(rect, &[docked; 200], line_in(rect), |_| {
+        let places = place_callouts(rect, &[docked; 200], &[line_in(rect)], |_| {
             laid += 1;
             egui::vec2(200.0, 50.0)
         });

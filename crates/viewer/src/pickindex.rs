@@ -2079,35 +2079,45 @@ impl PickIndex {
     }
 
     /// **The loops that bound the patch `id`, where they are drawn**, each
-    /// as its points in no order: its outline, and one for each hole in it.
-    /// Two that share a point are one.
-    pub fn patch_loops(&self, id: u32, display: &DisplayView) -> Vec<Vec<Point3<f64>>> {
+    /// as its sides in no order, a side running the way the triangle it is
+    /// of does: its outline, and one for each hole in it. Two that share a
+    /// point are one.
+    pub fn patch_loops(&self, id: u32, display: &DisplayView) -> Vec<Vec<[Point3<f64>; 2]>> {
         let Some((part, triangles)) = self.patch_triangles(id, display) else {
             return Vec::new();
         };
-        // A side one triangle alone has is on the patch's boundary.
-        let mut sides: BTreeMap<[u32; 2], usize> = BTreeMap::new();
+        // A side one triangle alone has is on the patch's boundary: `None`
+        // for one that two have.
+        let mut sides: BTreeMap<[u32; 2], Option<[u32; 2]>> = BTreeMap::new();
         for &[a, b, c] in triangles {
             for [p, q] in [[a, b], [b, c], [c, a]] {
-                *sides.entry([p.min(q), p.max(q)]).or_default() += 1;
+                sides
+                    .entry([p.min(q), p.max(q)])
+                    .and_modify(|side| *side = None)
+                    .or_insert(Some([p, q]));
             }
         }
-        let mut loops: Vec<BTreeSet<u32>> = Vec::new();
-        for (side, _) in sides.into_iter().filter(|&(_, on)| on == 1) {
+        let mut loops: Vec<(BTreeSet<u32>, Vec<[u32; 2]>)> = Vec::new();
+        for side in sides.into_values().flatten() {
             let (met, apart): (Vec<_>, Vec<_>) = loops
                 .into_iter()
-                .partition(|points| side.iter().any(|at| points.contains(at)));
+                .partition(|(points, _)| side.iter().any(|at| points.contains(at)));
             loops = apart;
-            loops.push(met.into_iter().flatten().chain(side).collect());
+            let mut joined = (BTreeSet::from(side), vec![side]);
+            for (points, sides) in met {
+                joined.0.extend(points);
+                joined.1.extend(sides);
+            }
+            loops.push(joined);
         }
         let drawn = placement(display, part);
+        let at = |i: u32| part.mesh().positions.get(i as usize).copied().map(&drawn);
         loops
             .into_iter()
-            .map(|points| {
-                points
+            .map(|(_, sides)| {
+                sides
                     .into_iter()
-                    .filter_map(|i| part.mesh().positions.get(i as usize).copied())
-                    .map(&drawn)
+                    .filter_map(|[p, q]| Some([at(p)?, at(q)?]))
                     .collect()
             })
             .collect()

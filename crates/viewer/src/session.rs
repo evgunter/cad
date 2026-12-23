@@ -107,7 +107,7 @@ pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
     GestureName, Kept, OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct, SessionOp,
-    ToolPlane, Unnamed, ValueGestureName,
+    TakenPlane, ToolPlane, Unnamed, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -5209,6 +5209,49 @@ impl DocSession {
             }
             ToolPlane::Read(read) => Ok(read.clone()),
         }
+    }
+
+    /// **The plane a split or a mirror committed now would take of
+    /// `plane`**, for the picture to draw: read by the commit's own door
+    /// ([`Self::tool_plane`]) and bound as its reader binds it. `None`
+    /// where the commit would refuse it or it has no value, and while the
+    /// evaluation in hand answers an older document ([`Self::busy`]),
+    /// which has the plane where it was.
+    pub fn plane_taken(&self, plane: &ToolPlane) -> Option<TakenPlane> {
+        use pncad::document::pose::PoseValue;
+        let (doc, eval) = self.landed_pair().filter(|_| !self.busy())?;
+        let read = self.tool_plane(plane).ok()?;
+        let pose = match (plane, &read.read) {
+            (ToolPlane::Face(face), _) => pncad::select::entity_pose(
+                eval,
+                crate::marks::named_at(eval, crate::nodes::PickedEntity::on(face))?,
+                &face.name,
+                pncad::document::VarKind::Plane,
+                self.tol,
+            )
+            .ok()?
+            .ok()??,
+            (ToolPlane::Read(_), Operand::Var(var)) => editor_core::eval::bound_pose(
+                doc,
+                eval,
+                OperandSlot::Tool,
+                RoleRead {
+                    read: *var,
+                    role: read.role,
+                },
+                self.tol,
+            )
+            .ok()?,
+            (ToolPlane::Read(_), _) => return None,
+        };
+        let PoseValue::Plane { normal, offset } = pose else {
+            return None;
+        };
+        Some(TakenPlane {
+            space: doc.operand_space(&read.read),
+            foot: PoseValue::plane_foot(normal, offset),
+            normal: normal.get(),
+        })
     }
 
     /// **What a re-pick writes into `slot`** ([`SessionOp::Repick`]): the

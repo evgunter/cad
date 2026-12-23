@@ -27613,6 +27613,7 @@ mod properties_pane_tests {
         mod given_reviewed {
             use super::*;
             use crate::marks::{Gives, Referent};
+            use crate::nodes::PickedEntity;
             use crate::placement::MatePick;
             use crate::session::{EdgeSelection, FaceSelection};
             use crate::test_support::{inserted, len, mated, placed};
@@ -28600,6 +28601,212 @@ mod properties_pane_tests {
                 assert_eq!(circles, 2, "an end each side");
             }
 
+            /// A slab of the outline `lp` with `holes` in it.
+            fn slab(
+                doc: &Program,
+                lp: LoopProgram<Formula>,
+                holes: Vec<LoopProgram<Formula>>,
+            ) -> (Program, RecipeNodeId) {
+                let mut loops = vec![lp];
+                loops.extend(holes);
+                let (doc, outline) = inserted(
+                    doc,
+                    Node::Profile(ProfileProgram {
+                        loops,
+                        ids: Vec::new(),
+                        on: None,
+                    }),
+                    witness(),
+                );
+                inserted(
+                    &doc,
+                    Node::Extrude {
+                        profile: outline.into(),
+                        distance: len(0.004),
+                    },
+                    witness(),
+                )
+            }
+
+            /// Twelve teeth about the origin, `tip` out, on a root at `root`.
+            fn gear(root: f64, tip: f64) -> LoopProgram<Formula> {
+                let points = (0..144).map(|i| {
+                    let turn = core::f64::consts::TAU * f64::from(i) / 144.0;
+                    let out = if (3..9).contains(&(i % 12)) {
+                        tip
+                    } else {
+                        root
+                    };
+                    (out * turn.cos(), out * turn.sin())
+                });
+                LoopProgram::polygon(points).expect("finite")
+            }
+
+            /// A `w` by `h` rectangle with corners rounded at `r`.
+            fn rounded(w: f64, h: f64, r: f64) -> LoopProgram<Formula> {
+                use core::f64::consts::FRAC_PI_2;
+                use pncad::profile::Step;
+                let (x, y) = (w / 2.0, h / 2.0);
+                let sides = [(0.0, -y), (x, 0.0), (0.0, y), (-x, 0.0)];
+                let mut steps: Vec<Step<f64>> = Vec::new();
+                for (turn, (x, y)) in (0..4).zip(sides) {
+                    steps.extend([
+                        Step::At(pncad::geom_core::Point2::new(x, y)),
+                        Step::Angle(FRAC_PI_2 * f64::from(turn)),
+                        Step::Fillet { radius: r },
+                    ]);
+                }
+                steps.push(Step::CloseTo);
+                crate::sketch::path_program(
+                    &steps,
+                    pncad::geom_core::Notation::CANONICAL,
+                    &|_, _| None,
+                )
+                .expect("lowers")
+            }
+
+            /// The slabs a plane's circle is judged on, each named.
+            fn slabs() -> Vec<(&'static str, Program, RecipeNodeId)> {
+                let round = |r| LoopProgram::circle(0.0, 0.0, r).expect("finite");
+                [
+                    ("gear", gear(0.016, 0.02), vec![]),
+                    ("rounded square", rounded(0.03, 0.03, 0.01), vec![]),
+                    ("washer", round(0.02), vec![round(0.016)]),
+                ]
+                .into_iter()
+                .map(|(what, outline, holes)| {
+                    let (doc, slab) = slab(&Doc::empty_derived(what, witness()), outline, holes);
+                    (what, doc, slab)
+                })
+                .collect()
+            }
+
+            /// **The circle a flat face's plane is drawn as runs along no
+            /// edge of the face**: of a gear, whose root is an arc about its
+            /// middle, a plate with rounded corners, and a round face with a
+            /// round hole.
+            ///
+            /// *Red if* the circle is at a fixed share of the reach: it is
+            /// then the gear's root, and half its length is on an edge.
+            #[test]
+            fn a_plane_circle_runs_along_no_edge_of_its_face() {
+                for (what, doc, slab) in slabs() {
+                    let driven = shown(doc);
+                    let index = driven.on_screen();
+                    let display = driven.app.display_view();
+                    let eval = driven.app.session.evaluation().expect("landed");
+                    let name = StableName {
+                        kind: pncad::prelude::EntityKind::Face,
+                        node: slab,
+                        path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                    };
+                    let on = MatePick::from(FaceSelection {
+                        name: name.clone(),
+                        node: slab,
+                        body: 0,
+                    })
+                    .on();
+                    let what_read = Referent::Entity(name, on);
+                    let legs = crate::marks::given(
+                        index,
+                        &display,
+                        eval,
+                        witness(),
+                        &what_read,
+                        Gives::Plane,
+                    );
+                    let [round @ .., centre, _] = legs.as_slice() else {
+                        panic!("{what}: a circle")
+                    };
+                    let centre = p3(*centre);
+                    let radius = (p3(round[0]) - centre).norm();
+                    let sides: Vec<[Point3<f64>; 2]> = index
+                        .edges_in(slab, 0)
+                        .iter()
+                        .map(|&id| index.edge_polyline_for(id, &display))
+                        .flat_map(|line| {
+                            let pairs = line.windows(2).map(|w| [w[0], w[1]]);
+                            pairs.collect::<Vec<_>>()
+                        })
+                        .collect();
+                    let off = |at: Point3<f64>| {
+                        sides
+                            .iter()
+                            .map(|&[a, b]| {
+                                let along = b - a;
+                                let t = (at - a).dot(along) / along.dot(along);
+                                (at - (a + along * t.clamp(0.0, 1.0))).norm()
+                            })
+                            .fold(f64::INFINITY, f64::min)
+                    };
+                    let near = round.iter().filter(|&&at| off(p3(at)) < 0.02 * radius);
+                    let near = near.count();
+                    assert!(
+                        near * 5 < round.len(),
+                        "{what}: {near} of {} ends of a circle of {radius} are on an edge",
+                        round.len()
+                    );
+                    assert!(radius < 0.026 && radius > 0.004, "{what}: {radius}");
+                }
+            }
+
+            #[test]
+            fn zz_temp_save() {
+                let Some(dir) = std::env::var_os("PLANES_OUT") else {
+                    return;
+                };
+                for (what, doc, _) in slabs() {
+                    let path = std::path::Path::new(&dir)
+                        .join(format!("{}.pncad", what.replace(' ', "_")));
+                    let mut session = crate::session::DocSession::inline(doc, witness());
+                    session.pump();
+                    session.perform(SessionOp::Save(path));
+                }
+                let (doc, block, _) = crate::test_support::boss_on_block("boss", witness());
+                let at = |t: [f64; 3]| {
+                    editor_core::Placed::unmated(editor_core::test_support::moves_at(
+                        &pncad::document::Frame {
+                            translation: t,
+                            ..pncad::document::Frame::IDENTITY
+                        },
+                    ))
+                    .bundle()
+                };
+                let (doc, _) = inserted(
+                    &doc,
+                    Node::datum(Operand::Var(VarId::WORLD), at([0.0, 0.0, 0.004])),
+                    witness(),
+                );
+                let (doc, _) = inserted(
+                    &doc,
+                    Node::datum(Operand::Var(VarId::WORLD), at([0.0, 0.0, 0.03])),
+                    witness(),
+                );
+                let _ = block;
+                let mut session = crate::session::DocSession::inline(doc, witness());
+                session.pump();
+                session.perform(SessionOp::Save(
+                    std::path::Path::new(&dir).join("boss.pncad"),
+                ));
+                let step = LoopProgram::polygon([
+                    (0.0, 0.0),
+                    (0.06, 0.0),
+                    (0.06, 0.01),
+                    (0.02, 0.01),
+                    (0.02, 0.014),
+                    (0.012, 0.014),
+                    (0.012, 0.03),
+                    (0.0, 0.03),
+                ])
+                .expect("finite");
+                let (doc, _) = slab(&Doc::empty_derived("step", witness()), step, vec![]);
+                let mut session = crate::session::DocSession::inline(doc, witness());
+                session.pump();
+                session.perform(SessionOp::Save(
+                    std::path::Path::new(&dir).join("step.pncad"),
+                ));
+            }
+
             /// **Every pick, under every row, seats what was offered of it**:
             /// each face, edge and vertex of a block, a spool, a ball and a
             /// hollow elbow, a split's two halves with
@@ -28820,6 +29027,286 @@ mod properties_pane_tests {
                 fresh(Some(VarKind::Frame), RING_TOP, VarKind::Axis, first);
                 fresh(Some(VarKind::Point), RIGHT_TOP, VarKind::Plane, first);
             }
+        }
+    }
+
+    /// **The plane a split or a mirror takes, drawn**: across the body it is
+    /// taken for, held and before the click.
+    mod plane_marks {
+        use super::*;
+        use crate::marks::EdgeLane;
+        use crate::session::FaceSelection;
+        use crate::test_support::{BOSS_BLOCK, BOSS_HEIGHT, boss_on_block, inserted};
+        use crate::tools::ToolKind;
+        use pncad::document::pose::PoseValue;
+        use pncad::document::{Doc, Frame, Node, Operand, OperandSlot, ProfileProgram, VarId};
+        use pncad::geom_core::{Point3, Vec3};
+        use pncad::tolerance::witness;
+
+        type Program = Doc<ProfileProgram>;
+
+        /// Where the boss's top is.
+        const TOP: f64 = BOSS_BLOCK[2] + BOSS_HEIGHT;
+
+        /// The block and its boss, a copy of each in the world.
+        fn bossed() -> (Program, [RecipeNodeId; 2]) {
+            let (doc, block, boss) = boss_on_block("plane-marks", witness());
+            let copy = |of| doc.placements_of(of)[0];
+            let copies = [copy(block), copy(boss)];
+            (doc, copies)
+        }
+
+        /// A datum of `space` standing at `at`.
+        fn with_datum(doc: &Program, space: VarId, at: &Frame) -> (Program, RecipeNodeId) {
+            let at = editor_core::Placed::unmated(editor_core::test_support::moves_at(at));
+            inserted(
+                doc,
+                Node::datum(Operand::Var(space), at.bundle()),
+                witness(),
+            )
+        }
+
+        fn shown(doc: Program, tool: ToolKind) -> Driven {
+            let mut session = crate::session::DocSession::inline(doc, witness());
+            session.pump();
+            let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+            driven.quiet();
+            driven.app.tools.open(tool);
+            driven
+        }
+
+        /// The end cap of the extrude `copy` is a copy of.
+        fn top_of(driven: &Driven, copy: RecipeNodeId) -> FaceSelection {
+            let doc = driven.app.session.doc();
+            FaceSelection {
+                name: pncad::prelude::StableName {
+                    kind: pncad::prelude::EntityKind::Face,
+                    node: crate::world::original_of(doc, copy),
+                    path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                },
+                node: copy,
+                body: 0,
+            }
+        }
+
+        fn in_lane(driven: &Driven, lane: EdgeLane) -> Vec<Point3<f64>> {
+            let marks = driven.marks();
+            let ends = marks.edges().lane(lane).iter();
+            ends.map(|&[x, y, z]| Point3::new(x.into(), y.into(), z.into()))
+                .collect()
+        }
+
+        /// **A plane as it is drawn**: the ends of its circle's sides, and
+        /// its normal.
+        fn drawn(driven: &Driven, lane: EdgeLane) -> Option<(Vec<Point3<f64>>, Vec3<f64>)> {
+            let mut ends = in_lane(driven, lane);
+            let tip = ends.pop()?;
+            let foot = ends.pop()?;
+            Some((ends, tip - foot))
+        }
+
+        /// The furthest any of `points` is from the middle of the circle.
+        fn reach(circle: &[Point3<f64>], points: &[Point3<f64>], normal: Vec3<f64>) -> f64 {
+            let n = normal * (1.0 / normal.norm());
+            let centre = circle[0].mid(circle[circle.len() / 2]);
+            points
+                .iter()
+                .map(|&at| {
+                    let off = at - centre;
+                    (off - n * off.dot(n)).norm()
+                })
+                .fold(0.0, f64::max)
+        }
+
+        /// The drawn corners of the body of `node`.
+        fn body(driven: &Driven, node: RecipeNodeId) -> Vec<Point3<f64>> {
+            let display = driven.app.display_view();
+            driven.on_screen().body_points(node, 0, &display)
+        }
+
+        /// **The plane in `lane` is drawn round `node`'s body**: past it, and
+        /// by no more than a quarter of its reach.
+        fn assert_across(driven: &Driven, lane: EdgeLane, node: RecipeNodeId, why: &str) {
+            let (circle, normal) =
+                drawn(driven, lane).unwrap_or_else(|| panic!("{why}: a plane is drawn"));
+            let round = reach(&circle, &circle, normal);
+            let body = reach(&circle, &body(driven, node), normal);
+            assert!(
+                round > 1.02 * body && round < 1.25 * body,
+                "{why}: a circle of {round} round a body of {body}"
+            );
+        }
+
+        /// **A split's or a mirror's plane is drawn across the body it is
+        /// taken for, past the face it was read off**: the block's, at the
+        /// height of the boss's top, which stands clear of it.
+        ///
+        /// *Red if* nothing is drawn, the circle is the face's own (its
+        /// radius then under a third of what the block needs), or it stands
+        /// at the body and not in the plane.
+        #[test]
+        fn a_held_face_draws_its_plane_across_the_body() {
+            for tool in [ToolKind::Split, ToolKind::Mirror] {
+                let (doc, [block, boss]) = bossed();
+                let mut driven = shown(doc, tool);
+                driven.select(Selection::Node(block));
+                assert!(drawn(&driven, EdgeLane::GivenFirst).is_none(), "none held");
+                let top = top_of(&driven, boss);
+                driven.select(Selection::Face(top));
+                assert_across(&driven, EdgeLane::GivenFirst, block, "held");
+                let (circle, normal) = drawn(&driven, EdgeLane::GivenFirst).expect("drawn");
+                assert!(
+                    circle.iter().all(|at| (at.z - TOP).abs() < 1.0e-6),
+                    "in the plane of the boss's top: {circle:?}"
+                );
+                assert!(normal.z > 0.0 && normal.x.hypot(normal.y) < 1.0e-6);
+            }
+        }
+
+        /// **The hover draws the plane the click then holds**, for the body
+        /// the click would seat and for one held already, and moves nothing
+        /// in the panes.
+        ///
+        /// *Red if* the hover draws nothing, or asks another rule than the
+        /// click's.
+        #[test]
+        fn a_hovered_face_draws_the_plane_the_click_would_give() {
+            // Off the boss, on the block's top; and on the boss's.
+            let on_block = [0.012, 0.0, BOSS_BLOCK[2]];
+            let on_boss = [0.0, 0.0, TOP];
+            for (held, at) in [(false, on_block), (false, on_boss), (true, on_boss)] {
+                let (doc, [block, boss]) = bossed();
+                let mut driven = shown(doc, ToolKind::Split);
+                if held {
+                    driven.select(Selection::Node(block));
+                }
+                let quiet = driven.quiet();
+                let pos = window_pos_of(&driven, at);
+                let over = driven.hovered(pos);
+                let offered = in_lane(&driven, EdgeLane::OfferedFirst);
+                let onto = if held || at == on_block { block } else { boss };
+                assert_across(&driven, EdgeLane::OfferedFirst, onto, "hovered");
+                for run in &quiet {
+                    assert!(over.contains(run), "{run:?} moved for the hover");
+                }
+                driven.click_at(pos);
+                driven.hovered(pos);
+                let given = in_lane(&driven, EdgeLane::GivenFirst);
+                assert_eq!(offered.len(), given.len());
+                for (a, b) in offered.iter().zip(&given) {
+                    assert!((*a - *b).norm() < 1.0e-9, "the click holds what was drawn");
+                }
+                assert!(
+                    in_lane(&driven, EdgeLane::OfferedFirst).is_empty(),
+                    "the plane held is not drawn again as offered"
+                );
+            }
+        }
+
+        /// **A datum's plane is drawn where the commit then cuts**, off the
+        /// body or through it: every end of the circle is in the plane the
+        /// split's own read binds.
+        ///
+        /// *Red if* a plane that is no face is drawn nowhere, or read through
+        /// another role than the commit writes.
+        #[test]
+        fn a_datums_plane_is_drawn_where_the_commit_cuts() {
+            for height in [0.004, 0.05] {
+                let (doc, [block, _]) = bossed();
+                let at = Frame {
+                    translation: [0.003, 0.002, height],
+                    ..Frame::IDENTITY
+                };
+                let (doc, datum) = with_datum(&doc, VarId::WORLD, &at);
+                let mut driven = shown(doc, ToolKind::Split);
+                driven.select(Selection::Node(datum));
+                assert!(
+                    drawn(&driven, EdgeLane::GivenFirst).is_some(),
+                    "drawn with no body held"
+                );
+                driven.select(Selection::Node(block));
+                assert_across(&driven, EdgeLane::GivenFirst, block, "datum");
+                let (circle, _) = drawn(&driven, EdgeLane::GivenFirst).expect("drawn");
+                driven.click(&ToolKind::Split.commit());
+                driven.settle();
+                let session = &driven.app.session;
+                let doc = session.committed_doc();
+                let tool = doc
+                    .ids()
+                    .iter()
+                    .find_map(|&id| match doc.node(id) {
+                        Some(Node::Split { tool, .. }) => Some(*tool),
+                        _ => None,
+                    })
+                    .expect("the split landed");
+                let eval = session.evaluation().expect("landed");
+                let bound =
+                    editor_core::eval::bound_pose(doc, eval, OperandSlot::Tool, tool, witness());
+                let Ok(PoseValue::Plane { normal, offset }) = bound else {
+                    panic!("a plane: {bound:?}")
+                };
+                let foot = PoseValue::plane_foot(normal, offset);
+                for end in circle {
+                    let off = (end - foot).dot(normal.get());
+                    assert!(off.abs() < 1.0e-6, "{off} off the plane cut at {height}");
+                }
+            }
+        }
+
+        /// **A plane in another space than the body's is not drawn**, since
+        /// the commit refuses it.
+        #[test]
+        fn a_plane_the_commit_refuses_is_not_drawn() {
+            let (doc, [block, _]) = bossed();
+            let source = crate::world::original_of(&doc, block);
+            let own = doc.node_space(source).expect("the source's own space");
+            assert_ne!(own, VarId::WORLD, "the premise");
+            let (doc, datum) = with_datum(&doc, own, &Frame::IDENTITY);
+            let mut driven = shown(doc, ToolKind::Split);
+            driven.select(Selection::Node(block));
+            driven.select(Selection::Node(datum));
+            assert!(
+                driven
+                    .app
+                    .tools
+                    .plane_seats()
+                    .is_some_and(|seats| seats.taken().is_some()),
+                "the premise: the plane is held"
+            );
+            assert!(drawn(&driven, EdgeLane::GivenFirst).is_none());
+            let before = driven.app.session.committed_doc().ids().len();
+            driven.click(&ToolKind::Split.commit());
+            driven.settle();
+            assert_eq!(
+                driven.app.session.committed_doc().ids().len(),
+                before,
+                "the premise: the commit refuses it"
+            );
+        }
+
+        /// **A plane is not drawn while the picture is of an older
+        /// document**, and is again once it has caught up.
+        #[test]
+        fn a_plane_the_picture_is_behind_on_is_not_drawn() {
+            let (doc, [block, boss]) = bossed();
+            let (mut driven, gate) = gated_over(|_| doc);
+            driven.quiet();
+            driven.app.tools.open(ToolKind::Split);
+            driven.select(Selection::Node(block));
+            let top = top_of(&driven, boss);
+            driven.select(Selection::Face(top));
+            assert!(drawn(&driven, EdgeLane::GivenFirst).is_some());
+            gate.store(false, std::sync::atomic::Ordering::SeqCst);
+            driven.app.perform_batch(vec![SessionOp::SetLabel {
+                node: boss,
+                label: label("another name"),
+            }]);
+            driven.hovered(Driven::ELSEWHERE);
+            assert!(driven.app.session.busy(), "the premise");
+            assert!(drawn(&driven, EdgeLane::GivenFirst).is_none());
+            gate.store(true, std::sync::atomic::Ordering::SeqCst);
+            driven.quiet();
+            assert!(drawn(&driven, EdgeLane::GivenFirst).is_some());
         }
     }
 

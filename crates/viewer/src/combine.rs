@@ -782,6 +782,33 @@ impl PlaneSeats {
         self.plane.plane = None;
     }
 
+    /// The held plane's face, where the plane is a face.
+    pub fn face(&self) -> Option<&FaceSelection> {
+        self.plane.face()
+    }
+
+    /// The held body: its node, and the read of it the commit writes.
+    pub fn body(&self) -> Option<(RecipeNodeId, Operand)> {
+        Some((self.seats.held(0)?, self.seats.read(0)?))
+    }
+
+    /// **The plane the commit reads** ([`PlaneSeat::tool_plane`]), `None`
+    /// until one is held.
+    pub fn taken(&self) -> Option<ToolPlane> {
+        self.plane.tool_plane().ok()
+    }
+
+    /// **What a click that picks `selection` would leave held**, by the
+    /// click's own rule ([`Self::feed`]).
+    #[must_use]
+    pub fn clicked(&self, doc: &Doc<ProfileProgram>, selection: &Selection) -> Self {
+        let mut seats = self.clone();
+        // A pick that is declined leaves them as they are, and the click
+        // says so.
+        let _ = seats.feed(doc, selection);
+        seats
+    }
+
     /// The held picks spoken again from `doc` ([`Seats::respeak`]).
     fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
         self.seats.respeak(doc);
@@ -878,6 +905,11 @@ impl<E: PlaneEdit> PlaneTool<E> {
     /// composed from ([`crate::seats::seat_line`]).
     pub fn seats(&self) -> &Seats {
         &self.held.seats
+    }
+
+    /// The seats and the plane read beside them.
+    pub fn held_plane(&self) -> &PlaneSeats {
+        &self.held
     }
 
     /// The held body.
