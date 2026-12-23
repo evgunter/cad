@@ -443,4 +443,115 @@ mod driven {
         assert_eq!(d.session().history().len(), steps, "one edit");
         assert_eq!(*d.session().doc(), landed, "the document stands");
     }
+
+    /// What the hover of `label` adds to the screen says something goes.
+    fn hover_warns(d: &mut Driver, label: &str) -> bool {
+        d.hover(label, 0).expect("hovers");
+        d.dump().contains(" will be discarded")
+    }
+
+    /// **Undo's hover says beforehand what it takes back first**, where
+    /// it lets go of what an editor holds instead of stepping.
+    #[test]
+    fn undos_hover_says_what_it_lets_go_of() {
+        let mut quiet = Vec::new();
+        let mut d = a_block("one-editor-review-undo-mate");
+        let block = selected(&d).expect("the block");
+        let at = on_the_body(&mut d, block);
+        open(&mut d, ToolKind::Place);
+        click_at(&mut d, at);
+        click_at(&mut d, at);
+        if !hover_warns(&mut d, "Undo") {
+            quiet.push("a half-made mate");
+        }
+        click(&mut d, "Undo");
+        assert!(says_it_went(&d), "the premise: {}", d.dump());
+        let mut d = a_block("one-editor-review-undo-outline");
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        click(&mut d, "Add path loop");
+        if !hover_warns(&mut d, "Undo") {
+            quiet.push("an unfinished outline");
+        }
+        click(&mut d, "Undo");
+        assert!(says_it_went(&d), "the premise: {}", d.dump());
+        assert!(quiet.is_empty(), "Undo's hover does not say: {quiet:?}");
+    }
+
+    /// **Picks a new plane lets go of are not said to go by another
+    /// placement**: no placement was being edited.
+    #[test]
+    fn picks_left_for_a_new_plane_say_why() {
+        let mut d = a_boolean_holding_a_pick("one-editor-review-plane");
+        click(&mut d, "Add");
+        click(&mut d, "New plane");
+        assert!(says_it_went(&d), "said: {}", d.dump());
+        assert!(!d.dump().contains("another placement"), "{}", d.dump());
+    }
+
+    /// **A re-pick whose node goes says so once**, not that the tool
+    /// closed and again that its pick went with it.
+    #[test]
+    fn a_repick_whose_node_goes_is_said_once() {
+        let mut d = empty("one-editor-review-repick");
+        for _ in 0..2 {
+            click(&mut d, "Add");
+            click(&mut d, "New profile");
+            click(&mut d, "Add rectangle loop");
+        }
+        click(&mut d, "Extrude");
+        click(&mut d, "Reads (Profile 2)");
+        click(&mut d, "Re-pick tool…");
+        click(&mut d, "Profile 1");
+        click(&mut d, "Undo");
+        assert!(!d.shows("Commit re-pick"), "closed: {}", d.dump());
+        let dump = d.dump();
+        let line = dump
+            .lines()
+            .find(|line| line.contains("re-pick tool: "))
+            .expect("said");
+        assert_eq!(line.matches("re-pick tool: ").count(), 1, "{line}");
+    }
+
+    /// **A double click on a menu's entry only opens its tool**: the menu
+    /// goes with the first click, and the second takes no pick of the
+    /// body the menu covered.
+    #[test]
+    fn a_double_click_on_a_menus_entry_picks_nothing_behind_it() {
+        let zoomed_in = |label: &str| {
+            let mut d = a_block(label);
+            let middle = d.in_viewport(0.5, 0.5).expect("a viewport");
+            d.scroll(middle, egui::vec2(0.0, 1500.0)).expect("zooms");
+            click(&mut d, "Combine");
+            d
+        };
+        let mut picked = Vec::new();
+        for gap in 0..4 {
+            let mut d = zoomed_in("one-editor-review-menu");
+            let at = d.find("Boolean tool…", 0).expect("the entry");
+            d.move_to(at);
+            for _ in 0..2 {
+                d.step(vec![button(at, true)]);
+                d.step(vec![button(at, false)]);
+                for _ in 0..gap {
+                    d.step(Vec::new());
+                }
+            }
+            d.settle().expect("settles");
+            assert!(d.shows("Commit boolean"), "opened: {}", d.dump());
+            if d.shows("member 1: Extrude 1") {
+                picked.push(gap);
+            }
+            if gap == 0 {
+                let mut d = zoomed_in("one-editor-review-menu-once");
+                click(&mut d, "Boolean tool…");
+                click_at(&mut d, at);
+                assert!(d.shows("member 1: Extrude 1"), "the premise: {}", d.dump());
+            }
+        }
+        assert!(
+            picked.is_empty(),
+            "picked the body, frames between: {picked:?}"
+        );
+    }
 }
