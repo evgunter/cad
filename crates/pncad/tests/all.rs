@@ -7350,7 +7350,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   which `Doc::mint` answers. The doors read it and a consumer never
 ///   writes it; what a consumer holds is the ids themselves
 ///   (`RecipeNodeId`, `StepId`), carried.
-const NOT_CARRIED: [&str; 97] = [
+const NOT_CARRIED: [&str; 99] = [
     "AppearanceLoss",
     "AppearanceLossCause",
     "AppearanceKey",
@@ -7445,6 +7445,11 @@ const NOT_CARRIED: [&str; 97] = [
     "to_value",
     "verdict_summary",
     "vertex_name",
+    // The run of some nodes' reads alone, which the certify door makes
+    // and keeps for its caller: a consumer holds
+    // `analysis::ClearanceMemo` and reads `ClearanceAnswer`s.
+    "ReadEvaluation",
+    "evaluate_reads",
     // The traces a drawn profile reads, which the evaluation builds
     // from the faces it read and hands the program's resolution. A
     // modeller writes `DrawnOn` and the trace steps (carried) and
@@ -10067,7 +10072,9 @@ fn rectangle((x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> pncad::document::Aut
 /// the faces alone (which hold and exceed).
 #[test]
 fn the_nominal_clearance_door_answers_a_buried_block_with_its_point() {
-    use pncad::analysis::{ClearanceEvidence, ClearanceOutcome, Which, clearances_at_nominal};
+    use pncad::analysis::{
+        ClearanceEvidence, ClearanceMemo, ClearanceOutcome, Which, clearances_at_nominal,
+    };
     use pncad::document::{ClearanceBounds, Node, Operand};
     let doc = pncad::document::ProfileDoc::empty_derived("buried-block", Tol::witness());
     let (doc, ring) = insert(doc, rectangle((1.0, 0.0), (2.0, 3.0)));
@@ -10104,6 +10111,7 @@ fn the_nominal_clearance_door_answers_a_buried_block_with_its_point() {
     }
     let answers = clearances_at_nominal(
         &doc,
+        &mut ClearanceMemo::new(),
         None,
         &pncad::document::Stop::default(),
         Tol::witness(),
@@ -10148,7 +10156,9 @@ fn the_nominal_clearance_door_answers_a_buried_block_with_its_point() {
 /// the third state), drops an assertion, or ignores the token.
 #[test]
 fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
-    use pncad::analysis::{ClearanceEvidence, ClearanceOutcome, clearances_at_nominal};
+    use pncad::analysis::{
+        ClearanceEvidence, ClearanceMemo, ClearanceOutcome, clearances_at_nominal,
+    };
     use pncad::document::{ClearanceBounds, Node, Operand, Stop, Stopped};
     let (doc, solid) = plate_param_facade_only();
     let (doc, below) = insert(
@@ -10167,8 +10177,10 @@ fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
             ClearanceBounds::AtMost(len(0.001)),
         ),
     );
-    let answers = clearances_at_nominal(&doc, None, &Stop::default(), Tol::witness())
-        .expect("an uncanceled run answers");
+    let answered = |doc: &pncad::document::ProfileDoc, stop: &Stop| {
+        clearances_at_nominal(doc, &mut ClearanceMemo::new(), None, stop, Tol::witness())
+    };
+    let answers = answered(&doc, &Stop::default()).expect("an uncanceled run answers");
     let ids: Vec<_> = answers.iter().map(|a| a.assertion).collect();
     assert_eq!(
         ids,
@@ -10190,12 +10202,13 @@ fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
     let cancel = CancelToken::new();
     cancel.cancel();
     assert_eq!(
-        clearances_at_nominal(&doc, None, &Stop::canceled_by(&cancel), Tol::witness()),
+        answered(&doc, &Stop::canceled_by(&cancel)),
         Err(Stopped::Canceled)
     );
-    // A four-member row beside the clearances, under a budget of 2: the
-    // door refuses as out of the caller's budget, not with answers read
-    // off a prefix.
+    // A four-member row under a budget of 2. Beside the clearances it
+    // costs them nothing: no assertion reads it. Read by one, the door
+    // refuses as out of the caller's budget, not with answers read off a
+    // prefix.
     let doc = applied(
         &doc,
         pncad::pattern::index_decl(
@@ -10225,7 +10238,26 @@ fn the_nominal_clearance_door_answers_each_assertion_and_stops_on_cancel() {
         ..Stop::default()
     };
     assert_eq!(
-        clearances_at_nominal(&doc, None, &lowered, Tol::witness()),
+        answered(&doc, &lowered).as_ref(),
+        Ok(&answers),
+        "a row no clearance reads is not charged"
+    );
+    let (doc, fused) = insert(
+        doc,
+        Node::Union {
+            members: pncad::document::Bodies::Family(Operand::Node(row).into()),
+        },
+    );
+    let (doc, _) = insert(
+        doc,
+        Node::clearance(
+            Operand::Node(fused),
+            Operand::Node(solid),
+            ClearanceBounds::AtLeast(len(0.001)),
+        ),
+    );
+    assert_eq!(
+        answered(&doc, &lowered),
         Err(Stopped::Exhausted { budget: 2 }),
         "a run out of the caller's budget answers no clearance"
     );

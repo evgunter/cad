@@ -152,12 +152,12 @@ Measured with `embed/rest-head-edge-any-carrier` @ `7f389498c` merged in,
 opt level 1, over the 295 slow `f64` rows of the 37 `sweep::all` suites
 that ask the question. 63 rows hold a rest that does not clear, and 25
 more met the 300 s cap with their asks unfinished. Every row that pins a
-crossing stays green. Sweep's whole fast set and `topo`'s are green but
-for the lens wall, once that branch is in.
+crossing stays green. Sweep's whole fast set is green, and the lens wall,
+the fin crown and the vertex-alone pyramid are too.
 
 The causes, all in the reading and none in the ask:
 1. **The head on a boundary edge that is no line or circle**: mended by
-   `embed/rest-head-edge-any-carrier`.
+   PR 9856. The lens wall was this.
 2. **The head on a face whose chart has a singular point.**
    `cell_region::near_region_lifted` answers `Undecided` at once there
    (`chart_singular`: every torus, sphere, spindle and cone), so the
@@ -182,3 +182,11 @@ The causes, all in the reading and none in the ask:
    (`farthest_from_carrier` is `None`), so only the vertex, the edges and
    the middle decide. Seen on
    `a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_f64`.
+
+**The cost.** The rests that clear are what costs, on curved faces read by
+their cells: over the first twelve bodies of the tour (`embed_walk`,
+release, each reading `Embedded` with and without the ask) the question
+takes 9.2 s without the ask and 561 s with it, 490 s of that in 2679 rests
+and 55 s in their heads. Rests of circle and line edges against cylinder
+faces are nearly all of it; the slowest is 6.6 s. The tour's rocker goes
+from 0.6 s to 156 s.

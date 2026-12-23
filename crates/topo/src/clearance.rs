@@ -454,7 +454,7 @@ pub(crate) struct RestLine {
 pub(crate) use part_distance::piece_farthest_from_carrier;
 #[cfg(test)]
 pub(crate) use part_distance::{
-    Read, RunStop, STALL_CUTS, Split, Within, head_level, probe::head_cuts_of,
+    Read, RunStop, STALL_CUTS, Split, Within, head_level, probe::head_cuts_of, rows::head_of,
 };
 
 /// The door of [`rest_reads`], one per scalar.
