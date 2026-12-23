@@ -6,7 +6,7 @@
 
 ## What you are reviewing
 
-**PR @@PR@@**, `embed/head-by-a-guess`, at the frozen head `@@HEAD@@`. It is stacked: read `git diff @@BASE@@...@@HEAD@@`, where `@@BASE@@` is the head of PR 9999 that it builds on. The kernel change is in `crates/topo/src/clearance/part_distance.rs`: how `within_band_from` finds the place where a head ends.
+**PR 10124**, `embed/head-by-a-guess`, at the frozen head `9235b63242db60c617e9c74dc68b8dc739e84be9`. It is stacked: read `git diff f6fead7b260651a9d3caede1158907992e19ccd4...9235b63242db60c617e9c74dc68b8dc739e84be9`, where `f6fead7b260651a9d3caede1158907992e19ccd4` is the head of PR 9999 that it builds on. The kernel change is in `crates/topo/src/clearance/part_distance.rs`: how `within_band_from` finds the place where a head ends.
 
 Read the PR body; every tracker row it carries; `part_distance.rs` whole: `within_band_from`, `piece_within`, the chart path beside an edge, and every reader of a head's end (`RunStop`, the rest that starts there, what a refusal says of a head); `crates/topo/src/surface_stratum_rows.rs` and `clearance/path_rows.rs`; `[topology.tiers]` in `docs/DESIGN.md`.
 
