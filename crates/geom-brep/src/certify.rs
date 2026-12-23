@@ -3486,18 +3486,17 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         chart: &geom::NurbsSurface<T>,
     ) -> Result<ArmCells<T>, crate::ChartArmRefusal> {
         Ok((
-            crate::ChartArmCells::spans(&geom_core::scalar_map::Reads::certified_points(chart))?,
+            crate::ChartArmCells::spans(&geom_core::scalar_map::Reads::read_brackets(chart))?,
             T::ends,
         ))
     }
 
-    /// [`crate::offset_meters::chart_arm`] at `T`: the point and the reach
-    /// read outward ([`crate::ChartArmCells::arm_outward`]), so the arm
-    /// bounds from below the arm at every point and reach they stand for,
-    /// and the chart read where every control coordinate, weight and knot
-    /// is one point at `T`. A wider chart is a set of charts, whose cells
-    /// this door does not enclose, so it reads as poison and no arm is
-    /// read.
+    /// [`crate::offset_meters::chart_arm`] at `T`: the chart read on its
+    /// numbers' brackets, whose cells enclose every chart the scalar stands
+    /// for, and the point and the reach outward
+    /// ([`crate::ChartArmCells::arm_outward`]), so the arm bounds from below
+    /// the arm of each such chart at every point and reach they stand for.
+    /// A number with no certified bracket is poison and no arm is read.
     fn certified_chart_arm(
         chart: &geom::NurbsSurface<T>,
         p: Point3<T>,
@@ -3507,11 +3506,12 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         let (Some(p), Some(reach)) = (point_ends(p, T::ends), reach.ends()) else {
             return Err(crate::ChartArmRefusal::Poisoned);
         };
-        crate::offset_meters::chart_arm(&chart.certified_points(), p, reach)
+        crate::offset_meters::chart_arm(&chart.read_brackets(), p, reach)
     }
 
     /// [`crate::offset_meters::window_normal_turn`] at `T`, the chart read
-    /// as [`Self::certified_chart_arm`] reads it and each window as the
+    /// as [`Self::certified_chart_arm`] reads it, so the turn bounds every
+    /// chart's the scalar stands for, and each window as the
     /// hull of its bounds' brackets, which holds every window the scalar
     /// stands for. A window with an end that has no certified bracket
     /// reads as poison and covers nothing.
@@ -3532,7 +3532,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             })
             .collect();
         crate::offset_meters::window_normal_turn(
-            &geom_core::scalar_map::Reads::certified_points(chart),
+            &geom_core::scalar_map::Reads::read_brackets(chart),
             &hulls,
             resolution,
         )
