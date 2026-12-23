@@ -15,8 +15,6 @@ use test_utils::fuzz;
 
 const ZERO: f64 = 1e-9;
 
-const NAMES: (&str, &str) = (LINK_WEDGE, LINK_WEDGE_STRADDLE);
-
 /// `K = 1.4`: a gap narrower than any tie the rows stand a corner off by.
 fn band() -> Band {
     Band::new(ZERO, 1.4 * ZERO).unwrap()
@@ -182,7 +180,12 @@ fn a_turn_across_two_points_is_right_at_the_end_of_the_common_run() {
             decided += usize::from(got != Sign::Zero);
             wrong += usize::from(wrong_side(got));
         }
-        if let Ok(got) = ray.turn(NAMES, m, probe, Reading::apart(band, 0.5 * g)) {
+        if let Ok(got) = ray.turn(
+            (LINK_WEDGE, LINK_WEDGE_STRADDLE),
+            m,
+            probe,
+            Reading::apart(band, 0.5 * g),
+        ) {
             half_wrong += usize::from(wrong_side(got));
         }
     }
