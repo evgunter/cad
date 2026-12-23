@@ -2146,3 +2146,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **10086**: its lane ran the whole gate script and found one more fault, a closure that a ratchet counts; its earlier "all gates clean" had compared with nothing. It fixes that and starts its suites again. The red fuzz row in `curve_face` is main's own, on the same seed, and the lane files it to GREEN.
 - **10104**: the reviewer's fuzz of 1,722 ops is on its rows branch, for the lane to run on the fix.
 - Filed to ONEROUND: a plain build of `topo` warns twice since PR 9907 (P3).
+
+## 2026-12-23 15:47Z — reading the whole span refuses 37 of 288 newly, and the lane cuts it by proof
+
+- **The tilted cut's repair**: the lane measured the first of three doubts and it is real. With the window gone, a member that the pass cannot read far along the span refuses a crossing that is well inside the face: 37 of 288 poses at `f64` and at a point `Interval`, and up to 132 over boxes. No fault reached it. The repair: an end of the span moves in by halves for as long as `until` proves that the span has left the surface before it. That rests on proofs and on no undecided probe, and it leaves nothing on the log. PR not open yet.
+- The gather's red needs nothing of this unit: main's 10119 closed it.
+- **Every stored meeting keeps its tangent**: read ahead of its PR. The tangent is kept at the source. Two questions asked: the Gauss-Newton step beside a gap within the band at a small angle, and whether the pierce's stored point is still the same bits.
+- Both review briefs are written.
