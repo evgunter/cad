@@ -1,0 +1,357 @@
+//! **The runs of a line in the faces whose carriers hold it**: where a
+//! line on one face's carrier, or a tangent line on two faces' carriers,
+//! lies inside them.
+//!
+//! One reading ([`line_runs_through_faces`]) cuts the line wherever a
+//! face's boundary meets it and places each run by its middle. The
+//! boolean's glue door and the census read a tangent line of two faces by
+//! it ([`line_through_both_faces`]), and the census a line edge lying in
+//! a curved face ([`line_runs_in_face`]). A face that leaves a point of
+//! the line unread says why ([`FaceUnread`]), and each caller turns that
+//! into its own refusal.
+
+// census-origin: crates/topo/src/boolean/mod.rs (the tangent line's runs, which
+// the glue door and the census both read)
+
+use geom_core::{Band, Margin, Real, Sign};
+
+use crate::body::Body;
+use crate::contain::FaceContainment;
+use crate::entity::FaceKey;
+use crate::validate::decide;
+
+/// **A station's placement, read** ([`line_runs_through_faces`]):
+/// in, out, or on the face's boundary; a curved trim with no verdict is
+/// [`FaceUnread::Trim`], the door's refusal its own. A station read
+/// definitely off a curved face's carrier (a planar face's placement
+/// never says so) breaks the read's premise ([`FaceUnread::Fault`]).
+///
+/// # Errors
+///
+/// Why the face left the station unread.
+pub(crate) fn station_place(
+    read: Result<crate::contain::CurvedPlacement, crate::contain::ContainError>,
+) -> Result<FaceContainment, FaceUnread> {
+    match read {
+        Ok(crate::contain::CurvedPlacement::Trim(Some(at))) => Ok(at),
+        Ok(crate::contain::CurvedPlacement::OffCarrier) => {
+            Err(FaceUnread::Fault(STATION_OFF_CARRIER))
+        }
+        Ok(crate::contain::CurvedPlacement::Trim(None)) => Err(FaceUnread::Trim),
+        Err(e) => Err(FaceUnread::Placement(e)),
+    }
+}
+
+/// [`FaceUnread::Fault`]'s invariant where a station of the locus reads
+/// off a face's carrier.
+pub(crate) const STATION_OFF_CARRIER: &str = "a station of a tangent locus is off a face's carrier";
+
+/// [`FaceUnread::Fault`]'s invariant where a face's boundary holds an edge
+/// with no certified curve: the op's operand gate and tier 2 at rest
+/// (`NoCarrierAtRest`) admit none.
+pub(crate) const UNCERTIFIED_BOUNDARY: &str = "a face's boundary holds an edge with no certified \
+     curve, which the operand gate and tier 2 (`NoCarrierAtRest`) refuse";
+
+/// Why one face left a point of a tangent line unread
+/// ([`line_through_both_faces`]).
+pub(crate) enum FaceUnread {
+    /// A curved trim the chart door gives no verdict for.
+    Trim,
+    /// The placement's own refusal.
+    Placement(crate::contain::ContainError),
+    /// The boundary pass's refusal of the locus against the face's
+    /// boundary ([`boundary_cuts`]): over a member's window, or over the
+    /// whole face where the pass faults, its meetings, so the runs, are
+    /// unknown.
+    Boundary(geom_brep::curve_face::BoundaryRefusal),
+    /// A premise of the caller's broken, the kernel's invariant it names
+    /// ([`UNCERTIFIED_BOUNDARY`], [`STATION_OFF_CARRIER`]), which each
+    /// mapper raises as its invariant.
+    Fault(&'static str),
+}
+
+/// **Whether a tangent line runs through two faces' interiors**
+/// ([`line_runs_through_faces`], the one reading): some run of it
+/// over `overlap` lies strictly inside both faces.
+///
+/// # Errors
+///
+/// As [`line_runs_through_faces`] where no run answers.
+pub(crate) fn line_through_both_faces<T: geom_brep::ScalarLanes, E>(
+    faces: [(&Body<T>, FaceKey); 2],
+    locus: &geom::Curve3<T>,
+    overlap: (T, T),
+    band: Band,
+    unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
+) -> Result<bool, Vec<E>> {
+    line_runs_through_faces(faces, locus, overlap, (band, false), unread)
+        .map(|runs| runs.iter().any(|r| r.interior))
+}
+
+/// **The runs of a line on one face's carrier that lie strictly inside
+/// the face**, over `span`: [`line_runs_through_faces`] of the one face,
+/// so an edge lying in a face is cut and placed by the reading a tangent
+/// line is.
+///
+/// # Errors
+///
+/// As [`line_runs_through_faces`].
+pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
+    (body, face): (&Body<T>, FaceKey),
+    line: &geom::Curve3<T>,
+    span: (T, T),
+    (band, all): (Band, bool),
+    unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
+) -> Result<Vec<(T, T)>, Vec<E>> {
+    let runs = line_runs_through_faces([(body, face)], line, span, (band, all), unread)?;
+    Ok(runs
+        .into_iter()
+        .filter(|run| run.interior)
+        .map(|run| run.span)
+        .collect())
+}
+
+/// **Where a tangent line runs through two faces' interiors**, or a line
+/// on one face's carrier through that face's ([`line_runs_in_face`]): the
+/// runs of it over `overlap`, between the cuts where any of the faces'
+/// boundaries meets it, that lie strictly inside every one, each read at
+/// its middle; the locus a touch along the line is read over. The
+/// locus is a tangent line of the pair, on both faces' carriers to
+/// within the band: the op's touch verified within ε, a given pair's
+/// line its deciding operation's, the rest pair's derived line. So each
+/// station is held on them in band ([`crate::held::Held::in_band`]) and
+/// placed with no on-plane decision ([`crate::contain::placement_on_carrier`]);
+/// a station read definitely off a curved face's carrier breaks that
+/// premise ([`station_place`], [`FaceUnread::Fault`]). The
+/// one reading the op's glue door (`boolean::locus_through_both_faces`) and
+/// the census's face–face confirm (`census::confirm_face_pair`) make
+/// of it.
+///
+/// The overlap is cut wherever either face's boundary meets the locus
+/// ([`boundary_cuts`]), so no boundary crosses the open run between two
+/// cuts and one station, its middle, answers for each run. A station
+/// both faces read in answers `true` whatever the cuts. A member of a
+/// face's boundary the pass cannot read is undecided over a window of
+/// the locus, whose ends are cuts; there, and over the whole locus where
+/// the face's cuts are unknown, that face's out settles no run: a run
+/// only it reads out leaves the line unread, and its refusal is pushed.
+/// A run inside the zero band is one cut met twice and is not read; a
+/// run in band is read, and may hold.
+///
+/// Each station is read by both faces, as [`crate::census::in_both`]
+/// reads a point: either face deciding it out settles it (a face whose
+/// cuts are known), both in answers `true`. A station neither decides
+/// out but one leaves unread is held, and only where no station answers
+/// are the first held station's refusals returned, so a run in band of
+/// one face's boundary does not stop the line answering at the next.
+///
+/// `unread(i, why, held)` pushes face `i`'s refusal, at a station or of
+/// its boundary. With `all`, every run must be read: a run left unread
+/// refuses even where another answers, as a touch's ends read off the
+/// runs need (`boolean::touch_reach_of`); without it, one run inside both faces
+/// answers ([`line_through_both_faces`]).
+///
+/// # Errors
+///
+/// Where no run answers inside both faces, or with `all` where any run is
+/// left unread: the boundary refusals of the faces whose cuts are unknown
+/// and of the first window of each face that held a run only it read out,
+/// where there was such a run; else the first held station's refusals.
+pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usize>(
+    faces: [(&Body<T>, FaceKey); N],
+    locus: &geom::Curve3<T>,
+    overlap: (T, T),
+    (band, all): (Band, bool),
+    unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
+) -> Result<Vec<LineRun<T>>, Vec<E>> {
+    let place = |i: usize, p, held: &mut Vec<E>| {
+        let (body, face) = faces[i];
+        let station = crate::held::Held::in_band(p);
+        let read =
+            crate::contain::placement_on_carrier(body, face, station, band).map(|(at, ..)| at);
+        match station_place(read) {
+            Ok(at) => Some(at),
+            Err(why) => {
+                unread(i, why, held);
+                None
+            }
+        }
+    };
+    let inside = |at: Option<FaceContainment>| at.map(|at| at == FaceContainment::In);
+    let holds = |at: Option<FaceContainment>| {
+        matches!(
+            at,
+            Some(FaceContainment::In | FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_))
+        )
+    };
+    // Each face's located boundary pass, or why its cuts are unknown.
+    let read = faces.map(|(body, face)| boundary_cuts(body, face, locus, overlap, band));
+    let mut cuts: Vec<T> = [overlap.0, overlap.1]
+        .into_iter()
+        .chain(
+            read.iter()
+                .flat_map(|r| r.as_ref().map(|l| l.cuts()).unwrap_or_default()),
+        )
+        .filter(|t| !t.is_poison())
+        .map(|t| t.max(overlap.0).min(overlap.1))
+        .collect();
+    // A compare-exchange sort: `min`/`max` order any scalar.
+    for i in 0..cuts.len() {
+        for j in (i + 1)..cuts.len() {
+            let (lo, hi) = (cuts[i].min(cuts[j]), cuts[i].max(cuts[j]));
+            cuts[i] = lo;
+            cuts[j] = hi;
+        }
+    }
+    let speed = geom::carrier_speed::speed_at_any(locus, geom::mid_param(overlap.0, overlap.1));
+    // The first of face `i`'s undecided windows the run reaches into.
+    let undecided_over = |i: usize, run: &[T]| {
+        read[i]
+            .as_ref()
+            .ok()
+            .and_then(|l| l.undecided_over((run[0], run[1]), speed, band))
+            .map(|u| u.why)
+    };
+    // A face's out at a station settles the run only where its cuts are
+    // known over it: no boundary of it crosses the run.
+    let settles = |i: usize, at: Option<bool>, run: &[T]| {
+        at == Some(false) && read[i].is_ok() && undecided_over(i, run).is_none()
+    };
+    let mut held = None;
+    let mut runs: Vec<LineRun<T>> = Vec::new();
+    // With `all`, a run held by one face on its boundary whose other
+    // face's placement does not read.
+    let mut unknown = false;
+    let mut open: Vec<(usize, geom_brep::curve_face::BoundaryRefusal)> = Vec::new();
+    let mut open_unknown = false;
+    for run in cuts.windows(2) {
+        // A run inside the zero band is one cut met twice.
+        if matches!(
+            decide("bool_tangent_line_run", Margin::of(run[1] - run[0]), band),
+            Ok(Sign::Zero | Sign::Negative)
+        ) {
+            continue;
+        }
+        let p = locus.eval(geom::mid_param(run[0], run[1]));
+        let mut station = Vec::new();
+        let mut at = Vec::with_capacity(N);
+        let mut settled = false;
+        while at.len() < N && !settled {
+            let i = at.len();
+            at.push(place(i, p, &mut station));
+            settled = settles(i, inside(at[i]), run);
+        }
+        if settled {
+            // Faces holding the run along a boundary: whether every other
+            // holds it too.
+            if all && at.iter().all(|&at| holds(at)) {
+                let rest: Vec<_> = (at.len()..N)
+                    .map(|i| place(i, p, &mut Vec::new()))
+                    .collect();
+                if rest.iter().all(|&at| holds(at)) {
+                    runs.push(LineRun {
+                        span: (run[0], run[1]),
+                        interior: false,
+                    });
+                } else if rest.iter().any(Option::is_none) {
+                    unknown = true;
+                }
+            }
+            continue;
+        }
+        if at.iter().all(|&at| inside(at) == Some(true)) {
+            runs.push(LineRun {
+                span: (run[0], run[1]),
+                interior: true,
+            });
+        } else if at.iter().any(|&at| inside(at) == Some(false)) {
+            for i in (0..N).filter(|&i| inside(at[i]) == Some(false)) {
+                if read[i].is_err() {
+                    open_unknown = true;
+                } else if let Some(why) = undecided_over(i, run)
+                    && !open.iter().any(|&(f, _)| f == i)
+                {
+                    open.push((i, why));
+                }
+            }
+        } else {
+            held.get_or_insert(station);
+        }
+    }
+    let interior = runs.iter().any(|r| r.interior);
+    if interior && !all {
+        return Ok(runs);
+    }
+    if open_unknown || !open.is_empty() || unknown {
+        let mut why = Vec::new();
+        for (i, face_read) in read.into_iter().enumerate() {
+            if let Err(u) = face_read {
+                unread(i, u, &mut why);
+            }
+        }
+        for (i, refusal) in open {
+            unread(i, FaceUnread::Boundary(refusal), &mut why);
+        }
+        return Err(why);
+    }
+    match held {
+        Some(why) if all || !interior => Err(why),
+        _ => Ok(runs),
+    }
+}
+
+/// **A run of a tangent line both faces hold** ([`line_runs_through_faces`]):
+/// its span, and whether it lies in both faces' interiors (otherwise along
+/// a boundary of one or both).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct LineRun<T> {
+    /// The run's span along the line.
+    pub(crate) span: (T, T),
+    /// Whether the run lies strictly inside both faces.
+    pub(crate) interior: bool,
+}
+
+/// **Where `face`'s boundary meets `locus` over `span`**: the parameter
+/// of every meeting the located boundary pass reads
+/// ([`crate::face_boundary::FaceBoundary::located`], each boundary vertex and
+/// edge read against the span through the curve-pair table), and the
+/// two ends of the window each member it could not read is undecided
+/// over ([`geom_brep::curve_pair::Span::window_near`]). A run the locus
+/// shares with a boundary edge ends at a boundary vertex or at the
+/// span's end, each a cut already.
+///
+/// # Errors
+///
+/// [`FaceUnread::Boundary`] where a member's reading faults, and as a
+/// fault where `face` does not resolve; [`FaceUnread::Fault`]
+/// ([`UNCERTIFIED_BOUNDARY`]) where a boundary edge holds no certified
+/// curve.
+///
+/// # Panics
+///
+/// As [`crate::face_boundary::face_boundary`]'s, where a record past
+/// `face` does not resolve.
+fn boundary_cuts<T: geom::StoresFoot>(
+    body: &Body<T>,
+    face: FaceKey,
+    locus: &geom::Curve3<T>,
+    span: (T, T),
+    band: Band,
+) -> Result<geom_brep::curve_face::Located<T>, FaceUnread> {
+    use geom_brep::curve_face::BoundaryRefusal;
+    let boundary = crate::face_boundary::face_boundary(body, face)
+        .map_err(|e| {
+            // A face the caller read its placement on that the walk
+            // cannot resolve: a kernel fault, as the walk names it.
+            FaceUnread::Boundary(BoundaryRefusal::Met(
+                geom_brep::curve_pair::MeetKind::Fault { what: e.what() },
+            ))
+        })?
+        .ok_or(FaceUnread::Fault(UNCERTIFIED_BOUNDARY))?;
+    let swept = geom_brep::curve_pair::Span::new(locus, span);
+    let located = boundary.located(&swept, band);
+    match located.fault() {
+        Some(fault) => Err(FaceUnread::Boundary(fault)),
+        None => Ok(located),
+    }
+}

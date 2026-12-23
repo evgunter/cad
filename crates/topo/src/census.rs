@@ -5187,7 +5187,7 @@ mod runs_past_rows {
 /// caller's reading. The edge is cut wherever `f`'s boundary meets it, a
 /// vertex or an edge of it, so no boundary crosses a run and its middle
 /// answers for it: the reading a tangent line's runs through two faces
-/// are read by ([`crate::boolean::line_runs_in_face`]). With `all`, a run
+/// are read by ([`crate::line_runs::line_runs_in_face`]). With `all`, a run
 /// left unread refuses beside the runs found; without it, a run found
 /// inside answers past one. What it refuses is pushed.
 fn runs_in_curved_face<T: geom_brep::ScalarLanes>(
@@ -5198,7 +5198,7 @@ fn runs_in_curved_face<T: geom_brep::ScalarLanes>(
     (band, all): (Band, bool),
     errors: &mut Vec<ValidationError>,
 ) -> Vec<(T, T)> {
-    match crate::boolean::line_runs_in_face(
+    match crate::line_runs::line_runs_in_face(
         (body, f),
         &e.carrier(),
         span,
@@ -5607,7 +5607,7 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
     let runs = |f, at| {
         let line = geom::Curve3::line(along(at), e.dir);
         let unread = |_, _, refused: &mut Vec<()>| refused.push(());
-        crate::boolean::line_runs_in_face((body, f), &line, span, (band, false), unread)
+        crate::line_runs::line_runs_in_face((body, f), &line, span, (band, false), unread)
             .unwrap_or_default()
     };
     let behind = |f| {
@@ -9561,7 +9561,7 @@ fn meet_fault(on: core::fmt::Arguments<'_>, fault: MeetFault) -> ! {
 fn line_unread(
     a: FaceKey,
     b: FaceKey,
-) -> impl Fn(usize, crate::boolean::FaceUnread, &mut Vec<ValidationError>) {
+) -> impl Fn(usize, crate::line_runs::FaceUnread, &mut Vec<ValidationError>) {
     reading_unread(
         CensusSubject::FacePair(a, b),
         [a, b],
@@ -9570,16 +9570,16 @@ fn line_unread(
 }
 
 /// What the reading of a line's runs through `faces`
-/// ([`crate::boolean::line_through_both_faces`]) leaves unread, reported
+/// ([`crate::line_runs::line_through_both_faces`]) leaves unread, reported
 /// on `subject`; `trim` says what it asked of a face whose trim no
 /// containment door reads.
 fn reading_unread(
     subject: CensusSubject,
     faces: [FaceKey; 2],
     trim: &'static str,
-) -> impl Fn(usize, crate::boolean::FaceUnread, &mut Vec<ValidationError>) {
+) -> impl Fn(usize, crate::line_runs::FaceUnread, &mut Vec<ValidationError>) {
     move |i, why, held| match why {
-        crate::boolean::FaceUnread::Trim => held.push(ValidationError::CensusUnsupported {
+        crate::line_runs::FaceUnread::Trim => held.push(ValidationError::CensusUnsupported {
             subject,
             cause: CensusUnsupportedCause::ContactLane(
                 crate::contact::ContactRefusal::NotCertifiable {
@@ -9588,13 +9588,13 @@ fn reading_unread(
                 },
             ),
         }),
-        crate::boolean::FaceUnread::Placement(e) => {
+        crate::line_runs::FaceUnread::Placement(e) => {
             read_containment(faces[i], Err::<(), _>(e), held);
         }
-        crate::boolean::FaceUnread::Fault(what) => {
+        crate::line_runs::FaceUnread::Fault(what) => {
             census_fault(format_args!("face {:?} of {subject:?}", faces[i]), what)
         }
-        crate::boolean::FaceUnread::Boundary(refusal) => {
+        crate::line_runs::FaceUnread::Boundary(refusal) => {
             use geom_brep::curve_face::BoundaryRefusal;
             held.push(match refusal {
                 BoundaryRefusal::Escalated(cause)
@@ -13977,7 +13977,7 @@ enum Reading {
 ///   ([`crate::boolean::tangent_pair_at_rest`]). Extents definitely
 ///   apart are stale. Where they meet, the line is read through both
 ///   faces the way the op reads it
-///   ([`crate::boolean::line_through_both_faces`]): every station out
+///   ([`crate::line_runs::line_through_both_faces`]): every station out
 ///   of either is stale, whatever the two faces' sides, since a pair the
 ///   line misses does not meet. Some station inside both reads the
 ///   table along it, sides included
@@ -17797,7 +17797,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "census: a reading of face")]
     fn a_boundary_fault_on_a_census_pair_panics() {
-        let why = crate::boolean::FaceUnread::Boundary(
+        let why = crate::line_runs::FaceUnread::Boundary(
             geom_brep::curve_face::BoundaryRefusal::Met(MeetKind::Fault { what: "planted" }),
         );
         line_unread(FaceKey::default(), FaceKey::default())(0, why, &mut Vec::new());
@@ -17826,7 +17826,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "of FacePair(")]
     fn a_broken_premise_on_a_census_pair_panics() {
-        let why = crate::boolean::FaceUnread::Fault("a planted premise");
+        let why = crate::line_runs::FaceUnread::Fault("a planted premise");
         line_unread(FaceKey::default(), FaceKey::default())(1, why, &mut Vec::new());
     }
 
@@ -23934,7 +23934,7 @@ mod two_carrier_records {
                 unreachable!("the sheet and the plate derive their tangent line");
             };
             let held = core::cell::Cell::new(0);
-            let read = crate::boolean::line_through_both_faces(
+            let read = crate::line_runs::line_through_both_faces(
                 [(&r.body, r.top), (&r.body, r.wall)],
                 &carrier,
                 overlap,
@@ -23972,7 +23972,7 @@ mod two_carrier_records {
             else {
                 unreachable!("the sheet and the plate derive their tangent line");
             };
-            let read = crate::boolean::line_through_both_faces(
+            let read = crate::line_runs::line_through_both_faces(
                 [(&r.body, r.top), (&r.body, r.wall)],
                 &carrier,
                 overlap,
@@ -24047,7 +24047,7 @@ mod two_carrier_records {
                     origin: geom_core::Point3::new(0.0, y, z),
                     dir: geom_core::UnitVec3::exact_x(),
                 });
-                crate::boolean::line_through_both_faces(
+                crate::line_runs::line_through_both_faces(
                     faces,
                     &carrier,
                     overlap,
