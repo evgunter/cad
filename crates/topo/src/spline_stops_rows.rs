@@ -242,14 +242,14 @@ fn a_range_of_the_cover_is_taken_to_the_domain() {
         domain: (0.0, 1.0),
         period: closed.then(|| geom_core::Interval::from_bounds(1.0, 1.0)),
     };
-    let rows: [(bool, (f64, f64), &[(f64, f64)]); 7] = [
-        (false, (0.25, 0.5), &[(0.25, 0.5)]),
-        (false, (-0.5, 0.25), &[(0.0, 0.25)]),
-        (false, (1.25, 1.5), &[]),
-        (true, (2.25, 2.5), &[(0.25, 0.5)]),
-        (true, (-0.75, -0.5), &[(0.25, 0.5)]),
-        (true, (0.75, 1.25), &[(0.75, 1.0), (0.0, 0.25)]),
-        (true, (1.0, 1.0), &[(1.0, 1.0), (0.0, 0.0)]),
+    let rows: [(bool, (f64, f64), super::Parts); 7] = [
+        (false, (0.25, 0.5), vec![(0.25, 0.5)]),
+        (false, (-0.5, 0.25), vec![(0.0, 0.25)]),
+        (false, (1.25, 1.5), vec![]),
+        (true, (2.25, 2.5), vec![(0.25, 0.5)]),
+        (true, (-0.75, -0.5), vec![(0.25, 0.5)]),
+        (true, (0.75, 1.25), vec![(0.75, 1.0), (0.0, 0.25)]),
+        (true, (1.0, 1.0), vec![(1.0, 1.0), (0.0, 0.0)]),
     ];
     for (closed, range, want) in rows {
         let got = axis(closed).within(range).unwrap_or_default();
@@ -259,7 +259,7 @@ fn a_range_of_the_cover_is_taken_to_the_domain() {
             got.len() == want.len()
                 && got
                     .iter()
-                    .zip(want)
+                    .zip(&want)
                     .all(|(g, w)| near(g.0, w.0) && near(g.1, w.1)),
             "closed {closed}, {range:?}: {got:?}"
         );
