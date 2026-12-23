@@ -2,8 +2,9 @@
 id: a-node-arcs-chord-misses-its-at-rest-chart-image
 kind: issue
 title: A node arc's chord does not certify at rest, the fixed foot schedule's spans too coarse at the node for limb 3
-status: review
+status: closed
 opened: 2026-11-13
+closed: 2026-12-22
 priority: P0
 cost: M
 branch: sectarms/one-image-function
@@ -160,3 +161,18 @@ stop (measured on `ssiedge/lily8-chart-tube`). So SSIEDGE's P0
 `the-chart-tube-never-narrows-a-window-below-its-pcurve-span` waits on
 this row, which takes P0 by the blocker rule. SSIEDGE is measuring the
 witnesses on PR 7537's head.
+
+## Closed (`sectarms/spline-node-at-rest`, 2026-12-22)
+
+PR 7537 built the one image function, which interpolates the wall's
+foot path on the carrier's own knots, node grading included. On main at
+`cef6ddf28` every chord tried of a carried node arc certifies at rest at
+ε 1e-6, 1e-9 and 1e-12: the whole arc, its node half and its node
+tenth, on the cross saddle and the 78° node at three scales, and on the
+cross under a 100 m sphere. `spline_implicit::node_rows::a_carried_node_arcs_chord_certifies_at_rest`
+pins them, and reads off the tenth's certificate that its chart tube
+ends in a node's box at the node end and nowhere else.
+
+What waited on this row is `open` again. Lily wall 8 is SSIEDGE's
+`the-chart-tube-never-narrows-a-window-below-its-pcurve-span` to
+re-check.
