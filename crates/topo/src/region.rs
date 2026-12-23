@@ -20,7 +20,9 @@
 //! cylinder's meridian plane in two rulings, a cone's in four
 //! half-generators, a torus's planes in two circles), so a root of the
 //! edge against it is a meeting where it lies on the leg's own curve
-//! ([`Section`](geom_brep::curve_pair::on_surface::Section)). That is `geom_brep`'s co-surface arm
+//! ([`Section`](geom_brep::curve_pair::on_surface::Section)). A leg read across an edge's plane crosses the
+//! surface's section by that plane, and how far along the leg the edge
+//! may be from there is the meeting's reach. That is `geom_brep`'s co-surface arm
 //! ([`geom_brep::curve_pair::on_surface`]), which builds every leg from
 //! the surface record and chart coordinates ([`SurfaceCurve`]), and the
 //! query is read onto the surface first ([`QueryFoot`]): every leg and
@@ -511,13 +513,17 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             })?;
             found
         }
-        Err(MeetRefusal::Section(diag) | MeetRefusal::Place(diag)) => {
+        Err(MeetRefusal::Section(diag) | MeetRefusal::Place(diag) | MeetRefusal::Grazes(diag)) => {
             return Err(in_band(diag));
         }
         Err(MeetRefusal::Straddle(diag)) => return Err(reached(Unreached::Straddle(diag))),
         Err(MeetRefusal::Unsolved) => unreachable!(
             "a leg is a line or a circle, its crossing of an edge's plane is solved, and a \
              meeting an end holds is on a span with ends"
+        ),
+        Err(MeetRefusal::NoTorus) => unreachable!(
+            "a region door admits a spiric edge on a torus or a spindle sheet alone, and only \
+             there reads a leg across an edge's plane"
         ),
         Err(MeetRefusal::OffRecord { edge, curve }) => unreachable!(
             "a region door keys its edges and charts its legs from one record: the edge's \
@@ -530,8 +536,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
         // (an axis point) is no meeting past the leg's own end, and grazes
         // anywhere else.
         if !m.sided {
-            let (point, reach) = m.at.into_parts();
-            if off_leg(point, reach) {
+            if matches!(values.placed(m.at, D::AT, band), Ok(None)) {
                 continue;
             }
             return Err(RayFault::Graze);
@@ -1065,6 +1070,42 @@ pub(crate) struct Spread<T> {
 }
 
 impl<T: Decide> Leg<T, Places<T>> {
+    /// **Where a meeting lies along the leg** ([`Self::place`]), its reach
+    /// read as it is stated: an arc of the leg about a point on it
+    /// ([`Reached::along_the_curve`]), or a distance in space.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::place`]'s.
+    pub(crate) fn placed(
+        &self,
+        at: Reached<T>,
+        row: &'static str,
+        band: Band,
+    ) -> Result<Option<Spread<T>>, Fault> {
+        match (&self.course, at.into_parts()) {
+            (Places::Round(circle), (y, Some(reach))) if at.along_the_curve() => {
+                let ahead = decide_reaching_signed(
+                    row,
+                    (circle.radius() * swept(circle, y)).abs(),
+                    Some(reach),
+                    band,
+                );
+                let Sign::Positive = ahead.map_err(reached)? else {
+                    return Err(RayFault::Graze);
+                };
+                let spread = Spread {
+                    place: arc(circle, y),
+                    image: Some(reach),
+                };
+                Ok(self
+                    .short_of_end(spread.place, spread.image, band)?
+                    .then_some(spread))
+            }
+            (_, (y, reach)) => self.place(y, reach, row, band),
+        }
+    }
+
     /// **Where the landing at `y`, within `reach` of every point it could
     /// stand at, lies along the leg**, on the row `at`: its [`Spread`]
     /// ahead of the start and short of the end, `None` off the leg. The
@@ -1296,8 +1337,8 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
     let values = leg.values();
     for edge in door.edges().iter().filter(|edge| !edge.slit) {
         for (at, t, sideless) in landings(door, edge, leg, band)? {
-            let (y, reach) = at.into_parts();
-            let Some(spread) = values.place(y, reach, D::AT, band)? else {
+            let (y, _) = at.into_parts();
+            let Some(spread) = values.placed(at, D::AT, band)? else {
                 continue;
             };
             // The heading and the face's side are read at the point and

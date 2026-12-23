@@ -103,6 +103,10 @@
 //!   face side at the closest crossing, at the tube's radius.
 //! - `bool_torus_region_component`: which of a plane's two curves a root
 //!   lies on, and an edge's offset from a leg's plane it is parallel to.
+//! - `on_surface_leg_clear_of_plane`: how far a leg's nearer extreme
+//!   stands from an edge's plane past what the edge stands off the
+//!   torus. `on_surface_end_clear_of_reach`: a crossing's distance from
+//!   its edge's end past what its reach may turn it.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: the roots, the
 //!   plane door's class and their places (the curve × face pose's and
 //!   crossing's rows).
@@ -121,6 +125,13 @@
 //! is the plane door's root, sound under its own rows, on the curve the
 //! component reads.
 //!
+//! - **an edge off the torus**: a leg read across an edge's plane crosses
+//!   the torus's section by it, as far from the edge as the edge stands
+//!   off the torus over the sine between the two. The root's reach holds
+//!   both, and is read against the leg's start, its corner, the edge's
+//!   ends and the other crossings, so a point between the section and the
+//!   edge is on no path that decides
+//!   ([`geom_brep::curve_pair::on_surface::OnSurface::meet`]).
 //! - **at, corner, order**: positions on circles, each an angle times the
 //!   leg's radius — arc length, the metre a root's slack is bounded in.
 //! - **cross**: a sine times the tube's radius, the displacement the
@@ -507,6 +518,11 @@ impl<T: geom::StoresFoot> Legs<T> for TorusFaceRegion<T> {
         geom_brep::OutwardNormal::from_chart(normal, self.sense).vec()
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+#[path = "leg_over_edge_rows.rs"]
+mod leg_over_edge_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
