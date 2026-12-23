@@ -686,7 +686,7 @@ fn a_measures_face_re_picks_and_the_measure_lands() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("a face is held");
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

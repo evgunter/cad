@@ -200,7 +200,7 @@ fn loading_every_edge_counts_each_drawn_circle_once() {
     let (doc, eval) = session.landed_pair().expect("landed");
     let loaded =
         tools
-            .blend_mut()
+            .edges_mut()
             .expect("open")
             .load_all_edges(DrawnBody::new(node, 0), doc, eval, &index);
     assert_eq!(loaded, None);
