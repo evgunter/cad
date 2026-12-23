@@ -107,7 +107,7 @@ fn findings<T: Decide + Bounds + AtRestPolicy>(body: Body<T>) -> Vec<ValidationE
     let body = topo::test_support::completed(body, tol()).unwrap();
     topo::geometric(&body, tol())
         .err()
-        .map_or_else(Vec::new, |found| found.iter().cloned().collect())
+        .map_or_else(Vec::new, |found| found.to_vec())
 }
 
 fn descriptions<T: Decide>(body: &Body<T>) -> impl Iterator<Item = &EdgeDescription<T>> {
