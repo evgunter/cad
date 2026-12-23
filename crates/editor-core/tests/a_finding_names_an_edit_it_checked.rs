@@ -878,14 +878,31 @@ fn two_copies_at_one_level() -> ProfileDoc {
     r.doc
 }
 
+/// What a finding says of a copy one proven row reads.
+const NOT_TRIED: &str = "was not tried, because one coincidence already proven rests on it";
+
+/// The copies `finding` says no mate was tried on.
+fn untried(finding: &CheckFinding) -> &[editor_core::coincide::Untried] {
+    match &finding.evidence {
+        CheckEvidence::UnprovenCoincidence { residual, .. } => &residual.untried,
+        _ => &[],
+    }
+}
+
 /// **A mate that would unprove a coincidence is not named**: of two slabs
 /// of equal typed height, the second placed by values at zero, a mate of
 /// their tops leaves their bottoms, one by the zeros, on two heights; of
 /// two blocks on one named `level`, a mate of either's base to the floor
-/// leaves the two bases on two. Both rows are sent to one variable,
-/// which settles them and unproves nothing.
+/// leaves the two bases on two. Neither is tried, since a proven row
+/// reads the copy, and the finding says so whole and not in its headline.
+/// Both rows are sent to one variable, which settles them and unproves
+/// nothing.
 ///
-/// Red if such a mate is named.
+/// The other side of the bound: no proven row reads the copy of
+/// [`lifted`], so each finding there names its mate and says nothing of
+/// one not tried.
+///
+/// Red if such a mate is named, or is left out in silence.
 #[test]
 fn a_mate_that_would_unprove_a_row_is_not_named() {
     for (scene, doc, relation) in [
@@ -907,12 +924,28 @@ fn a_mate_that_would_unprove_a_row_is_not_named() {
                 matches!(found(f).1, Recourse::OneVariable { .. }),
                 "{scene}: {f}"
             );
+            let [copy] = untried(f) else {
+                panic!("{scene}: one copy no mate was tried on: {f}")
+            };
+            assert_eq!(copy.proven, 1, "{scene}: {f}");
+            assert!(f.to_string().contains(NOT_TRIED), "{scene}: {f}");
+            let headline = f.headline(Speaker::of(&doc)).to_string();
+            assert!(!headline.contains("not tried"), "{scene}: {headline}");
         }
         let after = unproven(&made(&doc, found(caps[0]).1).expect("the edit is made"));
         assert!(settles(caps[0], &after), "{scene}: {}", caps[0]);
         let lost = lost(&findings, &after);
         assert!(lost.is_empty(), "{scene}: {lost:?}");
     }
+    let mut mates = 0;
+    for f in &unproven(&lifted()) {
+        assert!(
+            untried(f).is_empty() && !f.to_string().contains("not tried"),
+            "{f}"
+        );
+        mates += usize::from(mate_of(f).is_some());
+    }
+    assert!(mates > 0, "a copy no proven row reads is offered its mate");
 }
 
 /// A block standing on a floor by its named `lift`, at a named `along`.

@@ -529,13 +529,13 @@ pub struct Residual {
     pub untried: Vec<Untried>,
 }
 
-/// **A copy a mate was not tried on**, since too many coincidences
-/// already proven read it to ask each again.
+/// **A copy a mate was not tried on**, since a coincidence already
+/// proven reads it, which the mate might unprove.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Untried {
     /// The copy.
     pub copy: crate::VarId,
-    /// How many proven coincidences read it.
+    /// How many proven coincidences read it: one or more.
     pub proven: usize,
 }
 
@@ -545,10 +545,11 @@ impl Untried {
         crate::sentence!(
             "a mate of ",
             by.read(self.copy),
-            format_args!(
-                " was not tried, because {} coincidences already proven rest on it",
-                self.proven
-            )
+            " was not tried, because ",
+            match self.proven {
+                1 => "one coincidence already proven rests on it".to_owned(),
+                n => format!("{n} coincidences already proven rest on it"),
+            }
         )
     }
 }

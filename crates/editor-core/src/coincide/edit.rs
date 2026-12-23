@@ -10,25 +10,23 @@
 //! 2. every copy stands where it stood;
 //! 3. no coincidence the check proved is unproven.
 //!
-//! For a mate ([`Edits::made`]) the three are read off the document the
-//! gesture answers: the statement its mates make ([`establishes`]), the
-//! mated copy's pose before and after ([`Edits::gesture`]), and each
-//! proven row the copy is under, asked again ([`Edits::keeps`]). A
-//! variable edit ([`Edits::one_variable`]) is asked the first, its row's
-//! proof again. The other two follow from what it is: the two variables
-//! are of equal value, so every number stands; and a proof is a theorem
-//! for every value of the variables, so it holds where two of them are
-//! one.
+//! For a mate ([`Edits::made`]) the first two are read off the document
+//! the gesture answers: the statement its mates make ([`establishes`]),
+//! and the mated copy's pose before and after ([`Edits::gesture`]). The
+//! third holds because a mate is tried only on a copy that no proven row
+//! reads ([`Edits::resting`]): a row changes only with what its cells are
+//! read in. Where one does, the finding says that the mate was not tried,
+//! and why ([`Untried`]). That withholds sound mates and offers no
+//! unsound one. To ask those rows again instead costs a replay of the
+//! copy for each mate tried, some 0.3 s where it was measured: over 16
+//! pairs of blocks standing on one named level, each copy read by one
+//! proven row, five times the rest of the check.
 //!
-//! Two bounds on that, each of which only withholds a mate and never
-//! offers one unchecked:
-//!
-//! - A mate is tried only on a copy that at most [`RESTING_MOST`] proven
-//!   rows read. The finding then says that it was not tried, and why
-//!   ([`Untried`]).
-//! - A proven row is asked again off its two cells alone, so a mate is
-//!   withheld where only the replay of the row's own operation could
-//!   prove it again.
+//! A variable edit ([`Edits::one_variable`]) is asked the first, its
+//! row's proof again. The other two follow from what it is: the two
+//! variables are of equal value, so every number stands; and a proof is a
+//! theorem for every value of the variables, so it holds where two of
+//! them are one.
 //!
 //! No candidate is judged from the row's residual: a solve is an ordinary
 //! expression, which does not say that it came from two poses.
@@ -46,12 +44,6 @@ use crate::{
     DocEdit, EvalOptions, Evaluation, Formula, Maintenance, MateSense, ProfileDoc, Recording,
     VarId, VarKind,
 };
-
-/// **How many proven rows may read a copy that a mate is tried on.**
-/// Each mate tried replays, in the document with it made, the copy and
-/// what stands on it, so the cost of a check's mates grows with the rows
-/// that read each copy times the copies. REASON
-const RESTING_MOST: usize = 8;
 
 /// **A cell where a mate would read it**: the first copy it is read
 /// through, and its face there. A cell in a family's member has none
@@ -144,9 +136,6 @@ type At = (usize, usize);
 /// The check's nodes, each with its rows.
 type Nodes<'a> = &'a [(RecipeNodeId, &'a [NamedCoincidence])];
 
-/// The edits a gesture records, and the named variables it drops.
-type Gesture = (Vec<DocEdit<crate::ProfileProgram>>, Vec<VarId>);
-
 /// **The edits a check's findings name**, each made and checked once
 /// however many rows it answers.
 pub(super) struct Edits<'a> {
@@ -158,16 +147,16 @@ pub(super) struct Edits<'a> {
     /// Whether the check proved each row.
     proven: &'a [Vec<bool>],
     open: replay::Open<'a>,
-    /// Each mate made: the edit as named, or `None` where it moves the
-    /// copy or unproves a row.
+    /// Each mate made: the edit as named, or `None` where it is refused or
+    /// moves the copy.
     mates: HashMap<MateEdit, Option<MateEdit>>,
     /// Each variable edit made, `None` where the doors refuse it.
     variables: BTreeMap<[VarId; 2], Option<Edited>>,
     /// The copies the check's unproven rows are read in, evaluated where
     /// they stand; none until a mate is made.
     standing: std::cell::OnceCell<Evaluation<f64>>,
-    /// The proven rows that read each copy a mate was considered on.
-    resting: BTreeMap<RecipeNodeId, Vec<At>>,
+    /// How many proven rows read each copy a mate was considered on.
+    resting: BTreeMap<RecipeNodeId, usize>,
     /// The nodes that read each node.
     readers: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>,
 }
@@ -243,8 +232,8 @@ impl<'a> Edits<'a> {
     /// first the one no axis mate reaches yet, then the one placed later,
     /// since what stood first is what the later was placed against.
     /// `None` where no copy can carry one, or none passes ([`Self::made`]);
-    /// `untried` takes each copy too many proven rows read
-    /// ([`RESTING_MOST`]).
+    /// `untried` takes each copy a proven row reads, on which none is
+    /// tried.
     fn mate(
         &mut self,
         row: &NamedCoincidence,
@@ -302,8 +291,8 @@ impl<'a> Edits<'a> {
             else {
                 continue;
             };
-            let proven = self.resting(*placement).len();
-            if proven > RESTING_MOST {
+            let proven = self.resting(*placement);
+            if proven > 0 {
                 let copy = Untried {
                     copy: *copy,
                     proven,
@@ -386,27 +375,24 @@ impl<'a> Edits<'a> {
     }
 
     /// **`edit` made**: answered with the named variables it drops where
-    /// the gesture takes it, every copy stands where it stood and every
-    /// proven row is proven still; `None` where one of the three fails.
+    /// the gesture takes it and every copy stands where it stood; `None`
+    /// where one of the two fails.
     /// `tried` is the document with the mate written ([`tried`]).
     fn made(&mut self, edit: MateEdit, tried: &ProfileDoc) -> Result<Option<MateEdit>, Canceled> {
         if let Some(known) = self.mates.get(&edit) {
             return Ok(known.clone());
         }
-        let named = match self.gesture(&edit, tried)? {
-            Some((edits, drops)) => self.keeps(edit.placement, edits)?.then(|| MateEdit {
-                drops,
-                ..edit.clone()
-            }),
-            None => None,
-        };
+        let named = self.gesture(&edit, tried)?.map(|drops| MateEdit {
+            drops,
+            ..edit.clone()
+        });
         self.mates.insert(edit, named.clone());
         Ok(named)
     }
 
-    /// **The edits the mate's own gesture records**
-    /// ([`Recording::constrain`]), with the named variables the values it
-    /// drops read, where they leave the copy standing where it stood. The mate
+    /// **What the mate's own gesture drops** ([`Recording::constrain`]):
+    /// the named variables the values it takes the place of read, where
+    /// it leaves the copy standing where it stood. The mate
     /// is one placement's bundle, and every copy placed against that one
     /// is read off where it stands, so its pose is every copy's.
     ///
@@ -416,7 +402,7 @@ impl<'a> Edits<'a> {
     ///
     /// The gesture reads the copy and what it is placed by, so it is run
     /// on those nodes alone: what the copy reads in `tried`.
-    fn gesture(&self, edit: &MateEdit, tried: &ProfileDoc) -> Result<Option<Gesture>, Canceled> {
+    fn gesture(&self, edit: &MateEdit, tried: &ProfileDoc) -> Result<Option<Vec<VarId>>, Canceled> {
         let part = only(self.doc, &closed([edit.placement], |at| tried.upstream(at)));
         let cancel = &self.stop.cancel;
         let opts = self.stop.options(EvalOptions {
@@ -455,85 +441,30 @@ impl<'a> Edits<'a> {
                 drops.push(by.id());
             }
         }
-        Ok(Some((mated.edits, drops)))
+        Ok(Some(drops))
     }
 
-    /// **Whether every row the check proved is proven with `edits`
-    /// made**, a mate on `placement`. A row changes only with what its
-    /// cells are read in, so the rows asked are those that read the copy
-    /// ([`Self::resting`]).
-    ///
-    /// Each is read off its two cells' own bodies
-    /// ([`replay::Open::proves_by_its_cells`]). The operation that decided
-    /// it is not replayed, which would cost each mate about what the check
-    /// costs, so a row only that replay could prove (a meeting of cells at
-    /// a point) is taken as unproven, and the mate is not named.
-    fn keeps(
-        &mut self,
-        placement: RecipeNodeId,
-        edits: Vec<DocEdit<crate::ProfileProgram>>,
-    ) -> Result<bool, Canceled> {
-        let rows = self.resting(placement).to_vec();
-        if rows.is_empty() {
-            return Ok(true);
+    /// How many rows the check proved read `placement`'s copy: with a cell
+    /// in it or in what is built on it.
+    fn resting(&mut self, placement: RecipeNodeId) -> usize {
+        if let Some(&known) = self.resting.get(&placement) {
+            return known;
         }
-        let mut whole = Recording::start(self.doc, self.tol);
-        for edit in edits {
-            if whole.apply(edit).is_err() {
-                return Ok(false);
-            }
-        }
-        let Ok(whole) = whole.finish() else {
-            return Ok(false);
-        };
-        let mut edited = Edited::of(whole.doc, self.tol);
-        // The rows no statement of the edited document's settles are
-        // replayed together.
-        let rows: Vec<At> = rows
-            .into_iter()
-            .filter(|&(n, k)| !edited.first_rung(&self.nodes[n].1[k], self.tol))
-            .collect();
-        if rows.is_empty() {
-            return Ok(true);
-        }
-        let readers: BTreeSet<RecipeNodeId> = rows
+        let below = self.below(placement);
+        let resting = self
+            .nodes
             .iter()
-            .flat_map(|&(n, k)| edited.cells(&self.nodes[n].1[k], self.tol))
-            .collect();
-        if !edited.replay(&self.open, readers)? {
-            return Ok(false);
-        }
-        for at in rows {
-            if self.stop.cancel.is_canceled() {
-                return Err(Canceled);
-            }
-            if !self.by_its_cells(&edited, at) {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
-    /// The rows the check proved that read `placement`'s copy: with a
-    /// cell in it or in what is built on it.
-    fn resting(&mut self, placement: RecipeNodeId) -> &[At] {
-        if !self.resting.contains_key(&placement) {
-            let below = self.below(placement);
-            let rows = self
-                .nodes
-                .iter()
-                .enumerate()
-                .flat_map(|(n, (_, rows))| (0..rows.len()).map(move |k| (n, k)))
-                .filter(|&(n, k)| {
-                    self.proven[n][k]
-                        && replay::cells_of(self.doc, &self.nodes[n].1[k])
-                            .iter()
-                            .any(|node| below.contains(node))
-                })
-                .collect();
-            self.resting.insert(placement, rows);
-        }
-        &self.resting[&placement]
+            .zip(self.proven)
+            .flat_map(|((_, rows), proven)| rows.iter().zip(proven))
+            .filter(|&(row, &proven)| {
+                proven
+                    && replay::cells_of(self.doc, row)
+                        .iter()
+                        .any(|node| below.contains(node))
+            })
+            .count();
+        self.resting.insert(placement, resting);
+        resting
     }
 
     /// Whether `edited`'s replay proves the row at `at` off its cells.
