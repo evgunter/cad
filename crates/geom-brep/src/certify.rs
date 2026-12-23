@@ -948,7 +948,9 @@ fn edge_contact<T: Decide>(
         Err(ContactRefusal::Wedge(crate::WedgeRefusal::Mixed(turn))) => {
             Err(CertifyError::ContactTurns { turn })
         }
-        Err(ContactRefusal::Contrary) => Err(CertifyError::ContactContrary { crossing: tangency }),
+        Err(ContactRefusal::Contrary { crossing }) => {
+            Err(CertifyError::ContactContrary { crossing })
+        }
     }
 }
 
@@ -3324,21 +3326,25 @@ pub struct NurbsLane<T: geom_core::Certifies> {
 /// ([`crate::ChartArmCells::arm`]).
 pub type ArmReader<T> = fn(&geom::NurbsSurface<T>) -> Result<ArmCells<T>, crate::ChartArmRefusal>;
 
-/// `x`'s certified bracket's two ends, NaN at both where it has none.
+/// `x`'s certified bracket's two ends, NaN at both where it has none: for
+/// a key, and for a reader that refuses on NaN. A reader that can refuse
+/// where it reads takes [`geom_core::Bounds::ends`].
 pub(crate) fn certified_ends<T: geom_core::CertifiedEnclosure>(x: T) -> (f64, f64) {
     x.certified_bracket().unwrap_or((f64::NAN, f64::NAN))
 }
 
-/// The interval between a certified bracket's ends ([`certified_ends`]),
-/// poison where it has none.
-pub(crate) fn certified_hull((lo, hi): (f64, f64)) -> geom_core::Interval {
-    geom_core::Interval::from_bounds(lo, hi)
+/// `p`'s coordinates' ends as `ends` reads them, `None` where one has
+/// none.
+pub(crate) fn point_ends<T: Real>(
+    p: Point3<T>,
+    ends: fn(T) -> Option<geom_core::Ends>,
+) -> Option<[geom_core::Ends; 3]> {
+    Some([ends(p.x)?, ends(p.y)?, ends(p.z)?])
 }
 
 /// What an [`ArmReader`] reads a chart into: its cells, and the read of a
-/// number at `T` as its certified bracket's two ends, poison where it has
-/// none.
-pub type ArmCells<T> = (crate::ChartArmCells, fn(T) -> (f64, f64));
+/// number at `T` as its ends, `None` where it does not certify.
+pub type ArmCells<T> = (crate::ChartArmCells, fn(T) -> Option<geom_core::Ends>);
 
 /// **A chart's normal-turn reader over windows of its parameters**
 /// ([`NurbsLane::window_normal_turn`]), as a value a walk holds
@@ -3390,7 +3396,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     ) -> Result<ArmCells<T>, crate::ChartArmRefusal> {
         Ok((
             crate::ChartArmCells::spans(&geom_core::scalar_map::Reads::certified_points(chart))?,
-            certified_ends::<T>,
+            T::ends,
         ))
     }
 
@@ -3407,11 +3413,10 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
         use geom_core::scalar_map::Reads;
-        crate::offset_meters::chart_arm(
-            &chart.certified_points(),
-            [p.x, p.y, p.z].map(|x| certified_hull(certified_ends(x))),
-            certified_ends(reach),
-        )
+        let (Some(p), Some(reach)) = (point_ends(p, T::ends), reach.ends()) else {
+            return Err(crate::ChartArmRefusal::Poisoned);
+        };
+        crate::offset_meters::chart_arm(&chart.certified_points(), p, reach)
     }
 
     /// [`crate::offset_meters::window_normal_turn`] at `T`, the chart read

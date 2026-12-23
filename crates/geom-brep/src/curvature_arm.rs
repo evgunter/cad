@@ -73,13 +73,12 @@ pub(crate) fn principal_radius<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
     }
 }
 
-/// **An analytic face's curvature arm bounded over an edge**, from below
-/// and from above: [`curvature_lever_arm`] at every point of `carrier`
-/// over `span`. A uniform arm where the face's is the same at every point
-/// ([`uniform_curvature_arm`]); a cone's parallel radius, the carrier's
-/// distance from its axis ([`crate::contact::parallel_radii_along`]),
-/// except along a ruling, where the cone's normal is one vector and the
-/// cone bounds no arm, as a plane does.
+/// **An analytic face's curvature arm bounded over a stretch**, from
+/// below and from above: [`curvature_lever_arm`] at every point of
+/// `carrier` over `span`. A uniform arm where the face's is the same at
+/// every point ([`uniform_curvature_arm`]); a cone's parallel radius, the
+/// carrier's distance from its axis
+/// ([`crate::contact::parallel_radii_along`]), on any carrier.
 /// `None` for a spline face, or a cone along a carrier that is neither a
 /// line nor a conic.
 #[must_use]
@@ -90,13 +89,6 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
 ) -> Option<(Lever<T>, Lever<T>)> {
     match *s {
         Surface::Nurbs(_) | Surface::Approx(_) => None,
-        // Along a ruling the cone's normal holds still, as a plane's does:
-        // its parallel's bend levers no turn of the dihedral along the
-        // edge, which the apex does not close, so it bounds no arm there.
-        Surface::Cone { .. } if matches!(carrier, Curve3::Line(_)) => {
-            let flat = Lever::curvature_radius(T::from_f64(f64::MAX));
-            Some((flat, flat))
-        }
         Surface::Cone { frame, .. } => {
             let (lo, hi) = crate::contact::parallel_radii_along(
                 (frame.origin(), frame.axis()),
@@ -133,12 +125,11 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
     let m = geom::mid_param(a, b);
     let far = geom::carrier_speed::length_hi(carrier, a, m)
         .max(geom::carrier_speed::length_hi(carrier, m, b));
-    let middle = carrier.eval(m);
     let arm = cells
         .arm_outward(
-            [middle.x, middle.y, middle.z].map(|x| crate::certify::certified_hull(ends(x))),
-            ends(far).1,
-            ends(reach.length()),
+            crate::certify::point_ends(carrier.eval(m), ends)?,
+            ends(far)?.hi(),
+            ends(reach.length())?,
         )
         .ok()?;
     // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm_over:
@@ -237,7 +228,12 @@ mod tests {
     fn read(
         chart: &geom::NurbsSurface<f64>,
     ) -> Result<crate::ArmCells<f64>, crate::ChartArmRefusal> {
-        Ok((crate::ChartArmCells::spans(chart)?, |x| (x, x)))
+        Ok((crate::ChartArmCells::spans(chart)?, geom_core::Bounds::ends))
+    }
+
+    /// The ends of the numbers from `lo` to `hi`.
+    fn hull((lo, hi): (f64, f64)) -> geom_core::Ends {
+        geom_core::Bounds::ends(Interval::from_bounds(lo, hi)).unwrap()
     }
 
     /// **An edge's arm bounds the chart's arm at every point of the edge
@@ -310,11 +306,10 @@ mod tests {
     #[test]
     fn an_arm_read_from_brackets_is_no_longer_than_any_members() {
         let cells = crate::ChartArmCells::spans(&dented()).unwrap();
-        let hull = |(lo, hi)| Interval::from_bounds(lo, hi);
         let point = |x: f64| hull((x, x));
         for (x, reach) in [((0.0, 0.2), (0.5, 2.0)), ((8.0, 9.6), (3.0, 3.0))] {
             let arm = cells
-                .arm_outward([hull(x), point(0.0), point(0.0)], 0.0, reach)
+                .arm_outward([hull(x), point(0.0), point(0.0)], 0.0, hull(reach))
                 .expect("the cells bound an arm");
             assert!(arm > 0.0, "a positive bound: {arm}");
             for (i, j) in (0..=8).flat_map(|i| (0..=8).map(move |j| (i, j))) {
@@ -342,9 +337,9 @@ mod tests {
         for (x, slack, reach) in [(0.1, 0.0, 0.7), (9.3, 0.1, 3.0), (9.7, 0.0, 0.2)] {
             assert_eq!(
                 cells.arm_outward(
-                    [x, 0.3, 0.0].map(|c| Interval::from_bounds(c, c)),
+                    [x, 0.3, 0.0].map(|c| hull((c, c))),
                     slack,
-                    (reach, reach)
+                    hull((reach, reach))
                 ),
                 cells.arm_within(Point3::new(x, 0.3, 0.0), slack, reach),
                 "x = {x}"
@@ -400,14 +395,13 @@ mod tests {
     #[test]
     fn a_wide_box_keeps_its_slack_and_its_diagonal() {
         let cells = crate::ChartArmCells::spans(&dented()).unwrap();
-        let hull = |(lo, hi)| Interval::from_bounds(lo, hi);
         let point = (0.0, 0.0);
         for (what, p, slack) in [
             ("the slack handed in", [(8.0, 9.6), point, point], 0.2),
             ("the diagonal", [(8.0, 9.6), (0.0, 1.6), point], 0.0),
         ] {
             let arm = cells
-                .arm_outward(p.map(hull), slack, (3.0, 3.0))
+                .arm_outward(p.map(hull), slack, hull((3.0, 3.0)))
                 .expect("an arm");
             let near = cells
                 .arm_within(Point3::new(9.6, 0.0, 0.0), slack, 3.0)
@@ -453,9 +447,8 @@ mod tests {
     /// **A poisoned question is refused as one, on any chart, before the
     /// chart is bounded**: the lane's own door, on a chart its patch bound
     /// refuses (an integral crease). Red where the door bounds the chart
-    /// first, which answers `PatchBound` to a point that is no number. A
-    /// reversed reach and a negative slack are refused at the cells' door,
-    /// on a wide box as on a point.
+    /// first, which answers `PatchBound` to an unbounded point. A negative
+    /// slack is refused at the cells' door, on a wide box as on a point.
     #[test]
     fn a_poisoned_question_is_refused_before_the_chart() {
         use crate::ChartArmRefusal::{PatchBound, Poisoned};
@@ -475,21 +468,12 @@ mod tests {
             assert_eq!(at(x, reach), Err(Poisoned), "x = {x}, reach {reach}");
         }
         let cells = crate::ChartArmCells::spans(&dented()).unwrap();
-        let zero = Interval::from_bounds(0.0, 0.0);
-        for x in [zero, Interval::from_bounds(0.0, 0.2)] {
-            let p = [x, zero, zero];
-            for (what, slack, reach) in [
-                ("a reversed reach", 0.0, (2.0, 1.0)),
-                ("a negative slack", -0.1, (1.0, 1.0)),
-            ] {
-                assert_eq!(
-                    cells.arm_outward(p, slack, reach),
-                    Err(Poisoned),
-                    "{what}, {x:?}"
-                );
-            }
+        let zero = hull((0.0, 0.0));
+        for x in [zero, hull((0.0, 0.2))] {
+            let got = cells.arm_outward([x, zero, zero], -0.1, hull((1.0, 1.0)));
+            assert_eq!(got, Err(Poisoned), "a negative slack, {x:?}");
         }
-        let anywhere = cells.arm_outward([zero; 3], 0.0, (0.5, f64::INFINITY));
+        let anywhere = cells.arm_outward([zero; 3], 0.0, hull((0.5, f64::INFINITY)));
         assert_eq!(anywhere, Ok(0.5), "a reach with no upper end");
     }
 }

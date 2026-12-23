@@ -3103,6 +3103,10 @@ impl Real for Probe {
 /// profile fillet constructor) runs at the recording scalar.
 #[cfg(feature = "probe")]
 impl Bounds for Probe {
+    fn ends(self) -> Option<crate::Ends> {
+        Bounds::ends(self.0)
+    }
+
     fn lo(self) -> f64 {
         self.0
     }

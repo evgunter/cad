@@ -283,7 +283,7 @@ pub enum PathSweepError {
     SmoothJoinRefuted {
         /// The rim.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree.
+        /// The readings that disagree ([`geom_brep::MixedStations`]).
         mixed: geom_brep::MixedStations,
     },
     /// The built body is not a finished body at its scalar.
@@ -442,7 +442,7 @@ impl PathSweepError {
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
                 "along the rim {edge}, {mixed}. {}",
-                geom_core::MOVE_RECOURSE
+                mixed.ending(geom_core::MOVE_RECOURSE, geom_core::KERNEL_DEFECT_ENDING)
             ),
             Self::NotFinished { findings } => {
                 write!(f, "the swept body is not a finished body: {findings}")

@@ -464,7 +464,7 @@ pub enum ExtrudeError {
     SmoothJoinRefuted {
         /// The strut or rim edge whose stations disagree.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree.
+        /// The readings that disagree ([`geom_brep::MixedStations`]).
         mixed: geom_brep::MixedStations,
     },
     /// An Euler operator or attachment gate refused — including every
@@ -562,7 +562,7 @@ impl ExtrudeError {
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
                 "along the join {edge}, {mixed}. {}",
-                geom_core::MOVE_RECOURSE
+                mixed.ending(geom_core::MOVE_RECOURSE, geom_core::KERNEL_DEFECT_ENDING)
             ),
             Self::Op { source } => {
                 write!(

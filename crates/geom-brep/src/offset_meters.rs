@@ -137,7 +137,7 @@ use geom_core::Bounds;
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{add_up, certified_hi, cross, div_down, max_bound, min_bound};
-use geom_core::{Band, Indeterminate, Margin, Readable, SupSpeed};
+use geom_core::{Band, Ends, Indeterminate, Margin, Readable, SupSpeed};
 
 use crate::dihedral::decide_reported;
 use crate::patch_bound::{Ball, PatchBoundError, PatchCell, patch_cells_refined};
@@ -806,25 +806,22 @@ pub(crate) fn patch_curvature(cells: &[PatchCell]) -> (f64, f64) {
 /// [`ChartArmRefusal`], where no bound is read, naming why.
 pub(crate) fn chart_arm(
     net: &geom::surfaces::NurbsSurface<f64>,
-    p: [Interval; 3],
-    reach: (f64, f64),
+    p: [Ends; 3],
+    reach: Ends,
 ) -> Result<f64, ChartArmRefusal> {
     // Asked before the chart is bounded: a poisoned question is refused as
     // one on any chart.
-    if arm_question_is_poison(&p, 0.0, reach) {
+    if arm_question_is_poison(&p, 0.0) {
         return Err(ChartArmRefusal::Poisoned);
     }
     ChartArmCells::of(net)?.arm_outward(p, 0.0, reach)
 }
 
-/// Whether an arm's question names no point, slack or reach: a box that
-/// does not certify or is not bounded, a slack that is no finite length, a
-/// reach with an end that is NaN or whose ends are reversed. A reach with
-/// no upper end (`∞`) is a question, the whole chart's.
-fn arm_question_is_poison(p: &[Interval; 3], slack: f64, (near, far): (f64, f64)) -> bool {
-    let bounded = |x: &Interval| x.is_certified() && x.lo().is_finite() && x.hi().is_finite();
-    let ordered = near <= far;
-    !(p.iter().all(bounded) && slack.is_finite() && slack >= 0.0 && ordered)
+/// Whether an arm's question names no bounded box of points or no slack: a
+/// slack is a finite length.
+fn arm_question_is_poison(p: &[Ends; 3], slack: f64) -> bool {
+    let bounded = |x: &Ends| x.lo().is_finite() && x.hi().is_finite();
+    !(p.iter().all(bounded) && slack.is_finite() && slack >= 0.0)
 }
 
 /// **A chart's cells as [`chart_arm`] reads them, built once**, so the
@@ -918,41 +915,36 @@ impl ChartArmCells {
     /// refuses. A bracket of one number is read as that number, so at a
     /// point scalar this is [`Self::arm_within`] itself.
     ///
-    /// `reach` is its bracket's two ends and not an `Interval`: a reach may
-    /// be `∞` at a point scalar, which no interval holds as a point.
-    ///
     /// # Errors
     ///
     /// As [`Self::arm_within`], over the slack and reach walked, and
-    /// [`ChartArmRefusal::Poisoned`] where the box, the slack or the reach
-    /// is poison: a box that does not certify or is not bounded, a slack
-    /// that is no finite length, a reach with a NaN end or its ends
-    /// reversed.
+    /// [`ChartArmRefusal::Poisoned`] where the box is not bounded or the
+    /// slack is no finite length.
     pub fn arm_outward(
         &self,
-        p: [Interval; 3],
+        p: [Ends; 3],
         slack: f64,
-        reach: (f64, f64),
+        reach: Ends,
     ) -> Result<f64, ChartArmRefusal> {
-        if arm_question_is_poison(&p, slack, reach) {
+        if arm_question_is_poison(&p, slack) {
             return Err(ChartArmRefusal::Poisoned);
         }
         // Between the two ends whatever the halves round to.
         let middle = p.map(|x| geom_core::mid_param(x.lo(), x.hi()).clamp(x.lo(), x.hi()));
-        let slack = if p.iter().all(|x| x.lo() == x.hi()) {
+        let slack = if p.iter().all(|x| x.point().is_some()) {
             slack
         } else {
             let point = |x: f64| Interval::from_bounds(x, x);
             let square = middle
                 .iter()
                 .zip(&p)
-                .map(|(&m, &x)| (x - point(m)).powi(2))
+                .map(|(&m, &x)| (Interval::from(x) - point(m)).powi(2))
                 .fold(point(0.0), |sum, d| sum + d);
             certified_hi(point(slack) + point(certified_hi(square)).sqrt())
         };
         let [x, y, z] = middle;
-        let walked = self.arm_within(geom_core::Point3::new(x, y, z), slack, reach.1)?;
-        let arm = walked.min(reach.0);
+        let walked = self.arm_within(geom_core::Point3::new(x, y, z), slack, reach.hi())?;
+        let arm = walked.min(reach.lo());
         if arm > 0.0 {
             Ok(arm)
         } else {
