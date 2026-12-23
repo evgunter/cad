@@ -652,3 +652,39 @@ fn p24_the_shared_circle_and_the_fin() {
     embedded_in_every_pose("the fin", "f64", p24_fin_ops::<f64>(w), |_, _| None);
     embedded_in_every_pose("the fin", "Interval", p24_fin_ops::<Interval>(w), |_, _| None);
 }
+
+/// Probe r24, **the shared circle and the fin on the torus**: the ring
+/// `(2, ½)` about `y`, whose two faces share its top circle `y = ½`,
+/// and a thin box along that circle from `z = 0`: `x ∈ 2 ± w`,
+/// `y ∈ [½ − d, 1½]`, `z ∈ [0, 1]`. The shared circle stops at a vertex
+/// on the box's end `z = 0`; past it each torus face meets one of the
+/// box's walls, `w` either side of the circle.
+fn p24_torus_fin_ops<T: Scalar>(w: f64, d: f64) -> Vec<(&'static str, AtRestBody<T>)> {
+    let t = ring::<T>(2.0, 0.5);
+    let fin = boxed::<T>((2.0 - w, 2.0 + w), (0.5 - d, 1.5), (0.0, 1.0));
+    vec![("T ∪ F", built("T ∪ F", topo::union(&t, &fin, tol())))]
+}
+
+/// Probe r24: the torus fin's faces and its verdict in every pose.
+#[test]
+fn p24_the_torus_and_the_fin() {
+    let var = |k: &str, d: f64| std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d);
+    let (w, d) = (var("P24_FIN_W", 1e-3), var("P24_FIN_D", 1e-2));
+    for (op, body) in p24_torus_fin_ops::<f64>(w, d) {
+        let b = body.clone().into_body();
+        let faces: Vec<_> = b
+            .faces()
+            .map(|(k, _)| {
+                let kind = match b.face_surface(k) {
+                    Ok(geom::Surface::Plane { .. }) => "plane",
+                    Ok(geom::Surface::Torus { .. }) => "torus",
+                    _ => "other",
+                };
+                format!("{k:?}:{kind}")
+            })
+            .collect();
+        eprintln!("P24TFIN {op} w={w} d={d} faces: {faces:?}");
+    }
+    embedded_in_every_pose("the torus fin", "f64", p24_torus_fin_ops::<f64>(w, d), |_, _| None);
+    embedded_in_every_pose("the torus fin", "Interval", p24_torus_fin_ops::<Interval>(w, d), |_, _| None);
+}
