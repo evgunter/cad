@@ -3472,3 +3472,27 @@ depends only on the window:
   placement pass should answer that, and it is measured again.
 - Several seconds a frame with a hundred failures at 1600x1000 is main's as well,
   and gets its own row.
+
+**01:26Z. Three reviews move; 9819 is with its reviewer.** The container
+restarted at about 01:23Z; only the watcher for Ev's comments was lost, and
+it runs again.
+
+- *9836 (a clearance assertion costs what it reads): no MAJOR, and no stale
+  verdict* in 53 random histories with cancellations and the whole corpus.
+  One thing to settle first: once a part's file has been replaced, the
+  certified answer depends on what the session did before. The run's parts
+  should come from the landed run, so that history plays no part; if that is
+  more than a small change, the limit is said and filed. Main refuses in the
+  same cases, so neither way is worse than main.
+- *9819 (reaching a piece of a placed group)*: every ruling is in at
+  c85ca55634, with main and 9815 merged. "Into" is now one change and one
+  undo. The last P0 waits on this read.
+- *9783 (the group, last P0)*: M4, M5, M7 and M8 are done; M6, trying an act
+  off the UI thread, is what is left of the eight. Three rulings on what they
+  bring: a mated body split before the press gets no button, and each half
+  comes in by its own click and ends in one group; names, mates and the
+  selection on an entry after a split one still resolve; a group placed twice
+  is joined in both places, and the label names both.
+- *9153* is with its reviewer again at 0f9f0e4304.
+- *9792 and 9804*: I read both last deltas and there is nothing to fix. Each
+  merges when its lane's gate on that head is in its body.
