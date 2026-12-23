@@ -39,6 +39,8 @@ The nightly read the same step between main `df8b29aa7b` (12-14) and `659e1a5898
 | `cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_outside` | 275 | 163 | 826 | 701 |
 | `cone_operand_rows::the_bite_rides_the_carried_cone_cylinder_section` | 44 | 27 | 74 | 71 |
 
+The drum pair's later jump at 1e-12 (94 s on 12-19, 617 s on 12-20) is not this: PR 9591 lets its union build where it stopped on a refusal.
+
 ## What it costs main
 
 The cone and ball row runs 1,682 s on a good night and has been killed at the nightly's 30-minute end on every run since 12-20. Such rows are why the 1e-12 legs reach their 105-minute budget and leave rows unread, with EMBEDSMOOTH's `the-whole-edge-contact-readers-turn-bound-runs-curved-cuts-three-times-slower` on top since 12-20.

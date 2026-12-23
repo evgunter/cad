@@ -20,7 +20,11 @@ Found by GREEN lane D on 2026-12-22, sorting nightlies 50585610945, 50735113468 
 | `cee484d9fd` | PR 9514's merge | 151.9 s |
 | `858c94c341` | the head of the open PR 9707 | 46.8 s |
 
-PR 9707 reads two analytic faces along a spline carrier through the identity cover, one rational piece per knot span, in place of the turn bound, and takes most of the time back on this row. The nightly's rows below, and the contradiction instrument's, are not timed at its head.
+PR 9707 reads two analytic faces along a spline carrier through the identity cover, one rational piece per knot span, in place of the turn bound, and takes most of the time back on this row.
+
+`germ_plane_torus_frame::a_general_pose_builds_to_its_volume`, built and run the same way beside other work: 600 s at `48ce8e0285`, over 1,713 s (stopped) at `cee484d9fd`, 658 s at `858c94c341`.
+
+The nightly's rows below, and the contradiction instrument's, are not timed at its head.
 
 The nightly's readings of rows whose results are cut along curved pairs, at ε 1e-12 (seconds; 12-20 is before the merge, 12-21 after it):
 
@@ -30,9 +34,10 @@ The nightly's readings of rows whose results are cut along curved pairs, at ε 1
 | `sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_turned_chart` | 370 | 373 | 983 | 989 |
 | `sweep::all germ_torus_components::a_ball_round_the_donuts_axis_passes_the_germ_mint` | 124 | 144 | 659 | 671 |
 | `sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in` | 731 | 764 | 1470 | cut off at 1377 |
+| `sweep::all germ_plane_torus_frame::a_general_pose_builds_to_its_volume` | 1192 | 1248 | killed at 1800 | cut off at 1631 |
 | `mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders` | 633 | 450 | killed at 1800 | killed at 1800 |
 
-No verdict of these rows moved.
+No verdict of these rows moved (the general pose was already red at 1e-12, on `RingHoming(Uncrossable)`: `work/green/main-red-eps-sweep-rows-red-with-the-old-trig-at-1ba48c089a.md`).
 
 ## Where the time goes
 
@@ -40,4 +45,14 @@ Twelve stack samples of the donut row at `cee484d9fd`, taken over half a minute,
 
 ## What it costs main
 
-The nightly's 1e-12 legs stop at their 105-minute budget: on 12-22 shards 1, 2 and 5 of 5 stopped with 2,936 of 5,014, 2,982 of 5,006 and 2,954 of 4,983 tests run, so some 6,100 rows went unread at that ε, and each leg reports the rows it was running as failed (seven of them were filed as reds). On 12-19 every 1e-12 leg finished. This is not the whole of what grew: on 12-20, before this merge, shards 2 and 3 of 5 already stopped at the budget (3,383 of 4,897 and 4,062 of 4,913 run), on SCALAR's `every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled` and on what grew between 12-19 and 12-20.
+The nightly's 1e-12 legs stop at their 105-minute budget: on 12-22 shards 1, 2 and 5 of 5 stopped with 2,936 of 5,014, 2,982 of 5,006 and 2,954 of 4,983 tests run, so some 6,100 rows went unread at that ε, and each leg reports the rows it was running as failed (seven of them were filed as reds). On 12-19 every 1e-12 leg finished. This is not the whole of what grew: on 12-20, before this merge, shards 2 and 3 of 5 already stopped at the budget (3,383 of 4,897 and 4,062 of 4,913 run), on SCALAR's `every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled` and on what grew between 12-19 and 12-20. One of those is `a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row`, 94 s to 617 s: PR 9591 lets its union build at 1e-12 where it stopped on a refusal, so it now pays for the whole build (`work/splice/the-microradian-drum-unions-sector-bound-reads-no-departure-at-1e-12.md`).
+
+## Fix
+
+Give two analytic faces along a spline carrier a reading that costs what the line's and the conic's cost: the identity cover over the carrier's knot spans (`crates/geom-brep/src/contact.rs:1175`, `conic_first_cut`), so the class no longer falls to `WedgeWalk::covers`. The open PR 9707 does this; if it lands, time the rows above again and close this on them. If it does not, that arm can land without the rest of it. Either way an edge attached again unchanged could keep the class it was read with, in place of a second walk.
+
+No verdict should move but where the cover reads an edge the turn bound left unread.
+
+Done when the donut row is back near its 42 s, the general pose near its 600 s, and the nightly's 1e-12 legs no longer stop at the budget for this cost.
+
+Reproduce: `cargo nextest run -p sweep --ignore-default-filter -E 'test(=germ_torus_components::a_ball_round_the_donuts_axis_passes_the_germ_mint)'` at `48ce8e0285` and at `cee484d9fd` (default ε).

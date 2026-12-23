@@ -12,7 +12,7 @@ Found by GREEN lane D on 2026-12-22, sorting nightlies 50735113468 and 509806793
 
 ## What
 
-`editor-core::all review_replay_switch_rows::a_dual_over_interval_stands_where_interval_stands` (`crates/editor-core/tests/review_replay_switch_rows.rs`, PR 9610's review row) is red at ε 1e-12 and green at 1e-9 and 1e-6. It was born red: it fails with the same text at `b972cd0bff`, three PR merges after PR 9610's (`5d91573fd7`), and at main `4a8d1258f4`. The PR gate runs a slow row at the default ε only, so no run before the nightly read it there.
+`editor-core::all review_replay_switch_rows::a_dual_over_interval_stands_where_interval_stands` (`crates/editor-core/tests/review_replay_switch_rows.rs:89`, its body at `:107`, PR 9610's review row) is red at ε 1e-12 and green at 1e-9 and 1e-6. It was born red: it fails with the same text at `b972cd0bff`, three PR merges after PR 9610's (`5d91573fd7`), and at main `4a8d1258f4`. The PR gate runs a slow row at the default ε only, so no run before the nightly read it there.
 
 One node parts, `path_sweeps`' turn (`RecipeNodeId` ordinal 72):
 
@@ -20,6 +20,11 @@ One node parts, `path_sweeps`' turn (`RecipeNodeId` ordinal 72):
 - **`Dual<Interval>`**, bound to no record, passes that edge and refuses the finished turn: `NotFinished`, three `pcurve_envelope` findings, at edge `21v1`'s row on surface `7v1` and at half-edges `42v1` and `44v1`, margins `[0, 1.2418e-12]` twice and `[0, 1.2936e-12]`.
 
 Both scalars refuse the node, and both margins stand within 1.3 of the band's zero, so no wrong body is built. What the row claims is that a dual stands where its base stands, and here the two read one edge's description differently.
+
+## Where the readings are taken
+
+- `carrier_matches_mapped_source` is asked in two places: of a declared carrier in `mapped_source` (`crates/geom-brep/src/certify.rs:5050`) and in the scaffold arm of the edge certificate's walk (`:6499`). Both decide through `check_residual` (`:5090`). The refusal does not say which of the two leg 2's edge met.
+- `pcurve_envelope` is decided in `envelope_verdict` (`crates/geom-brep/src/pcurve_cache.rs:9253`).
 
 ## Not read
 
