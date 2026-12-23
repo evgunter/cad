@@ -1076,11 +1076,7 @@ fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
         5.0 * band(),
         [c2, c3, [0.0, 2.0]],
         true,
-        &[(
-            "Interval",
-            1e-12,
-            UNPLANED,
-        )],
+        &[("Interval", 1e-12, UNPLANED)],
     );
 }
 

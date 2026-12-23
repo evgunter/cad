@@ -1367,7 +1367,12 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
             let toward = inward_unit(n_a, tau.normalize());
             (
                 convexity,
-                decided_as(geom_brep::WedgeRead::CuspSide.key(), convexity, margin, band),
+                decided_as(
+                    geom_brep::WedgeRead::CuspSide.key(),
+                    convexity,
+                    margin,
+                    band,
+                ),
                 Branch::Knife(toward),
             )
         }
