@@ -3395,6 +3395,7 @@ fn parts(
     let (Some(extent), Some(lipschitz)) = (extent, psi.lipschitz()) else {
         return false;
     };
+    if std::env::var_os("PROTO_NOLEVER").is_some() { return true; }
     let sum = rates.into_iter().fold(at(0.0), |a, b| a + b);
     definite_as(
         SELF_INTERSECTION_DEPARTURE,
@@ -3449,7 +3450,10 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
         Some(n) => p.dotted(n, p.x, p.y).twice(axis),
         None => {
             let (fw, fww) = p.along_twice(axis);
-            psi.second(p.whole(), fw, fww)?
+            match (axis, proto_coaxial(psi, p, p.x, p.y)) {
+                (Axis::U, Some((_, second))) => second,
+                _ => psi.second(p.whole(), fw, fww)?,
+            }
         }
     };
     Some(second / (psi.gradient_norm() * fw.norm_squared()))
@@ -21984,6 +21988,9 @@ fn rates_on<const N: usize>(
                 Axis::U => fx,
                 Axis::V => fy,
             };
+            if axis == Axis::U && let Some((rate, _)) = proto_coaxial(psi, p, x, y) {
+                return rate;
+            }
             psi.rate(image, f)
         });
     };
@@ -24970,6 +24977,7 @@ fn first_order(
         return outcome;
     }
     exit_note("no-separator", x, y, None);
+    nosep_detail(x, y, near, &px, &py, extent, band, &classes);
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
@@ -27092,7 +27100,8 @@ fn planes_through(
                     (Zero::Point(..), Zero::Point(..)) => wedges_apart(px, py)?,
                     _ => {
                         let (hx, hy) = headings()?;
-                        unit(hx - hy)?
+                        let old = unit(hx - hy)?;
+                        proto_fans_apart(px, py).unwrap_or(old)
                     }
                 };
                 let on = On {
@@ -83740,4 +83749,69 @@ fn exit_note(
         e.1 = cell;
         e.2 = held;
     }
+}
+
+// MEASUREMENT ONLY prototypes, each behind its own variable.
+fn proto_coaxial(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option<(Interval, Interval)> {
+    std::env::var_os("PROTO_CYL")?;
+    let Psi::Carrier(Implicit::Cylinder { o, axis, .. }) = *psi else { return None };
+    let Surface::Cylinder { .. } = p.surface else { return None };
+    if !matches!(p.map, Map::Chart) { return None; }
+    let Implicit::Cylinder { o: o2, axis: a2, r: r2 } = implicit_surface(p.surface)? else { return None };
+    let (fu, fuu) = p.along_twice_on(Axis::U, x, y);
+    let (e, e1) = (-fuu / r2, fu / r2);
+    let a = axis.get();
+    let sq = |v: Vec3<Interval>| square_to(a, v);
+    let shift = sq(o2 - o) + sq(a2.get()) * iv(y);
+    let rho = geom::Line { origin: o, dir: axis }.offset(p.image(x, y)).norm();
+    let (ae, ae1) = (a.dot(e), a.dot(e1));
+    let along = shift.dot(e1) - r2 * ae * ae1;
+    let rate = r2 * along / rho;
+    let second = (r2 * r2 * (ae.powi(2) - ae1.powi(2)) - r2 * shift.dot(e)) / rho - rate.powi(2) / rho;
+    Some((rate, second))
+}
+fn implicit_surface(s: &Surface<Interval>) -> Option<Implicit> {
+    match s {
+        Surface::Cylinder { frame, radius, .. } => Some(Implicit::Cylinder { o: frame.origin(), axis: frame.axis_unit(), r: radius.get() }),
+        _ => None,
+    }
+}
+fn proto_fans_apart(px: &Presented<'_>, py: &Presented<'_>) -> Option<Vec3<f64>> {
+    std::env::var_os("PROTO_FAN")?;
+    let fan = |p: &Presented<'_>| -> Option<Vec<Vec3<f64>>> {
+        if let Some(a) = p.corner_axes() { return Some(a.to_vec()); }
+        let s = p.zero.leaving()?;
+        let t = p.span(s);
+        [t.0, t.1].into_iter().map(|t| {
+            let (x, y) = p.side_box(s, (t, t));
+            unit(vmid(p.leaving_over(s, x, y)))
+        }).collect()
+    };
+    let (a, b) = (fan(px)?, fan(py)?);
+    let g: Vec<[f64; 3]> = a.iter().map(|d| [d.x, d.y, d.z]).chain(b.iter().map(|d| [-d.x, -d.y, -d.z])).collect();
+    let [x, y, z] = gordan(&g)?;
+    unit(Vec3::new(x, y, z))
+}
+fn nosep_detail(x: &Piece<'_>, y: &Piece<'_>, near: &Near, px: &Presentation<'_>, py: &Presentation<'_>, extent: Option<Lever<Interval>>, band: Band, classes: &EdgeClasses) {
+    use std::io::Write as _;
+    let Some(path) = std::env::var_os("CAD_NOSEP_LOG") else { return };
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if n > 30 && n % 997 != 0 { return; }
+    let mut out = format!("#{n} {:?} u{:?} v{:?} / {:?} u{:?} v{:?} extent={extent:?} classes={classes:?}\n", x.face, x.u, x.v, y.face, y.u, y.v);
+    for (sep, other) in [(x, py), (y, px)] {
+        let Some(imp) = implicit_of(sep, band) else { out.push_str("  no carrier\n"); continue };
+        let psi = Psi::Carrier(imp);
+        for p in other.pieces() {
+            let zero = format!("{:?}", p.zero);
+            let rate = rates_on(&psi, p, [Axis::U, Axis::V], p.x, p.y);
+            out.push_str(&format!("  sep {:?} piece x{:?} y{:?} zero {} rates {:?} sign {:?}\n", sep.face, p.x, p.y, zero.chars().take(160).collect::<String>(), rate.map(|r| (r.lo(), r.hi())), sign_on(&psi, None, p, None, band)));
+        }
+    }
+    for qx in px.pieces() { for qy in py.pieces() {
+        for (psi, on) in planes_through(x, y, near, qx, qy) {
+            out.push_str(&format!("  plane {:?}: {:?} | {:?}\n", psi.linear().map(vmid), sign_on(&psi, Some(&on), qx, Some(qy), band), sign_on(&psi, Some(&on), qy, Some(qx), band)));
+        }
+    } }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) { let _ = f.write_all(out.as_bytes()); }
 }

@@ -2439,9 +2439,18 @@ pub(super) fn ask(
             });
         }
         for (stranger, at) in parts {
-            match ask_times::timed(ask_times::Kind::Part, || {
+            let before = geom_core::scope::decisions();
+            let read = ask_times::timed(ask_times::Kind::Part, || {
                 distance_to_face(&at, face, theirs, region, band)
-            }) {
+            });
+            if let Some(path) = std::env::var_os("CAD_PART_LOG") {
+                use std::io::Write as _;
+                let spent = geom_core::scope::decisions().saturating_sub(before);
+                if spent > 100_000 && let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                    let _ = writeln!(f, "{:?} {:?} {:?} shared {shared:?} stranger {stranger:?} {read:?} decisions {spent}", w.face, face.face, face.surface.kind());
+                }
+            }
+            match read {
                 Read::Clear => {}
                 Read::InBand(length) => {
                     return Some(EngineRefusal::Sliver {
