@@ -26,3 +26,4 @@
 | N8: CI cancelled | read | no action |
 | N9: the row has no mutant list | read | TAKEN, item 3 |
 | style, twelve items | read | S1, S3, S5, S6, S10 TAKEN (items 1, 4, 5, 7); S2, S4, S11 left; S12 is item 8 |
+- MERGED 2026-12-23T05:22:31Z (d35fffba5b). Row `PR-9857.md` on main. Fix pass 03:09:55Z to 04:56:56Z, Opus 5.6: input 4,494, output 59,370, cache write 220,959, cache read 19,559,417.
