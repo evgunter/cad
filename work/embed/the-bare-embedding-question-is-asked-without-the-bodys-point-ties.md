@@ -1,7 +1,7 @@
 ---
-id: the-bare-embedding-question-tells-a-valid-mouth-and-rod-it-crosses-at-a-rounding
+id: the-bare-embedding-question-is-asked-without-the-bodys-point-ties
 kind: issue
-title: The bare embedding question answers Crosses, at a distance of 3e-15, for a valid square mouth united with a rod through its nodes
+title: The bare embedding question is asked without the body's point ties, so it answers Crosses where a valid body touches itself at a vertex
 status: open
 opened: 2026-12-23
 priority: P2
@@ -31,10 +31,12 @@ node, in the chart of a wall whose seam is turned 0.4 off it.
 **The body is valid.** On `embedgate/merge-main` the same union builds
 through the at-rest gate, and the question reads it `Embedded` in 3 s.
 
-**The cause is not traced.** The gate's branch names two vertices on one
-point key as one to the question, and main's does not. The two faces may meet
-at a node where the body holds two vertices, which would read as an unshared
-meeting on main. That is a guess.
+**The cause**: the body touches itself at the node. Two vertices stand there on
+one point key (`15v5` and `37v1`, both on `13v3`) with no edge in common, a tie
+the body records and the bare question is not told of. So it reads the plane
+`z = 0` against the rod's wall at `(−1, 0, 0)`, `2e-16` apart, as an unshared
+meeting. The gate hands the question the body's point ties, which is why the
+same body builds there. (PR 9903's probing review.)
 
 Main asks the question of no finished body, so nothing it builds is refused.
 It matters because lanes ask `clearance::embedded` on main directly to
