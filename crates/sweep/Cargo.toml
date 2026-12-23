@@ -128,3 +128,10 @@ rayon = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Reviewer probe of PR 10095 (a branch of its own, never merged): the
+# author's slab rows beside the reviewer's swept-band rows, in a binary
+# small enough to rebuild per mutant.
+[[test]]
+name = "review_thin_slab"
+path = "tests/review_thin_slab/main.rs"
