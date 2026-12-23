@@ -12,7 +12,7 @@
 //!
 //! The fixture is margin-thin by design: a profile segment with
 //! sagitta 7.5e-7 (bulge 1.5e-6 on a unit chord). At ε = 1e-9 the
-//! `segment_straightness` predicate decides POSITIVE (a real arc); at
+//! `profile::Gate::SegmentStraightness` predicate decides POSITIVE (a real arc); at
 //! ε = 1e-4 it decides ZERO (straight). Both ε values keep the margin
 //! far outside the escalation band (K = 10), so both runs stay Ok;
 //! the report — the exact net shifts plus the arc→straight branch's
@@ -50,7 +50,7 @@ const EPS_NEW: &str = "1e-4";
 
 /// The margin-thin fixture: one profile whose third segment carries
 /// bulge 1.5e-6 (sagitta 7.5e-7 on the unit chord) — a single
-/// `segment_straightness` margin between the two audit ε values.
+/// `profile::Gate::SegmentStraightness` margin between the two audit ε values.
 fn thin_profile_doc() -> ProfileDoc {
     let (doc, _) = insert(
         ProfileDoc::empty_derived("m4_pr6_eps_diff", Tol::witness()),
@@ -147,24 +147,24 @@ fn eps_change_diff_reports_exactly_the_shifted_predicate() {
     // in each of the two), and the arc→straight branch change
     // reports its reshaped decision structure as loud DIVERGENCE
     // rows (arc-only predicates leaving, chord, span and one-line gap
-    // (`segment_gap`) probes recounting: the arc's pair reads, which
+    // (`profile::Gate::SegmentGap`) probes recounting: the arc's pair reads, which
     // miss a far crossing of the side carriers and so read the segment
     // ends, are gone, and the straight pairs that replace them and
     // share no vertex each read their gap first) —
     // never absorbed, never guessed about (vdiff module docs).
     //
-    // The `chord_side` Zero → Positive shift is NOT a reading crossing the
+    // The `profile::Gate::ChordSide` Zero → Positive shift is NOT a reading crossing the
     // band, and it breaks this golden's rule that a re-pin moves no
     // predicate's shift. The straight branch's line pairs take their
     // shared vertex by construction (`profile::seg`'s `line_line`), but
     // the arc branch's line × arc pairs still read the arc's shared end
-    // against the line, and that `chord_side` reads Zero.
+    // against the line, and that `profile::Gate::ChordSide` reads Zero.
     // So the arc branch carries four Zeros more, and the residual pairing
     // matches them against the straight branch's Positive surplus.
     // `profile/an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root`
     // takes the curved arms' shared vertex by construction too, and its
     // fix removes this shift: re-pin then to the one
-    // `segment_straightness` shift.
+    // `profile::Gate::SegmentStraightness` shift.
     assert_eq!(
         shifts.nodes.len(),
         1,
@@ -179,13 +179,13 @@ fn eps_change_diff_reports_exactly_the_shifted_predicate() {
         new_status: RunStatus::Ok,
         shifts: vec![
             editor_core::resolve::SummaryShift {
-                predicate: "chord_side".into(),
+                predicate: profile::Gate::ChordSide.key().into(),
                 from: Sign::Zero,
                 to: Sign::Positive,
                 count: 4,
             },
             editor_core::resolve::SummaryShift {
-                predicate: "segment_straightness".into(),
+                predicate: profile::Gate::SegmentStraightness.key().into(),
                 from: Sign::Positive,
                 to: Sign::Zero,
                 count: 4,
@@ -193,46 +193,46 @@ fn eps_change_diff_reports_exactly_the_shifted_predicate() {
         ],
         diverged: vec![
             editor_core::resolve::SummaryDivergence {
-                predicate: "arc_diameter_clearance".into(),
+                predicate: profile::Gate::ArcDiameterClearance.key().into(),
                 old_count: 4,
                 new_count: 0,
             },
             editor_core::resolve::SummaryDivergence {
-                predicate: "arc_span".into(),
+                predicate: profile::Gate::ArcSpan.key().into(),
                 old_count: 16,
                 new_count: 0,
             },
             editor_core::resolve::SummaryDivergence {
                 // The two line/arc joints of each validation pass read
-                // their turn (`path_junction_turn`), not this clearance,
+                // their turn (`profile::Gate::PathJunctionTurn`), not this clearance,
                 // and that count does not diverge: the straight branch's
                 // joints read it too.
-                predicate: "carrier_line_circle".into(),
+                predicate: profile::Gate::CarrierLineCircle.key().into(),
                 old_count: 6,
                 new_count: 0,
             },
             editor_core::resolve::SummaryDivergence {
-                predicate: "chord_side".into(),
+                predicate: profile::Gate::ChordSide.key().into(),
                 old_count: 32,
                 new_count: 40,
             },
             editor_core::resolve::SummaryDivergence {
-                predicate: "circle_side".into(),
+                predicate: profile::Gate::CircleSide.key().into(),
                 old_count: 12,
                 new_count: 0,
             },
             editor_core::resolve::SummaryDivergence {
-                predicate: "contact_at_shared_vertex".into(),
+                predicate: profile::Gate::ContactAtSharedVertex.key().into(),
                 old_count: 12,
                 new_count: 0,
             },
             editor_core::resolve::SummaryDivergence {
-                predicate: "line_span".into(),
+                predicate: profile::Gate::LineSpan.key().into(),
                 old_count: 16,
                 new_count: 0,
             },
             editor_core::resolve::SummaryDivergence {
-                predicate: "segment_gap".into(),
+                predicate: profile::Gate::SegmentGap.key().into(),
                 old_count: 4,
                 new_count: 8,
             },

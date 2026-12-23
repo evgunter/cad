@@ -4,6 +4,8 @@ kind: issue
 title: A ring on a cone face builds at Interval at ε 1e-12 with 0.2% of the band to spare
 status: open
 opened: 2026-12-23
+priority: P3
+cost: M
 ---
 
 

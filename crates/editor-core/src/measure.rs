@@ -1101,7 +1101,7 @@ impl<T> AssertionVerdict<T> {
 }
 
 /// **The signed comparison an assertion makes**, decided through the
-/// one `k_stats` funnel under the existing `assert_bound` predicate
+/// one `k_stats` funnel under [`AssertionRead::Bound`]
 /// name.
 ///
 /// The comparand is `measured − bound` for `AtLeast` and `Equal` and
@@ -1132,14 +1132,17 @@ pub(crate) fn decide_assertion<T: Decide>(
         AssertionRelation::AtLeast | AssertionRelation::Equal => measured - bound,
         AssertionRelation::AtMost => bound - measured,
     };
-    let sign = match geom_core::k_stats::decide_flagged(ASSERT_BOUND, comparand, band, "F16") {
-        Ok(sign) => sign,
-        Err(cause) => {
-            return AssertionVerdict::Unevaluated {
-                reason: UnevaluatedReason::Indeterminate { cause },
-            };
-        }
-    };
+    let sign =
+        match geom_core::k_stats::decide_flagged(AssertionRead::Bound, comparand, band, "F16") {
+            Ok(sign) => sign,
+            Err(cause) => {
+                return AssertionVerdict::Unevaluated {
+                    reason: UnevaluatedReason::Indeterminate {
+                        cause: cause.erased(),
+                    },
+                };
+            }
+        };
     // At the bound exactly, a non-strict relation holds.
     use AssertionRelation::{AtLeast, AtMost, Equal};
     use geom_core::Sign::{Negative, Positive, Zero};
@@ -1154,9 +1157,13 @@ pub(crate) fn decide_assertion<T: Decide>(
     }
 }
 
-/// The funnel site name of the assertion comparison. A roster carrier
-/// (`docs/K-REPORT.md`) rather than a literal at the decide site.
-pub const ASSERT_BOUND: &str = "assert_bound";
+geom_core::decisions! {
+    /// **What an assertion decides.**
+    pub enum AssertionRead {
+        /// Which side of its bound the measured value lies.
+        Bound,
+    }
+}
 
 /// **The assertion's own decision**, as the one ending table reads it
 /// (D4 ¶1 (i)): the comparand is `measured − bound` and BOTH definite

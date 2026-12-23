@@ -95,7 +95,11 @@ fn a_third_corner_on_the_arc_opposite_is_a_touch_from_any_start() {
             match p.validate(tol).map(|_| ()) {
                 Err(ProfileError::Escalated { site, source, .. }) => {
                     assert_eq!(site, EscalationSite::SegmentPair(a, b), "from {first}");
-                    assert_eq!(source.predicate, Some("circle_side"), "from {first}");
+                    assert_eq!(
+                        source.predicate,
+                        Some(profile::Gate::CircleSide.key()),
+                        "from {first}"
+                    );
                 }
                 other => panic!("stored from corner {first}, {gap}ε: {other:?}"),
             }

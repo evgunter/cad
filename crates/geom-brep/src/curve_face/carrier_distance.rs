@@ -315,12 +315,8 @@ fn cylinder_over<T: Decide>(circle: &geom::Circle<T>, band: Band) -> Option<geom
         band,
     )
     .ok()?;
-    let radius = geom::Radius::of_size(
-        circle.radius_size(),
-        geom::RadiusMint::Convention.site(),
-        band,
-    )
-    .ok()?;
+    let radius =
+        geom::Radius::of_size(circle.radius_size(), geom::RadiusMint::Convention, band).ok()?;
     Some(geom::Surface::Cylinder {
         frame: geom::Frame::of_motion(&motion),
         radius,
