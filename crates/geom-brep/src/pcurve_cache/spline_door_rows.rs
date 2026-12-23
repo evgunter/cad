@@ -7,7 +7,7 @@
 //!
 //! - [`PcurveCache::certify`] on a stated closed-form image (an iso
 //!   column);
-//! - [`PcurveCache::certify_general`] and [`PcurveCache::certify_fitted`]
+//! - [`PcurveCache::admit_fit`] and [`PcurveCache::certify_stated_image`]
 //!   on a stated curve-in-UV;
 //! - [`PcurveCache::recertify`], a row certified on the wall restated at
 //!   rest against a carrier moved off it;
@@ -166,8 +166,8 @@ fn doors<T: geom_core::Certifies>(
             PcurveCache::certify(column(), t0, t1, &carrier, &wall, b).map(|_| ()),
         ),
         (
-            "certify_general",
-            PcurveCache::certify_general(
+            "admit_fit",
+            PcurveCache::admit_fit(
                 std::sync::Arc::unwrap_or_clone(column_curve::<f64>()),
                 t0,
                 t1,
@@ -179,9 +179,16 @@ fn doors<T: geom_core::Certifies>(
             .map(|_| ()),
         ),
         (
-            "certify_fitted",
-            PcurveCache::certify_fitted(column_curve(), t0, t1, &carrier, &wall, b, lane)
-                .map(|_| ()),
+            "certify_stated_image",
+            PcurveCache::certify_stated_image(
+                &Pcurve::General(column_curve()),
+                (t0, t1),
+                &carrier,
+                &wall,
+                b,
+                Some(lane),
+            )
+            .map(|_| ()),
         ),
         (
             "recertify",
@@ -521,7 +528,7 @@ fn an_analytic_chart_reads_the_carrier_before_the_fitted_lane() {
         )
     };
     let general = |r| {
-        PcurveCache::certify_general(
+        PcurveCache::admit_fit(
             std::sync::Arc::unwrap_or_clone(column_curve::<f64>()),
             0.0,
             1.0,

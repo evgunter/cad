@@ -36,7 +36,7 @@ Nothing has been dispatched.
 
 ## The census chain (moved in 2026-11-14)
 
-Four P0s, each waiting on the one before it. Three of them sat in
+Four P0s, each waiting on the one before it, and one beside them (1a, claimed 2026-12-23). Three of them sat in
 three programs, each P0 parked on another program's row. They moved
 here by `git mv`, ids and bodies unchanged: the head from RESTREAD and
 the two tail rows from FLUSH. One sitting can now run the chain end
@@ -45,7 +45,8 @@ to end.
 | order | item | cost | status |
 |---|---|---|---|
 | 1 | `census-cross-solid-curved-pairs-undecidable-on-shell-results` | X (16) | parked on EMBEDGATE's `the-at-rest-gate-certifies-embedding`: the touching half, decided on PR 9881 (the embedding question reads two solids' faces, and each shell is decided outside the other solid) |
-| 2 | `boolean-door-runs-the-census-over-its-result` | H | parked on 1 |
+| 1a | `an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`, with its producer `a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only` | H | dispatched, `reachhold/line-in-a-curved-wall`: beside 1, not after it |
+| 2 | `boolean-door-runs-the-census-over-its-result` | H | parked on 1, on 1a, and on HELDRECORDS' `a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair` |
 | 3 | `a-near-tangent-vertex-lands-within-the-band-of-a-face-and-ships-unrecorded` | M | parked on 2 |
 | 4 | `a-result-that-is-only-a-sliver-shell-passes-the-door` | M | parked on 2: under pairs only (PR 4690), its residue is the door census; 11 needles at ε 1e-9 and 34 `rc_wide` lines at 1e-6 ship (PR 4783) |
 
