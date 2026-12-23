@@ -42,6 +42,8 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   reads there.
 - `witnesses.md`: solids to ask that no test builds.
 - `raw/buckets.py`: counts the refused tests by arm, shared cell and face kinds.
+- `raw/kinds.py <test>...`: runs tests under the pair logger, which re-asks
+  each pair of a slow ask alone and writes its face kinds and verdict;
 - `raw/`: the local runs' results and the scripts that make the tables.
 - `refusal-trace.patch`: logs each finding of the at-rest gate with its face
   kinds and the departure arm's exits (`CAD_GATE_LOG=<file>`);
