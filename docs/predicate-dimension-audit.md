@@ -2625,6 +2625,30 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
   `pair_section::spline_implicit::side_rows::the_sides_are_decided_on_the_log_and_cut_off_it`.
 
+- **F59** (added by BOXFINISH's clear candidates) every verdict and mark
+  a search takes in reading one candidate its box query handed it, where
+  the candidate is decided clear: the census's pair passes and its
+  backstop's two arms (`topo/src/census.rs`), the coincident-edge readings
+  a cut asks, and check 9's ring pairs (`topo/src/validate.rs`). Each
+  margin is a row of its own above, and still reaches the K stream. What
+  takes them off the log is WHAT the answer is.
+  - The box query passes a pair by without a word. A pair it hands on and
+    the pass then decides clear is the same answer, found later.
+  - Which pairs it hands on depends on the parameter box's width by
+    construction, so a clear pair's verdicts would be rows a wide leaf has
+    and its `f64` witness cannot.
+  - Over a leaf, clear is decided for every member. A pair clear at the
+    witness and not at some member is undecided or not clear over the leaf,
+    so it stays on the leaf's record.
+
+  **Carried as `k_stats::read_candidate`**, which keeps the record wherever
+  the pass does not answer `CandidateRead::Clear` or an escalation was
+  recorded. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
+  move. Rows: `geom-core`
+  `k_stats::tests::a_clear_candidate_leaves_no_record_and_any_other_stays_whole`;
+  `editor-core`
+  `a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved

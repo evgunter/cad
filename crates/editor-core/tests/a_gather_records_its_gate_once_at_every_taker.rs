@@ -277,3 +277,63 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
          the taker, its record relogged whole"
     );
 }
+
+/// **A leaf is not parted by the pairs its wider boxes let through.** Over
+/// a leaf 0.06 rad wide at `-0.35` the census is handed pairs of edges and
+/// faces the witness's boxes pass by. It decides each apart, which leaves
+/// nothing on the record (`geom_core::k_stats::read_candidate`), so the
+/// leaf holds the witness's verdicts, more marks beside them. With the read
+/// door shut one such pair is undecided over the leaf and apart at the
+/// witness: its escalation stays, and the drive splits the leaf. Red with
+/// a pair read apart kept (more verdicts than the witness's), and with an
+/// undecided one dropped.
+#[test]
+fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
+    use editor_core::analysis::{BoxAxis, ParamBox};
+    let tol = Tol::witness();
+    let (doc, _, takers) = gathered(0.4, 1);
+    let theta = doc.var_named("theta").expect("theta");
+    let witness: Evaluation<f64> = evaluate(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    );
+    let (lo, hi) = (-0.38, -0.32);
+    let axes = std::collections::BTreeMap::from([(theta, BoxAxis::Varying { lo, hi })]);
+    let opts = EvalOptions {
+        param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
+        ..EvalOptions::default()
+    };
+    let dials = editor_core::drive::SymbolicDials::default();
+    let mut shut = dials.rules;
+    shut.read_door = false;
+    for (door, rules) in [("open", dials.rules), ("shut", shut)] {
+        let ev: Evaluation<Sym<Interval>> =
+            geom_core::sym::with_session_retry(dials.budget(), rules, dials.retry, || {
+                evaluate(&doc, None, &CancelToken::new(), &opts, tol)
+            })
+            .0;
+        let at = |ev: &Evaluation<Sym<Interval>>| {
+            let stand = ev.stand(takers[0]).expect("the taker builds");
+            (stand.escalations().len(), stand.marks().len())
+        };
+        let (escalations, marks) = at(&ev);
+        let expected = witness.stand(takers[0]).expect("the taker builds");
+        assert!(
+            marks > expected.marks().len(),
+            "door {door}: the leaf's boxes hand on more: {marks}"
+        );
+        if door == "open" {
+            assert_eq!(escalations, 0, "door open: the leaf decides everything");
+            assert_eq!(
+                record(&ev, takers[0]),
+                record(&witness, takers[0]),
+                "door open: the leaf holds the witness's record"
+            );
+        } else {
+            assert!(escalations > 0, "door shut: the undecided pair stays");
+        }
+    }
+}
