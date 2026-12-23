@@ -221,10 +221,11 @@ Ev's standing instructions for implementation work:
     in and its fixes are pushed.
   - **Bundle.** Unrelated finished changes may share one PR, its body
     listing each. What waits on Ev still keeps its own.
-  - **Test in the lane's own cloud session** where that does not slow
-    its other work: the tests of the crates it touched, and of those
-    that depend on them where the change could reach them. The PR body
-    lists what ran, on which head.
+  - **A local run stands in for CI**, in a lane's own cloud session
+    where that does not slow its other work: what the gate would have
+    run, and the tests of the dependents the change could reach, listed
+    in the PR body with the head they ran on. Merge on that once it is
+    green, without waiting for the hosted run too.
 - **Lanes may run in their own cloud sessions (Ev, 2026-10-02)**:
   when this container's CPU, RAM or disk is the constraint, or to run
   more lanes in parallel than one container holds, launch a lane as

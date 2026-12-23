@@ -70,16 +70,24 @@ want it gated; undrafting triggers a full run on the same head.
 
 **When CI is in busy mode** (`python3 scripts/ci-busy.py status`, on a
 current main), runners are short and `closure` does not run. Keep your PR in
-draft until its review is in and its fixes are pushed, so that it is gated
-once. In a cloud session of your own, run the tests of the crates you touched,
-and of the dependents your change could reach, where that does not hold up
-your other work; list in the PR body what ran and on which head.
+draft until its review is in and its fixes are pushed. Then get it verified
+one way or the other, not both:
+
+- **Locally, in place of CI**, in a cloud session of your own where that does
+  not hold up your other work. Run what the gate would have (the lint job's
+  checks and the tests of the crates you touched), and the tests of the
+  dependents your change could reach. List in the PR body what ran and on
+  which head. Once that is green, **do not wait for the hosted run**: report
+  the PR as ready to merge.
+- **On CI**, where a local run is not practical: undraft, wait for `gate ok`,
+  and do not run the same tests locally as well.
 
 **Run builds or tests locally only when it is genuinely faster for
 development**: a tight edit-compile loop on one failing test, reproducing a
 specific failure before you can fix it, or a case where a CI round trip would
 cost more than the fix itself. That is an iteration tool, not verification — it
-does not replace the CI result and it is not what you report green on. If CI
+does not replace the CI result and it is not what you report green on (busy
+mode, above, is the exception). If CI
 cannot run at all, say so explicitly rather than substituting a local run
 silently.
 
