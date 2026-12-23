@@ -1,0 +1,33 @@
+searches 142992
+  family(pointwidth>1e-8) 59
+  hard 0
+  maxnread 139
+  maxoread 300000
+  narrower 5145
+  new=iv old=err2 866
+  same 136762
+  shifted 172
+  soft 0
+  told 0->0 5312
+  told 1->1 52
+  told 8->8 136762
+  told 9->0 818
+  told 9->1 48
+  wider 47
+  wrong 0
+largest length ratios new/old:
+  1.455 new_len=3.906e-03 old_len=2.686e-03 nread=52 oread=2157 told 1->1 plane/plane famw=1.762479051592436e-15 tongue_rows::at_f64::rows::a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses
+  1.455 new_len=3.906e-03 old_len=2.686e-03 nread=52 oread=2157 told 1->1 plane/plane famw=2.5757174171303632e-14 tongue_rows::at_interval::rows::a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses
+  1.323 new_len=3.906e-03 old_len=2.953e-03 nread=55 oread=18537 told 0->0 plane/plane famw=2.609024107869118e-15 tongue_rows::at_f64::rows::a_face_through_its_neighbour_past_their_edge_is_told_it_crosses
+  1.323 new_len=3.906e-03 old_len=2.953e-03 nread=55 oread=18537 told 0->0 plane/plane famw=2.609024107869118e-15 tongue_rows::at_f64::rows::a_face_through_its_neighbour_past_their_edge_is_told_it_crosses
+  1.323 new_len=7.812e-03 old_len=5.905e-03 nread=50 oread=17581 told 0->0 plane/plane famw=2.609024107869118e-15 tongue_rows::at_f64::rows::a_face_through_its_neighbour_past_their_edge_is_told_it_crosses
+  1.323 new_len=7.812e-03 old_len=5.905e-03 nread=50 oread=17581 told 0->0 plane/plane famw=2.609024107869118e-15 tongue_rows::at_f64::rows::a_face_through_its_neighbour_past_their_edge_is_told_it_crosses
+  1.323 new_len=3.906e-03 old_len=2.953e-03 nread=55 oread=18537 told 0->0 plane/plane famw=5.390132784555135e-14 tongue_rows::at_interval::rows::a_face_through_its_neighbour_past_their_edge_is_told_it_crosses
+  1.323 new_len=3.906e-03 old_len=2.953e-03 nread=55 oread=18537 told 0->0 plane/plane famw=5.390132784555135e-14 tongue_rows::at_interval::rows::a_face_through_its_neighbour_past_their_edge_is_told_it_crosses
+told changes by test:
+   557 ('tongue_rows::at_f64::rows::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded', '9', '0', 'plane', 'plane')
+   246 ('tongue_rows::at_interval::rows::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded', '9', '0', 'plane', 'plane')
+   44 ('injective::crossing_search_rows::a_notched_plate_over_a_family_ends_at_its_verdict', '9', '1', 'plane', 'plane')
+   15 ('injective::crossing_search_rows::a_notched_plate_over_a_family_ends_at_its_verdict', '9', '0', 'plane', 'plane')
+   2 ('tongue_rows::at_f64::rows::a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses', '9', '1', 'plane', 'plane')
+   2 ('tongue_rows::at_interval::rows::a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses', '9', '1', 'plane', 'plane')

@@ -21117,8 +21117,99 @@ fn passes(
         x.surface
             .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)))
     };
-    let value = |s: (f64, f64)| over_segment(x.surface, &psi, (along(s.0), along(s.1)));
-    let met = where_it_meets(value, band).ok().flatten()?;
+    let nread = std::cell::Cell::new(0usize);
+    let value = |s: (f64, f64)| {
+        nread.set(nread.get() + 1);
+        over_segment(x.surface, &psi, (along(s.0), along(s.1)))
+    };
+    let met_r = if review_probe::mutant() == 20 {
+        // Main's search, capped where it would run away.
+        let mut budget = 3_000_000usize;
+        match review_probe::old_where(x, &psi, (p, q), (0.0, 1.0), band, &mut budget) {
+            Ok(m) => Ok(m),
+            Err(1) => Err(()),
+            Err(_) => panic!("REVIEW: main's search ran past 3,000,000 readings"),
+        }
+    } else {
+        where_it_meets(&value, band)
+    };
+    if let Some(path) = review_probe::shadow() {
+        let past = band.escalate();
+        let nread = nread.get();
+        let mut budget = 300_000usize;
+        let old = review_probe::old_where(x, &psi, (p, q), (0.0, 1.0), band, &mut budget);
+        let oread = 300_000 - budget;
+        let new_m = met_r.ok().flatten();
+        let (mut hard, mut soft, mut wrong) = (0, 0, 0);
+        let mut famw = 0.0f64;
+        for i in 0..=4000 {
+            let t = f64::from(i) / 4000.0;
+            let pt = along(t);
+            let Some(pv) = psi
+                .value(x.surface.rect_enclosure((pt.0, pt.0), (pt.1, pt.1)))
+                .filter(|v| v.is_certified())
+            else {
+                continue;
+            };
+            famw = famw.max(pv.hi() - pv.lo());
+            if let Some((l, h)) = new_m {
+                if !(l <= t && t <= h) {
+                    if pv.lo() > -past && pv.hi() < past {
+                        hard += 1;
+                    } else if pv.lo() < past && pv.hi() > -past {
+                        soft += 1;
+                    }
+                    if (t < l && pv.hi() <= -past) || (t > h && pv.lo() >= past) {
+                        wrong += 1;
+                    }
+                }
+            }
+        }
+        let fmt = |r: &Result<Option<(f64, f64)>, u8>| match r {
+            Ok(Some((l, h))) => format!("{l:e},{h:e}"),
+            Ok(None) => "none".to_string(),
+            Err(e) => format!("err{e}"),
+        };
+        let new_r = met_r.map_err(|()| 1u8);
+        let differs = match (&new_r, &old) {
+            (Ok(a), Ok(b)) => a != b,
+            (Err(_), Err(1)) => false,
+            _ => true,
+        };
+        let mut tell = |m: Option<(f64, f64)>| -> bool {
+            m.and_then(|m| {
+                let enc = over(m);
+                if ![enc.x, enc.y, enc.z].iter().all(|c| c.is_certified()) {
+                    return None;
+                }
+                chart_placement(y.surface, enc, about_u)
+            })
+            .is_some_and(|at| inside(!x_is_b, at.0, at.1))
+        };
+        let (tn, to) = if differs {
+            let tn = tell(new_m);
+            let to = match old {
+                Ok(m) => u8::from(tell(m)),
+                Err(_) => 9,
+            };
+            (u8::from(tn), to)
+        } else {
+            (8, 8)
+        };
+        review_probe::emit(
+            path,
+            &format!(
+                "S {} {} famw={famw:e} eps={:e} new={} nread={nread} old={} oread={oread} hard={hard} soft={soft} wrong={wrong} told_new={tn} told_old={to} test={}",
+                review_probe::kind(x.surface),
+                review_probe::kind(y.surface),
+                band.zero(),
+                fmt(&new_r),
+                fmt(&old),
+                std::thread::current().name().unwrap_or("?"),
+            ),
+        );
+    }
+    let met = met_r.ok().flatten()?;
     let enc = over(met);
     if ![enc.x, enc.y, enc.z].iter().all(|c| c.is_certified()) {
         return None;
@@ -21156,11 +21247,115 @@ fn over_segment(
     if a == b {
         return Some(over_box);
     }
+    let mu = review_probe::mutant();
+    if mu == 5 {
+        return Some(over_box);
+    }
     let (along_u, along_v, _) = rect_jet(surface, u, v);
     let velocity = along_u * (at(b.0) - at(a.0)) + along_v * (at(b.1) - at(a.1));
-    let from = psi.value(surface.rect_enclosure((a.0, a.0), (a.1, a.1)))?;
-    let moved = psi.rate(enc, velocity) * Interval::from_bounds(0.0, 1.0);
+    if mu == 12 {
+        let m = (0.5 * (a.0 + b.0), 0.5 * (a.1 + b.1));
+        let (mu_, mv_, _) = rect_jet(surface, (m.0, m.0), (m.1, m.1));
+        let vel = mu_ * (at(b.0) - at(a.0)) + mv_ * (at(b.1) - at(a.1));
+        let from = psi.value(surface.rect_enclosure((a.0, a.0), (a.1, a.1)))?;
+        let moved = psi.rate(surface.rect_enclosure((m.0, m.0), (m.1, m.1)), vel)
+            * Interval::from_bounds(0.0, 1.0);
+        return Some(review_probe::meet_soft(over_box, from + moved));
+    }
+    let start = if mu == 7 { b } else { a };
+    let from = psi.value(surface.rect_enclosure((start.0, start.0), (start.1, start.1)))?;
+    let reach = if mu == 6 { 0.5 } else { 1.0 };
+    let velocity = if mu == 15 { -velocity } else { velocity };
+    let moved = psi.rate(enc, velocity) * Interval::from_bounds(0.0, reach);
+    if mu != 0 {
+        return Some(review_probe::meet_soft(over_box, from + moved));
+    }
     Some(meet(over_box, from + moved))
+}
+
+/// REVIEW PROBE: runtime-switched mutants and a shadow of main's search.
+pub(crate) mod review_probe {
+    use super::*;
+    use std::sync::OnceLock;
+
+    pub(crate) fn mutant() -> u32 {
+        static M: OnceLock<u32> = OnceLock::new();
+        *M.get_or_init(|| {
+            std::env::var("CSR_MUTANT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0)
+        })
+    }
+
+    pub(crate) fn shadow() -> Option<&'static str> {
+        static S: OnceLock<Option<String>> = OnceLock::new();
+        S.get_or_init(|| std::env::var("CSR_SHADOW").ok()).as_deref()
+    }
+
+    /// The meet without its debug assertion (a mutant's enclosures may be
+    /// disjoint; the row, not the assertion, is what must go red).
+    pub(crate) fn meet_soft(a: Interval, b: Interval) -> Interval {
+        shared_part(a, b)
+    }
+
+    /// Main's search (4555292f98^ on main), its decisions unlogged, capped.
+    /// `Err(1)`: a value does not certify; `Err(2)`: out of `budget`.
+    pub(crate) fn old_where(
+        x: &Piece<'_>,
+        psi: &Psi,
+        ends: ((f64, f64), (f64, f64)),
+        s: (f64, f64),
+        band: Band,
+        budget: &mut usize,
+    ) -> Result<Option<(f64, f64)>, u8> {
+        if *budget == 0 {
+            return Err(2);
+        }
+        *budget -= 1;
+        let (p, q) = ends;
+        let at = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
+        let (a, b) = (at(s.0), at(s.1));
+        let enc = x
+            .surface
+            .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
+        let value = psi.value(enc).filter(|v| v.is_certified()).ok_or(1u8)?;
+        let past = band.escalate();
+        if value.lo() >= past || value.hi() <= -past {
+            return Ok(None);
+        }
+        let within = value.lo() > -past && value.hi() < past;
+        let mid = geom::mid_param(s.0, s.1);
+        if within || value.hi() - value.lo() <= past || !(s.0 < mid && mid < s.1) {
+            return Ok(Some(s));
+        }
+        let lo = old_where(x, psi, ends, (s.0, mid), band, budget)?;
+        let hi = old_where(x, psi, ends, (mid, s.1), band, budget)?;
+        Ok(match (lo, hi) {
+            (Some(l), Some(h)) => Some((l.0, h.1)),
+            (l, h) => l.or(h),
+        })
+    }
+
+    pub(crate) fn kind(s: &Surface<Interval>) -> &'static str {
+        match s {
+            Surface::Plane { .. } => "plane",
+            Surface::Cylinder { .. } => "cyl",
+            Surface::Cone { .. } => "cone",
+            Surface::Sphere { .. } => "sphere",
+            Surface::Torus { .. } => "torus",
+            Surface::Spindle { .. } => "spindle",
+            Surface::Nurbs(_) => "nurbs",
+            Surface::Approx(_) => "approx",
+        }
+    }
+
+    pub(crate) fn emit(path: &str, line: &str) {
+        use std::io::Write as _;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(f, "{line}");
+        }
+    }
 }
 
 /// An end of a path's parameter range `[0, 1]`.
@@ -21206,6 +21401,9 @@ fn where_it_meets(
     let high = met_from(PathEnd::High, &value, band)?;
     // Everything below `low` and above `high` is decided past the band,
     // so ends that pass each other leave nothing that can meet.
+    if review_probe::mutant() == 13 {
+        return Ok(low.zip(high).filter(|(l, h)| l < h));
+    }
     Ok(low.zip(high).filter(|(l, h)| l <= h))
 }
 
@@ -21235,8 +21433,10 @@ fn met_from(
     let past = band.escalate();
     let width = |v: Interval| v.hi() - v.lo();
     // The parts not read, the nearest to `end` last.
+    let mu = review_probe::mutant();
+    let readings = if mu == 9 { usize::MAX } else { END_READINGS };
     let mut ahead = vec![(0.0, 1.0)];
-    for _ in 0..END_READINGS {
+    for _ in 0..readings {
         let Some(s) = ahead.pop() else {
             return Ok(None);
         };
@@ -21252,25 +21452,38 @@ fn met_from(
         let (near, far) = end.from(s);
         let mid = geom::mid_param(s.0, s.1);
         let of_the_family = || {
-            value((far, far))
-                .filter(|p| p.is_certified())
-                .is_some_and(|p| {
-                    let undecided = p.lo() < past && p.hi() > -past;
-                    undecided && width(p) > past && width(v) <= 2.0 * width(p)
-                })
+            let beside = if mu == 16 { near } else { far };
+            mu != 4
+                && value((beside, beside))
+                    .filter(|p| p.is_certified())
+                    .is_some_and(|p| {
+                        let undecided = mu == 17 || (p.lo() < past && p.hi() > -past);
+                        let factor = if mu == 8 { 4.0 } else { 2.0 };
+                        undecided
+                            && (mu == 18 || width(p) > past)
+                            && width(v) <= factor * width(p)
+                    })
         };
+        let early = if mu == 3 { 2.0 } else { 1.0 };
         if (v.lo() > -past && v.hi() < past)
-            || width(v) <= past
+            || width(v) <= early * past
             || !(s.0 < mid && mid < s.1)
             || of_the_family()
         {
-            return Ok(Some(near));
+            return Ok(Some(if mu == 10 { far } else { near }));
         }
         let (low, high) = ((s.0, mid), (mid, s.1));
-        ahead.extend(match end {
-            PathEnd::Low => [high, low],
-            PathEnd::High => [low, high],
+        let wrong = (mu == 1 && matches!(end, PathEnd::Low)) || (mu == 2 && matches!(end, PathEnd::High));
+        ahead.extend(match (end, wrong) {
+            (PathEnd::Low, false) | (PathEnd::High, true) => [high, low],
+            (PathEnd::High, false) | (PathEnd::Low, true) => [low, high],
         });
+    }
+    if mu == 11 {
+        return Ok(None);
+    }
+    if mu == 14 {
+        ahead.pop();
     }
     Ok(ahead.last().map(|&s| end.from(s).0))
 }
@@ -60149,6 +60362,10 @@ mod presentation_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod crossing_search_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod crossing_search_review_probes;
 
 /// **`Psi::rate` against a finite difference of `Psi::value`**, member by
 /// member, and the carrier arm's negative. The points are a fixed sample

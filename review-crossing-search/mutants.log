@@ -1,0 +1,62 @@
+== mutant 1
+        FAIL [   0.011s] (1/7) a_path_at_a_shallow_slope_is_read_in_a_few_pieces
+        FAIL [   0.011s] (2/7) a_family_wider_than_the_band_ends_in_a_few_pieces
+        FAIL [   0.013s] (5/7) a_value_that_narrows_is_searched_to_the_band_at_both_ends
+     Summary [   0.425s] 7 tests run: 4 passed, 3 failed, 4937 skipped
+== mutant 2
+        FAIL [   0.008s] (1/7) a_path_at_a_shallow_slope_is_read_in_a_few_pieces
+        FAIL [   0.011s] (5/7) a_value_that_narrows_is_searched_to_the_band_at_both_ends
+        FAIL [   0.012s] (2/7) a_family_wider_than_the_band_ends_in_a_few_pieces
+     Summary [   0.424s] 7 tests run: 4 passed, 3 failed, 4937 skipped
+== mutant 3
+        FAIL [   0.013s] (5/7) a_value_that_narrows_is_searched_to_the_band_at_both_ends
+     Summary [   0.469s] 7 tests run: 6 passed, 1 failed, 4937 skipped
+== mutant 4
+        FAIL [   0.011s] (2/7) a_family_wider_than_the_band_ends_in_a_few_pieces
+        FAIL [   0.171s] (6/7) a_notched_plate_over_a_family_ends_at_its_verdict
+     Summary [   0.427s] 7 tests run: 5 passed, 2 failed, 4937 skipped
+== mutant 5
+        FAIL [   0.009s] (1/7) a_path_at_a_shallow_slope_is_read_in_a_few_pieces
+        FAIL [   0.020s] (4/7) a_segments_reading_holds_its_points
+     Summary [   0.374s] 7 tests run: 5 passed, 2 failed, 4937 skipped
+== mutant 6
+        FAIL [   0.007s] (1/7) a_path_at_a_shallow_slope_is_read_in_a_few_pieces
+        FAIL [   0.015s] (3/7) a_segments_reading_holds_its_points
+     Summary [   0.387s] 7 tests run: 5 passed, 2 failed, 4937 skipped
+== mutant 7
+        FAIL [   0.008s] (1/7) a_path_at_a_shallow_slope_is_read_in_a_few_pieces
+        FAIL [   0.010s] (3/7) a_segments_reading_holds_its_points
+     Summary [   0.396s] 7 tests run: 5 passed, 2 failed, 4937 skipped
+== mutant 8
+        FAIL [   0.010s] (2/7) a_family_wider_than_the_band_ends_in_a_few_pieces
+     Summary [   0.517s] 7 tests run: 6 passed, 1 failed, 4937 skipped
+== mutant 9
+        FAIL [   0.010s] (2/7) a_search_out_of_readings_answers_what_it_has_not_passed
+     Summary [   0.492s] 7 tests run: 6 passed, 1 failed, 4937 skipped
+== mutant 10
+        FAIL [   0.007s] (5/7) a_value_that_narrows_is_searched_to_the_band_at_both_ends
+        FAIL [   0.008s] (1/7) a_family_wider_than_the_band_ends_in_a_few_pieces
+     Summary [   0.500s] 7 tests run: 5 passed, 2 failed, 4937 skipped
+== mutant 11
+        FAIL [   0.008s] (2/7) a_search_out_of_readings_answers_what_it_has_not_passed
+     Summary [   0.455s] 7 tests run: 6 passed, 1 failed, 4937 skipped
+== mutant 12
+        FAIL [   0.020s] (4/7) a_segments_reading_holds_its_points
+     Summary [   0.421s] 7 tests run: 6 passed, 1 failed, 4937 skipped
+== mutant 13
+     Summary [   0.420s] 7 tests run: 7 passed, 4937 skipped
+== mutant 14
+     Summary [   0.579s] 7 tests run: 7 passed, 4937 skipped
+== mutant 15
+        FAIL [   0.008s] (3/7) a_segments_reading_holds_its_points
+        FAIL [   0.009s] (1/7) a_path_at_a_shallow_slope_is_read_in_a_few_pieces
+     Summary [   0.456s] 7 tests run: 5 passed, 2 failed, 4937 skipped
+== mutant 16
+        FAIL [   0.010s] (2/7) a_family_wider_than_the_band_ends_in_a_few_pieces
+        FAIL [   0.164s] (6/7) a_notched_plate_over_a_family_ends_at_its_verdict
+     Summary [   0.414s] 7 tests run: 5 passed, 2 failed, 4937 skipped
+== mutant 17
+     Summary [   0.632s] 7 tests run: 7 passed, 4937 skipped
+== mutant 18
+        FAIL [   0.011s] (4/7) a_value_that_narrows_is_searched_to_the_band_at_both_ends
+     Summary [   0.426s] 7 tests run: 6 passed, 1 failed, 4937 skipped

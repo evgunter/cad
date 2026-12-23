@@ -259,7 +259,7 @@ fn a_segments_reading_holds_its_points() {
 
 /// Where the notch's tip stands, by the family's parameter.
 #[derive(Clone, Copy, Debug)]
-enum Tip {
+pub(super) enum Tip {
     /// `(1.5, t)`: over the base edge.
     Down,
     /// `(3 − t, t)`: toward the plate's corner.
@@ -271,7 +271,7 @@ enum Tip {
 /// **The notched plate over a family**: a `3 × 2` plate, a V cut from its
 /// top, its tip moving with `t` over `over`, held at `Sym<Interval>`;
 /// `ask` reads its tier-3 verdict.
-fn notched<R>(tip: Tip, over: Range, ask: impl FnOnce(&crate::Geometric<'_, Boxed>) -> R) -> R {
+pub(super) fn notched<R>(tip: Tip, over: Range, ask: impl FnOnce(&crate::Geometric<'_, Boxed>) -> R) -> R {
     const TIP: (f64, f64) = (1.5, 0.625);
     let budget = SymBudget {
         max_terms: 64,
@@ -316,7 +316,7 @@ fn notched<R>(tip: Tip, over: Range, ask: impl FnOnce(&crate::Geometric<'_, Boxe
     .0
 }
 
-fn embedding(of: &crate::Geometric<'_, Boxed>, max_cell_pairs: usize) -> Embedding {
+pub(super) fn embedding(of: &crate::Geometric<'_, Boxed>, max_cell_pairs: usize) -> Embedding {
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs,

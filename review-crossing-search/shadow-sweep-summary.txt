@@ -1,0 +1,23 @@
+searches 368
+  hard 0
+  maxnread 157
+  maxoread 99
+  narrower 5
+  same 358
+  shifted 2
+  soft 0
+  told 0->0 8
+  told 1->1 2
+  told 8->8 358
+  wider 3
+  wrong 0
+largest length ratios new/old:
+  1.333 new_len=4.768e-07 old_len=3.576e-07 nread=118 oread=83 told 0->0 cyl/plane famw=3.969047313034935e-15 self_intersection_proves_injectivity::a_flap_through_the_mirrored_rings_wall_never_holds
+  1.333 new_len=4.768e-07 old_len=3.576e-07 nread=118 oread=83 told 0->0 cyl/plane famw=2.5174307083375425e-14 self_intersection_proves_injectivity::a_flap_through_the_mirrored_rings_wall_never_holds
+  1.143 new_len=4.768e-07 old_len=4.172e-07 nread=117 oread=97 told 1->1 cyl/plane famw=1.9984014443252818e-15 self_intersection_proves_injectivity::a_flap_through_the_mirrored_rings_wall_never_holds
+  1.000 new_len=1.431e-06 old_len=1.431e-06 nread=107 oread=91 told 0->0 cone/plane famw=1.1657341758564144e-15 self_intersection_proves_injectivity::a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds
+  1.000 new_len=1.431e-06 old_len=1.431e-06 nread=107 oread=91 told 0->0 cone/plane famw=1.1032841307212493e-14 self_intersection_proves_injectivity::a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds
+  0.857 new_len=3.576e-07 old_len=4.172e-07 nread=119 oread=93 told 0->0 cyl/plane famw=2.248201624865942e-15 self_intersection_proves_injectivity::a_flap_through_the_mirrored_rings_wall_never_holds
+  0.857 new_len=3.576e-07 old_len=4.172e-07 nread=119 oread=93 told 0->0 cyl/plane famw=2.248201624865942e-15 self_intersection_proves_injectivity::a_flap_through_the_mirrored_rings_wall_never_holds
+  0.857 new_len=3.576e-07 old_len=4.172e-07 nread=119 oread=93 told 0->0 cyl/plane famw=1.457167719820518e-14 self_intersection_proves_injectivity::a_flap_through_the_mirrored_rings_wall_never_holds
+told changes by test:
