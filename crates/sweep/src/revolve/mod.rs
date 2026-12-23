@@ -160,6 +160,8 @@ mod upgrade;
 
 use core::fmt;
 
+pub use leg::PathTurnRead;
+
 use geom_core::NonzeroSign;
 use geom_core::period::{Exact, Extent, Period, TurnRows};
 use geom_core::{
@@ -172,7 +174,7 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey, VertexKey};
 /// The predicate names a revolve's cosurface decision reports under
 /// (the revolution walls: planes, cylinders and cones from lines,
 /// spheres and tori from arcs).
-pub(super) const WALL_COSURFACE: crate::swept::CosurfaceNames = crate::rows::WALL_COSURFACE;
+pub(super) const WALL_COSURFACE: crate::swept::CosurfaceRows = crate::swept::WALL_COSURFACE;
 
 /// The revolve axis: a line in **sketch coordinates** (module docs).
 /// The profile lies wholly on one side of it, either side. `dir` and the
@@ -650,7 +652,7 @@ pub enum RevolveError {
     /// sphere's wall holds its arc's radius, whose witness
     /// ([`geom::Radius::new`]) is minted on the run's band, the band the
     /// profile's own gate decided that radius positive on
-    /// (`arc_radius`), so the mint refusing is a kernel defect and not a
+    /// (`profile::Gate::ArcRadius`), so the mint refusing is a kernel defect and not a
     /// limit of the input; likewise a vertex's distance from the axis
     /// that is no finite length. Carries no recourse.
     WallInvariant {
@@ -703,7 +705,7 @@ pub enum RevolveError {
     },
     /// An arc segment's interior definitely dips into `r < 0`: it
     /// reaches `m = c − r·ê_r`, its circle's point of least radius, on
-    /// a sphere's or a sheet's circle (`axis_arc_interior`, the
+    /// a sphere's or a sheet's circle (`ClearanceDecision::ArcInterior`, the
     /// half-plane check for arc interiors).
     ArcCrossesAxis {
         /// Canonical index of the loop.
@@ -713,8 +715,8 @@ pub enum RevolveError {
     },
     /// A segment's axis-clearance classification escalated: its margin
     /// landed in the sliver band or was poisoned. The revolve builds it
-    /// only where it meters `decision` under its own name, so `source`
-    /// carries `decision.predicate()`.
+    /// only from the escalation of `decision`'s own decide, so `source`
+    /// carries `decision.key()`.
     SliverAxisClearance {
         /// Canonical index of the loop.
         loop_index: usize,
@@ -876,54 +878,49 @@ pub enum RevolveError {
     },
 }
 
-/// The classifications that place a profile segment against the revolve
-/// axis, each a [`RevolveError::SliverAxisClearance`] when it escalates.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ClearanceDecision {
-    /// A line's radial run: zero makes its wall a cylinder.
-    LineRadial,
-    /// A line's axial run: zero makes its wall a plane annulus.
-    LineAxial,
-    /// An arc centre's distance from the axis: zero makes a sphere.
-    ArcCenter,
-    /// Whether an arc whose circle reaches the axis stops short of the
-    /// circle's point of least radius: the turn from its start to that
-    /// point less its span, at its radius.
-    ArcInterior,
-    /// An off-axis arc's circle's reach of the axis: its centre's
-    /// distance less its radius, positive a ring torus and otherwise a
-    /// spindle sheet.
-    ArcReach,
-    /// An arc's end on the axis against the apexes of the sheet its
-    /// circle sweeps: its distance along the axis from the nearest,
-    /// zero where the reading holds it.
-    ApexEnd,
+geom_core::decisions! {
+    /// What a revolve decides of its angle and its axis.
+    pub enum RevolveRead {
+        /// The angle's sign, at the profile's widest radius: which way
+        /// the sweep runs, a zero refused.
+        Angle,
+        /// The angle stays short of a full turn.
+        AngleHeadroom,
+        /// The sketch axis's direction has a length in the sketch plane.
+        AxisDirection,
+        /// Whether the next axis run of a loop starts past the last's end.
+        AxisGap,
+        /// Which side of the axis the profile lies on.
+        ProfileSide,
+    }
+}
+
+geom_core::decisions! {
+    /// The classifications that place a profile segment against the revolve
+    /// axis, each a [`RevolveError::SliverAxisClearance`] when it escalates.
+    pub enum ClearanceDecision {
+        /// A line's radial run: zero makes its wall a cylinder.
+        LineRadial,
+        /// A line's axial run: zero makes its wall a plane annulus.
+        LineAxial,
+        /// An arc centre's distance from the axis: zero makes a sphere.
+        ArcCenter,
+        /// Whether an arc whose circle reaches the axis stops short of the
+        /// circle's point of least radius: the turn from its start to that
+        /// point less its span, at its radius.
+        ArcInterior,
+        /// An off-axis arc's circle's reach of the axis: its centre's
+        /// distance less its radius, positive a ring torus and otherwise a
+        /// spindle sheet.
+        ArcReach,
+        /// An arc's end on the axis against the apexes of the sheet its
+        /// circle sweeps: its distance along the axis from the nearest,
+        /// zero where the reading holds it.
+        ApexEnd,
+    }
 }
 
 impl ClearanceDecision {
-    /// Every clearance decision.
-    pub const ALL: [Self; 6] = [
-        Self::LineRadial,
-        Self::LineAxial,
-        Self::ArcCenter,
-        Self::ArcInterior,
-        Self::ArcReach,
-        Self::ApexEnd,
-    ];
-
-    /// The `k_stats` name the decision is metered under.
-    #[must_use]
-    pub const fn predicate(self) -> &'static str {
-        match self {
-            Self::LineRadial => "axis_line_radial",
-            Self::LineAxial => "axis_line_axial",
-            Self::ArcCenter => "axis_arc_center",
-            Self::ArcInterior => "axis_arc_interior",
-            Self::ArcReach => "axis_arc_reach",
-            Self::ApexEnd => "axis_arc_apex_end",
-        }
-    }
-
     /// Whether the margin is a size the user chose. The interior's is
     /// a turn. The line runs select the wall's form (zero a cylinder or
     /// a plane annulus, either sign a cone), and the centre's distance
@@ -1226,21 +1223,21 @@ pub(super) use crate::swept::{SweptSeg, swept_segments};
 
 /// **A partial revolve's angle `t`, classified** (module docs) at the
 /// profile's widest radius `r_max`: definitely nonzero
-/// (`revolve_angle`; its sign is the sweep's sense, and whether the
+/// (`RevolveRead::Angle`; its sign is the sweep's sense, and whether the
 /// traversals reverse) and definitely short of a full turn
-/// (`revolve_angle_headroom`, the turn rule).
+/// (`RevolveRead::AngleHeadroom`, the turn rule).
 fn partial_angle_reverses<T: Decide>(t: T, r_max: T, band: Band) -> Result<bool, RevolveError> {
-    let (sign, angle) = Extent::decide_signed("revolve_angle", t, InfSpeed::new(r_max), band)
-        .map_err(|source| match source.margin.rejected_sign() {
+    let (sign, angle) = Extent::decide_signed(RevolveRead::Angle, t, InfSpeed::new(r_max), band)
+        .map_err(|e| match e.source().margin.rejected_sign() {
             Some(Sign::Zero) => RevolveError::DegenerateAngle,
-            _ => RevolveError::AngleEscalated { source },
+            _ => RevolveError::AngleEscalated { source: e.erased() },
         })?;
-    let rows = TurnRows::exact("revolve_angle_headroom");
+    let rows = TurnRows::exact(RevolveRead::AngleHeadroom);
     match Period::angle().strictly_partial(rows, angle, Exact::new(r_max), band) {
         Ok(true) => Ok(sign == NonzeroSign::Positive),
         Ok(false) => Err(RevolveError::FullRangeAngle),
         Err(undecided) => Err(RevolveError::AngleEscalated {
-            source: undecided.diag,
+            source: undecided.diag.erased(),
         }),
     }
 }
@@ -1396,23 +1393,26 @@ mod tests {
         assert_eq!(clearances.map(|(d, ..)| d), ClearanceDecision::ALL);
         type Build = fn(Indeterminate) -> RevolveError;
         let cases: [(&'static str, &str, [&str; 3], Build); 5] = [
-            ("revolve_angle", "the revolve angle", LEVER, |source| {
-                RevolveError::AngleEscalated { source }
-            }),
             (
-                "revolve_angle_headroom",
+                RevolveRead::Angle.key(),
                 "the revolve angle",
                 LEVER,
                 |source| RevolveError::AngleEscalated { source },
             ),
             (
-                "revolve_axis_direction",
+                RevolveRead::AngleHeadroom.key(),
+                "the revolve angle",
+                LEVER,
+                |source| RevolveError::AngleEscalated { source },
+            ),
+            (
+                RevolveRead::AxisDirection.key(),
                 "whether the revolve axis has a length",
                 LEVER,
                 |source| RevolveError::AxisEscalated { source },
             ),
             (
-                "axis_gap",
+                RevolveRead::AxisGap.key(),
                 "whether the axis run of loop 0 ending at vertex 3 is apart from the next one",
                 SIZED,
                 |source| RevolveError::AxisGapEscalated {
@@ -1422,7 +1422,7 @@ mod tests {
                 },
             ),
             (
-                "wall_lines_cosurface",
+                crate::swept::CosurfaceRead::WallLines.key(),
                 "whether the walls meeting at loop 1 vertex 3 share one surface",
                 LEVER,
                 |source| RevolveError::CosurfaceEscalated {
@@ -1439,7 +1439,7 @@ mod tests {
             }
         }
         for (decision, subject, endings) in clearances {
-            for (source, text) in readings(decision.predicate())
+            for (source, text) in readings(decision.key())
                 .into_iter()
                 .zip(expected(subject, endings))
             {
@@ -1515,11 +1515,11 @@ mod tests {
         let errors = [
             RevolveError::DegenerateAxis,
             RevolveError::AxisEscalated {
-                source: diag("revolve_axis_direction"),
+                source: diag(RevolveRead::AxisDirection.key()),
             },
             RevolveError::DegenerateAngle,
             RevolveError::AngleEscalated {
-                source: diag("revolve_angle"),
+                source: diag(RevolveRead::Angle.key()),
             },
             RevolveError::VertexCrossesAxis {
                 loop_index: 0,
@@ -1528,7 +1528,7 @@ mod tests {
             RevolveError::SliverRadius {
                 loop_index: 0,
                 vertex_index: 1,
-                source: diag("axis_vertex_radius"),
+                source: diag(geom::RadiusMint::RevolveVertex.key()),
             },
         ];
         for e in errors {

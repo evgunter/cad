@@ -1097,7 +1097,7 @@ pub trait PointIncoming<T: ArcCarrierScalar> {
 /// both ends are on it, and a `Radius`, `Sweep` or `ArcLen` carrier is
 /// centred the radius off the tip along its normal; a `Center` carrier
 /// is the authored centre, on which the tip lies only to the door's
-/// `path_arc_center_equidistant` decision.
+/// `Gate::PathArcCenterEquidistant` decision.
 fn head_on_circle<T: Real>(wire: &ArcData<T>) -> crate::Held {
     match wire {
         ArcData::Bulge { .. }
@@ -1140,14 +1140,15 @@ fn bulge_carrier<T: geom_core::Decide>(
     let band = linear_band(tol)?;
     // The bulge's sign IS the travel sense, so the classification that
     // gates it degenerate also decides the winding — one funnel row.
-    let winding = match crate::gate::decide(Gate::PathArcBulge, geom_core::Margin::of(b), band) {
-        Ok(geom_core::Sign::Positive) => crate::sugar::ArcSweep::Ccw,
-        Ok(geom_core::Sign::Negative) => crate::sugar::ArcSweep::Cw,
-        Ok(geom_core::Sign::Zero) => {
-            return Err(PathError::DegenerateArcSpec { value: told(b) });
-        }
-        Err(source) => return Err(PathError::escalated(source)),
-    };
+    let winding =
+        match geom_core::k_stats::decide(Gate::PathArcBulge, geom_core::Margin::of(b), band) {
+            Ok(geom_core::Sign::Positive) => crate::sugar::ArcSweep::Ccw,
+            Ok(geom_core::Sign::Negative) => crate::sugar::ArcSweep::Cw,
+            Ok(geom_core::Sign::Zero) => {
+                return Err(PathError::DegenerateArcSpec { value: told(b) });
+            }
+            Err(source) => return Err(PathError::escalated(source)),
+        };
     let arc = crate::lower_arc(at, p, b, winding);
     let (start, _) = super::chord_tangents(p - at, arc.sweep);
     Ok((arc.centre, winding, start))
@@ -1193,7 +1194,7 @@ impl<T: ArcCarrierScalar> PointIncoming<T> for Via<T, Point2<T>> {
         // The side of the chord `q` lies on is the turn sense, read off
         // the authored points rather than the computed bulge's sign: the
         // arc on the other side shares the carrier.
-        let winding = match crate::gate::decide(
+        let winding = match geom_core::k_stats::decide(
             Gate::PathArcViaOffset,
             geom_core::Margin::of(offset),
             band,
@@ -1233,7 +1234,7 @@ impl<T: ArcCarrierScalar> PointIncoming<T> for Center<T, Point2<T>> {
                 }
             })?;
         }
-        match crate::gate::decide(
+        match geom_core::k_stats::decide(
             Gate::PathArcCenterEquidistant,
             geom_core::Margin::of(r_tip - r_end),
             band,

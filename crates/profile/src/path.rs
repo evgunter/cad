@@ -381,7 +381,7 @@ use crate::fillet_recourse::{
     FILLET_FLATTENED_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, JUNCTION_TURN_LEVER, SEAM_TURN_RECOURSE,
 };
-use crate::gate::{Escalation, Gate, decide};
+use crate::gate::{Escalation, Gate};
 use crate::path::program::{ClosedLoop, ConstructedLoop, Step, Target};
 use crate::seg::{self, ArcRead};
 use crate::structure::PieceRole;
@@ -392,6 +392,7 @@ use crate::validate::{
     ARC_SCENE_RESOLUTION_RECOURSE, FilletLeg, FilletLegCarrier, NoCornerReason, OverrunLegs,
 };
 use crate::{BuiltArc, Stride};
+use geom_core::k_stats::decide;
 
 /// The arc-carrier fillet boundary — the algebra's derived-corner
 /// resolution and the lifted S8 ladder (LIB-G2 §3b). It is a separate
@@ -844,7 +845,7 @@ pub struct LegFit {
     /// it than the fit gate still reads a Zero fit, where the fillet
     /// ends at the anchor.
     pub anchor_at_least: Told,
-    /// The margin `fillet_leg_fit` decided, meters: `available −
+    /// The margin `Gate::FilletLegFit` decided, meters: `available −
     /// setback` on a straight leg, and on a circular leg of radius R
     /// whose offset radius is ρ, `min(R, ρ)` times
     /// [`FilletLegCarrier::Arc`]'s angular margin — read off the
@@ -1601,7 +1602,7 @@ pub enum PathError<T: Real> {
     /// about to emit — `seg::build_seg` on the fillet arc and
     /// `seg::joint_tangency` on each joint the fillet declares — and
     /// refuses here rather than minting a declaration validation would
-    /// contradict. `predicate` and `margin` are that classification's,
+    /// contradict. `gate` and `margin` are that classification's,
     /// not a second expression for it.
     ///
     /// **Its sibling is
@@ -1624,8 +1625,8 @@ pub enum PathError<T: Real> {
         radius: Told,
         /// The arc's length, `radius · |turn|` meters (diagnostic).
         arc_length: Told,
-        /// The predicate whose classification refused the stored form.
-        predicate: &'static str,
+        /// The gate whose classification refused the stored form.
+        gate: Gate,
         /// The margin it classified, meters.
         margin: Told,
     },
@@ -1658,8 +1659,8 @@ pub enum PathError<T: Real> {
         /// About the finest that difference could have been read:
         /// `scale · 2^-52`, meters.
         resolution: Told,
-        /// The predicate whose classification refused the stored form.
-        predicate: &'static str,
+        /// The gate whose classification refused the stored form.
+        gate: Gate,
         /// The margin it classified, meters.
         margin: Told,
     },
@@ -1701,7 +1702,7 @@ pub enum PathError<T: Real> {
     /// on-path points from the final path (§4 item 3's invariant,
     /// broken silently — the verify layer cannot see intent); a
     /// sub-ε_input length is a degenerate segment. A written length is
-    /// classified through the funnel (`path_leg_length`); a `line_to`
+    /// classified through the funnel (`Gate::PathLegLength`); a `line_to`
     /// chord of exactly zero is refused here with no band asked.
     NonpositiveLeg {
         /// The refused length, meters (scalar-typed payload).
@@ -1711,7 +1712,7 @@ pub enum PathError<T: Real> {
     /// degenerates the arc and a negative r mirrors the tangent points
     /// past the corner — either way the tangent construction
     /// the fillet promises does not exist. Classified through the
-    /// funnel (`path_fillet_radius`) at `.fillet(r)` itself, before an
+    /// funnel (`Gate::PathFilletRadius`) at `.fillet(r)` itself, before an
     /// arrival can be authored against it.
     NonpositiveFilletRadius {
         /// The refused radius, meters (scalar-typed payload).
@@ -1719,7 +1720,7 @@ pub enum PathError<T: Real> {
     },
     /// A [`circle`] radius that is not definitely positive: r = 0 is a
     /// point and r < 0 names no circle. Classified through the funnel
-    /// (`path_circle_radius`), consistent with the other sign gates.
+    /// (`Gate::PathCircleRadius`), consistent with the other sign gates.
     NonpositiveCircleRadius {
         /// The refused radius, meters (scalar-typed payload).
         radius: Told,
@@ -1727,8 +1728,8 @@ pub enum PathError<T: Real> {
     /// **§2c**: a fused/endpoint-free arc spec whose authored datum
     /// names no arc — a zero bulge (the arc degenerates to its chord),
     /// or a sweep angle / arc length that is not definitely positive.
-    /// Classified through the funnel (`path_arc_bulge` /
-    /// `path_arc_sweep`).
+    /// Classified through the funnel (`Gate::PathArcBulge` /
+    /// `Gate::PathArcSweep`).
     DegenerateArcSpec {
         /// The refused authored datum (bulge, angle, or length).
         value: Told,
@@ -1736,7 +1737,7 @@ pub enum PathError<T: Real> {
     /// **An endpoint-free arc leg not definitely short of a full
     /// turn**: a `Sweep` angle or an `ArcLen` length whose arc length
     /// short of the full circle, `r(2π − θ)`, is not decided positive
-    /// (`path_arc_sweep_full`) — a turn of 2π or more, and one within
+    /// (`Gate::PathArcSweepFull`) — a turn of 2π or more, and one within
     /// the band of 2π (escalated, or refused where decided Zero). D1
     /// admits a one-segment full turn, but a leg leaves its own vertex
     /// for another: at a full turn its chord is zero, and the closed
@@ -1747,7 +1748,7 @@ pub enum PathError<T: Real> {
     },
     /// A [`rectangle`] width or height that is not definitely positive:
     /// a zero side is a segment and a negative one names no rectangle.
-    /// Classified through the funnel (`path_rectangle_side`), consistent
+    /// Classified through the funnel (`Gate::PathRectangleSide`), consistent
     /// with the other sign gates.
     NonpositiveRectangleSide {
         /// Which side was refused: `"width"` or `"height"`.
@@ -2202,7 +2203,7 @@ impl<T: Real> PathError<T> {
     }
 
     fn at(site: EscalatedAt, e: Escalation) -> Self {
-        let (gate, source) = e.parts();
+        let (gate, source) = (e.decision(), e.erased());
         Self::Escalated { site, gate, source }
     }
 
@@ -2344,7 +2345,7 @@ impl<T: Real> PathError<T> {
             Self::JunctionTurnWithinTolerance { .. }
             | Self::SeamTurnWithinTolerance { .. }
             | Self::JunctionCusp { .. } => true,
-            Self::Escalated { gate, .. } => gate.predicate().starts_with("path_junction_"),
+            Self::Escalated { gate, .. } => gate.of_junction(),
             _ => false,
         }
     }
@@ -2591,13 +2592,14 @@ impl<T: Real> Tell for PathError<T> {
                 turn,
                 radius,
                 arc_length,
-                predicate,
+                gate,
                 margin,
             } => write!(
                 f,
                 "a radius-{radius} fillet through a turn of {turn} is a {arc_length} \
-                 arc, too shallow to store as a chord and a carrier ('{predicate}' classifies \
+                 arc, too shallow to store as a chord and a carrier ('{}' classifies \
                  it at {margin}). Recourse: {FILLET_FLATTENED_RECOURSE}",
+                gate.key(),
                 radius = radius.told_in(notation),
                 turn = turn.told_in(notation),
                 arc_length = arc_length.told_in(notation),
@@ -2608,14 +2610,15 @@ impl<T: Real> Tell for PathError<T> {
                 radius,
                 scale,
                 resolution,
-                predicate,
+                gate,
                 margin,
             } => write!(
                 f,
                 "a radius-{radius} fillet through a turn of {turn} needs a tangency \
                  the scene cannot resolve: lengths of about {scale} resolve only to about \
-                 {resolution} ('{predicate}' classifies it at {margin}). Recourse: \
+                 {resolution} ('{}' classifies it at {margin}). Recourse: \
                  {FILLET_SCENE_RESOLUTION_RECOURSE}",
+                gate.key(),
                 radius = radius.told_in(notation),
                 turn = turn.told_in(notation),
                 scale = scale.told_in(notation),
@@ -2785,7 +2788,7 @@ impl<T: Real> Tell for PathError<T> {
                     f,
                     ", clear of the {resolution} its read rounds to at {scale} \
                      ('{predicate}'). {KERNEL_DEFECT_ENDING}",
-                    predicate = read.gate().predicate(),
+                    predicate = read.gate().key(),
                     resolution = resolution.told_in(notation),
                     scale = scale.told_in(notation)
                 )
@@ -2818,7 +2821,7 @@ impl<T: Real> Tell for PathError<T> {
                     f,
                     "; at {scale} its read rounds to {resolution}, too coarse to call \
                      this a defect ('{predicate}'). Recourse: {ARC_SCENE_RESOLUTION_RECOURSE}",
-                    predicate = read.gate().predicate(),
+                    predicate = read.gate().key(),
                     scale = scale.told_in(notation),
                     resolution = resolution.told_in(notation)
                 )
@@ -2989,7 +2992,8 @@ use directed::{Bound, Incoming, Run};
 /// point holds, and the module's privacy is what says so.
 mod directed {
     use super::{PathError, Point2, Real, Tol, UnitVec2, length, linear_band};
-    use crate::gate::{Gate, decide};
+    use crate::gate::Gate;
+    use geom_core::k_stats::decide;
     use geom_core::{Decide, Margin, Sign};
 
     /// The line a straight run rides: its first vertex and the
@@ -3168,7 +3172,7 @@ mod directed {
         /// keys. They are kept separate deliberately rather than shared,
         /// because the keys are the point: this site classifies `across`
         /// as a declared target's MISS
-        /// (`path_continuation_target_offset`, an authored-data
+        /// (`Gate::PathContinuationTargetOffset`, an authored-data
         /// disagreement), and the tangent-arc site classifies the same
         /// number as a degenerate-arc condition. The funnel key is what tells a
         /// margin telemetry reader which question was being answered, so
@@ -4376,7 +4380,7 @@ fn side_arc<T: Real>(
 /// to `b` about the AUTHORED `centre`, on the circle through `a` —
 /// the radius `‖a − centre‖` (the rim the door gated), the sweep
 /// [`center_sweep`]. `b` lies on that circle only to the door's own
-/// `path_arc_center_equidistant` decision, so nothing is registered
+/// `Gate::PathArcCenterEquidistant` decision, so nothing is registered
 /// ([`crate::Facts::Decided`]).
 fn center_arc<T: Real>(
     a: Point2<T>,
@@ -4623,7 +4627,7 @@ fn junction_check<T: Decide>(
     ) {
         Ok((turn, margin)) if turn.sign == Sign::Zero => {
             // Which refusal class — tangent (dep ≈ incoming) or cusp
-            // (dep ≈ reverse)? `path_junction_side`, in its one home
+            // (dep ≈ reverse)? `Gate::PathJunctionSide`, in its one home
             // (validation asks it of every tangent joint between two
             // carriers too).
             match seg::junction_reverses(u_in, u_dep, arm, band) {
@@ -5019,7 +5023,7 @@ fn register_incoming_tangency<T: Real>(
 
 /// The fillet arc's own carrier: tangent to the arrival carrier at
 /// `t2`, centre r to the turn side `sgn` — the corner's decided turn
-/// (`path_corner_turn`) as the literal ±1, the sign of tan(φ/2)
+/// (`Gate::PathCornerTurn`) as the literal ±1, the sign of tan(φ/2)
 /// wherever the windows the door decided hold, so no sign atom enters
 /// the carrier.
 fn fillet_arc_carrier<T: Real>(
@@ -5166,14 +5170,13 @@ impl<T: Decide> Core<T> {
                 });
             }
         };
-        let flattened =
-            |predicate: &'static str, margin: T| PathError::FilletArcFlattenedInStorage {
-                turn: angle(turn),
-                radius: authored_length(radius),
-                arc_length: length(radius * turn.abs()),
-                predicate,
-                margin: length(margin),
-            };
+        let flattened = |gate: Gate, margin: T| PathError::FilletArcFlattenedInStorage {
+            turn: angle(turn),
+            radius: authored_length(radius),
+            arc_length: length(radius * turn.abs()),
+            gate,
+            margin: length(margin),
+        };
         let arc = match stored(leaving)? {
             Ok(arc) => arc,
             Err(seg::ShapeIssue::Escalated(source)) => {
@@ -5184,7 +5187,7 @@ impl<T: Decide> Core<T> {
                 | seg::ShapeIssue::DegenerateTurn { margin }
                 | seg::ShapeIssue::NearFull { margin }),
             ) => {
-                return Err(flattened(issue.predicate(), margin));
+                return Err(flattened(issue.gate(), margin));
             }
         };
         // The stored segment came back an arc, or it did not: that
@@ -5224,12 +5227,12 @@ impl<T: Decide> Core<T> {
                         radius: authored_length(radius),
                         scale: length(reading.scale),
                         resolution: length(reading.resolution),
-                        predicate: reading.predicate,
+                        gate: reading.gate,
                         margin: length(reading.margin),
                     });
                 }
                 seg::JointClass::Transversal => {
-                    return Err(flattened(reading.predicate, reading.margin));
+                    return Err(flattened(reading.gate, reading.margin));
                 }
             }
         }
@@ -5412,7 +5415,7 @@ impl<T: Decide> Core<T> {
     /// (never authored); every side is anchored by a real on-path point
     /// (the ray's origin; the arrival's anchor — for the seam, the
     /// entry point), and the shared `line_line_fillet_trims` closed
-    /// form is fed exactly those anchors, so its `fillet_leg_fit`
+    /// form is fed exactly those anchors, so its `Gate::FilletLegFit`
     /// gates ARE the anchor-fit checks (`AnchorOutsideTrimmedExtent`).
     ///
     /// `seam = true` is the `.to(Start)` resolution: the arc becomes
@@ -5709,7 +5712,7 @@ impl<T: Decide> Core<T> {
     /// whether the run in trails a bound arrival
     /// ([`schedule::Scheduled::trails`]), and the pen only how far: its
     /// run out, `Positive` ([`Core::bound_run_out`]) — and it ends AT
-    /// the anchor: its length is that run out's, which `fillet_leg_fit`
+    /// the anchor: its length is that run out's, which `Gate::FilletLegFit`
     /// decided past the band, so it is never a sub-band segment.
     ///
     /// # Errors
@@ -5932,7 +5935,7 @@ impl Open {
 /// — a stored director naming no direction, out of a decided path.
 ///
 /// **K consequence.** The refusal precedes the funnel, so a
-/// non-finite pair contributes no `path_director_norm` sample; the
+/// non-finite pair contributes no `Gate::PathDirectorNorm` sample; the
 /// one it used to contribute was a `+∞` margin recorded as a definite
 /// `Positive`.
 fn unit_from_components<T: Decide>(dx: T, dy: T, tol: Tol) -> Result<UnitVec2<T>, PathError<T>> {
@@ -7034,8 +7037,8 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     /// members differ, however narrow the box: at `f64` a bulge of
     /// exactly zero is a line and any other, a part in `1e12` included,
     /// is an arc turning as its sign says. So the box escalates, on
-    /// `path_arc_bulge` read as a proof's inequality
-    /// ([`crate::gate::prove`], the exact-order band: a bulge is a
+    /// `Gate::PathArcBulge` read as a proof's inequality
+    /// ([`geom_core::k_stats::prove`], the exact-order band: a bulge is a
     /// ratio, and its sign is what is asked, not its size against a
     /// length). An enclosure that band itself reads as zero is no wider
     /// than the least positive `f64` about zero and is refused
@@ -7059,7 +7062,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         }
         let Some(turn) = seg::literal_sign(bulge) else {
             return Err(
-                match crate::gate::prove(Gate::PathArcBulge, Margin::of(bulge)) {
+                match geom_core::k_stats::prove(Gate::PathArcBulge, Margin::of(bulge)) {
                     Err(source) => PathError::escalated(source),
                     Ok(_) => PathError::DegenerateArcSpec {
                         value: authored_ratio(bulge),
@@ -8286,7 +8289,7 @@ mod tests {
 ///
 /// A fillet arc is stored as its carrier and sweep between two
 /// vertices. Its sagitta, `L·b/2 = r(1 − cos(θ/2))` with `b` the
-/// sweep's quarter-tangent, is the margin `segment_straightness`
+/// sweep's quarter-tangent, is the margin `Gate::SegmentStraightness`
 /// classifies, so a fillet whose turn is small enough that
 /// `r·θ²/8 ≤ ε` is stored as a segment the validator reads as a
 /// **line**: the carrier the door computed is not in the stored form at
@@ -8396,12 +8399,12 @@ mod fillet_stored_form {
                         JointClass::Transversal => "TRANSVERSAL",
                         JointClass::SameCarrier => "same-carrier",
                     },
-                    j.predicate,
+                    j.gate.key(),
                     j.margin
                 ),
                 j.margin,
             ),
-            Err(i) => (format!("escalated ({})", i.gate().predicate()), f64::NAN),
+            Err(i) => (format!("escalated ({})", i.decision().key()), f64::NAN),
         }
     }
 
@@ -8483,7 +8486,7 @@ mod fillet_stored_form {
                     ..
                 }) => "line".to_string(),
                 Ok(_) => "arc".to_string(),
-                Err(e) => format!("refused: {}", e.predicate()),
+                Err(e) => format!("refused: {}", e.gate().key()),
             };
             return (
                 format!(
@@ -9210,7 +9213,7 @@ mod stored_arc_landing {
     /// sweep's branch against it: the `Via` leg (the side of the chord
     /// `q` lies on), the `Center` leg (its winding) and the tangent arc
     /// (the side of the departure its target lies on), each spelled with
-    /// X → −1/X, refuse `path_arc_branch` at `f64`.
+    /// X → −1/X, refuse `Gate::PathArcBranch` at `f64`.
     #[test]
     fn a_complementary_arc_refuses_on_its_branch() {
         let verb = program::Verb::ArcTo;
@@ -9367,7 +9370,7 @@ mod stored_arc_landing {
     /// fillet between a ray and an arc carrier, resolved by the door's
     /// own resolution, carries the corner's decided turn as its sense;
     /// the same fillet spelled with X → −1/X lands on the same tangent
-    /// point and refuses `path_arc_branch`.
+    /// point and refuses `Gate::PathArcBranch`.
     #[test]
     fn an_arc_fillets_complementary_arc_refuses_on_its_branch() {
         use arc_fillet::{FilletSide, SideCarrier};

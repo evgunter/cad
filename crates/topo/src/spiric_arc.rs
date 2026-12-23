@@ -420,7 +420,7 @@ mod tests {
                 assert!(matches!(got, Ok(Some(1))), "gap {frac}: {got:?}");
             } else {
                 assert!(
-                    matches!(got, Err(d) if d.predicate == Some("curve_face_pose_spiric_two_ovals")),
+                    matches!(got, Err(d) if d.predicate == Some(geom::SpiricSite::CurveFaceTwoOvals.key())),
                     "gap {frac}: {got:?}"
                 );
             }
