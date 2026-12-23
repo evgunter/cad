@@ -767,7 +767,9 @@ pub use cross::{
     OnSpan, Place, Proposal, Selection, Shared, ends_agree,
 };
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
-pub use store::{Candidates, StoreRefusal, Stored, StoresCrossing};
+pub use store::{
+    Candidates, Member as TrimMember, StoreRefusal, Stored, StoresCrossing, stored_beside,
+};
 
 #[cfg(test)]
 mod bracket_rows;

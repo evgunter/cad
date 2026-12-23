@@ -86,6 +86,8 @@ mod a_closed_cut_leaves_each_ball_one_face;
 mod a_closed_rider_lying_in_a_face;
 #[path = "a_coaxial_kiss_along_a_circle.rs"]
 mod a_coaxial_kiss_along_a_circle;
+#[path = "a_cone_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
+mod a_cone_across_a_lofted_wall_is_joined_on_its_section_value;
 #[path = "a_cone_cavitys_cap_holds_across_its_hyperbola.rs"]
 mod a_cone_cavitys_cap_holds_across_its_hyperbola;
 #[path = "a_cone_on_a_torus_meridian_in_every_order.rs"]
@@ -186,6 +188,8 @@ mod a_part_turn_of_a_spindle_capped_frustum_finishes_at_home;
 mod a_pierce_held_in_a_curved_face;
 #[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
 mod a_pin_through_a_countersink_reads_both_nappes;
+#[path = "a_pins_gate_decides_over_a_box.rs"]
+mod a_pins_gate_decides_over_a_box;
 #[path = "a_pits_apex_in_the_cut.rs"]
 mod a_pits_apex_in_the_cut;
 #[path = "a_plane_across_a_one_face_wall.rs"]

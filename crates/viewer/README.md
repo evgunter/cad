@@ -78,6 +78,13 @@ its state on the row (`= t`, `5..20 mm`).
   typing it brings no offer, and it is never offered.
 - **A field that reads a shared variable cannot be dragged.** Typing a
   value there makes it the field's own again.
+- **A drag moves a value by a share of itself**: a hundredth for each
+  point, so 100 points double it, landing on round figures of its unit.
+  A zero has no size of its own, so a length moves by a share of what
+  the picture shows, an angle by a share of a quarter turn, and a bare
+  number by a share of one. A count moves by one in ten points at the
+  least. Shift is ten times finer. Dragged back to where it began, it is
+  the number it was, to the last digit.
 - **Text that is refused stays in the field**, with the reason under it,
   until something else lands or Escape puts back the document's value.
 - **A value that nobody wrote** (a result, a measurement, the camera) is
@@ -337,7 +344,7 @@ A file may be under more than one decision.
 | G1 layer 3: values and operations | `src/camera.rs`, `src/g1.rs` (the preview and commit rules that both drags obey), `src/session.rs` (`DocSession::perform`) and `session::{select, refuse, op, author, delete, range, product}`, `src/history.rs` (undo as a tree), `src/input.rs`, `src/tools.rs` and one module for each tool |
 | G3: hiding and free moves | `src/display.rs`, `src/layout.rs` (the saved positions) |
 | G3: mates | `src/placement.rs`, `src/one_mate.rs`, `src/offer.rs` (an editor's draft over the document) |
-| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/group.rs` (which bodies are mated together) |
+| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/group.rs` (which bodies are mated together) |
 | Where a body stands, in words | `src/spaces.rs`, `src/pane/captions.rs` |
 | Failures and what is said (G4, GQ2) | `src/frame.rs`, `src/recourse.rs`, `src/marks.rs`, `src/pane/status.rs` |
 | Colour and preferences (G5) | `src/theme.rs`, `src/prefs.rs` |
@@ -1049,7 +1056,7 @@ of Extrude 1", "copy 2 of Extrude 1", "the pattern of Extrude 1".
   for a name that lasts.
 - The document answers what a placement copies (`Doc::copy_index`), and
   the words are the viewer's, put on where it speaks a node over a
-  document (`tree::called`, `tree::said_in`, `widgets::sentence`). *Not
+  document (`nodes::called`, `nodes::said_in`, `widgets::sentence`). *Not
   yet*: a sentence with no document at hand says the placement's kind
   (`work/ux/a-node-said-as-plain-text-still-spells-its-tag.md`).
 

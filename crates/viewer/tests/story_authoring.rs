@@ -44,9 +44,9 @@ use common::{ang, body_volume, circle_at, len, near, session_insert};
 use pncad::document::{Doc, DocEdit, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
 use pncad::prelude::ValuePayload;
+use viewer::nodes::RowStatus;
 use viewer::props::SlotValue;
 use viewer::session::{DocSession, PatternRuleSpec, Refusal, SessionOp};
-use viewer::tree::RowStatus;
 
 // --- the rook's dimensions (metres) --------------------------------
 //
@@ -347,7 +347,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         "the picture is one body: the rook, unplaced: {:?}",
         viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing())
             .into_iter()
-            .map(|node| viewer::tree::spelled(&session.committed_doc().spoken(node)))
+            .map(|node| viewer::nodes::spelled(&session.committed_doc().spoken(node)))
             .collect::<Vec<_>>()
     );
     let carved_doc = session.committed_doc().clone();
@@ -635,7 +635,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         carved_volume(v_plinth, DRUM_H2)
     );
     {
-        let rows = session.tree_rows();
+        let rows = session.node_rows();
         assert_eq!(
             rows.len(),
             CARVED_STATES - 1 - TRANSFORM_EDITS,
