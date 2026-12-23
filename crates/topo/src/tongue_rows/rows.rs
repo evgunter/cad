@@ -579,6 +579,26 @@ const fn census(read: usize, unbuilt: [usize; 4]) -> Census {
 fn the_pair_read(
     build: impl FnOnce() -> Built,
 ) -> Result<crate::clearance::EmbeddingReport, Unbuilt> {
+    the_pair_read_but(build, <[_]>::is_empty)
+}
+
+/// [`the_pair_read`] of a body tier 3 refuses for an edge that never leaves
+/// the band of a face it runs along from a vertex
+/// ([`crate::ValidationError::EdgeAlongFaceUnread`]) and for nothing else,
+/// the dip's two such edges, on the facts it kept.
+fn the_pair_read_refused_along(
+    build: impl FnOnce() -> Built,
+) -> Result<crate::clearance::EmbeddingReport, Unbuilt> {
+    the_pair_read_but(build, |findings| {
+        crate::test_support::flat_along(findings, &[[12, 26, 7], [13, 24, 7]])
+    })
+}
+
+/// [`the_pair_read`], tier 3 finding what `expected` names.
+fn the_pair_read_but(
+    build: impl FnOnce() -> Built,
+    expected: impl FnOnce(&[crate::ValidationError]) -> bool,
+) -> Result<crate::clearance::EmbeddingReport, Unbuilt> {
     let mut built = None;
     if let Some(message) =
         crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| built = Some(build())))
@@ -594,16 +614,28 @@ fn the_pair_read(
         };
     }
     let built = built.expect("a build that does not panic returns its body");
-    let geometric = match crate::geometric(&built.body, tol()) {
+    let geometric = match crate::test_support::geometric_but(&built.body, tol(), expected) {
         Ok(geometric) => geometric,
+        // An edge shorter than the band never clears a face it leaves
+        // along, so a scaffold's edges refuse against their faces too.
         Err(errors)
             if errors
                 .iter()
-                .all(|e| matches!(e, crate::ValidationError::ScaffoldAtRest { .. })) =>
+                .any(|e| matches!(e, crate::ValidationError::ScaffoldAtRest { .. }))
+                && errors.iter().all(|e| {
+                    matches!(
+                        e,
+                        crate::ValidationError::ScaffoldAtRest { .. }
+                            | crate::ValidationError::EdgeAlongFaceUnread {
+                                cause: crate::AlongRefused::Flat,
+                                ..
+                            }
+                    )
+                }) =>
         {
             return Err(Unbuilt::ScaffoldAtRest);
         }
-        Err(errors) => panic!("tier 3 passes the body or finds a scaffold: {errors:?}"),
+        Err(errors) => panic!("tier 3 finds what the row expects or a scaffold: {errors:?}"),
     };
     let pair = vec![built.faces["A"], built.faces["B"]];
     Ok(crate::clearance::embedded(
@@ -675,8 +707,10 @@ fn a_face_through_its_neighbour_past_their_edge_is_told_it_crosses() {
 }
 
 /// The far-corner row's settings: `(t, y0)`, then the gap in ε, then
-/// `xt`.
-const CORNER: [(f64, f64); 3] = [(1e-3, 1e-2), (0.1, 0.1), (1e-5, 0.2)];
+/// `xt`. `Tb`'s height over `A`, `t·y0`, is a fixed length: the first
+/// setting's is 20ε at the coarsest ε read (1e-6), clear of the band's
+/// edge. The last one's is 2ε there, and its body does not build.
+const CORNER: [(f64, f64); 3] = [(1e-3, 2e-2), (0.1, 0.1), (1e-5, 0.2)];
 const CORNER_GAP: [f64; 4] = [0.5, 9.0, 11.0, 50.0];
 const CORNER_XT: [f64; 2] = [1.05, 1.5];
 
@@ -850,6 +884,9 @@ fn a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses() {
 /// sides, or if the meeting is placed at one point; it is the only row
 /// either is red on. It is not red if one side only is read inside the
 /// band (`work/embed/the-band-on-the-sides-of-a-change-of-side-is-unguarded.md`).
+/// Tier 3 refuses the body too: the two edges that run from `A`'s outline
+/// down to the dip never leave the band of `A`. The row asks the question
+/// on the facts tier 3 kept.
 /// Every setting that builds is read; the census of those that do not is
 /// pinned at each ε measured. Each setting walks the whole pair budget to
 /// say "not `Crosses`", and at ε 1e-6 no setting builds, so there it
@@ -860,7 +897,7 @@ fn a_dip_no_deeper_than_the_band_is_never_told_it_crosses() {
     let mut seen = Census::default();
     for t in [1e-3, 1e-4] {
         let d = band() / (2.0 * t);
-        let read = the_pair_read(|| the_dipped_tongue(t, y0, d, g, AS_BUILT));
+        let read = the_pair_read_refused_along(|| the_dipped_tongue(t, y0, d, g, AS_BUILT));
         seen.count(&read);
         if let Ok(got) = read {
             println!(
