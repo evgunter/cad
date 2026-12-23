@@ -7682,4 +7682,21 @@ mod lane_rows {
             }
         }
     }
+
+    /// **A crossing decided off one edge leaves no escalation from the
+    /// other**, so a pair answered past it can be certified on: a corner in
+    /// band of the line of an edge a length away. Red where the reading in
+    /// band stays in the walk's frame beside its answer.
+    #[test]
+    fn a_line_met_in_band_off_its_edge_leaves_no_escalation() {
+        let near = 3.0 * Band::linear(Tol::witness()).unwrap().zero();
+        let id = |x: f64, y: f64| (x, y);
+        let square = end(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], id);
+        let past = end(&[(0.5, 0.5), (2.0, 1.0 + near), (0.5, 3.0)], id);
+        for (a, b) in [(&square, &past), (&past, &square)] {
+            let (got, log, escalated) = asked_on(a, b, CarrierPremise::Decided);
+            assert_eq!(got, Ok(ChartOverlap::PositiveArea));
+            assert_eq!(escalated, Vec::<Option<&str>>::new(), "{log:?}");
+        }
+    }
 }

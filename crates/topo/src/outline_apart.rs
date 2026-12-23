@@ -45,10 +45,12 @@
 //! run where the two reach along it together; one end on it is a touch
 //! where it stands between the edge's ends (`outline_along`).
 //!
-//! **Every pair is read.** A pair no reading places ends the rule
-//! undecided, whatever the others said, so the answer does not turn on
-//! where a loop starts or which outline is named first, and over a box a
-//! pair that some member crosses is never passed over.
+//! **Every pair is read**, up to one that proves the interiors meet: a
+//! crossing, or a run walked the same way. Without one, a pair no reading
+//! places ends the rule undecided, whatever the others said. So what is
+//! answered does not turn on where a loop starts or which outline is named
+//! first, and over a box a pair that some member crosses is never passed
+//! over in silence.
 
 use geom_core::k_stats::{decide, detached, splice, splice_superseded};
 use geom_core::{Band, Decide, Indeterminate, Line2, Margin, Point2, Sign};
@@ -67,9 +69,8 @@ pub(crate) enum Interiors {
         /// Whether the outlines meet: at a cut, a shared run or a corner.
         touching: bool,
     },
-    /// Every pair and piece was decided and the rule's premise fails: an
-    /// edge crosses, a run is walked the same way, or a piece's middle is
-    /// not outside.
+    /// The rule's premise is decided to fail: an edge crosses, a run is
+    /// walked the same way, or a piece's middle is not outside.
     Unproven,
 }
 
@@ -246,15 +247,15 @@ fn beyond<T: Decide>(of: &Edge<T>, to: &Edge<T>, band: Band) -> bool {
     past(heights.map(|h| T::zero() - h)) || past(heights.map(|h| h - to.length))
 }
 
-/// How two edges on one line stand along it.
+/// How an edge of each outline meet.
 enum Along {
-    /// Past each other.
+    /// Not at all.
     Clear,
-    /// End to end.
+    /// At an end of either.
     Corner,
     /// Over a shared run, walked opposite ways.
     Opposed,
-    /// Over a shared run, walked the same way.
+    /// Over a shared run, walked the same way, or across each other.
     Alike,
 }
 
@@ -287,6 +288,62 @@ fn run<T: Decide>(
     Ok(Along::Opposed)
 }
 
+/// What every pair of the two outlines' edges reads.
+enum Meetings {
+    /// A pair crosses, or walks a shared run the same way: the interiors
+    /// meet beside it.
+    Proven,
+    /// Every pair is placed, none so; the cuts and runs are noted.
+    Decided { touching: bool },
+}
+
+/// Places every pair of edges, cutting each where they meet. A pair that
+/// proves the interiors meet answers past any no reading places; without
+/// one, the first of those is the refusal.
+fn meetings<T: Decide>(
+    of_a: &mut [Edge<T>],
+    of_b: &mut [Edge<T>],
+    band: Band,
+) -> Result<Meetings, Indeterminate> {
+    let (mut touching, mut unplaced) = (false, None);
+    for ea in of_a {
+        for eb in of_b.iter_mut() {
+            match pair(ea, eb, band) {
+                Ok(Along::Clear) => {}
+                Ok(Along::Corner | Along::Opposed) => touching = true,
+                Ok(Along::Alike) => return Ok(Meetings::Proven),
+                Err(diag) => unplaced = unplaced.or(Some(diag)),
+            }
+        }
+    }
+    unplaced.map_or(Ok(Meetings::Decided { touching }), Err)
+}
+
+/// Places one edge of each outline and cuts them where they meet. A
+/// crossing puts one interior on the other's side as a run walked alike
+/// does.
+fn pair<T: Decide>(a: &mut Edge<T>, b: &mut Edge<T>, band: Band) -> Result<Along, Indeterminate> {
+    let (second, first) = match place(a, b, band)? {
+        Placed::Clear => return Ok(Along::Clear),
+        Placed::Cross => return Ok(Along::Alike),
+        Placed::AlongFirst => return run(a, b, band),
+        Placed::AlongSecond => return run(b, a, band),
+        Placed::Touch(second, first) => (second, first),
+    };
+    let mut touching = false;
+    for (p, _) in b.ends.into_iter().zip(second).filter(|&(_, on)| on) {
+        touching |= a.cut_within(a.line.height(p), band)?;
+    }
+    for (p, _) in a.ends.into_iter().zip(first).filter(|&(_, on)| on) {
+        touching |= b.cut_within(b.line.height(p), band)?;
+    }
+    Ok(if touching {
+        Along::Corner
+    } else {
+        Along::Clear
+    })
+}
+
 /// **Whether the interiors of two simple outlines, each walked with its
 /// interior on its left, are decided disjoint** (module docs). `outside`
 /// reads a point decided outside the outline it is given.
@@ -300,34 +357,10 @@ pub(crate) fn interiors<T: Decide, E: From<Indeterminate>>(
     band: Band,
 ) -> Result<Interiors, E> {
     let (mut of_a, mut of_b) = (Edge::of(a), Edge::of(b));
-    let (mut proven, mut touching) = (true, false);
-    for ea in &mut of_a {
-        for eb in &mut of_b {
-            let along = match place(ea, eb, band)? {
-                Placed::Clear => continue,
-                Placed::Cross => {
-                    proven = false;
-                    continue;
-                }
-                Placed::AlongFirst => run(ea, eb, band)?,
-                Placed::AlongSecond => run(eb, ea, band)?,
-                Placed::Touch(second, first) => {
-                    for (p, _) in eb.ends.into_iter().zip(second).filter(|&(_, on)| on) {
-                        touching |= ea.cut_within(ea.line.height(p), band)?;
-                    }
-                    for (p, _) in ea.ends.into_iter().zip(first).filter(|&(_, on)| on) {
-                        touching |= eb.cut_within(eb.line.height(p), band)?;
-                    }
-                    continue;
-                }
-            };
-            touching |= !matches!(along, Along::Clear);
-            proven &= !matches!(along, Along::Alike);
-        }
-    }
-    if !proven {
+    let met = settled(|| meetings(&mut of_a, &mut of_b, band))?;
+    let Meetings::Decided { touching } = met else {
         return Ok(Interiors::Unproven);
-    }
+    };
     for (edges, other) in [(&of_a, b), (&of_b, a)] {
         for edge in edges {
             let ends = core::iter::once(T::zero())
@@ -495,6 +528,13 @@ mod tests {
             [(x0, y0), (6.0, y0), (6.0, 3.0), (x0, 3.0)].map(|(x, y)| Point2::new(x, y))
         };
         assert!(interiors((&square, &block(4.0 - near, 1.0)), outside, band).is_err());
+        // A run walked the same way proves the interiors meet, past a side in
+        // band of the square's read before it.
+        let lapping = [(near, 1.0), (near, 0.0), (6.0, 0.0), (6.0, 1.0)];
+        let lapping = lapping.map(|(x, y)| Point2::new(x, y));
+        for (x, y) in [(&square[..], &lapping[..]), (&lapping, &square)] {
+            assert_eq!(interiors((x, y), outside, band), Ok(Interiors::Unproven));
+        }
         // The block's floor is in band of the square's, a length away.
         let apart = interiors((&square, &block(5.0, near)), outside, band);
         assert_eq!(apart, Ok(Interiors::Apart { touching: false }));
