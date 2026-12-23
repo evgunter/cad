@@ -39,9 +39,8 @@ runs; and two of the unit's own committed rows were red on it.
 
 **Why:** the reviewer-local-runs rule (unique signal only) presumes the
 gate runs. That premise is not self-verifying, and a verdict resting on
-it is unsupported rather than wrong — quieter and worse. In the
-reviewer's own words, it is [[refusal-text-is-not-cause]] committed by
-the reviewer invoking it: taking a cited artifact's DESCRIPTION for the
+it is unsupported rather than wrong — quieter and worse. It is
+taking a cited artifact's DESCRIPTION for the
 artifact's STATE.
 
 **How to apply:** if a review's verdict says "conditional on green",

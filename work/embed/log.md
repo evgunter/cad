@@ -2373,6 +2373,7 @@ still calls the bar less the ring untraced — the carrier moves it.
 - 2026-12-23 — **Verify once, locally or on CI, whichever is faster; a green local run needs no wait for the hosted one** (prompt review, at Ev's request in chat). The thirteen `brief-*.md` on `embed/w3-briefs` that called hosted CI the verification of record are changed to say so.
   - **Older text said otherwise**, and lanes were waiting on CI they knew would be green. The rule is `docs/prompts/implementer-discipline.md` §2, with "Merging is your judgement" in `memories/orchestration-model.md`. Tell any running lane whose brief predates this.
   - **Point at a general rule; do not copy it** into a brief or a plan. The copies are what outlived this one.
+  - `memories/refusal-text-is-not-cause.md` is deleted (Ev, in chat, 2026-12-23). Many briefs on `embed/w3-briefs` list it as reading; leave it out of new ones.
 
 ## 2026-12-23 04:30Z — the section run and the head beside any trim edge are merged; a fourth unit goes before the wiring (orchestrator)
 
