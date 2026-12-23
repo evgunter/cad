@@ -5790,6 +5790,7 @@ fn a_subtractions_kept_body_re_picks_onto_another_member_at_its_index() {
     );
     assert_volume(&mut session, cut, one, tol);
 
+    crate::re_pick_holds_its_read::assert_opens_on_what_it_reads(&session, &["body"]);
     let mut tools = Tools::new();
     tools.open_repick(
         viewer::combine::RepickTool::aimed(

@@ -3,81 +3,124 @@
 //! operand slot"): over every node of the corpus, and through the app as a
 //! person meets it.
 
+use std::collections::BTreeMap;
+
+use pncad::document::{Doc, OperandSlot, ProfileProgram, RecipeNodeId};
 use pncad::geom_core::Tol;
 use viewer::combine::RepickTool;
-use viewer::session::{DocSession, SessionOp};
+use viewer::seats::SeatError;
+use viewer::session::SessionOp;
 
-/// **What the tool opens on writes what the slot reads**: over every
-/// operand slot of every corpus document that a re-pick writes, the pick
-/// the tool holds as it opens, committed, leaves the slot reading what it
-/// read, in the words it was written in, and the tool itself withholds
-/// that commit. What it opens empty on is counted by what the slot reads.
-///
-/// *Breaks if* a read is turned into the pick of another entity, body or
-/// member: the read committed is then another.
-#[test]
-fn what_the_tool_opens_on_writes_what_the_slot_reads() {
-    let tol = Tol::witness();
-    let mut held = std::collections::BTreeMap::<&str, usize>::new();
-    let mut empty = Vec::new();
-    let mut wrong = Vec::new();
-    for d in crate::corpus::documents() {
-        let mut session = DocSession::inline(d.doc.clone(), tol);
-        let started = std::time::Instant::now();
-        session.pump();
-        eprintln!("{} {:?}", d.name, started.elapsed());
-        let doc = d.doc.clone();
-        for node in doc.ids() {
-            let Some(at) = doc.node(node) else { continue };
-            for (slot, var) in at.operand_rows() {
-                let Some(tool) = RepickTool::aimed(&doc, node, slot, tol) else {
-                    continue;
-                };
-                let tool = tool.reading(&doc, session.evaluation());
-                let was = doc.written_operand(var);
-                let named = format!("{} {node:?} {}", d.name, slot.label());
-                let Some(pick) = tool.reads().cloned() else {
-                    empty.push(format!("{named}: {was:?}"));
-                    continue;
-                };
-                *held.entry(slot_kind(slot)).or_default() += 1;
-                if tool.op() != Err(viewer::seats::SeatError::AsRead) {
-                    wrong.push(format!("{named}: it offers to commit what it reads"));
-                }
-                let outcome = session.perform(SessionOp::Repick { node, slot, pick });
-                if let Some(refusal) = outcome.refusal {
-                    wrong.push(format!("{named}: refused {refusal:?}"));
-                    continue;
-                }
-                let after = session.committed_doc().clone();
-                if after != doc {
-                    session.perform(SessionOp::Undo);
-                }
-                let now = after
-                    .node(node)
-                    .and_then(|at| {
-                        at.operand_rows()
-                            .into_iter()
-                            .find_map(|(at, var)| (at == slot).then_some(var))
-                    })
-                    .map(|var| after.written_operand(var));
-                if now.as_ref() != Some(&was) {
-                    wrong.push(format!("{named}: was {was:?}, now {now:?}"));
-                }
+/// What the re-pick tool opened on, over every operand slot of a document.
+#[derive(Default)]
+struct Opened {
+    /// How many slots it held the read of, by what is held there.
+    held: BTreeMap<&'static str, usize>,
+    /// The slots it opened empty on, each with what it reads.
+    empty: Vec<String>,
+}
+
+/// **The pick the tool holds as it opens, committed, leaves the slot
+/// reading what it read**, in the words it was written in, and the tool
+/// itself withholds that commit; asked of every slot of `doc` that a
+/// re-pick writes.
+fn opened_over(opened: &mut Opened, name: &str, doc: &Doc<ProfileProgram>, tol: Tol) {
+    let mut session = crate::common::inline_without_door(doc.clone(), tol);
+    session.pump();
+    for node in doc.ids() {
+        let Some(at) = doc.node(node) else { continue };
+        for (slot, var) in at.operand_rows() {
+            let Some(tool) = RepickTool::aimed(doc, node, slot, tol) else {
+                continue;
+            };
+            let tool = tool.reading(doc, session.evaluation());
+            let was = (doc.written_operand(var), indices(doc, node, slot));
+            let named = format!("{name} {node:?} {}", slot.label());
+            let Some(pick) = tool.reads().cloned() else {
+                opened.empty.push(format!("{named}: {:?}", was.0));
+                continue;
+            };
+            *opened.held.entry(slot_kind(slot)).or_default() += 1;
+            assert_eq!(tool.op(), Err(SeatError::AsRead), "{named}");
+            let outcome = session.perform(SessionOp::Repick { node, slot, pick });
+            // The op gates a sweep's path as a body, whatever is picked:
+            // `work/ux/a-sweeps-path-cannot-be-re-picked.md`.
+            if slot == OperandSlot::Path {
+                assert!(outcome.refusal.is_some(), "{named}: the row is fixed");
+                continue;
+            }
+            assert!(outcome.refusal.is_none(), "{named}: {:?}", outcome.refusal);
+            let after = session.committed_doc().clone();
+            let now = after
+                .node(node)
+                .into_iter()
+                .flat_map(|at| at.operand_rows())
+                .find_map(|(at, var)| (at == slot).then_some(var))
+                .map(|var| (after.written_operand(var), indices(&after, node, slot)));
+            assert_eq!(now, Some(was), "{named}");
+            if after != *doc {
+                session.perform(SessionOp::Undo);
             }
         }
     }
-    panic!(
-        "{held:#?}\nEMPTY {}\n{}\nWRONG {}\n{}",
-        empty.len(),
-        empty.join("\n"),
-        wrong.len(),
-        wrong.join("\n")
-    );
 }
 
-fn slot_kind(slot: pncad::document::OperandSlot) -> &'static str {
-    use pncad::document::OperandSlot as O;
+/// What the indices `slot` reads a member at are defined as.
+fn indices(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: OperandSlot) -> Vec<String> {
+    doc.node(node)
+        .and_then(|at| at.body_read(slot))
+        .map(|read| {
+            (read.at.iter())
+                .map(|&index| format!("{:?}", doc.var(index).map(|var| var.def())))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// **What the tool opens on writes what the slot reads**, over every
+/// document of the corpus. The only slots it opens empty on are the planes
+/// that are a pose moved off a face or an edge, which no pick writes.
+///
+/// *Breaks if* a read is turned into the pick of another entity or body:
+/// the read committed is then another.
+#[test]
+fn what_the_tool_opens_on_writes_what_the_slot_reads() {
+    let tol = Tol::witness();
+    let mut opened = Opened::default();
+    for d in crate::corpus::documents() {
+        opened_over(&mut opened, d.name, &d.doc, tol);
+    }
+    let moved =
+        |line: &String| line.contains("tool: Pose(Slide") || line.contains("tool: Pose(Spin");
+    assert!(
+        opened.empty.iter().all(moved),
+        "{}",
+        opened.empty.join("\n")
+    );
+    for kind in ["body", "profile", "plane", "reference", "edges"] {
+        assert!(opened.held.contains_key(kind), "{kind}: {:?}", opened.held);
+    }
+}
+
+/// **The same of the reads the corpus has none of**, in the document
+/// `session` holds: `kinds` are held, and nothing opens empty.
+pub(crate) fn assert_opens_on_what_it_reads(session: &viewer::session::DocSession, kinds: &[&str]) {
+    let mut opened = Opened::default();
+    opened_over(
+        &mut opened,
+        "a document",
+        session.committed_doc(),
+        session.tol(),
+    );
+    assert_eq!(opened.empty, Vec::<String>::new());
+    for kind in kinds {
+        assert!(opened.held.contains_key(kind), "{kind}: {:?}", opened.held);
+    }
+}
+
+/// What the tool holds at `slot`.
+fn slot_kind(slot: OperandSlot) -> &'static str {
+    use OperandSlot as O;
     match slot {
         O::Target | O::Body | O::From => "body",
         O::Profile | O::Section(_) | O::Path => "profile",
@@ -139,25 +182,37 @@ mod driven {
     const NEAR: egui::Pos2 = egui::pos2(578.0, 588.0);
     const LEFT: egui::Pos2 = egui::pos2(151.0, 444.0);
 
-    /// Whether a pixel within twelve of `at` is the colour a held pick
-    /// is lit in, with the pointer off the picture, whose hover has a
-    /// colour of its own.
-    fn lit(d: &mut Driver, at: egui::Pos2) -> bool {
+    /// The pixels within twelve of `at`, with the pointer off the
+    /// picture, whose hover has a colour of its own.
+    fn pixels(d: &mut Driver, at: egui::Pos2) -> Vec<[u8; 3]> {
         d.move_to(egui::pos2(1270.0, 700.0));
         d.settle().expect("settles");
         let (device, queue) = pollster::block_on(viewer::app::drive::picture_device())
             .expect("a device to render on");
         let picture = d.picture(&device, &queue).expect("the window renders");
+        (-12..=12)
+            .flat_map(|dy| (-12..=12).map(move |dx| (at.x as i32 + dx, at.y as i32 + dy)))
+            .map(|(x, y)| {
+                let i = (y as usize * picture.size[0] as usize + x as usize) * 4;
+                [picture.rgba[i], picture.rgba[i + 1], picture.rgba[i + 2]]
+            })
+            .collect()
+    }
+
+    /// Whether the edge at `at` is drawn in the colour of a held pick.
+    fn lit(d: &mut Driver, at: egui::Pos2) -> bool {
         let theme = viewer::theme::Theme::DEFAULT;
         let held = theme.held().over(theme.body).expect("a colour");
         let want = [held.r, held.g, held.b];
-        (-12..=12).any(|dy| {
-            (-12..=12).any(|dx| {
-                let (x, y) = (at.x as i32 + dx, at.y as i32 + dy);
-                let i = (y as usize * picture.size[0] as usize + x as usize) * 4;
-                (0..3).all(|c| (i32::from(picture.rgba[i + c]) - i32::from(want[c])).abs() <= 6)
-            })
-        })
+        (pixels(d, at).iter())
+            .any(|px| (0..3).all(|c| (i32::from(px[c]) - i32::from(want[c])).abs() <= 6))
+    }
+
+    /// Whether the face round `at` is striped, as a held one is: any
+    /// other flat face is one colour.
+    fn striped(d: &mut Driver, at: egui::Pos2) -> bool {
+        let all = pixels(d, at);
+        all.iter().any(|px| *px != all[0])
     }
 
     /// **The re-pick tool opens on the blend's edges, lit, and an edge is
@@ -190,6 +245,11 @@ mod driven {
         assert!(lit(&mut d, LEFT) && lit(&mut d, NEAR), "both are lit");
         vclick(&mut d, LEFT);
         held(&d, "selection: 1 edge on Extrude 1");
+        // An edge let go of is still the selection, and lit as that, until
+        // the next pick: the other edge, let go of and held again.
+        vclick(&mut d, NEAR);
+        vclick(&mut d, NEAR);
+        held(&d, "selection: 1 edge on Extrude 1");
         assert!(
             !lit(&mut d, LEFT) && lit(&mut d, NEAR),
             "the first was let go"
@@ -216,13 +276,11 @@ mod driven {
         click(&mut d, "Commit shell");
         click(&mut d, "Reads (Extrude 1)");
         click(&mut d, "Re-pick tool…");
-        assert!(
-            d.shows("1 picked face to open on Extrude 1"),
-            "{}",
-            d.dump()
-        );
-        assert!(lit(&mut d, top), "the open face is lit");
+        let held = |d: &Driver| d.dump().contains("1 picked face to open on Extrude 1");
+        assert!(held(&d), "{}", d.dump());
+        assert!(striped(&mut d, top), "the open face is lit");
         vclick(&mut d, top);
-        assert!(!lit(&mut d, top), "a second click lets it go: {}", d.dump());
+        assert!(!held(&d), "a second click lets it go: {}", d.dump());
+        assert!(!striped(&mut d, top), "and it is lit as held no more");
     }
 }

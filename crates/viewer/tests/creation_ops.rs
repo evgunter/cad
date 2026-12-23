@@ -1930,6 +1930,7 @@ fn a_live_shells_open_faces_re_pick_on_its_input_as_it_stood() {
         "at the document's end the wall is the shell's"
     );
 
+    crate::re_pick_holds_its_read::assert_opens_on_what_it_reads(&session, &["faces"]);
     tools.open_repick(
         viewer::combine::RepickTool::aimed(
             session.committed_doc(),
