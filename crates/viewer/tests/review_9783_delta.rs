@@ -185,7 +185,7 @@ fn standing(doc: &D) -> BTreeSet<(RecipeNodeId, VarId)> {
 /// `body` as a control that places it says it.
 fn body_said(doc: &D, body: VarId) -> String {
     let (node, port) = doc.defined_by(body).expect("a body");
-    viewer::tree::spelled_body(doc, node, port.into())
+    viewer::nodes::spelled_body(doc, node, port.into())
 }
 
 fn failures(session: &DocSession) -> BTreeSet<RecipeNodeId> {
@@ -197,7 +197,7 @@ fn failures(session: &DocSession) -> BTreeSet<RecipeNodeId> {
         .filter(|&id| {
             session
                 .evaluation()
-                .is_some_and(|ev| viewer::tree::own_error(id, ev).is_some())
+                .is_some_and(|ev| viewer::nodes::own_error(id, ev).is_some())
         })
         .collect()
 }
@@ -252,7 +252,7 @@ fn check(session: &mut DocSession, at: &str, label: &str, op: SessionOp, bad: &m
                         .map(|n| format!("{n:?}").chars().take(40).collect::<String>()),
                     session
                         .evaluation()
-                        .and_then(|ev| viewer::tree::own_error(id, ev))
+                        .and_then(|ev| viewer::nodes::own_error(id, ev))
                 )
             })
             .collect();
@@ -265,7 +265,7 @@ fn check(session: &mut DocSession, at: &str, label: &str, op: SessionOp, bad: &m
             .operation_of(*body)
             .and_then(|copy| after.copy_index().get(copy))
             .map(|copy| copy.copied)
-            .map(|of| viewer::tree::spelled_body(&after, of.node, of.port.unwrap_or(0).into()));
+            .map(|of| viewer::nodes::spelled_body(&after, of.node, of.port.unwrap_or(0).into()));
         if !label.contains(&said)
             && !placed.is_some_and(|placed| label.contains(&placed))
             && label != "Add to the product"

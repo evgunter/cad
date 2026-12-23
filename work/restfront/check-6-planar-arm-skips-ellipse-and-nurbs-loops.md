@@ -6,7 +6,7 @@ status: open
 opened: 2026-09-24
 priority: P2
 cost: M
-refs: [3190, m6-sense-gate-recorded-residuals, 3238]
+refs: [3190, 3238]
 ---
 
 
