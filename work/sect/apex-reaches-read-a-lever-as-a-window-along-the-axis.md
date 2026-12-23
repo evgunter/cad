@@ -10,6 +10,8 @@ pr: 9984
 branch: sect/apex-window
 ---
 
+As found when this opened. PR 9984 replaces all three: `separation_range` is `separation_swing`, over the region's window along the axis, and `coc_station_reach` is gone, a circle being listed unless the region is decided clear of the section beside it.
+
 Three rows of `geom_brep::intersect` read a lever's length as a window along an axis, where a lever read back as a length is a margin's business (`geom_core::Lever`'s doc):
 
 - `cone_cylinder_section`, `coc_station_reach`: `Margin::of(below.length() - station.abs())` compares the minted circles' station `R·cot α` with the lever's length, as if the lever were the consumed region's reach along the cone's axis.
