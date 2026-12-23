@@ -53,6 +53,11 @@ it does not move when the selection changes.
 - With a tool open the pane shows only that tool. If the selected node
   failed, its name and its failure are under the tool as well, because
   no other place says a failure in full.
+- What the menu bar opens or makes is shown: it brings the pane to the
+  front of its tabs. So do a tool opened from anywhere else, one that
+  was open already included, and the field that a failure's button
+  opens. The **View** tab can be put over it again, and stays there: a
+  pick, an undo and a redo ask for nothing.
 - Closing a tool leaves the selection alone, and a commit selects what
   it made. An editor that is left while it holds an unfinished draft
   lets the draft go, and says so.
@@ -1045,7 +1050,8 @@ of Extrude 1", "copy 2 of Extrude 1", "the pattern of Extrude 1".
 - The document answers what a placement copies (`Doc::copy_index`), and
   the words are the viewer's, put on where it speaks a node over a
   document (`nodes::called`, `nodes::said_in`, `widgets::sentence`). *Not
-  yet*: a sentence with no document at hand says the placement's kind.
+  yet*: a sentence with no document at hand says the placement's kind
+  (`work/ux/a-node-said-as-plain-text-still-spells-its-tag.md`).
 
 ### The placement editor commits a placement's whole bundle
 
@@ -1085,10 +1091,12 @@ decisions are:
 **A placement's target is its own property, and no mate changes it**
 (Ev, 2026-11-01). It is the editor's first row. A mate whose `to` is in
 another space holds the draft, and the ways to bring the two together
-are offered beside it, each saying what it would strand. Changing the
-target keeps every number and every mate as written, so changing it back
-restores the document. A mate that reads the old space has to be picked
-again or removed first.
+are offered beside it, each saying what it would strand. Its row says
+why the draft is held, and no line under the rows says it again. A way
+that was tried and refused is said with what refused it, once under the
+last of the rows that read that space, and is advised nowhere. Changing the target keeps every number and every mate as
+written, so changing it back restores the document. A mate that reads
+the old space has to be picked again or removed first.
 
 **A constraint is no node.** So the graph has no box for it, the
 placement's row only counts them, and the Properties pane lists them.
@@ -1137,7 +1145,11 @@ and nothing joins unasked, a document's first body included. A copy in
 the world is added. A copy elsewhere is moved into the world where
 nothing there reads it, and it reads nothing there. Bodies that are
 mated together are added together. Any other body is placed in the
-world.
+world. A press that puts a body into the world says so on its button, in
+the words of a combine's commit ("Place Extrude 1 into the world and add
+to the product"), wherever the button is drawn. It names the bodies that
+the press puts there and no other: a body that stands there already is
+said to be added, and alone it has the short label.
 
 **Bodies mated together in one space enter another together, as one body
 placed once.** Their mates already say how they stand against each

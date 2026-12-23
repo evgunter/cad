@@ -1467,6 +1467,12 @@ impl Refusal {
         out
     }
 
+    /// `edit`'s own words, in this layer's frame: an edit's refusal, or
+    /// what a surface leaves of it.
+    pub(crate) fn edit_said(edit: &impl pncad::document::Say, by: Speaker<'_>) -> Sentence {
+        pncad::document::sentence!("the edit was refused: ", Said(edit, by))
+    }
+
     /// This refusal's text ended at the door `at` reads it
     /// (`recourse::Ended`); its `Display` is the payload alone.
     #[must_use]
@@ -1605,7 +1611,7 @@ impl Refusal {
                 let text = fault.to_string();
                 say!(out, text)
             }
-            Self::Edit(error) => say!(out, "the edit was refused: ", Said(&**error, by)),
+            Self::Edit(error) => say!(out, Self::edit_said(&**error, by)),
             Self::Dimension(error) => {
                 let text = error.to_string();
                 say!(out, text)

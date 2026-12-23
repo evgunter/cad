@@ -912,6 +912,18 @@ pub(crate) fn dropped_equation(
     }
 }
 
+/// Whether the reading at `nth` is the last of `off_target` in its space,
+/// the panel's order: where what is said of the space stands.
+fn last_in_its_space(
+    off_target: &[(crate::placement::Reading, pncad::document::VarId)],
+    nth: usize,
+) -> bool {
+    let (_, space) = off_target[nth];
+    off_target[nth + 1..]
+        .iter()
+        .all(|(_, other)| *other != space)
+}
+
 /// **A mate row's offset row** (DESIGN `[placement.mates]`: a standoff
 /// is a construction on the target, never a value): a length field
 /// ([`formula_field`]) showing how far the row's `to` stands off along
@@ -1605,13 +1617,7 @@ impl ViewerBehavior<'_> {
         ui.horizontal(|ui| {
             ui.menu_button(ADD_FEATURE, |ui| {
                 self.new_profile_ui(ui);
-                let on_face = door(ui, ToolKind::ProfileOnFace.button());
-                if self
-                    .says_what_leaving_loses(Way::Open(ToolKind::ProfileOnFace), on_face)
-                    .clicked()
-                {
-                    self.open_on_face();
-                }
+                self.tool_door(ui, ToolKind::ProfileOnFace);
                 self.sweep_buttons(ui);
                 ui.separator();
                 self.new_datum_ui(ui);
@@ -1739,7 +1745,7 @@ impl ViewerBehavior<'_> {
     /// waits for, the placement it edits, one line per mate row (its
     /// kind, its sense, its seats, whether it is removed, and whether it is
     /// incomplete), the value rows the live mates leave, why a held draft
-    /// is pending, and the control that discards it. Each change is offered to the
+    /// is pending where no row says it, and the control that discards it. Each change is offered to the
     /// document's door as it is made ([`PlacementEditor::offer`]) and, taken,
     /// queued as one `SetBundle`; nothing waits on an Apply. Close closes
     /// the editor: its landed changes stay, and a held draft goes with it,
@@ -1881,7 +1887,7 @@ impl ViewerBehavior<'_> {
         }
         // A loaded value along a direction or about an axis reads its
         // space too, and is marked the same way.
-        for (reading, space) in &off_target {
+        for (nth, (reading, space)) in off_target.iter().enumerate() {
             if let crate::placement::Reading::Value(id) = reading {
                 let coord = tool
                     .door()
@@ -1897,7 +1903,7 @@ impl ViewerBehavior<'_> {
                     relating.as_ref(),
                     &mut edited,
                     (&coord, format!("{reading:?}")),
-                    *space,
+                    (*space, last_in_its_space(&off_target, nth)),
                 );
             }
         }
@@ -2046,6 +2052,9 @@ impl ViewerBehavior<'_> {
         };
         let said = match &held {
             crate::placement::HeldDraft::Quiet => None,
+            // Each reading of another space has said which two on its row,
+            // and the door refuses nothing else of a draft that holds one.
+            crate::placement::HeldDraft::Refused(_) if !off_target.is_empty() => None,
             crate::placement::HeldDraft::Refused(refusal) => Some((
                 pending(refusal.said(Speaker::of(self.session.doc()), None)),
                 Tone::Actionable,
@@ -2247,13 +2256,14 @@ impl ViewerBehavior<'_> {
                 crate::widgets::message_toned(ui, INCOMPLETE_MATE, &self.theme, Tone::Advisory);
             }
         });
-        if let Some(&(_, space)) = off_target
+        if let Some(nth) = off_target
             .iter()
-            .find(|(reading, _)| *reading == crate::placement::Reading::Mate(at))
+            .position(|(reading, _)| *reading == crate::placement::Reading::Mate(at))
         {
+            let of = (off_target[nth].1, last_in_its_space(off_target, nth));
             let what = format!("mate {}'s to", at + 1);
             let what = (&*what, format!("mate {key:?}"));
-            self.off_target_row(ui, tool, relating, edited, what, space);
+            self.off_target_row(ui, tool, relating, edited, what, of);
         }
         removing
     }
@@ -2406,14 +2416,16 @@ impl ViewerBehavior<'_> {
     }
 
     /// **One marked reading of another space**: `what` (a mate's `to`, a
-    /// value; `key` keeps its blocks apart) is in `space` while the placement is into
-    /// another, said, with each act that would relate them under it
+    /// value; `key` keeps its blocks apart) is in `space` while the placement is
+    /// into another, said, with each act that would relate them under it
     /// ([`crate::session::DocSession::relating`]): `"Into <space>"` and,
     /// where the body picked is no copy, `"Place <body> here and mate to
     /// that copy"`, a button only where one press is all it takes and
     /// breaks nothing, what it leaves behind said under it. Moving the
     /// placement where that breaks something is said in words, with its
     /// cost; and where there is no button, what stopped each act tried.
+    /// These two are of the space and not of the reading, so they are said
+    /// under the `last` reading of it alone.
     ///
     /// Each control and each sentence is a hold block of its own: they
     /// arrive with a run, and one under a resting pointer stays put.
@@ -2424,7 +2436,7 @@ impl ViewerBehavior<'_> {
         relating: Option<&(std::sync::Arc<crate::session::Relating>, bool)>,
         edited: &mut PlacementEditor,
         (what, key): (&str, String),
-        space: pncad::document::VarId,
+        (space, last): (pncad::document::VarId, bool),
     ) {
         use crate::session::Stopped;
         let doc = self.session.committed_doc();
@@ -2494,7 +2506,7 @@ impl ViewerBehavior<'_> {
         for (i, (_, stopped)) in relating
             .stopped
             .iter()
-            .filter(|(of, _)| *of == space)
+            .filter(|(of, _)| last && *of == space)
             .enumerate()
         {
             let (road, held) = match stopped {
@@ -2521,7 +2533,16 @@ impl ViewerBehavior<'_> {
                 ),
             };
             let mut line = Sentence::from(road);
-            line.append(held.refusal().said(Speaker::of(doc), None));
+            line.append(match held.refusal() {
+                // Its advice is to relate the two spaces, which is what
+                // was tried.
+                Refusal::Edit(error)
+                    if matches!(**error, pncad::document::EditError::SpaceMismatch { .. }) =>
+                {
+                    Refusal::edit_said(&error.problem(), Speaker::of(doc))
+                }
+                refusal => refusal.said(Speaker::of(doc), None),
+            });
             let followed = super::hold::block(ui, (key("stopped"), i), |ui| {
                 crate::widgets::sentence(ui, &line, doc, None)
             });
@@ -3728,7 +3749,12 @@ impl ViewerBehavior<'_> {
             .says_what_leaving_loses(Way::Open(kind), entry)
             .clicked()
         {
-            self.tools.open(kind);
+            // Asked for, whether or not it is open already.
+            self.tools.show();
+            match kind {
+                ToolKind::ProfileOnFace => self.open_on_face(),
+                kind => self.tools.open(kind),
+            }
         }
     }
 

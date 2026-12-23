@@ -8220,7 +8220,7 @@ enum WalkUnread {
     Unwalked,
 }
 
-impl crate::side_reader::VolumeRefusal for WalkUnread {
+impl crate::ray_walk::AttemptRefusal for WalkUnread {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
         use geom_core::k_stats::AttemptEnd;
         match self {
@@ -8303,8 +8303,8 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Vec<ValidationError> {
     use crate::side_reader::{SideUnread, side_at_infinity};
-    use crate::solid_contain::SolidContainment;
     use crate::solid_contain::SolidFaces;
+    use crate::stands::Strict;
     let mut errors = Vec::new();
     if let Some(PlusVVerdict::Uncomputable(source)) = walked {
         errors.push(ValidationError::VolumeUncomputable {
@@ -8319,8 +8319,8 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
     let undecided = |reading| ValidationError::OrientationUndecided { solid, reading };
     // The walk's verdict as the reader's fallback: a side, or why not.
     let volume = || match walked {
-        Some(PlusVVerdict::Pass) => Ok(SolidContainment::Out),
-        Some(PlusVVerdict::Refuse) => Ok(SolidContainment::In),
+        Some(PlusVVerdict::Pass) => Ok(Strict::Out),
+        Some(PlusVVerdict::Refuse) => Ok(Strict::In),
         Some(PlusVVerdict::Unresolved { limit, .. }) => Err(WalkUnread::Limit(*limit)),
         Some(PlusVVerdict::Undecided(reading)) => Err(WalkUnread::Undecided(*reading)),
         Some(PlusVVerdict::Uncomputable(_)) | None => Err(WalkUnread::Unwalked),
@@ -8328,7 +8328,7 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
     let read =
         SolidFaces::select(body, faces).and_then(|sel| side_at_infinity(body, &sel, band, volume));
     match read {
-        Ok(Ok(SolidContainment::In)) => errors.push(ValidationError::NegativeVolume { solid }),
+        Ok(Ok(Strict::In)) => errors.push(ValidationError::NegativeVolume { solid }),
         // Uncomputable: reported above, the certificate's.
         // reader_door: refusal — no side read: check 7 reports the walk's own finding, or none
         Ok(Ok(_))

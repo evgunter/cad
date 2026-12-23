@@ -317,11 +317,13 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
 /// (convex below zero, a notch above), with a round hole, extruded. The
 /// leaves short of the crossing certify (the hole's wall is a curved
 /// closed-form face), and every leaf wholly past it is a flip crossing
-/// whose evidence names a predicate.
+/// whose evidence names a predicate. (That a node's turned choice is
+/// named ahead of its turned check is the drive's own row's,
+/// `drive::tests`; no node here turns both, a ray's step being no choice
+/// of its node.)
 ///
 /// Red with the lifted pass logged (`unlogged` taken out of `topo`'s
-/// `lifted_closed_form`): no leaf certifies. Red with the drive naming a
-/// node's turned check ahead of its turned choice.
+/// `lifted_closed_form`): no leaf certifies.
 #[test]
 fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     use crate::fixture::{Recorder, len};
@@ -394,39 +396,17 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let verdict = editor_core::drive::drive(&derived.doc, &analyzed, &level, &stop, tol())
         .expect("the notched square builds");
     let mut flips = 0;
-    let mut both = 0;
     let mut parted = 0;
     for leaf in verdict.refused() {
         match &leaf.reason {
             RefusalReason::FlipCrossing { flipped } => {
                 flips += 1;
-                // Where a check turns before a choice at one node
-                // (`dihedral_sign` before `bool_point_in_solid_denom`), the
-                // choice is named first: the checks are read beside the
-                // branch, never ahead of it.
-                let nodes: std::collections::BTreeSet<_> =
-                    flipped.turns().map(editor_core::Turn::node).collect();
-                for node in nodes {
-                    let roles: Vec<_> = flipped
+                assert!(
+                    flipped
                         .turns()
-                        .filter_map(|t| match t {
-                            editor_core::Turn::Verdict { node: n, role, .. } if *n == node => {
-                                Some(*role)
-                            }
-                            _ => None,
-                        })
-                        .collect();
-                    if roles.contains(&geom_core::k_stats::Role::Check)
-                        && roles.contains(&geom_core::k_stats::Role::Choice)
-                    {
-                        both += 1;
-                        assert_eq!(
-                            roles[0],
-                            geom_core::k_stats::Role::Choice,
-                            "a node that turned a check and a choice names the choice first"
-                        );
-                    }
-                }
+                        .any(|t| matches!(t, editor_core::Turn::Verdict { .. })),
+                    "a flip names a predicate: {flipped:?}"
+                );
             }
             RefusalReason::Parted { .. } => parted += 1,
             _ => {}
@@ -437,9 +417,5 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
         "no leaf short of the crossing certifies"
     );
     assert!(flips > 0, "no leaf past the crossing is a flip");
-    assert!(
-        both > 0,
-        "no node turned both a check and a choice: the order is not exercised"
-    );
     assert_eq!(parted, 0, "a leaf parts from its witness");
 }

@@ -755,14 +755,21 @@ fn a_stranded_products_offers_all_land() {
     let labels = every_offer_lands(&mut session);
     let doc = session.committed_doc();
     let named = |node| viewer::nodes::name_of(doc, node);
-    let group = format!("Add {} and {} to the product", named(c1), named(c2));
+    let group = format!(
+        "Place {} and {} into the world and add to the product",
+        named(c1),
+        named(c2)
+    );
     assert_eq!(
         labels.iter().filter(|label| **label == group).count(),
         1,
         "{labels:?}"
     );
     assert!(
-        labels.contains(&format!("Add {} to the product", named(plate))),
+        labels.contains(&format!(
+            "Place {} into the world and add to the product",
+            named(plate)
+        )),
         "{labels:?}"
     );
 }

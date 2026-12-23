@@ -882,6 +882,9 @@ pub struct Tools {
     /// The face selected when it was asked for, which that row reads on
     /// its far side ([`Self::awaiting_datum`]).
     datum_face: Option<crate::session::FaceSelection>,
+    /// Whether a person asked for what the pane edits since the last frame
+    /// ([`Self::show`]).
+    asked: bool,
 }
 
 /// **What the Properties pane edits**: one thing, so a click has one
@@ -934,6 +937,7 @@ impl Tools {
     /// boolean tool waiting behind the placement editor
     /// ([`Self::edit_in_the_way`]) as it was.
     pub fn open(&mut self, kind: ToolKind) {
+        self.show();
         let waiting = match kind {
             ToolKind::Boolean => self.aside.take(),
             _ => None,
@@ -1084,6 +1088,7 @@ impl Tools {
     /// **Open the re-pick tool on `tool`'s slot**, closing whatever was
     /// open: the reads row's `re-pick` button.
     pub fn open_repick(&mut self, tool: RepickTool) {
+        self.show();
         self.put(Some(OpenTool::Repick(tool)), DropWhy::ToolOpened);
     }
 
@@ -1183,6 +1188,7 @@ impl Tools {
     /// `edit placement` and `remove`, a finding's lead), closing
     /// whatever was open.
     pub fn open_placement(&mut self, tool: PlacementEditor) {
+        self.show();
         let on = |tool: &PlacementEditor| tool.door().map(|door| door.placement);
         let why = match self.placement() {
             Some(open) if on(open) == on(&tool) => DropWhy::Reopened,
@@ -1211,6 +1217,7 @@ impl Tools {
     /// Open the assertion tool holding `tool`'s seats: the one a
     /// finding's lead fills ([`AssertionTool::led`]).
     pub fn open_assertion(&mut self, tool: AssertionTool) {
+        self.show();
         self.put(Some(OpenTool::Assertion(tool)), DropWhy::ToolOpened);
     }
 
@@ -1566,6 +1573,8 @@ impl Tools {
             left,
             datum_kind: _,
             datum_face: _,
+            // Asked of the document before.
+            asked: _,
         } = core::mem::take(self);
         *self = Self {
             // A drop is said over the document that follows it.
@@ -1576,6 +1585,20 @@ impl Tools {
         // Which tool is open is chrome; what it holds is not. A
         // re-pick's slot is the replaced document's: it closes.
         self.put(kind.and_then(OpenTool::fresh), DropWhy::DocumentMoved);
+    }
+
+    /// **A person asked for what the pane edits**: a tool, whether or not
+    /// it was open already, or a new node's own rows. The window brings the
+    /// pane to the front of its tabs ([`Self::take_asked`]). A pick asks
+    /// for nothing, and neither does a tool that opens again by itself.
+    pub fn show(&mut self) {
+        self.asked = true;
+    }
+
+    /// Whether [`Self::show`] was called since this was last asked. The
+    /// person may put another tab over the pane afterwards.
+    pub fn take_asked(&mut self) -> bool {
+        core::mem::take(&mut self.asked)
     }
 
     /// **Feed one frame's operations to the open tool.**

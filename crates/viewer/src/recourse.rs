@@ -443,8 +443,9 @@ pub enum Answers {
 /// **The product door on one body**, as its controls say it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProductAct {
-    /// The label where the body is the pane's subject: a lone body needs
-    /// no name, and a group names every body the act brings.
+    /// The label where the body is the pane's subject: a lone body in the
+    /// world already needs no name, and every other act names what it
+    /// puts there.
     pub label: String,
     /// The label where the control stands apart from the body: every
     /// body the act brings named, a lone one too.

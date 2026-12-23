@@ -2999,9 +2999,18 @@ pub(crate) fn boolean_op_label(op: BooleanOp) -> &'static str {
 /// **A body a combine reads, as its control names it**: its node, the
 /// member read where the read picks one (`Pattern 1[1]`), and the half
 /// read of a split.
-fn operand_said(doc: &Doc<ProfileProgram>, read: &pncad::document::BodyRead<Formula>) -> Sentence {
+pub(crate) fn operand_said(
+    doc: &Doc<ProfileProgram>,
+    read: &pncad::document::BodyRead<Formula>,
+) -> Sentence {
     let Some((node, port)) = crate::world::read_output(doc, &read.read) else {
-        return Sentence::from("a body");
+        // A piece of a copy is no output, and is said as the read it is.
+        return match &read.read {
+            Operand::Var(var) if doc.var(*var).is_some() => {
+                pncad::document::sentence!(Speaker::of(doc).read(*var))
+            }
+            _ => Sentence::from("a body"),
+        };
     };
     // An index is a `Count` literal at every read a tool writes; the
     // per-member creation's own index names no one member.
@@ -3063,6 +3072,14 @@ pub fn relating_words(
     op: BooleanOp,
     relates: &[Relation],
 ) -> Option<String> {
+    (!relates.is_empty()).then(|| into_words(doc, relates, boolean_op_label(op)))
+}
+
+/// **The relations `relates` writes, and then the act `then`, as one
+/// control says them** ([`relating_words`]'s sentence, for every press
+/// that may write a placement and then does something): `then` alone
+/// where it writes none.
+pub(crate) fn into_words(doc: &Doc<ProfileProgram>, relates: &[Relation], then: &str) -> String {
     let (mut moved, mut placed) = (Vec::new(), Vec::new());
     let mut home = None;
     for relation in relates {
@@ -3078,18 +3095,23 @@ pub fn relating_words(
         };
         home = Some(*into);
     }
-    let home = crate::spaces::Stands::at(doc, home?).name();
     let acts = [("move", moved), ("place", placed)]
         .into_iter()
         .filter(|(_, named)| !named.is_empty())
         .map(|(verb, named)| format!("{verb} {}", listed(&named)))
         .collect::<Vec<_>>()
         .join(" and ");
-    let mut words = format!("{acts} into {home} and {}", boolean_op_label(op));
+    let mut words = home.map_or_else(
+        || then.to_owned(),
+        |home| {
+            let home = crate::spaces::Stands::at(doc, home).name();
+            format!("{acts} into {home} and {then}")
+        },
+    );
     if let Some(first) = words.get_mut(..1) {
         first.make_ascii_uppercase();
     }
-    Some(words)
+    words
 }
 
 /// `A`, `A and B`, `A, B and C`.
