@@ -754,8 +754,7 @@ fn a_stranded_products_offers_all_land() {
     );
     let labels = every_offer_lands(&mut session);
     let doc = session.committed_doc();
-    let by = pncad::document::Speaker::of(doc);
-    let named = |node| viewer::tree::said(&pncad::document::sentence!(by.node(node)));
+    let named = |node| viewer::tree::name_of(doc, node);
     let group = format!("Add {} and {} to the product", named(c1), named(c2));
     assert_eq!(
         labels.iter().filter(|label| **label == group).count(),

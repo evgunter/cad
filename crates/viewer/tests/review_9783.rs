@@ -340,11 +340,16 @@ fn a_press_leaves_the_plates_other_copy_as_it_was() {
     };
     let was = copies(&session);
     // The bolt's own press does not say which plate it is for.
-    let held = act_on(&mut session, copy).held;
-    assert!(held.is_some_and(|held| held.contains("Place")));
-    let [first, _] = session.committed_doc().placements_of(plate)[..] else {
+    let held = act_on(&mut session, copy).held.expect("held");
+    let doc = session.committed_doc();
+    let plates = doc.placements_of(plate);
+    let [first, _] = plates[..] else {
         panic!("two plates")
     };
+    for plate in plates {
+        let named = viewer::tree::name_of(doc, plate);
+        assert!(held.contains(&named), "{named}: {held}");
+    }
     did(&mut session, add_op(first));
     assert_eq!(copies(&session), was);
 }

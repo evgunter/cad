@@ -68,7 +68,6 @@ fn bolts(tag: &str) -> (DocSession, RecipeNodeId, RecipeNodeId, RecipeNodeId, Va
 
 fn findings(session: &DocSession) -> Vec<String> {
     let doc = session.committed_doc();
-    let by = pncad::document::Speaker::of(doc);
     let Some(report) = session.checks() else {
         return vec!["nothing checked".to_owned()];
     };
@@ -77,9 +76,7 @@ fn findings(session: &DocSession) -> Vec<String> {
         .iter()
         .map(|f| {
             let said = match f.subject {
-                pncad::document::FindingSubject::Node(n) => {
-                    viewer::tree::said(&pncad::document::sentence!(by.node(n)))
-                }
+                pncad::document::FindingSubject::Node(n) => viewer::tree::name_of(doc, n),
                 ref other => format!("{other:?}"),
             };
             let evidence = format!("{:?}", f.evidence);
@@ -380,9 +377,7 @@ fn group_of(session: &DocSession) -> (RecipeNodeId, RecipeNodeId, Vec<RecipeNode
 }
 
 fn said(session: &DocSession, node: RecipeNodeId) -> String {
-    let doc = session.committed_doc();
-    let by = pncad::document::Speaker::of(doc);
-    viewer::tree::said(&pncad::document::sentence!(by.node(node)))
+    viewer::tree::name_of(session.committed_doc(), node)
 }
 
 /// The nodes of `before` are in `after` as they were.

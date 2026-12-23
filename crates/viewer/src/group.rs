@@ -339,9 +339,9 @@ impl Group {
     }
 
     /// Which placements a press changes, by name: the one it re-points
-    /// onto the group's `⊔` (" in place of the copy of Plate"), or, where the world
-    /// holds the group more than once, every copy of it, which joining
-    /// the group changes together (", in copy 1 of … and copy 2 of …").
+    /// onto the group's `⊔` (" in place of the copy of Plate"), or, where
+    /// the world holds the group more than once, every copy of it, which
+    /// joining the group changes together (", in A and B").
     pub fn placements_changed(&self, doc: &Doc<ProfileProgram>) -> String {
         match &self.in_world {
             InWorld::OfOneMember(at) => {
