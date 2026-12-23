@@ -645,7 +645,8 @@ fn a_variable_two_slots_read_is_not_the_one_to_leave() {
 /// The corpus documents a finding names a particular edit in: how many
 /// findings name a variable edit, and how many a mate. A document not
 /// here is offered none.
-const NAMED: [(&str, [usize; 2]); 4] = [
+const NAMED: [(&str, [usize; 2]); 5] = [
+    ("axis_projection", [2, 0]),
     ("kitchen_sink", [0, 2]),
     ("blocks_on_one_floor", [1, 0]),
     ("revolves_on_one_axis", [0, 1]),
