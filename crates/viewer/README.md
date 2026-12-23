@@ -1047,7 +1047,8 @@ of Extrude 1", "copy 2 of Extrude 1", "the pattern of Extrude 1".
 - The document answers what a placement copies (`Doc::copy_index`), and
   the words are the viewer's, put on where it speaks a node over a
   document (`tree::called`, `tree::said_in`, `widgets::sentence`). *Not
-  yet*: a sentence with no document at hand says the placement's kind.
+  yet*: a sentence with no document at hand says the placement's kind
+  (`work/ux/a-node-said-as-plain-text-still-spells-its-tag.md`).
 
 ### The placement editor commits a placement's whole bundle
 
