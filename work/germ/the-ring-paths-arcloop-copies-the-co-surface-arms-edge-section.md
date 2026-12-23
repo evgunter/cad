@@ -89,13 +89,15 @@ and one hollow), at `Sym<Interval>`:
 - a tube turned about x, its end angle or the turn itself over `± 1e-6`:
   the value is up to `± 1.7e-6` wide, and the reading is still decided
   zero, by the symbolic tier (inferred: the enclosure alone does not
-  decide it). At plain `Interval` such a width has nothing to decide it.
+  decide it). At plain `Interval`, not run, such a width would escalate
+  (inferred).
 
 **`torus_circle_arc` itself was not reached over a box.** `topo::split`
-refuses every cut through a torus wall by kind. Four subtractions of a
-box from these tubes gave one completed cut (a peg through the wall, the
-end angle over `± 1e-6`), which does not ask it; the others refused
-earlier, most on a section with no lane at the symbolic scalar
-(`GermSectionUnbuilt`) or on `curve_carrier_gap`. So no certificate is
-known to rest on this zero today, and none could be lost to it until
+refuses every cut through a torus wall by kind. Four box-shaped tools
+were subtracted from each tube: one cut completed (a peg through the
+wall, the end angle over `± 1e-6`) and does not ask it; three peg cuts
+did not finish in the run's 200 s; the others refused earlier, most on a
+section with no lane at the symbolic scalar (`GermSectionUnbuilt`) or on
+`curve_carrier_gap`. So no certificate is known
+to rest on this zero today, and none could be lost to it until
 those cuts build.
