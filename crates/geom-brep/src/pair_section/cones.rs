@@ -80,7 +80,7 @@ use geom_core::k_stats::{decide_across_reported, decide_reported};
 use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Vec3};
 
 use super::cylinders::RegionPlacement;
-use super::ruling::{self, End, Form, RuledCone, Swept};
+use super::ruling::{self, End, Form, RuledCone, RulingRead, Swept};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier, NodeEnd,
     NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionComponent,
@@ -1322,7 +1322,7 @@ fn crossing_turn<T: Decide>(
 ) -> Result<(bool, Vec3<T>), SectionError> {
     let sine = lines[0].cross(lines[1]).dot(normal);
     match geom_core::k_stats::decide(RulingRead::CrossingTurn, Margin::levered(sine, lever), band)
-        .map_err(SectionError::Escalated)?
+        .map_err(|e| SectionError::Escalated(e.erased()))?
     {
         Sign::Positive => Ok((false, lines[1])),
         Sign::Negative => Ok((true, -lines[1])),
@@ -1381,7 +1381,7 @@ fn crossing_side<T: Decide>(
         Margin::sagitta(bend.curvature(), lever),
         band,
     )
-    .map_err(SectionError::Escalated)?
+    .map_err(|e| SectionError::Escalated(e.erased()))?
     {
         Sign::Positive => Ok(cone),
         Sign::Negative => Ok(cone.other()),
