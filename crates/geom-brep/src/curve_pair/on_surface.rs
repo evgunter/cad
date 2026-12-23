@@ -76,7 +76,7 @@ const SQUARE_ARM: &str = "on_surface_square_arm";
 /// the distance between them along the axis, so that a run of the edge
 /// between the two reads clear of both. It picks a method: a cone read
 /// closer leaves a window, never a wrong crossing.
-const NAPPES: f64 = 8.0;
+const NAPPES: geom_core::Lit = geom_core::lit!(8.0);
 
 /// How far, relative to a radius of at least 1, [`SurfaceCurve::starting_at`]'s
 /// point may lie off its circle in a debug build.
@@ -1102,8 +1102,8 @@ impl<T: Decide> SurfaceCurve<T> {
         // zero: the sphere holds.
         if !by_equator {
             let to = rho * cos / sin;
-            let radius = geom::Radius::new(rho / sin.abs(), Band::least())
-                .map_err(|_| MeetRefusal::NoSquare)?;
+            let radius =
+                geom::Radius::new(rho / rise, Band::least()).map_err(|_| MeetRefusal::NoSquare)?;
             let up = chart.height(centre) + to;
             let (side, length) = (sign(sin), (up.powi(2) + major.powi(2)).sqrt());
             return Ok((
@@ -1117,13 +1117,13 @@ impl<T: Decide> SurfaceCurve<T> {
                 },
             ));
         }
-        let apart = rise * rho - T::from_f64(NAPPES * band.escalate());
+        let apart = rise * rho - band.escalate_width().times(NAPPES).at();
         let nappes =
             prove(SQUARE_ARM, Margin::sign_of(apart)).map_err(|_| MeetRefusal::NoSquare)?;
         if nappes == Sign::Positive {
             let to = rho * sin / cos;
-            let half_angle = geom::HalfAngle::new(cos.abs().atan2(sin.abs()))
-                .map_err(|_| MeetRefusal::NoSquare)?;
+            let half_angle =
+                geom::HalfAngle::new((run / rise).atan()).map_err(|_| MeetRefusal::NoSquare)?;
             Ok((
                 geom::Surface::Cone {
                     frame: chart.with_origin(centre - chart.axis() * to),
