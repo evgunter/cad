@@ -106,6 +106,62 @@ fn polygon(vs: &[Point3<f64>]) -> Arc<Reach<f64>> {
     Arc::new(Reach::of_face_region(cover, vs, &refs).unwrap())
 }
 
+/// **The one-sided door over a face**: the hinged slab lies on the far
+/// vertices' side of the turned plane, hinge included, at any tilt; the
+/// other side holds only while the far vertices are within the zero, and
+/// between the zero and the escalation is refused in band. A plane turned
+/// about the slab's middle leaves it on neither side. So with a rim
+/// against the plane it touches, and against one through its middle.
+#[test]
+fn a_face_is_on_a_side_or_zero_where_its_cover_is() {
+    let band = band();
+    let on = |reach: &Arc<Reach<f64>>, against: &Surface<f64>, side| {
+        all_points_on_side_as(reach, against, side, "claim_rows_side", band)
+    };
+    let (below, above) = (NonzeroSign::Negative, NonzeroSign::Positive);
+    for k in [0.0, 0.5, 5.0, 50.0, 1e6] {
+        let (face, turned) = slab(k);
+        let claim = on(&face, &turned, below).unwrap();
+        assert_eq!((claim.side(), claim.band()), (below, band), "k = {k}");
+        assert!(Arc::ptr_eq(claim.reach(), &face), "k = {k}: its reach");
+        assert!(
+            claim.against().shares_content_by(&turned, |a, b| a == b),
+            "k = {k}: its carrier"
+        );
+        let other = on(&face, &turned, above);
+        assert!(
+            match k {
+                0.0 | 0.5 => other.is_ok(),
+                5.0 => matches!(other, Err(OnSideRefused::InBand(_))),
+                _ => matches!(other, Err(OnSideRefused::NotProved(_))),
+            },
+            "k = {k}, the other side: {other:?}"
+        );
+    }
+    let (face, _) = slab(0.0);
+    let eps = band.zero();
+    let halved = plane(p(0.0, 0.5, 0.0), Vec3::new(0.0, -100.0 * eps, 1.0));
+    let (_, rim) = circle(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 1.0);
+    let touching = plane(p(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
+    let through = plane(Point3::origin(), Vec3::new(1.0, 0.0, 0.0));
+    for (reach, against, on_below) in [
+        (&face, &halved, false),
+        (&rim, &touching, true),
+        (&rim, &through, false),
+    ] {
+        assert_eq!(on(reach, against, below).is_ok(), on_below);
+        assert!(matches!(
+            on(reach, against, above),
+            Err(OnSideRefused::NotProved(_))
+        ));
+    }
+    let ball = Arc::new(Reach::Ball(face.ball()));
+    assert!(matches!(
+        on(&ball, &through, below),
+        Err(OnSideRefused::NoRegion)
+    ));
+}
+
 /// The known point standing at `at`, matched as the doors match it.
 fn known(reach: &Reach<f64>, at: Point3<f64>) -> KnownPoint<f64> {
     *reach

@@ -22,6 +22,10 @@
 //!   the cover's own met with the [`Tilt`] the door mints from the two
 //!   carriers: what the datum reads at the site the extent derives,
 //!   widened by the tilt times the cover's far distance from that site;
+//! - **the one-sided door** ([`all_points_on_side_as`]): how far the
+//!   cover's own range reaches off the side the caller names, decided
+//!   Zero or on that side: [`AllOnSideOrZero`]. An edge's part against
+//!   another edge is [`edge::edge_side`]'s;
 //! - **the Some door** ([`some_point_as`]): one point known on the reach
 //!   ([`KnownPoint`]) read as its stand-off, a [`SomeNonzero`] where that
 //!   is past the band;
@@ -344,9 +348,11 @@ pub struct SomeNonzero<T: Real, C = Surface<T>> {
 /// **Every point's stand-off is on one side or Zero over the reach**: none
 /// stands off the other way by more than the band's zero. Holds its reach,
 /// the carrier and band it was read against, and its side. It proves
-/// neither a contact nor a definite sign. Made by [`edge::edge_side`].
+/// neither a contact nor a definite sign. Made by
+/// [`all_points_on_side_as`] against a surface, and by
+/// [`edge::edge_side`] against an edge.
 #[derive(Clone, Debug)]
-pub struct AllOnSideOrZero<T: Real, C> {
+pub struct AllOnSideOrZero<T: Real, C = Surface<T>> {
     reach: Arc<Reach<T>>,
     against: C,
     band: Band,
@@ -408,6 +414,20 @@ pub enum AllRefused {
     Disjoint(Result<MarginDiag, Indeterminate>),
 }
 
+/// **Why the one-sided door made no claim**.
+#[derive(Clone, Debug)]
+pub enum OnSideRefused {
+    /// How far the range reaches off the side lies in the band.
+    InBand(Indeterminate),
+    /// The range reaches past the band off the side. It is a bound, so it
+    /// shows no point there: only a [`SomeNonzero`] does.
+    NotProved(MarginDiag),
+    /// The reach holds no cover.
+    NoRegion,
+    /// The carrier's stand-off has no range from a cover.
+    NoBound,
+}
+
 /// **Why the Some door made no claim**.
 #[derive(Clone, Debug)]
 pub enum SomeRefused {
@@ -445,6 +465,43 @@ pub fn all_points_as<T: Decide>(
     let cover = reach.region().ok_or(AllRefused::NoRegion)?.held();
     let range = cover.stand_off_range(against).ok_or(AllRefused::NoBound)?;
     decided_over(reach, against, range, names, band)
+}
+
+/// **The one-sided door**: whether every point of `reach` stands off
+/// `against` on `side` or Zero, by the end of its cover's range
+/// ([`Cover::stand_off_range`]) farthest off that side, decided as `name`
+/// at `band`: the claim where that end is Zero or on the side.
+///
+/// # Errors
+///
+/// [`OnSideRefused`]: a reach with no cover, a carrier with no range, or
+/// a range that reaches off the side by more than the band's zero.
+pub fn all_points_on_side_as<T: Decide>(
+    reach: &Arc<Reach<T>>,
+    against: &Surface<T>,
+    side: NonzeroSign,
+    name: &'static str,
+    band: Band,
+) -> Result<AllOnSideOrZero<T>, OnSideRefused> {
+    let cover = reach.region().ok_or(OnSideRefused::NoRegion)?.held();
+    let (lo, hi) = cover
+        .stand_off_range(against)
+        .ok_or(OnSideRefused::NoBound)?;
+    let least = match side {
+        NonzeroSign::Positive => lo,
+        NonzeroSign::Negative => -hi,
+    };
+    let decided =
+        decide_reported(name, Margin::of(readable(least)), band).map_err(OnSideRefused::InBand)?;
+    match decided.sign {
+        Sign::Zero | Sign::Positive => Ok(AllOnSideOrZero {
+            reach: Arc::clone(reach),
+            against: against.clone(),
+            band,
+            side,
+        }),
+        Sign::Negative => Err(OnSideRefused::NotProved(decided.margin)),
+    }
 }
 
 /// The row the cover's own range and a tilt's bound are read meeting on
