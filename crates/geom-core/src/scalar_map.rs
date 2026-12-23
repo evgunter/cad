@@ -252,7 +252,7 @@ impl Included for crate::RigidMotion<f64> {}
 /// use geom_core::Bounds;
 /// use geom_core::scalar_map::{Included, Reads};
 /// let d = geom_core::UnitVec3::<f64>::exact_x().included::<geom_core::Interval>();
-/// assert_eq!(d.read_brackets().get().x.lo(), 1.0);
+/// assert_eq!(d.read_brackets().get().x.ends().unwrap().lo(), 1.0);
 /// ```
 pub trait Reads<T: Real>: MapScalar<T> {
     /// **Each number's point value, NaN where it has none**
@@ -277,7 +277,7 @@ pub trait Reads<T: Real>: MapScalar<T> {
         self.walked(&crate::lift::Middles::new())
     }
 
-    /// **Each number's bracket's lower end** ([`crate::Bounds::lo`]):
+    /// **Each number's bracket's lower end** ([`crate::Bounds::ends`]):
     /// at a point scalar the record itself, at an enclosure its lower
     /// corner, NaN at poison.
     fn lower_ends(&self) -> Self::At<f64>

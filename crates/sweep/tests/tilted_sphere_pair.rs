@@ -175,7 +175,8 @@ fn sphere_pairs_tilted_against_both_charts_build_under_every_boolean() {
 #[test]
 fn a_tilted_sphere_pair_builds_at_the_interval_scalar() {
     use crate::common::interval::iv;
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let ball_iv = |c: Vec3<f64>| -> AtRestBody<Interval> {
         let b = sweep::test_support::revolved_about_y_at::<Interval>(
             vec![

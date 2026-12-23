@@ -1200,7 +1200,7 @@ fn carrier_of(
             .iter()
             .map(|index| {
                 let index = doc.resolve(index).ok()?;
-                let at = pncad::document::eval_count(&index, &doc.var_env::<f64>()).ok()?;
+                let at = pncad::document::eval_count(&index, doc.nominal_env()).ok()?;
                 u32::try_from(at).ok()
             })
             .collect::<Option<Vec<u32>>>()?
@@ -3627,7 +3627,7 @@ fn carried_turn(
                     .find(|(_, w)| w.coord == Coord::Spin(Some(axis)))
                     .and_then(|(_, w)| {
                         let held = doc.resolve(&w.by).ok()?;
-                        pncad::document::eval::<f64>(&held, &doc.var_env()).ok()
+                        pncad::document::eval::<f64>(&held, doc.nominal_env()).ok()
                     })
                     .is_some_and(|at| at == quarter_angle(q))
             });

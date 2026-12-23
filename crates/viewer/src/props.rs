@@ -1399,7 +1399,7 @@ fn reading(
     };
     let chain = match doc.expr_reach(expr) {
         Reached::Chain(chain) if chain.is_empty() => {
-            return at(&doc.var_env())
+            return at(doc.nominal_env())
                 .map(Reading::One)
                 .map_err(SlotFault::Eval);
         }
@@ -2363,8 +2363,7 @@ pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
     if doc.lowers_to_constant(own) {
         return Vec::new();
     }
-    let env = doc.var_env::<f64>();
-    let value_of = |var: VarId| value_in(doc, &env, var);
+    let value_of = |var: VarId| value_in(doc, doc.nominal_env(), var);
     let Some(value) = value_of(own) else {
         return Vec::new();
     };
@@ -2386,10 +2385,10 @@ pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
 /// what its definition evaluates to; `None` where the document holds no
 /// such variable or it does not evaluate.
 pub fn variable_value(doc: &Doc<ProfileProgram>, var: VarId) -> Option<SlotValue> {
-    value_in(doc, &doc.var_env::<f64>(), var)
+    value_in(doc, doc.nominal_env(), var)
 }
 
-/// [`variable_value`] against an environment built once for a scan.
+/// [`variable_value`] in the environment `env`.
 fn value_in(doc: &Doc<ProfileProgram>, env: &VarEnv<f64>, var: VarId) -> Option<SlotValue> {
     let dimension = doc.var(var)?.kind().dimension()?;
     let expr = Expr::var(var, dimension);

@@ -4143,9 +4143,6 @@ pub(crate) mod leaf {
         /// carries a domain violation, `Err` when the node has no measured
         /// value at all (with the node and its reason).
         pub measure: Option<MeasureRead>,
-        /// The measure node's STORED bracket, for a report that tabulates
-        /// enclosures rather than certifying them.
-        pub measure_bracket: Option<(f64, f64)>,
         /// The assertion node's verdict, projected onto the numeric channel.
         pub assertion: Option<crate::measure::AssertionVerdict<geom_core::Interval>>,
         /// How the replay stopped short, where it did: what it read is
@@ -4251,10 +4248,10 @@ pub(crate) mod leaf {
                 .collect();
         }
         if let Some(var) = want.measure {
-            out.measure = Some(ev.reading_spoken(doc, var).map(|value| {
-                out.measure_bracket = Some((value.lo(), value.hi()));
-                geom_core::CertifiedEnclosure::certified_bracket(value)
-            }));
+            out.measure = Some(
+                ev.reading_spoken(doc, var)
+                    .map(|value| geom_core::Bounds::ends(value).map(geom_core::Ends::pair)),
+            );
         }
         if let Some(id) = want.assertion {
             out.assertion = match ev.value(id).map(|v| &v.payload) {
@@ -4785,12 +4782,11 @@ pub fn evaluate_running_pass_two<T: OwnRecord>(
 /// certified enclosure.
 impl crate::mate::SolveScalar for geom_core::Interval {
     fn quoted(self) -> f64 {
-        use geom_core::Bounds;
-        geom::mid_param(self.lo(), self.hi())
+        geom_core::SpanLocate::middle(self).unwrap_or(f64::NAN)
     }
 
     fn upper(self) -> f64 {
-        geom_core::Bounds::hi(self)
+        geom_core::interval::certified_hi(self)
     }
 
     fn spins_by_frames() -> bool {
@@ -4798,8 +4794,7 @@ impl crate::mate::SolveScalar for geom_core::Interval {
     }
 
     fn exactly_zero(self) -> bool {
-        use geom_core::Bounds;
-        self.lo() == 0.0 && self.hi() == 0.0
+        geom_core::Bounds::ends(self).and_then(geom_core::Ends::point) == Some(0.0)
     }
 
     /// The point enclosure `[0, 0]`, as `exactly_zero` reads it: an
