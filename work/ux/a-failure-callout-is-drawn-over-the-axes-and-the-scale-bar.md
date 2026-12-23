@@ -2,11 +2,12 @@
 id: a-failure-callout-is-drawn-over-the-axes-and-the-scale-bar
 kind: issue
 title: a failure callout near the viewport's foot is drawn over the axes and can cover the scale bar, because callouts are placed knowing of neither
-status: dispatched
+status: review
 opened: 2026-12-23
 priority: P3
 cost: E
 branch: ux/planes-drawn
+pr: 10158
 ---
 
 ## Finding
