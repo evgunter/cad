@@ -18917,11 +18917,11 @@ mod tests {
         for &key in &keys {
             for he in loop_cycle_of(&body, key).unwrap() {
                 let (from, to) = edge_endpoints(&body, he).unwrap();
-                let same = |p: Point3<f64>, q: Point3<f64>| (p - q).norm() == 0.0;
                 let conic = loops.iter().find_map(|l| {
                     (0..l.len()).find_map(|i| {
                         let (p, q) = (l[i].0, l[(i + 1) % l.len()].0);
-                        let side = (same(p, from) && same(q, to)) || (same(p, to) && same(q, from));
+                        let side = (p.equals_exactly(from) && q.equals_exactly(to))
+                            || (p.equals_exactly(to) && q.equals_exactly(from));
                         l[i].1.filter(|_| side)
                     })
                 });
