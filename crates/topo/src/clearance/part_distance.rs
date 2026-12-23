@@ -1686,15 +1686,18 @@ impl<'a> Feet<'a> {
     }
 
     /// How far the edge's point at `t` stands from the face's trim, by
-    /// plain values, an edge of it read where it is within `reach`.
+    /// plain values. An edge is searched only as far as `reach` and as the
+    /// nearest vertex, which a spline's search needs told: it finds every
+    /// branch within what it is given.
     fn off_trim(&self, boundary: &Keyed<Interval>, t: f64, reach: f64) -> f64 {
         let p = Stretch::point(self.point(t));
-        boundary
-            .edges
-            .values()
-            .filter_map(|part| part.arc.as_ref())
-            .filter_map(|(edge, span)| farthest_from_edge(edge, *span, &p, reach))
-            .fold(self.off_vertices(boundary, t), f64::min)
+        let mut near = self.off_vertices(boundary, t);
+        for (edge, span) in boundary.edges.values().filter_map(|part| part.arc.as_ref()) {
+            if let Some(off) = farthest_from_edge(edge, *span, &p, near.min(reach)) {
+                near = near.min(off);
+            }
+        }
+        near
     }
 
     /// How far the edge's point at `t` stands from the nearest of the
