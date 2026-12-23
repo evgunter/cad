@@ -1,0 +1,337 @@
+//! **A cylinder's rim read through its own vertex, two walls leaving it
+//! there** ([`closed_line_at`], [`present_closed_line`]): a full parallel
+//! closed at vertex 1, shared, and arcs `v = c0 + a·cos u + b·sin u` of the
+//! chart ending at it, none shared, the face above the parallel. A cut that
+//! touches a hole's rim leaves its wall so, the arcs its section's two
+//! halves, tangent to the rim at the touch.
+
+use core::f64::consts::PI;
+
+use super::*;
+
+type Cell = ((f64, f64), (f64, f64));
+
+/// An arc of the chart over `u` in `span`, one end the rim's vertex, which
+/// it is at from the chart's `u = 0` or a turn on.
+#[derive(Clone, Debug)]
+struct Arm {
+    /// `v = v[0] + v[1]·cos u + v[2]·sin u`.
+    v: [Interval; 3],
+    span: (f64, f64),
+    ends: [u64; 2],
+}
+
+/// `v = c·(1 − cos u) + b·sin u`, tangent to the rim where `b` is zero and
+/// bending `c` off it: its half before the vertex and its half after.
+fn halves(c: f64, b: f64) -> [Arm; 2] {
+    let v = [iv0(c), iv0(-c), iv0(b)];
+    [
+        Arm {
+            v,
+            span: (0.0, PI),
+            ends: [1, 2],
+        },
+        Arm {
+            v,
+            span: (PI, TURN),
+            ends: [2, 1],
+        },
+    ]
+}
+
+/// The rim (edge 0, key 10), closed at vertex `at`, its image a `full`
+/// parallel or not, and the arcs `arms` (keys 20 on).
+fn wall(arms: &[Arm], at: u64, full: bool) -> Boundary {
+    let turn = (iv0(0.0), iv0(TURN));
+    let p2 = |u: f64, v: f64| Point2::new(iv0(u), iv0(v));
+    let circle = Curve3::circle(origin(), ez(), geom_core::Size::fixture(iv0(1.0)), ex());
+    let rim = Rim {
+        key: edge(10),
+        arc: Some((circle.clone(), turn)),
+        ends: [vertex(at); 2],
+        uses: vec![Use {
+            plus: true,
+            image: Some([p2(0.0, 0.0), p2(TURN, 0.0)]),
+            iso: Some(Iso {
+                held: Axis::V,
+                at: iv0(0.0),
+                full,
+            }),
+            curve: None,
+        }],
+        ..Rim::bare()
+    };
+    let arcs = arms.iter().zip(20..).map(|(arm, key)| {
+        let [c0, a, b] = arm.v;
+        let (t0, t1) = arm.span;
+        let at = |t: f64| Point2::new(iv0(t), c0 + a * iv0(t).cos() + b * iv0(t).sin());
+        Rim {
+            key: edge(key),
+            arc: Some((circle.clone(), (iv0(t0), iv0(t1)))),
+            ends: arm.ends.map(vertex),
+            uses: vec![Use {
+                plus: false,
+                image: Some([at(t0), at(t1)]),
+                iso: None,
+                curve: Some(ChartCurve::harmonic_for_tests(Harmonic {
+                    p0: [iv0(0.0), c0],
+                    pa: [iv0(0.0), a],
+                    pb: [iv0(0.0), b],
+                    pl: [iv0(1.0), iv0(0.0)],
+                })),
+            }],
+            ..Rim::bare()
+        }
+    });
+    Boundary {
+        closes: false,
+        unmet: None,
+        corners: Vec::new(),
+        sense: geom_brep::FaceSense::ALONG,
+        edges: core::iter::once(rim).chain(arcs).collect(),
+        vertices: BTreeMap::from([(vertex(1), Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)))]),
+        extent: None,
+        loops: [None; 2],
+        walk: None,
+        facts: None,
+    }
+}
+
+/// `read` of the wall's presentation in `cell`, the rim and its vertex on
+/// the shared cell, every edge in reach.
+fn read_in<R>(
+    b: &Boundary,
+    (u, v): Cell,
+    read: impl FnOnce(Result<Presentation<'_>, Unpresented>) -> R,
+) -> R {
+    let s = cylinder();
+    let local = Local {
+        edges: (0..b.edges.len()).collect(),
+        vertices: vec![vertex(1)],
+    };
+    let piece = Piece {
+        toward: None,
+        face: FaceKey::default(),
+        surface: &s,
+        whole: false,
+        boundary: b,
+        u,
+        v,
+        local: &local,
+        ball: Ball::holding(origin(), origin()),
+    };
+    read(present_chart(&piece, &[0], &[vertex(1)], band()))
+}
+
+/// The square cell of half-side `h` about the vertex.
+fn about(h: f64) -> Cell {
+    ((-h, h), (-h, h))
+}
+
+/// Why the wall is not presented in `cell`, or `None` where it is, by the
+/// rim: its side at `v = 0` the zero, the face above it.
+fn refused(b: &Boundary, cell: Cell) -> Option<Unpresented> {
+    read_in(b, cell, |got| match got {
+        Ok(Presentation::Of(q)) => {
+            assert!(
+                matches!(&q.zero, Zero::Side(Side::YLo, along) if along.edges == [edge(10)]),
+                "read by the rim: {:?}",
+                q.zero
+            );
+            assert!(
+                q.y.0 >= -1e-12 && q.y.1 > 0.0,
+                "the face's side alone: {:?}",
+                q.y
+            );
+            None
+        }
+        Ok(_) => panic!("one presentation, by the rim"),
+        Err(e) => Some(e),
+    })
+}
+
+/// **Two arcs tangent to the rim at its vertex, bending onto the face's
+/// side, are read by the rim alone, in cells of any size about it**; so are
+/// two at a decided angle onto it, and one of each. Red if the rim's vertex
+/// is typed unread, or if an arc running back along the rim is not asked at
+/// order two.
+#[test]
+fn a_rim_is_read_through_its_vertex_where_two_arcs_leave_it_onto_the_face() {
+    let tangent = halves(0.75, 0.0);
+    // `v = |sin u|` about the vertex: 45° up on both sides.
+    let [up, _] = halves(0.0, 1.0);
+    let [_, down] = halves(0.0, -1.0);
+    let steep = [up, down];
+    let mixed = [tangent[0].clone(), steep[1].clone()];
+    for (what, arms) in [("tangent", &tangent), ("steep", &steep), ("mixed", &mixed)] {
+        for h in [0.1, 1e-3, 1e-6] {
+            let b = wall(arms, 1, true);
+            assert_eq!(refused(&b, about(h)), None, "{what}, a cell of {h}");
+        }
+    }
+}
+
+/// **An arc that crosses to the partner's side is never read past**, the
+/// other arc left as it was: tangent and bending off the face, before the
+/// vertex or after it, whatever the cell; or at a decided angle off it,
+/// which is a fact of the face and `Structural`. Red if the arcs are not
+/// asked how they leave the vertex.
+#[test]
+fn an_arc_leaving_the_rims_vertex_across_it_is_not_read() {
+    let (onto, off) = (halves(0.75, 0.0), halves(-0.75, 0.0));
+    let [_, steep_before] = halves(0.0, 1.0);
+    let [steep_after, _] = halves(0.0, -1.0);
+    for h in [0.1, 1e-3, 1e-6] {
+        for (what, arms) in [
+            ("after", [off[0].clone(), onto[1].clone()]),
+            ("before", [onto[0].clone(), off[1].clone()]),
+        ] {
+            let got = refused(&wall(&arms, 1, true), about(h));
+            assert!(got.is_some(), "bending off it {what} the vertex, at {h}");
+        }
+        for (what, arms) in [
+            ("after", [steep_after.clone(), onto[1].clone()]),
+            ("before", [onto[0].clone(), steep_before.clone()]),
+        ] {
+            assert_eq!(
+                refused(&wall(&arms, 1, true), about(h)),
+                Some(Unpresented::Structural(Stuck::at(vertex(1)))),
+                "falling across it {what} the vertex, at {h}"
+            );
+        }
+    }
+}
+
+/// **An arc whose bend off the rim is not decided is not read**: one on the
+/// rim itself, and one whose bend is an enclosure holding zero. Red if order
+/// two admits a bend that is not decided onto the face.
+#[test]
+fn an_arc_whose_bend_off_the_rim_is_undecided_is_not_read() {
+    let [_, before] = halves(0.75, 0.0);
+    let slack = Interval::from_bounds(-1e-12, 1e-12);
+    for (what, c) in [("on the rim", iv0(0.0)), ("either side of it", slack)] {
+        let after = Arm {
+            v: [c, -c, iv0(0.0)],
+            span: (0.0, PI),
+            ends: [1, 2],
+        };
+        let b = wall(&[after, before.clone()], 1, true);
+        for h in [0.1, 1e-3, 1e-6] {
+            assert_eq!(
+                refused(&b, about(h)),
+                Some(Unpresented::Local(None)),
+                "{what}, a cell of {h}"
+            );
+        }
+    }
+}
+
+/// **An arc that leaves onto the face and comes back across the rim in the
+/// cell is not read there, and is in a smaller one**: `v = ½·sin u` over
+/// `u` to 4, which crosses at `π`. Red if an arc is asked about its vertex
+/// alone.
+#[test]
+fn an_arc_that_comes_back_across_the_rim_in_the_cell_is_not_read() {
+    let [_, before] = halves(0.75, 0.0);
+    let after = Arm {
+        v: [iv0(0.0), iv0(0.0), iv0(0.5)],
+        span: (0.0, 4.0),
+        ends: [1, 2],
+    };
+    let b = wall(&[after, before], 1, true);
+    assert_eq!(refused(&b, about(0.1)), None, "about the vertex");
+    let far = ((-0.1, 3.5), (-0.2, 0.6));
+    assert!(refused(&b, far).is_some(), "a cell holding the crossing");
+}
+
+/// **A copy of an arc a turn on, in the cell across the rim, is not passed
+/// over**: `v = ½·sin u` over a hair less than a turn leaves the vertex onto
+/// the face and is below the rim past `π`, so its last stretch lies just
+/// before the vertex, a turn back, on the partner's side.
+/// Red if only the arc's copy through the vertex is asked.
+#[test]
+fn an_arcs_copy_a_turn_on_across_the_rim_is_not_passed_over() {
+    let [_, before] = halves(0.75, 0.0);
+    // Onto the face from the vertex, below the rim over (π, 2π).
+    let after = Arm {
+        v: [iv0(0.0), iv0(0.0), iv0(0.5)],
+        span: (0.0, TURN - 0.05),
+        ends: [1, 2],
+    };
+    let b = wall(&[after, before], 1, true);
+    let cell = ((-0.1, 0.1), (-0.1, 0.1));
+    assert!(refused(&b, cell).is_some());
+}
+
+/// **What the reading takes for its rim** ([`closed_line_at`]): the shared
+/// line a full turn, closed at the vertex the arcs leave. Not one that
+/// closes at another vertex, whose own join the arcs do not end at; not one
+/// whose image is no full line, whose join may be a corner; not one the pair
+/// does not share; nor one on another chart. A third arc is held as the
+/// other two are.
+#[test]
+fn only_a_shared_full_line_closed_at_the_arcs_vertex_is_read_so() {
+    let arms = halves(0.75, 0.0);
+    let s = cylinder();
+    let at = |b: &Boundary, near: &[usize]| {
+        closed_line_at(&s, b, &(0..b.edges.len()).collect::<Vec<_>>(), near)
+    };
+    assert_eq!(
+        at(&wall(&arms, 1, true), &[0]),
+        Some((0, vertex(1))),
+        "the rim"
+    );
+    assert_eq!(at(&wall(&arms, 3, true), &[0]), None, "closed elsewhere");
+    assert_eq!(at(&wall(&arms, 1, false), &[0]), None, "no full line");
+    assert_eq!(at(&wall(&arms, 1, true), &[1]), None, "not shared");
+    let b = wall(&arms, 1, true);
+    assert_eq!(
+        closed_line_at(&unit_sphere(), &b, &[0, 1, 2], &[0]),
+        None,
+        "on a sphere"
+    );
+    let [third, _] = halves(1.5, 0.0);
+    let three = |third: Arm| wall(&[arms[0].clone(), arms[1].clone(), third], 1, true);
+    assert_eq!(refused(&three(third), about(0.01)), None, "a third onto it");
+    let [third, _] = halves(-1.5, 0.0);
+    assert!(
+        refused(&three(third), about(0.01)).is_some(),
+        "a third across it"
+    );
+}
+
+/// **Two such walls on one cylinder, on one side of the rim they share, are
+/// never parted**: folded back over each other, they meet all along it.
+#[test]
+fn two_such_walls_folded_over_each_other_are_not_parted() {
+    let b = wall(&halves(0.75, 0.0), 1, true);
+    let s = cylinder();
+    let local = Local {
+        edges: vec![0, 1, 2],
+        vertices: vec![vertex(1)],
+    };
+    let near = Near {
+        edges: vec![(0, 0)],
+        vertices: vec![vertex(1)],
+    };
+    let none = FacePoses::default();
+    for h in [0.1, 1e-3, 1e-6] {
+        let (u, v) = about(h);
+        let cell = Piece {
+            toward: None,
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let got = first_order(&cell, &cell, &near, band(), true, (&none, &none));
+        assert!(
+            !matches!(got, Outcome::Certified { .. }),
+            "a cell of {h}: {got:?}"
+        );
+    }
+}
