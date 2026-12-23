@@ -53,12 +53,43 @@ the torus's axis, or both tori's; its radius is the tube's, which the two
 walls share; its centre is one ring radius from each torus's centre, and on
 the cylinder's axis, which is normal to the plane.
 
-**One thing to settle first**: `tangent_locus`'s contract is that each
-carrier lies on one side of the other. That fails here (argued, not
-measured): two legs of different curvature part from the circle in
-proportion to the cosine of the angle round it, which changes sign, so
-the surfaces cross at two points of the circle. So this is not one more
-arm of that function, unless its contract is restated for its readers.
+The two walls share their normals along that circle too, so it is a tangent
+locus whichever side of the other each wall lies on.
+
+**What to settle first**: `tangent_locus` also promises that each of its
+carriers lies wholly on one side of the other ("the separation invariant",
+in its docs), and these do not. Measured on the exact surfaces, with one
+wall read at arc length s past the circle and φ the angle round it from the
+torus's axis side:
+
+| pair (tube 0.25) | distance / s² at φ = 0 | at φ = 180° | sign changes, s = 0.1 | s = 0.001 |
+|---|---|---|---|---|
+| cylinder, ring 1 | −0.667 | +0.400 | φ = 89.43°, 270.57° | 90.000°, 270.000° |
+| rings 1 and 1, opposite sides | +0.600 | −1.667 | 91.15°, 268.85° | 90.000°, 270.000° |
+| rings 1 and 2, opposite sides | +0.500 | −1.071 | 90.86°, 269.14° | 90.000°, 270.000° |
+| rings 1 and 2, the same side | +0.214 | −0.278 | 90.29°, 269.71° | 90.000°, 270.000° |
+
+(The ratios are at s = 0.001.) So the walls part at second order, to
+opposite sides on the inside and the outside of the bend, and cross through
+each other at the circle's two points 90° from the bend's plane. The signs
+are the same before and after the circle.
+
+Who reads the promise, all in `crates/topo/src/boolean/`:
+
+- `reduce.rs`, `curved_face_arm`: a covered line with an end on the other
+  carrier is a touch and never an entry, because its residual has one sign.
+- `mod.rs`, `GluedPairs::index` and `GluedPairs::one_sided`: a verified
+  tangency along a line or a coaxial circle certifies a side in both
+  directions.
+
+The boolean's own table for a tangency along a rim already leaves these pairs
+out, for this reason (`mod.rs`, `tangency_certifies_side`: two tori, or a
+torus and a cylinder, joined along a meridian "diverge quadratically past
+it, so each crosses the other's continuation").
+
+The importer (`build.rs`, `tangent`) needs the circle alone and reads no
+side. So a function of its own for the shared section circle, which promises
+no side, would serve it without a change to `tangent_locus`'s contract.
 
 ## Done when
 
