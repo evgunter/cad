@@ -6,6 +6,7 @@ status: review
 opened: 2026-12-23
 priority: P1
 cost: M
+pr: 10004
 branch: boxfinish/a-shared-chart-areas-sign-over-a-box
 refs: [a-shared-chart-areas-sign-is-undecided-at-a-sixteenth-of-the-tolerance-where-main-certifies]
 ---
