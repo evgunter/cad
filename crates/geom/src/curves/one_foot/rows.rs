@@ -439,3 +439,327 @@ fn a_splines_rounding_scale_bounds_every_coordinate_its_evaluation_reads() {
         at::<Interval>(&carrier, what);
     }
 }
+
+// ===== review probes (not the PR's) =====
+
+/// The scale the search read before: the carrier's whole cover's box.
+fn cover_scale(carrier: &Curve3<f64>) -> f64 {
+    let (lo, hi) = carrier.domain();
+    carrier.cover_over_at(lo, hi).map_or(f64::INFINITY, |c| {
+        let (lo, hi) = c.box_in(&crate::cover::BoxAxes::World);
+        crate::net::largest_coordinate(&[lo, hi])
+    })
+}
+
+fn net_scale(carrier: &Curve3<f64>) -> f64 {
+    let (lo, _) = carrier.domain();
+    super::with_reads(carrier, |reads| (reads.far)(lo, lo.next_up()))
+}
+
+struct Lcg(u64);
+impl Lcg {
+    fn next(&mut self) -> f64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        #[allow(clippy::cast_precision_loss)]
+        let x = (self.0 >> 11) as f64 / (1u64 << 53) as f64;
+        x
+    }
+}
+
+#[test]
+fn probe_cover_scale_against_net_scale() {
+    let mut r = Lcg(7);
+    let (mut above, mut worst, mut worst_ratio_new_old) = (0, 0.0f64, 1.0f64);
+    let total = 400;
+    for k in 0..total {
+        let n = 6 + (k % 20);
+        let off = [0.0, 3.0, 900.0, -77.7][k % 4];
+        let pts: Vec<[f64; 3]> = (0..n)
+            .map(|_| {
+                [
+                    off + 10.0 * r.next() - 5.0,
+                    off * 0.3 + 4.0 * r.next(),
+                    r.next(),
+                ]
+            })
+            .collect();
+        let ws: Vec<f64> = (0..n)
+            .map(|_| {
+                if k % 3 == 0 {
+                    1.0
+                } else {
+                    10f64.powf(4.0 * r.next() - 2.0)
+                }
+            })
+            .collect();
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let c = spline(n, |s| pts[s as usize], |i| ws[i]);
+        let (old, new) = (cover_scale(&c), net_scale(&c));
+        if old > new {
+            above += 1;
+            worst = worst.max((old - new) / new);
+        }
+        worst_ratio_new_old = worst_ratio_new_old.max(new / old);
+    }
+    for centre in [0.0, 900.0, 0.1, 123.456] {
+        let c = periodic(centre);
+        let (old, new) = (cover_scale(&c), net_scale(&c));
+        println!(
+            "periodic {centre}: old {old:e} new {new:e} diff {:e}",
+            old - new
+        );
+    }
+    println!(
+        "PROBE cover>net in {above} of {total}; worst relative excess {worst:e}; largest new/old {worst_ratio_new_old}"
+    );
+}
+
+/// A light-weighted control point `d` off, weight `w`.
+fn bend_at(d: f64, w: f64) -> Curve3<f64> {
+    spline(
+        12,
+        move |s| [s, if s == 6.0 { -d } else { 0.0 }, 0.0],
+        move |i| if i == 6 { w } else { 1.0 },
+    )
+}
+
+#[test]
+fn probe_a_far_light_control_point_unposes_the_steep_bracket() {
+    for (d, w) in [
+        (10.0, 1e-2),
+        (100.0, 1e-3),
+        (500.0, 2e-4),
+        (900.0, 1.1e-4),
+        (990.0, 1e-4),
+        (1000.0, 1e-4),
+        (1100.0, 1e-4),
+        (2000.0, 5e-5),
+        (1e4, 1e-5),
+        (1e6, 1e-7),
+    ] {
+        let c = bend_at(d, w);
+        for (t, gap) in [(2.3, 1e-3), (5.7, 1e-3), (5.7, 0.5), (8.1, 3.0)] {
+            let p = c.eval(t);
+            let q = Point3::new(p.x, p.y + gap, p.z + gap);
+            let run = |far: Option<f64>, reach: f64| {
+                super::with_reads(&c, |reads| {
+                    let f = move |_: f64, _: f64| far.unwrap();
+                    let reads2 = super::Reads {
+                        far: if far.is_some() { &f } else { reads.far },
+                        ..*reads
+                    };
+                    search(&reads2, q, t + 1e-3, None, band(), reach)
+                })
+            };
+            let show = |f: FootSearch| match f {
+                FootSearch::Root(e) => format!(
+                    "{:?} reach {:.3e} width {:.3e} lever {:.4e}",
+                    e.posed(),
+                    e.reach(),
+                    e.bracket().1 - e.bracket().0,
+                    e.lever()
+                ),
+                other => format!("{other:?}"),
+            };
+            let old = cover_scale(&c);
+            let r = geom_core::tolerance::SESSION_BOX_EXTENT;
+            println!(
+                "PROBE d={d:e} w={w:e} t={t} gap={gap}: old scale {old:.4} new {:.4}\n   old: {}\n   new: {}",
+                net_scale(&c),
+                show(run(Some(old), r)),
+                show(run(None, r))
+            );
+            let settled = c.settle_foot(q, t + 1e-3, None, band(), r);
+            println!("   settle(new): {settled:?}");
+        }
+    }
+}
+
+/// The scatter of the f64 residual over adjacent floats about a foot,
+/// as a distance along the carrier, in units of 2^-53·(L ÷ s).
+#[test]
+fn probe_residual_rounding_against_the_lever() {
+    let wavy = |o: f64| move |s: f64| [s - o, (0.7 * s).sin() + o, 0.1 * s];
+    let tiny = |s: f64| [900.0 + 1e-3 * s, 900.0 + 1e-3 * (0.7 * s).sin(), 1e-4 * s];
+    let uneven = |i: usize| [1.0, 40.0, 0.02][i % 3];
+    let wild = |i: usize| [1.0, 1e6, 1e-6][i % 3];
+    let one = |_: usize| 1.0;
+    let cases: Vec<(&str, Curve3<f64>)> = vec![
+        ("plain at origin", spline(12, wavy(0.0), one)),
+        ("plain 900 out", spline(12, wavy(900.0), one)),
+        ("uneven", spline(12, wavy(0.0), uneven)),
+        ("uneven 900 out", spline(12, wavy(900.0), uneven)),
+        ("wild weights", spline(12, wavy(0.0), wild)),
+        ("wild weights 900 out", spline(12, wavy(900.0), wild)),
+        ("tiny feature 900 out", spline(12, tiny, one)),
+        ("tiny feature 900 out uneven", spline(12, tiny, uneven)),
+        ("bend 1000", bend_at(1000.0, 1e-4)),
+        ("periodic 900", periodic(900.0)),
+    ];
+    for (what, c) in cases {
+        let (lo, hi) = c.domain();
+        let (old, new) = (cover_scale(&c), net_scale(&c));
+        for frac in [0.13, 0.37, 0.52, 0.81] {
+            for gap in [1e-3, 1.0] {
+                let t0 = lo + (hi - lo) * frac;
+                let (p, d1, _) = c.jet_at(t0);
+                // q off the curve along a normal
+                let n = d1.cross(Vec3::new(0.3, 0.2, 1.0));
+                let n = n * (gap / n.norm());
+                let q = p + n;
+                let ulp = t0.next_up() - t0;
+                let m = 400;
+                let xs: Vec<f64> = (0..m).map(|k| f64::from(k) - 200.0).collect();
+                let gs: Vec<f64> = xs
+                    .iter()
+                    .map(|k| {
+                        let (c0, d, _) = c.jet_at(t0 + k * ulp);
+                        d.dot(q - c0)
+                    })
+                    .collect();
+                // least squares line
+                let mf = f64::from(m);
+                let (sx, sy) = (xs.iter().sum::<f64>(), gs.iter().sum::<f64>());
+                let sxx: f64 = xs.iter().map(|x| x * x).sum();
+                let sxy: f64 = xs.iter().zip(&gs).map(|(x, y)| x * y).sum();
+                let b = (mf * sxy - sx * sy) / (mf * sxx - sx * sx);
+                let a = (sy - b * sx) / mf;
+                let noise = xs
+                    .iter()
+                    .zip(&gs)
+                    .map(|(x, y)| (y - a - b * x).abs())
+                    .fold(0.0, f64::max);
+                let (pc, d1, d2) = c.jet_at(t0);
+                let gp = d2.dot(q - pc) - d1.dot(d1);
+                let speed = d1.norm();
+                let s = -gp / (speed * speed);
+                let along = noise / gp.abs() * speed;
+                let u = f64::EPSILON / 2.0;
+                println!(
+                    "PROBE {what:28} t={t0:6.3} gap={gap:5}: |C'|={speed:.3e} s={s:.3} noise along {along:.3e} m = {:9.1} u·Lold/s = {:9.1} u·Lnew/s  (Lold {:.4e} Lnew {:.4e})",
+                    along / (u * (old + gap) / s),
+                    along / (u * (new + gap) / s),
+                    old + gap,
+                    new + gap
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn probe_cover_scale_on_a_planar_spline() {
+    let mut r = Lcg(11);
+    let (mut above, mut worst, total) = (0, 0.0f64, 600);
+    for k in 0..total {
+        let c0 = [0.1, 900.1, 1.0 / 3.0, 123.456, 7.7e-3, 999.9][k % 6];
+        let n = 6 + (k % 9);
+        let pts: Vec<[f64; 3]> = (0..n)
+            .map(|_| [c0, 0.5 * c0 * r.next(), 0.3 * c0 * r.next()])
+            .collect();
+        let ws: Vec<f64> = (0..n)
+            .map(|_| {
+                if k % 2 == 0 {
+                    1.0
+                } else {
+                    10f64.powf(2.0 * r.next() - 1.0)
+                }
+            })
+            .collect();
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let c = spline(n, |s| pts[s as usize], |i| ws[i]);
+        let (old, new) = (cover_scale(&c), net_scale(&c));
+        if old > new {
+            above += 1;
+            worst = worst.max((old - new) / new);
+        }
+    }
+    println!("PROBE planar: cover>net in {above} of {total}; worst relative excess {worst:e}");
+}
+
+/// **The scale reads every control point and every channel** (review
+/// row): the net's largest coordinate stands at the first control point,
+/// at the last, and in `z` alone, on splines whose curve stands under
+/// it everywhere else. Red where the scale skips an end of the net or a
+/// channel, which the PR's bounding row stays green under.
+#[test]
+fn the_scale_reads_the_nets_first_point_its_last_and_every_channel() {
+    let light = |at: usize| move |i: usize| if i == at { 1e-3 } else { 1.0 };
+    let one = |_: usize| 1.0;
+    for (what, carrier, want) in [
+        (
+            "an interior point light and far in z",
+            spline(
+                12,
+                |s| [s, 0.0, if s == 5.0 { 700.0 } else { 0.0 }],
+                light(5),
+            ),
+            700.0,
+        ),
+        (
+            "the first point the largest",
+            spline(12, |s| [if s == 0.0 { -50.0 } else { s }, 0.0, 0.0], one),
+            50.0,
+        ),
+        (
+            "the last point the largest, in z",
+            spline(12, |s| [s, 0.0, if s == 11.0 { 60.0 } else { 0.0 }], one),
+            60.0,
+        ),
+    ] {
+        for scale in [net_scale(&carrier), {
+            let held: Curve3<Interval> = carrier.fixture_at(geom_core::lift::Embed);
+            let (lo, _) = carrier.domain();
+            super::with_reads(&held, |reads| (reads.far)(lo, lo.next_up()))
+        }] {
+            assert!(
+                scale >= want && scale.is_finite(),
+                "{what}: the scale {scale} is under {want}"
+            );
+        }
+    }
+}
+
+/// **What the net's scale costs at a light, far control point** (review
+/// row, a characterisation and not a requirement): on the PR's own
+/// sharp-bend fixture, a control point 1000 m off at weight 1e-4, the
+/// residual's rounding about a foot is that of the curve's own
+/// coordinates (11 m), and the foot the cover's scale posed steep, two
+/// adjacent floats, is posed shallow under the net's, its reach some
+/// 1e7 times longer. The fix pass decides whether that is wanted; this
+/// row goes red when the answer changes either way.
+#[test]
+fn a_light_far_control_point_poses_its_curves_feet_shallow() {
+    let carrier = bend_at(1000.0, 1e-4);
+    let (t, gap) = (2.3, 1e-3);
+    let p = carrier.eval(t);
+    let q = Point3::new(p.x, p.y + gap, p.z + gap);
+    let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
+    let old = cover_scale(&carrier);
+    assert!(old < 12.0 && net_scale(&carrier) >= 1000.0);
+    let (before, after) = super::with_reads(&carrier, |reads| {
+        let far = move |_: f64, _: f64| old;
+        let covered = super::Reads {
+            far: &far,
+            ..*reads
+        };
+        (
+            search(&covered, q, t + 1e-3, None, band(), reach),
+            search(reads, q, t + 1e-3, None, band(), reach),
+        )
+    });
+    let (FootSearch::Root(before), FootSearch::Root(after)) = (before, after) else {
+        panic!("both searches enclose a root: {before:?}, {after:?}");
+    };
+    assert_eq!(before.posed(), super::Posed::Steep);
+    assert_eq!(after.posed(), super::Posed::Shallow);
+    assert!(
+        after.reach() > 1e6 * before.reach(),
+        "{} against {}",
+        after.reach(),
+        before.reach()
+    );
+}
