@@ -142,9 +142,9 @@ fn at_interval(
         &editor_core::EvalOptions::default(),
         Tol::witness(),
     );
-    let Some(editor_core::NodeResult::Ok(value)) = ev.result(id) else {
-        panic!("the assertion evaluated: {:?}", ev.result(id));
-    };
+    let value = ev
+        .usable(id)
+        .unwrap_or_else(|e| panic!("the assertion evaluated: {e:?}"));
     let editor_core::ValuePayload::Assertion(editor_core::AssertionVerdict::Clearance(report)) =
         &value.payload
     else {

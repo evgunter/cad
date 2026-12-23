@@ -634,8 +634,8 @@ fn a_constraint_on_a_non_placement_is_refused_at_the_edit_door() {
 
 /// The witness these rows attach — bytes with a schema, which is all a
 /// datum is at this layer.
-fn witness() -> editor_core::WitnessDatum {
-    editor_core::WitnessDatum {
+fn witness() -> editor_core::witness::WitnessDatum {
+    editor_core::witness::WitnessDatum {
         schema: 1,
         bytes: b"onepred".to_vec(),
     }

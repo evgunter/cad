@@ -1549,28 +1549,6 @@ impl<'a> Equation<'a> {
         }
         (cut(fitting), true)
     }
-
-    /// **What is said around a field holding the written formula** —
-    /// the expression where one drives the value, the value where it is
-    /// literal: the words ahead of it (`<name> =`) and after it
-    /// (`= <value>`, where an expression drives the value).
-    #[must_use]
-    pub fn around_written(&self) -> (Option<String>, Option<String>) {
-        let held = if self.expression.is_some() {
-            Part::Expression
-        } else {
-            Part::Value
-        };
-        let words = self.words();
-        let at = words
-            .iter()
-            .position(|(part, _)| *part == held)
-            .unwrap_or(words.len());
-        (
-            Self::said(&words[..at]),
-            Self::said(words.get(at + 1..).unwrap_or_default()),
-        )
-    }
 }
 
 impl core::fmt::Display for Equation<'_> {
@@ -1690,8 +1668,7 @@ fn computed(driver: &SlotDriver, value: &Result<Reading, SlotFault>) -> bool {
 
 /// **A formula said with what it reads under `doc`** ([`Equation`]),
 /// `written` as the person reads it and named `name`
-/// ([`value_equation`], `written` its source). What a text field holding a formula as typed says beside it
-/// ([`Equation::around_written`]).
+/// ([`value_equation`], `written` its source).
 ///
 /// The formula is read with its names resolved under `doc`
 /// (`Doc::resolve`; a name it does not hold reads nothing), and
@@ -2264,12 +2241,26 @@ pub fn typed_formula(
     value: SlotValue,
     unit: Option<UnitDef>,
 ) -> Result<Formula, pncad::document::DimensionError> {
+    typed_literal(slot.expr_dimension(), value, unit)
+}
+
+/// **The literal a number typed at `dimension` writes**, remembering
+/// `unit`: [`typed_formula`]'s, for a field over no slot (a placement's
+/// value or a mate's offset).
+///
+/// # Errors
+///
+/// `Formula::literal`'s: a number that is not finite, or a unit of
+/// another dimension.
+pub fn typed_literal(
+    dimension: Dimension,
+    value: SlotValue,
+    unit: Option<UnitDef>,
+) -> Result<Formula, pncad::document::DimensionError> {
     Ok(match (value, unit) {
         (SlotValue::Count(count), _) => Formula::count(count),
-        (SlotValue::Continuous(v), None) => Formula::literal(v, slot.expr_dimension())?,
-        (SlotValue::Continuous(v), Some(unit)) => {
-            Formula::literal_with_unit(v, slot.expr_dimension(), unit)?
-        }
+        (SlotValue::Continuous(v), None) => Formula::literal(v, dimension)?,
+        (SlotValue::Continuous(v), Some(unit)) => Formula::literal_with_unit(v, dimension, unit)?,
     })
 }
 
@@ -3116,35 +3107,21 @@ mod equation_shape {
 
     /// **The one shape, arm by arm**: driven and literal, named and
     /// named beside — the head a field draws ahead of its number, the
-    /// whole a line says, and what a field holding the written formula
-    /// has said around it.
+    /// whole a line says.
     #[test]
     fn each_arm_says_the_one_shape() {
-        for (equation, head, whole, around) in [
+        for (equation, head, whole) in [
             (
                 said(Some("x"), Some("w/2")),
                 Some("x = w/2 ="),
                 "x = w/2 = 0.05 m",
-                (Some("x ="), Some("= 0.05 m")),
             ),
-            (
-                said(Some("x"), None),
-                Some("x ="),
-                "x = 0.05 m",
-                (Some("x ="), None),
-            ),
-            (
-                said(None, Some("w/2")),
-                Some("= w/2 ="),
-                "= w/2 = 0.05 m",
-                (Some("="), Some("= 0.05 m")),
-            ),
-            (said(None, None), None, "0.05 m", (None, None)),
+            (said(Some("x"), None), Some("x ="), "x = 0.05 m"),
+            (said(None, Some("w/2")), Some("= w/2 ="), "= w/2 = 0.05 m"),
+            (said(None, None), None, "0.05 m"),
         ] {
             assert_eq!(equation.head().as_deref(), head, "{equation:?}");
             assert_eq!(equation.to_string(), whole, "{equation:?}");
-            let (ahead, after) = equation.around_written();
-            assert_eq!((ahead.as_deref(), after.as_deref()), around, "{equation:?}");
         }
     }
 

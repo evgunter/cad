@@ -2,10 +2,13 @@
 id: a-drives-dump-does-not-show-a-disabled-control
 kind: issue
 title: the drive's text dump prints a disabled control exactly as an enabled one, so a scripted drive cannot tell a control that is offered from one that is listed but greyed
-status: open
+status: closed
 opened: 2026-12-13
 priority: P3
 cost: E
+branch: ux/keyboard-menu
+closed: 2026-12-23
+pr: 10089
 ---
 
 
