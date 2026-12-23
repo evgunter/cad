@@ -7039,7 +7039,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     /// exactly zero is a line and any other, a part in `1e12` included,
     /// is an arc turning as its sign says. So the box escalates, on
     /// `Gate::PathArcBulge` read as a proof's inequality
-    /// ([`crate::gate::prove`], the exact-order band: a bulge is a
+    /// ([`geom_core::k_stats::prove`], the exact-order band: a bulge is a
     /// ratio, and its sign is what is asked, not its size against a
     /// length). An enclosure that band itself reads as zero is no wider
     /// than the least positive `f64` about zero and is refused
