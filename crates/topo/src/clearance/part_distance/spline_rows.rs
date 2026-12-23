@@ -21,7 +21,7 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-fn band() -> Band {
+pub(super) fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
@@ -149,12 +149,12 @@ fn inside(chart: &NurbsSurface<f64>, poly: &[(f64, f64)]) -> (Body<f64>, FaceKey
 }
 
 /// The whole of a chart [`between`] made.
-fn whole(chart: &NurbsSurface<f64>) -> (Body<f64>, FaceKey) {
+pub(super) fn whole(chart: &NurbsSurface<f64>) -> (Body<f64>, FaceKey) {
     inside(chart, &rect((0.0, 1.0), (0.0, 1.0)))
 }
 
 /// The unit square of `z = 0` on a cubic net that runs unevenly along `x`.
-fn square() -> NurbsSurface<f64> {
+pub(super) fn square() -> NurbsSurface<f64> {
     let x = [0.0, 0.1, 0.7, 1.0];
     between(
         [0.0, 1.0].map(|y| x.map(|x| p(x, y, 0.0)).to_vec()),
@@ -163,7 +163,7 @@ fn square() -> NurbsSurface<f64> {
 }
 
 /// The quarter of the unit cylinder about `z`, from `x` to `y`, one high.
-fn quarter() -> NurbsSurface<f64> {
+pub(super) fn quarter() -> NurbsSurface<f64> {
     let arc = |z: f64| vec![p(1.0, 0.0, z), p(1.0, 1.0, z), p(0.0, 1.0, z)];
     between(
         [arc(0.0), arc(1.0)],
@@ -171,7 +171,7 @@ fn quarter() -> NurbsSurface<f64> {
     )
 }
 
-fn poses() -> [(&'static str, RigidMotion<f64>); 2] {
+pub(super) fn poses() -> [(&'static str, RigidMotion<f64>); 2] {
     let turned = RigidMotion::rotation_about_normalized_axis(
         Point3::origin(),
         Vec3::new(2.0, 3.0, 6.0).normalize(),
@@ -182,7 +182,7 @@ fn poses() -> [(&'static str, RigidMotion<f64>); 2] {
 }
 
 /// A part's points, moved by a pose.
-enum Part {
+pub(super) enum Part {
     Line(Point3<f64>, Point3<f64>),
     /// A circle of this centre, axis, start direction and radius, over a
     /// span.
@@ -192,14 +192,14 @@ enum Part {
 }
 
 /// A chart, and the face a row makes of it.
-type Face<'a> = (
+pub(super) type Face<'a> = (
     &'a NurbsSurface<f64>,
     &'a dyn Fn(&NurbsSurface<f64>) -> (Body<f64>, FaceKey),
 );
 
 /// `part` read against the face made of `chart`, both moved by
 /// `pose`.
-fn read((chart, face_of): Face<'_>, part: &Part, pose: &RigidMotion<f64>) -> Read {
+pub(super) fn read((chart, face_of): Face<'_>, part: &Part, pose: &RigidMotion<f64>) -> Read {
     let (body, face) = face_of(&chart.map_points(|q| pose.transform_point(q)));
     let p = |q: &Point3<f64>| pose.transform_point(*q);
     let (carrier, (a, b)) = match part {
@@ -233,7 +233,7 @@ fn read((chart, face_of): Face<'_>, part: &Part, pose: &RigidMotion<f64>) -> Rea
 /// Each part against `face`, in each pose: its distance to the face in
 /// closed form, in bands. Past one it clears, and within one it refuses
 /// inside the band.
-fn every_row(face: Face<'_>, rows: &[(&str, Part, f64)]) -> Vec<String> {
+pub(super) fn every_row(face: Face<'_>, rows: &[(&str, Part, f64)]) -> Vec<String> {
     let mut wrong = Vec::new();
     for (pose, motion) in &poses() {
         for (what, part, bands) in rows {

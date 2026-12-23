@@ -7925,13 +7925,68 @@ fn piece_off_cell(
     cell: Cell,
     (piece, along): (&Hull, &[Point3<f64>]),
 ) -> Option<f64> {
-    let hull = Hull::of(surface, cell);
+    let mut hull = Hull::of(surface, cell);
+    if probe_mutant("unweighted")
+        && let Some(chart) = surface.spline_chart()
+    {
+        let flat = NurbsSurface::new(
+            chart.knots_u_f64_interim().clone(),
+            chart.knots_v_f64_interim().clone(),
+            chart.control().iter().map(|p| p.map(mid_of)).collect(),
+            vec![1.0; chart.control().len()],
+        )
+        .ok()?;
+        let flat = Surface::Nurbs(std::sync::Arc::new(flat)).fixture_at(geom_core::lift::Certified);
+        hull = flat.spline_chart()?.rect_net(cell.u, cell.v).and_then(Hull::net)?;
+    }
+    if let Hull::Net(ref mut points) = hull
+        && points.len() > 1
+    {
+        if probe_mutant("net_first") {
+            points.remove(0);
+        }
+        if probe_mutant("net_last") {
+            points.pop();
+        }
+    }
     let Hull::Net(ref net) = hull else {
         return None;
     };
     let net: Vec<_> = net.iter().map(|p| p.map(mid_of)).collect();
-    let gap = support_gap(piece, &hull, nearest_apart(along, &net)?)?;
+    let dir = if probe_mutant("dir_fixed") {
+        Vec3::new(1.0, 2.0, 3.0)
+    } else {
+        let n = nearest_apart(along, &net)?;
+        if probe_mutant("dir_skew") {
+            n + Vec3::new(0.7, -0.4, 0.2) * n.norm()
+        } else if probe_mutant("dir_long") {
+            n * 1e6
+        } else {
+            n
+        }
+    };
+    let gap = support_gap(piece, &hull, dir)?;
+    if probe_mutant("gap_hi") {
+        return Some(gap.hi());
+    }
+    if probe_mutant("gap_mid") {
+        return Some(0.5 * (gap.lo() + gap.hi()));
+    }
+    if probe_mutant("uncertified") {
+        return Some(gap.lo());
+    }
     gap.is_certified().then(|| gap.lo())
+}
+
+/// Reviewer probe: whether the planted fault `name` is on (`PROBE_MUTANT`,
+/// a comma-separated list).
+pub(crate) fn probe_mutant(name: &str) -> bool {
+    thread_local! {
+        static ON: Vec<String> = std::env::var("PROBE_MUTANT")
+            .map(|m| m.split(',').map(str::to_owned).collect())
+            .unwrap_or_default();
+    }
+    ON.with(|on| on.iter().any(|m| m == name))
 }
 
 /// The most steps [`nearest_apart`] takes: each adds one point to a
@@ -8136,6 +8191,12 @@ fn support_gap(ha: &Hull, hb: &Hull, n: Vec3<f64>) -> Option<Interval> {
         return None;
     }
     let gap = |lo: Interval, hi: Interval| {
+        if probe_mutant("far_sides") {
+            return (Interval::from_f64(lo.hi()) - Interval::from_f64(hi.lo())) / n.norm();
+        }
+        if probe_mutant("no_norm") {
+            return Interval::from_f64(lo.lo()) - Interval::from_f64(hi.hi());
+        }
         // from_f64: concrete — a support's outer ends, exact f64 endpoints
         (Interval::from_f64(lo.lo()) - Interval::from_f64(hi.hi())) / n.norm()
     };

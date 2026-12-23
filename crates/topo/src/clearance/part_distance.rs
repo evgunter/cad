@@ -1092,6 +1092,12 @@ fn piece_of(
         floor,
         hull: surface.spline_chart().map(|_| {
             let hull = cover.map_or(Hull::Box(enc), |c| Hull::Chart(Box::new(c)));
+            let hull = if super::probe_mutant("piece_ends") {
+                // from_f64: concrete — reviewer probe
+                Hull::Net([t0, t1].map(|t| carrier.eval(Interval::from_f64(t))).to_vec())
+            } else {
+                hull
+            };
             // from_f64: concrete — parameter places the reading chose, exact f64s
             let at = |t: f64| carrier.eval(Interval::from_f64(t)).map(place_mid);
             let along = [0.0, 0.25, 0.5, 0.75, 1.0].map(|f| at(t0 + (t1 - t0) * f));
@@ -1162,6 +1168,35 @@ const CLOSER_CUTS: u32 = 64;
 /// [`distance_to_face`], stopped at the band after `stall` idle cuts in a
 /// row ([`STALL_CUTS`] is the ask's).
 pub(super) fn read_to_face(
+    at: &PartAt<'_, Interval>,
+    w: &FaceRead<'_>,
+    boundary: &Keyed<Interval>,
+    region: &mut Regions<'_>,
+    band: Band,
+    stall: u32,
+) -> Read {
+    PROBE_CUTS.with(|c| c.set(0));
+    PROBE_IDLE.with(|c| c.set(0));
+    let start = std::time::Instant::now();
+    let read = read_to_face_inner(at, w, boundary, region, band, stall);
+    if std::env::var("PROBE_CUTS").is_ok() {
+        let kind = if w.surface.spline_chart().is_some() { "spline" } else { "analytic" };
+        println!(
+            "PROBE cuts={} idle={} kind={kind} ms={} read={read:?}",
+            PROBE_CUTS.with(core::cell::Cell::get),
+            PROBE_IDLE.with(core::cell::Cell::get),
+            start.elapsed().as_millis()
+        );
+    }
+    read
+}
+
+thread_local! {
+    static PROBE_CUTS: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+    static PROBE_IDLE: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+}
+
+fn read_to_face_inner(
     at: &PartAt<'_, Interval>,
     w: &FaceRead<'_>,
     boundary: &Keyed<Interval>,
@@ -1250,7 +1285,9 @@ pub(super) fn read_to_face(
                 let mut along = stretch.and_then(|s| along_the_normal(&s, w.surface, cell));
                 // Beside a spline face the two are read hull against hull as
                 // well, where the normal does not part them.
-                if along.is_none_or(|along| !past_the_band(along, band)) {
+                if !super::probe_mutant("no_hull")
+                    && along.is_none_or(|along| !past_the_band(along, band))
+                {
                     along = along
                         .into_iter()
                         .chain(off_cell(w.surface, piece, cell))
@@ -1267,7 +1304,7 @@ pub(super) fn read_to_face(
         // Beside a spline face the low end is read first: past the band the
         // pair holds nothing the reading asks, and where its cell lies about
         // the trim is the dearer question.
-        let ahead = piece.hull.is_some().then(low_of);
+        let ahead = (piece.hull.is_some() && !super::probe_mutant("no_ahead")).then(low_of);
         if let Some(low) = ahead.filter(|&low| past_the_band(low, band)) {
             live.push(Pair {
                 piece: piece.clone(),
@@ -1375,7 +1412,12 @@ pub(super) fn read_to_face(
             }
         };
         let cut = halves.is_some();
-        for (piece, cell) in halves.into_iter().flatten() {
+        for (k, (piece, cell)) in halves.into_iter().flatten().enumerate() {
+            if (k == 0 && super::probe_mutant("drop_first"))
+                || (k == 1 && super::probe_mutant("drop_second"))
+            {
+                continue;
+            }
             let kept_low = (pair.low, pair.paid_at);
             place(cell, &piece, kept_low, region, &mut high, &mut live);
         }
@@ -1384,6 +1426,7 @@ pub(super) fn read_to_face(
             return Read::Undecided(RunStop::Floor, (low, high_at));
         }
         cuts += 1;
+        PROBE_CUTS.with(|c| c.set(c.get() + 1));
         // Whether the cut paid ([`STALL_CUTS`]). It pays where it lowers
         // the high end. Else its halves must rise: above their pair's low
         // where that is a distance, which takes a pair off those tied at
@@ -1410,6 +1453,9 @@ pub(super) fn read_to_face(
             halves.iter().all(|p| p.low > pair.low)
         };
         let paid = risen || high.map_or(f64::INFINITY, hi) < high_at;
+        if paid {
+            PROBE_IDLE.with(|c| c.set(c.get().max(idle)));
+        }
         idle = if paid { 0 } else { idle + 1 };
     }
 }
@@ -1468,6 +1514,9 @@ fn bend(samples: &[Point3<f64>]) -> f64 {
 /// piece's (`None`) or the cell's across an axis (`Some`), the greatest of
 /// the three; `None` where the wider is cut instead ([`cut_of`]).
 fn bend_in_the_way(pair: &Pair, w: &FaceRead<'_>, band: Band) -> Option<Option<usize>> {
+    if super::probe_mutant("no_bend") {
+        return None;
+    }
     let (_, along) = &**pair.piece.hull.as_ref()?;
     // Two that meet, with no direction between them, lack all of the band.
     let gap = off_cell(w.surface, &pair.piece, pair.cell).unwrap_or(0.0);
@@ -1502,9 +1551,7 @@ fn bend_in_the_way(pair: &Pair, w: &FaceRead<'_>, band: Band) -> Option<Option<u
         let (u, v) = nearest_in(w.surface, pair.cell, &p.map(Interval::from_f64));
         (*p - w.surface.point_eval(u, v).map(place_mid)).norm()
     };
-    along
-        .iter()
-        .all(|p| off(p) > band.escalate())
+    (super::probe_mutant("no_standoff") || along.iter().all(|p| off(p) > band.escalate()))
         .then_some(which)
 }
 
@@ -3184,6 +3231,10 @@ mod feet_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod spline_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod probe_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
