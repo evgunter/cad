@@ -416,6 +416,76 @@ fn a_wall_back_through_the_bore_it_left_refuses() {
     }
 }
 
+/// The unit bore, its wall opened by a keyway about `-x` over `z`.
+fn keyed_bore((z0, z1): (f64, f64)) -> AtRestBody<f64> {
+    let key = over(vec![rect(-1.6, -0.5, -0.8, 0.5)], z0, z1 - z0);
+    cut(bore(1.0), key)
+}
+
+fn cut(from: Body<f64>, tool: Body<f64>) -> AtRestBody<f64> {
+    let [from, tool] = [from, tool].map(|b| topo::finish(Built::of(b), tol()).unwrap());
+    boolean_body(topo::subtract(&from, &tool, tol()).unwrap()).body
+}
+
+/// A piece whose flat wall runs from the bore's edge to `1.2` of its
+/// radius at `170°`, its material above it, less the box `gone`.
+fn notched_chord(gone: ([f64; 2], [f64; 2])) -> Body<f64> {
+    let to = |r: f64, degrees: f64| {
+        (
+            r * degrees.to_radians().cos(),
+            r * degrees.to_radians().sin(),
+        )
+    };
+    let whole = prism(&[(1.0, 0.0), to(0.5, 136.0), to(1.2, 170.0)]);
+    let ([x0, x1], [z0, z1]) = gone;
+    let notch = over(vec![rect(x0, -1.0, x1, 1.0)], z0, z1 - z0);
+    cut(whole, notch).into_body()
+}
+
+/// **A wall past the bore where no wall of the bore stands beside it is
+/// clear.** The keyway takes the bore's wall away over `z < 0.5`, where
+/// the piece runs out into it; over the bore's wall the piece ends inside
+/// the cavity. The wall and the bore's face each hold the second meeting,
+/// over no common stretch of the line.
+#[test]
+fn a_wall_past_the_bore_over_another_stretch_of_the_line_finishes() {
+    let host = keyed_bore((0.1, 0.5));
+    let piece = notched_chord(([-2.0, -0.7], [0.4, 1.0]));
+    let found = gate(&posed(&host, &piece, 1.0), 2);
+    assert!(found.is_empty(), "{found:?}");
+}
+
+/// **A slight lean off a rod is clear of it, and of a lip over it.** A
+/// flat wall leaning a millionth off a rod bends away from it, and the
+/// step that would pass a second meeting lands centimetres along the wall,
+/// a tenth of a millimetre and more off the rod. It is not through the
+/// rod's own wall there; nor, where the rod has a lip standing over a
+/// groove, the lip's inner wall on the same cylinder and the lip thinner
+/// than the wall stands off it, through the lip.
+#[test]
+fn a_slight_lean_off_a_rod_finishes() {
+    let to = |r: f64, a: f64| Point2::new(r * a.cos(), r * a.sin());
+    let arc = |from: f64, to: f64| ((to - from) / 4.0).tan();
+    let (root, tip, near, lip) = (0.1, 0.01, 0.005, 1.0 + 3e-5);
+    let section = vec![
+        (to(1.0, PI), arc(PI, 2.0 * PI + near)),
+        (to(1.0, near), 0.0),
+        (to(0.9, near), 0.0),
+        (to(0.9, root), 0.0),
+        (to(1.0, root), arc(root, tip)),
+        (to(1.0, tip), 0.0),
+        (to(lip, tip), arc(tip, root + 0.05)),
+        (to(lip, root + 0.05), 0.0),
+        (to(1.0, root + 0.05), arc(root + 0.05, PI)),
+    ];
+    let lipped = over(vec![bulge_loop(section)], 0.0, 1.0);
+    let slight = || dart(0.0, PI / 2.0 - 1e-6);
+    rests([
+        ("a rod", rod(), slight(), 1.0),
+        ("a rod with a lip", lipped, slight(), 1.0),
+    ]);
+}
+
 /// A round wall from the line to a point `0.6, 0.8` of the bore: the
 /// flatter one runs inside the bore, the fuller one is back through it.
 #[test]

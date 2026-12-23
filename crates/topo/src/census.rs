@@ -5623,6 +5623,10 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
                 .ok()
                 .flatten()
                 .is_some_and(|n| {
+                    // A few of the band by the step's making where the wall
+                    // turns back. Where it bends away the meeting is behind
+                    // the line, and at a slight lean the step comes out far
+                    // along the wall, off the cylinder by more.
                     let depth = (foot - past).dot(n.vec());
                     positive("pm_census_ef_wall_back", depth)
                         && positive("pm_census_ef_wall_back", few * two - depth)
