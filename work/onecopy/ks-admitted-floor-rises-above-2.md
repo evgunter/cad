@@ -4,7 +4,7 @@ kind: issue
 title: K's admitted floor rises above 2 in the code ([verdicts], PR 6625)
 status: open
 opened: 2026-11-16
-priority: P2
+priority: P1
 ---
 
 Ev ratified on PR 6625 (2026-11-16, "ok sounds good!") that K's admitted floor is **strictly above 2**. At K > 2 the at-rest gate alone makes a point's piece unique, at any chain length. At K = 2 two non-meeting pieces exactly 2ε apart still tie. DESIGN `[verdicts]` now says so, but the code still admits any K > 1.
@@ -15,3 +15,7 @@ Ev ratified on PR 6625 (2026-11-16, "ok sounds good!") that K's admitted floor i
 - **The three K = 2 fixtures** from the PR's audit: `crates/topo/src/splitting/classify.rs:434` (the tie itself), `crates/topo/src/boolean/join.rs:7685` and `crates/topo/src/pcurves/lift_rows.rs:82`. Move each just above 2, or retire it where its point was the tie.
 
 **Done when:** `admissible(eps, 2.0)` is false and `admissible(eps, 2.0 + δ)` is true where the headroom allows; no doc names a K below 2 as admitted; and the default K = 10 runs unchanged at all three ε.
+
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
+  the code admits runs that the ratified floor forbids, and two design
+  pages carry the exception.
