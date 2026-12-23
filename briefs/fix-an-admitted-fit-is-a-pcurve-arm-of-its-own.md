@@ -13,7 +13,10 @@ Your post-freeze commits `caf2c13d740` and `2f31aef9f62`, and the main merges up
    - **Repeat R1's sweep for the class, not the instance.** Grep every crate's tests (`crates/*/tests`, `#[cfg(test)]` modules, `editor-core`, `demos/`, the python suite's fixtures) for `Pcurve::General` and `General(` read as the lane's row. Run each hit at the head with `--ignore-default-filter` (the slow set by name). Retarget each one the lane now derives. List them in the body.
    - **The lofted cylinder:** narrow `net().is_some()` to `Pcurve::Fitted(_)` and fix its stale doc line, as you offered.
    - **`pcurve_general`'s bending row:** take the relabel's fit at the default band, as you offered, so every (scalar, band) reaches the relabel assertion. Drop the stand-down. If the default band's fit cannot carry the row at `Interval`/1e-12, keep the stand-down and say why in the row.
-   - **The PR body's CI section** says "see below" with nothing below it. Write the verification of record: the hosted run on the head you push, and the main reds on it, each with its GREEN row.
+   - **The PR body's CI section** says "see below" with nothing below
+     it. Write what verified the head you push (a hosted run, or a local
+     run that covers the gate), and the main reds on it, each with its
+     GREEN row.
 2. **A definite gap at a fit is hidden as the lane's frontier** (R2 2 MAJOR, demonstrated; R1 5 MINOR, demonstrated by the unit's own row). `decide_joint_by` (`decision.rs:1964-1970`) turns every definite spline gap into `PinMiss::FitGap` whenever either image is a fit, and reads no envelope. So a disconnected loop at a fit validates as "not yet". FitGap's text ("another fit its certificate admits could meet it") is false for a gap of 0.3 or 1.22 against envelopes of 1e-15.
    - **Fix, as the census row said:** the gap is decided against the two rows' envelopes carried to the chart (the chart's sup stretch, or in metres, whichever the reader already decides in).
      - A gap past the envelopes and the band stays `PinMiss::Discontinuity`, a defect.

@@ -83,7 +83,9 @@ Then build. Every refusal you add or move is typed, and its text is true of its 
 
 ## Checks, then report
 
-- Hosted CI is the verification of record. Mark the PR ready when you want it gated, then poll the run's jobs in the foreground to their end.
+- Verify once, locally or on CI, whichever is faster
+  (`docs/prompts/implementer-discipline.md` §2). Mark the PR ready when
+  you want it gated.
 - Locally, run `scripts/run-gates.sh` and clippy `--all-features`.
 - If a public signature moved, also run `(cd demos/tour && cargo clippy --all-targets -- -D warnings)` and the same in `demos/wild`.
 - `scripts/gates/from-computed-sites.sh` must stay green. Its net-entry census (`NET_ENTRY_CALLERS`, `NET_CERTIFICATES`) names the callers of `admit_net`, so update it if a caller moves.

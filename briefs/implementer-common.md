@@ -14,17 +14,12 @@ your prompt) says what to build. This file says how.
 
 ## How you work
 
-- **Foreground rule, both halves.** Never arm waiters or background
-  chains for your own builds or tests. Launch any job that would outlive
-  a 600 s foreground call `setsid`-detached, output to a file, PID
-  recorded, and poll it in the foreground. A hosted CI wait is the same
-  case: poll the run's jobs API in the foreground (an until-loop inside
-  one call) until it concludes, then report in the same turn.
+- **Long jobs.** Launch any job that would outlive a 600 s foreground
+  call `setsid`-detached, output to a file, PID recorded, and poll it.
 - **Builds.** The container is yours alone (4 vCPU). Use
   `CARGO_TARGET_DIR=/home/user/lane-target`, outside the checkout, and
-  read `git status` before every `git add` (never `-A` unattended).
-  Hosted CI is the verification of record; build locally for type
-  checks and tight test loops. When you change a public signature, run
+  read `git status` before every `git add` (never `-A` unattended). When
+  you change a public signature, run
   `(cd demos/tour && cargo clippy --all-targets -- -D warnings)` and the
   same in `demos/wild` before you push.
 - **Branch.** `git fetch origin && git checkout -b <branch> <base sha>`
@@ -63,18 +58,22 @@ your prompt) says what to build. This file says how.
   the same time on coupled ground. Say in your PR body where your change
   meets theirs. A textual conflict with them is routine: merge, resolve,
   carry on.
-- **CI.** Wait for `gate ok` on your final head, polling in the
-  foreground. A red that is main's own (reproduced on main's tree, or
-  named by an open `work/` row) is not yours: name it and its row.
-  Confirm a run actually started after every push (read the runs list).
+- **Verification.** Verify once, locally or on CI, whichever is faster
+  (`docs/prompts/implementer-discipline.md` §2). List a local run and
+  its head in the PR body; if you leave it to CI, wait for `gate ok` on
+  your final head. A red that is main's own (reproduced on main's tree,
+  or named by an open `work/` row) is not yours: name it and its row. If
+  you rely on a hosted run, confirm it actually started (read the runs
+  list).
 
 ## The report
 
 Your final message is your report, at most 150 lines: the head sha and
-PR number; what you built; what moved and why; CI per job on the final
-head; the sweep, its hit list and its blind spot; each deviation, and
-whether it is better than the brief or owes a follow-up (name the row
-you filed); the rows you filed; what you could not check. Post the same
-report as a comment on your PR, led by `(SCALAR implementer)`, so it
-outlives this session. Then stop and start nothing further: the
-orchestrator sends a fix list into this session after review.
+PR number; what you built; what moved and why; what verified the final
+head, and the result; the sweep, its hit list and its blind spot; each
+deviation, and whether it is better than the brief or owes a follow-up
+(name the row you filed); the rows you filed; what you could not check.
+Post the same report as a comment on your PR, led by
+`(SCALAR implementer)`, so it outlives this session. Then stop and start
+nothing further: the orchestrator sends a fix list into this session
+after review.
