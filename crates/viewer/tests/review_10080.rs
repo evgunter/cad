@@ -291,38 +291,33 @@ mod driven {
         assert_eq!(count(&d, REMOVE), 2, "{}", d.dump());
     }
 
-    /// **One undo takes back one `Add step`**, and the steps before it
-    /// keep their numbers.
+    /// **One undo takes back one `Add step`**, by its button and by its
+    /// keys, and the steps before it keep their numbers.
     #[test]
     fn one_undo_takes_back_one_add_step() {
-        let mut d = profile(
-            "review-undo",
-            Vec2::new(1400.0, 1000.0),
-            &["Add path loop", "pick a verb", "start at", "Add step"],
-        );
-        typed(&mut d, "13 mm");
-        typed(&mut d, "0 mm");
-        click(&mut d, "Add step");
-        typed(&mut d, "13 mm");
-        typed(&mut d, "7 mm");
-        let steps = |d: &Driver| count(d, "line to");
-        assert_eq!(steps(&d), 2);
-        click(&mut d, "Add step");
-        assert_eq!(steps(&d), 3);
-        let ctrl_z = Modifiers::CTRL | Modifiers::COMMAND;
-        for said in ["ctrl-Z", "Escape, ctrl-Z"] {
-            if said.starts_with("Esc") {
-                d.key(Key::Escape, Modifiers::NONE).expect("pressed");
+        for by_keys in [false, true] {
+            let mut d = profile(
+                &format!("review-undo-{by_keys}"),
+                Vec2::new(1400.0, 1000.0),
+                &["Add path loop", "pick a verb", "start at", "Add step"],
+            );
+            typed(&mut d, "13 mm");
+            typed(&mut d, "0 mm");
+            click(&mut d, "Add step");
+            typed(&mut d, "13 mm");
+            typed(&mut d, "7 mm");
+            let steps = |d: &Driver| count(d, "line to");
+            assert_eq!(steps(&d), 2);
+            click(&mut d, "Add step");
+            assert_eq!(steps(&d), 3);
+            if by_keys {
+                d.key(Key::Z, Modifiers::COMMAND).expect("pressed");
+            } else {
+                click(&mut d, "Undo");
             }
-            d.key(Key::Z, ctrl_z).expect("pressed");
-            d.settle().expect("settles");
-            eprintln!("{said}: {} steps, focus {:?}", steps(&d), d.focused());
+            assert_eq!(steps(&d), 2, "{by_keys}: {}", d.dump());
+            assert!(d.shows("7 mm"), "{by_keys}: {}", d.dump());
         }
-        if steps(&d) == 3 {
-            click(&mut d, "Undo");
-        }
-        assert_eq!(steps(&d), 2, "{}", d.dump());
-        assert!(d.shows("7 mm"), "{}", d.dump());
     }
 
     /// **A number typed and not yet left is kept by `Add step`.**
