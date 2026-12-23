@@ -72,32 +72,30 @@ geom_core::decisions! {
         /// A cell of the wall and the tube's gap stands past the
         /// band.
         CylinderGapClear,
-        /// A cell of the wall and the tube's gap is monotone.
-        CylinderGapMonotone,
         /// A cell of the wall and the tube's gap is off the kinks.
         CylinderGapSmooth,
-        /// The slope of the wall and the tube's gap at a cell's end.
-        CylinderGapTurn,
         /// A cell of the wall and the tube's gap is at the narrowest.
         CylinderGapFloor,
         /// The narrowest cell's two bounds on the wall and the tube's
         /// gap disagree.
         CylinderGapStraddle,
+        /// The sweep's cells are spent before any cell of the wall and the tube's gap
+        /// is at the narrowest.
+        CylinderGapBudget,
         /// The gap between the two tubes closes.
         ToriGap,
-        /// A cell of the two tubes's gap stands past the band.
+        /// A cell of the two tubes' gap stands past the band.
         ToriGapClear,
-        /// A cell of the two tubes's gap is monotone.
-        ToriGapMonotone,
-        /// A cell of the two tubes's gap is off the kinks.
+        /// A cell of the two tubes' gap is off the kinks.
         ToriGapSmooth,
-        /// The slope of the two tubes's gap at a cell's end.
-        ToriGapTurn,
-        /// A cell of the two tubes's gap is at the narrowest.
+        /// A cell of the two tubes' gap is at the narrowest.
         ToriGapFloor,
-        /// The narrowest cell's two bounds on the two tubes's gap
+        /// The narrowest cell's two bounds on the two tubes' gap
         /// disagree.
         ToriGapStraddle,
+        /// The sweep's cells are spent before any cell of the two tubes' gap
+        /// is at the narrowest.
+        ToriGapBudget,
         /// The sphere touches the tube.
         SphereGap,
         /// The sphere stands off a touch, past the rounding.
@@ -398,10 +396,10 @@ pub(super) fn swept<N: geom_core::decision::Names, T: Decide>(
 ) -> Result<TorusGap<T>, TorusPoseRefusal> {
     match critical_gap(ring.core(), spine, radii, rows, band) {
         Ok(Gap::Transverse) => Ok(TorusGap::Transverse),
-        Ok(Gap::Tangent { margin, at }) => Ok(TorusGap::Tangent {
+        Ok(Gap::Tangent { margin }) => Ok(TorusGap::Tangent {
             row: rows.gap().predicate().name(),
             margin,
-            at: Some(at),
+            at: None,
         }),
         Err(diag) => Err(TorusPoseRefusal::Undecided {
             question: TorusQuestion::Gap,
@@ -416,14 +414,14 @@ pub enum TorusGap<T: Real> {
     /// Every critical value stands past the band from both levels.
     Transverse,
     /// The surfaces are tangent: the row that decided it, its margin,
-    /// and the core point the sweep read it at (none for a coaxial
-    /// pose's closed form).
+    /// and the one point they touch at, where a closed form reads one.
     Tangent {
         /// The deciding row.
         row: &'static str,
         /// Its `Zero` margin.
         margin: MarginDiag,
-        /// The core point, where the sweep decided it.
+        /// The point of touch, where the pose's closed form reads one: a
+        /// sweep and a tangency along a circle give none.
         at: Option<Point3<T>>,
     },
 }

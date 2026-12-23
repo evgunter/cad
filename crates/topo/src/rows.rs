@@ -509,8 +509,6 @@ geom_core::decisions! {
         Corner,
         /// That side's two readings disagree.
         CornerStraddle,
-        /// Which way a ring winds.
-        Ring,
         /// The direction leaves the first bound inward.
         WedgeAfterLeaving,
         /// The direction is short of the second bound.

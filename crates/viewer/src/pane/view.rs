@@ -288,6 +288,7 @@ fn delta_field(
             field
         })
         .inner;
+    crate::widgets::tabbing::holds_a_value(&field);
     // egui reports `changed` for a text mutation and for nothing else,
     // so this is the keystroke the paragraph above turns on. A field
     // already holding a draft keeps it on the frames between two

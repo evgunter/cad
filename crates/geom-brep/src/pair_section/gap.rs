@@ -1,151 +1,143 @@
-//! **The critical gap of a torus pair** (module docs of
-//! [`super`], the torus poses): whether the two surfaces are tangent,
-//! read on their spines by a certified sweep of the torus's core angle.
-//! It serves the pairs whose critical values have no closed form, a
-//! cylinder's, a cone's or a torus's partner; a sphere's spine is a
-//! point, whose critical values against a core circle are its two
-//! meridian distances ([`super::torus`]).
+//! **The gap of a torus pair** (module docs of [`super`], the torus
+//! poses): whether the two surfaces are tangent, read on their spines by a
+//! sweep of the torus's core angle. It serves the pairs whose critical
+//! values have no closed form, a cylinder's, a cone's or a torus's
+//! partner; a sphere's spine is a point, whose critical values against a
+//! core circle are its two meridian distances ([`super::torus`]).
 //!
-//! It decides whether the pair is tangent and where, and says nothing of
-//! whether a given curve on both surfaces runs along the tangency within
-//! ε.
+//! It decides whether the pair is tangent, and says nothing of whether a
+//! given curve on both surfaces runs along the tangency within ε.
 //!
 //! # Offset duality
 //!
 //! A cylinder and a torus are each the points at distance `ρ` from a
-//! spine: a line, a core circle. Two such surfaces are tangent exactly
-//! where a critical value of the distance between a point of one spine
-//! and a point of the other equals `ρ₁ + ρ₂` or `|ρ₁ − ρ₂|`: at a common
-//! point the normal of each passes through its spine's nearest point, so
-//! the two feet and the point are collinear, which is the critical-point
-//! condition of the spine distance. The gap is how far the critical
-//! values stand from those two levels.
+//! spine: a line, a core circle. At a common point the normal of each
+//! passes through its spine's nearest point, so two such surfaces are
+//! tangent exactly where an offset between the spines, from a point `q` of
+//! one to a point `p` of the other, stands square to both and is `ρ₁ + ρ₂`
+//! or `|ρ₁ − ρ₂|` long, the two **levels**.
 //!
 //! A cone is its own spine, at distance zero, so its levels are both the
-//! torus's `r`. Its distance from a point `p` off its axis is critical at
-//! the feet on the two lines of the double cone in `p`'s meridian plane
-//! through the axis, at signed distances `g± = ρ cos α ∓ h sin α` (`ρ`
-//! and `h` the point's distance from the axis and station along it from
-//! the apex), each line whole and lying on the double cone, so every
-//! foot is on the surface, the apex's included; `|g±|` is the spine
-//! distance of each branch. Where the core crosses the cone's axis every
-//! generator is a foot, and `D` has a kink, as for a circle's axis.
+//! torus's `r`. Its feet from a point `p` off its axis are on the two
+//! lines of the double cone in `p`'s meridian plane, at signed distances
+//! `g± = ρ cos α ∓ h sin α` (`ρ` and `h` the point's distance from the
+//! axis and station along it from the apex), each line whole and lying on
+//! the double cone, so every foot is on the surface, the apex's included.
 //!
-//! The first spine is the torus's core circle, swept by its angle `φ`.
-//! At each point `p(φ)` the spine distance is critical along the second
-//! spine at its foot (the line's foot, or the circle's nearest and
-//! farthest points in `p`'s meridian half-plane), so its critical values
-//! are those of the one-variable functions `D(φ) = |p(φ) − q(φ)|`, one
-//! per branch of the foot, at their critical points. The circle's feet
-//! are unique off its axis; where the core crosses that axis every point
-//! of the circle is a foot, `D` has a kink, and a critical value can sit
-//! on the kink itself.
+//! The torus's core circle is swept by its angle `φ`. At each point `p(φ)`
+//! the foot on the partner's spine is the line's, or the circle's nearest
+//! and farthest in `p`'s meridian half-plane, so `D(φ) = |p(φ) − q(φ)|`,
+//! one function per branch of the foot, is the length of an offset already
+//! square to the partner's spine. What is left to ask of it is its length
+//! and whether it is square to the core.
 //!
-//! # The sweep
+//! # What a cell reads
 //!
-//! The turn is cut into cells. On a cell of half-width `w` about `m`,
-//! `D` moves by at most `R·w` (the spine distance is 1-Lipschitz in
-//! space and `p` moves at the core's speed `R`, kinks included). The
-//! squared distance `G = D²` is smooth off the kinks (a line's is a
-//! trigonometric polynomial, a circle's `|w|² ∓ 2R₂ρ + R₂²` with `ρ` the
-//! distance from its axis, a cone's `(ρ cos α ∓ h sin α)²`), so its slope over the cell is bounded by
-//! Taylor's theorem: `G′(m)` and `G″(m)` read at the point, and a bound
-//! on `|G‴|` over the cell from `|p′| = |p″| = |p‴| = R` (and, for the
-//! circle and the cone, `ρ` bounded below over the cell, the kink's distance). A cell
-//! clears when every branch either
+//! **How far must the partner be moved for the two surfaces to be tangent
+//! at a core point of the cell?** A move is a shift by `s` and a turn by
+//! `θ`, `√(s² + (Rθ)²)` long, the turn levered at the core's radius `R`
+//! (D4's `θ·r`). The cell reads a lower bound on it, to first order in the
+//! move. A tangency's offset is square to the core, `(p − q)·p′ = 0`, and a
+//! level `L` long, so the move has two parts, square to each other:
 //!
-//! - stands past the band from both levels over the whole cell
-//!   (`|D(m) − L| − R·w` definitely positive, or, where `G` is smooth,
-//!   the range of `D` its Taylor bound gives clear of both levels), or
-//! - is smooth on it and monotone, so it holds no critical point:
-//!   `G′ = 2D·D′` vanishes at every critical point of the spine
-//!   distance, its zeros included.
+//! - the **lean** `a = |(p − q)·p′| / pull`, how far the offset leans along
+//!   the core, over the most a metre of move changes that product by
+//!   ([`Sweep::lean`]). `(p − q)·p′` is `G′/2`, `G = D²`;
+//! - the **miss**, what is left of the offset against a level:
+//!   `|√(D² − a²) − L|`, or `|D − L|` for a cone, whose offset is its wall's
+//!   own normal and does not lean as the partner shifts.
 //!
-//! Every cell clearing is a certified [`Gap::Transverse`]: a critical
-//! point of the spine distance lies in some cell, where neither test can
-//! pass unless its value stands past the band.
+//! The move is a length that changes by about a metre per metre the pose
+//! moves, whatever `D` is and however nearly two critical points merge, so
+//! it is decided on its value as read. Within a few ε of the partner's axis
+//! a move turns the foot by a finite angle, which the first order does not
+//! see, so there the lean may be more than the move that undoes it, by at
+//! most `π/2`. What is decided of the critical values, below, does not rest
+//! on it: it takes only that the lean is nothing at one. The slope `D′ = G′/2D` is not such a
+//! length: where the cores nearly cross, a small move turns the offset right
+//! round.
 //!
-//! # The scale of each margin
+//! On a cell of half-width `w` about `m`, `D` moves by at most `R·w`, and
+//! off the kinks `G` and `G′` are bounded by Taylor's theorem from `G′(m)`,
+//! `G″(m)` and a bound on `|G‴|` ([`Sweep::third`]). Across a kink, where
+//! the core crosses the partner's axis, every azimuth is a foot, and the
+//! lean is read whatever the azimuth ([`Round::free`]).
 //!
-//! Every margin is a length, and carries the rounding of the reading it
-//! is made of ([`Reading`]):
+//! # What decides
 //!
-//! - a value test reads `D` against a level, metres of spine distance,
-//!   less `D`'s rounding;
-//! - a slope test first certifies the sign of `G′`: `|G′|`, or the
-//!   monotone test's Taylor lower bound over the cell, `|G′(m)| −
-//!   |G″(m)|·w − |G‴|·w²/2`, is shrunk toward zero by the rounding of
-//!   `G′` and `G″`. A `G′` within its own rounding of zero reads no sign
-//!   at all, however small `D` is, so no rounding is ever divided by
-//!   `D`. What is left is a certified lower bound on `|G′| = 2D·|D′|`,
-//!   and over `2D_hi`, `D_hi` the most `D` reaches, a certified lower
-//!   bound on `|D′| = R·sin θ`, `θ` the angle between the core's tangent
-//!   and the offset `p − q` (`G′ = 2(p − q)·p′`, the foot's own
-//!   variation dropping out, the envelope theorem). That sine levered by
-//!   the core radius is the band's reading (D4's `θ·r`): how far turning
-//!   the core by the angle moves it.
+//! At a critical point of `D` the lean is nothing and the move is `|D − L|`,
+//! first order or not: a cell that holds one reads no lean and clears on
+//! `|D − L|` alone. So a turn whose every cell clears the band has no
+//! critical value within it: [`Gap::Transverse`].
 //!
-//! [`Gap::Tangent`] is decided two ways, each a critical value within
-//! the zero band of a level:
+//! [`Gap::Tangent`] is a critical value within the zero band of a level,
+//! read two ways:
 //!
-//! - **a turn**: on a smooth window `D′` reads definitely negative at one
-//!   end and definitely positive at the other (or the reverse), so a
-//!   critical point lies inside, and the window's bound on `|D − L|`,
-//!   `G`'s Taylor bound about the turn read back through `√`, is decided
-//!   `Zero`. The window is centred where `G′` changes sign, found by
-//!   bisection across the open cell padded by half its width each side
-//!   (a turn on a cut lies inside both neighbours' reach), and shrunk by
-//!   halves until its bound fits the band;
-//! - **the least distance**: the spine distance's global minimum is
-//!   always a critical value, and no larger than `D` anywhere, so `D(m)`
-//!   and the level `|ρ₁ − ρ₂|` both within the zero band decide it. This
-//!   is the tube-circle tangency (equal minor radii, cores touching),
-//!   where `D′` reads no sign.
+//! - **a turn** ([`Sweep::turn_in`]): `G′` reads proved opposite signs at
+//!   two angles, and `D` over the bracket their sign change closes to is
+//!   within the band of a level;
+//! - **the least distance**, always a critical value and no larger than `D`
+//!   anywhere: `D(m)` and the level `|ρ₁ − ρ₂|` both within the band.
 //!
-//! The margin a `Zero` reports is the bound on the gap that was decided:
-//! the window's `|D − L|` bound, or `max(D(m), |ρ₁ − ρ₂|)`, which bounds
-//! `|D_min − |ρ₁ − ρ₂||` from above since `0 ≤ D_min ≤ D(m)`. The gap
-//! itself is not known closer than that.
+//! Beside a fold, where two critical points merge, a pair may stand a move
+//! within the band from a tangency that no critical value of its own shows.
+//! No cell there clears. It escalates, or, within rounding of the fold,
+//! where the slope's own sign is rounding, a turn may read the tangency that
+//! stands that near.
 //!
-//! A critical value on a kink is never read by a turn (no window about
-//! it is smooth), and reads `Zero` only where it is the least distance
-//! and the level is `|ρ₁ − ρ₂|`: any other tangency on a kink escalates.
+//! # The walk
 //!
-//! Any other cell is split, down to a floor where it stands within a
-//! quarter band of the core, or until the cell budget is spent: there it
-//! escalates on its reading of the gap ([`Sweep::floor_refusal`]). Below
-//! the budget a Zero found anywhere outranks an escalation found
-//! elsewhere, since a floor cell's escalation is held while the walk
-//! goes on; the cell that spends the budget escalates at once, on the
-//! held escalation if there is one, without reading the cells left.
+//! The turn is cut into cells whose ends are integer stations ([`Arc`]), so
+//! two cells that meet read the one place there, and coarse cells are read
+//! before fine ones, so that a tangency is found before the cells beside it
+//! are cut. A cell neither clear nor tangent is halved, down to a floor
+//! where its half spans a quarter of the zero band of the core, or until the
+//! cell budget is spent: there it escalates ([`Sweep::refusal`]). A tangency
+//! found anywhere outranks an escalation held from a floor cell; the cell
+//! that spends the budget escalates at once, on the held escalation if there
+//! is one. Where there is none no cell came to the floor, and it escalates
+//! under the pair's `budget` row: the budget is why the sweep stopped.
+//!
+//! # What is trusted
+//!
+//! Each reading is a length read about the partner's own anchor
+//! ([`about_the_anchor`]), so its rounding is that of the pose's own size
+//! and the world origin is not read, and nothing is charged for it (DESIGN
+//! `[simple.conditioned]`). An enclosure scalar holds its own.
+//!
+//! The verdict log holds the answer alone, one verdict under the pair's
+//! `gap` row, `Zero` tangent and `Positive` transverse, so every scalar
+//! that answers alike logs alike. A refusal splices the cells' readings
+//! back, since they are its cause.
 
 pub(crate) use crate::rows::GapRows;
 use geom::Conic as _;
-use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
-use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, decide_reported, gate_rejection, straddle};
+use geom_core::bisect::{Budget, Exhausted, Step, bisect_breadth_within};
+use geom_core::decision::{Escalation, Names};
+use geom_core::k_stats::{decide, decide_reported, gate_rejection, prove, straddle};
 use geom_core::{
-    Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Rounded, Sign, SizedPass, Vec3,
-    rounding_charge,
+    Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SizedPass, Vec3,
 };
 
 use crate::piece::{Side, Taylor, sign_change};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 
+/// The halvings of the turn the first cut makes: 32 cells.
+const GAP_START: u32 = 5;
+/// The halvings of the turn past which a cell's middle is not a place of
+/// its own at `f64`.
+const GAP_FINEST: u32 = 50;
+/// The most cells one sweep reads before it escalates.
+const GAP_CELLS: usize = 1 << 14;
+
 geom_core::decisions! {
     /// What the critical gap's sweep reads of its derivative.
     pub enum GapSweepRead {
-        /// The derivative's slope keeps one sign.
+        /// `G′`'s sign beside a cell and at a halving towards a turn,
+        /// proved.
         TurnSlope,
     }
 }
-
-/// The cells the first cut makes of the turn.
-const GAP_START: usize = 32;
-/// The most cells one sweep reads before it escalates.
-const GAP_CELLS: usize = 1 << 14;
-/// The window sizes a turn is tried at, each half the last.
-const GAP_WINDOWS: u32 = 32;
 
 /// **A torus's core circle**, swept by its angle, on the torus's own
 /// frame, whose basis is unit and square.
@@ -162,14 +154,6 @@ impl<T: Real> Core<T> {
         Self {
             circle: geom::Circle::new(*frame, radius),
         }
-    }
-
-    pub(crate) fn point(self, phi: T) -> Point3<T> {
-        self.circle.point_at(phi)
-    }
-
-    fn velocity(self, phi: T) -> Vec3<T> {
-        self.circle.derivative_at(phi)
     }
 }
 
@@ -197,20 +181,9 @@ pub(crate) enum Spine<T: Real> {
     },
 }
 
-impl<T: Real> Spine<T> {
-    /// The spine's anchor and the most its points stand from it in a
-    /// reading: what the reading's coordinates are made of.
-    fn anchor(self) -> (Point3<T>, T) {
-        match self {
-            Self::Line(line) | Self::Cone { axis: line, .. } => (line.origin, T::zero()),
-            Self::Circle { axis, radius } => (axis.origin, radius),
-        }
-    }
-}
-
 /// **What the gap decided.**
 #[derive(Clone, Copy, Debug)]
-pub enum Gap<T: Real> {
+pub enum Gap {
     /// Every critical value stands past the band from both levels.
     Transverse,
     /// A critical value stands within the zero band of a level: the
@@ -218,80 +191,196 @@ pub enum Gap<T: Real> {
     Tangent {
         /// The verdict's margin: the bound on the gap that was decided
         /// `Zero` (module docs).
-        margin: geom_core::MarginDiag,
-        /// The core point the critical value was read at.
-        at: Point3<T>,
+        margin: MarginDiag,
     },
 }
 
-/// One branch of the spine distance read at one angle: `D`, and the
-/// squared distance `G = D²`'s first two derivatives there, in metres
-/// squared per radian, each with a first-order estimate of its rounding
-/// in the `f64` lane's sense ([`rounding_charge`]): how far it stands,
-/// as evaluated, from its value in real arithmetic at the same angle.
-///
-/// A reading is made of coordinates of size `s`, the core's centre and
-/// radius and the spine's anchor and radius, so the offset `w = p − o`
-/// carries a charge of `s` (the sine and cosine, the core point, the
-/// difference). `D = |Πw|` carries that and its own root. `G′ = 2Πw·Πp′`
-/// carries it levered by `|p′| = R`, and its own product of size
-/// `2R·|w|`; `G″ = 2(|Πp′|² + Πw·Πp″)` the same with `|p″| = R`. A
-/// circle's branch adds `2R₂` times the rounding of `ρ′` and `ρ″`, whose
-/// quotients by `ρ` grow as the core nears the circle's axis: at a kink
-/// no slope reads at all. A cone's branch reads `g = ρ cos α ∓ h sin α`,
-/// charged `cos α` times `ρ`'s and `sin α` times `h`'s, and carries `g`'s
-/// rounding into `G = g²` by the product rule.
-#[derive(Clone, Copy)]
-struct Reading<T: Real> {
-    d: Rounded<T>,
-    g1: Rounded<T>,
-    g2: Rounded<T>,
-    /// `|p − c|` for the circle, `D` for the line and the cone: what `G‴`'s bound
-    /// reads.
-    reach: T,
-    /// The core point's distance from the partner circle's or cone's
-    /// axis, less its rounding.
-    kink: Option<T>,
-}
-
-impl<T: Real> Reading<T> {
-    /// `G = D²` over the window of half-width `w` about the reading, its
-    /// third derivative at most `third` there.
-    fn swing(&self, third: T, w: T) -> Taylor<T> {
-        Taylor::over([self.d.square(), self.g1, self.g2], third, w)
-    }
-
-    /// Lower and upper bounds on `|D − L|` over a cell `reach` metres of
-    /// core about the reading, `L` the level nearer `D`.
-    fn apart(&self, levels: [T; 2], reach: T) -> (T, T) {
-        let near = nearest(self.d, levels);
-        (near.room() - reach, near.magnitude() + reach)
-    }
-
-    /// `G′` moved toward zero by its bound, so a sign read on it is the
-    /// exact `G′`'s, and the most `D` can be: what a turn reads.
-    fn turning(&self) -> (T, T) {
-        (self.g1.toward_zero(), self.d.magnitude())
-    }
-
-    /// Bounds on `D` over that window, `G`'s read back through `√`.
-    fn spread(&self, third: T, w: T) -> (T, T) {
-        let g = self.swing(third, w);
-        (g.least.max(T::zero()).sqrt(), g.most.sqrt())
-    }
-}
-
-/// `⟨Πw, Πw⟩`'s first two derivatives along the core, `w = p − o` and
-/// `Π` the projection square to `axis` (none for the whole space):
-/// `(S, S′, S″)`.
-fn squared<T: Real>(w: Vec3<T>, dp: Vec3<T>, ddp: Vec3<T>, axis: Option<Vec3<T>>) -> [T; 3] {
-    let flat = |v: Vec3<T>| match axis {
-        Some(a) => a.cross(v.cross(a)),
-        None => v,
+/// **The pose moved so that the partner's anchor is the origin**: the
+/// core's centre at its offset from the anchor, which for a line is first
+/// slid along it to the foot of the centre. The offset is one difference of
+/// stored coordinates, and no later reading is.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
+fn about_the_anchor<T: Real>(core: Core<T>, spine: Spine<T>) -> (Core<T>, Spine<T>) {
+    let centre = core.circle.frame().origin();
+    let at_origin = |axis: geom::Line<T>| geom::Line {
+        origin: Point3::origin(),
+        dir: axis.dir,
     };
-    let (w, dp, ddp) = (flat(w), flat(dp), flat(ddp));
-    let two = T::from_f64(2.0);
-    [w.dot(w), two * w.dot(dp), two * (dp.dot(dp) + w.dot(ddp))]
+    let (offset, spine) = match spine {
+        Spine::Line(line) => {
+            let (offset, along) = (centre - line.origin, line.dir.get());
+            (
+                offset - along * offset.dot(along),
+                Spine::Line(at_origin(line)),
+            )
+        }
+        Spine::Circle { axis, radius } => (
+            centre - axis.origin,
+            Spine::Circle {
+                axis: at_origin(axis),
+                radius,
+            },
+        ),
+        Spine::Cone { axis, cos, sin } => (
+            centre - axis.origin,
+            Spine::Cone {
+                axis: at_origin(axis),
+                cos,
+                sin,
+            },
+        ),
+    };
+    let circle = core
+        .circle
+        .placed(|frame| frame.with_origin(Point3::origin() + offset));
+    (Core { circle }, spine)
+}
+
+/// **A cell of the turn**: the arc from station `k` to `k + 1` of the
+/// `2^depth` that cut the whole turn.
+#[derive(Clone, Copy, Debug)]
+struct Arc {
+    k: u64,
+    depth: u32,
+}
+
+impl Arc {
+    /// The first cut.
+    fn first() -> impl Iterator<Item = Self> {
+        (0..1 << GAP_START).map(|k| Self {
+            k,
+            depth: GAP_START,
+        })
+    }
+
+    fn halves(self) -> [Self; 2] {
+        let depth = self.depth + 1;
+        [2 * self.k, 2 * self.k + 1].map(|k| Self { k, depth })
+    }
+
+    /// The angle of station `k` of `2^depth`: one number for one place, at
+    /// whatever depth it is named.
+    fn angle<T: Real>(k: u64, depth: u32) -> T {
+        T::tau() * (T::integer(k) / T::integer(1_u64 << depth))
+    }
+
+    /// The cell's ends moved out by half its width, so that a turn on the
+    /// cut between two cells is inside both.
+    fn padded<T: Real>(self) -> (T, T) {
+        let depth = self.depth + 1;
+        let round = |k: u64| Self::angle::<T>(k, depth);
+        // The first cell's reaches back past the turn's start.
+        let from = match self.k {
+            0 => -round(1),
+            k => round(2 * k - 1),
+        };
+        (from, round(2 * self.k + 3))
+    }
+
+    fn middle<T: Real>(self) -> T {
+        Self::angle(2 * self.k + 1, self.depth + 1)
+    }
+
+    fn half_width<T: Real>(self) -> T {
+        Self::angle(1, self.depth + 1)
+    }
+}
+
+/// **One branch of the offset read at one angle**: its length `D`, and
+/// `G = D²`'s first two derivatives there, in metres squared per radian.
+#[derive(Clone, Copy, Debug)]
+struct Reading<T: Real> {
+    d: T,
+    g1: T,
+    g2: T,
+    /// `|p − c|` for the circle, `D` for the line and the cone: what
+    /// `G‴`'s bound reads.
+    reach: T,
+    /// The core's velocity where a shift of the partner reads it: `|Πp′|`
+    /// for the line, its part in the foot's meridian plane for the circle.
+    /// `None` for the cone (module docs).
+    along: Option<T>,
+    /// What a partner about an axis adds.
+    round: Option<Round<T>>,
+}
+
+/// **A foot that turns about the partner's axis** as the core point moves.
+#[derive(Clone, Copy, Debug)]
+struct Round<T: Real> {
+    /// The core point's distance `ρ` from the axis: zero at a kink.
+    rho: T,
+    /// The core's speed across the foot's meridian plane, and the arm the
+    /// foot swings by it: a shift across the plane turns the foot by its
+    /// own length over `ρ`, and `(p − q)·p′` by that turn times the two.
+    /// `|ρ ∓ R₂|` for the circle, `D cos α` for the cone.
+    across: T,
+    arm: T,
+    /// A lower bound on the lean whatever the foot's azimuth, negative
+    /// where it bounds nothing. It moves by at most `2R` a radian.
+    ///
+    /// For the circle, `(p − q)·p′ = w·p′ − R₂ ê·Πp′`, `ê` the way to the
+    /// foot, so it is at least `|w·p′| − R₂|Πp′|`, and a move changes it by
+    /// at most `√(R² + s²)` a metre, `s = |w| + R₂` as long as any offset.
+    /// `w·p′` moves by at most `R(|w| + R)` a radian and `R₂|Πp′|` by `R₂R`.
+    /// For the cone, `g′ = cos α ê·Πp′ ∓ h′ sin α`, which a unit turn at the
+    /// lever `R` moves by one.
+    free: T,
+}
+
+impl<T: Real> Round<T> {
+    /// The least `ρ` can be within `reach` metres of core.
+    fn least_rho(&self, reach: T) -> T {
+        self.rho - reach
+    }
+}
+
+/// The core point `w` from the partner's anchor, its velocity and its
+/// acceleration by the angle.
+struct Motion<T: Real> {
+    w: Vec3<T>,
+    dp: Vec3<T>,
+    ddp: Vec3<T>,
+}
+
+impl<T: Real> Motion<T> {
+    /// The motion flat on the plane square to `axis`.
+    fn flat(&self, axis: Vec3<T>) -> Self {
+        let flat = |v: Vec3<T>| axis.cross(v.cross(axis));
+        Self {
+            w: flat(self.w),
+            dp: flat(self.dp),
+            ddp: flat(self.ddp),
+        }
+    }
+}
+
+/// **The distance `ρ` of the core point from an axis** and how it moves.
+struct Radial<T: Real> {
+    /// `ρ` and its first two derivatives by the angle.
+    rho: [T; 3],
+    /// The core's speed across the meridian plane.
+    across: T,
+    /// The core's speed flat on the axis's plane, `|Πp′|`: read whole and
+    /// not from `ρ′` and `across`, which have no value at a kink.
+    speed: T,
+}
+
+/// `ρ′ = ê·q′` and `ρ″ = |q′ − ê ρ′|²/ρ + ê·q″`, `q` the point flat on the
+/// axis's plane and `ê` its direction. No term is a difference of squares,
+/// so each keeps its digits as `ρ` falls.
+fn radial<T: Real>(m: &Motion<T>, axis: Vec3<T>) -> Radial<T> {
+    let q = m.flat(axis);
+    let (out, rho) = q.w.direction_and_length();
+    let r1 = out.dot(q.dp);
+    let across = (q.dp - out * r1).norm();
+    Radial {
+        rho: [rho, r1, across.powi(2) / rho + out.dot(q.ddp)],
+        across,
+        speed: q.dp.norm(),
+    }
 }
 
 #[expect(
@@ -299,231 +388,142 @@ fn squared<T: Real>(w: Vec3<T>, dp: Vec3<T>, ddp: Vec3<T>, axis: Option<Vec3<T>>
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
 fn read<T: Real>(core: Core<T>, spine: Spine<T>, far: bool, phi: T) -> Reading<T> {
-    let (p, dp) = (core.point(phi), core.velocity(phi));
-    let ddp = core.circle.frame().origin() - p;
+    let p = core.circle.point_at(phi);
+    let m = Motion {
+        w: p - Point3::origin(),
+        dp: core.circle.derivative_at(phi),
+        ddp: core.circle.frame().origin() - p,
+    };
     let big = core.circle.radius();
-    let (two, four) = (T::from_f64(2.0), T::from_f64(4.0));
-    let (anchor, spread) = spine.anchor();
-    let size = (core.circle.frame().origin() - Point3::origin()).norm()
-        + big
-        + (anchor - Point3::origin()).norm()
-        + spread;
-    // The charges of the offset's own products (module docs, `Rounding`).
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let e_w = rounding_charge(size);
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let e1 = rounding_charge(four * big * size);
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let e2 = rounding_charge(two * big * (big + two * size));
+    let two = T::from_f64(2.0);
     match spine {
         Spine::Line(line) => {
-            let [g, g1, g2] = squared(p - line.origin, dp, ddp, Some(line.dir.get()));
-            let d = g.sqrt();
+            let Motion { w, dp, ddp } = m.flat(line.dir.get());
+            let d = w.norm();
             Reading {
-                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                d: Rounded {
-                    value: d,
-                    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                    error: e_w + rounding_charge(d),
-                },
-                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                g1: Rounded {
-                    value: g1,
-                    error: e1,
-                },
-                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                g2: Rounded {
-                    value: g2,
-                    error: e2,
-                },
+                d,
+                g1: two * w.dot(dp),
+                g2: two * (dp.norm_squared() + w.dot(ddp)),
                 reach: d,
-                kink: None,
+                along: Some(dp.norm()),
+                round: None,
             }
         }
-        Spine::Circle {
-            axis:
-                geom::Line {
-                    origin: center,
-                    dir: axis,
-                },
-            radius,
-        } => {
-            // `G = |w|² ∓ 2R₂ρ + R₂²`.
-            let w = p - center;
-            let [n, n1, n2] = squared(w, dp, ddp, None);
+        Spine::Circle { axis, radius } => {
+            let axis = axis.dir.get();
             let Radial {
-                rho,
-                r1,
-                r2,
-                e_rho,
-                e_r1,
-                e_r2,
-            } = radial(w, (dp, ddp), axis.get(), (big, e_w, e1, e2));
-            let sigma = if far { T::one() } else { -T::one() };
-            let h = w.dot(axis.get());
-            let across = rho + sigma * radius;
-            let d = (across.powi(2) + h.powi(2)).sqrt();
+                rho: [rho, r1, r2],
+                across,
+                speed,
+            } = radial(&m, axis);
+            let [h, h1, h2] = [m.w, m.dp, m.ddp].map(|v| v.dot(axis));
+            let out = if far { rho + radius } else { rho - radius };
+            let reach = m.w.norm();
+            let spread = reach + radius;
             Reading {
-                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                d: Rounded {
-                    value: d,
-                    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                    error: e_rho + e_w + rounding_charge(d),
-                },
-                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                g1: Rounded {
-                    value: n1 + two * sigma * radius * r1,
-                    error: e1 + two * radius * e_r1,
-                },
-                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                g2: Rounded {
-                    value: n2 + two * sigma * radius * r2,
-                    error: e2 + two * radius * e_r2,
-                },
-                reach: n.sqrt(),
-                kink: Some(rho - e_rho),
+                d: (out.powi(2) + h.powi(2)).sqrt(),
+                g1: two * (out * r1 + h * h1),
+                g2: two * (r1.powi(2) + out * r2 + h1.powi(2) + h * h2),
+                reach,
+                along: Some((r1.powi(2) + h1.powi(2)).sqrt()),
+                round: Some(Round {
+                    rho,
+                    across,
+                    arm: out.abs(),
+                    free: (m.w.dot(m.dp).abs() - radius * speed)
+                        / (big.powi(2) + spread.powi(2)).sqrt(),
+                }),
             }
         }
-        Spine::Cone {
-            axis:
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-            cos,
-            sin,
-        } => {
-            // `g = ρ cos α ∓ h sin α`, the near branch `−`, and
-            // `G = g²`: `G′ = 2g·g′`, `G″ = 2(g′² + g·g″)`.
-            let w = p - apex;
+        Spine::Cone { axis, cos, sin } => {
+            // `g = ρ cos α ∓ h sin α`, the near branch `−`, and `G = g²`.
+            let axis = axis.dir.get();
             let Radial {
-                rho,
-                r1,
-                r2,
-                e_rho,
-                e_r1,
-                e_r2,
-            } = radial(w, (dp, ddp), axis.get(), (big, e_w, e1, e2));
+                rho: [rho, r1, r2],
+                across,
+                speed,
+            } = radial(&m, axis);
             let tilt = if far { -sin } else { sin };
-            let g = rho * cos - tilt * w.dot(axis.get());
-            let g1 = r1 * cos - tilt * dp.dot(axis.get());
-            let g2 = r2 * cos - tilt * ddp.dot(axis.get());
-            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-            let e_g = cos * e_rho + sin * e_w + rounding_charge(g.abs());
-            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-            let e_g1 = cos * e_r1 + sin * rounding_charge(big) + rounding_charge(g1.abs());
-            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-            let e_g2 = cos * e_r2 + sin * rounding_charge(big) + rounding_charge(g2.abs());
+            let [h, h1, h2] = [m.w, m.dp, m.ddp].map(|v| v.dot(axis));
+            let g = rho * cos - tilt * h;
+            let g1 = r1 * cos - tilt * h1;
+            let g2 = r2 * cos - tilt * h2;
             Reading {
-                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                d: Rounded {
-                    value: g.abs(),
-                    error: e_g,
-                },
-                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                g1: Rounded {
-                    value: two * g * g1,
-                    error: two * (g.abs() * e_g1 + g1.abs() * e_g),
-                },
-                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                g2: Rounded {
-                    value: two * (g1.powi(2) + g * g2),
-                    error: two * (two * g1.abs() * e_g1 + g.abs() * e_g2 + g2.abs() * e_g),
-                },
+                d: g.abs(),
+                g1: two * g * g1,
+                g2: two * (g1.powi(2) + g * g2),
                 reach: g.abs(),
-                kink: Some(rho - e_rho),
+                along: None,
+                round: Some(Round {
+                    rho,
+                    across,
+                    arm: cos * g.abs(),
+                    free: sin * h1.abs() - cos * speed,
+                }),
             }
         }
     }
 }
 
-/// A core point's distance `ρ` from an axis and its first two
-/// derivatives along the core, with their rounding.
-struct Radial<T> {
-    rho: T,
-    r1: T,
-    r2: T,
-    e_rho: T,
-    e_r1: T,
-    e_r2: T,
-}
-
-/// **`ρ = √S` read along the core**, `S = |Πw|²` and `Π` the projection
-/// square to `axis`: `ρ′ = S′/2ρ`, `ρ″ = S″/2ρ − S′²/4ρ³`, with `ρ`'s
-/// rounding and its quotients' through `|S′| ≤ 2ρR` (`big` the core
-/// radius, `e_w`, `e1`, `e2` the offset's charges).
-fn radial<T: Real>(
-    w: Vec3<T>,
-    (dp, ddp): (Vec3<T>, Vec3<T>),
-    axis: Vec3<T>,
-    (big, e_w, e1, e2): (T, T, T, T),
-) -> Radial<T> {
-    let (two, four) = (T::from_f64(2.0), T::from_f64(4.0));
-    let [s0, s1, s2] = squared(w, dp, ddp, Some(axis));
-    let rho = s0.sqrt();
-    let r1 = s1 / (two * rho);
-    let r2 = s2 / (two * rho) - s1.powi(2) / (four * rho.powi(3));
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let e_rho = e_w + rounding_charge(rho);
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let e_r1 = (e1 / two + big * e_rho) / rho + rounding_charge(r1.abs());
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let e_r2 = e2 / (two * rho)
-        + s2.abs() * e_rho / (two * rho.powi(2))
-        + (big * e1 + T::from_f64(3.0) * big.powi(2) * e_rho) / rho.powi(2)
-        + rounding_charge(r2.abs());
-    Radial {
-        rho,
-        r1,
-        r2,
-        e_rho,
-        e_r1,
-        e_r2,
-    }
-}
-
-/// `D − L` for the level `L` nearer `D` as read. A level is read exact:
-/// `ρ₁ + ρ₂` and `|ρ₁ − ρ₂|` are two-term sums of stored radii, a short
-/// division-free chain the run's admission rule covers.
-fn nearest<T: Real>(d: Rounded<T>, levels: [T; 2]) -> Rounded<T> {
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let [a, b] = levels.map(|level| d - Rounded::exact(level));
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    Rounded::select_le_zero(a.value.abs() - b.value.abs(), a, b)
-}
-
-/// One sweep's frame: what it reads and at which band.
+/// The sweep's fixed data.
 struct Sweep<'a, N, T: Real> {
     core: Core<T>,
-    /// The core circle's lever, its cover's ball read once.
-    core_lever: geom_core::Lever<T>,
     spine: Spine<T>,
     levels: [T; 2],
     rows: &'a GapRows<N>,
     band: Band,
 }
 
-/// What one cell's branch reads.
-enum Cell<T: Real> {
-    Clear,
-    Tangent(Gap<T>),
-    Open(Reading<T>),
+/// **Bounds on the gap over a cell**: the least it can be, which clears the
+/// cell where it reads past the band, and the most.
+#[derive(Clone, Copy, Debug)]
+struct Apart<T: Real> {
+    least: T,
+    most: T,
 }
 
-impl<N: geom_core::decision::Names, T: Decide> Sweep<'_, N, T> {
-    fn positive_as(&self, name: N, m: Margin<T>) -> bool {
-        matches!(decide(name, m, self.band), Ok(Sign::Positive))
+/// What one cell's branch reads. An open one carries the bounds that did
+/// not clear it, so a refusal reads the very number the test read
+/// ([`Sweep::refusal`]).
+enum Cell<T: Real> {
+    Clear,
+    Tangent(Gap),
+    Open(Apart<T>),
+}
+
+/// Why the sweep cuts a cell no further: it is as small as one is read, or
+/// the cells are spent. A refusal names which.
+#[derive(Clone, Copy, Debug)]
+enum Stopped {
+    Floor,
+    Budget,
+}
+
+impl<N: Names, T: Decide> Sweep<'_, N, T> {
+    fn read(&self, far: bool, phi: T) -> Reading<T> {
+        read(self.core, self.spine, far, phi)
     }
 
-    /// **A slope of `G` as the crossing it bounds** (module docs, the
-    /// scale of each margin): `slope`, a bound on `|G′|` already shrunk
-    /// by its rounding, over `2·D_hi·R`, `D_hi` a bound on `D` from above,
-    /// is a lower bound on the sine between the core's tangent and the
-    /// offset, `D′/R`; levered by the core radius it is the point
-    /// deviation that turning the core by that angle moves.
-    fn slope(&self, slope: T, d_hi: T) -> Margin<T> {
-        let big = self.core.circle.radius();
-        Margin::levered(slope / (T::from_f64(2.0) * d_hi * big), self.core_lever)
+    /// The core's length over an angle `w`, which `D` moves by no more than.
+    fn reach(&self, w: T) -> T {
+        self.core.circle.radius() * w
+    }
+
+    /// Whether `length` reads `sign` on the band; an undecided one does not.
+    fn reads(&self, name: N, length: T, sign: Sign) -> bool {
+        matches!(decide(name, Margin::of(length), self.band), Ok(read) if read == sign)
+    }
+
+    /// The tangency a bound on the gap of `bound` metres reads, where that
+    /// is within the zero band.
+    fn within(&self, bound: T) -> Option<Gap> {
+        match decide_reported(self.rows.gap(), Margin::of(bound), self.band) {
+            Ok(Decided {
+                sign: Sign::Zero,
+                margin,
+            }) => Some(Gap::Tangent { margin }),
+            _ => None,
+        }
     }
 
     /// **`G‴`'s bound over a window `reach` metres of core about a
@@ -534,29 +534,33 @@ impl<N: geom_core::decision::Names, T: Decide> Sweep<'_, N, T> {
     /// `(3R² + ρR)/ρ + 3R(R² + ρR)/ρ² + 3R³/ρ²` over `ρ ≥ ρ_lo`. For the
     /// cone, `G‴ = 2(3g′g″ + g·g‴)` with `|g′| ≤ R`, `|g″| ≤ cos α·(2R²/ρ
     /// + R) + sin α·R` and `|g‴| ≤ cos α·ρ‴ + sin α·R`.
-    fn third(&self, r: Reading<T>, reach: T) -> Option<T> {
+    fn third(&self, r: &Reading<T>, reach: T) -> Option<T> {
         let big = self.core.circle.radius();
         let (two, three) = (T::from_f64(2.0), T::from_f64(3.0));
         let far = r.reach + reach;
-        let smooth_lo = |rho: T| {
-            self.positive_as(self.rows.smooth(), Margin::of(rho - reach))
-                .then_some(rho - reach)
+        // Proved, not decided on the band: `ρ_lo` is a divisor and no
+        // reading of the pose, so any positive one holds the bound.
+        let smooth_lo = |round: Round<T>| {
+            let lo = round.least_rho(reach);
+            matches!(
+                prove(self.rows.smooth(), Margin::sign_of(lo)),
+                Ok(Sign::Positive)
+            )
+            .then_some(lo)
         };
         let rho3 = |lo: T| {
             (three * big.powi(2) + lo * big) / lo
                 + three * big * (big.powi(2) + lo * big) / lo.powi(2)
                 + three * big.powi(3) / lo.powi(2)
         };
-        match (self.spine, r.kink) {
-            (Spine::Circle { radius, .. }, Some(rho)) => {
-                let lo = smooth_lo(rho)?;
+        match (self.spine, r.round) {
+            (Spine::Circle { radius, .. }, Some(round)) => {
+                let lo = smooth_lo(round)?;
                 // `|w|²‴ = 2w·p‴`, the other terms vanishing on a circle.
                 Some(two * far * big + two * radius * rho3(lo))
             }
-            (Spine::Cone { cos, sin, .. }, Some(rho)) => {
-                // `G‴ = 2(3g′g″ + g·g‴)`, `|g′| ≤ R` (`g` is 1-Lipschitz),
-                // `|ρ″| ≤ 2R²/ρ + R` from `S`'s bounds and `|h^(k)| ≤ R`.
-                let lo = smooth_lo(rho)?;
+            (Spine::Cone { cos, sin, .. }, Some(round)) => {
+                let lo = smooth_lo(round)?;
                 let g2 = cos * (two * big.powi(2) / lo + big) + sin * big;
                 let g3 = cos * rho3(lo) + sin * big;
                 Some(two * (three * big * g2 + far * g3))
@@ -565,146 +569,213 @@ impl<N: geom_core::decision::Names, T: Decide> Sweep<'_, N, T> {
         }
     }
 
-    /// The sign `D′` reads definitely at `phi`, if it reads one: `G′`'s,
-    /// shrunk by its rounding first (a `G′` within its rounding of zero
-    /// reads no sign, whatever `D` is), then read as the crossing it
-    /// bounds.
-    fn turn(&self, far: bool, phi: T) -> Option<Sign> {
-        let (slope, d_hi) = read(self.core, self.spine, far, phi).turning();
-        match decide(self.rows.turn(), self.slope(slope, d_hi), self.band) {
-            Ok(s @ (Sign::Positive | Sign::Negative)) => Some(s),
-            Ok(Sign::Zero) | Err(_) => None,
-        }
-    }
-
-    fn cell(&self, far: bool, (lo, m, hi): (T, T, T), w: T) -> Cell<T> {
+    /// **A slope of `G` as the lean it is**: `slope`, a bound on `|G′|`
+    /// over the cell of half-width `w` about `r`, over twice the most a
+    /// metre of move changes `(p − q)·p′` by anywhere in the cell. Three
+    /// effects square to each other make it: a shift in the foot's meridian
+    /// plane, a shift across it, which swings the foot about the axis, and a
+    /// turn, which swings the offset. Off a kink alone: `ρ` stands past
+    /// `R·w`.
+    fn lean(&self, r: &Reading<T>, slope: T, w: T) -> T {
         let big = self.core.circle.radius();
-        let reach = big * w;
-        let r = read(self.core, self.spine, far, m);
-        if self.positive_as(self.rows.clear(), Margin::of(r.apart(self.levels, reach).0)) {
-            return Cell::Clear;
-        }
-        if let Ok(Decided {
-            sign: Sign::Zero,
-            margin,
-        }) = decide_reported(
-            self.rows.gap(),
-            Margin::of(r.d.magnitude().max(self.levels[1])),
-            self.band,
-        ) {
-            return Cell::Tangent(Gap::Tangent {
-                margin,
-                at: self.core.point(m),
-            });
-        }
-        let Some(third) = self.third(r, reach) else {
-            return Cell::Open(r);
-        };
-        // `D` over the cell from `G`'s Taylor bound, which stays tight
-        // where `D` is small and `R·w` is not.
-        let (d_lo, d_hi) = r.spread(third, w);
-        let apart = |level: T| (level - d_hi).max(d_lo - level);
-        if self.positive_as(
-            self.rows.clear(),
-            Margin::of(apart(self.levels[0]).min(apart(self.levels[1]))),
-        ) {
-            return Cell::Clear;
-        }
-        // The least `|G′|` over the cell, less its rounding, as the least
-        // crossing it bounds against `D`'s most over the cell.
-        let least = r.swing(third, w).least_slope;
-        if self.positive_as(
-            self.rows.monotone(),
-            self.slope(least, r.d.magnitude() + reach),
-        ) {
-            return Cell::Clear;
-        }
-        // Read across the cell padded by half its width each side, so a
-        // turn on a cut between two cells is inside the window of each.
-        let (lo, hi) = (lo - w, hi + w);
-        match (self.turn(far, lo), self.turn(far, hi)) {
-            (Some(a), Some(b)) if a != b => self
-                .turn_window(far, (lo, hi), w)
-                .map_or(Cell::Open(r), Cell::Tangent),
-            _ => Cell::Open(r),
-        }
-    }
-
-    /// **A turn of `D` inside `[lo, hi]`**, whose ends read `D′` of
-    /// opposite signs: the sign change bisected, and windows about it, of
-    /// half-width `w` and each half the last, read until one decides the
-    /// gap `Zero` with its own ends turning. `G` over a window is its
-    /// Taylor bound about the turn, its value read back through `√`.
-    fn turn_window(&self, far: bool, (lo, hi): (T, T), w: T) -> Option<Gap<T>> {
-        let big = self.core.circle.radius();
-        let two = T::from_f64(2.0);
-        let slope = |phi: T| read(self.core, self.spine, far, phi).g1.value;
-        let side = |phi: T| {
-            geom_core::k_stats::prove(GapSweepRead::TurnSlope, Margin::sign_of(slope(phi)))
-        };
-        let (a, b) = match side(lo) {
-            Ok(start @ (Sign::Positive | Sign::Negative)) => sign_change(
-                &|phi| Side::of(side(phi).map_err(Escalation::erased), start),
-                (lo, hi),
-            ),
-            // The turn is located inside `[lo, hi]` and bounds nothing:
-            // an end whose slope is not proved leaves the whole of it.
-            _ => (lo, hi),
-        };
-        let mid = (a + b) / two;
-        let r = read(self.core, self.spine, far, mid);
-        let mut h = w;
-        for _ in 0..GAP_WINDOWS {
-            if let Some(third) = self.third(r, big * h) {
-                let (left, right) = (self.turn(far, mid - h), self.turn(far, mid + h));
-                if matches!((left, right), (Some(x), Some(y)) if x != y) {
-                    let (d_lo, d_hi) = r.spread(third, h);
-                    for level in self.levels {
-                        let bound = (d_lo - level).abs().max((d_hi - level).abs());
-                        if let Ok(Decided {
-                            sign: Sign::Zero,
-                            margin,
-                        }) = decide_reported(self.rows.gap(), Margin::of(bound), self.band)
-                        {
-                            return Some(Gap::Tangent {
-                                margin,
-                                at: self.core.point(mid),
-                            });
-                        }
-                    }
-                }
+        let reach = self.reach(w);
+        let turned = r.d + reach;
+        // How far the core's velocity moves over the cell: it bends by
+        // `reach`, and the meridian plane it is read in turns by `reach/ρ`.
+        let (bent, swung) = match r.round {
+            Some(round) => {
+                let near = round.least_rho(reach);
+                let bent = reach / near * big + reach;
+                let swung = (round.across + bent).min(big) * (round.arm + reach) / near;
+                (bent, swung)
             }
-            h = h / two;
-        }
-        None
+            None => (reach, T::zero()),
+        };
+        let along = r.along.map_or(T::zero(), |along| (along + bent).min(big));
+        let pull = (along.powi(2) + swung.powi(2) + turned.powi(2)).sqrt();
+        slope / (T::from_f64(2.0) * pull)
     }
 
-    /// **The escalation of a cell no test settled**: the gap read over the
-    /// cell, `|D(m) − L| ∓ (R·w + its rounding)` for the nearer level.
-    /// Bounds that straddle the band escalate as one straddle; bounds both
-    /// decided `Zero` stand for a critical value no reading certified, a
-    /// `Zero` the gap cannot pass.
-    fn floor_refusal(&self, r: Reading<T>, reach: T) -> Indeterminate {
-        let (lower, upper) = r.apart(self.levels, reach);
-        let bound = |m: T| decide_reported(self.rows.gap(), Margin::of(m), self.band);
-        match (bound(lower), bound(upper)) {
+    /// **The move that makes the pair tangent** (module docs) at an offset
+    /// `[lo, hi]` long that leans at least `lean`: the lean undone, and what
+    /// is left of the offset brought to the nearer level.
+    fn least_move(&self, r: &Reading<T>, (lo, hi): (T, T), lean: T) -> T {
+        let left = |d: T| match r.along {
+            Some(_) => (d.max(T::zero()).powi(2) - lean.powi(2))
+                .max(T::zero())
+                .sqrt(),
+            None => d,
+        };
+        let (lo, hi) = (left(lo), left(hi));
+        let from = |level: T| (level - hi).max(lo - level);
+        let miss = from(self.levels[0])
+            .min(from(self.levels[1]))
+            .max(T::zero());
+        (miss.powi(2) + lean.powi(2)).sqrt()
+    }
+
+    /// **The gap over a cell, whatever the lean**: `D` moves by at most the
+    /// `reach` over it.
+    fn apart(&self, r: &Reading<T>, reach: T) -> Apart<T> {
+        let [sum, difference] = self.levels.map(|level| (r.d - level).abs());
+        Apart {
+            least: self.least_move(r, (r.d - reach, r.d + reach), T::zero()),
+            most: sum.min(difference) + reach,
+        }
+    }
+
+    /// One branch over a cell.
+    fn cell(&self, far: bool, arc: Arc) -> Cell<T> {
+        let w: T = arc.half_width();
+        let reach = self.reach(w);
+        let r = self.read(far, arc.middle());
+        let clears = |least| self.reads(self.rows.clear(), least, Sign::Positive);
+        let apart = self.apart(&r, reach);
+        if clears(apart.least) {
+            return Cell::Clear;
+        }
+        if let Some(gap) = self.within(r.d.max(self.levels[1])) {
+            return Cell::Tangent(gap);
+        }
+        let free = r
+            .round
+            .map_or(T::zero(), |round| round.free - T::from_f64(2.0) * reach);
+        let (lean, spread) = match self.third(&r, reach) {
+            Some(third) => {
+                let over = Self::taylor(&r, third, w);
+                let lean = self.lean(&r, over.least_slope, w).max(free);
+                (lean, Self::spread(&over))
+            }
+            None => (free, (r.d - reach, r.d + reach)),
+        };
+        if clears(self.least_move(&r, spread, lean.max(T::zero()))) {
+            return Cell::Clear;
+        }
+        self.turn_in(far, arc.padded())
+            .map_or(Cell::Open(apart), Cell::Tangent)
+    }
+
+    /// `G`'s bounds over the window of half-width `w` about a reading.
+    fn taylor(r: &Reading<T>, third: T, w: T) -> Taylor<T> {
+        Taylor::of_values([r.d.powi(2), r.g1, r.g2], third, w)
+    }
+
+    /// Bounds on `D` from those on `G`.
+    fn spread(over: &Taylor<T>) -> (T, T) {
+        (over.least.max(T::zero()).sqrt(), over.most.sqrt())
+    }
+
+    /// **A turn of `D` between two angles**, where `G′` reads proved
+    /// opposite signs: a critical point lies in the bracket the sign change
+    /// closes to, a kink's own among them, and the gap is decided on `D`'s
+    /// bounds over it.
+    fn turn_in(&self, far: bool, (from, to): (T, T)) -> Option<Gap> {
+        let slope = |phi: T| {
+            prove(
+                GapSweepRead::TurnSlope,
+                Margin::sign_of(self.read(far, phi).g1),
+            )
+            .map_err(Escalation::erased)
+        };
+        let (start, end) = (slope(from).ok()?, slope(to).ok()?);
+        if start == end || start == Sign::Zero || end == Sign::Zero {
+            return None;
+        }
+        let (lo, hi) = sign_change(&|phi| Side::of(slope(phi), start), (from, to));
+        let half = (hi - lo) * T::from_f64(0.5);
+        let r = self.read(far, geom_core::mid_param(lo, hi));
+        let reach = self.reach(half);
+        let (lo, hi) = self
+            .third(&r, reach)
+            .map_or((r.d - reach, r.d + reach), |third| {
+                Self::spread(&Self::taylor(&r, third, half))
+            });
+        self.levels
+            .into_iter()
+            .find_map(|level| self.within((lo - level).abs().max((hi - level).abs())))
+    }
+
+    /// **The escalation of a cell no test settled**, on the bounds that did
+    /// not clear it, for why the sweep `stopped` on it. Bounds that straddle
+    /// the band escalate as one straddle. Otherwise the least gap is `Zero`,
+    /// a tangency no reading reached, and a `Zero` the gap cannot pass: it
+    /// is never `Positive`, being the number the cell was tested on.
+    fn refusal(&self, apart: &Apart<T>, stopped: Stopped) -> Indeterminate {
+        let (gap, across) = match stopped {
+            Stopped::Floor => (self.rows.gap(), self.rows.straddle()),
+            Stopped::Budget => (self.rows.budget(), self.rows.budget()),
+        };
+        let bound = |m: T| decide_reported(gap, Margin::of(m), self.band);
+        match (bound(apart.least), bound(apart.most)) {
             (Err(e), _) | (_, Err(e)) => N::erase(e),
             (Ok(lower), Ok(upper)) if lower.sign < upper.sign => {
-                N::erase(straddle(self.rows.straddle(), lower, upper, self.band))
+                N::erase(straddle(across, lower, upper, self.band))
             }
-            (Ok(_), Ok(upper)) => N::erase(gate_rejection(
-                self.rows.gap(),
-                upper,
-                self.band,
-                SizedPass::Positive,
-            )),
+            (Ok(lower), Ok(_)) => {
+                N::erase(gate_rejection(gap, lower, self.band, SizedPass::Positive))
+            }
         }
+    }
+
+    /// The sweep itself (module docs).
+    fn run(&self) -> Result<Gap, Indeterminate> {
+        let branches: &[bool] = match self.spine {
+            Spine::Circle { .. } | Spine::Cone { .. } => &[false, true],
+            Spine::Line(_) => &[false],
+        };
+        let mut spent = 0;
+        let mut held: Option<Indeterminate> = None;
+        // `GAP_CELLS` is a wall in cells read, but it stays in the visit
+        // (`spent`) rather than being the walk's `Budget`: its refusal
+        // carries the cell's own reading (`refusal(..)`), which an
+        // `Exhausted` cannot. The walk halves only while it has cells left,
+        // so the reads that implies never bind first.
+        let mut reads = Budget::implied_by_halvings(1 << GAP_START, GAP_CELLS);
+        let walked = bisect_breadth_within(Arc::first(), &mut reads, |arc| {
+            spent += 1;
+            // The cell's branches, a ladder ([`climb`]) whose answer is the
+            // first tangent branch (`Answering::First`); a branch the cell
+            // leaves open is kept, and halves the cell where none is
+            // tangent.
+            let apart = match climb(Answering::First, branches, |&far| {
+                match self.cell(far, arc) {
+                    Cell::Clear => Rung::Passes,
+                    Cell::Tangent(gap) => Rung::Answers(gap),
+                    Cell::Open(apart) => Rung::InBand(apart),
+                }
+            }) {
+                Climb::Answered { answer, .. } => return Step::Stop(Ok(answer)),
+                Climb::Passed => return Step::Settled,
+                Climb::Undecided(apart) => apart,
+            };
+            if spent >= GAP_CELLS {
+                return Step::Stop(Err(
+                    held.unwrap_or_else(|| self.refusal(&apart, Stopped::Budget))
+                ));
+            }
+            let floored = arc.depth >= GAP_FINEST
+                || self.reads(
+                    self.rows.floor(),
+                    self.reach(arc.half_width()) * T::from_f64(4.0),
+                    Sign::Zero,
+                );
+            if floored {
+                held.get_or_insert_with(|| self.refusal(&apart, Stopped::Floor));
+                return Step::Settled;
+            }
+            Step::Halve(arc.halves())
+        });
+        match walked {
+            Ok(Some(answer)) => return answer,
+            Ok(None) => {}
+            Err(Exhausted) => unreachable!("a gap's walk spends its cells before its reads"),
+        }
+        held.map_or(Ok(Gap::Transverse), Err)
     }
 }
 
-/// **The critical gap of the core `core` against `spine`**, at the
-/// levels `ρ₁ + ρ₂` and `|ρ₁ − ρ₂|` of the two offsets `radii` (module
-/// docs).
+/// **The gap of the core `core` against `spine`**, at the levels `ρ₁ + ρ₂`
+/// and `|ρ₁ − ρ₂|` of the two offsets `radii` (module docs).
 ///
 /// # Errors
 ///
@@ -712,183 +783,394 @@ impl<N: geom_core::decision::Names, T: Decide> Sweep<'_, N, T> {
 /// at its floor or its budget, where no cell decided a tangency.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "reader door, whole: the cells' recording is spliced whole where the sweep refuses; an answer is recorded once (k_stats::answered)"
 )]
-pub(crate) fn critical_gap<N: geom_core::decision::Names, T: Decide>(
+pub(crate) fn critical_gap<N: Names, T: Decide>(
     core: Core<T>,
     spine: Spine<T>,
     [ra, rb]: [T; 2],
     rows: &GapRows<N>,
     band: Band,
-) -> Result<Gap<T>, Indeterminate> {
+) -> Result<Gap, Indeterminate> {
+    let (core, spine) = about_the_anchor(core, spine);
     let sweep = Sweep {
         core,
-        core_lever: crate::ExtentBall::of_covered(
-            geom::cover::Cover::circle(geom::cover::Core {
-                axis: geom::Line {
-                    origin: core.circle.frame().origin(),
-                    dir: core.circle.axis_unit(),
-                },
-                radius: core.circle.radius(),
-            })
-            .as_ref(),
-        )
-        .lever(),
         spine,
         levels: [ra + rb, (ra - rb).abs()],
         rows,
         band,
     };
-    let branches: &[bool] = match spine {
-        Spine::Circle { .. } | Spine::Cone { .. } => &[false, true],
-        Spine::Line(_) => &[false],
-    };
-    let two = T::from_f64(2.0);
-    let piece = T::tau() / T::from_f64(GAP_START as f64);
-    let cells = (0..GAP_START).map(|k| {
-        let lo = piece * T::integer(k);
-        (lo, lo + piece)
-    });
-    let mut spent = 0;
-    let mut held: Option<Indeterminate> = None;
-    // `GAP_CELLS` is a wall in cells read, but it stays in the visit
-    // (`spent`) rather than being the walk's `Budget`: its refusal carries
-    // the cell's own reading (`floor_refusal(r, ..)`), which an
-    // `Exhausted` cannot. The walk halves only while it has cells left, so
-    // the reads that implies never bind first.
-    let mut reads = Budget::implied_by_halvings(GAP_START, GAP_CELLS);
-    let walked = bisect_within(cells, &mut reads, |(lo, hi)| {
-        spent += 1;
-        let w = (hi - lo) / two;
-        let m = lo + w;
-        // The cell's branches, a ladder ([`climb`]) whose answer is the
-        // first tangent branch, which names the gap (`Answering::First`);
-        // a branch the cell leaves open is kept, and bisects the cell
-        // where none is tangent.
-        let r = match climb(Answering::First, branches, |&far| {
-            match sweep.cell(far, (lo, m, hi), w) {
-                Cell::Clear => Rung::Passes,
-                Cell::Tangent(gap) => Rung::Answers(gap),
-                Cell::Open(r) => Rung::InBand(r),
-            }
-        }) {
-            Climb::Answered { answer, .. } => return Step::Stop(Ok(answer)),
-            Climb::Passed => return Step::Settled,
-            Climb::Undecided(r) => r,
-        };
-        let reach = core.circle.radius() * w;
-        let floored = matches!(
-            decide(rows.floor(), Margin::of(reach * T::from_f64(4.0)), band),
-            Ok(Sign::Zero)
-        );
-        if spent >= GAP_CELLS {
-            return Step::Stop(Err(held.unwrap_or_else(|| sweep.floor_refusal(r, reach))));
-        }
-        if floored {
-            held.get_or_insert_with(|| sweep.floor_refusal(r, reach));
-            return Step::Settled;
-        }
-        Step::Halve([(lo, m), (m, hi)])
-    });
-    match walked {
-        Ok(Some(answer)) => return answer,
-        Ok(None) => {}
-        Err(Exhausted) => unreachable!("a gap's walk spends its cells before its reads"),
+    let (answer, recorded) = geom_core::k_stats::detached(|| sweep.run());
+    match answer {
+        Ok(gap) => geom_core::k_stats::answered(
+            rows.gap(),
+            match gap {
+                Gap::Tangent { .. } => Sign::Zero,
+                Gap::Transverse => Sign::Positive,
+            },
+        ),
+        Err(_) => geom_core::k_stats::splice(recorded),
     }
-    held.map_or(Ok(Gap::Transverse), Err)
+    answer
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
 
-    /// A reading of `D = 1 ± 0.1` whose `G′ = −0.3` lies within its
-    /// bound of `0.5`, and no kink.
-    fn reading() -> Reading<f64> {
-        let at = |value: f64, error: f64| Rounded { value, error };
-        Reading {
-            d: at(1.0, 0.1),
-            g1: at(-0.3, 0.5),
-            g2: at(0.0, 0.0),
-            reach: 1.0,
-            kink: None,
+    /// A core of radius 2 about `(0.7, -0.4, 0.3)`, square to z, read from
+    /// an anchor at the origin.
+    fn core() -> Core<f64> {
+        let centre = Point3::new(0.7, -0.4, 0.3);
+        let frame = geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_x());
+        let ring = geom::RingTorus::fixture(2.0, 1.0, geom_core::Tol::witness());
+        Core::of(&frame, ring.major())
+    }
+
+    fn axis(dir: Vec3<f64>) -> geom::Line<f64> {
+        let frame = geom::Frame::new(Point3::origin(), dir, dir.orthonormal_basis().0);
+        geom::Line {
+            origin: Point3::origin(),
+            dir: frame.axis_unit(),
         }
     }
 
-    /// **A reading's gap from its nearer level is bounded past its own
-    /// rounding, both ways.** `D = 1 ± 0.1` against the levels `2` and
-    /// `0.95`: the nearer is `0.95`, `0.05` off, inside `D`'s bound, so
-    /// over a cell of reach `0.01` the gap is at least `−0.01` (no room
-    /// past zero) and at most `0.16`. Read on the value, or past its
-    /// bound the wrong way, the cell would clear a level it may touch.
-    #[test]
-    fn a_readings_gap_is_bounded_past_its_rounding() {
-        let (lower, upper) = reading().apart([2.0, 0.95], 0.01);
-        assert!(
-            (lower + 0.01).abs() < 1e-15,
-            "the least gap is the reach below zero: {lower}"
-        );
-        assert!((upper - 0.16).abs() < 1e-12, "the most gap: {upper}");
+    /// Each kind of spine about two axes, the second passing `1e-3` from the
+    /// core's own point at angle 0.
+    fn spines() -> Vec<Spine<f64>> {
+        let (sin, cos) = 0.6f64.sin_cos();
+        [Vec3::new(0.3, 0.5, 0.8), Vec3::new(2.7, -0.4 + 1e-3, 0.3)]
+            .into_iter()
+            .flat_map(|dir| {
+                let axis = axis(dir);
+                [
+                    Spine::Line(axis),
+                    Spine::Circle { axis, radius: 1.3 },
+                    Spine::Cone { axis, cos, sin },
+                ]
+            })
+            .collect()
     }
 
-    /// **A floor cell whose gap lies within its rounding of a level
-    /// escalates as the straddle it is.** `D = 1 + 6·10⁻⁹` within
-    /// `9·10⁻⁹`, by the level `1`, over a cell of reach `10⁻¹²`, at
-    /// ε = 10⁻⁹: the gap's least is zero (a magnitude is never negative)
-    /// and its most, `1.5·10⁻⁸`, is past the band, so the floor refuses on
-    /// the straddle row. Read unclamped, the least is `−3·10⁻⁹`, in the
-    /// band's gap, and the floor refuses on the gap row as if a negative
-    /// distance were undecided.
-    #[test]
-    fn a_floor_gap_within_its_rounding_escalates_as_a_straddle() {
-        let core = Core::of(
-            &geom::Frame::new(
-                Point3::new(0.0, 0.0, 0.0),
-                Vec3::new(0.0, 0.0, 1.0),
-                Vec3::new(1.0, 0.0, 0.0),
-            ),
-            geom_core::Size::new(2.0).unwrap(),
-        );
-        let sweep = Sweep {
-            core,
-            core_lever: crate::ExtentBall::of_covered(
-                geom::cover::Cover::circle(geom::cover::Core {
-                    axis: geom::Line {
-                        origin: core.circle.frame().origin(),
-                        dir: core.circle.axis_unit(),
-                    },
-                    radius: core.circle.radius(),
-                })
-                .as_ref(),
-            )
-            .lever(),
-            spine: Spine::Line(geom::Line {
-                origin: Point3::new(0.0, 0.0, 0.0),
-                dir: geom_core::UnitVec3::exact_z(),
-            }),
-            levels: [3.0, 1.0],
-            rows: &crate::rows::CT_GAP,
+    fn sweep(spine: Spine<f64>) -> Sweep<'static, crate::TorusPairRead, f64> {
+        Sweep {
+            core: core(),
+            spine,
+            levels: [1.0, 1.0],
+            rows: &crate::rows::TT_GAP,
             band: Band::new(1e-9, 1e-8).unwrap(),
-        };
-        let at = |value: f64, error: f64| Rounded { value, error };
-        let mut r = reading();
-        r.d = at(1.0 + 6e-9, 9e-9);
-        let got = sweep.floor_refusal(r, 1e-12);
-        assert_eq!(
-            got.predicate,
-            Some(crate::TorusPairRead::CylinderGapStraddle.key()),
-            "{got:?}: a gap within its rounding of a level refused off the straddle"
-        );
+        }
     }
 
-    /// **A turn reads no sign on a slope within its bound.** `G′ = −0.3`
-    /// within `0.5` reads zero, not negative, and `D` is read at its
-    /// most, `1.1`.
+    /// The lean at one angle.
+    fn lean_at(sweep: &Sweep<'_, f64>, r: &Reading<f64>) -> f64 {
+        sweep.lean(r, r.g1.abs(), 0.0)
+    }
+
+    /// **`G′` and `G″` are the derivatives of `D²`**, on each branch of each
+    /// spine.
     #[test]
-    fn a_turn_reads_no_sign_on_a_slope_within_its_bound() {
-        let (slope, d_hi) = reading().turning();
-        assert_eq!(slope, 0.0, "a slope within its bound has no sign");
-        assert!((d_hi - 1.1).abs() < 1e-15, "D at its most: {d_hi}");
+    fn the_slopes_are_the_squared_distances() {
+        for spine in spines() {
+            for far in [false, true] {
+                for k in 0..17 {
+                    let phi = 0.2 + 0.35 * f64::from(k);
+                    let at = |phi: f64| read(core(), spine, far, phi);
+                    let h = 1e-4;
+                    let (a, r, b) = (at(phi - h), at(phi), at(phi + h));
+                    let slope = (b.d * b.d - a.d * a.d) / (2.0 * h);
+                    let bend = (b.g1 - a.g1) / (2.0 * h);
+                    assert!(
+                        (slope - r.g1).abs() < 1e-5,
+                        "{spine:?} {phi}: {slope} {r:?}"
+                    );
+                    assert!((bend - r.g2).abs() < 1e-4, "{spine:?} {phi}: {bend} {r:?}");
+                }
+            }
+        }
+    }
+
+    /// **A cell's bounds hold at every angle in it**: the lean it reads, and
+    /// the lean whatever the azimuth, are no more than the lean at any angle
+    /// of the cell, and `D` there is within the spread it reads. Cells of
+    /// `1/32` of a turn down to `10⁻⁵` of one, about each spine, one core
+    /// passing `1e-3` from its axis. Mutant: the core's velocity taken as
+    /// its middle's over the whole cell (`bent` dropped).
+    #[test]
+    fn a_cells_bounds_hold_at_every_angle_in_it() {
+        let mut read_smooth = 0;
+        for spine in spines() {
+            let sweep = sweep(spine);
+            for (far, k) in [false, true]
+                .into_iter()
+                .flat_map(|far| (0..400).map(move |k| (far, k)))
+            {
+                let w = core::f64::consts::TAU / 64.0 * 0.5f64.powi(k % 11);
+                // Half the cells about the core's nearest approach.
+                let m = if k % 2 == 0 {
+                    0.0157 * f64::from(k)
+                } else {
+                    5e-4 + w * 0.3 * f64::from(k - 200)
+                };
+                let r = sweep.read(far, m);
+                let reach = 2.0 * w;
+                let free = r.round.map_or(0.0, |round| round.free - 2.0 * reach);
+                let smooth = sweep.third(&r, reach).map(|third| {
+                    let over = Sweep::taylor(&r, third, w);
+                    let lean = sweep.lean(&r, over.least_slope, w);
+                    (lean, Sweep::<f64>::spread(&over))
+                });
+                read_smooth += usize::from(smooth.is_some_and(|(lean, _)| lean > 0.0));
+                for i in -20..=20 {
+                    let phi = m + w * f64::from(i) / 20.0;
+                    let here = sweep.read(far, phi);
+                    let lean = lean_at(&sweep, &here);
+                    let said = || format!("{spine:?} far {far}, {phi} in {m} ± {w}: {here:?}");
+                    // The same slope leans least by the cell's pull.
+                    if smooth.is_some() {
+                        let (over, at) = (sweep.lean(&r, 1.0, w), sweep.lean(&here, 1.0, 0.0));
+                        assert!(over <= at * (1.0 + 1e-12), "{over} past {at}: {}", said());
+                    }
+                    assert!(free <= lean + 1e-12, "free {free} past {lean}: {}", said());
+                    if let Some((least, (lo, hi))) = smooth {
+                        assert!(least <= lean + 1e-12, "{least} past {lean}: {}", said());
+                        assert!(
+                            lo <= here.d + 1e-12 && here.d <= hi + 1e-12,
+                            "{lo} to {hi}: {}",
+                            said()
+                        );
+                    }
+                }
+            }
+        }
+        assert!(read_smooth > 500, "few cells read a lean: {read_smooth}");
+    }
+
+    /// **The move undoes the lean and brings the rest to a level**: an offset
+    /// 10 long that leans 8 is 6 long once squared up, which is a level, so
+    /// the move is the lean. A cone's does not shorten: 4 off the level and
+    /// a lean of 8, `√80`.
+    #[test]
+    fn a_move_is_the_lean_and_what_is_left_of_the_offset() {
+        for spine in spines() {
+            let sweep = Sweep {
+                levels: [100.0, 6.0],
+                ..sweep(spine)
+            };
+            let r = sweep.read(false, 0.4);
+            let want = match spine {
+                Spine::Cone { .. } => 80f64.sqrt(),
+                _ => 8.0,
+            };
+            let got = sweep.least_move(&r, (10.0, 10.0), 8.0);
+            assert!((got - want).abs() < 1e-12, "{spine:?}: {got}");
+        }
+    }
+
+    /// **A cell that does not clear refuses with a type, on the band's outer
+    /// edge as anywhere**: a floor's cell at each of 60 places where the core
+    /// crosses the partner's axis, the level walked an `f64` at a time across
+    /// the place where the least gap leaves the band, from above it and from
+    /// below. Each cell clears or refuses, and each walk has both. There no
+    /// lean and no slope is read, so the least gap alone clears. Mutant: the
+    /// refusal's least gap spelled `|D − L| − reach`, which reads `Positive`
+    /// where the test did not, and panics at the gate.
+    #[test]
+    fn a_cell_on_the_bands_outer_edge_clears_or_refuses() {
+        let ulp = |x: f64, k: i64| f64::from_bits(x.to_bits().strict_add_signed(k));
+        let (sin, cos) = 0.6f64.sin_cos();
+        for k in 0..60 {
+            // How `D` rounds against the reach is the cell size's own.
+            let depth = 35 + k % 6;
+            let arc = Arc {
+                k: u64::from(k) << (depth - 6),
+                depth,
+            };
+            let axis = axis(core().circle.point_at(arc.middle()) - Point3::origin());
+            for (spine, far) in [
+                Spine::Circle { axis, radius: 1.3 },
+                Spine::Cone { axis, cos, sin },
+            ]
+            .into_iter()
+            .flat_map(|spine| [(spine, false), (spine, true)])
+            {
+                let base = sweep(spine);
+                let d = base.read(far, arc.middle()).d;
+                let off = base.reach(arc.half_width()) + base.band.escalate();
+                for edge in [d - off, d + off] {
+                    let mut read = [0; 2];
+                    for step in -40..=40 {
+                        let sweep = Sweep {
+                            levels: [ulp(edge, step); 2],
+                            ..sweep(spine)
+                        };
+                        match sweep.cell(far, arc) {
+                            Cell::Clear => read[0] += 1,
+                            Cell::Open(apart) => {
+                                let refused = sweep.refusal(&apart, Stopped::Floor);
+                                assert!(refused.predicate.is_some(), "{refused:?}");
+                                read[1] += 1;
+                            }
+                            Cell::Tangent(gap) => panic!("{spine:?}: {gap:?}"),
+                        }
+                    }
+                    assert!(
+                        read.iter().all(|&n| n > 0),
+                        "{spine:?} far {far}, {arc:?}: {read:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A pose within rounding of a fold reads tangent or escalates**: a
+    /// pipe whose `D` has two critical points about to be born, `|G′|` no
+    /// less than `3·10⁻¹⁶` there and `D` within `10⁻¹⁴` of the level. Its own
+    /// critical values stand half a metre and more from the level, so a
+    /// reading of them alone would call it transverse, but a move of
+    /// rounding's size makes it tangent.
+    #[test]
+    fn a_pose_within_rounding_of_a_fold_is_not_transverse() {
+        let tol = geom_core::Tol::witness();
+        let frame = geom::Frame::new(
+            Point3::new(32.17227596878287, -38.238880636044925, -1.6530779445582182),
+            Vec3::new(
+                0.9801023573069992,
+                0.1973219890284944,
+                -0.021526770475436354,
+            ),
+            Vec3::new(0.1871918297965392, -0.8827784690900381, 0.43088443156892087),
+        );
+        let ring = geom::RingTorus::fixture(4.667727742880326, 1.0, tol);
+        let dir = Vec3::new(
+            0.09245339368947808,
+            -0.9574490008540634,
+            -0.2733930883523836,
+        );
+        let pipe = geom::Line {
+            origin: Point3::new(34.745121155572335, -38.60211135644838, 1.9546419451175188),
+            dir: axis(dir).dir,
+        };
+        let got = critical_gap(
+            Core::of(&frame, ring.major()),
+            Spine::Line(pipe),
+            [0.7714100976573428, 1.7999568945338],
+            &crate::rows::CT_GAP,
+            Band::linear_at(tol, 1e-12).unwrap(),
+        );
+        assert!(!matches!(got, Ok(Gap::Transverse)), "{got:?}");
+    }
+
+    /// The core and the spine once the partner is shifted by `step` along
+    /// `way`, or turned by `step` metres at the lever `R` about the core's
+    /// point at `phi`. The anchor is brought back to the origin by the
+    /// core's own shift.
+    fn moved(
+        spine: Spine<f64>,
+        phi: f64,
+        way: Vec3<f64>,
+        turned: bool,
+        step: f64,
+    ) -> (Core<f64>, Spine<f64>) {
+        let p = core().circle.point_at(phi);
+        let angle = step / 2.0;
+        let turn = |v: Vec3<f64>| {
+            v * angle.cos() + way.cross(v) * angle.sin() + way * (way.dot(v) * (1.0 - angle.cos()))
+        };
+        let (Spine::Line(line) | Spine::Circle { axis: line, .. } | Spine::Cone { axis: line, .. }) =
+            spine;
+        let (dir, anchor) = if turned {
+            (turn(line.dir.get()), p + turn(Point3::origin() - p))
+        } else {
+            (line.dir.get(), Point3::origin() + way * step)
+        };
+        let about = axis(dir);
+        let to = match spine {
+            Spine::Line(_) => Spine::Line(about),
+            Spine::Circle { radius, .. } => Spine::Circle {
+                axis: about,
+                radius,
+            },
+            Spine::Cone { cos, sin, .. } => Spine::Cone {
+                axis: about,
+                cos,
+                sin,
+            },
+        };
+        let mut there = core();
+        there.circle = there
+            .circle
+            .placed(|frame| frame.with_origin(frame.origin() - (anchor - Point3::origin())));
+        (there, to)
+    }
+
+    /// **`pull` is the most a metre of move changes `(p − q)·p′` by**: its
+    /// gradient over the three shifts and the three turns, by central
+    /// differences, is no longer than the pull the lean divides by, and
+    /// comes within a hundredth of it somewhere about each spine. A cone's
+    /// is `D` times the gradient of `D′` (module docs). Mutants: the turn's
+    /// term dropped, the swing's dropped.
+    #[test]
+    fn no_move_changes_the_slope_by_more_than_the_pull() {
+        let step = 1e-5;
+        // The first three stand clear of the core.
+        for spine in spines().into_iter().take(3) {
+            let sweep = sweep(spine);
+            for far in [false, true] {
+                let mut nearest = 0.0_f64;
+                for k in 0..40 {
+                    let phi = 0.157 * f64::from(k);
+                    let r = read(core(), spine, far, phi);
+                    let slope = |way, turned, step| {
+                        let (there, to) = moved(spine, phi, way, turned, step);
+                        let r_there = read(there, to, far, phi);
+                        match spine {
+                            Spine::Cone { .. } => r_there.g1 / (2.0 * r_there.d) * r.d,
+                            _ => r_there.g1 / 2.0,
+                        }
+                    };
+                    let gradient = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
+                        .into_iter()
+                        .flat_map(|way| [(way, false), (way, true)])
+                        .map(|(way, turned)| {
+                            (slope(way, turned, step) - slope(way, turned, -step)) / (2.0 * step)
+                        })
+                        .map(|by: f64| by * by)
+                        .sum::<f64>()
+                        .sqrt();
+                    let pull = 1.0 / (2.0 * sweep.lean(&r, 1.0, 0.0));
+                    assert!(
+                        gradient <= pull * (1.0 + 1e-8),
+                        "{spine:?} far {far} at {phi}: {gradient} past {pull}"
+                    );
+                    nearest = nearest.max(gradient / pull);
+                }
+                assert!(nearest > 0.99, "{spine:?} far {far}: {nearest}");
+            }
+        }
+    }
+
+    /// **The lean moves by no more than about what the partner does**: each
+    /// spine shifted, or turned about the core point at the lever `R`, by
+    /// `1e-6` moves it by at most twice that. The line that crosses the core
+    /// within `1e-7` is among them, where `D′` moves by metres. The spines
+    /// about an axis are read away from it, where the foot turns by little.
+    #[test]
+    fn a_lean_moves_as_far_as_its_partner() {
+        let step = 1e-6;
+        let near = Spine::Line(axis(Vec3::new(2.7, -0.4 + 1e-7, 0.3)));
+        // The first three stand clear of the core.
+        for spine in spines().into_iter().take(3).chain([near]) {
+            for k in 0..60 {
+                let phi = 0.11 * f64::from(k % 10);
+                let way = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()][k as usize % 3];
+                let (there, to) = moved(spine, phi, way, k % 2 != 0, step);
+                let sweep = sweep(spine);
+                let from = lean_at(&sweep, &read(core(), spine, false, phi));
+                let by = (lean_at(&sweep, &read(there, to, false, phi)) - from).abs();
+                assert!(by < 2.0 * step, "{spine:?} at {phi}, way {k}: moved {by:e}");
+            }
+        }
     }
 }

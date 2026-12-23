@@ -107,6 +107,10 @@ pub(crate) enum RayFault<E> {
     /// at the point itself), or its ray meets nothing a side is read
     /// from. Nothing is kept.
     Unread,
+    /// A reading of this ray stopped on no margin, and a narrower box, or
+    /// nothing, may settle it: no claim that there is nothing to read at
+    /// every member, as [`Self::Unread`] is. Nothing is kept.
+    Unsettled,
     /// An escalation about this ray alone, kept as evidence with its
     /// diagnostics, which say which of [`geom_core::ladder::Rung::InBand`]'s
     /// three kinds it is. No reader of the fault tells them apart; a
@@ -131,6 +135,7 @@ impl<E> RayFault<E> {
         match self {
             Self::Graze => RayFault::Graze,
             Self::Unread => RayFault::Unread,
+            Self::Unsettled => RayFault::Unsettled,
             Self::InBand(e) => RayFault::InBand(f(e)),
             Self::Blocked(e) => RayFault::Blocked(f(e)),
             Self::Fatal(e) => RayFault::Fatal(f(e)),
@@ -147,7 +152,7 @@ impl<E> RayFault<E> {
             Self::Fatal(_) => 3,
             Self::Blocked(_) => 2,
             Self::InBand(_) => 1,
-            Self::Graze | Self::Unread => 0,
+            Self::Graze | Self::Unread | Self::Unsettled => 0,
         }
     }
 
@@ -233,6 +238,7 @@ pub(crate) fn walk<R, E: AttemptRefusal>(
         match checking(|| read(ray)) {
             Ok(side) => Ok(Ok(side.sign())),
             Err(RayFault::Graze | RayFault::Unread) => ended(AttemptEnd::Unread, Kept::Nothing),
+            Err(RayFault::Unsettled) => ended(AttemptEnd::Unsettled, Kept::Nothing),
             // reader_door: door — a ray in band ends its attempt on that reading
             Err(RayFault::InBand(e)) => ended(e.ending(), Kept::InBand(e)),
             Err(RayFault::Blocked(e)) => ended(e.ending(), Kept::Blocked(e)),
@@ -262,8 +268,9 @@ pub(crate) fn walk<R, E: AttemptRefusal>(
 /// its one recourse, which each reader's exhaustion variant renders
 /// after its own subject. Every walk asks it only of a point its
 /// boundary pre-pass placed off the boundary, and only where each ray
-/// grazed ([`RayFault::Graze`]) or gave nothing to read
-/// ([`RayFault::Unread`]). The rays are the kernel's, so no declaration
+/// grazed ([`RayFault::Graze`]), gave nothing to read
+/// ([`RayFault::Unread`]) or stopped on no margin
+/// ([`RayFault::Unsettled`]). The rays are the kernel's, so no declaration
 /// reaches them, and neither carries a margin to size a tolerance by:
 /// the geometry is the lever.
 #[derive(Clone, Copy, Debug)]
@@ -1130,6 +1137,7 @@ mod tests {
         Verdict(Strict),
         Graze,
         Unread,
+        Unsettled,
         InBand(u8),
         Blocked(u8),
         Fatal(u8),
@@ -1143,6 +1151,7 @@ mod tests {
                 Says::Verdict(v) => Ok(v),
                 Says::Graze => Err(RayFault::Graze),
                 Says::Unread => Err(RayFault::Unread),
+                Says::Unsettled => Err(RayFault::Unsettled),
                 Says::InBand(e) => Err(RayFault::InBand(e)),
                 Says::Blocked(e) => Err(RayFault::Blocked(e)),
                 Says::Fatal(e) => Err(RayFault::Fatal(e)),
@@ -1163,7 +1172,50 @@ mod tests {
         assert_eq!(run(&[Unread, InBand(5), Graze, InBand(6)]), Err(5));
         // Nothing kept: the caller's exhaustion.
         assert_eq!(run(&[Graze, Unread, Graze]), Err(0));
+        assert_eq!(run(&[Graze, Unsettled, Unread]), Err(0));
         assert_eq!(run(&[]), Err(0));
+    }
+
+    /// **A ray that stopped on no margin leaves the question open**: beside
+    /// one that ended on a sliver no box moves, the walk's escalation is
+    /// not terminal, where a graze, which reads nothing at any member,
+    /// leaves it so.
+    #[test]
+    fn a_ray_that_did_not_settle_keeps_the_walks_escalation_open() {
+        struct Sliver(geom_core::Indeterminate);
+        impl AttemptRefusal for Sliver {
+            fn ending(&self) -> AttemptEnd {
+                AttemptEnd::Undecided(self.0)
+            }
+        }
+        let terminal = |other: fn() -> RayFault<Sliver>| {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let _ = walk(
+                READ,
+                [true, false],
+                |sliver| {
+                    if !sliver {
+                        return Err(other());
+                    }
+                    // An enclosure wholly in band, which no box moves.
+                    let (zero, escalate) = (band().zero(), band().escalate());
+                    let at = geom_core::Interval::from_bounds(
+                        0.6 * zero + 0.4 * escalate,
+                        0.4 * zero + 0.6 * escalate,
+                    );
+                    let diag = decide("test_ray_walk_sliver", Margin::of(at), band()).unwrap_err();
+                    assert!(diag.terminal_sliver, "{diag:?}");
+                    Err(RayFault::InBand(Sliver(diag)))
+                },
+                || unreachable!("the sliver is kept"),
+            );
+            let log = bracket.finish();
+            assert_eq!(log.escalations.len(), 1);
+            log.escalations[0].source.terminal_sliver
+        };
+        assert!(terminal(|| RayFault::Graze));
+        assert!(terminal(|| RayFault::Unread));
+        assert!(!terminal(|| RayFault::Unsettled));
     }
 
     /// **A verdict ends the walk, and so does a refusal of the query** —

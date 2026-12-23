@@ -993,7 +993,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
         use crate::spline_trim::SplineTrimRead as R;
         return Some(match read {
-            R::Arm | R::Clear => {
+            R::Arm | R::Clear | R::Side => {
                 "whether a point of a spline face's carrier lies clear of the face's trim"
             }
         });

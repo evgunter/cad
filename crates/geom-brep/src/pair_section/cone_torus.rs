@@ -70,17 +70,16 @@ geom_core::decisions! {
         /// A cell of the cone and the tube's gap stands past the
         /// band.
         GapClear,
-        /// A cell of the cone and the tube's gap is monotone.
-        GapMonotone,
         /// A cell of the cone and the tube's gap is off the kinks.
         GapSmooth,
-        /// The slope of the cone and the tube's gap at a cell's end.
-        GapTurn,
         /// A cell of the cone and the tube's gap is at the narrowest.
         GapFloor,
         /// The narrowest cell's two bounds on the cone and the tube's
         /// gap disagree.
         GapStraddle,
+        /// The sweep's cells are spent before any cell of the cone and the
+        /// tube's gap is at the narrowest.
+        GapBudget,
         /// The cone's aperture has a sine.
         ApertureSin,
         /// The cone's aperture has a cosine.

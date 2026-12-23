@@ -3635,11 +3635,11 @@ fn the_pixel_to_ndc_conversion_round_trips_and_flips_y_once() {
 /// policies hand both to the chrome.** An expression naming an
 /// undeclared variable refuses at the parse door (typo-safety — text
 /// never creates a variable); its offer is the lead that prefills
-/// the add-variable affordance, and `retype_draft` hands the
-/// refused text back so acting on the offer does not cost the very
-/// expression that raised it.
+/// the add-variable affordance, and `Refusal::keeps_text` leaves the
+/// refused text in its field so acting on the offer does not cost the
+/// very expression that raised it.
 #[test]
-fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
+fn an_unknown_parameter_refusal_offers_creation_and_keeps_the_text() {
     let tol = Tol::witness();
     let doc: Doc<ProfileProgram> = Doc::empty_derived("frame-offer", tol);
     let (doc, profile) = common::square_profile(&doc, 0.04, tol);
@@ -3676,10 +3676,9 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         },
         "the offer is the heard lead to create the undeclared name"
     );
-    assert_eq!(
-        frame::retype_draft(&batch, refusal.as_ref()),
-        Some((extrude, SlotId::Distance, "margin * 2.0".to_owned())),
-        "and the refused draft comes back"
+    assert!(
+        refusal.as_ref().is_some_and(Refusal::keeps_text),
+        "and the field keeps the text"
     );
 
     // A parse refusal that names NO variable restores the draft but
@@ -3700,7 +3699,7 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         refusal_offers(refusal.as_ref()),
         viewer::recourse::Offers::default()
     );
-    assert!(frame::retype_draft(&batch, refusal.as_ref()).is_some());
+    assert!(refusal.as_ref().is_some_and(Refusal::keeps_text));
 
     // And a clean batch offers and restores nothing.
     let batch = vec![SessionOp::SetSlotExpression {
@@ -3719,7 +3718,6 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         refusal_offers(refusal.as_ref()),
         viewer::recourse::Offers::default()
     );
-    assert_eq!(frame::retype_draft(&batch, refusal.as_ref()), None);
 }
 
 /// The offers a refused batch makes, or none for a clean one.

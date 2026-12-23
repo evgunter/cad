@@ -216,6 +216,9 @@ pub enum SetAsideWhy {
     Crossing(PointInSolidError),
     /// It grazed a face, or crossed nothing it could read.
     Graze,
+    /// It crossed a face's carrier where the face's reading of the crossing
+    /// stopped on no margin: a narrower box, or nothing, may place it.
+    Unplaced,
     /// A face it could not read, or a broken one: a limit, no tolerance
     /// moves.
     Limit(PointInSolidError),
@@ -242,14 +245,15 @@ impl SetAsideWhy {
             Self::Corner { faces, gap } => Some((MarkKind::Corner, faces, gap)),
             Self::Wedge { faces, gap } => Some((MarkKind::Wedge, faces, gap)),
             Self::Order { faces, gap } => Some((MarkKind::Order, faces, gap)),
-            Self::Crossing(_) | Self::Graze | Self::Limit(_) => None,
+            Self::Crossing(_) | Self::Graze | Self::Unplaced | Self::Limit(_) => None,
         }
     }
 
     /// **The reading a ray set aside for this ended on**, as the reader
     /// door counts it ([`side_at_infinity`]): a corner's, a wedge's or an
     /// unordered crossing's gap and a crossing's margin are readings a
-    /// narrower box may decide; a graze and a limit read nothing.
+    /// narrower box may decide; an unplaced crossing did not settle; a
+    /// graze and a limit read nothing.
     pub(crate) fn ending(&self) -> geom_core::k_stats::AttemptEnd {
         use geom_core::k_stats::AttemptEnd;
         match self {
@@ -257,6 +261,7 @@ impl SetAsideWhy {
                 AttemptEnd::Undecided(*gap)
             }
             Self::Crossing(e) => AttemptRefusal::ending(e),
+            Self::Unplaced => AttemptEnd::Unsettled,
             Self::Graze | Self::Limit(_) => AttemptEnd::Unread,
         }
     }
@@ -367,6 +372,10 @@ impl core::fmt::Display for UnreadRays<'_> {
                 SetAsideWhy::Graze => {
                     f.write_str(", a graze or a tie, or no crossing it could place")?;
                 }
+                SetAsideWhy::Unplaced => f.write_str(
+                    ", a crossing of a face's surface whose place against the face's boundary \
+                     was not settled",
+                )?,
                 SetAsideWhy::Limit(PointInSolidError::KindUnsupported { face, kind }) => write!(
                     f,
                     ", {} is a {} surface, which no ray can cross yet",
@@ -932,6 +941,7 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
         // reader_door: door — an aimed ray, an attempt of the side reader, ends set aside on an unordered crossing
         Err(RayFault::InBand(e)) => return Ok(Aimed::SetAside(SetAsideWhy::Crossing(e))),
         Err(RayFault::Graze | RayFault::Unread) => return Ok(Aimed::SetAside(SetAsideWhy::Graze)),
+        Err(RayFault::Unsettled) => return Ok(Aimed::SetAside(SetAsideWhy::Unplaced)),
     };
     Ok(
         match crossings.first_count_as(
@@ -975,6 +985,7 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
             Err(RayFault::InBand(Unread::Pair(pair))) => Aimed::Pair(pair),
             // reader_door: door — an aimed ray ends set aside at a corner or a wedge
             Err(RayFault::InBand(Unread::Mark(why))) => Aimed::SetAside(why),
+            Err(RayFault::Unsettled) => Aimed::SetAside(SetAsideWhy::Unplaced),
             // The count reads no limit: a tie between two faces that do
             // not meet, a graze, or nothing that counts.
             Ok(None) | Err(_) => Aimed::SetAside(SetAsideWhy::Graze),

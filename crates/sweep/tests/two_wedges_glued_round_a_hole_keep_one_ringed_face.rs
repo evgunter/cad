@@ -75,9 +75,20 @@ macro_rules! row {
                     name.and_then(<topo::RingPlaceRead as geom_core::decision::Decision>::of_key)
                         .is_some()
                 };
-                assert!(
-                    log.verdicts.iter().any(|v| asked(Some(v.predicate))),
-                    "{what}, {order}: the merge asked the ring door"
+                let mut held: Vec<_> = log
+                    .verdicts
+                    .iter()
+                    .filter(|v| asked(Some(v.predicate)))
+                    .map(|v| (v.predicate, v.sign == geom_core::Sign::Positive))
+                    .collect();
+                held.sort_unstable();
+                assert_eq!(
+                    held,
+                    [
+                        (topo::RingPlaceRead::Outline.key(), false),
+                        (topo::RingPlaceRead::Outline.key(), true)
+                    ],
+                    "{what}, {order}: one answer per slot on the record, at every scalar"
                 );
                 assert_eq!(
                     log.escalations
