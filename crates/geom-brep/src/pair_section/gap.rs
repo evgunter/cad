@@ -917,7 +917,7 @@ mod tests {
                 let reach = 2.0 * w;
                 let free = r.round.map_or(0.0, |round| round.free - 2.0 * reach);
                 let smooth = sweep.third(&r, reach).map(|third| {
-                    let over = Sweep::taylor(&r, third, w);
+                    let over = Sweep::<crate::TorusPairRead, f64>::taylor(&r, third, w);
                     let lean = sweep.lean(&r, over.least_slope, w);
                     (lean, Sweep::<crate::TorusPairRead, f64>::spread(&over))
                 });
