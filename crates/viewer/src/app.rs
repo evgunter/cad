@@ -14560,7 +14560,7 @@ mod properties_pane_tests {
     fn two_mates_held_for_one_space_say_what_stopped_them_once() {
         let (session, tube, elbow) = tube_and_elbow();
         let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
-        driven.window = egui::vec2(1600.0, 2400.0);
+        driven.window = egui::vec2(1600.0, 3200.0);
         driven.app.tools.open(crate::tools::ToolKind::Place);
         driven.perform(SessionOp::Place {
             body: tube.into(),
