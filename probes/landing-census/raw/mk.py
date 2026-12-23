@@ -118,6 +118,16 @@ for r in rows:
     if 'a_cut_through_the_circles_vertex_names' in r[3] and r[5]=='p_ed': r[5]='CI 51262430154, merged gate eb80d42a811'
 for r in rows:
     if 'section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and' in r[3] or 'the_torus_square_lever_off_its_centre' in r[3]: r[5]='51164651555'; r[8]='refused at 896 s and 703 s: the lever pose, union 2v3 x 5v1 on edge 4v1, intersection 3v1 x 4v1 on edge 3v1; on the merged gate no verdict in 600 s'
+LOC='local, merged gate 85793e605a, 2026-12-23'
+if __import__('os').path.exists('sl.jsonl'):
+    _h={r[3] for r in rows}
+    for l in open('sl.jsonl'):
+        t,st,q,_m=json.loads(l)
+        if st=='PASS' or t in _h: continue
+        if 'a_thin_slabs_end_face_is_read_whole::' in t: rows.append(['c','','slow set',t,'default',LOC,'BandGap','','a slab built exactly K eps thick, at the band\'s outer edge: its test pins the question\'s own BandGap there, and the gate refuses at the finish first'])
+        elif 'a_lofted_arc_wall_is_a_function_of_the_sections_bulge' in t: rows.append(['a','','slow set',t,'default',LOC,'text only','','red on main nightly 206ab86912'])
+        elif st in('TIMEOUT','OOM') or st.startswith('KILLED'): rows.append(['t','UNTRACED','slow set',t,'default',LOC,f'no verdict: {st} at {q:.0f} s','','not among the times read from main nightlies'  if not f.main.get(t+'|default') else 'green on main'])
+        else: print('UNPLACED',st,t)
 K94='PR 9894 kernel job 158300828382 (merged gate eb80d42a811)'
 for r in rows:
     if 'a_thin_lemons_lune_and_half' in r[3]: r[4]='default/1e-6'; r[5]+='; '+K94

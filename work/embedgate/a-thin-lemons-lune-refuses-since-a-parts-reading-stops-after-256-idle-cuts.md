@@ -57,3 +57,30 @@ budget. Two ways to ask it:
   or the search should come back to it with the cuts it has left;
 - whether the search should keep the best point seen so far and spend its
   cuts there, rather than on new points that stall alike.
+
+## A lofted blade stalls too, and PR 9959 clears two of the bodies (2026-12-23)
+
+`mesh::all lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_closes`
+is refused at the default ε on the merged gate: a lofted blade 2 wide and
+0.01 thick, `BandGap` between two of its spline walls (`3v1`, `4v1`)
+beside the edge they share, with the bracket at (0, 0.0093). With only the
+stall stop switched off, the gate certifies the blade.
+
+PR 9959's own diff on the merged gate `eb80d42a811` (f64, opt 1, beside
+other running tests) certifies both bodies this row's cause was tried on:
+
+| body | stop on | stop off | PR 9959, stop on |
+|---|---|---|---|
+| the blade, its one ask | refused, 2.3 s | certified, 1.9 to 2.7 s | certified, 0.7 s |
+| the thin lemon of `mesh::all a_thin_lemons_poles_are_its_rows::a_thin_lemon_meshes_at_its_poles`, its slowest asks | refused | not run | certified, 42 to 46 s |
+
+So the blade's own cost is small. Its test still takes 383 s with PR 9959
+(435 s with the stop off) against 6 s on main, because it finishes many
+bodies: 645 asks, 0.57 s each on average with PR 9959, the slowest 3.4 s. No one shape holds
+the time; the most is 69 s, on 45 cones cut by planes. The lemon's test
+takes 101 s, nearly all of it in four asks of a spindle between two
+planes.
+
+Not run with PR 9959: the lune and its half
+(`the_football_revolves::a_thin_lemons_lune_and_half_take_no_row`) and
+the three demo-tour coils.

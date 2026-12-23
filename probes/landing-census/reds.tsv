@@ -16,6 +16,7 @@ a		slow set	step-export::all kernel_sidecars::kernel_sidecar_fields_match_live_k
 a		slow set	sweep offer_rows::every_sphere_offer_passes_just_below_it	default	local	text only		red on main nightly 3cee, 206a
 a		slow set	sweep::all a_cone_apex_meets_a_vertex::an_hourglass_touches_at_the_apex_alone	default	local	text only		red on main nightly 3cee
 a		slow set	sweep::all a_cone_apex_meets_a_vertex::the_body_two_tipped_cones_share_is_refused_within_a_few_splits	default	local	text only		red on main nightly 3cee, 206a
+a		slow set	sweep::all a_loft_computes_its_walls_in_t::a_lofted_arc_wall_is_a_function_of_the_sections_bulge	default	local, merged gate 85793e605a, 2026-12-23	text only		red on main nightly 206ab86912
 a		slow set	sweep::all a_lofted_lens_blade_certifies_its_sign::a_lofted_lens_blade_certifies_its_sign_and_its_number	default	local	text only		red on main nightly 3cee
 a		slow set	sweep::all a_pierce_held_in_a_curved_face::a_tool_face_grazing_the_holding_face_decides_or_refuses_and_never_ships_a_wrong_body	default	local	text only		red on main nightly 3cee, 206a
 a		slow set	sweep::all a_plane_moved_to_a_cone_apex::a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge	default	local	text only		red on main nightly 3cee, 206a
@@ -384,6 +385,8 @@ c		slow set	editor-core::all the_lanes_record_alike_at_the_nominal_interval::ves
 c		slow set	editor-core::all witness_premises_rows::a_point_replay_states_the_witnesss_vector_on_curved_documents	default	p_f2	pinned-red row passed		pinned-red row now passes
 c		slow set	geom-brep curve_pair::ladder_rows::the_ladders_in_box_slice_reads_every_pose_rightly	default	51164656613	text only		poses listed as refusing now answer; a list to re-pin
 c		slow set	geom-core::all certified_endpoint_census::every_production_endpoint_read_is_counted_and_dispositioned	default	51164656613	text only		an endpoint-read count
+c		slow set	sweep::all a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one	default	local, merged gate 85793e605a, 2026-12-23	BandGap		a slab built exactly K eps thick, at the band's outer edge: its test pins the question's own BandGap there, and the gate refuses at the finish first
+c		slow set	sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval	default	local, merged gate 85793e605a, 2026-12-23	BandGap		a slab built exactly K eps thick, at the band's outer edge: its test pins the question's own BandGap there, and the gate refuses at the finish first
 c		slow set	sweep::all a_wall_against_itself_at_its_collapsed_side::a_loft_turning_past_a_full_turn_crosses_itself	default	local	WitnessUnverified	Plane Nurbs	the row asserts the loft crosses itself; the finish refuses it first
 c		slow set	sweep::all review_4831_probes::p11_the_new_rows_in_the_other_order	default	51201656878	SecondOrder		the nested kiss, operands swapped
 c		slow set	sweep::all review_4831_probes::p15_a_bore_inside_a_disc_staggered	default	51201660450	SecondOrder	Cylinder Cylinder Line	the nested kiss, on half the height
@@ -435,6 +438,9 @@ t	UNTRACED	slow set	mesh::all spline_section_trims::a_thin_rod_round_a_balls_pol
 t	UNTRACED	slow set	mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 65 s, 206ab869 146 s
 t	UNTRACED	slow set	sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 124 s, 206ab869 190 s
 t	UNTRACED	slow set	sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 32 s, 206ab869 26 s
+t	UNTRACED	slow set	sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_moved_turned_rod_crossing_a_moved_cones_side_builds_in_every_order	default	local, merged gate 85793e605a, 2026-12-23	no verdict: TIMEOUT at 900 s		not among the times read from main nightlies
+t	UNTRACED	slow set	sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_narrow_cone_crossing_the_cones_side_builds_with_k_first	default	local, merged gate 85793e605a, 2026-12-23	no verdict: TIMEOUT at 900 s		not among the times read from main nightlies
+t	UNTRACED	slow set	sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_near_the_generator_builds_in_every_order	default	local, merged gate 85793e605a, 2026-12-23	no verdict: TIMEOUT at 900 s		not among the times read from main nightlies
 t	UNTRACED	slow set	sweep::all a_torus_wall_corner_against_its_cutting_plane::the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 441 s, 206ab869 490 s
 t	UNTRACED	slow set	sweep::all degree1_loft_slabs::the_output_stage_merge_keeps_every_slab_wall	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 40 s, 206ab869 43 s
 t	UNTRACED	slow set	sweep::all ellipse_torus::a_torus_crossing_the_rim_builds_every_op	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 76 s, 206ab869 93 s
