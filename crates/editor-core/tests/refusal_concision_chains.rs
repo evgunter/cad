@@ -7325,7 +7325,9 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
             face: Box::new(editor_core::StableName {
                 kind: editor_core::EntityKind::Face,
                 node: RecipeNodeId::new(0, tagged(node)),
-                path: vec![editor_core::test_support::cap_role(&part, path:, editor_core::CapEnd::End)],
+                path: vec![editor_core::test_support::synthetic_cap(
+                    editor_core::CapEnd::End,
+                )],
             }),
         };
         let plane = kind == editor_core::VarKind::Plane;

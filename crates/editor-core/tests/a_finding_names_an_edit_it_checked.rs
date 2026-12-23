@@ -14,8 +14,8 @@ use editor_core::coincide::{Component, MateEdit, Recourse};
 use editor_core::{
     Advisory, Bodies, BodyRead, CancelToken, CapEnd, CheckEvidence, CheckFinding, ChecksConfig,
     Coord, Dimension, DocEdit, EvalOptions, Formula, MateSense, NamedCoincidence, Node, Operand,
-    Placed, ProfileDoc, ProgramStep, ProgramTarget, RecipeNodeId, Recording, RoleSeg, Severity,
-    SlotId, Speaker, TargetAxis, VarId, VarKind, VarName,
+    Placed, ProfileDoc, ProgramStep, ProgramTarget, RecipeNodeId, Recording, Severity, SlotId,
+    Speaker, TargetAxis, VarId, VarKind, VarName,
 };
 use geom_core::Tol;
 use topo::Relation;
@@ -412,16 +412,12 @@ fn a_copy_placed_by_values_is_offered_the_mate_that_proves_the_row() {
         slab(&mut r, (0.0, 1.0), 1.0),
         slab(&mut r, (0.0, 1.0), 0.75),
     );
-    let first_copy = placed_in(
-        &mut r,
-        &floor.into(),
-        first.into(),
-        resting(
-            cap(&r.doc, first, first, CapEnd::Start),
-            cap(&r.doc, floor, floor, CapEnd::End),
-            0.0,
-        ),
+    let rest = resting(
+        cap(&r.doc, first, first, CapEnd::Start),
+        cap(&r.doc, floor, floor, CapEnd::End),
+        0.0,
     );
+    let first_copy = placed_in(&mut r, &floor.into(), first.into(), rest);
     let second_copy = placed_in(
         &mut r,
         &floor.into(),
@@ -524,16 +520,12 @@ fn bridge() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     };
     let block_copy = on_floor(&mut r, block, 0.0);
     let pillar_copy = on_floor(&mut r, pillar, 2.0);
-    let span_copy = placed_in(
-        &mut r,
-        &floor.into(),
-        span.into(),
-        resting(
-            cap(&r.doc, span, span, CapEnd::Start),
-            cap(&r.doc, pillar_copy, pillar, CapEnd::End),
-            2.0,
-        ),
+    let rest = resting(
+        cap(&r.doc, span, span, CapEnd::Start),
+        cap(&r.doc, pillar_copy, pillar, CapEnd::End),
+        2.0,
     );
+    let span_copy = placed_in(&mut r, &floor.into(), span.into(), rest);
     assembled(&mut r, &[floor, block_copy, pillar_copy, span_copy]);
     (r.doc, block, pillar)
 }
@@ -863,16 +855,12 @@ fn two_slabs_under_a_third() -> ProfileDoc {
         slide.1 = Formula::zero(Dimension::Length);
     }
     let beside = placed_in(&mut r, &first.into(), second.into(), at_zero);
-    let over = placed_in(
-        &mut r,
-        &first.into(),
-        top.into(),
-        resting(
-            cap(&r.doc, top, top, CapEnd::Start),
-            cap(&r.doc, first, first, CapEnd::End),
-            0.0,
-        ),
+    let rest = resting(
+        cap(&r.doc, top, top, CapEnd::Start),
+        cap(&r.doc, first, first, CapEnd::End),
+        0.0,
     );
+    let over = placed_in(&mut r, &first.into(), top.into(), rest);
     unioned(&mut r, vec![first.into(), beside.into(), over.into()]);
     r.doc
 }

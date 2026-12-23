@@ -494,8 +494,8 @@ fn a_set_pattern_gives_each_argument_a_member_of_its_own() {
         kind: EntityKind::Face,
         node,
         path: vec![RoleSeg::Merged(vec![
-            face(RoleSeg::Cap(CapEnd::End)),
-            face(RoleSeg::Cap(CapEnd::Start)),
+            face(editor_core::test_support::synthetic_cap(CapEnd::End)),
+            face(editor_core::test_support::synthetic_cap(CapEnd::Start)),
             face(RoleSeg::OutputBody),
         ])],
     };

@@ -10,7 +10,7 @@ use crate::fixture::{self, len};
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::{
     CapEnd, Coord, DocEdit, EditError, Formula, MateFault, Node, Operand, ProfileDoc, RecipeNodeId,
-    RoleSeg, SlotId, SlotValue, TargetAxis, VarId,
+    SlotId, SlotValue, TargetAxis, VarId,
 };
 use geom_core::Tol;
 

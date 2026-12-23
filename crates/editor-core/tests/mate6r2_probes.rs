@@ -23,7 +23,7 @@ use editor_core::Formula;
 
 use editor_core::{
     CapEnd, ChecksConfig, Coord, DocRef, DocumentId, EntityKind, Frame, MateRef, Node, ProfileDoc,
-    RecipeNodeId, RoleSeg, StableName, TargetAxis, run_checks,
+    RecipeNodeId, StableName, TargetAxis, run_checks,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{insert, len, mated_instance, on_frame, run};

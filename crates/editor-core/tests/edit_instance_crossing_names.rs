@@ -31,7 +31,7 @@ use crate::fixture;
 
 use editor_core::{
     CapEnd, DocEdit, DocRef, DocumentId, EditError, EntityKind, EvalOptions, FaceName, Formula,
-    InterfaceCrossing, InterfaceRecord, Maintenance, Mate, Node, ProfileDoc, RecipeNodeId, RoleSeg,
+    InterfaceCrossing, InterfaceRecord, Maintenance, Mate, Node, ProfileDoc, RecipeNodeId,
     SplitError, StableName, apply, inline, split,
 };
 use fixture::resolver::{PartStore, in_part};
@@ -85,7 +85,7 @@ fn part_ref(label: &str) -> (DocRef, RecipeNodeId) {
 /// as the part's product names it (its placement's copy), spelled in
 /// the PART's id space, which is the whole reason it is not a payload
 /// name here.
-fn part_side(doc: &editor_core::ProfileDoc, body: RecipeNodeId, cap: CapEnd) -> FaceName {
+fn part_side(body: RecipeNodeId, cap: CapEnd) -> FaceName {
     FaceName::new(fixture::resolver::in_world(body, cap))
         .expect("a crossing's references are face names")
 }
@@ -177,8 +177,8 @@ fn an_instances_payload_names_are_its_crossing_outers_in_record_order() {
     ];
     let record = InterfaceRecord {
         crossings: vec![
-            crossing(outers[0].clone(), part_side(&doc, body, CapEnd::Start)),
-            crossing(outers[1].clone(), part_side(&doc, body, CapEnd::End)),
+            crossing(outers[0].clone(), part_side(body, CapEnd::Start)),
+            crossing(outers[1].clone(), part_side(body, CapEnd::End)),
         ],
     };
     let (doc, instance) = with_record(doc, doc_ref, record, None);
@@ -225,10 +225,7 @@ fn the_insert_door_refuses_a_record_whose_outer_is_not_live() {
         mate((*outer).clone(), in_part(keeper, body, CapEnd::Start)),
     );
     let record = || InterfaceRecord {
-        crossings: vec![crossing(
-            outer.clone(),
-            part_side(&doc, body, CapEnd::Start),
-        )],
+        crossings: vec![crossing(outer.clone(), part_side(body, CapEnd::Start))],
     };
 
     // The control: live, so the door accepts the same record — and
@@ -281,14 +278,14 @@ fn a_rebind_of_an_outer_rewrites_the_record_and_its_mate_together() {
     let record = InterfaceRecord {
         crossings: vec![crossing(
             spelled_on(&doc, a, CapEnd::End),
-            part_side(&doc, body, CapEnd::Start),
+            part_side(body, CapEnd::Start),
         )],
     };
     let (doc, instance) = with_record(doc, doc_ref, record, None);
 
     let a_body = doc.output(a, 0).expect("the block's body");
     let (rebound, _) = step(
-        doc,
+        doc.clone(),
         DocEdit::Rebind {
             body: None,
             from: from.clone(),
@@ -307,7 +304,7 @@ fn a_rebind_of_an_outer_rewrites_the_record_and_its_mate_together() {
         record_of(&rebound, instance).crossings,
         vec![crossing(
             spelled_on(&doc, a, CapEnd::Start),
-            part_side(&doc, body, CapEnd::Start)
+            part_side(body, CapEnd::Start)
         )],
         "the record's `outer` followed the rebind"
     );
@@ -333,10 +330,7 @@ fn a_rebind_of_an_unrelated_name_leaves_the_record_untouched() {
     let elsewhere = in_part(b, body, CapEnd::End);
     let (doc, _) = fixture::constrain_at(doc, b, mate((*outer).clone(), elsewhere.clone()));
     let record = InterfaceRecord {
-        crossings: vec![crossing(
-            outer.clone(),
-            part_side(&doc, body, CapEnd::Start),
-        )],
+        crossings: vec![crossing(outer.clone(), part_side(body, CapEnd::Start))],
     };
     let (doc, instance) = with_record(doc, doc_ref, record, None);
     let before = record_of(&doc, instance);
@@ -381,10 +375,7 @@ fn deleting_an_outers_minting_node_strands_it_on_the_instance() {
         mate((*outer).clone(), in_part(keeper, body, CapEnd::Start)),
     );
     let record = InterfaceRecord {
-        crossings: vec![crossing(
-            outer.clone(),
-            part_side(&doc, body, CapEnd::Start),
-        )],
+        crossings: vec![crossing(outer.clone(), part_side(body, CapEnd::Start))],
     };
     let (doc, instance) = with_record(doc, doc_ref, record, None);
 
@@ -463,7 +454,7 @@ fn a_rebind_of_a_name_equal_to_an_inner_leaves_the_inner_alone() {
     let collide_body = doc.output(collide, 0).expect("the block's body");
 
     let (rebound, _) = step(
-        doc,
+        doc.clone(),
         DocEdit::Rebind {
             body: Some(collide_body),
             from: (*inner).clone(),
@@ -501,11 +492,11 @@ fn an_instances_record_answers_no_read_site() {
         crossings: vec![
             crossing(
                 spelled_on(&doc, a, CapEnd::End),
-                part_side(&doc, body, CapEnd::Start),
+                part_side(body, CapEnd::Start),
             ),
             crossing(
                 spelled_on(&doc, b, CapEnd::Start),
-                part_side(&doc, body, CapEnd::End),
+                part_side(body, CapEnd::End),
             ),
         ],
     };
@@ -550,7 +541,7 @@ fn a_split_that_takes_an_instance_naming_a_kept_node_is_refused() {
     ));
     let outer = spelled_on(&doc, keeper, CapEnd::End);
     let record = InterfaceRecord {
-        crossings: vec![crossing(outer.clone(), part_side(&doc, body, CapEnd::End))],
+        crossings: vec![crossing(outer.clone(), part_side(body, CapEnd::End))],
     };
     let (doc, carrier) = with_record(
         doc,
@@ -611,7 +602,7 @@ fn inlining_an_instance_with_a_record_splices_the_parts_own_nodes() {
     ));
     let outer = spelled_on(&doc, neighbour, CapEnd::End);
     let record = InterfaceRecord {
-        crossings: vec![crossing(outer, part_side(&doc, body, CapEnd::End))],
+        crossings: vec![crossing(outer, part_side(body, CapEnd::End))],
     };
     let (doc, instance) = with_record(
         doc,

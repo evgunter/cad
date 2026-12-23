@@ -17,7 +17,7 @@ use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CapEnd, Coord, DrawnOn, Evaluation, LoopProgram, Mate, MateFault, MateSense, Node,
     NodeErrorKind, NodeStanding, Operand, Orientation, ProfileDoc, ProfileProgram, RecipeNodeId,
-    RoleSeg, Sensed, SignedAxis, TargetAxis, VarId,
+    Sensed, SignedAxis, TargetAxis, VarId,
 };
 use geom_core::Tol;
 

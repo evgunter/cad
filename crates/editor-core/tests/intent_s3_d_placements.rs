@@ -534,7 +534,7 @@ fn a_boolean_copy_stands_over_its_bodys_reach() {
     let doc = ProfileDoc::empty_derived("d", Tol::witness());
     let (doc, b) = unit_box(doc);
     let (doc, split) = insert(
-        doc,
+        doc.clone(),
         Node::Split {
             target: b.into(),
             tool: fixture::start_cap_at(&doc, b, len(0.5)),
@@ -1087,7 +1087,7 @@ fn a_retyped_form_moves_the_key_and_the_memo_serves_the_fresh_run() {
     let (before, p) = placed(
         level.clone(),
         b,
-        mate(start_cap(doc, b), flat.clone()),
+        mate(start_cap(&doc, b), flat.clone()),
         values,
     );
     let slot = value_slot(&before, p, Coord::SPIN);
@@ -1100,7 +1100,7 @@ fn a_retyped_form_moves_the_key_and_the_memo_serves_the_fresh_run() {
     values.push((Coord::SPIN, zero(editor_core::Dimension::Angle)));
     let (stood, upended_top, upended) =
         fixture::floor(doc.clone(), vec![(Coord::Spin(Some(X)), quarter())]);
-    let (before, p) = placed(stood, b, mate(start_cap(doc, b), upended_top), values);
+    let (before, p) = placed(stood, b, mate(start_cap(&doc, b), upended_top), values);
     let slot = value_slot(&before, upended, Coord::Spin(Some(X)));
     let after = retyped(&before, upended, slot, typed_quarter());
     cases.push(("a spun target's spin", before, after, p));
@@ -1120,7 +1120,7 @@ fn a_retyped_form_moves_the_key_and_the_memo_serves_the_fresh_run() {
     };
     let spun = |by: Formula| {
         Operand::Pose(Box::new(PoseDef::Spin {
-            pose: editor_core::pose::RoleRead::plain(start_cap(doc, b)),
+            pose: editor_core::pose::RoleRead::plain(start_cap(&doc, b)),
             about: editor_core::pose::RoleRead::plain(edge()),
             by,
         }))

@@ -28,8 +28,8 @@ use editor_core::pose::{PoseDef, PoseReadFault};
 use editor_core::{
     CancelToken, CapEnd, DocEdit, DocumentId, EntityKind, EvalOptions, Evaluation, Formula, Frame,
     MateFault, MateRef, MateSide, Node, NodeErrorKind, PartFault, PersistError, ProfileDoc,
-    ProfileProgram, REGENERATE_RECOURSE, RecipeNodeId, RoleSeg, SlotId, StableName, VarDef,
-    VarKind, all_faces, face_carrier_kind, face_frame, load, save,
+    ProfileProgram, REGENERATE_RECOURSE, RecipeNodeId, SlotId, StableName, VarDef, VarKind,
+    all_faces, face_carrier_kind, face_frame, load, save,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{could_look, insert, len, on_frame, run, solve, square, step};

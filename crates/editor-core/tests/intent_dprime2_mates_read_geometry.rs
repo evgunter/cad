@@ -23,8 +23,8 @@ use editor_core::Formula;
 use editor_core::pose::PoseDef;
 use editor_core::{
     BodyRead, CapEnd, Coord, Dimension, DocEdit, DocumentId, EvalOptions, FlattenError, FreeValue,
-    FreeVar, Node, Operand, PartResolver, Placed, ProfileDoc, RecipeNodeId, RoleSeg, StableName,
-    TargetAxis, VarName, flatten, inline,
+    FreeVar, Node, Operand, PartResolver, Placed, ProfileDoc, RecipeNodeId, StableName, TargetAxis,
+    VarName, flatten, inline,
 };
 use fixture::{head, head_at, insert, len, on_frame, run, solve, step};
 use geom_core::Tol;

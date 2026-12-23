@@ -42,7 +42,7 @@ use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeVar, Node, ProfileDoc, RecipeNodeId, RoleSeg, UnitSym, VarName, evaluate,
+    FreeVar, Node, ProfileDoc, RecipeNodeId, UnitSym, VarName, evaluate,
 };
 use geom_core::{Interval, SymRules, Tol};
 
@@ -231,7 +231,8 @@ pub(crate) fn boss_on_widened_box(half: f64) -> (ProfileDoc, RecipeNodeId, Recip
         profile: boss_p.into(),
         distance: len(0.25),
     });
-    let placed = seated(&mut r, boss, cap_plane(&r.doc, cube, cube, CapEnd::End));
+    let top = cap_plane(&r.doc, cube, cube, CapEnd::End);
+    let placed = seated(&mut r, boss, top);
     (r.doc, boss_p, placed)
 }
 
@@ -281,10 +282,11 @@ pub(crate) fn transform_lifted_boss(half: f64) -> ProfileDoc {
     });
     // The lifted copy stands upended, so its end cap faces down, the way
     // the boss's start cap does: the boss stands as it is drawn.
+    let top = cap_plane(&r.doc, lifted, cube, CapEnd::End);
     seated_as(
         &mut r,
         boss,
-        cap_plane(&r.doc, lifted, cube, CapEnd::End),
+        top,
         editor_core::Sensed::new(editor_core::MateSense::Same),
     );
     r.doc

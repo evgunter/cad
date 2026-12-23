@@ -174,7 +174,7 @@ fn a_key_whose_read_went_is_repaired_by_re_attachment() {
     // the re-attachment, Set in C's read and Clear in B's (ruling d).
     let c_read = crate::fixture::out(&doc, t.c);
     let (doc, _) = step(
-        doc,
+        doc.clone(),
         DocEdit::SetAppearance {
             body: c_read,
             name: cap(&doc, t.c),
@@ -182,7 +182,7 @@ fn a_key_whose_read_went_is_repaired_by_re_attachment() {
         },
     );
     let (doc, _) = step(
-        doc,
+        doc.clone(),
         DocEdit::ClearAppearance {
             body: b_read,
             name: cap(&doc, t.b),

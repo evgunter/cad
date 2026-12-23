@@ -12,7 +12,7 @@ use editor_core::Dimension;
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CapEnd, Coord, DocumentId, EvalOptions, Formula, Frame, LeverRefusal, MateFault, Node, Operand,
-    Orientation, Placed, ProfileDoc, RecipeNodeId, RoleSeg, SignedAxis, StableName, TargetAxis,
+    Orientation, Placed, ProfileDoc, RecipeNodeId, SignedAxis, StableName, TargetAxis,
 };
 use fixture::{head, head_at, insert, len, on_frame, solve};
 use geom_core::Tol;

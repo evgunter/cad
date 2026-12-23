@@ -2274,7 +2274,8 @@ pub(crate) fn name_rows(
 /// **A profile's decided junctions, as rows** (D1's profile tangency):
 /// each tangent joint validation decided Zero that no constructor made,
 /// its two cells the pieces the arriving and leaving segments are. The
-/// rows come in canonical order: loops outer first, joints ascending.
+/// rows come in canonical order: loops region by region, joints
+/// ascending.
 ///
 /// # Panics
 ///

@@ -47,7 +47,7 @@ use editor_core::CapEnd;
 use editor_core::{
     Dimension, DocEdit, DocRef, DocumentId, EditError, EntityKind, FaceName, Formula, FreeVar,
     InterfaceCrossing, InterfaceRecord, Mate, MateRef, Node, PersistError, ProfileDoc,
-    RecipeNodeId, RoleSeg, SnapshotError, StableName, VarName, apply, load, save,
+    RecipeNodeId, SnapshotError, StableName, VarName, apply, load, save,
 };
 use editor_core::{VarNameReason, parse_formula};
 use fixture::resolver::{PartStore, in_part};
@@ -313,12 +313,7 @@ fn part_face(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> StableName {
 
 /// `placed`'s start cap resting on `on`'s, both instances of the part
 /// whose body is `body`: the mate `placed`'s bundle holds.
-fn mate(
-    doc: &editor_core::ProfileDoc,
-    body: RecipeNodeId,
-    on: RecipeNodeId,
-    placed: RecipeNodeId,
-) -> Mate<Formula> {
+fn mate(body: RecipeNodeId, on: RecipeNodeId, placed: RecipeNodeId) -> Mate<Formula> {
     fixture::rest(
         fixture::head_at(placed, in_part(placed, body, CapEnd::Start)),
         fixture::head_at(on, in_part(on, body, CapEnd::Start)),
@@ -334,7 +329,7 @@ fn mate(
 /// `on` then `to`.
 fn saved_mate(label: &str) -> (String, MateRef, [editor_core::VarId; 2]) {
     let (doc, [pinned, mated], body) = a_pinned_and_a_mated_instance(label);
-    let (doc, id) = fixture::constrain_at(doc, mated, mate(&doc, body, pinned, mated));
+    let (doc, id) = fixture::constrain_at(doc, mated, mate(body, pinned, mated));
     let text = save(&doc, Tol::witness()).expect("the fixture saves");
     load(&text, Tol::witness()).expect("a face-to-face mate round trips");
     let written = fixture::constraint(&doc, id);

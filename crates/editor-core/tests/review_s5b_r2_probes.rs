@@ -4,8 +4,8 @@
 
 use crate::fixture::{insert, len, on_frame, place, square};
 use editor_core::{
-    CapEnd, DocEdit, EntityKind, MeasurePrimitive, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    SitedRef, StableName,
+    CapEnd, DocEdit, EntityKind, MeasurePrimitive, Node, ProfileDoc, RecipeNodeId, SitedRef,
+    StableName,
 };
 use geom_core::Tol;
 

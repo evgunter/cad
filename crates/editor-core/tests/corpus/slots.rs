@@ -24,7 +24,7 @@
 //! plus both subtracts).
 
 use super::PlacePart;
-use editor_core::{CapEnd, DocEdit, EntityKind, Node, RecipeNodeId, RoleSeg, SlotId, StableName};
+use editor_core::{CapEnd, DocEdit, EntityKind, Node, RecipeNodeId, SlotId, StableName};
 
 use crate::fixture::len;
 

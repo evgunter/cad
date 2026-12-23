@@ -282,7 +282,7 @@ fn p5_the_pairs_witness_reports_the_declared_end_of_a_parameter_over_a_box_of_wi
             Node::shell(
                 blank,
                 Formula::named(VarName::from_static("t"), Dimension::Length),
-                vec![cup::top(&doc, blank)],
+                vec![cup::top(&d.doc, blank)],
             ),
         )
     };
@@ -351,8 +351,8 @@ fn p6_rebinding_the_designation_moves_the_rim() {
         &d.doc,
         &DocEdit::Rebind {
             body: d.doc.output(blank, 0),
-            from: cup::top(&doc, blank),
-            to: cup::bottom(&doc, blank),
+            from: cup::top(&d.doc, blank),
+            to: cup::bottom(&d.doc, blank),
         },
         Tol::witness(),
     )
@@ -366,17 +366,17 @@ fn p6_rebinding_the_designation_moves_the_rim() {
     let rim_bottom = shelled(
         shell,
         EntityKind::Face,
-        RoleSeg::Rim(cup::bottom(&doc, blank).into()),
+        RoleSeg::Rim(cup::bottom(&d.doc, blank).into()),
     );
     let rim_top = shelled(
         shell,
         EntityKind::Face,
-        RoleSeg::Rim(cup::top(&doc, blank).into()),
+        RoleSeg::Rim(cup::top(&d.doc, blank).into()),
     );
     let inner_top = shelled(
         shell,
         EntityKind::Face,
-        RoleSeg::Inner(cup::top(&doc, blank).into()),
+        RoleSeg::Inner(cup::top(&d.doc, blank).into()),
     );
     assert!(matches!(t.lookup(&rim_bottom), Some(Entry::Unique(_))));
     assert!(t.lookup(&rim_top).is_none());

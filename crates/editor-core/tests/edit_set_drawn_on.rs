@@ -9,7 +9,7 @@ use crate::fixture::{self, len};
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::{
     CapEnd, DocEdit, DrawnOn, EditError, LoopProgram, Mate, MateSense, Node, Operand, Orientation,
-    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, Sensed, SignedAxis, VarId,
+    ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, SignedAxis, VarId,
 };
 use geom_core::Tol;
 

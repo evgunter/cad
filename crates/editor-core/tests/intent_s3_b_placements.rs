@@ -93,7 +93,7 @@ fn stack(
     a: RecipeNodeId,
     b: RecipeNodeId,
 ) -> (ProfileDoc, MateRef) {
-    let (doc, minted) = fixture::write_bundle(doc, b, zeroed(rest_on(&doc, body, a, b)));
+    let (doc, minted) = fixture::write_bundle(doc.clone(), b, zeroed(rest_on(&doc, body, a, b)));
     (doc, minted[0])
 }
 
@@ -553,7 +553,7 @@ fn the_solve_names_every_redundant_constraint() {
     let o = with_resolver(store);
     let (doc, a) = fixture::insert_pinned(doc, crate::fixture::mated_instance(doc_ref), &o);
     let (doc, b) = insert(doc, mated_instance(doc_ref));
-    let (doc, first) = fixture::constrain_at(doc, b, rest_on(&doc, body, a, b));
+    let (doc, first) = fixture::constrain_at(doc.clone(), b, rest_on(&doc, body, a, b));
     let (doc, second) = editor_core::test_support::beside_past_the_bundle_rule(
         &doc,
         b,

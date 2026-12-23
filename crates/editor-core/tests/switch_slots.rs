@@ -16,8 +16,7 @@ use editor_core::{
     AssertionRelation, CancelToken, CapEnd, ContentPin, Dimension, DocEdit, DocRef, DocumentId,
     EditError, EvalOptions, ExprPath, Formula, FreeVar, InterfaceRecord, LoopProgram, Node,
     NodeErrorKind, ProfileDoc, ProfileProgram, ProgramArcData, ProgramRefusal, ProgramStep,
-    ProgramTarget, RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName,
-    evaluate,
+    ProgramTarget, RecipeNodeId, SlotId, StepArg, TubeWindow, ValuePayload, VarName, evaluate,
 };
 use fixture::{ang, len, scl};
 use geom_core::Tol;
@@ -774,8 +773,22 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         },
         Node::Measure {
             primitive: editor_core::MeasurePrimitive::Distance {
-                a: fixture::cap_ref(nid(1), editor_core::CapEnd::Start).into(),
-                b: fixture::cap_ref(nid(1), editor_core::CapEnd::End).into(),
+                a: editor_core::SitedRef::new(
+                    nid(1),
+                    fixture::fname(
+                        nid(1),
+                        editor_core::test_support::synthetic_cap(CapEnd::Start),
+                    ),
+                )
+                .into(),
+                b: editor_core::SitedRef::new(
+                    nid(1),
+                    fixture::fname(
+                        nid(1),
+                        editor_core::test_support::synthetic_cap(CapEnd::End),
+                    ),
+                )
+                .into(),
             },
         },
         Node::Assertion(editor_core::Claim::Value {

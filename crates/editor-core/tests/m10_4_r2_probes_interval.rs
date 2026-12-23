@@ -49,8 +49,8 @@ use editor_core::stackup::{
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
     FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SitedRef, VarId, VarName,
-    analysis::seed_env, evaluate, expr::ParamValue,
+    ProgramStep, ProgramTarget, RecipeNodeId, SitedRef, VarId, VarName, analysis::seed_env,
+    evaluate, expr::ParamValue,
 };
 use geom_core::interval::Interval;
 use geom_core::{CertifiedEnclosure, Dual64, Tol};

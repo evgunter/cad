@@ -2975,8 +2975,9 @@ impl Node {
     /// one program, not two spellings of one shape.
     ///
     /// `outline` is ONE loop or a LIST of them — a plate with holes is
-    /// `[outer, hole, hole]`, in that order (`ProfileProgram.loops` is
-    /// a `Vec`, and this is the whole of it).
+    /// `[outer, hole, hole]`, a word one loop per outline. How the
+    /// loops nest says which bound material and which bound holes, so
+    /// the list may be in any order.
     ///
     /// Nothing about the loop SET is pre-checked. Which loop is outer,
     /// whether the holes nest, whether two loops cross — all of that

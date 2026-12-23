@@ -36,7 +36,7 @@ fn slab(seed: &str) -> (ProfileDoc, editor_core::VarId) {
         },
     );
     let (doc, measured) = fixture::measure(
-        doc,
+        doc.clone(),
         &[MeasurePrimitive::Distance { a: 0, b: 1 }],
         &[
             cap_ref(&doc, slab, CapEnd::Start),

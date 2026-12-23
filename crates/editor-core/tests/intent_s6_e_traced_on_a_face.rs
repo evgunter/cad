@@ -150,7 +150,7 @@ fn boss(
     let wall = face(&ev, cylinder, SurfaceKind::Cylinder);
     let body = Operand::output(cylinder, 0);
     let (doc, footprint, boss) = boss_on_face(
-        doc,
+        doc.clone(),
         (
             BodyRead::plain(body.clone()),
             cap_of(&doc, &ev, cylinder, end),
@@ -550,7 +550,7 @@ fn a_boss_on_a_box_mated_flat_onto_the_cap_is_tangent_for_every_tilt() {
     let (doc, placement) = fixture::stood_in(doc, plate, cylinder);
     let top = cap_of(&doc, &eval(&doc), cylinder, CapEnd::End);
     let (doc, _) = fixture::constrain_at(
-        doc,
+        doc.clone(),
         placement,
         fixture::rest(
             pick(Operand::Node(plate), cap(&doc, plate, CapEnd::Start)),

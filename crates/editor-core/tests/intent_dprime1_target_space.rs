@@ -14,8 +14,8 @@
 use crate::fixture;
 use editor_core::{
     Bodies, CapEnd, Coord, DocEdit, DocumentId, EditError, EvalOptions, Maintenance, MateFault,
-    Node, NodeErrorKind, Operand, OperandSlot, PersistError, ProfileDoc, RecipeNodeId, RoleSeg,
-    SlotId, SlotValue, TargetAxis, VarId, VarKind, apply, load, save,
+    Node, NodeErrorKind, Operand, OperandSlot, PersistError, ProfileDoc, RecipeNodeId, SlotId,
+    SlotValue, TargetAxis, VarId, VarKind, apply, load, save,
 };
 use editor_core::{Dimension, Formula};
 use fixture::{insert, len, on_frame, run, square, step};

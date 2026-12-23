@@ -278,16 +278,20 @@ fn golden() -> ProfileDoc {
     let cap = |end| {
         editor_core::SitedRef::new(
             bulged,
-            fixture::fname(bulged, editor_core::test_support::cap_role(d, bulged, end)),
+            fixture::fname(
+                bulged,
+                editor_core::test_support::cap_role(&doc, bulged, end),
+            ),
         )
     };
+    let caps = [
+        cap(editor_core::CapEnd::Start),
+        cap(editor_core::CapEnd::End),
+    ];
     let (measured_doc, measured) = fixture::measure(
         doc,
         &[editor_core::MeasurePrimitive::Distance { a: 0, b: 1 }],
-        &[
-            cap(editor_core::CapEnd::Start),
-            cap(editor_core::CapEnd::End),
-        ],
+        &caps,
     );
     let value = Formula::sub(
         fixture::read_var(&measured_doc, measured.outputs[0]),
@@ -380,6 +384,7 @@ fn golden() -> ProfileDoc {
         },
     );
     let block = last(&doc);
+    let top = editor_core::test_support::cap_role(&doc, block, editor_core::CapEnd::End);
     doc = push(
         &doc,
         &DocEdit::InsertNode {
@@ -389,11 +394,7 @@ fn golden() -> ProfileDoc {
                 vec![StableName {
                     kind: EntityKind::Face,
                     node: block,
-                    path: vec![editor_core::test_support::cap_role(
-                        d,
-                        block,
-                        editor_core::CapEnd::End,
-                    )],
+                    path: vec![top],
                 }],
             )),
             fresh: Vec::new(),

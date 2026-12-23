@@ -20,8 +20,8 @@ use editor_core::UnitSym;
 use editor_core::expr::DimensionError;
 use editor_core::{
     AssertionRelation, Dimension, DocEdit, DocumentId, EditError, EntityKind, Formula, FreeVar,
-    MeasurePrimitive, Node, PersistError, ProfileDoc, RecipeNodeId, RoleSeg, SitedRef, StableName,
-    VarName, apply, load, save,
+    MeasurePrimitive, Node, PersistError, ProfileDoc, RecipeNodeId, SitedRef, StableName, VarName,
+    apply, load, save,
 };
 use geom_core::Tol;
 
@@ -60,7 +60,7 @@ fn two_named_faces(doc: &ProfileDoc) -> (ProfileDoc, [SitedRef; 2]) {
     let (doc, [a, b]) = two_named_nodes(doc);
     let (doc, copy) = crate::fixture::stood_in(doc, b, a);
     let at_copy = SitedRef::new(copy, name(&doc, b).name);
-    (doc, [name(&doc, a), at_copy])
+    (doc.clone(), [name(&doc, a), at_copy])
 }
 
 fn name(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> SitedRef {

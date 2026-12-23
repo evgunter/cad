@@ -1,7 +1,8 @@
 //! **The profile naming anchor (PROFILES-V2 §V3).**
 //!
 //! Every verb that consumes a profile iterates its CANONICAL positions
-//! — canonical loop order (outer first, holes in authored order) and
+//! — canonical loop order (region by region, each outer loop and then its
+//! holes) and
 //! canonical traversal from each loop's AUTHORED start — and none of
 //! them is a name. A published name spells the PIECE a canonical
 //! segment is (`names/README.md`, "N1, the profile pieces"): the step
@@ -49,7 +50,7 @@ use crate::node::StepId;
 pub struct LoopAnchor {
     /// The KERNEL loop this canonical loop came from: its index in the
     /// loops the replay and the validation record (drawing order;
-    /// canonical order puts the outer loop first). Where it was written
+    /// canonical order is region by region). Where it was written
     /// is [`crate::WrittenAt`]'s to say.
     pub kernel_loop: u32,
     /// Whether canonical traversal runs OPPOSITE to authored order

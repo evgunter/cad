@@ -34,7 +34,7 @@ fn copy_with_held_top(doc: ProfileDoc, b: RecipeNodeId) -> (ProfileDoc, RecipeNo
     let (doc, copy) = insert(doc, stood(b));
     let copy_out = out(&doc, copy);
     let (doc, _) = insert(
-        doc,
+        doc.clone(),
         Node::Shell {
             thickness: len(0.01),
             open: Operand::select(Operand::Var(copy_out), vec![cap(&doc, b, CapEnd::End)]),
@@ -305,7 +305,7 @@ fn the_door_evaluates_only_where_something_reads_a_copy() {
         "a pick outside holds the copy's top"
     );
     assert!(
-        outside.moved.of(copy, &cap(doc, b, CapEnd::End)).is_some(),
+        outside.moved.of(copy, &cap(&doc, b, CapEnd::End)).is_some(),
         "its top moved, answered for the holder"
     );
     let (read, copy) = copy_with_held_top(doc, b);
@@ -330,7 +330,7 @@ fn a_reader_of_a_copy_of_the_copy_is_rebound() {
     let (doc, copy2) = insert(doc, stood(copy));
     let copy2_out = out(&doc, copy2);
     let (doc, _) = insert(
-        doc,
+        doc.clone(),
         Node::Shell {
             thickness: len(0.01),
             open: Operand::select(Operand::Var(copy2_out), vec![cap(&doc, b, CapEnd::End)]),
@@ -427,7 +427,7 @@ fn a_reader_down_a_link(
     let (doc, l) = insert(doc, node);
     let l_out = out(&doc, l);
     let (doc, _) = insert(
-        doc,
+        doc.clone(),
         Node::Shell {
             thickness: len(0.01),
             open: Operand::select(Operand::Var(l_out), vec![cap(&doc, b, CapEnd::End)]),
@@ -724,7 +724,7 @@ fn the_door_evaluates_again_only_for_a_link_it_could_not_answer() {
     );
     let plane = crate::fixture::plane_on(&doc, copy, [0.0, 1.0, 0.5], [1.0, 0.0, 0.0]);
     let (mirror_doc, mirror) = insert(
-        doc,
+        doc.clone(),
         Node::Mirror {
             body: copy.into(),
             plane,
@@ -735,7 +735,7 @@ fn the_door_evaluates_again_only_for_a_link_it_could_not_answer() {
         mirror_doc,
         Node::Shell {
             thickness: len(0.01),
-            open: Operand::select(Operand::Var(mirror_out), vec![cap(doc, b, CapEnd::End)]),
+            open: Operand::select(Operand::Var(mirror_out), vec![cap(&doc, b, CapEnd::End)]),
         },
     );
     assert!(
@@ -777,7 +777,7 @@ fn a_deep_chain_ends_and_rebinds_each_site_once() {
     );
     let m2_out = out(&doc, m2);
     let (doc, _) = insert(
-        doc,
+        doc.clone(),
         Node::Shell {
             thickness: len(0.01),
             open: Operand::select(Operand::Var(m2_out), vec![cap(&doc, b, CapEnd::End)]),
@@ -921,7 +921,7 @@ fn the_doors_evaluation_answers_the_document_it_names() {
     let (doc, copy) = insert(doc, stood(b));
     let copy_out = out(&doc, copy);
     let (doc, shell) = insert(
-        doc,
+        doc.clone(),
         Node::Shell {
             thickness: len(0.01),
             open: Operand::select(Operand::Var(copy_out), vec![cap(&doc, b, CapEnd::End)]),

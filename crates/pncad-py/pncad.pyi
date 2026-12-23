@@ -4410,8 +4410,9 @@ class Doc:
 
     def pieces(self, profile: NodeId) -> list[list[Piece]]:
         """The piece every canonical segment of the profile at
-        `profile` is, one list per canonical loop (0 the outer loop,
-        then the holes in description order), one piece per canonical
+        `profile` is, one list per canonical loop (each region's
+        outer loop, then its holes, the regions in the order their
+        outer loops are written in), one piece per canonical
         segment in the loop's canonical traversal from its authored
         start — under the document's current parameter values.
 

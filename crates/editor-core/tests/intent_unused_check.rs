@@ -203,11 +203,11 @@ fn an_assertion_is_a_use_and_an_unasserted_measure_fires() {
     let (doc, kept) = block(doc, 0.5);
     let doc = placed(doc, kept);
     let (doc, reference) = block(doc, 4.0);
-    let caps = |n| [cap_ref(n, CapEnd::Start), cap_ref(n, CapEnd::End)];
+    let caps = |doc: &ProfileDoc, n| [cap_ref(doc, n, CapEnd::Start), cap_ref(doc, n, CapEnd::End)];
     let (doc, measure) = fixture::measure_node(
         &doc,
         MeasurePrimitive::Distance { a: 0, b: 1 },
-        caps(reference).to_vec(),
+        caps(&doc, reference).to_vec(),
     );
     assert_eq!(
         doc.unused(),
@@ -595,7 +595,7 @@ fn a_product_refusal_discards_the_unused_findings() {
 /// `docm5_subject`'s failed placement world: a mate naming no face
 /// fails the placement, so the product refuses.
 fn failed_placement_world(id: &str) -> (ProfileDoc, EvalOptions) {
-    use editor_core::{EntityKind, RoleSeg, StableName};
+    use editor_core::{EntityKind, StableName};
     let mut store = fixture::resolver::PartStore::default();
     let part = ProfileDoc::empty_derived(&format!("{id}-part"), Tol::witness());
     let (part, body) = block(part, 0.0);
@@ -607,7 +607,7 @@ fn failed_placement_world(id: &str) -> (ProfileDoc, EvalOptions) {
     let nowhere = StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, 99),
-        path: vec![editor_core::test_support::cap_role(&doc, path:, CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     };
     let mate = fixture::rest(
         fixture::head_at(

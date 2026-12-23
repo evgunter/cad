@@ -8,8 +8,7 @@ use crate::fixture::{self, len};
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::{
     CapEnd, Coord, DocEdit, DrawnOn, EditError, Maintenance, MateFault, Node, NodeErrorKind,
-    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SplitSide, TargetAxis,
-    ValuePayload, VarId,
+    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, SplitSide, TargetAxis, ValuePayload, VarId,
 };
 use geom_core::Tol;
 

@@ -118,7 +118,7 @@ fn a_box() -> Fixture {
         d,
     );
     Fixture {
-        doc,
+        doc: doc.clone(),
         node,
         face: end_cap(&doc, node),
     }
@@ -137,7 +137,7 @@ fn a_pipe() -> Fixture {
     };
     let (doc, node) = extruded(doc, vec![circle(big), circle(small)], d);
     Fixture {
-        doc,
+        doc: doc.clone(),
         node,
         face: end_cap(&doc, node),
     }
@@ -163,7 +163,7 @@ fn a_stadium() -> Fixture {
     ]);
     let (doc, node) = extruded(doc, vec![chain], len(1.0));
     Fixture {
-        doc,
+        doc: doc.clone(),
         node,
         face: end_cap(&doc, node),
     }
@@ -187,7 +187,7 @@ fn a_lune() -> Fixture {
     let doc = ProfileDoc::empty_derived("joint-lune", Tol::witness());
     let (doc, node) = extruded(doc, vec![chain], len(1.0));
     Fixture {
-        doc,
+        doc: doc.clone(),
         node,
         face: end_cap(&doc, node),
     }

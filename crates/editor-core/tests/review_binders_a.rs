@@ -536,7 +536,7 @@ fn containment_a_redefinition_cannot_make_the_products_body_a_k_reader() {
 #[test]
 fn an_orphan_k_reader_is_admitted_and_reported_unused() {
     use crate::fixture::{fname, len};
-    use editor_core::{CapEnd, RoleSeg};
+    use editor_core::CapEnd;
     let (doc, body, row, k) = body_and_row();
     let plane = editor_core::pose::RoleRead::<Operand>::plain(fixture::plane(Operand::select(
         body,

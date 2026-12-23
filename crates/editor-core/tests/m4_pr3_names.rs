@@ -182,9 +182,14 @@ fn partial_revolve_offset_names_bands_rims_caps_meridians() {
     // 8 meridians) + 8 meridian vertices.
     assert_eq!(t.len(), 27);
     for m in [MeridianEnd::Start, MeridianEnd::End] {
+        let region = editor_core::test_support::swept_region(&doc, rev, CapEnd::Start);
         assert!(
-            t.lookup(&minted(EntityKind::Face, rev, RoleSeg::RevolveCap(m)))
-                .is_some()
+            t.lookup(&minted(
+                EntityKind::Face,
+                rev,
+                RoleSeg::RevolveCap(m, region)
+            ))
+            .is_some()
         );
     }
     for s in 0..4 {

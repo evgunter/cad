@@ -745,7 +745,7 @@ fn failed_and_poisoned_targets_resolve_indeterminate_not_vanished() {
     );
     // Zero the A extrude's distance: A fails, the union poisons.
     let (doc2, _) = step(
-        doc,
+        doc.clone(),
         DocEdit::SetParam {
             node: a,
             slot: SlotId::Distance,
@@ -1157,7 +1157,7 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
         (doc, c) = twin_on(doc);
     }
     let (doc1, bl) = insert(
-        doc,
+        doc.clone(),
         Node::Union {
             members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },

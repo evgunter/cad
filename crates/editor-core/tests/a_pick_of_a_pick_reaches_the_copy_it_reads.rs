@@ -12,8 +12,8 @@
 use crate::fixture::{fname, insert, len, on_frame, place, square, step, stood};
 use editor_core::{
     Bodies, BodyRead, CancelToken, CapEnd, Dimension, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeValue, FreeVar, MeasurePrimitive, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg,
-    UnitSym, ValuePayload, VarDecl, VarName,
+    FreeValue, FreeVar, MeasurePrimitive, Node, Operand, ProfileDoc, RecipeNodeId, UnitSym,
+    ValuePayload, VarDecl, VarName,
 };
 use geom_core::Tol;
 

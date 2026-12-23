@@ -13,8 +13,8 @@ use crate::fixture::resolver::PartStore;
 use crate::fixture::{len, scl};
 use editor_core::{
     AuthoredNode, CapEnd, Dimension, DocEdit, DocRef, DocumentId, EditError, Formula, FreeVar,
-    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, TubeWindow, VarDecl,
-    VarName, apply, content_pin,
+    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, TubeWindow, VarDecl, VarName,
+    apply, content_pin,
 };
 use geom_core::Tol;
 use std::collections::BTreeSet;
@@ -271,7 +271,7 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
             target: editor_core::Operand::Var(editor_core::VarId::WORLD),
             constraints: vec![editor_core::Constraint {
                 id: editor_core::ConstraintId(editor_core::MintId::new(0, 0)),
-                kind: editor_core::ConstraintKind::Mate(on_the_world(doc, b)),
+                kind: editor_core::ConstraintKind::Mate(on_the_world(&edge_doc, b)),
             }],
         },
         Node::Place {
@@ -280,7 +280,7 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
             constraints: vec![
                 editor_core::Constraint {
                     id: editor_core::ConstraintId(editor_core::MintId::new(0, 0)),
-                    kind: editor_core::ConstraintKind::Mate(on_the_world(doc, b)),
+                    kind: editor_core::ConstraintKind::Mate(on_the_world(&edge_doc, b)),
                 },
                 editor_core::Constraint {
                     id: editor_core::ConstraintId(editor_core::MintId::new(0, 1)),

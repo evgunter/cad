@@ -18,8 +18,7 @@
 use crate::a_pick_of_a_pick_reaches_the_copy_it_reads::{block, evaluate, nested, set_h};
 use crate::fixture::{fname, len, stood};
 use editor_core::{
-    Bodies, BodyRead, CapEnd, MeasurePrimitive, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg,
-    VarId,
+    Bodies, BodyRead, CapEnd, MeasurePrimitive, Node, Operand, ProfileDoc, RecipeNodeId, VarId,
 };
 use geom_core::Tol;
 

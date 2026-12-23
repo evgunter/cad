@@ -22,7 +22,7 @@ use std::sync::Arc;
 use editor_core::{
     CancelToken, ContentPin, DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation,
     Frame, Node, NodeErrorKind, PartFault, PartResolver, ProductErrorKind, ProfileDoc,
-    RecipeNodeId, RecordMispairing, ResolveFailure, ResolveFault, RoleSeg, StableName, content_pin,
+    RecipeNodeId, RecordMispairing, ResolveFailure, ResolveFault, StableName, content_pin,
     evaluate, load, product_named, save,
 };
 use fixture::{insert, len, on_frame, scl, square, step};

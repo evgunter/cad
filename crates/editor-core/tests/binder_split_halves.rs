@@ -363,7 +363,7 @@ fn body_at(ev: &editor_core::Evaluation<f64>, node: RecipeNodeId, port: u32) -> 
 /// −0.25..0: a wrong body, built silently (the class of PR 4618's M1).
 #[test]
 fn a_mirror_of_one_members_upper_half_across_its_lower_halfs_cap_is_the_upper_half() {
-    use editor_core::{CapEnd, Formula, RoleSeg};
+    use editor_core::{CapEnd, Formula};
     let (doc, [above, below], _, the_box) = split_each_of(TargetAxis::X);
     let at0 = || vec![Formula::count(0)];
     let plane = fixture::plane(Operand::select(
@@ -395,7 +395,7 @@ fn a_mirror_of_one_members_upper_half_across_its_lower_halfs_cap_is_the_upper_ha
 /// splits share one map and the split reads the lower half, `z` 0..0.25.
 #[test]
 fn a_split_of_one_members_upper_half_by_its_lower_halfs_cap_is_the_upper_half() {
-    use editor_core::{CapEnd, Formula, RoleSeg};
+    use editor_core::{CapEnd, Formula};
     let (doc, [above, below], _, the_box) = split_each_of(TargetAxis::X);
     let at0 = || vec![Formula::count(0)];
     let plane = fixture::plane(Operand::select(

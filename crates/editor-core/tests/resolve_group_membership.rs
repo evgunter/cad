@@ -1076,7 +1076,10 @@ fn from_plate(n: &StableName, plate: RecipeNodeId, seg: &RoleSeg) -> bool {
     matches!(n.path.first(), Some(RoleSeg::From { of: p, .. }) if p.node == plate && p.path == [seg.clone()])
 }
 
-const TOP: RoleSeg = RoleSeg::Cap(editor_core::CapEnd::End, ..);
+/// The plate's top.
+fn top(doc: &ProfileDoc, plate: RecipeNodeId) -> RoleSeg {
+    editor_core::test_support::cap_role(doc, plate, editor_core::CapEnd::End)
+}
 
 /// The plate's top rim edge over profile segment `segment`.
 fn rim(doc: &ProfileDoc, plate: RecipeNodeId, segment: u32) -> RoleSeg {
@@ -1158,7 +1161,9 @@ fn a_cutter_that_stops_cutting_is_named_gone() {
 /// gone and that wall new.
 #[test]
 fn a_cutter_that_starts_cutting_is_named_new() {
-    let (_, u, rows) = slid((0.0, 2.5), &[TOP]);
+    // `slid` builds this same recipe, so its pieces are these.
+    let (doc, plate, ..) = plate_and_bar();
+    let (_, u, rows) = slid((0.0, 2.5), &[top(&doc, plate)]);
     for (n, d) in rows {
         assert_eq!(d, two_to_one(u, vec![], vec![bar_wall(0)]), "{n:?}");
     }
@@ -1177,7 +1182,7 @@ fn a_cutter_that_starts_cutting_is_named_new() {
 fn two_cutters_that_change_at_once_are_both_named() {
     // `slid` builds this same recipe, so its pieces are these.
     let (doc, plate, ..) = plate_and_bar();
-    let (_, u, rows) = slid((1.5, 2.5), &[TOP]);
+    let (_, u, rows) = slid((1.5, 2.5), &[top(&doc, plate)]);
     let mut answered = 0;
     for (n, d) in rows {
         answered += 1;
@@ -1188,7 +1193,10 @@ fn two_cutters_that_change_at_once_are_both_named() {
         );
     }
     assert_eq!(answered, 2, "both vanished pieces are the rung's to answer");
-    let (_, u, rows) = slid((0.0, 5.0), &[TOP, rim(&doc, plate, 0), rim(&doc, plate, 2)]);
+    let (_, u, rows) = slid(
+        (0.0, 5.0),
+        &[top(&doc, plate), rim(&doc, plate, 0), rim(&doc, plate, 2)],
+    );
     let mut gone = vec![bar_wall(1), bar_wall(3)];
     gone.sort();
     for (n, d) in rows {

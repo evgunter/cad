@@ -32,7 +32,7 @@ use editor_core::clearance::{
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
     CapEnd, Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
-    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, VarName,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, VarName,
 };
 use geom_core::{Bounds, Interval, Tol, Vec3};
 

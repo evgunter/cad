@@ -849,7 +849,7 @@ fn a_deliberately_disjoint_body_draws_no_at_rest_finding() {
 /// refuses it typed. Answers the document, the options that resolve its
 /// part, and the failed placement.
 fn failed_placement_world(id: &str) -> (ProfileDoc, EvalOptions, RecipeNodeId) {
-    use editor_core::{CapEnd, EntityKind, RoleSeg, StableName};
+    use editor_core::{CapEnd, EntityKind, StableName};
     let mut store = fixture::resolver::PartStore::default();
     let part = ProfileDoc::empty_derived(&format!("{id}-part"), Tol::witness());
     let (part, profile) = on_frame(
@@ -874,7 +874,7 @@ fn failed_placement_world(id: &str) -> (ProfileDoc, EvalOptions, RecipeNodeId) {
     let nowhere = StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, 99),
-        path: vec![editor_core::test_support::cap_role(&doc, path:, CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     };
     let mate = fixture::rest(
         fixture::head_at(

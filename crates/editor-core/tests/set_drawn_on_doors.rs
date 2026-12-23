@@ -17,8 +17,7 @@ use crate::intent_s6_c_trace::{RADIUS, boss_on, boss_steps, cylinder, eval};
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::{
     CapEnd, DocEdit, DrawnOn, EditError, LoopProgram, Mate, MateSense, Node, Operand, Orientation,
-    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, Sensed, SignedAxis, SlotId, SlotValue,
-    VarId,
+    ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, SignedAxis, SlotId, SlotValue, VarId,
 };
 use geom_core::Tol;
 

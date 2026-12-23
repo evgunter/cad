@@ -12,7 +12,7 @@ use test_utils::refusal::tagged;
 use editor_core::NodeStanding;
 use editor_core::{
     BooleanValue, CancelToken, CapEnd, DocumentId, EntityKind, EvalOptions, Evaluation,
-    HitTestError, Node, PickHit, ProfileDoc, RecipeNodeId, Resolution, RoleSeg, RunCtx, SplitSide,
+    HitTestError, Node, PickHit, ProfileDoc, RecipeNodeId, Resolution, RunCtx, SplitSide,
     StableName, UnnamedEntity, ValuePayload, evaluate, names::EntityKey, names::EntityRef,
     resolve::body_name, resolve::entity_name,
 };

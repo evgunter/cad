@@ -14,7 +14,7 @@ use crate::fixture::{fname, insert, insert_pinned, len};
 use editor_core::{
     AssertionRelation, CapEnd, CarriedCoincidence, CheckEvidence, CheckFinding, CheckId,
     ChecksConfig, EvalOptions, FindingSubject, Frame, MeasurePrimitive, Node, Operand, ProfileDoc,
-    RecipeNodeId, RoleSeg, SitedRef,
+    RecipeNodeId, SitedRef,
 };
 use geom_core::Tol;
 

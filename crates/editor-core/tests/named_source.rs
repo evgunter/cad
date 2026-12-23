@@ -13,7 +13,7 @@ use crate::fixture::{insert, len, out, step};
 
 use editor_core::{
     CapEnd, DocEdit, EditError, EntityKind, Node, Operand, OperandSlot, PersistError, ProfileDoc,
-    RecipeNodeId, RoleSeg, SlotId, SnapshotError, StableName, VarDecl, VarId, VarName,
+    RecipeNodeId, SlotId, SnapshotError, StableName, VarDecl, VarId, VarName,
 };
 use geom_core::Tol;
 

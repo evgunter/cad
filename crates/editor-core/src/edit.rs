@@ -253,8 +253,8 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
     SetProgram {
         /// The profile node whose program is replaced.
         node: RecipeNodeId,
-        /// The whole new program, outer loop first then holes in
-        /// description order — every loop stated in full.
+        /// The whole new program, its loops in any order, every loop
+        /// stated in full.
         loops: Vec<crate::program::LoopProgram<Formula>>,
         /// Per new loop, per step in program order: the id of the old
         /// step it keeps, or `None` for a new step.

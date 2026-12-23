@@ -113,7 +113,7 @@ fn stepped_shaft_sized(
     d1: Option<Distribution>,
     d2: Option<Distribution>,
 ) -> (ProfileDoc, editor_core::VarId) {
-    use editor_core::{CapEnd, RoleSeg};
+    use editor_core::CapEnd;
 
     use fixture::fname;
 

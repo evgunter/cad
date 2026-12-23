@@ -801,7 +801,7 @@ pub enum SessionOp {
         face: FaceSelection,
         /// The faces the profile traces, by place.
         traced: Vec<FaceSelection>,
-        /// The loops, outer first, in the document's vocabulary.
+        /// The loops, in any order, in the document's vocabulary.
         chains: Vec<pncad::trace::Chain>,
     },
     /// **Write the profile editor's program over a committed

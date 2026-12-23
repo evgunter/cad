@@ -29,7 +29,7 @@ use std::f64::consts::{FRAC_PI_2, PI};
 use editor_core::test_support::{ang, len};
 use editor_core::{
     BodyRead, BooleanValue, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation,
-    Formula, LoopProgram, Node, OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
+    Formula, LoopProgram, Node, OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId,
     StableName, ValuePayload, evaluate,
 };
 use geom_core::Tol;

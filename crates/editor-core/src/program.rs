@@ -533,8 +533,11 @@ pub struct DrawnOn<R = VarId> {
     pub faces: Vec<R>,
 }
 
-/// The profile node's payload: the loop programs, outer first then
-/// holes in description order.
+/// The profile node's payload: the loop programs, in any order.
+///
+/// Which loops bound material and which bound holes is read off how the
+/// loops nest (`profile::ValidatedProfile::regions`), never off where
+/// one stands in this list.
 ///
 /// # A profile is 2-D
 ///
@@ -1658,8 +1661,8 @@ pub(crate) struct CheckedRecords<'p, 'r> {
 struct AnchoredRecords<'p, 'r> {
     /// The loop's records, checked for shape.
     records: CheckedRecords<'p, 'r>,
-    /// The loop's position in the CANONICAL loop order (outer first,
-    /// then holes in authored order) — the loop index published names
+    /// The loop's position in the CANONICAL loop order (region by
+    /// region, each outer loop and then its holes) — the loop index published names
     /// carry.
     canonical_loop: u32,
     /// The loop's naming anchor, kernel segment ↔ canonical segment,

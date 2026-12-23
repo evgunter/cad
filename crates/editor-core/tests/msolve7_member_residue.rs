@@ -24,7 +24,7 @@ use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CapEnd, ContentPin, Coord, Dimension, Distribution, DocEdit, DocRef, DocumentId, EntityKind,
     EvalOptions, Formula, FreeValue, FreeVar, MateRef, Node, Operand, PersistError, ProfileDoc,
-    RecipeNodeId, RoleSeg, SitedFace, StableName, TargetAxis, VarName, apply, load, save,
+    RecipeNodeId, SitedFace, StableName, TargetAxis, VarName, apply, load, save,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{ang, head_at, insert, len, on_frame, solve, step};
@@ -414,7 +414,7 @@ fn saved_with_a_bundle(label: &str) -> (ProfileDoc, String) {
             StableName {
                 kind: EntityKind::Face,
                 node: RecipeNodeId::new(0, 1),
-                path: vec![editor_core::test_support::cap_role(&doc, path:, end)],
+                path: vec![editor_core::test_support::synthetic_cap(end)],
             },
         )
     };

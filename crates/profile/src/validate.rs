@@ -1548,7 +1548,7 @@ impl ValidatedProfile<f64> {
     /// # What is carried, and on whose authority
     ///
     /// The canonical form is two kinds of fact. The COMBINATORIAL ones
-    /// — loop order (outer first, holes in input order), the loop
+    /// — loop order (region by region), the loop
     /// count, each loop's vertex count, segment `k` running from vertex
     /// `k` to `k + 1 mod n`, the tangent-joint set as sorted canonical
     /// vertex indices — are index structure; the lift maps no index,

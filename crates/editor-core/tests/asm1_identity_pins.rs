@@ -13,7 +13,7 @@ use crate::fixture;
 
 use editor_core::{
     CapEnd, Dimension, DocEdit, DocRef, DocumentId, EntityKind, FreeVar, Node, PersistError,
-    ProfileDoc, RoleSeg, StableName, VarName, appearance::Attr, appearance::Rgba8, content_pin,
+    ProfileDoc, StableName, VarName, appearance::Attr, appearance::Rgba8, content_pin,
     header_document_id, load, meta::MetaValue, save, witness::WitnessDatum,
 };
 use fixture::{desc, insert, len, on_frame, step};

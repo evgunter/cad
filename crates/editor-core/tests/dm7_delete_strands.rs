@@ -30,8 +30,8 @@ use crate::fixture::resolver::PartStore;
 use editor_core::Formula;
 use editor_core::{
     AttrKind, CapEnd, DocEdit, DocumentId, EntityKind, Maintenance, MeasurePrimitive, Node,
-    ProfileDoc, RecipeNodeId, RoleSeg, SitedRef, StableName, appearance::Attr, appearance::Rgba8,
-    apply, cascade_delete_order,
+    ProfileDoc, RecipeNodeId, SitedRef, StableName, appearance::Attr, appearance::Rgba8, apply,
+    cascade_delete_order,
 };
 use fixture::{fname, insert, len, wall};
 use geom_core::Tol;
@@ -408,7 +408,7 @@ fn a_mates_side_strands_as_a_read() {
     let (doc, ib) = insert(doc, fixture::mated_instance(doc_ref));
     let head_a = instance_face(&doc, ia, part_body);
     let (doc, mate) = fixture::constrain(
-        doc,
+        doc.clone(),
         rest(head_a.clone(), instance_face(&doc, ib, part_body)),
     );
 

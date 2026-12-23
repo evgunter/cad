@@ -15,9 +15,7 @@
 //!
 //! Dyadic mass pin: the floor and the two cubes, which overlap nothing.
 
-use editor_core::{
-    CapEnd, Coord, Dimension, DocEdit, Formula, Node, Operand, RoleSeg, SlotId, TargetAxis,
-};
+use editor_core::{CapEnd, Coord, Dimension, DocEdit, Formula, Node, Operand, SlotId, TargetAxis};
 
 use crate::fixture::{desc, fname, len, rest};
 

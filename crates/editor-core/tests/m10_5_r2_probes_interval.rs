@@ -53,7 +53,7 @@ use editor_core::clearance::{
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
     CapEnd, Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
-    ProfileProgram, RecipeNodeId, RoleSeg, VarName,
+    ProfileProgram, RecipeNodeId, VarName,
 };
 use geom_core::k_stats::decide;
 use geom_core::{Band, Margin, Sign, Tol};

@@ -11,7 +11,7 @@
 
 use editor_core::{
     CapEnd, DocumentId, EditError, EntityKind, InlineError, PersistError, RecipeNodeId,
-    ResolveFailure, ResolveFault, RoleSeg, SplitError, SpokenName, SpokenNode, StableName, StepId,
+    ResolveFailure, ResolveFault, SplitError, SpokenName, SpokenNode, StableName, StepId,
     Uncarried, VarName,
 };
 use test_utils::refusal::Admission;

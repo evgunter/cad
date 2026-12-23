@@ -9,7 +9,7 @@
 use editor_core::test_support::{ang, len};
 use editor_core::{
     BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, LoopProgram, Node, OnFace,
-    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName, evaluate,
+    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, StableName, evaluate,
 };
 use geom_core::Tol;
 

@@ -24,7 +24,7 @@ use editor_core::{
     BodyRead, BooleanValue, CancelToken, CapEnd, Coord, Dimension, DocEdit, EvalOptions,
     Evaluation, Formula, FreeValue, FreeVar, LoopProgram, Mate, MateFault, Node, NodeErrorKind,
     NodeStanding, OnFace, Operand, OperandSlot, Orientation, Placed, PoseValue, ProfileDoc,
-    RecipeNodeId, RoleSeg, SignedAxis, StableName, TargetAxis, ValuePayload, VarName, draw_on_face,
+    RecipeNodeId, SignedAxis, StableName, TargetAxis, ValuePayload, VarName, draw_on_face,
     evaluate,
 };
 use geom_core::{RigidMotion, Tol};
@@ -1467,8 +1467,8 @@ fn a_negative_depth_is_a_pockets_tool_under_the_face() {
             distance: len(-0.5),
         },
     );
-    let (doc, at_start) = split_at(doc, tool, cap(&doc, tool, CapEnd::Start));
-    let (doc, at_end) = split_at(doc, tool, cap(&doc, tool, CapEnd::End));
+    let (doc, at_start) = split_at(doc.clone(), tool, cap(&doc, tool, CapEnd::Start));
+    let (doc, at_end) = split_at(doc.clone(), tool, cap(&doc, tool, CapEnd::End));
     let (doc, pocket) = fixture::insert(
         doc,
         Node::Subtract {
@@ -1550,8 +1550,8 @@ fn a_pocket_on_a_bottom_cap_lies_inside_the_body() {
             distance: len(-0.5),
         },
     );
-    let (doc, at_start) = split_at(doc, tool, cap(&doc, tool, CapEnd::Start));
-    let (doc, at_end) = split_at(doc, tool, cap(&doc, tool, CapEnd::End));
+    let (doc, at_start) = split_at(doc.clone(), tool, cap(&doc, tool, CapEnd::Start));
+    let (doc, at_end) = split_at(doc.clone(), tool, cap(&doc, tool, CapEnd::End));
     let (doc, pocket) = fixture::insert(
         doc,
         Node::Subtract {

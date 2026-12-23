@@ -46,8 +46,7 @@ use editor_core::stackup::{
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, CapEnd, Dimension, Distribution, DocEdit,
     EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node,
-    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SitedRef, ValuePayload, VarId, VarName,
-    evaluate,
+    ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, ValuePayload, VarId, VarName, evaluate,
 };
 use geom_core::Tol;
 

@@ -15,7 +15,7 @@ use crate::fixture;
 use editor_core::pose::PoseDef;
 use editor_core::{
     CapEnd, Coord, DocumentId, EvalOptions, Frame, MateFault, Node, Operand, Orientation, Placed,
-    ProfileDoc, RecipeNodeId, RoleSeg, SignedAxis, StableName, TargetAxis,
+    ProfileDoc, RecipeNodeId, SignedAxis, StableName, TargetAxis,
 };
 use editor_core::{Dimension, Formula};
 use fixture::{head, head_at, insert, len, on_frame, solve};

@@ -12,7 +12,7 @@ use crate::fixture::{head, len, plane};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CapEnd, ContentPin, DocEdit, DocRef, DocumentId, EntityKind, Operand, ProfileDoc, RecipeNodeId,
-    RoleSeg, StableName, apply, load, save,
+    StableName, apply, load, save,
 };
 use geom_core::Tol;
 
