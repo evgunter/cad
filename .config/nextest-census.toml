@@ -1,0 +1,4 @@
+# The landing census's per-test cap: a test past it is stopped and
+# reported as a timeout, so no one test can hold a slot for a shard.
+[profile.ci]
+slow-timeout = { period = "60s", terminate-after = 15, grace-period = "5s" }
