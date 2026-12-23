@@ -1986,3 +1986,51 @@ CI's slow-set job on PR 9689 at `0144d487a7` (job 156425260544) found 28 reds. P
   - `topo revolved_notch_bodies::at_interval::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold`, the same as at f64.
   - `sweep::all sheets_part_on_slanted_rims::no_body_at_the_crossing_rims_is_told_it_crosses`. On the merge it is refused `Uncertified { 5v1, 8v7, Vertex(10v1), Departure }` at tilts (0, 0.3). On main, local at dev, it was still running after 21 minutes, against `.config/nextest.toml`'s note of 320 s (hosted), and was stopped. So whether it passes on main is not decided here. Its time on main is main's to explain.
   - `topo clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier` (added 2026-12-21, from PR 9689's kernel job rather than the slow set; it moved into the slow set there). It passes on main, but main's finish asks no embedding question, so main's 0.02 s is the row's own pair asks alone. On the merge its fixture's finish is refused by the whole-body ask. At the default ε that is `Uncertified { 3v1, 6v1, Vertex(9v1), Departure }`: the front lateral face against the slot's end face (a needle), whose corner at the apex `sign_on` never read zero through the needle's chart and back, so the walk reached the depth floor. At 1e-12 it walked past 9,960 s. The walk's trace is in `a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it`; why the whole-body ask cannot certify the pyramid is `the-gates-whole-body-ask-cannot-certify-the-slotted-pyramid-at-the-default-eps` (P1). Now that that row's fix (PR 9747) has landed, the gate certifies the pyramid at every ε but 1e-12, where the row allows a refusal, held to the uncertified finding and never told it crosses; the entry's blocker is that leg alone, `the-slotted-pyramid-floors-at-eps-1e-12` (P2).
+
+## CI time on the merged gate (2026-12-23)
+
+Read from PR 9894's CI at `eb80d42a811` (jobs 158300828382, kernel, and
+158300828476, app). Main is `ciw/decided-sweep` `a59b3bd8e6`, a branch on
+main that day which ran the same two jobs over nearly the same tests
+(158386077195 and 158386077275).
+
+**A PR that touches the kernel waits 220 minutes for its longest test job
+where main's takes 22.**
+
+| job | step | main, min | gate, min |
+|---|---|---:|---:|
+| kernel | tests at default eps | 1.9 | 49.5 |
+| kernel | slow tests run again alone, for the time bar | 0.2 | 46.2 |
+| kernel | tests at 1e-6 and 1e-12 | 4.6 | 103.5 |
+| kernel | **whole job** | **22** | **220** |
+| app | tests at default eps | 1.0 | 5.4 |
+| app | slow tests run again alone, for the time bar | 0.0 | 6.9 |
+| app | tests at 1e-6 and 1e-12 | 1.6 | 10.3 |
+| app | **whole job** | **16** | **37** |
+
+So the two test jobs cost 219 more runner-minutes for each full run.
+Counted on the tests both ran, the kernel tests at default eps are 192
+test-minutes against 8. The runners differ: the gate's kernel runner was
+1.090 times the median time and main's 0.850, so on equal runners the
+gate's figures would be about a fifth lower against main's. The app job at the
+two tight eps ran more tests on the gate (5,502 against 3,644). Some gate
+tests fail early, so the cost once they pass is not in these numbers. The
+demo, mesh-budget and slow-set jobs fail or cover other tests on the
+gate, so they are not compared.
+
+**512 fast-set tests cost their bar or more** (442 kernel, 70 app); on
+the `ciw/decided-sweep` run, none does. No one of the 508 with a time in main's nightlies
+reaches its bar there. By cost, alone and scaled to the median runner:
+
+| cost against the bar | kernel | app | both |
+|---|---:|---:|---:|
+| up to twice | 220 | 41 | 261 |
+| 2 to 5 times | 137 | 18 | 155 |
+| 5 to 10 times | 52 | 8 | 60 |
+| over 10 times | 33 | 3 | 36 |
+
+The bar is 1 s, and 0.25 s for the 37 tests the merge adds or edits. 409
+of the kernel's 442 are `sweep::all`. The ten slowest are a fifth of the
+total, so no short list of tests accounts for it. Every test is in
+`probes/landing-census/time-bar.tsv` on `embedgate/landing-census`.
+

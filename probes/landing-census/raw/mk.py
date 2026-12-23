@@ -86,7 +86,6 @@ for t in ('loft_junctions::tests::the_coils_junctions_are_shared_rows_of_their_c
     rows.append(['b','STALL','other job','demo-tour::all '+t,'default (merged gate)','PR 9894 demos job 158300828346','BandGap','',"main's stall stop (PR 9669): the orchestrator confirmed two of the three coils by switching it off; the third is placed by its refusal only"])
 SH='census shards, merged gate eb80d42a811, 2026-12-23'
 for k,t,c,rf,why in [
-('b','editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume','BOX-DOC','Budget/Pairs','never reached by the tip probes. A plain box with its four upright edges filleted, over its parameter box: valid. The test expects the volume to refuse later'),
 ('b','mesh::all lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_closes','STALL','BandGap',"never reached by the tip probes. A valid lofted blade 2 wide and 0.01 thick; with main's stall stop (PR 9669) off the gate certifies it and the test passes, in 435 s"),
 ('b','editor-core names::emit_topo::wavy_loft::a_union_across_a_nurbs_edge_names_its_crossings_and_ties_two_of_one_sense','UNTRACED','no verdict in 900 s','not among the failures of main nightly 50980679397; no main time read')]:
     rows.append([k,c,'slow set',t,'default',SH,rf,'',why])
@@ -115,6 +114,13 @@ for p in ('sm.jsonl','su.jsonl'):
     for l in open(p): x=json.loads(l); MG[x[0]]=x[1]
 for r in rows:
     if r[0] in 'bd' and MG.get(r[3])=='PASS' and 'default' in r[4]: r[8]=(r[8]+'; ' if r[8] else '')+'passes on the merged gate 85793e605a'
+for r in rows:
+    if 'a_filleted_box_refuses_over_its_box' in r[3]: r[1]='BOX-DOC'; r[5]='CI 51262430154, merged gate eb80d42a811'; r[8]='a plain box with its four upright edges filleted, over its parameter box: valid. The test expects the volume to refuse later'
+    if 'a_cut_through_the_circles_vertex_names' in r[3] and r[5]=='p_ed': r[5]='CI 51262430154, merged gate eb80d42a811'
+K94='PR 9894 kernel job 158300828382 (merged gate eb80d42a811)'
+for r in rows:
+    if 'a_thin_lemons_lune_and_half' in r[3]: r[4]='default/1e-6'; r[5]+='; '+K94
+    if any(x in r[3] for x in ('review_blend_k_rk_probes::a_tilted_sketch_plane_moves_nothing','the_tilt_along_the_short_chord_leaves_every_rim','a_plane_moved_to_the_apex_band_plans')): r[8]=(r[8]+'; ' if r[8] else '')+'passes on the merged gate at every eps it failed at: '+K94
 for r in rows:
     if r[0]=='b' and r[6].startswith(('no verdict','runaway')):
         if MG.get(r[3])=='FAIL': r[6]='refused on the merged gate; '+r[6]
