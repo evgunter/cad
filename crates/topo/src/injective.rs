@@ -2942,15 +2942,16 @@ fn tie_alone<'a>(x: &Piece<'a>, y: &Piece<'_>, near: &Near) -> Option<(VertexKey
 ///
 /// **A cost guard, which proves nothing**: a pair it admits is read by the
 /// arms below, over its cells, and splits where they do not read it. Each
-/// check here is one of the arm's own, and dropping it costs only time. What
-/// it refuses, no cell reads, but for the lean along the ray: the arm
-/// decides enclosures over cells holding the vertex, and each holds the
-/// value there. On one side of `ψ` the arm asks each face's lean along the
-/// ray to be zero at the band over the cell's reach ([`opening`]), which
-/// a short enough cell always meets; here it is levered at the tie's arm.
-/// So a face leaning along the ray by `η` past the band there is refused,
-/// though a cell shorter than the band over `η` would read it: at any lean
-/// a body is likely to have, one at the walk's depth floor or under it.
+/// check here is one of the arm's own, and dropping it costs only time.
+///
+/// What it refuses, no cell reads, since the arm decides enclosures over cells
+/// holding the vertex and each holds the value there, but for two things a
+/// short enough cell may read:
+/// - a face leaning along the ray on one side of `ψ`. The arm asks that lean
+///   to be zero at the band over the cell's reach ([`opening`]); here it is
+///   levered at the tie's arm. At any lean a body is likely to have, a cell
+///   short enough is at the walk's depth floor or under it;
+/// - a curve off `ψ` past the band over this cell's part of it.
 ///
 /// **Why the arm may be asked where [`past_read`] may not.** The
 /// first-order arms read a past curve only against a partner whose zero is
@@ -3324,8 +3325,7 @@ fn tied_side(
         }
         _ => return None,
     };
-    let over = (p.x, p.y);
-    tied_read(psi, p, (side, over), tie, (place, arms), |arm| {
+    tied_read(psi, p, (side, p.x, p.y), tie, (place, arms), |arm| {
         p.along_side(side, arm)
     })
 }
@@ -3356,7 +3356,7 @@ fn tied_curve(
     } else {
         Arms::Corner(c.t)
     };
-    tied_read(psi, p, (s, (p.x, p.y)), tie, (place, arms), |t| {
+    tied_read(psi, p, (s, p.x, p.y), tie, (place, arms), |t| {
         image.jets(iv(t))
     })
 }
@@ -3397,11 +3397,9 @@ fn tied_at_vertex(
     };
     let (chart, image, place) = curve_through(psi, c, q, tie, band)?;
     let [u, w] = chart.at(at(place));
-    let over = ((u.lo(), u.hi()), (w.lo(), w.hi()));
+    let over = (*s, (u.lo(), u.hi()), (w.lo(), w.hi()));
     let arms = Arms::Corner((place, place));
-    let side = tied_read(psi, p, (*s, over), tie, (place, arms), |t| {
-        image.jets(iv(t))
-    })?;
+    let side = tied_read(psi, p, over, tie, (place, arms), |t| image.jets(iv(t)))?;
     Some(TiedSide {
         reach: tie.arm.length(),
         ..side
@@ -3421,7 +3419,7 @@ fn tied_at_vertex(
 fn tied_read(
     psi: &Psi,
     p: &Presented<'_>,
-    (s, (x, y)): (Side, ((f64, f64), (f64, f64))),
+    (s, x, y): (Side, (f64, f64), (f64, f64)),
     tie: &Tie,
     (place, arms): (f64, Arms<(f64, f64)>),
     jets: impl Fn((f64, f64)) -> (Vec3<Interval>, Vec3<Interval>),
@@ -71475,8 +71473,9 @@ mod crease_rows {
     //! `z = 0`, tangent to the ray at the origin, bending toward `±y`, its
     //! face leaving it along `h_y`. With `z < 0` in both directions the two
     //! faces lie on one side of `ψ`, a crease, as the cap and the bore wall
-    //! at a plane touching a bore's rim. These are presentation fixtures:
-    //! a body crossing itself so is refused by tier 3 before the arm. The
+    //! at a plane touching a bore's rim. These are presentation fixtures;
+    //! a body whose walls cross so passes tier 3 and is refused by the arm
+    //! (`sweep`'s `two_curved_rims_tangent_at_a_vertex_alone`). The
     //! surfaces need not hold the curves: the reading takes the side's jets
     //! from the curve's image and the leaving direction from the chart, and
     //! no step asks that one lies on the other. So these rows pin the

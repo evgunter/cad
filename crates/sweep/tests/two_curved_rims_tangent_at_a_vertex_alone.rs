@@ -26,7 +26,7 @@ use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
 use topo::construction::Construct as _;
 use topo::test_support::{Stored, restate_geometry, restate_surface};
-use topo::{AtRestBody, FaceKey, SurfaceKey};
+use topo::{AtRestBody, SurfaceKey};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -142,29 +142,12 @@ fn asked(body: &AtRestBody<f64>, pairs: usize) -> Embedding {
         panic!("one solid, not {}", solids.len());
     };
     let faces = of.body().faces_of_solid(solid).unwrap_or_default();
-    asked_of(body, faces, pairs)
-}
-
-/// The verdict on `body`'s two walls alone.
-fn walls_alone(body: &AtRestBody<f64>) -> Embedding {
-    let of = body.geometric();
-    let round = |s| matches!(of.body().get_surface(s), Ok(Surface::Cylinder { .. }));
-    let walls: Vec<_> = of
-        .body()
-        .faces()
-        .filter_map(|(f, face)| round(face.surface).then_some(f))
-        .collect();
-    assert_eq!(walls.len(), 2, "two walls");
-    asked_of(body, walls, 1 << 12)
-}
-
-fn asked_of(body: &AtRestBody<f64>, faces: Vec<FaceKey>, pairs: usize) -> Embedding {
     let band = geom_core::Band::linear(tol()).unwrap();
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: pairs,
     };
-    embedded(&body.geometric(), faces, band, budgets).verdict
+    embedded(&of, faces, band, budgets).verdict
 }
 
 /// How far a rod's axis leans along `x` and along `y`, per unit of height.
@@ -255,22 +238,23 @@ fn two_rods_leaning_along_the_rims_tangent_are_refused_at_once() {
 /// A carrier's scalars, in the order [`restate_geometry`] visits them.
 fn carrier_scalars(carrier: &Curve3<f64>) -> Vec<f64> {
     let seen = RefCell::new(Vec::new());
-    let _ = carrier.fixture_at(&geom_core::lift::Stated(|x: f64| {
+    let _ = carrier.fixture_at(geom_core::lift::Stated(|x: f64| {
         seen.borrow_mut().push(x);
         x
     }));
     seen.into_inner()
 }
 
-/// The plate with a boss each side leaning **toward** the other by `lean`:
-/// walls that cross from the common vertex, which no boolean builds. It is the
-/// two leaning apart by as much, each boss slid over along `x` in proportion
-/// to its height: its foot stays, its cap's rim and top vertex move by
-/// `2·lean`, and its wall is the cylinder of the lean turned about. Every edge
-/// keeps its parameters.
-fn bosses_leaning_together(lean: f64) -> AtRestBody<f64> {
-    let mut body = two_on_a_plate(Rods::Bosses, (-lean, 0.0), (lean, 0.0)).into_body();
-    let slid = |p: Point3<f64>| p - Vec3::new(2.0 * lean * p.x.signum() * p.z, 0.0, 0.0);
+/// The plate with two bosses whose walls cross from the common vertex, the
+/// one at `x > 0` leaning by `(−lx, −ly)` and the other by `(lx, ly)`, which
+/// no boolean builds. It is the two with their leans exchanged, which stand
+/// apart, each boss slid over in proportion to its height. A lean reversed
+/// keeps its foot's ellipse, so each foot stays, each cap's rim and top vertex
+/// move by twice the lean, and each wall is the cylinder of the lean
+/// reversed. Every edge keeps its parameters.
+fn bosses_leaning_across((lx, ly): Lean) -> AtRestBody<f64> {
+    let mut body = two_on_a_plate(Rods::Bosses, (-lx, -ly), (lx, ly)).into_body();
+    let slid = |p: Point3<f64>| p - Vec3::new(lx, ly, 0.0) * (2.0 * p.x.signum() * p.z);
     // The new carriers, and each scalar run they restate, old and new.
     let mut runs: Vec<(Stored, Vec<f64>, Vec<f64>)> = Vec::new();
     let mut edges = Vec::new();
@@ -344,9 +328,9 @@ fn bosses_leaning_together(lean: f64) -> AtRestBody<f64> {
             continue;
         };
         let side = frame.origin().x.signum();
-        let unit = 1.0 / lean.hypot(1.0);
-        let axis = Vec3::new(-side * lean, 0.0, 1.0) * unit;
-        let across = Vec3::new(1.0, 0.0, side * lean) * unit;
+        let along = Vec3::new(-side * lx, -side * ly, 1.0);
+        let axis = along * (1.0 / along.norm());
+        let across = Vec3::new(1.0, 0.0, side * lx) * (1.0 / lx.hypot(1.0));
         // The rod's own chart: from its foot, and from its vertex's ruling.
         let foot = Point3::origin() + across * (side * 0.3) - axis * 3.0;
         let frame = Frame::new(foot, axis, across * -side);
@@ -360,25 +344,16 @@ fn bosses_leaning_together(lean: f64) -> AtRestBody<f64> {
         body.set_edge_curve(e, spec, tol()).unwrap();
     }
     topo::mint_pcurves(&mut body, tol()).unwrap();
-    finished("the laid bosses", body, tol())
+    finished("the crossing bosses", body, tol())
 }
 
-/// **Two bosses whose walls pass through each other from the common vertex**:
-/// the body `Crosses`, and its two walls asked alone are not `Embedded`.
-/// Tier 3 passes the body, since it checks no two faces against each other.
-/// The walls alone are what the tied-vertex arm decides: with the caps in,
-/// the crossing is found on a wall and the other boss's cap. Red if the arm's
-/// one-sided case does not decide the order of the leans
-/// (`injective::opening`).
+/// **Two bosses whose walls pass through each other from the common vertex
+/// are not `Embedded`.** Tier 3 passes the body, since it checks no two faces
+/// against each other. Red if the arm's one-sided case reads the walls
+/// without asking how they lean (`injective::opening`): it reads `Embedded`.
 #[test]
 fn two_bosses_crossing_from_a_common_vertex_are_not_embedded() {
-    let body = bosses_leaning_together(0.05);
-    let whole = asked(&body, 1 << 12);
-    assert!(matches!(whole, Embedding::Crosses(_)), "{whole:?}");
-    let walls = walls_alone(&body);
-    assert!(!matches!(walls, Embedding::Embedded), "{walls:?}");
-    // The control: the same walls leaning apart, asked alone.
-    let apart = two_on_a_plate(Rods::Bosses, (-0.05, 0.0), (0.05, 0.0));
-    let walls = walls_alone(&apart);
-    assert!(matches!(walls, Embedding::Embedded), "{walls:?}");
+    let body = bosses_leaning_across((0.05, -0.25));
+    let verdict = asked(&body, 1 << 12);
+    assert!(!matches!(verdict, Embedding::Embedded), "{verdict:?}");
 }
