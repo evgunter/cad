@@ -2629,8 +2629,8 @@ Flagged, NOT fixed here (dispositions):
   keep, and of the line's points there from the edge's two surfaces,
   metres. Positive keeps the line; otherwise the next candidate is asked,
   and last the chord between the ends is drawn. Read where an edge is
-  described again (`IntersectionDraft::of`) and where two planes' edges
-  are joined (`topo` `edge_join::planar_spec`, the kept piece's line and
+  described again (`IntersectionDraft::of`), where a section edge is minted
+  (`segment_along`) and where two planes' edges are joined (`topo` `edge_join::planar_spec`, the kept piece's line and
   then the other's). What keeps it off the logged doors is that no answer
   rests on the pick: the chord is what an edge with no line gets, a kept
   line has half the zero to spare on every length the edge's certificate
@@ -2643,6 +2643,24 @@ Flagged, NOT fixed here (dispositions):
   Rows: `geom-brep` `certify::tests::a_line_is_kept_only_where_it_holds_the_edge_on_its_surfaces`;
   `topo` `boolean::edge_join::join_door`'s four on an edge's line, and
   `a_glued_class_is_read_whole::a_bump_under_eps_merges_onto_a_record_that_holds_it`.
+
+- **F60** (added by BOXFINISH's section-line unit) `planes_line_sine` —
+  `geom-brep/src/certify.rs` `planes_segment`: the sine between two
+  planes' normals less a quarter, times the length of the chord between a
+  section edge's ends, metres: how much further than a quarter of its
+  length one plane leaves the other over the chord. Positive lets the edge
+  take the planes' line, whose direction then carries at most four times
+  the normals' error; otherwise the chord is drawn. The line then has to
+  hold the edge (F59, which `ruling_segment` asks too). What keeps it off
+  the logged doors is that no answer rests on the pick: either line is
+  certified on the log where the edge is minted and again where it is
+  described. Logged, a box that straddles the quarter would leave an
+  escalation where the chord is certified.
+
+  **Carried as `k_stats::choose(.., "F60")`**, its tie drawing the chord.
+  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `geom-brep` `certify::tests::a_line_is_taken_from_two_planes_where_they_condition_it`;
+  `topo` `chord_join::planes_chord_rows`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

@@ -1597,8 +1597,18 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             // The chord runs along the two planes' common line: straight
             // on both sides.
             Some(GermLane::Planar) => (
-                sa.curve(&mut red.a, &plan_a, JoinLane::Planar, leave_a)?,
-                sb.curve(&mut red.b, &plan_b, JoinLane::Planar, leave_b)?,
+                sa.curve(
+                    &mut red.a,
+                    &plan_a,
+                    JoinLane::Planar(plane_site(&gb)),
+                    leave_a,
+                )?,
+                sb.curve(
+                    &mut red.b,
+                    &plan_b,
+                    JoinLane::Planar(plane_site(&ga)),
+                    leave_b,
+                )?,
             ),
             // Both sides' chords are arcs of one carried component, seated
             // at its seat site ([`carried_seats`]).
@@ -1638,7 +1648,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             // ruling, no section of the pair names it.
             Some(GermLane::PlaneWall(plane)) => (
                 if along_line(Operand::B) {
-                    sa.curve(&mut red.a, &plan_a, JoinLane::Planar, leave_a)?
+                    sa.curve(&mut red.a, &plan_a, JoinLane::Planar(None), leave_a)?
                 } else {
                     sa.bool_planar_curve(
                         &mut red.a,
@@ -1665,7 +1675,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     leave_a,
                 )?;
                 let curve_b = if along_line(Operand::A) {
-                    sb.curve(&mut red.b, &plan_b, JoinLane::Planar, leave_b)?
+                    sb.curve(&mut red.b, &plan_b, JoinLane::Planar(None), leave_b)?
                 } else {
                     let window = cone_window(&red.a, germ.a_face, &ga, band);
                     sb.bool_planar_curve(
@@ -2513,6 +2523,11 @@ fn locus_at_site<T: Decide>(
     } else {
         Err(desync("an OnEdge germ's edge is not incident to its site"))
     }
+}
+
+/// A germ face's plane as a chord reads it, `None` off a plane.
+fn plane_site<T: geom_core::Real>(surface: &geom::Surface<T>) -> Option<geom_brep::PlaneSite<T>> {
+    geom_brep::SectionPlane::site(surface)
 }
 
 /// The edge a germ runs along, A's first where it runs along an edge
@@ -6453,7 +6468,7 @@ mod self_check_rows {
             .segment_curve(
                 &mut body.clone(),
                 &plan,
-                JoinLane::Planar,
+                JoinLane::Planar(None),
                 crate::chord_join::Leave {
                     at: [
                         (h1, Vec3::new(1.0, 0.0, 0.0)),

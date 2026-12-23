@@ -40,7 +40,6 @@ the band's zero where the chord cannot.
 - **The readers.** `census.rs`'s `edge_geo`
   (`the-census-reads-an-edges-direction-off-its-two-ends`) and
   `ray_walk.rs`'s `segment_distance` draw a chord of their own.
-- **A section edge of two planes** is minted as the chord of its ends
-  (`splitting/join.rs`, through `chord_join`'s `mef_chord`). Its
-  direction is the two normals' cross, which is ill-conditioned where the
-  planes are nearly parallel as the chord is on a short edge.
+
+Where a split or a boolean first mints a section edge is
+`a-section-edge-takes-the-line-its-planes-determine`.
