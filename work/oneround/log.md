@@ -3972,3 +3972,4 @@ Times in this entry are clock readings where given. The first three items happen
 - 2026-12-23 06:19Z — **PR 9825's delta read is in** (`review/PR-9825/delta-1.md` at `b9dbc312ef`): APPROVE-WITH-FIXES, no MAJOR, 3 MINOR, 4 NOTE. No answer is lost on 2.7 million conic runs or 2,880 body operations; three written statements are false.
   - Taken: d1, by claiming less (which gap middle a refusal quotes may depend on the carrier's direction; nothing acts on it, so the code that chose one goes), d2, by deleting the count's history from the row's doc, d3, s2, s3, s5. No change: d4, d5, d7, s4, s6. My adjudication is not blind.
   - The list is `briefs/main-reds-fix-2.md`. I read that delta myself; then the row and the merge, on the lane's local runs, slow sets included.
+- 2026-12-23 06:20Z — PR 9907: 37 of the 46 slow editor-core tests left over have run on the planted commit, with no hit; nine have no result (memory, time or stack), named in the PR's body.
