@@ -315,7 +315,7 @@ fn interval_the_sphere_lune_rim_encloses_its_corners() {
                     },
                     ..
                 },
-            } if read == geom_brep::EnvelopeRead::MapResidual.key())
+            } if *read == geom_brep::EnvelopeRead::MapResidual.key())
     };
     let cavity = match topo::test_support::completed(cavity, tol) {
         Ok(cavity) => cavity,

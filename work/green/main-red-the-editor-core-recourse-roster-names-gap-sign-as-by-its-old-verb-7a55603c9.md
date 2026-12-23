@@ -32,4 +32,4 @@ references is its own type, `PairMeasure`); the roster still lists the
 site under `MeasureVerb::Gap`. A slow-set row, so the PR gate did not run
 it. Likely the one-line re-spelling of the roster's entry.
 
-**Closed 2026-12-22**: PR 9803 deletes editor-core's roster (PR 9460's step 2).
+**Closed 2026-12-22**: PR 9852 deletes editor-core's roster (PR 9460's step 2).

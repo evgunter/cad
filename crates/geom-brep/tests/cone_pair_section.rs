@@ -1667,7 +1667,7 @@ fn a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node() {
             Err(SectionError::Escalated(ref d))
                 if extent > 1.0
                     && band().zero() < 1e-10
-                    && d.predicate == Some("ruling_cut_straddle") =>
+                    && d.predicate == Some(geom_brep::RulingRead::CutStraddle.key()) =>
             {
                 continue;
             }

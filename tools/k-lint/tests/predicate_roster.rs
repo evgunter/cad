@@ -6,26 +6,16 @@
 //!
 //! # Why the kernel's source is read and not depended on
 //!
-//! A predicate name is not a type. `geom_core::k_stats::decide` takes a
-//! `&'static str`, so the kernel's predicate vocabulary has no
-//! enumerable definition to import — unlike `SampleOutcome`, which
-//! `tests/outcome_vocabulary.rs` pins variant by variant through the
-//! `geom-core` dev-dependency this crate already carries. What is left
+//! A predicate's name is a variant of its door's enum, which this crate
+//! could import. What the pins ask is not whether the variant exists
+//! but what margin it is minted at, and that is written only at the
+//! call. What is left
 //! is the `D204` shape (`tools/tess-meter/tests/derivations.rs`): read
 //! the producer's source text, lex it into blanked views, and locate a
 //! declaration in one view while reading its literals out of another.
 //! Blanked rather than stripped, so every offset means the same byte in
 //! both — `test_utils::source::blanked` is where that precondition is
 //! refused, for every pin of this shape at once.
-//!
-//! **Source text is the instrument the fence left, not the one the
-//! problem asked for.** A `#[test]` inside `geom-brep` asserting its
-//! own minted names, or a `const` slice exported from
-//! `geom_core::k_stats` that this roster imports and no longer has to
-//! parse, would each be cheaper and neither needs a lexer; both are
-//! edits under `crates/`, which is PROPS' seam and not METER's.
-//! `work/props/k-lint-roster-wants-a-kernel-side-vocabulary` carries
-//! that trade with both shapes written out.
 //!
 //! # What these pins can and cannot see
 //!
@@ -103,7 +93,8 @@ use test_utils::source;
 
 /// **How a source spells its mints**: the funnel call a mint is, the
 /// call's bare name and its declaration head (where the source declares
-/// it), and whether a mint's name must be a plain string literal there.
+/// it). A mint's name is its first argument as written: the variant, or
+/// at topo's measurement door the parameter its callers hand it.
 #[derive(Clone, Copy)]
 struct MintSpelling {
     /// The call that mints a predicate name, whose first argument IS the
@@ -113,10 +104,6 @@ struct MintSpelling {
     bare: &'static str,
     /// The head of its declaration, where the source declares it.
     decl: Option<&'static str>,
-    /// Whether every mint names a plain string literal. topo's
-    /// measurement door decides under names its callers hand it, so a
-    /// mint there names a parameter and is read for its margin alone.
-    literal_names: bool,
 }
 
 /// The lanes' spelling: `props/quad/run.rs`'s funnel wrapper over
@@ -125,7 +112,6 @@ const LANE_MINTS: MintSpelling = MintSpelling {
     call: "classify_len_as::<T>(",
     bare: "classify_len_as",
     decl: Some("fn classify_len_as"),
-    literal_names: true,
 };
 
 /// topo's measurement door's spelling: the funnel's reporting call.
@@ -133,7 +119,6 @@ const DOOR_MINTS: MintSpelling = MintSpelling {
     call: "decide_reported(",
     bare: "decide_reported",
     decl: None,
-    literal_names: false,
 };
 
 /// Every kernel source the roster's names are minted in, as
@@ -141,7 +126,7 @@ const DOOR_MINTS: MintSpelling = MintSpelling {
 /// every `.rs` file is read ([`mint_files`]), so a lane file added
 /// there is under the roster without a line here.
 ///
-/// The lanes' own mints (`props_quad_face_extent`, at the one extent gate
+/// The lanes' own mints (`QuadRead::FaceExtent`, at the one extent gate
 /// every lane asks, and `props_trim_piece_monotone`), and topo's
 /// measurement door, where a deciding predicate reads a volume enclosure
 /// (`props.rs`'s role read, `props/settle.rs`'s relations). The roster is
@@ -362,12 +347,7 @@ fn mint_sites(spelling: MintSpelling, code: &str, literals: &str, searched: &str
 /// that `code` mint at all: a file under a directory entry of
 /// [`MINT_SOURCES`] may mint nothing, as long as the directory mints.
 fn parse_sites(spelling: MintSpelling, code: &str, literals: &str, searched: &str) -> Vec<Mint> {
-    let MintSpelling {
-        call,
-        bare,
-        decl,
-        literal_names,
-    } = spelling;
+    let MintSpelling { call, bare, decl } = spelling;
     assert_eq!(
         code.len(),
         literals.len(),
@@ -387,13 +367,7 @@ fn parse_sites(spelling: MintSpelling, code: &str, literals: &str, searched: &st
             );
             let at_name = inner.start + args[0].start..inner.start + args[0].end;
             let text = literals[at_name].trim();
-            let name = match source::plain_string_literal(text) {
-                Some(name) => name,
-                None if !literal_names => text,
-                None => panic!(
-                    "a `{call}` site in {searched} names {text:?}, not a plain string literal"
-                ),
-            };
+            let name = source::plain_string_literal(text).unwrap_or(text);
             let at_margin = inner.start + args[1].start..inner.start + args[1].end;
             Mint {
                 name: name.to_string(),

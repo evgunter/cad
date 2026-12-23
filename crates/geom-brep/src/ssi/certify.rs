@@ -4660,8 +4660,11 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
 #[must_use]
 pub fn tube_enclosure_undecided(cause: &Indeterminate) -> bool {
     matches!(
-        cause.predicate,
-        Some("ssi_tube_transversality_straddle" | "ssi_tube_transversality_straddle_end")
+        cause.decided::<SectionLimbRead>(),
+        Some(
+            SectionLimbRead::TubeTransversalityStraddle
+                | SectionLimbRead::TubeTransversalityStraddleEnd
+        )
     )
 }
 

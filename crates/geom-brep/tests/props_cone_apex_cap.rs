@@ -517,7 +517,7 @@ fn an_apex_cap_is_a_tiling_and_the_families_that_are_not_refuse() {
         match require_iso_rectangle(&cone(), edges, band()) {
             Err(PropsError::NotIsoRectangle { what })
                 if what == geom_brep::ConeFaceRead::RimOnlyClosed.key()
-                    || what == "props_rim_only_join" =>
+                    || what == geom_brep::ConeFaceRead::RimOnlyJoin.key() =>
             {
                 println!("  {name:<40} door REFUSE {what}")
             }
@@ -735,9 +735,9 @@ fn a_boundary_that_does_not_close_refuses_at_every_door() {
         assert!(
             matches!(
                 door,
-                Err(PropsError::NotIsoRectangle {
-                    what: "props_rim_only_closed" | "props_rim_only_join"
-                })
+                Err(PropsError::NotIsoRectangle { what })
+                    if what == geom_brep::ConeFaceRead::RimOnlyClosed.key()
+                        || what == geom_brep::ConeFaceRead::RimOnlyJoin.key()
             ),
             "{name}: the door must refuse by the fold's guard, got {door:?}"
         );

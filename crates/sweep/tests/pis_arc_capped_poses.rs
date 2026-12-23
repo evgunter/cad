@@ -1242,8 +1242,8 @@ fn every_tilted_cut_section_face_is_counter_clockwise() {
 fn in_the_trim_band(diag: &geom_core::Indeterminate) -> bool {
     let (eps, k) = (tol().eps(), tol().k());
     matches!(
-        diag.predicate,
-        Some("curve_pair_span_end_chord" | "curve_pair_span_end_side")
+        diag.decided::<geom_brep::SpanRead>(),
+        Some(geom_brep::SpanRead::EndChord | geom_brep::SpanRead::EndSide)
     ) && matches!(diag.margin.diagnostic_f64_for_error_text(), geom_core::ErrorTextReading::Value(v) if v.abs() > eps && v.abs() < k * eps)
 }
 
