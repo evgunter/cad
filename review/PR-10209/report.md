@@ -29,7 +29,7 @@ pass's logic.
 
 ### MINOR 1. The kernel's own exports do not all re-import, the PR's own test pins one that does not, and `import_step`'s doc states the promise without the exception
 
-- `crates/step-import/tests/one_record_forms_its_sets_first.rs:288-316`, `crates/step-import/src/lib.rs:966-971`
+- `crates/step-import/tests/one_record_forms_its_sets_first.rs:290-320`, `crates/step-import/src/lib.rs:966-971`
 - Confidence: sure. DEMONSTRATED.
 
 `a_chain_no_record_holds_refuses_in_every_order` builds four posts with
@@ -312,10 +312,11 @@ the PR's), Q2, Q3 (by planted faults), Q4, Q5, Q6, Q7, Q8. The three marked
    own class reading calls too") reads as more shared than it is. Likely.
 2. **★ `class_roots` lives inside one of its two users.**
    `crates/step-import/src/snap.rs:419`, called from `one_record.rs:104`. A
-   set-former for the one-record pass is reached through the snap module. Nine
-   files of `topo/src` carry a union-find of their own (`lineage.rs`,
-   `merge_faces.rs`, `boolean/zip.rs` and others), so this is one more copy of
-   a class, not the one home. Sure.
+   set-former for the one-record pass is reached through the snap module. A loose
+   search finds about eight files of `topo/src` with a union-find of their own
+   (`lineage.rs`, `merge_faces.rs`, `boolean/zip.rs` and others; I did not
+   read each), so this is one more of a class, not the one home. Sure on the
+   home, likely on the count.
 3. `topo::first_that_holds` is `pub` at the crate root for one caller outside
    the crate, with a `# Panics` on `n == 0` that is an `unreachable!`
    (`topo/src/one_record.rs:781-794`). A public function that is unreachable
@@ -364,7 +365,7 @@ the PR's), Q2, Q3 (by planted faults), Q4, Q5, Q6, Q7, Q8. The three marked
     Sure that it is unscheduled; whether it is an improvement, unsure (NOTE 6).
 13. The measured closure of the bump row has nothing that takes the
     measurement again (Q6; MINOR 4). Sure.
-14. `one_record_forms_its_sets_first.rs:196-238` (`stated`) is a hand-written
+14. `one_record_forms_its_sets_first.rs:194-238` (`stated`) is a hand-written
     STEP reader in a test, to find each post's top plane: `refs`, `coords`,
     two levels of dereference. The joins' own report carries the record ids.
     Not how I would have done it. Likely.
@@ -372,7 +373,7 @@ the PR's), Q2, Q3 (by planted faults), Q4, Q5, Q6, Q7, Q8. The three marked
     permutation helper under `crates/*/tests`
     (`topo/tests/a_class_across_members_is_read_in_no_order.rs:62`,
     `sweep/tests/review_closed_chain_junctions_r1_probes.rs:184`), and the unit
-    test beside it lists six orders by hand (`one_record.rs:552-559`). Sure.
+    test beside it lists six orders by hand (`one_record.rs:565-572`). Sure.
 16. In `an_undecided_pair_over_faces_that_share_no_edge_stays_two_records` the
     tuple is `(off, kept)` where `kept` is a count of records, in a file where
     `kept` everywhere else is a record id. `vertices_apart` measures one way
@@ -386,11 +387,11 @@ the PR's), Q2, Q3 (by planted faults), Q4, Q5, Q6, Q7, Q8. The three marked
     an obligation worded as a description, in the one place a reader looks to
     learn what does happen. Likely.
 19. `undecided`'s doc says "each other's records in the file's band"
-    (`one_record.rs:251-253`); the code takes the larger of the two gaps, so
+    (`one_record.rs:253-254`); the code takes the larger of the two gaps, so
     one may read Zero. Sure, small.
 20. The plane reading takes the face's boundary and its own plane; the round
     reading takes the two records alone over the face's region
-    (`one_record.rs:296-301`). The module doc and the row say so. It is still
+    (`one_record.rs:293-303`). The module doc and the row say so. It is still
     two meanings of "how far a face lies from a record" behind one function.
     Likely; the row `step-imports-round-one-record-join-reads-axes-not-cells`
     tracks it.
