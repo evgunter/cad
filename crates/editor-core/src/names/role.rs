@@ -960,7 +960,7 @@ impl ProfileVertexRef {
 }
 
 /// **What a name's profile locator denotes of a profile's partition**
-/// ([`crate::ProfilePartition`], REFERENCES.md DM7), read whole: the
+/// ([`crate::program::ProfilePartition`], REFERENCES.md DM7), read whole: the
 /// run an extrude's or a revolve's wall, rim, meridian or axis edge is
 /// swept over, the corner its strut, cap vertex, latitude rim or pole
 /// sits at, and the piece a loft pairs, whose seams sit at its

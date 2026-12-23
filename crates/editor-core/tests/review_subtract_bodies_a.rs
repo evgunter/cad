@@ -8,7 +8,7 @@ use crate::blocks::{block, block_on, census_of};
 use crate::fixture::{self, insert, step};
 use editor_core::{
     Bodies, BodyRead, BooleanValue, CitedInput, DocEdit, Evaluation, Formula, NamedCell, Node,
-    NodeResult, Operand, ProfileDoc, RecipeNodeId, TargetAxis, ValuePayload,
+    Operand, ProfileDoc, RecipeNodeId, TargetAxis, ValuePayload,
 };
 use geom_core::Tol;
 
@@ -89,7 +89,7 @@ fn the_body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::Body<f64> {
         Some(ValuePayload::Boolean(BooleanValue::Body { body, .. }) | ValuePayload::Body(body)) => {
             body.body()
         }
-        _ => panic!("{id:?} is not one body: {:?}", ev.result(id)),
+        _ => panic!("{id:?} is not one body: {:?}", ev.stand(id)),
     }
 }
 
@@ -282,9 +282,9 @@ fn every_order() -> Vec<(
                     .iter()
                     .map(|t| set.iter().position(|s| s == t).unwrap())
                     .collect();
-                let got = match ev.result(cut) {
-                    Some(NodeResult::Failed(e)) => Err(format!("{:?}", e.kind)),
-                    _ => {
+                let got = match crate::fixture::own_failure(&ev, cut) {
+                    Some(e) => Err(format!("{:?}", e.kind)),
+                    None => {
                         let b = the_body(&ev, cut);
                         if let Err(e) = census_of(&ev, cut) {
                             panic!("{what} {place:?}: the cut fails its census: {e:?}");
@@ -413,7 +413,7 @@ fn kissing(doc: ProfileDoc, plate: RecipeNodeId, (x, y): (f64, f64)) -> (Profile
 fn carried_inputs(ev: &Evaluation<f64>, id: RecipeNodeId) -> Vec<String> {
     let value = ev
         .value(id)
-        .unwrap_or_else(|| panic!("{id:?} evaluated: {:?}", ev.result(id)));
+        .unwrap_or_else(|| panic!("{id:?} evaluated: {:?}", ev.stand(id)));
     let mut out: Vec<String> = value
         .contacts()
         .rows()
@@ -754,9 +754,9 @@ fn a_tool_listed_twice_cuts_once() {
     let ev = run(&doc);
     let mut wrong = Vec::new();
     for (what, cut, holes) in cuts {
-        match ev.result(cut) {
-            Some(NodeResult::Failed(e)) => wrong.push(format!("{what}: refused {:?}", e.kind)),
-            _ => {
+        match crate::fixture::own_failure(&ev, cut) {
+            Some(e) => wrong.push(format!("{what}: refused {:?}", e.kind)),
+            None => {
                 let v = volume(the_body(&ev, cut));
                 if (v - (0.6 - holes * hole_v)).abs() > 1e-9 {
                     wrong.push(format!("{what}: volume {v}"));
@@ -808,7 +808,7 @@ fn a_fold_steps_rows_keep_their_relations() {
                             (relation, site) => format!("{relation:?} @ {site:?}"),
                         })
                         .collect::<Vec<_>>(),
-                    None => vec![format!("{id:?} refused: {:?}", ev.result(id))],
+                    None => vec![format!("{id:?} refused: {:?}", ev.stand(id))],
                 })
                 .collect();
             out.sort();

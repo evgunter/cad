@@ -56,10 +56,10 @@ pub mod value_channel;
 
 use editor_core::AuthoredNode;
 use editor_core::{
-    CancelToken, CapEnd, Dimension, DocEdit, EntityKey, EntityKind, Entry, EvalOptions, Evaluation,
-    Formula, FreeVar, LoopProgram, NameTable, Node, ProfileDoc, ProfileEdgeRef, ProfilePieces,
-    ProfileProgram, ProfileVertexRef, RecipeNodeId, RoleSeg, SitedRef, SolvedPoses, StableName,
-    VarId, VarName, evaluate, solve_document,
+    CancelToken, CapEnd, Dimension, DocEdit, EntityKind, EvalOptions, Evaluation, Formula, FreeVar,
+    LoopProgram, NameTable, Node, ProfileDoc, ProfileEdgeRef, ProfilePieces, ProfileProgram,
+    ProfileVertexRef, RecipeNodeId, RoleSeg, SitedRef, SolvedPoses, StableName, VarId, VarName,
+    evaluate, names::EntityKey, names::Entry, solve_document,
 };
 use geom_core::{Point3, Tol};
 use std::collections::HashSet;
@@ -2150,7 +2150,7 @@ pub fn built_bits(ev: &Evaluation<f64>, id: RecipeNodeId) -> String {
         Some(editor_core::ValuePayload::Boolean(editor_core::BooleanValue::Body {
             body, ..
         })) => format!("{body:?}"),
-        other => panic!("{id:?} built no body: {other:?} / {:?}", ev.nodes.get(&id)),
+        other => panic!("{id:?} built no body: {other:?} / {:?}", ev.stand(id)),
     }
 }
 
@@ -3420,7 +3420,7 @@ pub fn ename(node: RecipeNodeId, seg: RoleSeg) -> StableName {
 /// instead.
 pub fn table(ev: &Evaluation<f64>, id: RecipeNodeId) -> &NameTable {
     ev.table_at(id)
-        .unwrap_or_else(|| panic!("node {id:?} has no one table: {:?}", ev.nodes.get(&id)))
+        .unwrap_or_else(|| panic!("node {id:?} has no one table: {:?}", ev.stand(id)))
 }
 
 /// **The read `name` is read in where it was minted**: the one named
@@ -3469,7 +3469,7 @@ pub fn resolve_at_mint<T: topo::AtRestPolicy + geom_core::Decide>(
     editor_core::resolve(ctx, at_mint(ctx, name), name).expect("the mint's read holds a body")
 }
 
-/// [`editor_core::resolve_with_prior`] in the read `name` was minted in
+/// [`editor_core::resolve::resolve_with_prior`] in the read `name` was minted in
 /// ([`at_mint`], in the new document); [`resolve_at_mint`]'s stranded
 /// case alike.
 ///
@@ -3487,7 +3487,7 @@ pub fn resolve_with_prior_at_mint<
     if let Some(gone) = editor_core::stranded_at(new.doc, name.node, name) {
         return gone.expect("a name minted at a gone node is NodeGone");
     }
-    editor_core::resolve_with_prior(new, prior, at_mint(new, name), name)
+    editor_core::resolve::resolve_with_prior(new, prior, at_mint(new, name), name)
         .expect("the mint's read holds a body")
 }
 
@@ -3530,7 +3530,7 @@ pub fn painted_in(doc: &ProfileDoc, name: &StableName) -> editor_core::VarId {
 pub fn painted<'a>(
     doc: &'a ProfileDoc,
     name: &StableName,
-) -> Option<&'a editor_core::AppearanceRecord> {
+) -> Option<&'a editor_core::appearance::AppearanceRecord> {
     let read = painted_in(doc, name);
     let record = doc.appearance_of(read, name);
     assert!(
@@ -3548,7 +3548,7 @@ pub fn half(ev: &Evaluation<f64>, split: RecipeNodeId, half: editor_core::SplitH
         .unwrap_or_else(|| {
             panic!(
                 "split {split:?} has no {half:?} table: {:?}",
-                ev.nodes.get(&split)
+                ev.stand(split)
             )
         })
 }
@@ -3970,8 +3970,8 @@ pub fn assert_copies_rows_alone(doc: &ProfileDoc, ev: &editor_core::Evaluation<f
 pub fn assert_no_nested_merged<T: topo::AtRestPolicy + geom_core::Decide>(
     ev: &editor_core::Evaluation<T>,
 ) {
-    for id in ev.nodes.keys() {
-        for (name, _) in tables(ev, *id).into_iter().flat_map(NameTable::iter) {
+    for (id, _) in ev.stands() {
+        for (name, _) in tables(ev, id).into_iter().flat_map(NameTable::iter) {
             let nested = merged_sets(name)
                 .into_iter()
                 .flat_map(|set| set.iter())
@@ -4020,7 +4020,7 @@ fn merged_sets(name: &StableName) -> Vec<&[StableName]> {
 /// vocabulary must be classified here before the suite compiles, so a
 /// new name-carrying segment cannot hide a merged face from the walk.
 fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
-    use editor_core::{Qualifier, Sense};
+    use editor_core::{Sense, names::Qualifier};
     fn sensed(sense: &Sense) -> Vec<&StableName> {
         match sense {
             Sense::Through { entering } => entering.iter().map(AsRef::as_ref).collect(),
@@ -4568,11 +4568,23 @@ pub fn clearance(
 /// nothing to read, and a row reads the rungs below them.
 #[must_use]
 pub fn silent(mut ev: editor_core::Evaluation<f64>) -> editor_core::Evaluation<f64> {
-    for result in ev.nodes.values_mut() {
-        if let editor_core::NodeResult::Ok(v) = result {
-            v.verdicts = std::sync::Arc::new(Vec::new());
-            v.marks = std::sync::Arc::new(Vec::new());
-        }
+    for (_, v) in ev.values_mut() {
+        v.verdicts = std::sync::Arc::new(Vec::new());
+        v.marks = std::sync::Arc::new(Vec::new());
     }
     ev
+}
+
+/// **The error `id` itself failed with**: `Some` exactly where its
+/// standing is [`editor_core::NodeStanding::Failed`] — a poisoned node's
+/// cause is its ancestor's ([`editor_core::Evaluation::node_error`]),
+/// and is not its own.
+pub fn own_failure<T: topo::AtRestPolicy + geom_core::Decide>(
+    ev: &editor_core::Evaluation<T>,
+    id: RecipeNodeId,
+) -> Option<&editor_core::NodeError> {
+    match ev.usable(id) {
+        Err(editor_core::NodeStanding::Failed { .. }) => ev.node_error(id),
+        _ => None,
+    }
 }
