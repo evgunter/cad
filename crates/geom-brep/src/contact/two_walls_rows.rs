@@ -32,7 +32,7 @@ const OFF: [f64; 2] = [3.0, 2.0];
 struct W {
     p: usize,
     /// Breakpoints on x, first 0, last len.
-    knots: Vec<f64>,
+    joins: Vec<f64>,
     /// The row's stray at each control point.
     stray: Vec<[f64; 3]>,
     /// The step across at each control point.
@@ -50,17 +50,17 @@ impl W {
         knots - 1 + p
     }
     fn greville(&self) -> Vec<f64> {
-        let mut full = vec![self.knots[0]; self.p];
-        full.extend(&self.knots);
-        full.extend(vec![self.knots[self.knots.len() - 1]; self.p]);
-        (0..Self::count(self.p, self.knots.len()))
+        let mut full = vec![self.joins[0]; self.p];
+        full.extend(&self.joins);
+        full.extend(vec![self.joins[self.joins.len() - 1]; self.p]);
+        (0..Self::count(self.p, self.joins.len()))
             .map(|i| full[i + 1..=i + self.p].iter().sum::<f64>() / self.p as f64)
             .collect()
     }
     fn chart<T: Decide>(&self) -> geom::NurbsSurface<T> {
         let g = self.greville();
         let n = g.len();
-        let mut ks: Vec<f64> = self.knots.iter().map(|k| k * self.scale).collect();
+        let mut ks: Vec<f64> = self.joins.iter().map(|k| k * self.scale).collect();
         let mut order: Vec<usize> = (0..n).collect();
         if self.scale < 0.0 {
             ks.reverse();
@@ -112,7 +112,7 @@ impl W {
     }
     /// The chart normal about the edge at `x`, `C′ = x̂`.
     fn normal(&self, chart: &geom::NurbsSurface<f64>, x: f64) -> Vec3<f64> {
-        let (lo, hi) = (self.knots[0], self.knots[self.knots.len() - 1]);
+        let (lo, hi) = (self.joins[0], self.joins[self.joins.len() - 1]);
         let u = x.clamp(lo, hi) * self.scale;
         let v = if self.high { 1.0 } else { 0.0 };
         let along = Vec3::new(1.0 / self.scale, 0.0, 0.0);
@@ -160,7 +160,7 @@ fn drawn(rng: &mut Rng) -> ([W; 2], f64, f64) {
         let n = W::count(p, knots.len());
         let mut w = W {
             p,
-            knots,
+            joins: knots,
             stray: vec![[0.0; 3]; n],
             step: vec![[0.0; 3]; n],
             w0: rng.log_uniform(0.2, 5.0),
@@ -271,7 +271,7 @@ fn flat(p: usize, knots: &[f64], side: f64, z: &dyn Fn(f64) -> f64) -> W {
     let n = W::count(p, knots.len());
     let mut w = W {
         p,
-        knots: knots.to_vec(),
+        joins: knots.to_vec(),
         stray: vec![[0.0; 3]; n],
         step: vec![[0.0; 3]; n],
         w0: 1.0,
@@ -325,7 +325,7 @@ fn a_class_of_two_walls_on_their_own_knots_holds_about_the_edge() {
         }
         read[usize::from(got == "Touching")] += 1;
         let charts = [pair[0].chart::<f64>(), pair[1].chart::<f64>()];
-        let mut cuts: Vec<f64> = pair.iter().flat_map(|w| w.knots.clone()).collect();
+        let mut cuts: Vec<f64> = pair.iter().flat_map(|w| w.joins.clone()).collect();
         cuts.sort_by(f64::total_cmp);
         for part in cuts.windows(2) {
             for k in 0..5 {
@@ -459,7 +459,7 @@ fn a_stations_wall_is_the_whole_edges() {
             let row = PosedRow::of(&chart, &image, (0.0, len), band())
                 .unwrap()
                 .unwrap();
-            for (part, leaves) in wall.knots.windows(2).zip(&row.leaves) {
+            for (part, leaves) in wall.joins.windows(2).zip(&row.leaves) {
                 // A place in a shorter span is rounded by too much of it.
                 if part[1] - part[0] < 1e-10 {
                     continue;
