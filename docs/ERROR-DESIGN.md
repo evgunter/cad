@@ -186,12 +186,7 @@ which is a rule of the kernel, held by a test.
   it reads none, no split can help, and the leaf refuses naming the
   node.
 - **A leaf is refused as a sliver, and not split, only where no smaller
-  leaf could decide its question.** An enclosure wholly inside
-  `(ε, Kε)` is such a question, since a smaller leaf's enclosure lies
-  inside it. That does not follow for a margin less a bound that was
-  itself read off the leaf, because the bound can shrink with the leaf.
-  Today such a margin is a sliver where it is in the band at every
-  smaller bound too.
+  leaf could decide its question.**
 - **A spent budget refuses**, naming the node it stopped on.
 
 **A reader that tries several sufficient readings owns its attempts.**
