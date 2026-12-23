@@ -356,9 +356,7 @@ impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
     /// and an enclosure of the direction gains nothing: its width, the
     /// heights' width over their length, would only widen the component.
     fn point_direction(v: &[Rounded<T>; K]) -> [T; K] {
-        let middles = v
-            .each_ref()
-            .map(|x| x.value.middle().unwrap_or(f64::NAN));
+        let middles = v.each_ref().map(|x| x.value.middle().unwrap_or(f64::NAN));
         let r = middles.iter().map(|x| x.powi(2)).sum::<f64>().sqrt();
         core::array::from_fn(|i| {
             let share = if r > 0.0 {
@@ -459,7 +457,12 @@ impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
     fn most_piece(&self, span: (T, T)) -> Reading<T> {
         let (t0, t1) = span;
         let window = ArcWindow::new(t0, t1);
-        let at = |theta: T| Self::norm_of(&self.values(theta)).0.middle().unwrap_or(f64::NAN);
+        let at = |theta: T| {
+            Self::norm_of(&self.values(theta))
+                .0
+                .middle()
+                .unwrap_or(f64::NAN)
+        };
         let mid = crate::mid_param(t0, t1);
         let start = [t0, mid, t1]
             .into_iter()

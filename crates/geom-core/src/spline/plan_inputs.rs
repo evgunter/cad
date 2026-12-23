@@ -70,7 +70,7 @@ fn certify_parameter<T: SpanLocate>(
         if value.point_value().is_some() {
             continue;
         }
-        let Some((lo, hi)) = value.structure_bracket() else {
+        let Some((lo, hi)) = value.structure_ends().map(crate::Ends::pair) else {
             return Err(KnotAlgebraError::Structure(SplineError::KnotIsPoison {
                 index: run,
             }));

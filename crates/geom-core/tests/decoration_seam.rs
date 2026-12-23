@@ -158,10 +158,15 @@ fn the_certified_door_refuses_a_violated_decoration() {
     // refusal. `certified_door.rs` sweeps both; these two pairs are here
     // so this row's `Def` threshold is not mistaken for the only way the
     // door can refuse.
-    assert_eq!(2.5_f64.certified_bracket().map(geom_core::Ends::pair), Some((2.5, 2.5)));
+    assert_eq!(
+        2.5_f64.certified_bracket().map(geom_core::Ends::pair),
+        Some((2.5, 2.5))
+    );
     assert!(f64::NAN.certified_bracket().is_none());
     assert_eq!(
-        Interval::from_bounds(-1.0, 1.0).certified_bracket().map(geom_core::Ends::pair),
+        Interval::from_bounds(-1.0, 1.0)
+            .certified_bracket()
+            .map(geom_core::Ends::pair),
         Some((-1.0, 1.0))
     );
     assert!(Interval::refused().certified_bracket().is_none());

@@ -12,7 +12,7 @@ parent: from-computed-claims-a-zero-tangent-at-a-dual
 branch: scalar/f64-built-data-is-built-at-t
 ---
 
-The rule is `crates/geom-core/README.md`, "Reading a bracket where nothing certifies" (DL5.2, DL5.3), ratified by Ev on PR 7155. The site counts below are two designers' readings (`work/scalar/log.md`, 2026-11-20), mostly not traced to consumers: re-measure before building on one.
+The rule is `crates/geom-core/README.md`, "Numbers in and out of a scalar" (DL5.2, DL5.3), ratified by Ev on PR 7155. The site counts below are two designers' readings (`work/scalar/log.md`, 2026-11-20), mostly not traced to consumers: re-measure before building on one.
 
 Ev, PR 7155: no lift behind `CertifiedEnclosure` unless a place for one is shown. Both designers then read every site and found none that needs it:
 

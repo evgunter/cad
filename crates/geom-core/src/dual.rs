@@ -1317,6 +1317,10 @@ where
         self.value.structure_bracket()
     }
 
+    fn structure_ends(self) -> Option<crate::Ends> {
+        self.value.structure_ends()
+    }
+
     /// A constant only with a derivative of exactly zero in every slot:
     /// a value that moves with a parameter is no constant, whatever its
     /// value.

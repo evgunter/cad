@@ -671,9 +671,7 @@ pub fn surface_curve_residual(
     // coefficient would hand back an ordinary number and shift every
     // channel by it, laundering the refusal out of the SURFACE's
     // coefficients (the carrier's own would still carry it).
-    let center: [f64; 3] = core::array::from_fn(|d| {
-        certified_lo(carrier.coords[d][0])
-    });
+    let center: [f64; 3] = core::array::from_fn(|d| certified_lo(carrier.coords[d][0]));
 
     // Homogeneous channels on the shared breaks, the weight channel
     // carried; spatial channels center-shifted at the lift.

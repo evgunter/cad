@@ -1296,7 +1296,8 @@ impl<T: SpanLocate> ProjectedImage<T> {
         if !self.has_apex_end() {
             return None;
         }
-        self.apex.holding(t.structure_bracket()?)
+        self.apex
+            .holding(t.structure_ends().map(geom_core::Ends::pair)?)
     }
 
     /// The pieces `[t0, t1]` overlaps, `lo ≤ hi`, or `None` when an
@@ -1643,8 +1644,10 @@ impl<T: SpanLocate> ProjectedImage<T> {
         let last = k_hi >= knots[knots.len() - 1];
         match &self.carrier {
             FramedCarrier::Net(_) => {
-                let (Some((a, _)), Some((_, b))) = (t0.structure_bracket(), t1.structure_bracket())
-                else {
+                let (Some((a, _)), Some((_, b))) = (
+                    t0.structure_ends().map(geom_core::Ends::pair),
+                    t1.structure_ends().map(geom_core::Ends::pair),
+                ) else {
                     return self.frame_box(k, t0, t1);
                 };
                 match ParamRange::new(k_lo.max(a), k_hi.min(b)) {
@@ -1812,8 +1815,10 @@ impl<T: SpanLocate> ProjectedImage<T> {
         // The asked span against the domain, before any piece clips it
         // to its own knots (`frame_rate_clipped`, `frame_box_clipped`).
         if let FramedCarrier::Net(net) = &self.carrier {
-            let (Some((a, _)), Some((_, b))) = (t0.structure_bracket(), t1.structure_bracket())
-            else {
+            let (Some((a, _)), Some((_, b))) = (
+                t0.structure_ends().map(geom_core::Ends::pair),
+                t1.structure_ends().map(geom_core::Ends::pair),
+            ) else {
                 return Err(NoSpeedBound::NotASpan);
             };
             let (d0, d1) = net.domain();
@@ -1891,7 +1896,10 @@ impl<T: SpanLocate> ProjectedImage<T> {
         match &self.carrier {
             FramedCarrier::Net(net) => {
                 let whole = ParamRange::new(k_lo, k_hi).ok_or(NoSpeedBound::NotASpan)?;
-                let part = match (t0.structure_bracket(), t1.structure_bracket()) {
+                let part = match (
+                    t0.structure_ends().map(geom_core::Ends::pair),
+                    t1.structure_ends().map(geom_core::Ends::pair),
+                ) {
                     (Some((a, _)), Some((_, b))) => {
                         ParamRange::new(k_lo.max(a), k_hi.min(b)).unwrap_or(whole)
                     }
@@ -3623,7 +3631,8 @@ fn apex_cuts<T: Decide>(
             q.iter().try_fold(0.0_f64, |far, (c, _)| {
                 (*c - e)
                     .norm()
-                    .structure_bracket()
+                    .structure_ends()
+                    .map(geom_core::Ends::pair)
                     .map(|(_, hi)| far.max(hi.abs()))
             })
         };

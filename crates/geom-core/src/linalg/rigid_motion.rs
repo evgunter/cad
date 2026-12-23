@@ -484,8 +484,7 @@ pub enum RigidMotionError {
 /// picks the one whose divisor stays at least one. Poison reads
 /// non-negative.
 fn reads_negative<T: Decide>(x: T) -> bool {
-    x.structure_bracket()
-        .is_some_and(|(lo, hi)| crate::param::mid_param(lo, hi) < 0.0)
+    x.middle().is_some_and(|mid| mid < 0.0)
 }
 
 /// The recourse every rigidity refusal of a raw map ends with. A
@@ -598,10 +597,14 @@ fn charged_margins<T: Real>(map: &Affine3<T>) -> [(&'static str, crate::Rounded<
 
 /// Whether `m`'s value is, for every value its scalar stands for, at
 /// most its charge: the enclosure's magnitude against the charge's
-/// least, read off the brackets ([`SpanLocate::structure_bracket`]), a
-/// comparison of numbers that decides no sign. Poison is not within.
+/// least, read off the brackets ([`SpanLocate::structure_ends`]), a
+/// comparison of numbers that decides no sign. A value that does not
+/// certify is not within.
 fn within_rounding<T: Decide>(m: crate::Rounded<T>) -> bool {
-    match (m.value.structure_bracket(), m.error.structure_bracket()) {
+    match (
+        m.value.structure_ends().map(crate::Ends::pair),
+        m.error.structure_ends().map(crate::Ends::pair),
+    ) {
         (Some((lo, hi)), Some((charge, _))) => {
             charge.is_finite() && lo.abs().max(hi.abs()) <= charge
         }
@@ -615,7 +618,8 @@ fn within_rounding<T: Decide>(m: crate::Rounded<T>) -> bool {
 /// as not finite rather than being compared.
 fn margin_finite<T: Decide>(m: crate::Rounded<T>) -> bool {
     [m.value, m.error].into_iter().all(|x| {
-        x.structure_bracket()
+        x.structure_ends()
+            .map(crate::Ends::pair)
             .is_some_and(|(lo, hi)| lo.is_finite() && hi.is_finite())
     })
 }
@@ -2409,9 +2413,7 @@ impl<T: Decide> RigidMotion<T> {
         );
         if let Ok(Sign::Negative) = conditioning {
             return Err(TurnError::IllConditioned {
-                lever: (two * arm.length() / chord)
-                    .structure_bracket()
-                    .map_or(f64::NAN, |(lo, hi)| crate::param::mid_param(lo, hi)),
+                lever: (two * arm.length() / chord).middle().unwrap_or(f64::NAN),
                 reach: reach_f,
             });
         }

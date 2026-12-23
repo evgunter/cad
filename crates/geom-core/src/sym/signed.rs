@@ -476,9 +476,7 @@ fn read_decision(d: &Form, sess: &Session) -> Option<bool> {
 /// nothing (`1/16 + x/2 + x²` reads `[−0.0175, 0.088]` over
 /// `x ∈ [−0.16, 0]`, `(1/4 + x)²` reads `[0.0081, 0.0625]`).
 fn square_tightened(p: &Poly, e: Interval, sess: &Session) -> Interval {
-    if e.ends()
-        .is_none_or(|e| e.lo() >= 0.0 || e.hi() <= 0.0)
-    {
+    if e.ends().is_none_or(|e| e.lo() >= 0.0 || e.hi() <= 0.0) {
         return e;
     }
     poly_sqrt(p, sess.budget)

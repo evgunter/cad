@@ -255,3 +255,14 @@ left here are the ones an `Unread` carrier still reaches: a spiric
 against a curved surface it is not read off (the tilted rod's other
 spins, their own row), a spline touching a surface or lying on it, and a
 `Periodic` carrier, which the table routes unbuilt everywhere.
+
+## No demo join reaches it (2026-12-22, `sectarms/demo-joins-remeasure`)
+
+Measured on main `cef6ddf28e`: lily wall 8's union passes the slit at ε
+1e-6, 1e-9 and 1e-12. It builds at the first two and stops at its result's
+volume at 1e-12. So the joins' umbrella and
+`sectarms/a-nurbs-face-against-a-torus-has-no-section-arm` (closed) no
+longer wait here. The three lofted-cylinder builds this row was filed on
+build too (2026-11-22, above), and the tilted rod's row is closed. This
+row's trigger is unchanged. Its P0 was given for those builds and for the
+wall, so the band is the owner's to re-read.

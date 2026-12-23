@@ -51,7 +51,7 @@ use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::spline::{KnotVector, ParamRange, SplineCoeffs};
-use geom_core::{SpanLocate as _, Vec2, Vec3};
+use geom_core::{Vec2, Vec3};
 
 use super::projected::{
     FramedCarrier, ProjectedChart, ProjectedImage, in_frame, piece_controls, radial_of,
@@ -648,7 +648,7 @@ fn hull_levers(controls: &[(Vec3<Interval>, Interval)]) -> Result<Levers, NoSpee
     };
     let (x, y, z) = (range(|p| p.x), range(|p| p.y), range(|p| p.z));
     let boxed = box_levers(x, y, z);
-    let mid = |v: Interval| v.middle().unwrap_or(f64::NAN);
+    let mid = geom_core::interval::middle_of::<Interval>;
     let centre = |p: &Vec3<Interval>| Vec3::new(mid(p.x), mid(p.y), mid(p.z));
     #[allow(clippy::cast_precision_loss)]
     let count = controls.len() as f64;

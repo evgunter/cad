@@ -5895,6 +5895,10 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
         self.own_number().structure_bracket()
     }
 
+    fn structure_ends(self) -> Option<crate::Ends> {
+        self.own_number().structure_ends()
+    }
+
     /// A constant only when this value's node is the literal of its
     /// value ([`SymNode::literal`], recomputed by its content hash, so
     /// nothing is interned and no session is read): any other node, a

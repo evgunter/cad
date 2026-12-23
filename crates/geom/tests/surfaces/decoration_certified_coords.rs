@@ -54,7 +54,10 @@ fn the_fixture_is_a_finite_bracket_that_cannot_certify() {
     let x = trv();
     assert_eq!((Bounds::lo(x), Bounds::hi(x)), (0.0, 2.0));
     assert!(x.certified_bracket().is_none());
-    assert_eq!(healthy().certified_bracket().map(geom_core::Ends::pair), Some((1.0, 2.0)));
+    assert_eq!(
+        healthy().certified_bracket().map(geom_core::Ends::pair),
+        Some((1.0, 2.0))
+    );
 }
 
 #[test]

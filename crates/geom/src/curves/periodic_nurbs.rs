@@ -715,7 +715,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         let Some(period) = self.period.point_value() else {
             return s;
         };
-        let Some((at, _)) = s.structure_bracket() else {
+        let Some((at, _)) = s.structure_ends().map(geom_core::Ends::pair) else {
             return s;
         };
         let shift = at - Period::new(period).at_or_above(at, lo);

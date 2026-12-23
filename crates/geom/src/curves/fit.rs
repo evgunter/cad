@@ -747,8 +747,12 @@ fn enclosure_piece<T: SpanLocate>(span: KnotSpan<'_, T>, t: T) -> (usize, Vec<T>
     let s = span.span();
     // `index + 1` is inside the vector: a span's own range invariant.
     let ends = (
-        span.values()[s.index()].structure_bracket(),
-        span.values()[s.index() + 1].structure_bracket(),
+        span.values()[s.index()]
+            .structure_ends()
+            .map(geom_core::Ends::pair),
+        span.values()[s.index() + 1]
+            .structure_ends()
+            .map(geom_core::Ends::pair),
     );
     let clipped = match ends {
         (Some((lo, _)), Some((_, hi))) => t.clip_to(lo, hi),

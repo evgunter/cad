@@ -12,6 +12,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
+use step_import::InterpretationReading;
 use step_import::{
     ImportOptions, InterpretationRefusal, NormalizationKind, StepImport, StepImportError,
     import_step,
@@ -135,7 +136,7 @@ fn a_cylinder_restated_in_the_band_refuses_as_the_files_ambiguity() {
             refusal: InterpretationRefusal::Ambiguous { reading, gap, .. },
             ..
         }) => {
-            assert_eq!((id, reading), (9000, "step_one_record"));
+            assert_eq!((id, reading), (9000, InterpretationReading::OneRecord));
             assert!((gap - 2e-5).abs() < 1e-9, "the gap is the radius's: {gap}");
         }
         other => panic!("an ambiguity on the one-record reading: {other:?}"),
@@ -154,7 +155,8 @@ fn a_cylinder_restated_apart_is_never_joined() {
             joins(&imported)
         ),
         Err(e) => assert!(
-            !e.render().contains("step_one_record"),
+            !e.render()
+                .contains(&InterpretationReading::OneRecord.to_string()),
             "not refused on the one-record reading: {}",
             e.render()
         ),
@@ -218,7 +220,11 @@ fn two_axes_are_read_apart_where_the_faces_are() {
                 refusal: InterpretationRefusal::Ambiguous { reading, gap, .. },
                 ..
             }) => {
-                assert_eq!((id, reading), (9000, "step_one_record"), "{off} mm off");
+                assert_eq!(
+                    (id, reading),
+                    (9000, InterpretationReading::OneRecord),
+                    "{off} mm off"
+                );
                 assert!(
                     (gap - off * 1e-3).abs() < 0.2 * off * 1e-3,
                     "{off} mm off at the faces: {gap:e}"
@@ -242,7 +248,8 @@ fn two_axes_are_read_apart_where_the_faces_are() {
         match import(&restated_on_axis(origin, dir)) {
             Ok(imported) => assert!(joins(&imported).is_empty(), "{what}: never joined"),
             Err(e) => assert!(
-                !e.render().contains("step_one_record"),
+                !e.render()
+                    .contains(&InterpretationReading::OneRecord.to_string()),
                 "{what}: apart, not the one-record reading: {}",
                 e.render()
             ),

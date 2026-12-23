@@ -151,10 +151,8 @@ impl<T: SpanLocate> Knots<T> {
         }
         let mut knots = Vec::with_capacity(self.values.len());
         for (index, (value, m)) in self.runs().enumerate() {
-            let (lo, hi) = value
-                .structure_bracket()
-                .ok_or(SplineError::KnotIsPoison { index })?;
-            knots.extend(core::iter::repeat_n(crate::mid_param(lo, hi), m));
+            let mid = value.middle().ok_or(SplineError::KnotIsPoison { index })?;
+            knots.extend(core::iter::repeat_n(mid, m));
         }
         Ok(Cow::Owned(KnotVector::from_algebra(knots, self.degree())))
     }
@@ -298,7 +296,7 @@ impl<T: SpanLocate> Knots<T> {
         let mut at = 0;
         for (index, (value, multiplicity)) in runs.into_iter().enumerate() {
             let multiplicity = multiplicity.get();
-            if value.structure_bracket().is_none() {
+            if value.structure_ends().is_none() {
                 return Err(SplineError::KnotIsPoison { index });
             }
             if !value.is_bounded() {
@@ -307,7 +305,8 @@ impl<T: SpanLocate> Knots<T> {
                 });
             }
             if value
-                .structure_bracket()
+                .structure_ends()
+                .map(crate::Ends::pair)
                 .is_some_and(super::knots::bracket_past_half_max)
             {
                 return Err(SplineError::KnotVectorInvalid {
