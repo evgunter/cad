@@ -24,20 +24,16 @@ pub(crate) fn face_ball<T: ScalarLanes>(
     band: Band,
 ) -> Option<ExtentBall<T>> {
     body.face(face)?;
-    // cover-reader: two-sided — the face's cover ball is the consumed extent the carrier doors lever their tilts over, and they grant on either sign (one carrier on Zero, distinct on nonzero): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; no cover refuses the pair
+    // cover-reader: two-sided — the face's cover ball is the consumed extent the carrier doors lever their tilts over, and they grant on either sign (one carrier on Zero, distinct on nonzero): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; no cover refuses the pair; the class reading (one_record::region_bound) only raises its bound on a bigger ball
     let cover = crate::cover::face_cover(body, face, band).ok()?;
     ExtentBall::of_cover(&cover).readable()
 }
 
-/// **A body's face balls ([`face_ball`]) at one band, each read once**,
-/// when it is first needed, for a sweep that meets a face in many pairs
-/// ([`crate::boolean::held_pair_decided`]). A ball that does not read is
-/// held as such, and refuses each pair its face stands in.
-///
-/// It borrows the body, so the body cannot change while it is held, and
-/// it is asked by face key alone, so no ball of another body, seat or
-/// band is one it hands out. What a ball's reading decides is logged
-/// once, where the ball is read.
+/// **A body's face balls ([`face_ball`]) at one band, each read, and what
+/// its reading decides logged, once**, when it is first needed, for a
+/// sweep that meets a face in many pairs. `pub` for the engine door that
+/// takes it ([`crate::boolean::held_pair_decided`]; `[topo.homes]`), and
+/// made only in this crate.
 #[derive(Debug)]
 pub struct FaceBalls<'b, T: ScalarLanes> {
     body: &'b Body<T>,
@@ -48,7 +44,7 @@ pub struct FaceBalls<'b, T: ScalarLanes> {
 impl<'b, T: ScalarLanes> FaceBalls<'b, T> {
     /// The balls of `body`'s faces at `band`, none read yet.
     #[must_use]
-    pub fn of(body: &'b Body<T>, band: Band) -> Self {
+    pub(crate) fn of(body: &'b Body<T>, band: Band) -> Self {
         Self {
             body,
             band,
@@ -76,7 +72,7 @@ impl<'b, T: ScalarLanes> FaceBalls<'b, T> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use crate::test_support_fixtures::sphere_cap;

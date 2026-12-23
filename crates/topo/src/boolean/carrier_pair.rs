@@ -199,8 +199,7 @@ fn held_extent<T: geom_brep::ScalarLanes>(
     enclosing_pair(|side| balls.ball(side.of([fa, fb])))
 }
 
-/// The extent of the pair whose two faces' balls `ball` reads, the
-/// second only where the first reads.
+/// The extent of the pair whose two faces' balls `ball` reads.
 fn enclosing_pair<T: geom_brep::ScalarLanes>(
     mut ball: impl FnMut(PairSide) -> Option<ExtentBall<T>>,
 ) -> Result<PairExtent<T>, PairSide> {

@@ -612,8 +612,8 @@ pub fn pair_door_reading<T: Decide>(
 /// the ball, so on two planes the faces' reading is that region's, from
 /// above, where the ball's bounds it over the whole ball. The door reads
 /// the faces' geometry itself: no caller hands it a bound. `faces` is
-/// asked only of two planes the ladder reads one, the one pair read over
-/// them.
+/// asked, and what its reading decides logged, only for two planes the
+/// ladder has read as one.
 ///
 /// # Errors
 ///
