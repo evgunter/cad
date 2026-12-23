@@ -552,7 +552,7 @@ that decision's members of it, not the file's whole inventory (so
 | G1 layer 2 (document as a value, `DocEdit` + pure `apply`, evaluation service, hit-testing) | `crates/editor-core` (`crates/editor-core/README.md`) |
 | G1 layer 3 values and operations | `src/camera.rs` (`Camera`, `CameraOp`, `camera::apply`), `src/g1.rs` (`Slot`, the preview/commit rules both gestures obey), `src/session.rs` (`DocSession`, `DocSession::perform`, the operation doors) and its vocabularies `session::{select, refuse, op, author, delete, range}` (Module boundaries, below), `src/history.rs` (tree-shaped undo), `src/input.rs` (`ViewportEvent`), `src/tools.rs` and the per-tool modules |
 | G3 free-move and hiding as display state | `src/display.rs` |
-| G3 mate definition | `src/placement.rs` |
+| G3 mate definition | `src/placement.rs`, `src/one_mate.rs` (the one mate offered for two refused together) |
 | Recipe graph, property panel, open/save, evaluation seam, scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every seam and every worker) with `src/generation.rs` (`Generation`, the counter every seam keys its answers by), `src/scene.rs` |
 | Colour, themes, preferences | `src/theme.rs`, `src/prefs.rs`, `tests/theme.rs` |
 | GQ7 picking | `src/pickindex.rs` (the index and every query over it, up to what a pick MEANS — `PickIndex`, `IdMap`, `EDGE_PICK_RADIUS_PX`, `PickKinds`, `Aim`, `op_for`, `hovered_for`), `src/marks.rs` (what a frame marks over a built index — `highlight`, `edge_overlay`, `compose` with the `Held` picks and `drawn_patch`, `focus`), `src/pickcache.rs` (the index's lifecycle — `IndexInputs`, `PickCache`, `NotIndexed`), `crates/bvh` (`Bvh::ray`) and `camera::cursor_projection` (the id pass's 1×1 target transform, which is projection algebra rather than a mark) |
@@ -3299,6 +3299,48 @@ still focused where the bundle holds its mate, said
 leaving below), judged against the committed document; a
 `SetBundle` drafted over a bundle the placement no longer holds is
 refused (`Refusal::BundleStale`).
+
+**Two mates refused together are offered the one mate that says both**
+(`one_mate::OneMate`): where the draft is held as overconstrained over
+exactly two mates, one button under the refusal strikes the rows it
+stands for and puts its mate in, and the draft it leaves is offered as
+any change is, so it is one undo step. What a mate means is the
+kernel's: `mate_implies` answers whether every pose one mate allows
+holds another, and `mate_holds` whether one pose does, both read off the
+poses each mate allows and never off its kind.
+
+- A mate the other implies is struck and the other kept, the first where
+  each implies the other. Where the one kept is the bundle the document
+  holds, the press writes nothing and the refusal goes.
+- An axis mate beside a plane mate on faces square to that axis becomes
+  a frame mate, each side the frame through its axis and a corner, the
+  plane mate's offset the frame's own. The two leave the copy its turn
+  and a frame fixes it, so the frame is written to hold the turn the copy
+  stands at, the angle between its corners a number in it. The button's
+  hover says that turn as the copy's spin row reads it on the axis mate
+  alone, signed.
+- An axis mate beside a point mate off that axis becomes the frame mate
+  through the same picks.
+
+**No later change of a size may turn the copy**, so the corner is one
+of the mated face whose direction off the axis a size does not move: in
+line with a corner of what the axis was picked on (a hole's or a tube's
+own seam); failing that, in the same direction on a circle about the axis
+(the seam past a chamfer or a step); or, for an axis along a straight edge, beside the corner it
+runs through, along the face's boundary, never across the face. The pair
+of corners standing the least turn apart is taken, and among pairs that
+tie within the tolerance the first in that order, so rounding chooses
+nothing. With neither corner there is no offer.
+
+**The button is drawn only where one press lands and the copy then holds
+both mates** at the turn it had: the changed draft is judged by the
+document's door, which solves it from the landed run and refuses a
+document the history would not hold, and the press lands with that same
+judgement. So senses that contradict, points that cannot meet, and faces
+not square to the axis are offered nothing, nor is a pair whose spin the
+person drives by a variable or a typed number not yet landed, which a
+frame would freeze. While a value is dragged the answer last given
+stays, and it is judged again where the drag ends.
 
 **One leaving rule**: `Tools` holds the open tool and has one writer of
 it (`Tools::put`), so however the editor closes, a draft whose changes
