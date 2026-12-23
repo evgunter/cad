@@ -69,22 +69,8 @@ the build, though every answer but `Embedded` only refuses the body.
 ## The fix
 
 The question is asked as a check at each of its callers, and
-`revalue_corpus` compares each ask as a stream of its own, up to its
-first parting, which must be a tie.
-
-**What the comparison loses.** The walk picks its next cell off the
-decision that turned, so past the first tie an ask is not compared, and
-a constant that should have moved, first read there, goes uncounted. In
-boss_union the second ask is read for 12 of its 12,106 decisions. Leaving
-row F31's decisions out of the comparison would win nearly all of it
-back; that is the other two rows' question, named in each.
-
-**A second tie, in plate_param's asks of the plate with its hole.** With
-the F31 decisions left out, the third ask still parts, where no decision
-turns: `clearance::split_by` halves the larger of two cells, and the
-hole's two half walls are one size in ℝ (0.7500000000000001 against 0.75
-at `p0`, ..07 against ..09 at `p1`), so the last bit picks which is
-halved. The choice is cost alone, as `split_by` says of its axis, and
-both walks answer `Embedded`. The comparison does not reach it, since the
-ask has parted at a period mark first; if the marks leave the record,
-`ties` will refuse this parting until the pick is steadied or recorded.
+`revalue_corpus` compares each ask as a stream of its own, up to where the
+two walks may part, which must be a tie. boss_union's asks are read whole,
+with the copy picks (row F31) left out of that stream alone. What the other
+two documents' comparison leaves unread, and why, is
+`work/embedgate/revalue-reads-most-of-the-embedding-question-only-to-its-first-tie.md`.
