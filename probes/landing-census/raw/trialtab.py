@@ -24,6 +24,7 @@ for t in T:
     state={'PASS':'passes'}.get(st) or ('still refused' if st=='FAIL' else 'no verdict: '+st)
     if st=='PASS' and asks[t.split(' ',1)[1]][0]: state=f"passes, {asks[t.split(' ',1)[1]][0]} bodies refused in it"
     if st=='FAIL' and re.search(r'got Embedded',m): state='red on a pin: reads Embedded now'
+    if state=='still refused' and cz.get(t)=='KISS-VOID': state='still refused, rightly'
     moved='' if st!='FAIL' else 'same stop' if (w,pair,cell)==(ow,op,oc) else 'another stop'
     v=(w or '').endswith('at Vertex'); wait='waits for 10100' if st=='FAIL' and v and t in pv else 'vertex alone, kinds not read' if st=='FAIL' and v else ''
     rows.append((t,cz.get(t,'?'),state,pair,cell,w or ('not printed' if st=='FAIL' else ''),moved,wait,q))
