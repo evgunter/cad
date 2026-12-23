@@ -133,7 +133,7 @@ b	JUNCTION	slow set	sweep::all verbs_germarms2::the_fenced_poses_keep_their_own_
 b	KISS-VOID	slow set	sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_holes	default	local	Budget/Pairs	Cylinder Cylinder	
 b	KISS-VOID	slow set	sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose	default	local	Budget/Pairs	Cylinder Cylinder	
 b	KISS-VOID	slow set	sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_turned	default	local	Budget/Pairs	Cylinder Cylinder	
-b	LEMON	kernel job	sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row	1e-6	PR 9757 kernel job	Budget/Pairs	Plane Spindle	
+b	LEMON	kernel job	sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row	1e-6	PR 9757 kernel job	Budget/Pairs	Plane Spindle	on the merged gate red at the default eps too, Budget/WitnessCells(4096), from PR 9669: embedgate/a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts (P1), accepted into the merge as red
 b	LEMON	other job	mesh::all a_thin_lemon_meshes_at_its_poles	1e-6	PR 9757 app job	Budget/Pairs		
 b	LUNE-ELLIPSE	slow set	sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses	default	local	Departure at Edge	Cylinder Cylinder Ellipse	
 b	LUNE-ELLIPSE	slow set	sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it	default	local	no verdict in 600 s		refusal not reached; green on main

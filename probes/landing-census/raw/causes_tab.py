@@ -53,7 +53,7 @@ SAY={
 'HORN':'a line and an arc that leave a plane vertex tangent','NOTCH-END':'a plane cell at the end of a notch','NARROW':'a turned thin sector',
 'SEAM-ON-WALL':'a cylinder and a plane at a vertex of a seam on the wall','PINNED':'a loft\'s pinned joint at its collapsed side','BOX-DOC':'a round hole over a document box',
 'TIPS':'editor-core tangency unions; not traced','UNREAD-REFUSAL':'not known: the test does not print its refusal','SINGLE':'not one cause: tests whose exit matches no group'}
-LANE={'V-TANGENT':'carry lane, diagnosis','ARC-RETURN':'embedgate/arc-return lane (files the row)','RUNCUTS':'embedgate/arc-return lane, after ARC-RETURN','TIE-curve':'line-and-arc lane, next','JUNCTION':'PR 9827 (EMBED), aimed at it','V-THROUGH':'implementer lane, embedgate/pinned-two-face-pair','PINNED':'embedgate/pinned-two-face-pair','SPINDLE-RIM':'gate lane','TIE-tangent':'line-and-arc lane','LUNES':'EMBEDWALK','BALL-WALL':'runaway lane','TORUS-FITTED':'runaway lane is filing the row'}
+LANE={'LEMON':'accepted into the merge as red; row a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts (P1)','V-TANGENT':'carry lane, diagnosis','ARC-RETURN':'embedgate/arc-return lane (files the row)','RUNCUTS':'embedgate/arc-return lane, after ARC-RETURN','TIE-curve':'line-and-arc lane, next','JUNCTION':'PR 9827 (EMBED), aimed at it','V-THROUGH':'implementer lane, embedgate/pinned-two-face-pair','PINNED':'embedgate/pinned-two-face-pair','SPINDLE-RIM':'gate lane','TIE-tangent':'line-and-arc lane','LUNES':'EMBEDWALK','BALL-WALL':'runaway lane','TORUS-FITTED':'runaway lane is filing the row'}
 def st(row):
     if not row: return 'none'
     for ref in ('origin/main','origin/embedgate/merge-main','origin/embedgate/gate'):
@@ -68,6 +68,7 @@ for f in ('sm.jsonl',):
         t,s,q,_=json.loads(l); S[t]=s
 for r in R: # the merge lane's fast sets at the default eps, 2026-12-23
     if r[2]=='kernel job' and 'default' in r[4].split('/') and r[3].split(' ')[0].split('::')[0] in('topo','sweep'): S.setdefault(r[3],'FAIL')
+S['sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row']='FAIL'
 C=collections.defaultdict(list)
 for r in R:
     if r[0]!='b': continue
