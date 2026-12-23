@@ -61,7 +61,7 @@ use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::k_stats::{self, Replayable};
 use geom_core::predicate::Band;
 use geom_core::spline::SpanLocate;
-use geom_core::{Bounds, CertifiedBounds, Certifies, Real, Witness};
+use geom_core::{CertifiedBounds, Certifies, Real, Witness};
 
 use crate::certify::NurbsLane;
 use crate::edge_nurbs::AnalyticRung3Refusal;
