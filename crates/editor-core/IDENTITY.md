@@ -97,7 +97,10 @@ per reused node.
   Save writes back any version the store lacks from the parts the
   evaluation holds.
 - The session hands no previous evaluation as `prior`: `request_eval`
-  carries none, and the memo lives in `evalseam::PriorRun`.
+  carries none, and the memo lives in `evalseam::PriorRun`. The certify
+  job's lives in its `ClearanceMemo` (`crates/pncad/src/analysis.rs`), under
+  the same rule, and its parts are the landed run's
+  (`Evaluation::parts_as_read`).
 
 *Built: the memo half (PR 1808), the `NotHeld` refusal, and the session's
 read of the store with `Reevaluate` re-reading it (PR 8173); the memo
