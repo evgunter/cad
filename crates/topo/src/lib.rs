@@ -167,7 +167,6 @@ pub mod chart;
 pub(crate) mod chart_groups;
 pub mod chart_iso;
 pub mod chart_region;
-pub(crate) mod chart_window;
 pub(crate) mod chord_join;
 pub mod clearance;
 pub mod coincidence;
@@ -1734,9 +1733,6 @@ pub use boolean::{
     sweep_traces, sweep_traces_with_pad, take_carried_minted, take_output_stage_points,
     take_shared_points,
 };
-pub use chart_window::ChartWindowError;
-#[cfg(feature = "sweep-testing")]
-pub use chart_window::face_azimuth_window_traces;
 // The census's idealized/realized pair (its `Candidates`): the
 // vocabulary always, the door on the boolean sweep's terms.
 pub use census::{
@@ -1957,7 +1953,6 @@ pub use splitting::{
 };
 pub use stands::StandsRead;
 pub use star::{GermOrderRead, StarCutRead};
-pub use surface_group::RoundWrapRead;
 pub use tied_vertex::TiedVertexRead;
 pub use torus_region::TorusRegionRead;
 pub use transform::{Isometry, TransformError, transform_rigid};

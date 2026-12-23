@@ -27,7 +27,6 @@ const FAMILIES: &[fn(&str) -> bool] = &[
     of::<topo::TorusRegionRead>,
     of::<topo::SplineRegionRead>,
     of::<topo::SolidPointRead>,
-    of::<topo::RoundWrapRead>,
     of::<topo::SeparatingRead>,
     of::<topo::ArcOrderRead>,
     of::<topo::CarrierTouchRead>,

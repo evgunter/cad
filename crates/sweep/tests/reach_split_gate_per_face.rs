@@ -176,7 +176,8 @@ fn a_plane_clear_of_a_sphere_or_torus_face_splits_the_body() {
 #[test]
 fn a_one_band_sphere_faces_cover_is_its_zone_not_the_ball() {
     let band = Band::linear(Tol::witness()).unwrap();
-    let pad = 1e-9;
+    // The window's slack about each row, `π·ε` and `2ε` over the radius.
+    let pad = 1e-12 + 8.0 * Tol::witness().eps();
     for (name, body, (lo, hi)) in [
         ("sphere cap", capped_cylinder(), (1.0, 1.5)),
         ("truncated ball", truncated_ball(), (-1.0, 1.0)),
@@ -254,7 +255,8 @@ fn a_one_band_sphere_faces_cover_holds_the_face_at_either_sense_and_near_its_pol
             (b, 0.0),
         ])
     };
-    let pad = 1e-9;
+    // The window's slack about each row, `π·ε` and `2ε` over the radius.
+    let pad = 1e-12 + 8.0 * Tol::witness().eps();
     let golden = PI * (3.0 - 5f64.sqrt());
     let dirs: Vec<Vec3<f64>> = (0..64)
         .map(|i| {

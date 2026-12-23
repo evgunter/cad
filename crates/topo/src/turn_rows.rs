@@ -10,7 +10,6 @@
 //! (`tests/certify_turn_rule.rs`).
 #![allow(clippy::expect_used, clippy::panic)]
 
-use crate::solid_contain::SolidPointRead;
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom_core::k_stats::decide;
@@ -18,7 +17,6 @@ use geom_core::period::Extent;
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, Sign, Tol};
 
 use crate::chart_region::{ChartRegionError, cyl_wrap_whole, seam_span_over};
-use crate::solid_contain::trim_window_short;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the witness band")
@@ -61,24 +59,6 @@ fn margin(cause: Indeterminate) -> Option<f64> {
 
 fn hull(lo: f64, hi: f64) -> Extent<f64> {
     Extent::between(lo, hi)
-}
-
-/// **`SolidPointRead::SphereTrimPeriod` agrees with its old spelling, bit for
-/// bit**: the headroom `(τ − (raw.1 − raw.0))·R` definitely positive.
-#[test]
-fn the_sphere_trim_window_agrees_with_the_old_headroom() {
-    fn old<T: Decide>(raw: (T, T), radius: T, band: Band) -> Result<bool, Option<f64>> {
-        let headroom = Margin::metered(T::tau() - (raw.1 - raw.0), InfSpeed::new(radius));
-        decide(SolidPointRead::SphereTrimPeriod, headroom, band)
-            .map(|sign| sign == Sign::Positive)
-            .map_err(|e| margin(e.erased()))
-    }
-    let band = band();
-    let radius = 4.0;
-    for (k, raw) in windows(band, radius, 0.9) {
-        let new = trim_window_short(raw, radius, band).map_err(margin);
-        assert_eq!(new, old(raw, radius, band), "k = {k}, {raw:?}");
-    }
 }
 
 fn chart_margin(error: ChartRegionError) -> Option<f64> {

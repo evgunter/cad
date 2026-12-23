@@ -562,17 +562,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             R::Clearance => "how far a point lies off the carrier of a face a ray runs along",
             R::Axis => geom_core::DIRECTION_LENGTH_SUBJECT,
             R::PastEveryReach => "whether a point stands past every face of the solid",
-            R::WallOutlineReach
-            | R::WallTurnTrue
-            | R::SphereIsoMeridian
-            | R::SphereIsoRim
-            | R::SphereTrimAntipode
-            | R::SphereTrimLatitude
-            | R::SphereTrimPeriod
-            | R::SphereTrimPoleEnd
-            | R::SphereTrimPoleInterior
-            | R::RayConeNappe
-            | R::ConePartialReach => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
+            R::WallOutlineReach | R::WallTurnTrue | R::RayConeNappe | R::ConePartialReach => {
+                BooleanDecision::CONTAINMENT_UNNAMED.subject()
+            }
             _ => return None,
         });
     }
@@ -847,14 +839,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
-        use crate::cover::CoverRead as R;
-        return Some(match read {
-            R::SphereAxis | R::SphereSeamUnit => geom_core::DIRECTION_LENGTH_SUBJECT,
-            R::SphereSeam => "whether a sphere's seam direction is square to its polar axis",
-            _ => return None,
-        });
-    }
-    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
         use crate::separating::SeparatingRead as R;
         return Some(match read {
             R::Axis | R::Normal => geom_core::DIRECTION_LENGTH_SUBJECT,
@@ -893,12 +877,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
             _ => return None,
-        });
-    }
-    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
-        use crate::surface_group::RoundWrapRead as R;
-        return Some(match read {
-            R::Rim => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
         });
     }
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
