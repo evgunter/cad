@@ -37,7 +37,7 @@
 //! and an upstream edit that strands one is a typed refusal on the
 //! node's badge rather than a silent shrink. That is a property of the
 //! COMMITTED node, so the tool's job is to say so before the commit
-//! ([`FREEZE_NOTE`], which the panel shows) and to hand the
+//! ([`FREEZE_NOTE`], in a fold of the panel) and to hand the
 //! canonicalizing constructor a set the user actually chose.
 //!
 //! # What the survival step does, and why it is not a #217 breach

@@ -53,8 +53,13 @@ it does not move when the selection changes.
 - With a tool open the pane shows only that tool. If the selected node
   failed, its name and its failure are under the tool as well, because
   no other place says a failure in full.
+- **A tool opens on what is selected**, when that is something it takes:
+  it is the first pick, as a click on it would be. A tool opened for
+  something (a finding's button, a slot's re-pick) keeps that instead.
+  What a tool only opened on is not work, so closing it loses nothing.
 - Closing a tool leaves the selection alone, and a commit selects what
-  it made. An editor that is left while it holds an unfinished draft
+  it made, and brings it into view in the graph once the pointer is off
+  it. An editor that is left while it holds an unfinished draft
   lets the draft go, and says so.
 - With no tool open the pane has the node's name, its status and
   **Delete**; what can be made from it; its own values; and, folded,
@@ -745,6 +750,11 @@ press what has come to stand there. `pane::hold`'s header has the rule
 for a new block. The toolbar's height is one number, whatever it holds,
 for the same reason.
 
+**The keyboard stays with the button a person reached for, or with
+none.** A button that takes itself away lets go of it, and one that
+arrives, or comes to stand in another's place, does not get it: a change
+of selection leaves it on no button of what is selected now.
+
 **Where a MESSAGE wraps** is a question about its region. So one home
 answers it, `widgets::message` with `widgets::message_link` and
 `widgets::message_toned`: at the region's width, down to a floor that
@@ -943,6 +953,11 @@ separate, so a subtraction with no body kept cannot be written. The
 operation is part of the tool, since it decides what a pick does, and
 changing it seats the same picks again in order.
 
+With one body held whose profile was drawn on a face, the tool offers the
+body that face is on, by name, as the other pick. It is seated first, so
+that a subtraction keeps it. It is offered and never taken unasked: two
+bodies are what the person made.
+
 A seat that takes one body, handed a family, refuses. Where that would
 land, it offers **each member**, which writes the operation inside the
 family's own binder. *Not yet*: a combine cannot read one member of a
@@ -959,7 +974,10 @@ structure alone**, so every box has one size, and a long name is cut and
 never widens it. So a changed value moves nothing. The pane fits the
 graph until the user moves it or drags its divider, and then leaves it
 alone. A selection made elsewhere brings its box into view by the least
-pan. One made here does not pan, so the box stays under the pointer.
+pan, once it has a box to bring: a node just made gets its when the
+document that holds it is evaluated. One made here does not pan, and one
+made elsewhere waits while the pointer is on the pane, so no box moves
+from under it.
 
 A box's status is a glyph, whose shape says which and whose tone says
 how loud. Every box can be reached by keyboard and screen reader, with
