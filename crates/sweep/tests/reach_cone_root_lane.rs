@@ -554,7 +554,10 @@ fn membership_off_the_cone_face(
             Err(e) => panic!("{label}: point_in_solid at {q:?} refused {e:?}"),
         }
     }
-    assert!(agreed > 0, "{label}: no point answered ({refused} refused)");
+    assert!(
+        agreed > 0 && refused == 0,
+        "{label}: {agreed} answered, {refused} refused"
+    );
     (agreed, refused)
 }
 
