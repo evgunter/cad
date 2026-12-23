@@ -1445,3 +1445,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 2026-12-23 23:17Z **The steep foot less a rod is P1**, not P2: the landing red `a_rod_on_a_steep_slab_through_the_nodes_builds` stops there next. A unit for the sides lane after A.
 
 2026-12-23 23:18Z **PR 10257 merged to main** before its hosted suites ran: it drops one doubled line of the slow set, which fails the kernel job of every PR that takes main in. Checked here: the filter parses, its brackets balance, no name is left twice. **PR 10100 pushed** (99f2e2cd4b): two reads in the cut refuse where a length isn't certified; delta read. Its merge with main 9d9e85326b8 is building here.
+
+2026-12-23 23:19Z **PR 10248 is ready**, frozen at 49cdf94b33: M, one full review, drawn now and run on this machine after 10239's or as a slot frees. No verdict changed; one count of results holding tier 3′ improves. **PR 10218's numbers stand** after the rerun from a clean target; its two reviews (H) still wait for PR 10165 to merge.
