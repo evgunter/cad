@@ -23858,18 +23858,15 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// 5. at a vertex the pair shares alone where an edge of each is tied
 ///    (tier 3's kept tie), the plane of the tie's ray and parting, the
 ///    two tied sides read apart at second order ([`tied_apart`]);
-<<<<<<< HEAD
-/// 6. at a vertex the pair shares alone, the cylinder a plane face's
-///    circular rim through it sweeps, the other face read against it at
-///    order two and held to tier 3's ties ([`rim_cylinder_read`]). It is
-///    asked straight after separator 1.
-=======
 /// 6. at a node of two cylinders' walls, one wall's carrier read on the
 ///    other face as their pencil: at a lens, where both faces are stuck and
 ///    nothing above signs them, the two shared arcs' planes ([`pencil`]);
 ///    where they share one arc, last of all, its plane and one read off the
-///    carriers ([`arc_pencil`]).
->>>>>>> embedgate/ties-across-a-record
+///    carriers ([`arc_pencil`]);
+/// 7. at a vertex the pair shares alone, the cylinder a plane face's
+///    circular rim through it sweeps, the other face read against it at
+///    order two and held to tier 3's ties ([`rim_cylinder_read`]). It is
+///    asked straight after separator 1.
 ///
 /// Where none parts a pair at a vertex the two share alone, and a face
 /// collapses a side of its chart to it, all of [`first_order`] is read again
