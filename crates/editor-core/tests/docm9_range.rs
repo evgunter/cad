@@ -560,9 +560,13 @@ fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::VerdictVector {
         tol(),
     );
     let mut vector = editor_core::drive::certifying_vector(&derived.doc, &built);
+    let representation = [
+        profile::Gate::CanonicalOrderX.key(),
+        profile::Gate::CanonicalOrderY.key(),
+    ];
     for row in &mut vector.rows {
         row.verdicts
-            .retain(|v| !v.predicate.starts_with("canonical_order_"));
+            .retain(|v| !representation.contains(&v.predicate));
     }
     vector
 }
