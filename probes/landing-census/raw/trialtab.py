@@ -37,7 +37,7 @@ def holder(r):
     t=r[0]; k=r[1]
     if '::unions_through_ring_vertices' in t: return 'shared-edge lane'
     if '::a_near_tangent_two_run_pierce' in t: return 'budget lane'
-    if '::a_curved_notch_at_a_corner_pinch' in t: return 'none: with PINCHED-WALL, to trace'
+    if '::a_curved_notch_at_a_corner_pinch' in t: return 'plane-and-corner-ball / pinch lane'
     if '::a_wall_the_ruling_pierces_twice' in t: return 'meetings-no-record-states lane'
     if any(a in t for a in BUDGET): return 'budget lane'
     if any(a in t for a in EDGE): return 'shared-edge lane'
