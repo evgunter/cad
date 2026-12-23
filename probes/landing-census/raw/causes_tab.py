@@ -121,7 +121,7 @@ LANE.update({'STALL':'accepted into the merge as red; the RUNCUTS prototype may 
 LANE.update({c:'embedgate/plane-vertex-many-edges, diagnosis first' for c in ('SLIT-END','FLUSH','REFLEX-THREE','V-CORNER3','V-CORNER4')})
 LANE['LUNES']='PRs 9479 and 9774, on main, free two; three seam siblings wait for pole-joints, not started'
 LANE['LUNES-SIDECUT']='none; reread once PRs 9479 and 9774 are in the gate'
-LANE.update({'CONE-APEX':'cone lane, diagnosis first','SLIT-CONE':'cone lane, diagnosis first','HOLLOW-CONE':'cone lane, diagnosis first','TORUS-MERIDIAN':'torus-meridian lane, diagnosis first','TORUS-CUT-SMALL':'torus-meridian lane, diagnosis first','JUNCTION-A':'PR 9967','V-THROUGH':'PR 10025, in the gate since; the rest waits for the ties unit','NODE':'PR 9903, on main'})
+LANE.update({'CONE-APEX':'cone lane, diagnosis first','SLIT-CONE':'cone lane, diagnosis first','HOLLOW-CONE':'cone lane, diagnosis first','TORUS-MERIDIAN':'torus-meridian lane, diagnosis first','TORUS-CUT-SMALL':'torus-meridian lane, diagnosis first','JUNCTION-A':'PR 9967','V-THROUGH':'PR 10025, in the gate since; the rest waits for the ties unit','NODE':'none: PR 9903 is in the trial and its tests still refuse'})
 SAY['CUBIC-NET']='two planes that share a straight edge stored as a cubic net'; m.ROW['CUBIC-NET']=('',None)
 LANE['BALL-WALL']='waits for PR 9880'
 C=collections.defaultdict(list)
