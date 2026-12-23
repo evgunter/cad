@@ -4357,6 +4357,11 @@ mod r2_probes;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "outline_apart_review_probes.rs"]
+mod outline_apart_review_probes;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "chart_region_far_fold_rows.rs"]
 mod far_fold_rows;
 
