@@ -3252,3 +3252,15 @@ corners. It merges on its lane's gate. 9272, 9791, 9796 and 9804 were asked
 to push what they had committed, since their fixes were only in their
 containers and the reviewers can read while the gates run. Lanes may leave
 `every_creation_labelled…` out of their local slow set until PR 9836 lands.
+
+**00:01Z. Four deltas are with the reviewers who found the problems:** 9815 at
+45e3065d72, 9804 at 11bd40b717, 9796 at 8a52332f4c and 9791 at 56caf94e77,
+beside 9792 at 2030ab228f. Owed at the merges:
+
+- 9796: a note on MSOLVE's log. `mate_holds` and `mate_implies` are new in
+  editor-core, derived from `mate_coset`, and `mate/pin.rs` no longer lists
+  slides a pair leaves none of.
+- 9804: `pages.yml` has a new step that opens a document in the built page
+  and saves it back. It has never run in Actions, so dispatch it once merged.
+- 9815: undo keeps what each press replaced as the selection, except for a
+  step read back from disk.
