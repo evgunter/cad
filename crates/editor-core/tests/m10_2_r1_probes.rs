@@ -879,7 +879,8 @@ fn r1_measure_at_dual64_value_channel_is_bit_identical_tangent_zero() {
 /// PR's own containment row covers only the web distance).
 #[test]
 fn r1_gap_and_angle_at_interval_contain_the_f64_values() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let (doc, wide, thin) = rods(0.3, 0.2, 0.04);
     let ev = eval(&doc);
     let (doc, m) = fixture::measure_node(

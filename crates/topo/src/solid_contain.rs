@@ -3595,9 +3595,15 @@ fn turned_inside<T: Decide>(
 /// is `u·w` to rounding; at `Interval` and `Sym` a part along the
 /// normal that two points' enclosures share is never squared into the
 /// dot. It chooses no frame ([`Vec3::orthonormal_basis`] selects one).
+///
+/// Kept for a value the read door does not narrow
+/// ([`geom_core::Real::meet_readings`] says which): on a boxed body whose
+/// margins hold an opaque value, `u·w` sums the squared width of the
+/// height its points share, and no ray reads the body's side.
 fn planar_cross_dot<T: Decide>(normal: Vec3<T>, u: Vec3<T>, w: Vec3<T>) -> (T, T) {
     (normal.dot(u.cross(w)), normal.cross(u).dot(normal.cross(w)))
 }
+
 /// **The turn of `face`'s loops about `p`**, about `normal`, every point
 /// of them first carried by `map` (the identity for a planar face, which
 /// `p` lies in; an image of a curved face in the plane `p`'s image lies
@@ -3730,7 +3736,9 @@ pub(crate) fn along_half<T: Decide>(
 /// distance, and is the distance where `m` and the edge lie in one
 /// plane across `n̂`. At `f64` the two readings agree to rounding
 /// there; at `Interval` and `Sym` a part along the normal that the
-/// points' enclosures share is not summed.
+/// points' enclosures share is not summed, which is what it is kept for,
+/// at a value the read door does not narrow
+/// ([`geom_core::Real::meet_readings`] says which).
 pub(crate) fn edge_clearance<T: Decide>(
     body: &Body<T>,
     e: &crate::live::FaceEdge,
@@ -6152,7 +6160,8 @@ mod torn_hop_rows {
 #[test]
 #[allow(clippy::unwrap_used, reason = "a row over its own fixture")]
 fn a_short_arc_edges_room_is_its_distance() {
-    use geom_core::{Bounds as _, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let tol = Tol::witness();
     let zero = tol.eps();
     let of = |x: f64| Interval::from_bounds(x, x);
