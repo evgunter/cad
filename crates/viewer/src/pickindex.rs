@@ -1734,6 +1734,18 @@ impl PickIndex {
         &self.parts
     }
 
+    /// **The one body this picture draws of `node`**, or `None` where it
+    /// draws none or several: what a node picked whole in the graph says
+    /// of a body.
+    pub fn only_body_of(&self, node: RecipeNodeId) -> Option<crate::tree::DrawnBody> {
+        let mut drawn = self.parts().iter().filter(|part| part.node() == node);
+        let only = drawn.next()?;
+        drawn
+            .next()
+            .is_none()
+            .then(|| crate::tree::DrawnBody::new(node, only.body()))
+    }
+
     /// **Whether the drawn body `body` of `node` is outside the
     /// product** — one the product slot does not reach, which the
     /// picture tints.
