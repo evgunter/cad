@@ -35,7 +35,8 @@ use pncad::topo::BooleanOp;
 
 use crate::nodes::HeldPick;
 use crate::seats::{
-    FaceRole, PlaneRole, Port, Seat, SeatError, SeatEvent, Seated, Seats, pick_said, picks_line,
+    AssertedKind, FaceRole, PlaneRole, Port, Seat, SeatError, SeatEvent, Seated, Seats, pick_said,
+    picks_line,
 };
 use crate::session::{
     AssertedClaim, AssertedSeat, BooleanSpec, FaceSelection, PartSelectSpec, PatternDirection,
@@ -360,6 +361,53 @@ impl BooleanTool {
             .filter(|(_, (_, port))| port.awaits_half())
             .map(|(i, _)| i)
             .collect()
+    }
+
+    /// `edit` made to the picks as one list, in pick order, the operation
+    /// kept and what is left seated again ([`Self::set_operation`]).
+    fn relist(&mut self, edit: impl FnOnce(&mut Vec<Pick>)) {
+        let op = self.op;
+        self.set_operation(BooleanOp::Union);
+        if let BooleanPicks::Members(members) = &mut self.held {
+            edit(members);
+        }
+        self.set_operation(op);
+    }
+
+    /// Drop the first pick that is `node`, the picks after it closing up.
+    /// Answers whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = self.picks().iter().position(|&held| held == node);
+        if let Some(at) = at {
+            self.relist(|members| {
+                members.remove(at);
+            });
+        }
+        at.is_some()
+    }
+
+    /// **The body the tool's one pick stands on** ([`crate::world::stands_on`]),
+    /// which the panel offers as the other pick; `None` while it holds no
+    /// pick or several.
+    pub fn stands_on(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        standing: &crate::world::RunStanding,
+    ) -> Option<crate::nodes::DrawnBody> {
+        match self.picks()[..] {
+            [only] => crate::world::stands_on(doc, standing, only),
+            _ => None,
+        }
+    }
+
+    /// **The body the one pick stands on, picked ahead of it**: the first
+    /// member, or a subtraction's body kept, the pick that stands on it
+    /// being what is added to it or cut from it.
+    pub fn pick_under(&mut self, doc: &Doc<ProfileProgram>, under: crate::nodes::DrawnBody) {
+        let (node, body) = (under.node(), Some(under.body()));
+        let read = crate::world::seat_read(doc, node, body);
+        let port = Port::at_seat(doc, node, read, body, Seat::Member);
+        self.relist(|members| members.insert(0, (doc.spoken(read.0), port)));
     }
 
     /// Drop every pick, keeping the operation.
@@ -1850,6 +1898,22 @@ impl AssertionMeasure {
         }
     }
 
+    /// **Whether a seat of this choice reads a pick of `held`**: the
+    /// kinds its measure admits, and for a clearance a body or a face.
+    pub fn reads(self, held: AssertedKind) -> bool {
+        use pncad::document::VarKind;
+        let kind = match held {
+            AssertedKind::Face => VarKind::Face,
+            AssertedKind::Body => VarKind::Body,
+            AssertedKind::Family => VarKind::Bodies,
+            AssertedKind::Other => return false,
+        };
+        match self.verb() {
+            Some(verb) => verb.admits(kind),
+            None => matches!(kind, VarKind::Body | VarKind::Face),
+        }
+    }
+
     /// **How many seats this choice reads**: one body for a count of
     /// solids, two for every other.
     pub fn seats(self) -> usize {
@@ -1874,6 +1938,29 @@ impl AssertionMeasure {
     pub fn label(self) -> &'static str {
         self.verb()
             .map_or("clearance", pncad::document::MeasureVerb::verb)
+    }
+
+    /// **What the choice measures and what a person would use it for**,
+    /// in one sentence: its hover in the form's row.
+    pub fn meaning(self) -> &'static str {
+        match self {
+            Self::Clearance => {
+                "The shortest distance between two bodies or faces, checked all over them: \
+                 for parts that must never come too close."
+            }
+            Self::Gap => {
+                "The space between two faces, negative where it is filled by material: \
+                 for the play in a fit, which reads 2 mm where a 2 mm wall reads -2 mm."
+            }
+            Self::Distance => {
+                "How far apart two faces are, never negative, whatever is between them: \
+                 for the thickness of a wall or the width of a slot."
+            }
+            Self::Solids => {
+                "How many separate pieces a body is made of: \
+                 for a part that must stay in one piece."
+            }
+        }
     }
 
     /// **The claim this choice writes**, its bound at `at` and related
@@ -1923,8 +2010,9 @@ impl AssertionMeasure {
 /// and leave the insert door to refuse two seats in different spaces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum AssertedPick {
-    /// A body: the node picked, as the document last spoke it.
-    Body(SpokenNode),
+    /// A node picked in the graph, as the document last spoke it, and
+    /// what it is there: one body, a family of them, or neither.
+    Body(SpokenNode, AssertedKind),
     /// A face, held as the mirror tool holds its plane.
     Face(HeldPick),
     /// A reference a check's finding carries, seated by the offer that
@@ -1953,6 +2041,20 @@ pub struct AssertionTool {
 impl Default for AssertionTool {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// **What `node` is as an assertion's body seat reads it**
+/// ([`crate::session::as_body`]).
+fn node_kind(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> AssertedKind {
+    use crate::session::{NodeKindWanted as K, admits_read, as_body};
+    let read = as_body(doc, Operand::Node(node));
+    if admits_read(doc, &read, K::Body) {
+        AssertedKind::Body
+    } else if admits_read(doc, &read, K::Instances) {
+        AssertedKind::Family
+    } else {
+        AssertedKind::Other
     }
 }
 
@@ -2019,7 +2121,7 @@ impl AssertionTool {
             });
         }
         let i = self.next();
-        self.picks[i] = Some(AssertedPick::Body(doc.spoken(node)));
+        self.picks[i] = Some(AssertedPick::Body(doc.spoken(node), node_kind(doc, node)));
         None
     }
 
@@ -2029,18 +2131,33 @@ impl AssertionTool {
         self.picks[i] = Some(AssertedPick::Face(HeldPick::new(doc, face)));
     }
 
+    /// Drop the first pick on `node`, a second taking its seat. Answers
+    /// whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = (0..self.picks.len()).find(|&i| {
+            self.body(i) == Some(node) || self.face(i).is_some_and(|face| face.node == node)
+        });
+        if let Some(at) = at {
+            self.picks[at] = None;
+            if at == 0 {
+                self.picks.swap(0, 1);
+            }
+        }
+        at.is_some()
+    }
+
     /// The face seat `i` holds, if it holds one.
     pub fn face(&self, i: usize) -> Option<&FaceSelection> {
         match self.picks.get(i)? {
             Some(AssertedPick::Face(held)) => Some(held.face()),
-            Some(AssertedPick::Body(_) | AssertedPick::Minted(_)) | None => None,
+            Some(AssertedPick::Body(..) | AssertedPick::Minted(_)) | None => None,
         }
     }
 
     /// The node seat `i` holds as a body, if it holds one.
     pub fn body(&self, i: usize) -> Option<RecipeNodeId> {
         match self.picks.get(i)? {
-            Some(AssertedPick::Body(node)) => Some(node.id()),
+            Some(AssertedPick::Body(node, _)) => Some(node.id()),
             Some(AssertedPick::Face(_) | AssertedPick::Minted(_)) | None => None,
         }
     }
@@ -2075,9 +2192,9 @@ impl AssertionTool {
         }
         for (i, pick) in self.picks.iter_mut().enumerate() {
             let (seat, _) = asserted(i);
-            if let Some(AssertedPick::Body(node)) = pick
+            if let Some(AssertedPick::Body(node, _)) = pick
                 && doc.node(node.id()).is_none()
-                && let Some(AssertedPick::Body(node)) = pick.take()
+                && let Some(AssertedPick::Body(node, _)) = pick.take()
             {
                 events.push(SeatEvent::PickLost { seat, node });
             }
@@ -2116,11 +2233,17 @@ impl AssertionTool {
         events
     }
 
-    /// The held picks spoken again from `doc` ([`Seats::respeak`]).
+    /// The held picks spoken again from `doc` ([`Seats::respeak`]), and
+    /// a node still held there taken as what it is now.
     pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
         for pick in self.picks.iter_mut().flatten() {
             match pick {
-                AssertedPick::Body(node) => *node = node.respoken(doc),
+                AssertedPick::Body(node, kind) => {
+                    *node = node.respoken(doc);
+                    if doc.node(node.id()).is_some() {
+                        *kind = node_kind(doc, node.id());
+                    }
+                }
                 AssertedPick::Face(held) => *held = held.respoken(doc),
                 AssertedPick::Minted(_) => {}
             }
@@ -2133,7 +2256,7 @@ impl AssertionTool {
             .iter_mut()
             .filter_map(|pick| match pick {
                 Some(AssertedPick::Face(held)) => Some(crate::session::select::Held::One(held)),
-                Some(AssertedPick::Body(_) | AssertedPick::Minted(_)) | None => None,
+                Some(AssertedPick::Body(..) | AssertedPick::Minted(_)) | None => None,
             })
             .collect()
     }
@@ -2147,7 +2270,7 @@ impl AssertionTool {
     /// The line's items.
     pub(crate) fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
         let said = |i: usize| match &self.picks[i] {
-            Some(AssertedPick::Body(node)) => {
+            Some(AssertedPick::Body(node, _)) => {
                 Some(pick_said(by, node, &Port::ALONE, asserted(i).0))
             }
             Some(AssertedPick::Face(held)) => Some(Said(held, by).sentence()),
@@ -2159,6 +2282,27 @@ impl AssertionTool {
             .collect()
     }
 
+    /// **Why the seats as picked cannot be measured by `measure`**, if
+    /// they cannot: the first seat it reads that holds a pick of the
+    /// wrong kind. An empty seat rules nothing out. The form greys the
+    /// choice over it, and [`Self::op`] refuses the commit over it, so a
+    /// person reads one reason at both.
+    pub fn unread(&self, measure: AssertionMeasure) -> Option<SeatError> {
+        (0..measure.seats()).find_map(|i| {
+            let held = match self.picks[i].as_ref()? {
+                AssertedPick::Body(_, kind) => *kind,
+                // A finding's pair is of faces, or of the planes they
+                // lie in, and never a body.
+                AssertedPick::Face(_) | AssertedPick::Minted(_) => AssertedKind::Face,
+            };
+            (!measure.reads(held)).then_some(SeatError::Unread {
+                seat: asserted(i).0,
+                measure,
+                held,
+            })
+        })
+    }
+
     /// **The one committed edit**: `claim` between the two seats, or a
     /// count of solids over the first ([`SessionOp::AssertSolids`]).
     /// A count reads the first seat alone: a second seat still held,
@@ -2167,18 +2311,23 @@ impl AssertionTool {
     ///
     /// # Errors
     ///
-    /// [`SeatError::Empty`] naming the first seat still open that the
-    /// claim reads.
+    /// [`SeatError::Unread`] of a pick the claim's measure cannot read
+    /// ([`Self::unread`]), then [`SeatError::Empty`] naming the first
+    /// seat still open that the claim reads.
     pub fn op(&self, claim: impl Into<Asserting>) -> Result<SessionOp, SeatError> {
+        let claim = claim.into();
+        if let Some(unread) = claim.measure().and_then(|measure| self.unread(measure)) {
+            return Err(unread);
+        }
         let seat = |i: usize| match &self.picks[i] {
-            Some(AssertedPick::Body(node)) => Ok(AssertedSeat::Body(Operand::Node(node.id()))),
+            Some(AssertedPick::Body(node, _)) => Ok(AssertedSeat::Body(Operand::Node(node.id()))),
             Some(AssertedPick::Face(held)) => Ok(AssertedSeat::Face(held.face().clone())),
             Some(AssertedPick::Minted(reference)) => Ok(AssertedSeat::Minted(reference.clone())),
             None => Err(SeatError::Empty {
                 seat: asserted(i).0,
             }),
         };
-        Ok(match claim.into() {
+        Ok(match claim {
             Asserting::Solids { relation, bound } => SessionOp::AssertSolids {
                 of: seat(0)?,
                 relation,
@@ -2209,6 +2358,23 @@ pub enum Asserting {
         /// The bound, a count.
         bound: Formula,
     },
+}
+
+impl Asserting {
+    /// The form's choice this claim is of; `None` for a measure the
+    /// form does not offer.
+    fn measure(&self) -> Option<AssertionMeasure> {
+        use pncad::document::PairMeasure as P;
+        match self {
+            Self::Solids { .. } => Some(AssertionMeasure::Solids),
+            Self::Between(AssertedClaim::Clearance(_)) => Some(AssertionMeasure::Clearance),
+            Self::Between(AssertedClaim::Value { measure, .. }) => match measure {
+                P::Gap => Some(AssertionMeasure::Gap),
+                P::Distance => Some(AssertionMeasure::Distance),
+                P::Angle => None,
+            },
+        }
+    }
 }
 
 impl From<AssertedClaim> for Asserting {
@@ -3012,14 +3178,9 @@ pub(crate) fn operand_said(
             _ => Sentence::from("a body"),
         };
     };
-    // An index is a `Count` literal at every read a tool writes; the
+    // An index is an integer at every read a tool writes; the
     // per-member creation's own index names no one member.
-    #[allow(clippy::cast_possible_truncation)]
-    let at: Vec<i64> = read
-        .at
-        .iter()
-        .filter_map(|index| index.literal_value().map(|value| value as i64))
-        .collect();
+    let at: Vec<i64> = read.at.iter().filter_map(Formula::as_integer).collect();
     let member = if at.is_empty() {
         String::new()
     } else {
@@ -3142,7 +3303,7 @@ pub fn member_read(read: impl Into<Operand>, at: &[i64]) -> pncad::document::Bod
 /// member's kind to its door.
 ///
 /// **Each later section stands one step further along the first's own
-/// `z`** ([`LOFT_SECTION_STEP`] times its place), its station a single
+/// `z`** ([`loft_step`] times its place), its station a single
 /// slide the Properties slot rows then edit, and the v degree is 1,
 /// which every count of sections admits. A station's SHAPE (which
 /// moves, along which axes) is not edited here: only
@@ -3152,14 +3313,32 @@ pub struct LoftTool {
     sections: Vec<SpokenNode>,
 }
 
-/// How far each later loft section stands from the one before it, along
-/// the first section's own `z`, as the loft tool commits it, metres.
-pub const LOFT_SECTION_STEP: f64 = 0.01;
+/// **How far each later loft section stands from the one before it**,
+/// along the first section's own `z`, as the loft tool commits it,
+/// metres: a quarter ([`crate::sketch::SCALED_SHARE`]) of the sections'
+/// `longest` side at one figure of `unit`, as deep as an extrude of it
+/// is inserted, and [`crate::sketch::NOTHING_DRAWN`] where no side is to
+/// hand.
+pub fn loft_step(longest: Option<f64>, unit: pncad::quantity::LengthUnit) -> f64 {
+    let step = longest.map_or(crate::sketch::NOTHING_DRAWN, |side| {
+        crate::sketch::SCALED_SHARE * side
+    });
+    crate::props::one_figure(step, unit, crate::props::Rounding::Nearest)
+}
 
 impl LoftTool {
     /// Feed one node pick: the next section, in skin order.
     pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
         self.sections.push(doc.spoken(node));
+    }
+
+    /// Drop the first section that is `node`. Answers whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = self.sections.iter().position(|held| held.id() == node);
+        if let Some(at) = at {
+            self.sections.remove(at);
+        }
+        at.is_some()
     }
 
     /// The held sections' nodes, in skin order.
@@ -3235,8 +3414,8 @@ impl LoftTool {
 
 /// **The loft the loft tool commits** ([`SessionOp::AddLoft`]): through
 /// `first` and then `then` in skin order, each later section slid
-/// [`LOFT_SECTION_STEP`] further along the first's own `z` than the one
-/// before, written in `notation`'s length unit, at v degree 1.
+/// [`loft_step`] further along the first's own `z` than the one before
+/// (the sections' `longest` side, metres), written in `notation`'s length unit, at v degree 1.
 ///
 /// # Errors
 ///
@@ -3245,14 +3424,22 @@ impl LoftTool {
 pub fn loft_op(
     first: RecipeNodeId,
     then: &[RecipeNodeId],
+    longest: Option<f64>,
     notation: crate::props::Notation,
 ) -> Result<SessionOp, pncad::document::DimensionError> {
     use crate::props::WorkingNotation as _;
+    let unit = notation.length.def();
+    // Counted in the figure's own power of ten: a float times a place is
+    // not the decimal a person would write.
+    let step = unit.quotient(loft_step(longest, notation.length));
+    #[allow(clippy::cast_possible_truncation)]
+    let figure = libm::log10(step).floor() as i32;
     let then = then
         .iter()
         .zip(1_u32..)
         .map(|(&node, place)| {
-            let by = notation.length_literal(LOFT_SECTION_STEP * f64::from(place))?;
+            let by = crate::props::round_at(step * f64::from(place), figure);
+            let by = notation.length_literal(crate::props::from_written(by, unit))?;
             Ok((
                 node,
                 vec![pncad::document::StationMove::Slide {

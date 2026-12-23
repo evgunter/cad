@@ -60,7 +60,7 @@ pub(crate) struct Drafts {
     ///
     /// The field's text is egui's while it has focus and the
     /// document's afterwards, so there is only one thing this layer
-    /// has to remember: text a parse refusal sent back
+    /// has to remember: text whose own refusal sent it back
     /// ([`crate::frame::retype_draft`]). Acting on the refusal — going off to
     /// declare the variable it named — must not cost the text that
     /// raised it, so the field keeps showing it until the next entry at
@@ -113,20 +113,11 @@ pub(crate) struct Drafts {
     /// ([`crate::recourse::Heard::CreateVariable`]); shown over the form while the
     /// name field still says it.
     pub(crate) new_variable_offer: Option<VarName>,
-    /// The placement editor's value fields being typed in, by freedom:
-    /// the text, until the field loses focus and the draft takes it.
-    pub(crate) placement_value_edits:
-        Vec<Buffered<pncad::document::Coord<pncad::document::Operand>>>,
-    /// The placement editor's offset fields being typed in, by the
-    /// placement the editor edits and the mate row within its draft: the
-    /// text, until the field loses focus and the draft takes it. Keyed by
-    /// placement as well as row, so every editor drawing
-    /// `pane::create::mate_offset_row` over this one buffer reads only
-    /// its own rows' text.
-    pub(crate) mate_offset_edits: Vec<Buffered<(pncad::document::RecipeNodeId, usize)>>,
-    /// The door the value edits were typed under: a different door, or
-    /// the same one over another bundle (a reload), drops them.
-    pub(crate) placement_value_door: Option<crate::placement::PlaceDoor>,
+    /// What the placement editor's number fields hold beside its draft.
+    pub(crate) placement_fields: PlacementFields,
+    /// The placement whose editor they are typed in, as it was last
+    /// spoken: another, or none, drops them, said.
+    pub(crate) placement_value_door: Option<crate::nodes::Named>,
     /// The toolbar's New… form: `Some(text)` while the name field is
     /// open, `None` while it is not. The op is not emitted until
     /// its commit — a name in flight is a draft, not a document.
@@ -183,21 +174,55 @@ fn over<'a>(text: &'a str, held: &str) -> Option<&'a str> {
     (!props::echoed(text, held)).then_some(text)
 }
 
-/// **One buffered field's text, as typed**, until the field commits it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Buffered<K> {
-    /// Which field.
-    pub(crate) key: K,
-    /// What the field shows untyped, as last drawn.
-    pub(crate) shown: String,
-    /// The text in the field.
-    pub(crate) text: String,
+/// **A number field of the placement editor.**
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum PlacementField {
+    /// The value on a freedom the mates leave.
+    Value(pncad::document::Coord<pncad::document::Operand>),
+    /// A mate row's offset, by the row's own key
+    /// ([`crate::placement::MateRow::key`]), which stays the row's as the
+    /// rows before it leave.
+    Offset(crate::placement::RowKey),
 }
 
-impl<K> Buffered<K> {
-    /// The text, where it says something the field did not show.
-    fn typed(&self) -> Option<&str> {
-        over(&self.text, &self.shown)
+/// **What the placement editor's number fields hold beside its draft**:
+/// each field's own refused text, and at most one drag, as the pointer
+/// is one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct PlacementFields {
+    /// The text each field refused, at most one a field, which stands in
+    /// it until that field takes a value or Escape puts back the draft's,
+    /// its row goes, or the editor closes.
+    pub(crate) refused: Vec<(PlacementField, String)>,
+    /// The number a field is dragged to, taken by the draft at the
+    /// release.
+    pub(crate) dragged: Option<(PlacementField, pncad::document::Formula)>,
+}
+
+impl PlacementFields {
+    /// The text `field` refused.
+    pub(crate) fn refused(&self, field: &PlacementField) -> Option<&str> {
+        self.refused
+            .iter()
+            .find(|(at, _)| at == field)
+            .map(|(_, text)| text.as_str())
+    }
+
+    /// `field` refused `text`, which it holds in place of any before.
+    pub(crate) fn refuse(&mut self, field: PlacementField, text: String) {
+        self.settle(&field);
+        self.refused.push((field, text));
+    }
+
+    /// `field` holds no refused text.
+    pub(crate) fn settle(&mut self, field: &PlacementField) {
+        self.refused.retain(|(at, _)| at != field);
+    }
+
+    /// What is held for a field `keeps` does not name is let go of.
+    fn retain(&mut self, keeps: impl Fn(&PlacementField) -> bool) {
+        self.refused.retain(|(field, _)| keeps(field));
+        self.dragged.take_if(|(field, _)| !keeps(field));
     }
 }
 
@@ -290,6 +315,11 @@ pub(crate) struct ProfileEdit {
     /// held step, and a [`Row::Blank`] where the person added a row and
     /// has not picked its verb. The document never sees a blank row.
     rows: Vec<Vec<Row>>,
+    /// Per held loop, its number in this draft ([`Self::loop_number`]).
+    numbers: Vec<usize>,
+    /// The number the next loop added takes: past every one the draft
+    /// has given, so a removed loop's is not given again.
+    next_number: usize,
     /// **Where the draft stands with the document** ([`Offer`]).
     offer: Offer,
     /// The draft as it was offered last ([`Self::offer`]): what the
@@ -324,6 +354,14 @@ struct Mark {
     loops: Vec<Vec<HeldStep>>,
     loaded_as: Vec<Vec<Option<StepId>>>,
     rows: Vec<Vec<Row>>,
+    numbers: Vec<usize>,
+}
+
+impl Mark {
+    /// A number past every one its loops have.
+    fn past_numbers(&self) -> usize {
+        self.numbers.iter().max().map_or(0, |most| most + 1)
+    }
 }
 
 /// **Why the document did not take a draft the profile editor
@@ -362,7 +400,7 @@ pncad::geom_brep::ended_by_write!(Pending);
 pub(crate) enum HeldEntry {
     /// Text, for the draft to parse.
     Text(String),
-    /// A typed number, as the literal it writes (`props::typed_formula`).
+    /// A typed number, as the literal it writes (`props::typed_literal`).
     Literal(Formula),
 }
 
@@ -402,6 +440,7 @@ impl ProfileEdit {
                 .map(|steps| vec![Row::Step; steps.len()])
                 .collect(),
             loaded_as: program.kept_in_place(),
+            numbers: (0..loops.len()).collect(),
             loops,
             base: program,
         };
@@ -416,6 +455,8 @@ impl ProfileEdit {
             loops: mark.loops.clone(),
             loaded_as: mark.loaded_as.clone(),
             rows: mark.rows.clone(),
+            numbers: mark.numbers.clone(),
+            next_number: mark.past_numbers(),
             offer: Offer::Quiet,
             mark,
             past,
@@ -430,6 +471,7 @@ impl ProfileEdit {
             loops: self.loops.clone(),
             loaded_as: self.loaded_as.clone(),
             rows: self.rows.clone(),
+            numbers: self.numbers.clone(),
         }
     }
 
@@ -476,6 +518,8 @@ impl ProfileEdit {
         self.loops = mark.loops.clone();
         self.loaded_as = mark.loaded_as.clone();
         self.rows = mark.rows.clone();
+        self.numbers = mark.numbers.clone();
+        self.next_number = self.next_number.max(mark.past_numbers());
         self.mark = mark;
         self.offer = Offer::Unsettled(None);
     }
@@ -513,6 +557,12 @@ impl ProfileEdit {
     /// Whether a row has no verb yet.
     fn has_blank(&self) -> bool {
         self.rows.iter().flatten().any(|row| *row == Row::Blank)
+    }
+
+    /// **Held loop `loop_`'s number in this draft**: given when it is
+    /// loaded or added, and its own wherever the loops before it go.
+    pub(crate) fn loop_number(&self, loop_: usize) -> usize {
+        self.numbers[loop_]
     }
 
     /// Held loop `loop_`'s rows, in order.
@@ -618,14 +668,14 @@ impl ProfileEdit {
             .args()
             .into_iter()
             .find(|(each, _)| *each == arg)?;
-        let slot = Self::held_slot((loop_, row), arg);
+        let (slot, dimension) = (Self::held_slot((loop_, row), arg), arg.dimension());
         // A name typed into the draft is read as the variable `landed`
         // names so; one it does not hold reads nothing, and says why.
         Some(match landed.resolve(&formula) {
-            Ok(read) => props::formula_row(landed, slot, slot.label(), &read),
+            Ok(read) => props::formula_row(landed, (slot, dimension), slot.label(), &read),
             Err(fault) => props::SlotRow {
                 value: Err(props::SlotFault::Unresolved(fault)),
-                ..props::formula_row(landed, slot, slot.label(), &formula)
+                ..props::formula_row(landed, (slot, dimension), slot.label(), &formula)
             },
         })
     }
@@ -711,7 +761,12 @@ impl ProfileEdit {
     ) -> Result<Formula, Refusal> {
         let formula = crate::session::parse_text(doc, text)?;
         Self::admit(at, arg, &formula)?;
-        Ok(formula)
+        // As the door writes it: a lone `0` at the slot's dimension.
+        Ok(if formula.is_zero() {
+            Formula::zero(arg.dimension())
+        } else {
+            formula
+        })
     }
 
     /// Whether argument `arg` of held row `at` takes `formula`: the
@@ -724,7 +779,7 @@ impl ProfileEdit {
     /// **What a held field's entry writes into argument `arg` of held
     /// row `at`** — a text, judged ([`Self::judge_text`]) and written as
     /// the formula it reads, or a number, as the literal it types
-    /// (`props::typed_formula`) — over whatever the argument held, a
+    /// (`props::typed_literal`) — over whatever the argument held, a
     /// literal or an expression alike, committed with the rest of the
     /// program. A refusal changes nothing the draft holds.
     ///
@@ -776,7 +831,7 @@ impl ProfileEdit {
         for (each, formula) in self.loops.iter().flatten().flat_map(HeldStep::args) {
             // A zero reads the same in every unit, and says nothing
             // of the one its author writes in.
-            if each.dimension() != dimension || formula.literal_value() == Some(0.0) {
+            if each.dimension() != dimension || formula.literal_or_zero() == Some(0.0) {
                 continue;
             }
             let Some(unit) = props::rendering_unit(dimension, formula.display_unit(), notation)
@@ -800,13 +855,29 @@ impl ProfileEdit {
         })
     }
 
+    /// **`notation`, in the units the author writes in**
+    /// ([`Self::authored_unit`]).
+    pub(crate) fn authored_notation(&self, notation: Notation) -> Notation {
+        let unit = |arg| self.authored_unit(arg, notation);
+        Notation {
+            length: (unit(StepArg::TargetX).and_then(UnitDef::as_length))
+                .unwrap_or(notation.length),
+            angle: (unit(StepArg::AngleVal).and_then(UnitDef::as_angle)).unwrap_or(notation.angle),
+        }
+    }
+
     /// Apply a row edit to held loop `loop_`, and to what each of its
-    /// rows was loaded as; a row it makes is written in `notation`.
+    /// rows was loaded as; a row it makes is written in `notation`, but one
+    /// inserted with its step already made, which no field has shown, is
+    /// written in the author's units ([`Self::authored_unit`]).
     ///
     /// The edit names rows as the editor draws them, blank rows
     /// included ([`Self::rows`]). A blank row is the editor's alone:
     /// adding, moving or removing one changes no held step, and
-    /// replacing one inserts its step where the row stands.
+    /// replacing one inserts its step where the row stands. A step that
+    /// replaces another is written over it ([`HeldStep::written`]), so
+    /// what both verbs have keeps its formula: its unit, or the variable
+    /// it reads.
     ///
     /// # Errors
     ///
@@ -819,8 +890,16 @@ impl ProfileEdit {
         notation: Notation,
     ) -> Result<(), RecordedProgramError> {
         let made = match &edit {
-            RowEdit::Replace { step, .. } | RowEdit::Insert { step, .. } => {
-                Some(HeldStep::fresh(*step, notation, &|_| None)?)
+            RowEdit::Replace { index, step }
+                if self.rows[loop_].get(*index) == Some(&Row::Step) =>
+            {
+                let was = &self.loops[loop_][steps_before(&self.rows[loop_], *index)];
+                Some(was.written(*step, notation, &|_| None)?)
+            }
+            RowEdit::Replace { step, .. } => Some(HeldStep::fresh(*step, notation, &|_| None)?),
+            RowEdit::Insert { step, .. } => {
+                let authored = |arg| self.authored_unit(arg, notation);
+                Some(HeldStep::fresh(*step, notation, &authored)?)
             }
             RowEdit::Remove(_) | RowEdit::Move(..) | RowEdit::Clear | RowEdit::Blank(_) => None,
         };
@@ -911,6 +990,8 @@ impl ProfileEdit {
         });
         self.loaded_as.push(vec![None; held.len()]);
         self.loops.push(held);
+        self.numbers.push(self.next_number);
+        self.next_number += 1;
         Ok(())
     }
 
@@ -921,6 +1002,7 @@ impl ProfileEdit {
         self.rows.remove(loop_);
         self.loaded_as.remove(loop_);
         self.loops.remove(loop_);
+        self.numbers.remove(loop_);
     }
 
     /// **Which committed step each held step is** — `SetProgram`'s
@@ -997,7 +1079,7 @@ impl ProfileEdit {
                     was.args()
                         .into_iter()
                         .filter(|(arg, formula)| {
-                            formula.literal_value().is_none() && !has.contains(arg)
+                            formula.literal_or_zero().is_none() && !has.contains(arg)
                         })
                         .map(|(arg, _)| Self::held_slot((loop_, row), arg)),
                 );
@@ -1019,7 +1101,7 @@ impl ProfileEdit {
         for (loop_, steps) in self.loops.iter().enumerate() {
             for (row, held) in steps.iter().enumerate() {
                 for (arg, formula) in held.args() {
-                    if formula.literal_value().is_some() {
+                    if formula.literal_or_zero().is_some() {
                         continue;
                     }
                     let Some(found) = self.held_row(landed, (loop_, row), arg) else {
@@ -1093,10 +1175,20 @@ impl ProfileEdit {
         self.offer.holds_changes(self.differs_from_base())
     }
 
+    /// [`Self::holds_changes`], less an op landing with nothing waiting
+    /// on it.
+    fn leaving_loses(&self) -> bool {
+        match &self.offer {
+            Offer::Landing { deferred, .. } => !deferred.is_empty(),
+            _ => self.holds_changes(),
+        }
+    }
+
     /// **Whether "Discard pending changes" has anything to discard**:
-    /// a held program the document does not hold, or a blank row.
+    /// a held program the document does not hold and that is not landing,
+    /// or a blank row.
     pub(crate) fn discardable(&self) -> bool {
-        self.differs_from_base() || self.has_blank()
+        self.differs_from_base() && self.offer.landing().is_none() || self.has_blank()
     }
 
     /// **A change was made to the draft**: it waits to be offered.
@@ -1269,7 +1361,7 @@ fn program_index(i: usize) -> u32 {
 #[derive(Clone, Debug)]
 pub(crate) enum RowEdit {
     /// Row `index` becomes `step`: a fresh step of the verb the row's
-    /// picker chose, with no number carried across.
+    /// picker chose, written over the step it replaces.
     Replace {
         /// The row.
         index: usize,
@@ -1400,8 +1492,7 @@ impl Default for Drafts {
             step_focus: None,
             step_lit: None,
             new_variable_offer: None,
-            placement_value_edits: Vec::new(),
-            mate_offset_edits: Vec::new(),
+            placement_fields: PlacementFields::default(),
             placement_value_door: None,
             new_doc_name: None,
             trace_gesture: sketch::TraceGesture::default(),
@@ -1523,6 +1614,7 @@ impl Drafts {
                 Node::Extrude { .. } => Some(SlotId::Distance),
                 Node::Fillet { .. } => Some(SlotId::Radius),
                 Node::Chamfer { .. } => Some(SlotId::ChamferDistance),
+                Node::Assertion(_) => node.slots().first().copied(),
                 _ => None,
             };
             self.slot_focus = typed_over.map(|slot| (id, slot));
@@ -1600,7 +1692,11 @@ impl Drafts {
                 let mut loaded = match resumed {
                     Some(resumed) => {
                         if stranded {
-                            self.say_dropped(resumed.said.clone(), DropWhy::NotLanded);
+                            self.say_dropped(
+                                resumed.said.clone(),
+                                Editor::Profile,
+                                DropWhy::NotLanded,
+                            );
                         }
                         resumed
                     }
@@ -1721,10 +1817,12 @@ impl Drafts {
     /// **The profile whose changes, which the document does not hold,
     /// selecting `selected` would drop** — what
     /// [`Self::abandon_profile_edit_off`] would say was discarded — as
-    /// the viewer names it.
+    /// the viewer names it. A change landing lands whatever is selected,
+    /// so it alone is no loss: the number typed before the click that
+    /// leaves is one.
     pub(crate) fn leaving_loses(&self, selected: Option<RecipeNodeId>) -> Option<&str> {
         self.left_by(selected)
-            .filter(|held| held.holds_changes())
+            .filter(|held| held.leaving_loses())
             .map(|held| held.said.as_str())
     }
 
@@ -1742,6 +1840,12 @@ impl Drafts {
             said: said.to_owned(),
             editor: Editor::Profile,
         }));
+        // The editor's draft and its fields' text go as one.
+        if let Some(text) = self.placement_text_loses()
+            && !lost.contains(&text)
+        {
+            lost.push(text);
+        }
         lost
     }
 
@@ -1773,18 +1877,15 @@ impl Drafts {
         if let Some(was) = self.profile_edit.take()
             && was.holds_changes()
         {
-            self.say_dropped(was.said, why);
+            self.say_dropped(was.said, Editor::Profile, why);
         }
     }
 
-    /// Changes of the draft of `said` let go of, for `why`: the one
+    /// Changes of the draft of `said` in `editor` let go of, for `why`: the one
     /// record of a drop, read by [`Self::take_dropped`].
-    fn say_dropped(&mut self, said: String, why: DropWhy) {
+    fn say_dropped(&mut self, said: String, editor: Editor, why: DropWhy) {
         self.dropped.push(Dropped {
-            lost: Lost::Changes {
-                said,
-                editor: Editor::Profile,
-            },
+            lost: Lost::Changes { said, editor },
             why,
         });
     }
@@ -1823,8 +1924,7 @@ impl Drafts {
             name_draft,
             rename_draft,
             label_text,
-            placement_value_edits,
-            mate_offset_edits,
+            placement_fields,
             new_variable_name,
             new_variable_offer,
             creation_labels,
@@ -1861,8 +1961,10 @@ impl Drafts {
         let label = label_text
             .as_ref()
             .and_then(|(node, text)| over(text, doc.label(*node).map_or("", Label::as_str)));
-        let values = placement_value_edits.iter().filter_map(Buffered::typed);
-        let offsets = mate_offset_edits.iter().filter_map(Buffered::typed);
+        let placed = placement_fields
+            .refused
+            .iter()
+            .map(|(_, text)| text.as_str());
         // The name a refusal offered is not one the person typed.
         let offered = new_variable_offer
             .as_ref()
@@ -1890,7 +1992,8 @@ impl Drafts {
         [refused, name, rename, label]
             .into_iter()
             .flatten()
-            .chain(values.chain(offsets).chain(kept))
+            .chain(placed)
+            .chain(kept)
             .collect()
     }
 
@@ -1936,6 +2039,9 @@ impl Drafts {
     /// landed change ([`ProfileEdit::resume`]). Answers whether the
     /// draft took the undo.
     pub(crate) fn undo_pending(&mut self) -> bool {
+        if !self.takes_undo() {
+            return false;
+        }
         let Some(edit) = self.profile_edit.as_mut() else {
             return false;
         };
@@ -1943,15 +2049,21 @@ impl Drafts {
         if edit.take_back() {
             if loses {
                 let said = edit.said.clone();
-                self.say_dropped(said, DropWhy::Undo);
+                self.say_dropped(said, Editor::Profile, DropWhy::Undo);
             }
             return true;
         }
-        if !edit.holds_changes() {
-            return false;
-        }
         self.let_go(DropWhy::Undo);
         true
+    }
+
+    /// **Whether the draft takes an undo now** ([`Self::undo_pending`],
+    /// which asks this): the Undo button is live over it, whatever the
+    /// history holds.
+    pub(crate) fn takes_undo(&self) -> bool {
+        self.profile_edit
+            .as_ref()
+            .is_some_and(|edit| edit.taken_back().is_some() || edit.holds_changes())
     }
 
     /// **What an undo now lets go of** ([`Self::undo_pending`]), for its
@@ -2010,7 +2122,7 @@ impl Drafts {
                 edit.offer = Offer::Unsettled(None);
                 if !deferred.is_empty() {
                     let said = edit.said.clone();
-                    self.say_dropped(said, DropWhy::NotLanded);
+                    self.say_dropped(said, Editor::Profile, DropWhy::NotLanded);
                 }
             }
         }
@@ -2134,8 +2246,7 @@ impl Drafts {
             slot_focus: _,
             step_focus: _,
             step_lit: _,
-            placement_value_edits: _,
-            mate_offset_edits: _,
+            placement_fields: _,
             placement_value_door: _,
             trace_shown: _,
             profile_edit: _,
@@ -2159,39 +2270,83 @@ impl Drafts {
         };
     }
 
-    /// **Keep the placement editor's value and offset edits to its
-    /// draft**: [`Self::sync_placement_door`], then
-    /// [`Self::retain_placement_values`].
-    pub(crate) fn sync_placement_edits(
+    /// **Keep what the placement editor's number fields hold to the
+    /// placement edited** (`editing`, `None` with the editor closed):
+    /// another placement, or none, lets go of it, and text a field
+    /// refused is said to go, as any change left unfinished is
+    /// ([`Self::take_dropped`]). A reload of the same placement keeps it.
+    /// Called before any of the editor's fields is drawn, so a field
+    /// never shows or commits text typed in another editor.
+    pub(crate) fn sync_placement_door(
         &mut self,
-        door: Option<&crate::placement::PlaceDoor>,
-        coords: &[pncad::document::Coord<pncad::document::Operand>],
+        editing: Option<(&crate::placement::PlaceDoor, &crate::nodes::Named)>,
     ) {
-        self.sync_placement_door(door);
-        self.retain_placement_values(coords);
-    }
-
-    /// **Drop the placement editor's value and offset edits when its
-    /// door changes**: the editor closed (`door` is `None`), opened on
-    /// another door, or reloaded its bundle. Called before any of the
-    /// editor's fields is drawn, so a field never shows or commits text
-    /// typed under another draft.
-    pub(crate) fn sync_placement_door(&mut self, door: Option<&crate::placement::PlaceDoor>) {
-        if self.placement_value_door.as_ref() != door {
-            self.placement_value_edits.clear();
-            self.mate_offset_edits.clear();
-            self.placement_value_door = door.cloned();
+        let said = editing.map(|(_, said)| said);
+        let was = self.placement_value_door.as_ref();
+        if was.map(crate::nodes::Named::id) != said.map(crate::nodes::Named::id) {
+            let why = match said {
+                None => DropWhy::Closed,
+                Some(_) => DropWhy::OtherPlacement,
+            };
+            if let Some(Lost::Changes { said, editor }) = self.placement_text_loses() {
+                self.say_dropped(said, editor, why);
+            }
+            self.placement_fields = PlacementFields::default();
+        }
+        if self.placement_value_door.as_ref() != said {
+            self.placement_value_door = said.cloned();
         }
     }
 
-    /// **Drop each value edit whose freedom the draft no longer lists**
-    /// (`coords`), with its row.
+    /// **What leaving the placement editor loses of its fields**: the text
+    /// they refused, a change to the placement left unfinished.
+    pub(crate) fn placement_text_loses(&self) -> Option<Lost> {
+        let said = self.placement_value_door.as_ref()?;
+        (!self.placement_fields.refused.is_empty()).then(|| Lost::Changes {
+            said: said.to_string(),
+            editor: Editor::Placement,
+        })
+    }
+
+    /// **Drop what is held for a freedom the draft no longer lists**
+    /// (`coords`), with its row. `None` while the draft derives no rows:
+    /// none is drawn, and none is gone.
     pub(crate) fn retain_placement_values(
         &mut self,
-        coords: &[pncad::document::Coord<pncad::document::Operand>],
+        coords: Option<&[pncad::document::Coord<pncad::document::Operand>]>,
     ) {
-        self.placement_value_edits
-            .retain(|edit| coords.contains(&edit.key));
+        self.placement_fields.retain(|field| match field {
+            PlacementField::Value(coord) => coords.is_none_or(|coords| coords.contains(coord)),
+            PlacementField::Offset(_) => true,
+        });
+    }
+
+    /// **Drop what is held for an offset no row of `tool` draws**: its row
+    /// removed, or of a kind that stands off by nothing. A row that landed
+    /// since keeps its own.
+    pub(crate) fn retain_placement_offsets(&mut self, tool: &crate::placement::PlacementEditor) {
+        let rows = tool.rows();
+        for &(was, now) in tool.landed_as() {
+            let held = &mut self.placement_fields;
+            let fields = held.refused.iter_mut().map(|(field, _)| field);
+            let dragged = held.dragged.iter_mut().map(|(field, _)| field);
+            for field in fields.chain(dragged) {
+                if *field == PlacementField::Offset(was) {
+                    *field = PlacementField::Offset(now);
+                }
+            }
+        }
+        let drawn = |key| {
+            rows.iter().any(|row| {
+                row.key() == key
+                    && !row.struck()
+                    && crate::placement::offset_role(row.kind()).is_some()
+            })
+        };
+        self.placement_fields.retain(|field| match field {
+            PlacementField::Value(_) => true,
+            PlacementField::Offset(key) => drawn(*key),
+        });
     }
 
     /// **The faces a trace is to be read for** — while the
@@ -2259,7 +2414,11 @@ impl Drafts {
         })?;
         let (traced, chains) = match tool.trace() {
             Some(face) => {
-                let (steps, after) = traced_template();
+                let shown = self
+                    .trace_shown
+                    .as_ref()
+                    .and_then(|shown| shown.read.as_ref().ok());
+                let (steps, after) = traced_template(shown, notation.length);
                 let chain = sketch::traced_loop(&steps, after, &self.trace_gesture, 0, notation)
                     .map_err(CommitFault::Traced)?;
                 (vec![face.face().clone()], vec![chain])
@@ -2284,9 +2443,9 @@ pub(crate) struct TemplateRoom<'d> {
     pub(crate) drawn: &'d [Vec<[f64; 2]>],
     /// The radius of the last circle loop, where there is one.
     pub(crate) like: Option<f64>,
-    /// The author's length unit, in metres: what the place and the size
-    /// are round numbers of.
-    pub(crate) unit: f64,
+    /// The author's length unit: what the place and the size are round
+    /// numbers of.
+    pub(crate) unit: pncad::quantity::UnitDef,
 }
 
 /// **The steps a loop added in the profile editor starts as**, and
@@ -2342,15 +2501,18 @@ pub(crate) fn template_steps(
         unreachable!("an outline of three points spans a box")
     };
     let [w, h] = [hi[0] - lo[0], hi[1] - lo[1]];
-    let step = round_step(w.min(h) / 16.0, room.unit);
+    let metres = room.unit.factor();
+    let step = round_step(w.min(h) / 16.0, metres);
     let (spot, clear) = free_spot(outer, room.drawn, [lo, hi], step)?;
+    let counted = |length: f64| crate::props::counted(length, room.unit);
+    let spot = Point2::new(counted(spot.x), counted(spot.y));
     // What fits at the spot, a round number of `step` where one does.
-    let within = |room_for: f64| round_within(room_for, step, room.unit);
+    let within = |room_for: f64| round_within(room_for, step, metres).map(counted);
     match kind {
         ShapeKind::Circle => {
             let wanted = room
                 .like
-                .unwrap_or_else(|| round_down(0.25 * w.min(h), step));
+                .unwrap_or_else(|| counted(round_down(0.25 * w.min(h), step)));
             let fits = clear >= 1.5 * wanted;
             let radius = if fits { wanted } else { within(clear / 1.5)? };
             Some((
@@ -2369,7 +2531,7 @@ pub(crate) fn template_steps(
                 if scale < 1.0 {
                     within(scale * side)
                 } else {
-                    Some(side)
+                    Some(counted(side))
                 }
             };
             Some((
@@ -2532,15 +2694,33 @@ fn distance_to(points: &[[f64; 2]], at: [f64; 2]) -> f64 {
 
 /// **The chain a traced profile starts as**, and the row the trace's
 /// steps follow: from the frame's origin heading `+y` onto the trace,
-/// on along it 10 mm, and home — a triangle whichever way the trace
-/// heads. Every number is the editor's to change once the profile is
-/// in.
-pub(crate) fn traced_template() -> (Vec<Step<f64>>, usize) {
+/// on along it a leg, and home — a triangle whichever way the trace
+/// heads. The leg is a quarter ([`sketch::SCALED_SHARE`]) of the longer
+/// side of the box around the trace as the form shows it (`shown`), at
+/// one figure of `unit`, and [`sketch::NOTHING_DRAWN`] where it shows
+/// none. Every number is the editor's to change once the profile is in.
+pub(crate) fn traced_template(
+    shown: Option<&SketchTrace>,
+    unit: pncad::quantity::LengthUnit,
+) -> (Vec<Step<f64>>, usize) {
+    let leg = shown
+        .and_then(|trace| {
+            sketch::span(trace.marks.marks.iter().map(|mark| {
+                let at = [mark.at.x, mark.at.y];
+                [at, at]
+            }))
+        })
+        .and_then(sketch::longer_side)
+        .map_or(sketch::NOTHING_DRAWN, |side| sketch::SCALED_SHARE * side);
     (
         vec![
             Step::At(Point2::origin()),
             Step::Toward { dx: 0.0, dy: 1.0 },
-            Step::Line(0.01),
+            Step::Line(crate::props::one_figure(
+                leg,
+                unit,
+                crate::props::Rounding::Nearest,
+            )),
             Step::LineTo(Target::Start),
         ],
         1,
@@ -2668,7 +2848,8 @@ mod tests {
     #![allow(clippy::panic)]
 
     use pncad::document::{
-        CancelToken, Doc, DocEdit, EvalOptions, Node, ProfileProgram, RecipeNodeId, evaluate,
+        CancelToken, Dimension, Doc, DocEdit, EvalOptions, Formula, LoopProgram, Node,
+        ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StepArg, evaluate,
     };
     use pncad::geom_core::{Point2, Tol};
     use pncad::profile::{ArcData, Step, Target};
@@ -2684,15 +2865,6 @@ mod tests {
     use crate::sketch;
     use crate::test_support::{inserted, try_edited, try_inserted};
     use crate::tools::{ToolKind, Tools};
-
-    /// The text `text`, typed in the field `key` over a 1 mm it showed.
-    fn buffered<K>(key: K, text: &str) -> super::Buffered<K> {
-        super::Buffered {
-            key,
-            shown: "1 mm".to_owned(),
-            text: text.to_owned(),
-        }
-    }
 
     /// A rename draft survives only while its own node's field shows.
     #[test]
@@ -2770,15 +2942,14 @@ mod tests {
             }),
             new_variable_offer: Some(VarName::from_static("zz")),
             variable_focus: Some(super::VariableFocus::Var(VarId::new(0, 5))),
-            placement_value_edits: vec![buffered(<Coord<Operand>>::slide(TargetAxis::X), "5 mm")],
-            mate_offset_edits: vec![buffered((node, 0), "5 mm")],
-            placement_value_door: Some(crate::placement::PlaceDoor {
-                placement: node,
-                base: crate::session::PlacementBase {
-                    target: Operand::Var(VarId::WORLD),
-                    constraints: Vec::new(),
-                },
-            }),
+            placement_fields: super::PlacementFields {
+                refused: vec![(
+                    super::PlacementField::Value(<Coord<Operand>>::slide(TargetAxis::X)),
+                    "5 deg".to_owned(),
+                )],
+                dragged: None,
+            },
+            placement_value_door: Some(pncad::document::SpokenNode::absent(node).into()),
             trace_shown: Some(super::TraceShown {
                 plane: face.clone(),
                 face,
@@ -2847,10 +3018,9 @@ mod tests {
         assert_eq!(drafts.new_variable_offer, None, "the offer");
         assert_eq!(drafts.variable_focus, None, "the row to focus");
         assert!(
-            drafts.placement_value_edits.is_empty()
-                && drafts.mate_offset_edits.is_empty()
+            drafts.placement_fields == super::PlacementFields::default()
                 && drafts.placement_value_door.is_none(),
-            "the placement editor's typed values and offsets"
+            "the placement editor's fields"
         );
         assert!(drafts.trace_shown.is_none(), "the trace shown");
         assert!(drafts.profile_edit.is_none(), "the profile editor's draft");
@@ -2935,7 +3105,7 @@ mod tests {
             super::TemplateRoom {
                 drawn,
                 like,
-                unit: 0.001,
+                unit: pncad::quantity::MM.def(),
             },
         )?;
         let [Step::Circle { centre, radius }] = steps.as_slice() else {
@@ -2950,7 +3120,7 @@ mod tests {
             super::TemplateRoom {
                 drawn,
                 like,
-                unit: 0.001,
+                unit: pncad::quantity::MM.def(),
             },
         )
         .expect("room for a circle");
@@ -3109,7 +3279,7 @@ mod tests {
                 super::TemplateRoom {
                     drawn: &drawn,
                     like,
-                    unit: 0.001,
+                    unit: pncad::quantity::MM.def(),
                 },
             )
             .expect("room in the plate");
@@ -3165,7 +3335,7 @@ mod tests {
                 super::TemplateRoom {
                     drawn: &[],
                     like: None,
-                    unit: 1.0,
+                    unit: pncad::quantity::M.def(),
                 },
             )
             .expect("nothing drawn: room everywhere");
@@ -3191,6 +3361,34 @@ mod tests {
                 }),
                 "the hole at {centre:?} is drawn on its own circle: {:?}",
                 drawn.points
+            );
+        }
+    }
+
+    /// **A traced profile's leg is a quarter of the trace shown**, at one
+    /// figure, and a centimetre with none shown.
+    #[test]
+    fn a_traced_profiles_leg_is_read_off_the_trace() {
+        use pncad::geom_core::Vec2;
+        use pncad::trace::{TraceMark, TraceMarks};
+        let trace = |side: f64| crate::session::SketchTrace {
+            marks: TraceMarks {
+                marks: [[-0.5 * side, 0.0], [0.5 * side, 0.1 * side]]
+                    .map(|at| TraceMark {
+                        at: Point2::from_array(at),
+                        tangent: Vec2::new(1.0, 0.0),
+                    })
+                    .to_vec(),
+                refused: 0,
+            },
+            plane: None,
+        };
+        for (shown, want) in [(None, 0.01), (Some(0.08), 0.02), (Some(0.003), 0.0008)] {
+            let shown = shown.map(trace);
+            let (steps, _) = super::traced_template(shown.as_ref(), pncad::quantity::MM);
+            assert!(
+                matches!(steps[2], Step::Line(leg) if (leg - want).abs() < 1e-15),
+                "{want}: {steps:?}"
             );
         }
     }
@@ -3263,11 +3461,13 @@ mod tests {
         });
         drafts.rename_draft = Some(rename("breadth"));
         drafts.label_text = Some((profile, "post".to_owned()));
-        drafts.placement_value_edits = vec![buffered(Coord::slide(TargetAxis::X), "5 mm")];
-        drafts.mate_offset_edits = vec![buffered((profile, 0), "6 mm")];
+        drafts.placement_fields.refused = vec![(
+            super::PlacementField::Value(Coord::slide(TargetAxis::X)),
+            "5 deg".to_owned(),
+        )];
         assert_eq!(
             typed(&drafts, Goes::Document),
-            ["3 furlongs", "depth", "breadth", "post", "5 mm", "6 mm"]
+            ["3 furlongs", "depth", "breadth", "post", "5 deg"]
         );
         drafts.new_variable_name = "gap".to_owned();
         drafts.creation_labels.insert("Extrude", "rod".to_owned());
@@ -3276,11 +3476,11 @@ mod tests {
         drafts.delta_text = Some("0.1".to_owned());
         assert_eq!(
             typed(&drafts, Goes::Document).len(),
-            6,
+            5,
             "the forms outlive the document"
         );
         assert_eq!(
-            typed(&drafts, Goes::Everything)[6..],
+            typed(&drafts, Goes::Everything)[5..],
             ["gap", "plate", "next"],
             "the label of the open tool alone"
         );
@@ -3305,15 +3505,14 @@ mod tests {
         drafts
             .creation_labels
             .insert("Union", proposed.as_str().to_owned());
-        assert_eq!(typed(&drafts, Goes::Everything)[6..], ["gap", "next"]);
+        assert_eq!(typed(&drafts, Goes::Everything)[5..], ["gap", "next"]);
         drafts.creation_labels = had;
         drafts.label_text = Some((
             profile,
             doc.label(profile)
                 .map_or_else(String::new, |label| label.as_str().to_owned()),
         ));
-        drafts.placement_value_edits[0].text = " 1 mm".to_owned();
-        drafts.mate_offset_edits[0].text = "1 mm".to_owned();
+        drafts.placement_fields.refused.clear();
         assert_eq!(
             typed(&drafts, Goes::Document),
             ["3 furlongs", "depth", "breadth"]
@@ -3430,66 +3629,65 @@ mod tests {
     /// new base, so the draft is untouched again; going back to the
     /// earlier document (an undo) replaces the draft with the program
     /// held there; and a selection that leaves the node drops it.
-    /// **The placement editor's value edits live with its draft**: a
-    /// freedom's typed text survives frames of the same draft, goes with
-    /// its row when the draft stops listing the freedom, and all of it
-    /// goes when the door changes (a reload's bundle) or the editor closes.
+    /// **What the placement editor's fields hold lives with the
+    /// placement edited**: each field's refused text survives a reload of
+    /// that placement and the draft deriving no rows, goes alone with its
+    /// own row, and all of it goes, said once, when the editor leaves the
+    /// placement.
+    ///
+    /// *Red if* a reload drops it, one field's text goes with another's
+    /// row, or leaving says nothing.
     #[test]
-    fn the_placement_editors_value_edits_live_with_its_draft() {
+    fn what_the_placement_editors_fields_hold_lives_with_its_placement() {
+        use super::PlacementField::Value;
         use crate::placement::PlaceDoor;
         use pncad::document::{Coord, Operand, RecipeNodeId, TargetAxis};
         let x = || <Coord<Operand>>::slide(TargetAxis::X);
         let y = || <Coord<Operand>>::slide(TargetAxis::Y);
-        let base = |constraints| crate::session::PlacementBase {
-            target: Operand::Var(pncad::document::VarId::WORLD),
-            constraints,
+        let tol = pncad::tolerance::witness();
+        let named = |node| {
+            crate::nodes::Named::of(
+                &Doc::<ProfileProgram>::empty_derived("drafts-placement-fields", tol),
+                RecipeNodeId::new(0, node),
+            )
         };
-        let door = PlaceDoor {
-            placement: RecipeNodeId::new(0, 7),
-            base: base(Vec::new()),
+        let door = |node, constraints| PlaceDoor {
+            placement: RecipeNodeId::new(0, node),
+            base: crate::session::PlacementBase {
+                target: Operand::Var(pncad::document::VarId::WORLD),
+                constraints,
+            },
         };
-        let reloaded = PlaceDoor {
-            placement: RecipeNodeId::new(0, 7),
-            base: base(pncad::document::stand().bundle()),
-        };
+        let (seven, nine) = (named(7), named(9));
         let mut drafts = Drafts::default();
-        drafts.sync_placement_edits(Some(&door), &[x(), y()]);
-        drafts.placement_value_edits = vec![buffered(x(), "5 mm"), buffered(y(), "6 mm")];
-        drafts.sync_placement_edits(Some(&door), &[x(), y()]);
-        assert_eq!(
-            drafts.placement_value_edits.len(),
-            2,
-            "kept across frames of one draft"
-        );
-        drafts.sync_placement_edits(Some(&door), &[x()]);
-        assert_eq!(
-            drafts.placement_value_edits,
-            [buffered(x(), "5 mm")],
-            "y's row left"
-        );
-        drafts.sync_placement_edits(Some(&reloaded), &[x()]);
-        assert!(
-            drafts.placement_value_edits.is_empty(),
-            "a reload drops the edits"
-        );
-        drafts.placement_value_edits = vec![buffered(x(), "5 mm")];
-        drafts.sync_placement_edits(
-            Some(&PlaceDoor {
-                placement: RecipeNodeId::new(0, 9),
-                base: base(Vec::new()),
-            }),
-            &[x()],
-        );
-        assert!(
-            drafts.placement_value_edits.is_empty(),
-            "another door drops the edits"
-        );
-        drafts.placement_value_edits = vec![buffered(x(), "5 mm")];
-        drafts.sync_placement_edits(None, &[]);
-        assert!(
-            drafts.placement_value_edits.is_empty(),
-            "a closed editor holds none"
-        );
+        drafts.sync_placement_door(Some((&door(7, Vec::new()), &seven)));
+        drafts
+            .placement_fields
+            .refuse(Value(x()), "5 deg".to_owned());
+        drafts
+            .placement_fields
+            .refuse(Value(y()), "7 deg".to_owned());
+        let reloaded = door(7, pncad::document::stand().bundle());
+        drafts.sync_placement_door(Some((&reloaded, &seven)));
+        drafts.retain_placement_values(None);
+        assert_eq!(drafts.placement_fields.refused(&Value(x())), Some("5 deg"));
+        drafts.retain_placement_values(Some(&[x()]));
+        assert_eq!(drafts.placement_fields.refused(&Value(x())), Some("5 deg"));
+        assert_eq!(drafts.placement_fields.refused(&Value(y())), None);
+        assert!(drafts.take_dropped().is_empty(), "nothing was left");
+        for next in [Some((&door(9, Vec::new()), &nine)), None] {
+            drafts.sync_placement_door(Some((&reloaded, &seven)));
+            drafts
+                .placement_fields
+                .refuse(Value(x()), "5 deg".to_owned());
+            drafts.take_dropped();
+            drafts.sync_placement_door(next);
+            assert!(drafts.placement_fields.refused.is_empty());
+            assert_eq!(drafts.take_dropped().len(), 1);
+        }
+        drafts.sync_placement_door(Some((&reloaded, &seven)));
+        drafts.sync_placement_door(None);
+        assert!(drafts.take_dropped().is_empty(), "it held nothing");
     }
 
     #[test]
@@ -3560,6 +3758,47 @@ mod tests {
         (doc, Drafts::default(), profile)
     }
 
+    /// **A constant zero in a profile is a number to its editor.** On a
+    /// triangle whose zeros are the constant and whose other lengths are
+    /// in `mm`: a new loop's radius is written in `mm`, the zeros
+    /// counting for no unit; a corner re-aimed at the start drops its
+    /// zero without being told an expression drives it; and `(0)` typed
+    /// at an argument is held as the zero the slot will hold.
+    #[test]
+    fn a_constant_zero_is_a_number_to_the_profile_editor() {
+        let tol = Tol::witness();
+        let doc = Doc::empty_derived("drafts-zeros", tol);
+        let zero = || Formula::zero(Dimension::Length);
+        let mm = pncad::quantity::unit_by_symbol("mm").expect("a unit");
+        let five = || Formula::literal_with_unit(0.005, Dimension::Length, mm).expect("finite");
+        let node = Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(vec![
+                ProgramStep::At([zero(), zero()]),
+                ProgramStep::LineTo(ProgramTarget::Point([five(), zero()])),
+                ProgramStep::LineTo(ProgramTarget::Point([five(), five()])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])],
+            ids: Vec::new(),
+            on: None,
+        });
+        let (doc, profile) = try_inserted(&doc, node, tol).expect("a profile");
+        let mut drafts = Drafts::default();
+        let edit = drafts.profile_edit(&doc, profile).expect("held");
+        assert_eq!(
+            edit.authored_unit(StepArg::Radius, Notation::CANONICAL),
+            Some(mm),
+            "the unit its author writes lengths in"
+        );
+        let entry = super::HeldEntry::Text("(0)".to_owned());
+        edit.write_entry((0, 2), StepArg::TargetY, &entry, &doc)
+            .expect("a zero is admitted at a length");
+        let drawn = &edit.steps(&doc, tol)[0][2];
+        assert!(drawn.is_ok(), "its row still draws fields: {drawn:?}");
+        edit.revert();
+        edit.set_step(&doc, (0, 1), Step::LineTo(Target::Start));
+        assert_eq!(edit.dropped_drivers(), Vec::new(), "no expression is lost");
+    }
+
     /// The held loop 0 of `edit` at plain numbers, as `doc` reads it.
     fn drawn_steps(edit: &ProfileEdit, doc: &Doc<ProfileProgram>) -> Vec<Step<f64>> {
         edit.shapes(doc, Tol::witness())
@@ -3597,8 +3836,14 @@ mod tests {
             assert!(!edit.differs_from_base(), "row {at}: nothing to offer");
             assert!(edit.discardable(), "row {at}: a blank row is discarded");
             let steps = drawn_steps(edit, &doc);
-            let placed =
-                sketch::placed_step(Verb::LineTo, None, (&steps[..at], &steps[at..]), None, tol);
+            let placed = sketch::placed_step(
+                (Verb::LineTo, None),
+                None,
+                (&steps[..at], &steps[at..]),
+                None,
+                Notation::CANONICAL,
+                tol,
+            );
             edit.edit_row(
                 0,
                 RowEdit::Replace {
@@ -3677,7 +3922,14 @@ mod tests {
             "a blank row offers nothing"
         );
         let steps = drawn_steps(edit, &before);
-        let placed = sketch::placed_step(Verb::LineTo, None, (&steps[..4], &steps[4..]), None, tol);
+        let placed = sketch::placed_step(
+            (Verb::LineTo, None),
+            None,
+            (&steps[..4], &steps[4..]),
+            None,
+            Notation::CANONICAL,
+            tol,
+        );
         edit.edit_row(
             0,
             RowEdit::Replace {

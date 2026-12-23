@@ -26,14 +26,15 @@ fn marks(s: f64) -> editor_core::TraceMarks {
     };
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
         .map(|(x, y): (f64, f64)| Point3::new(x * c, y, x * s));
-    let face = editor_core::TracedFace {
+    let face = editor_core::trace::TracedFace {
         surface: Ok(surface),
         sense: true,
+        nappe: Ok(None),
         cover: Ok(geom::cover::Cover::points(corners.to_vec()).unwrap()),
         sketch_to_body: RigidMotion::identity(),
         body_to_sketch: RigidMotion::identity(),
     };
-    editor_core::trace_marks(&face, Point2::new(0.0, 0.0), 1.0, 8, band).unwrap()
+    editor_core::trace::trace_marks(&face, Point2::new(0.0, 0.0), 1.0, 8, band).unwrap()
 }
 
 /// At `s = 3·10⁻⁹` every ray along `x` stands within the band of the face

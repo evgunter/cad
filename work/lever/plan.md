@@ -47,10 +47,9 @@ lanes to their merges, and the two tracks speak through each other's
 
 | unit | PR, branch | run by |
 |---|---|---|
-| the face-pair door (H, dual) | PR 9767, `oneround/face-pair-door`, into PR 7948's branch | ONEROUND |
 | a gathered cone's tie (M, single) | `oneround/gathered-tie`, off main | ONEROUND |
 | the line hinge (H, dual) | `lever/line-hinge`, into PR 7948's branch | LEVER |
-| what a split reads of a face (M, dual) | `lever/split-face`, into PR 7948's branch; planning, builds after the corners' first PR and `restfront/check4-meter` | LEVER |
+| what a split reads of a face (M, dual) | `lever/split-face`, into PR 7948's branch, two PRs: PR 10108, in review; the second builds after the corners' first PR and RESTFRONT's PR 10099 | LEVER |
 | the side between two edges at a corner (H, dual) | `lever/corner-side`, on `lever/ev-one-sided`, into PR 7948's branch | LEVER |
 
 ONEROUND's briefs, which a new brief can name, are on `oneround/briefs`.

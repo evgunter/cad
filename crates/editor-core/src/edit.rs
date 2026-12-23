@@ -19,7 +19,8 @@ use crate::formula::{Formula, FreshFault, LowerFault, NameFault, SlotRoot};
 use crate::meta::{MetaValue, MetaVersionError};
 use crate::names::{EntityKind, ProfileEdgeRef};
 use crate::node::{
-    AssertionBoundFault, Node, RecipeNodeId, SlotDimensionFault, SlotId, StableName, StepId,
+    AssertionBoundFault, Node, RecipeNodeId, SlotDimension, SlotDimensionFault, SlotId, StableName,
+    StepId,
 };
 use crate::say;
 use crate::sentence;
@@ -85,9 +86,9 @@ impl From<crate::Operand> for SlotValue {
     serialize = "P::Authored: serde::Serialize",
     deserialize = "P::Authored: serde::Deserialize<'de>"
 ))]
-pub enum DocEdit<P: crate::ProfilePayload> {
+pub enum DocEdit<P: crate::program::ProfilePayload> {
     /// Insert a node; the new [`RecipeNodeId`] is minted from the
-    /// document's mint chain ([`crate::Mint`]) and returned in the
+    /// document's mint chain ([`crate::mint::Mint`]) and returned in the
     /// [`EditRecord`]. Input refs must resolve to EXISTING nodes —
     /// which is also why insertion can never create a cycle.
     InsertNode {
@@ -766,13 +767,13 @@ pub enum DocEdit<P: crate::ProfilePayload> {
     },
 }
 
-impl<P: crate::ProfilePayload> DocEdit<P> {
+impl<P: crate::program::ProfilePayload> DocEdit<P> {
     /// **The edit giving the binder `binder` also the yields `more`**,
     /// after what it yields in `doc` ([`DocEdit::SetYields`]): the one
     /// spelling of "this binder yields one more", a yield it already
     /// writes kept once.
     #[must_use]
-    pub fn yielding_more<Q: crate::ProfilePayload>(
+    pub fn yielding_more<Q: crate::program::ProfilePayload>(
         doc: &Doc<Q>,
         binder: VarId,
         more: &[VarId],
@@ -892,7 +893,7 @@ impl<P: crate::ProfilePayload> DocEdit<P> {
 
 /// **Where an expression an edit carries sits**, as the refusal of a
 /// read in it names the address: a slot, or the node's payload (the
-/// expressions no slot addresses).
+/// expression no slot addresses).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ExprSite {
     /// A slot expression.
@@ -1033,7 +1034,7 @@ impl Lowering {
     /// Mints the edit's fresh table into `new`: each entry a variable
     /// under the entry's name, or none, its definition lowered in the
     /// document's names and the entries before it.
-    fn start<P: crate::ProfilePayload>(
+    fn start<P: crate::program::ProfilePayload>(
         new: &mut Doc<P>,
         fresh: &[FreshEntry],
     ) -> Result<Self, EditError> {
@@ -1166,7 +1167,10 @@ impl Lowering {
     /// `new`: every fresh entry is read ([`EditError::FreshUnread`]),
     /// and no definition it minted outgrows the expansion bound. The
     /// answer is the variables the fresh table minted, entry by entry.
-    fn finish<P: crate::ProfilePayload>(self, new: &Doc<P>) -> Result<Vec<VarId>, EditError> {
+    fn finish<P: crate::program::ProfilePayload>(
+        self,
+        new: &Doc<P>,
+    ) -> Result<Vec<VarId>, EditError> {
         if !self.fresh.is_empty() {
             let readers = new.reader_counts();
             if let Some(index) = self
@@ -1189,7 +1193,7 @@ impl Lowering {
 
 /// **An anonymous variable minted into `new`** (VR6): the id drawn
 /// from the mint chain by its kind and what it holds
-/// ([`crate::Mint`]'s anonymous draw), the definition checked as a
+/// ([`crate::mint::Mint`]'s anonymous draw), the definition checked as a
 /// declare's is.
 fn mint_anonymous<P>(new: &mut Doc<P>, def: WrittenDef) -> Result<VarId, EditError> {
     check_var_def(
@@ -1263,7 +1267,7 @@ impl<K> WalkFault<K> {
 /// stores in one walk ([`lower_value`]), a fault refusing at its
 /// address, slots before payload in their table order. `spoken` speaks
 /// the node a refusal names.
-fn lower_node<P: crate::ProfilePayload>(
+fn lower_node<P: crate::program::ProfilePayload>(
     new: &mut Doc<P>,
     lowering: &Lowering,
     node: &Node<P::Authored, Formula>,
@@ -1275,9 +1279,8 @@ fn lower_node<P: crate::ProfilePayload>(
         .into_iter()
         .map(|(slot, formula)| (ExprSite::Slot(slot), formula))
         .chain(
-            crate::node::payload_exprs(node)
+            crate::node::payload_expr(node)
                 .into_iter()
-                .flatten()
                 .map(|formula| (ExprSite::Payload, formula)),
         )
         .collect();
@@ -1310,14 +1313,21 @@ fn zero_at_its_slots<P: Clone + crate::program::SlotPayload<Formula>>(
 ) -> Node<P, Formula> {
     let mut node = node.clone();
     for (slot, formula) in node.rows_mut() {
-        zero_at(slot, formula);
+        zero_at(slot.dimension(), formula);
+    }
+    // A value claim's bound stands at its value's dimension.
+    if let Node::Assertion(crate::Claim::Value { value, bound, .. }) = &mut node {
+        zero_at(Some(value.dim()), bound);
     }
     node
 }
 
 /// **Whether `slot` admits `formula`** — D6's slot rule, refused as
 /// the edit door refuses it: a formula whose dimension is not the one
-/// the slot's address fixes, a lone `0` excepted (VR6). Every door that
+/// the slot's address fixes, a lone `0` excepted (VR6). At a
+/// [`SlotId::Bound`] the address fixes none, so every formula passes
+/// here, and what the bound takes is asked of the document
+/// ([`Doc::slot_dimension`]). Every door that
 /// writes one formula at one slot asks this; a caller holding a formula
 /// it has not written yet (a GUI's draft) asks it ahead of the write,
 /// in the door's own words.
@@ -1340,9 +1350,9 @@ pub fn slot_admits(slot: SlotId, formula: &Formula) -> Result<(), EditError> {
     }
 }
 
-/// A lone `0` at `slot`, read at the slot's dimension (VR6).
-fn zero_at(slot: SlotId, formula: &mut Formula) {
-    if let Some(dim) = slot.dimension()
+/// A lone `0` at a slot, read at the slot's dimension (VR6).
+fn zero_at(slot: Option<Dimension>, formula: &mut Formula) {
+    if let Some(dim) = slot
         && formula.is_zero()
     {
         *formula = Formula::zero(dim);
@@ -1353,7 +1363,7 @@ fn zero_at(slot: SlotId, formula: &mut Formula) {
 /// walk order of [`Node::try_map_slots`] ([`lower_operand`] each). A
 /// placer re-pointed in place keeps its output's kind: `fixed` is that
 /// kind, which its operand must have.
-fn lower_reads<P: crate::ProfilePayload>(
+fn lower_reads<P: crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
     node: &Node<P::Authored, Formula>,
     fixed: Option<VarKind>,
@@ -1396,7 +1406,7 @@ fn lower_reads<P: crate::ProfilePayload>(
 /// axis, a split's two halves) refuses the sugar
 /// ([`EditError::AmbiguousOutput`], naming its ports): the read spells
 /// its port.
-fn lower_operand<P: crate::ProfilePayload>(
+fn lower_operand<P: crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
     spoken: &impl Fn() -> SpokenNode,
     slot: SlotId,
@@ -1408,7 +1418,7 @@ fn lower_operand<P: crate::ProfilePayload>(
 
 /// [`lower_operand`] read as `reader` reads: the seat's own reader,
 /// or, for a selection's body, [`Reader::Observes`].
-fn lower_read<P: crate::ProfilePayload>(
+fn lower_read<P: crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
     spoken: &impl Fn() -> SpokenNode,
     slot: SlotId,
@@ -1530,7 +1540,7 @@ fn lower_read<P: crate::ProfilePayload>(
 /// does not admit refuses ([`EditError::PoseShape`]). A pose defined at
 /// two seats is two variables; a seat shares one by reading it by id or
 /// name.
-fn mint_pose<P: crate::ProfilePayload>(
+fn mint_pose<P: crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
     spoken: &impl Fn() -> SpokenNode,
     slot: SlotId,
@@ -1690,7 +1700,7 @@ pub(crate) fn selection_body_kind(slot: SlotId) -> crate::SlotKind {
 /// index that is no written count ([`crate::var::SelectionFault::SideIndex`]).
 /// The edit door asks it of every selection a seat reads, and the load
 /// door of every selection it holds.
-pub(crate) fn selection_body_fault<P: crate::ProfilePayload>(
+pub(crate) fn selection_body_fault<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     slot: SlotId,
     body: &crate::BodyRead<VarId>,
@@ -1774,7 +1784,7 @@ pub(crate) fn written_member<P>(doc: &Doc<P>, body: &crate::BodyRead<VarId>) -> 
 /// anonymous selection variable minted for the seat to read. A
 /// selection authored at two seats is two variables. A member read is
 /// stored as written: `xs[k]` reads one member, and `xs` the family.
-fn mint_selection<P: crate::ProfilePayload>(
+fn mint_selection<P: crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
     spoken: &impl Fn() -> SpokenNode,
     slot: SlotId,
@@ -1882,7 +1892,7 @@ fn mint_selection<P: crate::ProfilePayload>(
 /// and `⊔` operands ([`pick_fault`]), and one anonymous pick variable
 /// minted for the seat to read. An instance's path is in its part, which
 /// the door does not hold: its pieces are the evaluation's to answer.
-fn mint_pick<P: crate::ProfilePayload>(
+fn mint_pick<P: crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
     spoken: &impl Fn() -> SpokenNode,
     slot: SlotId,
@@ -1921,7 +1931,7 @@ fn mint_pick<P: crate::ProfilePayload>(
 /// that source, shared: the seat reads it, and VR2 asks for its name where
 /// it is anonymous and read already. Any other read mints one anonymous
 /// source for the seat to read. A member read is stored as written.
-fn mint_source<P: crate::ProfilePayload>(
+fn mint_source<P: crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
     spoken: &impl Fn() -> SpokenNode,
     slot: SlotId,
@@ -1959,7 +1969,7 @@ fn mint_source<P: crate::ProfilePayload>(
 /// a `Count` lowered in the document's names and the edit's fresh
 /// table — a lone variable as itself, any other formula an anonymous
 /// definition the source alone reads.
-fn lower_source_decl<P: crate::ProfilePayload>(
+fn lower_source_decl<P: crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
     lowering: &Lowering,
     var: &SpokenVar,
@@ -2120,7 +2130,7 @@ fn selection_entity(expected: crate::SlotKind, names: &[StableName]) -> EntityKi
 /// live, and then [`Doc::read_fault`] — the load door's rule too —
 /// rendered in this module's vocabulary.
 #[allow(clippy::too_many_arguments)] // the read and its seat, whole: one caller
-fn check_read<P: crate::ProfilePayload>(
+fn check_read<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     spoken: &impl Fn() -> SpokenNode,
     slot: SlotId,
@@ -2265,7 +2275,7 @@ pub fn pose_into<P>(doc: &mut Doc<P>, def: crate::pose::PoseDef) -> VarId {
 ///
 /// An operand or a formula that does not lower in `doc`.
 #[doc(hidden)]
-pub fn lower_node_into<P: crate::ProfilePayload>(
+pub fn lower_node_into<P: crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
     node: &Node<P::Authored, Formula>,
 ) -> Result<Node<P>, EditError> {
@@ -2401,7 +2411,7 @@ pub enum IndexFault {
 /// [`check_definition`] gives a faulty read of `var`'s definition; an
 /// index its count lowered so, and what it is within an index of the
 /// document.
-fn lower_decl<P: crate::ProfilePayload>(
+fn lower_decl<P: crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
     lowering: &Lowering,
     var: &SpokenVar,
@@ -2472,7 +2482,7 @@ fn lower_loops<P>(
         let mut lp = lp.clone();
         for ((step, arg), formula) in lp.rows_mut() {
             let loop_ = crate::program::program_index(li);
-            zero_at(SlotId::Profile { loop_, step, arg }, formula);
+            zero_at(SlotId::Profile { loop_, step, arg }.dimension(), formula);
         }
         let lp = &lp;
         let rows: Vec<(SlotId, &Formula)> = lp
@@ -2769,9 +2779,8 @@ impl LoftFault {
 /// expression's variable leaves, and the edit door refuses THREE facts
 /// about a leaf it writes — a name no variable holds, a kind the
 /// variable does not have, a variable the document does not hold — at
-/// TWO addresses: a slot expression and a payload expression (a
-/// measured expression's value leaf, an assertion's bound — the
-/// expressions no slot addresses). Those six meanings are named as the
+/// TWO addresses: a slot expression and a payload expression (an
+/// assertion's value, which no slot addresses). Those six meanings are named as the
 /// product `{Slot,Payload}` x `{UnknownVarName,VarKind,UnresolvedVar}`:
 /// the ADDRESS leads, the FACT trails. The load door's kind facts
 /// ([`crate::SnapshotError::SlotVarKind`],
@@ -2830,9 +2839,9 @@ pub enum EditError {
     },
     /// An edit that CREATES or MODIFIES a profile program wrote a step
     /// order its lattice of verbs refuses
-    /// ([`crate::ProfilePayload::lattice`]), or, for a `SetProgram`
+    /// ([`crate::program::ProfilePayload::lattice`]), or, for a `SetProgram`
     /// whose names spell a kept step's piece, a program whose pieces
-    /// cannot be named ([`crate::ProfilePayload::partition`]). No
+    /// cannot be named ([`crate::program::ProfilePayload::partition`]). No
     /// value is read (`[recipe.doors]`): a program whose values refuse
     /// is admitted and refused typed at evaluation.
     ProfileProgramRefused {
@@ -3020,7 +3029,7 @@ pub enum EditError {
     },
     /// `SetProgram` aimed at a node that holds no profile or path program: a
     /// node of another kind, or a `Node::Profile` over a payload that
-    /// carries no program ([`crate::ProfilePayload::loops`] answers
+    /// carries no program ([`crate::program::ProfilePayload::loops`] answers
     /// `None` — the `Doc<P>` test payloads). Replacing "the program"
     /// of a node that has none is a different sentence, not a smaller
     /// version of this edit.
@@ -3131,8 +3140,8 @@ pub enum EditError {
         /// The reading slot.
         slot: SlotId,
     },
-    /// A PAYLOAD expression — a measured expression's value leaf, an
-    /// assertion's bound, the expressions no slot addresses — reads a
+    /// A PAYLOAD expression — an assertion's value, which no slot
+    /// addresses — reads a
     /// name the document does not hold. The address is the NODE rather
     /// than a slot, so the arm says so instead of borrowing a slot name
     /// from a node that has one.
@@ -4112,7 +4121,7 @@ impl EditError {
     /// that say a node is not live — said from a version that holds it
     /// again, `X "plate" is not live` would contradict itself.
     #[must_use]
-    pub fn respoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> Self {
+    pub fn respoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> Self {
         let mut again = self.clone();
         match &mut again {
             Self::UnknownSlot { id, slot: _ } => {
@@ -4735,7 +4744,11 @@ impl EditError {
                 tail.recourse(f, format_args!("set it with a structural edit"))
             }
             Self::NotStructuralSlot { slot } => {
-                write!(f, "slot {} is continuous, not structural", slot.label())?;
+                match slot {
+                    // A bound may be a count, and still shapes nothing.
+                    SlotId::Bound => write!(f, "slot {} is not a structural count", slot.label()),
+                    _ => write!(f, "slot {} is continuous, not structural", slot.label()),
+                }?;
                 tail.recourse(f, format_args!("set it with a continuous edit"))
             }
             Self::PayloadUnknownVarName { name, node } => {
@@ -4785,15 +4798,14 @@ impl EditError {
                     f,
                     by.mention(node),
                     format_args!(
-                        " bounds {} {measured} value with {} {bound} expression — an assertion \
-                     compares like with like or not at all",
+                        " bounds {} {measured} with {} {bound}",
                         measured.article(),
                         bound.article()
                     )
                 )?;
                 tail.recourse(
                     f,
-                    format_args!("bound it with {} {measured} expression", measured.article()),
+                    format_args!("bound it with {} {measured}", measured.article()),
                 )
             }
             Self::ConstructionReadsObserved { node, slot, var } => {
@@ -6597,7 +6609,7 @@ impl core::fmt::Display for Maintenance {
 /// node it names (`dm7_delete_strands`'s
 /// `a_carrier_deleted_with_the_node_it_names_reports_nothing`
 /// measures it).
-fn stranded_references<P: crate::ProfilePayload>(
+fn stranded_references<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     doc: &Doc<P>,
     deleted: RecipeNodeId,
@@ -6635,7 +6647,7 @@ fn stranded_references<P: crate::ProfilePayload>(
 /// read the delete of `deleted` took: the operation defining it, in
 /// `before`. A copy carries its source's names, so a name read in a
 /// copy goes with the copy whichever node minted it.
-fn body_went<P: crate::ProfilePayload>(
+fn body_went<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     carrier: NameCarrier<'_>,
     deleted: RecipeNodeId,
@@ -6687,7 +6699,7 @@ fn settle_step_ids(
     old: &[Vec<StepId>],
     new: &[crate::program::LoopProgram],
     ids: &[Vec<Option<StepId>>],
-    mint: &mut crate::Mint,
+    mint: &mut crate::mint::Mint,
 ) -> Result<(Vec<Vec<StepId>>, std::collections::BTreeSet<StepId>), EditError> {
     use crate::program::{StepIdFault, program_index};
     let refuse = |fault| EditError::StepIdsRefused {
@@ -6730,13 +6742,13 @@ fn settle_step_ids(
 /// **What a `SetProgram` changed of the partition its node's program
 /// draws** (REFERENCES.md DM7): the steps it kept, and the partition
 /// the old and the new program's structure each draw at generic
-/// values ([`crate::ProfilePayload::partition`]), read off each program
+/// values ([`crate::program::ProfilePayload::partition`]), read off each program
 /// alone. No value is read, so the same values written by any door
 /// report the same.
 struct Reshaped {
     kept: std::collections::BTreeSet<StepId>,
-    before: crate::ProfilePartition,
-    after: crate::ProfilePartition,
+    before: crate::program::ProfilePartition,
+    after: crate::program::ProfilePartition,
 }
 
 impl Reshaped {
@@ -6780,7 +6792,7 @@ impl Reshaped {
 /// ([`Reshaped`]), `None` where no name in `doc` spells a piece of a
 /// step it keeps ([`StableName::step_pieces`]), so nothing kept can be
 /// taken.
-fn reshaped<P: crate::ProfilePayload>(
+fn reshaped<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     node: RecipeNodeId,
     old: &P,
@@ -6825,7 +6837,7 @@ fn reshaped<P: crate::ProfilePayload>(
 /// minted the name does not enter. The rows speak their nodes from
 /// `before`, a kept step where `doc` draws it and a dropped one where
 /// it sat in `before` ([`crate::SpokenName::steps_respoken`]).
-fn stranded_steps<P: crate::ProfilePayload>(
+fn stranded_steps<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     doc: &Doc<P>,
     dropped: &std::collections::BTreeSet<StepId>,
@@ -6883,7 +6895,7 @@ fn stranded_steps<P: crate::ProfilePayload>(
 /// carries the same kind or key: which value survives would be an
 /// auto-pick. The store half of [`DocEdit::Rebind`]'s name rewrite,
 /// speaking its refusal from `before`, the document the door was handed.
-fn move_appearance_record<P: crate::ProfilePayload>(
+fn move_appearance_record<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     store: &mut crate::appearance::AppearanceMap,
     moved: crate::appearance::AppearanceRecord,
@@ -7031,7 +7043,7 @@ impl MaintenanceNet {
     /// The rows that survive, against `start` — the document the first
     /// pushed edit was applied to — and `end`, the one the last
     /// produced.
-    pub fn finish<P: crate::ProfilePayload>(
+    pub fn finish<P: crate::program::ProfilePayload>(
         self,
         start: &Doc<P>,
         end: &Doc<P>,
@@ -7081,10 +7093,10 @@ impl MaintenanceNet {
 /// **Whether `doc`'s structure draws everything `name` denotes of a
 /// profile** ([`StableName::referents`]): each referent's steps are
 /// held by a profile of `doc` whose partition holds it
-/// ([`crate::ProfilePayload::partition`]). No value is read, so a value
+/// ([`crate::program::ProfilePayload::partition`]). No value is read, so a value
 /// that leaves a piece undrawn neither keeps a strand nor takes one
 /// back.
-fn drawn<P: crate::ProfilePayload>(doc: &Doc<P>, name: &StableName) -> bool {
+fn drawn<P: crate::program::ProfilePayload>(doc: &Doc<P>, name: &StableName) -> bool {
     let referents = name.referents();
     !referents.is_empty()
         && referents.iter().all(|referent| {
@@ -7122,7 +7134,7 @@ fn drawn<P: crate::ProfilePayload>(doc: &Doc<P>, name: &StableName) -> bool {
 ///
 /// Nothing is written anywhere until a caller takes the [`Recorded`]
 /// up, so undo is the caller keeping the document it started from.
-pub struct Recording<'a, P: crate::ProfilePayload> {
+pub struct Recording<'a, P: crate::program::ProfilePayload> {
     start: &'a Doc<P>,
     produced: Option<Doc<P>>,
     refused: Option<EditError>,
@@ -7132,7 +7144,7 @@ pub struct Recording<'a, P: crate::ProfilePayload> {
     tol: Tol,
 }
 
-impl<'a, P: Clone + crate::ProfilePayload> Recording<'a, P> {
+impl<'a, P: Clone + crate::program::ProfilePayload> Recording<'a, P> {
     /// An action starting from `doc`, each edit applied at `tol`
     /// ([`apply`]).
     pub fn start(doc: &'a Doc<P>, tol: Tol) -> Self {
@@ -7344,7 +7356,7 @@ impl<'a, P: Clone + crate::ProfilePayload> Recording<'a, P> {
 /// document it produced and the record of how. Undo is the caller
 /// keeping the document the recording started from.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Recorded<P: crate::ProfilePayload> {
+pub struct Recorded<P: crate::program::ProfilePayload> {
     /// The document the last edit produced; the start's, unchanged,
     /// when the action recorded no edit.
     pub doc: Doc<P>,
@@ -7375,7 +7387,7 @@ pub struct Recorded<P: crate::ProfilePayload> {
 /// name inside its own, `From { read, of: <the part's name> }`). The
 /// rule follows each embedded name and not only the outer one (issue
 /// `a-takeovers-rebind-cannot-reach-part-spelled-names`).
-fn check_name_steps<P: crate::ProfilePayload>(
+fn check_name_steps<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     doc: &Doc<P>,
     name: &StableName,
@@ -7404,7 +7416,7 @@ fn check_name_steps<P: crate::ProfilePayload>(
 /// ([`EditError::AppearanceBodyNotARead`]).
 /// `doc` is the document being written, `before` the one the door was
 /// handed.
-fn check_appearance_body<P: crate::ProfilePayload>(
+fn check_appearance_body<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     doc: &Doc<P>,
     body: VarId,
@@ -7629,7 +7641,10 @@ fn standing_var<P>(
 /// document holds, at its kind; it does not read itself back (VR3);
 /// and no variable's expansion outgrows [`DEFINITION_NODE_BOUND`].
 /// A free definition reads nothing and passes.
-fn check_definition<P: crate::ProfilePayload>(new: &Doc<P>, id: VarId) -> Result<(), EditError> {
+fn check_definition<P: crate::program::ProfilePayload>(
+    new: &Doc<P>,
+    id: VarId,
+) -> Result<(), EditError> {
     // A source joins the recipe graph: what reads it reads its body, so
     // a definition reading downstream of its own placements is a cycle
     // through nodes (`bracket = F`, `F = fillet(C)`, `C = place(bracket)`)
@@ -7686,9 +7701,9 @@ fn check_definition<P: crate::ProfilePayload>(new: &Doc<P>, id: VarId) -> Result
 ///   them here would miss the next kind as each review round found; the
 ///   load's check reads every one, so the door writes nothing the load
 ///   refuses, by construction. A payload no load reads (a test's own
-///   profile type, [`crate::ProfilePayload::evaluable`]) has no load
+///   profile type, [`crate::program::ProfilePayload::evaluable`]) has no load
 ///   check to ask.
-pub(crate) fn check_source_readers<P: crate::ProfilePayload>(
+pub(crate) fn check_source_readers<P: crate::program::ProfilePayload>(
     new: &Doc<P>,
     id: VarId,
 ) -> Result<(), EditError> {
@@ -7754,7 +7769,7 @@ fn expansion_refusal<P>(new: &Doc<P>) -> Result<(), EditError> {
 
 /// Validate every slot of a node payload against slot dimensions and
 /// the variable table, keyed as `id` for error reporting.
-fn check_node_slots<P: crate::ProfilePayload>(
+fn check_node_slots<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     before: &Doc<P>,
     id: RecipeNodeId,
@@ -7764,8 +7779,8 @@ fn check_node_slots<P: crate::ProfilePayload>(
     // dimension its address fixes (VR4): a variable of another kind is
     // the read's kind fault. The formulas' own dimensions are the
     // lowering's question, asked before it.
-    for (slot, &var) in node.rows() {
-        let reader = Expr::var(var, slot.expr_dimension());
+    for (slot, var, dim) in node.slot_reads(doc) {
+        let reader = Expr::var(var, dim);
         check_reads(
             doc,
             &written(before, id, node),
@@ -7773,9 +7788,8 @@ fn check_node_slots<P: crate::ProfilePayload>(
             &reader,
         )?;
     }
-    // The variables the expressions no slot addresses read (E3/E10),
-    // each at the dimension its leaf, or its bound's measure, reads it.
-    for (var, dim) in node.payload_reads(doc).into_iter().flatten() {
+    // The variable the expression no slot addresses reads (E3/E10).
+    if let Some((var, dim)) = node.payload_read(doc) {
         let reader = Expr::var(var, dim);
         check_reads(doc, &written(before, id, node), ExprSite::Payload, &reader)?;
     }
@@ -7799,7 +7813,7 @@ fn check_node_slots<P: crate::ProfilePayload>(
 ///
 /// Liveness is the caller's, and is checked before this, so a list of
 /// dangling ids reports the dangling id rather than a count.
-fn check_node_inputs<P: crate::ProfilePayload>(
+fn check_node_inputs<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     id: RecipeNodeId,
     node: &Node<P>,
@@ -7824,7 +7838,7 @@ fn check_node_inputs<P: crate::ProfilePayload>(
 /// document never minted (issue
 /// `a-part-name-in-the-host-is-spelled-in-the-parts-ids`). There the
 /// node is checked only where it is one of this document's.
-fn check_appearance_name<P: crate::ProfilePayload>(
+fn check_appearance_name<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &Doc<P>,
     body: VarId,
@@ -7855,7 +7869,7 @@ fn check_appearance_name<P: crate::ProfilePayload>(
 ///
 /// `doc` is the document the door was handed, `new` the one being
 /// written.
-fn check_payload_refs<P: crate::ProfilePayload>(
+fn check_payload_refs<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &Doc<P>,
     node: &Node<P>,
@@ -7896,7 +7910,9 @@ fn check_payload_refs<P: crate::ProfilePayload>(
 /// write; a station or degree a value makes degenerate is evaluation's
 /// (`LoftError::DegenerateStacking`, the count's range). `None` for any
 /// other node.
-pub(crate) fn loft_structure_fault<P: crate::ProfilePayload>(node: &Node<P>) -> Option<LoftFault> {
+pub(crate) fn loft_structure_fault<P: crate::program::ProfilePayload>(
+    node: &Node<P>,
+) -> Option<LoftFault> {
     let Node::Loft { then, .. } = node else {
         return None;
     };
@@ -7945,7 +7961,7 @@ enum Writes {
 /// Nothing here reads a value (`[recipe.doors]`): what a value moves
 /// is evaluation's to judge. Acyclicity is the document's, asked once
 /// the node is written.
-fn check_written_node<P: crate::ProfilePayload>(
+fn check_written_node<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &Doc<P>,
     id: RecipeNodeId,
@@ -8009,7 +8025,7 @@ fn check_written_node<P: crate::ProfilePayload>(
 /// the slot's kind — a placer's operand at the shape its output was
 /// minted with (VR3) — and written over the node's read, under every
 /// check the insert door makes of a node ([`write_reads`]).
-fn set_operand<P: Clone + crate::ProfilePayload>(
+fn set_operand<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &mut Doc<P>,
     reported: &mut Vec<Maintenance>,
@@ -8057,7 +8073,7 @@ fn set_operand<P: Clone + crate::ProfilePayload>(
 /// refuses, the payload names it strands: a name whose minting node is
 /// no longer upstream of the node that carries it
 /// ([`Maintenance::Strand`] with [`Took::Reach`]).
-fn write_reads<P: crate::ProfilePayload>(
+fn write_reads<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &mut Doc<P>,
     reported: &mut Vec<Maintenance>,
@@ -8104,7 +8120,7 @@ fn taken_out_of_reach(
         .any(|node| was.contains(node) && !after.contains(node))
 }
 
-fn stranded_by_repoint<P: crate::ProfilePayload>(
+fn stranded_by_repoint<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     new: &Doc<P>,
     id: RecipeNodeId,
@@ -8229,7 +8245,7 @@ fn stranded_by_repoint<P: crate::ProfilePayload>(
 /// Reject cycles in the recipe DAG (spec D3/D6): a loop of reads
 /// ([`Doc::read_loop`], the walk the load door asks too), named by
 /// `edited` where it is on the loop.
-fn check_acyclic<P: crate::ProfilePayload>(
+fn check_acyclic<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     edited: Option<RecipeNodeId>,
 ) -> Result<(), EditError> {
@@ -8262,7 +8278,7 @@ fn loop_refusal(
 /// asks it before the write that answers it exists: a face whose chart
 /// is read off an evaluation, at the commit.
 #[must_use]
-pub fn reading_refusal<P: crate::ProfilePayload>(
+pub fn reading_refusal<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     node: RecipeNodeId,
     read: RecipeNodeId,
@@ -8275,7 +8291,7 @@ pub fn reading_refusal<P: crate::ProfilePayload>(
 /// first: the node of a [`DocEdit::SetParam`] (a re-target too), a
 /// [`DocEdit::SetMembers`], a [`DocEdit::SetLoftSections`] or a
 /// [`DocEdit::SetDrawnOn`]. Every other edit names none.
-fn edited_node<P: crate::ProfilePayload>(edit: &DocEdit<P>) -> Option<RecipeNodeId> {
+fn edited_node<P: crate::program::ProfilePayload>(edit: &DocEdit<P>) -> Option<RecipeNodeId> {
     match edit {
         DocEdit::SetParam { node, .. }
         | DocEdit::SetMembers { node, .. }
@@ -8839,7 +8855,7 @@ pub fn draw_on_face(
 
 /// [`fn@measure`]'s outcome: the action applied, and what it inserted.
 #[derive(Debug)]
-pub struct MeasureOutcome<P: crate::ProfilePayload> {
+pub struct MeasureOutcome<P: crate::program::ProfilePayload> {
     /// The document the action produced.
     pub doc: Doc<P>,
     /// The edits that produce `doc` from the start, one insert per
@@ -8859,7 +8875,7 @@ pub struct MeasureOutcome<P: crate::ProfilePayload> {
 /// # Errors
 ///
 /// The insert door's refusals; the document is untouched.
-pub fn measure<P: Clone + crate::ProfilePayload, R: Clone + Into<crate::Operand>>(
+pub fn measure<P: Clone + crate::program::ProfilePayload, R: Clone + Into<crate::Operand>>(
     doc: &Doc<P>,
     primitives: &[crate::measure::MeasurePrimitive<R>],
     tol: Tol,
@@ -8896,7 +8912,7 @@ pub fn measure<P: Clone + crate::ProfilePayload, R: Clone + Into<crate::Operand>
 /// nowhere, is last.
 ///
 /// The answer is empty for an id the document does not hold.
-pub fn cascade_delete_order<P: crate::ProfilePayload>(
+pub fn cascade_delete_order<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     id: RecipeNodeId,
 ) -> Vec<RecipeNodeId> {
@@ -8913,7 +8929,7 @@ pub fn cascade_delete_order<P: crate::ProfilePayload>(
 /// order the door accepts their deletes: consumers first, `id` last, a
 /// `new_space()` (scheduled nowhere) after everything. Empty for an id
 /// the document does not hold.
-pub(crate) fn walk_readers<P: crate::ProfilePayload>(
+pub(crate) fn walk_readers<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     id: RecipeNodeId,
     mut joins: impl FnMut(RecipeNodeId, &Node<P>) -> bool,
@@ -8953,7 +8969,7 @@ pub(crate) fn walk_readers<P: crate::ProfilePayload>(
 /// here — refs resolve, no cycles, dimension checks re-run on touched
 /// expressions (spec D6), and a mate being inserted passes the solve's
 /// own per-mate admission ([`EditError::MateRefused`]).
-pub fn apply<P: Clone + crate::ProfilePayload>(
+pub fn apply<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     edit: &DocEdit<P>,
     _tol: Tol,
@@ -8968,7 +8984,7 @@ pub fn apply<P: Clone + crate::ProfilePayload>(
 /// # Errors
 ///
 /// [`apply`]'s.
-pub fn apply_replayed<P: Clone + crate::ProfilePayload>(
+pub fn apply_replayed<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     edit: &DocEdit<P>,
     _tol: Tol,
@@ -8977,7 +8993,7 @@ pub fn apply_replayed<P: Clone + crate::ProfilePayload>(
 }
 
 /// [`apply`] and [`apply_replayed`]: one door.
-fn apply_with<P: Clone + crate::ProfilePayload>(
+fn apply_with<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     edit: &DocEdit<P>,
 ) -> Result<Applied<P>, EditError> {
@@ -8992,7 +9008,7 @@ fn apply_with<P: Clone + crate::ProfilePayload>(
 /// `[placement.spaces]` as one written whole is. A re-target is not:
 /// it is the one write that may leave reads in two spaces, reported
 /// ([`Maintenance::StrandedSpace`]) and refused at evaluation.
-fn repointed<P: crate::ProfilePayload>(edit: &DocEdit<P>) -> Option<RecipeNodeId> {
+fn repointed<P: crate::program::ProfilePayload>(edit: &DocEdit<P>) -> Option<RecipeNodeId> {
     match edit {
         DocEdit::SetParam {
             node,
@@ -9009,7 +9025,7 @@ fn repointed<P: crate::ProfilePayload>(edit: &DocEdit<P>) -> Option<RecipeNodeId
 /// [`apply_with`], refusing a space fault the edit leaves on `held`
 /// (the node it re-points), or none: a [`Recording`] holds its re-points
 /// to the rule once, when the action ends ([`Recording::finish`]).
-fn apply_spaced<P: Clone + crate::ProfilePayload>(
+fn apply_spaced<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     edit: &DocEdit<P>,
     held: Option<RecipeNodeId>,
@@ -9027,7 +9043,7 @@ fn apply_spaced<P: Clone + crate::ProfilePayload>(
 /// [`apply`] of the [`DocEdit::InsertNode`] of `node`, answering the
 /// id it minted beside the [`Applied`]: the same door, with the id
 /// in the type rather than in [`EditRecord::minted`]'s `Option`.
-pub(crate) fn apply_insert<P: Clone + crate::ProfilePayload>(
+pub(crate) fn apply_insert<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     node: &Node<P::Authored, Formula>,
 ) -> Result<(Applied<P>, RecipeNodeId), EditError> {
@@ -9045,7 +9061,7 @@ pub(crate) fn apply_insert<P: Clone + crate::ProfilePayload>(
 /// **Every edit door's frame**: `write` the edit into a copy of `doc`,
 /// then hold the result to the backstops every edit answers to. The
 /// input is untouched (spec D2).
-fn door<P: Clone + crate::ProfilePayload, T>(
+fn door<P: Clone + crate::program::ProfilePayload, T>(
     doc: &Doc<P>,
     held: Option<RecipeNodeId>,
     edited: Option<RecipeNodeId>,
@@ -9294,7 +9310,7 @@ type Inserted = (
 
 /// [`DocEdit::InsertNode`] of `node`, written into `new` (a copy of
 /// `doc`): the id it mints, or the door's refusal.
-fn insert_into<P: Clone + crate::ProfilePayload>(
+fn insert_into<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &mut Doc<P>,
     authored: &Node<P::Authored, Formula>,
@@ -9387,7 +9403,7 @@ fn insert_into<P: Clone + crate::ProfilePayload>(
 /// its address fixes (`Node::formula_dimension_fault`). The insert
 /// door and [`DocEdit::SetLoftSections`] lower through it, and both
 /// then write the node through [`check_written_node`].
-fn lower_authored<P: crate::ProfilePayload>(
+fn lower_authored<P: crate::program::ProfilePayload>(
     new: &mut Doc<P>,
     authored: &Node<P::Authored, Formula>,
     fresh: &[FreshEntry],
@@ -9417,7 +9433,7 @@ fn lower_authored<P: crate::ProfilePayload>(
 /// so the [`crate::MateRef`]s that name it still do. Answers the ids,
 /// in bundle order.
 fn mint_bundle(
-    mint: &mut crate::Mint,
+    mint: &mut crate::mint::Mint,
     placement: RecipeNodeId,
     bundle: &mut [crate::mate::Constraint],
     held: &[crate::node::ConstraintId],
@@ -9439,7 +9455,7 @@ fn mint_bundle(
 /// ([`crate::mate::solve::overconstrained`]), and a bundle with no mate
 /// writes every freedom ([`crate::mate::solve::unpinned`]), each read
 /// off the bundle's definitions, measuring nothing.
-fn admit_bundle_make_up<P: crate::ProfilePayload>(
+fn admit_bundle_make_up<P: crate::program::ProfilePayload>(
     new: &Doc<P>,
     placement: RecipeNodeId,
 ) -> Result<(), EditError> {
@@ -9474,7 +9490,7 @@ fn admit_bundle_make_up<P: crate::ProfilePayload>(
 /// ids it minted, the added mate's first, and the fresh table's
 /// variables.
 #[allow(clippy::too_many_arguments)]
-fn rebundle<P: Clone + crate::ProfilePayload>(
+fn rebundle<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &mut Doc<P>,
     reported: &mut Vec<Maintenance>,
@@ -9568,12 +9584,10 @@ fn reread_seated(
             Some(h) => doc.written(&crate::Expr::var(h.by, dim)),
             None => v.by.clone(),
         };
-        let was = if was.is_zero() {
-            Some(0.0)
-        } else {
-            was.literal_value()
-        };
-        if was.is_some_and(|was| seat::same_number(was, n, dim, band)) {
+        if was
+            .literal_or_zero()
+            .is_some_and(|was| seat::same_number(was, n, dim, band))
+        {
             continue;
         }
         let Some(by) = seat::number(n, dim) else {
@@ -9617,7 +9631,7 @@ fn held_bundle<P>(
 /// under the next placeholder. `along` is the slides a gesture read
 /// off the copy's geometry ([`crate::mate::turn::slides_left_along`]);
 /// `None` keeps and fills them in axis order, reading no geometry.
-fn rebundled<P: Clone + crate::ProfilePayload>(
+fn rebundled<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &Doc<P>,
     reported: &mut Vec<Maintenance>,
@@ -9751,7 +9765,7 @@ fn bundle_of_mut<P>(node: &mut Node<P>) -> Option<&mut Vec<crate::mate::Constrai
 /// replacing it, for `replace`), and admitted against the bundle before
 /// them as one write. The record's ids and the fresh table's variables
 /// come back.
-fn add_constraints<P: Clone + crate::ProfilePayload>(
+fn add_constraints<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &mut Doc<P>,
     placement: RecipeNodeId,
@@ -9835,7 +9849,7 @@ fn add_constraints<P: Clone + crate::ProfilePayload>(
 /// bundle as a whole, every value's freedom included, is
 /// [`admit_bundle_make_up`]'s. The one call every edit that writes a
 /// constraint (`DocEdit::writes_a_mates_datum`, a test roster) makes.
-fn admit_written_constraint<P: Clone + crate::ProfilePayload>(
+fn admit_written_constraint<P: Clone + crate::program::ProfilePayload>(
     new: &Doc<P>,
     placement: RecipeNodeId,
     constraint: crate::node::ConstraintId,
@@ -9890,7 +9904,7 @@ fn reversed_sides<P>(doc: &Doc<P>) -> Vec<(crate::mate::MateRef, Box<crate::mate
 /// One edit written into `new` (a copy of `doc`), its maintenance
 /// into `reported`: the record, or the door's refusal.
 #[allow(clippy::too_many_lines)] // one arm per DocEdit variant, each short
-fn write_edit<P: Clone + crate::ProfilePayload>(
+fn write_edit<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &mut Doc<P>,
     reported: &mut Vec<Maintenance>,
@@ -10226,12 +10240,19 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
                 // is.
                 (_, SlotValue::Read(read)) => {
                     let spoken = || doc.spoken(*node);
+                    held_slot(new, doc, *node, *slot)?;
+                    // At a bound any number is read here, and
+                    // `set_slot` holds its dimension to the claim's, in
+                    // the words a formula's is refused in.
                     let var = lower_operand(new, &spoken, *slot, read, slot.kind())?;
-                    std::borrow::Cow::Owned(Formula::var(
-                        var,
-                        slot.dimension()
-                            .unwrap_or_else(|| unreachable!("an operand slot is answered above")),
-                    ))
+                    let Some(dim) = new.vars.get(&var).and_then(|v| v.kind().dimension()) else {
+                        return Err(EditError::SlotUnresolvedVar {
+                            var: doc.spoken_var(var),
+                            node: spoken(),
+                            slot: *slot,
+                        });
+                    };
+                    std::borrow::Cow::Owned(Formula::var(var, dim))
                 }
             };
             let fresh = set_slot(new, doc, *node, *slot, &formula, fresh)?;
@@ -10285,14 +10306,15 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
                 .vars
                 .get(&var)
                 .and_then(|v| v.kind().dimension())
-                .unwrap_or_else(|| path.slot.expr_dimension());
+                .or_else(|| new.slot_dimension(path.node, path.slot).read_at());
             let off_tree = || EditError::PathOffTree {
                 node: doc.spoken(path.node),
                 slot: path.slot,
                 path: path.path.clone(),
             };
-            let root = new
-                .expansion_along(&Expr::var(var, dim), &path.path)
+            // An operand's read is no expression, and has no tree.
+            let root = dim
+                .and_then(|dim| new.expansion_along(&Expr::var(var, dim), &path.path))
                 .ok_or_else(off_tree)?;
             let rebuilt = Formula::from(&root)
                 .with_replaced(&path.path, expr.clone())
@@ -11030,7 +11052,7 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
 /// surviving names whose minting node just left
 /// ([`stranded_references`]). The mint log keeps the ids: they are
 /// never reused (D3). `before` is the document the door was handed.
-fn remove_node<P: crate::ProfilePayload>(
+fn remove_node<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     new: &mut Doc<P>,
     id: RecipeNodeId,
@@ -11052,7 +11074,7 @@ fn remove_node<P: crate::ProfilePayload>(
 
 /// The nodes of `doc` that read the selection `var`, in document order,
 /// spoken from `before`.
-fn selection_readers<P: crate::ProfilePayload>(
+fn selection_readers<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     doc: &Doc<P>,
     var: VarId,
@@ -11073,7 +11095,9 @@ fn selection_readers<P: crate::ProfilePayload>(
 /// **The selections of `doc` that go with the edit** (VR7): unnamed,
 /// with no reader left once the unread poses reading them go too. A
 /// name one holds is stranded by nothing.
-fn selections_going<P: crate::ProfilePayload>(doc: &Doc<P>) -> std::collections::BTreeSet<VarId> {
+fn selections_going<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+) -> std::collections::BTreeSet<VarId> {
     doc.unread_anonymous_vars()
         .into_iter()
         .filter(|id| doc.selection(*id).is_some())
@@ -11131,7 +11155,7 @@ fn reached<P>(doc: &Doc<P>, var: VarId, named: bool) -> Vec<VarId> {
 /// selection's body or through a pose written in place ([`seat_reads`]),
 /// in document order and within a node in field order, as the strand
 /// rows a removal reports, spoken from `before`, which still holds them.
-fn stranded_reads<P: crate::ProfilePayload>(
+fn stranded_reads<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     doc: &Doc<P>,
     removed: &[VarId],
@@ -11179,7 +11203,7 @@ fn lower_index<P>(
     formula: &Formula,
 ) -> Result<VarId, EditError> {
     let mut formula = formula.clone();
-    zero_at(slot, &mut formula);
+    zero_at(slot.dimension(), &mut formula);
     let formula = &formula;
     slot_admits(slot, formula)?;
     let var = Lowering::none()
@@ -11194,11 +11218,38 @@ fn lower_index<P>(
     Ok(var)
 }
 
+/// **What dimension a held slot takes** ([`Doc::slot_dimension`]),
+/// refused where the document holds no such node, or the node no such
+/// slot.
+fn held_slot<P: crate::program::ProfilePayload>(
+    new: &Doc<P>,
+    before: &Doc<P>,
+    id: RecipeNodeId,
+    slot: SlotId,
+) -> Result<SlotDimension, EditError> {
+    if !new.nodes.contains_key(&id) {
+        return Err(EditError::UnknownNode {
+            id: SpokenNode::absent(id),
+        });
+    }
+    // Whether the node HAS the slot is this door's own question: the
+    // subject is an address a caller named, and `SetParam` aimed at a
+    // radius on an extrude is a reachable mistake rather than the
+    // node-layer invariant `Node::formula_dimension_fault` asserts.
+    match new.slot_dimension(id, slot) {
+        SlotDimension::Absent => Err(EditError::UnknownSlot {
+            id: before.spoken(id),
+            slot,
+        }),
+        held => Ok(held),
+    }
+}
+
 /// Shared slot-write path: node exists, slot exists, dimension
 /// matches, the formula lowers and its reads hold — then the slot
 /// stores the variable it lowers to (VR4), its fresh table minted
 /// first.
-fn set_slot<P: Clone + crate::ProfilePayload>(
+fn set_slot<P: Clone + crate::program::ProfilePayload>(
     new: &mut Doc<P>,
     before: &Doc<P>,
     id: RecipeNodeId,
@@ -11206,35 +11257,32 @@ fn set_slot<P: Clone + crate::ProfilePayload>(
     formula: &Formula,
     fresh: &[FreshEntry],
 ) -> Result<Vec<VarId>, EditError> {
-    let Some(node) = new.nodes.get(&id) else {
-        return Err(EditError::UnknownNode {
-            id: SpokenNode::absent(id),
-        });
-    };
+    let takes = held_slot(new, before, id, slot)?.dimension();
     let spoken = before.spoken(id);
-    // Whether the node HAS the slot is this door's own question: the
-    // subject is an address a caller named, and `SetParam` aimed at a
-    // radius on an extrude is a reachable mistake rather than the
-    // node-layer invariant `Node::formula_dimension_fault` asserts.
-    let holds = match slot {
-        SlotId::Operand(operand) => node.operand_rows().iter().any(|(at, _)| *at == operand),
-        _ => node.expr(slot).is_some(),
-    };
-    if !holds {
-        return Err(EditError::UnknownSlot { id: spoken, slot });
-    }
     let mut formula = formula.clone();
-    zero_at(slot, &mut formula);
+    zero_at(takes, &mut formula);
     let formula = &formula;
     // D6's comparison, from its one home ([`slot_admits`]) — the same
     // rule the node-wide walk asks, of a formula the node does not
-    // hold yet.
+    // hold yet. A value claim's bound is held to its value instead
+    // (E10), in the words the insert refuses it with.
     slot_admits(slot, formula)?;
+    // Where nothing says what the slot takes, the formula does.
+    let dim = takes.unwrap_or(formula.dim());
+    if let Some(AssertionBoundFault { measured, bound }) =
+        AssertionBoundFault::against(dim, formula.dim())
+    {
+        return Err(EditError::AssertionDimension {
+            node: spoken,
+            measured,
+            bound,
+        });
+    }
     let lowering = Lowering::start(new, fresh)?;
     let var = lowering
         .slot(new, formula)
         .map_err(|fault| fault.at(new, spoken.clone(), ExprSite::Slot(slot)))?;
-    let reader = Expr::var(var, slot.expr_dimension());
+    let reader = Expr::var(var, dim);
     check_reads(new, &spoken, ExprSite::Slot(slot), &reader)?;
     let Some(target) = new.nodes.get_mut(&id).and_then(|n| n.expr_mut(slot)) else {
         return Err(EditError::UnknownSlot { id: spoken, slot });
@@ -11251,7 +11299,7 @@ fn set_slot<P: Clone + crate::ProfilePayload>(
 /// read a variable other than an anonymous one is reported
 /// ([`Maintenance::BoundDropped`]). The shape the claim already has is
 /// refused ([`BoundShapeFault::Unchanged`]).
-fn set_bound_shape<P: Clone + crate::ProfilePayload>(
+fn set_bound_shape<P: Clone + crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &mut Doc<P>,
     reported: &mut Vec<Maintenance>,
@@ -11366,7 +11414,7 @@ fn held_reads<P>(doc: &Doc<P>, var: VarId, out: &mut Vec<VarId>) {
     }
 }
 
-impl<P: Clone + crate::ProfilePayload> Doc<P> {
+impl<P: Clone + crate::program::ProfilePayload> Doc<P> {
     /// Method form of [`apply`] (spec D2's pure edit entry point —
     /// pure over the document and the reach).
     pub fn apply(&self, edit: &DocEdit<P>, tol: Tol) -> Result<Applied<P>, EditError> {
@@ -11610,7 +11658,7 @@ impl crate::Say for ProductReadFault {
 }
 
 /// **A yield rule, in the door's words** ([`YieldsFault`]).
-fn yields_fault<P: crate::ProfilePayload>(
+fn yields_fault<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     rule: crate::repetition::YieldRule,
 ) -> YieldsFault {
@@ -11635,7 +11683,10 @@ fn yields_fault<P: crate::ProfilePayload>(
 /// ([`EditError::Yields`]) — a redefinition that leaves a yield reading
 /// none of its binder's indices, say. `doc` is the document the edit
 /// entered and `new` the one it would leave.
-fn yields_door<P: crate::ProfilePayload>(doc: &Doc<P>, new: &Doc<P>) -> Result<(), EditError> {
+fn yields_door<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    new: &Doc<P>,
+) -> Result<(), EditError> {
     let before = doc.yield_faults();
     match new
         .yield_faults()
@@ -11666,7 +11717,7 @@ impl core::fmt::Display for ProductReadFault {
 /// the read (it resolves to nothing, to another kind, or picks no
 /// piece); any other refusal (an index formula of a source written in
 /// place) is the lowering's own.
-fn product_read<P: Clone + crate::ProfilePayload>(
+fn product_read<P: Clone + crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
     read: &crate::Operand,
 ) -> Result<VarId, EditError> {
@@ -11733,7 +11784,7 @@ fn product_read<P: Clone + crate::ProfilePayload>(
 /// The one home of the slot's rules: `SetProduct`'s door, every other
 /// arm (an edit that leaves the slot on a k-reader refuses) and load
 /// all ask it.
-pub(crate) fn product_fault<P: crate::ProfilePayload>(
+pub(crate) fn product_fault<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     var: VarId,
 ) -> Option<ProductReadFault> {

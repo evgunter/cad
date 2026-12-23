@@ -169,9 +169,18 @@ pub fn one_figure_length(
     unit: LengthUnit,
     rounding: Rounding,
 ) -> Result<Formula, DimensionError> {
+    Formula::written_length(WrittenLength::canonical_in(
+        one_figure(metres, unit, rounding),
+        unit,
+    ))
+}
+
+/// The length, in metres, [`one_figure_length`] writes; `metres` itself
+/// where that is not finite.
+pub fn one_figure(metres: f64, unit: LengthUnit, rounding: Rounding) -> f64 {
     let row = unit.def();
     if !metres.is_finite() {
-        return Formula::written_length(WrittenLength::canonical_in(metres, unit));
+        return metres;
     }
     let figure = match rounding {
         // The least figure whose length is at least `metres`: the one
@@ -196,7 +205,7 @@ pub fn one_figure_length(
         }
         Rounding::Nearest => row.decimal(metres, 1, rounding),
     };
-    Formula::written_length(WrittenLength::canonical_in(row.canonical(&figure), unit))
+    row.canonical(&figure)
 }
 
 /// What is in a slot right now.
@@ -274,30 +283,152 @@ impl SlotValue {
     }
 }
 
-/// **The drag tick of a field holding a value of `dimension`**, in
-/// CANONICAL units (metres, radians) — the one home of how far a pixel
-/// of drag moves a field, and of the whole-number rule. `None` is a
-/// field whose dimension is not chosen yet: a bare number.
+/// **How far one arrow key moves a field holding a value of
+/// `dimension`**, in CANONICAL units (metres, radians). `None` is a
+/// field whose dimension is not chosen yet: a bare number. A drag moves
+/// by [`Scrub`], which is scaled to the value.
 ///
 /// A tick per dimension and not one number, because the useful range
-/// of a field is its dimension's: half a millimetre per pixel is a
-/// good length tick, and at 0.0005 rad a full turn is twelve thousand
-/// pixels of drag.
-pub const fn drag_tick(dimension: Option<Dimension>) -> f64 {
+/// of a field is its dimension's.
+pub const fn arrow_tick(dimension: Option<Dimension>) -> f64 {
     match dimension {
         // Half a millimetre.
         Some(Dimension::Length) => 0.0005,
-        // A third of a degree: a full turn is a few hundred pixels.
+        // A third of a degree.
         Some(Dimension::Angle) => 0.005,
         // A direction or a normal component, whose useful range is
-        // about [-1, 1]: a hundredth spans it in one gesture.
+        // about [-1, 1].
         Some(Dimension::Scalar) | None => 0.01,
-        // One. A count holds whole numbers, and a field steps by its
-        // tick: an arrow key adds one tick and rounds, so an integer
-        // field at a tick below a half stays where it was, and a float
-        // field dragged below one lands between integers.
+        // One. A count holds whole numbers: an arrow key adds one tick
+        // and rounds, so an integer field at a tick below a half stays
+        // where it was.
         Some(Dimension::Count) => 1.0,
     }
+}
+
+/// The share of a value one point of drag moves it by, so that a
+/// hundred points double it, or take it to nothing.
+const SCRUB_SHARE: f64 = 0.01;
+
+/// **How a drag moves a number field**, fixed when the drag starts, in
+/// the field's unit: [`SCRUB_SHARE`] of the value a point, so a 3 mm
+/// wall and an 80 mm plate each move at a rate that suits them, landing
+/// on round numbers of the unit ([`Self::landed`]).
+///
+/// Fixed at the start rather than read off the value as it moves: a
+/// rate that followed the value would shrink on the way to zero and
+/// never pass it, and a drag out and back would not come back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scrub {
+    /// The number the drag began on, in the field's unit.
+    began: f64,
+    /// What one point of drag adds, in the field's unit.
+    pub per_point: f64,
+    /// The power of ten of the field's unit a drag lands on.
+    step: i32,
+    /// Whether the field holds whole numbers, which no finer step lands
+    /// between.
+    whole: bool,
+}
+
+impl Scrub {
+    /// The drag of a field holding `value` of `dimension`, written in
+    /// `unit`.
+    ///
+    /// **A value of zero says nothing of its own scale**, so a drag from
+    /// it is scaled to what it is about: a length by the size, in
+    /// metres, of what the picture shows (`shown`; `None` with no
+    /// picture), an angle by a quarter turn, and a bare number by one.
+    /// A value that is float noise beside that is a zero.
+    ///
+    /// A count moves by one in ten points at the least, and lands on
+    /// whole numbers.
+    pub fn of(value: f64, dimension: Dimension, unit: Option<UnitDef>, shown: Option<f64>) -> Self {
+        let whole = dimension == Dimension::Count;
+        const NOISE: f64 = 1.0e-12;
+        let of_a_zero = match dimension {
+            Dimension::Length => {
+                shown_in(unit, shown.unwrap_or(crate::sketch::NOTHING_DRAWN)).abs()
+            }
+            Dimension::Angle => shown_in(unit, core::f64::consts::FRAC_PI_2),
+            Dimension::Scalar | Dimension::Count => 1.0,
+        };
+        let about = Some(value.abs())
+            .filter(|&own| own > NOISE * of_a_zero)
+            .unwrap_or(of_a_zero);
+        let least = if whole { 0.1 } else { f64::MIN_POSITIVE };
+        let per_point = (about * SCRUB_SHARE).clamp(least, f64::MAX);
+        // The least power of ten that is at least half of what a point
+        // adds: a point moves the value two steps at the most.
+        let step = libm::log10(per_point * 0.5).ceil() as i32;
+        Self {
+            began: value,
+            per_point,
+            step: if whole { 0 } else { step },
+            whole,
+        }
+    }
+
+    /// What `points` of drag add, a tenth as much where the drag is
+    /// `fine` (Shift held).
+    pub fn travel(self, points: f64, fine: bool) -> f64 {
+        points * self.per_point * if fine { 0.1 } else { 1.0 }
+    }
+
+    /// **Where a drag that has added `travel` lands**: the nearest round
+    /// number of the field's unit, a multiple of the drag's power of ten,
+    /// or of a tenth of it where the drag is `fine`. Formed by one whole
+    /// number and one power of ten, so it is spelled with no float noise
+    /// after it.
+    ///
+    /// **Short of half a step it is the number the drag began on**, round
+    /// or not, so a drag out and back changes nothing.
+    pub fn landed(self, travel: f64, fine: bool) -> f64 {
+        let power = self.step - i32::from(fine && !self.whole);
+        if travel.abs() < 0.5 * 10.0_f64.powi(power) {
+            self.began
+        } else {
+            round_at(self.began + travel, power)
+        }
+    }
+}
+
+/// **`value` at the nearest multiple of ten to the `power`**, the float
+/// nearest that decimal; `value` itself where the multiple is out of a
+/// float's exact whole numbers.
+pub fn round_at(value: f64, power: i32) -> f64 {
+    // Every power of ten up to here is a float exactly.
+    const EXACT: i32 = 22;
+    // Past here every float is a whole number.
+    const WHOLE: f64 = 9_007_199_254_740_992.0;
+    if power.abs() > EXACT {
+        return value;
+    }
+    let ten = 10.0_f64.powi(power.abs());
+    let (count, back): (f64, fn(f64, f64) -> f64) = if power < 0 {
+        (value * ten, |count, ten| count / ten)
+    } else {
+        (value / ten, |count, ten| count * ten)
+    };
+    if !count.is_finite() || count.abs() >= WHOLE {
+        return value;
+    }
+    // A negative that rounds to nothing is nothing, and not `-0`.
+    back(count.round(), ten) + 0.0
+}
+
+/// **`metres` as the round number of `unit` it was counted in**, less
+/// what a float's own multiplying left after it: twelve figures of it,
+/// more than a grid's count and its step have between them.
+pub fn counted(metres: f64, unit: UnitDef) -> f64 {
+    const FIGURES: i32 = 12;
+    let shown = unit.quotient(metres);
+    if shown == 0.0 || !shown.is_finite() {
+        return metres;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let first = libm::log10(shown.abs()).floor() as i32;
+    from_written(round_at(shown, first + 1 - FIGURES), unit)
 }
 
 /// Every unit a value of `dimension` may be written in, read off the
@@ -1209,7 +1340,7 @@ fn slot_row(
         return SlotRow {
             slot,
             label: node.slot_label(slot),
-            dimension: slot.expr_dimension(),
+            dimension: slot_dimension(doc, id, slot),
             structural: slot.is_structural(),
             // No expression to classify. Reported as driven, which is
             // the refusing direction: nothing here should be
@@ -1223,25 +1354,48 @@ fn slot_row(
             source: None,
         };
     };
-    formula_row(doc, slot, node.slot_label(slot), &expr)
+    formula_row(
+        doc,
+        (slot, slot_dimension(doc, id, slot)),
+        node.slot_label(slot),
+        &expr,
+    )
 }
 
-/// **The row of `slot` were it written as `expr`**, read under `doc`'s
-/// variables: what a slot's row is of the expression it holds, and
-/// what a profile editor's field is of an argument its draft holds.
+/// **The dimension of a value written at `slot` on `node`**: the
+/// document's answer ([`Doc::slot_dimension`]), which for a
+/// requirement's bound is that of the value it bounds. Where the document
+/// fixes none ([`SlotDimension::Unfixed`]) a bare number is a plain
+/// number, and one typed with a unit is what the unit says. An address
+/// the document does not hold has none but its own: the edit door
+/// refuses the address, whatever is offered there.
+///
+/// [`SlotDimension::Unfixed`]: pncad::document::SlotDimension::Unfixed
+#[must_use]
+pub fn slot_dimension(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> Dimension {
+    doc.slot_dimension(node, slot)
+        .dimension()
+        .or_else(|| slot.dimension())
+        .unwrap_or(Dimension::Scalar)
+}
+
+/// **The row of `slot`, of `dimension`, were it written as `expr`**,
+/// read under `doc`'s variables: what a slot's row is of the expression
+/// it holds, and what a profile editor's field is of an argument its
+/// draft holds.
 pub(crate) fn formula_row(
     doc: &Doc<ProfileProgram>,
-    slot: SlotId,
+    (slot, dimension): (SlotId, Dimension),
     label: String,
     expr: &Formula,
 ) -> SlotRow {
     SlotRow {
         slot,
         label,
-        dimension: slot.expr_dimension(),
+        dimension,
         structural: slot.is_structural(),
         driver: SlotDriver::of(doc, expr),
-        value: reading(doc, expr, slot.expr_dimension()),
+        value: reading(doc, expr, dimension),
         unit: expr.display_unit(),
         // As shown and as an edit opens on it: a variable the document
         // no longer declares reads `?`, never its id (G4).
@@ -1418,28 +1572,6 @@ impl<'a> Equation<'a> {
         }
         (cut(fitting), true)
     }
-
-    /// **What is said around a field holding the written formula** —
-    /// the expression where one drives the value, the value where it is
-    /// literal: the words ahead of it (`<name> =`) and after it
-    /// (`= <value>`, where an expression drives the value).
-    #[must_use]
-    pub fn around_written(&self) -> (Option<String>, Option<String>) {
-        let held = if self.expression.is_some() {
-            Part::Expression
-        } else {
-            Part::Value
-        };
-        let words = self.words();
-        let at = words
-            .iter()
-            .position(|(part, _)| *part == held)
-            .unwrap_or(words.len());
-        (
-            Self::said(&words[..at]),
-            Self::said(words.get(at + 1..).unwrap_or_default()),
-        )
-    }
 }
 
 impl core::fmt::Display for Equation<'_> {
@@ -1559,8 +1691,7 @@ fn computed(driver: &SlotDriver, value: &Result<Reading, SlotFault>) -> bool {
 
 /// **A formula said with what it reads under `doc`** ([`Equation`]),
 /// `written` as the person reads it and named `name`
-/// ([`value_equation`], `written` its source). What a text field holding a formula as typed says beside it
-/// ([`Equation::around_written`]).
+/// ([`value_equation`], `written` its source).
 ///
 /// The formula is read with its names resolved under `doc`
 /// (`Doc::resolve`; a name it does not hold reads nothing), and
@@ -2061,7 +2192,7 @@ pub fn slot_edit(
     {
         return Ok(variable_edit(var, value));
     }
-    slot_typed_edit(node, slot, value, unit)
+    slot_typed_edit(doc, node, slot, value, unit)
 }
 
 /// **The edit a value TYPED at `slot` on `node` writes**: the slot
@@ -2095,6 +2226,7 @@ pub fn slot_edit(
 /// mismatched unit means the caller's idea of the slot disagrees with
 /// the slot's own.
 pub fn slot_typed_edit(
+    doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
     slot: SlotId,
     value: SlotValue,
@@ -2103,7 +2235,7 @@ pub fn slot_typed_edit(
     Ok(slot_formula_edit(
         node,
         slot,
-        typed_formula(slot, value, unit)?,
+        typed_literal(slot_dimension(doc, node, slot), value, unit)?,
     ))
 }
 
@@ -2120,33 +2252,39 @@ pub fn is_lone_zero(value: SlotValue) -> bool {
     matches!(value, SlotValue::Continuous(0.0) | SlotValue::Count(0))
 }
 
-/// **The literal a number typed at `slot` writes**, remembering `unit`
-/// — what [`slot_typed_edit`] puts in a slot the document holds and a
-/// profile editor's held field puts in its draft, so a typed number
-/// means one formula at both.
+/// **The literal a number typed at `dimension` writes**, remembering
+/// `unit`: what [`slot_typed_edit`] puts in a slot the document holds,
+/// and a field over a draft (a profile editor's, a placement's value, a
+/// mate's offset) in its draft, so a typed number means one formula at
+/// every field.
 ///
 /// # Errors
 ///
-/// [`slot_typed_edit`]'s.
-pub fn typed_formula(
-    slot: SlotId,
+/// `Formula::literal`'s: a number that is not finite, or a unit of
+/// another dimension.
+pub fn typed_literal(
+    dimension: Dimension,
     value: SlotValue,
     unit: Option<UnitDef>,
 ) -> Result<Formula, pncad::document::DimensionError> {
     Ok(match (value, unit) {
         (SlotValue::Count(count), _) => Formula::count(count),
-        (SlotValue::Continuous(v), None) => Formula::literal(v, slot.expr_dimension())?,
-        (SlotValue::Continuous(v), Some(unit)) => {
-            Formula::literal_with_unit(v, slot.expr_dimension(), unit)?
-        }
+        (SlotValue::Continuous(v), None) => Formula::literal(v, dimension)?,
+        (SlotValue::Continuous(v), Some(unit)) => Formula::literal_with_unit(v, dimension, unit)?,
     })
 }
 
 /// **The edit that makes `slot` on `node` read `var`** — the slot-write
 /// gesture an accepted offer emits ([`equal_variables`]). The kind is
 /// the door's to check (`EditError::SlotVarKind`).
-pub fn slot_read_edit(node: RecipeNodeId, slot: SlotId, var: VarId) -> DocEdit<ProfileProgram> {
-    slot_formula_edit(node, slot, Formula::var(var, slot.expr_dimension()))
+pub fn slot_read_edit(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    slot: SlotId,
+    var: VarId,
+) -> DocEdit<ProfileProgram> {
+    let dimension = slot_dimension(doc, node, slot);
+    slot_formula_edit(node, slot, Formula::var(var, dimension))
 }
 
 /// `expr` at `slot`, through the edit the slot's side of the
@@ -2570,7 +2708,7 @@ pub fn slot_unit_edit(
     unit: UnitDef,
 ) -> Result<DocEdit<ProfileProgram>, SlotUnitFault> {
     let value = slot_literal(doc, node, slot)?;
-    let expr = Formula::literal_with_unit(value, slot.expr_dimension(), unit)
+    let expr = Formula::literal_with_unit(value, slot_dimension(doc, node, slot), unit)
         .map_err(|source| SlotUnitFault::Dimension { slot, source })?;
     // The slot's own written value is re-noted in place, keeping the
     // variable (Q6); the check above has refused anything else.
@@ -2615,8 +2753,7 @@ pub fn slot_literal(
     // direction `SlotDriver` refuses a drag in. The constant zero a
     // gesture writes (a datum's values) is a literal written in no unit
     // yet.
-    expr.literal_value()
-        .or_else(|| expr.is_zero().then_some(0.0))
+    expr.literal_or_zero()
         .ok_or_else(|| SlotUnitFault::NotALiteral {
             node: crate::nodes::Named::of(doc, node),
             slot,
@@ -2696,6 +2833,78 @@ impl SlotUnitFault {
             },
             unspoken @ Self::Dimension { .. } => unspoken,
         }
+    }
+}
+
+#[cfg(test)]
+mod scrub_tests {
+    use super::{Scrub, round_at, shown_in};
+    use pncad::document::Dimension;
+    use pncad::prelude::{DEG, MM};
+
+    /// **What a hundred points of drag add**, by what the field holds: a
+    /// value its own size; a zero what it is about, a length what the
+    /// picture shows, an angle a quarter turn, a bare number one; and a count at
+    /// least ten.
+    #[test]
+    fn a_hundred_points_add_the_value_or_what_a_zero_is_about() {
+        let (mm, deg) = (Some(MM.def()), Some(DEG.def()));
+        for (value, dimension, unit, want) in [
+            (3.0, Dimension::Length, mm, 3.0),
+            (-80.0, Dimension::Length, mm, 80.0),
+            (0.0, Dimension::Length, mm, 50.0),
+            (3.5e-15, Dimension::Length, mm, 50.0),
+            (1.0e-6, Dimension::Length, mm, 1.0e-6),
+            (90.0, Dimension::Angle, deg, 90.0),
+            (0.0, Dimension::Angle, deg, 90.0),
+            (0.0, Dimension::Scalar, None, 1.0),
+            (3.0, Dimension::Count, None, 10.0),
+            (4000.0, Dimension::Count, None, 4000.0),
+        ] {
+            let scrub = Scrub::of(value, dimension, unit, Some(0.05));
+            let got = 100.0 * scrub.per_point;
+            assert!(
+                (got - want).abs() < 1e-9,
+                "{value} of {dimension:?} adds {got}, not {want}"
+            );
+        }
+    }
+
+    /// A drag lands on the unit's round numbers, a slow one ten times
+    /// finer, and a count on whole numbers either way.
+    #[test]
+    fn a_drag_lands_on_round_numbers() {
+        let of = |value, dimension| Scrub::of(value, dimension, None, None);
+        let length = of(80.0, Dimension::Length);
+        assert_eq!(length.landed(3.4567, false), 83.0);
+        assert_eq!(length.landed(3.4567, true), 83.5);
+        let count = of(3.0, Dimension::Count);
+        assert_eq!(count.landed(1.4, true), 4.0);
+    }
+
+    /// **A travel short of half a step is no change**, from a number on
+    /// no round figure too, and past it the drag lands on one.
+    #[test]
+    fn a_drag_short_of_half_a_step_leaves_the_number_it_began_on() {
+        let drag = Scrub::of(12.34, Dimension::Length, None, None);
+        for travel in [0.0, 1.0e-15, 0.049, -0.049] {
+            assert_eq!(drag.landed(travel, false), 12.34, "{travel}");
+        }
+        assert_eq!(drag.landed(0.07, false), 12.4);
+        assert_eq!(drag.landed(0.049, true), 12.39);
+    }
+
+    /// Rounding leaves the float nearest the decimal, however the number
+    /// came to be, and a number no step divides exactly stands.
+    #[test]
+    fn a_rounded_number_carries_no_noise() {
+        assert_eq!(
+            round_at(shown_in(Some(MM.def()), 0.006_000_000_000_000_001), -1),
+            6.0
+        );
+        assert_eq!(round_at(0.1 + 0.2, -1), 0.3);
+        assert_eq!(round_at(-0.04, -1).to_bits(), 0.0_f64.to_bits());
+        assert_eq!(round_at(1.0e300, -1), 1.0e300);
     }
 }
 
@@ -2914,35 +3123,21 @@ mod equation_shape {
 
     /// **The one shape, arm by arm**: driven and literal, named and
     /// named beside — the head a field draws ahead of its number, the
-    /// whole a line says, and what a field holding the written formula
-    /// has said around it.
+    /// whole a line says.
     #[test]
     fn each_arm_says_the_one_shape() {
-        for (equation, head, whole, around) in [
+        for (equation, head, whole) in [
             (
                 said(Some("x"), Some("w/2")),
                 Some("x = w/2 ="),
                 "x = w/2 = 0.05 m",
-                (Some("x ="), Some("= 0.05 m")),
             ),
-            (
-                said(Some("x"), None),
-                Some("x ="),
-                "x = 0.05 m",
-                (Some("x ="), None),
-            ),
-            (
-                said(None, Some("w/2")),
-                Some("= w/2 ="),
-                "= w/2 = 0.05 m",
-                (Some("="), Some("= 0.05 m")),
-            ),
-            (said(None, None), None, "0.05 m", (None, None)),
+            (said(Some("x"), None), Some("x ="), "x = 0.05 m"),
+            (said(None, Some("w/2")), Some("= w/2 ="), "= w/2 = 0.05 m"),
+            (said(None, None), None, "0.05 m"),
         ] {
             assert_eq!(equation.head().as_deref(), head, "{equation:?}");
             assert_eq!(equation.to_string(), whole, "{equation:?}");
-            let (ahead, after) = equation.around_written();
-            assert_eq!((ahead.as_deref(), after.as_deref()), around, "{equation:?}");
         }
     }
 
