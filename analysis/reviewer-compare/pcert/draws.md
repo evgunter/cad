@@ -36,3 +36,4 @@ Protocol a1a39cc344. Single review: even is Opus, odd is Fable.
 ## PR 10073, for the row
 
 - Implementation report 12:23:57Z, by the lane that carried PR 10002, dispatched 05:00:54Z.
+- Reviewer session `session_013mPGJ6HFjqLLa8BUZdJ4j1` created 12:24:54Z, on `f459ad388`.
