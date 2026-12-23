@@ -1921,8 +1921,10 @@ FAMILIES: dict[str, str] = {
         "`Doc::read_index` (the whole document's reads and read-by, as "
         "`ReadIndex`), which the viewer's Properties draw as links. "
         "Python has no node-payload reader, so it cannot compose either "
-        "caller-side. Closing it needs a `Doc.reads(node)` / "
-        "`Doc.read_by(node)` door, `pncad.pyi` entries, and one Python "
+        "caller-side; nor what a placement copies (`Doc::copy_index`), "
+        "which the viewer names it by. Closing it needs a "
+        "`Doc.reads(node)` / `Doc.read_by(node)` door, a read of what a "
+        "placement copies, `pncad.pyi` entries, and one Python "
         "row asserting the inverse law on a corpus document "
         "(work/pydoor/python-cannot-ask-what-a-node-reads-or-what-reads-it.md)."
     ),
@@ -2770,6 +2772,9 @@ NOT_BOUND = {
     "failure_notation": f"{GAP}: B-FAILURE the unit rule that chooses them",
     "OperandRead": f"{GAP}: B-READS one read a node's operand seat makes, and the node it reaches",
     "ReadIndex": f"{GAP}: B-READS the whole document's reads and read-by, built in one walk",
+    "Copied": f"{GAP}: B-READS the operation output, or the piece, a placement copies",
+    "CopyOf": f"{GAP}: B-READS a placement by what it copies, and which of its copies it is",
+    "CopyIndex": f"{GAP}: B-READS every placement by what it copies",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",

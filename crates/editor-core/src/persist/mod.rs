@@ -243,6 +243,7 @@ impl SnapshotWire {
             appearance,
             labels,
             product,
+            kept_copies: crate::copies::KeptCopies::default(),
         }
     }
 }

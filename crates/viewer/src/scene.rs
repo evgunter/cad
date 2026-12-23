@@ -922,7 +922,8 @@ impl core::fmt::Display for SceneDocError {
             Self::Dimension(error) => write!(f, "{error}"),
             // The edit's sentence as the viewer writes it, said by the
             // document it was refused against: no id (G4).
-            Self::Edit { error, doc } => f.write_str(&crate::tree::said(
+            Self::Edit { error, doc } => f.write_str(&crate::tree::said_in(
+                doc,
                 &pncad::document::Said(&**error, pncad::document::Speaker::of(doc)).sentence(),
             )),
             Self::NoNodeMinted => f.write_str(

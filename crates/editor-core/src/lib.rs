@@ -23,6 +23,7 @@ pub mod checks;
 pub mod clearance;
 pub mod coincide;
 pub mod continuation;
+mod copies;
 mod decision;
 pub mod diff;
 pub mod distribution;
@@ -119,6 +120,7 @@ pub use checks::{
 pub use coincide::{
     CitedInput, NamedCell, NamedCoincidence, Proof, Residual, RowOrigin, Rung, Unreplayed,
 };
+pub use copies::{Copied, CopyIndex, CopyOf};
 pub use distribution::{Distribution, DistributionFault, DistributionField};
 pub use doc::{
     DisplayUnitRefusal, DistributionRefusal, Doc, DocParamField, FreeValue, FreeVar, NameCarrier,
