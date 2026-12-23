@@ -60,6 +60,3 @@ not what it says.
 - [K telemetry state](../docs/K-REPORT.md) — not a memory: K = 10 is the
   permanent ratified default, #89 CLOSED; check a landing's margin
   DIMENSION before reading it as K evidence
-- [A refusal's text is not evidence of its cause](refusal-text-is-not-cause.md)
-  — measure-first is a mandatory checkpoint; the payload and the raising
-  site are the instrument

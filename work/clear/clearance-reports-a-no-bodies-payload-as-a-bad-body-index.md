@@ -31,8 +31,7 @@ information-free discard: when the inner error is
 `InterrogateError::NoBodies { payload }` — the referenced node is a
 datum, or otherwise denotes no bodies at all — the refusal a user reads
 says *the body index is wrong*. The index is fine; the node has no
-bodies to index. `memories/refusal-text-is-not-cause.md` is the rule:
-the payload and the raising site are the instrument, and the refusal's
+bodies to index. The payload and the raising site are the instrument, and the refusal's
 text is not evidence of its cause.
 
 It is a strictly stronger instance than the two

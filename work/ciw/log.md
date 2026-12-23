@@ -3292,3 +3292,17 @@ At Ev's request in chat, 120 live rows that no census lane has started or
 would collide with moved to `work/vigil/`: hosted CI's running, the gates'
 matchers and harness, and tests that pass without checking. 43 live rows
 stay: the census units, and the rows on what they rewrite.
+
+**2026-12-23 04:22Z, from UX.** The 0.25 s bar's scripts looked for the junit
+report under `CARGO_TARGET_DIR`; nextest writes it under the checkout's
+`target/` whatever that says. So a lane that builds outside its worktree, as
+the discipline asks, got "wrote no junit report" from
+`check-fast-set-times.py`, or an old report where one lay there. Hosted jobs
+set no such directory and were read right. `fast_set_alone.report_path` is
+now the one home of the path, for `nextest-failures.py` too, which had it
+right in a copy, and the selftest runs with the variable set.
+
+**2026-12-23, from the COINCIDE orchestrator:** filed
+`an-intermediate-ci-mode-if-busy-mode-oscillates` (P4), as asked for in that
+session's chat. `ci-busy.py on` and `off` now point at it. It is wanted only if
+busy mode keeps being turned on and off.
