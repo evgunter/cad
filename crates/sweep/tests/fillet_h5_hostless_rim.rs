@@ -37,10 +37,10 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "mass properties compute",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
     )
     .volume
@@ -252,7 +252,7 @@ fn the_plane_hosted_rim_carves_on_either_material_side() {
         assert_eq!(c1.0 - c1.1 + c1.2, 2, "{name}: and so is the carve");
 
         let after = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
@@ -464,7 +464,7 @@ fn the_hostless_carves_match_their_hand_closed_forms() {
         validate_geometric(&out.body, tol())
             .unwrap_or_else(|e| panic!("{name} tier-3 valid, got {e:?}"));
         let after = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
@@ -547,11 +547,7 @@ fn a_hostless_rim_composes_with_a_shared_wall_neighbour() {
     validate_geometric(&one_call.body, tol()).expect("the one-call result is tier-3 valid");
     assert_eq!(one_call.band_faces.len(), 2, "one band per rim");
     let one = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&one_call.body),
-            tol(),
-        ),
+        &one_call.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -657,7 +653,7 @@ fn the_plane_sphere_hostless_carve_matches_its_hand_closed_form() {
         validate_geometric(&out.body, tol())
             .unwrap_or_else(|e| panic!("{name} tier-3 valid, got {e:?}"));
         let after = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
