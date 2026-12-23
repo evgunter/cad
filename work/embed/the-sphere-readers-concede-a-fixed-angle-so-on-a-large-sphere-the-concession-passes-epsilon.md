@@ -2,10 +2,13 @@
 id: the-sphere-readers-concede-a-fixed-angle-so-on-a-large-sphere-the-concession-passes-epsilon
 kind: issue
 title: The one-chart reading of a sphere concedes a cluster's width by its angle alone (chart_slack, 1.1e-14 rad), so on a sphere of radius above about 90 at 1e-12 it may pass a meeting wider than epsilon
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: embedgate/sphere-concession
+pr: 10135
+closed: 2026-12-23
 ---
 
 
@@ -63,3 +66,9 @@ they took none.
 The slack's other readers, the other periodic charts, and the reach's
 `few_ulps` of the parameter are EMBEDCHART's
 `the-sheets-overlap-and-the-touch-concede-a-chart-length-so-on-a-large-curved-face-they-pass-epsilon`.
+
+## Closed
+
+2026-12-23 by PR 10135, for the cluster; the pole was PR 10055's. What the
+one-chart reading concedes is decided within the band in metres. The
+slack's other readers are EMBEDCHART's row, named above.
