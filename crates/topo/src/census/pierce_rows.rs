@@ -943,8 +943,15 @@ fn a_rounding_long_spans_clearance_over_a_box_is_decided() {
             let span = pair.span(band).expect("a placed crossing");
             let bracket = geom_core::k_stats::Bracket::open();
             let mut errors = Vec::new();
-            let (body, geo, e, f) = (pair.body, &pair.geo, &pair.e, pair.f());
-            let read = span_clear_as(body, geo, e, f, span, band, &mut errors);
+            let read = span_clear_as(
+                pair.body,
+                &pair.geo,
+                &pair.e,
+                pair.f(),
+                span,
+                band,
+                &mut errors,
+            );
             let undecided: Vec<_> = bracket
                 .finish()
                 .escalations
