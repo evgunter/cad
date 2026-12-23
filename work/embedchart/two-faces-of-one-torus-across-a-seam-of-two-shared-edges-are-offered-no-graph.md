@@ -4,6 +4,7 @@ kind: issue
 title: Two faces of one torus across their seam are parted by nothing at a vertex where the seam is two shared edges: graph_pieces names its edge by a curved zero, and both zeros are straight sides
 status: review
 branch: embedgate/a-seam-of-two-shared-edges
+pr: 10151
 priority: P1
 opened: 2026-12-23
 ---

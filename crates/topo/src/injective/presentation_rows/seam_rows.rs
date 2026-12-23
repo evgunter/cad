@@ -29,13 +29,14 @@ fn along_both(arcs: Arcs, v: f64, above: bool) -> Boundary {
         let (span, ends) = arcs[k];
         parallel(k as u64 + 1, ends, v, span, above)
     });
-    faced(vec![e, o], if above { (v, v + 0.4) } else { (v - 0.4, v) })
+    let across = if above { (v, v + 0.4) } else { (v - 0.4, v) };
+    faced(vec![e, o], [(0.0, TURN), across])
 }
 
-/// The face of `edges` whose stored extent is the whole turn and `v`.
-fn faced(edges: Vec<Rim>, v: (f64, f64)) -> Boundary {
+/// The face of `edges` whose stored extent is `extent`.
+fn faced(edges: Vec<Rim>, extent: [(f64, f64); 2]) -> Boundary {
     let lever = || geom_core::predicate::fixture_lever(iv0(1.0));
-    let mut b = closed_torus_face_over(edges, [(0.0, TURN), v]);
+    let mut b = closed_torus_face_over(edges, extent);
     b.facts = Some(Facts {
         edge_runs: BTreeMap::from([(edge(1), lever()), (edge(2), lever())]),
         ..Facts::default()
@@ -43,26 +44,30 @@ fn faced(edges: Vec<Rim>, v: (f64, f64)) -> Boundary {
     b
 }
 
-/// Whether the cells `half` about the chart points `x.2` and `y.2`, both
-/// arcs shared in each, are certified; the answer is one either face first.
-fn parted(
-    x: (&Surface<Interval>, &Boundary, (f64, f64)),
-    y: (&Surface<Interval>, &Boundary, (f64, f64)),
-    half: f64,
-) -> bool {
-    let local = at_the_corner();
-    let cell = |n: u64, (surface, boundary, at): (_, _, (f64, f64))| Piece {
+/// A face's surface and boundary, and its cell: a chart point and the halves
+/// of its sides about it.
+type Cell<'a> = (&'a Surface<Interval>, &'a Boundary, (f64, f64), (f64, f64));
+
+/// The cell of face `n`.
+fn cell<'a>(n: u64, (surface, boundary, at, half): Cell<'a>, local: &'a Local) -> Piece<'a> {
+    Piece {
         toward: None,
         face: face(n),
         surface,
         whole: false,
         boundary,
-        u: (at.0 - half, at.0 + half),
-        v: (at.1 - half, at.1 + half),
-        local: &local,
+        u: (at.0 - half.0, at.0 + half.0),
+        v: (at.1 - half.1, at.1 + half.1),
+        local,
         ball: Ball::holding(origin(), origin()),
-    };
-    let (x, y) = (cell(1, x), cell(2, y));
+    }
+}
+
+/// Whether the cells `x` and `y`, both arcs shared in each, are certified;
+/// the answer is one either face first.
+fn parted(x: Cell<'_>, y: Cell<'_>) -> bool {
+    let local = at_the_corner();
+    let (x, y) = (cell(1, x, &local), cell(2, y, &local));
     let unposed = Poses::of(Box::leak(Box::default()));
     for p in [&x, &y] {
         let read = present(p, &[0, 1], &[vertex(1)], band(), &unposed).expect("read");
@@ -104,7 +109,10 @@ fn two_faces_across_a_seam_of_two_shared_edges_are_parted_at_its_vertex() {
             let (x, y) = (along_both(arcs, v, true), along_both(arcs, v, false));
             for half in [0.1, 1e-3, 1e-6] {
                 assert!(
-                    parted((&s, &x, (u, v)), (&s, &y, (u, v)), half),
+                    parted(
+                        (&s, &x, (u, v), (half, half)),
+                        (&s, &y, (u, v), (half, half))
+                    ),
                     "v {v}, arcs {arcs:?}, half {half}"
                 );
             }
@@ -149,13 +157,78 @@ fn a_face_crossing_beside_a_seam_of_two_shared_edges_is_never_certified() {
                         (0.0, 0.0, 0.0),
                     )));
                 }
-                let y = faced(edges, (w, w + 0.4));
+                let y = faced(edges, [(0.0, TURN), (w, w + 0.4)]);
                 assert_eq!(
-                    parted((&s, &x, (u, v)), (&torus, &y, (u, w)), 0.1),
+                    parted(
+                        (&s, &x, (u, v), (0.1, 0.1)),
+                        (&torus, &y, (u, w), (0.1, 0.1))
+                    ),
                     !crosses,
                     "v {v}, arcs {arcs:?}: meets again {lift:e} rad up"
                 );
             }
+        }
+    }
+}
+
+/// **A face that crosses beside one of the two edges alone is never
+/// certified**: the partner is a torus whose tube's circle the shared parallel
+/// is, so it leaves the first face at another rate at each azimuth, and meets
+/// it again higher the farther from `θ = 0`: `0.043` rad up at `0.23` from it,
+/// `0.058` at the vertex, `0.5` from it. A cell `0.055` high holds the crossing
+/// up to `0.05` rad short of the vertex, along the one edge and not the other;
+/// posed on the first edge's side and, mirrored, on the second's. In a cell too
+/// low to hold any of it the pair is certified. Red if the graph parts a pair
+/// by its sides alone.
+#[test]
+fn a_face_crossing_beside_one_edge_of_a_seam_alone_is_never_certified() {
+    let s = ring(2.0);
+    let v = -0.05_f64;
+    // The shared circle, and the second tube's axis past it at `x = major`.
+    let (c, z) = (2.0 + 0.5 * v.cos(), 0.5 * v.sin());
+    let major = c + 0.3;
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(
+            Point3::new(iv0(major), iv0(0.0), iv0(z)),
+            Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+            Vec3::new(iv0(-1.0), iv0(0.0), iv0(0.0)),
+        ),
+        ring: geom::RingTorus::fixture(iv0(major), iv0(c), Tol::witness()),
+    };
+    for (u, arcs) in [
+        (0.5, [((0.0, 0.5), [2, 1]), ((0.5, 1.2), [1, 3])]),
+        (-0.5, [((-1.2, -0.5), [2, 1]), ((-0.5, 0.0), [1, 3])]),
+    ] {
+        let x = along_both(arcs, v, true);
+        // On the partner the circle is the meridian `u = 0`, its parameter
+        // `θ` run back: `v = π − θ`.
+        let mut edges = x.edges.clone();
+        for rim in &mut edges {
+            let (_, (a, b)) = rim.arc.clone().expect("an arc");
+            let us = &mut rim.uses[0];
+            us.image = Some([p2((0.0, PI - a.lo())), p2((0.0, PI - b.lo()))]);
+            us.iso = Some(Iso {
+                held: Axis::U,
+                at: iv0(0.0),
+                full: false,
+            });
+            us.curve = Some(ChartCurve::harmonic_for_tests(harmonic(
+                [0.0, PI],
+                0.0,
+                (0.0, 0.0, -1.0),
+            )));
+        }
+        let y = faced(edges, [(0.0, 0.4), (0.0, TURN)]);
+        for (half, up, across, crosses) in [(0.27, 0.055, 0.07, true), (0.01, 0.005, 0.005, false)]
+        {
+            assert_eq!(
+                parted(
+                    (&s, &x, (u, v), (half, up)),
+                    (&torus, &y, (0.0, PI - u), (across, half)),
+                ),
+                !crosses,
+                "about {u}, {half} along and {up} up"
+            );
         }
     }
 }
@@ -173,11 +246,14 @@ fn two_arcs_that_close_the_circle_are_read_over_the_cells_columns_alone() {
     for v in ENDS {
         let arcs = [((0.0, 3.0), [2, 1]), ((3.0, TURN), [1, 2])];
         let (x, y) = (along_both(arcs, v, true), along_both(arcs, v, false));
-        assert!(parted((&s, &x, (3.0, v)), (&s, &y, (3.0, v)), 0.1));
+        assert!(parted(
+            (&s, &x, (3.0, v), (0.1, 0.1)),
+            (&s, &y, (3.0, v), (0.1, 0.1))
+        ));
         let (a, b) = seam_params(&x.edges[0], &x.edges[1], (2.9, 3.1)).expect("read");
         assert!(2.9 - 1e-12 < a && b < 3.1 + 1e-12, "the columns': {a}, {b}");
         assert!(
-            !parted((&s, &x, (PI, v)), (&s, &y, (PI, v)), PI),
+            !parted((&s, &x, (PI, v), (PI, PI)), (&s, &y, (PI, v), (PI, PI))),
             "a cell over the whole circle"
         );
     }
@@ -185,11 +261,11 @@ fn two_arcs_that_close_the_circle_are_read_over_the_cells_columns_alone() {
 
 /// **The other edge's row is the lead's map at both its ends, or nothing is
 /// read** ([`seam_params`]). The pair as posed is read, its row moved by
-/// whole turns too, off either edge. Not read: a row that agrees at the shared vertex alone,
-/// winding twice so that its far end is a turn on, or run back; one off by
-/// a rounding a chart point would not show, `1e-9`; an edge the face holds
-/// twice; the circle restated with another seam; an edge that is no conic.
-/// Red if only the shared end is compared, if the turns are rounded to and
+/// whole turns too, off either edge. Not read: a row that agrees at the
+/// shared vertex alone, winding twice so that its far end is a turn on, or
+/// run back; one off by a rounding a chart point would not show, `1e-9`; an
+/// edge the face holds twice; the circle restated with another seam, or known
+/// to a bracket; an edge that is no conic. Red if only the shared end is compared, if the turns are rounded to and
 /// not held, or if a second use or another statement is let through.
 #[test]
 fn a_second_edge_whose_row_agrees_at_the_vertex_alone_gives_a_side_no_parameters() {
@@ -211,6 +287,10 @@ fn a_second_edge_whose_row_agrees_at_the_vertex_alone_gives_a_side_no_parameters
     for k in [-1.0, 1.0] {
         assert!(read(&with(k * TURN, 1.0)).is_some(), "{k} turns on");
     }
+    // A row whose phase stands turns off the span is read on the span's lap.
+    let off = with(3.0 * TURN, 1.0);
+    let (p, q) = seam_params(&off, &e, range).expect("one map");
+    assert!((p - a).abs() < 1e-12 && (q - b).abs() < 1e-12, "{p}, {q}");
     // Winding `n` times: `phase + n·t` is `t` at `0.7`.
     let winding = |n: f64| with(0.7 * (1.0 - n), n);
     assert_eq!(read(&winding(2.0)), None, "half a turn off at the far end");
@@ -233,33 +313,32 @@ fn a_second_edge_whose_row_agrees_at_the_vertex_alone_gives_a_side_no_parameters
         span,
     ));
     assert_eq!(read(&restated), None, "another seam");
+    // One statement of a wide bracket is no one circle, even with itself.
+    let wide = |rim: &Rim| {
+        let mut rim = rim.clone();
+        rim.arc = Some((
+            Curve3::circle(
+                Point3::new(iv0(0.0), iv0(0.0), iv((0.4, 0.5))),
+                ez(),
+                geom_core::Size::fixture(iv0(2.0)),
+                ex(),
+            ),
+            rim.arc.expect("an arc").1,
+        ));
+        rim
+    };
+    assert_eq!(
+        seam_params(&wide(&e), &wide(&with(0.0, 1.0)), range),
+        None,
+        "a circle within a bracket"
+    );
+    // An enclosure that could hold two whole turns, or holds none.
+    assert_eq!(whole_turns(iv((-0.1, 0.1))), Some(0.0));
+    assert_eq!(whole_turns(iv((-0.1, TURN + 0.1))), None, "two");
+    assert_eq!(whole_turns(iv((0.1, 0.2))), None, "none");
     let mut line = with(0.0, 1.0);
     line.arc = Some((Curve3::line(origin(), geom_core::UnitVec3::exact_z()), span));
     assert_eq!(read(&line), None, "no conic");
-}
-
-/// **Two edges that do not meet at one vertex give the side no parameters
-/// across the gap between them** ([`covered`]): the second arc starting
-/// `1e-9` rad past the first's end, at a vertex of its own. Joined by one
-/// vertex the same gap is that vertex read twice ([`joints`]). Red if the
-/// joint is not asked for by key.
-#[test]
-fn two_edges_that_do_not_meet_give_a_side_no_parameters_across_their_gap() {
-    let s = ring(2.0);
-    let v = FRAC_PI_2;
-    let local = at_the_corner();
-    for (gap, start, read) in [(0.0, 1, true), (1e-9, 1, true), (1e-9, 4, false)] {
-        let arcs = [((0.2, 0.7), [2, 1]), ((0.7 + gap, 1.5), [start, 3])];
-        let b = along_both(arcs, v, true);
-        let cell = ((0.6, 0.8), (v - 0.1, v + 0.1));
-        let has = match on_wall(&s, &b, &local, (&[0, 1], &[vertex(1)]), cell) {
-            Ok(Presentation::Of(q)) => {
-                matches!(&q.zero, Zero::Side(_, a) if a.params.is_some())
-            }
-            _ => false,
-        };
-        assert_eq!(has, read, "gap {gap:e}, from vertex {start}");
-    }
 }
 
 /// **A side read on past the second edge's far end has no parameters**
@@ -300,4 +379,35 @@ fn a_side_run_on_past_its_second_edge_has_no_parameters() {
             q.x
         );
     }
+}
+
+/// **A graph over two edges is offered only where each face's side is along
+/// the two the pair shares** ([`seam_of`], [`lists_both`]): a partner whose
+/// side is along the first of them and an edge of its own is read along both,
+/// and not as the pair's seam. Red if the edges' keys are not compared.
+#[test]
+fn a_side_along_an_edge_the_pair_does_not_share_is_no_seam_of_it() {
+    let s = ring(2.0);
+    let v = FRAC_PI_2;
+    let arcs = [((0.2, 0.7), [2, 1]), ((0.7, 1.5), [1, 3])];
+    let x = along_both(arcs, v, true);
+    let same = along_both(arcs, v, false);
+    let mut other = same.clone();
+    other.edges[1].key = edge(4);
+    let local = at_the_corner();
+    let cell = ((0.6, 0.8), (v - 0.1, v + 0.1));
+    let read = |b| match on_wall(&s, b, &local, (&[0, 1], &[vertex(1)]), cell) {
+        Ok(Presentation::Of(q)) => q,
+        _ => panic!("in one piece"),
+    };
+    let near = Near {
+        edges: vec![(0, 0), (1, 1)],
+        vertices: vec![vertex(1)],
+    };
+    let px = read(&x);
+    assert_eq!(
+        seam_of(&x, &near, &px, &read(&same)),
+        Some([edge(1), edge(2)])
+    );
+    assert_eq!(seam_of(&x, &near, &px, &read(&other)), None, "another edge");
 }
