@@ -32,9 +32,11 @@ const FILES: [&str; 5] = [
 /// committed files'. A document that predates the world holds the
 /// product its base gathered over its root list before any placement
 /// existed, so test 6 holds its migration to that product; a document
-/// added since holds the product it had when it joined. A row moves
-/// only with what its product is, and the PR that moves one says which
-/// points moved and why.
+/// added since holds the product it had when it joined. The digest
+/// feeds the product's points in arena order, so a row moves with what
+/// its product is and also with a point landing in another arena slot;
+/// the PR that moves one says which points moved, or that only their
+/// order did, and why.
 const PRE_C: [(&str, &str); 40] = [
     ("die", "18a00a4411472694/532"),
     ("corner_table", "1b26e7ae1ba4a066/100"),
@@ -69,14 +71,17 @@ const PRE_C: [(&str, &str); 40] = [
     ("hollow_tube_ring", "b8e8849b597af7a1/16"),
     ("reshaped_rod", "128f9facfb4a7626/52"),
     ("pin_in_bore", "ab356f86c661a657/52"),
-    ("axis_projection", "9856d0ed9ba36a20/40"),
+    // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points; the same points, bit for bit, in another arena order.
+    ("axis_projection", "7a4b329fe3137ce0/40"),
     ("blocks_on_one_floor", "0a11e01c369a8633/52"),
-    ("revolves_on_one_axis", "17170d0ebb164176/22"),
+    // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points; the same points, bit for bit, in another arena order.
+    ("revolves_on_one_axis", "d75e086f6de62476/22"),
     ("path_sweeps", "4cde75dffc05c42b/112"),
     (FILES[0], "8853ddff30bcec28/154"),
     (FILES[1], "9db486ac369af200/64"),
     (FILES[2], "7a8c9d89d460ec3b/265"),
-    (FILES[3], "07c4e18f181e9b69/16"),
+    // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points; the same points, bit for bit, in another arena order.
+    (FILES[3], "8adb297119d60cf9/16"),
     (FILES[4], "fd7b71fa51270532/88"),
 ];
 
