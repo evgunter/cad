@@ -188,14 +188,14 @@ impl Patch {
         // How far a point of the net stands off its own, the widest a
         // weight is read of itself, and the net's reach from its first.
         let (mut off, mut loose, mut reach) = (0.0_f64, 0.0_f64, 0.0_f64);
-        let finite_ends = |i: Interval| i.lo().is_finite() && i.hi().is_finite();
+        let reads = |i: Interval| i.is_certified() && i.lo().is_finite() && i.hi().is_finite();
         let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
         let wide = |i: Interval| (i.hi() - mid(i)).max(mid(i) - i.lo());
         for ([c, s], wu) in &turn.points {
             for ([out, up], wv) in &meridian.points {
                 let q = o + (x * *c + y * *s) * *out + z * *up;
                 let w = *wu * *wv;
-                if !([q.x, q.y, q.z, w].into_iter().all(finite_ends) && w.lo() > 0.0) {
+                if !([q.x, q.y, q.z, w].into_iter().all(reads) && w.lo() > 0.0) {
                     return None;
                 }
                 let at = Point3::new(mid(q.x), mid(q.y), mid(q.z));
