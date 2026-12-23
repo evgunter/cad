@@ -582,3 +582,33 @@ before a lane builds: which reader decides, for two faces of two
 solids that meet, one or both curved, that they meet only where the
 body says they do, and what it reads to decide it. A measurement of which pairs still
 refuse on today's main runs beside it.
+
+## 2026-12-23 — the reader is chosen, for Ev (REACHHOLD orchestrator)
+
+Two designers agree after three rounds, and the answer is before Ev as
+the edit to DESIGN `[topology.tiers]`, "Two solids of one body". The
+census's backstop is not grown. The embedding question reads the faces
+of two solids around the ties between them, and each shell is decided
+outside the other solid: at the curves and areas it shares, or by one
+point where it shares only points or nothing.
+
+What building it waits on, all by reading and by one designer's scratch
+probe, none of it checked by a second lane:
+- EMBEDGATE's readings of ties (point keys and records) on main, asked
+  across solids. With the one-solid filters lifted on `embedgate/gate`,
+  all 16 cross-solid face pairs of two equal crossed cylinders' `A ∖ B`
+  certify. Faces tangent along a line or at a point have no reading yet:
+  none of the pairs that hold such a touch did (a rod on a plate, two
+  rods kissing).
+- `a-confirmed-face-pair-swallows-the-crossing-lanes-side-verdict` and
+  the edge–face part of
+  `the-edge-edge-and-point-record-confirms-read-no-material-sides`: the
+  sides at an area's rim and along an edge on a face.
+- The whole-pair separations the backstop has today stay as the walk's
+  first test: a rod 2e-8 off a plate clears in the census and spends the
+  walk's depth budget on two pairs.
+
+Test bodies the designers left: the spool (two discs on a round waist
+through a slab with no hole, discs seated on the slab) and its twin with
+the hole; a block seated across a groove one to two bands wide; two
+seated blocks buried together in a third solid.

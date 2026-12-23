@@ -44,3 +44,8 @@ unchanged. No row is dispatchable; the track opens `blocked`.
     nothing on main asks it yet). The census's solid-containment check
     and `clearance::buried` spell one argument twice.
   - Not verified by me: both are the designers' findings.
+- 2026-12-23 (orchestrator): the cross-solid touch fork is agreed after
+  three rounds and goes to Ev. The two designers crossed over in round 1
+  (each took the other's way of ruling out overlap), agreed in round 2
+  that both ways establish one fact, and in round 3 on which means
+  decides which shell, asked per shell and other solid.
