@@ -1671,6 +1671,14 @@ failure-output = "immediate-final"
 # 5% of it (local, dev profile, alone: 0.13 s of 2.6 s; one search per
 # face per reading, none repeated):
 #    0.258 s topo::all wedge_flush_on_a_block_top::a_wedge_tilted_in_band_over_a_block_top_refuses_every_op_on_its_bounds_margin
+# PR 9767's fix-list rows (local, dev profile, alone): the knife edge
+# widened by curved pairs (three displacements over thirteen steps, two
+# lengths, both orders: 8,788 door calls), the walls standing off their
+# carrier (eleven offsets over four spans at both scalars), and the ridge
+# on a long face (seven finishes):
+#   58.7 s  topo boolean::carrier_pair::verdict::rows::two_parallel_faces_at_the_escalation_edge_are_answered_or_refused_never_a_panic
+#    1.75 s topo boolean::carrier_pair::verdict::rows::a_wall_standing_off_its_carrier_is_one_then_disagrees_then_two
+#    0.259 s topo::all face_pair_door_classes::a_low_ridge_on_a_long_face_reads_by_its_far_corners
 # The posed-body search over the census (hosted, PR 9742's slow-set job):
 #   11.4 s  topo census::touch_beside_its_carrier_rows::posed_bodies_never_panic_the_census
 # The slab crossing one section circle four times, under every boolean,
@@ -2334,6 +2342,9 @@ not (
   (binary_id(topo) & test(=spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side)) |
   (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6)) |
   (binary_id(topo::all) & test(=wedge_flush_on_a_block_top::a_wedge_tilted_in_band_over_a_block_top_refuses_every_op_on_its_bounds_margin)) |
+  (binary_id(topo) & test(=boolean::carrier_pair::verdict::rows::two_parallel_faces_at_the_escalation_edge_are_answered_or_refused_never_a_panic)) |
+  (binary_id(topo) & test(=boolean::carrier_pair::verdict::rows::a_wall_standing_off_its_carrier_is_one_then_disagrees_then_two)) |
+  (binary_id(topo::all) & test(=face_pair_door_classes::a_low_ridge_on_a_long_face_reads_by_its_far_corners)) |
   (binary_id(geom-brep::all) & test(=an_intersections_crossing_between_samples_is_read_over_its_span::a_spline_edge_through_a_turn_between_its_samples_refuses_on_its_tube))
 )
 """

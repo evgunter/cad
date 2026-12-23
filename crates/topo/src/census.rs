@@ -8191,13 +8191,8 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                                 ..
                             }) => UndecidedReading::Refused(refusal),
                             // discard: not-a-search — the door already read this pair to its `Two`, and this re-reads the same faces; a pair it cannot re-read stays the sweeps', as `door_one`'s own refusal does.
-                            Ok(
-                                // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
-                                crate::boolean::FacesParted::Each
-                                // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
-                                | crate::boolean::FacesParted::TwoKinds,
-                            )
-                            | Err(_) => continue,
+                            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+                            Ok(crate::boolean::FacesParted::Each) | Err(_) => continue,
                         },
                     };
                     let unread = |reason, read| UnreadPair {
@@ -13376,7 +13371,9 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
                 cause: CensusUnsupportedCause::ContactLane(
                     crate::contact::ContactRefusal::NotCertifiable {
                         what: "a point placed inside a face of the face-face record stands past \
-                               the band off the face's own cover: two readings of the face disagree",
+                               the band off the face's own cover: two readings of the face \
+                               disagree (its sense against its loops, or its boundary off its own \
+                               carrier)",
                         reach: crate::contact::ContactReach::Unread,
                     },
                 ),
@@ -27026,9 +27023,9 @@ mod in_band_readers {
 
     /// The census of `body` with one face–face record on `(a, b)`.
     fn census_with_record(body: &Body<f64>, a: FaceKey, b: FaceKey) -> Vec<ValidationError> {
-        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let records: ContactRecords = [crate::Cited::new(
-            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             crate::Contact::of(crate::Cell::Face(a), crate::Cell::Face(b)).unwrap(),
             crate::Cites::decided(0),
         )]
@@ -27138,12 +27135,11 @@ mod in_band_readers {
                     subject: CensusSubject::FacePair(..),
                     cause: CensusUnsupportedCause::ContactLane(
                         crate::contact::ContactRefusal::NotCertifiable {
-                            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
-                            what: crate::boolean::contact_verify::PAIR_INSIDE_UNREAD,
+                            what,
                             reach: crate::contact::ContactReach::Unread,
                         }
                     ),
-                }
+                } if what.starts_with("no point is known inside either face of the pair")
             )),
             "{errors:?}"
         );

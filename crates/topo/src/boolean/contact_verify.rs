@@ -121,7 +121,8 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
                 super::carrier_pair::PairUnread::InsideDisagrees { .. } => {
                     ContactRefusal::NotCertifiable {
                         what: "a point placed inside a recorded face stands past the band off \
-                               the face's own cover: two readings of the face disagree",
+                               the face's own cover: two readings of the face disagree (its sense \
+                               against its loops, or its boundary off its own carrier)",
                         reach: crate::contact::ContactReach::Unread,
                     }
                 }
@@ -164,7 +165,7 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
 
 /// What the `Rest` door says of a pair the face-pair door left unread
 /// ([`geom_brep::CoincidenceMeasure::Unread`]).
-pub const PAIR_INSIDE_UNREAD: &str = "no point is known inside either face of the pair: \
+const PAIR_INSIDE_UNREAD: &str = "no point is known inside either face of the pair: \
      their boundaries read in band against each other's carriers, and the placement door placed \
      no point inside either face (a face too thin or degenerate for one is a common reason)";
 

@@ -207,9 +207,11 @@ fn a_beam_sunk_into_its_supports_refuses() {
 /// band, thin. The pivot edge's crosses are meetings, so each beam ×
 /// support solid pair is probed, and the census cannot clear the touch:
 /// each refuses as touching, overlap undecided. The at-rest gate refuses
-/// the body. (Before the census asked about the shared area, the pair was
-/// read as two carriers off the supports' far corners, and each solid
-/// pair refused as left unchecked beside the sweep's escalation.)
+/// the body, and no escalation is left: the raised edge's in-band
+/// question, which the sweep once escalated, is the thin pair's. (Before
+/// the census asked about the shared area, the pair was read as two
+/// carriers off the supports' far corners, and each solid pair refused as
+/// left unchecked beside the sweep's escalation.)
 #[test]
 fn a_beam_tilted_in_band_reads_thin_on_its_supports() {
     let band = Band::linear(Tol::witness()).unwrap();

@@ -3055,11 +3055,11 @@ mod tests {
     /// **A point inside a face is known on its reach, and agrees with
     /// its cover**: [`Reach::with_inside`] appends a point the cover
     /// holds to the region's known points; one off the cover by a gap
-    /// the band decides Zero is held too, the cover hulled with it; one
-    /// off by a gap past the band, or in band, is two readings of the
-    /// face that disagree and is refused, quoting the point; a reach
-    /// with no region is returned unchanged; a point that is not a
-    /// finite number is refused.
+    /// the band decides Zero, or leaves in band, is held too, the cover
+    /// hulled with it; one off by a gap decided past the band is two
+    /// readings of the face that disagree and is refused, quoting the
+    /// point; a reach with no region is returned unchanged; a point that
+    /// is not a finite number is refused.
     #[test]
     fn a_point_inside_a_face_is_refused_only_past_the_band_off_its_cover() {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();

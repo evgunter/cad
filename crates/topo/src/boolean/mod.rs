@@ -287,9 +287,9 @@ pub use crate::solid_contain::{
 pub(in crate::boolean) use carrier_pair::{CarrierUse, OneCarrierGlue};
 pub use carrier_pair::{FacesParted, UnpartedReading, carrier_pair_faces_parted};
 pub use carrier_pair::{
-    InsideGap, PairUnread, PairVerdict, SameCarrier, carrier_pair_arm, carrier_pair_decided,
-    carrier_pair_relation, cylinder_pair_data, flush_pair_relation, seated_pair_decided,
-    seated_planes_over_ball,
+    InsideGap, InsideWitness, PairUnread, PairVerdict, SameCarrier, carrier_pair_arm,
+    carrier_pair_decided, carrier_pair_relation, cylinder_pair_data, flush_pair_relation,
+    seated_pair_decided, seated_planes_over_ball,
 };
 pub use contact_verify::{rest_pair_verdict, tangent_pair_relation};
 pub use voids::{

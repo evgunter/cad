@@ -19,7 +19,8 @@
 #  2. every production call of a listed constructor outside `extent.rs`
 #     sits under an attribute whose reason begins `known-point:`.
 #
-# A call is read through a turbofish (`Reach::<T>::of_span(`) and a
+# A call is read through a turbofish, on the type (`Reach::<T>::of_span(`)
+# or on the name (`Reach::of_span::<T>(`), and a
 # `use … Reach as R` alias in its file; a call whose owner it cannot read
 # (`Self::`, a qualified `<…>::` path) is reported, not passed.
 #
@@ -86,6 +87,10 @@ plant_turbofish_call() {
   printf 'pub fn t(c: C) -> R {\n    geom_brep::Reach::<f64>::of_span(c)\n}\n' >> "$1/crates/user/src/lib.rs"
 }
 
+plant_turbofish_call_with_its_reason() {
+  printf 'pub fn t(c: C) -> R {\n    #[expect(clippy::disallowed_methods, reason = "known-point: the edge'"'"'s own carrier")]\n    let r = geom_brep::Reach::<f64>::of_span(c);\n    r\n}\n' >> "$1/crates/user/src/lib.rs"
+}
+
 plant_alias_call() {
   printf 'use geom_brep::Reach as R;\npub fn a(c: C) -> R {\n    R::of_span(c)\n}\n' >> "$1/crates/user/src/lib.rs"
 }
@@ -125,12 +130,13 @@ gate_selftest() {
   gate_selftest_case "fence does not hold" plant_new_constructor
   gate_selftest_case "fence does not hold" plant_other_owner
   gate_selftest_case "fence does not hold" plant_stale_entry
-  gate_selftest_case "fence does not hold" plant_turbofish_call
+  gate_selftest_passes "a call through a turbofish on the type, under its reason" plant_turbofish_call_with_its_reason
+  gate_selftest_case --also "UNREASONED" "fence does not hold" plant_turbofish_call
   gate_selftest_case "fence does not hold" plant_alias_call
   gate_selftest_case "fence does not hold" plant_unread_owner
   gate_selftest_case "fence does not hold" plant_free_fn_after_an_impl
   gate_selftest_case "fence does not hold" plant_wrong_reason
-  printf '%s selftest OK: passes a clean tree, a reason on the fn, a call in test code (a module, and a file mounted under cfg(test)) and a namesake on another type; fires on a new point-placing constructor left off the list (on the reach, and on another type of extent.rs), a listed name that places nothing, a call whose reason is for another family, a call through a turbofish, through a `use … as` alias, or through an owner it cannot read, and a free fn after an impl block credited to the impl; diagnoses a reader that cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean tree, a reason on the fn, a call in test code (a module, and a file mounted under cfg(test)), a namesake on another type, and a call through a turbofish on the type under its reason; fires on a new point-placing constructor left off the list (on the reach, and on another type of extent.rs), a listed name that places nothing, a call whose reason is for another family, a call through a turbofish with no reason (read, so unreasoned, not unread), through a `use … as` alias, or through an owner it cannot read, and a free fn after an impl block credited to the impl; diagnoses a reader that cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

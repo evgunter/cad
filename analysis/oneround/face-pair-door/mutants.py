@@ -47,7 +47,9 @@ M = {
     'inside_off_cover_taken': [('extent', "                Ok(geom_core::Sign::Positive) => {", "                Ok(geom_core::Sign::Positive) if false => {")],
     # A1: a gap in band refuses (the withdrawn rule).
     # A8: every two-carrier pair read on a face's own reading.
-    'census_every_two_unparted': [('verdict', "        if parted(seat_held, reach) {", "        if false {"), ('verdict', "        if parted(seat_held, &inside.region) {", "        if false {")],
+    'census_every_two_unparted': [('verdict', "        if parted {\n            continue;", "        if false {\n            continue;")],
+    # The per-face rule of "unread" turned back into any face of either seat.
+    'unread_any_face': [('verdict', "    let quoted_known = known_inside[quoted.0]\n        .get(quoted.1)\n        .copied()\n        .unwrap_or(false);", "    let _ = quoted;\n    let quoted_known = known_inside.iter().flatten().any(|&k| k);")],
     'inside_in_band_refused': [('extent', "                Err(diag) if diag.margin.is_invalid() => {", "                Err(diag) => {")],
 }
 TOPO = 'test(/carrier_pair|glued_pair|contact9|a_definite_sign|a_face_a_hundred|wedge_flush|refusal_routes|merge_faces|offer_rows|splitting::gate_reads|node_probe|face_pair_door_classes|tier3|review_m2_pr3|side_reader_aims|a_ring_on_a_sphere|opposed_box_review_rows|in_band_readers/)'

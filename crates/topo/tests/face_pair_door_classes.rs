@@ -109,3 +109,59 @@ fn the_door_on_turned_cubes_and_tilted_cylinders_at_each_eps() {
         }
     }
 }
+
+/// **A ridge on a long face is one plane, undecided or two carriers by
+/// its far corners' stand-off, `2d`**, at each ε. A prism 100 long whose
+/// top rises `d·ε` at its middle, finished: under `0.5ε` high, the two
+/// halves of the top are one plane, so they must merge; up to `5ε`,
+/// whether they are is undecided; past it they are two carriers and the
+/// body finishes.
+#[test]
+fn a_low_ridge_on_a_long_face_reads_by_its_far_corners() {
+    use topo::ValidationError;
+    let tol = Tol::witness();
+    let e = Band::linear(tol).expect("the witness band").zero();
+    let finish = |d: f64| {
+        let body = topo::test_support::prism_z::<f64>(
+            &[
+                (0.0, 0.0),
+                (2.0, 0.0),
+                (2.0, 1.0),
+                (1.0, 1.0 + d * e),
+                (0.0, 1.0),
+            ],
+            0.0,
+            100.0,
+            tol,
+        )
+        .body;
+        topo::finish(topo::Built::of(body), tol).map(|_| ())
+    };
+    let has = |d: f64, merge: fn(&ValidationError) -> bool| match finish(d) {
+        Err(refused) => refused.as_slice().iter().any(merge),
+        Ok(()) => false,
+    };
+    for d in [0.2, 0.45] {
+        assert!(
+            has(d, |f| matches!(
+                f,
+                ValidationError::MergeableFacesAtRest { .. }
+            )),
+            "a ridge {d}ε high: the halves are one plane: {:?}",
+            finish(d)
+        );
+    }
+    for d in [0.6, 1.5, 3.0] {
+        assert!(
+            has(d, |f| matches!(
+                f,
+                ValidationError::MergeUndecidedAtRest { .. }
+            )),
+            "a ridge {d}ε high: undecided: {:?}",
+            finish(d)
+        );
+    }
+    for d in [6.0, 30.0] {
+        assert_eq!(finish(d), Ok(()), "a ridge {d}ε high: two carriers");
+    }
+}

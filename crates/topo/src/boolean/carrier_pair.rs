@@ -62,7 +62,7 @@ pub fn flush_pair_relation<T: geom_brep::ScalarLanes>(
 
 /// Why a face pair has no carrier reading: the door's input, not a
 /// verdict.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PairUnread {
     /// A face's surface kind is outside the kinds the door describes
     /// ([`geom_brep::carrier_eq::INVENTORY`]), or its key does not resolve:
@@ -77,49 +77,148 @@ pub enum PairUnread {
     /// placement door decided inside `face` (on `side`) stands past the
     /// band off the face's cover, which holds every point of the face
     /// ([`geom_brep::InsideRefused`]), or it or its gap is not a number. A body in
-    /// mid-operation can hold such a face (one whose sense and loop
-    /// disagree), so this is refused, not a panic.
+    /// mid-operation can hold such a face, so this is refused, not a
+    /// panic. Two causes are known: a face whose sense and loop disagree,
+    /// and a face whose boundary stands off its own carrier by more than
+    /// the band.
     InsideDisagrees {
         /// The seat the face is on.
         side: PairSide,
         /// The face.
         face: FaceKey,
         /// How the two readings disagree.
-        gap: InsideGap,
+        gap: Box<InsideGap>,
     },
 }
 
 /// How a point decided inside a face disagrees with the face's cover
-/// ([`PairUnread::InsideDisagrees`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// ([`PairUnread::InsideDisagrees`]): the decision the refusal is, with
+/// what it was decided on.
+#[derive(Clone, Debug, PartialEq)]
 pub enum InsideGap {
     /// The gap from the cover to the point is decided past the band: the
     /// one gap that is evidence the readings disagree.
-    Past,
+    Past {
+        /// The gap's margin, as its decision read it.
+        gap: geom_core::MarginDiag,
+        /// The point, with how it was placed.
+        point: InsideWitness,
+    },
     /// The gap is not a number.
-    GapNotANumber,
-    /// The point is not a number.
-    NotAPoint,
+    GapNotANumber {
+        /// The refused reading of the gap.
+        cause: geom_core::Indeterminate,
+        /// The point, with how it was placed.
+        point: InsideWitness,
+    },
+    /// The point is not a number: its coordinates as read.
+    NotAPoint([geom_core::Told; 3]),
+}
+
+/// **A point the placement door decided inside a face**, as a refusal
+/// quotes it ([`InsideGap`]): its coordinates, how it was placed, and the
+/// margin that decided it on its plane, `None` on a curved face, whose
+/// interior placement decides under its own rows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InsideWitness {
+    /// The point's coordinates, as lengths.
+    pub at: [geom_core::Told; 3],
+    /// How it was placed in the face.
+    pub placed: geom_brep::Placed,
+    /// The margin that decided it on its plane.
+    pub on_plane: Option<geom_core::MarginDiag>,
+}
+
+/// A point's coordinates, as a refusal tells them.
+fn told_point<T: geom_core::Real>(p: geom_core::Point3<T>) -> [geom_core::Told; 3] {
+    let length = |x: T| geom_core::Told::computed(&x, geom_core::Dimension::Length);
+    [length(p.x), length(p.y), length(p.z)]
 }
 
 impl InsideGap {
-    /// The gap's reading, from the refusal [`geom_brep::Reach::with_inside`] gave.
+    /// The refusal [`geom_brep::Reach::with_inside`] gave, as the pair's
+    /// refusal quotes it.
     fn of<T: geom_core::Real>(refused: &geom_brep::InsideRefused<T>) -> Self {
+        let witness = |point: &geom_brep::InsidePoint<T>| InsideWitness {
+            at: told_point(point.point()),
+            placed: point.how(),
+            on_plane: point.margin(),
+        };
         match refused {
-            geom_brep::InsideRefused::NotAPoint(_) => Self::NotAPoint,
-            geom_brep::InsideRefused::OffCover { gap: Ok(_), .. } => Self::Past,
-            geom_brep::InsideRefused::OffCover { gap: Err(_), .. } => Self::GapNotANumber,
+            geom_brep::InsideRefused::NotAPoint(p) => Self::NotAPoint(told_point(*p)),
+            geom_brep::InsideRefused::OffCover {
+                point,
+                gap: Ok(gap),
+            } => Self::Past {
+                gap: *gap,
+                point: witness(point),
+            },
+            geom_brep::InsideRefused::OffCover {
+                point,
+                gap: Err(cause),
+            } => Self::GapNotANumber {
+                cause: *cause,
+                point: witness(point),
+            },
+        }
+    }
+}
+
+impl std::fmt::Display for InsideWitness {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use geom_core::Tell;
+        let n = geom_core::Notation::CANONICAL;
+        let [x, y, z] = &self.at;
+        write!(
+            f,
+            "the point ({}, {}, {})",
+            x.told_in(n),
+            y.told_in(n),
+            z.told_in(n)
+        )?;
+        match (self.placed, self.on_plane) {
+            (geom_brep::Placed::PlaneTrim, Some(margin)) => write!(
+                f,
+                ", decided on the face's plane at a margin of {margin} and held inside its boundary"
+            ),
+            (geom_brep::Placed::PlaneTrim, None) => {
+                f.write_str(", decided on the face's plane and held inside its boundary")
+            }
+            (geom_brep::Placed::CurvedInterior, _) => {
+                f.write_str(", placed by the curved face's interior placement")
+            }
         }
     }
 }
 
 impl std::fmt::Display for InsideGap {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Past => "the gap is decided past the band",
-            Self::GapNotANumber => "the gap is not a number",
-            Self::NotAPoint => "the point is not a number",
-        })
+        use geom_core::Tell;
+        match self {
+            Self::Past { gap, point } => {
+                write!(
+                    f,
+                    "{point}, stands off the face's cover by a gap decided past the band at {gap}"
+                )
+            }
+            Self::GapNotANumber { cause, point } => {
+                write!(
+                    f,
+                    "{point}: its gap to the face's cover is not a number ({cause})"
+                )
+            }
+            Self::NotAPoint(at) => {
+                let n = geom_core::Notation::CANONICAL;
+                let [x, y, z] = at;
+                write!(
+                    f,
+                    "the point ({}, {}, {}) is not a number",
+                    x.told_in(n),
+                    y.told_in(n),
+                    z.told_in(n)
+                )
+            }
+        }
     }
 }
 
@@ -286,13 +385,14 @@ pub fn seated_pair_decided<T: geom_brep::ScalarLanes>(
     verdict::read((a, fa), (b, fb), &Over::Pair, band)
 }
 
-/// **[`FacesParted`] of two faces of one body or two**: whether each is
-/// parted from the other's carrier, read face by face, for a reader whose
-/// question is the area the two faces share (the census's planar pair
-/// arm), which is part of each face. Read after
-/// [`carrier_pair_decided`] answered [`PairVerdict::Two`], which stops at
-/// the first point past the band: the second face's reading is paid only
-/// here.
+/// **[`FacesParted`] of two plane faces of one body or two**: whether
+/// each is parted from the other's carrier by a corner, read face by
+/// face, for a reader whose question is the area the two faces share (the
+/// census's planar pair arm), which is part of each face. A plane's
+/// stand-off from another plane is farthest at a corner, so the boundary
+/// alone answers. Read after [`carrier_pair_decided`] answered
+/// [`PairVerdict::Two`], which stops at the first point past the band:
+/// the second face's reading is paid only here.
 ///
 /// # Errors
 ///
@@ -300,7 +400,8 @@ pub fn seated_pair_decided<T: geom_brep::ScalarLanes>(
 ///
 /// # Panics
 ///
-/// As [`carrier_pair_relation`].
+/// Where either face's carrier is not a plane; otherwise as
+/// [`carrier_pair_relation`].
 pub fn carrier_pair_faces_parted<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,

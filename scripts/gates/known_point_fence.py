@@ -90,7 +90,10 @@ def label(owner, name):
     return f"{owner}::{name}" if owner else name
 
 
-CALL = re.compile(r"(<[^()]*>|\w+)?\s*::\s*(\w+)\s*(?:::\s*<[^()]*>\s*)?\(")
+# The owner segment, a turbofish on it (`Reach::<T>::`) or on the name
+# (`::of_span::<T>(`) read through.
+CALL = re.compile(r"(<[^()]*>|\w+(?:\s*::\s*<[^()]*?>)?)?\s*::\s*(\w+)\s*(?:::\s*<[^()]*>\s*)?\(")
+TYPE_TURBOFISH = re.compile(r"\s*::\s*<.*$")
 
 
 def calls(code, names, aliases, self_type=None):
@@ -102,6 +105,8 @@ def calls(code, names, aliases, self_type=None):
     found = None
     for m in CALL.finditer(code):
         seg, name = m.group(1) or "", m.group(2)
+        if not seg.startswith("<"):
+            seg = TYPE_TURBOFISH.sub("", seg)
         if name not in by_name:
             continue
         owners = by_name[name]

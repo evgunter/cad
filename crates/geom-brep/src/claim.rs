@@ -118,14 +118,17 @@ fn within<T: Decide>((lo, hi): (T, T), (a, b): (T, T)) -> bool {
 /// the reach; no caller hands a datum, a site or a rate.
 ///
 /// The far distance is read from the site alone, and that suffices. For
-/// two cylinders, take a point `q` of the cover and `t = (q − site)·a₂`:
-/// `q` stands off the second axis by at most its distance from the first
-/// plus the first axis's distance from `site + t·a₂`, which is at most
-/// `|(foot − site) + t·(σ·a₁ − a₂)| ≤ width + rate·|t|` (the rate is the
-/// chord `|a₁ − σ·a₂|`), and `|t| ≤ |q − site|`. The other way round, the
-/// point read on the first axis is `foot + s·a₁`, `s = (q − foot)·a₁`,
-/// and `s = (q − site)·a₁` because the foot is the site's projection on
-/// the first axis, so `|s| ≤ |q − site|` again. For two cones, `q` lies on
+/// two cylinders, take a point `q` of the cover and `t = (q − site)·a₂`,
+/// so that `p₂ = site + t·a₂` is `q`'s foot on the second axis `L₂`.
+/// Through `p₂`, `q` stands off the first axis `L₁` by at most its
+/// distance from the second plus `p₂`'s distance from the first,
+/// `d(q, L₁) ≤ d(q, L₂) + d(p₂, L₁)`, and `d(p₂, L₁)` is at most
+/// `|(site − foot) + t·(a₂ − σ·a₁)| ≤ width + rate·|t|` (the rate is the
+/// chord `|a₁ − σ·a₂|`), with `|t| ≤ |q − site|`. The other way round,
+/// through `p₁ = foot + s·a₁`, `s = (q − foot)·a₁`, `q`'s foot on the
+/// first axis, `d(q, L₂) ≤ d(q, L₁) + d(p₁, L₂)`; and
+/// `s = (q − site)·a₁` because the foot is the site's projection on the
+/// first axis, so `|s| ≤ |q − site|` again. For two cones, `q` lies on
 /// the first; its distance from the line through the second apex along
 /// its own ruling is `|(apex₁ − apex₂) × r̂| ≤ width`, so the line from
 /// the second apex to `q` turns off that ruling by an angle whose sine,
