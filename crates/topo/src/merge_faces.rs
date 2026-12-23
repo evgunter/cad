@@ -1505,7 +1505,8 @@ impl MergeCoplanarError {
                 ..
             } => write!(
                 f,
-                "along an edge of a face the merge keeps, {stations}. {CROSS_OR_SMOOTH}"
+                "along an edge of a face the merge keeps, {stations}. {}",
+                stations.ending(CROSS_OR_SMOOTH, geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
             ),
             Self::KeptBoundaryMixed { stations: None, .. } => write!(
                 f,
