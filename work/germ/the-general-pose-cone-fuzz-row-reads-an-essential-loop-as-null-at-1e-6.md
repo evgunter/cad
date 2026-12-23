@@ -4,6 +4,7 @@ kind: issue
 title: At eps 1e-6 the general-pose cone fuzz row traces an essential loop where the arm classifies a null one, at seed 0x931b0e19f09c1358
 status: open
 opened: 2026-12-23
+priority: P1
 ---
 
 
@@ -25,4 +26,5 @@ CAD_TOLERANCE_EPS=1e-6 CAD_FUZZ_SEED=0x931b0e19f09c1358 CAD_FUZZ_EFFORT=1 \
 ```
 
 **Owed.** Say which side is wrong, the trace's or the arm's, and pin the
-pose.
+pose. If it is the arm's classification, this is P0: the arm then answers
+wrongly.
