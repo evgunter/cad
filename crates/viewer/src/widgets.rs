@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are twenty-one — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are twenty-three — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -30,7 +30,9 @@
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
-//! memory; [`open_door`], which leaves word in it for a door field;
+//! memory; [`type_over`], which opens a value field to be typed over, and
+//! `select_all`, which selects its text;
+//! [`open_door`], which leaves word in it for a door field;
 //! [`doors_context`], which hangs a menu on a field's `Response`;
 //! [`doors_width`], which measures the `…` a row leaves room for;
 //! `doors_hover`, which says what a `…` offers; [`hold_working_notation`]
@@ -66,8 +68,13 @@ use crate::session::{DocSession, FreeMoveName, GestureName, SessionOp, ValueGest
 use crate::sketch;
 use crate::theme::Theme;
 
-/// What every open form's and tool's closing button says.
+/// What an open form's or tool's closing button says where nothing it
+/// did has landed: it drops what the form holds, and that is all of it.
 pub(crate) const CANCEL: &str = "Cancel";
+
+/// What a live editor's closing button says: its changes landed as they
+/// were made and stay, so closing it cancels nothing.
+pub(crate) const CLOSE: &str = "Close";
 
 /// **The door to a form or a tool**: the one button that opens what
 /// `label` names, drawn while it is closed. Every door in the chrome is
@@ -452,9 +459,15 @@ fn wrapped_in_region(
     ui: &egui::Ui,
     text: impl Into<egui::WidgetText>,
 ) -> std::sync::Arc<egui::Galley> {
+    // A region that asks for one line (a toolbar entry bounded in
+    // width) is cut with an ellipsis; every other region wraps.
+    let mode = match ui.style().wrap_mode {
+        Some(egui::TextWrapMode::Truncate) => egui::TextWrapMode::Truncate,
+        _ => egui::TextWrapMode::Wrap,
+    };
     text.into().into_galley(
         ui,
-        Some(egui::TextWrapMode::Wrap),
+        Some(mode),
         ui.available_width().max(message_floor(ui)),
         egui::FontSelection::Default,
     )
@@ -1175,10 +1188,11 @@ pub(crate) fn let_go_of_the_focused_edit(ctx: &egui::Context) {
 /// OPEN edit's buffer under the same id as a `String`
 /// (`egui-0.36.1/src/widgets/drag_value.rs`). A `String` written here
 /// would not sit beside that buffer — it would BE it.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 struct OpenEdit {
-    /// What the edit opened on ([`seed_edit`]).
-    seed: String,
+    /// What the edit opened on: the text the field shows as it first
+    /// draws the edit, `None` from [`type_over`] until then.
+    seed: Option<String>,
     /// Whether the user has typed since it opened. Until they have,
     /// the seed is the field's own text even after the document moved
     /// under it; once they have, the same characters are an act.
@@ -1307,7 +1321,7 @@ pub(crate) fn slot_field_key(node: RecipeNodeId, slot: pncad::document::SlotId) 
 /// `showing` is the number it holds IN that notation, `fixed` is a
 /// text it shows instead of a number, and `source` is the text a
 /// keyboard edit opens on where that is not what the field shows (a
-/// driven slot's expression, [`seed_edit`]). `dimension` is what turns
+/// driven slot's expression, [`OpenEdit::seed`]). `dimension` is what turns
 /// a typed number into the value the vocabulary's number door carries,
 /// and a typed number it refuses is the frame's news: its
 /// [`crate::session::Refusal`] goes onto `notices`, since there is no
@@ -1532,17 +1546,19 @@ pub(crate) fn value_field_ops<Op>(
     // including the echo this field is built to swallow.
     drag_gesture_ops(&widget, over.canonical_of(number), gesture, ops);
     let id = widget.id;
-    let mut open = ui.data(|data| data.get_temp::<OpenEdit>(id));
+    // Every edit opens one way ([`type_over`]), whether the person's
+    // click or key gave the focus this frame or the chrome did before
+    // it. A field focused this frame has not been typed into yet; one
+    // focused before it has read this frame's keys.
+    let reads_keys = widget.has_focus() && !widget.gained_focus();
     if widget.gained_focus() {
-        let seed = source.clone().unwrap_or_else(|| rendered.borrow().clone());
-        seed_edit(ui, id, &seed);
-        open = Some(OpenEdit {
-            copy: seed.clone(),
-            seed,
-            typed: false,
-        });
-    } else if let Some(edit) = open.as_mut().filter(|_| widget.has_focus()) {
-        if arrowed {
+        type_over(ui.ctx(), id);
+    }
+    let mut open = ui
+        .data(|data| data.get_temp::<OpenEdit>(id))
+        .or_else(|| widget.has_focus().then(OpenEdit::default));
+    if let Some(edit) = open.as_mut().filter(|_| reads_keys) {
+        if arrowed && edit.seed.is_some() {
             let copy = edit.copy.clone();
             ui.data_mut(|data| data.insert_temp(id, copy));
         }
@@ -1564,17 +1580,19 @@ pub(crate) fn value_field_ops<Op>(
                 )
             })
         });
-    } else if widget.has_focus() {
-        // Focus arrived without the frame that reports it: the edit
-        // opened on whatever the widget seeded it with.
-        let seed = ui
-            .data(|data| data.get_temp::<String>(id))
-            .unwrap_or_else(|| rendered.borrow().clone());
-        open = Some(OpenEdit {
-            copy: seed.clone(),
-            seed,
-            typed: false,
-        });
+    }
+    if let Some(edit) = open
+        .as_mut()
+        .filter(|edit| widget.has_focus() && edit.seed.is_none())
+    {
+        let seed = source.clone().unwrap_or_else(|| rendered.borrow().clone());
+        // The widget seeds the edit with its render, which a driven
+        // field's expression is not; what was typed already stands.
+        if !edit.typed {
+            ui.data_mut(|data| data.insert_temp(id, seed.clone()));
+            select_all(ui.ctx(), id);
+        }
+        edit.seed = Some(seed);
     }
     if let Some(edit) = open.as_mut()
         && let Some(buffer) = ui.data(|data| data.get_temp::<String>(id))
@@ -1589,7 +1607,11 @@ pub(crate) fn value_field_ops<Op>(
             || source
                 .as_deref()
                 .is_some_and(|source| props::echoed(text, source))
-            || (!edit.typed && props::echoed(text, &edit.seed))
+            || (!edit.typed
+                && edit
+                    .seed
+                    .as_deref()
+                    .is_some_and(|seed| props::echoed(text, seed)))
     };
     let handed = match (typed.into_inner(), &open) {
         (Some((text, edit)), Some(open)) if !own(&text, open) => Some(edit),
@@ -1632,28 +1654,34 @@ pub(crate) fn value_field_ops<Op>(
     Some(widget)
 }
 
-/// **Open a field's keyboard edit on `text`**, all of it selected —
-/// what `egui::DragValue` does with the text it rendered, done with a
-/// text it did not.
+/// **A value field's keyboard edit opened, all of it selected, so what is
+/// typed replaces it**: the one way an edit opens, by the person's click
+/// or key ([`value_field_ops`], as the field takes focus) or by the
+/// chrome, which gives `field` the keyboard here once it is drawn.
 ///
-/// The widget keeps the open edit's buffer under its own id as a
-/// `String` ([`OpenEdit`] says why that type is taken) and reads it
-/// back on the frames it edits, so a buffer written here the frame the
-/// field takes focus is the one the edit opens on — every field's
-/// edit, so what it opened on is known exactly ([`OpenEdit`]). The
-/// selection is the widget's `select_all_text`, restated over the
-/// public `egui::TextEdit` state because the widget selected the
-/// length of its render and the buffer may be a different text.
-fn seed_edit(ui: &mut egui::Ui, id: egui::Id, text: &str) {
-    ui.data_mut(|data| data.insert_temp(id, text.to_owned()));
-    let mut state = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
+/// What the edit opened on is the field's to say, and it is recorded as
+/// the field next draws ([`OpenEdit::seed`]); a key that arrives with
+/// that drawing is typed over it.
+pub(crate) fn type_over(ctx: &egui::Context, field: egui::Id) {
+    ctx.memory_mut(|memory| memory.request_focus(field));
+    ctx.data_mut(|data| data.insert_temp(field, OpenEdit::default()));
+    select_all(ctx, field);
+}
+
+/// The whole text of the edit `field` selected: `egui::DragValue`'s own
+/// `select_all_text`, over the public `egui::TextEdit` state, since the
+/// widget selects only on the frame focus arrives, and only the length
+/// of its own render.
+fn select_all(ctx: &egui::Context, field: egui::Id) {
+    let mut state = egui::TextEdit::load_state(ctx, field).unwrap_or_default();
     state
         .cursor
         .set_char_range(Some(egui::text::CCursorRange::two(
             egui::text::CCursor::default(),
-            egui::text::CCursor::new(text.chars().count()),
+            // The edit clamps it to its text.
+            egui::text::CCursor::new(usize::MAX),
         )));
-    state.store(ui.ctx(), id);
+    state.store(ctx, field);
 }
 
 /// **Three boxes, ONE gesture**: a row of draggable components over a
@@ -2797,6 +2825,8 @@ mod roster_tests {
             "drag_ops",
             "drag_gesture_ops",
             "let_go_of_the_focused_edit",
+            "select_all",
+            "type_over",
             "doors_context",
             "doors_width",
             "doors_hover",
