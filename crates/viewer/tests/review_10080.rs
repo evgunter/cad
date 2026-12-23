@@ -222,7 +222,9 @@ mod driven {
             "told once the pointer moves on it: {}",
             d.dump().contains(WAITS)
         );
-        assert!(first.is_some(), "six presses and 3 s, never told");
+        // The first press takes loop 1, which it was aimed at; the second is
+        // the first on a button that waits.
+        assert_eq!(first, Some(9), "told in the frame after the second press");
     }
 
     /// **`Remove loop` of a loop just added takes the press of a pointer

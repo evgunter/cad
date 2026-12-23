@@ -830,8 +830,21 @@ impl ProfileEdit {
         })
     }
 
+    /// **`notation`, in the units the author writes in**
+    /// ([`Self::authored_unit`]).
+    pub(crate) fn authored_notation(&self, notation: Notation) -> Notation {
+        let unit = |arg| self.authored_unit(arg, notation);
+        Notation {
+            length: (unit(StepArg::TargetX).and_then(UnitDef::as_length))
+                .unwrap_or(notation.length),
+            angle: (unit(StepArg::AngleVal).and_then(UnitDef::as_angle)).unwrap_or(notation.angle),
+        }
+    }
+
     /// Apply a row edit to held loop `loop_`, and to what each of its
-    /// rows was loaded as; a row it makes is written in `notation`.
+    /// rows was loaded as; a row it makes is written in `notation`, but one
+    /// inserted with its step already made, which no field has shown, is
+    /// written in the author's units ([`Self::authored_unit`]).
     ///
     /// The edit names rows as the editor draws them, blank rows
     /// included ([`Self::rows`]). A blank row is the editor's alone:
@@ -858,8 +871,10 @@ impl ProfileEdit {
                 let was = &self.loops[loop_][steps_before(&self.rows[loop_], *index)];
                 Some(was.written(*step, notation, &|_| None)?)
             }
-            RowEdit::Replace { step, .. } | RowEdit::Insert { step, .. } => {
-                Some(HeldStep::fresh(*step, notation, &|_| None)?)
+            RowEdit::Replace { step, .. } => Some(HeldStep::fresh(*step, notation, &|_| None)?),
+            RowEdit::Insert { step, .. } => {
+                let authored = |arg| self.authored_unit(arg, notation);
+                Some(HeldStep::fresh(*step, notation, &authored)?)
             }
             RowEdit::Remove(_) | RowEdit::Move(..) | RowEdit::Clear | RowEdit::Blank(_) => None,
         };

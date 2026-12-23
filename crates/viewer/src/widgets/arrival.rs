@@ -10,7 +10,8 @@
 //! [`losing`](super::losing).
 //!
 //! A pointer that comes to the button aims at it, so one that arrives in
-//! the frame the button does is not made to wait. A finger leaves the
+//! the frame the button does is not made to wait. One that was on it all
+//! along, over the menu that covered it, does not, however it moved. A finger leaves the
 //! screen between two taps, and the keyboard's press goes to what has the
 //! focus: neither waits.
 //!
@@ -42,8 +43,8 @@ struct Drawn {
     rect: egui::Rect,
     /// Whether it was waiting for the pointer to leave it.
     waits: bool,
-    /// Whether a menu or a window lay over it at the pointer.
-    covered: bool,
+    /// The menu or window that lay over it at the pointer.
+    covered: Option<egui::LayerId>,
 }
 
 /// A button's record: the frame it was last drawn on, as that frame drew
@@ -78,15 +79,21 @@ pub(crate) fn waits(ui: &egui::Ui, id: egui::Id, rect: egui::Rect) -> bool {
     let pointer = ctx.input(|input| input.pointer.latest_pos());
     let shown = rect.intersect(ui.clip_rect());
     let over = pointer.filter(|at| shown.contains(*at));
-    let covered = over.is_some_and(|at| {
+    let cover = |at: egui::Pos2| {
         ctx.layer_id_at(at)
-            .is_some_and(|layer| layer != ui.layer_id() && layer.order != egui::Order::Background)
-    });
+            .filter(|layer| *layer != ui.layer_id() && layer.order != egui::Order::Background)
+    };
+    let covered = over.and_then(cover);
     let waits = match (over, rested.filter(|at| shown.contains(*at))) {
-        (Some(at), Some(rested)) => match before {
+        (Some(_), Some(rested)) => match before {
             None => true,
             Some(before) => {
-                before.waits || !before.rect.contains(rested) || (before.covered && at == rested)
+                // A pointer that moved off what still covers the rest of
+                // the button aims at it; one that the cover left does not.
+                let uncovered = before.covered.is_some() && covered.is_none();
+                before.waits
+                    || !before.rect.contains(rested)
+                    || (uncovered && cover(rested) != before.covered)
             }
         },
         _ => false,
@@ -100,5 +107,5 @@ pub(crate) fn waits(ui: &egui::Ui, id: egui::Id, rect: egui::Rect) -> bool {
     // One that is covered is out of reach, and what covers it can close
     // with no frame drawn after: it already refuses the press that would
     // come then.
-    waits || covered
+    waits || covered.is_some()
 }

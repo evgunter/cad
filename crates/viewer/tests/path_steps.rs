@@ -116,7 +116,7 @@ mod driven {
     #[test]
     fn add_step_writes_a_verb_that_follows() {
         let mut d = profile("steps-verb", Vec2::new(1400.0, 1000.0), &["Add path loop"]);
-        click(&mut d, "Add step");
+        d.click("Add step", 0).expect_err("greyed");
         assert_eq!(count(&d, "pick a verb"), 1, "{}", d.dump());
         click(&mut d, "pick a verb");
         click(&mut d, "start at");
@@ -219,8 +219,7 @@ mod driven {
     }
 
     /// **A loop that moves up to the place of one removed is not removed
-    /// by the next press there**, and a menu that closes over a button
-    /// that loses something leaves it waiting.
+    /// by the next press there**.
     ///
     /// Red where the second `Remove loop` takes the pointer's press.
     #[test]
@@ -240,9 +239,11 @@ mod driven {
 
     /// **The picture names each loop of several, once**: a loop of one
     /// step by its name alone, a path by its name before its first step's
-    /// number. A profile of one loop says step numbers alone.
+    /// number, and no label stands on another. A profile of one loop says
+    /// step numbers alone.
     ///
-    /// Red where every loop is numbered from a bare 0.
+    /// Red where every loop is numbered from a bare 0, and where a name is
+    /// painted under a label drawn after it.
     #[test]
     fn the_picture_says_which_loop_is_which() {
         let window = Vec2::new(1400.0, 1000.0);
@@ -273,18 +274,25 @@ mod driven {
         ] {
             click(&mut d, press);
         }
-        assert_eq!(
-            pictured(&d),
-            [
-                "1",
-                "2",
-                "loop 0",
-                "loop 1",
-                "loop 2",
-                "loop 3",
-                "loop 4: 0"
-            ]
-        );
+        let said = pictured(&d);
+        for name in ["loop 0", "loop 1", "loop 2", "loop 3", "loop 4: 0"] {
+            assert!(said.iter().any(|each| each == name), "{name}: {said:?}");
+        }
+        // Each can be read: no label stands on another.
+        let edge = d.in_viewport(1.0, 0.0).expect("the viewport").x;
+        let labels: Vec<_> = (d.screen().iter())
+            .filter(|landed| said.contains(&landed.text))
+            .filter_map(|landed| Some((landed.text.clone(), landed.visible()?)))
+            .filter(|(_, at)| at.right() < edge)
+            .collect();
+        for (nth, (text, at)) in labels.iter().enumerate() {
+            for (other, there) in &labels[..nth] {
+                assert!(
+                    !at.shrink(0.5).intersects(there.shrink(0.5)),
+                    "{text} {at:?} covers {other} {there:?}"
+                );
+            }
+        }
     }
 
     /// A press and its release where a frame draws the button between
@@ -347,5 +355,39 @@ mod driven {
         for number in ["4 mm", "15 mm"] {
             assert_eq!(count(&d, number), 1, "{number}: {}", d.dump());
         }
+    }
+
+    /// **A loop that is not closed names `Add step` only while it can be
+    /// pressed**: not under a row that has no verb yet.
+    ///
+    /// Red where the sentence names a greyed button.
+    #[test]
+    fn the_sentence_names_add_step_only_where_it_can_be_pressed() {
+        let mut d = profile("steps-named", Vec2::new(1400.0, 1000.0), &["Add path loop"]);
+        const NAMED: &str = "\"Add step\", under its rows, writes the next one";
+        assert!(d.dump().contains("loop 0 is not closed"), "{}", d.dump());
+        assert!(!d.dump().contains(NAMED), "{}", d.dump());
+        click(&mut d, "pick a verb");
+        click(&mut d, "start at");
+        assert!(d.dump().contains(NAMED), "{}", d.dump());
+    }
+
+    /// **`Add step` writes in the unit its profile is written in**, and not
+    /// in the one the pane is set to.
+    ///
+    /// Red where the new row reads in metres beside rows in millimetres.
+    #[test]
+    fn add_step_writes_in_the_unit_of_the_rows_above() {
+        let adds = ["Add path loop", "pick a verb", "start at", "Add step"];
+        let mut d = profile("steps-unit", Vec2::new(1400.0, 1000.0), &adds);
+        typed(&mut d, "12 mm");
+        typed(&mut d, "3 mm");
+        click(&mut d, "Add step");
+        assert_eq!(count(&d, "line to"), 2, "{}", d.dump());
+        let metres = (d.screen().iter())
+            .filter(|landed| landed.text.ends_with(" m") && landed.text != "0 m")
+            .filter(|landed| landed.visible().is_some_and(|at| at.left() > 900.0))
+            .count();
+        assert_eq!(metres, 0, "{}", d.dump());
     }
 }

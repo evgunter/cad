@@ -121,7 +121,8 @@ handle drags a step, or opens a menu to insert, remove or move one. The
 step's number is drawn at its point, and clicking a segment opens its
 row. Where a profile has several loops, a loop's first number has the
 loop's name before it, `loop 2: 0`, and a loop of one step is said by its
-name alone.
+name alone. A loop's name is placed where it covers no other, and a step's
+number that would cover a label is left out, but the lit step's never is.
 
 - **Add step**, under the last row of a path that is still open, adds the
   next one: the last step's verb again, or a line where that verb cannot
@@ -776,8 +777,9 @@ row under the pointer**, and a second click on the same spot does not
 press what has come to stand there. `pane::hold`'s header has the rule
 for a new block. **A button that loses something and comes to stand under
 a resting pointer waits**, faded, until the pointer has left it and come
-back, however slow the second click is (`widgets::losing`,
-`widgets::arrival`). The toolbar's height is one number, whatever it holds,
+back, however slow the second click is. So does one that a closing menu or
+window uncovers under a pointer, resting or not. A press on it says why at
+the pointer, at once (`widgets::losing`, `widgets::arrival`). The toolbar's height is one number, whatever it holds,
 for the same reason.
 
 **The keyboard stays with the button a person reached for, or with

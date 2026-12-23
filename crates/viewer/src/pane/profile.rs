@@ -337,6 +337,8 @@ struct HeldArgs<'d, 'o> {
     /// The loop's index in the draft.
     index: usize,
     notation: Notation,
+    /// The units a row added after the last is written in.
+    next_notation: Notation,
     theme: Theme,
     /// Per held row, each argument's row as the draft holds it.
     rows: Vec<Vec<(StepArg, SlotRow)>>,
@@ -361,6 +363,10 @@ struct HeldArgs<'d, 'o> {
 impl ArgDoors for HeldArgs<'_, '_> {
     fn notation(&self) -> Notation {
         self.notation
+    }
+
+    fn next_notation(&self) -> Notation {
+        self.next_notation
     }
 
     fn field(
@@ -679,6 +685,7 @@ pub(crate) fn edit_door_ui(
             node,
             index,
             notation,
+            next_notation: edit.authored_notation(notation),
             theme,
             rows: held_rows,
             committed,
@@ -894,7 +901,8 @@ pub(crate) fn edit_door_ui(
         // for the rest, so the pane and the node's status say one
         // refusal alike.
         let told = pncad::document::failure_notation(landed, node, None).over(notation);
-        preview_verdict(ui, theme, told, preview);
+        let adds = |loop_| adds_step(edit.rows(loop_));
+        preview_verdict(ui, theme, told, preview, &adds);
         if let Some(refusal) = edit.pen_order() {
             let sentence = format!("{PENDING} the step order — {refusal}");
             crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
@@ -1274,18 +1282,31 @@ fn drivers_hold(
 /// and how loud it says it are decided once, on the value. A drawn,
 /// valid preview has no verdict; the loop count under it is state, and
 /// stays a weak label.
+///
+/// A loop that is not closed is said with the button that writes its next
+/// row ([`ADD_STEP`]), where `adds` answers that it can be pressed.
 pub(crate) fn preview_verdict(
     ui: &mut egui::Ui,
     theme: Theme,
     notation: Notation,
     preview: Option<&Result<ProfilePreview, PreviewError>>,
+    adds: &dyn Fn(usize) -> bool,
 ) {
     let Some(preview) = preview else {
         return;
     };
+    let way_on = |loop_: Option<usize>| match loop_ {
+        Some(loop_) if adds(loop_) => {
+            format!(" ({ADD_STEP:?}, under its rows, writes the next one)")
+        }
+        _ => String::new(),
+    };
     let (sentence, tone) = match preview {
         Ok(drawn) => match drawn.hold() {
-            Some(hold) => (hold.told_in(notation).to_string(), hold.tone()),
+            Some(hold) => (
+                format!("{}{}", hold.told_in(notation), way_on(hold.not_closed())),
+                hold.tone(),
+            ),
             None => {
                 match drawn.loops.len() {
                     0 => ui.weak(NO_LOOPS),
@@ -1295,7 +1316,11 @@ pub(crate) fn preview_verdict(
             }
         },
         Err(error) if error.is_unfinished() => (
-            format!("{}; {NOTHING_DRAWN_YET}", error.told_in(notation)),
+            format!(
+                "{}{}; {NOTHING_DRAWN_YET}",
+                error.told_in(notation),
+                way_on(error.not_closed())
+            ),
             error.tone(),
         ),
         Err(error) => (error.told_in(notation).to_string(), error.tone()),
@@ -1739,13 +1764,11 @@ pub(crate) fn step_rows_ui(
         (true, _) => Some(RowEdit::Clear),
         (false, true) => {
             let step = (viewed.len() == steps_held)
-                .then(|| next_step(&viewed, tips.last().copied().flatten()))
-                .flatten()
-                .map(|(verb, tip)| {
-                    let around = (viewed.as_slice(), [].as_slice());
-                    let picked = (verb, Some(tip));
-                    sketch::placed_step(picked, None, around, within, args.notation(), tol)
-                });
+                .then(|| {
+                    let tip = tips.last().copied().flatten();
+                    next_step(&viewed, tip, within, args.next_notation(), tol)
+                })
+                .flatten();
             Some(match step {
                 Some(step) => {
                     if edit.is_none() {
@@ -1762,17 +1785,37 @@ pub(crate) fn step_rows_ui(
     edit.or(foot)
 }
 
-/// **The verb `Add step` writes after `steps`**, and the tip it goes on:
-/// the last step's own, so a polygon's corner is one press and its two
-/// numbers; else a line to a point, which is what follows a start.
+/// **Whether [`ADD_STEP`] can be pressed under an open chain of `rows`**:
+/// not while the last has no verb ([`STEP_WAITS_FOR_A_VERB`]).
+fn adds_step(rows: &[Row]) -> bool {
+    rows.last() != Some(&Row::Blank)
+}
+
+/// **The step that [`ADD_STEP`] writes after `steps`**, whose tip is `tip`,
+/// placed as a picked verb's is: one of the last step's own verb, so a
+/// polygon's corner is one press and its two numbers; else a line to a
+/// point, which is what follows a start. The line is also what follows
+/// where the last verb's step would be refused and the line would not.
+///
 /// `None` where the tip takes neither, or is not known (a step before it
 /// is refused): the person picks.
-fn next_step(steps: &[Step<f64>], tip: Option<TipState>) -> Option<(Verb, TipState)> {
+fn next_step(
+    steps: &[Step<f64>],
+    tip: Option<TipState>,
+    within: Option<[[f64; 2]; 2]>,
+    notation: Notation,
+    tol: Tol,
+) -> Option<Step<f64>> {
     let tip = tip?;
-    [steps.last()?.verb(), Verb::LineTo]
+    let ways: Vec<Step<f64>> = [steps.last()?.verb(), Verb::LineTo]
         .into_iter()
-        .find(|&verb| sketch::admits_at(Some(tip), verb).is_ok())
-        .map(|verb| (verb, tip))
+        .filter(|&verb| sketch::admits_at(Some(tip), verb).is_ok())
+        .map(|verb| {
+            sketch::placed_step((verb, Some(tip)), None, (steps, &[]), within, notation, tol)
+        })
+        .collect();
+    let clean = |step: &&Step<f64>| sketch::stands_clean(&[steps, &[**step]].concat(), tol);
+    ways.iter().find(clean).or(ways.first()).copied()
 }
 
 /// **The step a verb picked in row `index`'s menu makes**: a fresh
@@ -2050,7 +2093,7 @@ struct RowDrag {
 }
 
 /// The button that adds a chain's next step, under its last row.
-pub(crate) use sketch::ADD_STEP;
+pub(crate) const ADD_STEP: &str = "Add step";
 
 /// Why [`ADD_STEP`] is not live under a row with no verb.
 const STEP_WAITS_FOR_A_VERB: &str = "pick the last row's verb first";
@@ -2205,18 +2248,14 @@ mod tests {
                     if review_stands(&next) != 0 || matches!(after, None | Some(TipState::Closed)) {
                         continue;
                     }
-                    if let Some((picked, at)) = super::next_step(&next, after) {
+                    let notation = Notation::DEFAULT;
+                    if let Some(step) = super::next_step(&next, after, None, notation, tol) {
                         tried += 1;
-                        let with = |verb| {
-                            let mut with = next.clone();
-                            with.push(place(verb, Some(at), &next));
-                            with
-                        };
-                        let wrote = with(picked);
+                        let with = |step| [&next[..], &[step]].concat();
                         let line = sketch::admits_at(after, Verb::LineTo).is_ok()
-                            && review_stands(&with(Verb::LineTo)) == 0;
-                        if review_stands(&wrote) != 0 && line {
-                            bad.push(format!("{wrote:?}"));
+                            && review_stands(&with(place(Verb::LineTo, after, &next))) == 0;
+                        if review_stands(&with(step)) != 0 && line {
+                            bad.push(format!("{:?}", with(step)));
                         }
                     }
                     grown.push(next);
@@ -2308,8 +2347,9 @@ mod tests {
                         Notation::DEFAULT,
                         tol,
                     );
+                    // The arc that ends the step, unless it opened it.
                     let at =
-                        usize::from(was.verb() == Verb::FilletArc && verb == Verb::ArcFilletArc);
+                        usize::from(was.verb() != Verb::ArcFillet && verb == Verb::ArcFilletArc);
                     let kept = review_arcs(&now)[at];
                     if kept.mode() == spec.mode() && format!("{kept:?}") != format!("{spec:?}") {
                         turned.push(format!("{} -> {verb:?}: {spec:?} -> {kept:?}", was.verb()));
@@ -2411,10 +2451,10 @@ mod tests {
                     } else {
                         sketch::fresh_arc(mode)
                     };
-                    if let Some(at) = to.target_mut() {
-                        if at.kind() != kind {
-                            *at = sketch::fresh_target(kind);
-                        }
+                    if let Some(at) = to.target_mut()
+                        && at.kind() != kind
+                    {
+                        *at = sketch::fresh_target(kind);
                     }
                     let to = Step::ArcTo(to);
                     let around = (&before[..], &[][..]);
@@ -3059,7 +3099,8 @@ mod tests {
     /// What [`preview_verdict`] painted for `preview`.
     fn drawn(preview: &Result<ProfilePreview, PreviewError>) -> (Vec<Landed>, Voices) {
         landed_voiced(&Theme::DEFAULT, |ui, theme| {
-            preview_verdict(ui, *theme, crate::props::Notation::DEFAULT, Some(preview));
+            let notation = crate::props::Notation::DEFAULT;
+            preview_verdict(ui, *theme, notation, Some(preview), &|_| false);
         })
     }
 
@@ -5576,10 +5617,15 @@ mod tests {
         drafts
             .profile_edit(session.committed_doc(), profile)
             .expect("held")
+            .edit_row(0, crate::drafts::RowEdit::Blank(4), mm)
+            .expect("a blank row makes no step");
+        drafts
+            .profile_edit(session.committed_doc(), profile)
+            .expect("held")
             .edit_row(
                 0,
-                crate::drafts::RowEdit::Insert {
-                    at: 4,
+                crate::drafts::RowEdit::Replace {
+                    index: 4,
                     step: Step::LineTo(Target::Point(Point2::new(-0.002, 0.005))),
                 },
                 mm,
