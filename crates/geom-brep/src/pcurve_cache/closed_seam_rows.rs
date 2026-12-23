@@ -240,6 +240,29 @@ fn a_curve_on_a_wall_across_its_seam_certifies_at_interval() {
     certify_enclosed(&on_wall(&wall, a, b), &line(a, b), &wall).unwrap();
 }
 
+/// **A span short of the seam certifies on a net that crosses it**, as a
+/// split's child does, whose carrier and image are its parent's: the
+/// composite bounds the whole net, so past the span it is read on the wall
+/// too.
+#[test]
+fn a_span_short_of_the_seam_certifies_on_a_net_across_it() {
+    let wall = tube();
+    let (a, b) = ((0.88, 0.2), (1.1, 0.8));
+    let (carrier, image) = (on_wall(&wall, a, b), line(a, b));
+    // The image meets the seam at 6/11.
+    for span in [(0.0, 0.4), (0.0, 0.52)] {
+        PcurveCache::certify_stated_image(
+            &Pcurve::General(Arc::new(image.clone())),
+            span,
+            &carrier,
+            &Surface::Nurbs(Arc::new(wall.clone())),
+            band(),
+            Some(FittedLane::<f64>::certified()),
+        )
+        .unwrap_or_else(|e| panic!("{span:?}: {e:?}"));
+    }
+}
+
 /// A carrier on the extension of `wall`'s last arc past its seam and the
 /// image that names it, whose `u` runs `0.9 → 1.05 → 0.98 → 0.9`.
 pub(crate) fn off_the_wall(wall: &NurbsSurface<f64>) -> (Curve3<f64>, NurbsCurve2<f64>) {

@@ -254,6 +254,44 @@ fn a_face_across_its_walls_seam_certifies_its_rows_and_refuses_its_volume_by_nam
     );
 }
 
+/// **A split places each child's row over its own span.** A rim over
+/// `[0.95, 1.3]` cut at `0.98` leaves a piece whose middle, read on the
+/// parent's placed copy, is `-0.035`; its row is the copy a period up, at
+/// `0.965`, and every row still certifies at rest.
+///
+/// *Breaks if* a child keeps its parent's copy (check 8 refuses the short
+/// one), or is placed without its joints decided again (tier 3 finds the
+/// loop open).
+#[test]
+fn a_split_across_the_seam_places_each_childs_row() {
+    let mut body = tube(0.3, 0.95);
+    let rim = body
+        .edges()
+        .find(|(k, _)| {
+            body.stored_curve(*k)
+                .is_ok_and(|c| c.params() == (0.95, 1.3))
+        })
+        .map(|(k, _)| k)
+        .unwrap();
+    body.split_edge(rim, 0.98, tol()).unwrap();
+    let mut middles = stored_middles(&body);
+    middles.sort_by(f64::total_cmp);
+    let near = |u: f64| middles.iter().filter(|m| (*m - u).abs() < 1e-9).count();
+    assert_eq!(
+        (near(0.125), near(0.14), near(0.625), near(0.965)),
+        (1, 1, 2, 1),
+        "{middles:?}"
+    );
+    let findings = validate_geometric(&body, tol()).unwrap_err();
+    assert!(
+        findings
+            .iter()
+            .all(|e| matches!(e, ValidationError::VolumeUncomputable { .. })
+                || matches!(e, ValidationError::JoinableVertexAtRest { .. })),
+        "{findings:?}"
+    );
+}
+
 /// The same solid cut on its seam finishes: the refusal above is the seam's
 /// and not the wall's.
 #[test]

@@ -1048,6 +1048,78 @@ fn a_closed_channel_reads_as_an_open_one_inside_its_domain() {
     assert_eq!(closed.to_bits(), open.to_bits());
 }
 
+/// The curve of `wall`'s last `u` cell on its row `v = 0`, from `u = 0.75`
+/// to `hi`: the wall's own to its seam at 1, and past it the cell's
+/// polynomials run on. Read at the span's ends and middle and rebuilt as a
+/// rational arc.
+fn last_row(wall: &Wall, hi: f64) -> Curve {
+    let at = |u: f64| {
+        let s = (u - 0.75) / 0.25;
+        let b = [(1.0 - s) * (1.0 - s), 2.0 * s * (1.0 - s), s * s];
+        let h = |d: usize| -> f64 {
+            (0..3)
+                .map(|k| {
+                    let i = (6 + k) * 9;
+                    let x = if d == 3 { 1.0 } else { wall.3[d][i] };
+                    b[k] * wall.2[i] * x
+                })
+                .sum()
+        };
+        [h(0), h(1), h(2), h(3)]
+    };
+    let (p, m, q) = (at(0.75), at(0.5 * (0.75 + hi)), at(hi));
+    let mid: [f64; 4] = core::array::from_fn(|d| 2.0 * m[d] - 0.5 * (p[d] + q[d]));
+    let points = [p, mid, q];
+    (
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+        points.map(|h| h[3]).to_vec(),
+        (0..3)
+            .map(|d| points.map(|h| h[d] / h[3]).to_vec())
+            .collect(),
+    )
+}
+
+/// [`last_row`]'s image.
+fn row_image(hi: f64) -> Curve {
+    (
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        vec![1.0; 2],
+        vec![vec![0.75, hi], vec![0.0, 0.0]],
+    )
+}
+
+/// **A window across a seam is bounded on both sides of it.** The carrier
+/// runs on along one end cell's extension, so that side alone reads no
+/// residual at all, while past the seam the wall is elsewhere. *Breaks if*
+/// a window reads one side's cells only: the bound is then rounding, for
+/// the pair on that side's extension.
+#[test]
+fn a_window_across_a_seam_is_bounded_on_both_sides() {
+    let wall = closed_wall((0.0, 1.0), 0.0);
+    for hi in [1.05, 1.2] {
+        let (image, carrier) = (row_image(hi), last_row(&wall, hi));
+        // The wall is its own mirror in `y` with `u` run backwards, so the
+        // mirrored pair runs on along the first cell's extension.
+        let (mut back, mut mirrored) = (image.clone(), carrier.clone());
+        back.2[0].iter_mut().for_each(|u| *u = 1.0 - *u);
+        mirrored.2[1].iter_mut().for_each(|y| *y = -*y);
+        for (side, image, carrier) in [("up", &image, &carrier), ("down", &back, &mirrored)] {
+            let truth = scan_in_cover(&wall, image, carrier);
+            assert!(
+                truth > 1e-3,
+                "{side} to {hi}: the wall leaves its extension"
+            );
+            for cuts in [1, 7] {
+                let sup = sup_in_cover(&wall, image, carrier, [true, false], cuts);
+                assert!(
+                    sup >= truth,
+                    "{side} to {hi}, {cuts}: {sup:e} under {truth:e}"
+                );
+            }
+        }
+    }
+}
+
 /// **A seam's gap is charged where the image meets the seam and nowhere
 /// else**: the carrier is the wall's own row `v = 0` run up to the last
 /// column, `gap` off the first. The image that ends on the seam is bounded
@@ -1056,42 +1128,15 @@ fn a_closed_channel_reads_as_an_open_one_inside_its_domain() {
 fn a_seams_gap_is_charged_at_the_seam() {
     let gap = 1e-7;
     let wall = closed_wall((0.0, 1.0), gap);
-    let row = |hi: f64| {
-        // The last cell's row restricted to `[0.75, hi]`, sampled at its
-        // own ends and middle and read back as a rational Bézier arc.
-        let at = |u: f64| {
-            let s = (u - 0.75) / 0.25;
-            let b = [(1.0 - s) * (1.0 - s), 2.0 * s * (1.0 - s), s * s];
-            let h = |d: usize| -> f64 {
-                (0..3)
-                    .map(|k| {
-                        let i = (6 + k) * 9;
-                        let x = if d == 3 { 1.0 } else { wall.3[d][i] };
-                        b[k] * wall.2[i] * x
-                    })
-                    .sum()
-            };
-            [h(0), h(1), h(2), h(3)]
-        };
-        let (p, m, q) = (at(0.75), at(0.5 * (0.75 + hi)), at(hi));
-        let mid: [f64; 4] = core::array::from_fn(|d| 2.0 * m[d] - 0.5 * (p[d] + q[d]));
-        let points = [p, mid, q];
-        (
-            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
-            points.map(|h| h[3]).to_vec(),
-            (0..3)
-                .map(|d| points.map(|h| h[d] / h[3]).to_vec())
-                .collect(),
+    let read = |hi: f64| {
+        sup_in_cover(
+            &wall,
+            &row_image(hi),
+            &last_row(&wall, hi),
+            [true, false],
+            1,
         )
     };
-    let image = |hi: f64| -> Curve {
-        (
-            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-            vec![1.0; 2],
-            vec![vec![0.75, hi], vec![0.0, 0.0]],
-        )
-    };
-    let read = |hi: f64| sup_in_cover(&wall, &image(hi), &row(hi), [true, false], 1);
     let (short, onto) = (read(0.99), read(1.0));
     assert!(short < 1e-3 * gap, "short of the seam: {short:e}");
     assert!(onto >= gap && onto < 1.01 * gap, "onto the seam: {onto:e}");

@@ -1499,9 +1499,10 @@ fn rectangle<T: Decide + Bounds>(chart: &NurbsSurface<T>) -> [(f64, f64); 2] {
 
 /// **Where `image` leaves `chart`'s knot rectangle over `span`**: the one
 /// reading of it for limb 2 and the fitted pcurve door. Whether a channel
-/// closes is asked once, and only where an enclosure of the image leaves
-/// the rectangle in it; a closed channel's window past the rectangle is no
-/// escape, and the image is cut no further for it.
+/// closes is asked once, and only where an enclosure of the image, over
+/// its whole domain, leaves the rectangle in it; a closed channel's window
+/// past the rectangle is no escape, and the image is cut no further for it.
+/// The reach in the other channels is `span`'s alone.
 ///
 /// # Errors
 ///
@@ -1519,6 +1520,22 @@ pub(crate) fn chart_escape<T: Decide + Bounds + CertifiedEnclosure>(
     let closes = [crate::ChartAxis::U, crate::ChartAxis::V]
         .map(|axis| core::cell::LazyCell::new(move || crate::spline_net_closes(chart, axis, band)));
     let domain = rectangle(chart);
+    // The composite reads the image's whole net, which an edge cut from a
+    // longer one shares, so a channel is asked of all of it and not of the
+    // span alone.
+    let whole = CurveCertData::new(image.0, image.1, image.2);
+    for (channel, (d0, d1)) in domain.into_iter().enumerate() {
+        let (_, spans) = whole.as_ref().map_or_else(
+            |_| Default::default(),
+            |whole| whole.coordinate_spans(channel),
+        );
+        if spans
+            .iter()
+            .any(|x| Bounds::lo(*x) < d0 || d1 < Bounds::hi(*x))
+        {
+            core::cell::LazyCell::force(&closes[channel]);
+        }
+    }
     let (over, escaped) = image_escape(
         image,
         span,
@@ -1531,8 +1548,8 @@ pub(crate) fn chart_escape<T: Decide + Bounds + CertifiedEnclosure>(
                interval, so nothing holds it to its chart's knot rectangle",
     })?;
     Ok(ChartEscape {
-        // A channel nothing escaped in was never asked, and is read on the
-        // rectangle, where the two readings are one.
+        // A channel the image nowhere leaves was never asked, and is read
+        // on the rectangle, where the two readings are one.
         closed: closes.map(|closes| core::cell::LazyCell::get(&closes).copied().unwrap_or(false)),
         reach: metered(over),
         escaped,
