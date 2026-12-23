@@ -273,9 +273,19 @@ That was wrong: the row has the check.
 ## The profile's half is built (2026-12-23); the other sites stand
 
 `loop_orientation` reads the sign of the area alone, and the simplicity
-pass refuses the slivers that only the mean width had refused
-(`seg::run_together`: two arcs that lie along each other between two
-places where both are within ε are an overlap). `SliverLoop` stays for
-an area of exactly zero, which a simple loop reaches only on coordinates
-far past the session box (10⁵ m at ε = 1e-12). `chart_region`, the
-`props` signs, `face_extent` and the rest of the census wait for the design.
+pass refuses the slivers that only the mean width had refused. They are
+loops of two or three segments, where every pair is adjacent and no pair
+reads the place opposite a segment, so `validate::judge_opposite` reads
+it: a third corner on the segment opposite is a touch, and two arcs whose
+middles meet are an overlap. `SliverLoop` stays for an area
+of exactly zero, which a simple loop reaches only on coordinates far past
+the session box (10⁵ m at ε = 1e-12). `chart_region`, the `props` signs,
+`face_extent` and the rest of the census wait for the design.
+
+**A valid profile now reaches `ring_run_ccw`'s mean width.** The review
+of PR 10043 found that loops 10 to 15ε thin extrude and revolve, and that
+every Boolean on such a body then ends as `SelfCheck::RingWinding`, a
+defect of the kernel. The design on `[ev]` PR 10034 takes that site in
+its second unit. The same review found that a 15ε square, partly
+revolved, refuses with "6 of the 6 rays aimed at its faces read
+nothing".

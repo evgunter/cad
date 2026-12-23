@@ -39,9 +39,11 @@
 //!    (`[topology.census]`). An adjacent pair is read beyond the vertex
 //!    it shares — at a tangent cusp, by its far ends: within ε
 //!    refuses, in band escalates, definite validates however long the
-//!    stretch before it. Two arcs that share a second place within ε,
-//!    and lie along each other between the two, are an overlap
-//!    (`seg::run_together`). Whether a tangent cusp is a legal edge is the
+//!    stretch before it. Last, a loop of two or three segments is read
+//!    across, since there every pair is adjacent and the place opposite a
+//!    segment may be in no pair's reading: a third corner within ε of the
+//!    segment opposite it is a touch, and two arcs whose middles
+//!    meet are an overlap. Whether a tangent cusp is a legal edge is the
 //!    sweep's second-order question, asked where it becomes one.
 //! 4. **Tangent joints** (D1's profile tangency) — every *joint*
 //!    (adjacent-segment junction at its shared vertex) is classified by
@@ -795,8 +797,8 @@ impl fmt::Display for ProfileError {
             ),
             Self::SliverLoop { loop_index } => write!(
                 f,
-                "loop {loop_index} encloses no area that its coordinates can state at this \
-                 tolerance. Recourse: draw it nearer the origin or smaller, or loosen the tolerance"
+                "loop {loop_index} encloses no area that its coordinates can state. \
+                 Recourse: draw it nearer the origin or smaller"
             ),
             Self::MultipleOuterLoops { outer_loops } => write!(
                 f,
@@ -1805,6 +1807,13 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
             )?);
         }
 
+        // 3c: a loop of two or three segments, read across. After every
+        // other reading of the loop against itself, so what those refuse
+        // they name.
+        for (li, segs) in loop_segs.iter().enumerate() {
+            judge_opposite(segs, li, band)?;
+        }
+
         // Representative point per loop: the lexicographic minimum
         // vertex (rotation/reversal invariant), the point containment
         // is decided from. PINNED under guidance
@@ -2237,7 +2246,11 @@ pub(crate) fn judge_pair<T: Decide>(
         &[]
     };
     let shared: Vec<Point2<T>> = ends.iter().map(|e| e.point(&loop_segs[li][si])).collect();
-    let outcome = seg::pair_contacts(&loop_segs[li][si], &loop_segs[lj][sj], ends, band)
+    let shared_end = match ends {
+        [e] => Some(*e),
+        _ => None,
+    };
+    let outcome = seg::pair_contacts(&loop_segs[li][si], &loop_segs[lj][sj], shared_end, band)
         .map_err(|source| ProfileError::escalated(site, source))?;
     let contacts = match outcome {
         PairOutcome::Overlap => {
@@ -2286,6 +2299,59 @@ pub(crate) fn judge_pair<T: Decide>(
         }
     }
     Ok(())
+}
+
+/// **The place opposite each segment of a loop of two or three**, read
+/// against that segment.
+///
+/// A segment's far neighbour and its near one are its only partners
+/// there, and the pair of two neighbours reads where they meet past
+/// their joint, not how far they run within ε of each other from it
+/// (`[topology.census]`). In a longer loop the far end of a neighbour is
+/// an end of a segment that is no neighbour, whose pair reads it. Here
+/// it is either the loop's third corner, which both neighbours share and
+/// neither pair need read, or the corner the two arcs of a two-vertex
+/// loop share. So the loop reads it: a third corner on the segment
+/// opposite is a touch, and where there is none, two arcs whose middles
+/// meet are an overlap ([`seg::arcs_lie_along`]).
+fn judge_opposite<T: Decide>(
+    segs: &[Seg<T>],
+    loop_index: usize,
+    band: Band,
+) -> Result<(), ProfileError> {
+    let read = |si: usize, sj: usize, kind, met: Result<bool, Escalation>| {
+        let at = |segment_index| SegmentRef {
+            loop_index,
+            segment_index,
+        };
+        let (first, second) = (at(si.min(sj)), at(si.max(sj)));
+        match met {
+            Ok(false) => Ok(()),
+            Ok(true) => Err(ProfileError::NonSimple {
+                first,
+                second,
+                kind,
+            }),
+            Err(source) => Err(ProfileError::escalated(
+                EscalationSite::SegmentPair(first, second),
+                source,
+            )),
+        }
+    };
+    match segs {
+        [out, back] => read(
+            0,
+            1,
+            ContactKind::Overlap,
+            seg::arcs_lie_along(out, back, band),
+        ),
+        [_, _, _] => (0..3).try_for_each(|si| {
+            let leaving = (si + 2) % 3;
+            let corner = seg::touches(&segs[si], segs[leaving].a, band);
+            read(si, leaving, ContactKind::Touch, corner)
+        }),
+        _ => Ok(()),
+    }
 }
 
 /// **A table's tangent joints**, in its own vertex indices, ascending:
