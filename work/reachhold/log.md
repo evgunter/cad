@@ -49,3 +49,7 @@ unchanged. No row is dispatchable; the track opens `blocked`.
   (each took the other's way of ruling out overlap), agreed in round 2
   that both ways establish one fact, and in round 3 on which means
   decides which shell, asked per shell and other solid.
+- 2026-12-23 (orchestrator): Ev approved the cross-solid fork (PR 9881,
+  "sounds good!"). The chain's head is a build and parks on EMBEDGATE's
+  gate. The alternative, building against `embedgate/gate` now, is not
+  taken: that branch is far from main and its record ties are in review.

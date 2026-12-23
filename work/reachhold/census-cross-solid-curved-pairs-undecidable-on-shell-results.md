@@ -2,13 +2,13 @@
 id: census-cross-solid-curved-pairs-undecidable-on-shell-results
 kind: issue
 title: The census's cross-solid backstop answers CensusUndecidable for curved solids within reach of each other, so 26 multi-solid shell results fail the empty-contact tier 3' they should pass
-status: open
+status: parked
 opened: 2026-10-03
 priority: P0
 refs: [3870]
 cost: X
 points: 16
-design: true
+blocked_on: [the-at-rest-gate-certifies-embedding]
 ---
 
 
@@ -583,10 +583,12 @@ solids that meet, one or both curved, that they meet only where the
 body says they do, and what it reads to decide it. A measurement of which pairs still
 refuse on today's main runs beside it.
 
-## 2026-12-23 — the reader is chosen, for Ev (REACHHOLD orchestrator)
+## 2026-12-23 — the reader is chosen (Ev, PR 9881; REACHHOLD orchestrator)
 
-Two designers agree after three rounds, and the answer is before Ev as
-the edit to DESIGN `[topology.tiers]`, "Two solids of one body". The
+Decided by Ev on PR 9881 ("sounds good!"), as two designers agreed after
+three rounds: DESIGN `[topology.tiers]`, "Two solids of one body". The
+row is a build now, parked on EMBEDGATE's gate, which brings the question
+and its tie readings to main. The
 census's backstop is not grown. The embedding question reads the faces
 of two solids around the ties between them, and each shell is decided
 outside the other solid: at the curves and areas it shares, or by one
