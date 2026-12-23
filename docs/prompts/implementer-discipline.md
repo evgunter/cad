@@ -68,6 +68,13 @@ wasm32. The `change filter` job's log prints what this run selected, and
 **Draft PRs do not run the gate at all.** Mark the PR ready for review when you
 want it gated; undrafting triggers a full run on the same head.
 
+**When CI is in busy mode** (`python3 scripts/ci-busy.py status`, on a
+current main), runners are short and `closure` does not run. Keep your PR in
+draft until its review is in and its fixes are pushed, so that it is gated
+once. In a cloud session of your own, run the tests of the crates you touched,
+and of the dependents your change could reach, where that does not hold up
+your other work; list in the PR body what ran and on which head.
+
 **Run builds or tests locally only when it is genuinely faster for
 development**: a tight edit-compile loop on one failing test, reproducing a
 specific failure before you can fix it, or a case where a CI round trip would

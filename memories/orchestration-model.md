@@ -205,6 +205,26 @@ Ev's standing instructions for implementation work:
   for more than a few seconds, you may combine the work in flight
   into a single PR. Anything that waits on Ev keeps its own PR, so it cannot
   hold the rest hostage.
+- **Busy mode (Ev, 2026-12-23): while PR gates wait a long time for
+  runners, runners go to gates and to little else.** Its switch is in
+  the repo: `python3 scripts/ci-busy.py status` on a current main says
+  whether it is on, and `queue` measures the wait.
+  - **Any orchestrator turns it on** on seeing PR CI jobs wait more
+    than about 20 minutes, and off once the wait is a few minutes
+    (`ci-busy.py on` / `off`). That one-word PR merges at once,
+    without waiting for its own CI. The nightly goes red on a mode left
+    on through a day with no queue.
+  - **What it stops:** `closure.yml` runs nothing, so a break in a
+    crate that depends on the changed ones is found by the nightly.
+  - **Keep a PR in draft until you want its gate**: a push to a ready
+    PR throws away the run before it. Undraft once, when its review is
+    in and its fixes are pushed.
+  - **Bundle.** Unrelated finished changes may share one PR, its body
+    listing each. What waits on Ev still keeps its own.
+  - **Test in the lane's own cloud session** where that does not slow
+    its other work: the tests of the crates it touched, and of those
+    that depend on them where the change could reach them. The PR body
+    lists what ran, on which head.
 - **Lanes may run in their own cloud sessions (Ev, 2026-10-02)**:
   when this container's CPU, RAM or disk is the constraint, or to run
   more lanes in parallel than one container holds, launch a lane as
