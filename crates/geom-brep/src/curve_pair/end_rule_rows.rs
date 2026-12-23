@@ -485,3 +485,24 @@ fn each_stretch_about_a_gap_has_its_meeting() {
     }
     assert!(answered * 10 >= asked * 9, "{answered} of {asked} answer");
 }
+
+/// **A gap that the band cannot tell from none parts nothing.** An arc comes
+/// round to `0.3` and `0.7` of the escalation short of its start, and a line in
+/// the tangent there lies along it on both sides: one meeting, in either order.
+/// Red where every step past an arc's two ends is read as over a gap.
+#[test]
+fn a_run_over_a_gap_short_of_the_escalation_is_one_meeting() {
+    let size = geom_core::Size::fixture(R);
+    let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
+    let up = UnitVec3::squared(Vec3::unit_y());
+    let l = Curve3::line(Point3::new(R, 0.0, 0.0), up);
+    for gap in [0.3, 0.7].map(|gap| gap * k() * eps()) {
+        let arc = Span::new(&c, (0.0, core::f64::consts::TAU - gap / R));
+        for (from, to) in [(-0.1, 0.0), (-0.3 * eps().sqrt(), 3.0 * k() * eps())] {
+            let line = Span::new(&l, (from, to));
+            for met in [meet(&arc, &line, band()), meet(&line, &arc, band())] {
+                assert_eq!(met.unwrap().points.len(), 1, "{gap:e} from {from:e}");
+            }
+        }
+    }
+}

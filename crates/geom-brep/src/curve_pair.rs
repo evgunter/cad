@@ -1214,7 +1214,7 @@ fn run_from<T: Decide>(
 /// along the run it lies between them, nearer the run's own halfway point than
 /// they are to each other, and where `other` goes round the other way it is
 /// across the curve. A carrier with no period, and a span with no ends, leave
-/// no gap.
+/// no gap; nor does an arc whose two ends are one meeting ([`far_edge`]).
 ///
 /// The two are lengths, compared with no band ([`compare`]). Along the run
 /// they differ by about the step's whole length, which on a short one a band
@@ -1243,7 +1243,19 @@ fn run_joins<T: Decide>(
     let on_other = other.carrier().eval(geom::mid_param(from.1, to.1));
     let step = (own.carrier().eval(from.0) - own.carrier().eval(to.0)).norm();
     let off = (on_other - halfway).norm();
-    compare("curve_pair_meet_over_gap", off, step) == Some(geom_core::Sign::Negative)
+    if compare("curve_pair_meet_over_gap", off, step) == Some(geom_core::Sign::Negative) {
+        return true;
+    }
+    let (t0, t1) = other.params();
+    let gap = geom_core::Margin::norm3(other.carrier().eval(t0) - other.carrier().eval(t1));
+    match far_edge("curve_pair_meet_same", gap, band) {
+        FarEdge::Short(_) => true,
+        FarEdge::Past(_) => false,
+        FarEdge::Open(open) => {
+            open.stands();
+            false
+        }
+    }
 }
 
 /// **Whether the ends of two spans of one curve that a meeting's ring holds
