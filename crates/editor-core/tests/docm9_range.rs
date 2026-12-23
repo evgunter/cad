@@ -7,8 +7,7 @@
 //! it.
 //!
 //! The answer as a FUNCTION of a side's intervals, over lists no
-//! document produces (a standing change in the evidence —
-//! `work/verdict/coincidence-zone-priced-budget-at-the-floor`), is
+//! document produces (a standing change in the evidence), is
 //! `range::tests`, in the crate.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -24,7 +23,7 @@ use editor_core::range::{
 };
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SpokenNode,
+    LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SpokenNode,
     StableName, VarName, evaluate,
 };
 
@@ -235,10 +234,9 @@ fn f64_run(doc: &ProfileDoc) -> Evaluation<f64> {
 }
 
 fn failing(ev: &Evaluation<f64>) -> BTreeSet<RecipeNodeId> {
-    ev.nodes
-        .iter()
-        .filter(|(_, r)| matches!(r, NodeResult::Failed(_)))
-        .map(|(id, _)| *id)
+    ev.stands()
+        .filter(|(_, r)| matches!(r, Err(NodeStanding::Failed { .. })))
+        .map(|(id, _)| id)
         .collect()
 }
 
@@ -268,27 +266,26 @@ fn standings_and_names(
     BTreeMap<RecipeNodeId, BTreeSet<StableName>>,
 ) {
     let standings = ev
-        .nodes
-        .iter()
+        .stands()
         .map(|(id, r)| {
             (
-                *id,
+                id,
                 match r {
-                    NodeResult::Ok(_) | NodeResult::Members(_) => "ok",
-                    NodeResult::Failed(_) => "failed",
-                    NodeResult::Poisoned { .. } => "poisoned",
+                    Ok(_) => "ok",
+                    Err(NodeStanding::Failed { .. }) => "failed",
+                    Err(NodeStanding::Poisoned { .. }) => "poisoned",
+                    Err(other) => unreachable!("a held entry stands as {other:?}"),
                 },
             )
         })
         .collect();
     let names = ev
-        .nodes
-        .iter()
+        .stands()
         .filter_map(|(id, r)| {
-            r.value().map(|_| {
-                let tables = crate::fixture::tables(ev, *id);
+            r.ok().and_then(editor_core::Stand::value).map(|_| {
+                let tables = crate::fixture::tables(ev, id);
                 (
-                    *id,
+                    id,
                     tables
                         .into_iter()
                         .flat_map(|t| t.iter())
@@ -379,8 +376,10 @@ fn a_boundary_past_undecided_ground_is_proven_different() {
         .evidence()
         .turns()
         .filter_map(|t| match t {
-            editor_core::Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
-            editor_core::Turn::Structure(_) => None,
+            editor_core::drive::Turn::Verdict { flip, .. } => {
+                Some((flip.predicate, flip.from, flip.to))
+            }
+            editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();
     assert!(
@@ -456,8 +455,10 @@ fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
         .evidence()
         .turns()
         .filter_map(|t| match t {
-            editor_core::Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
-            editor_core::Turn::Structure(_) => None,
+            editor_core::drive::Turn::Verdict { flip, .. } => {
+                Some((flip.predicate, flip.from, flip.to))
+            }
+            editor_core::drive::Turn::Structure(_) => None,
         })
         .collect();
     assert!(
@@ -470,12 +471,8 @@ fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
 
 /// **A MEASUREMENT, and a defect's cost.** The ground between the proof
 /// and the point proven different is undecided, and today it CONTAINS a
-/// value at which the document does not build at all:
-/// `drive::classify_replay` bisects an interval on which a node
-/// definitely fails to the floor and prices it `Budget`
-/// (`work/verdict/coincidence-zone-priced-budget-at-the-floor`). A
-/// consumer rendering that ground as valid would be wrong, and when
-/// that row lands this assertion turns over.
+/// value at which the document does not build at all, so a consumer
+/// rendering that ground as valid would be wrong.
 #[test]
 fn the_undecided_ground_contains_a_value_that_does_not_build() {
     let doc = notch(NOMINAL);
@@ -533,7 +530,7 @@ fn the_proof_is_inside_the_locally_valid_range() {
 /// and a build at another value can record it differently and build the
 /// same shape (`CertifiedRange::proven_offsets`,
 /// `work/certread/the-leaf-protocol-pins-representation-choices-the-witness-recorded`).
-fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::VerdictVector {
+fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::resolve::VerdictVector {
     let at = editor_core::apply(
         doc,
         &DocEdit::SetVarValue {
@@ -555,7 +552,8 @@ fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::VerdictVector {
         &editor_core::drive::witness_options(&analyzed, &stop),
         tol(),
     );
-    let mut vector = editor_core::drive::certifying_vector(&derived.doc, &built);
+    let mut vector = editor_core::drive::certifying_vector(&derived.doc, &built)
+        .expect("the evaluation is of the document");
     for row in &mut vector.rows {
         row.verdicts
             .retain(|v| !v.predicate.starts_with("canonical_order_"));

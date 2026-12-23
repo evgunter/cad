@@ -24,9 +24,10 @@ use crate::blocks::{block, failure, run};
 use crate::fixture::{against, axes_at, insert, len, union_over};
 
 use editor_core::{
-    AssertionRelation, AssertionVerdict, CheckEvidence, CheckFinding, CheckId, EntityKey, Entry,
-    Evaluation, FindingSubject, LoopProgram, MeasurePrimitive, NamedCell, NamedCoincidence, Node,
-    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, StableName, ValuePayload,
+    AssertionRelation, AssertionVerdict, CheckEvidence, CheckFinding, CheckId, Evaluation,
+    FindingSubject, LoopProgram, MeasurePrimitive, NamedCell, NamedCoincidence, Node, Operand,
+    ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, StableName, ValuePayload, names::EntityKey,
+    names::Entry,
 };
 use geom_core::Tol;
 use topo::{DecisionSite, Relation};
@@ -224,7 +225,7 @@ fn checks(doc: &ProfileDoc, holding: Option<RecipeNodeId>) -> editor_core::Check
                 Some(ValuePayload::Assertion(AssertionVerdict::Holds { .. }))
             ),
             "the premise is an assertion that holds: {:?}",
-            ev.nodes.get(&assertion)
+            ev.stand(assertion)
         );
     }
     crate::a_check_carries_the_assertion_that_quiets_it::checks_of(doc, &ev)

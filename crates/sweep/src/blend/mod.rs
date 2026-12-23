@@ -26,27 +26,27 @@
 //! interval replay answers "valid for every radius in this box"
 //! without ever constructing a surface.
 //!
-//! The six, in C8's order — see [`battery`] for each one's margin,
+//! The six, in C8's order — see `battery` for each one's margin,
 //! its units, and its lever arm — after the link-level decisions that
 //! resolve each requested edge (its wedge, its arm, and whether its
 //! ball exists at all: `fillet3_ball_room` at a rim,
 //! `fillet3_knife_room` at a knife, so no predicate below reads an arm
 //! whose ball has no centre):
 //!
-//! 1. [`battery::radius_headroom`] — `fillet3_radius_headroom`
-//! 2. [`battery::face_clearance`] — `fillet3_face_clearance`; its
+//! 1. [`radius_headroom`] — `fillet3_radius_headroom`
+//! 2. [`face_clearance`] — `fillet3_face_clearance`; its
 //!    reach arm (`reach`), every band against every face of the body,
 //!    needs the plan's feet and runs in the surgery after 6, before any
 //!    mutation
-//! 3. [`battery::spine_regularity`] — `fillet3_spine_regularity` on a
+//! 3. [`spine_regularity`] — `fillet3_spine_regularity` on a
 //!    circular spine, `blend_cylinder_radius` on a straight one
-//! 4. [`battery::chain_g1`] — `fillet3_chain_g1`
+//! 4. [`chain_g1`] — `fillet3_chain_g1`
 //! 5. the edge's wedge read whole (`topo::edge_wedge`) — at every
 //!    station `dihedral_wedge` and on a corner `dihedral_sign`, on a
 //!    tangency `material_wedge_side` and the end `material_cusp_side`,
 //!    the sign and the end read as choices
-//! 6. [`battery::corner_independence`] — `fillet3_corner_independence`; and,
-//!    at a RULED link's end, [`battery::cap_transverse`] —
+//! 6. [`corner_independence`] — `fillet3_corner_independence`; and,
+//!    at a RULED link's end, [`cap_transverse`] —
 //!    `fillet3_cap_transverse`, the same predicate's classification of
 //!    the termination a ruled band has (a plane cap, not a corner):
 //!    the picker of its section there, a circle or an ellipse
@@ -146,7 +146,7 @@
 mod admit;
 pub mod arms;
 pub(crate) mod band_end;
-pub mod battery;
+pub(crate) mod battery;
 pub mod build;
 pub(crate) mod chain;
 mod consume;
@@ -172,13 +172,19 @@ use topo::{EdgeKey, EntityId, FaceKey, VertexKey};
 pub use arms::{BlendArm, CornerBall, EdgeBlend, RimBlend};
 pub use band_end::{EndSection, Overrun, Turn, TurnMeet, TurnRunOut};
 pub use battery::{
-    BatteryVerdict, BlendRequest, Convexity, ball_side, blend_sense, run_battery, run_battery_for,
+    BatteryVerdict, BlendRequest, CHAIN_SAMPLES, arm_roster, ball_side, blend_sense,
+    cap_transverse, chain_g1, corner_independence, face_clearance, radius_headroom, run_battery,
+    run_battery_for, signed, spine_regularity,
 };
 pub use build::{Blended, Chamfered, Filleted, chamfer_edges, fillet_edges};
 pub use chain::{
     Chain, ChainClosure, ContactEnd, ContactLink, ContactSite, Crescent, EdgeSite, Junction, Link,
     LinkSite, Meet,
 };
+/// Which way the material wedge turns along a chain: the fold's verdict
+/// on each link ([`geom_brep::WedgeVerdict::Crease`], or the end of a
+/// cusp or slit), whose convex side is the material's.
+pub use geom_brep::Convexity;
 pub use naming::{BlendNaming, RimSide};
 pub use trihedron::Trihedron;
 
@@ -192,7 +198,7 @@ pub use trihedron::Trihedron;
 /// rather than counted here (a count in this doc has already gone
 /// stale once): the analytic arm a link resolves to and which of
 /// C8's predicates are facts about the request at all
-/// ([`battery::run_battery_for`]), the corner geometry the planar
+/// ([`run_battery_for`]), the corner geometry the planar
 /// open band grafts ([`open::planar`]) and its face-sense fold, the
 /// closed-chain arm (the fillet's alone), and the carve's
 /// contact-carrier kind ([`surgery`]).
@@ -881,9 +887,7 @@ impl fmt::Display for ClassifiedMargin {
     /// Rendered as `geom_core::IndeterminatePayload` renders its twin:
     /// the same `{:e}` spelling for the reading and for both band
     /// thresholds, so the definite and the indeterminate halves of one
-    /// predicate's vocabulary read alike in a log (E3 review item 3 —
-    /// they had diverged, this side printing `0.000000001` where the
-    /// sibling printed `1e-9`).
+    /// predicate's vocabulary read alike in a log.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (zero, escalate) = (self.band.zero(), self.band.escalate());
         let reading = self.reading;
@@ -1335,7 +1339,7 @@ pub const END_FACE_CURVED: &str = "a straight blend would have to stop against a
 ///
 /// Ball language kept deliberately: curvature headroom is a
 /// rolling-ball fact, metered on no chamfer run
-/// ([`battery::run_battery_for`] gates the predicate on the kind), so
+/// ([`run_battery_for`] gates the predicate on the kind), so
 /// only a fillet caller ever reads this sentence.
 pub const FILLET3_RADIUS_RECOURSE: &str =
     "reduce the fillet radius, or blend a support with more curvature headroom";
@@ -1348,7 +1352,7 @@ pub const FILLET3_SIZE_RECOURSE: &str = "supply a larger radius or setback";
 /// `|κ_rel|·arm²/2` with `arm = min(curvature arm of either surface,
 /// the edge's extent)`, so the blend radius levers it three ways, and
 /// the sentence names every branch because a recourse must be true at
-/// every site its tag can fire (README A3-2): on a plane support the
+/// every site its tag can fire: on a plane support the
 /// arm is `r` and the margin `r/2`, growing with the radius; on a
 /// support curving AWAY from the band (the sum branch) it is
 /// `(1 + r/R)·r/2`, which also grows with `r` and has no peak; on a
@@ -1449,18 +1453,9 @@ pub const FILLET3_KNIFE_END_RECOURSE: &str = "leave that cusp or slit out of the
 /// Ball language kept deliberately: spine regularity is a rolling-ball
 /// fact, metered on no chamfer run.
 ///
-/// **The followability suite does not follow this sentence yet.** On
-/// its one closed-form curved spine, the dome's plane–sphere equator,
-/// the clearance screen answers from the radius that builds up to
-/// `R/2`, and past it the ball has no room (`fillet3_ball_room`), so
-/// that rim never reaches predicate 3 at verb level
+/// The followability suite does not follow this sentence yet: on its one
+/// closed-form curved spine an earlier screen answers first
 /// (`blend_recourse_followability::the_spine_recourse_has_no_witness_in_this_suite_the_clearance_screen_answers_first`).
-/// That holds of that rim alone. Off it, a spine folds while its ball's
-/// room and its faces' clearance hold: the lantern's sphere–cone
-/// shoulder refuses `SpineIrregular` at `r = 0.5`
-/// (`a_ball_with_no_room_at_its_rim_refuses_typed`), and the row that
-/// follows this sentence there is
-/// `work/band/the-lantern-shoulder-witnesses-the-spine-recourse-the-followability-suite-says-has-none.md`.
 pub const FILLET3_SPINE_RECOURSE: &str =
     "reduce the fillet radius below the spine's own curvature radius";
 /// The recourse for a chain that is not G1 where a curved link meets
@@ -1484,27 +1479,19 @@ pub const FILLET3_CHAIN_RECOURSE: &str = "supply a connected chain that is tange
 /// `blend_recourse_followability::the_convexity_recourse_has_no_witness_in_this_suite`.
 pub const FILLET3_CONVEXITY_RECOURSE: &str =
     "split the chain at the convexity flip and blend each run separately";
-/// The recourse for an end no band builds, in words a person at the
-/// viewer can act on — it names the ends that DO carve: all three
-/// edges where they round alike, two that round alike (meeting in the
-/// mitre where their feet on the third edge are one point, the far band
-/// overrunning it where they stand clearly apart), and one alone; and
-/// it asks for the whole of a smooth run, since a band that stops where
-/// its edge runs on tangentially into an unrequested one stops against
-/// a face tangent to it, which no end builds. Its last clause, "in one
-/// operation", answers the four-edge vertex a mitre leaves where the third
-/// edge ends: that edge blended in a later call ends at a valence-4
-/// vertex, and requested in the mitre's own call it builds the corner
-/// patch instead. The run-outs' own details name their shapes.
+/// The recourse for an end no band builds. It names the ends that DO
+/// carve: all three edges where they round alike, two that round alike
+/// (meeting in the mitre where their feet on the third edge are one point,
+/// the far band overrunning it where they stand clearly apart), and one
+/// alone; and it asks for the whole of a smooth run, since a band that
+/// stops where its edge runs on tangentially into an unrequested one stops
+/// against a face tangent to it, which no end builds. "In one operation"
+/// answers the four-edge vertex a mitre leaves where the third edge ends:
+/// that edge blended in a later call ends at a valence-4 vertex, and
+/// requested in the mitre's own call it builds the corner patch instead.
 ///
-/// The ends it names are true of either verb on either material side,
-/// at a uniform vertex and a mixed one: the uniform trivalent vertex
-/// carves wherever the material lies (the
-/// rolling ball's octant rests inside the material or in the void with
-/// its ball; the flat patch and the cut-off never had a side), and of
-/// either band at any angle of its plane end face — a chord, a circle
-/// or an ellipse. It names the band's shape rather than either verb,
-/// being the shared arm both doors render. Held to it by
+/// Both doors render it and it fires on either material side, so it names
+/// the band's shape rather than either verb. Held to it by
 /// `blend_recourse_followability::the_corner_recourse_names_a_fully_requested_uniform_corner_that_builds`
 /// and `band_planar_cut_off`, which build each end it names.
 pub const FILLET3_CORNER_RECOURSE: &str = "end the blend at a flat-faced corner, \
@@ -1589,156 +1576,76 @@ pub const FILLET3_CARRIER_FRAME_RECOURSE: &str = "move the faces the blend round
 pub const FILLET3_CORNER_INDEPENDENCE_RECOURSE: &str = "tilt the faces meeting at the corner so the three are \
      clearly not all parallel to one line, or blend at a larger size, which the margin grows with";
 /// The recourse for a chain that stops at a CHART SEAM on an otherwise
-/// smooth rim.
+/// smooth rim. It names the request, the rim entire, and the door that
+/// lists it, `topo::query::rim_of`, by its API name, since no user-facing
+/// verb wraps it.
 ///
-/// It names the REQUEST that describes what the caller wants — the rim
-/// entire, which is a closed chain — rather than a run-out,
-/// because a run-out at a smooth point is not what is missing, and it
-/// names the DOOR that produces it — the rim query, by its API name
-/// `rim_of` (`topo::query::rim_of`), since no user-facing verb wraps it
-/// yet — so following the sentence is one call and not a scan the
-/// caller has to get right. The
-/// closed-rim surgery CARVES that request: its annulus band takes a
-/// multi-link closed chain whose links are one rim's arcs across chart
-/// seams, walking through the seam vertices and resting on several
-/// faces of one surface per side, on EITHER material side — a convex
-/// rim's band removes material, a concave rim's adds it.
-///
-/// **A recourse must be true at every site its tag can fire.** This
-/// tag's firing rule ([`battery::is_seam_vertex`](battery)) is purely
-/// INCIDENCE — two rim arcs carrying one support pair, plus two
-/// co-surface seam meridians, or ONE where the other support is a whole
-/// face carrying the rim (a full revolve's plane disc or annulus) and
-/// `rim_of` lists the rim through the vertex, so the recourse's door is
-/// there wherever the tag fires (`run_walls_built`'s
-/// `seam_vertex_fires_only_where_rim_of_lists_the_rim` holds that over
-/// bodies of cocircular arcs and full revolves) — and never reads
-/// convexity, so it fires at a concave rim's seam vertex exactly as
-/// readily as at a convex one. The sentence conditions on nothing because the door it names
-/// serves both sides. Held to it by
+/// The tag's firing rule (`battery::is_seam_vertex`) is pure incidence and
+/// never reads convexity, so the sentence conditions on no material side.
+/// The rule must fire only where `rim_of` lists the rim through the vertex,
+/// or the recourse names a door that is not there
+/// (`seam_vertex_fires_only_where_rim_of_lists_the_rim`). Held to it by
 /// `review_blend1_r2_probes::the_seam_vertex_recourse_is_true_at_every_site_the_tag_fires`,
-/// which asserts the sentence and the whole-rim CARVE together, convex
-/// and concave, so neither half can drift alone.
+/// which follows the sentence to a carve, convex and concave.
 pub const FILLET3_SEAM_VERTEX_RECOURSE: &str = "request the rim whole, every arc the seam split it into (the rim query, `rim_of`, \
      lists them from any one arc), rather than stopping at the seam, a chart artifact; a \
      blend carves it as one band on either material side";
-/// The recourse for a CHAIN whose shape is outside the front door of
-/// the in-place composition surgery. True of exactly the chain-shape
-/// refusals: what remains outside is an open chain with a link that is
-/// neither plane–plane, ruled, nor a band of revolution between two
-/// tangent junctions — among them a link at a corner whose edges round
-/// both ways that is not between two planes — and rims that are not
-/// whole circular rings between two coaxial surfaces of revolution.
+/// The recourse for a CHAIN whose shape is outside the front door of the
+/// in-place composition surgery. What remains outside is an open chain with
+/// a link that is neither plane–plane, ruled, nor a band of revolution
+/// between two tangent junctions — among them a link at a corner whose
+/// edges round both ways that is not between two planes — and rims that are
+/// not whole circular rings between two coaxial surfaces of revolution.
 ///
-/// **Its open clause names the junctions the surgery carves through**:
-/// links on different supports meeting tangentially, joined by a torus
-/// or frustum link.
+/// It names both terminations the surgery carves: a plane–plane link
+/// ends at a trivalent vertex between planes, and a RULED link (a cylinder
+/// with a plane or another cylinder, along the ruling they share) ends at
+/// plane caps. The sentence rides refusals of both verbs and must not speak
+/// as either (`blend6_verb_vocab`), and their closed-rim extents differ,
+/// hence "where the verb's arms cover it". Neither clause conditions on the
+/// material side, which every band folds in.
 ///
-/// **And it names BOTH terminations the surgery carves.** A
-/// plane\u{2013}plane link ends at a trivalent vertex between planes; a RULED link —
-/// a cylinder with a plane or another cylinder, along the ruling they
-/// share — ends at plane caps, which is the OQ6 scope decision
-/// stated at the top of this module and what
-/// `sweep/tests/fillet_h7_transverse_cap.rs` carves on the rod with a
-/// flat. Naming only the first left the second endorsed by
-/// [`FILLET3_CORNER_RECOURSE`] and refused by implication here — the
-/// under-described-door class that
-/// `work/blend/blend-recourses-under-describe-their-doors.md` closed
-/// on, swept across all three sentences that carried it.
-///
-/// The closed clause names a door whose extent differs between the
-/// verbs — a fillet carves the whole latitude rim of any coaxial
-/// revolution pair, a chamfer only a plane's with a cylinder — and says
-/// so without naming either verb ("where the verb's arms cover it"):
-/// the sentence rides refusals of both, and a chamfer's must not speak
-/// as the fillet (`blend6_verb_vocab`). A caller whose pair the verb's
-/// arms do not cover meets that verb's own arm refusal first. NEITHER clause conditions on side: both bands,
-/// both corner patches and the closed-rim band all fold the chain's
-/// stored convexity verdict, and a concave rim's band adds material
-/// through the same carve that removes a convex rim's.
-///
-/// **The closed clause names the door's extent — a WHOLE rim, with its
-/// rings clear — and says no more than the door does.** Any coaxial revolution pair
-/// carves — the plane–cylinder top rim of
-/// `review_fillet_e2_probes::open_plane_sphere_arcs_meet_the_chain_gate_and_a_plane_cylinder_rim_carves`
-/// included — either with each support face carrying one arc of the
-/// rim, or with ONE face carrying them all.
-/// The second is the pole-touching body whose merged cap hosts every arc
-/// on one plane face, and it carves through the annulus band's HOSTLESS
-/// crossing (README A3-2; the surgery's `HostFoot`).
-///
-/// **"Whole" is load-bearing**: in the one-face case the rim must
-/// be that face's WHOLE outer cycle, which is what the hostless host
-/// gate asks. A RING of the host does not disqualify it — the band's
-/// host trim becomes the face's new outer boundary and each ring is
-/// carried through when the trim CONTAINS it, which the surgery meters
-/// in closed form under `fillet3_ring_clearance` — so the clause
-/// promises the carve subject to that clearance and to nothing else.
-/// A merged flat top that is an ANNULUS carves through this clause:
-/// `ring_clearance_forms::the_bosss_top_outer_rim_carves_on_a_ringed_host`.
+/// "Whole" is load-bearing: where ONE face carries every arc of the rim,
+/// the rim must be that face's whole outer cycle. A ring of that face does
+/// not disqualify it, provided the band's trim contains the ring, which the
+/// surgery meters under `fillet3_ring_clearance`
+/// (`ring_clearance_forms::the_bosss_top_outer_rim_carves_on_a_ringed_host`).
 /// `blend_recourse_followability` follows the clause to a carve.
 pub const FILLET3_ASSEMBLY_RECOURSE: &str = "blend chains of plane\u{2013}plane links, or of such \
      links joined by bands of revolution where they meet tangentially, ending at trivalent \
      vertices between planes, or single cylinder-ruling links at TRANSVERSE CAPS. Also a whole \
      latitude rim carves where the verb's arms cover it, its rings clear of the band's setback";
-/// The recourse for a stored geometry the surgery's closed forms do
-/// not cover. Everything this unit decides is exact and stored — never
-/// sampled — so a carrier outside the covered shapes refuses rather
-/// than approximating.
+/// The recourse for a stored geometry the surgery's closed forms do not
+/// cover. Everything the surgery decides is exact and stored, never
+/// sampled, so a carrier outside the covered shapes refuses rather than
+/// approximating.
 ///
-/// **A caller reaches this at a support face's ring of other
-/// carriers.** Cut a tilted bore through a cube's top face and request
-/// the twelve OUTER edges: the ring pass refuses at each radius the row
-/// samples, because the ring the bore leaves is an ellipse, and rings
-/// are read as lines and circles only. Witnessed by
+/// The support forms it names are the arm table's own four kinds
+/// ([`arms::BlendArm::kinds`]). The shape the surgery objects to is not
+/// always one the caller requested: a support face's own ring has to be
+/// carried through the blend too, and rings are read as lines and circles
+/// only, which is why the sentence names the rings and the order of the
+/// cuts. Witnessed by
 /// `review_fillet_e2_probes::the_geometry_recourse_reaches_the_front_door_at_an_elliptical_ring`,
 /// and followed to its build by
 /// `blend_recourse_followability::the_geometry_recourse_names_a_ring_and_an_order_that_builds`.
-///
-/// **The support forms it names are the arm table's own four kinds**
-/// (plane, sphere, cylinder, cone — [`arms::BlendArm::kinds`]), not a
-/// shorter list: a cylinder support carves on the ruled band and a
-/// cone support on the coaxial one, so a sentence naming only planes
-/// and a sphere cap refused, by implication, two kinds the surgery
-/// reads. Same class as [`FILLET3_SPINE_KIND_RECOURSE`]'s, fixed in
-/// the same pass.
-///
-/// That witness is why the sentence reads as it does. The shape the
-/// surgery objects to is not always a shape the caller REQUESTED — a
-/// support face's own ring has to be carried through the blend too —
-/// so a sentence that only described the request endorsed exactly what
-/// the caller had already done (issue 1278's dead-recourse class).
 pub const FILLET3_GEOMETRY_RECOURSE: &str = "the blend reads only planes, spheres, cylinders and cones \
      whose edges are lines and circles \u{2014} a support face's own rings included; cut a \
      feature that leaves any other ring AFTER the blend rather \
      than before it";
 /// The recourse for a ring or edge in the part of a face the blend
-/// replaces — a support's strip between its edge and the trimline,
-/// or the corner a convex cut-off removes from a cap (the
-/// surgery's ring carry-through check). It names neither material
-/// side, because the check refuses on both
-/// ([`BlendError::RingClearance`]'s `chain` says which, and its
-/// sentence renders it): the strip is cut away under a convex band and
-/// buried under a concave one. The first two legs hold in every case: a
-/// smaller blend moves the trimline back towards its edge and shrinks
-/// the removed corner towards the old vertex, which no edge but the
-/// two rims reaches; and the feature — a bore, or a notch in the cap's
-/// outline — can be moved clear.
+/// replaces: a support's strip between its edge and the trimline, or the
+/// corner a convex cut-off removes from a cap (the surgery's ring
+/// carry-through check). It names neither material side, because the check
+/// refuses on both ([`BlendError::RingClearance`]'s `chain` says which): the
+/// strip is cut away under a convex band and buried under a concave one.
 ///
-/// **A caller reaches this when the ring's closest approach to a
-/// requested edge lands OFF the screen's sample lattice.** The
-/// battery's clearance screen meters the same gap first, but it samples
-/// each boundary edge at nine places; a sampled gap is never smaller
-/// than the true one, so a setback between the two passes the screen
-/// and meets this exact check. Witnessed on a 30°-turned dimpled prism
-/// by
-/// `review_fillet_e2_probes::the_ring_recourse_reaches_the_front_door_off_the_sample_lattice_and_is_followable`,
-/// which also follows the sentence: the reduced size builds.
-///
-/// On a lattice-aligned fixture the screen does answer first, and
-/// `blend_recourse_followability::the_ring_recourse_is_screened_first_on_a_lattice_aligned_dimple`
-/// keeps that measured — as a property of that fixture, not of the
-/// door (PR 1753).
+/// A caller reaches it where the ring's closest approach to a requested
+/// edge lands OFF the clearance screen's sample lattice: a sampled gap is
+/// never smaller than the true one, so a setback between the two passes the
+/// screen and meets this exact check
+/// (`review_fillet_e2_probes::the_ring_recourse_reaches_the_front_door_off_the_sample_lattice_and_is_followable`,
+/// which also follows the sentence to its build).
 ///
 /// The reorder leg is [`FILLET3_CLEARANCE_RECOURSE`]'s.
 pub const FILLET3_RING_RECOURSE: &str = "reduce the blend size, or move the feature clear of the part \
@@ -1750,31 +1657,20 @@ pub const FILLET3_RING_RECOURSE: &str = "reduce the blend size, or move the feat
 /// today by deleting it; or the band can be made to clear it.
 pub const FILLET3_INSIDE_RECOURSE: &str = "delete the feature, which the band's material wholly \
      contains, or reduce the blend size so the band clears it";
-/// The recourse for a support pair outside the analytic-arm table —
-/// it names the banked unit. Only a fillet caller reads it: the
-/// chamfer's arm table is its own early return
-/// ([`BlendError::ChamferArmUnsupported`]), taken before any
-/// analytic-arm classification.
+/// The recourse for a support pair outside the analytic-arm table. Only a
+/// fillet caller reads it: the chamfer's arm table is its own early return
+/// ([`BlendError::ChamferArmUnsupported`]), taken before any analytic-arm
+/// classification.
 ///
-/// **The sentence names the KINDS and then the FAMILIES, in the order
-/// the door tests them; the payload names the PAIRS; a row ties them.**
-/// The door reads kind membership FIRST — `battery`'s `coaxial_arm`
-/// and `ruling_arm` match on stored variants, and
-/// [`arms::Meridian::trace`] has rows for plane, sphere, cylinder and
-/// cone and none for a torus — and only then decides the shared-axis
-/// or shared-ruling hypothesis (`fillet3_support_coaxiality`). A
-/// sentence that led with the symmetry would endorse a coaxial
-/// torus\u{2013}plane rim, which is a pair of coaxial surfaces of revolution
-/// in so many words and is refused here on KIND. So: four kinds, then
-/// the two families, then what is left over. The admitted PAIRS stay
-/// in the one roster [`battery::arm_roster`] the payload carries when
-/// the kinds are the blocker — never in a third copy here.
+/// The sentence names the KINDS and then the FAMILIES, in the order the
+/// door tests them: kind membership first, then the shared-axis or
+/// shared-ruling hypothesis (`fillet3_support_coaxiality`). Leading with
+/// the symmetry would endorse a coaxial torus–plane rim, which is
+/// refused on kind. The admitted PAIRS stay in the one roster
+/// [`arm_roster`], which the payload carries where the kinds are the
+/// blocker.
 /// `verbs_arms2_arms::the_spine_kind_recourse_names_a_family_for_every_arm`
-/// is the tie: every fillet arm in [`arms::BlendArm::ALL`] must have
-/// both of its [`arms::BlendArm::kinds`] named in this sentence's kind
-/// clause and its family — read off [`arms::BlendArm::is_coaxial_torus`]
-/// and [`arms::BlendArm::is_ruled`], not off any re-split of the
-/// name — named after it.
+/// ties the sentence to every fillet arm in [`arms::BlendArm::ALL`].
 pub const FILLET3_SPINE_KIND_RECOURSE: &str = "use plane, sphere, cylinder or cone supports; they must be coaxial surfaces of \
      revolution sharing a rim, or planes or cylinders sharing a ruling; other pairs \
      need the canal-surface approximating blend (not implemented)";
@@ -1900,23 +1796,15 @@ pub enum BlendError {
     /// closer than their two blends' setbacks, so this screen cannot
     /// certify that the face survives.
     ///
-    /// **This is a screen, not a verdict** (fix pass F1). It is
-    /// conservative BY DIRECTION: it compares a straight-line gap
-    /// against two setbacks that in general eat along different
-    /// directions, so a face whose boundary edges meet at an angle can
-    /// be refused here while a direction-aware test would admit it.
-    /// The reviewer's witness is a unit hexagonal prism:
-    /// `m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon`
-    /// asserts that it builds and certifies up to `r = 0.499`, refuses
-    /// `FaceClearanceUncertified` from `r = 0.51` against a gap of
-    /// exactly `1.0` — the hexagon's SIDE — and words the refusal as
-    /// "cannot certify". That the cap really survives to the apothem
-    /// `0.866` is the witness's PREMISE, derived from the hexagon and
-    /// asserted by no row. The screen is kept
-    /// because it never goes the other way — it cannot pass a request
-    /// whose face really is consumed, which is the direction the
-    /// ordering claim depends on — and the error says what it tests
-    /// rather than asserting the stronger fact.
+    /// **This is a screen, not a verdict.** It is conservative BY
+    /// DIRECTION: it compares a straight-line gap against two setbacks
+    /// that in general eat along different directions, so a face whose
+    /// boundary edges meet at an angle can be refused here while a
+    /// direction-aware test would admit it, which is why the refusal
+    /// says "cannot certify"
+    /// (`m5_pr12_fix_pass::f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon`).
+    /// It never goes the other way: it cannot pass a request whose face
+    /// really is consumed, which the predicates' order depends on.
     FaceClearanceUncertified {
         /// The face whose survival is uncertified.
         face: FaceKey,
@@ -2052,30 +1940,11 @@ pub enum BlendError {
     /// flip — it is a smooth seam, or refuses as
     /// [`BlendError::KnifeEdge`].)
     ///
-    /// # No fixture reaches this arm through a `Body`, and why
-    ///
-    /// Stated rather than left for the next reader to rediscover (E3
-    /// review, item 6). A chain whose links differ in convexity has a
-    /// non-tangential junction between them, so **predicate 4
-    /// (`fillet3_chain_g1`) refuses first**: it runs ahead of
-    /// predicate 5 over the same chain, and a sign flip between two
-    /// links implies the kink it tests for. Every route that would
-    /// reach this arm on a real body is therefore intercepted, and
-    /// the arm is exercised by constructing the payload directly, in
-    /// this module's own
-    /// `recourse_tests::a_recourse_is_appended_only_where_the_table_allows_it`
-    /// and in
-    /// `review_blend6_r1_probes::no_arm_renders_a_verb_prefix_over_the_whole_battery`,
-    /// which walk one seed of every variant.
-    ///
-    /// It is kept because the ordering is a property of today's
-    /// battery, not of the geometry: predicate 4 is skipped for a
-    /// single-link chain and for a closed chain whose junctions are
-    /// all tangent, and a future arm that resolves links without the
-    /// G1 screen would reach here. What is NOT done is inventing a
-    /// body-shaped fixture for it — a fixture that cannot be built out
-    /// of the geometry it claims to test would pin the constructor,
-    /// not the refusal.
+    /// No fixture reaches this arm through a `Body`: a sign flip between
+    /// two links implies the kink predicate 4 (`fillet3_chain_g1`)
+    /// refuses first over the same chain. The arm is kept because that
+    /// order is a property of the battery and not of the geometry: a
+    /// chain resolved without the G1 screen would reach here.
     ConvexitySignFlip {
         /// The edge whose sign disagrees with the chain's.
         edge: EdgeKey,

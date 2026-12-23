@@ -10,8 +10,8 @@
 use std::sync::{Arc, Mutex};
 
 use editor_core::{
-    AssertionVerdict, EvalOptions, EvalOutcome, Evaluation, NodeResult, ResolveFailure,
-    ResolveFault, ValuePayload, VarDecl, VarRef,
+    AssertionVerdict, EvalOptions, EvalOutcome, Evaluation, ResolveFailure, ResolveFault, Stand,
+    ValuePayload, VarDecl, VarRef,
 };
 use pncad::analysis::{ClearanceAnswer, ClearanceMemo, ClearanceOutcome, clearances_at_nominal};
 use pncad::document::{
@@ -86,15 +86,15 @@ fn whole(
     asserted(doc)
         .into_iter()
         .map(|assertion| {
-            let answer = match ev.result(assertion) {
-                Some(NodeResult::Ok(v)) => match &v.payload {
+            let answer = match ev.stand(assertion) {
+                Ok(Stand::Value(v)) => match &v.payload {
                     ValuePayload::Assertion(AssertionVerdict::Clearance(report)) => {
                         ClearanceOutcome::of(report.verdict(), Speaker::of(doc))
                     }
                     other => panic!("not a clearance: {}", other.kind_name()),
                 },
-                Some(NodeResult::Members(_)) => ClearanceOutcome::over_members(doc, assertion),
-                _ => ClearanceOutcome::Unanswered {
+                Ok(Stand::Family(_)) => ClearanceOutcome::over_members(doc, assertion),
+                Err(_) => ClearanceOutcome::Unanswered {
                     sentence: ev
                         .node_error(assertion)
                         .expect("a failure has an error")
@@ -535,8 +535,8 @@ fn a_whole_run_keeps_a_verdict_over_a_part_whose_file_moved() {
     };
     let violated = |ev: &Evaluation<Interval>| {
         matches!(
-            ev.result(stated),
-            Some(NodeResult::Ok(v)) if matches!(
+            ev.stand(stated),
+            Ok(Stand::Value(v)) if matches!(
                 &v.payload,
                 ValuePayload::Assertion(AssertionVerdict::Clearance(report))
                     if matches!(
@@ -547,11 +547,11 @@ fn a_whole_run_keeps_a_verdict_over_a_part_whose_file_moved() {
         )
     };
     let first = run(None, &opts);
-    assert!(violated(&first), "2 mm apart: {:?}", first.result(stated));
+    assert!(violated(&first), "2 mm apart: {:?}", first.stand(stated));
     store.insert(part(0.028, tol), tol);
     let moved = crate::fixture::resolver::with_resolver(store.clone());
     let kept = run(Some(&first), &moved);
-    assert!(violated(&kept), "kept: {:?}", kept.result(stated));
+    assert!(violated(&kept), "kept: {:?}", kept.stand(stated));
     assert_eq!(kept.recomputed, 0, "and nothing ran");
     assert!(
         run(None, &moved).node_error(stated).is_some(),
@@ -624,14 +624,14 @@ fn the_corpus_answers_as_a_run_from_nothing() {
 /// instance's row says the file has moved.
 #[test]
 fn a_changed_part_file_is_said_and_the_kept_answer_is_the_pictures() {
+    use viewer::nodes::{Certified, Readout};
     use viewer::session::{AssertedClaim, AssertedSeat, SessionOp};
-    use viewer::tree::{Certified, Readout};
     let tol = Tol::witness();
     let bench = asm::bench("certify-review-moved", tol);
     let mut session = asm::open_bench(&bench, tol);
     let answer = |session: &viewer::session::DocSession| {
         session
-            .tree_rows()
+            .node_rows()
             .into_iter()
             .find_map(|row| match row.readout {
                 Some(Readout::Clearance(cleared)) => Some(cleared.answer),
@@ -668,7 +668,7 @@ fn a_changed_part_file_is_said_and_the_kept_answer_is_the_pictures() {
         assert!(done.refusal.is_none(), "{:?}", done.refusal);
         s.pump();
         let standings: Vec<_> = s
-            .tree_rows()
+            .node_rows()
             .into_iter()
             .filter_map(|r| r.standing)
             .collect();

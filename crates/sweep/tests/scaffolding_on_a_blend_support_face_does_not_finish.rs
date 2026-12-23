@@ -20,9 +20,8 @@
 
 use geom_brep::EdgeCurveSpec;
 use geom_core::{Point3, Tol};
-use sweep::blend::battery::{BlendRequest, run_battery_for};
 use sweep::blend::build::fillet_edges;
-use sweep::blend::{BlendError, BlendKind, Breach};
+use sweep::blend::{BlendError, BlendKind, BlendRequest, Breach, run_battery_for};
 use sweep::test_support::block;
 use topo::construction::Construct;
 use topo::{Body, EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, ValidationError};

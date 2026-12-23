@@ -143,5 +143,13 @@ Signed: (CARVE orchestrator)
 - 2026-12-18 — Filed here: `a-windowed-tube-whose-circle-touches-its-axis-ends-in-a-name-emission-kernel-defect` (P2 M), Ev's report from the GUI. A windowed `Tube` or `HollowTube` at `R = r` builds past the tube door, whose own doc says it refuses `R ≤ r`, and ends in a name-emission kernel defect. Measured on main 3482a6da. (Duet thread, branch `lathe/hollow-elbow-major-equals-minor-issue`)
 
 - 2026-12-18 — Re-stated `a-windowed-tube-whose-circle-touches-its-axis-ends-in-a-name-emission-kernel-defect` on Ev's ruling in chat: a windowed tube at `R = r` is to be supported (name its horn-sheet body), not refused. The full ring at `R = r` and `R < r` keep their refusals. (Duet thread, branch `lathe/support-windowed-horn-tube`)
+- 2026-12-23 — (tracker sweep) STRUT closed; `extrude-arc-walls-are-ruled-in-n-not-w` (P2, M) and `sweep-body-makes-every-caller-derive-its-start-frame` (P3, M) moved here by `git mv` (`docs/doc-ledger/strut-leaves-the-tracker.md`).
+
+- 2026-12-23 — `an-extrusion-along-a-tilted-direction-refuses` (P0, H,
+  `design: true`; lily wall 3) moved here from STRUT, which closed the
+  day it was filed (`docs/doc-ledger/strut-leaves-the-tracker.md`). It
+  sits beside `extrude-arc-walls-are-ruled-in-n-not-w`, the row it cites.
 
 - 2026-12-23 — (BOXFINISH) `the-interval-ring-door-reads-its-shifts-off-point-values-so-it-places-no-ring` moved to `work/boxfinish/`, its id kept: it is one fix with BOXFINISH's `a-rings-ray-parity-counts-a-wide-chart-coordinate-as-below-the-ray`, since the ring door's reach, periods and piece ends all read `NaN` off a value with width. Branch `boxfinish/a-rings-side-is-decided`.
+- 2026-12-23 (BOXFINISH orchestrator): `an-extrudes-cap-carrier-is-minted-by-newell-not-by-its-frame` goes P2 to P1, with a measured cost: over a box, a turned face's normal is not proved a unit.
+- 2026-12-23 — **From SECT:** `tier3-lane-side-reading-costs-a-second-per-transversal-body` is re-banded P1: it blocks SECT's P1 ball × cylinder latency row, at 16 % of the operation once the open regressions are fixed. SECT does not build it. (SECT orchestrator)
