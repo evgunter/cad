@@ -22498,7 +22498,9 @@ fn first_order(
                    at: &Stuck,
                    of: &Piece<'_>| {
         let at = at.vertices(of);
-        let carrier = implicit_of(of, band).is_some();
+        // The carrier arm above is the one that signs a run, under its own
+        // guard.
+        let carrier = two && creased && implicit_of(of, band).is_some();
         let mut vs = unsigned_against(p, edges, &near.vertices, &at, carrier, band);
         for v in unsigned_by_row(p, read, &at) {
             if !vs.contains(&v) {
@@ -23156,8 +23158,9 @@ fn stuck(
 /// edges there, is two shared arcs ([`OnShared::Both`]) read neither as
 /// one conic nor as one run a carrier signs ([`signs_run`]).
 /// [`corner_read`] asks whether any reading reads a corner; this asks
-/// whether the one a carrier signs does. `carrier` is whether the partner
-/// has a carrier that signs at all ([`implicit_of`]).
+/// whether the one a carrier signs does. `carrier` is whether the carrier
+/// arm reads the pair by the partner's carrier at all: under that arm's guard
+/// ([`first_order`]), a carrier it has ([`implicit_of`]).
 ///
 /// With the partner unpresented there, the one arm left is the
 /// partner's carrier signing this face. Both arcs lie on that carrier,
