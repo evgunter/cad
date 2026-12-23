@@ -2,7 +2,7 @@
 """The 60-digit oracle behind `geom-brep`'s torus face rows.
 
 Reads the JSON lines `a_torus_face_reads_no_datum_at_a_lever.rs`'s
-`dump_for_the_mpmath_oracle` writes, one record per line: the stored torus
+`dump_for_the_torus_oracle` writes, one record per line: the stored torus
 (`c` its centre, `k` its axis, `R` and `r` its radii), its loops as edges in
 traversal order (each circle's stored centre, axis, first axis and radius, its
 span `t0..t1` and traversal, and its vertices' stored points), the face's anchor (`lever` and `offset`,
