@@ -227,8 +227,8 @@ use geom_core::{Band, Bounds, Decide};
 
 use super::RVec3;
 use super::run::{
-    Accept, EDGE_INIT_PIECES, FaceCutBounds, KERNEL_QUESTION_WORK, LaneRun, RoundWindow, Run,
-    face_extent,
+    Accept, AreaRounds, EDGE_INIT_PIECES, FaceCutBounds, KERNEL_QUESTION_WORK, LaneRun,
+    RoundWindow, Run, face_extent,
 };
 use crate::props::PropsError;
 use crate::props::bracket::{AbsEnclosure, exact_point, mid, pt};
@@ -2071,10 +2071,17 @@ pub fn rotational_cut_face_rounds<T: Decide>(
             flux,
             area: area.abs_enclosure(),
         };
-        let (stop, accepted) = run.ask(round, bounds, removable + term_rem, accept, || {
-            let perim: f64 = entries.iter().flatten().map(|e| e.length).sum();
-            face_extent::<T>(bounds.area, perim, band)
-        })?;
+        let (stop, accepted) = run.ask(
+            round,
+            bounds,
+            removable + term_rem,
+            AreaRounds::Narrows,
+            accept,
+            || {
+                let perim: f64 = entries.iter().flatten().map(|e| e.length).sum();
+                face_extent::<T>(bounds.area, perim, band)
+            },
+        )?;
         if let Some(out) = run.ringed(round, stop, accepted, bounds, || match &reading {
             Reading::Cylinder { .. } => {
                 let winds: Vec<bool> = turns.iter().map(|&[k, _]| k != 0).collect();

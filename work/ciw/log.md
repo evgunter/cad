@@ -3300,3 +3300,9 @@ workflow lint ignores that one message until one does. The P0
 stays open until the latency alarm reads green. Letter **S**. Tier **single
 review, FULL**: a workflow key nobody here has used, and a wrong one cancels
 other programs' probes. (PERF orchestrator)
+## 2026-12-22 — VIGIL cut off; CIW keeps the census redesign
+
+At Ev's request in chat, 120 live rows that no census lane has started or
+would collide with moved to `work/vigil/`: hosted CI's running, the gates'
+matchers and harness, and tests that pass without checking. 43 live rows
+stay: the census units, and the rows on what they rewrite.
