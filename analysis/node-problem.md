@@ -59,3 +59,24 @@ c = -1e-3 eps and -1e-2 eps it refuses `TubeNotOneArc` (the exact section is
 on the wall, about 2.2 eps off the row at 1 cm from the node and 22 eps at
 1 mm, for -1e-3 eps). So at a tangent end the verdict turns on the sign of
 an offset far below eps, at 1e-9 as well as 1e-12.
+
+## Added 06:18Z, 2026-12-23: klein's own edge, sent to all three designers alike
+
+The pair the certificate is handed for klein wall 3's edge (59v3; cylinder
+r 0.225, wall row v = 0, node at u = 1), read at 60 digits:
+
+| u | phi on the row (m) | sine of the angle | section off the row (phi/sine) |
+|---|---|---|---|
+| 0.01 | 3.1e-21 | 2.17e-2 | 1.4e-7 eps |
+| 0.5 | 6.0e-18 | 1.53e-2 | 3.9e-4 eps |
+| 0.9 | 3.5e-18 | 3.1e-3 | 1.1e-3 eps |
+| 0.999 | 3.9e-20 | 3.1e-5 | 1.3e-3 eps |
+| 1 (node) | 7e-33 | 2.4e-16 | about 0 |
+
+(eps = 1e-12; the largest |phi| on the row is 7.1e-18 m over 2001 samples;
+the last column is linear, not a root solve.) phi falls to zero at the node
+along with the angle, because the row's end control points lie on the
+cylinder. So on klein itself every solution IS within eps of the side, and
+the statement above that C2's sentence is false of the stored data holds
+for the turned and offset fixtures and for the stored cone, not for klein.
+Klein's edge is refused at eps 1e-12 all the same.
