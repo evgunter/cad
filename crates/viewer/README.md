@@ -67,8 +67,10 @@ it does not move when the selection changes.
   pick, an undo and a redo ask for nothing.
 - Closing a tool leaves the selection alone, and a commit selects what
   it made, and brings it into view in the graph once the pointer is off
-  it. An editor that is left while it holds an unfinished draft
-  lets the draft go, and says so.
+  it. What an editor holds that the document does not is let go when the
+  editor is left, and that is said. A profile's outline is not held so:
+  each step of it is in the document ("A create gesture commits the
+  node").
 - With no tool open the pane has the node's name, its status and
   **Delete**; what can be made from it; its own values; and, folded,
   what it reads and what reads it, and how it is displayed.
@@ -890,12 +892,19 @@ What follows:
 - **The node is selected**, and undo takes back the press with its
   selection. But a selection that the program makes never drops
   unfinished work.
-- **An edit lands as it is made**, when the document's door takes it:
-  one undo step each. A change that the door refuses is held as a draft
-  with its reason, and is committed whole with the first later change
-  that makes it pass. So an open chain is a draft that waits, and there
-  is no Apply button. Undo takes back a held change first
-  (`src/offer.rs`).
+- **An edit lands as it is made**, one undo step each, and there is no
+  Apply button. So an outline is in the document as far as it is
+  written, whether or not it has closed: it is drawn as far as its steps
+  go, it is saved, and it is there when its profile is selected again.
+  One that only has not closed yet is *unfinished*, and is said quietly
+  until something reads the profile, and then as that node's failure. A
+  step that cannot follow the one before it is a failure, said at that
+  step. A row with no verb yet has nothing to write, and is the
+  editor's. *Not yet*: an outline is held as a draft until it closes
+  (`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
+- **A change that the document's door refuses** is held as a draft with
+  its reason, and is committed whole with the first later change that
+  makes it pass. Undo takes back a held change first (`src/offer.rs`).
 - **No label is proposed.** The node is "Kind N" until someone renames
   it. An added part already has a name, its file's, and is called by it:
   `pin 1`.
