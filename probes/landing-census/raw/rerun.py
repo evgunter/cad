@@ -1,7 +1,7 @@
 # rerun.py <list> <out> <threads> [eps]: tests on the merged gate b000da9d4a; 900 CPU s and 4.8 GB per test
 import json,re,subprocess,os,time,threading,resource,sys
 from concurrent.futures import ThreadPoolExecutor
-S='/tmp/claude-0/s/804891962778/scratchpad/'; D='/home/user/census-bin-m2/'; W='/home/user/census-pr/crates/'
+S='/tmp/claude-0/s/804891962778/scratchpad/'; D=os.environ.get('RERUN_BIN','/home/user/census-bin-m2/'); W=os.environ.get('RERUN_SRC','/home/user/census-pr/crates/')
 marks={'sweep::all':'germ_radial_hole::','topo::all':'contact9_side_codes::','mesh::all':'one_division::','step-import::all':'tier_gate::','editor-core::all':'seat7_sweep_lowering::','step-export::all':'m6_6_sense_gate::'}
 B={}
 for f in sorted(os.listdir(D)):
