@@ -2768,8 +2768,7 @@ pub fn slot_literal(
     // direction `SlotDriver` refuses a drag in. The constant zero a
     // gesture writes (a datum's values) is a literal written in no unit
     // yet.
-    expr.literal_value()
-        .or_else(|| expr.is_zero().then_some(0.0))
+    expr.literal_or_zero()
         .ok_or_else(|| SlotUnitFault::NotALiteral {
             node: crate::nodes::Named::of(doc, node),
             slot,

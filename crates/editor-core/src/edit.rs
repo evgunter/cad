@@ -9570,12 +9570,10 @@ fn reread_seated(
             Some(h) => doc.written(&crate::Expr::var(h.by, dim)),
             None => v.by.clone(),
         };
-        let was = if was.is_zero() {
-            Some(0.0)
-        } else {
-            was.literal_value()
-        };
-        if was.is_some_and(|was| seat::same_number(was, n, dim, band)) {
+        if was
+            .literal_or_zero()
+            .is_some_and(|was| seat::same_number(was, n, dim, band))
+        {
             continue;
         }
         let Some(by) = seat::number(n, dim) else {

@@ -2,10 +2,11 @@
 id: a-broken-requirement-is-seen-only-on-its-own-row
 kind: issue
 title: a requirement that an edit breaks says so only on its own graph box: the badge reads "checks: clear", the picture is unmarked
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: ux/requirement-broken
 ---
 
 ## Finding
