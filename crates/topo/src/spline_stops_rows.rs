@@ -266,3 +266,125 @@ fn a_range_of_the_cover_is_taken_to_the_domain() {
     }
     assert_eq!(axis(true).within((0.25, 1.5)), None, "a whole period");
 }
+
+/// The farthest a point value lies from an enclosure of what it stands for.
+fn off(x: f64, of: geom_core::Interval) -> f64 {
+    use geom_core::Bounds as _;
+    (x - of.lo()).abs().max((of.hi() - x).abs())
+}
+
+/// **The door's own rounding is under the least band a spline face is
+/// placed at** ([`geom_core::tolerance::ADMISSION_FLOOR`]). Each reading
+/// the door takes at `f64` is taken again at `Interval`, on charts that are
+/// hard on it: two hundred rows, the far corner of the session box, a
+/// sliver a hundred thousand times as long as it is wide, and all three.
+/// - the station, a point of the chart;
+/// - its distance from each cell about it, quartered to the finest the
+///   carrier's walk reaches;
+/// - a cubic image's piece about it, halved as deep as the parity reads
+///   one, in metres by the chart's greatest speed.
+///
+/// Their sum is what a clearance the door computes may be off by.
+#[test]
+fn the_doors_rounding_is_under_its_least_band() {
+    use crate::spline_trim::{bezier_cells, bezier_pieces};
+    use geom_core::Interval;
+    use geom_core::scalar_map::Reads as _;
+    let floor = geom_core::tolerance::ADMISSION_FLOOR;
+    let clamped = |n: usize, p: usize| {
+        let mut k = vec![0.0; p + 1];
+        k.extend((1..n - p).map(|i| i as f64 / (n - p) as f64));
+        k.extend(vec![1.0; p + 1]);
+        KnotVector::clamped(k, p).unwrap()
+    };
+    let mut worst = 0.0_f64;
+    for (what, rows, at, size) in [
+        ("plain", 5, 0.0, [1.0, 1.0]),
+        ("two hundred rows", 200, 0.0, [10.0, 1.0]),
+        ("far out", 5, 980.0, [10.0, 1.0]),
+        ("a sliver", 5, 0.0, [10.0, 1e-4]),
+        ("all three", 200, 980.0, [10.0, 1e-4]),
+    ] {
+        let (n, m) = (rows, 5);
+        let wave = |i: usize, j: usize| ((i * 7 + j * 3) as f64).sin();
+        let control = (0..n)
+            .flat_map(|i| (0..m).map(move |j| (i, j)))
+            .map(|(i, j)| {
+                let (x, y) = (i as f64 / (n - 1) as f64, j as f64 / (m - 1) as f64);
+                Point3::new(
+                    at + size[0] * x,
+                    at + size[1] * y,
+                    at + 0.1 * size[1] * wave(i, j),
+                )
+            })
+            .collect();
+        let weights = (0..n * m).map(|k| 1.0 + 0.3 * wave(k, 1)).collect();
+        let net = NurbsSurface::new(clamped(n, 3), clamped(m, 3), control, weights).unwrap();
+        let lifted = net.read_brackets();
+        let speed = {
+            let (u, v) = lifted.stretch_sup();
+            [u, v].map(|s| geom_core::Bounds::hi(s.get()))
+        };
+        let image = geom::NurbsCurve2::new(
+            clamped(n, 3),
+            (0..n)
+                .map(|i| {
+                    let x = i as f64 / (n - 1) as f64;
+                    geom_core::Point2::new(x, 0.5 + 0.1 * wave(i, 0))
+                })
+                .collect(),
+            vec![1.0; n],
+        )
+        .unwrap();
+        let (cells, exact) = (bezier_cells(&net).unwrap(), bezier_cells(&lifted).unwrap());
+        for uv in [(0.0, 0.0), (0.37, 0.61), (0.913, 0.05), (1.0, 1.0)] {
+            let q = net.eval(uv.0, uv.1);
+            let s = lifted.point_eval(uv.0, uv.1);
+            let station = [(q.x, s.x), (q.y, s.y), (q.z, s.z)]
+                .map(|(x, of)| off(x, of).powi(2))
+                .iter()
+                .sum::<f64>()
+                .sqrt();
+            let holds = |r: crate::spline_trim::Rect| {
+                (r.u.0..=r.u.1).contains(&uv.0) && (r.v.0..=r.v.1).contains(&uv.1)
+            };
+            let k = cells.iter().position(|c| holds(c.rect)).unwrap();
+            let (mut cell, mut held) = (cells[k].clone(), exact[k].clone());
+            // A point a little off the cell, so that its distance is read.
+            let from = q + Vec3::new(1e-9, -1e-9, 1e-9);
+            let far = from.map(|x| Interval::from_bounds(x, x));
+            let mut carrier = 0.0_f64;
+            while cell.extent() > 0.5 * floor {
+                carrier = carrier.max(off(cell.floor(from).value(), held.floor(far).value()));
+                let ((a, b), (c, d)) = cell.quartered();
+                let ((x, y), (z, w)) = held.quartered();
+                let (next, below) = [(a, x), (b, y), (c, z), (d, w)]
+                    .into_iter()
+                    .find(|(c, _)| holds(c.rect))
+                    .unwrap();
+                if next.extent() >= cell.extent() {
+                    break;
+                }
+                (cell, held) = (next, below);
+            }
+            let zero = Interval::from_bounds(0.0, 0.0);
+            let pieces = bezier_pieces(&image, 0.0, 1.0, [0.0; 2]).unwrap();
+            let curves = bezier_pieces(&image.read_brackets(), 0.0, 1.0, [zero; 2]).unwrap();
+            let near = (uv.0 * (pieces.len() - 1) as f64) as usize;
+            let (mut piece, mut curve) = (pieces[near].clone(), curves[near].clone());
+            let mut trim = 0.0_f64;
+            for k in 0..48 {
+                let (a, b) = (piece.bbox().unwrap(), curve.bbox().unwrap());
+                let side = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs().max((a.1 - b.1).abs());
+                trim = trim.max(side(a.u, b.u) * speed[0] + side(a.v, b.v) * speed[1]);
+                let ((a, b), (c, d)) = (piece.halves(), curve.halves());
+                (piece, curve) = if k % 3 == 0 { (a, c) } else { (b, d) };
+            }
+            println!(
+                "{what} {uv:?}: station {station:.1e} carrier {carrier:.1e} trim {trim:.1e} of {floor:.1e}"
+            );
+            worst = worst.max(station + carrier + trim);
+        }
+    }
+    assert!(worst < floor, "{worst:e} of {floor:e}");
+}

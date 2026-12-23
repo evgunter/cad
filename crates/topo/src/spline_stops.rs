@@ -22,6 +22,11 @@
 //! needs to meet no chain. (An edge's bound is between the points at one
 //! parameter, so it holds the other way as well.)
 //!
+//! The errors are of the very curves the door cuts and reads: each row's
+//! stored image over its span, and the joints the loop's lift gives it.
+//! What is left between the two is the door's rounding of them, which the
+//! band it is placed at covers (`cell_region::placement_band`).
+//!
 //! **An edge the face uses twice**, a seam or a strut, is no stop: the face
 //! lies on both sides of it. Each of its uses has its own row and its own
 //! joints, and a vertex's error is the worst of every joint there.
