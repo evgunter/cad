@@ -37,9 +37,9 @@ use crate::corpus::{self, CorpusDoc};
 /// alone.
 const CAVITY: &str = "work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md";
 
-/// The row that holds the narrow phase's axis set read by a key that
-/// rounding moves.
-const AXIS_KEY: &str = "work/boxes/the-narrow-phases-axis-key-drops-duplicate-normals-by-exact-bracket-so-the-lanes-read-different-axis-sets.md";
+/// The row that holds a curve pair's meeting whose route is the
+/// scalar's.
+const MEETING_ROUTE: &str = "work/cpair/a-curve-pair-meetings-route-decisions-differ-between-f64-and-an-enclosure-scalar.md";
 
 /// The first difference a witness records, as `(the f64 lane's entry,
 /// the box lane's)`, and the row that holds its cause.
@@ -174,7 +174,8 @@ witnesses! {
     reshaped_rod: corpus::reshaped_rod::document() => None;
     pin_in_bore: corpus::pin_in_bore::document() => None;
     axis_projection: corpus::axis_projection::document() => Some((
-        "bool_pair_axis:Positive:Choice", "bool_pair_gap:Negative:Choice", AXIS_KEY,
+        "curve_pair_walk_held_end:Positive:Choice", "curve_pair_walk_held_end:Zero:Choice",
+        MEETING_ROUTE,
     ));
     blocks_on_one_floor: corpus::blocks_on_one_floor::document() => None;
     path_sweeps: corpus::path_sweeps::document() => None;

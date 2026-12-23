@@ -124,7 +124,9 @@ const PAIR_SAME_AXIS: &str = "bool_pair_same_axis";
 /// a difference of two of their points along it, so for two items in
 /// the ball it moves by at most ε between the axis dropped and the one
 /// kept (to second order in the angle). A pair the dropped axis parts by
-/// more than ε past the band is parted by the kept one.
+/// more than ε past the band is parted by the kept one. For a point
+/// farther off than the ball's diameter the loss grows with its
+/// distance.
 ///
 /// The merge is a choice of what to read, taken off the log (ledger row
 /// F59): a gap decided along any axis is the certificate. One the band
@@ -417,7 +419,8 @@ pub(crate) fn mean<T: Real>(points: impl IntoIterator<Item = Point3<T>>) -> Opti
 #[allow(clippy::unwrap_used)]
 mod tests {
     use geom::Surface;
-    use geom_core::{Interval, RigidMotion, Tol};
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, RigidMotion, Sym, SymBudget, Tol};
 
     use super::*;
     use crate::test_support_fixtures::{brick, geometric_cube};
@@ -428,25 +431,26 @@ mod tests {
     }
 
     /// A turn by `angle` about `axis`.
-    fn turn<T: Decide>(axis: (f64, f64, f64), angle: f64, band: Band) -> RigidMotion<T> {
+    fn turn<T: Decide>(axis: (f64, f64, f64), angle: T, band: Band) -> RigidMotion<T> {
         let axis = Vec3::new(axis.0, axis.1, axis.2).map(T::from_f64);
         let axis = UnitVec3::new(axis, PAIR_AXIS, band).unwrap();
-        RigidMotion::rotation(axis, T::from_f64(angle)).unwrap()
+        RigidMotion::rotation(axis, angle).unwrap()
     }
 
-    /// The axes of a unit cube and its copy turned by `apart`, both then
-    /// turned by a general angle, so each face's normal is rounded in its
-    /// own way.
-    fn two_turned_cubes<T: crate::props::AtRestPolicy>(apart: f64) -> usize {
+    /// The axes of a unit cube turned by `angle` and of its copy turned
+    /// there in two steps, so the two round apart, and then by `apart`
+    /// about another axis.
+    fn two_turned_cubes<T: crate::props::AtRestPolicy>(angle: T, apart: f64) -> usize {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let cube = geometric_cube::<T>(tol).body;
-        let moved = |body: &Body<T>, by: &RigidMotion<T>| {
-            crate::transform::transform_rigid(body, by).unwrap()
+        let turned = |body: &Body<T>, axis: (f64, f64, f64), by: T| {
+            crate::transform::transform_rigid(body, &turn(axis, by, band)).unwrap()
         };
-        let pose = turn((1.0, 2.0, 3.0), 0.7, band);
-        let copy = moved(&cube, &turn((3.0, -1.0, 2.0), apart, band));
-        axes_of(&moved(&cube, &pose), &moved(&copy, &pose), band)
+        let (about, step) = ((1.0, 2.0, 3.0), T::from_f64(0.3));
+        let copy = turned(&turned(&cube, about, step), about, angle - step);
+        let copy = turned(&copy, (3.0, -1.0, 2.0), T::from_f64(apart));
+        axes_of(&turned(&cube, about, angle), &copy, band)
     }
 
     /// **The axis set is the same at every scalar over a nominal box**:
@@ -458,13 +462,31 @@ mod tests {
     fn the_axes_of_a_turned_pair_are_the_same_at_every_scalar() {
         let eps = Band::linear(Tol::witness()).unwrap().zero();
         for (apart, axes) in [(0.0, 3), (eps * 1e-2, 3), (eps * 1e3, 6)] {
-            assert_eq!(two_turned_cubes::<f64>(apart), axes, "f64, {apart:e} apart");
-            assert_eq!(
-                two_turned_cubes::<Interval>(apart),
-                axes,
-                "a zero-width enclosure, {apart:e} apart"
-            );
+            let point = two_turned_cubes::<f64>(0.7, apart);
+            assert_eq!(point, axes, "f64, {apart:e} apart");
+            let enclosed = two_turned_cubes(Interval::from_bounds(0.7, 0.7), apart);
+            assert_eq!(enclosed, axes, "a zero-width enclosure, {apart:e} apart");
         }
+    }
+
+    /// **A leaf over a wide box merges what is one direction all over
+    /// it**: the same two cubes over a box of turns, at the scalar a
+    /// drive's leaves run at, read the three directions the witness does.
+    /// Red where the merge reads the normals' enclosures apart, which are
+    /// a box wide.
+    #[test]
+    fn a_leafs_box_of_turns_reads_the_axes_its_witness_does() {
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let (lo, hi) = (0.7, 0.701);
+        let (axes, _) = with_session(budget, || {
+            let turn = ParamSymbol::new(test_utils::symbol_id("turn"));
+            let over = Interval::from_bounds(lo, hi);
+            two_turned_cubes(Sym::param_over(turn, over, lo, hi), 0.0)
+        });
+        assert_eq!(axes, 3);
     }
 
     /// **Two nearly parallel axes are both read where only one of them

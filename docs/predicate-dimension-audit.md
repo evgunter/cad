@@ -2610,8 +2610,9 @@ Flagged, NOT fixed here (dispositions):
     the driver a cue, where both axes are read and the gaps decide.
 
   **Carried as `k_stats::unlogged("F59", ..)`** around the merge. Not a
-  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
-  `topo` `separating::tests::the_axes_of_a_turned_pair_are_the_same_at_every_scalar`.
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `topo` `separating::tests::the_axes_of_a_turned_pair_are_the_same_at_every_scalar`
+  and `a_leafs_box_of_turns_reads_the_axes_its_witness_does`.
 
   **Carried as `k_stats::check_unlogged(.., "F58")`**, read at `f64`'s
   certification arithmetic. Not a `decide_flagged` site;
