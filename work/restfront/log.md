@@ -413,3 +413,5 @@ which lists each lever arm as what "every angular predicate uses", and
 of `crates/geom-core/README.md`'s list of a lever's sources. An `[ev]`
 PR marks them as today's means, so the next lever is the owning
 program's to correct and not a fork.
+
+- 2026-12-22 — (from EMBEDGATE) The unfinished arm on `restfront/loop-crossing` (`f7f4328602`) reads a face pinched between two tangent curves as a crossing. Its own row "the voids" is one, and the three `face_face_touch` bridges refuse by it. By DESIGN it is a touch. The loop's winding beside the point tells the two apart. Row: `a-face-pinched-between-two-tangent-curves-reads-as-a-crossing-in-the-loop-arm`. It carries two asks: keep that reading callable from `census`, and land `leaving_inside` ahead of the arm if you can.

@@ -18,7 +18,7 @@ use super::net::{
     grid_vec, knots_inside, newton_cotes_weights, norm_hi, normal_partials, range_spans,
     refused_vec, rv_add, widen,
 };
-use super::run::{Accept, FaceCutBounds, LaneRun, RoundWindow, Run, face_extent};
+use super::run::{Accept, AreaRounds, FaceCutBounds, LaneRun, RoundWindow, Run, face_extent};
 use crate::offset_meters::mig;
 use crate::props::bracket::{lo_or_refuse, mid, pt};
 use crate::props::{PropsCheck, PropsError};
@@ -290,8 +290,8 @@ const MONOTONE_BISECTIONS: usize = 4;
 /// area's honest width, exactly as it does there. A lower count was
 /// tried and is what a curved chart cannot afford: at 16 the pad on an
 /// ordinary bidegree-(2,2) chart is the size of the face's own area,
-/// `area.lo()` goes negative and the extent gate answers
-/// `DegenerateFace`.
+/// `area.lo()` goes negative and the extent gate cannot pass the face
+/// (it escalates the straddle).
 const CHORD_AREA_CELLS: usize = 64;
 
 /// **The share's area is enough**: `area`, the face's enclosure read at
@@ -3049,9 +3049,14 @@ fn trimmed_rounds<T: Decide>(
         // that takes the caller's is
         // `work/quad/quad-face-extent-trusts-caller-perimeter.md`
         // (#1368, open), and this one deliberately does not join it.
-        let (stop, accepted) = run.ask(round, bounds, 2.0 * lune_f + remainder, accept, || {
-            face_extent::<T>(area, perimeter, band)
-        })?;
+        let (stop, accepted) = run.ask(
+            round,
+            bounds,
+            2.0 * lune_f + remainder,
+            AreaRounds::Held,
+            accept,
+            || face_extent::<T>(area, perimeter, band),
+        )?;
         if let Some(out) = run.exit(round, stop, accepted, bounds) {
             return Ok(out);
         }

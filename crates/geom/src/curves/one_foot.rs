@@ -252,7 +252,11 @@ pub fn with_reads<V: Decide<Value = V>, R>(
     carrier: &crate::Curve3<V>,
     f: impl FnOnce(&Reads<'_, V>) -> R,
 ) -> R {
-    let hi_of = |x: V| x.structure_ends().map(geom_core::Ends::pair).map_or(f64::NAN, |(_, hi)| hi);
+    let hi_of = |x: V| {
+        x.structure_ends()
+            .map(geom_core::Ends::pair)
+            .map_or(f64::NAN, |(_, hi)| hi)
+    };
     let speed_hi = |a: f64, b: f64| hi_of(carrier.speed_hi_between_at(a, b));
     // The rounding scale of the carrier's points: the largest coordinate
     // magnitude of the region it occupies over the whole of its domain or
@@ -264,7 +268,8 @@ pub fn with_reads<V: Decide<Value = V>, R>(
         [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]
             .into_iter()
             .map(|x| {
-                x.structure_ends().map(geom_core::Ends::pair)
+                x.structure_ends()
+                    .map(geom_core::Ends::pair)
                     .map_or(f64::INFINITY, |(l, h)| l.abs().max(h.abs()))
             })
             .fold(0.0, f64::max)

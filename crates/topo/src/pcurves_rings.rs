@@ -786,7 +786,11 @@ impl<'a, T: Decide> Outer<'a, T> {
                 polar_arm(self.surface).unwrap_or_else(T::one),
             ),
         };
-        let floor = |x: T| x.structure_ends().map(geom_core::Ends::pair).map_or(f64::NAN, |(lo, _)| lo);
+        let floor = |x: T| {
+            x.structure_ends()
+                .map(geom_core::Ends::pair)
+                .map_or(f64::NAN, |(lo, _)| lo)
+        };
         let gate = |arm: T| {
             crate::chart_region::gate_arm_as(RING_PLACE_ARM, arm, floor(arm), band).map_err(
                 |gate| match gate {

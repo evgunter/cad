@@ -1432,7 +1432,8 @@ impl<T: Decide<Value = T>> Tiling<T> {
         let inf = geom_brep::chart_stretch_inf(&surface);
         let element = inf
             .area_inf
-            .structure_ends().map(geom_core::Ends::pair)
+            .structure_ends()
+            .map(geom_core::Ends::pair)
             .map_or(0.0, |(lo, _)| if lo > 0.0 { lo } else { 0.0 });
         let sup = |x: T| {
             let (_, hi) = x.structure_ends().map(geom_core::Ends::pair)?;
@@ -1802,7 +1803,8 @@ fn chart_winding_by<S: Decide<Value = S>>(
 ) -> Result<Sign, ChartSideUnread> {
     let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
     let lift = |c: S| {
-        c.structure_ends().map(geom_core::Ends::pair)
+        c.structure_ends()
+            .map(geom_core::Ends::pair)
             .map(|(lo, hi)| Interval::from_bounds(lo, hi))
     };
     let lifted = pieces
@@ -2444,7 +2446,11 @@ fn window_arms<T: Decide<Value = T>>(
             continue;
         };
         let surface = cell.restricted(part).surface().ok_or(None)?;
-        let floor = |x: T| x.structure_ends().map(geom_core::Ends::pair).map_or(f64::NAN, |(lo, _)| lo);
+        let floor = |x: T| {
+            x.structure_ends()
+                .map(geom_core::Ends::pair)
+                .map_or(f64::NAN, |(lo, _)| lo)
+        };
         let (au, av) =
             crate::chart_region::spline_chart_arms(&surface, SPLINE_TRIM_ARM, floor, band)
                 .map_err(|gate| match gate {
