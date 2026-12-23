@@ -15,3 +15,15 @@ An edge's angle is judged at a reach (`edge_wedge`'s arm) that can be much longe
 **What to decide.** Whether an angle may be judged at a reach past the stretch over which the wall holds that direction. The reach's rule is C7's (`crates/geom-brep/README.md`).
 
 Found by a designer weighing C7's rule on two copies of one row (PR 9843's question). Computed by hand, not run in the kernel.
+
+## Run in the kernel (2026-12-23), with PR 10099's meter
+
+A stray of 0.9 ε, a first span of 1 mm, a run of 0.1 m, the wall beside a plane (`a_stray_first_row_parts_by_the_stray`, `crates/geom-brep/src/edge_wedge.rs`):
+
+| degree across | the stations | the whole edge |
+|---|---|---|
+| 1 | a crease, 90 ε | undecided: no class |
+| 2 | a seam, 0.90 ε | refused as a sliver |
+| 3 | a seam, 0.675 ε | refused as a sliver |
+
+So the stations are right wherever the wall bends across, and no wall is given a wrong class. What is left is the whole-edge reader's crossing, which is `the-contact-reader-decides-a-crossing-at-the-folded-arm-where-the-stations-read-the-parting`'s, and degree 1, where the lean is all there is to read.

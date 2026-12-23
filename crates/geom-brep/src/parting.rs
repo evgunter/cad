@@ -300,7 +300,7 @@ pub(crate) fn sliver_at<T: Decide>(
     band: Band,
 ) -> Result<(), Indeterminate> {
     let p = station.point();
-    let [n1, n2] = faces.map(|f| f.normal(p));
+    let [n1, n2] = FaceJet::normals_about(faces, p, Some(station.tangent()));
     let sin = n1.cross(n2).norm() / (n1.norm() * n2.norm());
     let bend = AcrossBend::along(faces, p, station.tangent(), sin);
     let Ok((parting, _)) = decide_parting(sin, bend, reach, Some(station), band) else {

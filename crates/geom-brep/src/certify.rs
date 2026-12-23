@@ -6844,6 +6844,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         );
         let stations = |a, b| {
             crate::edge_nurbs::row_transversality(
+                &spec.carrier,
                 (t0, t1),
                 (a, image_a),
                 (b, image_b),

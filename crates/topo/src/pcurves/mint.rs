@@ -599,7 +599,8 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
     // the describer as unplaced (its caller's typed refusal), never a
     // selection of another reading.
     let image = pcurve_of(body, half_edge, band).ok()?;
-    let uv = image.eval(geom::mid_param(t0, t1));
+    let mid = geom::mid_param(t0, t1);
+    let uv = image.eval(mid);
     // A fit's point is charged its allowance: the arm decides.
     let allowance = geom_brep::FitAllowance::of_image(&image, band);
     #[cfg(test)]
@@ -608,6 +609,7 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
         chart,
         uv: (uv.x, uv.y),
         allowance,
+        row: geom_brep::EdgeOnRow::at(&image, curve?.carrier(), mid),
     }))
 }
 

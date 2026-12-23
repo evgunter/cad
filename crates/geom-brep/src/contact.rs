@@ -1789,6 +1789,66 @@ pub(crate) fn parallel_radii_along<T: Decide>(
 // A row of both faces' spline charts
 // ---------------------------------------------------------------------
 
+/// **An edge at one of its points, as the row of a spline chart its image
+/// runs along**: what puts the edge's own curve in the place of the
+/// chart's copy of it (module docs), to the second order.
+#[derive(Clone, Copy, Debug)]
+pub struct EdgeOnRow<T: Real> {
+    /// Whether the row runs along the chart's `u`, else along its `v`.
+    along_u: bool,
+    /// The edge's derivatives there, `C′` and `C″`.
+    ders: [Vec3<T>; 2],
+    /// The row's parameter's rate along the edge's, where the image states
+    /// it as one number; an arc rim's is read off the chart.
+    rate: Option<T>,
+}
+
+impl<T: Decide> EdgeOnRow<T> {
+    /// `carrier` at `t` along `image`; `None` where the image is no iso
+    /// row of a chart.
+    #[must_use]
+    pub fn at(image: &crate::Pcurve<T>, carrier: &Curve3<T>, t: T) -> Option<Self> {
+        let (along_u, _) = crate::description::row_of(image)?;
+        let rate = match *image {
+            crate::Pcurve::IsoLine { rate, .. } => Some(rate),
+            _ => None,
+        };
+        Some(Self {
+            along_u,
+            ders: [carrier.deriv(t), carrier.deriv2(t)],
+            rate,
+        })
+    }
+
+    /// **The jet of the wall that holds the edge exactly**, off the stored
+    /// wall's `jet` on the row: `S + δ·b`, with `b′ = b″ = 0` at the edge,
+    /// has the edge's own derivatives along it and every other of `S`'s.
+    /// Along an arc rim the second derivative is the edge's up to a
+    /// multiple of the first, which no curvature reads.
+    pub(crate) fn held(&self, jet: &geom::SurfaceJet<T>) -> geom::SurfaceJet<T> {
+        let [first, second] = self.ders;
+        let along = if self.along_u { jet.du } else { jet.dv };
+        let per = self.rate.map_or_else(
+            || along.dot(first) / first.dot(first),
+            |rate| T::one() / rate,
+        );
+        let (first, second) = (first * per, second * per.powi(2));
+        if self.along_u {
+            geom::SurfaceJet {
+                du: first,
+                duu: second,
+                ..*jet
+            }
+        } else {
+            geom::SurfaceJet {
+                dv: first,
+                dvv: second,
+                ..*jet
+            }
+        }
+    }
+}
+
 /// **A wall's row, run along the edge**: its chart posed so the row is
 /// its `v`-start and its `u` increases with the edge's parameter
 /// `t = (u − at0) / rate`, with how the posed chart's normal relates to
