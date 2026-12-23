@@ -812,8 +812,11 @@ tiers".
   its records (tier 3′). Where more than two sheets meet on a line, the
   material decides the edges, one for each creased sector of material.
   Splitting a touching result into separate bodies would be silent, so
-  only an operation the user invokes may do it. Radial-edge topology is
-  added only if sheet or wire bodies demand it.
+  only an operation the user invokes may do it. A surface with a boundary
+  would need an edge with one face, and surfaces joined three to an edge
+  an edge with more than two (radial-edge topology). Neither is
+  represented, and each is added only if something needs it that is not a
+  set of a solid's own faces.
 - **Topology is built only by the Euler operators.**
   `[topology.operators]` A small closed set of primitives that provably
   preserve the Euler–Poincaré invariant is the only public construction

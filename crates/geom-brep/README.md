@@ -922,32 +922,42 @@ which each face's offset was short of collapsing.
 - **Each solid is shelled as its own.** The faces of two solids are
   never read against each other.
 
-*Opened* (`shell_open`). The wall belongs to the faces that are kept, and
-an opened face has none. So the cavity is bounded by the kept faces,
-moved inward by `t`, and by the opened ones where they stand. The result
-is as closed as any body. What opens is the shape, and not the topology.
+*Opened* (`shell_open`). **A shell is the walls of the faces that are
+kept.** An opened face is one that has none, so what an opening looks
+like follows from what a wall is:
 
-**A wall never ends in a thin wedge.** That decides how a kept face's
-wall ends at an edge where the face meets the opening:
+- **The wall of a set of faces** is those faces thickened by `t` along
+  their inward normals. At an edge between two of them it is found again
+  where the moved surfaces meet, as in the closed shell. At an edge that
+  only one of them has, it ends on that face's normals there: square.
+- **`shell(B, t, open)` is the part of `B` in the wall of the faces not
+  opened.** With none opened, that is the closed shell.
 
-- **In the opened face's own surface**, where the two faces meet at a
-  crease. The wall's inner surface runs on until it reaches the opened
-  face's, and a strip of that surface is left as the rim.
-- **Square**, where that would leave a thin wedge, because the two faces
-  meet smoothly or nearly so, and where the inner surface never gets
-  there. The wall is cut off by its own normals at the edge, and
-  nothing of the opened face is left beside it. A smooth edge is thus no
-  case of its own.
-- **Today a wedge is thin below the angle whose sine is a third**, about
-  19.5°. The angle is read between the two faces at the edge, and
-  between the rim and the wall's inner surface at the rim's inner edge,
-  all along both. One that is in the band of that limit refuses.
-- **An edge between two opened faces bounds no wall**, and is gone from
-  the result.
+Nothing here asks whether two faces meet smoothly, or at what angle:
 
-*Not yet*: a square end, and an opening of several faces that share an
-edge. The cavity is made closed first and the opened face's side of it
-moved back out, so an opened face still needs an offset of its own
+- Where a kept face meets an opened one at more than 90°, measured
+  through the material, the wall's square end lies inside the body, and
+  nothing is left of the opened face beside it. An edge where the two
+  run smoothly into each other (180°) is one of these.
+- Where they meet at less than 90°, the square end would stand out of the
+  body. The body cuts it off, and a strip of the opened face is left as
+  the rim.
+- At 90° the two are the same rim, so the shape changes continuously
+  through it.
+- An edge between two opened faces bounds no wall, and is gone from the
+  result.
+
+A flat rim on a mouth that narrows is a second step, a cut by a plane.
+The result is as closed as any body. What opens is the shape, and not
+the topology.
+
+*Not yet*: the square end. The cavity is made closed first, and the
+opened face's side of it is moved back out to that face, so every rim
+lies in the opened face, one that has no such rim refuses, and an opened
+face still needs an offset of its own. An opening of several faces that
+share an edge refuses too. An edge whose angle passes through 90° along
+its length, and a square end along an edge that is neither straight nor
+a circle, will refuse at first
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns

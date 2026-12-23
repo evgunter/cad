@@ -12,10 +12,12 @@ design: true
 
 ## What is owed
 
-The rule is in `crates/geom-brep/README.md` (O4, *Opened*). The code
-builds only the first of its two ends, and only as a whole ring: it makes
-the closed shell, moves the cavity's side of each opened face back out to
-that face, and glues the pair.
+The definition is in `crates/geom-brep/README.md` (O4, *Opened*): a shell
+is the part of the body in the walls of the faces it keeps, and a wall
+ends square at its own boundary. The code never ends a wall square. It
+makes the closed shell, moves the cavity's side of each opened face back
+out to that face, and glues the pair as a whole ring, so every rim lies in
+the opened face.
 
 Measured at `f64` on main, 2026-12-23:
 
@@ -33,9 +35,13 @@ Measured at `f64` on main, 2026-12-23:
 
 ## What the build has to do
 
-- **Derive the opened cavity once**, with the opened faces at distance
-  zero. An opened face then needs no offset of its own, so opening a round
-  whose radius is at most `t` is no longer refused for that.
+- **One routine thickens a set of faces of a body** by `t`, inward, and
+  shell is its caller. It has no notion of an opened face, only of edges
+  that one face of the set has and edges that two have. An opened face
+  then needs no offset of its own, so opening a round whose radius is at
+  most `t` is no longer refused for that.
+- **The body trims the square ends that would stand out of it** (the
+  edges under 90°). There the rim is what the code builds today.
 - **Build the rim edge by edge round the opened region.** Whole-ring
   gluing is the case where every edge leaves a strip.
 - **Make the rim's record a list**: for each opened face, the strips of it
@@ -43,6 +49,12 @@ Measured at `f64` on main, 2026-12-23:
   square-ended edge, named by the opened face and that edge.
   `RimNaming` holds one annular face and one ring today, and
   `docs/GUIDE.md` says that each named face becomes a rim.
+- **Say which end an edge has by its angle against 90°**, all along it. In
+  the band of 90° the two ends are the same rim to within the tolerance.
+  An edge that passes through 90° refuses, typed.
+- **Mouths that narrow change from a flat rim to a square one** (a
+  reducer's small end, a bottle, a top edge chamfered before hollowing),
+  so `docs/GUIDE.md` says so, and shows the plane cut that flattens one.
 - `OpenFaceChartPartial` loses its reason: two faces on one surface meet
   smoothly, so the wall ends square at the edge between them.
 - A square end along a straight or circular edge is a plane, a cylinder or
