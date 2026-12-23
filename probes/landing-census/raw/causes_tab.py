@@ -96,6 +96,7 @@ for r in R:
     if r[1]=='SINGLE' and 'a_boss_poking' in r[3]: c='V-NEAR'
     if 'a_box_along_an_inflection' in r[3]: c='V-TANGENT'
     if r[1]=='HOLE-RIM' and not s: c='JUNCTION'
+    if 'the_notched_half_donut_is_embedded_at_f64' in r[3]: c='SINGLE'
     c=next((k for k,v in SHAPE.items() if any(x in r[3] for x in v)),c)
     if c=='JUNCTION' and (D.get(r[3]) or [[0,0,'']])[0][2].endswith('/Vertex'): c='CAP-CORNER'
     C[c].append((r,'exit' if D.get(r[3]) else 'kinds or subject'))

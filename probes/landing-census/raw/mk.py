@@ -48,6 +48,21 @@ for l in RA2:
 for t,leg,ca,why,src,rf in [('mesh trimmed::collapsed_rows::a_collapsed_side_walls_samples_stay_under_their_certificates','default (budget feature)','COLLAPSED','','mesh budget meter, PR 9757 job 157665448311 and PR 9790 job 158131709802','Budget/Pairs'),
  ('mesh::all a_thin_lemon_meshes_at_its_poles','1e-6','LEMON','','PR 9757 app job','Budget/Pairs'),('tour walk (demo step teapot)','1e-12','V-NEAR','row embedgate/a-teapot-union-refuses-departure-at-rest-at-1e-12-so-the-tour-walk-stops','PR 9757 tour 1e-12 job','Departure')]:
     rows.append(['b',ca,'other job',t,leg,src,rf,'',why])
+EXTRA=[
+('sweep::all a_near_right_angle_drum_pair::the_filed_turn_builds_at_its_sliced_volume_at_the_default_band','JUNCTION','PR 9689 slow job 156425260544 (0144d487a7)','Departure at Edge','never reached by the tip probes; dropped from this table by mistake until 2026-12-23'),
+('sweep::all a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row','JUNCTION','PR 9689 slow job 156425260544; edge-in-a-corner lane, gate plus its branch with the new reading off','Departure at Edge','never reached by the tip probes; dropped from this table by mistake until 2026-12-23'),
+('sweep::all a_reflex_corner_on_a_cells_side::the_notched_half_donut_is_embedded_at_f64','SINGLE','PR 9689 slow job 156425260544 (0144d487a7)','','never reached by the tip probes; dropped from this table by mistake until 2026-12-23')]
+LANE='edge-in-a-corner lane, gate plus its branch with the new reading off'
+EXTRA+=[(t,c,LANE,r,'never reached by the tip probes; reported by that lane 2026-12-23, cause by subject') for t,c,r in [
+('sweep::all verbs_cylsph_opening::a_transversal_pose_builds_in_both_poses','JUNCTION','Departure at Edge'),
+('sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families','CONE-APEX','Departure at Vertex'),
+('sweep::all a_closed_conic_in_the_partners_face::a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair','SINGLE','Uncertified'),
+('sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_inside_build_every_op','V-TANGENT','Uncertified'),
+('sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone','HOLLOW-CONE','Budget/Pairs'),
+('step-import::all tier_gate::every_corpus_import_passes_the_shared_gate','LUNES-SIDECUT','Budget/Pairs'),
+('sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_loops_cut_beside_a_first_pass_section_builds','JUNCTION','Departure at Edge'),
+('sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order','BALL-WALL','no verdict in 3600 s')]]
+for t,c,src,rf,why in EXTRA: rows.append(['b',c,'slow set',t,'default',src,rf,'',why])
 for r in rows:
     if r[0]=='b' and r[1]=='': r[1]='SINGLE'
     if 'a_bridged_rods_unrecorded' in r[3]: r[7]='Line Circle'
