@@ -182,9 +182,34 @@ estimate from the bodies above (six asks of about 11 to 19 s beside the
 test's own Booleans), not a run. The wider, ringed and rods tests stay
 red until their own readings land.
 
+## The six tests on main, body by body
+
+Main `fe3d7c7853`, `clearance::embedded` at the gate's budgets, default
+ε, `f64`, each edge's readings held (2026-12-23). "Unlevered" reads every
+rate at one metre, which is unsound and stands in for PR 8537; it also
+had the cone face's region read a spline edge. Splits in brackets.
+
+| test | main reads it now | needs PR 8537 | refuses, another reading |
+|---|---|---|---|
+| turned chart | `A ∪ B`, `B ∪ A` (325), `A ∖ B` (398) | `A ∩ B`, `B ∩ A` (239), `B ∖ A` (257) | none |
+| tube through a ball | `A ∪ B`, `B ∪ A` (260) | `A ∩ B`, `B ∩ A` (330), `A ∖ B`'s two solids (156), `B ∖ A` (329) | none |
+| ball on the cone | ∪, both orders (1,097 for the one asked) | ∩ (763), also the cone's region; cone ∖ ball (364); ball ∖ cone (169) | none |
+| wider than the wall | none | `A ∩ B`, `B ∩ A` (455), `B ∖ A` (3,143) | `A ∪ B`, `B ∪ A`, `A ∖ B`: stuck together, no lens |
+| ringed wall | none | `A ∩ B`, `B ∩ A`, one solid of `B ∖ A` (241 to 511) | `A ∪ B`, `B ∪ A`, `A ∖ B`: stuck together, no lens; the other solid of `B ∖ A` refuses `Departure` at its root, not traced |
+| rods | not surveyed | not surveyed | the first three solids: the torus face unpresented |
+
+The cone's second ∪, and whether its differences need the cone's region
+as well as the lever, were not asked apart. Owners of the third column:
+`two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens`
+(EMBED) and `a-torus-face-cut-by-a-planes-spline-section-is-presented-in-no-deep-cell`
+(EMBEDCHART, filed with the PR that holds the readings).
+
+So turned chart, tube and cone wait on PR 8537, and the cone on its region
+too. Wider and ringed wait on the no-lens reading as well.
+
 ## Not measured
 
 - How the ringed test's two-face walks end: 22,377 cell pairs, no verdict.
 - The tube's ∩ and `A ∖ B` on main: the latter gave no verdict in 400 s.
-- Any body at 1e-6 or 1e-12, or at `Interval`.
+- Any body at 1e-6 or 1e-12, or at `Interval`, on main or the gate.
 - Whether PR 9679 alone is what closes the first four bodies.
