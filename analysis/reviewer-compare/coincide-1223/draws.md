@@ -6,3 +6,9 @@
 - PR 9877 (findings text; letter M, SINGLE, FULL): byte 55 → Fable. Drawn 2026-12-23 04:45Z. Frozen head bc506b995adcdb57e572cf41172ee7b640aedcdc. Implementer 271,848 tokens, 10,191 s (long waits on a build slot; a container restart).
 
 - PR 9917 (a named edit is checked; letter M, SINGLE, FULL): byte 52 → Opus. Drawn 2026-12-23 06:08Z. Frozen head 7b9d240de79b120f2e88bd7d187bc52a38809f9b, base bc506b995a. Implementer 293,661 tokens, 14,276 s (long waits on a build slot; a container restart).
+
+## PR 9877's review
+
+- Delivered 07:02:50Z (dispatched 04:45:42Z: 8,228 s, a memory exhaustion and restart in it), served by `claude-fable-5-2` (`last_served_model`); context 273,044 tokens. Session session_013mPGJ669GC4cE7h5SDUoDn; its report is that session's last message. NOT-MERGEABLE-AS-IS: 4 MAJOR, 6 MINOR, 7 NOTE; ratings 3 / 2 / 3.
+- A hint was sent to it mid-review (06:09Z): another lane's report of the compile, clippy and Python reds on the frozen head. M1 and M2 are therefore not independent finds.
+- Adjudication (unblinded): M1, M2, M3, M4 TAKEN; m1, m3, m4, m6 TAKEN; m2 TAKEN in part (the assert button, the overlap's list); m5 ARGUED DOWN (the whole says the other acts; the coaxial edit is PR 9917's); n3, n4 TAKEN (body); other notes informational. Style: TAKEN but for `depth`/`beside`, the joints and `PinnedDoc::forged`, left to the lane's judgement.
