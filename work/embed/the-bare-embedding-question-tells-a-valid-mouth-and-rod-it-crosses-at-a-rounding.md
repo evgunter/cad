@@ -26,7 +26,7 @@ in under a second:
       stations: [(5.883, 4.0), (8.9e-16, 1.0)], distance: 2.7e-15 }
 
 Face `5v3` is a cylinder wall and `8v9` a plane. The first station is the
-rod's seam angle, at the wall's middle: the node.
+node, in the chart of a wall whose seam is turned 0.4 off it.
 
 **The body is valid.** On `embedgate/merge-main` the same union builds
 through the at-rest gate, and the question reads it `Embedded` in 3 s.
