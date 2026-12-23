@@ -134,6 +134,7 @@ pub mod offset_fit;
 pub mod offset_fit_lane;
 pub mod offset_meters;
 pub mod order;
+pub mod outline_apart;
 pub mod pair_section;
 pub mod patch_bound;
 pub mod patch_carrier;
@@ -308,6 +309,7 @@ pub use offset_fit_lane::{
     HeldOffsetCertificate, OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList,
 };
 pub use offset_meters::{CellResolution, ChartArmCells, ChartArmRefusal};
+pub use outline_apart::OutlineRead;
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryRefusal,
     CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, ClosedDoor, ClosedSection,
