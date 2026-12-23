@@ -448,34 +448,6 @@ pub(crate) fn read_at_corner<T: Decide>(
     }
 }
 
-/// **`tie`'s turn about `normal`**: Positive where its second side
-/// stands counterclockwise of its first about `normal`, read one order
-/// down from the kept parting, the whole of it ([`turn_about`] at the
-/// tie's arm). For a reader of a kept tie in its own plane (check 9's
-/// corner arm).
-///
-/// # Errors
-///
-/// [`turn_about`]'s two: its escalation, `Some`; `None` where it reads
-/// Zero or does not read.
-pub(crate) fn turn_of<T: Decide>(
-    tie: &TiedVertex<T>,
-    normal: Vec3<T>,
-    band: Band,
-) -> Result<Sign, Option<Indeterminate>> {
-    turn_about(
-        normal,
-        tie.ray,
-        tie.parting.dot(normal.cross(tie.ray)),
-        tie.arm,
-        band,
-    )
-    .map_err(|refused| match refused {
-        TieRefused::InBand(diag) => Some(diag),
-        _ => None,
-    })
-}
-
 /// What tier 3 does with a tie it read ([`settle`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Settled<T: geom_core::Real> {

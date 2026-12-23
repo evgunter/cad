@@ -793,7 +793,8 @@ pub mod test_support {
             | V::RingInsideRing { face, .. }
             | V::RingPairNestingUndecided { face, .. }
             | V::PinchCornerCrossed { face, .. }
-            | V::PinchCornerEscalated { face, .. } => Some(*face),
+            | V::PinchCornerEscalated { face, .. }
+            | V::PinchCornerUnread { face, .. } => Some(*face),
             _ => None,
         }
     }

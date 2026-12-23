@@ -309,10 +309,7 @@ pub use voids::{
 /// decisions has no words here, since neither decision's words are
 /// true of it: `bool_contact_vertex` (the contact sweep's
 /// [`BooleanDecision::VertexOnVertex`], and containment's boundary
-/// pre-pass) and `bool_sector_crescent` (the sectors'
-/// coincidence where its crescent reads in band, and
-/// [`BooleanDecision::ConicBend`] where a bound's bend carries no
-/// bound).
+/// pre-pass).
 #[must_use]
 pub fn decision_words(predicate: &str) -> Option<&'static str> {
     if let Some(words) = geom_brep::sector_shape::rung_words(predicate) {
@@ -426,7 +423,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             "which side of one edge another leaves their shared corner on"
         }
         "bool_sector_within"
-        | "bool_sector_wall"
         | "bool_cut_on_ray"
         | "curve_face_wall_kind"
         | "bool_divider_section"
@@ -442,16 +438,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | slit::RIDER_WALL_BEND_ACROSS
         | "bool_rider_wall_coplanar"
         | "bool_touch_sheets_part"
-        | "bool_sector_runs_into_bend"
         | "bool_fate_corner"
-        | "bool_fate_corner_after_leaving"
-        | "bool_fate_corner_before_arriving"
-        | "bool_fate_corner_turn"
-        | "bool_fate_corner_straight"
-        | "bool_fate_corner_side_straddle"
-        | "bool_fate_corner_straddle"
-        | "bool_fate_corner_bend"
-        | "bool_fate_corner_bend_straddle" => Coincide::Sectors.subject(),
+        | "bool_fate_corner_straddle" => Coincide::Sectors.subject(),
         // The census's edge-edge reading, which the result gate takes of
         // the result and ∖ of an operand part it reverts unjoined
         // (`census::collinear_overlaps`).
@@ -4319,6 +4307,16 @@ pub enum BooleanError {
     ///
     /// A limit: an arm that acts on the tangency not built (row 2).
     TangencyUnsupported,
+    /// Which side of a coplanar corner's bound another corner's edge
+    /// leaves their vertex on was not read, no number lying in the band
+    /// ([`geom_brep::claim::edge::Unread`]).
+    ///
+    /// A limit: the pair of edges has no reading built that decides it
+    /// (row 2).
+    SectorCornerUnread {
+        /// What was not read.
+        why: geom_brep::claim::edge::Unread,
+    },
     /// **A shared rim whose carrier pair has no tangent-locus arm.**
     ///
     /// The rim routing reads the two faces' outward normals opposed
@@ -5519,6 +5517,8 @@ pub enum BooleanErrorKind {
     PoisonedCarrierDatum,
     /// [`BooleanError::TangencyUnsupported`].
     TangencyUnsupported,
+    /// [`BooleanError::SectorCornerUnread`].
+    SectorCornerUnread,
     /// [`BooleanError::RimCuspArmUnbuilt`].
     RimCuspArmUnbuilt,
     /// [`BooleanError::RimOverlapArmUnbuilt`].
@@ -5836,6 +5836,7 @@ impl BooleanError {
             Self::Escalated { .. } => BooleanErrorKind::Escalated,
             Self::PoisonedCarrierDatum { .. } => BooleanErrorKind::PoisonedCarrierDatum,
             Self::TangencyUnsupported => BooleanErrorKind::TangencyUnsupported,
+            Self::SectorCornerUnread { .. } => BooleanErrorKind::SectorCornerUnread,
             Self::RimCuspArmUnbuilt { .. } => BooleanErrorKind::RimCuspArmUnbuilt,
             Self::RimOverlapArmUnbuilt { .. } => BooleanErrorKind::RimOverlapArmUnbuilt,
             Self::HeldPierceUnbuilt { .. } => BooleanErrorKind::HeldPierceUnbuilt,
@@ -5992,6 +5993,7 @@ impl BooleanError {
             | Self::NonFiniteSectorChord { .. }
             | Self::UnderflowedSectorChord { .. }
             | Self::TangencyUnsupported
+            | Self::SectorCornerUnread { .. }
             | Self::RimCuspArmUnbuilt { .. }
             | Self::RimOverlapArmUnbuilt { .. }
             | Self::HeldPierceUnbuilt { .. }
@@ -6719,6 +6721,12 @@ impl BooleanError {
                     geom_core::KERNEL_OR_FILE_DEFECT_ENDING
                 )
             }
+            Self::SectorCornerUnread { .. } => write!(
+                f,
+                "which side of one face's edge another's leaves their shared corner on could not \
+                 be read. {}",
+                geom_core::KERNEL_LIMIT_RECOURSE
+            ),
             Self::TangencyUnsupported => write!(
                 f,
                 "a glued tangency lies outside the envelope this op's classification acts \
@@ -8212,7 +8220,6 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         let mut records = sectors::pair_search(
             ([&a, &b], [c.a, c.b]),
             [&a_sectors, &b_sectors],
-            &contacts,
             |fa, fb| declared.glued_use((Operand::A, &a, fa), (Operand::B, &b, fb)),
             |fa, fb| declared.touch(Operand::A, fa, Operand::B, fb),
             band,
@@ -13291,6 +13298,9 @@ mod tests {
             },
             BooleanError::plane_identity(PlaneRung::Parallel, diag),
             BooleanError::TangencyUnsupported,
+            BooleanError::SectorCornerUnread {
+                why: geom_brep::claim::edge::Unread::OneBound,
+            },
             BooleanError::RimOverlapArmUnbuilt {
                 faces: [
                     (face, geom::SurfaceKind::Cylinder),
@@ -13567,6 +13577,7 @@ mod tests {
                 BooleanErrorKind::Escalated => "Escalated",
                 BooleanErrorKind::PoisonedCarrierDatum => "PoisonedCarrierDatum",
                 BooleanErrorKind::TangencyUnsupported => "TangencyUnsupported",
+                BooleanErrorKind::SectorCornerUnread => "SectorCornerUnread",
                 BooleanErrorKind::RimCuspArmUnbuilt => "RimCuspArmUnbuilt",
                 BooleanErrorKind::RimOverlapArmUnbuilt => "RimOverlapArmUnbuilt",
                 BooleanErrorKind::HeldPierceUnbuilt => "HeldPierceUnbuilt",

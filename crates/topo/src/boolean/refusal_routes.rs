@@ -709,12 +709,6 @@ pub(super) struct Parallelism {
     pub coincide: Coincide,
 }
 
-/// Two bound directions of one vertex's sectors, read along one ray.
-pub(super) const BOUNDS_PARALLEL: Parallelism = Parallelism {
-    predicate: "bool_dir_parallel",
-    coincide: Coincide::Sectors,
-};
-
 /// Two directions mentioned at one site, read along one ray: an edge of
 /// one solid along an edge of the other.
 pub(super) const RAY_COLLINEAR: Parallelism = Parallelism {
@@ -723,7 +717,7 @@ pub(super) const RAY_COLLINEAR: Parallelism = Parallelism {
 };
 
 /// Every [`Parallelism`] reading.
-pub(super) const PARALLELISMS: [Parallelism; 2] = [BOUNDS_PARALLEL, RAY_COLLINEAR];
+pub(super) const PARALLELISMS: [Parallelism; 1] = [RAY_COLLINEAR];
 
 /// A coincidence whose geometry lever is to make the parts clearly meet
 /// or clearly stand apart, passing on `passes`: an in-band gap on a side

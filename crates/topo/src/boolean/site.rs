@@ -402,6 +402,7 @@ macro_rules! each_cited {
             | BooleanError::Escalated { .. }
             | BooleanError::SeamUnspanned { .. }
             | BooleanError::TangencyUnsupported
+            | BooleanError::SectorCornerUnread { .. }
             | BooleanError::InvalidInput { .. }
             | BooleanError::JoinPartnersTied
             | BooleanError::JoinPairsTied

@@ -18,7 +18,7 @@
 //! it lies in the other's. Outside every window, a piece lying along the
 //! other face's boundary is a witness where the two faces lie on one
 //! side of it, read as the boolean's fate cuts read a direction against
-//! a corner (`fate::corner_holds`). A piece a window reaches may hold a
+//! a corner ([`Corner::meets`]). A piece a window reaches may hold a
 //! cut no reading placed, so only strictly inside is a witness there.
 //!
 //! With no witness the regions share no area. Where two regions meet in
@@ -38,6 +38,7 @@
 
 use std::sync::Arc;
 
+use geom_brep::claim::edge::EdgeSideRefusal;
 use geom_brep::curve_face::BoundaryRefusal;
 use geom_brep::curve_pair::MeetKind;
 use geom_brep::curve_pair::Span;
@@ -45,12 +46,11 @@ use geom_core::ladder::{Answering, Climb, Evidence, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
 use super::BooleanError;
-use super::fate::{corner_holds, departure};
 use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment, placement_on_carrier};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::face_normal::NormalAtError;
-use crate::star::corner::{Holds, Leaving};
+use crate::star::corner::{Corner, edge_run};
 
 /// **Why [`overlap`] gave no answer.**
 #[derive(Clone, Debug)]
@@ -125,9 +125,9 @@ pub enum OverlapUnread {
     /// a torn body, a kernel fault (row 4), one class at every such
     /// lookup.
     TornBoundary,
-    /// Two corner bounds leave along one ray with no bend to part them.
-    /// A limit.
-    AlongOneRay,
+    /// Which side of one corner's bound another's leaves on was not read
+    /// ([`geom_brep::claim::edge::Unread`]). A limit.
+    CornerUnread,
     /// A row says the face holds an accumulation face lying elsewhere. A
     /// limit.
     HeldElsewhere,
@@ -154,7 +154,7 @@ impl OverlapUnread {
             | Self::UncertifiedEdge
             | Self::UncertifiedBound
             | Self::UnplacedParameter
-            | Self::AlongOneRay
+            | Self::CornerUnread
             | Self::HeldElsewhere
             | Self::HeldCarrierUnread => Ok(Refusal::Limit),
         }
@@ -177,7 +177,9 @@ impl OverlapUnread {
             Self::UncertifiedBound => "a corner bound with no certified curve",
             Self::UnplacedParameter => "a boundary edge whose carrier places no parameter",
             Self::TornBoundary => "a boundary record past a resolved face that does not resolve",
-            Self::AlongOneRay => "two corner bounds leave along one ray with no bend to part them",
+            Self::CornerUnread => {
+                "which side of one corner's edge another's leaves on could not be read"
+            }
             Self::HeldElsewhere => "a row says the face holds an accumulation face lying elsewhere",
             Self::HeldCarrierUnread => {
                 "an accumulation face a row says the face holds, on a carrier not read"
@@ -374,8 +376,8 @@ fn turned<T: Decide>(n: Vec3<T>, reversed: bool) -> Vec3<T> {
 
 /// A face's corner as read `reversed`: the same sweep about the turned
 /// normal is the other way round about this one.
-fn as_read<T: Decide>((out, back): Corner<T>, reversed: bool) -> Corner<T> {
-    if reversed { (back, out) } else { (out, back) }
+fn as_read<T: Decide>(corner: Corner<T>, reversed: bool) -> Corner<T> {
+    if reversed { corner.reversed() } else { corner }
 }
 
 /// Face `face`'s outward normal at `p`, a point of its carrier.
@@ -410,10 +412,6 @@ fn place<T: geom_brep::ScalarLanes>(
         Err(e) => Err(OverlapRefusal::Placement(e)),
     }
 }
-
-/// An open corner at a point: swept counterclockwise about the face's
-/// outward normal from its first bound to its second.
-type Corner<T> = (Leaving<T>, Leaving<T>);
 
 /// Each loop of `face`, as its edge half-edges in walk order. A face
 /// with no outline, or one holding a lone ring (a boundary point no
@@ -477,11 +475,9 @@ fn vertex_corners<T: Decide>(
     (body, face): (&Body<T>, FaceKey),
     v: VertexKey,
 ) -> Result<Vec<Corner<T>>, OverlapRefusal> {
-    // A bound whose records resolve and whose curve is certified, read
-    // with no departure, is a bound the reach reading does not bound.
     let bound = |h: HalfEdgeKey| {
-        edge_span(body, h)?;
-        departure(body, h).ok_or(OverlapRefusal::Unread(OverlapUnread::UncertifiedBound))
+        half_edge(body, h)?;
+        edge_run(body, h).ok_or(OverlapRefusal::Unread(OverlapUnread::UncertifiedBound))
     };
     let mut out = Vec::new();
     for cycle in loops((body, face))? {
@@ -493,7 +489,10 @@ fn vertex_corners<T: Decide>(
             let back = body
                 .mate(into)
                 .ok_or(OverlapRefusal::Unread(OverlapUnread::TornBoundary))?;
-            out.push((bound(he)?, bound(back)?));
+            out.push(Corner {
+                from: bound(he)?,
+                to: bound(back)?,
+            });
         }
     }
     Ok(out)
@@ -519,49 +518,17 @@ fn edge_corners<T: Decide>(
 }
 
 /// The half-turn on the left of half-edge `he` at `p`, a point inside its
-/// edge: the edge's tangent there forward, then back, each with the
-/// edge's curvature vector there.
-///
-/// `fate::leaving` reads the same at an edge's end, from the conic's own
-/// departure there; this reads it at any point of the span, from the
-/// carrier's derivatives, so the two do not share a home.
+/// edge ([`Corner::straight`]).
 fn half_plane<T: Decide>(
     body: &Body<T>,
     he: HalfEdgeKey,
     p: Point3<T>,
 ) -> Result<Corner<T>, OverlapRefusal> {
     let ((carrier, (t0, t1)), edge) = edge_record(body, he)?;
-    let forward = edge.he_plus == he;
     let t = carrier
         .param_near(p, geom::mid_param(t0, t1))
         .ok_or(OverlapRefusal::Unread(OverlapUnread::UnplacedParameter))?;
-    let d = carrier.deriv(t);
-    let (u, speed) = (d.normalize(), geom::carrier_speed::speed_at_any(carrier, t));
-    let unit = geom_core::UnitVec3::squared(if forward { d } else { -d });
-    let bend = match carrier {
-        geom::Curve3::Line(_) => Some(Vec3::new(T::zero(), T::zero(), T::zero())),
-        geom::Curve3::Circle { .. } | geom::Curve3::Ellipse { .. } => {
-            let dd = carrier.deriv2(t);
-            Some((dd - u * dd.dot(u)) / speed.powi(2))
-        }
-        geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => None,
-    };
-    // The piece from `p` to a vertex: the edge's start at `t0`, its end
-    // at `t1`.
-    let torn = || OverlapRefusal::Unread(OverlapUnread::TornBoundary);
-    let (v0, v1) = body
-        .edge_vertices(half_edge(body, he)?.edge)
-        .ok_or_else(torn)?;
-    let vertex = |v| {
-        body.get_vertex(v)
-            .and_then(|d| body.get_point(d.point))
-            .copied()
-            .ok_or_else(torn)
-    };
-    let ends = (vertex(v0)?, vertex(v1)?);
-    // cover-reader: refuses — each half's reach from the overlap point is read as bounds, and the half-plane side decides only where both bounds agree; the margin is monotone in the arm, so a bigger cover only turns agreement into a straddle, which refuses
-    let reaches = crate::cover::halves_reach(carrier, (t, (t0, t1)), p, ends);
-    Ok(Leaving::halves(unit, bend, reaches, forward))
+    Ok(Corner::straight(carrier, t, (t0, t1), edge.he_plus == he))
 }
 
 /// The corners of face `y` at `q`, where `at` places `q` on its
@@ -578,42 +545,20 @@ fn corners_at<T: Decide>(
     }
 }
 
-/// **Whether two open corners at one point meet**, each swept
-/// counterclockwise about `n` from its first bound to its second: one's
-/// bound lies strictly inside the other, or the two share a first bound
-/// or a second, read one order down where they leave along one ray.
-/// Two corners that meet do one of these, since the ends of their
-/// meeting are bounds of one lying inside or on the other.
-fn corners_meet<T: Decide>(
-    x: Corner<T>,
-    y: Corner<T>,
+/// [`Corner::meets`], its refusal the door's: a number in band as the
+/// Boolean states it, and what was not read [`OverlapUnread::CornerUnread`].
+fn corners_meet<T: geom_brep::ScalarLanes>(
+    x: &Corner<T>,
+    y: &Corner<T>,
     n: Vec3<T>,
     band: Band,
 ) -> Result<bool, OverlapRefusal> {
-    for (d, first, corner) in [
-        (y.0, true, x),
-        (y.1, false, x),
-        (x.0, true, y),
-        (x.1, false, y),
-    ] {
-        match corner_holds(
-            d.ray().placed_at(corner.0.reach().from()),
-            corner,
-            || Ok(false),
-            n,
-            band,
-        )
-        .map_err(|e| OverlapRefusal::Corner(Arc::new(e)))?
-        {
-            Holds::In => return Ok(true),
-            Holds::Tied { along_out } if along_out == first => return Ok(true),
-            Holds::Out | Holds::Tied { .. } => {}
-            Holds::Along => {
-                return Err(OverlapRefusal::Unread(OverlapUnread::AlongOneRay));
-            }
+    x.meets(y, n, band).map_err(|why| match why {
+        EdgeSideRefusal::InBand(diag) => {
+            OverlapRefusal::Corner(Arc::new(super::fate::corner_refused(diag)))
         }
-    }
-    Ok(false)
+        EdgeSideRefusal::Unread(_) => OverlapRefusal::Unread(OverlapUnread::CornerUnread),
+    })
 }
 
 /// Whether the piece of half-edge `he` of face `x` about `q`, a point
@@ -637,7 +582,7 @@ fn piece_witness<T: geom_brep::ScalarLanes>(
     }
     let n = turned(normal_at(x, q, band)?, x_rev);
     let mine = as_read(half_plane(x.0, he, q)?, x_rev);
-    any_corner_meets(ys, |cy| corners_meet(mine, as_read(cy, y_rev), n, band))
+    any_corner_meets(ys, |cy| corners_meet(&mine, &as_read(cy, y_rev), n, band))
 }
 
 /// **Whether any of `corners` meets the piece** ([`piece_witness`]'s

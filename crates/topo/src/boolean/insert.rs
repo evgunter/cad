@@ -3060,7 +3060,7 @@ mod tests {
     #[test]
     fn a_walk_off_the_run_answers_past_a_nesting_in_band_never_past_a_fault() {
         let diag = crate::validate::decide(
-            "bool_sector_crescent",
+            "bool_sector_within",
             geom_core::Margin::of({
                 let band = Band::linear(Tol::witness()).unwrap();
                 0.5 * (band.zero() + band.escalate())

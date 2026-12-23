@@ -1015,7 +1015,7 @@ pub struct Crossings<T: Real> {
 }
 
 /// **Why a stretch of the span was not read** ([`CrossRefusal`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CrossWhy {
     /// The pose refused, over the window its rung confines
     /// ([`PoseRefusal`]).

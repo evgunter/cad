@@ -312,6 +312,8 @@
 //! identity claim about the carriers — what the declared pair itself
 //! must satisfy is the confirm pass's, on C3's ladder.
 
+use geom_brep::claim::corner::Holds;
+use geom_brep::claim::edge::EdgeSideRefusal;
 use geom_core::UnitVec3;
 use std::collections::BTreeSet;
 
@@ -337,6 +339,7 @@ use crate::face_normal::NormalAbort;
 use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::solid_contain::SolidContainment;
+use crate::star::corner::{Corner, edge_run};
 use crate::sweep_trace::SweepPairs;
 
 use crate::link::{
@@ -1891,88 +1894,20 @@ fn pair_verified<T: crate::props::AtRestPolicy>(
         || pair_region_verified(body, fb, fa, band, region)
 }
 
-/// One corner of a face at a point of its boundary, in the plane tangent
-/// to the face there: the face's material, swept counterclockwise about
-/// the face's outward normal from `from` to `to`, each the departure
-/// along a boundary edge levered at its own reach
-/// ([`crate::validate::WedgeSide`]).
-#[derive(Clone, Copy)]
-struct Corner<T: Real> {
-    from: crate::validate::WedgeSide<T>,
-    to: crate::validate::WedgeSide<T>,
-}
-
-impl<T: Decide> Corner<T> {
-    /// Whether the direction `d` leaves the corner's point strictly
-    /// into its material about `axis` ([`OVERLAP_CORNER`]'s reading);
-    /// `None` where a sign escalated (pushed).
-    fn holds(
-        self,
-        axis: Vec3<T>,
-        d: crate::validate::WedgeSide<T>,
-        band: Band,
-        errors: &mut Vec<ValidationError>,
-    ) -> Option<bool> {
-        match crate::validate::wedge_holds_named(&OVERLAP_CORNER, axis, self.from, self.to, d, band)
-        {
-            Ok(holds) => Some(holds),
-            Err(cause) => {
-                errors.push(ValidationError::CensusEscalated { cause });
-                None
-            }
+/// A corner's refusal as the census keeps it: a number in band
+/// escalates, and what was not read is not built.
+impl From<EdgeSideRefusal> for Unread {
+    fn from(why: EdgeSideRefusal) -> Self {
+        match why {
+            EdgeSideRefusal::InBand(cause) => Self::Escalated(cause),
+            EdgeSideRefusal::Unread(_) => Self::Unbuilt,
         }
     }
-
-    /// The same material read about the opposite normal.
-    fn reversed(self) -> Self {
-        Self {
-            from: self.to,
-            to: self.from,
-        }
-    }
-
-    /// A direction strictly inside the corner, wherever its bounds
-    /// turn under a whole turn: `axis × (from̂ − tô)` is the bisector of
-    /// the counterclockwise sweep from `from` to `to`
-    /// ([`crate::validate::WedgeSide::middle`]).
-    fn middle(self, axis: Vec3<T>) -> Option<crate::validate::WedgeSide<T>> {
-        crate::validate::WedgeSide::middle(self.from, self.to, axis)
-    }
 }
-
-/// Whether two corners about one `axis` share material: two arcs of a
-/// circle share an interior point exactly where one holds an end or a
-/// middle of the other ([`line_wedges`]' reading). `None` where no
-/// probe holds and one escalated (pushed).
-fn corners_meet<T: Decide>(
-    axis: Vec3<T>,
-    x: Corner<T>,
-    y: Corner<T>,
-    band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<bool> {
-    let mut undecided = false;
-    for (w, probe) in [(x, y), (y, x)] {
-        for d in [Some(probe.from), Some(probe.to), probe.middle(axis)]
-            .into_iter()
-            .flatten()
-        {
-            match w.holds(axis, d, band, errors) {
-                Some(true) => return Some(true),
-                Some(false) => {}
-                None => undecided = true,
-            }
-        }
-    }
-    (!undecided).then_some(false)
-}
-
-/// [`corners_meet`]'s predicate names.
-const OVERLAP_CORNER: crate::validate::WedgeNames = crate::rows::OVERLAP_CORNER;
 
 /// A face's material about a point of its closure, in the plane
 /// tangent to it there.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Cone<T: Real> {
     /// All round: the point is inside the face, or on a seam the face
     /// lies on both sides of.
@@ -1986,52 +1921,15 @@ enum Unread {
     /// A decision escalated.
     Escalated(Indeterminate),
     /// The reading is not built: a face meeting the point more than
-    /// once (a pinch, whose corners pair up across passes), a spline's
-    /// departure, an edge the face does not hold, a lone-vertex loop at
-    /// the point.
+    /// once (a pinch, whose corners pair up across passes), two edges out
+    /// of the point whose sides were not read
+    /// ([`geom_brep::claim::edge::Unread`]), an edge the face does not
+    /// hold, a lone-vertex loop at the point.
     Unbuilt,
 }
 
-/// An edge's unit direction at a point inside it, along its plus half,
-/// with its two halves' reaches from there, toward the carrier's `t1`
-/// then its `t0` ([`edge_halves`]).
-pub(crate) type EdgeHalves<T> = (
-    UnitVec3<T>,
-    (geom_brep::PlacedReach<T>, geom_brep::PlacedReach<T>),
-);
-
-/// **Edge `e`'s two halves at `q`, a point on it at the carrier's
-/// parameter `t`**: each read from `q`'s foot on the carrier
-/// ([`crate::cover::halves_reach`]) and placed at `q`, the gap between
-/// the two carried ([`geom_brep::EdgeReach::placed_at`]); toward `t1`
-/// first. `None` where the edge, its carrier or its ends do not resolve.
-fn edge_halves<T: Decide>(
-    body: &Body<T>,
-    e: EdgeKey,
-    t: T,
-    q: Point3<T>,
-) -> Option<(geom_brep::PlacedReach<T>, geom_brep::PlacedReach<T>)> {
-    let curve = body.edge(e)?.certified()?;
-    let (v0, v1) = body.edge_vertices(e)?;
-    let point = |v| {
-        body.get_vertex(v)
-            .and_then(|d| body.get_point(d.point))
-            .copied()
-    };
-    let foot = curve.carrier().eval(t);
-    // cover-reader: refuses — an edge's two halves at a contact point, each half's reach read from the point's foot on the edge and placed at the point with the gap carried: the wedge decides at both bounds and acts only where they agree, so a bigger cover only turns agreement into a straddle, which leaves the pair unread
-    let (to_t1, to_t0) = crate::cover::halves_reach(
-        curve.carrier(),
-        (t, curve.params()),
-        foot,
-        (point(v0)?, point(v1)?),
-    );
-    Some((to_t1.placed_at(q), to_t0.placed_at(q)))
-}
-
 /// `f`'s cone at `q`, which `at` placed in its closure: half the
-/// tangent plane at an edge, the angle its two edges make at a vertex,
-/// each edge departing along its tangent there.
+/// tangent plane at an edge, the angle its two edges make at a vertex.
 fn face_cone<T: geom::StoresFoot>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -2059,42 +1957,27 @@ fn face_cone<T: geom::StoresFoot>(
                 (false, true) => false,
                 (false, false) => return Err(Unread::Unbuilt),
             };
-            // A straight edge's departure from the point is the edge's
-            // own direction, the snapshot's chord, not a unit tangent
-            // ([`curved::edge_tangent_at`]); each half levered at its own
-            // reach from the point ([`edge_halves`]).
-            let (dir, (to_t1, to_t0)) = match geo.line_edge(e) {
-                Some(g) => {
-                    let curve = body
-                        .edge(e)
-                        .and_then(|edge| edge.certified())
-                        .ok_or(Unread::Unbuilt)?;
-                    let (t0, t1) = curve.params();
-                    let t = curve
-                        .carrier()
-                        .param_near(q, geom::mid_param(t0, t1))
-                        .ok_or(Unread::Unbuilt)?;
-                    (g.dir, edge_halves(body, e, t, q).ok_or(Unread::Unbuilt)?)
-                }
-                None => {
-                    let mut refused = Vec::new();
-                    match curved::tangent_on_interior(body, e, q, band, &mut refused) {
-                        Some(Some(halves)) => halves,
-                        _ => {
-                            return Err(first_escalation(&refused)
-                                .map_or(Unread::Unbuilt, Unread::Escalated));
-                        }
+            let curve = body
+                .edge(e)
+                .and_then(|edge| edge.certified())
+                .ok_or(Unread::Unbuilt)?;
+            let (t0, t1) = curve.params();
+            let t = if geo.line_edge(e).is_some() {
+                let near = curve.carrier().param_near(q, geom::mid_param(t0, t1));
+                near.ok_or(Unread::Unbuilt)?
+            } else {
+                let mut refused = Vec::new();
+                match curved::param_on_interior(body, e, q, band, &mut refused) {
+                    Some(Some(t)) => t,
+                    _ => {
+                        return Err(
+                            first_escalation(&refused).map_or(Unread::Unbuilt, Unread::Escalated)
+                        );
                     }
                 }
             };
-            let ahead = crate::validate::WedgeSide::placed(dir, to_t1);
-            let behind = crate::validate::WedgeSide::placed(dir.reversed(), to_t0);
-            let (from, to) = if plus {
-                (ahead, behind)
-            } else {
-                (behind, ahead)
-            };
-            Ok(Cone::Corner(Corner { from, to }))
+            let corner = Corner::straight(curve.carrier(), t, (t0, t1), plus);
+            Ok(Cone::Corner(corner))
         }
         FaceContainment::OnVertex(v) => {
             let face = body.get_face(f).ok_or(Unread::Unbuilt)?;
@@ -2136,13 +2019,8 @@ fn face_cone<T: geom::StoresFoot>(
             {
                 return Ok(Cone::Full);
             }
-            let departure = |he| {
-                crate::validate::side(body, he)
-                    .and_then(|(_, _, d)| d)
-                    .map(|d| crate::validate::WedgeSide::of(&d))
-            };
             let arriving = crate::validate::mate(body, before).ok_or(Unread::Unbuilt)?;
-            match (departure(leaving), departure(arriving)) {
+            match (edge_run(body, leaving), edge_run(body, arriving)) {
                 (Some(from), Some(to)) => Ok(Cone::Corner(Corner { from, to })),
                 _ => Err(Unread::Unbuilt),
             }
@@ -2349,32 +2227,34 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
     // A line contact's overlap is the run of the line inside both
     // faces: the touch is in its closure where the line leaves it
     // into both, one way or the other.
-    let mut undecided = false;
+    let mut escalated = None;
+    let mut unread = false;
     for d in [dir, -dir] {
-        let mut inside = |c: Cone<T>| match c {
-            Cone::Full => Some(true),
-            // The line is levered at the corner's first bound's reach.
-            // A ray out of the contact point itself.
-            Cone::Corner(w) => w
-                .from
-                .reach()
-                .map(geom_brep::SideLength::unplaced)
-                .and_then(|reach| {
-                    w.holds(
-                        axis,
-                        crate::validate::WedgeSide::along_side(UnitVec3::squared(d), reach),
-                        band,
-                        errors,
-                    )
-                }),
+        let d = (q, UnitVec3::squared(d));
+        let inside = |c: &Cone<T>| match c {
+            Cone::Full => Ok(true),
+            Cone::Corner(w) => match w.holds_direction(d, axis, band) {
+                Ok(holds) => Ok(holds == Holds::In),
+                Err(why) => Err(Unread::from(why)),
+            },
         };
-        match (inside(x), inside(y)) {
-            (Some(true), Some(true)) => return Some(true),
-            (Some(false), _) | (_, Some(false)) => {}
-            _ => undecided = true,
+        match (inside(&x), inside(&y)) {
+            (Ok(true), Ok(true)) => return Some(true),
+            (Ok(false), _) | (_, Ok(false)) => {}
+            (Err(Unread::Escalated(cause)), _) | (_, Err(Unread::Escalated(cause))) => {
+                escalated = escalated.or(Some(cause));
+            }
+            (Err(Unread::Unbuilt), _) | (_, Err(Unread::Unbuilt)) => unread = true,
         }
     }
-    (!undecided).then_some(false)
+    if let Some(cause) = escalated {
+        errors.push(ValidationError::CensusEscalated { cause });
+        return None;
+    }
+    if unread {
+        return unbuilt(errors);
+    }
+    Some(false)
 }
 
 /// **How two faces on one carrier face each other**: the relative
@@ -2418,13 +2298,13 @@ enum ConesUnread {
 /// closures on one carrier, placed `at` on each: `x`'s cone and `y`'s
 /// ([`face_cone`], in the plane tangent there) share an open sector.
 /// A whole plane on either side does; two corners are read by
-/// [`corners_meet`] about `axis`, `x`'s outward normal at `q`, `y`'s
+/// [`Corner::meets`] about `axis`, `x`'s outward normal at `q`, `y`'s
 /// read about it as `facing` says ([`Facing::read`]). On one carrier each face
 /// holds, near `q`, every direction strictly inside its cone, so a
 /// shared open sector is points of both interiors arbitrarily near `q`.
 /// An escalation is pushed.
 #[allow(clippy::too_many_arguments)] // the two faces, the point and its frame, the run's state
-fn cones_meet<T: geom::StoresFoot>(
+fn cones_meet<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     [(x, at_x), (y, at_y)]: [(FaceKey, FaceContainment); 2],
@@ -2441,7 +2321,14 @@ fn cones_meet<T: geom::StoresFoot>(
     match cones {
         (Ok(Cone::Full), _) | (_, Ok(Cone::Full)) => Ok(true),
         (Ok(Cone::Corner(cx)), Ok(Cone::Corner(cy))) => {
-            corners_meet(axis, cx, facing.read(cy), band, errors).ok_or(ConesUnread::Escalated)
+            match cx.meets(&facing.read(cy), axis, band).map_err(Unread::from) {
+                Ok(meet) => Ok(meet),
+                Err(Unread::Escalated(cause)) => {
+                    errors.push(ValidationError::CensusEscalated { cause });
+                    Err(ConesUnread::Escalated)
+                }
+                Err(Unread::Unbuilt) => Err(ConesUnread::Unbuilt),
+            }
         }
         (Err(Unread::Escalated(cause)), _) | (_, Err(Unread::Escalated(cause))) => {
             errors.push(ValidationError::CensusEscalated { cause });
@@ -2908,10 +2795,8 @@ type WedgeTest = Result<Option<usize>, (usize, WedgeRefusal)>;
 /// about the edge's own direction from its minus half's sheet to its
 /// plus half's: an interior direction comes from the sector rungs
 /// ([`geom_brep::sector_shape::sector_shape`]), which refuse a spike, and
-/// whether a direction lies strictly inside it is tier 3's pinch-corner
-/// reading ([`crate::validate::wedge_holds_named`], under names of its
-/// own, [`LINE_WEDGE`]), the same question that
-/// check asks of two corners at a pinch vertex. Two wedges overlap
+/// whether a direction lies strictly inside it is the wedge's reading
+/// ([`crate::validate::wedge_holds_named`]). Two wedges overlap
 /// where a sheet or the interior direction of one lies strictly inside
 /// the other: two arcs of a circle share an interior point exactly
 /// where one holds an end or a middle of the other.
@@ -3149,21 +3034,12 @@ fn strictly_inside<T: Decide>(w: &Wedge<T>, v: Vec3<T>, band: Band) -> Result<bo
     // two sheets leave the edge's start; `v` is a direction alone, which can
     // come from another edge's wedge, and is read as leaving there too.
     let length = geom_brep::SideLength::from(w.length).unplaced();
-    let sheet = |d: Vec3<T>| crate::validate::WedgeSide::along_side(UnitVec3::squared(d), length);
-    crate::validate::wedge_holds_named(
-        &LINE_WEDGE,
-        w.axis,
-        sheet(w.next),
-        sheet(w.own),
-        sheet(v),
-        band,
-    )
-    .map_err(WedgeRefusal::Undecided)
+    let sides = [w.next, w.own, v].map(UnitVec3::squared);
+    crate::validate::wedge_holds_named(&LINE_WEDGE, w.axis, sides, length, band)
+        .map_err(WedgeRefusal::Undecided)
 }
 
-/// [`strictly_inside`]'s predicate names: tier 3's pinch-corner
-/// reading, asked of a line's wedges under names of its own, so the K
-/// stream keeps the two questions apart.
+/// [`strictly_inside`]'s predicate names.
 const LINE_WEDGE: crate::validate::WedgeNames = crate::rows::LINE_WEDGE;
 
 /// [`LINE_WEDGE`]'s first-bound sign.
@@ -26572,117 +26448,6 @@ mod parallel_reading_rows {
             Some(false),
             "a square crossing reads definite"
         );
-    }
-}
-
-/// **Two corners at band-coincident vertices are read with the gap
-/// between them** (`FaceContainment::OnVertex`'s corners, each side
-/// built by [`crate::validate::WedgeSide::of`] at its own vertex).
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod on_vertex_corner_rows {
-    use geom_core::{Band, Point3, Vec3};
-
-    use super::Corner;
-    use crate::star::corner::Leaving;
-    use crate::validate::WedgeSide;
-
-    /// A corner of `+x` and `+y` reaching 1 at the origin; a direction
-    /// `1.25e-8` above `+x` at reach 1, past a band escalating at `1e-8`,
-    /// leaving another face's corner at a vertex `5e-9` off: held where
-    /// the two vertices are one point, escalated (pushed) where they are
-    /// `5e-9` apart, the gap leaving the sign in band. Red if
-    /// `WedgeSide::of` drops where its side's ray leaves.
-    #[test]
-    fn a_direction_from_a_band_coincident_vertex_is_read_with_their_gap() {
-        let band = Band::new(1e-9, 1e-8).unwrap();
-        let exact = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0));
-        let side =
-            |v: Vec3<f64>, at: Point3<f64>| WedgeSide::of(&Leaving::fixture_from(v, exact, at));
-        let origin = Point3::origin();
-        let corner = Corner {
-            from: side(Vec3::new(1.0, 0.0, 0.0), origin),
-            to: side(Vec3::new(0.0, 1.0, 0.0), origin),
-        };
-        let s = 1.25e-8_f64;
-        let tilted = Vec3::new((1.0 - s * s).sqrt(), s, 0.0);
-        let axis = Vec3::new(0.0, 0.0, 1.0);
-        let mut errors = Vec::new();
-        assert_eq!(
-            corner.holds(axis, side(tilted, origin), band, &mut errors),
-            Some(true)
-        );
-        assert!(errors.is_empty());
-        let off = Point3::new(0.0, 5e-9, 0.0);
-        assert_eq!(
-            corner.holds(axis, side(tilted, off), band, &mut errors),
-            None
-        );
-        assert!(
-            matches!(errors[..], [crate::ValidationError::CensusEscalated { .. }]),
-            "{errors:?}"
-        );
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
-mod edge_halves_rows {
-    use geom_core::Tol;
-
-    /// **A point inside a line edge reads each half at its own reach**
-    /// (the census's cone at an edge, `super::edge_halves`): a quarter
-    /// along a box's edge, the half toward the edge's far end reaches
-    /// three quarters of it and the other a quarter, where the whole edge
-    /// read from the point would give both the farther. The point is on
-    /// the edge, so neither half carries a gap.
-    #[test]
-    fn a_point_inside_a_line_edge_reads_each_half_at_its_own_reach() {
-        let (body, _, _) = crate::test_support_fixtures::box_with_a_lone_ring(Tol::witness());
-        let point = |v| {
-            body.get_vertex(v)
-                .and_then(|d| body.get_point(d.point))
-                .copied()
-        };
-        let (e, (a, b)) = body
-            .edges
-            .keys()
-            .find_map(|e| {
-                let curve = body.edge(e)?.certified()?;
-                curve.carrier().as_line()?;
-                let (va, vb) = body.edge_vertices(e)?;
-                Some((e, (point(va)?, point(vb)?)))
-            })
-            .expect("a box has a line edge");
-        let curve = body.edge(e).unwrap().certified().unwrap();
-        let (t0, t1) = curve.params();
-        let q = a + (b - a) * 0.25;
-        let t = curve
-            .carrier()
-            .param_near(q, geom::mid_param(t0, t1))
-            .unwrap();
-        let (to_t1, to_t0) = super::edge_halves(&body, e, t, q).unwrap();
-        // A sine whose product with a quarter of the edge is inside the
-        // band's zero, and with three quarters past it: each half reads it
-        // at its own reach (a placed half gives no bounds out, so the row
-        // reads it as the wedge does).
-        let len = (b - a).norm();
-        let band = geom_core::Band::new(1e-9, 2e-9).unwrap();
-        let names = (
-            crate::rows::OVERLAP_CORNER.turn(),
-            crate::rows::OVERLAP_CORNER.straddle(),
-        );
-        let x = 0.6e-9 / (0.25 * len);
-        let read = |r: geom_brep::PlacedReach<f64>| {
-            geom_brep::SideLength::from(r).decide_levered(
-                geom_brep::SideLength::from(r),
-                names,
-                x,
-                band,
-            )
-        };
-        assert_eq!(read(to_t0), Ok(geom_core::Sign::Zero), "the quarter");
-        assert!(read(to_t1).is_err(), "three quarters: 1.8e-9, in band");
     }
 }
 

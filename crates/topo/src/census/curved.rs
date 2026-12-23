@@ -206,36 +206,22 @@ fn on_interior_reading<T: geom::StoresFoot>(
     on_interior_at(body, r, q, band, errors).map(|on| on.map(|(_, margin)| margin))
 }
 
-/// **`e`'s tangent where `q` lies on its interior**, along its plus
-/// half, with the edge's two halves from there ([`super::edge_halves`]):
-/// each one's reach read from `q`'s foot on the edge, the point the
-/// tangent leaves, and placed at `q` with the gap between the two carried
-/// into every sign against it ([`geom_brep::EdgeReach::placed_at`]). The
-/// corner they bound is read by the wedge, which acts on every sign, so
-/// each half's lever is its own region's measure from where it is read,
-/// and where that is known only from both sides (an ellipse, spiric or
-/// spline edge, whose bound from above can pass it many times over) the
-/// half carries both and the wedge acts only on a sign both read. The
-/// direction is [`edge_tangent_at`]'s. `Some(None)` where `q` is not on a
-/// curved edge's interior; `None` where a decision escalated or the edge
-/// is not read (pushed). Its caller reads a straight edge's departure off
-/// the snapshot's chord first, so a straight edge never reaches it.
-pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
+/// **The parameter of curved edge `e` where `q` lies on its interior**
+/// ([`edge_tangent_at`]'s). `Some(None)` where `q` is not on a curved
+/// edge's interior; `None` where a decision escalated or the edge is not
+/// read (pushed). A straight edge's line places any `q`, so its caller
+/// reads one itself, and it never reaches here.
+pub(super) fn param_on_interior<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
-) -> Option<Option<super::EdgeHalves<T>>> {
-    let Some(tangent) = edge_tangent_at(body, e, q, band, errors)? else {
-        return Some(None);
-    };
-    let EdgeTangent::Curved { dir, t, .. } = tangent else {
-        return Some(None);
-    };
-    Some(
-        super::edge_halves(body, e, t, q).map(|halves| (geom_core::UnitVec3::squared(dir), halves)),
-    )
+) -> Option<Option<T>> {
+    Some(match edge_tangent_at(body, e, q, band, errors)? {
+        Some(EdgeTangent::Curved { t, .. }) => Some(t),
+        Some(EdgeTangent::Straight(_)) | None => None,
+    })
 }
 
 /// An edge's unit tangent at a point, along its plus half

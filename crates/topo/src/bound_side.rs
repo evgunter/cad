@@ -1370,9 +1370,9 @@ fn in_one_gap(diag: Indeterminate) -> bool {
 pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
     /// The start bound's curve out of the base vertex: its edge, or a
     /// divider's section of its face; `None` where it has neither.
-    pub start: Option<BoundCurve<T>>,
+    pub start: Option<geom_brep::claim::edge::EdgeRun<T>>,
     /// The end bound's curve.
-    pub end: Option<BoundCurve<T>>,
+    pub end: Option<geom_brep::claim::edge::EdgeRun<T>>,
     /// The face's carrier, where the face has a tangent plane at the
     /// vertex.
     pub face: Option<geom::Surface<T>>,
@@ -1479,19 +1479,6 @@ impl<T: geom_core::Real, W> ChartLever<T, W> {
             )
         })
     }
-}
-
-/// **A curve out of a vertex, as its departure is read**: its carrier,
-/// its parameters, and the end at the vertex.
-#[derive(Clone, Debug)]
-pub(crate) struct BoundCurve<T: geom_core::Real> {
-    /// The carrier.
-    pub carrier: geom::Curve3<T>,
-    /// Its parameters.
-    pub params: (T, T),
-    /// The end at the vertex: `Start` where the bound's half-edge walks
-    /// `t₀ → t₁`.
-    pub from: geom_brep::curve_pair::SpanEnd,
 }
 
 #[cfg(test)]

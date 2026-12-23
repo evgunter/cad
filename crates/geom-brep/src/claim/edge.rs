@@ -99,6 +99,39 @@ impl<T: Decide> EdgeRun<T> {
         [half((t, t1), SpanEnd::Start), half((t0, t), SpanEnd::Stop)]
     }
 
+    /// How far the edge gets from its own start: its far end's distance, or
+    /// for one that curls back the farthest of its stations' settled between
+    /// its neighbours. Each distance is a point's of the edge, so it is
+    /// reached.
+    #[must_use]
+    pub fn reach(&self) -> T {
+        let start = self.start();
+        let gap = |share| (self.carrier.eval(self.param(share)) - start).norm();
+        if self.carrier.as_line().is_some() {
+            return gap(SHARES);
+        }
+        let step = SHARES / STATIONS;
+        let mut best = STATIONS;
+        for k in 1..STATIONS {
+            if !at_least(gap(best * step), gap(k * step)) {
+                best = k;
+            }
+        }
+        if best == STATIONS {
+            return gap(SHARES);
+        }
+        let (mut lo, mut hi) = ((best - 1) * step, (best + 1) * step);
+        while hi - lo > 2 {
+            let third = (hi - lo) / 3;
+            if at_least(gap(hi - third), gap(lo + third)) {
+                lo += third;
+            } else {
+                hi -= third;
+            }
+        }
+        gap(lo + 1)
+    }
+
     /// The span's parameters from the point outward.
     pub(super) fn outward(&self) -> (T, T) {
         match self.from {
@@ -237,7 +270,7 @@ pub enum EdgeSide<T: Real> {
 }
 
 /// Why [`edge_side`] read nothing where no number lies in the band.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Unread {
     /// An edge has no direction at the point (a cusp there).
     Direction,
@@ -253,10 +286,13 @@ pub enum Unread {
     Unsettled,
     /// The edge read has no cover over its part.
     NoRegion,
+    /// A corner's two bounds run together, so it is a whole turn or
+    /// nothing.
+    OneBound,
 }
 
 /// Why [`edge_side`] answered no side.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EdgeSideRefusal {
     /// A number the side rests on lies in the band.
     InBand(Indeterminate),
@@ -300,7 +336,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
         return apart(&values, band);
     }
     let edges = [first, second];
-    let far = values.each_ref().map(far_distance);
+    let far = values.each_ref().map(EdgeRun::reach);
     let shorter = usize::from(!at_least(far[1], far[0]));
     let walls = values.each_ref().map(EdgeRun::has_a_wall);
     let level = (values[1 - shorter].start() - Point3::origin()).dot(normal);
@@ -422,38 +458,6 @@ fn flipped(side: NonzeroSign) -> NonzeroSign {
 
 /// The shares of an edge its farthest point is first looked for at.
 const STATIONS: u64 = 64;
-
-/// How far the edge gets from its own start: its far end's distance, or
-/// for one that curls back the farthest of its stations' settled between
-/// its neighbours. Each distance is a point's of the edge, so it is
-/// reached.
-fn far_distance<T: Decide>(edge: &EdgeRun<T>) -> T {
-    let start = edge.start();
-    let gap = |share| (edge.carrier.eval(edge.param(share)) - start).norm();
-    if edge.carrier.as_line().is_some() {
-        return gap(SHARES);
-    }
-    let step = SHARES / STATIONS;
-    let mut best = STATIONS;
-    for k in 1..STATIONS {
-        if !at_least(gap(best * step), gap(k * step)) {
-            best = k;
-        }
-    }
-    if best == STATIONS {
-        return gap(SHARES);
-    }
-    let (mut lo, mut hi) = ((best - 1) * step, (best + 1) * step);
-    while hi - lo > 2 {
-        let third = (hi - lo) / 3;
-        if at_least(gap(hi - third), gap(lo + third)) {
-            lo += third;
-        } else {
-            hi -= third;
-        }
-    }
-    gap(lo + 1)
-}
 
 /// The share of `edge` at which it first gets `far` from `from`, none of
 /// it before that farther (as its stations read it); the whole edge where

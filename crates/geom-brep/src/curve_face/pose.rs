@@ -205,7 +205,7 @@ pub enum PoseRung {
 /// the roots' spread about the apex, widened by `Kε`. Every other refusal,
 /// and a conic's apex rungs (whose residual has roots the spread does not
 /// hold), is one window over the whole span.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PoseRefusal {
     /// A rung's reading fell in the band: in its escalation gap, or in
     /// its zero band where the class needs it definite (a higher-order
