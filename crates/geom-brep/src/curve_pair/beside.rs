@@ -191,9 +191,8 @@ fn clear_of<T: geom::StoresFoot>(piece: &Piece<T>, b: &Span<'_, T>, band: Band) 
 /// has on its left about `up`: no point of it is past `b` on the other by
 /// the band's escalation, read against every part of `b` within two
 /// escalations of it. The run starts or ends on `b`, so one that reached
-/// farther past `b` would first have passed through that reach. Each piece
-/// is halved until neither it nor the part of `b` bends by more than a
-/// quarter of the escalation.
+/// farther past `b` would first have passed through that reach. A piece no
+/// longer than the escalation that does not read so ends the walk.
 fn keeps_a_side<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     run: (T, T),
@@ -202,29 +201,37 @@ fn keeps_a_side<T: geom::StoresFoot>(
     band: Band,
 ) -> bool {
     let e = band.escalate_width().at::<T>();
-    let bends = |piece: &Piece<T>, up| {
-        let fall = piece.bend.fall(up).max(piece.bend.fall(-up));
-        halves(fall, e * T::from_f64(0.25))
-    };
-    let half = |(l, r): (T, T)| {
+    let halved = |(l, r): (T, T)| {
         let m = geom::mid_param(l, r);
-        [(l, m), (m, r)]
+        Step::Halve([(l, m), (m, r)])
     };
-    let walk = bisect([(run, b.params())], |(on_a, on_b)| {
-        let (piece, part) = (Piece::new(a, on_a), Piece::new(b, on_b));
-        let left = up.cross(part.ends[1] - part.ends[0]).normalize();
-        let far = || (piece.middle - part.middle).norm() - piece.reach - part.reach - e;
-        let side = || piece.over(&part, left) + e + e;
-        let gaps: [(_, &dyn Fn() -> T); 2] = [
-            ("curve_pair_beside_far", &far),
-            ("curve_pair_beside_side", &side),
-        ];
-        if any_past("curve_pair_beside_kept", gaps, band) {
+    let kept = |piece: &Piece<T>| {
+        bisect([b.params()], |on_b| {
+            let part = Piece::new(b, on_b);
+            let far = || (piece.middle - part.middle).norm() - piece.reach - part.reach - e;
+            let side = || {
+                let left = up.cross(part.ends[1] - part.ends[0]).normalize();
+                piece.over(&part, left) + e + e
+            };
+            let gaps: [(_, &dyn Fn() -> T); 2] = [
+                ("curve_pair_beside_far", &far),
+                ("curve_pair_beside_side", &side),
+            ];
+            if any_past("curve_pair_beside_kept", gaps, band) {
+                Step::Settled
+            } else if halves(part.reach, piece.reach) {
+                halved(on_b)
+            } else {
+                Step::Stop(())
+            }
+        })
+    };
+    let walk = bisect([run], |on_a| {
+        let piece = Piece::new(a, on_a);
+        if matches!(kept(&piece), Ok(None)) {
             Step::Settled
-        } else if halves(part.reach, piece.reach) {
-            Step::Halve(half(on_b).map(|on_b| (on_a, on_b)))
-        } else if bends(&piece, left) || bends(&part, left) || halves(piece.reach, e) {
-            Step::Halve(half(on_a).map(|on_a| (on_a, on_b)))
+        } else if halves(piece.reach, e) {
+            halved(on_a)
         } else {
             Step::Stop(())
         }

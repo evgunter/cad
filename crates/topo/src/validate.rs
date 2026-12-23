@@ -7302,7 +7302,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   - on a plane, the loops that walk cannot read at a point — a NURBS
 ///     edge on the loop read against, or a `Spiric` edge every ray from
 ///     the point was abandoned on;
-///   - a loop crossing itself away from a shared point key off a plane,
+///   - a loop crossing itself away from a shared point key off a plane
+///     (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`),
 ///     and along a `Spiric`, NURBS or periodic edge
 ///     (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`);
 ///   - check 9's CONTACT half off a plane and on an `Ellipse`, `Spiric`
