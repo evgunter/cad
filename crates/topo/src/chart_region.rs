@@ -7508,12 +7508,12 @@ mod lane_rows {
             }
             let at_f64 = copies!(f64);
             assert_eq!(at_f64.0, Ok(ChartOverlap::PositiveArea), "{what}");
-            for asked in [
-                "chart_region_cyl_transfer:Zero",
-                "chart_region_cyl_wrap_forward:Positive",
+            for (asked, sign) in [
+                (ChartRegionRead::CylinderTransfer, "Zero"),
+                (ChartRegionRead::CylinderWrapForward, "Positive"),
             ] {
                 assert!(
-                    at_f64.1.contains(&asked.to_owned()),
+                    at_f64.1.contains(&format!("{}:{sign}", asked.key())),
                     "{what}: {:?}",
                     at_f64.1
                 );

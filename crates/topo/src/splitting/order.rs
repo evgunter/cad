@@ -213,9 +213,9 @@ pub(super) fn in_plane_frame<T: Decide>(
 /// Which of the order's decisions `diag` escalated, by the predicate
 /// this module decided it under.
 pub(super) fn decision_of(diag: &Indeterminate) -> OrderDecision {
-    match diag.predicate {
-        Some("split_join_frame_axis") => OrderDecision::FrameAxis,
-        Some("split_join_frame_arm") => OrderDecision::FrameArm,
+    match diag.decided::<SplitOrderRead>() {
+        Some(SplitOrderRead::FrameAxis) => OrderDecision::FrameAxis,
+        Some(SplitOrderRead::FrameArm) => OrderDecision::FrameArm,
         _ => OrderDecision::Points,
     }
 }

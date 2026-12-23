@@ -506,7 +506,7 @@ fn coaxial_cones_a_hair_apart_refuse_on_the_sweep() {
     for s in [read(&first, &second), read(&second, &first)] {
         match &s {
             Section::Tangent(what) if *what == geom_brep::RulingRead::Discriminant.key() => {}
-            Section::Touch(t) if t.name == "section_cone_coaxial_apexes" => {}
+            Section::Touch(t) if t.name == SectionCertRead::ConeApexes.key() => {}
             Section::Components { parts, .. } if !parts.is_empty() => {
                 for w in parts.iter().filter_map(|c| c.witness) {
                     for surf in [&first, &second] {

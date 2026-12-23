@@ -206,7 +206,7 @@ fn answers(
         let what = format!("{pose}, {label}");
         match (w, r) {
             (_, Err(BooleanError::Escalated { diag, .. }))
-                if tie && diag.predicate == Some("bool_join_nearest") =>
+                if tie && diag.predicate == Some(topo::GermJoinRead::Nearest.key()) =>
             {
                 bodies.push(None);
             }

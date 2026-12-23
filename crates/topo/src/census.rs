@@ -7284,11 +7284,11 @@ pub(crate) const SPAN_PRECISION_RECOURSE: &str = "make the straight edges along 
 /// ([`SPAN_PRECISION_RECOURSE`]), never a move apart.
 pub(crate) fn is_span_precision(predicate: Option<&str>) -> bool {
     matches!(
-        predicate,
+        predicate.and_then(CensusRead::of_key),
         Some(
-            "pm_census_span_order_charged"
-                | "pm_census_ee_overlap_charged"
-                | "pm_census_span_rounding"
+            CensusRead::SpanOrderCharged
+                | CensusRead::EdgeEdgeOverlapCharged
+                | CensusRead::SpanRounding
         )
     )
 }

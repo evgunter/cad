@@ -707,7 +707,7 @@ impl Coincide {
 /// read it pass it, and [`super::decision_words`] states its words.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Parallelism {
-    pub predicate: &'static str,
+    pub predicate: SectorRead,
     pub coincide: Coincide,
 }
 

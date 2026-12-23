@@ -2730,7 +2730,7 @@ mod tip_count_rows {
                 ..
             }) => Err(None),
             Err(BooleanError::Escalated { diag, .. })
-                if diag.predicate == Some("bool_fate_corner") =>
+                if diag.predicate == Some(FateRead::Corner.key()) =>
             {
                 Err(Some(match diag.margin.diagnostic_f64_for_error_text() {
                     ErrorTextReading::Value(m) => (m, m),

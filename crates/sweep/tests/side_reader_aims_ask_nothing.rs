@@ -20,15 +20,21 @@ use geom_core::{Band, Point2, Tol, Vec3};
 use sweep::test_support::{ball_poled_y, brick, finished, prism_at};
 use topo::{AtRestBody, ContactRecords};
 
-/// The predicates no aimed ray at these bodies may take: a cap's
-/// in-face walk, a wall's region walk, a curved aim's on-chart
-/// certificate.
-const WALKS: [&str; 4] = [
-    "point_in_loop",
-    "point_in_arc_loop",
-    "bool_ruled_region",
-    "bool_pierce_normal_on",
-];
+/// Whether an aimed ray at these bodies may not take the decision named
+/// `p`: a cap's in-face walk, a wall's region walk, a curved aim's
+/// on-chart certificate.
+fn walks(p: &str) -> bool {
+    topo::LoopRead::of_key(p).is_some() || topo::RuledRegionRead::of_key(p).is_some() || on_chart(p)
+}
+
+/// Whether `p` is a curved aim's on-chart certificate.
+fn on_chart(p: &str) -> bool {
+    use topo::FaceNormalRead as R;
+    matches!(
+        R::of_key(p),
+        Some(R::OnChart | R::OnCone | R::OnSpline)
+    )
+}
 
 /// Every face's aimed ray's reading of `body`, and the predicates they
 /// decided.
@@ -87,9 +93,9 @@ fn a_rod_and_a_drilled_plate_read_their_side_by_turns_alone() {
         .body
         .clone();
     for (what, body, walks) in [
-        ("rod", rod(0.0, 1.0), &WALKS[..]),
-        ("drilled plate", drilled, &WALKS[..]),
-        ("lens", lens, &WALKS[3..]),
+        ("rod", rod(0.0, 1.0), walks as fn(&str) -> bool),
+        ("drilled plate", drilled, walks as fn(&str) -> bool),
+        ("lens", lens, on_chart),
     ] {
         assert!(
             topo::validate_pseudomanifold(&body, &ContactRecords::default(), tol).is_ok(),
@@ -110,7 +116,7 @@ fn a_rod_and_a_drilled_plate_read_their_side_by_turns_alone() {
         );
         let asked: Vec<_> = predicates
             .iter()
-            .filter(|p| walks.iter().any(|w| p.starts_with(w)))
+            .filter(|p| walks(p))
             .collect();
         assert!(asked.is_empty(), "{what}: the aims ask {asked:?}");
     }
