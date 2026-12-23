@@ -86,12 +86,14 @@ a cone's apex.
 
 A spline wall's row that is within ε of the partner is the edge there,
 whichever side of the partner it is on. The wall has to leave it with a
-slope of one sign, except at an end where the two surfaces touch. Any
-curve beside it in which the stored surfaces exactly meet is then joined
-to it through wall that is itself within ε of the partner. That strip is
-a coincidence ([tolerance.epsilon]), so the curve is no second branch.
-The certificate does not ask how wide the strip is. A search that finds
-another branch beside a row, and cannot tell the two apart, escalates.
+slope of one sign all through the edge's tube, except at an end where
+the two surfaces touch, which is read as a node (C5). Any curve in the
+tube in which the stored surfaces exactly meet is then joined to the row
+through wall that is itself within ε of the partner. That strip is a
+coincidence ([tolerance.epsilon]), so the curve is no second branch. The
+strip has to end inside the tube, and its width there is not compared
+with ε. A search that finds another branch beside a row, and cannot tell
+the two apart, escalates.
 
 *Named by a witness.* The curve is the branch through a given point, so
 the proof has to show that there is one branch there, and that this is
@@ -105,7 +107,9 @@ it:
 3. **It is the only branch near.** In a tube round the carrier, an
    enclosure of the surfaces' crossing angle excludes zero, and the
    section is shown to enter and leave each box of the tube once. So the
-   tube holds one arc, and it runs the carrier's whole length.
+   tube holds one arc, and it runs the carrier's whole length. Where the
+   carrier runs within ε of a side of a spline wall, that side is the one
+   piece, by the rule for a row above.
 
 Limbs 1 and 2 are owed by every carrier, whatever made it. Limb 3 proves
 two things: how steeply the surfaces cross along the edge, and how far
@@ -114,12 +118,12 @@ no tube is needed (`intersect::tube_bounds`).
 
 - **An edge is placed by its distance from the surfaces, and not from
   the curve where they exactly meet.** It lies within ε of both, and it
-  stands for the one piece of their intersection in its tube. The exact
-  curve of the stored surfaces lies within about ε over the sine of
-  their angle of it, and where they touch there is no such bound: a
-  change below ε in the surfaces moves that curve as far. The figure
-  describes the pair and says nothing against the edge, so it is stated
-  and nothing refuses on it.
+  stands for the one piece of their intersection in its tube. Where the
+  stored surfaces exactly meet beside it, that curve lies within about
+  2ε over the sine of their angle. Where they touch there is no such
+  bound, since a change below ε in the surfaces can move that curve much
+  farther than ε, or remove it. The figure describes the pair and says
+  nothing against the edge, so it is stated and nothing refuses on it.
 - **Only a measured value shows a miss.** The bound of limb 2 is an
   upper bound. When it will not come down far enough, that says nothing
   about the input. So it refuses as a limit of the kernel, and never as
