@@ -264,7 +264,7 @@ fn zz_case() {
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(8),
-            parallel: false,
+            parallel: std::env::var_os("ZZ_PAR").is_some(),
             ..DriveConfig::default()
         },
         &editor_core::Stop::default(),
@@ -416,13 +416,30 @@ fn zz_width() {
                         if c < x.len().max(y.len()) {
                             let near = |v: &Vec<(&'static str, geom_core::Sign)>| {
                                 v.iter()
-                                    .skip(c.saturating_sub(4))
-                                    .take(8)
+                                    .skip(c.saturating_sub(12))
+                                    .take(60)
                                     .map(|v| format!("{}:{:?}", v.0, v.1))
                                     .collect::<Vec<_>>()
                                     .join(" ")
                             };
                             println!("  PART {node:?} at {c} of {}/{}", x.len(), y.len());
+                            let (ha, hb) = (
+                                hist(x.iter().map(|v| v.predicate)),
+                                hist(y.iter().map(|v| v.predicate)),
+                            );
+                            for k in ha
+                                .keys()
+                                .chain(hb.keys())
+                                .collect::<std::collections::BTreeSet<_>>()
+                            {
+                                let (m, n) = (
+                                    ha.get(k).copied().unwrap_or(0),
+                                    hb.get(k).copied().unwrap_or(0),
+                                );
+                                if m != n {
+                                    println!("    HIST {k} f64 {m} box {n}");
+                                }
+                            }
                             println!(
                                 "    f64 {}",
                                 near(&x.iter().map(|v| (v.predicate, v.sign)).collect())
