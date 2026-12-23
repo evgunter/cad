@@ -313,14 +313,14 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
         ),
         (
             "ball",
-            0xa7a1_bce4_7f1c_da6f,
+            0x3e28_4dfa_e2f1_ef45,
             0xcbf2_9ce4_8422_2325,
             0xafd4_185b_c8c4_85ec,
         ),
         (
             "cone",
-            0xfe3c_cb8e_a7fc_e7b9,
-            0x606d_0baf_f125_26f7,
+            0x3bc6_7a35_c5f8_1c55,
+            0x978b_1638_6929_20d5,
             0x66cc_0536_ee55_6c4c,
         ),
         (
@@ -331,7 +331,7 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
         ),
         (
             "ball less a slab turned 0.3",
-            0x6639_24ed_c104_8175,
+            0x2eb1_f05a_6b27_cf57,
             0xcbf2_9ce4_8422_2325,
             0x3dfa_edbe_9086_00fc,
         ),
@@ -343,13 +343,13 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
         ),
         (
             "ball less a slab at 0.3 turned 2e-9",
-            0x6639_24ed_c104_8175,
+            0x2eb1_f05a_6b27_cf57,
             0xcbf2_9ce4_8422_2325,
             0xffb5_90c2_cec7_fa1e,
         ),
         (
             "ball less a slab at 0.6 turned 8e-9",
-            0x6639_24ed_c104_8175,
+            0x2eb1_f05a_6b27_cf57,
             0xcbf2_9ce4_8422_2325,
             0x72b4_90c9_38b6_4232,
         ),

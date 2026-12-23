@@ -236,7 +236,7 @@ fn a_plane_at_a_saddle_or_on_the_top_circle_refuses_as_a_tangency() {
     let s = classify(&donut(), &plane(p(-1.5, 0.0, 0.0), v(1.0, 0.0, 0.0)));
     assert_eq!(tangent(&s), geom_brep::PlaneTorusRead::FarTube.key());
     let s = classify(&donut(), &plane(p(0.0, 0.0, 0.5), v(0.0, 0.0, 1.0)));
-    assert!(tangent(&s).starts_with("pt_"));
+    assert!(tangent(&s).starts_with("geom_brep::PlaneTorusRead::"));
 }
 
 /// A length strictly inside the run's band sliver — past `zero`, short
@@ -997,7 +997,7 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
             "{label}: tangent at {:?}",
             t.at
         );
-        let d = if name.ends_with("external") {
+        let d = if name == geom_brep::SectionPoseRead::SpheresExternal.key() {
             d - push
         } else {
             d + push

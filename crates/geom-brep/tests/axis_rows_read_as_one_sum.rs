@@ -71,7 +71,7 @@ fn split_row(row: &str) -> String {
     if 2.0 * SPLIT * zero() < band().escalate() {
         row.to_string()
     } else {
-        format!("{row}_floor")
+        format!("{row}Floor")
     }
 }
 
