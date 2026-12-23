@@ -3993,3 +3993,12 @@ looks at what one projection costs; the reviewer times it again.
 **9782's merge of 9153 read** (195db0706a): one rule says what each way out of
 a tool loses (`tools::Way`), the waiting boolean tool among it. Nothing to
 change; its rows are running.
+**05:17Z. PR 9837 lands: every callout's size is read before
+anything is placed.** The same failures, window and view draw the same
+picture; the callouts take at most a third of it, those with a point on the
+model first; the line for the rest has one row in the top right corner. It
+closes `a-callout-never-drawn-is-placed-at-a-guess` and
+`which-failures-get-a-callout-depends-on-the-window-you-came-from`. A hundred
+failures cost 9 to 14 ms a frame where main takes up to 41. A hundred that all
+have a point on the model, seconds a frame on main at 1600 by 1000, are being
+measured on its head; a row follows if they are still slow.
