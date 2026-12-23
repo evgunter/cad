@@ -318,6 +318,7 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
         b: k,
         max_bracket_pairs: 4096,
         separation: (5e-9, 0.05),
+        near: None,
     };
     assert_eq!(
         budget.to_string(),
@@ -332,6 +333,32 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
          second=FaceKey(null) [0.000000005, 0.05]"
     );
     assert_eq!(budget.name(), "bracket_budget");
+    let spent = EngineRefusal::BracketBudget {
+        predicate: "self_intersection_gap",
+        a: k,
+        b: k,
+        max_bracket_pairs: 4096,
+        separation: (0.0, f64::INFINITY),
+        near: Some(Box::new(NearPart {
+            shared: SharedCell::Face(k),
+            of: Which::First,
+            stranger: StrangerPart::Edge(topo::EdgeKey::default()),
+            length: (0.0, f64::INFINITY),
+        })),
+    };
+    assert_eq!(
+        spent.to_string(),
+        "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, the least distance of the part Edge(EdgeKey(null)) of \
+         the first face to the other face lies in [0e0, inf] m, which self_intersection_gap's \
+         ambiguity band does not decide, after 4096 cuts, its budget",
+        "a part's spent budget names the part and its bracket"
+    );
+    assert_eq!(
+        spent.payload(),
+        "self_intersection_gap max_bracket_pairs=4096 first=FaceKey(null) \
+         second=FaceKey(null) [0, inf] face FaceKey(null) first Edge(EdgeKey(null))"
+    );
 }
 
 /// **A refusal about one face names its side too**: two bodies'

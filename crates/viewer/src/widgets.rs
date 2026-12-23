@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are thirty — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are thirty-three — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -33,8 +33,8 @@
 //! memory, and [`clicked_away`], which lets a button that goes give the
 //! focus up, noting when under `let_go_id`, with `hand_keyboard` and
 //! `take_keyboard`, which pass it to the commit the press leads to;
-//! `context_menu`, which hangs a menu on a `Response`; [`type_over`], which opens a value field to be typed over, and
-//! `select_all`, which selects its text;
+//! `context_menu`, which hangs a menu on a `Response`; [`type_over`],
+//! which opens a value field to be typed over, and `select_all`, which selects its text;
 //! [`open_door`], which leaves word in it for a door field;
 //! [`doors_context`], which hangs a menu on a field's `Response`;
 //! [`doors_width`], which measures the `…` a row leaves room for;
@@ -42,10 +42,15 @@
 //! with `working_notation`, which leave the frame's working notation in
 //! the context's memory and read it back where a sentence is drawn;
 //! [`slot_field_key`], which names the id a slot's value field is drawn
-//! under; and [`text_in_the_field`], which answers what is typed in the
+//! under; [`text_in_the_field`], which answers what is typed in the
 //! focused value field and nowhere else, with `untaken_slot`, which names
-//! where that text is kept.
-//! Every read of Escape is [`escape`]'s.
+//! where that text is kept; [`entered`], which reads the Enter that left
+//! a one-line field; `under`, which answers the widget at a point of the
+//! last frame; and `begins_at`, which reads a frame's time before it
+//! begins.
+//! Every read of Escape is [`escape`]'s, the one record of the field with
+//! the keyboard is [`typing`]'s, and where the keyboard goes on from a
+//! field it left is [`tabbing`]'s.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
 //! `DragValue` to session operations, and the whole reason a dragged
@@ -54,7 +59,10 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
+pub(crate) mod arrival;
 pub(crate) mod escape;
+pub(crate) mod tabbing;
+pub(crate) mod typing;
 
 use eframe::egui;
 use pncad::document::{Dimension, Frame, RecipeNodeId, StepArg};
@@ -82,7 +90,7 @@ pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const CLOSE: &str = "Close";
 
 /// **The door to a form or a tool**: the one button that opens what
-/// `label` names, drawn while it is closed. Every door in the chrome is
+/// `label` names, drawn while it is closed. Every door in the panes is
 /// drawn here, so a door looks one way wherever it stands; what a click
 /// opens is the caller's, which is why this answers the response.
 pub(crate) fn door(ui: &mut egui::Ui, label: impl Into<egui::WidgetText>) -> egui::Response {
@@ -103,9 +111,9 @@ pub(crate) fn form_door(ui: &mut egui::Ui, label: &str, open: &mut bool) -> bool
 /// is a [`context_menu`]; a profile step's own closes as its entries say.
 /// A `Tab` into it reaches its first entry, and an entry picked by a key
 /// closes it as one picked by a click does ([`closing_on_a_key`]).
-pub(crate) fn menu<R>(
+pub(crate) fn menu<'a, R>(
     ui: &mut egui::Ui,
-    label: impl Into<egui::WidgetText>,
+    label: impl egui::IntoAtoms<'a>,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<Option<R>> {
     let add = |ui: &mut egui::Ui| closing_on_a_key(ui, add);
@@ -1471,6 +1479,11 @@ pub(crate) struct FieldShowing {
     /// slot's draft holds. `None` is a field showing its number, which
     /// is every variable row and every literal slot that evaluated.
     pub(crate) text: Option<String>,
+    /// **Whether `text` is a text the document has not taken**, standing
+    /// in the field it was typed in. Entering it, typed again or as it
+    /// stands, is an entry: only the text of a value the document holds
+    /// is an echo.
+    pub(crate) standing: bool,
     /// **The text a keyboard edit starts from, where the field does
     /// not show it** — a driven slot's source
     /// ([`crate::props::field_source`]). `None` is an edit seeded with
@@ -1547,6 +1560,7 @@ pub(crate) fn let_go_of_the_focused_edit(ctx: &egui::Context) {
         }
         data.remove_by_type::<OpenEdit>();
     });
+    typing::forget(ctx);
 }
 
 /// **One open keyboard edit**, remembered under its field's own
@@ -1561,12 +1575,11 @@ pub(crate) fn let_go_of_the_focused_edit(ctx: &egui::Context) {
 #[derive(Clone, Default, PartialEq)]
 struct OpenEdit {
     /// What the edit opened on: the text the field shows as it first
-    /// draws the edit, `None` from [`type_over`] until then.
+    /// draws the edit, `None` from [`type_over`] until then. Until the
+    /// person types ([`typing::typed_in`]) it is the field's own text even
+    /// after the document moved under it; once they have, the same
+    /// characters are an act.
     seed: Option<String>,
-    /// Whether the user has typed since it opened. Until they have,
-    /// the seed is the field's own text even after the document moved
-    /// under it; once they have, the same characters are an act.
-    typed: bool,
     /// The buffer as of the last frame, for a field showing fixed text:
     /// an arrow key makes `egui::DragValue` step its number and discard
     /// the buffer (`drag_value.rs`, `change != 0.0`), and a field
@@ -1792,6 +1805,7 @@ pub(crate) fn value_field_ops<Op>(
         dimension,
         number,
         text: fixed,
+        standing,
         source,
         unit,
     } = showing;
@@ -1919,8 +1933,7 @@ pub(crate) fn value_field_ops<Op>(
     let id = widget.id;
     // Every edit opens one way ([`type_over`]), whether the person's
     // click or key gave the focus this frame or the chrome did before
-    // it. A field focused this frame has not been typed into yet; one
-    // focused before it has read this frame's keys.
+    // it. A field focused this frame has read none of its keys.
     let reads_keys = widget.has_focus() && !widget.gained_focus();
     if widget.gained_focus() {
         type_over(ui.ctx(), id);
@@ -1928,30 +1941,15 @@ pub(crate) fn value_field_ops<Op>(
     let mut open = ui
         .data(|data| data.get_temp::<OpenEdit>(id))
         .or_else(|| widget.has_focus().then(OpenEdit::default));
-    if let Some(edit) = open.as_mut().filter(|_| reads_keys) {
-        if arrowed && edit.seed.is_some() {
-            let copy = edit.copy.clone();
-            ui.data_mut(|data| data.insert_temp(id, copy));
-        }
-        edit.typed |= ui.input(|input| {
-            input.events.iter().any(|event| {
-                matches!(
-                    event,
-                    egui::Event::Text(_)
-                        | egui::Event::Paste(_)
-                        | egui::Event::Cut
-                        | egui::Event::Ime(
-                            egui::ImeEvent::Commit(_) | egui::ImeEvent::DeleteSurrounding { .. }
-                        )
-                        | egui::Event::Key {
-                            key: egui::Key::Backspace | egui::Key::Delete,
-                            pressed: true,
-                            ..
-                        }
-                )
-            })
-        });
+    if let Some(edit) = open.as_ref()
+        && arrowed
+        && reads_keys
+        && edit.seed.is_some()
+    {
+        let copy = edit.copy.clone();
+        ui.data_mut(|data| data.insert_temp(id, copy));
     }
+    let typed_in = typing::typed_in(ui.ctx(), id);
     if let Some(edit) = open
         .as_mut()
         .filter(|edit| widget.has_focus() && edit.seed.is_none())
@@ -1959,7 +1957,7 @@ pub(crate) fn value_field_ops<Op>(
         let seed = source.clone().unwrap_or_else(|| rendered.borrow().clone());
         // The widget seeds the edit with its render, which a driven
         // field's expression is not; what was typed already stands.
-        if !edit.typed {
+        if !typed_in {
             ui.data_mut(|data| data.insert_temp(id, seed.clone()));
             select_all(ui.ctx(), id);
         }
@@ -1972,13 +1970,18 @@ pub(crate) fn value_field_ops<Op>(
     }
     // Text the field itself produced: this frame's render, the source
     // a driven slot's edit opens on, and — until the user types — what
-    // the edit opened on.
+    // the edit opened on. Text standing refused is nobody's render once
+    // it is typed or entered: a blur over it alone enters nothing.
+    let entered = standing && ui.input(|input| input.key_pressed(egui::Key::Enter));
     let own = |text: &str, edit: &OpenEdit| {
+        if standing && (typed_in || entered) {
+            return false;
+        }
         props::echoed(text, &rendered.borrow())
             || source
                 .as_deref()
                 .is_some_and(|source| props::echoed(text, source))
-            || (!edit.typed
+            || (!typed_in
                 && edit
                     .seed
                     .as_deref()
@@ -2034,6 +2037,8 @@ pub(crate) fn value_field_ops<Op>(
 /// typed replaces it**: the one way an edit opens, by the person's click
 /// or key ([`value_field_ops`], as the field takes focus) or by the
 /// chrome, which gives `field` the keyboard here once it is drawn.
+/// `field` is a value field's alone: the [`OpenEdit`] left under its id is
+/// taken up as [`value_field_ops`] draws it, and by nothing else.
 ///
 /// What the edit opened on is the field's to say, and it is recorded as
 /// the field next draws ([`OpenEdit::seed`]); a key that arrives with
@@ -2042,6 +2047,31 @@ pub(crate) fn type_over(ctx: &egui::Context, field: egui::Id) {
     ctx.memory_mut(|memory| memory.request_focus(field));
     ctx.data_mut(|data| data.insert_temp(field, OpenEdit::default()));
     select_all(ctx, field);
+}
+
+/// **The widget under `at`**, as the last frame drew the window: the
+/// smallest one there, in the layer that a press there reaches.
+pub(crate) fn under(ctx: &egui::Context, at: egui::Pos2) -> Option<egui::WidgetRect> {
+    let layer = ctx.layer_id_at(at)?;
+    ctx.viewport(|viewport| {
+        // The pass that painted the last frame: egui swaps the two as
+        // one ends, so `this_pass` holds the one before it.
+        let widgets = viewport.prev_pass.widgets.get_layer(layer);
+        let mut smallest: Option<egui::WidgetRect> = None;
+        for widget in widgets.filter(|widget| widget.interact_rect.contains(at)) {
+            if smallest.is_none_or(|held| widget.rect.area() <= held.rect.area()) {
+                smallest = Some(*widget);
+            }
+        }
+        smallest
+    })
+}
+
+/// **When the frame `input` begins**, asked between it and the last.
+pub(crate) fn begins_at(ctx: &egui::Context, input: &egui::RawInput) -> f64 {
+    input
+        .time
+        .unwrap_or_else(|| ctx.input(|last| last.time) + f64::from(input.predicted_dt))
 }
 
 /// The whole text of the edit `field` selected: `egui::DragValue`'s own
@@ -2214,6 +2244,10 @@ pub(crate) fn count_field<Num: Held>(value: &mut Num) -> NumberField<'_> {
 pub(crate) trait ArgDoors {
     /// The units a number placed in a row is round in.
     fn notation(&self) -> props::Notation;
+    /// The units that a row added after the last is placed and written in.
+    fn next_notation(&self) -> props::Notation {
+        self.notation()
+    }
     /// Argument `arg` of row `row`, named `name` in its field, its
     /// number `value` held canonical. Answers the field's id, where a
     /// field was drawn (a marker can stand in its place).
@@ -2260,6 +2294,47 @@ pub(crate) fn door_field(
         field.request_focus();
     }
     field
+}
+
+/// **A menu's button marked by the arrow the pickers carry**
+/// (`egui::ComboBox`'s own, drawn and not typed), after `label`, which
+/// may be empty; `said` is what a screen reader calls a button with no
+/// label.
+pub(crate) fn arrow_menu(
+    ui: &mut egui::Ui,
+    label: &str,
+    said: &str,
+    contents: impl FnOnce(&mut egui::Ui),
+) {
+    let side = ui.spacing().icon_width;
+    let arrow = egui::Atom::custom(egui::Id::new("menu arrow"), egui::Vec2::splat(side));
+    let button = if label.is_empty() {
+        menu(ui, arrow, contents)
+    } else {
+        menu(ui, (label, arrow), contents)
+    }
+    .response;
+    if label.is_empty() {
+        button.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), said)
+        });
+    }
+    let centre = egui::pos2(
+        button.rect.right() - ui.spacing().button_padding.x - side / 2.0,
+        button.rect.center().y,
+    );
+    let head = egui::Rect::from_center_size(centre, egui::vec2(side * 0.7, side * 0.45));
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![head.left_top(), head.right_top(), head.center_bottom()],
+        ui.style().interact(&button).fg_stroke.color,
+        egui::Stroke::NONE,
+    ));
+}
+
+/// **Whether Enter was pressed in the one-line text `field`**, which
+/// leaves it: the press that makes what a one-field form makes.
+pub(crate) fn entered(ui: &egui::Ui, field: &egui::Response) -> bool {
+    field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter))
 }
 
 /// **The click that opens the door field `id`**: its next drawing
@@ -3116,22 +3191,65 @@ fn gated(
     }
 }
 
-/// **Draw a control that loses something under an id of its own**:
-/// `what` it is and `of` what, which no other control has. egui gives a
-/// click to an id, and names a control that has none by its place among
-/// its neighbours, so one that took the place of a button pressed a
-/// moment ago would hear a press aimed at that button. A delete, a
-/// removal and a discard never do.
+/// What a button that waits for the pointer to leave it says on hover.
+pub(crate) const WAITS_FOR_THE_POINTER: &str =
+    "it came to stand under the pointer: move the pointer off it and back to press it";
+
+/// **Draw a button that loses something**, the one `add` draws, and
+/// answer whether it was pressed. No press aimed at something else
+/// reaches it, by two rules:
+///
+/// - **It has an id of its own**: `what` it is and `of` what, which no
+///   other control has. egui gives a click to an id, and names a control
+///   that has none by its place among its neighbours, so one that took
+///   the place of a button pressed a moment ago would hear a press aimed
+///   at that button.
+/// - **Come to stand under a pointer that was there already, it waits**
+///   until the pointer has left it and come back ([`arrival`]): under a
+///   pointer that rested where it was drawn, or uncovered, by a menu or a
+///   window that closed, under one that rested or moved on it. It is drawn
+///   faded, and the pointer's presses there are taken by what is laid over
+///   it. Why is said on its hover, and at the pointer from the first press
+///   ([`WAITS_FOR_THE_POINTER`]). The keyboard's presses still reach it.
 ///
 /// Not for a line that wraps, which it would not wrap with.
-pub(crate) fn losing<R>(
+pub(crate) fn losing(
     ui: &mut egui::Ui,
     what: &'static str,
     of: impl std::hash::Hash + core::fmt::Debug,
-    add: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
+    add: impl FnOnce(&mut egui::Ui) -> egui::Response,
+) -> bool {
     let id = egui::Id::new(("a control that loses something", what)).with(of);
-    ui.scope_builder(egui::UiBuilder::new().id(id), add).inner
+    ui.scope_builder(egui::UiBuilder::new().id(id), |ui| {
+        let button = add(ui);
+        let told = id.with("told why it waits");
+        if arrival::waits(ui, id, button.rect) && button.enabled() {
+            let faded = ui.visuals().panel_fill.gamma_multiply(0.6);
+            ui.painter().rect_filled(button.rect, 0.0, faded);
+            let over = ui.interact(button.rect, id.with("waits"), egui::Sense::CLICK);
+            if over.is_pointer_button_down_on() || over.clicked() {
+                ui.data_mut(|data| data.insert_temp(told, true));
+            }
+            if ui.data(|data| data.get_temp(told)).unwrap_or(false) {
+                // egui says nothing on hover after a press, until the
+                // pointer moves.
+                egui::Tooltip::always_open(
+                    ui.ctx().clone(),
+                    ui.layer_id(),
+                    over.id,
+                    egui::PopupAnchor::Pointer,
+                )
+                .gap(12.0)
+                .show(|ui| ui.label(WAITS_FOR_THE_POINTER));
+            } else {
+                over.on_hover_text_at_pointer(WAITS_FOR_THE_POINTER);
+            }
+        } else {
+            ui.data_mut(|data| data.remove_temp::<bool>(told));
+        }
+        button.clicked()
+    })
+    .inner
 }
 
 /// The delete button: a renderer for [`DocSession::delete_affordance`]
@@ -3156,7 +3274,7 @@ pub(crate) fn delete_button(
         .delete_refusal(node)
         .map(|refusal| crate::shown(&*refusal));
     losing(ui, "delete", (node, drawn), |ui| {
-        gated_button(
+        gated(
             ui,
             egui::Button::new(label),
             refusal.as_deref(),
@@ -3276,6 +3394,9 @@ mod roster_tests {
             "slot_field_key",
             "text_in_the_field",
             "untaken_slot",
+            "entered",
+            "under",
+            "begins_at",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -3954,6 +4075,116 @@ mod tests {
     use pncad::document::{Axis3, Frame, RecipeNodeId, SlotId};
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, 7);
+
+    /// Every character outside ASCII that `text` writes outside a line
+    /// comment, as itself or as a `\u{…}` escape, with the spelling it is
+    /// written in.
+    fn written_glyphs(text: &str) -> Vec<(char, String)> {
+        text.lines()
+            .filter(|line| !line.is_ascii() || line.contains("\\u{"))
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .flat_map(|line| {
+                let escapes = line.match_indices("\\u{").filter_map(|(at, _)| {
+                    let code = line[at + 3..].split('}').next()?;
+                    let glyph = u32::from_str_radix(&code.replace('_', ""), 16).ok()?;
+                    Some((char::from_u32(glyph)?, format!("\\u{{{code}}}")))
+                });
+                line.chars()
+                    .filter(|glyph| !glyph.is_ascii())
+                    .map(|glyph| (glyph, glyph.to_string()))
+                    .chain(escapes)
+            })
+            .filter(|(glyph, _)| !glyph.is_ascii() && !glyph.is_control())
+            .collect()
+    }
+
+    /// **Every glyph the app writes is in the fonts it ships**: each
+    /// character of a string or a character constant this crate writes,
+    /// and of the crates whose refusals and names it shows, asked of
+    /// egui's own fonts. A glyph in none of them is drawn as an empty box,
+    /// and nothing reports it. Only a file that writes one the fonts lack
+    /// is read as Rust, to tell its literals from its comments and tests.
+    #[test]
+    fn every_glyph_written_is_in_the_bundled_fonts() {
+        use std::collections::BTreeSet;
+        let crates = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("..");
+        let sources = SPEAKING.map(|name| (name, crates.join(name).join("src")));
+        let written: BTreeSet<(char, String)> = sources
+            .iter()
+            .flat_map(|(_, src)| test_utils::source::rust_sources(src))
+            .flat_map(|path| {
+                written_glyphs(&std::fs::read_to_string(path).expect("a readable source"))
+            })
+            .collect();
+        assert!(
+            written.contains(&('☰', crate::app::GLYPH_HANDLE.to_owned())),
+            "premise: the sweep reads the constants: {written:?}"
+        );
+        let mut missing = Vec::new();
+        crate::pane::headless::landed_after(1, |ui| {
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let held =
+                |glyph: char| ui.fonts_mut(|fonts| fonts.has_glyphs(&font, &glyph.to_string()));
+            assert!(!held('\u{25be}'), "premise: a missing glyph is found out");
+            missing = written
+                .iter()
+                .filter(|(glyph, _)| !held(*glyph) && *glyph != JOIN)
+                .map(|(_, spelling)| spelling.as_str())
+                .collect();
+        });
+        let writes_one = |text: &str| {
+            let written = written_glyphs(text);
+            (written.iter()).any(|(_, spelling)| missing.contains(&spelling.as_str()))
+        };
+        let boxes: Vec<String> = sources
+            .iter()
+            .flat_map(|(name, src)| {
+                test_utils::source::production_literal_sites_among(src, &missing, &writes_one)
+                    .into_iter()
+                    .map(move |site| format!("{name}/{site}"))
+            })
+            .filter(|site| !ONLY_READ.iter().any(|file| site.starts_with(file)))
+            .collect();
+        assert!(
+            boxes.is_empty(),
+            "drawn as an empty box, of {missing:?}: {boxes:#?}"
+        );
+    }
+
+    /// The files whose glyphs are only read, never said: the characters a
+    /// label may not hold.
+    const ONLY_READ: [&str; 1] = ["editor-core/label.rs:"];
+
+    /// The sweep reads a glyph in each way the code can write one.
+    #[test]
+    fn the_glyph_sweep_reads_every_way_one_is_written() {
+        let missed: Vec<&str> = [
+            r#"let a = "a → b";"#,
+            r#"let a = "\u{2192}";"#,
+            r#"let a = "\u{21_92}";"#,
+            r#"let a = "press '→' now";"#,
+            r#"text.push('→');"#,
+            r#"const ARROW: char = '\u{2192}';"#,
+        ]
+        .into_iter()
+        .filter(|source| {
+            !written_glyphs(source)
+                .iter()
+                .any(|(glyph, _)| *glyph == '→')
+        })
+        .collect();
+        assert!(missed.is_empty(), "written, and not swept: {missed:#?}");
+    }
+
+    /// The sign of the join in the code's own notes, said only where an
+    /// invariant broke and the app stops.
+    const JOIN: char = '⊔';
+
+    /// The crates whose words the app shows: its own, and those whose
+    /// refusals, names and units it says as they are. The geometry
+    /// kernel's own notes write mathematics the fonts do not hold
+    /// (`work/ux/a-kernel-refusal-writes-glyphs-the-viewer-cannot-draw.md`).
+    const SPEAKING: [&str; 5] = ["viewer", "editor-core", "profile", "quantity", "pncad"];
 
     /// **A count field steps by one**: `egui` moves a focused field by
     /// one tick per arrow key and then rounds an integer field to a
@@ -5474,6 +5705,9 @@ mod value_field_tests {
         /// perform it — the frame entry point's own order.
         fn frame(&mut self, events: Vec<egui::Event>) {
             let ctx = self.ctx.clone();
+            // As the app does between frames (`ViewerApp::read_keys`).
+            super::typing::between_frames(&ctx);
+            super::typing::handed(&ctx, &events);
             let input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,

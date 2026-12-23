@@ -15,7 +15,7 @@ use topo::{Body, EdgeKey, FaceKey, Provenance, VertexKey};
 use super::borders::Obstacles;
 use super::canonical;
 use super::defer::{TieRows, Upstream, mint_candidates, put, upstream_name};
-use super::discriminate::{CHORD_ON_RIM, ON_MEMBER_EDGE, band};
+use super::discriminate::{NameRead, band};
 use super::emit::{
     CrossingSensesShape, DisagreeShape, Incidence, JoinShape, NamingError, Rim, RimShare,
     SeamSidesShape, SeamVertexShape, WayShape, edge_ends, ent, face_half_edges, name1, read_held,
@@ -1195,7 +1195,7 @@ fn name_split_edges_vertices<T: Decide>(
                     let joined = EdgeCarrier::of_edge(body, e)?;
                     for &r in roots {
                         let same = EdgeCarrier::of_edge(target_body, r)?
-                            .runs_with_as(&joined, ON_MEMBER_EDGE, bnd)?
+                            .runs_with_as(&joined, NameRead::OnMemberEdge, bnd)?
                             .ok_or(NamingError::JoinedPieceOffRoot { edge: e })?;
                         pieces_of.entry(r).or_default().push((e, same));
                     }
@@ -3241,7 +3241,7 @@ fn flush_lines<T: Decide>(
 /// **Edges grouped by the line they lie on** (N2's lines at a vertex),
 /// each line the set of its edges in order, the lines in the order of
 /// their least edges: an edge lies on a line where it runs along the
-/// carrier of the line's least edge through [`ON_MEMBER_EDGE`], a
+/// carrier of the line's least edge through [`NameRead::OnMemberEdge`], a
 /// straight edge on its straight line, a curved one on its certified
 /// carrier ([`EdgeCarrier::runs_with_as`]). `line` reads an edge's carrier;
 /// an edge it answers `None` for (the pair's edge its operand's table
@@ -3263,7 +3263,10 @@ pub(super) fn sets_per_line<E: Ord, T: Decide>(
         if let Some(carrier) = &on_line {
             for (i, (_, of)) in lines.iter().enumerate() {
                 let Some(of) = of else { continue };
-                if of.runs_with_as(carrier, ON_MEMBER_EDGE, bnd)?.is_some() {
+                if of
+                    .runs_with_as(carrier, NameRead::OnMemberEdge, bnd)?
+                    .is_some()
+                {
                     on = Some(i);
                     break;
                 }
@@ -3310,7 +3313,7 @@ pub(super) fn line_name(node: RecipeNodeId, on: impl IntoIterator<Item = NameRef
 /// [`NamingError::BandVerdictsDisagree`] where one thing crosses and
 /// another touches, or two touch from opposite sides. Each thing's
 /// sense is its own band judgement, and the things are flush with each
-/// other only within [`ON_MEMBER_EDGE`]. Exactly flush, they cannot
+/// other only within [`NameRead::OnMemberEdge`]. Exactly flush, they cannot
 /// disagree: an operand edge's sense is the classes of its pieces on
 /// either side of `v` ([`senses_at`]), and the boolean classes a piece
 /// by where its points lie against the other operand's closed body (an
@@ -3871,7 +3874,7 @@ impl<T: Decide> Segment<T> {
     /// Whether segment `other` runs the same way as this one along
     /// this one's line (`Some(true)`), the other way (`Some(false)`), or
     /// does not lie on it (`None`): its two ends on the line, then the
-    /// sign of the two directions' dot, each through `predicate`.
+    /// sign of the two directions' dot, each as `read`.
     ///
     /// # Errors
     ///
@@ -3884,20 +3887,14 @@ impl<T: Decide> Segment<T> {
     pub(super) fn runs_with_as(
         &self,
         other: &Self,
-        predicate: &'static str,
+        read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Option<bool>, NamingError> {
-        if !(self.on_line_as(other.q0, predicate, bnd)?
-            && self.on_line_as(other.q1, predicate, bnd)?)
-        {
+        if !(self.on_line_as(other.q0, read, bnd)? && self.on_line_as(other.q1, read, bnd)?) {
             return Ok(None);
         }
-        let way = decide(
-            predicate,
-            Margin::over_lever(self.d.dot(other.d), self.len),
-            bnd,
-        )
-        .map_err(|source| NamingError::Escalated { source })?;
+        let way = decide(read, Margin::over_lever(self.d.dot(other.d), self.len), bnd)
+            .map_err(NamingError::escalated)?;
         match way {
             Sign::Positive => Ok(Some(true)),
             Sign::Negative => Ok(Some(false)),
@@ -3914,19 +3911,19 @@ impl<T: Decide> Segment<T> {
     pub(super) fn on_line_as(
         &self,
         p: Point3<T>,
-        predicate: &'static str,
+        read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<bool, NamingError> {
         let off = decide(
-            predicate,
+            read,
             Margin::over_lever((p - self.q0).cross(self.d).norm(), self.len),
             bnd,
         )
-        .map_err(|source| NamingError::Escalated { source })?;
+        .map_err(NamingError::escalated)?;
         Ok(off == Sign::Zero)
     }
 
-    /// Where `p` lies, decided through `predicate` over lengths: first
+    /// Where `p` lies, decided as `read` over lengths: first
     /// its distance off the line, and only for a point ON it the
     /// distances past each end (a `Negative` one is off the segment, a
     /// `Zero` one at that end). A point off the line costs one verdict.
@@ -3934,15 +3931,13 @@ impl<T: Decide> Segment<T> {
     pub(super) fn place_as(
         &self,
         p: Point3<T>,
-        predicate: &'static str,
+        read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<OnSegment, NamingError> {
-        if !self.on_line_as(p, predicate, bnd)? {
+        if !self.on_line_as(p, read, bnd)? {
             return Ok(OnSegment::Off);
         }
-        let sign = |m: Margin<T>| {
-            decide(predicate, m, bnd).map_err(|source| NamingError::Escalated { source })
-        };
+        let sign = |m: Margin<T>| decide(read, m, bnd).map_err(NamingError::escalated);
         let past0 = sign(Margin::over_lever((p - self.q0).dot(self.d), self.len))?;
         let past1 = sign(Margin::over_lever((self.q1 - p).dot(self.d), self.len))?;
         Ok(match (past0, past1) {
@@ -3954,48 +3949,43 @@ impl<T: Decide> Segment<T> {
     }
 
     /// The sign of `p − q` along the segment's direction, decided
-    /// through `predicate` over the length between them.
+    /// as `read` over the length between them.
     fn ahead_as(
         &self,
         p: Point3<T>,
         q: Point3<T>,
-        predicate: &'static str,
+        read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Sign, NamingError> {
-        decide(
-            predicate,
-            Margin::over_lever((p - q).dot(self.d), self.len),
-            bnd,
-        )
-        .map_err(|source| NamingError::Escalated { source })
+        decide(read, Margin::over_lever((p - q).dot(self.d), self.len), bnd)
+            .map_err(NamingError::escalated)
     }
 
     /// **How this segment lies along `candidates`**, each a key and its
     /// two end points: the candidates on its line that overlap it over
     /// a length, those of them it lies within, and whether together
     /// they cover it end to end ([`walk_cover`]). Every verdict goes
-    /// through `predicate`.
+    /// as `read`.
     pub(super) fn cover_as<K>(
         &self,
         candidates: impl IntoIterator<Item = (K, Point3<T>, Point3<T>)>,
-        predicate: &'static str,
+        read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Cover<K>, NamingError> {
-        let mut read = Vec::new();
+        let mut runs = Vec::new();
         for (k, p0, p1) in candidates {
-            let stretch =
-                if self.on_line_as(p0, predicate, bnd)? && self.on_line_as(p1, predicate, bnd)? {
-                    match self.ahead_as(p0, p1, predicate, bnd)? {
-                        Sign::Positive => vec![(p1, p0)],
-                        _ => vec![(p0, p1)],
-                    }
-                } else {
-                    Vec::new()
-                };
-            read.push((k, stretch, true));
+            let stretch = if self.on_line_as(p0, read, bnd)? && self.on_line_as(p1, read, bnd)? {
+                match self.ahead_as(p0, p1, read, bnd)? {
+                    Sign::Positive => vec![(p1, p0)],
+                    _ => vec![(p0, p1)],
+                }
+            } else {
+                Vec::new()
+            };
+            runs.push((k, stretch, true));
         }
-        walk_cover(read, (self.q0, self.q1), |p, q| {
-            Ok(self.ahead_as(p, q, predicate, bnd)? == Sign::Positive)
+        walk_cover(runs, (self.q0, self.q1), |p, q| {
+            Ok(self.ahead_as(p, q, read, bnd)? == Sign::Positive)
         })
     }
 }
@@ -4158,19 +4148,13 @@ impl<T: Decide> Track<T> {
 
     /// The sign of the stretch `x` along the carrier, metered by its
     /// greatest speed.
-    fn sign_as(
-        &self,
-        x: T,
-        predicate: &'static str,
-        bnd: geom_core::Band,
-    ) -> Result<Sign, NamingError> {
-        decide(predicate, Margin::metered_sup(x, self.rate), bnd)
-            .map_err(|source| NamingError::Escalated { source })
+    fn sign_as(&self, x: T, read: NameRead, bnd: geom_core::Band) -> Result<Sign, NamingError> {
+        decide(read, Margin::metered_sup(x, self.rate), bnd).map_err(NamingError::escalated)
     }
 
     /// `p`'s offset from the start along the carrier, where `p` lies on
     /// the carrier (its distance from the carrier's point at its
-    /// recovered parameter decided zero through `predicate`); `None` off
+    /// recovered parameter decided zero as `read`); `None` off
     /// it. On a periodic carrier the offset lies in `[0, period)`: zero
     /// at the start, decided first, and otherwise read from the point
     /// half a period on ([`geom::Curve3::param_near`] anchored there)
@@ -4188,12 +4172,11 @@ impl<T: Decide> Track<T> {
     fn offset_as(
         &self,
         p: Point3<T>,
-        predicate: &'static str,
+        read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Option<T>, NamingError> {
         let gap = |q: Point3<T>| {
-            decide(predicate, Margin::of((p - q).norm()), bnd)
-                .map_err(|source| NamingError::Escalated { source })
+            decide(read, Margin::of((p - q).norm()), bnd).map_err(NamingError::escalated)
         };
         let anchor = match self.period {
             Some(per) => {
@@ -4249,18 +4232,18 @@ impl<T: Decide> Track<T> {
     fn span_as(
         &self,
         arc: &CarrierArc<T>,
-        predicate: &'static str,
+        read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Option<(T, T, bool)>, NamingError> {
         let (Some(a0), Some(am), Some(a1)) = (
-            self.offset_as(arc.p0, predicate, bnd)?,
-            self.offset_as(arc.mid, predicate, bnd)?,
-            self.offset_as(arc.p1, predicate, bnd)?,
+            self.offset_as(arc.p0, read, bnd)?,
+            self.offset_as(arc.mid, read, bnd)?,
+            self.offset_as(arc.p1, read, bnd)?,
         ) else {
             return Ok(None);
         };
         let Some(per) = self.period else {
-            return Ok(Some(match self.sign_as(a1 - a0, predicate, bnd)? {
+            return Ok(Some(match self.sign_as(a1 - a0, read, bnd)? {
                 Sign::Negative => (a1, a0, true),
                 _ => (a0, a1, false),
             }));
@@ -4268,7 +4251,7 @@ impl<T: Decide> Track<T> {
         let (d1, dm) = (self.forward(a1 - a0), self.forward(am - a0));
         // The middle is half the arc from either end, so this verdict
         // is never near its band.
-        Ok(Some(match self.sign_as(d1 - dm, predicate, bnd)? {
+        Ok(Some(match self.sign_as(d1 - dm, read, bnd)? {
             Sign::Positive => (a0, a0 + d1, false),
             _ => (a1, a1 + per - d1, true),
         }))
@@ -4282,10 +4265,10 @@ impl<T: Decide> Track<T> {
     fn stretches_as(
         &self,
         arc: &CarrierArc<T>,
-        predicate: &'static str,
+        read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Option<Vec<(T, T)>>, NamingError> {
-        let Some((lo, hi, _)) = self.span_as(arc, predicate, bnd)? else {
+        let Some((lo, hi, _)) = self.span_as(arc, read, bnd)? else {
             return Ok(None);
         };
         Ok(Some(match self.period {
@@ -4302,22 +4285,22 @@ impl<T: Decide> Track<T> {
     fn holds_as(
         &self,
         p: Point3<T>,
-        predicate: &'static str,
+        read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<bool, NamingError> {
-        let Some(u) = self.offset_as(p, predicate, bnd)? else {
+        let Some(u) = self.offset_as(p, read, bnd)? else {
             return Ok(false);
         };
         if self.closed {
             return Ok(true);
         }
         if let Some(per) = self.period
-            && self.sign_as(per - u, predicate, bnd)? == Sign::Zero
+            && self.sign_as(per - u, read, bnd)? == Sign::Zero
         {
             return Ok(true);
         }
-        Ok(self.sign_as(u, predicate, bnd)? != Sign::Negative
-            && self.sign_as(self.len - u, predicate, bnd)? != Sign::Negative)
+        Ok(self.sign_as(u, read, bnd)? != Sign::Negative
+            && self.sign_as(self.len - u, read, bnd)? != Sign::Negative)
     }
 
     /// **How this edge lies along `candidates`** — [`Segment::cover_as`]
@@ -4329,16 +4312,16 @@ impl<T: Decide> Track<T> {
     pub(super) fn cover_as<K>(
         &self,
         candidates: impl IntoIterator<Item = (K, CarrierArc<T>)>,
-        predicate: &'static str,
+        read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Cover<K>, NamingError> {
-        let mut read = Vec::new();
+        let mut runs = Vec::new();
         for (k, arc) in candidates {
-            let stretches = self.stretches_as(&arc, predicate, bnd)?.unwrap_or_default();
-            read.push((k, stretches, arc.closed || !self.closed));
+            let stretches = self.stretches_as(&arc, read, bnd)?.unwrap_or_default();
+            runs.push((k, stretches, arc.closed || !self.closed));
         }
-        walk_cover(read, (T::zero(), self.len), |p, q| {
-            Ok(self.sign_as(p - q, predicate, bnd)? == Sign::Positive)
+        walk_cover(runs, (T::zero(), self.len), |p, q| {
+            Ok(self.sign_as(p - q, read, bnd)? == Sign::Positive)
         })
     }
 }
@@ -4382,14 +4365,12 @@ impl<T: Decide> EdgeCarrier<T> {
     pub(super) fn runs_with_as(
         &self,
         other: &Self,
-        predicate: &'static str,
+        read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Option<bool>, NamingError> {
         match (self, other) {
-            (EdgeCarrier::Straight(a), EdgeCarrier::Straight(b)) => {
-                a.runs_with_as(b, predicate, bnd)
-            }
-            (EdgeCarrier::Curved(a), EdgeCarrier::Curved(b)) => a.runs_with_as(b, predicate, bnd),
+            (EdgeCarrier::Straight(a), EdgeCarrier::Straight(b)) => a.runs_with_as(b, read, bnd),
+            (EdgeCarrier::Curved(a), EdgeCarrier::Curved(b)) => a.runs_with_as(b, read, bnd),
             (EdgeCarrier::Unread, _) | (_, EdgeCarrier::Unread) => Ok(None),
             (EdgeCarrier::Straight(_), EdgeCarrier::Curved(_))
             | (EdgeCarrier::Curved(_), EdgeCarrier::Straight(_)) => Ok(None),
@@ -4448,7 +4429,7 @@ impl<T: Decide> Track<T> {
     pub(super) fn runs_with_as(
         &self,
         other: &Self,
-        predicate: &'static str,
+        read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Option<bool>, NamingError> {
         if self.carrier.kind() != other.carrier.kind() {
@@ -4457,13 +4438,13 @@ impl<T: Decide> Track<T> {
         let mut at = Vec::with_capacity(3);
         for f in [T::from_f64(0.25), T::from_f64(0.5), T::from_f64(0.75)] {
             let t = other.t0 + other.len * f;
-            match self.offset_as(other.carrier.eval(t), predicate, bnd)? {
+            match self.offset_as(other.carrier.eval(t), read, bnd)? {
                 Some(o) => at.push(o),
                 None => return Ok(None),
             }
         }
         let ahead = self.forward(at[2] - at[0]) - self.forward(at[1] - at[0]);
-        match self.sign_as(ahead, predicate, bnd)? {
+        match self.sign_as(ahead, read, bnd)? {
             Sign::Positive => Ok(Some(true)),
             Sign::Negative => Ok(Some(false)),
             Sign::Zero => Err(NamingError::WayInZeroBand {
@@ -4476,7 +4457,7 @@ impl<T: Decide> Track<T> {
 
 /// Whether result edge `chord` lies on operand edge `rim` of
 /// `op_body`: both of its ends on the rim's closed [`Segment`], through
-/// [`CHORD_ON_RIM`].
+/// [`NameRead::ChordOnRim`].
 fn chord_on_rim<T: Decide>(
     body: &Body<T>,
     chord: EdgeKey,
@@ -4487,7 +4468,7 @@ fn chord_on_rim<T: Decide>(
     let seg = Segment::of_edge(op_body, rim);
     let (c0, c1) = edge_ends(body, chord);
     for v in [c0, c1] {
-        if seg.place_as(vertex_point(body, v), CHORD_ON_RIM, bnd)? == OnSegment::Off {
+        if seg.place_as(vertex_point(body, v), NameRead::ChordOnRim, bnd)? == OnSegment::Off {
             return Ok(false);
         }
     }
@@ -4512,7 +4493,11 @@ fn chord_within<T: Decide>(
     match (is_straight(body, chord), is_straight(op_body, rim)) {
         (true, true) => chord_on_rim(body, chord, op_body, rim, bnd),
         (false, false) => Ok(!Track::of_edge(body, chord)?
-            .cover_as([(rim, carrier_arc(op_body, rim))], CHORD_ON_RIM, bnd)?
+            .cover_as(
+                [(rim, carrier_arc(op_body, rim))],
+                NameRead::ChordOnRim,
+                bnd,
+            )?
             .within
             .is_empty()),
         _ => Ok(false),
@@ -4820,20 +4805,20 @@ pub(super) fn is_straight<T: Decide>(body: &Body<T>, e: EdgeKey) -> bool {
 }
 
 /// Whether edge `e` of `body` holds point `p`, its ends included,
-/// through `predicate`: on its closed [`Segment`] where it is straight,
+/// as `read`: on its closed [`Segment`] where it is straight,
 /// and within its span along its certified carrier where it is curved
 /// ([`Track`]), never by a curved edge's chord.
 pub(super) fn edge_holds_as<T: Decide>(
     body: &Body<T>,
     e: EdgeKey,
     p: Point3<T>,
-    predicate: &'static str,
+    read: NameRead,
     bnd: geom_core::Band,
 ) -> Result<bool, NamingError> {
     if is_straight(body, e) {
-        Ok(Segment::of_edge(body, e).place_as(p, predicate, bnd)? != OnSegment::Off)
+        Ok(Segment::of_edge(body, e).place_as(p, read, bnd)? != OnSegment::Off)
     } else {
-        Track::of_edge(body, e)?.holds_as(p, predicate, bnd)
+        Track::of_edge(body, e)?.holds_as(p, read, bnd)
     }
 }
 
@@ -4869,7 +4854,7 @@ pub(super) fn joined_candidates<'b, T: Decide + 'b, S: Copy + Ord>(
 /// **How joined edge `e` lies along `candidates`**: along its line
 /// ([`Segment::cover_as`]) where it is straight, along its certified
 /// carrier ([`Track::cover_as`]) where it is curved, through
-/// [`ON_MEMBER_EDGE`].
+/// [`NameRead::OnMemberEdge`].
 pub(super) fn joined_along<T: Decide, K>(
     body: &Body<T>,
     e: EdgeKey,
@@ -4879,16 +4864,16 @@ pub(super) fn joined_along<T: Decide, K>(
     if is_straight(body, e) {
         Segment::of_edge(body, e).cover_as(
             candidates.into_iter().map(|(k, arc)| (k, arc.p0, arc.p1)),
-            ON_MEMBER_EDGE,
+            NameRead::OnMemberEdge,
             bnd,
         )
     } else {
-        Track::of_edge(body, e)?.cover_as(candidates, ON_MEMBER_EDGE, bnd)
+        Track::of_edge(body, e)?.cover_as(candidates, NameRead::OnMemberEdge, bnd)
     }
 }
 
 /// The edges of `set`, each with its source's body, that hold point
-/// `p` ([`edge_holds_as`] through [`ON_MEMBER_EDGE`]), in `set`'s order: a
+/// `p` ([`edge_holds_as`] through [`NameRead::OnMemberEdge`]), in `set`'s order: a
 /// vertex of a joined edge cites the edges of its set it lies on, never
 /// the whole set (N2).
 pub(super) fn edges_holding<'b, T: Decide + 'b, K>(
@@ -4898,7 +4883,7 @@ pub(super) fn edges_holding<'b, T: Decide + 'b, K>(
 ) -> Result<Vec<K>, NamingError> {
     let mut held = Vec::new();
     for (k, body, e) in set {
-        if edge_holds_as(body, e, p, ON_MEMBER_EDGE, bnd)? {
+        if edge_holds_as(body, e, p, NameRead::OnMemberEdge, bnd)? {
             held.push(k);
         }
     }
@@ -7495,7 +7480,7 @@ mod track_cover {
     use topo::Body;
 
     use super::{CarrierArc, Cover, Track};
-    use crate::names::discriminate::ON_MEMBER_EDGE;
+    use crate::names::discriminate::NameRead;
 
     fn circle() -> geom::Curve3<f64> {
         geom::Curve3::circle(
@@ -7557,7 +7542,7 @@ mod track_cover {
             mut within,
             mut along,
             covered,
-        } = t.cover_as(arcs, ON_MEMBER_EDGE, band).unwrap();
+        } = t.cover_as(arcs, NameRead::OnMemberEdge, band).unwrap();
         within.sort_unstable();
         along.sort_unstable();
         (within, along, covered)
@@ -8599,12 +8584,12 @@ mod rim_holding_rows {
     #[test]
     fn arcs_of_one_circle_are_one_line_either_way_along_it() {
         use super::{EdgeCarrier, sets_per_line};
-        use crate::names::discriminate::ON_MEMBER_EDGE;
+        use crate::names::discriminate::NameRead;
         let bnd = band(Tol::witness()).unwrap();
         let line = |(b, e): (Body<f64>, EdgeKey)| EdgeCarrier::of_edge(&b, e).unwrap();
         let base = line(chord_arc(0.0, 90.0));
         let runs = |other: (Body<f64>, EdgeKey)| {
-            base.runs_with_as(&line(other), ON_MEMBER_EDGE, bnd)
+            base.runs_with_as(&line(other), NameRead::OnMemberEdge, bnd)
                 .unwrap()
         };
         let clockwise = circle_of([0.0, 0.0], 1.0, -Vec3::unit_z());
@@ -8665,14 +8650,14 @@ mod rim_holding_rows {
     #[test]
     fn an_arc_a_few_tolerances_long_escalates_its_way() {
         use super::EdgeCarrier;
-        use crate::names::discriminate::ON_MEMBER_EDGE;
+        use crate::names::discriminate::NameRead;
         use crate::names::emit::NamingError;
         let bnd = band(Tol::witness()).unwrap();
         let line = |(b, e): (Body<f64>, EdgeKey)| EdgeCarrier::of_edge(&b, e).unwrap();
         let base = line(chord_arc(0.0, 90.0));
         let t = 30.0 * DEG;
         let short = line(arc_on(&circle(), t, t + 2.0 * bnd.escalate()));
-        let way = base.runs_with_as(&short, ON_MEMBER_EDGE, bnd);
+        let way = base.runs_with_as(&short, NameRead::OnMemberEdge, bnd);
         assert!(
             matches!(way, Err(NamingError::Escalated { .. })),
             "an arc two escalate bands long escalates its way, got {way:?}"
@@ -8687,7 +8672,7 @@ mod rim_holding_rows {
     #[test]
     fn an_arc_a_few_tolerances_long_at_a_small_k_refuses_typed() {
         use super::EdgeCarrier;
-        use crate::names::discriminate::ON_MEMBER_EDGE;
+        use crate::names::discriminate::NameRead;
         use crate::names::emit::NamingError;
         // A wide band, so the arc spans the witness tolerance's escalate
         // band too and the body that holds it builds.
@@ -8697,7 +8682,7 @@ mod rim_holding_rows {
         let base = line(chord_arc(0.0, 90.0));
         let t = 30.0 * DEG;
         let short = line(arc_on(&circle(), t, t + 2.0 * bnd.escalate()));
-        let way = base.runs_with_as(&short, ON_MEMBER_EDGE, bnd);
+        let way = base.runs_with_as(&short, NameRead::OnMemberEdge, bnd);
         assert!(
             matches!(
                 way,
@@ -8723,7 +8708,7 @@ mod rim_holding_rows {
     #[test]
     fn a_segment_across_a_line_at_a_small_k_refuses_typed() {
         use super::EdgeCarrier;
-        use crate::names::discriminate::ON_MEMBER_EDGE;
+        use crate::names::discriminate::NameRead;
         use crate::names::emit::NamingError;
         let zero = 1e-3;
         let bnd = geom_core::Band::new(zero, 1.5 * zero).unwrap();
@@ -8736,7 +8721,7 @@ mod rim_holding_rows {
             Point3::new(0.5, 0.9 * zero, 0.0),
             Point3::new(0.5, -0.9 * zero, 0.0),
         ));
-        let way = base.runs_with_as(&across, ON_MEMBER_EDGE, bnd);
+        let way = base.runs_with_as(&across, NameRead::OnMemberEdge, bnd);
         assert!(
             matches!(
                 way,
@@ -8757,7 +8742,7 @@ mod rim_holding_rows {
     #[test]
     fn a_spline_edge_is_a_line_of_its_own() {
         use super::{EdgeCarrier, sets_per_line};
-        use crate::names::discriminate::ON_MEMBER_EDGE;
+        use crate::names::discriminate::NameRead;
         let bnd = band(Tol::witness()).unwrap();
         let (_, value, _) = super::wavy_loft::wavy(0.3);
         let crate::eval::ValuePayload::Body(body) = &value.payload else {
@@ -8783,7 +8768,7 @@ mod rim_holding_rows {
         );
         assert_eq!(
             lines[0]
-                .runs_with_as(&lines[0], ON_MEMBER_EDGE, bnd)
+                .runs_with_as(&lines[0], NameRead::OnMemberEdge, bnd)
                 .unwrap(),
             None,
             "a spline edge runs with nothing, itself included"
@@ -8934,7 +8919,7 @@ mod a_pairs_flush_line {
         };
         let (an, bn) = (RecipeNodeId::new(0, 1), RecipeNodeId::new(0, 2));
         let lid_table = table(&lid, an, [EdgeKey::default(); 2]);
-        let mut read = Vec::new();
+        let mut runs = Vec::new();
         for swap in [false, true] {
             let twins_table = table(&twins, bn, if swap { [*x, *y] } else { [*x; 2] });
             let a = OperandCtx {
@@ -8988,14 +8973,14 @@ mod a_pairs_flush_line {
             let [one] = at.as_slice() else {
                 panic!("swap {swap}: one vertex at the crossing: {at:?}");
             };
-            read.push(one.clone());
+            runs.push(one.clone());
         }
         assert_eq!(
-            read[0], read[1],
+            runs[0], runs[1],
             "trading the edges' names moves the crossing's reading"
         );
         assert_eq!(
-            read[0],
+            runs[0],
             (BTreeSet::from([*x, *y]), BTreeSet::from([up])),
             "the crossing cites both edges and enters along the one running up"
         );

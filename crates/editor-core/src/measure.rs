@@ -560,12 +560,12 @@ pub enum Claim<S: crate::expr::Slot = crate::VarId> {
     Value {
         /// The value checked: any scalar variable, typically an observed
         /// one (a measure's output, or a definition over outputs). Not a
-        /// slot: a slot's address fixes its dimension, and this one's is
+        /// slot: it says what the claim is about, and its dimension is
         /// whatever the variable's is.
         value: S,
-        /// The bound, in the value's dimension; a mismatch is a typed
-        /// document error at every door, never a silent comparison of
-        /// radians with metres.
+        /// The bound ([`crate::SlotId::Bound`]), in the value's
+        /// dimension; a mismatch is a typed document error at every
+        /// door, never a silent comparison of radians with metres.
         bound: S,
         /// How the value must relate to the bound: `>=`, `<=` or `=`.
         relation: AssertionRelation,
@@ -594,7 +594,16 @@ impl<S: crate::expr::Slot> Claim<S> {
         }
     }
 
-    /// The payload expressions in their one order: a value claim's value
+    /// The expression no slot addresses: a value claim's value. A
+    /// claim's bounds are slots.
+    pub(crate) fn payload(&self) -> Option<&S> {
+        match self {
+            Self::Value { value, .. } => Some(value),
+            Self::Clearance { .. } => None,
+        }
+    }
+
+    /// The claim's expressions in their one order: a value claim's value
     /// then bound, a clearance's bounds low to high.
     pub fn exprs(&self) -> Vec<&S> {
         match self {
@@ -1092,7 +1101,7 @@ impl<T> AssertionVerdict<T> {
 }
 
 /// **The signed comparison an assertion makes**, decided through the
-/// one `k_stats` funnel under the existing `assert_bound` predicate
+/// one `k_stats` funnel under [`AssertionRead::Bound`]
 /// name.
 ///
 /// The comparand is `measured − bound` for `AtLeast` and `Equal` and
@@ -1123,14 +1132,17 @@ pub(crate) fn decide_assertion<T: Decide>(
         AssertionRelation::AtLeast | AssertionRelation::Equal => measured - bound,
         AssertionRelation::AtMost => bound - measured,
     };
-    let sign = match geom_core::k_stats::decide_flagged(ASSERT_BOUND, comparand, band, "F16") {
-        Ok(sign) => sign,
-        Err(cause) => {
-            return AssertionVerdict::Unevaluated {
-                reason: UnevaluatedReason::Indeterminate { cause },
-            };
-        }
-    };
+    let sign =
+        match geom_core::k_stats::decide_flagged(AssertionRead::Bound, comparand, band, "F16") {
+            Ok(sign) => sign,
+            Err(cause) => {
+                return AssertionVerdict::Unevaluated {
+                    reason: UnevaluatedReason::Indeterminate {
+                        cause: cause.erased(),
+                    },
+                };
+            }
+        };
     // At the bound exactly, a non-strict relation holds.
     use AssertionRelation::{AtLeast, AtMost, Equal};
     use geom_core::Sign::{Negative, Positive, Zero};
@@ -1145,9 +1157,13 @@ pub(crate) fn decide_assertion<T: Decide>(
     }
 }
 
-/// The funnel site name of the assertion comparison. A roster carrier
-/// (`docs/K-REPORT.md`) rather than a literal at the decide site.
-pub const ASSERT_BOUND: &str = "assert_bound";
+geom_core::decisions! {
+    /// **What an assertion decides.**
+    pub enum AssertionRead {
+        /// Which side of its bound the measured value lies.
+        Bound,
+    }
+}
 
 /// **The assertion's own decision**, as the one ending table reads it
 /// (D4 ¶1 (i)): the comparand is `measured − bound` and BOTH definite

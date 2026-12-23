@@ -2,8 +2,10 @@
 id: main-red-a-thin-slabs-loose-faces-spend-the-run-cuts-since-pr-9890
 kind: issue
 title: "Main red (slow set): a mirrored thin slab's loose pair spends its run cuts where a bracket is pinned, in both slab tests, since PR 9890"
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+branch: embed/thin-slab-spends
 priority: P1
 ---
 
@@ -50,9 +52,67 @@ costs this pair its bracket is not traced.
 A pull request's hosted checks run only the slow rows it adds or edits, so
 none showed this. Found by EMBEDGATE's lane on PR 9990.
 
-## What a fix needs
+## Traced (2026-12-23, `embed/thin-slab-spends`)
 
-Find why the pair spends its cuts now. `Row::spent` already pins three pairs
-that spend theirs, so re-pinning this one is possible, but only
-once it is known that the finer placement is right to cost it. Then run both
-rows at the three `ε`.
+**The cuts are the cell loop's** (`read_to_face`,
+`crates/topo/src/clearance/part_distance.rs`), after the projection and the
+placement have both declined. PR 10051 (at `09db40675f`), which reads
+`by_feet` in place of `by_placement`, makes the same cuts on every pair here.
+
+**They bring it nearer.** The pair is valid, 0.4% past the band. Its height
+over the cap's plane is the band to rounding, so only the slant of the gap
+parts it. The loop read the edge as its axis-aligned box, which in a
+generic pose is as thick as the piece is long, so the slant shows only on
+pieces a few hundredths of the band long. There both halves of a cut read
+past the band and the cut pays. With 40 000 cuts and no stall, all 18 `f64`
+pairs asked (three widths, mirrored, turned and extruded turned) clear;
+two of them were seen to take about 16 100.
+
+**What PR 9890 changed is the order.** With a moved body's stops read at
+the band, the six mirrored `f64` pairs reached 256 idle cuts in a row after
+714 to 2 424 cuts, and stalled with a bracket. At the trim's own error some
+cells are decided inside, the paying cuts fall elsewhere, and four of the
+six run on to 4 096. The stall had come early on a reading that was getting
+somewhere. A body at rest does the same: the slab `1.1·K·ε` wide, extruded
+turned, spends its cuts on `1v1`/`6v1`, and no row asked it.
+
+## The bracket, whichever way a reading stops (PR 9959)
+
+A part's spent budget carries its bracket (`EngineRefusal::BracketBudget`),
+and this pair's was `[9.9999993e-9, 1.00404e-8]`: its high end is the pair's
+true distance. That holds for any part that still spends its cuts; these
+pairs no longer do.
+
+## Mended
+
+`part_gap` (`crates/topo/src/clearance.rs`) reads a straight piece as the
+hull of its two ends' enclosures (`Stretch::extent`), which holds it, in place of
+its box. Every one of these pairs is `Embedded`, at both scalars and the
+three `ε`, in at most 306 cuts and 33 ms where each took about a second. So
+the test pins no bracket on them, and asks for `Embedded`; the brackets it still
+pins, of pairs at the band's edge, are held to the distance itself. The bracket was
+the reading's weakness, as the test's own comment said.
+
+It reaches any straight part beside a plane face whose cells the region does
+not decide. The ends' hull lies in the box, so along each direction the gap
+read is no less, to rounding. A curved piece is read as its box still.
+The unit-long prism of
+`a-part-past-the-band-beside-a-plane-faces-trim-by-less-than-eps-refuses-when-turned`
+still refuses.
+
+**Mutants**, at ε 1e-9 and 1e-6 (a local build, not committed): the piece
+read as its box, and the plane part read as nothing, each turn both slab
+rows and the extruded one red.
+
+Four rows of `part_distance` hold the reading itself, at the three ε: a line
+alone is read as its ends (an arc and a cornered degree-one spline read as
+their chords are red), and a turned segment 9 and 11 ε from a trim, on both
+sides of the plane and beside two opposite edges, has a gap never past its
+distance and within a hundredth of it (red with the piece read as its box,
+and with the gap read a third too far);
+a segment at a slant is as near as its nearer end, whichever that is (red with
+either end alone); and an arc's gap is never past its bulge (red with the arc
+read as its chord).
+
+**The longest idle run before a cut that paid**, on these pairs asked alone at
+ε 1e-9: 38 cuts at `f64` and 64 at `Interval`, in readings that clear within 306.

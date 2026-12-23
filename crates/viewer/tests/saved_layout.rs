@@ -199,43 +199,59 @@ fn a_document_saved_without_a_layout_opens_at_the_identity() {
 }
 
 /// **A frame whose space is gone is dropped and said by the space's
-/// saved name**, and the frame that holds is restored.
+/// saved name**, and the frame that holds is restored. One that the
+/// insert wrote, and nobody moved, is dropped unsaid.
 ///
 /// *Breaks if* the gone space's frame is applied, dropped in silence,
-/// said by a bare id, or takes the frame that holds with it.
+/// said by a bare id, or takes the frame that holds with it; or if the
+/// file loses that the insert wrote it.
 #[test]
 fn a_frame_for_a_missing_space_is_dropped_and_reported() {
     let tol = Tol::witness();
     let bench = asm::bench("saved-layout-missing", tol);
-    let (mut session, path, [one, two], moved) = two_parts(&bench, "missing", tol);
-    saved(&mut session, &path);
-    let both = layout_text(&path);
-    let (parsed, _) = Layout::parse(&both).expect("parses");
-    let two_said = parsed
-        .frames
-        .iter()
-        .find(|saved| saved.key.frame_key() == two.into())
-        .expect("the second space's frame")
-        .said
-        .clone();
-    assert!(session.perform(SessionOp::Undo).refusal.is_none());
-    session.pump();
-    assert!(session.committed_doc().var(two).is_none(), "the premise");
-    saved(&mut session, &path);
-    std::fs::write(layout::path_of(&path), both).expect("the stale layout is put back");
+    for by_hand in [true, false] {
+        let name = format!("missing-{by_hand}");
+        let (mut session, path, [one, two], moved) = two_parts(&bench, &name, tol);
+        if by_hand {
+            let doc = session.committed_doc();
+            let copy = (doc.copies().into_iter())
+                .find(|&copy| doc.node_space(copy) == Some(two))
+                .expect("the second part");
+            free_move(&mut session, copy, Frame::translation([0.0, 0.0, 0.05]));
+        }
+        saved(&mut session, &path);
+        let both = layout_text(&path);
+        let (parsed, _) = Layout::parse(&both).expect("parses");
+        let two_said = parsed
+            .frames
+            .iter()
+            .find(|saved| saved.key.frame_key() == two.into())
+            .expect("the second space's frame")
+            .said
+            .clone();
+        assert!(session.perform(SessionOp::Undo).refusal.is_none());
+        session.pump();
+        assert!(session.committed_doc().var(two).is_none(), "the premise");
+        saved(&mut session, &path);
+        std::fs::write(layout::path_of(&path), both).expect("the stale layout is put back");
 
-    let (reopened, opened) = open_fresh(&path, tol);
-    assert_eq!(reopened.display().free_move_of(one).copied(), Some(moved));
-    assert!(reopened.display().free_move_of(two).is_none());
-    let [dropped] = opened.layout.dropped.as_slice() else {
-        panic!("one frame dropped: {:?}", opened.layout);
-    };
-    assert_eq!((dropped.key, &dropped.why), (two.into(), &Unheld::Gone));
-    let notices = said(&opened);
-    assert!(
-        notices.iter().any(|text| text.contains(&two_said)),
-        "said by the name the saving document gave the space, {two_said:?}: {notices:?}"
-    );
+        let (reopened, opened) = open_fresh(&path, tol);
+        assert_eq!(reopened.display().free_move_of(one).copied(), Some(moved));
+        assert!(reopened.display().free_move_of(two).is_none());
+        if !by_hand {
+            assert!(opened.layout.dropped.is_empty(), "{:?}", opened.layout);
+            continue;
+        }
+        let [dropped] = opened.layout.dropped.as_slice() else {
+            panic!("one frame dropped: {:?}", opened.layout);
+        };
+        assert_eq!((dropped.key, &dropped.why), (two.into(), &Unheld::Gone));
+        let notices = said(&opened);
+        assert!(
+            notices.iter().any(|text| text.contains(&two_said)),
+            "said by the name the saving document gave the space, {two_said:?}: {notices:?}"
+        );
+    }
 }
 
 /// **A space id minted again after an undo is not the space a saved
