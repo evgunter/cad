@@ -58,3 +58,7 @@ designers agree. For the unit that builds it, from their reports
   it. The part a tied vertex holds has to serve both.
 - PR 8972's rule for a direction's side of a plane, and its exception for
   a foot decided outside the face, stay as approved.
+
+**2026-12-23, Ev:** decision 1 (the one-sided claim) "sure", with a
+question about the names; decision 2 "yes, good catch!". This item closes
+when PR 9905 merges.
