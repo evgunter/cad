@@ -3458,3 +3458,17 @@ sentence names a way to close that the next row really offers. Merged with main
 here; clippy is clean and 1005 of 1006 rows pass. The one red,
 `no_production_source_writes_a_vertex_table`, is main's own
 (`work/green/main-red-the-raw-door-census-names-sixteen-lines-of-sweeps-test-support.md`).
+
+**01:15Z. 9837 (callouts measured first) read in full: 1 MAJOR, all findings
+accepted and ruled.** Beyond the overflow line, which now has one place that
+depends only on the window:
+
+- What is drawn over what no longer depends on which came first: the caption
+  under the callouts, the callouts in list order, the line on top.
+- The callouts together take at most a third of the viewport, and the line names
+  the rest. At 460x700 they covered nearly all of the model. My call: it is one
+  constant, and what it does is plain to see.
+- With a hundred failures a narrow window cost 93 to 121 ms a frame. One
+  placement pass should answer that, and it is measured again.
+- Several seconds a frame with a hundred failures at 1600x1000 is main's as well,
+  and gets its own row.
