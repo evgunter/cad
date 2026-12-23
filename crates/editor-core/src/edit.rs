@@ -8645,12 +8645,20 @@ impl Recording<'_, crate::ProfileProgram> {
 
     /// The document as it stands now, evaluated: what it is served from
     /// ([`Self::served_from`]) while no edit is made and it holds every
-    /// node of the document, and otherwise its own evaluation ([`Self::evaluated`]), run once into `read`.
+    /// node of the document, and otherwise its own evaluation
+    /// ([`Self::evaluated`]), run once into `read`.
     fn standing<'r>(
         &'r self,
         read: &'r std::cell::OnceCell<crate::Evaluation<f64>>,
         (opts, cancel): (&crate::EvalOptions, &crate::CancelToken),
     ) -> &'r crate::Evaluation<f64> {
+        use crate::NodeStanding::{NotEvaluated, NotInDocument};
+        let held = |ev: &crate::Evaluation<f64>, id| {
+            !matches!(
+                ev.stand(id),
+                Err(NotEvaluated { .. } | NotInDocument { .. })
+            )
+        };
         match self.served {
             Some(ev)
                 if self.is_empty()
@@ -8658,7 +8666,7 @@ impl Recording<'_, crate::ProfileProgram> {
                         .doc()
                         .nodes
                         .iter()
-                        .all(|(&id, node)| node.is_space() || ev.result(id).is_some()) =>
+                        .all(|(&id, node)| node.is_space() || held(ev, id)) =>
             {
                 ev
             }
