@@ -24,4 +24,4 @@
 | the walk's cost | could not confirm | measured, 3 times | TAKEN: the P3 row |
 | style | nine | six | TAKEN but tier 3's run in the README (its own unit) and a register for the 2.7 (nothing computes with it) |
 - Fix pass: session_018u3gVGc9xVq2VdiBgGunbB (Opus), dispatched 2026-12-23T18:19:40Z, before the blind coding returned.
-- Blind coding (a fresh Opus agent, 18:18Z to about 18:23Z; tokens not reported): 5 bilateral, 12 unilateral to A (R1), 15 to B (R2), none above MINOR. No tally candidate. Contradictions of fact sent to the fix pass: how many rows the `near` mutant and the length-back mutant turn red, the cost in the band, and whether a body newly certifies (R2 names the cone-cut row).
+- Blind coding (a fresh Opus agent, 2 minutes, 95,988 tokens in all): 5 bilateral, 12 unilateral to A (R1), 15 to B (R2), none above MINOR. No tally candidate. Contradictions of fact sent to the fix pass: how many rows the `near` mutant and the length-back mutant turn red, the cost in the band, and whether a body newly certifies (R2 names the cone-cut row).
