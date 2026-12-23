@@ -90,3 +90,11 @@ Nothing dispatched.
   **Taken by me, not asked:** the fit, STEP by the spiric's rule, the
   one-turn rule limited to periodic carriers unless its history shows
   that Ev chose it, `tap` and `die` from one form, flat ends first.
+- 2026-12-23 — **Text: Ev's first answer (PR 10202) reopens what a font
+  is.** Ev would like to rely on the actual font if possible, wants
+  little font code of ours to maintain, and wants an option for several
+  documents to share one font. Both designers are weighing it again with
+  the comment verbatim. The PR's title drops `[ev]` until its body is
+  rewritten. On text as an entry of a sketch, Ev asked what it would
+  mean, and I answered on the PR (a "text" choice beside circle and
+  rectangle); it is not yet agreed.
