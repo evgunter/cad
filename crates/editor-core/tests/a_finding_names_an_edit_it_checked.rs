@@ -361,7 +361,6 @@ fn a_copy_placed_by_values_is_offered_the_mate_that_proves_the_row() {
         let mut r = Recorder::new();
         let floor = slab(&mut r, (-1.0, 3.0), 0.5);
         let block = slab(&mut r, (0.0, 1.0), 1.0);
-        // Turned over so its own base is up: slid back above the floor.
         let copy = placed_in(
             &mut r,
             &floor.into(),
@@ -527,6 +526,18 @@ fn height(doc: &ProfileDoc, node: RecipeNodeId) -> VarId {
     doc.slot(node, SlotId::Distance).expect("a height")
 }
 
+/// The finding of [`bridge`]'s one pair of faces against each other, the
+/// bridge's underside on the block's top. The rows beside it are its side
+/// walls, flush by their profiles.
+fn underside(doc: &ProfileDoc) -> CheckFinding {
+    let mut findings = unproven(doc);
+    findings.retain(|f| found(f).0.relation == Relation::SameOpposite);
+    let [_] = findings[..] else {
+        panic!("the bridge's underside on the block's top: {findings:?}")
+    };
+    findings.remove(0)
+}
+
 /// **A row at rest between copies with no freedom left names one
 /// variable**: the bridge's underside on the block's top, each copy's
 /// tilt and height fixed by its rest, so neither takes a mate; their gap
@@ -538,10 +549,7 @@ fn height(doc: &ProfileDoc, node: RecipeNodeId) -> VarId {
 #[test]
 fn a_row_at_rest_between_mated_copies_names_one_variable() {
     let (doc, block, pillar) = bridge();
-    let findings = unproven(&doc);
-    let [f] = &findings[..] else {
-        panic!("the bridge's underside on the block's top: {findings:?}")
-    };
+    let f = &underside(&doc);
     assert_eq!(
         *found(f).1,
         Recourse::OneVariable {
@@ -590,10 +598,7 @@ fn a_variable_two_slots_read_is_not_the_one_to_leave() {
     let (doc, block, pillar) = bridge();
     let (block, pillar) = (height(&doc, block), height(&doc, pillar));
     let one = |doc: &ProfileDoc| {
-        let findings = unproven(doc);
-        let [f] = &findings[..] else {
-            panic!("the bridge's one row: {findings:?}")
-        };
+        let f = &underside(doc);
         if let Some(settled) = settled(doc, f) {
             assert!(settled, "{f}");
         }
