@@ -418,6 +418,12 @@ impl<'a> Edits<'a> {
     /// made**, a mate on `placement`. A row changes only with
     /// what its cells are read in, so the rows asked are those with a
     /// cell in the copy or in what is built on it.
+    ///
+    /// Each is read off its two cells' own bodies
+    /// ([`replay::Open::proves_by_its_cells`]). The operation that decided
+    /// it is not replayed, which would cost each mate about what the check
+    /// costs, so a row only that replay could prove (a meeting of cells at
+    /// a point) is taken as unproven, and the mate is not named.
     fn keeps(
         &self,
         placement: RecipeNodeId,
@@ -458,19 +464,34 @@ impl<'a> Edits<'a> {
         if rows.is_empty() {
             return Ok(true);
         }
-        let asked: Vec<(RecipeNodeId, &NamedCoincidence)> = rows
+        let readers: BTreeSet<RecipeNodeId> = rows
             .iter()
-            .map(|&(n, k)| (self.nodes[n].0, &self.nodes[n].1[k]))
+            .flat_map(|&(n, k)| edited.cells(&self.nodes[n].1[k], self.tol))
             .collect();
-        if !edited.replay(&self.open, &asked, self.tol)? {
+        if !edited.replay(&self.open, readers)? {
             return Ok(false);
         }
         for at in rows {
-            if !self.replayed(&edited, at)? {
+            if self.stop.cancel.is_canceled() {
+                return Err(Canceled);
+            }
+            if !self.by_its_cells(&edited, at) {
                 return Ok(false);
             }
         }
         Ok(true)
+    }
+
+    /// Whether `edited`'s replay proves the row at `at` off its cells.
+    fn by_its_cells(&self, edited: &Edited, (n, k): At) -> bool {
+        let (node, rows) = self.nodes[n];
+        edited.replayed.as_ref().is_some_and(|(_, replay)| {
+            self.open.proves_by_its_cells(
+                (&edited.doc, replay),
+                (node, &rows[k]),
+                edited.read(&rows[k], self.tol),
+            )
+        })
     }
 
     /// Whether `edited`'s replay proves the row at `at`.
@@ -539,8 +560,12 @@ impl<'a> Edits<'a> {
             let row = &rows[at.1];
             let proven = match &mut edited {
                 Some(edited) => {
+                    let cells: BTreeSet<RecipeNodeId> = edited.cells(row, tol).collect();
+                    let whole = cells.iter().copied().chain([node]).collect();
                     edited.first_rung(row, tol)
-                        || (edited.replay(&self.open, &[(node, row)], tol)?
+                        || (edited.replay(&self.open, cells)? && self.by_its_cells(edited, at))
+                        || (row.site != topo::DecisionSite::CensusAtRest
+                            && edited.replay(&self.open, whole)?
                             && self.replayed(edited, at)?)
                 }
                 None => false,
@@ -590,29 +615,36 @@ impl Edited {
         (one, heading)
     }
 
-    /// Replays what `rows` read of the document, each row with its node,
-    /// in the check's own session; `false` where the check replayed
-    /// nothing.
+    /// The nodes `row`'s cells are read in, and the profile its heading
+    /// is read off.
+    fn cells(
+        &self,
+        row: &NamedCoincidence,
+        tol: geom_core::Tol,
+    ) -> impl Iterator<Item = RecipeNodeId> {
+        let heading = self.read(row, tol).1;
+        replay::cells_of(&self.doc, row)
+            .into_iter()
+            .chain(heading.map(|h| h.profile))
+    }
+
+    /// Replays `readers` and what they read, in the check's own session;
+    /// `false` where the check replayed nothing.
     fn replay(
         &mut self,
         open: &replay::Open<'_>,
-        rows: &[(RecipeNodeId, &NamedCoincidence)],
-        tol: geom_core::Tol,
+        mut readers: BTreeSet<RecipeNodeId>,
     ) -> Result<bool, Canceled> {
-        let mut wanted: BTreeSet<RecipeNodeId> = rows
-            .iter()
-            .flat_map(|&(node, row)| replay::reads_of(&self.doc, node, row, self.read(row, tol).1))
-            .collect();
         if let Some((held, _)) = &self.replayed {
-            if wanted.is_subset(held) {
+            if readers.is_subset(held) {
                 return Ok(true);
             }
-            wanted.extend(held);
+            readers.extend(held);
         }
-        let readers: Vec<RecipeNodeId> = wanted.iter().copied().collect();
+        let asked: Vec<RecipeNodeId> = readers.iter().copied().collect();
         self.replayed = open
-            .replay(&self.doc, &readers)?
-            .map(|replay| (wanted, replay));
+            .replay(&self.doc, &asked)?
+            .map(|replay| (readers, replay));
         Ok(self.replayed.is_some())
     }
 }

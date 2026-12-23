@@ -372,6 +372,27 @@ impl Open<'_> {
         Ok(Some(Replay(replayed)))
     }
 
+    /// **Whether `replay` proves `row` off its two cells alone**, for a
+    /// row the first rung leaves: by its traced sweep's `heading`, or by
+    /// the carrier verdict, its axes one by the mates where `stated`. Both
+    /// are read off the bodies the cells came in through, so the operation
+    /// that decided the row is not replayed.
+    pub(super) fn proves_by_its_cells(
+        &self,
+        (doc, replay): (&crate::doc::Doc<ProfileProgram>, &Replay),
+        (node, row): (RecipeNodeId, &NamedCoincidence),
+        (stated, heading): (bool, Option<Heading>),
+    ) -> bool {
+        let Ok(band) = self.band else {
+            return false;
+        };
+        asks(doc, node, row)
+            && (heading.is_some_and(|heading| {
+                pair_arm(&replay.0, row, band)
+                    .is_some_and(|arm| swept_along(doc, &replay.0, heading, arm, band, self.tol))
+            }) || matches!(carrier_verdict(&replay.0, row, band, stated), Some(Ok(()))))
+    }
+
     /// **Whether `replay` proves `row`** as [`rungs`] would, for a row
     /// the first rung leaves: `at` its ordinal among `node`'s rows at its
     /// site, its axes one by the mates where `stated`, its heading unread
@@ -386,12 +407,7 @@ impl Open<'_> {
         (node, row, at): (RecipeNodeId, &NamedCoincidence, usize),
         (stated, heading): (bool, Option<Heading>),
     ) -> Result<bool, Canceled> {
-        let asked = if row.site == topo::DecisionSite::CensusAtRest {
-            reads_copies(row)
-        } else {
-            !stands_on_a_part(doc, node)
-        };
-        Ok(asked
+        Ok(asks(doc, node, row)
             && prove_row(
                 (doc, &replay.0),
                 (node, row, at),
@@ -400,6 +416,16 @@ impl Open<'_> {
                 self.cancel,
             )?
             .is_ok())
+    }
+}
+
+/// Whether the door reads `row` off a replay: an at-rest row of placed
+/// copies' faces, and any other row whose node stands on no part.
+fn asks(doc: &crate::doc::Doc<ProfileProgram>, node: RecipeNodeId, row: &NamedCoincidence) -> bool {
+    if row.site == topo::DecisionSite::CensusAtRest {
+        reads_copies(row)
+    } else {
+        !stands_on_a_part(doc, node)
     }
 }
 

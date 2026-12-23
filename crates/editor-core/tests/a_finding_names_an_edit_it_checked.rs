@@ -843,13 +843,11 @@ fn two_slabs_under_a_third() -> ProfileDoc {
     let mut r = Recorder::new();
     let (first, second) = (slab(&mut r, (0.0, 1.0), 0.5), slab(&mut r, (1.0, 2.0), 0.5));
     let top = slab(&mut r, (0.0, 2.0), 0.25);
-    let none = || Formula::zero(Dimension::Angle);
-    let beside = placed_in(
-        &mut r,
-        &first.into(),
-        second.into(),
-        by_values([0.0; 3], none()),
-    );
+    let mut at_zero = by_values([0.0; 3], Formula::zero(Dimension::Angle));
+    for slide in &mut at_zero.values[..3] {
+        slide.1 = Formula::zero(Dimension::Length);
+    }
+    let beside = placed_in(&mut r, &first.into(), second.into(), at_zero);
     let over = placed_in(
         &mut r,
         &first.into(),
