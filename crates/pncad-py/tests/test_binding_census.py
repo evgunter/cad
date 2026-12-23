@@ -697,10 +697,21 @@ BOUND_AS = {
     # coincidence's claim is `Quieting`, authored as one action by
     # `Doc.assert_quieting`.
     "OpposedPair": "InterferenceFinding.quieting",
-    # Which of the two a loud finding carries: `CheckEvidence.quieting`
-    # or `InterferenceFinding.quieting`, each `None` where it carries
+    # Which one a loud finding carries: `CheckEvidence.quieting`,
+    # `CheckEvidence.recount` or `InterferenceFinding.quieting`, each `None` where it carries
     # none.
-    "CarriedAssertion": ("CheckEvidence.quieting", "InterferenceFinding.quieting"),
+    "CarriedAssertion": (
+        "CheckEvidence.quieting",
+        "CheckEvidence.recount",
+        "InterferenceFinding.quieting",
+    ),
+    # How the document would say a count of pieces is meant: one
+    # attribute per arm, each `None` where it is another.
+    "PiecesAnswer": (
+        "CheckEvidence.quieting",
+        "CheckEvidence.recount",
+        "CheckEvidence.failing_count",
+    ),
     # The measure builder records one action and answers what it
     # recorded: Python's `Doc.measure` is the builder and takes the
     # outcome up in place, answering its `Measured`.
@@ -733,7 +744,7 @@ BOUND_AS = {
     "CarrierRelation": "Coincidence.relation",
     "Unreplayed": "Coincidence.residual",
     # A finding's subject crosses as its three attributes, each `None`
-    # for the arm it is not: `placement` and `output_ix`, or `node`.
+    # for the arm it is not: `body` and `member`, or `node`.
     "FindingSubject": "CheckFinding.node",
     # The door's module: its one question, asked of a node, is
     # `Evaluation.coincidences`.
@@ -1916,8 +1927,10 @@ FAMILIES: dict[str, str] = {
         "`Doc::read_index` (the whole document's reads and read-by, as "
         "`ReadIndex`), which the viewer's Properties draw as links. "
         "Python has no node-payload reader, so it cannot compose either "
-        "caller-side. Closing it needs a `Doc.reads(node)` / "
-        "`Doc.read_by(node)` door, `pncad.pyi` entries, and one Python "
+        "caller-side; nor what a placement copies (`Doc::copy_index`), "
+        "which the viewer names it by. Closing it needs a "
+        "`Doc.reads(node)` / `Doc.read_by(node)` door, a read of what a "
+        "placement copies, `pncad.pyi` entries, and one Python "
         "row asserting the inverse law on a corpus document "
         "(work/pydoor/python-cannot-ask-what-a-node-reads-or-what-reads-it.md)."
     ),
@@ -2765,6 +2778,9 @@ NOT_BOUND = {
     "failure_notation": f"{GAP}: B-FAILURE the unit rule that chooses them",
     "OperandRead": f"{GAP}: B-READS one read a node's operand seat makes, and the node it reaches",
     "ReadIndex": f"{GAP}: B-READS the whole document's reads and read-by, built in one walk",
+    "Copied": f"{GAP}: B-READS the operation output, or the piece, a placement copies",
+    "CopyOf": f"{GAP}: B-READS a placement by what it copies, and which of its copies it is",
+    "CopyIndex": f"{GAP}: B-READS every placement by what it copies",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
@@ -4030,9 +4046,9 @@ MEMBERS_BOUND_AS = {
     "InterferenceFinding::overlap": ("InterferenceFinding.faces", "InterferenceFinding.unlocalized"),
     "InterferenceFinding::quiet": "InterferenceFinding.quiet_by",
     # --- a one-of subject spelled as its arms' attributes ---------
-    # A finding is about one placement output or one node; Python reads the
-    # subject as three attributes, `None` for the arm it is not.
-    "CheckFinding::subject": ("CheckFinding.placement", "CheckFinding.output_ix", "CheckFinding.node"),
+    # A finding is about one body of a node's value or one node; Python
+    # reads a body as `body` and `member`, both `None` for a node.
+    "CheckFinding::subject": ("CheckFinding.body", "CheckFinding.member", "CheckFinding.node"),
     # --- a continuous arm spelled per dimension -------------------
     # A continuous free variable or value carries its dimension; Python
     # builds one per dimension, so the arm is the three constructors.

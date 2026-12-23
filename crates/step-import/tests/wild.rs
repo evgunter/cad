@@ -36,7 +36,7 @@ use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 
 /// The imports-class corpus: files that import to a first-class,
 /// tier-valid body, each with an oracle-derived `.expect` sidecar.
-pub(crate) const WILD_IMPORTS: [&str; 8] = [
+pub(crate) const WILD_IMPORTS: [&str; 9] = [
     "adafruit/328_2500mAh_battery.step",
     "adafruit/1982_MPR121.step",
     "adafruit/805_slide_switch.step",
@@ -47,6 +47,9 @@ pub(crate) const WILD_IMPORTS: [&str; 8] = [
     // re-mint (`the_band_re_mint_reports_its_normalizations`).
     "nist/nist_ftc_11_asme1_rb.stp",
     "occ-oss/cq_red_cube_blue_cylinder.step",
+    // Open CASCADE's `SURFACE_CURVE` and `SEAM_CURVE` edges, read as the
+    // 3-D curves they state.
+    "occ-oss/b123d_nema17_bracket.step",
 ];
 
 /// A refusal class pinned not here but by ε, in `tier_gate`'s cells
@@ -57,7 +60,7 @@ const TAIL_TURBINE_BY_EPS: &str = "tier_gate's cell at this ε";
 /// contract being pinned. Each entry is the fixture and the substring
 /// its message must carry — the class, not the prose — or, for a file
 /// that refuses by ε, [`TAIL_TURBINE_BY_EPS`].
-const WILD_REFUSALS: [(&str, &str); 5] = [
+const WILD_REFUSALS: [(&str, &str); 4] = [
     // **Two refusals retired under this row, and it is still a
     // refusal.** The M7-4 Leg D instancing gate went in M8 (all seven
     // occurrences materialize under their own frames); the D7 ladder's
@@ -99,10 +102,6 @@ const WILD_REFUSALS: [(&str, &str); 5] = [
     ),
     // A `\X2\` string control directive (Japanese annotation text).
     ("stepcode/io1-cm-214.stp", r"\X2\"),
-    // Open CASCADE's `SURFACE_CURVE` edge geometry: a curve stated
-    // three times over (3-D plus two pcurves), which the subset does
-    // not read.
-    ("occ-oss/b123d_nema17_bracket.step", "SURFACE_CURVE"),
     // Open CASCADE's SEAMLESS periodic bands (`nist_ftc_11_asme1_rb`,
     // `cq_red_cube_blue_cylinder`) were refusal-class here until the
     // M7-5 seam re-mint flipped both to `WILD_IMPORTS`.
@@ -431,6 +430,11 @@ fn the_committed_corpus_still_carries_the_dialects_it_was_chosen_for() {
     assert!(
         any(&|t| t.contains(",.F.) ;") || t.contains(",.F.);")),
         "Leg E"
+    );
+    // Open CASCADE's default edge geometry: a 3-D curve with its pcurves.
+    assert!(
+        any(&|t| t.contains("= SURFACE_CURVE(") && t.contains("= SEAM_CURVE(")),
+        "SURFACE_CURVE and SEAM_CURVE edges"
     );
     // And the schema-default placement fields.
     assert!(
