@@ -5,7 +5,7 @@ title: Two of the viewer's one-mate offer rows are red at a tolerance of 1e-12
 status: open
 opened: 2026-12-23
 priority: P2
-cost: S
+cost: E
 ---
 
 
