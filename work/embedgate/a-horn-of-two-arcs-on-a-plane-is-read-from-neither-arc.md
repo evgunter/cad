@@ -5,7 +5,7 @@ title: A plane face's horn between two arcs is read from neither arc, so the at-
 status: open
 opened: 2026-12-23
 priority: P1
-cost: S
+cost: E
 ---
 
 
@@ -72,3 +72,19 @@ other arc crossed to the far side within the cell.
   bend of the wrong sign. No tie, no reading.
 
 Row: `a_plane_horn_of_two_arcs_is_read_from_its_tie_and_its_bend`.
+
+## Measured
+
+The eight tests, `f64`, one build with the reading switched off and on:
+
+| ε | off | on |
+|---|---|---|
+| 1e-9 | 8 refused, every one with the exit above | 7 pass |
+| 1e-6 | not run | 8 pass |
+| 1e-12 | not run | 7 pass |
+
+The one left is `a_seam_in_a_running_walls_strip_…`, at another exit, filed
+as `a-short-shared-arc-between-a-tangent-arc-and-its-own-conic-is-read-by-no-corner`.
+
+Topo's fast set at 1e-9: 12 tests fail, and the same 12 fail with the
+reading off. All 12 are in the landing census. Topo's slow set was not run.
