@@ -2,12 +2,13 @@
 id: a-toruss-coordinate-line-corner-beside-a-projected-section-row-is-read-by-no-corner-reading
 kind: issue
 title: A torus face's corner of a coordinate line and a sphere/torus section spline at a decided angle is read by no corner reading: reading_in's line arm admits a torus's parallel beside a wall image only
-status: dispatched
+status: review
 opened: 2026-12-22
 refs: [two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens]
 branch: embedgate/torus-line-beside-a-row
 priority: P1
 cost: M
+pr: 9971
 ---
 
 ## Finding
@@ -55,8 +56,9 @@ landing census is convex, 21 to 159 degrees, so none needs the run.
 ## What the nine bodies do next
 
 Measured on `embedgate/merge-main` `eb80d42a81` with PR 9880's diff on top
-(f64, ε 1e-9). Every torus pair refused at this corner certifies but on the
-spline-edge bodies, below. One body reads `Embedded` whole: twelve faces of
+(f64, ε 1e-9; the longer tests capped at 20 minutes, two donuts not
+measured). Every torus pair asked there that was refused at this corner
+certifies. One body reads `Embedded` whole: twelve faces of
 `a_general_pose_builds_to_its_volume`. The rest stop at another corner:
 
 - a torus against a plane across the section spline: both 45 degree cuts,
