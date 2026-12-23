@@ -3537,6 +3537,9 @@ pub(super) mod rows {
             // No cell is read: the reading under test places stations only.
             cell_on: Box::new(|_, _| unreachable!("by_feet reads no cell")),
         };
+        // The widest set the door calls clear of the trim: a quarter of the
+        // tube's radius, under either distance to the trim asked below.
+        const FREE: f64 = 0.25 * 0.3;
         // Whether the door places a station, or answers that it is on the
         // trim.
         let places = std::cell::Cell::new(true);
@@ -3550,12 +3553,11 @@ pub(super) mod rows {
                 }))
             }
             // The trim is far off, so a set about a piece near the carrier
-            // is clear of it.
+            // is clear of it ([`FREE`]).
             RegionAsk::Free(near, (holding, _)) => RegionAnswer::Free(
                 super::piece_farthest_from_carrier(of.surface, &near.piece)
                     .is_some_and(|off| off <= near.within)
-                    && crate::cell_region::one_disc_radius(of.surface)
-                        .is_some_and(|quarter| near.within.max(holding) < quarter),
+                    && near.within.max(holding) < FREE,
             ),
             RegionAsk::Side(_) if !places.get() => RegionAnswer::Cell(CellRegion::Undecided),
             RegionAsk::Side((u, v)) => {
@@ -3570,12 +3572,11 @@ pub(super) mod rows {
             RegionAsk::Path(_) => RegionAnswer::Path(false),
             RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
         };
-        // A trim half a unit off, and two units off: past a quarter of
-        // the torus's reach (its minor radius, 0.3) either way, so the
-        // balls the reading cuts the carrier with stay at a quarter of
-        // the reach; read at the trim's distance (the reach read as
-        // unbounded), the two-unit ball holds the whole line, one run
-        // placed once at its start off the face.
+        // A trim half a unit off, and two units off: past [`FREE`] either
+        // way, so the sets the reading asks of stay as thin as their pieces
+        // are near the carrier; read at the trim's distance, the two-unit
+        // set holds the whole line, one run placed once at its start off
+        // the face.
         for (trim_low, placed) in [(0.5, true), (2.0, true), (0.5, false)] {
             places.set(placed);
             let got = super::by_feet(

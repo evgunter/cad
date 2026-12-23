@@ -894,30 +894,25 @@ pub(crate) struct Near {
     pub(crate) within: f64,
 }
 
-/// **The radius under which a ball about a point near a carrier cuts
-/// it in one disc**: a quarter of the carrier's reach
-/// (`carrier_distance::reach`), from below; unbounded on a plane. `None`
-/// where the carrier has no reach read here, or none above zero.
-pub(crate) fn one_disc_radius(surface: &Surface<Interval>) -> Option<f64> {
-    use geom_brep::curve_face::carrier_distance::{MedialDistance, reach};
-    let r = match reach(surface)? {
-        MedialDistance::Unbounded => f64::INFINITY,
-        MedialDistance::Bounded(r) => geom_core::CertifiedEnclosure::certified_bracket(r)?.0,
-    };
-    (r > 0.0).then_some(0.25 * r)
-}
-
 /// **Whether the ball of radius `within` about each point of a piece
 /// cuts the carrier in one piece, clear of the carrier's own singular
 /// points** ([`Near`]'s premise), so that a set clear of the trim lies on
 /// one side of it.
 ///
-/// - **A plane, a cylinder, a sphere, a ring torus**: any ball does. The
-///   distance from a point has no local minimum on the carrier but its
-///   least, taken at a point, on a circle or on the whole sphere, and each
-///   piece of a cut holds a local minimum. So none of them needs the check
-///   that `within` is under a quarter of the reach ([`one_disc_radius`]):
-///   it only leaves some sets undecided.
+/// - **A plane, a cylinder, a sphere, a ring torus**: any ball does,
+///   however wide beside the carrier. The distance from a point has no local
+///   minimum on the carrier but its least, taken at a point, on a circle or
+///   on the whole sphere, and each piece of a cut, a compact set, holds a
+///   local minimum. On a ring torus, turning about the axis the distance is
+///   least in the point's own half-plane and greatest in the opposite one,
+///   and in its own it is the distance to the tube's circle; a point on the
+///   axis has one circle of least points. That needs a tube that never meets
+///   the axis, which a spindle's does. A cut may then go round the tube or
+///   the whole sphere: it is one piece all the same, and one that meets no
+///   stop lies in one part of the carrier less the trim, whatever its shape.
+///   Asked of a carrier with a reach above zero
+///   (`geom_brep::curve_face::carrier_distance::reach`): a radius not shown
+///   to be one is not read.
 /// - **A cone**, which has no reach at its apex: the piece is decided
 ///   farther than `within`, past the band, from the plane through the
 ///   apex square to the axis. No ball then meets that plane, so each lies
@@ -938,14 +933,28 @@ pub(crate) fn cuts_in_one_piece(
     within: f64,
     band: Band,
 ) -> bool {
-    if surface.kind() != geom::SurfaceKind::Cone {
-        return one_disc_radius(surface).is_some_and(|quarter| within < quarter);
+    use geom::SurfaceKind;
+    use geom_brep::curve_face::carrier_distance::{MedialDistance, reach};
+    match surface.kind() {
+        SurfaceKind::Plane | SurfaceKind::Cylinder | SurfaceKind::Sphere | SurfaceKind::Torus => {
+            match reach(surface) {
+                Some(MedialDistance::Unbounded) => true,
+                Some(MedialDistance::Bounded(r)) => {
+                    geom_core::CertifiedEnclosure::certified_bracket(r)
+                        .is_some_and(|(low, _)| low > 0.0)
+                }
+                None => false,
+            }
+        }
+        SurfaceKind::Cone => {
+            let radius = Interval::from_bounds(within, within);
+            surface
+                .frame()
+                .and_then(|frame| piece_off_plane((frame.origin(), frame.axis_unit()), piece))
+                .is_some_and(|height| clear_at_band(CELL_REGION_APEX_PLANE, height, radius, band))
+        }
+        SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => false,
     }
-    let radius = Interval::from_bounds(within, within);
-    surface
-        .frame()
-        .and_then(|frame| piece_off_plane((frame.origin(), frame.axis_unit()), piece))
-        .is_some_and(|height| clear_at_band(CELL_REGION_APEX_PLANE, height, radius, band))
 }
 
 /// **Whether the set of a face's carrier about a piece lies on one side of
@@ -1302,6 +1311,148 @@ pub(crate) mod margin_rows {
             return CellRegion::Undecided;
         }
         side_of_station(body, face, (stored, boundary), uv, band)
+    }
+
+    /// **A ball wider than the carrier's own radius cuts it in one piece**
+    /// ([`super::cuts_in_one_piece`]): a cylinder and a sphere of radius `r`
+    /// and a ring torus whose tube has that radius, `r` half the band
+    /// to ten of it, each about a point on the carrier, half way to its axis,
+    /// centre or spine, and as far outside, at reaches of a quarter of `r` to
+    /// three of it. Each is answered yes, and the carrier's points in the
+    /// ball, sampled on a grid of its chart and joined to their neighbours,
+    /// are one piece. A spindle's sheet is answered no. Red where the ball is
+    /// asked to be under a share of the carrier's reach, as the bore a band
+    /// or two wide is then refused; and where a spindle is read as a ring.
+    #[test]
+    fn a_ball_wider_than_the_carriers_radius_cuts_it_in_one_piece() {
+        /// A carrier's points over its grid.
+        type Chart<'a> = &'a dyn Fn(f64, f64) -> Point3<f64>;
+        const N: usize = 64;
+        let turn = core::f64::consts::TAU;
+        let frame = geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let step = |i: usize| i as f64 / N as f64;
+        // The grid's points in the ball, and how many pieces they fall in:
+        // `u` is a whole turn on every one, `v` a turn on the torus alone, and
+        // the sphere's two end rows are its poles, one point each.
+        let pieces =
+            |at: Chart<'_>, (v_turns, poles): (bool, bool), centre: Point3<f64>, within: f64| {
+                let inside: Vec<bool> = (0..N * N)
+                    .map(|k| (at(step(k % N), step(k / N)) - centre).norm() <= within)
+                    .collect();
+                let mut seen = vec![false; N * N];
+                let mut count = 0;
+                for start in 0..N * N {
+                    if !inside[start] || seen[start] {
+                        continue;
+                    }
+                    count += 1;
+                    let mut stack = vec![start];
+                    seen[start] = true;
+                    while let Some(k) = stack.pop() {
+                        let (u, v) = (k % N, k / N);
+                        let mut near = vec![(u + 1) % N + v * N, (u + N - 1) % N + v * N];
+                        if v + 1 < N || v_turns {
+                            near.push(u + (v + 1) % N * N);
+                        }
+                        if v > 0 || v_turns {
+                            near.push(u + (v + N - 1) % N * N);
+                        }
+                        if poles && (v == 0 || v + 1 == N) {
+                            near.extend((0..N).map(|u| u + v * N));
+                        }
+                        for n in near {
+                            if inside[n] && !seen[n] {
+                                seen[n] = true;
+                                stack.push(n);
+                            }
+                        }
+                    }
+                }
+                count
+            };
+        let read = |surface: &Surface<f64>, centre: Point3<f64>, within: f64| {
+            let piece = super::NearPiece::Point(centre.map(|x| Interval::from_bounds(x, x)));
+            super::cuts_in_one_piece(
+                &geom_core::scalar_map::Reads::read_brackets(surface),
+                &piece,
+                within,
+                band(),
+            )
+        };
+        let edge = band().escalate();
+        for r in [0.5 * edge, edge, 10.0 * edge] {
+            let radius = geom::Radius::fixture(r, tol());
+            let major = 3.0 * r;
+            let cylinder = |u: f64, v: f64| {
+                let (y, x) = (turn * u).sin_cos();
+                Point3::new(r * x, r * y, 8.0 * r * (v - 0.5))
+            };
+            let sphere = |u: f64, v: f64| {
+                let (y, x) = (turn * u).sin_cos();
+                let (z, rho) = (0.5 * turn * (v * N as f64 / (N - 1) as f64 - 0.5)).sin_cos();
+                Point3::new(r * rho * x, r * rho * y, r * z)
+            };
+            let torus = |u: f64, v: f64| {
+                let (y, x) = (turn * u).sin_cos();
+                let (z, rho) = (turn * v).sin_cos();
+                let rho = major + r * rho;
+                Point3::new(rho * x, rho * y, r * z)
+            };
+            let carriers: [(&str, Surface<f64>, Chart<'_>, _, f64); 3] = [
+                (
+                    "a cylinder",
+                    Surface::Cylinder { frame, radius },
+                    &cylinder,
+                    (false, false),
+                    0.0,
+                ),
+                (
+                    "a sphere",
+                    Surface::Sphere { frame, radius },
+                    &sphere,
+                    (false, true),
+                    0.0,
+                ),
+                (
+                    "a ring torus",
+                    Surface::Torus {
+                        frame,
+                        ring: geom::RingTorus::fixture(major, r, tol()),
+                    },
+                    &torus,
+                    (true, false),
+                    major,
+                ),
+            ];
+            for (what, surface, at, joins, spine) in carriers {
+                for off in [1.0, 0.5, 1.5] {
+                    let centre = Point3::new(spine + off * r, 0.0, 0.0);
+                    for within in [0.25 * r, r, 1.7 * r, 3.0 * r] {
+                        // A ball that does not reach the carrier cuts nothing,
+                        // and one that only just does holds no grid point.
+                        if within <= (off - 1.0).abs() * r + 0.1 * r {
+                            continue;
+                        }
+                        let what =
+                            format!("{what} of radius {r:e}, {off} r out, within {within:e}");
+                        assert!(read(&surface, centre, within), "{what}: one piece");
+                        assert_eq!(pieces(at, joins, centre, within), 1, "{what}: as sampled");
+                    }
+                }
+            }
+            let lemon = Surface::Spindle {
+                frame,
+                sheet: geom::SpindleSheet::fixture(-0.4 * r, r, tol()),
+            };
+            assert!(
+                !read(&lemon, Point3::new(0.6 * r, 0.0, 0.0), 0.1 * r),
+                "a spindle's sheet of tube {r:e} is not read"
+            );
+        }
     }
 
     /// The unit cube, its chords described as their faces'

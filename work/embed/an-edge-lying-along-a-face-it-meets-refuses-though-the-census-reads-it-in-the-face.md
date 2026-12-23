@@ -35,3 +35,18 @@ self-intersection question over a parameter box
 does not ask it (`work/embedgate/the-at-rest-gate-certifies-embedding.md`), and
 that work settles how records are handed in. It is P1 the day the gate asks at
 `f64`.
+
+**A valid body it also refuses: an edge that leaves by less than the head's
+level.** A head runs to `K·ε + ε`, 1.1 bands today, so an edge whose farthest
+point stands between 1 and 1.1 bands off the other face is all head. The L of
+`near_run_bodies::rows` (`the_l`, its narrow arm's end `m` bands over the
+plate), at `f64`, ε 1e-9, in the five poses:
+
+| `m` | main `581ee821dc`, no rest asked | with the rest ask, `476d87c13b` |
+|---|---|---|
+| 1.02, 1.05, 1.08 | `Embedded` | refused, `WholeEdge`, the pair and the body |
+| 1.12, 1.5 | `Embedded` | `Embedded` |
+
+The arm's own vertex is asked at the band and clears, so the body is refused
+for up to one ε that the part ask lets pass. It is the level's own margin: a
+head read at the band itself could not be decided where it ends.
