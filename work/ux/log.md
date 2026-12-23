@@ -4227,3 +4227,44 @@ program (`the-revolve-axis-is-not-drawn`).
   keyboard with the driver's disabled controls (`ux/keyboard-menu`), and a
   typed zero read as computed with the path rows' verb menu
   (`ux/typed-zero`). Both are easy rows, and I read them myself.
+
+**11:27Z. The closing drives are out.** The plan's exit check asks for a fresh
+drive of the first parts, so three people-like drives run side by side, by the
+brief `briefs/explore-3.md` on `ux/briefs`. They make parts from the screen
+alone and read the source only afterwards. Their rows are taken in from their
+branches.
+
+- `ux/drive-first-parts` (session_013mPGJ5dNgiQK8e7Hj3ycm8): plate, boss,
+  variable, knob.
+- `ux/drive-assembly` (session_013mPGJ6Kb8nVspDe8YMDRKp): bracket and pin, a
+  part used in another document, a row of holes, a mirrored half.
+- `ux/drive-mistakes` (session_013mPGJ3JRcWw8nqzCFsD1zZ): shell, loft, path
+  profile, tilted plane, a requirement, keyboard alone, a small window.
+
+A finding as bad as what the program was opened for is dispatched in this
+sitting. The rest goes to the next one.
+
+**12:13Z. Two of the three closing drives are in, and they do not read clean.**
+The old findings did not come back on the parts they drove. What they found
+instead is on the slate, 23 new rows and evidence on 10. Two pairs were the
+same finding met twice, and are one row each.
+
+- **A P0 for the shell program**: a box rounded along its bottom edges cannot
+  be shelled open at the top
+  (`work/shell/a-box-with-rounded-bottom-edges-cannot-be-shelled-open.md`).
+  Two P1s went to `encl` and `clear`.
+- **P1s here, all dispatched**: a variable made from a number field is not
+  joined to it (`ux/variable-offer`); nothing shows how to add a path's next
+  step (`ux/path-steps`); a broken requirement is seen only on its own row
+  (`ux/requirement-broken`); a distance or gap requirement has no field for its
+  bound (`ux/requirement-bound`); an unfinished outline is lost to one click
+  on empty space (`a-door-refused-draft-has-three-stale-behaviours`, raised
+  from P3). The last changes a sentence that Ev approved with PR 9782, so two
+  designers weigh it first.
+- **Easy P2s and P3s, dispatched in the same bundles** or in
+  `ux/undo-keys` and `ux/small-ends`.
+- **Left for the next sitting**: `a-plane-at-an-angle-to-a-face-has-no-visible-way`
+  (a design question), `two-blends-too-big-for-a-face-are-told-to-be-made-one-after-another`.
+- **Decided for `a-broken-requirement-is-seen-only-on-its-own-row`**: it is
+  counted in the `checks:` badge, first and by name, and not in a badge of its
+  own. The row has the reason.
