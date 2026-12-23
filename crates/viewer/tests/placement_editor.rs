@@ -338,7 +338,7 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     // The shelf's underside is the start cap of the part's own extrude,
     // a node the assembly does not hold, picked on the shelf's instance:
     // words, its tag on hover (G4).
-    let said = "the start cap of a node not in this document, on InstantiatePart";
+    let said = "the start cap of a node not in this document, on Instance";
     assert!(held_line.ends_with(&format!("to: {said}")), "{held_line:?}");
     assert_eq!(
         viewer::tree::said(
@@ -1234,7 +1234,7 @@ fn a_mate_row_names_the_picked_node_as_the_panel_does() {
     let panel =
         viewer::tree::said(&tool.line(0, viewer::frame::landed_speaker(session.landed_pair())));
     assert!(
-        panel.contains("on InstantiatePart") && !panel.contains("post"),
+        panel.contains("on Instance") && !panel.contains("post"),
         "the panel says the node by the landed label: {panel}"
     );
 }
