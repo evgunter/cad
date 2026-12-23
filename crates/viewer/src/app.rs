@@ -2290,14 +2290,8 @@ impl ViewerApp {
             let tool_edit = self.tools.commits_open_tool(&op);
             let accepted_op = op.clone();
             let answers = answers_a_save_choice(&op);
-            let takes_away = matches!(
-                op,
-                SessionOp::Undo
-                    | SessionOp::Redo
-                    | SessionOp::DeleteNode { .. }
-                    | SessionOp::DeleteVar { .. }
-            );
-            let typed_for = takes_away.then(|| self.drafts.typed_for(self.session.committed_doc()));
+            let stepped = matches!(op, SessionOp::Undo | SessionOp::Redo);
+            let typed_for = self.drafts.typed_for(self.session.committed_doc());
             // The open tool's picks are held outside the
             // document: a takeover reads where they go, and they follow
             // it at the commit, with the session's selection.
@@ -2427,8 +2421,10 @@ impl ViewerApp {
                         .creation_landed(self.session.committed_doc(), made);
                 }
             }
-            if let Some(was) = typed_for.filter(|_| committed) {
-                let gone = self.drafts.stepped(was, self.session.committed_doc());
+            // Another document's texts went as it took this one's place.
+            if committed && !replaced {
+                let doc = self.session.committed_doc();
+                let gone = self.drafts.fields_gone(typed_for, stepped, doc);
                 notices.extend(gone.iter().map(crate::offer::TextGone::notice));
             }
             // **The one selection the program makes**: a creation's of
@@ -3565,15 +3561,15 @@ impl ViewerApp {
 }
 
 impl eframe::App for ViewerApp {
-    /// Between one frame and the next: settles what egui holds that takes
-    /// an Escape ([`crate::widgets::escape::between_frames`]), and takes
-    /// out of the frame's input a held Escape's repeats, the Escape that
-    /// answers the question on screen, the keys that press the toolbar's
-    /// controls ([`Self::read_keys`]), and each press aimed at what is no
-    /// longer there ([`crate::pane::hold::judge`]). The last reads the
-    /// pointer's events alone, the keys' reader no Escape and the first
-    /// two nothing else, so only the order of those two matters: the
-    /// repeats go before the question looks.
+    /// Between one frame and the next. First the frame is handed what it
+    /// does of what has arrived, the keys that press the toolbar's
+    /// controls taken out ([`Self::read_keys`]), so that every reader
+    /// after it, egui's own included, sees one frame's input and no more.
+    /// Then what egui holds that takes an Escape is settled
+    /// ([`crate::widgets::escape::between_frames`]), and a held Escape's
+    /// repeats go, before the question on screen looks for the Escape that
+    /// answers it, and with it each press aimed at what is no longer there
+    /// ([`crate::pane::hold::judge`]).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.read_keys(ctx, raw_input);
         crate::widgets::escape::between_frames(ctx);

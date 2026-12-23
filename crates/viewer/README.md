@@ -63,10 +63,22 @@ keys all read, and a test holds this copy to it.
 - **In a text field, Undo and Redo are the field's first.** Once what
   was typed there since it took the keyboard is taken back, the next
   Undo is the document's, as a click on the button would be. Moving the
-  caret does not count as something to take back.
+  caret does not count as something to take back. While the field holds
+  text that is not entered, a Redo with nothing to put back leaves both
+  alone, and says so. Keys that are held down and began in the field stay
+  the field's: the document is reached by a new press.
 - **Any of these keys but a field's own Undo or Redo leaves the field**,
   as a click on the button does. So what is typed is entered before the
   save, and text that is refused stays, with its reason.
+- **What a person did is done in the order they did it**, even when one
+  slow frame brings all of it: a key is done before what comes after it
+  is read. So a click that comes with a key waits for it. If the thing
+  under the pointer is another one by then, the click is dropped, and the
+  status line says so. The repeats of held keys that piled up in a slow
+  frame are one.
+- **Text typed in a field and not in the document goes with what the
+  field was of**, and the status line says so: by an Undo or a Redo, by
+  the button or by the key, and by a Delete.
 - **A page has only the keys that a browser gives it.** Ctrl+N is the
   browser's, and on a Mac so is ⌘Y, so a page neither says nor reads
   them.
