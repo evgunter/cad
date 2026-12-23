@@ -642,9 +642,10 @@ pub(crate) fn boundary_pieces<T: geom_brep::ScalarLanes>(
 /// **How far the face `f`'s own description `own` stands from `kept`
 /// anywhere over its region**: the displacement's closed-form upper
 /// bound between the two descriptions over the ball holding the face
-/// ([`geom_brep::carrier_eq::displacement_over`]), the ball its
-/// cover's ([`crate::cover::face_cover`]), as a face-pair verdict reads
-/// it.
+/// ([`geom_brep::carrier_eq::displacement_over`]), the ball a
+/// face-pair verdict reads ([`crate::face_balls::face_ball`]). A bigger
+/// ball raises the bound, so it refuses more classes and never holds one
+/// wrongly.
 ///
 /// # Errors
 ///
@@ -659,11 +660,7 @@ fn region_bound<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<T, ClassUnread> {
     let record = body.proven_face(f).record();
-    // cover-reader: refuses — a moved face's cover ball is the region the class reading bounds the distance between its own description and the kept record over (carrier_eq::displacement_over): a bigger cover levers the tilt over a longer reach and raises the bound, so it refuses more classes and never holds one wrongly
-    let ball = crate::cover::face_cover(body, f, band)
-        .ok()
-        .and_then(|cover| geom_brep::ExtentBall::of_cover(&cover).readable())
-        .ok_or(ClassUnread::RegionUnread)?;
+    let ball = crate::face_balls::face_ball(body, f, band).ok_or(ClassUnread::RegionUnread)?;
     let no_bound = ClassUnread::NoBound(own.kind());
     let a = crate::face_normal::carrier_desc_on(record, own).ok_or(no_bound)?;
     let b = crate::face_normal::carrier_desc_on(record, kept).ok_or(no_bound)?;
