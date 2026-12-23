@@ -51,13 +51,26 @@ stops and the set's piece, and
 `near_run::…::an_edges_start_is_its_own_span_in_even_pieces`, a start against
 its closed form.
 
-**The same edge was read whole again in three more places**, which read what it
-keeps now: a part's distance to a face (`part_distance::read_to_face`) started
-every edge of the face for every part, and twice on a face with a seam; and a
-cell's ball read each edge's cover again for every cell
-(`cell_region::clear_of_boundary`, `Ball::clear_of_edge`). The cover is the
-one the start reads, except on a periodic edge off its base turn, which a run
-cuts in its base turn.
+**The same edge was read again in three more places**, which read what it
+keeps now:
+
+- a part's distance to a face (`part_distance::read_to_face`) started every
+  edge of the face for every part, and again on a face with a seam
+  (`distance_to_trim`). Row:
+  `part_distance::rows::a_parts_reading_starts_the_edges_that_are_held`;
+- the first set of a part's feet is about the whole part
+  (`part_distance::near_piece`), an edge its run had started;
+- a cell's ball read each edge's cover again for every cell
+  (`cell_region::clear_of_boundary`, `Ball::clear_of_edge`). It reads the one
+  the edge keeps (`cover::run_edge_nearest`), which is the start's too, but on
+  two kinds: a line, whose start takes no cover, and a periodic spline off its
+  base turn, which a run cuts in its base turn. A spline edge's was already
+  kept, by its carrier, in a form that is cheaper to ask
+  (`Curve3::nearest_over`), and is still read there.
+
+**Across questions the lifted boundary is still made anew**: a face's stops
+live as long as one `RegionMemo`, so its edges are started once for each
+question. A rim's edge is one for the whole walk, and its start with it.
 
 **After** (the two builds side by side, in the table's rows): the circles on
 cylinders 0.5 to 1.2 s, median 0.9 (before, in the same run, 2.8 to 6.5,
