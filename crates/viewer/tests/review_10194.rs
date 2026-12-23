@@ -168,6 +168,212 @@ fn review_a_delete_lands_beside_a_stranded_member() {
     assert!(session.committed_doc().node(union).is_some());
 }
 
+/// **Every door a person has over a stranded source answers**: the group
+/// list, the take-overs, the bundle, a create and a re-point, each over a
+/// document whose named source lost its body. No panic; and the kernel's
+/// `SourceBodyGone` only where the press inserts a placement of it.
+#[test]
+fn review_each_door_answers_over_a_stranded_source() {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use viewer::session::{BooleanSpec, PatternRuleSpec, PlaceTarget, PlacementBase};
+    let tol = Tol::witness();
+    let build = |strand: bool| {
+        let (doc, [first, second], [bracket, spare]) = two("rv-10194-doors");
+        let copy = |doc: &Doc<ProfileProgram>, of: Operand| {
+            let (doc, id) = step(doc, insert(common::world_place(of))).unwrap();
+            (doc, id.unwrap())
+        };
+        let (doc, a) = copy(&doc, Operand::Var(bracket));
+        let (doc, b) = copy(&doc, second.into());
+        let (doc, c) = copy(&doc, second.into());
+        let mut session = common::inline_without_door(doc, tol);
+        let out = session.perform(SessionOp::SetProduct {
+            bodies: vec![a.into(), b.into()],
+        });
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        let mut doc = session.committed_doc().clone();
+        if strand {
+            doc = step(&doc, DocEdit::DeleteNode { id: first }).unwrap().0;
+        }
+        (doc, second, [a, b, c], [bracket, spare])
+    };
+    let (_, second, [a, b, c], [bracket, spare]) = build(true);
+    let row = || PatternRuleSpec::Linear {
+        direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::X),
+        spacing: common::len(0.05),
+    };
+    let on = |read: Operand| BooleanSpec::Union(vec![b.into(), read.into()]);
+    let boolean = |spec| SessionOp::AddBoolean {
+        spec,
+        relates: Vec::new(),
+    };
+    let shared = build(true).0;
+    let bundle = |placement: RecipeNodeId, target, fewer: bool| {
+        let node = shared.node(placement).unwrap().authored(&shared);
+        let held = node.bundle().unwrap().to_vec();
+        let keep = held.len() - usize::from(fewer);
+        SessionOp::SetBundle {
+            placement,
+            base: PlacementBase {
+                target: node.placement_target().unwrap().clone(),
+                constraints: held.clone(),
+            },
+            target,
+            constraints: held[..keep].to_vec(),
+        }
+    };
+    let ops = vec![
+        (
+            "list: add the free copy",
+            SessionOp::AddToProduct {
+                node: c,
+                body: None,
+            },
+        ),
+        (
+            "list: take the live out",
+            SessionOp::TakeFromProduct {
+                node: b,
+                body: None,
+            },
+        ),
+        (
+            "list: take the stranded out",
+            SessionOp::TakeFromProduct {
+                node: a,
+                body: None,
+            },
+        ),
+        (
+            "list: whole",
+            SessionOp::SetProduct {
+                bodies: vec![a.into(), b.into(), c.into()],
+            },
+        ),
+        (
+            "list: the source",
+            SessionOp::SetProduct {
+                bodies: vec![Operand::Var(bracket)],
+            },
+        ),
+        ("list: into the world", SessionOp::ProductIntoWorld),
+        (
+            "bundle: as it stands",
+            bundle(a, PlaceTarget::Space(VarId::WORLD), false),
+        ),
+        (
+            "bundle: one fewer",
+            bundle(a, PlaceTarget::Space(VarId::WORLD), true),
+        ),
+        (
+            "bundle: into a new space",
+            bundle(a, PlaceTarget::NewSpace, false),
+        ),
+        (
+            "bundle: the live copy, one fewer",
+            bundle(b, PlaceTarget::Space(VarId::WORLD), true),
+        ),
+        ("own space", SessionOp::IntoOwnSpace { placement: a }),
+        ("take-over: union with the copy", boolean(on(a.into()))),
+        (
+            "take-over: union with the source",
+            boolean(on(Operand::Var(bracket))),
+        ),
+        ("take-over: union beside", boolean(on(c.into()))),
+        (
+            "take-over: pattern of the copy",
+            SessionOp::AddPattern {
+                input: a.into(),
+                count: 2,
+                rule: row(),
+            },
+        ),
+        (
+            "take-over: pattern of the source",
+            SessionOp::AddPattern {
+                input: Operand::Var(bracket),
+                count: 2,
+                rule: row(),
+            },
+        ),
+        (
+            "take-over: fused of the source",
+            SessionOp::AddFusedPattern {
+                input: Operand::Var(spare),
+                count: 2,
+                rule: row(),
+            },
+        ),
+        (
+            "place the source",
+            SessionOp::Place {
+                body: Operand::Var(bracket),
+                target: Operand::Var(VarId::WORLD),
+                name: None,
+            },
+        ),
+        (
+            "place the copy",
+            SessionOp::Place {
+                body: a.into(),
+                target: Operand::Var(VarId::WORLD),
+                name: None,
+            },
+        ),
+        (
+            "re-point",
+            SessionOp::RepointPlacements {
+                source: bracket,
+                onto: second.into(),
+            },
+        ),
+        (
+            "re-point the other onto it",
+            SessionOp::RepointPlacements {
+                source: spare,
+                onto: Operand::Var(bracket),
+            },
+        ),
+        ("delete the live copy", SessionOp::DeleteNode { node: b }),
+        (
+            "delete the stranded copy",
+            SessionOp::DeleteNode { node: a },
+        ),
+        (
+            "delete the live body",
+            SessionOp::DeleteNode { node: second },
+        ),
+        ("delete the source", SessionOp::DeleteVar { var: bracket }),
+    ];
+    let mut panicked = Vec::new();
+    let mut gone = Vec::new();
+    for (what, op) in ops {
+        for strand in [false, true] {
+            let mut session = common::inline_without_door(build(strand).0, tol);
+            session.pump();
+            let ran = catch_unwind(AssertUnwindSafe(|| {
+                let out = session.perform(op.clone());
+                session.pump();
+                out.refusal
+            }));
+            let state = if strand { "stranded" } else { "live" };
+            match ran {
+                Ok(None) => println!("{what} [{state}]: took"),
+                Ok(Some(refused)) => {
+                    println!("{what} [{state}]: {}", viewer::shown(&refused));
+                    if format!("{refused:?}").contains("SourceBodyGone") {
+                        gone.push((what, strand));
+                    }
+                }
+                Err(_) => panicked.push((what, strand)),
+            }
+        }
+    }
+    println!("refused as gone: {gone:?}");
+    assert!(panicked.is_empty(), "{panicked:?}");
+    assert!(gone.iter().all(|&(_, strand)| strand), "{gone:?}");
+}
+
 /// **What a question the Place tool asks does as the document moves under
 /// it**, by each of its doors.
 mod asked {
