@@ -16,9 +16,9 @@ use viewer::session::{DocSession, SessionOp};
 use viewer::test_support::len;
 
 /// An 80 × 50 × 6 mm plate with two vertical edges of one 50 mm side
-/// filleted at 40 mm, the app open on it with the fillet selected. The
-/// radius is the variable `r` where `by_variable`.
-fn refused(label: &str, by_variable: bool) -> (Driver, RecipeNodeId) {
+/// filleted at 40 mm. The radius is the variable `r` where
+/// `by_variable`.
+fn filleted(label: &str, by_variable: bool) -> (DocSession, RecipeNodeId) {
     let tol = Tol::witness();
     let doc = pncad::document::Doc::empty_derived(label, tol);
     let mut session = DocSession::inline(doc, tol);
@@ -63,18 +63,29 @@ fn refused(label: &str, by_variable: bool) -> (Driver, RecipeNodeId) {
         }
     }
     session.pump();
-    let doc = session.committed_doc().clone();
-    let mut driver = Driver::start_on(common::tempdir(label).join("prefs.toml"), tol, Some(doc))
-        .expect("the app starts");
+    (session, fillet)
+}
+
+/// The app open on [`filleted`]'s document, the fillet selected.
+fn shown(label: &str, session: &DocSession, fillet: RecipeNodeId) -> Driver {
+    let mut driver = Driver::start_on(
+        common::tempdir(label).join("prefs.toml"),
+        Tol::witness(),
+        Some(session.committed_doc().clone()),
+    )
+    .expect("the app starts");
     driver.settle().expect("settles");
     driver.select(fillet).expect("selects");
     driver.settle().expect("settles");
-    assert!(!builds(&driver, fillet), "the premise: 40 mm is refused");
-    (driver, fillet)
+    assert!(
+        !builds(driver.session(), fillet),
+        "the premise: 40 mm is refused"
+    );
+    driver
 }
 
-fn builds(driver: &Driver, node: RecipeNodeId) -> bool {
-    (driver.session().evaluation().expect("landed"))
+fn builds(session: &DocSession, node: RecipeNodeId) -> bool {
+    (session.evaluation().expect("landed"))
         .node_error(node)
         .is_none()
 }
@@ -98,7 +109,9 @@ fn assert_offered(driver: &Driver) {
 /// is refused when typed.
 #[test]
 fn driven_the_radius_offered_to_two_blends_builds_when_typed() {
-    let (mut driver, fillet) = refused("blend-remedy-typed", false);
+    let label = "blend-remedy-typed";
+    let (session, fillet) = filleted(label, false);
+    let mut driver = shown(label, &session, fillet);
     assert_offered(&driver);
     driver.click("radius…", 0).expect("the offer");
     driver.settle().expect("settles");
@@ -111,7 +124,7 @@ fn driven_the_radius_offered_to_two_blends_builds_when_typed() {
         .expect("commits");
     driver.settle().expect("settles");
     assert!(
-        builds(&driver, fillet),
+        builds(driver.session(), fillet),
         "24.9 mm typed is refused: {}",
         driver.dump()
     );
@@ -121,6 +134,15 @@ fn driven_the_radius_offered_to_two_blends_builds_when_typed() {
 /// size, and the variable set to it builds.
 #[test]
 fn driven_a_radius_by_variable_is_offered_the_size_its_variable_builds_at() {
-    let (driver, _) = refused("blend-remedy-variable", true);
-    assert_offered(&driver);
+    let label = "blend-remedy-variable";
+    let (mut session, fillet) = filleted(label, true);
+    assert_offered(&shown(label, &session, fillet));
+    let var = (session.committed_doc().var_named("r")).expect("r is declared");
+    let set = session.perform(SessionOp::SetVariableText {
+        var,
+        text: "24.9 mm".to_owned(),
+    });
+    assert!(set.refusal.is_none(), "{:?}", set.refusal);
+    session.pump();
+    assert!(builds(&session, fillet), "r = 24.9 mm is refused");
 }
