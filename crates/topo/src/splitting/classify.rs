@@ -1002,7 +1002,7 @@ mod tests {
                 Err(CrossWhy::Pose(PoseRefusal::InBand {
                     rung: PoseRung::Kappa,
                     diag,
-                })) if matches!(diag.predicate, Some("curve_face_end_run_at" | "curve_face_end_run_off"))
+                })) if diag.predicate == Some("curve_face_end_run_off")
             ),
             "a dip in the zero band beside a far end in the gap refuses on its run: {touch:?}"
         );

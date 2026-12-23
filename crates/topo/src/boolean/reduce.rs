@@ -11733,29 +11733,23 @@ mod end_rule_rows {
     /// farthest off this reader can meet a root `9.5ε` along; the end
     /// `10.5ε` off is `cross`'s placement's row. The end stands in the
     /// gap too, so the root's place turns on its run as well as its
-    /// chord: the refusal quotes whichever binds first, the end's own
-    /// reading (`curve_face_end_run_at`, or the run's question whether an
-    /// end of it is off, `curve_face_end_run_off`) where the sphere brings it in
-    /// under the chord (C5's end rule).
+    /// chord, and each refusal quotes the reading that binds first: the
+    /// run's question whether its end is off (`curve_face_end_run_off`),
+    /// which the sphere brings in under the chord (C5's end rule).
     #[test]
     fn a_root_near_an_end_no_run_joins_it_to_escalates() {
         let pole = Point3::new(0.0, 0.0, -1.0);
-        for (along, sin) in [(9.5, 1.0), (3.0, 1.0), (3.0, 0.5)] {
-            let got = read(pole, into(sin), along);
-            assert!(
-                matches!(&got, Err(BooleanError::Escalated { diag, .. })
-                if matches!(
-                    diag.predicate,
-                    Some(
-                        "curve_pair_span_end_chord"
-                            | "curve_face_end_run_at"
-                            | "curve_face_end_run_off"
-                    )
-                )),
-                "a root {along}ε along from a start {}ε off: {got:?}",
-                along * sin
-            );
-        }
+        let quoted: Vec<_> = [(9.5, 1.0), (3.0, 1.0), (3.0, 0.5)]
+            .into_iter()
+            .map(|(along, sin)| match read(pole, into(sin), along) {
+                Err(BooleanError::Escalated { diag, .. }) => diag.predicate,
+                got => panic!(
+                    "a root {along}ε along from a start {}ε off: {got:?}",
+                    along * sin
+                ),
+            })
+            .collect();
+        assert_eq!(quoted, [Some("curve_face_end_run_off"); 3]);
     }
 
     /// **A joined run the face's boundary cuts between a root on the face

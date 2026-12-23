@@ -1182,10 +1182,11 @@ impl<'a, T: Decide> Span<'a, T> {
     /// its place; where they differ, the place turns on a run the band
     /// does not read, and the root escalates over it
     /// ([`RootUnplaced::Run`]); where its chord is in the gap too, it
-    /// escalates on the chord as it would alone ([`RootUnplaced::Band`]),
-    /// quoting the run's reading where that binds first
+    /// escalates on the chord as it would alone ([`RootUnplaced::Band`]).
+    /// Either quotes, of the readings it turns on (the uncertain runs',
+    /// and the chord's where that is in the gap), the one that binds first
     /// (`MarginDiag::binds_before`), so the tolerance it offers decides
-    /// both. A run [`RunReading::Unread`] joins
+    /// them all. A run [`RunReading::Unread`] joins
     /// nothing, and the root is placed by its chords.
     ///
     /// # Errors
@@ -1247,7 +1248,17 @@ impl<'a, T: Decide> Span<'a, T> {
         if readings.iter().all(|place| RootShape::of(place) == shape) {
             return first.map_err(RootUnplaced::Band);
         }
-        let diag = uncertain.iter().find_map(|&(.., diag)| diag);
+        // The uncertain runs' reading that binds first.
+        let diag = uncertain
+            .iter()
+            .filter_map(|&(.., diag)| diag)
+            .reduce(|a, b| {
+                if a.margin.binds_before(b.margin) {
+                    a
+                } else {
+                    b
+                }
+            });
         let run = uncertain
             .iter()
             .map(|&(_, Run { root, end }, _)| (root.min(end), root.max(end)))

@@ -4,7 +4,7 @@ kind: issue
 title: a ring composite's near pass a little short of its span's stop, within the zero band, is answered with no meeting and no window
 status: open
 opened: 2026-12-23
-priority: P1
+priority: P0
 cost: M
 refs: []
 ---
@@ -25,3 +25,7 @@ The row fails alike on main (`2fdfa6f2e74`) and on the branch's head, so it is n
 ## What would close it
 
 Find where the walk drops the pass (the composite's descent past the stretch it reads clear, or the stop's piece): the pass must come back as a touch meeting or a window over it. Then pin the seed's carrier and plane as a deterministic row beside the fix.
+
+## Band
+
+P0, not P1 (PR 9793's review, 2026-12-23): a carrier within the zero band answered `Ok` with no meeting and no window is a live silent wrong answer, the class the gap-end P0 closed, on the composite door. No measured rarity stands against it: the one draw is the fuzz row's, and how often a seed draws it is not measured.
