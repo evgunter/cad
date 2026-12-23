@@ -87,10 +87,9 @@ use std::sync::Arc;
 
 use crate::body::Body;
 use crate::chain_parity::{ChainPiece, Gap, PieceBox, RayQuery, gap, ray_parity_as};
-use crate::entity::{EntityId, FaceKey, HalfEdgeKey, LoopKey};
+use crate::entity::{FaceKey, LoopKey};
 use crate::joint::Deck;
 use crate::joint::Winding;
-use crate::live::proven;
 use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, Side, SplineTrimGap};
 use crate::validate::decide;
 
@@ -875,7 +874,7 @@ impl<T: Decide> TrimChart<T> {
                 let d = [T::without_tangent(by.x), T::without_tangent(by.y)];
                 run = run.iter().map(|p| p.shifted(d)).collect();
             }
-            if !walks_forward(body, row.half_edge) {
+            if !row.plus {
                 run = run.into_iter().rev().map(Piece::reversed).collect();
             }
             close_gap(
@@ -2423,12 +2422,6 @@ fn close_gap<S: Decide<Value = S>>(chain: &mut Vec<Piece<S>>, to: Node<S>) {
             chain.push(Piece::segment(from, to));
         }
     }
-}
-
-/// Whether the loop walks `he`'s edge forward in the carrier parameter.
-fn walks_forward<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> bool {
-    let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-    proven(&body.edges, edge, EntityId::Edge).he_plus == he
 }
 
 /// **An image's pieces over its edge's span `[t0, t1]`**, forward, held
