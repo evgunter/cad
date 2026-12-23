@@ -62,3 +62,20 @@ The first two name this row's search on main. The other two are on the same
 plate, so this cause is likely for them and is **inferred**. PR 10097, which
 changes the same loop's steps and moves `plate_param`'s decisions, merged after
 that run; whether any of the four is still red with it is not measured.
+
+## Four revalue rows red beside it (2026-12-23, from PR 9852)
+
+`revalue_corpus::revalue_boss_union`, `revalue_plate_param` and their two
+`_apart_to_its_parting` forms fail on main `16328afb9f` alone (probe run
+51336257797, default ε): "a decision the f64 channel escalated", 21 of them for
+`boss_union` and 10 for `plate_param`. The message counts them and names none.
+The first two passed on PR 9852's branch at `a59b3bd8e6`, whose main has no
+PR 9799 (run 51273398748); the two `_apart` forms were off their pins there
+already, for the cause `main-red-three-revalue-rows-move-off-their-pins-on-eb7d6574d6`
+holds.
+
+This row's cause is **inferred** for them: both records hold
+`curve_face_near_surface` decisions (45 and 24), and an undecided probe left on
+the record is what the test refuses. `plate_param` also parts on a
+`curve_face_stretch_order` tie at ±1e-23, which PR 10097 is about. It merged
+after that main; whether any of the four is still red with it is not measured.
