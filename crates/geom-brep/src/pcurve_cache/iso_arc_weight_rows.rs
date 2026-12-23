@@ -131,6 +131,10 @@ impl ArcRow {
         (pts, w)
     }
 
+    pub(super) fn carrier_for_probe(&self) -> Curve3<f64> {
+        self.carrier()
+    }
+
     fn carrier<T: Real>(&self) -> Curve3<T> {
         let f = T::from_f64;
         Curve3::circle(

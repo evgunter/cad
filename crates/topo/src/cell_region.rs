@@ -339,6 +339,43 @@ fn placement_band<T: geom_core::Real>(
     rounded: Interval,
     band: Band,
 ) -> Band {
+    use crate::spline_stops::mutant;
+    let spline = surface.spline_chart().is_some();
+    let mut altered: Vec<BoundaryStop>;
+    let boundary = if spline {
+        altered = boundary.to_vec();
+        let least = altered
+            .iter()
+            .filter_map(|s| match s {
+                BoundaryStop::Twice(StopError::Certified(m)) => Some(*m),
+                _ => None,
+            })
+            .fold(f64::INFINITY, f64::min);
+        let any = altered.iter().any(|s| matches!(s, BoundaryStop::Twice(_)));
+        if any && mutant("twice-whole-band") {
+            return band;
+        }
+        if mutant("twice-ignored") {
+            altered.retain(|s| !matches!(s, BoundaryStop::Twice(_)));
+        }
+        for s in &mut altered {
+            if let BoundaryStop::Twice(StopError::Certified(m)) = s {
+                if mutant("twice-lesser") {
+                    *m = least;
+                } else if mutant("twice-tenth") {
+                    *m *= 0.1;
+                } else if mutant("twice-quarter") {
+                    *m *= 0.25;
+                }
+            }
+        }
+        if mutant("whole-band") {
+            return band;
+        }
+        &altered[..]
+    } else {
+        boundary
+    };
     let twice = boundary
         .iter()
         .map(|stop| match stop {
@@ -346,7 +383,7 @@ fn placement_band<T: geom_core::Real>(
             _ => 0.0,
         })
         .fold(0.0_f64, f64::max);
-    let band = if twice > band.escalate() {
+    let band = if twice > band.escalate() && !mutant("past-band-dropped") {
         Band::new(twice, 2.0 * twice).unwrap_or(band)
     } else {
         band
@@ -372,7 +409,7 @@ fn placement_band<T: geom_core::Real>(
                 return band;
             };
             let m = worst.max(geom_core::tolerance::ADMISSION_FLOOR) + rounded;
-            (m, 2.0 * m)
+            if mutant("as-analytic") { (worst / 2.0, worst) } else if mutant("half-band") { (m / 2.0, m) } else if mutant("four") { (m, 4.0 * m) } else { (m, 2.0 * m) }
         }
         None => (worst / 2.0, worst),
     };
@@ -620,13 +657,20 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
             .get(&half.start)
             .copied()
             .unwrap_or(StopError::Band);
+        let at = if charted.is_some() && crate::spline_stops::mutant("vertex-zero") {
+            StopError::Certified(0.0)
+        } else {
+            at
+        };
         stops.push(BoundaryStop::Vertex(point, at));
         let Some(arc) = arc else {
             continue;
         };
-        if !(on_face(e.record().he_plus) && on_face(e.record().he_minus)) {
+        if !(on_face(e.record().he_plus) && on_face(e.record().he_minus))
+            || (charted.is_some() && crate::spline_stops::mutant("twice-as-arc"))
+        {
             stops.push(BoundaryStop::Arc(arc, error));
-        } else if charted.is_some() {
+        } else if charted.is_some() && !crate::spline_stops::mutant("twice-not-entered") {
             stops.push(BoundaryStop::Twice(error));
         }
     }

@@ -40,9 +40,19 @@ impl<T: CertifiedBounds> PcurveCache<T> {
         let chart = surface.spline_chart()?;
         let carrier = carrier.read_brackets();
         let span = (self.param_start, self.param_end).read_brackets();
+        // PROBE: the reviewer's mutants, by name in the environment.
+        let mutant = |m: &str| std::env::var("STOPS_MUTANT").is_ok_and(|v| v == m);
+        let span = if mutant("half-span") {
+            let half = Interval::from_bounds(0.5, 0.5);
+            (span.0, span.0 + (span.1 - span.0) * half)
+        } else {
+            span
+        };
         // The premise the certificate's check 2 gives `fitted_lane`, which
         // reads the ends' brackets and not whether they stand for a value.
-        span.0.certified_bracket().and(span.1.certified_bracket())?;
+        if !mutant("span-unasked") {
+            span.0.certified_bracket().and(span.1.certified_bracket())?;
+        }
         let net = |image: &Arc<geom::NurbsCurve2<T>>| {
             fitted_lane(
                 &carrier,
@@ -87,6 +97,16 @@ impl<T: CertifiedBounds> PcurveCache<T> {
             | Pcurve::Spiric { .. }
             | Pcurve::Projected(_) => return None,
         };
-        Some(certified_hi(envelope)).filter(|hi| hi.is_finite())
+        let hi = certified_hi(envelope);
+        let hi = if mutant("mid") {
+            geom_core::Bounds::lo(envelope) * 0.5 + 0.5 * geom_core::Bounds::hi(envelope)
+        } else if mutant("net-lower")
+            && matches!(self.pcurve, Pcurve::Fitted(_) | Pcurve::General(_))
+        {
+            hi * (1.0 - 1e-15)
+        } else {
+            hi
+        };
+        Some(hi).filter(|hi| hi.is_finite())
     }
 }

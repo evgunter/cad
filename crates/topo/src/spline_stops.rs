@@ -68,17 +68,64 @@ pub(crate) fn edge_error<T: CertifiedBounds>(
     surface: &Surface<T>,
     band: Band,
 ) -> StopError {
+    let mate = {
+        let e = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+        let e = proven(&body.edges, e, EntityId::Edge);
+        if e.he_plus == he { e.he_minus } else { e.he_plus }
+    };
+    let twice = body.face_of_linked(he) == body.face_of_linked(mate);
+    let he = if mutant("mate") || (twice && mutant("twice-other")) { mate } else { he };
     let Some(row) = body.pcurve(he) else {
         return StopError::Band;
     };
     let ends = |(a, b): (T, T)| Some([a.certified_bracket()?, b.certified_bracket()?]);
     let spans = (ends(row.params()), ends(curve.params()));
-    if spans.0.is_none() || spans.0 != spans.1 {
+    if (spans.0.is_none() || spans.0 != spans.1) && !mutant("span-drop") {
         return StopError::Band;
     }
     let (error, _) =
         geom_core::k_stats::detached(|| row.trim_error(curve.stored_carrier(), surface, band));
+    if mutant("off-carrier") {
+        return StopError::Certified(off_carrier(row, curve, surface));
+    }
     error.map_or(StopError::Band, StopError::Certified)
+}
+
+/// PROBE: the reviewer's mutants, by name in the environment.
+pub(crate) fn mutant(m: &str) -> bool {
+    std::env::var("STOPS_MUTANT").is_ok_and(|v| v == m)
+}
+
+/// PROBE: the edge's distance from the carrier, by feet from its image.
+fn off_carrier<T: CertifiedBounds>(
+    row: &geom_brep::PcurveCache<T>,
+    curve: &geom_brep::EdgeCurve<T>,
+    surface: &Surface<T>,
+) -> f64 {
+    let mid = |x: Interval| 0.5 * (geom_core::Bounds::lo(x) + geom_core::Bounds::hi(x));
+    let (t0, t1) = row.params();
+    let s = surface.read_brackets();
+    let mut worst = 0.0_f64;
+    for k in 0..=8 {
+        let t = t0 + (t1 - t0) * T::from_f64(f64::from(k) / 8.0);
+        let c = curve.stored_carrier().eval(t).map(Interval::from_certified).map(mid);
+        let p = row.pcurve().eval(t).map(Interval::from_certified);
+        let (mut u, mut v) = (mid(p.x), mid(p.y));
+        let mut d = f64::NAN;
+        for _ in 0..6 {
+            let j = s.jet(Interval::from_bounds(u, u), Interval::from_bounds(v, v));
+            let (q, a, b) = (j.point.map(mid), j.du.map(mid), j.dv.map(mid));
+            let r = c - q;
+            d = r.norm();
+            let (aa, ab, bb) = (a.dot(a), a.dot(b), b.dot(b));
+            let (ra, rb) = (r.dot(a), r.dot(b));
+            let det = aa * bb - ab * ab;
+            u += (ra * bb - rb * ab) / det;
+            v += (rb * aa - ra * ab) / det;
+        }
+        worst = worst.max(d);
+    }
+    worst
 }
 
 /// **The error of each vertex on a loop of the spline face `face`**: the
@@ -110,7 +157,7 @@ pub(crate) fn vertex_errors<T: Decide + CertifiedBounds>(
     let Ok(widest) = Band::new(0.5 * band.escalate(), band.escalate()) else {
         return errors;
     };
-    let (periods, _) = geom_core::k_stats::detached(|| ChartPeriods::of(surface, widest));
+    let (periods, _) = geom_core::k_stats::detached(|| ChartPeriods::of(surface, if mutant("closure-zero") { band } else { widest }));
     let lifted = surface.read_brackets();
     let Some(chart) = lifted.spline_chart() else {
         return errors;
@@ -141,6 +188,15 @@ pub(crate) fn vertex_errors<T: Decide + CertifiedBounds>(
             };
             let at = at.map(Interval::from_certified);
             let joint = lift.joint_reading(i, false);
+            let joint = if mutant("joint-own") {
+                [joint[2]; 3]
+            } else if mutant("joint-meet") {
+                [joint[0]; 3]
+            } else if mutant("joint-arriving") {
+                [joint[1]; 3]
+            } else {
+                joint
+            };
             let error = hull(joint.map(|p| p.x))
                 .zip(hull(joint.map(|p| p.y)))
                 .and_then(|(bu, bv)| farthest(&lifted, (u.within(bu)?, v.within(bv)?), at))
@@ -220,6 +276,11 @@ fn farthest(
 }
 
 #[cfg(test)]
+#[path = "spline_stops_second_probe.rs"]
+#[allow(clippy::all, clippy::unwrap_used, clippy::panic)]
+mod second_probe;
+
+#[cfg(test)]
 #[path = "spline_stops_rows.rs"]
 #[allow(clippy::unwrap_used, clippy::panic)]
-mod rows;
+pub(crate) mod rows;
