@@ -1958,7 +1958,7 @@ fn a_crossing_clear_of_the_trim_over_a_box_leaves_nothing_undecided() {
             Interval::zero(),
             Interval::from_f64(0.5),
         ),
-        dir: geom::stated_direction(Vec3::unit_x()).fixture_at(geom_core::lift::Embed),
+        dir: geom::stated_direction(Vec3::unit_x()).fixture_at(Interval::from_f64),
     });
     let run = (Interval::zero(), Interval::one());
     let bracket = geom_core::k_stats::Bracket::open();
