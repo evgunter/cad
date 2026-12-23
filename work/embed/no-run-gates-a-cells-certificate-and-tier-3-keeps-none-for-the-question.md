@@ -141,5 +141,8 @@ arms, with main's own receipts: the lid's pair, and the tongue's `A`, `F`
 at `f64` (2,045 splits and 9 cells certified of a budget of 2,048, on
 main and under the mutant alike). They differ at one arm: the length at
 the carrier arm alone refuses the lid, and the tongue is refused by it at
-both or not at all. The two `sweep` rows were read on main by the unit's
-author, and were not asked under the mutant.
+both or not at all. What the two `sweep` rows read on main
+is the unit's author's measurement. With the length back at both arms
+neither had answered in 19 minutes, where the two take 21 s together
+without it on the same unoptimised binary: a long walk, and no verdict
+read.
