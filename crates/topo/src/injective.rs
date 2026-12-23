@@ -14548,6 +14548,8 @@ fn up_to_the_vertex<'a>(
 ///    `V` meets it ([`only_copy_through`]).
 /// 3. `E` strictly advances across the columns wherever it is in `R`, one
 ///    run from `V` ([`leaves_line`]), and reaches the far column inside `R`.
+///    No row reaches a curve that turns back in `R`: its far end or its next
+///    copy is refused by step 2 first, so this states the premise.
 ///
 /// **Why the region holds the face's part of the cell.** Take a point `p`
 /// of the face in `R`, which is convex and holds `V`, and the segment from
@@ -56751,6 +56753,35 @@ mod presentation_rows {
         }
     }
 
+    /// **A copy of the next edge a turn on that meets the cell is not read
+    /// past** ([`only_copy_through`]): the cylinder's corner of [`leaning`],
+    /// its next edge a helix back from `V`, rising a thousandth of its
+    /// azimuth. Under a turn long the corner is read; a turn and more long
+    /// it passes `V`'s ruling again inside the cell, where the face ends at
+    /// it. Red if the edges' other copies are not scanned.
+    #[test]
+    fn a_next_edge_whose_turn_before_passes_through_the_cell_is_not_read() {
+        const RISE: f64 = 1e-3;
+        let phi = 0.3_f64;
+        let v = phi.sin();
+        let local = at_the_corner();
+        for (back, read) in [(1.0, true), (TURN + 0.3, false)] {
+            let (s, mut b) = leaning((phi, true));
+            b.edges[1] = harmonic_rim(
+                2,
+                [3, 1],
+                harmonic([0.0, v + RISE * phi], 1.0, (0.0, 0.0, -RISE)),
+                (phi - back, phi),
+            );
+            b.vertices
+                .insert(vertex(3), on_cyl(phi - back, v + RISE * back));
+            let h = 0.01;
+            let x = lean_piece(1, &s, &b, &local, ((phi - h, phi + h), (v - h, v + h)));
+            let got = along_the_next_edge(&x, 0, 1, vertex(1), band());
+            assert_eq!(got.is_some(), read, "{back} back");
+        }
+    }
+
     /// **A corner of a straight angle or more is not read so**
     /// ([`along_the_next_edge`], step 1): the face holds the ellipse
     /// continued, which no region up to `V` does. Red if step 1 is dropped.
@@ -59976,7 +60007,8 @@ mod presentation_rows {
     /// ([`along_the_next_edge`]), the edge `shared` shared: `None` where the
     /// corner is not read so, else the first point of a grid over the cell
     /// that is the face's and lies outside the rectangle, or below the shared
-    /// conic in its column, by more than the polyline's sag.
+    /// conic in its column, by more than the polyline's sag; or that the
+    /// conic crosses a column of it twice.
     fn missed_along_the_next_edge(
         (b, poly): (&Boundary, &[(f64, f64)]),
         (re, o): (f64, &NextConic),
@@ -60004,7 +60036,7 @@ mod presentation_rows {
         } else {
             o.sweep
         };
-        let run: Vec<[f64; 2]> = (0..=20_000)
+        let whole: Vec<[f64; 2]> = (0..=20_000)
             .map(|k| {
                 let t = sweep * f64::from(k) / 20_000.0;
                 let p = if shared == 0 {
@@ -60014,8 +60046,17 @@ mod presentation_rows {
                 };
                 in_frame(&q, [p.0, p.1])
             })
-            .take_while(|p| p[0] <= q.x.1 * 1.01)
             .collect();
+        // One run from the vertex: once past the far column, it is not back
+        // inside the rectangle, and before that it advances.
+        let far = (whole.iter().position(|p| p[0] > q.x.1)).unwrap_or(whole.len());
+        let (run, rest) = whole.split_at(whole.len().min(far + 1));
+        let inside = |p: &[f64; 2]| {
+            0.0 < p[0] && p[0] < q.x.1 - SAG && q.y.0 + SAG < p[1] && p[1] < q.y.1 - SAG
+        };
+        if !run.windows(2).all(|w| w[0][0] < w[1][0]) || rest.iter().any(inside) {
+            return Some(Some("the shared conic crosses a column twice".to_owned()));
+        }
         let below = |p: [f64; 2]| {
             let i = run.partition_point(|r| r[0] < p[0]);
             (0 < i && i < run.len()) && {
