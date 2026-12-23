@@ -11,16 +11,16 @@
 
 Take every body that could be had by moving this one's boundary points by less than ε. A claim on its volume *holds* if none of them is past the bound by more than the claim's stated tolerance, *fails* if all of them are, and is otherwise undecided. The means: widen the certified enclosure by δ, a bound on what such a move can change, and read the widened enclosure alone.
 
-**The approved δ** is a sum: over faces, the sweep of each face by its own two curvatures up to ε; over edges, a tube of radius ε about each and a ball at its ends; a ball for each lone vertex. For a spline cell whose unit normals all satisfy `n·a ≥ cosθ > 0` for one direction `a`: `ε·A/cosθ + π(ε/cosθ)²·border + (4π/3)(ε/cosθ)³` for each border curve. Where a cell has no such direction: the cell's box grown by ε.
+**δ** (`geom_brep::boundary_move`, whose module docs argue it): what lies within ε of the boundary on one side, counted by nearest points. A nearest point inside a face stands under the face's normal, and those points are bounded by the face's own curvatures; one on an edge is in a tube about it. A spline face's curvature is not read: its chart is cut into parts whose normals stand near one axis, and what leans past a part's border is an upright cylinder carried along it; a part with no such axis is held in a ball. The orchestrator has read the argument once and found no gap, which is one reading and not a proof.
 
 ## Claims to falsify
 
 Each is my belief about the head, not a finding. The first two matter most.
 
 1. **δ bounds what the move can change, for every body the gate accepts.** Start from the statement that is needed, the volume of the points within ε of the boundary, on either side. Try: a hair whose sides stand K·ε apart; a wire and a ball of radius 10ε; a wide flat tetrahedron; a corner of many edges, sharp or reflex; an edge where the faces fold back; a cone's apex and a pole; a torus near its spindle, where one curvature changes sign; a spline patch with a cusp, a fold or a normal that turns past a right angle; an edge of a spline whose length is itself an estimate. A body for which the computed δ is smaller than the true change is a MAJOR.
-   I checked the spline cell's form against about 300 random cubic graphs, and the worst reached 0.69 of the bound. That is a sample and not a proof. Prove it or break it.
+   In the argument itself, try hardest: that the change is no more than one side's neighbourhood; that `q` stands *above* the part at the point under it, also where a part is charged at an angle over 45° (it can be, when the parts run out); the border's cylinder, and which borders a trimmed face has; that every vertex ends an edge; a spline face that covers a small piece of a large chart; and an `Approx` surface.
 2. **Every number in δ is an upper bound, rounded up**: areas, lengths, curvatures and `cosθ` at the end that makes δ larger, at `f64` and at `Interval`. An `f64` quadrature is not an upper bound.
-3. **δ never becomes a `T`**, and a derivative of a claim's value is the volume's alone.
+3. **δ never becomes a `T`.** At a dual a claim is now its base's (`AtRestPolicy::claim_at_base`): is that right, and does it move an answer that anyone reads?
 4. **Holds, fails and undecided are read as the clause says**, for `≤` and `≥`, at a tolerance of zero, and at an exact tie. A negative or NaN tolerance refuses, typed, in Rust and in Python.
 5. **An undecided claim's least tolerance is right**: stated again with that tolerance, the claim holds; a little under it, it does not. The same for the ε that it offers, where it offers one.
 6. **The two undecided ends are told apart**: *the model does not fix the volume finely enough* only where no narrower enclosure could decide, and *the refinement stopped first* only where one could. The walk stops at the first moment that it can, and not before.
