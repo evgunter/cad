@@ -367,6 +367,12 @@ pub enum PointInLoopError {
     OffPlane(OffPlane),
 }
 
+impl ray_walk::RayRefusal for PointInLoopError {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        ray_walk::ending_of(self.refusal())
+    }
+}
+
 impl PointInLoopError {
     /// What this refusal is to a ladder over several points
     /// ([`geom_core::ladder::Refusal`]): an escalation by its margin, a
@@ -755,7 +761,7 @@ fn polygon_walk<T: Decide>(
         r#loop,
         normal,
         extent,
-        "point_in_loop_arm",
+        ("point_in_loop_read", "point_in_loop_arm"),
         band,
         |d, side_axis| {
             RayFault::of(
@@ -782,11 +788,12 @@ fn walk_schedule<T: Decide>(
     r#loop: LoopKey,
     normal: Vec3<T>,
     extent: Lever<T>,
-    arm_row: &'static str,
+    (question, arm_row): (&'static str, &'static str),
     band: Band,
     mut ray: impl FnMut(Vec3<T>, Vec3<T>) -> Result<bool, RayFault<PointInLoopError>>,
 ) -> Result<bool, PointInLoopError> {
     ray_walk::walk(
+        question,
         &SCHEDULE,
         |r| {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
@@ -1930,7 +1937,7 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
         r#loop,
         normal,
         extent,
-        "point_in_arc_loop_arm",
+        ("point_in_arc_loop_read", "point_in_arc_loop_arm"),
         band,
         |d, side_axis| {
             let mut crossings = RayFault::of(
