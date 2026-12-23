@@ -75,7 +75,12 @@ meets the leg.
   the normals by `m²/2P`, `P` its radius.
 - Where the normals climb out of the leg's plane by less than one in 8 (a
   slender cone, a circle near a great one, a torus's equators) that sphere
-  is large and the plane stands for them, within `m/8`.
+  is large and the plane stands for them. It leaves up to `m/8`, and the
+  meeting's reach holds that share of the root's own offset from the leg
+  (`SurfaceCurve::left`), so a station nearer the foot reads a straddle and
+  no side. The band alone does not settle it: an edge that stands `0.999`
+  of the tolerance off is past the band from a station a few hundredths of
+  it from the foot.
 - The cone of the normals themselves is not read across. Its two nappes
   merge where the leg's plane nears the normals, and between that and where
   a reading tells them apart a leg gives none.
@@ -92,4 +97,6 @@ surface's own section and not the plane's.
 **What it leaves.** At a tolerance of `1e-12` a small-circle leg of
 angular radius 0.005 across a rim about 1 m wide reads nothing on half its
 paths: the residual against a sphere that small is rounding over the band.
-The door reads a great circle first, and places every station.
+The door reads a great circle first, and places every station. A spline
+crossing's lever holds the sphere's radius, at most 8 of the leg's, so
+across a parallel of more than about 125 m a leg may give no reading.
