@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-04
 priority: P3
 cost: E
-refs: [startup-notices-door-takes-text]
 ---
 
 ## Finding

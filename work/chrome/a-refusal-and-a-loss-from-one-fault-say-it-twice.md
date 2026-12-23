@@ -6,7 +6,6 @@ status: open
 opened: 2026-09-25
 priority: P3
 cost: E
-refs: [rank-one-discards-the-frames-other-news]
 ---
 
 

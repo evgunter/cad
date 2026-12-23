@@ -6,7 +6,6 @@ status: open
 opened: 2026-09-28
 priority: P3
 cost: M
-refs: [ranked-and-unranked-verdicts-are-one-type]
 design: true
 ---
 

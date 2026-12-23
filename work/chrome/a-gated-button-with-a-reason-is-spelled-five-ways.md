@@ -6,7 +6,6 @@ status: open
 opened: 2026-09-25
 priority: P3
 cost: D
-refs: [clear-picks-hover-text-is-invisible-while-disabled, a-disabled-control-says-why-in-four-shapes]
 ---
 
 Found on 2026-09-25 by the style review of #3216, the fix for
