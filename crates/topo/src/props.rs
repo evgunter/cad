@@ -3500,6 +3500,85 @@ mod face_walk_composition_tests {
 }
 
 #[cfg(test)]
+mod vertex_ring_rows {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    use geom_core::{Sym, UnitVec3};
+
+    /// **A ring keeps a point computed another way, and reads the face
+    /// no less soundly for it**: a unit square at `z = 2` slid along `x`
+    /// over a box, its first vertex stored as its carrier's start, and as
+    /// the same real computed another way with the same ends. The second
+    /// is a copy of neither carrier end that meets it, so its ring holds
+    /// two more points, the walk's way into the vertex and out of it. Each
+    /// of those segments runs between two enclosures of one point, so its
+    /// term encloses zero, and both rings hold every member's area, 1, and
+    /// its flux about the origin, 2.
+    #[test]
+    fn a_ring_with_a_point_computed_twice_still_holds_every_member() {
+        type S = Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let (points, _) = with_session(budget, || {
+            let (o, i) = (S::zero(), S::one());
+            let x = Sym::param_over(
+                ParamSymbol::new(0x7e_c5),
+                Interval::from_bounds(1.0, 2.0),
+                1.0,
+                2.0,
+            );
+            let at = |x: S, y: S| Point3::new(x, y, S::from_f64(2.0));
+            let corners = [at(x, o), at(x + i, o), at(x + i, i), at(x, i)];
+            let (dx, dy) = (UnitVec3::exact_x(), UnitVec3::exact_y());
+            let edge = |k: u32, dir: UnitVec3<S>| {
+                let from = corners[k as usize];
+                LoopEdge::hand_built(geom::Curve3::line(from, dir), o, i, true, k, (k + 1) % 4)
+            };
+            let square = [edge(0, dx), edge(1, dy), edge(2, -dx), edge(3, -dy)];
+            let surface = Surface::Plane {
+                frame: geom::Frame::new(
+                    corners[0],
+                    geom_core::Vec3::unit_z(),
+                    geom_core::Vec3::unit_x(),
+                ),
+            };
+            let lane = QuadLane::certified();
+            let origin = Point3::new(Interval::zero(), Interval::zero(), Interval::from_f64(2.0));
+            let normal = geom_core::Vec3::new(Interval::zero(), Interval::zero(), Interval::one());
+            [x, (x + x) - x].map(|first| {
+                let mut stored = corners.to_vec();
+                stored[0] = at(first, o);
+                let edges = geom_brep::props::state_vertex_points(square.to_vec(), stored).unwrap();
+                let loops = [(edges, Vec::new())];
+                let rings = vertex_rings(&surface, &loops, lane).unwrap().unwrap();
+                let anchor = lifted_anchor_points(&loops, lane);
+                let face = quad_lane::polygon_face_about(
+                    &rings,
+                    &anchor,
+                    origin,
+                    normal,
+                    Point3::origin(),
+                )
+                .unwrap();
+                for (read, member) in [(face.area, 1.0), (face.flux, 2.0)] {
+                    let ends = read.ends().unwrap();
+                    assert!(
+                        ends.lo() <= member && member <= ends.hi(),
+                        "{read:?} misses {member}"
+                    );
+                }
+                rings[0].len()
+            })
+        });
+        assert_eq!(points, [4, 6]);
+    }
+}
+
+#[cfg(test)]
 mod fold_pad_rows {
     #![allow(clippy::float_cmp)]
 
