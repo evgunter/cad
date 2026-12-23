@@ -7,6 +7,11 @@ opened: 2026-12-20
 priority: P3
 ---
 
+**2026-12-23, `embed/rest-feet-run`:** `by_projection` is gone, and the
+projection stays: `part_distance::by_feet` reads a straight part over a
+plane by `plane_feet`, through the same frame and at the same width. What it
+holds back is as below.
+
 Found by `embed/rest-trim-bound` (the placement, @ 48f75dc8b6) at the
 ε sweep's 1e-12. Nothing here is unsound: a wider projection only
 leaves the placement undecided, and the pair is then read by the

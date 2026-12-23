@@ -8,7 +8,9 @@ use geom_brep::{NearRun, RunFrom};
 use geom_core::{Band, Interval, Point3, RigidMotion, Tol, Vec3};
 
 use super::rows::on_body;
-use super::{PartAt, Read, by_feet, lo, past_the_band};
+use super::{
+    PartAt, RUN_CUTS, Read, Regions, by_feet, distance_to_face, distance_to_trim, lo, past_the_band,
+};
 use crate::test_support_fixtures as fixtures;
 use crate::{Body, FaceKey};
 
@@ -44,17 +46,17 @@ enum Part {
 
 impl Part {
     /// The part at `Interval`, moved by `pose`.
-    fn at(&self, pose: &RigidMotion<f64>) -> Placed {
+    fn at(&self, pose: &RigidMotion<f64>) -> PosedPart {
         let iv = |x: f64| Interval::from_bounds(x, x);
         let p = |q: &Point3<f64>| pose.transform_point(*q);
         let over = |curve: Curve3<f64>, (a, b): (f64, f64)| {
-            Placed::Edge(
+            PosedPart::Edge(
                 Box::new(geom_core::scalar_map::Reads::read_brackets(&curve)),
                 (iv(a), iv(b)),
             )
         };
         match self {
-            Self::Point(q) => Placed::Point(p(q).map(iv)),
+            Self::Point(q) => PosedPart::Point(p(q).map(iv)),
             Self::Line(a, b) => {
                 let (dir, length) = geom_core::UnitVec3::chord(p(b) - p(a));
                 over(Curve3::line(p(a), dir), (0.0, length))
@@ -81,25 +83,48 @@ impl Part {
     }
 }
 
-enum Placed {
+enum PosedPart {
     Point(Point3<Interval>),
     Edge(Box<Curve3<Interval>>, (Interval, Interval)),
 }
 
-/// The reading of `part` against `face` of `body`, both moved by `pose`,
-/// with the trim distance the ask hands it.
-fn read(body: &Body<f64>, face: FaceKey, part: &Part, pose: &RigidMotion<f64>) -> Option<Read> {
+/// What `part` reads against `face` of `body`, both moved by `pose`: by its
+/// feet alone, at the trim distance the ask takes, with the asks that made
+/// of the face's door; and by the ask whole, where the feet decide.
+struct Got {
+    feet: Option<Read>,
+    asks: u32,
+    whole: Option<Read>,
+}
+
+fn read(body: &Body<f64>, face: FaceKey, part: &Part, pose: &RigidMotion<f64>) -> Got {
     let moved = crate::transform_rigid(body, pose).unwrap();
     let placed = part.at(pose);
     let (at, from) = match &placed {
-        Placed::Point(p) => (PartAt::Point(*p), RunFrom::Point(*p)),
-        Placed::Edge(c, span) => (PartAt::Edge(c, *span), RunFrom::Span(c, *span)),
+        PosedPart::Point(p) => (PartAt::Point(*p), RunFrom::Point(*p)),
+        PosedPart::Edge(c, span) => (PartAt::Edge(c, *span), RunFrom::Span(c, *span)),
     };
     on_body(&moved, face, None, band(), |w, keyed, regions| {
-        let (trim, _) = keyed.trim_parts();
-        let mut run = NearRun::of(from, &trim).unwrap();
-        while run.cuts() < 1024 && !past_the_band(lo(run.low()), band()) && run.step() {}
-        by_feet(&at, w, lo(run.low()), regions, band())
+        let targets = keyed.all_parts();
+        let mut all = NearRun::of(from, &targets).unwrap();
+        while all.cuts() < RUN_CUTS / 4 && !past_the_band(lo(all.low()), band()) && all.step() {}
+        let trim_low = distance_to_trim(from, keyed, all, band()).unwrap();
+        let mut asks = 0u32;
+        let mut counted = |of: &super::FaceRead<'_>, ask| {
+            asks += 1;
+            (regions.read)(of, ask)
+        };
+        let feet = by_feet(
+            &at,
+            w,
+            trim_low,
+            &mut Regions { read: &mut counted },
+            band(),
+        );
+        let whole = feet
+            .is_some()
+            .then(|| distance_to_face(&at, w, keyed, regions, band()));
+        Got { feet, asks, whole }
     })
 }
 
@@ -116,7 +141,8 @@ fn poses() -> [(&'static str, RigidMotion<f64>); 2] {
     [("at rest", RigidMotion::identity()), ("turned", turned)]
 }
 
-/// `rows` on `face`: each part, its distance to the face, and its reading.
+/// `rows` on `face`: each part, its distance to the face, and its reading,
+/// by its feet and, where they decide, by the ask whole.
 /// A row past the band never refuses inside it, and one within it never
 /// clears, whatever it wants.
 fn every_row(body: &Body<f64>, face: FaceKey, rows: &[(&str, Part, f64, Want)]) -> Vec<String> {
@@ -124,16 +150,17 @@ fn every_row(body: &Body<f64>, face: FaceKey, rows: &[(&str, Part, f64, Want)]) 
     let mut wrong = Vec::new();
     for (pose, motion) in &poses() {
         for (what, part, truth, want) in rows {
-            let got = read(body, face, part, motion);
-            let right = match (&got, want) {
-                (Some(Read::Clear), Want::Clear) => *truth > b,
-                (Some(Read::InBand(_)), Want::InBand) => *truth <= b,
-                (None, Want::HandedOn) => true,
+            let Got { feet, whole, .. } = read(body, face, part, motion);
+            let right = match (&feet, &whole, want) {
+                (Some(Read::Clear), Some(Read::Clear), Want::Clear) => *truth > b,
+                (Some(Read::InBand(_)), Some(Read::InBand(_)), Want::InBand) => *truth <= b,
+                (None, _, Want::HandedOn) => true,
                 _ => false,
             };
             if !right {
                 wrong.push(format!(
-                    "{what}, {pose}: {got:?}, wanted {want:?} at {:.4} bands",
+                    "{what}, {pose}: {feet:?} by its feet, {whole:?} whole, wanted {want:?} at \
+                     {:.4} bands",
                     truth / b
                 ));
             }
@@ -150,14 +177,36 @@ fn top_of(prism: &fixtures::Prism<f64>) -> FaceKey {
     prism.top_face
 }
 
+/// The drum of radius 1 and height 1, and its wall: whole but for its two
+/// rims, with a seam.
+fn drum_and_wall() -> (Body<f64>, FaceKey) {
+    let drum = fixtures::seamed_drum::<f64>(1.0, 1.0, tol());
+    let wall = drum
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            matches!(
+                drum.face(k).unwrap().surface().unwrap(),
+                geom::Surface::Cylinder { .. }
+            )
+        })
+        .unwrap();
+    (drum, wall)
+}
+
 /// **A foot beside a straight trim, and a part that lifts over it and comes
 /// down.** The top `z = 1` of the unit cube. A foot crosses the trim only
 /// where the part stands past the band over it, or the trim is within the
 /// band of the part and nothing is asked; so the danger is a part that is
 /// low on the one side, high across, and low on the other.
 ///
-/// Red where a run hands its side on past a piece that stands clear, where
-/// a run is not placed, and where a piece is read at its ends or its middle.
+/// Red where a run hands its side on past a piece that stands clear; where
+/// the part's distance to the trim is read from
+/// above (the late curve's is 0.2 before a cut, and clears the edge under
+/// it); and, by the ones that go out and in, where the edges of the trim, or
+/// its last one alone, are no stops. That a set is read at its whole reach is
+/// `cell_region`'s to hold
+/// (`a_set_about_a_piece_is_placed_past_the_trims_certified_error`).
 #[test]
 fn a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began() {
     let b = band().escalate();
@@ -187,6 +236,28 @@ fn a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began() {
             (-1.0, 1.0),
         )
     };
+    // A cubic whose middle's foot is 0.41 outside the edge, over which it
+    // stands about 0.005, down to `h` over the face.
+    let shallow = |h: f64| {
+        Part::Cubic([
+            over(0.5, -0.9, 0.02),
+            over(0.5, -0.6, 0.02),
+            over(0.5, -0.3, 0.02),
+            over(0.5, 0.3, h),
+        ])
+    };
+    // One that starts 0.02 up and stands 0.0125 over the edge, its middle's
+    // foot 0.26 outside. It
+    // crosses a fifth of a unit from the edge's middle and ends, the places
+    // a near run first reads its high end at.
+    let late = |h: f64| {
+        Part::Cubic([
+            over(0.3, -0.9, 0.02),
+            over(0.3, -0.6, 0.02),
+            over(0.3, 0.0, 0.02),
+            over(0.3, 0.6, h),
+        ])
+    };
     let rows = [
         (
             "beside the edge, low",
@@ -209,6 +280,42 @@ fn a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began() {
         (
             "low outside, up, across, down half a band over the face",
             cubic((0.3, 0.5 * b)),
+            0.5 * b,
+            Want::InBand,
+        ),
+        (
+            "a line from high outside down to two bands over the face",
+            Part::Line(over(0.5, -0.9, 0.5), over(0.5, 0.3, 2.0 * b)),
+            2.0 * b,
+            Want::Clear,
+        ),
+        (
+            "a line from high outside down to half a band over the face",
+            Part::Line(over(0.5, -0.9, 0.5), over(0.5, 0.3, 0.5 * b)),
+            0.5 * b,
+            Want::InBand,
+        ),
+        (
+            "a shallow curve in over the edge, two bands over the face",
+            shallow(2.0 * b),
+            2.0 * b,
+            Want::Clear,
+        ),
+        (
+            "a shallow curve in over the edge, half a band over the face",
+            shallow(0.5 * b),
+            0.5 * b,
+            Want::InBand,
+        ),
+        (
+            "a curve late in over the edge, two bands over the face",
+            late(2.0 * b),
+            2.0 * b,
+            Want::Clear,
+        ),
+        (
+            "a curve late in over the edge, half a band over the face",
+            late(0.5 * b),
             0.5 * b,
             Want::InBand,
         ),
@@ -248,17 +355,60 @@ fn a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began() {
     // `y = 0`, over which its arc stands; from the arc's circle in
     // `x = 1/2`, that is the edge's distance from the centre less a half.
     let mut rows = rows;
-    rows[5].2 = 0.5_f64.hypot(0.5 + 0.5 * b) - 0.5;
-    let wrong = every_row(&cube.body, top_of(&cube), &rows);
+    let dip = rows
+        .iter_mut()
+        .find(|row| row.0 == "a dip outside")
+        .unwrap();
+    dip.2 = 0.5_f64.hypot(0.5 + 0.5 * b) - 0.5;
+    let mut wrong = every_row(&cube.body, top_of(&cube), &rows);
+    // The same once more where the part's own distance to the trim says
+    // nothing, for it begins 0.95 of a band up and 0.4 out from an edge, 1.03
+    // from it: out from there, up, and back in over the same edge, 0.0093
+    // over it, its middle's foot outside. Its last quarter is up to 0.017
+    // high. Once over each edge of the face.
+    for (k, side) in ["y = 0", "x = 1", "y = 1", "x = 0"].iter().enumerate() {
+        let out_and_in = |h: f64| {
+            let (y, z) = ([-0.4 * b, -1.2, -0.6, 0.3], [0.95 * b, 0.03, 0.03, h]);
+            Part::Cubic([0, 1, 2, 3].map(|i| match k {
+                0 => over(0.3, y[i], z[i]),
+                1 => over(1.0 - y[i], 0.3, z[i]),
+                2 => over(0.7, 1.0 - y[i], z[i]),
+                _ => over(y[i], 0.7, z[i]),
+            }))
+        };
+        let start = 0.4_f64.hypot(0.95) * b;
+        let ends = [
+            (
+                format!("out and in over {side}, clear"),
+                2.0 * b,
+                start,
+                Want::Clear,
+            ),
+            (
+                format!("out and in over {side}, near"),
+                0.5 * b,
+                0.5 * b,
+                Want::InBand,
+            ),
+        ];
+        for (what, h, truth, want) in ends {
+            let row = (what.as_str(), out_and_in(h), truth, want);
+            wrong.extend(every_row(&cube.body, top_of(&cube), &[row]));
+        }
+    }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// **A slot and a tongue four bands wide**: every edge of the face is a
-/// stop, so a part over the slot is not placed by the face about it, nor
-/// one over the tongue by the space about that.
+/// **A slot and a tongue four bands wide**: a part over the slot is not
+/// placed by the face about it, nor one over the tongue by the space about
+/// that. Each such part is one straight piece, which its own station places,
+/// so these hold the station and the refusal, and no stop.
 ///
-/// Red where a stop is dropped: the slot's part is then on the face's side
-/// with its neighbours, and the tongue's off it.
+/// A curve from half a band over the slot's middle line, up over its side and
+/// down over the face is the one its middle's station does not answer: that
+/// is over the slot and its end's foot on the face. Red where a run hands its
+/// side on past a piece that stands clear, and where the part's own distance
+/// to the trim is not used.
 #[test]
 fn a_part_over_a_slot_clears_and_one_over_a_tongue_refuses() {
     let b = band().escalate();
@@ -292,6 +442,17 @@ fn a_part_over_a_slot_clears_and_one_over_a_tongue_refuses() {
         tol(),
     );
     let along = |y: f64| Part::Line(p(0.6, y, 1.0 + 0.5 * b), p(2.9, y, 1.0 + 0.5 * b));
+    // Over the slot's side, `y = 2` bands, it stands 2.3 bands up; its middle
+    // is over `y = 1` band.
+    let climb = |h: f64| {
+        let at = |x: f64, y: f64, h: f64| p(x, y * b, 1.0 + h * b);
+        Part::Cubic([
+            at(0.6, 0.0, 0.5),
+            at(1.4, 0.0, 3.0),
+            at(2.1, 0.0, 3.0),
+            at(2.9, 8.0, h),
+        ])
+    };
     let mut wrong = every_row(
         &slotted.body,
         top_of(&slotted),
@@ -305,6 +466,18 @@ fn a_part_over_a_slot_clears_and_one_over_a_tongue_refuses() {
             (
                 "over the slot's side",
                 along(4.0 * b),
+                0.5 * b,
+                Want::InBand,
+            ),
+            (
+                "up out of the slot, down two bands over the face",
+                climb(2.0),
+                2.0 * b,
+                Want::Clear,
+            ),
+            (
+                "up out of the slot, down half a band over the face",
+                climb(0.5),
                 0.5 * b,
                 Want::InBand,
             ),
@@ -347,17 +520,7 @@ fn a_lap_of_the_carrier_is_placed_as_one_run() {
     // distance's root: a stretch of thirty such lengths.
     let short = 15.0 * b.sqrt();
     let ring = |h: f64, r: f64, span: (f64, f64)| Part::Arc(p(0.0, 0.0, h), z, x, r, span);
-    let drum = fixtures::seamed_drum::<f64>(1.0, 1.0, tol());
-    let wall = drum
-        .faces()
-        .map(|(k, _)| k)
-        .find(|&k| {
-            matches!(
-                drum.face(k).unwrap().surface().unwrap(),
-                geom::Surface::Cylinder { .. }
-            )
-        })
-        .unwrap();
+    let (drum, wall) = drum_and_wall();
     let mut wrong = every_row(
         &drum,
         wall,
@@ -412,12 +575,17 @@ fn a_lap_of_the_carrier_is_placed_as_one_run() {
 ///   circle half a band off its middle refuses, and a point on the axis `1.2`
 ///   bands over the apex, `1.2 sin 20°` of a band from the cone all round,
 ///   is handed on: the carrier within the band of it holds the apex.
+/// - The cone of half angle 80°: a line half a band off the other nappe of
+///   the double cone, off the face, clears far from the apex and is handed
+///   on where it begins nearer: the face's own nappe stands 0.79 of a band
+///   from its start, and the carrier within the band of that is two pieces.
 /// - The unit sphere's cap below `z = -1/2`: an arc over the north pole,
 ///   down to a band and a half short of the rim either side, clears; one
 ///   through the south pole half a band off refuses.
 ///
 /// Red where the cone is read with no reach of its own (every row on it is
-/// handed on), and where the point over the apex is placed by one foot.
+/// handed on), and where a set is placed that is not shown to be one piece
+/// (the line in between the nappes then clears).
 #[test]
 fn parts_beside_a_cone_and_across_a_pole_are_placed() {
     use core::f64::consts::{FRAC_PI_2, FRAC_PI_6, PI, TAU};
@@ -437,6 +605,7 @@ fn parts_beside_a_cone_and_across_a_pole_are_placed() {
     };
     let short = (0.3, 0.3 + 30.0 * b.sqrt());
     let slant = 1.0 / alpha.cos();
+    let end = (alpha.tan(), 1.0);
     let mut wrong = every_row(
         &cone,
         cap,
@@ -454,6 +623,12 @@ fn parts_beside_a_cone_and_across_a_pole_are_placed() {
                 Want::InBand,
             ),
             (
+                "from past the rim in through the wall",
+                Part::Line(p(1.1 * end.0, 0.1, 1.05), p(0.95 * end.0, 0.0, 0.97)),
+                0.0,
+                Want::InBand,
+            ),
+            (
                 "on the axis over the apex",
                 Part::Point(p(0.0, 0.0, 1.2 * b)),
                 1.2 * alpha.sin() * b,
@@ -461,6 +636,34 @@ fn parts_beside_a_cone_and_across_a_pole_are_placed() {
             ),
         ],
     );
+    // The cone of half angle 80°: a line about half a band off the other
+    // nappe of the double cone, on which the face is not, that begins a
+    // tenth of a band under the apex's plane and four bands out. Its start
+    // is its nearest point of the face's own nappe.
+    let wide = 80.0_f64.to_radians();
+    let (flat, flat_cap) = fixtures::cone_cap(wide, 1.0, tol());
+    let own = |out: f64, under: f64| (out * wide.cos() + under * wide.sin()) * b;
+    let under = |a: (f64, f64), c: (f64, f64)| {
+        Part::Line(p(a.0 * b, 0.0, -a.1 * b), p(c.0 * b, 0.0, -c.1 * b))
+    };
+    wrong.extend(every_row(
+        &flat,
+        flat_cap,
+        &[
+            (
+                "in between the two nappes",
+                under((4.0, 0.1), (20.0, 3.0)),
+                own(4.0, 0.1),
+                Want::HandedOn,
+            ),
+            (
+                "along the other nappe",
+                under((20.0, 3.0), (40.0, 6.5)),
+                own(20.0, 3.0),
+                Want::Clear,
+            ),
+        ],
+    ));
     let (ball, south) = fixtures::sphere_cap(-0.5, tol());
     // The meridian circle in `y = 0`, its angle from the north pole.
     let meridian = |r: f64, span: (f64, f64)| {
@@ -492,9 +695,10 @@ fn parts_beside_a_cone_and_across_a_pole_are_placed() {
 /// cube left at the scaffolding door, its edges carrying no locus: a line
 /// over its top's plane by half a band with its feet 0.95 of a band outside
 /// the edge stands past the band and is handed on, its feet within the band
-/// of a stop; with its feet two bands outside it clears.
+/// of a stop; so is one that starts half outside, whose station the door
+/// places; with its feet two bands outside a line clears.
 ///
-/// Red where such a stop is read at no error: the first is then cleared by
+/// Red where such a stop is read at no error: the second is then cleared by
 /// a trim whose own place is not known so finely.
 #[test]
 fn a_trim_with_no_error_of_its_own_is_cleared_at_the_band() {
@@ -522,6 +726,15 @@ fn a_trim_with_no_error_of_its_own_is_cleared_at_the_band() {
                 Want::HandedOn,
             ),
             (
+                "from half out to 0.95 of a band out",
+                Part::Line(
+                    p(0.5, -0.5, 1.0 + 0.5 * b),
+                    p(0.5, -0.95 * b, 1.0 + 0.5 * b),
+                ),
+                0.95_f64.hypot(0.5) * b,
+                Want::HandedOn,
+            ),
+            (
                 "two bands out",
                 beside(2.0),
                 2.0_f64.hypot(0.5) * b,
@@ -530,4 +743,191 @@ fn a_trim_with_no_error_of_its_own_is_cleared_at_the_band() {
         ],
     );
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **A circle on the face's own carrier, far from the face, costs next to
+/// nothing.** Its distance to the carrier is nothing all along, so only the
+/// face's trim parts it from the face. The rim of a wall beside it on the
+/// same cylinder, half a unit past the drum's top; and a whole tube circle
+/// of the ring torus `R = 2, r = 1/2`, a fifth of a radian and two fifths
+/// past the side of a patch of it. Each beside one that runs half a band off
+/// the face, which refuses.
+///
+/// At rest the face's window clears both, and the face's door is asked
+/// nothing. Turned, the windows overlap and the feet clear them: the door's
+/// asks are counted, one or two a piece and one a station.
+///
+/// Red where the window is not read before the boundary (asks at rest), and
+/// where a circle is cut into pieces shorter than its distance to the trim
+/// is wide.
+#[test]
+fn a_circle_on_the_faces_own_carrier_far_from_it_clears_in_a_few_pieces() {
+    use core::f64::consts::TAU;
+    let b = band().escalate();
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    let (drum, wall) = drum_and_wall();
+    let ring = |h: f64, r: f64| Part::Arc(p(0.0, 0.0, h), z, x, r, (0.3, 0.3 + TAU));
+    let (major, minor, side) = (2.0, 0.5, ELBOW_SIDE);
+    let (elbow, patch) = elbow();
+    // The tube's circle of radius `r` at azimuth `u`. Past the patch's side
+    // by `d` it stands at least `(R − r) sin d` from it, every azimuth of the
+    // patch being within a half turn of `u`.
+    let tube = |u: f64, r: f64| {
+        let out = Vec3::new(u.cos(), u.sin(), 0.0);
+        Part::Arc(
+            Point3::origin() + out * major,
+            out.cross(z),
+            out,
+            r,
+            (0.3, 0.3 + TAU),
+        )
+    };
+    let mut wrong = Vec::new();
+    for (what, body, face, part, clear) in [
+        ("past the drum's top", &drum, wall, ring(1.5, 1.0), true),
+        (
+            "about the drum",
+            &drum,
+            wall,
+            ring(0.5, 1.0 + 0.5 * b),
+            false,
+        ),
+        (
+            "a fifth past the elbow's side",
+            &elbow,
+            patch,
+            tube(side + 0.2, minor),
+            true,
+        ),
+        (
+            "two fifths past the elbow's side",
+            &elbow,
+            patch,
+            tube(side + 0.4, minor),
+            true,
+        ),
+        (
+            "about the elbow",
+            &elbow,
+            patch,
+            tube(1.0, minor + 0.5 * b),
+            false,
+        ),
+    ] {
+        for (pose, motion) in &poses() {
+            let moved = crate::transform_rigid(body, motion).unwrap();
+            let PosedPart::Edge(carrier, span) = part.at(motion) else {
+                unreachable!("each part is an arc")
+            };
+            let mut asks = 0u32;
+            let got = on_body(&moved, face, None, band(), |w, keyed, regions| {
+                let mut counted = |of: &super::FaceRead<'_>, ask| {
+                    asks += 1;
+                    (regions.read)(of, ask)
+                };
+                let mut regions = Regions { read: &mut counted };
+                distance_to_face(
+                    &PartAt::Edge(&carrier, span),
+                    w,
+                    keyed,
+                    &mut regions,
+                    band(),
+                )
+            });
+            println!("{what}, {pose}: {asks} asks, {got:?}");
+            let right = match got {
+                Read::Clear => clear && asks <= if *pose == "at rest" { 0 } else { 100 },
+                Read::InBand(_) => !clear,
+                _ => false,
+            };
+            if !right {
+                wrong.push(format!("{what}, {pose}: {got:?} in {asks} asks"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **Feet clear of the trim where the carrier points about the part are
+/// not.** An arc about
+/// the drum of radius 1 stands 0.9 of a band off its wall's cylinder and
+/// 1.1 bands over its rim, 1.42 bands from the face, and crosses the azimuth
+/// of the rim's vertex. That vertex ends the seam too, whose edge certifies no
+/// error, so it is cleared at the band; and the carrier points within 0.9 of
+/// a band of the arc come within 0.52 of it. Only
+/// the box of its feet, 1.1 bands off, clears there. Red where the box is
+/// not read.
+#[test]
+fn feet_a_band_off_a_vertex_are_read_by_their_box() {
+    let b = band().escalate();
+    let (drum, wall) = drum_and_wall();
+    let half = 2.5 * b.sqrt();
+    let across = Part::Arc(
+        p(0.0, 0.0, 1.0 + 1.1 * b),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        1.0 + 0.9 * b,
+        (-half, half),
+    );
+    let truth = 0.9_f64.hypot(1.1) * b;
+    let wrong = every_row(
+        &drum,
+        wall,
+        &[("across the vertex", across, truth, Want::Clear)],
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **A part that would take more pieces than are read is handed on early.**
+/// A whole tube circle of the ring torus `R = 2, r = 1/2`, two microns
+/// past the side of a patch of it: a piece of it
+/// clears only where it bulges by less than that, some thousands of them
+/// along the third of it beside the patch. Red where the reading does not look ahead
+/// ([`super::will_fit`]): the face's door is then asked of every piece it
+/// may read.
+#[test]
+fn a_part_of_too_many_pieces_is_handed_on_by_its_first_few() {
+    use core::f64::consts::TAU;
+    let b = band().escalate();
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let (elbow, patch) = elbow();
+    let gap = 2e-6;
+    if gap < 2.0 * b {
+        return test_utils::vacuity::stood_down("eps above 1e-7", "the part of too many pieces");
+    }
+    let past = gap / 1.5;
+    let u = ELBOW_SIDE + past;
+    let out = Vec3::new(u.cos(), u.sin(), 0.0);
+    let tube = Part::Arc(
+        Point3::origin() + out * 2.0,
+        out.cross(z),
+        out,
+        0.5,
+        (0.3, 0.3 + TAU),
+    );
+    let [_, (_, turned)] = poses();
+    let got = read(&elbow, patch, &tube, &turned);
+    assert!(
+        got.feet.is_none() && (20..=200).contains(&got.asks),
+        "{:?} in {} asks",
+        got.feet,
+        got.asks
+    );
+}
+
+/// The azimuth of the elbow's far side.
+const ELBOW_SIDE: f64 = 1.8;
+
+/// A patch of the ring torus `R = 2, r = 1/2` about `z`, its outer side.
+fn elbow() -> (Body<f64>, FaceKey) {
+    crate::boxes::tests::torus_wall(
+        Point3::origin(),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        2.0,
+        0.5,
+        (0.3, ELBOW_SIDE),
+        (-1.0, 1.0),
+    )
 }

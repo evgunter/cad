@@ -243,7 +243,7 @@ fn every_row(face: Face<'_>, rows: &[(&str, Part, f64)]) -> Vec<String> {
             let right = match got {
                 Read::Clear => *bands > 1.0,
                 Read::InBand(_) => *bands <= 1.0,
-                Read::Undecided(_) | Read::AtBand(_) => false,
+                Read::Undecided(..) | Read::AtBand(_) => false,
             };
             if !right {
                 wrong.push(format!("{what}, {pose}: {got:?} at {bands} bands"));

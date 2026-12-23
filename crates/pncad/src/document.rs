@@ -143,8 +143,8 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 // environment (`Doc::member_envs`) are what a reader of one evaluates in.
 pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftSection, MintId,
-    Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, SlotId, SlotKind, Spell,
-    StationMove, TubeWindow, VectorSlot,
+    Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, SlotDimension, SlotId,
+    SlotKind, Spell, StationMove, TubeWindow, VectorSlot,
 };
 pub use editor_core::{
     Index, IndexFault, IndexSeat, MemberAt, MemberCountFault, MemberEnv, Reached, SourceFault,
@@ -179,8 +179,9 @@ pub use editor_core::{Label, LabelFault};
 // K-census consumer can name the row rather than spell the string.
 // `Claim` and `ClearanceBounds` are what `Node::Assertion` holds: a
 // value against a bound, or a clearance between two seats within its
-// bounds; `BoundEnd` addresses a clearance's bound slot
-// (`SlotId::ClearanceBound`), `BoundShape` is how a claim bounds
+// bounds; a value claim's bound is the slot `SlotId::Bound`, and
+// `BoundEnd` addresses a clearance's (`SlotId::ClearanceBound`),
+// `BoundShape` is how a claim bounds
 // (`DocEdit::SetBoundShape`), and `ReshapedEnd` is what each end holds
 // when `ClearanceBounds::reshaped` changes that shape.
 // `SitedFace` is a mate's head — a `SitedRef` whose name is a
@@ -310,15 +311,15 @@ pub use editor_core::{Distribution, DistributionFault, DistributionField};
 pub use editor_core::DocParamField;
 
 // Evaluation: the service, its options, its results, and the payloads
-// a result can carry. `NodeResult`/`NodeValue`/`EvalOutcome` complete
-// the result vocabulary: `Evaluation::result` and
+// a result can carry. `Stand`/`NodeValue`/`EvalOutcome` complete
+// the result vocabulary: `Evaluation::stand`, `Evaluation::stands` and
 // `Evaluation::node_error` answer in these types, so failed and
 // poisoned nodes are typed data, not a collapsed `None`. The
 // detect/declare protocol leans on the same door: the boolean's
 // undeclared-coincidence
 // REFUSAL is the detect/declare protocol's trigger, and
 // `NodeError`/`NodeErrorKind` were unreachable without the result
-// enum that carries them. `FamilyResult` is `NodeResult::Members`' payload,
+// enum that carries them. `FamilyResult` is `Stand::Family`'s payload,
 // a family of members, which is no one value; `FamilyBodies` is the family
 // of bodies a port of it yields (`FamilyResult::bodies`), one
 // `FamilyPlace` per member.
@@ -374,9 +375,9 @@ pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DECLARE_A_CUSP,
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
     Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion,
-    Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding,
-    NodeValue, PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, StoodBy, Stop,
-    Stopped, ValuePayload, WrittenUnits, evaluate, failure_notation,
+    Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeStanding, NodeValue,
+    PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, Stand, StoodBy, Stop, Stopped,
+    ValuePayload, WrittenUnits, evaluate, failure_notation,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // What a failed profile wrote, kept beside its refusal (`Evaluation::written`).
