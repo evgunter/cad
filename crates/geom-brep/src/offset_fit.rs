@@ -444,8 +444,7 @@ pub struct BestBound {
 ///    stall with no finite round behind it; it
 ///    carries the smallest finite bound any round
 ///    reached in place of an `inf`, and its lever is the schedule
-///    when there was one and no constant of this loop when there was
-///    not.
+///    when there was one and the offset distance when there was not.
 ///
 /// **The first two are a cap reached** ([`Self::capped`]), and their
 /// recourse is allowing more work ([`WorkAllowance`], which multiplies
@@ -611,10 +610,13 @@ pub enum OffsetFitError {
     ///   bound.** A cell's sign witness or its lower bound on `‖E‖`
     ///   could not be proved at the sampled cells on any grid, and a
     ///   finer schedule did not change that; the module docs'
-    ///   small-`|d|` limit is the shape of it. The lever is NOT a
-    ///   constant of this loop, so the walls are not worth raising. What
-    ///   decides it is the limb's floors against the request's own
-    ///   `|d|`: the regularity floor the door meters certify and the
+    ///   small-`|d|` limit is the shape of it. It is no reached cap,
+    ///   since no round lowered a bound, and nothing in the loop's state
+    ///   says that more work would have found one. It can: the quarter
+    ///   cylinder at `d = 1e-8` refuses here, and was measured to certify
+    ///   `1e-3` with both walls eight times as large. What decides it is
+    ///   the limb's floors against the request's own `|d|`: the
+    ///   regularity floor the door meters certify and the
     ///   floor on `‖E‖` — the larger of the hull reading on `Ẽ`'s
     ///   coefficient vectors and the projection through the sign witness. The
     ///   caller's move is there, not at a wall. Every instance the

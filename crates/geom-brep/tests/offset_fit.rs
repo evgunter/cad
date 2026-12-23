@@ -852,7 +852,9 @@ fn a_bound_that_never_became_finite_refuses_with_no_number() {
                 // say: that no refinement bounded the error, the `d` it
                 // was asked for, and the distance as the repair, which
                 // the decade above (`1e-7` certifies) bears out. The
-                // sample cap is not named: raising it would not help.
+                // sample cap is not named: no round lowered a bound, so
+                // the loop cannot say that a larger one would help (at
+                // `1e-8` one eight times as large does).
                 assert!(
                     msg.contains("no refinement of the offset surface's fit could bound its error"),
                     "d = {d}: {msg}"

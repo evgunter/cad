@@ -142,6 +142,12 @@ Decided on the way, for the units after it:
   refusal, and a drive's store is of the factor that it was filled at. A
   build of record that was refused at a smaller factor than the run's is
   not that run's record.
+- **A fit whose bound was never finite is no `Capped`**, though its cap
+  stopped it: no round lowered a bound, so nothing says that refining was
+  narrowing. More work can answer it all the same: the quarter cylinder at
+  `d = 1e-8` and a tolerance of 1e-3 refuses `BoundNotFinite` at a factor
+  of 1 and fits with both caps eight times as large. A script that retries on
+  `Capped` alone does not retry it.
 - **A fitted face is measured at rest, not fitted again**, so its check
   takes no factor. That is the fit alone: the injectivity question and the
   clearance walk are asked at rest too, each with a pair budget of its own
