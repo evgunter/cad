@@ -393,7 +393,7 @@ changes the rule above.
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section: the one place where a failure is said in words |
 | `pane::view` | the view pane |
-| `pane::captions` | the captions under the bodies of a space that is not the world |
+| `pane::captions` | the captions under the bodies of a space that is not the world, and under a stand-in |
 | `pane::viewport` | the viewport pane |
 | `widgets` | the helpers over `egui::Ui` that the panes share |
 | `widgets::escape` | every read of the Escape key |
@@ -1014,15 +1014,20 @@ axes, and a bar shows a round length at the target's depth.
 misread**: "in the space of Extrude 1, not in the world", under its
 bodies. A body in a space of its own is drawn where it was written, so
 without the words it looks as if it stands among the world's. A picture
-of one body, or with all its bodies in the world, has no caption.
+of one body, or with all its bodies in the world, has no caption for a
+space.
+
+**A stand-in is captioned the same way**, whatever else is drawn:
+"showing Extrude 1 in place of Fillet 1". A body with both captions has
+its space's first and the other under it.
 
 - **A caption has one place, or is not drawn.** The place is clear of
-  everything drawn, of what else is written there, and of the other
-  captions' places. It is under a body that it is about, and no
-  body of another space reaches nearly as low there.
+  everything drawn, of what else is written there, callouts included,
+  and of the other captions' places. It is under a body that it is
+  about, and no body that it is not about reaches nearly as low there.
 - **Only the camera and the picture move it**: no caption comes, goes or
   moves for another. It takes no pointer. Where it is not drawn, the
-  Properties pane still says the space.
+  Properties pane still says it of the selected body.
 
 ## Placing
 
