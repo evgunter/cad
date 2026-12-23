@@ -73,13 +73,15 @@ pub(crate) struct StatusClicks {
 /// is, is its badge's, read off [`TreeRow::tone`] on the first line.
 /// Sentences are drawn against `on_screen`
 /// ([`crate::widgets::sentence`]), so a node they name in this document
-/// is a link.
+/// is a link. `loses` answers what a lead's hover says goes with the editor
+/// open ([`crate::widgets::offer_control`]).
 pub(crate) fn status_ui(
     ui: &mut egui::Ui,
     row: &TreeRow,
     on_screen: &Doc<ProfileProgram>,
     theme: &Theme,
     notation: Notation,
+    loses: crate::widgets::Loses<'_>,
 ) -> StatusClicks {
     let mut clicks = StatusClicks::default();
     // Each piece of the section is a block of its own (`pane::hold`),
@@ -163,7 +165,7 @@ pub(crate) fn status_ui(
     // hold takes up, and never sideways along a shared line.
     for offer in &row.offers {
         let taken = pieces.add(ui, ("offer", offer_words(offer)), |ui| {
-            crate::widgets::offer_control(ui, offer, theme)
+            crate::widgets::offer_control(ui, offer, theme, loses)
         });
         clicks.offered = clicks.offered.take().or(taken);
     }
@@ -419,7 +421,14 @@ impl ViewerBehavior<'_> {
             return;
         };
         crate::marks::say_unlit(std::slice::from_mut(&mut row), self.site);
-        let clicks = status_ui(ui, &row, self.session.doc(), &self.theme, *self.notation);
+        let clicks = status_ui(
+            ui,
+            &row,
+            self.session.doc(),
+            &self.theme,
+            *self.notation,
+            &|lead| self.leaving_loses(lead.way()),
+        );
         if let Some(followed) = clicks.followed {
             self.ops.push(SessionOp::Follow(followed));
         }
@@ -474,7 +483,15 @@ mod tests {
 
     /// `row`'s status section, drawn; what a click in it followed.
     fn drawn(ui: &mut egui::Ui, row: &TreeRow) -> Option<Selection> {
-        status_ui(ui, row, &screen(), &Theme::DEFAULT, Notation::DEFAULT).followed
+        status_ui(
+            ui,
+            row,
+            &screen(),
+            &Theme::DEFAULT,
+            Notation::DEFAULT,
+            &|_| None,
+        )
+        .followed
     }
 
     /// One headless frame of a line nested `level` steps, drawn the way
@@ -615,7 +632,7 @@ mod tests {
                         crate::pane::hold::reserved(ui);
                         drawn(ui, &row(message));
                         ui.add_space(800.0);
-                        crate::pane::hold::settle(ui, &Selection::None);
+                        crate::pane::hold::settle(ui, &crate::tools::Edited::default(), None);
                     });
             });
             let mut output = output;
@@ -790,7 +807,7 @@ mod tests {
                         link_bottom.set(ui.cursor().top());
                         row_top.set(ui.label("ROW").rect.top());
                         ui.add_space(600.0);
-                        crate::pane::hold::settle(ui, &Selection::None);
+                        crate::pane::hold::settle(ui, &crate::tools::Edited::default(), None);
                     });
             });
             output.textures_delta.clear();
@@ -856,7 +873,7 @@ mod tests {
                         drawn(ui, row);
                         row_top.set(ui.label("ROW").rect.top());
                         ui.add_space(600.0);
-                        crate::pane::hold::settle(ui, &Selection::None);
+                        crate::pane::hold::settle(ui, &crate::tools::Edited::default(), None);
                     });
             });
             output.textures_delta.clear();
@@ -907,7 +924,7 @@ mod tests {
                         drawn(ui, row);
                         ui.label("ROW");
                         ui.add_space(600.0);
-                        crate::pane::hold::settle(ui, &Selection::None);
+                        crate::pane::hold::settle(ui, &crate::tools::Edited::default(), None);
                     });
             });
             output.textures_delta.clear();
@@ -1136,6 +1153,7 @@ mod tests {
                 &screen(),
                 theme,
                 Notation::DEFAULT,
+                &|_| None,
             );
         });
         assert_eq!(find(&painted, FAILURE).ink, Some(voices.weak));
@@ -1184,7 +1202,7 @@ mod tests {
     /// `row`'s status section, drawn in the default notation; what a
     /// click in it asked for.
     fn status_drawn(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme) -> StatusClicks {
-        status_ui(ui, row, &screen(), theme, Notation::DEFAULT)
+        status_ui(ui, row, &screen(), theme, Notation::DEFAULT, &|_| None)
     }
 
     /// [`status_drawn`], its answer dropped.
@@ -1194,7 +1212,7 @@ mod tests {
 
     /// [`status_drawn`], read in `notation`.
     fn status_drawn_in(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) {
-        status_ui(ui, row, &screen(), theme, notation);
+        status_ui(ui, row, &screen(), theme, notation, &|_| None);
     }
 
     /// What `painted` says, in paint order.

@@ -22,11 +22,10 @@ use topo::{DecisionSite, Relation};
 /// The `unproven-coincidence` check alone, over `ev`.
 fn unproven(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<editor_core::CheckFinding> {
     let cfg = ChecksConfig {
-        connectedness: Severity::Off,
+        connectedness: Advisory::Off,
         at_rest: Severity::Off,
         unproven_coincidence: Advisory::Warn,
         unused: Advisory::Off,
-        ..ChecksConfig::default()
     };
     let report =
         editor_core::run_checks(doc, ev, &cfg, &editor_core::Stop::default(), Tol::witness())
@@ -2109,8 +2108,8 @@ fn at_rest_rows(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<(RecipeNodeId, Na
 
 /// **What the door proves on the corpus**: every document's rows, by
 /// the rung that proved each or why none did, and what the door costs:
-/// the replay at `Sym` alone, and the whole door, whose difference is
-/// the discharge. A census for the PR that changes a rung, not a gate.
+/// the replay at `Sym` alone, of the rows' nodes and what they read, and
+/// the whole door, whose difference is the discharge. A census for the PR that changes a rung, not a gate.
 #[test]
 #[ignore = "a census: run in release with --nocapture"]
 fn census_the_door_over_the_corpus() {
@@ -2131,8 +2130,15 @@ fn census_the_door_over_the_corpus() {
                     ..editor_core::EvalOptions::default()
                 },
                 |opts| {
-                    let _: Evaluation<geom_core::Sym<f64>> = editor_core::evaluate(
+                    let mut read: Vec<RecipeNodeId> = Vec::new();
+                    for &(node, rows) in &nodes {
+                        for row in rows {
+                            read.extend(coincide::reads_of(&cd.doc, node, row));
+                        }
+                    }
+                    let _ = editor_core::evaluate_reads::<geom_core::Sym<f64>>(
                         &cd.doc,
+                        &read,
                         None,
                         &editor_core::CancelToken::new(),
                         opts,
@@ -2466,8 +2472,8 @@ fn two_copies_meeting_by_the_same_face_are_not_one_construction() {
 /// **The door enters a report one way.** On a filleted corpus document,
 /// the registry split at rest reads the door pending and holds none of
 /// its findings; its job, run and settled, gives back the synchronous
-/// report exactly, findings in the same places. An expectation about a
-/// subject the document lacks is a connectedness finding, which the
+/// report exactly, findings in the same places. A body in more pieces
+/// than the document states is a connectedness finding, which the
 /// registry runs before the door: it stays first in both reports. Reds
 /// if the door's findings go anywhere but after the residents before it.
 #[test]
@@ -2476,13 +2482,21 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
         .into_iter()
         .find(|cd| cd.name == "die_composed")
         .expect("a corpus document");
-    let ev = run(&cd.doc);
     let tol = Tol::witness();
-    let mut cfg = ChecksConfig::default();
-    cfg.expected_components.insert((ev.order[0], 99), 1);
-    let gathered = editor_core::product_recorded(&cd.doc, &ev, tol).expect("the product gathers");
+    let (doc, a) = block(cd.doc, (50.0, 51.0), (50.0, 51.0), 1.0);
+    let (doc, b) = block_on(doc, a, (60.0, 61.0), (50.0, 51.0), 0.0, 1.0);
+    let (doc, apart) = insert(
+        doc,
+        Node::Union {
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
+        },
+    );
+    let (doc, _) = crate::fixture::place(doc, apart);
+    let ev = run(&doc);
+    let cfg = ChecksConfig::default();
+    let gathered = editor_core::product_recorded(&doc, &ev, tol).expect("the product gathers");
     let sync = editor_core::run_checks_on(
-        &cd.doc,
+        &doc,
         &ev,
         editor_core::Subject::Product(&gathered),
         &cfg,
@@ -2497,10 +2511,10 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
     assert_eq!(
         sync.findings.iter().map(|f| f.check).collect::<Vec<_>>()[..2],
         [CheckId::Connectedness, CheckId::UnprovenCoincidence],
-        "the stale expectation, then the composed die's unproven row: {sync}"
+        "the two blocks apart, then the composed die's unproven row: {sync}"
     );
     let (mut at_rest, job) = editor_core::run_checks_at_rest_on(
-        &cd.doc,
+        &doc,
         &ev,
         editor_core::Subject::Product(&gathered),
         &cfg,
@@ -2517,7 +2531,7 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
     );
     let job = job.expect("a row asks for the door");
     at_rest.settle(
-        job.run(&cd.doc, &editor_core::Stop::default())
+        job.run(&doc, &editor_core::Stop::default())
             .expect("an uncanceled door"),
     );
     assert_eq!(at_rest, sync);

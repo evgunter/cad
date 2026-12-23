@@ -348,6 +348,10 @@ impl Bench {
                 let creating = super::assert_quieting(doc, quieting.clone())?;
                 self.staged_edits(|run| creating(run, &|_| false).map(drop).map_err(refused))
             }
+            SessionOp::Recount { recount } => {
+                let edit = super::recounted(doc, recount)?;
+                self.staged_edits(|run| apply(run, edit))
+            }
             _ => unreachable!("no failure offers this act: {op:?}"),
         }
     }

@@ -560,8 +560,9 @@ pub struct DocSession {
     /// [`Self::inserts`] is keyed. In memory only: a step read from the
     /// folder has none, and its undo moves no selection.
     presses: std::collections::BTreeMap<HistoryId, Pressed>,
-    /// What the last undo or redo left selected: a selection still equal
-    /// to it is no choice the person has made since.
+    /// What stayed selected after the last undo or redo, its own
+    /// selection performed or withheld: a selection still equal to it is
+    /// no choice the person has made since.
     stepped: Option<Selection>,
     /// The document seam: the opened file's own directory, consulted
     /// lazily (the directory rule and the scan-at-resolution posture
@@ -2557,18 +2558,7 @@ impl DocSession {
         // registry's report, and the SESSION keeps the body for the
         // display fit ([`Gathered::body`]).
         let doc: &Doc<ProfileProgram> = &self.requested_doc;
-        // A copy of a `⊔` holds one component per body listed, which is
-        // what it is and no finding.
-        let standing = crate::world::RunStanding::of(&done.evaluation);
-        let cfg = ChecksConfig {
-            expected_components: doc
-                .copies()
-                .into_iter()
-                .filter(|&copy| !standing.lacks(copy))
-                .flat_map(|copy| crate::world::pieces_copied(doc, copy))
-                .collect(),
-            ..ChecksConfig::default()
-        };
+        let cfg = ChecksConfig::default();
         // standing-read: admitted — the landing keeps the typed refusal (`product_fault`), and
         // `frame::badge_site` sends a placement's refusal to its node's row, so no surface draws
         // its standing
@@ -2897,6 +2887,7 @@ impl DocSession {
                 OpOutcome::default()
             }
             SessionOp::SetVariable { var, value } => self.set_variable(var, value),
+            SessionOp::Recount { recount } => self.recount(&recount),
             SessionOp::SetVariableUnit { var, unit } => self.set_variable_unit(var, unit),
             SessionOp::SetVariableText { var, text } => self.set_variable_text(var, &text),
             SessionOp::DeclareVar { name, value } => self.declare_var(name, value),
@@ -4112,8 +4103,22 @@ impl DocSession {
                 .and_then(|press| press.made)
                 .map(Selection::Node),
         };
-        self.stepped = Some(selects.clone().unwrap_or_else(|| selection.clone()));
+        self.stepped = Some(selection.clone());
         selects
+    }
+
+    /// **Perform the selection an operation asked for**
+    /// ([`OpOutcome::selects`]), whose holder may withhold it instead: the
+    /// program's selection, so the next redo does not read it as the
+    /// person's.
+    pub fn select_as_asked(&mut self, selection: Selection) -> OpOutcome {
+        // select-pick: admitted — the selection an operation asked for,
+        // performed at once; never fed to a tool
+        let outcome = self.perform(SessionOp::Select(selection));
+        if outcome.refusal.is_none() {
+            self.stepped = Some(self.derived.selection.clone());
+        }
+        outcome
     }
 
     /// Refused mid-gesture by BOTH tables
@@ -5225,6 +5230,15 @@ impl DocSession {
                 Ok(Operand::select(body, names))
             }
             AssertedSeat::Minted(reference) => Ok(reference.operand(doc)),
+        }
+    }
+
+    /// **Write a finding's number in the assertion that fails**
+    /// ([`recounted`]).
+    fn recount(&mut self, recount: &pncad::document::Recount) -> OpOutcome {
+        match recounted(self.committed_doc(), recount) {
+            Ok(edit) => self.commit(edit),
+            Err(refusal) => OpOutcome::refused(refusal),
         }
     }
 
@@ -7345,6 +7359,25 @@ fn assert_quieting(
         });
     }
     Ok(creating(move |run| quieting.record(run)))
+}
+
+/// **Write a finding's number in the assertion that fails**
+/// ([`SessionOp::Recount`]), the kernel's own edit for it
+/// (`Recount::edit`). Where the assertion says it already the change is
+/// refused [`Refusal::ClaimHeld`], so the same offer taken twice is one
+/// undo; where it says another number, by the edit's own refusal.
+fn recounted(
+    doc: &Doc<ProfileProgram>,
+    recount: &pncad::document::Recount,
+) -> Result<DocEdit<ProfileProgram>, Refusal> {
+    if let Some(held) = recount.held_in(doc) {
+        return Err(Refusal::ClaimHeld {
+            assertion: doc.spoken(held),
+        });
+    }
+    recount
+        .edit(doc)
+        .map_err(|error| Refusal::Edit(Box::new(error)))
 }
 
 /// `node` is of the kind `wanted`, or the typed refusal saying it is not.

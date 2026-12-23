@@ -44,10 +44,9 @@ Consequences, each load-bearing:
   run-global*: `ChecksConfig` is a value passed to the `run_checks`
   door — no global state, no initialization, no persistence.
   "Run-global" survives as the semantic posture (one config governs
-  a run's report, nothing per-body), not as storage. Persisting
-  expectations (an AppearanceMap-shaped, StableName-keyed store) is
-  a named later unit (a format change — the corpus regenerates);
-  DS-Q1's document-demanded strictness rides with it.
+  a run's report, nothing per-body), not as storage. What the document
+  means is not configuration: it is said by its assertions. DS-Q1's
+  document-demanded strictness is a named later unit.
 
 This invariant is the sharp boundary of the design: anything that
 can hold it is knob-eligible, and nothing that would change a body is a
@@ -56,7 +55,8 @@ level enum consulted at the finding sink — one macro's worth); the
 design content is the invariant, not the mechanism.
 
 A check carries **off / warn / error**, or **off / warn** where it
-ships no way to quiet a finding (DS6).
+ships no way to quiet a finding or reports by design, as the
+connectedness count does (DS6).
 
 ## DS6 — Checks, and the certified/heuristic split
 
@@ -70,15 +70,36 @@ by this doc; what this doc fixes is the shape they graduate *into*.
 **First resident SHIPPED (round 4): the connectedness check.**
 `editor_core::checks::run_checks` / `enforce_checks` (exported via
 `pncad::document`, mixed_pins' reports-never-gates posture), resident
-`CheckId::Connectedness`, kind Certified, default Warn; components =
-count of `Outer` shells per (root, output) subject via
-`topo::classify_shells`; the expected-components input is the
-resident's acknowledgment mechanism (no generic waiver machinery
-shipped — the waiver vocabulary above stays paper until a resident
-needs it). Two corrections earned on contact:
+`CheckId::Connectedness`, kind Certified, its knob `Advisory`, default Warn; it counts a body's separate pieces, its
+solids, once `topo::classify_shells` has decided every shell's role. Its
+subjects are what the document says is separate: each `⊔`'s arrivals
+and the product (Ev's framing of #328, LONGTERM-IDEAS I1(0b): assembly
+structure marks expected disconnection). A subject's expected count is
+derived from the document, never supplied per run: a construction
+states what it built, a `∪` states one piece, a `⊔` (bodies set side by
+side without being joined) the sum of its arrivals', an `∩` every
+meeting of its members' pieces, and a cut, a blend or a copy what the
+body it works on states. So only an operation (a `∪`, a cut, an `∩`) can
+yield more pieces than its inputs state, and the finding is located at
+the earliest operation whose result does. Pieces are counted, not
+followed: a piece that a cut removes hides one it breaks off, and such a
+cut's break is blamed on an earlier cut that left the piece removed
+(`work/coincide/connectedness-counts-pieces-and-does-not-follow-them.md`).
+A deliberate count is said
+in the document, `assert(solids(x) = n)`, over a body or over one member
+of a family (`solids(xs[1]) = n`), and speaks for that body and its
+copies, which have as many pieces as it, and for no other: the note that
+an answered count leaves stands on the body it counts. One body has
+one count: where one that fails is already written, on the body or on a
+copy, the finding offers its new number, or points at it where no one
+number rights it, and never a second beside it. There is no per-run
+expected-pieces input, and no generic waiver machinery (the waiver
+vocabulary above stays paper until a resident needs it). The viewer
+reads the finding as a caution: it holds at today's values, and it
+reports and never refuses. Two corrections earned on contact:
 
 - **I1(0b)'s "exact/combinatorial" narrowed to the COUNT.** The void
-  exclusion (a cavity is not a component) is a decided orientation
+  exclusion (a cavity is not a piece) is a decided orientation
   read — the kernel's one reader of a shell's role (D10, Booleans: a
   solid's only shell is outer by arity; any other is read off a ray
   aimed at one of its faces, and off its signed volume only where no
@@ -92,18 +113,12 @@ needs it). Two corrections earned on contact:
   deferred: a stored mark must be maintained across
   revert/regroup/graft; the derived read needs no maintenance and
   inherits check 7's refusal posture wholesale.
-- **The staleness direction is not optional polish.** The first
-  review found the two halves of one hole: an annihilated boolean
-  (∅ — F8's typed success) yields zero subjects and would have
-  reported clean under an explicitly stated expectation, and an
-  expectation keyed at a dead root was silently ignored — a stale
-  acknowledgment reading as "checked and fine". The fix is the
-  census's two-directional pattern verbatim: every stated
-  expectation must be consumed by a subject; an unconsumed entry is
-  a typed `StaleExpectation` finding; default expectations bind only
-  existing subjects, so a legitimate ∅ with nothing stated stays
-  clean. The waiver rule's staleness clause above is thereby
-  confirmed by its first resident within one review cycle.
+- **The staleness direction is not optional polish.** A count said in
+  the document goes stale the way every assertion does: when the pieces
+  it counts change, `solids(x) = n` is `Violated`, loud by itself, and
+  the finding it quieted is loud again. Nothing states a count beside
+  the document, so nothing can go on being acknowledged once its
+  subject is gone, and a legitimate ∅ stays clean.
 
 **The at-rest resident: `CheckId::AtRest`.** Kind Certified, it reads
 the census each `⊔` ran over its arrivals (ASSEMBLY A5), the product's

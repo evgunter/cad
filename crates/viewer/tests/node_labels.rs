@@ -428,6 +428,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
         | SessionOp::SetVariable { .. }
+        | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
@@ -477,8 +478,8 @@ fn sampled_creation(op: &SessionOp) -> bool {
 
 /// **Every create gesture selects what it makes**, over the gesture
 /// table's every-op roster, labelled or not: an op that creates a node
-/// selects it, but for the one a finding's button runs and Place, whose
-/// editor opens on what it made, and no other op selects. Red where a creation is left out of the rule.
+/// selects it, but for the one a finding's button runs, and no other op
+/// selects. Red where a creation is left out of the rule.
 #[test]
 fn every_create_gesture_selects_the_node_it_makes() {
     let dir = common::tempdir("node-labels-selects-roster");
@@ -493,11 +494,7 @@ fn every_create_gesture_selects_the_node_it_makes() {
         if matches!(op, SessionOp::CreateLabelled { .. }) {
             continue;
         }
-        let selects = sampled_creation(&op)
-            && !matches!(
-                op,
-                SessionOp::AssertQuieting { .. } | SessionOp::Place { .. }
-            );
+        let selects = sampled_creation(&op) && !matches!(op, SessionOp::AssertQuieting { .. });
         assert_eq!(op.selects_what_it_makes(), selects, "{op:?}");
         if let Ok(creation) = Creation::of(op) {
             creations += 1;

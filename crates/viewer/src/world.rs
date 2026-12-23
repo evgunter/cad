@@ -203,61 +203,6 @@ pub fn members_of(doc: &Doc<ProfileProgram>, family: RecipeNodeId) -> Option<Vec
         .collect()
 }
 
-/// **How many bodies the copies of a `⊔` that `placement` makes hold**,
-/// each output with its count; empty for a placement of one body.
-pub(crate) fn pieces_copied(
-    doc: &Doc<ProfileProgram>,
-    placement: RecipeNodeId,
-) -> Vec<((RecipeNodeId, u32), u32)> {
-    let Some(read) = doc.copied_read(placement) else {
-        return Vec::new();
-    };
-    match pieces_in(doc, read, &mut BTreeSet::new()) {
-        Some(pieces) if pieces != 1 => (0..body_count(doc, placement).unwrap_or(1))
-            .map(|output| ((placement, output), pieces))
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-/// How many bodies the read `var` holds: a `⊔`'s entries, a copy's
-/// source's, or one. `None` where a count does not evaluate.
-fn pieces_in(doc: &Doc<ProfileProgram>, var: VarId, seen: &mut BTreeSet<VarId>) -> Option<u32> {
-    let body = doc.through_sources(var).read;
-    if !seen.insert(body) {
-        return None;
-    }
-    let count = match doc
-        .operation_of(body)
-        .and_then(|id| Some((id, doc.node(id)?)))
-    {
-        Some((_, Node::Assemble { members })) => {
-            let entries: Vec<(VarId, bool)> = match members {
-                pncad::document::Bodies::Family(read) => vec![(read.read, true)],
-                pncad::document::Bodies::Spelled(entries) => entries
-                    .iter()
-                    .map(|entry| (entry.read().read, entry.is_splice()))
-                    .collect(),
-            };
-            let mut sum = 0u32;
-            for (read, whole) in entries {
-                let each = pieces_in(doc, read, seen)?;
-                let times = if whole {
-                    body_count(doc, doc.operation_of(read)?)?
-                } else {
-                    1
-                };
-                sum = sum.checked_add(each.checked_mul(times)?)?;
-            }
-            sum
-        }
-        Some((id, Node::Place { .. })) => pieces_in(doc, doc.copied_read(id)?, seen)?,
-        _ => 1,
-    };
-    seen.remove(&body);
-    Some(count)
-}
-
 /// **How many bodies `node` builds**, read off the recipe: a split's
 /// two halves, a family's members ([`Doc::member_envs`]), one body
 /// otherwise. `None` where a count does not evaluate, which refuses the

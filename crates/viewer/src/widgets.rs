@@ -97,12 +97,12 @@ pub(crate) fn form_door(ui: &mut egui::Ui, label: &str, open: &mut bool) -> bool
 }
 
 /// What a form's [`commit_row`] was clicked for this frame.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Closing {
     /// The commit was clicked.
     pub(crate) commit: bool,
-    /// [`CANCEL`] was clicked.
-    pub(crate) cancel: bool,
+    /// [`CANCEL`], for its click and what its hover adds.
+    pub(crate) cancel: egui::Response,
 }
 
 /// **An open form's closing row**: its commit, labelled with what it
@@ -154,7 +154,7 @@ pub(crate) fn commit_row_as(
         between(ui);
         Closing {
             commit,
-            cancel: ui.button(CANCEL).clicked(),
+            cancel: ui.button(CANCEL),
         }
     })
     .inner
@@ -6261,16 +6261,21 @@ pub(crate) enum Taken {
     Lead(crate::recourse::Lead),
 }
 
+/// What taking a lead lets go of, as its hover says it.
+pub(crate) type Loses<'a> = &'a dyn Fn(&crate::recourse::Lead) -> Option<String>;
+
 /// **A failure's offers, drawn** — the one drawer of
 /// [`crate::recourse::offers`]: a [`crate::recourse::Commit`] or a
 /// [`crate::recourse::Lead`] as a button, in a wrapping row, and an
 /// act no door here takes as its words. A lead with no control
 /// ([`crate::recourse::Heard::CreateVariable`], taken when its refusal
-/// is heard) draws nothing. The offer whose button was clicked.
+/// is heard) draws nothing. `loses` answers each lead's hover
+/// ([`offer_control`]). The offer whose button was clicked.
 pub(crate) fn offer_controls(
     ui: &mut egui::Ui,
     offers: &[crate::recourse::Offer],
     theme: &Theme,
+    loses: Loses<'_>,
 ) -> Option<Taken> {
     let mut taken = None;
     let (controls, words): (Vec<_>, Vec<_>) =
@@ -6278,12 +6283,12 @@ pub(crate) fn offer_controls(
     if !controls.is_empty() {
         ui.horizontal_wrapped(|ui| {
             for offer in controls {
-                taken = taken.take().or(offer_control(ui, offer, theme));
+                taken = taken.take().or(offer_control(ui, offer, theme, loses));
             }
         });
     }
     for offer in words {
-        offer_control(ui, offer, theme);
+        offer_control(ui, offer, theme, loses);
     }
     taken
 }
@@ -6307,7 +6312,7 @@ pub(crate) fn offer_controls_on_a_line(
     for offer in offers {
         let took = match offer {
             Offer::Unoffered(_) | Offer::LastSaid(_) => {
-                offer_control(ui, offer, theme);
+                offer_control(ui, offer, theme, &|_| None);
                 continue;
             }
             Offer::Commit(commit) => Some(Taken::Op(commit.op.clone())),
@@ -6399,20 +6404,29 @@ fn offer_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
 }
 
 /// **One offer, drawn**: its button where it is an act this viewer
-/// takes, answering what a click took; its words where it is not.
+/// takes, answering what a click took; its words where it is not. A
+/// [`crate::recourse::Lead`] opens an editor in place of the one open,
+/// and `loses` answers what its hover says that lets go of.
 pub(crate) fn offer_control(
     ui: &mut egui::Ui,
     offer: &crate::recourse::Offer,
     theme: &Theme,
+    loses: Loses<'_>,
 ) -> Option<Taken> {
     use crate::recourse::Offer;
     match offer {
         Offer::Commit(commit) => offer_button(ui, offer.label()?)
             .clicked()
             .then(|| Taken::Op(commit.op.clone())),
-        Offer::Lead(lead) => offer_button(ui, offer.label()?)
+        Offer::Lead(lead) => {
+            let button = offer_button(ui, offer.label()?);
+            match loses(lead) {
+                Some(goes) => button.on_hover_text(goes),
+                None => button,
+            }
             .clicked()
-            .then(|| Taken::Lead(lead.clone())),
+            .then(|| Taken::Lead(lead.clone()))
+        }
         Offer::Checking(label) => {
             let button = egui::Button::new(label.as_str()).wrap();
             gated_button(
@@ -6454,7 +6468,7 @@ mod trial_words_tests {
         let ctx = egui::Context::default();
         let theme = crate::theme::Theme::DEFAULT;
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            super::offer_control(ui, offer, &theme);
+            super::offer_control(ui, offer, &theme, &|_| None);
         });
         output.textures_delta.clear();
         let words: Vec<u8> = output

@@ -33,6 +33,7 @@
   build lane; the `Interval` and `Dual` analysis lanes). `evaluate_reads`
   runs only the nodes it is asked for and what they read, and answers a
   `ReadEvaluation`, which no door takes for an evaluation of the document.
+  The certify job and the coincidence door's symbolic replay run on it.
 - **Persistence** is `src/persist/`.
 
 This page holds the witness mechanism (W1–W9), the group boolean, and the

@@ -821,6 +821,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
         | SessionOp::SetVariable { .. }
+        | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
@@ -2602,10 +2603,12 @@ pub enum CheckSeverity {
     /// assertion already quiets: worth knowing, nothing is wrong.
     Note,
     /// A result that holds at today's values and that nothing has shown
-    /// holds across the family.
+    /// holds across the family, or that the document does not say was
+    /// meant: a body in more pieces than it states.
     Caution,
-    /// What the geometry says is probably not what was meant: a body in
-    /// pieces, copies that overlap, a pair the census could not look at.
+    /// What the geometry says is probably not what was meant, or a check
+    /// that could not look: copies that overlap, a body whose pieces
+    /// cannot be counted, a pair the census could not look at.
     Warning,
 }
 
@@ -2626,19 +2629,22 @@ impl CheckSeverity {
     }
 }
 
-/// **The severity of `finding`**: its check's, or [`CheckSeverity::Note`]
-/// for a finding an assertion quiets — checked and intended, which the
+/// **The severity of `finding`**: its evidence's or its check's, or
+/// [`CheckSeverity::Note`] for a finding an assertion quiets — checked and intended, which the
 /// window still lists, naming the assertion.
 pub fn check_severity(finding: &CheckFinding) -> CheckSeverity {
     if finding.quiet.is_some() {
         return CheckSeverity::Note;
     }
-    match finding.check {
+    match (finding.check, &finding.evidence) {
         // Made and not yet used: every feature is, for a moment, the
         // tip of a chain nothing reads.
-        CheckId::Unused => CheckSeverity::Note,
-        CheckId::UnprovenCoincidence => CheckSeverity::Caution,
-        CheckId::Connectedness | CheckId::AtRest => CheckSeverity::Warning,
+        (CheckId::Unused, _) => CheckSeverity::Note,
+        (CheckId::UnprovenCoincidence, _)
+        | (CheckId::Connectedness, CheckEvidence::Connectedness { .. }) => CheckSeverity::Caution,
+        // A body the connectedness check could not count, and the at-rest
+        // check's every finding.
+        (CheckId::Connectedness | CheckId::AtRest, _) => CheckSeverity::Warning,
     }
 }
 
@@ -2933,7 +2939,12 @@ fn coincidence_cells(
 pub fn finding_node(finding: &CheckFinding, landed: &Doc<ProfileProgram>) -> Option<RecipeNodeId> {
     Some(match finding.subject {
         FindingSubject::Var(_) => return None,
-        FindingSubject::Output { placement, .. } => crate::world::original_of(landed, placement),
+        FindingSubject::Output { read, .. } => {
+            let node = landed
+                .operation_of(read)
+                .unwrap_or_else(|| unreachable!("a body in pieces is an operation's output"));
+            crate::world::original_of(landed, node)
+        }
         FindingSubject::Node(node) => node,
         // An overlap's row is the earlier copy's, as a contact's is; the
         // findings beside it are the `⊔`'s whose census decided them, or
