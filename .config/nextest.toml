@@ -189,6 +189,16 @@ failure-output = "immediate-final"
 # stand-ins (this box, debug):
 #    0.31 s  viewer::all failure_site::a_folds_accumulated_shell_lights_its_members_faces
 #    0.35 s  viewer::all failure_site::a_failures_operand_is_lit_where_its_stand_in_answers_another_reader
+# One mate offered for two refused together, each row landing bodies that
+# touch or a whole app's frames (this box, opt 1, parallel pass):
+#    3.01 s  viewer app::properties_pane_tests::two_tubes_refused_an_axis_and_a_plane_are_offered_one_frame_mate
+#    1.16 s  viewer::all one_mate::an_axis_and_a_plane_square_to_it_become_one_frame_mate
+#    0.87 s  viewer::all one_mate::an_axis_and_a_point_off_it_become_one_frame_mate
+#    0.83 s  viewer::all one_mate::an_instances_axis_and_plane_become_one_frame_mate
+#    0.31 s  viewer::all one_mate::a_pair_no_one_mate_says_is_offered_nothing
+# The rows its review added, by the same clock: 3.8 s for each sweep, 2.0
+# to 2.5 s for the turned copy and the drag, 1.6 s for the mirrored copy,
+# and 0.2 to 1.2 s for the rest.
 # The windmill story, read at the gate when PR 8173 edited its file (its
 # two catalogue reads moved onto the chooser); the gate's build, three
 # runs alone at 0.317, 0.311, 0.753 s on a runner at 1.225x the median:
@@ -1750,6 +1760,8 @@ failure-output = "immediate-final"
 #    1.0 s   topo census::same_side_review_rows::a_boxed_brick_in_a_hole_reads_apart_only_where_every_member_is (the delta read of 187089470e; local, opt 1, alone, the faster of two)
 #    0.84 s  topo census::same_side_undecided::a_brick_clear_by_more_than_the_band_reads_no_overlap_at_every_gap (PR 9693 fix 2; local, dev profile, in a run of 14)
 #    9.1 s   topo census::same_side_undecided::a_brick_in_a_hole_over_a_box_reads_as_its_members_do (PR 9693 fix 2; local, dev profile, in a run of 14)
+#    0.34 s  viewer::all certify_reads::a_kept_run_answers_as_a_run_from_nothing (local, opt 1, LTO off, -j1, the faster of two)
+#   13.8 s   editor-core::all m4_pr8_corpus::a_nodes_reads_evaluated_alone_are_the_whole_documents_results (as above)
 # Rows of files PR 7537 edits for the one image function, over the bar for
 # a row the diff edits; the PR's gate read them alone, scaled, on a runner
 # at 1.225x the median one (run 50780895822):
@@ -1967,6 +1979,8 @@ not (
   (binary_id(sweep::all) & (test(=pair_doors_read_apart::a_spline_cap_beside_a_rods_wall_unions_until_it_touches) | test(=pair_doors_read_apart::the_lumps_of_a_bar_through_a_ball_union_with_a_spline_cap_between_them) | test(=pair_doors_read_apart::a_split_between_the_lumps_clears_their_sphere_patches))) |
   (binary_id(viewer::all) & test(=drive::pattern_member_pick::a_pin_of_an_unfused_pattern_clicked_as_the_body_removed_reads_every_member)) |
   (binary_id(viewer::all) & test(=story_assembly::the_windmill_story)) |
+  (binary_id(viewer::all) & (test(=one_mate::an_axis_and_a_plane_square_to_it_become_one_frame_mate) | test(=one_mate::an_axis_and_a_point_off_it_become_one_frame_mate) | test(=one_mate::an_instances_axis_and_plane_become_one_frame_mate) | test(=one_mate::a_pair_no_one_mate_says_is_offered_nothing) | test(=one_mate::a_mate_said_twice_is_offered_the_first) | test(=one_mate::a_tie_between_corners_is_settled_by_their_order) | test(=one_mate::rv_a_driven_slide_is_said_dropped_before_the_offer) | test(=one_mate::rv_a_frame_finished_over_a_landed_one_is_not_said_to_hold_it) | test(=one_mate::rv_two_frame_mates_that_disagree_are_offered_nothing) | test(=one_mate::rv_what_the_offer_costs) | test(=one_mate::rv_small_and_far_bodies_are_offered_the_frame) | test(=one_mate::rv_widening_the_target_keeps_an_unturned_copys_turn) | test(=one_mate::rv_a_mirrored_copy_is_offered_the_frame) | test(=one_mate::rv_widening_the_target_keeps_a_turned_copys_turn) | test(=one_mate::rv_sweep_of_senses_turns_and_offsets_from_the_copys_start) | test(=one_mate::rv_sweep_of_senses_turns_and_offsets_from_the_copys_end) | test(=one_mate::rv_keep_only_is_the_row_that_implies_the_other) | test(=one_mate::two_tubes_picked_by_their_walls_are_offered_the_frame) | test(=one_mate::a_holes_seam_is_the_corner_taken_and_not_the_blocks) | test(=one_mate::rv2_the_hover_says_the_turn_the_copy_has) | test(=one_mate::a_chamfered_end_picked_by_its_wall_is_offered_the_frame))) |
+  (binary_id(viewer) & (test(=app::properties_pane_tests::two_tubes_refused_an_axis_and_a_plane_are_offered_one_frame_mate) | test(=app::properties_pane_tests::rv_the_offer_stays_through_a_drag_and_moves_nothing) | test(=app::properties_pane_tests::rv_the_press_leaves_no_control_under_the_pointer) | test(=app::properties_pane_tests::rv2_the_offer_pressed_mid_drag_lands_true) | test(=app::properties_pane_tests::rv2_a_press_between_the_drags_commit_and_its_landing_is_harmless) | test(=app::properties_pane_tests::rv_a_press_refused_where_it_lands_says_why_and_stops))) |
   (binary_id(viewer::all) & test(=frame_policy::a_mate_refusal_draws_every_copy_it_does_not_reach)) |
   (binary_id(viewer::all) & test(=recipe_graph::the_graph_is_the_schedulers_dag_over_the_corpus)) |
   (binary_id(viewer::all) & test(=tree_badges::a_placements_constraint_rows_are_its_bundle)) |
@@ -2285,6 +2299,8 @@ not (
   (binary_id(editor-core::all) & (test(=name_size_against_cut_depth::a_pieces_name_grows_at_most_linearly_with_the_cuts_it_sits_under) | test(=blend5_r1_probes::the_ladder_rim_phase_already_reached_the_emitter_from_the_corpus) | test(=docm3_union::list_input_and_set_list_input_agree_on_every_node_kind) | test(=emit_crossing_sense::a_rim_on_the_other_cavitys_floor_meets_its_rim_where_it_meets_its_wall) | test(=expr_nesting_bound::the_load_doors_limit_is_the_deepest_body_a_save_writes) | test(=intent_s2_c_world::a_posed_placement_moves_its_copy_and_its_records_rigidly) | test(=lib_dietool_crossing::the_die_tool_documents_saved_text_is_pinned) | test(=g_index_families::one_assertion_over_a_family_quiets_each_members_own_finding) | test(=g_family_of_booleans::a_family_of_boolean_results_reads_whole_and_by_index) | test(=member_budget::a_huge_ring_nobody_cancels_runs_out_before_it_builds) | test(=member_budget::outer_values_over_empty_inner_indices_run_out) | test(=lib_placedunion::the_die_tool_is_one_union_and_still_cuts) | test(=lib_placedunion::the_fin_group_is_one_placement_and_one_union) | test(=lib_placedunion::the_group_recomputes_exactly_when_its_inputs_move) | test(=m10_6_ci_rows_interval::every_assertion_carrying_corpus_document_has_a_budget) | test(=m4_pr8_corpus::document_names_are_unique_and_stable) | test(=m4_pr8_corpus::vocabulary_coverage_is_total) | test(=m4_pr8_latency::rebuild_latency_manifest_pins_the_corpus_structure) | test(=m5_pr11_corpus_curved::boss_union_gains_tessellation_and_props_columns) | test(=m5_pr11_corpus_curved::cut_cylinder_gains_tessellation_and_props_columns) | test(=r1_dual_probes::r1_e2e_consumer_drive_at_dual64) | test(=seat4_verb_lowering::a_boolean_document_round_trips_byte_identical) | test(=seat8_split_lowering::a_split_document_read_by_port_round_trips_byte_identical))) |
   (binary_id(viewer::all) & (test(=drawn_on_face::the_face_is_read_through_the_body_the_ray_met_and_not_the_feature) | test(=creation_ops::a_boss_is_authored_on_a_picked_face) | test(=whole_rim_pick::the_teapot_lids_three_rims_roll_from_one_click_each))) |
   (binary_id(viewer::all) & test(=node_labels::every_creation_labelled_is_one_undo_whatever_door_commits_it)) |
+  (binary_id(viewer::all) & test(=certify_reads::a_kept_run_answers_as_a_run_from_nothing)) |
+  (binary_id(editor-core::all) & test(=m4_pr8_corpus::a_nodes_reads_evaluated_alone_are_the_whole_documents_results)) |
   (binary_id(viewer::all) & test(=blend_authoring::a_blend_inserted_with_no_size_field_takes_a_formula_at_its_size_row)) |
   (binary_id(viewer::all) & test(=combine_ops::the_body_seats_admissions_evaluate_as_bodies)) |
   (binary_id(viewer::all) & (test(=offers::a_coincidences_commit_is_the_kernels_assertion_one_undo_and_quiets_it) | test(=offers::a_coincidence_drawn_with_its_commit_is_not_said_twice) | test(=offers::a_stale_run_offers_no_document_editing_op) | test(=offers::an_interferences_lead_seats_its_pair_and_the_persons_bound_quiets_it) | test(=offers::the_same_commit_taken_twice_authors_one_assertion) | test(=offers::a_previews_run_offers_no_document_editing_op) | test(=offers::an_interference_drawn_with_its_lead_is_not_said_twice))) |
