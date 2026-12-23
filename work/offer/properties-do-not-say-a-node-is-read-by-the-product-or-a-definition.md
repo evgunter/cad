@@ -16,4 +16,4 @@ Two readers the kernel already enumerates in `Doc::read_sites` never show:
 
 A row for each needs a seat that is no `OperandSlot` (`relations::Seat` would gain `Product` and `Definition(var)`). The definition's row also needs a link target: `Selection::Variable`, which a named definition has and an anonymous one does not.
 
-Done when a body the product reads, and a body a named variable is defined over, each list that reader in read-by, linked where it can be selected. The corpus inverse row (`tree_badges::read_by_is_the_inverse_of_reads_over_the_corpus`) must still hold.
+Done when a body the product reads, and a body a named variable is defined over, each list that reader in read-by, linked where it can be selected. The corpus inverse row (`node_badges::read_by_is_the_inverse_of_reads_over_the_corpus`) must still hold.

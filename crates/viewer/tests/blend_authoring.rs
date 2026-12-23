@@ -16,7 +16,7 @@
 //! (`PickIndex::edges_in` + `edge_name_of`). Turning a cursor into one
 //! of those edges is `edge_pick`'s subject and is not re-tested here;
 //! what these rows drive is everything after: the set the tool
-//! accumulates, the node it commits, and what evaluation and the tree
+//! accumulates, the node it commits, and what evaluation and the graph
 //! say about it.
 
 // Panicking is a test's failure mechanism (workspace lint note).
@@ -44,13 +44,13 @@ use pncad::prelude::{StableName, ValuePayload};
 use viewer::blend::FREEZE_NOTE;
 use viewer::blend::{BlendEvent, BlendKindChoice, BlendTool};
 use viewer::display::DisplayView;
+use viewer::nodes::DrawnBody;
+use viewer::nodes::{self, RowStatus};
 use viewer::pickindex::{PickIndex, PickKinds};
 use viewer::session::{
     DocSession, EdgeSelection, FaceSelection, NodeKindWanted, Refusal, Selection, SessionOp,
 };
 use viewer::tools::{ToolKind, ToolNotice, Tools};
-use viewer::tree::DrawnBody;
-use viewer::tree::{self, RowStatus};
 
 /// The cube every row blends: 10 mm on a side.
 const SIDE: f64 = 0.01;
@@ -679,7 +679,7 @@ fn losing_the_target_voids_the_whole_set_and_says_so() {
         node.kind(),
         Some("Extrude"),
         "the lost body is said as the document held it when it was picked: {node}",
-        node = viewer::tree::spelled(node)
+        node = viewer::nodes::spelled(node)
     );
     assert_eq!(*edges, BOX_EDGES);
     assert_eq!(blend(&tools).count(), 0);
@@ -749,7 +749,7 @@ fn a_stranded_selection_refuses_typed_rather_than_shrinking() {
         "expected a selection-resolve refusal, got {:?}",
         error.kind
     );
-    let rows = tree::rows(
+    let rows = nodes::rows(
         session.committed_doc(),
         Some(eval),
         &viewer::parts::PartFiles::default(),
@@ -790,7 +790,7 @@ fn a_blend_the_kernel_refuses_badges_on_the_authored_node() {
         "the kernel's own refusal, carried unaltered: {:?}",
         error.kind
     );
-    let rows = tree::rows(
+    let rows = nodes::rows(
         session.committed_doc(),
         Some(eval),
         &viewer::parts::PartFiles::default(),

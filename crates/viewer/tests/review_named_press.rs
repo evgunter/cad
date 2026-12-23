@@ -12,11 +12,11 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use std::collections::{BTreeMap, BTreeSet};
+use viewer::nodes::RowStatus;
 use viewer::session::{
     AssertedClaim, AssertedSeat, BooleanSpec, DocSession, PartSelectSpec, PatternRuleSpec, Refusal,
     SessionOp,
 };
-use viewer::tree::RowStatus;
 
 /// A small generator: xorshift, so a seed is a document.
 struct Rng(u64);
@@ -32,7 +32,7 @@ impl Rng {
 fn bodies(session: &DocSession) -> Vec<RecipeNodeId> {
     let doc = session.committed_doc();
     session
-        .tree_rows()
+        .node_rows()
         .into_iter()
         .filter(|row| matches!(row.status, RowStatus::Ok))
         .map(|row| row.id)
@@ -56,14 +56,14 @@ fn bodies(session: &DocSession) -> Vec<RecipeNodeId> {
 
 fn healthy(session: &DocSession) -> BTreeMap<RecipeNodeId, String> {
     session
-        .tree_rows()
+        .node_rows()
         .into_iter()
         .filter(|row| matches!(row.status, RowStatus::Ok))
         .map(|row| {
             (
                 row.id,
                 match &row.readout {
-                    Some(viewer::tree::Readout::Asserted(_)) => format!("{:?}", row.readout),
+                    Some(viewer::nodes::Readout::Asserted(_)) => format!("{:?}", row.readout),
                     _ => String::new(),
                 },
             )
@@ -1058,7 +1058,7 @@ fn a_family_kept_and_a_held_tool_says_what_is_in_the_way() {
 fn readout(session: &DocSession, node: RecipeNodeId) -> String {
     let row = session.node_row(node).expect("a row");
     match &row.readout {
-        Some(viewer::tree::Readout::Empty(why)) => why.to_string(),
+        Some(viewer::nodes::Readout::Empty(why)) => why.to_string(),
         other => format!("{:?} {other:?}", row.status),
     }
 }

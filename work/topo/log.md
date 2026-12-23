@@ -7896,3 +7896,4 @@ BOXFINISH has dispatched `work/boxfinish/an-approximating-faces-certificate-sits
 - `topo::validate` reads the certificate by its support, as O5 says.
 
 Touched ground: `geom/src/surfaces/approx.rs`, `topo`'s slot, validator, `copy_out` and `transform`. A live row of yours that relies on the certificate being on the surface value is coupled; say so on the PR.
+- 2026-12-23 — (tracker sweep) WALKS closed; `three-unread-arms-lost-their-lone-ring-witness` (P3, M), `unclaimed-half-edge-reads-the-3532-table-does-not-list` (P3, M) and `void-birth-marking-at-insert-void` (deferred) moved here by `git mv` (`docs/doc-ledger/walks-leaves-the-tracker.md`).

@@ -218,7 +218,7 @@ fn the_certifying_filter_changes_a_pre_m10_6_documents_drive() {
         Tol::witness(),
     );
     let full = VerdictVector::of(&witness);
-    let certifying = certifying_vector(&doc, &witness);
+    let certifying = certifying_vector(&doc, &witness).expect("the evaluation is of the document");
     assert_ne!(
         full.key(),
         certifying.key(),
