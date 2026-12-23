@@ -32,3 +32,10 @@ circle swept about an axis is a cylinder, cone, sphere, torus or
 spindle sheet; an ellipse centred on the axis with a principal
 direction along it is a spheroid); the rest is an exact rational NURBS
 or a typed refusal.
+
+## Third-party files (2026-12-23)
+
+Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, ε 1e-9, optimised build): 47 imported and 54 refused. Two reach this refusal:
+
+- `fusion-energy/cad_to_dagmc` @ `f4707ca4f087`, `tests/single_volume_thin.stp` (Open CASCADE 7.5; MIT; sha256 `a7baa008f879`)
+- `gumyr/build123d` @ `a57e0e9de57b`, `docs/tutorials/M6-1x12-countersunk-screw.step` (Open CASCADE 7.5; Apache-2.0; sha256 `9498de2cbece`)
