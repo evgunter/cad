@@ -2131,7 +2131,12 @@ fn census_the_door_over_the_corpus() {
                     ..editor_core::EvalOptions::default()
                 },
                 |opts| {
-                    let read: Vec<RecipeNodeId> = nodes.iter().map(|&(node, _)| node).collect();
+                    let mut read: Vec<RecipeNodeId> = Vec::new();
+                    for &(node, rows) in &nodes {
+                        for row in rows {
+                            read.extend(coincide::reads_of(&cd.doc, node, row));
+                        }
+                    }
                     let _ = editor_core::evaluate_reads::<geom_core::Sym<f64>>(
                         &cd.doc,
                         &read,

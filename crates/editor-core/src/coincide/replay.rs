@@ -1,5 +1,5 @@
 //! **The door's symbolic rungs** (D10, FORK-S4F): what the asking rows
-//! read of the document ([`read_by`]) replayed in the `Sym` lane with
+//! read of the document ([`reads_of`]) replayed in the `Sym` lane with
 //! every continuous variable a symbol of its own
 //! ([`crate::analysis::var_env_symbolic`]), profile geometry elaborated
 //! in that lane ([`crate::ProfileLane`]), and each row read twice off
@@ -63,7 +63,7 @@ use topo::FaceKey;
 use super::{
     Canceled, Component, Heading, NamedCell, NamedCoincidence, Recourse, Rung, Unreplayed,
 };
-use crate::eval::{EvalOptions, EvalOutcome, Evaluation};
+use crate::eval::{EvalOptions, EvalOutcome, ReadEvaluation};
 use crate::names::{EntityKey, EntityRef, Entry};
 use crate::node::RecipeNodeId;
 use crate::program::ProfileProgram;
@@ -153,7 +153,7 @@ type Proved = Result<Rung, (Left, Option<Component>)>;
 /// (`work/intent/an-unmated-row-on-a-part-resolves-parts-at-sym-for-seconds.md`).
 /// Where no left row asks the replay anything, nothing is replayed, and
 /// otherwise the nodes the asking rows name and what those read
-/// ([`read_by`]), once for all of them.
+/// ([`reads_of`]), once for all of them.
 pub(super) fn rungs(
     doc: &crate::doc::Doc<ProfileProgram>,
     nodes: &[(RecipeNodeId, &[NamedCoincidence])],
@@ -213,7 +213,7 @@ pub(super) fn rungs(
                 .zip(asks)
                 .zip(headings)
                 .filter(|((_, ask), _)| matches!(ask, Some(Ok(()))))
-                .flat_map(move |((row, _), &heading)| read_by(doc, node, row, heading))
+                .flat_map(move |((row, _), &heading)| reads_of(doc, node, row, heading))
         })
         .collect();
     let symbols = stop.options(EvalOptions {
@@ -223,7 +223,7 @@ pub(super) fn rungs(
     });
     let (out, _) = with_replay_session(symbols, |opts| {
         // Replayed at the first row that asks, and only then.
-        let mut ev: Option<crate::eval::ReadEvaluation<Lane>> = None;
+        let mut ev: Option<ReadEvaluation<Lane>> = None;
         let band = Band::linear(tol);
         let mut out = Vec::with_capacity(nodes.len());
         for (((&(node, rows), asks), axes_one), headings) in
@@ -253,7 +253,7 @@ pub(super) fn rungs(
                             }
                         };
                         Some(prove_row(
-                            (doc, ev.run()),
+                            (doc, ev),
                             (node, row, at),
                             (stated, heading),
                             (band, tol),
@@ -269,14 +269,19 @@ pub(super) fn rungs(
     out
 }
 
-/// **Every node a proof of `row` reads**: each node the row names, which
-/// are the node that decided it, the operations its cells were taken in
-/// through, and the profile its heading is read off. A run of those
-/// evaluates what they read in turn ([`crate::eval::evaluate_reads`]).
+/// **Every node a proof of `row` reads**: the operations its cells were
+/// taken in through, the profile its heading is read off, and, for any
+/// row but an at-rest one, the node that decided it. A run of those
+/// evaluates what they read in turn ([`crate::eval::evaluate_reads`]),
+/// and a read of any other node stops the door
+/// ([`ReadEvaluation::table`] and its siblings).
 ///
-/// The deciding node alone is not enough: an at-rest row stands under
-/// its first copy's placement, which reads nothing of the second's.
-fn read_by(
+/// An at-rest row is read off its two copies alone, never at the node it
+/// stands under: the first copy's placement, which reads nothing of the
+/// second's, or a `⊔`, which reads every member. The heading's profile is
+/// upstream of a cell of every row there is today, and is named because
+/// the proof reads it.
+pub(super) fn reads_of(
     doc: &crate::doc::Doc<ProfileProgram>,
     node: RecipeNodeId,
     row: &NamedCoincidence,
@@ -286,7 +291,9 @@ fn read_by(
         NamedCell::Entity { input, .. } | NamedCell::Tool { input, .. } => doc.port_reaches(*input),
         NamedCell::Piece { profile, .. } => vec![*profile],
     });
-    core::iter::once(node)
+    (row.site != topo::DecisionSite::CensusAtRest)
+        .then_some(node)
+        .into_iter()
         .chain(cells)
         .chain(heading.map(|h| h.profile))
         .collect()
@@ -332,7 +339,7 @@ fn stands_on_a_part(doc: &crate::doc::Doc<ProfileProgram>, node: RecipeNodeId) -
 /// an at-rest row is read off the copies by the carrier verdict alone
 /// (the census is not re-run). Canceled before it discharges a margin.
 fn prove_row(
-    (doc, ev): (&crate::doc::Doc<ProfileProgram>, &Evaluation<Lane>),
+    (doc, ev): (&crate::doc::Doc<ProfileProgram>, &ReadEvaluation<Lane>),
     (node, row, at): (RecipeNodeId, &NamedCoincidence, usize),
     (stated, heading): (bool, Option<Heading>),
     (band, tol): (Result<Band, BandError>, Tol),
@@ -352,7 +359,7 @@ fn prove_row(
         Ok(Err(((why, recourse), None)))
     };
     if row.site == topo::DecisionSite::CensusAtRest {
-        if let Some(why) = at_rest_unbuilt(ev, node, row) {
+        if let Some(why) = at_rest_unbuilt(ev, row) {
             return left(why);
         }
         // A run whose tolerance makes no band takes no decision.
@@ -371,10 +378,7 @@ fn prove_row(
     }
     // A family's rows are its members', in member order, as a value's
     // are its own.
-    let Some(coincidences) = ev
-        .result(node)
-        .and_then(crate::eval::NodeResult::coincidences)
-    else {
+    let Some(coincidences) = ev.coincidences(node) else {
         return left(why_no_value(ev, node));
     };
     let Some(replayed) = coincidences
@@ -467,7 +471,7 @@ const SWEPT_ALONG: &str = "replay_swept_along_the_traced_axis";
 /// **Whether a traced sweep runs along the face its piece leaves**, the
 /// heading the trace statement leaves to the replay
 /// ([`super::Traced::HeadingUnread`]): the face, read as the profile
-/// reads it through its decided frame (`crate::eval::traced_faces_of`), on a cylinder whose axis,
+/// reads it through its decided frame ([`ReadEvaluation::traced_faces_of`]), on a cylinder whose axis,
 /// carried into the sketch's coordinates, has no component across the
 /// sketch's `z`, the heading every extrude of the profile sweeps along.
 /// Each component is decided Zero and discharged by the tier, so the
@@ -480,13 +484,13 @@ const SWEPT_ALONG: &str = "replay_swept_along_the_traced_axis";
 /// shown so.
 fn swept_along(
     doc: &crate::doc::Doc<ProfileProgram>,
-    ev: &Evaluation<Lane>,
+    ev: &ReadEvaluation<Lane>,
     heading: Heading,
     arm: geom_core::Lever<Lane>,
     band: Band,
     tol: Tol,
 ) -> bool {
-    let Some(Ok(faces)) = crate::eval::traced_faces_of(doc, ev, heading.profile, tol) else {
+    let Some(Ok(faces)) = ev.traced_faces_of(doc, heading.profile, tol) else {
         return false;
     };
     let Some(across) = faces.get(heading.face).and_then(axis_in_sketch) else {
@@ -522,7 +526,7 @@ fn swept_along(
 /// `None` where a cell is no face the replay built, or the pair's
 /// extent does not read.
 fn pair_arm(
-    ev: &Evaluation<Lane>,
+    ev: &ReadEvaluation<Lane>,
     row: &NamedCoincidence,
     band: Band,
 ) -> Option<geom_core::Lever<Lane>> {
@@ -569,17 +573,14 @@ fn numeric(why: deferred::Undischarged) -> Left {
 
 /// **Why the replay built no copy an at-rest row's cell is in**: its
 /// placement, or what that reads, refused, or it stands on a part the
-/// replay resolves none for. `None` where every cell's copy was built.
-fn at_rest_unbuilt(
-    ev: &Evaluation<Lane>,
-    node: RecipeNodeId,
-    row: &NamedCoincidence,
-) -> Option<Unreplayed> {
+/// replay resolves none for; a cell of no operation's output is a
+/// refusal. `None` where every cell's copy was built.
+fn at_rest_unbuilt(ev: &ReadEvaluation<Lane>, row: &NamedCoincidence) -> Option<Unreplayed> {
     row.cells.iter().find_map(|cell| match cell {
-        NamedCell::Entity { input, .. } => ev
-            .table(*input)
-            .is_none()
-            .then(|| why_no_value(ev, ev.read_port(*input).map_or(node, |(at, _)| at))),
+        NamedCell::Entity { input, .. } => ev.table(*input).is_none().then(|| {
+            ev.read_port(*input)
+                .map_or(Unreplayed::Refused, |(at, _)| why_no_value(ev, at))
+        }),
         NamedCell::Tool { .. } | NamedCell::Piece { .. } => None,
     })
 }
@@ -587,18 +588,13 @@ fn at_rest_unbuilt(
 /// Why the replay holds no value at `node`: it ran out of member budget
 /// before it, a part it does not resolve where that is what failed
 /// there or upstream, else a refusal.
-fn why_no_value(ev: &Evaluation<Lane>, node: RecipeNodeId) -> Unreplayed {
+fn why_no_value(ev: &ReadEvaluation<Lane>, node: RecipeNodeId) -> Unreplayed {
     if matches!(
         ev.usable(node),
         Err(crate::eval::NodeStanding::NotEvaluated { .. })
-    ) {
-        assert!(
-            ev.outcome != EvalOutcome::Completed,
-            "the replay runs every node a row names, and {node:?} was not asked for"
-        );
-        if matches!(ev.outcome, EvalOutcome::Exhausted { .. }) {
-            return Unreplayed::Exhausted;
-        }
+    ) && matches!(ev.outcome(), EvalOutcome::Exhausted { .. })
+    {
+        return Unreplayed::Exhausted;
     }
     match ev.node_error(node).map(|e| &e.kind) {
         Some(crate::eval::NodeErrorKind::Part {
@@ -665,7 +661,7 @@ fn unestablished(why: Unestablished) -> Left {
 /// mates state and replays where they state nothing"), so not as the
 /// fold builds it. Either reading proves the row.
 fn carrier_verdict(
-    ev: &Evaluation<Lane>,
+    ev: &ReadEvaluation<Lane>,
     row: &NamedCoincidence,
     band: Band,
     stated: bool,
@@ -847,7 +843,7 @@ fn rim_radii(body: &topo::Body<Lane>, face: FaceKey) -> Vec<Lane> {
 /// The face `cell` names, as the replay built it: the body of the read
 /// it came in through and its key there, read in that read's own table.
 fn face_of<'e>(
-    ev: &'e Evaluation<Lane>,
+    ev: &'e ReadEvaluation<Lane>,
     cell: &NamedCell,
 ) -> Option<(&'e crate::eval::Framed<Lane>, FaceKey)> {
     let NamedCell::Entity { input, name } = cell else {

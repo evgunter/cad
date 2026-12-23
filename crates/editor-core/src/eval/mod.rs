@@ -4922,7 +4922,7 @@ pub fn traced_faces<T: EvalScalar + crate::mate::SolveScalar>(
 /// its own carriage decided** ([`ProfileValue::drawn_frame`]): what a
 /// reader after the profile reads, never selecting the frame again.
 /// `None` where the profile has no value.
-pub(crate) fn traced_faces_of<T: EvalScalar + crate::mate::SolveScalar>(
+fn traced_faces_of<T: EvalScalar + crate::mate::SolveScalar>(
     doc: &crate::ProfileDoc,
     ev: &Evaluation<T>,
     profile: RecipeNodeId,
@@ -5775,11 +5775,82 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         self.0.prior_refused
     }
 
-    /// The run itself, for a reader that asked for every node it reads
-    /// of it: a node nothing asked for stands there as one the run never
-    /// reached.
-    pub(crate) fn run(&self) -> &Evaluation<T> {
-        &self.0
+    /// **The check every read below makes**, for a reader that asked for
+    /// every node it reads: a completed run holds a result for each node
+    /// asked for, so one it holds none for was left out of the ask, and
+    /// answering its absence would pass a reader's mistake off as the
+    /// document's.
+    ///
+    /// # Panics
+    ///
+    /// When nothing asked for `id` in a completed run.
+    fn asked(&self, id: RecipeNodeId) {
+        assert!(
+            self.0.outcome != EvalOutcome::Completed
+                || !matches!(self.0.usable(id), Err(NodeStanding::NotEvaluated { .. })),
+            "a node is read that nothing asked this run for: {id:?}"
+        );
+    }
+
+    /// [`Self::asked`], of the node whose output `var` reads.
+    fn asked_of(&self, var: crate::VarId) {
+        if let Some((at, _)) = self.0.read_port(var) {
+            self.asked(at);
+        }
+    }
+
+    /// [`Evaluation::usable`], of a node asked for ([`Self::asked`]).
+    pub(crate) fn usable(&self, id: RecipeNodeId) -> Result<&NodeValue<T>, NodeStanding> {
+        self.asked(id);
+        self.0.usable(id)
+    }
+
+    /// [`NodeResult::coincidences`], of a node asked for
+    /// ([`Self::asked`]); `None` where it did not evaluate.
+    pub(crate) fn coincidences(
+        &self,
+        id: RecipeNodeId,
+    ) -> Option<&Arc<[crate::coincide::NamedCoincidence]>> {
+        self.asked(id);
+        self.0.result(id)?.coincidences()
+    }
+
+    /// [`Evaluation::read_port`]: the recipe's, for a node not asked for
+    /// too.
+    pub(crate) fn read_port(&self, var: crate::VarId) -> Option<(RecipeNodeId, u8)> {
+        self.0.read_port(var)
+    }
+
+    /// [`Evaluation::table`], of a node asked for ([`Self::asked`]).
+    pub(crate) fn table(&self, var: crate::VarId) -> Option<&NameTable> {
+        self.asked_of(var);
+        self.0.table(var)
+    }
+
+    /// [`Evaluation::read_body`], of a node asked for ([`Self::asked`]).
+    pub(crate) fn read_body(
+        &self,
+        var: crate::VarId,
+        index: u32,
+    ) -> Result<Result<&Framed<T>, crate::InterrogateError>, NodeStanding> {
+        self.asked_of(var);
+        self.0.read_body(var, index)
+    }
+
+    /// [`traced_faces_of`], of a profile asked for ([`Self::asked`]): the
+    /// bodies its faces are on are the profile's own reads, so asking for
+    /// it asked for them.
+    pub(crate) fn traced_faces_of(
+        &self,
+        doc: &crate::ProfileDoc,
+        profile: RecipeNodeId,
+        tol: Tol,
+    ) -> Option<Result<Vec<crate::trace::TracedFace<T>>, NodeErrorKind>>
+    where
+        T: EvalScalar + crate::mate::SolveScalar,
+    {
+        self.asked(profile);
+        traced_faces_of(doc, &self.0, profile, tol)
     }
 }
 

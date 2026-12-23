@@ -280,9 +280,8 @@ fn copies_of_parts() {
 /// document is evaluated again on the first run, which keeps the part. The
 /// check says of the second run what it said of the first.
 ///
-/// Red: the door resolves the parts from the store, finds none, and answers
-/// that the copies did not build
-/// (`work/coincide/the-door-reads-a-parts-file-where-the-run-kept-the-part.md`).
+/// Red where the door resolves the parts from the store: it finds none, and
+/// answers that the copies did not build.
 #[test]
 fn a_parts_file_written_over_leaves_the_findings() {
     let mut store = fixture::resolver::PartStore::new();
@@ -351,21 +350,4 @@ fn a_ring_past_the_budget_leaves_no_row_to_ask() {
         editor_core::EvalOutcome::Exhausted { .. }
     ));
     assert_eq!(every_row(&doc, &ev), Vec::new());
-}
-
-/// Every corpus document whose door answers in good time, and INTENT stage
-/// 6's scenes beside them.
-#[test]
-#[ignore = "a sweep: minutes"]
-fn the_corpus() {
-    for cd in crate::corpus::documents()
-        .into_iter()
-        .chain(crate::corpus::stage6_beside_the_registry())
-    {
-        let ev = fixture::run(&cd.doc, &EvalOptions::default());
-        if !crate::corpus::failures(&ev).is_empty() || every_row(&cd.doc, &ev).is_empty() {
-            continue;
-        }
-        agrees(cd.name, &cd.doc, &EvalOptions::default());
-    }
 }

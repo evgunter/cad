@@ -8,6 +8,7 @@ opened: 2026-12-22
 priority: P2
 cost: E
 branch: ux/door-cone
+pr: 9873
 ---
 
 Found by the sweep of `ux/certify-cone` for whole-document evaluations handed no earlier run.
@@ -40,11 +41,11 @@ The test now takes its mirrors on a scene of their own, so it no longer shows th
 
 Landed on `ux/door-cone`: `coincide::replay::rungs` replays through `evaluate_reads`.
 
-**A proof does read outside its row's own cone.** An at-rest row stands under its first copy's placement, which reads nothing of the second copy's. So the nodes replayed are every node an asking row names (the node that decided it, the operations its cells were taken in through, the profile its heading is read off) and what those read (`replay::read_by`). A deciding node left out would stop the door with a panic, not read as an unproven row.
+**A proof does read outside its row's own cone.** An at-rest row stands under its first copy's placement, which reads nothing of the second copy's. So the nodes replayed are every node an asking row names (the operations its cells were taken in through, the profile its heading is read off and, for a row not at rest, the node that decided it) and what those read (`replay::reads_of`). The replay is read only through `ReadEvaluation`'s checked reads, so a node the rule left out stops the door with a panic wherever a proof reads it.
 
-**What else is replayed changes no answer.** A variable's symbol is keyed by its document and its id, an opaque value's name by its node and its place there, and an atom by a hash of what it is an atom of. None counts over the session. Only the member budget is shared by the whole document, so a row that ran out of it because of a family no row reads is now answered.
+**What else is replayed changes no answer.** A variable's symbol is keyed by its document and its id, an opaque value's name by its node and its place there, and an atom by a hash of what it is an atom of. None counts over the session. Only the member budget is shared by the whole document, so a row that ran out of it because of a family no row reads is now answered. That needs a door given a smaller budget than the run had, which the viewer and Python never do: at one budget the run stops at the family and decides no row after it.
 
-**Compared**: both replays were run at every call of the door in the default test set and in most of the slow set. 693 calls from 150 tests, 3180 rows, 587 of the calls replaying fewer nodes, and no answer different, reason and recourse included.
+**Compared**: both replays were run at every call of the door in the default test set and in most of the slow set. 693 calls from 150 tests, 3180 rows, 587 of the calls replaying fewer nodes, and no answer different, reason and recourse included. The review compared over 960 calls and about 5800 rows on its own, with the same result.
 
 **Measured**, release, native, one thread, the block mirrored across its own face, each landing's whole replay beside its narrowed one:
 
@@ -54,4 +55,4 @@ Landed on `ux/door-cone`: `coincide::replay::rungs` replays through `evaluate_re
 | a fillet | 5, 4 | 7.2 s, 0.50 s |
 | a fillet, a chamfer and a shell | 7, 4 | 5.9 to 7.3 s, 0.34 to 0.44 s |
 
-Pinned by `door_reads.rs`, in nodes and not in time.
+Pinned by `door_reads.rs`, in nodes and not in time, and by `door_reads_review.rs`, which asks each row alone and beside every other.
