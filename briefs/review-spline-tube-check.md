@@ -1,4 +1,4 @@
-(ONEROUND orchestrator) You are the REVIEWER of PR 9842 in `evgunter/cad` (`oneround/spline-tube-check` into `oneround/ev-definite-sign`): what each lane that certifies a crossing edge rests its whole-span claim on, and rows for the lanes nothing pinned. A FULL review. Review the FROZEN head `@HEAD@` and nothing later. If `git rev-parse HEAD` says otherwise, check that sha out and say so.
+(ONEROUND orchestrator) You are the REVIEWER of PR 9842 in `evgunter/cad` (`oneround/spline-tube-check` into `oneround/ev-definite-sign`): what each lane that certifies a crossing edge rests its whole-span claim on, and rows for the lanes nothing pinned. A FULL review. Review the FROZEN head `ef6b94220bdbd9145caf2e820db8162085769580` and nothing later. If `git rev-parse HEAD` says otherwise, check that sha out and say so.
 
 The diff is about 250 lines over 6 or 7 files: one new test file in geom-brep, docs and comments in `crates/geom-brep/src/certify.rs`, one word of `crates/geom-brep/README.md`, a line of `.config/nextest.toml`, and tracker items. It says it changes nothing that any lane accepts or refuses. The merge base is `origin/oneround/ev-definite-sign`; diff against it, not against main.
 
@@ -22,7 +22,7 @@ C3. EACH NEW ROW FAILS FOR ITS OWN REASON. With the whole-span reading disabled,
 
 C4. `on_the_tube` ACCEPTS NO OTHER REFUSAL. Its two arms match an escalation with one check and any `TubeStraddles`. Can the row go green on a refusal that has nothing to do with the turn?
 
-C5. THE TWO-CHART CONTROL. The row's doc says the two-chart tube proves no one arc on the turning wall, wherever on it the edge runs, so the control uses another wall. Then does the NURBS × NURBS half pin the turn at all, or would that wall refuse on any span? If it would, say what the row still proves.
+C5. THE TWO-CHART CONTROL. The row's doc says the two-chart tube proves no one arc on the turning wall, wherever on it the edge runs, so the control uses another wall. Then does the NURBS × NURBS half pin the turn at all, or would that wall refuse on any span? If it would, say what the row still proves. The PR files that refusal as `work/splice/a-two-chart-tube-refuses-a-clean-span-where-its-wall-crosses-elsewhere-on-the-chart.md`: check its witness, and whether P3 is right.
 
 C6. `ContactContrary` IS UNREACHABLE for an `Intersection` through `EdgeCurve::certify`. The argument compares a reach read from above with each sample's arm read from below. Check the inequality for every carrier kind and for edges with an end at a pole, an apex or a tangent end, and try to build the edge.
 
