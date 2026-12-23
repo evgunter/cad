@@ -2,11 +2,12 @@
 id: a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean
 kind: issue
 title: A fitted chord's first projected pcurve certificate (check 4 at the mint) costs about a quarter of a ball × cylinder boolean, and no row owns its cost
-status: dispatched
+status: review
 branch: sect/projected-certificate-cost
 opened: 2026-11-21
 priority: P1
 cost: H
+pr: 10138
 ---
 
 
