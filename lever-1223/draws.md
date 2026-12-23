@@ -21,3 +21,4 @@ Round 2, tokens as the harness reports them for the agent at the end of the roun
 Corners A 162754, split-wall A 179447.
 Round 3: split-wall A 186719, B 307975; agreed.
 Round 3: corners A 171382, B 290222; B keeps two facts at a tied vertex, A one.
+Later rounds, totals at the end: corners A 186821, B 309258; split-wall A 193538, B 313734. Corners agreed in round 5; split-wall in round 3, text checked after.
