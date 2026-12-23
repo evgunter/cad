@@ -46,9 +46,10 @@ artifact's STATE.
 
 **How to apply:** if a review's verdict says "conditional on green",
 verifying that green exists is part of the review, not the
-orchestrator's follow-up. Resolve every run ID a PR cites — status AND
-head SHA — before quoting it as support. Excluding the unit's own rows
-by policy is fine; assuming something else ran them is not.
+orchestrator's follow-up. The green may be a hosted run or a local run
+the PR body lists with its head. Resolve every run ID a PR cites —
+status AND head SHA — before quoting it as support. Excluding the unit's
+own rows by policy is fine; assuming something else ran them is not.
 
 **A stated coverage gap is a BLOCKER when the untested axis is the
 row's own subject.** Merging a row whose declared purpose is X, on

@@ -7,7 +7,6 @@ lane, alongside the unit's own spec or brief.
 
 ## 1. Output discipline
 
-≤~150 lines per tool call. Chunked reads. Skeleton-first writes, then fill.
 Final report ≤150 lines.
 
 ## 2. Verification
@@ -39,17 +38,17 @@ A slow test that your `src` change moves without your diff naming it runs
 only at the nightly, which names the merge that turned it red.
 `.github/workflows/nightly.yml` runs everything else:
 the whole suite at every eps row, the k-lint rows, the render lanes, rustdoc,
-wasm32. The `change filter` job's log prints what this run selected, and
-`gate ok` is the one check to wait for.
+wasm32. The `change filter` job's log prints what this run selected.
+If you left your change to CI, `gate ok` is the one check to wait for.
 
 - **`closure` is the rest of your change's reach, outside the gate.**
   `.github/workflows/closure.yml` runs the same suite over the crates that
-  depend on the ones you touched. Do not wait for it: merge on `gate ok`. If
-  it has already finished red when you merge, read it first: a red your
-  change caused is yours to fix before merging, and one already red on main
-  (other PRs show it, or a `work/` item names it) is not. A red after you
-  merge is filed for you on GREEN's slate and noted on the PR; if your change
-  caused it, the fix is yours.
+  depend on the ones you touched. Do not wait for it. If it has already
+  finished red when you merge, read it first: a red your change caused is yours
+  to fix before merging, and one already red on main (other PRs show it, or a
+  `work/` item names it) is not. A red after you merge is filed for you on
+  GREEN's slate and noted on the PR; if your change caused it, the fix is
+  yours.
 
 - **A green PR is not a green nightly.** Running more locally is your call,
   not a hoop: if a slow test, another eps row or a demo is directly relevant
@@ -92,14 +91,6 @@ When you do run locally:
   Backgrounding a build or test is not forbidden, but treat it as risky:
   harness bugs mean the completion notification often does not arrive, so a
   backgrounded row can finish with nothing waking you.
-- **Never end your turn with background work still active.** That is the case
-  where a lost notification costs you everything — nobody is waiting, nothing
-  wakes, and the lane stalls completely rather than failing visibly. Finish or
-  abandon the background row first.
-  **A hosted CI wait is the same case, not an exception** — three lanes in one
-  day parked on "the CI watcher will wake me" and had to be nudged awake.
-  If you left your change to CI, that is not leave to sleep on it: poll the run's jobs API in the foreground (an until-loop
-  inside one call) until it concludes, then report in the same turn.
 - When the build queue is busy, a blocking foreground wait is the correct state
   — re-issue a timed-out call rather than parking.
 - **Use one `CARGO_TARGET_DIR` per worktree, never one shared with another
@@ -166,17 +157,17 @@ the task through the public doors, to the greatest extent possible. A demo that
 reaches past the API, hand-builds what a door should produce, or leans on a
 private path stops being evidence about the library and becomes evidence about
 itself — and it stops showing the friction a user would actually hit. A frame
-that changed is telling you the kernel changed. Never adjust
-a scene, tolerance, or camera to restore a frame. Decide whether the new output
-is right: if it is wrong, fix the kernel; if it is right, re-baseline and say in
-the PR what moved and why. **PRs do not render**, so a change you expect to move
-frames renders itself: push a commit whose subject line contains `[render]`. CI
-dispatches `render.yml` on your branch alongside that commit's own CI, and the
-render commits the re-baselined cells there with `[skip ci]`. Pull, and look
-before you merge; the render commits merge on the tagged commit's green CI.
-Where `gh` can dispatch workflows, `local-scripts/render-hosted.sh` does the
-same from the command line; an agent's GitHub integration cannot (it gets a
-403).
+that changed is telling you the kernel changed. Never adjust a scene,
+tolerance, or camera to restore a frame. Decide whether the new output is
+right: if it is wrong, fix the kernel; if it is right, re-baseline and say in
+the PR what moved and why. **PRs do not render**, so a change you expect to
+move frames renders itself: push a commit whose subject line contains
+`[render]`. CI dispatches `render.yml` on your branch alongside that commit's
+own CI, and the render commits the re-baselined cells there with `[skip ci]`.
+Pull, and look before you merge; the render commits need no verification beyond
+the tagged commit's own. Where `gh` can dispatch workflows,
+`local-scripts/render-hosted.sh` does the same from the command line; an
+agent's GitHub integration cannot (it gets a 403).
 
 ## 4. Comment style
 

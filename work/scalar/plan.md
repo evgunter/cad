@@ -61,11 +61,11 @@ Not this sitting's, except an easy row its context makes cheap.
 
 ## Review posture
 
-The review tiers of `memories/orchestration-model.md`, named with the
-reason at dispatch; implementers and reviewers are drawn under
-`docs/MODEL-COMPARE-PROTOCOL.md`. A spec requires a decide where it
-would otherwise assert a premise, and a narrower bound is not evidence
-a width fix is right: containment, tested against exact arithmetic, is.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. A spec
+requires a decide where it would otherwise assert a premise, and a
+narrower bound is not evidence a width fix is right: containment, tested
+against exact arithmetic, is.
 
 **Re-measure a row before dispatching it.** Most of this slate was
 filed in September and October against a tree that has since moved,
@@ -79,10 +79,10 @@ so the program closes without an exit walk.
 
 ## From FRAME (merged 2026-11-20)
 
-Live state is `docs/doc-ledger/frame-merges-into-scalar.md`'s tail and the item files beside
-this plan, never this file. Branch prefix `frame/`; away-channel tag
-`(FRAME orchestrator)`; A/B band **5900-5999**, claimed in
-`docs/MODEL-AB-LOG.md`'s banding entry at the cut.
+Live state is `docs/doc-ledger/frame-merges-into-scalar.md`'s tail and
+the item files beside this plan, never this file. Branch prefix
+`frame/`; away-channel tag `(FRAME orchestrator)`; A/B band
+**5900-5999**.
 
 ### Lanes
 
