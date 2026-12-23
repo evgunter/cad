@@ -245,3 +245,8 @@ mod the_walk_cuts_where_its_cells_read;
 
 #[path = "a_box_along_a_fillets_line_arc_junction.rs"]
 mod a_box_along_a_fillets_line_arc_junction;
+
+#[path = "a_ringed_wall_divided_by_a_carried_chord.rs"]
+mod a_ringed_wall_divided_by_a_carried_chord;
+#[path = "cylinder_sphere_frame.rs"]
+mod cylinder_sphere_frame;
