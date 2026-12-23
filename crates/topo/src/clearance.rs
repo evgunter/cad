@@ -15082,7 +15082,9 @@ mod lens_pencil_rows {
     /// lens at right angles refuses at the node with its faces' facts
     /// taken off, and with the side turned over names the node a
     /// contradiction. Red if the pencil parts a pair tier 3 kept no side
-    /// of, or does not hold its own side to the one it kept.
+    /// of, or does not hold its own side to the one it kept. Told that the
+    /// two corners share no sector, it parts them on the arcs' turns alone:
+    /// red if that is read as no reading.
     #[test]
     fn a_lens_is_parted_only_on_the_side_tier_3_kept() {
         let done = node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
@@ -15106,6 +15108,10 @@ mod lens_pencil_rows {
         refuses_at_the_node(
             "with no fact",
             &asked(injective::Boundary::without_tied_faces),
+        );
+        certified(
+            "its corners read to share no sector",
+            &asked(injective::Boundary::with_corners_apart),
         );
         let turned = asked(injective::Boundary::with_tied_faces_turned_over);
         assert!(

@@ -22,6 +22,12 @@
 //! crease gives the side, and the fact says that the rim read Zero
 //! ([`crate::SectorRim::Zero`]).
 //!
+//! **Two corners between the same two edges that share no sector** are kept as
+//! that ([`crate::CornersApart`]): one is the rest of the turn the other
+//! leaves, so the faces leave the vertex along no common direction but the
+//! edges', and a crease is read along each. A reader told so by nothing would
+//! take the pair for one no reading answered.
+//!
 //! **What refuses** ([`TiedFacesRefused`]) is only what was read and found
 //! wrong: a relative curvature decided of two signs in one sector (the faces
 //! cross), and one decided Zero with no crease to give the side (they stand
@@ -51,7 +57,7 @@ use geom_core::{Band, Decide, Margin, Sign, Vec3};
 use crate::body::Body;
 use crate::bound_side::{FaceBend, WedgeForm};
 use crate::entity::{FaceKey, HalfEdgeKey, VertexKey};
-use crate::rest_facts::{SectorRim, TiedFaces, Tier3Facts};
+use crate::rest_facts::{CornersApart, SectorRim, TiedFaces, Tier3Facts};
 use crate::tied_vertex::{Leaving, leaving, tied};
 
 /// Why tier 3 refused two faces tangent at a vertex
@@ -74,9 +80,10 @@ pub enum TiedFacesRefused {
     Narrow,
 }
 
-/// What a sector two corners share came to.
+/// What a sector two corners share came to, or that they share none.
 enum Read<T: geom_core::Real> {
     Kept(TiedFaces<T>),
+    Apart(CornersApart),
     Refused(TiedFacesRefused),
 }
 
@@ -246,6 +253,16 @@ fn shared_sectors<T: Decide>(
     }
 }
 
+/// **The two edges two corners both lie between**, `None` where either has
+/// one of its own. A [`Corner`]'s turn is decided, neither none nor whole, so
+/// two such corners sharing no sector are one the rest of the other's turn;
+/// two that meet along a third edge's ray are not of this kind.
+fn same_two_edges<T: geom_core::Real>(a: &Corner<T>, b: &Corner<T>) -> Option<[crate::EdgeKey; 2]> {
+    let [x, y] = a.rays.map(|l| l.edge);
+    let other = b.rays.map(|l| l.edge);
+    (other == [x, y] || other == [y, x]).then_some([x, y])
+}
+
 /// What a rim says of the side.
 #[derive(Clone, Copy, Debug)]
 enum RimRead {
@@ -326,6 +343,7 @@ pub(crate) fn tied_faces_errors<T: geom::StoresFoot>(
                 for read in tied_faces(body, vertex, a, b, band, facts).unwrap_or_default() {
                     match read {
                         Read::Kept(tie) => facts.keep_tied_faces(vertex, tie),
+                        Read::Apart(pair) => facts.keep_corners_apart(vertex, pair),
                         Read::Refused(cause) => {
                             errors.push(crate::ValidationError::TiedFacesUnparted {
                                 vertex,
@@ -393,7 +411,9 @@ fn tied_faces<T: geom::StoresFoot>(
     let (a, b) = (Corner::of(ao, ab, ma, band)?, Corner::of(b0, b1, ma, band)?);
     let sectors = shared_sectors(&a, &b, ma, band)?;
     if sectors.is_empty() {
-        return Err(Blank);
+        let edges = same_two_edges(&a, &b).ok_or(Blank)?;
+        let faces = [fa, fb];
+        return Ok(vec![Read::Apart(CornersApart { faces, edges })]);
     }
     let p = crate::readback::vertex_point(body, vertex).map_err(|_| Blank)?;
     let (ka, kb) = (FaceBend::at(sa, ra.sense, p), FaceBend::at(sb, rb.sense, p));
@@ -1006,6 +1026,52 @@ mod rows {
             (vec![Err(cross), Ok(Some(kept))], Err(vec![cross])),
         ] {
             assert_eq!(over_every_sector(reads.clone()), want, "{reads:?}");
+        }
+    }
+
+    /// **Two corners are read apart only where both extents are decided and
+    /// they lie between the same two edges**: the quarter turn and the three
+    /// quarters left, or two half turns, and at an angle just decided. An
+    /// angle in band, and a corner of no turn or a whole one, are no corner
+    /// read; two that touch along a third edge's ray share no sector and are
+    /// not apart in this sense; and a corner against itself shares one. Red
+    /// if an undecided extent is read, or the third edge's ray is passed.
+    #[test]
+    fn two_corners_are_apart_only_where_both_are_decided_between_the_same_edges() {
+        fn at<T: Decide>(
+            [e, f]: [f64; 2],
+            other: [(u64, f64); 2],
+        ) -> super::Answer<Option<[EdgeKey; 2]>> {
+            let m = Vec3::unit_z();
+            let a = Corner::<T>::of(leaving(1, e, 1.0), leaving(2, f, 1.0), m, band())?;
+            let [from, to] = other.map(|(k, angle)| leaving(k, angle, 1.0));
+            let b = Corner::<T>::of(from, to, m, band())?;
+            let none = shared_sectors(&a, &b, m, band())?.is_empty();
+            Ok(super::same_two_edges(&a, &b).filter(|_| none))
+        }
+        let apart = Ok(Some([edge(1), edge(2)]));
+        let (zero, escalate) = (band().zero(), band().escalate());
+        for (a, b, want) in [
+            ([0.0, PI / 2.0], [(2, PI / 2.0), (1, 0.0)], apart),
+            ([0.0, 4.0], [(2, 4.0), (1, 0.0)], apart),
+            ([0.0, PI], [(2, PI), (1, 0.0)], apart),
+            (
+                [0.0, 2.0 * escalate],
+                [(2, 2.0 * escalate), (1, 0.0)],
+                apart,
+            ),
+            ([0.0, 0.0], [(2, 0.0), (1, 0.0)], Err(super::Blank)),
+            (
+                [0.0, 0.5 * (zero + escalate)],
+                [(2, 0.5 * (zero + escalate)), (1, 0.0)],
+                Err(super::Blank),
+            ),
+            ([0.0, 1.0], [(3, 1.0), (4, 2.0)], Ok(None)),
+            ([0.0, 1.0], [(2, 1.0), (4, 2.0)], Ok(None)),
+            ([0.0, 1.0], [(1, 0.0), (2, 1.0)], Ok(None)),
+        ] {
+            assert_eq!(at::<f64>(a, b), want, "{a:?} {b:?}");
+            assert_eq!(at::<Interval>(a, b), want, "{a:?} {b:?}, interval");
         }
     }
 

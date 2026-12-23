@@ -1138,6 +1138,10 @@ pub(crate) struct Facts {
     /// **Each vertex of the face tier 3 kept the face tied to another at**
     /// ([`crate::Tier3Facts::tied_faces`]), with the pairs it is one of.
     tied_faces: BTreeMap<VertexKey, Vec<TiedPair>>,
+    /// **Each vertex tier 3 read the face's corner and another's to share no
+    /// sector at**, both between the same two edges
+    /// ([`crate::Tier3Facts::corners_apart`]).
+    corners_apart: BTreeMap<VertexKey, Vec<crate::CornersApart>>,
     /// **Where each crease of the face closes** ([`crate::Tier3Facts::closes`]),
     /// for those whose ends check 4 read.
     closes: BTreeMap<EdgeKey, geom_brep::contact::CreaseCloses>,
@@ -1256,6 +1260,23 @@ fn tied_at(
         });
     }
     found
+}
+
+/// **Whether tier 3 read `x`'s and `y`'s corners at `v`, both between
+/// `edges`, to share no sector** ([`crate::CornersApart`]).
+fn corners_apart(x: &Piece<'_>, y: &Piece<'_>, edges: [EdgeKey; 2], v: VertexKey) -> bool {
+    let read = x
+        .boundary
+        .facts
+        .as_ref()
+        .and_then(|f| f.corners_apart.get(&v));
+    read.is_some_and(|pairs| {
+        pairs.iter().any(|c| {
+            c.faces.contains(&x.face)
+                && c.faces.contains(&y.face)
+                && edges.iter().all(|e| c.edges.contains(e))
+        })
+    })
 }
 
 /// **What a node with no fact answers**: where tier 3 read the pair apart
@@ -1403,6 +1424,17 @@ impl Facts {
                     (!pairs.is_empty()).then_some((v, pairs))
                 })
                 .collect(),
+            corners_apart: vertices
+                .keys()
+                .map(|&v| {
+                    let of = |c: &&crate::CornersApart| c.faces.contains(&face);
+                    (
+                        v,
+                        kept.corners_apart(v).iter().filter(of).copied().collect(),
+                    )
+                })
+                .filter(|(_, pairs): &(_, Vec<_>)| !pairs.is_empty())
+                .collect(),
             closes: edges
                 .iter()
                 .filter_map(|e| Some((e.key, kept.closes(e.key)?)))
@@ -1524,6 +1556,7 @@ impl Boundary {
             singular: BTreeSet::new(),
             ties: BTreeMap::new(),
             tied_faces: BTreeMap::new(),
+            corners_apart: BTreeMap::new(),
             closes: BTreeMap::new(),
             on_plane: BTreeMap::new(),
             vertices_on_plane: BTreeMap::new(),
@@ -1640,6 +1673,21 @@ impl Boundary {
             .get_or_insert_with(Facts::default)
             .closes
             .insert(edge, apart);
+        self
+    }
+
+    /// This boundary with every pair of tied faces read instead to share no
+    /// sector.
+    pub(crate) fn with_corners_apart(mut self) -> Self {
+        if let Some(facts) = &mut self.facts {
+            for (v, pairs) in core::mem::take(&mut facts.tied_faces) {
+                let apart = pairs.iter().map(|p| crate::CornersApart {
+                    faces: p.faces,
+                    edges: p.edges[0],
+                });
+                facts.corners_apart.insert(v, apart.collect());
+            }
+        }
         self
     }
 
@@ -24590,6 +24638,10 @@ pub(crate) enum Unsided {
 ///   of the other over the sector their corners share ([`tied_at`],
 ///   [`crate::TiedFaces`]). The side the product proves is held to it
 ///   ([`held_to_the_node`]), and with none the pair refuses at once.
+///   Where tier 3 read the two corners to share no sector
+///   ([`crate::CornersApart`]), the tangency is the proof's and not the
+///   body's: no direction but the arcs' is common, each arc is a crease, and
+///   the turns along them are what the side is held to.
 /// - **The ball** ([`past_the_ball`]) is read off the relative curvature
 ///   from below. Near `v`, along a unit direction `t` of the faces' common
 ///   tangent plane, `sep`'s carrier over `other` is `κ(t)·s²/2 + O(s³)`,
@@ -24680,8 +24732,13 @@ fn pencil<'p>(
         return unread;
     };
     let own = [re.key, rf.key];
-    let Some(kept) = tied_at((x, own), (y, own), v) else {
+    let kept = tied_at((x, own), (y, own), v);
+    if kept.is_none() && !corners_apart(x, y, own, v) {
         return with_no_fact(x, &[re, rf], v);
+    }
+    let held = |out, second, side| match &kept {
+        Some(kept) => held_to_the_node(kept, out, second, side),
+        None => Ok(()),
     };
     // The planes as `x`'s lift holds them, matched to an arc by key.
     let plane_of = |rim: &Rim| {
@@ -24757,7 +24814,7 @@ fn pencil<'p>(
         let side = product_side(mu > 0.0, side_e, side_f);
         let on_arcs = |edge: EdgeKey| edge == oe.key || edge == of.key;
         return match held_to_turns(classes, on_arcs, &psi, sep, side) {
-            Ok(()) => match held_to_the_node(&kept, qs.g, second, side) {
+            Ok(()) => match held(qs.g, second, side) {
                 Ok(()) => Pencil::Parted {
                     side,
                     corner: qe.corner || qf.corner,

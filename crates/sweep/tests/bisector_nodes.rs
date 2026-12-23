@@ -3055,3 +3055,116 @@ fn a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread() {
         );
     }
 }
+
+/// Each solid of `body` is embedded, asked with tier 3's facts on it.
+fn each_solid_is_embedded(what: &str, body: &topo::AtRestBody<f64>) {
+    use topo::FinishedBody as _;
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let of = body.geometric();
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap();
+        let budgets = Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 1 << 16,
+        };
+        let verdict = embedded(&of, faces, band, budgets).verdict;
+        assert!(
+            matches!(verdict, Embedding::Embedded),
+            "{what}, {solid:?}: {verdict:?}"
+        );
+    }
+}
+
+/// A tee: a rod through and one ending `off` its axis plane, their axes
+/// meeting at `deg`, united in either operand order.
+fn tee(deg: f64, off: f64, capped_first: bool) -> topo::AtRestBody<f64> {
+    let tol = Tol::witness();
+    let capped = spin(&rod(off, 2.0), Vec3::new(1.0, 0.0, 0.0), -deg.to_radians());
+    let (a, b) = (
+        finished("A", rod(-2.0, 2.0), tol),
+        finished("B", capped, tol),
+    );
+    let (x, y) = if capped_first { (&b, &a) } else { (&a, &b) };
+    let Ok(BooleanResult::Body(out)) = topo::union(x, y, tol) else {
+        panic!("{deg}, {off:e}, {capped_first}: the tee's union builds");
+    };
+    out.body
+}
+
+/// **A tee's union holds at its nodes**: two unit rods whose axes meet, one
+/// ending at the other's axis plane or `0.3` of the band's zero off it, at a
+/// right angle and at `60°`, in either operand order. Their walls share both
+/// bisector-plane arcs at each node, one's corner the quarter turn between
+/// them and the other's the three quarters left, so they leave the node along
+/// no common direction but the arcs'. Red if the pair is refused for a side
+/// tier 3 had none of to keep.
+#[test]
+fn a_tees_union_holds_at_its_nodes() {
+    let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    for deg in [90.0_f64, 60.0] {
+        for off in [0.0, 0.3 * zero] {
+            for capped_first in [false, true] {
+                let what = format!("{deg}, {off:e} off, capped first {capped_first}");
+                each_solid_is_embedded(&what, &tee(deg, off, capped_first));
+            }
+        }
+    }
+}
+
+/// **That two corners share no sector goes with the body**: the tee's two
+/// readings (`topo::CornersApart`), one at each node, on the body as built,
+/// mirrored, turned, and gathered beside its moved mirror image, are what
+/// tier 3 derives on each. Red if a graft, the gathering of two, a turn or a
+/// mirror drops them or leaves a key behind.
+#[test]
+fn a_tees_corners_apart_go_with_the_body() {
+    use topo::FinishedBody as _;
+    let tol = Tol::witness();
+    let tee = tee(90.0, 0.0, false);
+    let turn = geom_core::RigidMotion::rotation(geom_core::UnitVec3::exact_z(), 0.3)
+        .unwrap()
+        .translated(Vec3::new(10.0, 0.5, 0.2))
+        .unwrap();
+    let mirror = topo::Reflection::across(Point3::new(5.0, 0.0, 0.0), Vec3::unit_x(), tol).unwrap();
+    let mirrored = tee.mirrored(&mirror, tol).expect("the mirror image");
+    let turned = tee
+        .moved_by(&topo::Isometry::Proper(turn), tol)
+        .expect("the turned tee");
+    let mut both = topo::Assembled::<f64>::new();
+    both.graft_finished(&tee, None, tol).expect("the tee");
+    both.graft_finished(&mirrored, Some(turn), tol)
+        .expect("its mirror image, moved");
+    let both = topo::finish_assembled(both, tol)
+        .expect("the two finish")
+        .body;
+    for (what, body, tees) in [
+        ("as built", &tee, 1),
+        ("mirrored", &mirrored, 1),
+        ("turned", &turned, 1),
+        ("gathered", &both, 2),
+    ] {
+        let (of, derived) = (body.geometric(), topo::geometric(body, tol).unwrap());
+        let mut apart = 0;
+        for (v, _) in body.vertices() {
+            let sorted = |facts: &topo::Tier3Facts<f64>| {
+                let mut at: Vec<_> = facts
+                    .corners_apart(v)
+                    .iter()
+                    .map(|c| {
+                        let (mut faces, mut edges) = (c.faces, c.edges);
+                        faces.sort_unstable();
+                        edges.sort_unstable();
+                        (faces, edges)
+                    })
+                    .collect();
+                at.sort_unstable();
+                at
+            };
+            let kept = sorted(of.facts());
+            assert_eq!(kept, sorted(derived.facts()), "{what}, {v:?}");
+            apart += kept.len();
+        }
+        assert_eq!(apart, 2 * tees, "{what}: a pair at each node");
+    }
+}

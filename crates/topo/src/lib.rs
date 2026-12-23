@@ -1674,7 +1674,7 @@ mod rest_facts;
 #[cfg(any(test, feature = "test-support"))]
 pub use rest_facts::KeptRun;
 pub use rest_facts::{
-    EdgeClass, Geometric, HeldResidual, SectorRim, TiedFaces, TiedVertex, Tier3Facts,
+    CornersApart, EdgeClass, Geometric, HeldResidual, SectorRim, TiedFaces, TiedVertex, Tier3Facts,
 };
 mod wedge_reach;
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
