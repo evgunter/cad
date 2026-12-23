@@ -2287,22 +2287,18 @@ impl<T: Real> EdgeCurveSpec<T> {
     /// between the given parameters: carrier and interval kept verbatim,
     /// description the start point's trajectory under the translation to
     /// the end ([`crate::MappedSource::ExtrudedPoint`], as
-    /// [`Self::line_between`] states it). `None` for a non-line carrier.
-    pub fn segment_of_line(carrier: Curve3<T>, t0: T, t1: T) -> Option<Self>
-    where
-        T: SpanLocate,
-    {
+    /// [`Self::line_between`] states it), which is the line's direction
+    /// times the span: the difference of its two points would count the
+    /// line's origin twice over a box. `None` for a non-line carrier.
+    pub fn segment_of_line(carrier: Curve3<T>, t0: T, t1: T) -> Option<Self> {
         use geom_core::{Affine3, Point2, Point3};
-        if carrier.is_curved() {
-            return None;
-        }
-        let start = carrier.eval(t0);
+        let line = carrier.as_line()?;
         Some(Self {
             description: EdgeDescriptionSpec::Scaffold(crate::mapped::MappedCurve::whole(
                 crate::mapped::MappedSource::ExtrudedPoint {
                     point: Point2::new(T::zero(), T::zero()),
-                    place: Affine3::translation(start - Point3::origin()),
-                    vec: carrier.eval(t1) - start,
+                    place: Affine3::translation(line.at(t0) - Point3::origin()),
+                    vec: line.dir.get() * (t1 - t0),
                 },
             )),
             carrier,
