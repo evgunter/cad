@@ -3681,6 +3681,64 @@ fn ellipse_arcs_back_to_back_past_the_band_do_not_meet() {
     }
 }
 
+/// **A crossing just before a span's end is met though the carriers cross
+/// again just past it** (`curve_pair::meet`): a circle crosses an ellipse by its tip
+/// at under a hundredth of a milliradian, tilted a millionth, and crosses
+/// it again within a tenth of a millimetre, the two under a zero apart
+/// between; the ellipse's span ends between the crossings. One meeting.
+/// A piece past the end straddles the zero of the carrier and is off the
+/// span. Red where a piece is not read off the span (`Read::OffSpan`).
+#[test]
+fn a_crossing_before_an_end_is_met_though_the_carriers_cross_again() {
+    let b = Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom_core::Size::fixture(3.0),
+        geom_core::Size::fixture(0.5),
+    ));
+    let mut lost = Vec::new();
+    let mut read = 0;
+    for i in 0..200 {
+        let t = 0.05 + 0.001 * f64::from(i);
+        for peak in [0.3, 0.8] {
+            for frac in [0.0, 0.02, 0.2] {
+                let k: f64 = 0.3;
+                let d1 = b.deriv(t);
+                let speed = d1.norm();
+                let bend = d1.cross(b.deriv2(t)).norm() / speed.powi(3);
+                let ra = 1.0 / (bend + k);
+                let turn = (2.0 * k * peak * ZERO).sqrt();
+                let (tan, tilt) = (d1 / speed, 1e-6_f64);
+                let inward = Vec3::unit_z().cross(tan);
+                let dir = tan * turn.cos() - inward * turn.sin();
+                let to = Vec3::unit_z().cross(dir) * tilt.cos() + Vec3::unit_z() * tilt.sin();
+                let a = Curve3::circle(
+                    b.eval(t) + to * ra,
+                    dir.cross(to),
+                    geom_core::Size::fixture(ra),
+                    Vec3::zero() - to,
+                );
+                let on = (12.0 * ZERO + frac * 2.0 * turn / k) / speed;
+                let sb = Span::new(&b, (t - 1.0, t + on));
+                let sa = Span::new(&a, (-0.01, 0.8));
+                read += 1;
+                match crate::curve_pair::meet(&sa, &sb, band()) {
+                    Ok(met) if met.points.len() == 1 => {}
+                    got => lost.push(format!(
+                        "t {t} peak {peak} on {frac}: {:?}",
+                        got.map(|m| m.points.len()).map_err(|e| e.fault)
+                    )),
+                }
+            }
+        }
+    }
+    assert!(
+        lost.is_empty(),
+        "{} of {read}: {:#?}",
+        lost.len(),
+        &lost[..lost.len().min(4)]
+    );
+}
+
 /// **An arc passing just past another's end is off it**
 /// (`pose::window`, "Off there is off `b`'s span"): two ellipse arcs
 /// thirty zeros apart where they come nearest, the second starting thirty

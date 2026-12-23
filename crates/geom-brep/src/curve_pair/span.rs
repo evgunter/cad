@@ -876,21 +876,19 @@ impl<'a, T: Decide> Span<'a, T> {
     /// from the cover's ball ([`Cover::ball`]); the whole span where the
     /// walk cannot run, or for a member with no cover (`None`).
     pub fn window_near(&self, member: Option<&Cover<T>>, band: Band) -> (T, T) {
-        let (lo, hi) = (self.t0.min(self.t1), self.t0.max(self.t1));
         let Some(cover) = member else {
-            return (lo, hi);
+            return self.rising();
         };
         let Curve3::Line(geom::Line { origin, dir }) = self.carrier else {
-            return self.pieces_near(cover, (lo, hi), band);
+            return self.pieces_near(cover, self.rising(), band);
         };
         let (near, far) = cover.range_along(dir.get());
         let base = (*origin - Point3::origin()).dot(dir.get());
         let reach = band.escalate_width().at::<T>() * dir.get().norm();
         let per = dir.get().norm_squared();
-        let within = |t: T| t.max(lo).min(hi);
         (
-            within((near - base - reach) / per),
-            within((far - base + reach) / per),
+            self.hold((near - base - reach) / per),
+            self.hold((far - base + reach) / per),
         )
     }
 
@@ -985,13 +983,31 @@ impl<'a, T: Decide> Span<'a, T> {
             .map_or(t, |p| p.at_or_above(t, self.t0))
     }
 
+    /// The span's first and last parameters, the lesser first.
+    fn rising(&self) -> (T, T) {
+        (self.t0.min(self.t1), self.t0.max(self.t1))
+    }
+
+    /// `t` held to the span: itself inside it, and otherwise the end it is
+    /// past. A place to read at, never a decision.
+    fn hold(&self, t: T) -> T {
+        let (lo, hi) = self.rising();
+        t.max(lo).min(hi)
+    }
+
     /// **The parameters a shared run of this span and another is read
     /// at**: this span's middle, and halfway between each of its ends and
     /// each of `feet`, the feet on this carrier of the other span's ends,
-    /// each named about the middle ([`Self::branch`]). A positive-length
-    /// overlap of the two spans holds one of them. An endless span has no
-    /// ends, so its middle alone: the overlap with an ended span is that
-    /// span, whose own middle holds it.
+    /// each named about the middle ([`Self::branch`]) and held to the span.
+    /// A positive-length overlap of two spans of one curve holds one of
+    /// either span's: it ends at ends of this span and at feet inside it,
+    /// which holding does not move. A foot past the span ends no overlap,
+    /// and halfway to it lies on this span only by accident.
+    ///
+    /// They find a run and no more: one at an end is a point, and an
+    /// overlap too short to be read inside is read by its ends
+    /// (`Found::finish`). An endless span has its middle alone, since an
+    /// ended one's overlap with it is that span.
     ///
     /// The naming's one tie is a foot at the middle's antipode. On a span
     /// short of a turn that is past the span on either copy; a foot at an
@@ -1006,7 +1022,7 @@ impl<'a, T: Decide> Span<'a, T> {
             return ts;
         }
         for t in feet {
-            let t = self.branch(t);
+            let t = self.hold(self.branch(t));
             ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
         }
         ts
@@ -1057,12 +1073,13 @@ impl<'a, T: Decide> Span<'a, T> {
                 return Ok(Place::Inside);
             }
             let clear = decide_reported("curve_pair_span_clear", Margin::of(distance), band)?;
-            return match clear.sign {
-                Sign::Positive => Ok(Place::Past),
-                Sign::Zero | Sign::Negative => {
-                    unreachable!("a distance within the zero is proved within the escalation above")
-                }
-            };
+            return Ok(match clear.sign {
+                Sign::Positive => Place::Past,
+                // An identity is decided over a box that the proof above
+                // cannot settle: `spare` is none, and is only as narrow as
+                // the box.
+                Sign::Zero | Sign::Negative => Place::Inside,
+            });
         }
         let foot = self.carrier.foot_within(q, ends, near, band);
         if within(

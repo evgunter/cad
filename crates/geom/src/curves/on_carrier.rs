@@ -1313,8 +1313,10 @@ impl<T: Decide> Curve3<T> {
     /// - On a longer one it is inside where either is not negative, or where
     ///   `v` is turned toward the middle: across from a short gap both
     ///   sines round to nothing. At half a turn the two forms agree.
-    /// - An arc of a turn or more holds every foot, by its length: the ends
-    ///   say nothing of winding.
+    /// - An arc of a turn or more holds every foot, by its length: its ends
+    ///   say nothing of winding. The form for a longer arc answers so too up
+    ///   to two turns, so this one is the case stated, and tells only past
+    ///   them.
     ///
     /// The test asks nothing ([`select_le_zero`] is no decision), and a sine
     /// has no cut, so no angle is named a turn away. On the axis `v`'s part

@@ -643,12 +643,6 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
              (`work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md`)",
         ),
         (
-            "topo/src/clearance/part_distance.rs",
-            1,
-            "the farthest-from-edge rows build a chord's ends on the edge from the foot \
-             near each: a fixture's points, which no reading decides",
-        ),
-        (
             "topo/src/solid_contain/curved_edges.rs",
             1,
             "the ray's foot iteration carries its point to the closest approach, which \
@@ -909,6 +903,7 @@ fn an_arcs_distance_is_read_from_its_own_ends_at_every_length() {
             TAU - 25.0 * zero,
             TAU.next_up() + 1e-12,
             7.0,
+            5.0 * PI,
         ] {
             let span = (start, start + long);
             let mut feet = vec![
@@ -968,6 +963,39 @@ fn an_arcs_distance_is_read_from_its_own_ends_at_every_length() {
         bad.len(),
         &bad[..bad.len().min(8)]
     );
+}
+
+/// **Across the circle from a short arc, or from a short gap, a wide box
+/// is still read on one side** ([`Curve3::distance_within`]): an arc of
+/// twenty-five zeros and one that much short of a turn, and a box thirty
+/// zeros wide each way about the point opposite the arc's middle, or the
+/// middle opposite the gap. Both ends' sines straddle zero over such a box,
+/// and which way it is turned from the middle does not. The first is a
+/// diameter from the arc and the second is on it, to a few boxes' width.
+/// Red where the turn from the middle is not read, on either.
+#[test]
+fn a_wide_box_across_from_a_short_arc_or_gap_is_read_on_one_side() {
+    use core::f64::consts::{PI, TAU};
+    use geom_core::{Bounds as _, Interval};
+    let c = circle();
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let of = |x: f64| Interval::from_bounds(x, x);
+    let short = 12.5 * ZERO;
+    for start in [0.0, 0.7, -2.9] {
+        for (long, at, want) in [
+            (short, start + 0.5 * short + PI, 4.0),
+            (TAU - short, start + 0.5 * (TAU - short), 0.0),
+        ] {
+            let q = boxed(c.eval(at), 30.0 * ZERO);
+            let got = ci
+                .distance_within(q, (of(start), of(start + long)))
+                .unwrap();
+            assert!(
+                (got.lo() - want).abs() < 200.0 * ZERO && (got.hi() - want).abs() < 200.0 * ZERO,
+                "{long} from {start}: {got:?} for {want}"
+            );
+        }
+    }
 }
 
 /// **A box about the arc's end ray reads a floor under every point of
