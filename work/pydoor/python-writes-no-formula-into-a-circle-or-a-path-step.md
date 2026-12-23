@@ -8,6 +8,7 @@ closed: 2026-12-23
 priority: P1
 cost: M
 branch: pydoor/formula-circles-and-steps
+pr: 10250
 refs: [python-writes-no-formula-into-a-path-step]
 ---
 
