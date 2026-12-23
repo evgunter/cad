@@ -725,6 +725,10 @@ const INDIRECT: &[(&str, &str)] = &[
         ROW_FIELD,
     ),
     (
+        "solid_contain.rs: an_unread_face_is_passed_over_only_beside_one_of_its_own_sense: SCHEDULE_ROWS.order()",
+        ROW_FIELD,
+    ),
+    (
         "solid_contain.rs: cast_ray: SCHEDULE_ROWS.order()",
         CARRIER_CALL,
     ),
