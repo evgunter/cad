@@ -194,7 +194,7 @@ fn a_gather_refusal_reaches_the_door_and_refuses_after_the_subject_free_resident
     };
 
     let subject_free_off = ChecksConfig {
-        connectedness: Severity::Off,
+        connectedness: Advisory::Off,
         ..ChecksConfig::default()
     };
     // Through the wrapper, which gathers.
@@ -327,7 +327,7 @@ fn a_run_that_needs_no_subject_does_not_gather() {
 fn the_coincidence_lint_refuses_when_the_gather_refuses() {
     let tol = Tol::witness();
     let cfg = ChecksConfig {
-        connectedness: Severity::Off,
+        connectedness: Advisory::Off,
         unproven_coincidence: Advisory::Warn,
         at_rest: Severity::Off,
         ..ChecksConfig::default()

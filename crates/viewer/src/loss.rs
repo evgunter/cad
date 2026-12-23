@@ -12,7 +12,8 @@
 //!
 //! - work undone and not redone (`DocSession::kept`);
 //! - the picks and numbers of a tool that has made nothing yet, which
-//!   are picked again;
+//!   are picked again (what a tool holds, picks or changes, is
+//!   [`Tools::leaving_loses`]'s one answer, read here);
 //! - display state, a way of looking and not work: the camera, what is
 //!   hidden, where things were moved to in the view, the display δ, and
 //!   the text the graph is searched for.
@@ -20,12 +21,13 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
-use pncad::document::{Doc, ProfileProgram};
+use pncad::document::{Doc, ProfileProgram, Speaker};
 
 use crate::drafts::Drafts;
+use crate::offer::Lost;
 use crate::placement::PlaceAsk;
 use crate::session::Kept;
-use crate::tools::Tools;
+use crate::tools::{Tools, Way};
 
 /// **What is about to go**: the document alone, another taking its
 /// place, or the document with the app around it.
@@ -71,17 +73,24 @@ pub(crate) fn losses(
         Kept::Untouched | Kept::File => None,
     };
     let placement = tools.placement();
-    let placing = placement.and_then(|editor| {
-        let said = editor.closing_loses()?;
-        let begun = |(row, mate): (usize, &crate::placement::MateRow)| {
-            editor.incomplete(row) && !mate.untouched()
-        };
-        Some(if editor.rows().iter().enumerate().any(begun) {
-            Loss::Mate
-        } else {
-            Loss::Edits(crate::tree::spelled(said))
+    let begun = || {
+        placement.is_some_and(|editor| {
+            editor
+                .rows()
+                .iter()
+                .enumerate()
+                .any(|(row, mate)| editor.incomplete(row) && !mate.untouched())
         })
-    });
+    };
+    let placing = tools
+        .leaving_loses(Way::Leave, Speaker::of(doc))
+        .into_iter()
+        .find_map(|lost| match lost {
+            Lost::Changes { .. } if begun() => Some(Loss::Mate),
+            Lost::Changes { said, .. } => Some(Loss::Edits(said)),
+            // Picked again; said once they are gone (`offer::Dropped`).
+            Lost::Picks { .. } => None,
+        });
     let name = placement.and_then(|editor| match editor.asking()? {
         PlaceAsk::Name { text, .. } => Some(text.as_str()),
         _ => None,

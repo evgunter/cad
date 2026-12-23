@@ -140,7 +140,7 @@ fn a_corner_is_the_meet_and_a_cut_is_the_maps_value() {
             }
             // The cut: the entering piece's own value, and the leaving piece's.
             let rows = lift.rows();
-            let entering = rows[1].pcurve.eval(cut);
+            let entering = rows[1].image.eval(cut);
             assert_eq!(
                 brackets!(lift.joint_point(1)),
                 brackets!(entering),
@@ -148,7 +148,7 @@ fn a_corner_is_the_meet_and_a_cut_is_the_maps_value() {
             );
             assert_eq!(
                 brackets!(lift.exit_point(0)),
-                brackets!(rows[0].pcurve.eval(cut)),
+                brackets!(rows[0].image.eval(cut)),
                 "{scalar}: the piece before the cut leaves at its own value"
             );
             assert_eq!(
@@ -219,9 +219,11 @@ fn a_stored_corner_is_the_neighbours_stored_value_moved_between_the_decks() {
             let span = span::<$t>();
             // A row as the lift moves it by `k` periods.
             let lifted = |stored: LiftedRow<$t>, k: i32| {
-                let image = deck(k).apply(&stored.pcurve, &surface, periods).unwrap();
+                let image = deck(k)
+                    .apply(stored.image.stored_form(), &surface, periods)
+                    .unwrap();
                 let mut moved = stored.moved_for_tests(deck(k));
-                moved.pcurve = image;
+                moved.image = geom_brep::LiftedImage::from(image);
                 moved
             };
             let bracket = |c: Option<$t>| c.map(|c| (c.lo(), c.hi()));
