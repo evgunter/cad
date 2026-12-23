@@ -287,12 +287,14 @@ fn an_end_read_on_is_its_meeting_with_an_arc_that_holds_the_crossing() {
         (NEAR, Tol::witness()),
     );
     let band = Band::linear_at(Tol::witness(), 1e-12).unwrap();
+    let torus_root = exact_root(&torus.0, &torus.1, (0.369, 0.371)).unwrap();
     let cylinder_root = exact_root(&cylinder.0, &cylinder.1, (0.369, 0.371)).unwrap();
     let stop = |bands: f64| cylinder_root.0 + bands * band.zero() / 0.002;
-    for (site, fx, len, span, end, past) in [
+    for (site, fx, root, len, span, end, past) in [
         (
             "the torus's start",
             &torus,
+            torus_root,
             0.005,
             (0.369_999_999_877_151_54, 1.0),
             0,
@@ -301,6 +303,7 @@ fn an_end_read_on_is_its_meeting_with_an_arc_that_holds_the_crossing() {
         (
             "the cylinder's stop 30 bands past",
             &cylinder,
+            cylinder_root,
             0.002,
             (0.0, stop(30.0)),
             1,
@@ -309,13 +312,13 @@ fn an_end_read_on_is_its_meeting_with_an_arc_that_holds_the_crossing() {
         (
             "the cylinder's stop 10² bands past",
             &cylinder,
+            cylinder_root,
             0.002,
             (0.0, stop(1e2)),
             1,
             true,
         ),
     ] {
-        let root = exact_root(&fx.0, &fx.1, (0.369, 0.371)).unwrap();
         let t = if end == 0 { span.0 } else { span.1 };
         assert!(
             span.0 < root.0 && root.1 < span.1,

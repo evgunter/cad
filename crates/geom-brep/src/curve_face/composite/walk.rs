@@ -1373,7 +1373,8 @@ fn near_end<T: Decide>(
 }
 
 /// The doublings [`outward`] takes to its longest continuation, the
-/// piece's whole width, from its shortest.
+/// piece's whole width, from its shortest, and the halvings that then
+/// bring its reach in: a bound needs no closer a stop.
 const DOUBLINGS: u32 = 20;
 
 /// The halving's share.
@@ -1462,17 +1463,23 @@ fn outward<T: Decide>(
 ) -> Option<T> {
     let width = (piece.b - piece.a).abs();
     let half = T::lit(HALF);
+    let value = |x: T| value_at(piece, if at_start { -x } else { T::one() + x });
+    let across = |side: Option<Sign>| side.is_some_and(|side| side != far);
     let crossed = |beyond: &Piece<T>, x: T| {
         let growth = (T::one() + x + x).powi(piece.num.len().saturating_sub(1) as i32);
-        let s = if at_start { -x } else { T::one() + x };
-        past(value_at(piece, s), beyond, growth).is_some_and(|side| side != far)
+        across(past(value(x), beyond, growth))
     };
     (0..=DOUBLINGS).rev().find_map(|k| {
         let whole = half.powi(k as i32);
+        // The computed side first: no continuation is formed for one that
+        // is not across.
+        if !across(prove(SIDE, Margin::sign_of(value(whole))).ok()) {
+            return None;
+        }
         let beyond = continued(piece, at_start, whole);
         let speed = sup_speed(&beyond).filter(|_| crossed(&beyond, whole))?;
         let (mut near, mut out) = (T::zero(), whole);
-        for _ in 0..BISECTIONS {
+        for _ in 0..DOUBLINGS {
             let mid = (near + out) * half;
             if crossed(&beyond, mid) {
                 out = mid;

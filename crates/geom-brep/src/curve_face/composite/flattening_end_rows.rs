@@ -6,7 +6,7 @@
 use geom::{NurbsCurve3, Surface};
 use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
 
-use super::test_support_end_window::{NEAR, bezier, exact_root, ground, power, rational, straight};
+use super::test_support_end_window::{NEAR, bezier, exact_side, ground, power, rational, straight};
 
 /// Over `x = t` at the height `z`.
 fn over(t: f64, z: f64) -> Point3<f64> {
@@ -18,6 +18,14 @@ use crate::curve_face::carrier_distance::{Leaves, departure};
 use crate::curve_face::cross::Walked;
 use crate::curve_pair::{MeetFault, Span, SpanEnd};
 use crate::roots::Unsettled;
+
+/// Holds that an exact crossing stands between `near` and `far`, by its
+/// exact sides there, and gives `near`: one stands at least that far.
+fn crossing_past(net: &NurbsCurve3<f64>, surface: &Surface<f64>, near: f64, far: f64) -> f64 {
+    let sides = [near, far].map(|t| exact_side(net, surface, t));
+    assert!(sides[0] * sides[1] < 0, "[{near}, {far}]: {sides:?}");
+    near
+}
 
 /// The arc of the one meeting `walked` holds, an end's, with no window.
 fn the_ends_arc<T: geom_core::Real>(walked: &Walked<T>) -> T {
@@ -67,12 +75,11 @@ fn an_end_meetings_arc_holds_the_crossing_past_a_flattening_end() {
         (5, 0.155, 0.02, 0.32),
     ] {
         let net = power(p, (m, r0), (t0, 0.95e-9), over);
-        let root = exact_root(&net, &ground(), (0.0, t0)).unwrap();
+        let apart = t0 - crossing_past(&net, &ground(), r0 + 1e-6, r0 - 1e-6);
         let arc = start_arc(&net, t0, band);
         assert!(
-            arc >= t0 - root.0,
-            "degree {p}: the arc {arc:e} is short of the crossing, {:e} past the end",
-            t0 - root.0
+            arc >= apart,
+            "degree {p}: the arc {arc:e} is short of the crossing, {apart:e} past the end"
         );
     }
 }
@@ -172,23 +179,29 @@ fn a_kilometre_out(p: i32, top: f64, off: f64) -> (NurbsCurve3<f64>, Surface<f64
 /// both scalars. The span
 /// stops `c` zero bands off the wall, so the stop reads ON and the
 /// crossing stands past it. The wall's residual rounds at about `1e-13`
-/// there, and a continuation multiplies it: at `f64` the quintic's
+/// there, which moves the quintic's exact crossing to `0.6151`, and a
+/// continuation multiplies it: at `f64` the quintic's
 /// computed side changes short of the exact root. Red where
 /// `walk::outward` takes a computed side for the model's, and at
 /// `Interval` where the end's arc is the band's escalation alone.
 #[test]
 fn an_end_meetings_arc_holds_the_exact_crossing_a_kilometre_out() {
     let lift = |x: f64| Interval::from_bounds(x, x);
-    for (p, top, zero, offs, exact) in [
-        (5, 1e6, 1e-12, &[0.4584, 0.5079, 0.6234, 0.8313][..], false),
-        (3, 1e2, 1e-9, &[0.003], true),
+    for (p, top, zero, offs, near, exact) in [
+        (
+            5,
+            1e6,
+            1e-12,
+            &[0.4584, 0.5079, 0.6234, 0.8313][..],
+            0.615,
+            false,
+        ),
+        (3, 1e2, 1e-9, &[0.003], 0.6031, true),
     ] {
         let band = Band::linear_at(Tol::witness(), zero).unwrap();
-        let mut root = None;
         for c in offs {
             let (net, wall, stop) = a_kilometre_out(p, top * zero, c * zero);
-            let root = *root.get_or_insert_with(|| exact_root(&net, &wall, (0.55, 0.65)).unwrap());
-            assert!(stop < root.0, "the crossing stands past the stop");
+            let apart = crossing_past(&net, &wall, near, near + 2e-4) - stop;
             let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
             let arc = if exact {
                 let carrier = carrier.fixture_at(geom_core::lift::Stated(&lift));
@@ -203,9 +216,8 @@ fn an_end_meetings_arc_holds_the_exact_crossing_a_kilometre_out() {
                 ))
             };
             assert!(
-                arc >= root.1 - stop,
-                "degree {p}, c {c}: the arc {arc:e} is short of the crossing, {:e} past the stop",
-                root.1 - stop
+                arc >= apart,
+                "degree {p}, c {c}: the arc {arc:e} is short of the crossing, {apart:e} past the stop"
             );
         }
     }
@@ -251,8 +263,7 @@ fn an_end_decided_off_the_surface_is_no_meeting() {
         (3, 1.0, 0.37),
         (NEAR, Tol::witness()),
     );
-    let root = exact_root(&net, &ring, (0.369_995, 0.370_005)).unwrap();
-    let start = root.0 + 6e-5;
+    let start = 0.370_06;
     assert!(crate::implicit_residual(&ring, net.eval(start)).abs() > band.escalate());
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
     let walked = super::method(&Span::new(&carrier, (start, 1.0)), &ring, band);
