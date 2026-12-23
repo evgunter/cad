@@ -14,8 +14,8 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, Dimension, DocEdit, EvalOptions, Formula, Node, NodeErrorKind, NodeResult,
-    ProfileDoc, RecipeNodeId, SlotId, evaluate, load, save,
+    CancelToken, Dimension, DocEdit, EvalOptions, Formula, Node, NodeErrorKind, ProfileDoc,
+    RecipeNodeId, SlotId, evaluate, load, save,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
@@ -264,9 +264,9 @@ fn with_failure<R>(
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match out.nodes.get(&id).expect("the node has a result") {
-        NodeResult::Failed(error) => inspect(&error.kind),
-        other => panic!("expected a typed failure, got {other:?}"),
+    match crate::fixture::own_failure(&out, id) {
+        Some(error) => inspect(&error.kind),
+        None => panic!("expected a typed failure, got {:?}", out.stand(id)),
     }
 }
 
@@ -284,8 +284,8 @@ fn a_well_formed_loft_evaluates_to_a_body() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match out.nodes.get(&loft).expect("the node has a result") {
-        NodeResult::Ok(v) => {
+    match out.usable(loft) {
+        Ok(v) => {
             assert!(
                 matches!(v.payload, editor_core::ValuePayload::Body(_)),
                 "expected a Body payload, got {}",
@@ -418,8 +418,8 @@ fn a_sweep_along_a_straight_path_evaluates_to_a_body() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match out.nodes.get(&sweep).expect("the node has a result") {
-        NodeResult::Ok(v) => assert!(
+    match out.usable(sweep) {
+        Ok(v) => assert!(
             matches!(v.payload, editor_core::ValuePayload::Body(_)),
             "expected a Body payload, got {}",
             v.payload.kind_name()
