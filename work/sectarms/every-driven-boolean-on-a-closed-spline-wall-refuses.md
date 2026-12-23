@@ -1,7 +1,7 @@
 ---
 id: every-driven-boolean-on-a-closed-spline-wall-refuses
 kind: issue
-title: Every driven boolean on a closed spline wall refuses typed: tilted planes at the join, balls and steep planes at the pads, a crossing cylinder at a chart loop
+title: Most driven booleans on a closed spline wall refuse typed: tilted planes at the join, balls and steep planes at the pads, a crossing cylinder at a chart loop
 status: open
 opened: 2026-12-23
 priority: P1
@@ -32,9 +32,19 @@ poses (`tiltxy`, 1e-12, barrel) ran past 100 s.
 | a half space 20ε off the seam | `Escalated`, `bool_spline_region_carrier`, margin 4.74e-6 |
 | a half space across the axis, level | the section comes back with a branch of no length |
 
-The two poses that reach a section across the seam (a cylinder of radius
-0.3 parallel to the axis, a half space 1e-3 off the seam) were stopped by
-the image, and are its item's.
+Two partners build under all three operations, since a wall's image crosses
+its seam, a face past the seam has its volume, and an edge may span part of
+its stored image: a cylinder of radius 0.3 parallel to the axis, and a half
+space 1e-3 off the seam. They were driven on three walls (a sixteen-sided
+barrel besides) at three pairs of cuts each at ε = 1e-6, 54 operations, and
+their volumes agree with a second path
+(`crates/sweep/tests/a_closed_spline_wall_cut_across_its_seam.rs` keeps two).
+At 1e-12 a curved wall's pieces refuse their volume there for the number of
+knot spans in a trim image, whether or not a seam is crossed; a straight
+wall's build.
+
+The rest of the table was driven again on those walls cut at 0.05 and 0.95:
+the same refusals, on the seam's face or beside it.
 
 Which of these are one cause is not known. The tilted planes are the
 ordinary case: a plane cutting a tube across is a normal boolean on
