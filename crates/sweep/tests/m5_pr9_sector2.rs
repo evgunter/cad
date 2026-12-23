@@ -6,12 +6,10 @@
 //! cylinder surface, meridian ruling edges at (±0.5, 0)) split by the
 //! VERTICAL TANGENT plane x = 0.5: the plane contains the meridian
 //! edge, both rim arcs depart exactly in-plane (the first-order
-//! departure trilean honestly returns On), and the wall faces' local
-//! normals are plane-parallel at the ON vertices (the old
-//! `TangencyUnsupported` door). The second-order lane classifies it:
-//! the arcs curve definitely toward Below, the walls definitely bend
-//! off the plane and into their material, and the whole cylinder lands
-//! Below, never refusing at the first-order tie.
+//! departure trilean honestly returns On). The second-order lane
+//! classifies it: the arcs curve definitely toward Below, both walls lie
+//! Below or on the plane over their regions, and the whole cylinder
+//! lands Below, never refusing at the first-order tie.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -50,9 +48,8 @@ fn cylinder_body() -> Body<f64> {
 
 #[test]
 fn the_tangent_graze_resolves_past_first_order() {
-    // The old doors must NOT fire: no TangencyUnsupported (the wall
-    // definitely bends off the plane — tangent_sector_osculation),
-    // no ConsecutiveOnSectors (the arcs' in-plane departures resolve
+    // The old doors must NOT fire: no TangencyUnsupported, no
+    // ConsecutiveOnSectors (the arcs' in-plane departures resolve
     // at second order — conic_bend_side), no SliverSector on
     // those predicates.
     use geom_core::k_stats::Bracket;
@@ -67,7 +64,7 @@ fn the_tangent_graze_resolves_past_first_order() {
     let out = split(&body, &plane, Tol::witness());
     let v = bracket.finish().verdicts;
     // The second-order lane ran, by name (telemetry from birth).
-    for name in ["conic_bend", "conic_bend_side", "tangent_sector_osculation"] {
+    for name in ["conic_bend", "conic_bend_side", "split_sector_on_side"] {
         assert!(
             v.iter().any(|x| x.predicate == name),
             "{name} never reached the funnel (recorded: {:?})",
@@ -76,13 +73,9 @@ fn the_tangent_graze_resolves_past_first_order() {
                 .collect::<std::collections::BTreeSet<_>>()
         );
     }
-    // The pipeline runs all the way through: the walls' convexity
-    // (`wall_bend_order2`) sends the seam with its material, and the
-    // whole cylinder lands Below.
-    assert!(
-        v.iter().any(|x| x.predicate == "wall_bend_order2"),
-        "the wall's convexity was never read"
-    );
+    // The pipeline runs all the way through: the walls, claimed on the
+    // side of the seam's neighbours, send it with them, and the whole
+    // cylinder lands Below.
     let r = out.expect("a tangent plane lands a convex body whole on its material's side");
     assert!(matches!(r.above, topo::splitting::SplitPart::Empty));
     let below = r.below.body().expect("the cylinder lands Below");

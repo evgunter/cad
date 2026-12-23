@@ -2473,45 +2473,47 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "SliverSector/GrazeAgainstNeighbours",
+            "SliverSector/FaceAcrossFromNeighbours",
             R::SliverSector {
                 vertex,
                 face,
-                reading: topo::SectorReading::GrazeAgainstNeighbours {
+                reading: topo::SectorReading::FaceAcrossFromNeighbours {
                     margin: geom_core::MarginDiag::value(-3.0e-8),
                 },
             },
         ),
         (
-            "SliverSector/SmoothEdgeDisagrees",
+            "SliverSector/SideOfFaceUnproved",
             R::SliverSector {
                 vertex,
                 face,
-                reading: topo::SectorReading::SmoothEdgeDisagrees(topo::TangencyReadings {
-                    tangent: geom_core::MarginDiag::value(3.0e-10),
-                    clear: Some(geom_core::MarginDiag::value(3.0e-8)),
-                    band: band(),
-                }),
+                reading: topo::SectorReading::SideOfFaceUnproved {
+                    margin: geom_core::MarginDiag::value(-3.0e-8),
+                },
             },
         ),
         (
-            "SliverSector/SmoothEdgeDisagrees/clear at a known point",
+            "SliverSector/FaceAcrossItsEdge",
             R::SliverSector {
                 vertex,
                 face,
-                reading: topo::SectorReading::SmoothEdgeDisagrees(topo::TangencyReadings {
-                    tangent: geom_core::MarginDiag::value(3.0e-10),
-                    clear: None,
-                    band: band(),
-                }),
+                reading: topo::SectorReading::FaceAcrossItsEdge,
             },
         ),
         (
-            "SliverSector/ClearOnItsNeighboursSide",
+            "SliverSector/InPlaneFacesDisagree",
             R::SliverSector {
                 vertex,
                 face,
-                reading: topo::SectorReading::ClearOnItsNeighboursSide,
+                reading: topo::SectorReading::InPlaneFacesDisagree,
+            },
+        ),
+        (
+            "SliverSector/KnifeEdgeUnread",
+            R::SliverSector {
+                vertex,
+                face,
+                reading: topo::SectorReading::KnifeEdgeUnread,
             },
         ),
         (

@@ -67,7 +67,6 @@
 //! `classify_dihedral` pattern.
 
 use geom_core::NonzeroSign;
-use geom_core::k_stats::Magnitude;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Lever, Margin, MarginDiag, Real, Sign, Vec3,
 };
@@ -442,31 +441,6 @@ pub fn departure_side_reported<T: Decide>(
     ))
 }
 
-/// How a face's outward normal stands against the line of a direction,
-/// read over an arm by [`normal_alignment`].
-#[derive(Clone, Copy, Debug)]
-pub enum NormalAlignment<T: Real> {
-    /// Definitely not parallel: the sine between them, metered at the arm,
-    /// decided past the band. Carries that reading.
-    Oblique(MarginDiag),
-    /// Parallel: the sine, metered at the arm, decided zero.
-    Parallel(ParallelNormal<T>),
-}
-
-/// **A face's outward normal decided parallel to the line of `dir`**,
-/// over an arm at a band ([`normal_alignment`], its only mint): the proof the
-/// sense read takes ([`ParallelNormal::sense`]), carrying the direction,
-/// the arm and the band it was decided against and the margin it was
-/// decided on.
-#[derive(Clone, Copy, Debug)]
-pub struct ParallelNormal<T: Real> {
-    dir: Vec3<T>,
-    outward_normal: OutwardNormal<T>,
-    arm: Lever<T>,
-    band: Band,
-    margin: MarginDiag,
-}
-
 /// The verdict of [`parallel_sense`]: [`EntersMaterial`] for a
 /// direction parallel to the face's normal, which is never `Tangent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -477,69 +451,9 @@ pub enum ParallelSense {
     Exits,
 }
 
-/// **`normal_alignment`** — whether `outward_normal` is parallel to the line of
-/// `dir`: the magnitude `‖n × dir‖` levered at `arm` (the sine metered
-/// there, D4 ¶1's parallelism arm), decided under the caller's `name`.
-/// `dir` is unit and `arm` is a length its caller decided positive.
-///
-/// # Errors
-///
-/// The funnel's [`Indeterminate`] for an in-band or poisoned margin.
-pub fn normal_alignment<T: Decide>(
-    name: &'static str,
-    dir: Vec3<T>,
-    outward_normal: OutwardNormal<T>,
-    arm: Lever<T>,
-    band: Band,
-) -> Result<NormalAlignment<T>, Indeterminate> {
-    let sine = Margin::levered(outward_normal.vec().cross(dir).norm(), arm);
-    Ok(
-        match crate::dihedral::decide_magnitude_reported(name, sine, band)? {
-            (Magnitude::Positive, margin) => NormalAlignment::Oblique(margin),
-            (Magnitude::Zero, margin) => NormalAlignment::Parallel(ParallelNormal {
-                dir,
-                outward_normal,
-                arm,
-                band,
-                margin,
-            }),
-        },
-    )
-}
-
-impl<T: Decide> ParallelNormal<T> {
-    /// The sine margin the parallel verdict was decided on.
-    #[must_use]
-    pub fn margin(&self) -> MarginDiag {
-        self.margin
-    }
-
-    /// The band the parallel verdict was decided against.
-    #[must_use]
-    pub fn band(&self) -> Band {
-        self.band
-    }
-
-    /// **Which way along the line the material lies**: [`enters_material`]
-    /// of `dir` against the face, read on the same arm and band. A parallel
-    /// `dir` is never tangent, so the sign is read through the nonzero gate
-    /// and the verdict has no `Tangent`; a margin decided zero is an arm too
-    /// short to read the sense at this ε, and the gate's rejection carries
-    /// it. The passing verdict comes with the margin it was decided on.
-    ///
-    /// # Errors
-    ///
-    /// As [`enters_material`]: [`LeverRung::Arm`], predicate
-    /// `"enters_material_arm"`, or [`LeverRung::Reading`], predicate
-    /// `"enters_material"`, which also carries the gate's rejection.
-    pub fn sense(self) -> Result<(ParallelSense, MarginDiag), LeverEscalation> {
-        parallel_sense(self.dir, self.outward_normal, self.arm, self.band)
-    }
-}
-
 /// **Which way along `dir`'s line a face's material lies**, the face held
-/// parallel to that line by its caller's claim (a [`ParallelNormal`]'s
-/// tangency, or a plane face read in the plane over its whole region):
+/// parallel to that line by its caller's claim (a face read in the plane
+/// over its whole region):
 /// [`enters_material`] of `dir` against the face's `outward_normal`,
 /// levered at `arm`, read through the nonzero gate. A margin decided zero
 /// is an arm too short to read the sense at this ε, and the gate's
@@ -547,7 +461,9 @@ impl<T: Decide> ParallelNormal<T> {
 ///
 /// # Errors
 ///
-/// As [`ParallelNormal::sense`].
+/// As [`enters_material`]: [`LeverRung::Arm`], predicate
+/// `"enters_material_arm"`, or [`LeverRung::Reading`], predicate
+/// `"enters_material"`, which also carries the gate's rejection.
 pub fn parallel_sense<T: Decide>(
     dir: Vec3<T>,
     outward_normal: OutwardNormal<T>,
@@ -778,110 +694,6 @@ pub fn tied_germ_turn<T: Decide>(
     }
 }
 
-/// The verdict of [`bends_into_material`]: which way a wall curves off
-/// its tangent plane, relative to the wall's own material.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WallBend {
-    /// The wall curves toward its material side (a convex wall: a
-    /// cylinder or a cone seen from outside, a ball). Near the point,
-    /// the material lies wholly on the material side of the tangent
-    /// plane.
-    IntoMaterial,
-    /// The wall curves away from its material (a concave wall: a round
-    /// hole's or a conical socket's wall). The material wraps round the
-    /// curve onto both sides of the tangent plane.
-    OutOfMaterial,
-    /// The wall's curvature sum is exactly zero: it osculates its
-    /// tangent plane, and the second order cannot say.
-    Flat,
-}
-
-/// Why [`bends_into_material`] gave no verdict.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum WallBendError {
-    /// The surface's principal curvatures can disagree in sign (a
-    /// torus's inner half is a saddle), so their sum certifies no side.
-    Indefinite(geom::SurfaceKind),
-    /// The arm or the metered reading escalated.
-    Lever(LeverEscalation),
-}
-
-/// **`bends_into_material`** — the wall's **material convexity** at `p`:
-/// whether the surface curves off its tangent plane toward the side its
-/// material is on, a second-order fact the first-order
-/// [`enters_material`] cannot see (the tangent plane is the same for a
-/// cylinder and for a round hole of the same radius; only the bend
-/// relative to the material tells them apart).
-///
-/// The datum is the sum of the principal curvatures, read branch-free
-/// from the implicit Hessian as the restricted trace
-/// `tr H − n̂ᵀHn̂` over `|∇F|` — the trace
-/// [`crate::implicit_max_normal_curvature`] reads too. A positive Hessian form bends the surface
-/// toward `−∇F` (differentiate `F(c(t)) = 0` twice along a surface
-/// curve: `∇F·c'' = −c'ᵀHc'`), so the sum is folded by `∇̂F · n_out`
-/// (±1: which way the face's outward normal runs against the implicit
-/// gradient) to read positive exactly when the wall bends into its
-/// material. That makes the verdict chart-free: neither the surface's
-/// parameterization nor a cone's nappe enters it.
-///
-/// The sum is a certificate only where the principal curvatures cannot
-/// disagree in sign, so the kinds are matched rather than assumed:
-/// - `Plane`: no curvature, [`WallBend::Flat`].
-/// - `Cylinder`, `Cone`: developable — the curvature along the ruling
-///   is structurally zero, so the sum IS the one bend.
-/// - `Sphere`: umbilic, both curvatures equal.
-/// - `Torus`, `Nurbs`, `Approx`: [`WallBendError::Indefinite`].
-///
-/// The margin is the displacement half the sum induces at `arm`
-/// (`Margin::sagitta` of the mean curvature, D4 ¶1): the mean is never
-/// more than the larger principal curvature, so the margin errs toward
-/// escalation, never toward a verdict. An exactly-zero margin is
-/// [`WallBend::Flat`] (the caller refuses; never guess); an in-band one
-/// escalates.
-///
-/// # Errors
-///
-/// [`WallBendError::Indefinite`] for a kind whose curvature sum
-/// certifies nothing; [`WallBendError::Lever`] with predicate
-/// `"wall_bend_order2_arm"` (the collapsed-arm gate) or
-/// `"wall_bend_order2"` (in-band or poisoned margin, e.g. on a cone's
-/// axis).
-pub fn bends_into_material<T: Decide>(
-    surface: &geom::Surface<T>,
-    p: geom_core::Point3<T>,
-    outward_normal: OutwardNormal<T>,
-    arm: geom_core::Lever<T>,
-    band: Band,
-) -> Result<WallBend, WallBendError> {
-    match surface.kind() {
-        geom::SurfaceKind::Plane => return Ok(WallBend::Flat),
-        geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone | geom::SurfaceKind::Sphere => {}
-        kind @ (geom::SurfaceKind::Torus
-        | geom::SurfaceKind::Spindle
-        | geom::SurfaceKind::Nurbs
-        | geom::SurfaceKind::Approx) => {
-            return Err(WallBendError::Indefinite(kind));
-        }
-    }
-    crate::dihedral::decide_positive("wall_bend_order2_arm", Margin::of(arm.length()), band)
-        .map_err(|d| WallBendError::Lever(LeverEscalation::arm(d)))?;
-    let g = crate::implicit_gradient(surface, p);
-    let (g_hat, g_norm) = g.direction_and_length();
-    let trace = crate::implicit::implicit_restricted_trace(surface, p, g_hat);
-    let fold = g_hat.dot(outward_normal.vec());
-    let mean_into = trace / g_norm * fold / T::from_f64(2.0);
-    let margin = Margin::sagitta(mean_into, arm);
-    Ok(
-        match crate::dihedral::decide("wall_bend_order2", margin, band)
-            .map_err(|d| WallBendError::Lever(LeverEscalation::reading(d)))?
-        {
-            Sign::Positive => WallBend::IntoMaterial,
-            Sign::Negative => WallBend::OutOfMaterial,
-            Sign::Zero => WallBend::Flat,
-        },
-    )
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -1049,174 +861,13 @@ mod tests {
         );
     }
 
-    /// `bends_into_material` on every kind it reads, both ways round:
-    /// a wall whose outward normal runs with the implicit gradient
-    /// (a cylinder, a cone on either nappe, a ball, seen from outside)
-    /// bends into its material, and the same wall with the material
-    /// across it (a hole, a socket, a cavity) bends out of it. A plane
-    /// is flat; a torus is refused rather than read.
+    /// **A normal held parallel reads its sense with no `Tangent`.** The
+    /// sense follows the face's sense bit, with the margin it read; and an
+    /// arm too short to read it (the cosine at 45° in a zero band of 1.1
+    /// over an arm of 1.4) is the nonzero gate's rejection, keeping the
+    /// margin.
     #[test]
-    fn wall_bend_reads_the_material_side() {
-        use geom::Surface;
-        use geom_core::Point3;
-        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let o = Point3::origin();
-        let half = 0.5f64.atan();
-        let walls: [(&str, Surface<f64>, Point3<f64>); 5] = [
-            (
-                "cylinder",
-                Surface::Cylinder {
-                    frame: geom::Frame::new(o, z, x),
-                    radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
-                },
-                Point3::new(0.0, 0.5, 0.3),
-            ),
-            (
-                "cone, the apex below",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(half),
-                },
-                Point3::new(0.0, 0.5, 1.0),
-            ),
-            (
-                "cone, the mirror nappe",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(half),
-                },
-                Point3::new(0.5, 0.0, -1.0),
-            ),
-            (
-                "sphere",
-                Surface::Sphere {
-                    frame: geom::Frame::new(o, z, x),
-                    radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
-                },
-                Point3::new(0.0, 2.0, 0.0),
-            ),
-            (
-                "plane",
-                Surface::Plane {
-                    frame: geom::Frame::new(o, z, x),
-                },
-                Point3::new(0.3, 0.2, 0.0),
-            ),
-        ];
-        for (label, surface, p) in &walls {
-            let (surface, p) = (surface, *p);
-            let g = crate::implicit_gradient(surface, p).normalize();
-            for (sense, want) in [
-                (true, WallBend::IntoMaterial),
-                (false, WallBend::OutOfMaterial),
-            ] {
-                let want = if *label == "plane" {
-                    WallBend::Flat
-                } else {
-                    want
-                };
-                let n_out = OutwardNormal::from_chart(g, crate::FaceSense::of_same_sense(sense));
-                let got = bends_into_material(
-                    surface,
-                    p,
-                    n_out,
-                    geom_core::test_support::fixture_lever(1.0),
-                    band(),
-                );
-                assert_eq!(got, Ok(want), "{label}, sense {sense}");
-            }
-        }
-        let torus = Surface::Torus {
-            frame: geom::Frame::new(o, z, x),
-            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
-        };
-        let p = Point3::new(2.5, 0.0, 0.0);
-        let n_out = OutwardNormal::from_chart(x, crate::FaceSense::ALONG);
-        assert_eq!(
-            bends_into_material(
-                &torus,
-                p,
-                n_out,
-                geom_core::test_support::fixture_lever(1.0),
-                band()
-            ),
-            Err(WallBendError::Indefinite(geom::SurfaceKind::Torus))
-        );
-        let (_, cylinder, p) = &walls[0];
-        let err = bends_into_material(
-            cylinder,
-            *p,
-            n_out,
-            geom_core::test_support::fixture_lever(0.0),
-            band(),
-        )
-        .unwrap_err();
-        let WallBendError::Lever(e) = err else {
-            panic!("a collapsed arm is a lever escalation: {err:?}");
-        };
-        assert_eq!(
-            (e.rung, e.diag.predicate),
-            (LeverRung::Arm, Some("wall_bend_order2_arm"))
-        );
-    }
-
-    /// The same read at `T = Interval`: a cylinder seen from outside
-    /// and as a hole, and a cone on its mirror nappe, decide as at
-    /// `f64`, their enclosures clear of the band.
-    #[test]
-    fn wall_bend_reads_the_material_side_at_interval() {
-        use geom::Surface;
-        use geom_core::{Interval, Point3};
-        let i = Interval::from_f64;
-        let v = |x, y, z| Vec3::new(i(x), i(y), i(z));
-        let (x, z) = (v(1.0, 0.0, 0.0), v(0.0, 0.0, 1.0));
-        let o = Point3::new(i(0.0), i(0.0), i(0.0));
-        let walls = [
-            (
-                "cylinder",
-                Surface::Cylinder {
-                    frame: geom::Frame::new(o, z, x),
-                    radius: geom::Radius::fixture(i(0.5), geom_core::Tol::witness()),
-                },
-                Point3::new(i(0.0), i(0.5), i(0.3)),
-            ),
-            (
-                "cone, the mirror nappe",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(i(0.5).atan()),
-                },
-                Point3::new(i(0.5), i(0.0), i(-1.0)),
-            ),
-        ];
-        for (label, surface, p) in &walls {
-            let g = crate::implicit_gradient(surface, *p).normalize();
-            for (sense, want) in [
-                (true, WallBend::IntoMaterial),
-                (false, WallBend::OutOfMaterial),
-            ] {
-                let n_out = OutwardNormal::from_chart(g, crate::FaceSense::of_same_sense(sense));
-                let got = bends_into_material(
-                    surface,
-                    *p,
-                    n_out,
-                    geom_core::test_support::fixture_lever(i(1.0)),
-                    band(),
-                );
-                assert_eq!(got, Ok(want), "{label}, sense {sense}");
-            }
-        }
-    }
-
-    /// **A normal decided parallel reads its sense with no `Tangent`.**
-    /// The proof carries the band and the zero sine it was decided on;
-    /// its sense follows the face's sense bit, with the margin it read;
-    /// a normal clear of the line is oblique, with its sine; and an arm
-    /// too short to read the sense (both the sine and the cosine at 45°
-    /// in a zero band of 1.1 over an arm of 1.4) is the nonzero gate's
-    /// rejection, keeping the margin.
-    #[test]
-    fn a_normal_decided_parallel_reads_its_sense_through_the_nonzero_gate() {
+    fn a_normal_held_parallel_reads_its_sense_through_the_nonzero_gate() {
         let up = Vec3::new(0.0, 0.0, 1.0);
         for band in [
             band(),
@@ -1228,31 +879,19 @@ mod tests {
                 (false, ParallelSense::Enters, -1.0),
             ] {
                 let n = OutwardNormal::from_chart(up, crate::FaceSense::of_same_sense(bit));
-                let NormalAlignment::Parallel(p) =
-                    normal_alignment("t", up, n, fixture_lever(2.0), band).unwrap()
-                else {
-                    panic!("{band:?}, {bit}: parallel");
-                };
-                assert_eq!(p.band(), band);
-                assert_eq!(p.margin(), MarginDiag::value(0.0));
-                assert_eq!(p.sense().unwrap(), (want, MarginDiag::value(2.0 * cos)));
+                assert_eq!(
+                    parallel_sense(up, n, fixture_lever(2.0), band).unwrap(),
+                    (want, MarginDiag::value(2.0 * cos))
+                );
             }
-            let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), crate::FaceSense::ALONG);
-            assert!(matches!(
-                normal_alignment("t", up, x, fixture_lever(2.0), band).unwrap(),
-                NormalAlignment::Oblique(m) if m == MarginDiag::value(2.0)
-            ));
         }
         let short = Band::new(1.1, 1.3).unwrap();
         let s = 0.5f64.sqrt();
         let dir = Vec3::new(s, s, 0.0);
         let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), crate::FaceSense::ALONG);
-        let NormalAlignment::Parallel(p) =
-            normal_alignment("t", dir, x, fixture_lever(1.4), short).unwrap()
-        else {
-            panic!("the sine 0.99 reads zero");
-        };
-        let diag = p.sense().unwrap_err().diag();
+        let diag = parallel_sense(dir, x, fixture_lever(1.4), short)
+            .unwrap_err()
+            .diag();
         assert_eq!(diag.predicate, Some("enters_material"));
         assert_eq!(diag.margin.rejected_sign(), Some(Sign::Zero));
     }

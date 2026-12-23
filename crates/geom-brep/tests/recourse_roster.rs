@@ -343,7 +343,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("gap_as"),
     NameCarrier::Call("incidence_at"),
     NameCarrier::Call("near_as"),
-    NameCarrier::Call("normal_alignment"),
     NameCarrier::Call("of_its_own"),
     NameCarrier::Call("off_as"),
     NameCarrier::Call("positive_as"),

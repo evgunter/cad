@@ -168,8 +168,8 @@ mod a_lofts_chart_ends_read_as_placed;
 mod a_lofts_finish_is_logged_alike_at_every_scalar;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
 mod a_long_bound_beside_a_short_arm;
-#[path = "a_long_cylinder_grazed_about_its_seam_refuses_the_side_it_is_not_shown_clear_on.rs"]
-mod a_long_cylinder_grazed_about_its_seam_refuses_the_side_it_is_not_shown_clear_on;
+#[path = "a_long_cylinder_grazed_about_its_seam_lands_whole.rs"]
+mod a_long_cylinder_grazed_about_its_seam_lands_whole;
 #[path = "a_lune_on_a_cap_reads_at_its_width.rs"]
 mod a_lune_on_a_cap_reads_at_its_width;
 #[path = "a_minted_vertex_on_a_curved_face.rs"]

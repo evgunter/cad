@@ -1874,8 +1874,8 @@ pub use splitting::{
     BoundClass, FinishDesync, HalfSpaceReading, KnifeEdge, KnifeEdgeSite, NullEdgeRecord,
     PlaneSide, Section, SectionEdge, SectionError, SectionGermFault, SectionGermReading,
     SectionPolygon, SectionRegion, SectorReading, SplitError, SplitFinishError, SplitPart,
-    SplitPlane, SplitReduceError, SplitReduction, SplitResult, TangencyReadings,
-    classify_neighborhood, plane_section, split, split_reduce, vertex_sides,
+    SplitPlane, SplitReduceError, SplitReduction, SplitResult, classify_neighborhood,
+    plane_section, split, split_reduce, vertex_sides,
 };
 pub use transform::{Isometry, TransformError, transform_rigid};
 pub use unresolved::Unresolved;

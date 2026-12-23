@@ -217,11 +217,10 @@ pub use edge_wedge::{
     edge_wedge_over_as, rim_routing_wedge,
 };
 pub use enters::{
-    ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, NormalAlignment,
-    OutwardNormal, ParallelNormal, ParallelSense, ReferenceNormal, TiedGermsError, WallBend,
-    WallBendError, bends_into_material, departure_arm, departure_side_reported, enters_material,
-    enters_material_at_reach, enters_material_order2, enters_material_reported, normal_alignment,
-    parallel_sense, parting, parting_arm, parting_side, rise, tied_germ_turn,
+    ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, OutwardNormal, ParallelSense,
+    ReferenceNormal, TiedGermsError, departure_arm, departure_side_reported, enters_material,
+    enters_material_at_reach, enters_material_order2, enters_material_reported, parallel_sense,
+    parting, parting_arm, parting_side, rise, tied_germ_turn,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use extent::with_near_run_start;

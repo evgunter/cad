@@ -56,7 +56,7 @@ use super::parallel_face::SectorReach;
 use super::{PlaneSide, SectorReading, SplitPlane};
 use crate::body::Body;
 use crate::live::Proven;
-use crate::star::{Bound, Star};
+use crate::star::{Bound, Star, StarFace};
 use crate::validate::decide;
 
 /// The row a sector's bound is read on the thin wedge's side on.
@@ -103,21 +103,18 @@ pub(super) fn knife_edge<T: geom_brep::ScalarLanes>(
         band,
     };
     let vertex = body.resolve_vertex_point(star.vertex, Proven);
-    match reach {
-        SectorReach::Tangent(at) => {
-            let normal = at.normal();
-            cut.leaves_a_knife_along(
-                normal,
-                || UnitVec3::squared(plane.normal.get().cross(normal.vec())),
-                vertex,
-                Some(vertex),
-            )
-        }
-        SectorReach::Apex { above, apex, .. } => {
+    match reach.at() {
+        &StarFace::Tangent(normal) => cut.leaves_a_knife_along(
+            normal,
+            || UnitVec3::squared(plane.normal.get().cross(normal.vec())),
+            vertex,
+            Some(vertex),
+        ),
+        StarFace::Apex(apex) => {
             for j in bounds.into_iter().filter(|&j| sides[j] == PlaneSide::On) {
                 let bound = &star.bounds[j];
                 let ruling = bound.dir;
-                let far = vertex + ruling.get() * above.length();
+                let far = vertex + ruling.get() * reach.above().length();
                 let known = bound.real().then(|| {
                     let end = body.proven_half_edge_end(bound.he);
                     body.resolve_vertex_point(end, Proven)

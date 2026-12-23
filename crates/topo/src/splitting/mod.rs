@@ -487,14 +487,16 @@ pub(in crate::splitting) fn split_on_row<K: crate::lineage::LineageKey>(
     at(rows.len() - 1)
 }
 
-/// **A knife edge the split would mint and cannot declare.** The plane
+/// **A knife edge the cut would leave, which no split builds.** The plane
 /// is tangent to a curved wall that bends away from its material (a
 /// hole's wall touched from inside): material lies on both sides of the
 /// plane at the contact, and the piece on the wall's side meets the cut
-/// face tangentially along it, tapering to an edge of wedge 0. A split
-/// has no declaration channel, so it refuses every such edge (D1). One
-/// refusal, raised by whichever stage reads the contact first
-/// ([`SplitReduceError::KnifeEdge`], [`SplitFinishError::KnifeEdge`];
+/// face tangentially along it, tapering to an edge of wedge 0. Such an
+/// edge is legal at rest, one for each crescent of material that ends on
+/// the contact; the split does not mint the two at one place yet
+/// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`),
+/// so it refuses. One refusal, raised by whichever stage reads the contact
+/// first ([`SplitReduceError::KnifeEdge`], [`SplitFinishError::KnifeEdge`];
 /// [`SplitError::knife_edge`] reads either).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KnifeEdge {
@@ -520,8 +522,8 @@ impl core::fmt::Display for KnifeEdge {
         write!(
             f,
             "the split plane is tangent to a curved face where it cuts, so a piece would \
-             taper to a knife edge nobody asked for. Recourse: move the split plane off the \
-             tangency"
+             taper to a knife edge, and a split cannot build one yet. Recourse: move the split \
+             plane off the tangency"
         )
     }
 }
@@ -563,25 +565,19 @@ pub enum SplitReduceError {
         /// Why the stretch was not read.
         fault: CrossWhy,
     },
-    /// The split plane is tangent to a curved face at an ON vertex
-    /// (the local normal is plane-parallel) AND the second-order
-    /// descent ties: the surface osculates the plane (its largest
-    /// tangent-plane normal curvature is exactly zero at the site —
-    /// `tangent_sector_osculation`), so even the C12.2 lane cannot
-    /// classify the contact — the surfaces under-determine it. Since
-    /// M5 PR 9 a DEFINITELY-bending tangent contact classifies one
-    /// order down instead of refusing here; in-band bending escalates
-    /// (F6).
+    /// The split plane is tangent to a curved face at an ON vertex, and
+    /// the vertex's section table reads no corner of the section there
+    /// ([`crate::vertex_section`]).
     TangencyUnsupported {
         /// The tangent face.
         face: FaceKey,
         /// The ON vertex where the contact was classified.
         vertex: VertexKey,
     },
-    /// The plane is tangent to a curved wall that bends away from its
-    /// material, read where the reduction finds the wall tangent at an
-    /// ON vertex (`rules::apply_rule_a`): the knife edge [`KnifeEdge`]
-    /// names.
+    /// The cut would leave a knife edge along a curved wall that bends
+    /// away from its material, read at an ON vertex by the wedge between
+    /// the plane and the wall (`rules::apply_rule_a`): the one
+    /// [`KnifeEdge`] names.
     KnifeEdge(KnifeEdge),
     /// Whether a vertex lies on the plane is undecided (F6): its distance
     /// from the plane lies in the ambiguity band, beyond ε, or cannot be
@@ -608,7 +604,8 @@ pub enum SplitReduceError {
     },
     /// A sector-level reading at an ON vertex (the face's extent, the
     /// coplanarity gate, the material sense, wideness, the bisector side,
-    /// or a grazed wall's material) cannot place the vertex's
+    /// a knife edge's wedge, or the side of the plane a face touching it
+    /// is on) cannot place the vertex's
     /// neighbourhood at this ε.
     SliverSector {
         /// The ON vertex being classified.
@@ -797,23 +794,29 @@ pub enum SectorReading {
     /// unreadable, or a gate's rejection of the sign it decided
     /// ([`geom_core::MarginDiag::rejected_sign`]).
     Escalated(Indeterminate),
-    /// A wall the plane grazes holds its material across from the edges
-    /// beside it in the vertex's cycle: the wall's outward normal over its
-    /// face extent and those edges' own sides, decided apart.
-    GrazeAgainstNeighbours {
-        /// The sense margin the wall's material side was decided on.
+    /// An edge in the plane with no corner, or a direction drawn in a
+    /// face, its neighbours about the vertex on one side, and a point known
+    /// on a face beside it past the band on the other: two readings that
+    /// disagree.
+    FaceAcrossFromNeighbours {
+        /// The known point's stand-off from the plane.
         margin: MarginDiag,
     },
-    /// At a smooth edge in the plane, one face reads the plane tangent
-    /// over its own face extent and the other reads it clear over its own:
-    /// two decided readings of the plane's tilt, over two arms, that
-    /// disagree.
-    SmoothEdgeDisagrees(TangencyReadings),
-    /// An entry with no corner to read, its neighbours on one side, beside
-    /// a face clear of the plane none of whose known points was read past
-    /// the band across from them: the entry would go across on a side the
-    /// face's claim does not give.
-    ClearOnItsNeighboursSide,
+    /// Such an entry, beside a face whose stand-off range reaches past the
+    /// band across from the neighbours, with no point known there: the
+    /// range is a bound, so it neither puts the face on their side nor
+    /// shows it across.
+    SideOfFaceUnproved {
+        /// How far the range reaches across, as decided.
+        margin: MarginDiag,
+    },
+    /// Such an entry, beside a face proved on the neighbours' side over its
+    /// region, another of whose edges at the vertex was read across: two
+    /// readings that disagree.
+    FaceAcrossItsEdge,
+    /// Two faces at the vertex lie in the plane, and the material they
+    /// bound puts an edge between them on both sides of it.
+    InPlaneFacesDisagree,
     /// A face lying in the plane, every point of it within the band, and
     /// the far end of an edge of that face at the vertex, recorded off the
     /// plane: two acts that give one edge two sides.
@@ -826,20 +829,6 @@ pub enum SectorReading {
     /// the wedge would be, or on the ruling the cut would leave as an
     /// edge.
     KnifeEdgeUnread,
-}
-
-/// The two decided readings a [`SectorReading::SmoothEdgeDisagrees`]
-/// holds: the grazed face's `split_sector_coplanar` sine margin, and the
-/// clear face's where its clear verdict read one.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TangencyReadings {
-    /// The grazed face's, decided zero.
-    pub tangent: MarginDiag,
-    /// The other face's, decided past the band; none for a plane face,
-    /// read clear by a known point alone.
-    pub clear: Option<MarginDiag>,
-    /// The band both were decided against.
-    pub band: Band,
 }
 
 impl From<crate::bound_side::Unread> for SectorReading {
@@ -858,11 +847,11 @@ impl SectorReading {
     pub fn arm(&self) -> RefusedArm<'_> {
         match self {
             Self::Escalated(diag) => RefusedArm::Undecided(diag),
-            Self::GrazeAgainstNeighbours { margin } => RefusedArm::SignCertain(Some(*margin)),
-            Self::SmoothEdgeDisagrees(TangencyReadings { clear, .. }) => {
-                RefusedArm::SignCertain(*clear)
+            Self::FaceAcrossFromNeighbours { margin } | Self::SideOfFaceUnproved { margin } => {
+                RefusedArm::SignCertain(Some(*margin))
             }
-            Self::ClearOnItsNeighboursSide
+            Self::FaceAcrossItsEdge
+            | Self::InPlaneFacesDisagree
             | Self::InPlaneFaceEndsOffIt { .. }
             | Self::KnifeEdgeUnread => RefusedArm::SignCertain(None),
         }
@@ -883,33 +872,24 @@ impl core::fmt::Display for SectorReading {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Escalated(diag) => diag.payload().fmt(f),
-            Self::GrazeAgainstNeighbours { margin } => write!(
+            Self::FaceAcrossFromNeighbours { margin } => write!(
                 f,
-                "a wall the plane grazes holds its material across from the edges beside it \
+                "a face touching the plane reaches across it from the edges beside the contact \
                  (margin {margin:e})"
             ),
-            Self::SmoothEdgeDisagrees(TangencyReadings {
-                tangent,
-                clear: Some(clear),
-                ..
-            }) => write!(
+            Self::SideOfFaceUnproved { margin } => write!(
                 f,
-                "the faces at a smooth edge in the plane read it tangent (margin {tangent:e}) and \
-                 clear (margin {clear:e}), each over its own extent"
+                "a face touching the plane is not shown to stay on the side of the edges beside \
+                 the contact (margin {margin:e})"
             ),
-            Self::SmoothEdgeDisagrees(TangencyReadings {
-                tangent,
-                clear: None,
-                ..
-            }) => write!(
+            Self::FaceAcrossItsEdge => write!(
                 f,
-                "the faces at a smooth edge in the plane read it tangent (margin {tangent:e}) and \
-                 clear at a known point"
+                "a face at the vertex stays on one side of the plane, and an edge of it there was \
+                 read on the other"
             ),
-            Self::ClearOnItsNeighboursSide => write!(
+            Self::InPlaneFacesDisagree => write!(
                 f,
-                "a face beside an in-plane entry is clear of the plane, and no point known on it \
-                 stands past the band across from the edges beside the entry"
+                "two faces at the vertex lie in the plane, with their material on both sides of it"
             ),
             Self::InPlaneFaceEndsOffIt { .. } => write!(
                 f,

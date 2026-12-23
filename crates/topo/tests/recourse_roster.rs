@@ -241,7 +241,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("enters_material_rise", &BOOLEAN),
     ("tangent_sector_order2", &BOOLEAN),
     ("tangent_sector_witness", &BOOLEAN),
-    ("tangent_sector_osculation", &SPLIT),
     ("germ_apex", &SPLIT_JOIN),
     ("section_pin_within", &SPLIT_JOIN),
     ("forward_window_row", &REPLACE_FACE),
