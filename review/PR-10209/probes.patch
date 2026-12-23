@@ -1,0 +1,731 @@
+diff --git a/crates/step-import/Cargo.toml b/crates/step-import/Cargo.toml
+index ea78ca07ec..6cd5374e69 100644
+--- a/crates/step-import/Cargo.toml
++++ b/crates/step-import/Cargo.toml
+@@ -92,3 +92,7 @@ slotmap = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "review_10209"
++path = "tests/review_10209.rs"
+diff --git a/crates/step-import/examples/review_time.rs b/crates/step-import/examples/review_time.rs
+new file mode 100644
+index 0000000000..554722ac0d
+--- /dev/null
++++ b/crates/step-import/examples/review_time.rs
+@@ -0,0 +1,36 @@
++//! Reviewer probe (PR 10209): import each file named, print its outcome and the
++//! least wall time of `REPS` imports.
++#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
++use step_import::{ImportOptions, NormalizationKind, import_step};
++
++fn main() {
++    let reps: usize = std::env::var("REPS").ok().and_then(|r| r.parse().ok()).unwrap_or(3);
++    
++    let tol = geom_core::Tol::witness();
++    for path in std::env::args().skip(1) {
++        let text = std::fs::read_to_string(&path).expect("a file");
++        let mut best = f64::INFINITY;
++        let mut summary = String::new();
++        for _ in 0..reps {
++            let t = std::time::Instant::now();
++            let got = import_step(&text, &ImportOptions::default(), tol);
++            best = best.min(t.elapsed().as_secs_f64());
++            summary = match &got {
++                Ok(i) => {
++                    let ns = i.normalizations();
++                    let mut joins: Vec<(u64, u64)> = ns
++                        .iter()
++                        .filter_map(|n| match n.kind {
++                            NormalizationKind::OneRecord { kept, joined, .. } => Some((joined, kept)),
++                            _ => None,
++                        })
++                        .collect();
++                    joins.sort_unstable();
++                    format!("OK norms={} joins={:?}", ns.len(), joins)
++                }
++                Err(e) => format!("ERR {}", e.render().replace('\n', " ")),
++            };
++        }
++        println!("{path}\t{best:.4}\t{summary}");
++    }
++}
+diff --git a/crates/step-import/tests/review_10209.rs b/crates/step-import/tests/review_10209.rs
+new file mode 100644
+index 0000000000..02a85822f5
+--- /dev/null
++++ b/crates/step-import/tests/review_10209.rs
+@@ -0,0 +1,671 @@
++//! Reviewer probes for PR 10209 (not part of the suite): `--nocapture`.
++#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
++#![allow(dead_code, clippy::type_complexity)]
++
++use std::collections::{BTreeMap, BTreeSet};
++
++use geom_core::{Point2, Tol, Vec2, Vec3};
++use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
++use step_export::{StepOptions, step_string};
++use step_import::{ImportOptions, NormalizationKind, StepImport, StepImportError, import_step};
++use topo::test_support::{brick, finished};
++use topo::{AtRestBody, BooleanResult};
++
++fn export(body: &AtRestBody<f64>) -> String {
++    step_string(body, &StepOptions::default(), Tol::witness()).expect("the body exports")
++}
++fn import(text: &str) -> Result<StepImport, StepImportError> {
++    import_step(text, &ImportOptions::default(), Tol::witness())
++}
++fn out_dir() -> std::path::PathBuf {
++    let d = std::path::PathBuf::from(
++        std::env::var("REVIEW_OUT").unwrap_or_else(|_| "/tmp/review-10209".into()),
++    );
++    std::fs::create_dir_all(&d).unwrap();
++    d
++}
++
++fn posts(tops: &[f64]) -> AtRestBody<f64> {
++    let tol = Tol::witness();
++    let base = finished(
++        "the base",
++        brick::<f64>((0.0, 2.0 * tops.len() as f64), (0.0, 2.0), (0.0, 1.0), tol),
++        tol,
++    );
++    tops.iter().enumerate().fold(base, |body, (i, top)| {
++        let x = 2.0 * i as f64 + 0.5;
++        let top = 2.0 + top * tol.eps();
++        let post = brick::<f64>((x, x + 1.0), (0.5, 1.5), (1.0, top), tol);
++        let post = finished("a post", post, tol);
++        let BooleanResult::Body(on) = topo::union(&body, &post, tol).expect("the post glues")
++        else {
++            panic!("a union of two bodies is a body")
++        };
++        on.body
++    })
++}
++
++/// A shaft of radius 1 with a collar per entry of `offs`, radius `2 + off·ε`.
++fn collars(offs: &[f64]) -> AtRestBody<f64> {
++    let tol = Tol::witness();
++    let mut corners = vec![(0.0, 0.0)];
++    for (i, off) in offs.iter().enumerate() {
++        let (y, r) = (2.0 * i as f64, 2.0 + off * tol.eps());
++        corners.push((r, y));
++        corners.push((r, y + 1.0));
++        corners.push((1.0, y + 1.0));
++        corners.push((1.0, y + 2.0));
++    }
++    corners.push((0.0, 2.0 * offs.len() as f64));
++    let outline = ProfileLoop::polygon(corners.into_iter().map(|(x, y)| Point2::new(x, y)));
++    let profile = Profile::new(SketchPlane::xy(), vec![outline])
++        .validate(tol)
++        .expect("the outline validates");
++    let axis = sweep::RevolveAxis {
++        origin: Point2::new(0.0, 0.0),
++        dir: Vec2::new(0.0, 1.0),
++    };
++    sweep::revolve(&profile, axis, sweep::Revolution::Full, tol)
++        .expect("the outline revolves")
++        .body
++}
++
++fn args(text: &str, id: u64) -> String {
++    let head = format!("#{id} = ");
++    let line = text.lines().find(|l| l.starts_with(&head)).expect("a record");
++    line[head.len()..].to_owned()
++}
++fn refs(record: &str) -> Vec<u64> {
++    record
++        .split('#')
++        .skip(1)
++        .map(|r| {
++            let end = r.find(|c: char| !c.is_ascii_digit()).expect("a reference");
++            r[..end].parse().expect("an id")
++        })
++        .collect()
++}
++fn coords(record: &str) -> Vec<f64> {
++    record[record.rfind('(').expect("a list") + 1..record.find(')').expect("its end")]
++        .split(',')
++        .map(|c| c.trim().parse().expect("a real"))
++        .collect()
++}
++
++/// The post tops' PLANE ids, by post.
++fn top_planes(text: &str, n: usize) -> Vec<u64> {
++    let faces: Vec<(u64, f64, f64)> = text
++        .lines()
++        .filter(|l| l.contains(" = PLANE("))
++        .filter_map(|l| {
++            let id = l[1..l.find(' ').expect("an id")].parse().expect("an id");
++            let placed = refs(&args(text, refs(&args(text, id))[0]));
++            let (at, axis) = (coords(&args(text, placed[0])), coords(&args(text, placed[1])));
++            (axis[2].abs() > 0.5 && at[2] > 1.5).then(|| (id, at[0], at[2]))
++        })
++        .collect();
++    (0..n)
++        .map(|i| {
++            let x = 2.0 * i as f64 + 1.0;
++            let on: Vec<_> = faces.iter().filter(|f| (f.1 - x).abs() < 0.75).collect();
++            assert_eq!(on.len(), 1, "one top plane on post {i}: {faces:?}");
++            on[0].0
++        })
++        .collect()
++}
++
++/// The collars' CYLINDRICAL_SURFACE ids (radius near 2), by radius order of file.
++fn collar_walls(text: &str) -> Vec<(u64, f64)> {
++    text.lines()
++        .filter(|l| l.contains(" = CYLINDRICAL_SURFACE("))
++        .filter_map(|l| {
++            let id: u64 = l[1..l.find(' ').unwrap()].parse().unwrap();
++            let r: f64 = l[l.rfind(',').unwrap() + 1..l.rfind(')').unwrap()]
++                .trim()
++                .parse()
++                .unwrap();
++            ((r - 2.0).abs() < 1e-2).then_some((id, r))
++        })
++        .collect()
++}
++
++/// `text` with the lines starting `#id = ` for `ids` stated in that order, in
++/// the places the file gives them.
++fn stated_in_order(text: &str, ids: &[u64]) -> String {
++    let mut lines: Vec<&str> = text.lines().collect();
++    let place = |id: u64| {
++        let head = format!("#{id} = ");
++        lines.iter().position(|l| l.starts_with(&head)).expect("the record's line")
++    };
++    let mut places: Vec<usize> = ids.iter().map(|&id| place(id)).collect();
++    let stated: Vec<&str> = places.iter().map(|&at| lines[at]).collect();
++    places.sort_unstable();
++    for (at, line) in places.into_iter().zip(stated) {
++        lines[at] = line;
++    }
++    lines.join("\n")
++}
++
++/// `text` with its DATA section's entity lines in reverse.
++fn data_reversed(text: &str) -> String {
++    let lines: Vec<&str> = text.lines().collect();
++    let first = lines.iter().position(|l| l.starts_with('#')).unwrap();
++    let last = lines.iter().rposition(|l| l.starts_with('#')).unwrap();
++    assert!(lines[first..=last].iter().all(|l| l.starts_with('#')), "one entity a line");
++    let mut out: Vec<&str> = lines[..first].to_vec();
++    out.extend(lines[first..=last].iter().rev());
++    out.extend(&lines[last + 1..]);
++    out.join("\n")
++}
++
++fn orders(ids: &[u64]) -> Vec<Vec<u64>> {
++    if ids.is_empty() {
++        return vec![Vec::new()];
++    }
++    ids.iter()
++        .flat_map(|&first| {
++            let rest: Vec<u64> = ids.iter().copied().filter(|&id| id != first).collect();
++            orders(&rest).into_iter().map(move |mut o| {
++                o.insert(0, first);
++                o
++            })
++        })
++        .collect()
++}
++
++/// What an import did to the records `ids`: the joins `(joined, kept)`, or the
++/// refusal's rendering.
++fn joins(text: &str, ids: &[u64]) -> Result<BTreeSet<(u64, u64)>, String> {
++    let imported = import(text).map_err(|e| e.render())?;
++    Ok(imported
++        .normalizations()
++        .iter()
++        .filter_map(|n| match n.kind {
++            NormalizationKind::OneRecord { kept, joined, .. } => Some((joined, kept)),
++            _ => None,
++        })
++        .filter(|(joined, _)| ids.contains(joined))
++        .collect())
++}
++
++/// The oracle: values `h` (in ε) of records in file order `order` (indices):
++/// sets by |dh| <= 1, kept the earliest within 1 of every other of its set.
++fn oracle(h: &[f64], order: &[usize]) -> Result<BTreeSet<(usize, usize)>, ()> {
++    let n = h.len();
++    let mut root: Vec<usize> = (0..n).collect();
++    fn find(r: &mut [usize], mut x: usize) -> usize {
++        while r[x] != x {
++            x = r[x];
++        }
++        x
++    }
++    for i in 0..n {
++        for j in i + 1..n {
++            if (h[i] - h[j]).abs() <= 1.0 {
++                let (a, b) = (find(&mut root, i), find(&mut root, j));
++                root[a.max(b)] = a.min(b);
++            }
++        }
++    }
++    let mut sets: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
++    for i in 0..n {
++        let r = find(&mut root, i);
++        sets.entry(r).or_default().push(i);
++    }
++    let mut out = BTreeSet::new();
++    for set in sets.values().filter(|s| s.len() > 1) {
++        let kept = order
++            .iter()
++            .copied()
++            .filter(|i| set.contains(i))
++            .find(|&k| set.iter().all(|&o| (h[o] - h[k]).abs() <= 1.0))
++            .ok_or(())?;
++        for &o in set.iter().filter(|&&o| o != kept) {
++            out.insert((o, kept));
++        }
++    }
++    Ok(out)
++}
++
++struct Rng(u64);
++impl Rng {
++    fn next(&mut self) -> u64 {
++        self.0 ^= self.0 << 13;
++        self.0 ^= self.0 >> 7;
++        self.0 ^= self.0 << 17;
++        self.0
++    }
++}
++
++/// Claim 1, planes: random heights, every order of the tops' PLANE lines, and
++/// the whole DATA section reversed, against an oracle that reads the heights.
++#[test]
++fn p1_plane_sets_against_an_oracle_in_every_order() {
++    let cases: usize = std::env::var("CASES").ok().and_then(|c| c.parse().ok()).unwrap_or(12);
++    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
++    let (mut imports, mut refusals, mut joined_cases) = (0, 0, 0);
++    for case in 0..cases {
++        let n = 3 + (rng.next() % 2) as usize;
++        // Heights on a 0.3ε grid up to 3.6ε (never within 0.1ε of the band's
++        // edges 1ε), and now and then a far one.
++        let h: Vec<f64> = (0..n)
++            .map(|_| match rng.next() % 10 {
++                0 => 5.1,
++                1 => 51.0,
++                _ => 0.3 * (rng.next() % 9) as f64,
++            })
++            .collect();
++        let text = export(&posts(&h));
++        let tops = top_planes(&text, n);
++        let idx = |id: u64| tops.iter().position(|&t| t == id).unwrap();
++        let mut seen: BTreeSet<String> = BTreeSet::new();
++        for order in orders(&tops) {
++            let want = oracle(&h, &order.iter().map(|&id| idx(id)).collect::<Vec<_>>());
++            for (tag, file) in [
++                ("planes", stated_in_order(&text, &order)),
++                ("reversed", data_reversed(&stated_in_order(&text, &order))),
++            ] {
++                let order_now: Vec<usize> = if tag == "reversed" {
++                    order.iter().rev().map(|&id| idx(id)).collect()
++                } else {
++                    order.iter().map(|&id| idx(id)).collect()
++                };
++                let want = if tag == "reversed" { oracle(&h, &order_now) } else { want.clone() };
++                let got = joins(&file, &tops);
++                imports += 1;
++                match (&got, &want) {
++                    (Ok(j), Ok(w)) => {
++                        let j: BTreeSet<(usize, usize)> =
++                            j.iter().map(|&(a, b)| (idx(a), idx(b))).collect();
++                        assert_eq!(&j, w, "case {case} {tag} h={h:?} order={order_now:?}");
++                        if !j.is_empty() {
++                            joined_cases += 1;
++                        }
++                    }
++                    (Err(e), Err(())) => {
++                        refusals += 1;
++                        seen.insert(e.lines().next().unwrap_or("").chars().take(60).collect());
++                    }
++                    _ => panic!(
++                        "case {case} {tag} h={h:?} order={order_now:?}: got {got:?}, oracle {want:?}"
++                    ),
++                }
++            }
++        }
++        println!("case {case}: h={h:?} oracle(first order)={:?} refusal heads={seen:?}",
++            oracle(&h, &(0..n).collect::<Vec<_>>()));
++    }
++    println!("p1: {imports} imports, {refusals} refusals, {joined_cases} with joins; all match the oracle");
++}
++
++/// Claim 1, round: chains of collars in every order of their records.
++#[test]
++fn p2_round_sets_in_every_order() {
++    for offs in [
++        vec![0.0, 0.8, 1.6],
++        vec![0.0, 0.8, 5.1],
++        vec![0.0, 0.8, 1.6, 2.4],
++        vec![1.6, 0.0, 0.8],
++        vec![0.0, 0.6, 0.3, 51.0],
++    ] {
++        let text = export(&collars(&offs));
++        let walls = collar_walls(&text);
++        assert_eq!(walls.len(), offs.len(), "{walls:?}");
++        let eps = Tol::witness().eps();
++        let ids: Vec<u64> = walls.iter().map(|w| w.0).collect();
++        let h: Vec<f64> = walls.iter().map(|w| (w.1 - 2.0) / eps).collect();
++        let idx = |id: u64| ids.iter().position(|&t| t == id).unwrap();
++        let mut outcomes = BTreeSet::new();
++        for order in orders(&ids) {
++            let order_now: Vec<usize> = order.iter().map(|&id| idx(id)).collect();
++            let want = oracle(&h, &order_now);
++            let got = joins(&stated_in_order(&text, &order), &ids);
++            match (&got, &want) {
++                (Ok(j), Ok(w)) => {
++                    let j: BTreeSet<(usize, usize)> =
++                        j.iter().map(|&(a, b)| (idx(a), idx(b))).collect();
++                    assert_eq!(&j, w, "offs={h:?} order={order_now:?}");
++                    outcomes.insert(format!("{j:?}"));
++                }
++                (Err(e), Err(())) => {
++                    outcomes.insert(e.lines().next().unwrap_or("").to_owned());
++                }
++                _ => panic!("offs={h:?} order={order_now:?}: got {got:?}, oracle {want:?}"),
++            }
++        }
++        println!("p2 offs={h:?}: {outcomes:#?}");
++    }
++}
++
++/// A prism whose top is two planes folded by `d·ε` over a 1 m half-run.
++fn roof(d: f64) -> Result<AtRestBody<f64>, String> {
++    let tol = Tol::witness();
++    let corners = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0 + d * tol.eps()), (0.0, 1.0)]
++        .map(|(x, y)| Point2::new(x, y));
++    let profile = Profile::new(SketchPlane::xy(), vec![ProfileLoop::polygon(corners)])
++        .validate(tol)
++        .map_err(|e| format!("profile: {e:?}"))?;
++    sweep::extrude(&profile, sweep::Extrusion::Vector(Vec3::new(0.0, 0.0, 1.0)), tol)
++        .map(|e| e.body)
++        .map_err(|e| format!("extrude: {e:?}"))
++}
++
++fn volume(body: &AtRestBody<f64>) -> f64 {
++    topo::test_support::pinned_volume("probe", body, Tol::witness()).volume
++}
++
++/// Claim 4: a kernel body with a crease between two faces undecided as one
++/// locus, exported and imported whole.
++#[test]
++fn p4_a_native_crease_round_trips_whole() {
++    let eps = Tol::witness().eps();
++    for d in [0.2, 0.45, 0.8, 1.5, 2.5, 4.0, 4.9, 6.0, 20.0, 100.0, 1e4] {
++        let built = match roof(d) {
++            Ok(b) => b,
++            Err(e) => {
++                println!("p4 d={d}ε: native build refuses: {}", &e[..e.len().min(160)]);
++                continue;
++            }
++        };
++        let text = export(&built);
++        std::fs::write(out_dir().join(format!("roof_{d}.step")), &text).unwrap();
++        let v0 = volume(&built);
++        match import(&text) {
++            Err(e) => println!("p4 d={d}ε: built natively (V={v0}), IMPORT REFUSES: {}", e.render()),
++            Ok(StepImport::Solid { body, normalizations, .. }) => {
++                let tier3 = topo::validate_geometric(&*body, Tol::witness());
++                let v1 = volume(&body);
++                let joins = normalizations
++                    .iter()
++                    .filter(|n| matches!(n.kind, NormalizationKind::OneRecord { .. }))
++                    .count();
++                let again = import(&export(&body)).map(|_| ()).map_err(|e| e.render());
++                println!(
++                    "p4 d={d}ε: imports; faces {}→{}, joins {joins}, tier3 ok={}, dV={:e} (ε·area scale {:e}), re-export re-imports: {again:?}",
++                    built.faces().count(),
++                    body.faces().count(),
++                    tier3.is_ok(),
++                    v1 - v0,
++                    eps * 2.0,
++                );
++            }
++            Ok(other) => println!("p4 d={d}ε: {other:?}"),
++        }
++    }
++}
++
++/// Claim 5: what an unheld set's refusal says.
++#[test]
++fn p5_the_unheld_refusals_words() {
++    for h in [vec![0.0, 0.8, 1.6, 2.4], (0..13).map(|k| 0.9 * k as f64).collect::<Vec<_>>()] {
++        let text = export(&posts(&h));
++        std::fs::write(out_dir().join(format!("chain_{}.step", h.len())), &text).unwrap();
++        let tops = top_planes(&text, h.len());
++        match import(&text) {
++            Err(e) => println!("p5 h={h:?} tops={tops:?}:\n{}\n{e:?}\n", e.render()),
++            Ok(_) => println!("p5 h={h:?}: IMPORTS"),
++        }
++    }
++    let text = export(&collars(&[0.0, 0.8, 1.6, 2.4]));
++    match import(&text) {
++        Err(e) => println!("p5 collars {:?}:\n{}\n", collar_walls(&text), e.render()),
++        Ok(_) => println!("p5 collars: IMPORTS"),
++    }
++}
++
++/// Claim 3 at another angle: the posts at many heights, compared cell for cell.
++#[test]
++fn p3_posts_come_back_within_eps() {
++    let eps = Tol::witness().eps();
++    for off in [0.0, 0.5, 0.95, 1.05, 2.0, 5.0, 9.5, 10.5, 50.0] {
++        let built = posts(&[0.0, off]);
++        let text = export(&built);
++        match import(&text) {
++            Err(e) => println!("p3 {off}ε: REFUSES {}", e.render()),
++            Ok(StepImport::Solid { body, .. }) => {
++                let far = body
++                    .vertex_points()
++                    .map(|(_, p)| {
++                        built.vertex_points().map(|(_, q)| (p - q).norm()).fold(f64::INFINITY, f64::min)
++                    })
++                    .fold(0.0, f64::max);
++                let dv = volume(&body) - volume(&built);
++                println!("p3 {off}ε: back; vertices within {:.3}ε; dV={dv:e}", far / eps);
++            }
++            Ok(_) => println!("p3 {off}ε: not a solid"),
++        }
++    }
++}
++
++/// A roof whose apex stands `lift` metres up, whatever the run's ε.
++fn roof_m(lift: f64) -> Result<AtRestBody<f64>, String> {
++    roof(lift / Tol::witness().eps())
++}
++
++fn lifts() -> Vec<f64> {
++    match std::env::var("LIFTS") {
++        Ok(l) => l.split(',').map(|d| d.parse().unwrap()).collect(),
++        Err(_) => vec![0.3, 0.45, 0.55, 0.8, 1.5, 2.0, 2.5, 4.0, 4.9, 5.5, 6.0, 20.0],
++    }
++}
++
++/// Run at `CAD_TOLERANCE_EPS=1e-10` (or finer): writes roofs whose apex is
++/// lifted by `LIFTS`·1e-9 m, which that run builds.
++#[test]
++fn gen_fine_roofs() {
++    if Tol::witness().eps() > 2e-10 {
++        println!("gen: skipped at ε = {:e}", Tol::witness().eps());
++        return;
++    }
++    for d in lifts() {
++        match roof_m(d * 1e-9) {
++            Ok(b) => {
++                std::fs::write(out_dir().join(format!("fine_roof_{d}.step")), export(&b)).unwrap();
++                println!("gen d={d}: built, faces {}", b.faces().count());
++            }
++            Err(e) => println!("gen d={d}: native refuses {}", &e[..e.len().min(120)]),
++        }
++    }
++}
++
++/// Claim 4, whole file: the fine roofs read at the default ε, where the two
++/// top faces share an edge and stand `2·d` ε off each other's plane.
++#[test]
++fn p6_a_crease_in_band_imports_whole_or_refuses() {
++    for d in lifts() {
++        let path = out_dir().join(format!("fine_roof_{d}.step"));
++        let Ok(text) = std::fs::read_to_string(&path) else {
++            println!("p6 d={d}: no file");
++            continue;
++        };
++        for eps_in in [None, Some(1e-9)] {
++            let got = import_step(&text, &ImportOptions { eps_in }, Tol::witness());
++            match got {
++                Err(e) => println!("p6 d={d} eps_in={eps_in:?}: REFUSES: {}", e.render()),
++                Ok(StepImport::Solid { body, normalizations, .. }) => {
++                    let tier3 = topo::validate_geometric(&*body, Tol::witness());
++                    let v = volume(&body);
++                    let want = 2.0 + d * 1e-9;
++                    let joins: Vec<_> = normalizations
++                        .iter()
++                        .filter_map(|n| match n.kind {
++                            NormalizationKind::OneRecord { kept, joined, moved_by } => {
++                                Some((joined, kept, moved_by))
++                            }
++                            _ => None,
++                        })
++                        .collect();
++                    let kinds: BTreeSet<String> = normalizations
++                        .iter()
++                        .map(|n| format!("{:?}", n.kind).split([' ', '{', '(']).next().unwrap().to_owned())
++                        .collect();
++                    let back = export(&body);
++                    let again = import(&back).map(|i| match i {
++                        StepImport::Solid { body, .. } => (body.faces().count(), volume(&body) - want),
++                        _ => (0, f64::NAN),
++                    }).map_err(|e| e.render());
++                    println!(
++                        "p6 d={d} eps_in={eps_in:?}: imports; faces {}, joins {joins:?}, norms {kinds:?}, tier3 ok={}, V-want={:e}, re-export→{again:?}",
++                        body.faces().count(),
++                        tier3.is_ok(),
++                        v - want,
++                    );
++                }
++                Ok(_) => println!("p6 d={d}: not a solid"),
++            }
++        }
++    }
++}
++
++/// Claim 5: do the refusal's levers do what they say?
++#[test]
++fn p7_the_unheld_refusals_levers() {
++    let text = export(&posts(&[0.0, 0.8, 1.6, 2.4]));
++    for eps_in in [2.4000001985768904e-9, 2.5e-9, 2.39e-9, 1e-10, 1e-11] {
++        let got = import_step(&text, &ImportOptions { eps_in: Some(eps_in) }, Tol::witness());
++        match got {
++            Err(e) => println!("p7 eps_in={eps_in:e}: REFUSES: {}", e.render()),
++            Ok(i) => println!(
++                "p7 eps_in={eps_in:e}: imports, one-record joins {}",
++                i.normalizations().iter().filter(|n| matches!(n.kind, NormalizationKind::OneRecord { .. })).count()
++            ),
++        }
++    }
++}
++
++fn glue(a: AtRestBody<f64>, b: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, String> {
++    let tol = Tol::witness();
++    let post = finished("a block", brick::<f64>(b, y, z, tol), tol);
++    match topo::union(&a, &post, tol) {
++        Ok(BooleanResult::Body(on)) => Ok(on.body),
++        Ok(_) => Err("not a body".into()),
++        Err(e) => Err(format!("union: {e:?}")),
++    }
++}
++
++/// Claim 2, whole file: a plane worn both ways (a step's top facing up and an
++/// overhang's underside facing down, z = 1), a post top `up`·ε above it facing
++/// up and a second overhang's underside `down`·ε off it facing down.
++fn both_ways(up: f64, down: f64) -> Result<AtRestBody<f64>, String> {
++    let tol = Tol::witness();
++    let e = tol.eps();
++    let base = finished("base", brick::<f64>((0.0, 12.0), (0.0, 1.0), (0.0, 0.5), tol), tol);
++    let a = glue(base, (0.0, 1.0), (0.0, 1.0), (0.5, 1.0))?;
++    let b = glue(a, (0.5, 2.0), (0.0, 1.0), (1.0, 2.0))?;
++    let c = glue(b, (4.0, 5.0), (0.0, 1.0), (0.5, 1.0 + up * e))?;
++    let d = glue(c, (7.0, 8.0), (0.0, 1.0), (0.5, 1.0 + down * e))?;
++    glue(d, (7.5, 9.0), (0.0, 1.0), (1.0 + down * e, 2.0))
++}
++
++#[test]
++fn p8_a_plane_worn_both_ways_whole_file() {
++    for (up, down) in [(0.0, 0.0), (0.8, 0.0), (0.8, -0.8), (0.8, 0.8), (0.8, -1.6), (1.6, 0.0), (5.0, 0.0)] {
++        let built = match both_ways(up, down) {
++            Ok(b) => b,
++            Err(e) => {
++                println!("p8 up={up} down={down}: native refuses: {}", &e[..e.len().min(200)]);
++                continue;
++            }
++        };
++        let text = export(&built);
++        std::fs::write(out_dir().join(format!("both_{up}_{down}.step")), &text).unwrap();
++        // The horizontal planes near z = 1, with the senses of the faces citing them.
++        let near: Vec<(u64, f64, Vec<bool>)> = text
++            .lines()
++            .filter(|l| l.contains(" = PLANE("))
++            .filter_map(|l| {
++                let id: u64 = l[1..l.find(' ').unwrap()].parse().unwrap();
++                let placed = refs(&args(&text, refs(&args(&text, id))[0]));
++                let (at, axis) = (coords(&args(&text, placed[0])), coords(&args(&text, placed[1])));
++                (axis[2].abs() > 0.5 && (at[2] - 1.0).abs() < 1e-3).then(|| {
++                    let senses = text
++                        .lines()
++                        .filter(|f| f.contains("ADVANCED_FACE(") && f.contains(&format!(",#{id},")))
++                        .map(|f| f.contains(".T.)"))
++                        .collect();
++                    (id, (at[2] - 1.0) / Tol::witness().eps() * axis[2].signum().abs(), senses)
++                })
++            })
++            .collect();
++        let ids: Vec<u64> = near.iter().map(|n| n.0).collect();
++        let mut outcomes: BTreeMap<String, usize> = BTreeMap::new();
++        for order in orders(&ids) {
++            let got = match joins(&stated_in_order(&text, &order), &ids) {
++                Ok(j) => {
++                    // The sets, without which record is kept.
++                    let mut sets: BTreeMap<u64, BTreeSet<u64>> = BTreeMap::new();
++                    for (joined, kept) in &j {
++                        sets.entry(*kept).or_default().insert(*joined);
++                        sets.entry(*kept).or_default().insert(*kept);
++                    }
++                    let sets: BTreeSet<BTreeSet<u64>> = sets.into_values().collect();
++                    format!("sets {sets:?} kept {:?}", j.iter().map(|x| x.1).collect::<BTreeSet<_>>())
++                }
++                Err(e) => format!("REFUSES {}", e.chars().take(170).collect::<String>()),
++            };
++            *outcomes.entry(got).or_default() += 1;
++        }
++        println!("p8 up={up} down={down}: planes near z=1 (id, height ε, senses) {near:?}\n   outcomes over {} orders: {outcomes:#?}", orders(&ids).len());
++    }
++}
++
++/// A crease the kernel builds itself: two wedges glued along x = 1.
++#[test]
++fn p9_a_union_of_wedges() {
++    let tol = Tol::witness();
++    for d in [0.8, 2.0, 2.5, 4.0, 20.0] {
++        let quad = |c: [(f64, f64); 4]| {
++            let profile = Profile::new(
++                SketchPlane::xy(),
++                vec![ProfileLoop::polygon(c.map(|(x, y)| Point2::new(x, y)))],
++            )
++            .validate(tol)
++            .map_err(|e| format!("profile {e:?}"))?;
++            sweep::extrude(&profile, sweep::Extrusion::Vector(Vec3::new(0.0, 0.0, 1.0)), tol)
++                .map(|e| e.body)
++                .map_err(|e| format!("extrude {e:?}"))
++        };
++        let apex = 1.0 + d * tol.eps();
++        let built = quad([(0.0, 0.0), (1.0, 0.0), (1.0, apex), (0.0, 1.0)]).and_then(|a| {
++            let b = quad([(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, apex)])?;
++            match topo::union(&a, &b, tol) {
++                Ok(BooleanResult::Body(on)) => Ok(on.body),
++                Ok(_) => Err("not a body".into()),
++                Err(e) => Err(format!("union: {e:?}")),
++            }
++        });
++        match built {
++            Err(e) => println!("p9 d={d}: native refuses: {}", &e[..e.len().min(240)]),
++            Ok(b) => {
++                let text = export(&b);
++                std::fs::write(out_dir().join(format!("wedges_{d}.step")), &text).unwrap();
++                match import(&text) {
++                    Err(e) => println!("p9 d={d}: built ({} faces), IMPORT REFUSES: {}", b.faces().count(), e.render()),
++                    Ok(StepImport::Solid { body, .. }) => println!(
++                        "p9 d={d}: built ({} faces), imports ({} faces), dV={:e}, tier3 ok={}",
++                        b.faces().count(), body.faces().count(), volume(&body) - volume(&b),
++                        topo::validate_geometric(&*body, tol).is_ok()
++                    ),
++                    Ok(_) => println!("p9 d={d}: not a solid"),
++                }
++            }
++        }
++    }
++}
++
++/// The other way out of an unheld set: a finer run ε and ε_in (run under
++/// `CAD_TOLERANCE_EPS=1e-10` on the file written at 1e-9).
++#[test]
++fn p7b_a_finer_tolerance_parts_the_chain() {
++    let text = std::fs::read_to_string(out_dir().join("chain_4.step")).unwrap();
++    for eps_in in [None, Some(1e-10)] {
++        match import_step(&text, &ImportOptions { eps_in }, Tol::witness()) {
++            Err(e) => println!("p7b run ε={:e} eps_in={eps_in:?}: REFUSES: {}", Tol::witness().eps(), e.render()),
++            Ok(i) => println!(
++                "p7b run ε={:e} eps_in={eps_in:?}: imports, one-record joins {}",
++                Tol::witness().eps(),
++                i.normalizations().iter().filter(|n| matches!(n.kind, NormalizationKind::OneRecord { .. })).count()
++            ),
++        }
++    }
++}

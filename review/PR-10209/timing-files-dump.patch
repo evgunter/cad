@@ -1,0 +1,21 @@
+--- a/crates/step-import/tests/merge_flatten_import_probe.rs (origin/topo/merge-flatten-probe)	2026-12-23 22:11:43.943106742 +0000
++++ crates/step-import/tests/merge_flatten_import_probe.rs	2026-12-23 21:51:20.939034043 +0000
+@@ -336,3 +336,18 @@
+         );
+     }
+ }
++
++#[test]
++#[ignore = "review dump"]
++fn review_dump_timing_files() {
++    let tol = Tol::witness();
++    let dir = std::env::var("PROBE_DUMP").unwrap();
++    for m in [250usize, 500, 1000, 2000] {
++        let (verts, faces) = terrace(m, &[(2.0, 0.0)]);
++        std::fs::write(format!("{dir}/prism_{m}.step"), step_text(&verts, &faces, tol.eps())).unwrap();
++    }
++    for t in [3usize, 10] {
++        let (verts, faces) = terrace(96, &bump(t, 0.0, 2, 2.0));
++        std::fs::write(format!("{dir}/flat_t{t}.step"), step_text(&verts, &faces, tol.eps())).unwrap();
++    }
++}
