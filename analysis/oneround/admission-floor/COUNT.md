@@ -56,6 +56,58 @@ origin. With that,
 over ten sizes, three declared coincidences and both ε, every seamed
 frustum main imports imports, and so do some that main refuses.
 
+## The slender cone cut in half
+
+The first count's probes built bodies and moved them, but **cut none of
+them**, so it missed this one; the delta review found it. A plane through a
+cone's axis cuts it in two rulings, and `plane_cone_section` stored each
+line at the apex. At 1e-9 a vessel of radius 10 m tapering 0.1 mm over
+10 m, or of radius 1 m tapering 10 µm over 10 m (each apex 1,000 km off),
+built whole and was refused once halved; at the least ε so was a column of
+radius 0.5 m tapering 2 mm over 5 m (apex 1,250 m off). Main halves all
+three. Each ruling now stores the foot of the reach's point on it, and all
+three halve by `intersect` and by `subtract`
+(`crates/sweep/tests/a_slender_cone_halved_through_its_axis.rs`).
+
+## Where else a made carrier could store a far point
+
+Every place that makes a line, plane, circle, ellipse or cylinder from
+other carriers, by where its stored point comes from:
+
+| made by | its stored point | can it leave the box with its piece inside? |
+|---|---|---|
+| plane × cone, the rulings | was the apex, now the reach's foot | fixed |
+| plane × cone, the ellipse | the vertex nearer the apex | **yes, on a slender cone cut nearly along its wall**; main finishes none of those pieces either (below) |
+| plane × cylinder, cylinder × cylinder: rulings, tangent line | the reach's foot, moved by a radius | no |
+| plane × cylinder, the ellipse | a point of it level with the reach's foot | no |
+| two equal cylinders crossing, the ellipses | the crossing, a point of both axes | not found: at crossing angles of 1e-6 to 0.5 both trees answer alike |
+| plane × plane | the foot of a point of the edge it is asked for | no |
+| plane × plane in the importer | was the foot from the world's origin, now the foot of the edge's middle | **fixed; below** |
+| plane, sphere, cone or torus circles | the circle's own centre, on the axis or level with the piece | only as far as its own radius |
+| edges between two known points: chords, crescents, seams, spline columns | an end of the edge | no |
+| extrusions and revolves | the profile's own point, or its foot on the axis | no |
+| fillets and chamfers: bands, trims, corner patches | the ball's centre or its foot, within a setback of the edge | no |
+| offsets and replaced faces | the old point, moved by the offset | no |
+| a cone's own surface | its apex | not asked |
+
+**The importer's plane × plane line** was anchored at its foot from the
+world's origin. A block 1.98 km across with a corner cut off askew has two
+edges whose lines, run on past their ends, come nearest the origin 1,133 m
+out along an axis: main imports it at the least ε and this branch refused
+it. Of 16 such blocks 1.8 to 2.0 km across, main imports all, this branch
+imported 4, and now imports all
+(`crates/step-import/tests/a_line_two_planes_meet_in_is_anchored_at_its_edge.rs`).
+
+**The ellipse on a slender cone** was measured on both trees: 1,680 splits
+of ten tanks at each ε, leaning 1.02 to 10 times as much as the wall. The
+two trees finish the same pieces, 956 at 1e-9 and 266 at the least ε. The
+door names the ellipse's anchor in 259 and 392 of the rest, and main
+refuses each of those a step later. Moving the anchor to the piece loosens
+the certificate its chart image is read by, so it is filed and not changed
+(`work/oneround/a-slender-cones-ellipse-is-held-at-its-vertex-by-the-apex.md`).
+A further 740 cuts and splits of tanks, rods and blocks agree too: 355 and
+210 built by both.
+
 ## What was not covered
 
 The slow set holds 3,938 rows and is too long to run whole. The 582 whose

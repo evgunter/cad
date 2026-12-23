@@ -625,21 +625,23 @@ fn read_section(
     band: geom_core::Band,
 ) -> Result<Result<Curve3<f64>, topo::SectionVerdict>, geom_core::Indeterminate> {
     // Two planes meet in one line, which the section anchors at the plane
-    // across it through its seed's middle: seeded at the world origin
-    // along the printed direction, the anchor is the line's own point
-    // nearest the origin, which the two planes alone fix, so the line's
-    // construction reads no digit the file printed but its sense.
+    // across it through its seed's middle: seeded at the printed edge's
+    // middle along the printed direction, the anchor is that middle's foot
+    // on the line, so it stands where the edge is. Which line it is, the
+    // two planes alone fix: the printed digits choose its sense and slide
+    // the anchor along it.
     let canonical;
     let seed = if plane_normals(sa, sb).is_some() {
+        let middle = geom::mid_param(spec.t0, spec.t1);
         // A printed line's own direction, which its import adopted
         // (`unit_direction`); another carrier's tangent squared, its sense
         // all the seed reads.
         let dir = match &spec.carrier {
             Curve3::Line(line) => line.dir,
-            other => geom_core::UnitVec3::squared(other.deriv(geom::mid_param(spec.t0, spec.t1))),
+            other => geom_core::UnitVec3::squared(other.deriv(middle)),
         };
         canonical = Curve3::Line(geom::Line {
-            origin: Point3::origin(),
+            origin: spec.carrier.eval(middle),
             dir,
         });
         (&canonical, (0.0, 0.0))
