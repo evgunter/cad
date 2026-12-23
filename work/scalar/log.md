@@ -1902,3 +1902,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - 2026-12-23 — **Verify once, locally or on CI, whichever is faster; a green local run needs no wait for the hosted one** (prompt review, at Ev's request in chat). `scalar/briefs` is changed to say so (`implementer-common.md`, and PR 9245's two briefs).
   - **Older text said otherwise**, and lanes were waiting on CI they knew would be green. The rule is `docs/prompts/implementer-discipline.md` §2, with "Merging is your judgement" in `memories/orchestration-model.md`. Tell any running lane whose brief predates this.
   - **Point at a general rule; do not copy it** into a brief or a plan. The copies are what outlived this one.
+
+## 2026-12-23 04:46Z — a P1 from GREEN dispatched: a foot covers its whole carrier again
+
+- `every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled` (P1, M) is PR 9203's regression, so it is ours. Dispatched on `scalar/a-foot-reads-its-carriers-scale-once`, brief `briefs/a-foot-reads-its-carriers-scale-once.md`. Letter M, tier SINGLE: no answer may move, and the scale it touches is what a foot's `f64` pose charges rounding by, so it gets a review and not only my read.
+- It meets no file of 9245, 9771 or 9799. PR 9880 (EMBEDGATE) holds a spline's cover once per question; the brief says to use its shape and not to build a second memo.
