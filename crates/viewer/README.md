@@ -1514,8 +1514,9 @@ the selection's header). A press that changes what the pane edits is
 not pressed twice (`pane::hold::judge`): a second one within egui's
 click distance of where it landed, and within its double-click time of
 its release, never reaches the pane, so a double click on a tool's
-**Close** is not one on the **Delete** that comes to stand there. Every
-other press is taken. While the pointer is on the pane's
+**Close** is not one on the **Delete** that comes to stand there; nor
+does one within them reach what was behind a menu the first press closed.
+Every other press is taken. While the pointer is on the pane's
 rows, room a block above it gives up is left reserved, and room it
 takes comes from that reserve and then from a scroll, drawn again
 before the frame is shown. The reserve and the scroll are given back
@@ -3310,8 +3311,11 @@ button reads **Close**, since its landed changes stay; every other
 tool's reads **Cancel**. The hover of each control that leaves an editor
 says beforehand what goes while something would: that button, each entry
 that opens a tool (New plane, axis and frame among them), over the open
-tool's holdings or the profile editor's, and a failure's offer of a form
-or a field (`Drafts::take_lead`).
+tool's holdings or the profile editor's, a failure's offer of a form or a
+field wherever it is drawn (`Drafts::take_lead`), and Undo where it is
+spent on what an editor holds (`undo_loses`). A refusal's offer that would
+commit the open tool's edit goes once the tool holds something else, since
+it was read off what the tool held (`app::Standing`).
 
 The draft is **mate rows** (`placement::MateRow`), each a kind of
 `placement::MATE_KINDS` (a plane, an axis, a point, a direction, a

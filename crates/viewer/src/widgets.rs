@@ -6218,11 +6218,13 @@ pub(crate) enum Taken {
 /// [`crate::recourse::Lead`] as a button, in a wrapping row, and an
 /// act no door here takes as its words. A lead with no control
 /// ([`crate::recourse::Heard::CreateVariable`], taken when its refusal
-/// is heard) draws nothing. The offer whose button was clicked.
+/// is heard) draws nothing. `loses` is each lead's hover
+/// ([`offer_control`]). The offer whose button was clicked.
 pub(crate) fn offer_controls(
     ui: &mut egui::Ui,
     offers: &[crate::recourse::Offer],
     theme: &Theme,
+    loses: Option<&str>,
 ) -> Option<Taken> {
     let mut taken = None;
     let (controls, words): (Vec<_>, Vec<_>) =
@@ -6230,7 +6232,7 @@ pub(crate) fn offer_controls(
     if !controls.is_empty() {
         ui.horizontal_wrapped(|ui| {
             for offer in controls {
-                taken = taken.take().or(offer_control(ui, offer, theme, None));
+                taken = taken.take().or(offer_control(ui, offer, theme, loses));
             }
         });
     }

@@ -898,11 +898,10 @@ impl Tools {
     /// **Open one tool, closing whatever was open.**
     ///
     /// Opening the tool that is already open starts it over: the value
-    /// is replaced, so its held picks go. Nothing in the chrome can
-    /// reach that path today — a tool's activation button is shown only
-    /// while it is closed — so this is the door's rule rather than an
-    /// affordance, and the FORM fields (an angle, a count) are drafts
-    /// living outside the tool and are untouched either way.
+    /// is replaced, so its held picks go, said as any others are. Its
+    /// entry in the create bar's menus does that. The FORM fields (an
+    /// angle, a count) are drafts living outside the tool and are
+    /// untouched either way.
     ///
     /// The re-pick tool is opened on its slot ([`Self::open_repick`]):
     /// opened by kind it has no slot to hold a pick for, so this closes
@@ -910,6 +909,12 @@ impl Tools {
     /// on what it was last drawn on ([`OnFaceTool::at_rest`]).
     pub fn open(&mut self, kind: ToolKind) {
         self.put(OpenTool::fresh(kind), DropWhy::ToolOpened);
+    }
+
+    /// **What the open tool holds**, said as it kept it: the same for as
+    /// long as it holds the same, whatever lands meanwhile.
+    pub fn holding(&self) -> Option<Lost> {
+        self.leaving_loses(unread())
     }
 
     /// **`next` open in place of what was: the one leaving rule.** Every
@@ -1075,10 +1080,10 @@ impl Tools {
     /// whatever was open.
     pub fn open_placement(&mut self, tool: PlacementEditor) {
         let on = |tool: &PlacementEditor| tool.door().map(|door| door.placement);
-        let why = if on(&tool) == self.placement().and_then(on) {
-            DropWhy::Reopened
-        } else {
-            DropWhy::OtherPlacement
+        let why = match self.placement() {
+            Some(open) if on(open) == on(&tool) => DropWhy::Reopened,
+            Some(_) => DropWhy::OtherPlacement,
+            None => DropWhy::ToolOpened,
         };
         self.put(Some(OpenTool::Place(tool)), why);
     }
@@ -1295,21 +1300,25 @@ impl Tools {
     /// committed document, holds it, and the undo is spent on them, said
     /// ([`Self::take_dropped`]). Answers whether it was.
     pub fn undo_pending(&mut self, doc: &Doc<ProfileProgram>) -> bool {
-        let Some(OpenTool::Place(tool)) = &mut self.open else {
+        let Some(lost) = self.undo_loses(doc) else {
             return false;
         };
-        if tool.landing().is_none() && tool.closing_loses().is_none() {
-            return false;
+        if let Some(OpenTool::Place(tool)) = &mut self.open {
+            tool.discard(doc);
         }
-        let Some(placement) = tool.door().map(|door| door.placement) else {
-            return false;
-        };
-        tool.discard(doc);
-        self.left.push((
-            Left::Changes(placement_changes(&doc.spoken(placement))),
-            DropWhy::Undo,
-        ));
+        self.left.push((Left::Changes(lost), DropWhy::Undo));
         true
+    }
+
+    /// **What an undo now lets go of** ([`Self::undo_pending`]), for its
+    /// button's hover.
+    pub fn undo_loses(&self, doc: &Doc<ProfileProgram>) -> Option<Lost> {
+        let tool = self.placement()?;
+        if tool.landing().is_none() && tool.closing_loses().is_none() {
+            return None;
+        }
+        let placement = tool.door()?.placement;
+        Some(placement_changes(&doc.spoken(placement)))
     }
 
     /// **The session answered `op`**, which made `made` and `committed`
@@ -1828,15 +1837,20 @@ impl Tools {
                     .collect();
             }
             // The node it was opened on gone, the tool closes: no
-            // commit of it could land.
+            // commit of it could land. Where that loses a pick, the loss
+            // is what is said of it.
             OpenTool::Repick(tool) => {
-                let events = tool.reconcile(doc, landed);
+                let mut events = tool.reconcile(doc, landed);
                 let name = tool.name();
                 if events
                     .iter()
                     .any(|event| matches!(event, crate::combine::RepickEvent::NodeGone { .. }))
                 {
+                    let before = self.left.len();
                     self.put(None, DropWhy::NodeGone);
+                    if self.left.len() > before {
+                        events.clear();
+                    }
                 }
                 return events
                     .into_iter()

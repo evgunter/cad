@@ -441,16 +441,33 @@ impl ProfileEdit {
     /// after it resumes the draft from before it ([`Self::resume`]).
     /// Answers whether it took the undo.
     fn take_back(&mut self) -> bool {
-        if matches!(self.offer, Offer::Landed { .. })
-            || self.past.last().is_none_or(|last| last.base != self.base)
-        {
+        let Some(last) = self.taken_back().cloned() else {
             return false;
-        }
-        let Some(last) = self.past.pop() else {
-            unreachable!("the last mark was read just above")
         };
+        self.past.pop();
         self.restore(last);
         true
+    }
+
+    /// What [`Self::take_back`] goes back to.
+    fn taken_back(&self) -> Option<&Mark> {
+        self.past
+            .last()
+            .filter(|last| last.base == self.base && !matches!(self.offer, Offer::Landed { .. }))
+    }
+
+    /// **Whether an undo now is spent on all the draft holds**
+    /// ([`Drafts::undo_pending`]): on the last change it took back, or on
+    /// a draft no mark reaches.
+    fn undo_loses(&self) -> bool {
+        match self.taken_back() {
+            Some(mark) => {
+                let mut back = Self::load(self.node, mark.base.clone(), self.said.clone());
+                back.restore(mark.clone());
+                !back.holds_changes()
+            }
+            None => self.holds_changes(),
+        }
     }
 
     /// The draft back at `mark`, to be offered again.
@@ -1702,6 +1719,18 @@ impl Drafts {
             .map(|held| held.said.as_str())
     }
 
+    /// **What another editor opening lets go of**, whichever holds it:
+    /// the open tool of `tools`, said by `by`, or the profile editor.
+    pub(crate) fn opening_loses(&self, tools: &Tools, by: Speaker<'_>) -> Option<Lost> {
+        tools.leaving_loses(by).or_else(|| {
+            let said = self.leaving_loses(None)?.to_owned();
+            Some(Lost::Changes {
+                said,
+                editor: Editor::Profile,
+            })
+        })
+    }
+
     /// **Drop the edit draft unless its node is what the pane edits** —
     /// a tool opened, or the selection moving off a profile, abandons
     /// what was typed into it.
@@ -1894,8 +1923,9 @@ impl Drafts {
         let Some(edit) = self.profile_edit.as_mut() else {
             return false;
         };
+        let loses = edit.undo_loses();
         if edit.take_back() {
-            if !edit.holds_changes() {
+            if loses {
                 let said = edit.said.clone();
                 self.say_dropped(said, DropWhy::Undo);
             }
@@ -1906,6 +1936,19 @@ impl Drafts {
         }
         self.let_go(DropWhy::Undo);
         true
+    }
+
+    /// **What an undo now lets go of** ([`Self::undo_pending`]), for its
+    /// button's hover.
+    pub(crate) fn undo_loses(&self) -> Option<Lost> {
+        let edit = self
+            .profile_edit
+            .as_ref()
+            .filter(|edit| edit.undo_loses())?;
+        Some(Lost::Changes {
+            said: edit.said.clone(),
+            editor: Editor::Profile,
+        })
     }
 
     /// **The op the editor's draft is waiting on to land**, if one

@@ -444,6 +444,40 @@ mod driven {
         assert_eq!(*d.session().doc(), landed, "the document stands");
     }
 
+    /// **Every press in the picture is taken**: a double click there takes
+    /// nothing from under the pointer, so it picks twice, as two slow
+    /// clicks do. The Shell tool's face goes on with one and off with the
+    /// next.
+    #[test]
+    fn a_double_click_in_the_picture_is_two_presses() {
+        let mut d = a_block("one-editor-review-picture");
+        let block = selected(&d).expect("the block");
+        let at = on_the_body(&mut d, block);
+        open(&mut d, ToolKind::Shell);
+        click_at(&mut d, at);
+        let one = d.dump();
+        assert!(one.contains("1 picked face"), "the premise: {one}");
+        click_at(&mut d, at);
+        assert!(
+            !d.dump().contains("1 picked face"),
+            "the premise: {}",
+            d.dump()
+        );
+        click(&mut d, "Cancel");
+        open(&mut d, ToolKind::Shell);
+        d.move_to(at);
+        for _ in 0..2 {
+            d.step(vec![button(at, true)]);
+            d.step(vec![button(at, false)]);
+        }
+        d.settle().expect("settles");
+        assert!(
+            !d.dump().contains("1 picked face"),
+            "one pick: {}",
+            d.dump()
+        );
+    }
+
     /// What the hover of `label` adds to the screen says something goes.
     fn hover_warns(d: &mut Driver, label: &str) -> bool {
         d.hover(label, 0).expect("hovers");

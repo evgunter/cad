@@ -3496,13 +3496,7 @@ impl ViewerBehavior<'_> {
     /// holds it.
     pub(crate) fn leaving_loses(&self) -> Option<crate::offer::Lost> {
         let by = frame::landed_speaker(self.session.landed_pair());
-        self.tools.leaving_loses(by).or_else(|| {
-            let said = self.drafts.leaving_loses(None)?.to_owned();
-            Some(crate::offer::Lost::Changes {
-                said,
-                editor: crate::offer::Editor::Profile,
-            })
-        })
+        self.drafts.opening_loses(self.tools, by)
     }
 
     /// **The kind noun of the node a tool's commit creates** —

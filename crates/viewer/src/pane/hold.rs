@@ -433,12 +433,14 @@ struct Pressed {
     /// The pane as it was drawn once what it edits had changed after the
     /// press, `None` where the press changed nothing.
     changed: Option<egui::Rect>,
+    /// The menu or popup it landed on, where it did.
+    popup: Option<egui::Id>,
     /// Whether a press refused is down: its release is refused with it.
     refusing: bool,
 }
 
-/// What the pane edits changed: by the last press, where there is one
-/// ([`judge`] asks how long ago).
+/// What the pane edits changed since the last press: noted on it,
+/// whatever changed it, for [`judge`], which asks how long ago it was.
 fn changed_the_pane(ui: &egui::Ui) {
     let pane = ui.clip_rect();
     ui.ctx().data_mut(|data| {
@@ -447,24 +449,31 @@ fn changed_the_pane(ui: &egui::Ui) {
     });
 }
 
-/// **Refuse the second press of a double click whose first changed what
-/// the pane edits**, before anything reads it: out of the frame's raw
+/// **Refuse the second press of a double click whose first took away
+/// what it was aimed at**, before anything reads it: out of the frame's raw
 /// input, so it acts on nothing drawn in the first one's place, and with
 /// its release, whichever frame that comes in. All three hold of it:
 ///
-/// - an earlier press changed what the pane edits, and this one is on the
-///   pane;
+/// - what the pane edits changed since an earlier press, and this one is
+///   on the pane; or that press landed on a menu or popup that has closed
+///   since, whatever this one is on;
 /// - it lands within egui's click distance of where that press landed;
 /// - it starts within egui's double-click time of that press's release.
 ///
-/// It is compared with the press that changed the pane, never with one
-/// refused, so steady tapping gets through. A finger's two taps can land
+/// It is compared with that press, never with one refused, so steady
+/// tapping gets through; and a double click in the picture, which moves
+/// the selection and takes nothing from under the pointer, is two. A finger's two taps can land
 /// further apart than that distance, and the second is then taken.
 pub(crate) fn judge(ctx: &egui::Context, input: &mut egui::RawInput) {
     let options = ctx.options(|options| options.input_options);
     let now = input
         .time
         .unwrap_or_else(|| ctx.input(|last| last.time) + f64::from(input.predicted_dt));
+    // A popup is an area of its own, whose layer has the popup's id.
+    let popup = |at| {
+        let layer = ctx.layer_id_at(at)?;
+        egui::Popup::is_id_open(ctx, layer.id).then_some(layer.id)
+    };
     let mut last = ctx
         .data(|data| data.get_temp::<Pressed>(id().with(PRESSED)))
         .unwrap_or_default();
@@ -485,7 +494,11 @@ pub(crate) fn judge(ctx: &egui::Context, input: &mut egui::RawInput) {
             }
             return !refused;
         }
-        last.refusing = last.changed.is_some_and(|pane| pane.contains(*pos))
+        let gone = last.changed.is_some_and(|pane| pane.contains(*pos))
+            || last
+                .popup
+                .is_some_and(|popup| !egui::Popup::is_id_open(ctx, popup));
+        last.refusing = gone
             && last.at.distance(*pos) <= options.max_click_dist
             && last
                 .released
@@ -493,6 +506,7 @@ pub(crate) fn judge(ctx: &egui::Context, input: &mut egui::RawInput) {
         if !last.refusing {
             last = Pressed {
                 at: *pos,
+                popup: popup(*pos),
                 ..Pressed::default()
             };
         }

@@ -249,6 +249,21 @@ type DocumentKey = (
 struct Standing {
     refusal: Refusal,
     over: DocumentKey,
+    /// What the open tool held then ([`crate::tools::Tools::holding`]).
+    held: Option<crate::offer::Lost>,
+}
+
+impl Standing {
+    /// Whether one of its offers is the open tool's committed edit.
+    fn commits(&self, tools: &crate::tools::Tools) -> bool {
+        crate::recourse::offers(crate::recourse::Failure::Refused(&self.refusal))
+            .drawn
+            .iter()
+            .any(|offer| {
+                matches!(offer, crate::recourse::Offer::Commit(commit)
+                    if tools.commits_open_tool(&commit.op))
+            })
+    }
 }
 
 /// **`next` kept as the batch's refusal** where it outranks the one kept
@@ -282,7 +297,8 @@ fn standing_controls(
     ui.separator();
     let offers =
         crate::recourse::offers(crate::recourse::Failure::Refused(&standing.refusal)).drawn;
-    if let Some(crate::widgets::Taken::Op(op)) = crate::widgets::offer_controls(ui, &offers, theme)
+    if let Some(crate::widgets::Taken::Op(op)) =
+        crate::widgets::offer_controls(ui, &offers, theme, None)
     {
         offered.push(op);
     }
@@ -2192,7 +2208,11 @@ impl ViewerApp {
                         | pncad::workspace::WorkspaceError::HeadMoved { .. }
                 )
         ) {
-            self.standing_save = refusal.map(|refusal| Standing { refusal, over: now });
+            self.standing_save = refusal.map(|refusal| Standing {
+                refusal,
+                over: now,
+                held: self.tools.holding(),
+            });
         } else {
             if answered_save_choice {
                 self.standing_save = None;
@@ -2205,6 +2225,7 @@ impl ViewerApp {
                 self.standing_offer = Some(Standing {
                     refusal: refused,
                     over: now,
+                    held: self.tools.holding(),
                 });
             }
         }
@@ -2390,6 +2411,13 @@ impl ViewerApp {
         }
         let mut open = true;
         let mut taken = None;
+        let loses = self
+            .drafts
+            .opening_loses(
+                &self.tools,
+                frame::landed_speaker(self.session.landed_pair()),
+            )
+            .map(|lost| lost.goes());
         Floating::Checks
             .window(room)
             .open(&mut open)
@@ -2438,9 +2466,12 @@ impl ViewerApp {
                                 );
                                 ops.extend(said.map(SessionOp::Follow));
                             });
-                            if let Some(offer) =
-                                crate::widgets::offer_controls(ui, &row.offers, &self.theme)
-                            {
+                            if let Some(offer) = crate::widgets::offer_controls(
+                                ui,
+                                &row.offers,
+                                &self.theme,
+                                loses.as_deref(),
+                            ) {
                                 taken = Some(offer);
                             }
                             for (label, select) in row.cells {
@@ -2856,8 +2887,24 @@ impl ViewerApp {
                 } else {
                     (Step::Redo, SessionOp::Redo)
                 };
-                let blocked = Refusal::nothing_to_step(self.session.history(), direction);
-                if refusable_button(ui, control.label(), blocked.as_ref()) {
+                let blocked = Refusal::nothing_to_step(self.session.history(), direction)
+                    .map(|refusal| crate::shown(&refusal));
+                // An undo spent on what an editor holds says what goes.
+                let loses = (direction == Step::Undo)
+                    .then(|| {
+                        let doc = self.session.committed_doc();
+                        self.drafts
+                            .undo_loses()
+                            .or_else(|| self.tools.undo_loses(doc))
+                    })
+                    .flatten()
+                    .map(|lost| lost.goes());
+                if crate::widgets::gated_button(
+                    ui,
+                    egui::Button::new(control.label()),
+                    blocked.as_deref(),
+                    loses.as_deref(),
+                ) {
                     ops.push(op);
                 }
             }
@@ -2933,7 +2980,7 @@ impl ViewerApp {
             {
                 let offers = crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
                 if let Some(crate::widgets::Taken::Op(op)) =
-                    crate::widgets::offer_controls(ui, &offers, &self.theme)
+                    crate::widgets::offer_controls(ui, &offers, &self.theme, None)
                 {
                     self.offered.push(op);
                 }
@@ -2977,7 +3024,7 @@ impl ViewerApp {
                 crate::widgets::message(ui, CANCELED_LINE);
                 let offers = crate::recourse::offers(crate::recourse::Failure::Canceled).drawn;
                 if let Some(crate::widgets::Taken::Op(op)) =
-                    crate::widgets::offer_controls(ui, &offers, &self.theme)
+                    crate::widgets::offer_controls(ui, &offers, &self.theme, None)
                 {
                     ops.push(op);
                 }
@@ -3013,6 +3060,17 @@ impl ViewerApp {
         // The choices a refused save or offer left standing, each
         // until it is answered or dismissed.
         standing_controls(ui, &mut self.standing_save, &self.theme, &mut self.offered);
+        // An offer that commits the open tool's edit was read off what it
+        // held: a pick since would go with the tool, in no node, so the
+        // offer goes first.
+        let held = self.tools.holding();
+        if self
+            .standing_offer
+            .as_ref()
+            .is_some_and(|standing| standing.held != held && standing.commits(&self.tools))
+        {
+            self.standing_offer = None;
+        }
         standing_controls(ui, &mut self.standing_offer, &self.theme, &mut self.offered);
         // The at-rest badge, when the session took one
         // (`DocSession::at_rest`): the verification verdict
@@ -3141,9 +3199,10 @@ impl ViewerApp {
 }
 
 impl eframe::App for ViewerApp {
-    /// Between one frame and the next: what egui holds that takes an
-    /// Escape ([`crate::widgets::escape::between_frames`]).
-    /// And the presses the pane does not take ([`crate::pane::hold::judge`]).
+    /// Between one frame and the next: settles what egui holds that takes
+    /// an Escape ([`crate::widgets::escape::between_frames`]), and takes
+    /// out of the frame's input each press aimed at what is no longer
+    /// there ([`crate::pane::hold::judge`]).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         crate::widgets::escape::between_frames(ctx);
         crate::pane::hold::judge(ctx, raw_input);
@@ -5497,6 +5556,39 @@ mod tests {
             "the toolbar offers each member: {:?}",
             row.painted
         );
+        // With the tool open, taking the offer closes it: a pick since the
+        // refusal is in no node the offer makes, so the offer goes first.
+        for picks in [false, true] {
+            let row = toolbar_drawn(
+                NARROW,
+                |app| {
+                    app.tools.open(crate::ToolKind::Mirror);
+                    let op = mirror(app);
+                    app.perform_batch(vec![op]);
+                    if picks {
+                        let doc = app.session.doc();
+                        let body = doc
+                            .ids()
+                            .into_iter()
+                            .find(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
+                            .expect("the plate's extrude");
+                        let pick = [SessionOp::Select(crate::Selection::Node(body))];
+                        let index = app.picks.index_or_why(app.fit.as_ref());
+                        let _ = app.tools.feed(doc, index, &pick);
+                        assert!(app.tools.holding().is_some(), "the premise: a pick");
+                    }
+                },
+                None,
+            );
+            assert_eq!(
+                row.painted
+                    .iter()
+                    .any(|text| text == crate::recourse::EACH_MEMBER),
+                !picks,
+                "picked since: {picks}: {:?}",
+                row.painted
+            );
+        }
         let ctx = egui::Context::default();
         let mut app = ViewerApp::assemble_on_plate(&ctx, pncad::tolerance::witness())
             .expect("startup that needs no graphics device");
