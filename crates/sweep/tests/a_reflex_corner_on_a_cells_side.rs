@@ -295,7 +295,10 @@ fn verdict<T: Scalar>(what: &str, body: &Body<T>) -> Embedding {
         body.faces().map(|(k, _)| k).collect(),
         geom_core::Band::linear(tol()).unwrap(),
         Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_depth: std::env::var("P25_DEPTH")
+                .ok()
+                .and_then(|d| d.parse().ok())
+                .unwrap_or(DEFAULT_MAX_CELL_DEPTH),
             max_cell_pairs: BUDGET,
         },
     )
@@ -687,4 +690,196 @@ fn p24_the_torus_and_the_fin() {
     }
     embedded_in_every_pose("the torus fin", "f64", p24_torus_fin_ops::<f64>(w, d), |_, _| None);
     embedded_in_every_pose("the torus fin", "Interval", p24_torus_fin_ops::<Interval>(w, d), |_, _| None);
+}
+
+/// Probe r25, **the bodies' table**: every op's body in every pose, the
+/// poses not embedded listed in the one assertion that fails.
+mod p25_table {
+    use super::*;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    type Build<T> = (&'static str, fn() -> AtRestBody<T>);
+
+    fn said(e: &(dyn std::any::Any + Send)) -> String {
+        let s = e
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+            .unwrap_or_default();
+        s.chars().take(110).collect()
+    }
+
+    fn table<T: Scalar>(ops: &[Build<T>]) {
+        let mut not = Vec::new();
+        let mut embedded = 0;
+        for (op, build) in ops {
+            let body = match catch_unwind(AssertUnwindSafe(build)) {
+                Ok(b) => b,
+                Err(e) => {
+                    not.push(format!("{op}: NOBUILD {}", said(&*e)));
+                    continue;
+                }
+            };
+            let turn = Affine3::rotation_about_axis(
+                Point3::new(0.3, -0.2, 0.1),
+                Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+                0.7,
+            );
+            for pose in ["built", "turned", "far", "nondyadic", "mirrored"] {
+                if std::env::var("P25_ONLY").is_ok_and(|w| w != format!("{op} {pose}")) {
+                    continue;
+                }
+                let got = catch_unwind(AssertUnwindSafe(|| {
+                    let b = match pose {
+                        "built" => body.clone().into_body(),
+                        "turned" => moved(&body, &turn).into_body(),
+                        "far" => moved(&body, &Affine3::translation(Vec3::new(60.0, -80.0, 0.0)))
+                            .into_body(),
+                        "nondyadic" => {
+                            moved(&body, &Affine3::translation(Vec3::new(0.1, 0.2, 0.3)))
+                                .into_body()
+                        }
+                        _ => mirrored(&body),
+                    };
+                    let v = verdict(pose, &b);
+                    let kinds = match &v {
+                        Embedding::Refused(EngineRefusal::Uncertified { a, b: c, .. }) => {
+                            format!("{}/{}", kind(&b, *a), kind(&b, *c))
+                        }
+                        _ => String::new(),
+                    };
+                    (v, kinds)
+                }));
+                match got {
+                    Ok((Embedding::Embedded, _)) => embedded += 1,
+                    Ok((v, k)) => not.push(format!("{op} {pose}: {v:?} {k}")),
+                    Err(e) => not.push(format!("{op} {pose}: NOPOSE {}", said(&*e))),
+                }
+            }
+        }
+        assert!(
+            not.is_empty(),
+            "TABLE embedded={embedded} not={}\n{}\nENDTABLE",
+            not.len(),
+            not.join("\n")
+        );
+    }
+
+    fn bar<T: Scalar>() -> (AtRestBody<T>, AtRestBody<T>) {
+        (
+            ring::<T>(2.0, 0.5),
+            boxed::<T>((-3.0, 3.0), (0.2, 1.2), (0.0, 3.0)),
+        )
+    }
+    fn vert<T: Scalar>() -> (AtRestBody<T>, AtRestBody<T>) {
+        (
+            one_face::<T>(2.0, 0.5, core::f64::consts::PI + 0.6_f64.asin()),
+            boxed::<T>((0.0, 6.0), (-0.3, 11.7), (-6.0, 6.0)),
+        )
+    }
+    fn fin<T: Scalar>() -> AtRestBody<T> {
+        built(
+            "T ∪ F",
+            topo::union(
+                &ring::<T>(2.0, 0.5),
+                &boxed::<T>((2.0 - 1e-3, 2.0 + 1e-3), (0.49, 1.5), (0.0, 1.0)),
+                tol(),
+            ),
+        )
+    }
+    fn four<T: Scalar>(pair: fn() -> (AtRestBody<T>, AtRestBody<T>), op: usize) -> AtRestBody<T> {
+        let (t, p) = pair();
+        match op {
+            0 => built("T ∪ P", topo::union(&t, &p, tol())),
+            1 => built("T ∩ P", topo::intersect(&t, &p, tol())),
+            2 => built("T − P", topo::subtract(&t, &p, tol())),
+            _ => built("P − T", topo::subtract(&p, &t, tol())),
+        }
+    }
+    fn coax<T: Scalar>(turn: f64, op: usize) -> AtRestBody<T> {
+        coaxial_ops::<T>(turn).swap_remove(op).1
+    }
+
+    fn bars<T: Scalar>() {
+        table::<T>(&[
+            ("T∪P", || four(bar, 0)),
+            ("T∩P", || four(bar, 1)),
+            ("T−P", || four(bar, 2)),
+            ("P−T", || four(bar, 3)),
+        ]);
+    }
+    fn verts<T: Scalar>() {
+        table::<T>(&[
+            ("T∪P", || four(vert, 0)),
+            ("T∩P", || four(vert, 1)),
+            ("T−P", || four(vert, 2)),
+            ("P−T", || four(vert, 3)),
+        ]);
+    }
+    fn seams<T: Scalar>() {
+        table::<T>(&[
+            ("A∪B", || coax(core::f64::consts::FRAC_PI_4, 0)),
+            ("B−A", || coax(core::f64::consts::FRAC_PI_4, 1)),
+        ]);
+    }
+    fn seams_off<T: Scalar>() {
+        table::<T>(&[
+            ("0.7 A∪B", || coax(0.7, 0)),
+            ("0.7 B−A", || coax(0.7, 1)),
+            ("0.9 A∪B", || coax(0.9, 0)),
+            ("0.9 B−A", || coax(0.9, 1)),
+        ]);
+    }
+    fn notches<T: Scalar>() {
+        table::<T>(&[("T−P", || notched_ops::<T>().swap_remove(0).1)]);
+    }
+
+    #[test]
+    fn bar_f() {
+        bars::<f64>();
+    }
+    #[test]
+    fn bar_i() {
+        bars::<Interval>();
+    }
+    #[test]
+    fn vert_f() {
+        verts::<f64>();
+    }
+    #[test]
+    fn vert_i() {
+        verts::<Interval>();
+    }
+    #[test]
+    fn coax_f() {
+        seams::<f64>();
+    }
+    #[test]
+    fn coax_i() {
+        seams::<Interval>();
+    }
+    #[test]
+    fn coaxoff_f() {
+        seams_off::<f64>();
+    }
+    #[test]
+    fn coaxoff_i() {
+        seams_off::<Interval>();
+    }
+    #[test]
+    fn notch_f() {
+        notches::<f64>();
+    }
+    #[test]
+    fn notch_i() {
+        notches::<Interval>();
+    }
+    #[test]
+    fn tfin_f() {
+        table::<f64>(&[("T∪F", fin)]);
+    }
+    #[test]
+    fn tfin_i() {
+        table::<Interval>(&[("T∪F", fin)]);
+    }
 }

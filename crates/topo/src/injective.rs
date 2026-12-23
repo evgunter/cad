@@ -3967,10 +3967,14 @@ pub(crate) fn shared_line(
         .then(|| mid(first))
 }
 
-/// **Probe r24's line cut** (`P24_CUT`): where a line of `axis` is a clip
-/// in the cell (its edge's range along the other axis meets the cell's)
-/// and a bound of its enclosure lies strictly inside the cell, that bound,
-/// the face's side first, of the line nearest the cell's middle.
+/// **Probe r24's far-end cut** (`P24_CUT`): the near bound of a line of
+/// `axis` that clips the cell at its far end. The cell stands off the
+/// face (the face lies past its far end), its far end lies in the line's
+/// enclosure, and the bound nearest the cell lies strictly inside it. Cut
+/// there, one part holds no value of the line and is certainly empty of
+/// the face, and the other lies whole inside the enclosure. `None` where
+/// no such line runs beside the cell, its edge read over its possible
+/// range.
 pub(crate) fn line_cut(
     b: &Boundary,
     surface: &Surface<Interval>,
@@ -3983,51 +3987,29 @@ pub(crate) fn line_cut(
     let other = axis.other();
     let (olo, ohi) = other.of(cell);
     let omid = geom::mid_param(olo, ohi);
-    let mut best: Option<(bool, f64, f64)> = None;
-    for e in &b.edges {
-        if e.arc.is_none() {
-            continue;
-        }
-        for u in &e.uses {
-            let Some(iso) = u.iso else { continue };
-            if iso.held != axis {
-                continue;
-            }
+    b.edges
+        .iter()
+        .filter(|e| e.arc.is_some())
+        .flat_map(|e| &e.uses)
+        .find_map(|u| {
+            let iso = u.iso.filter(|iso| iso.held == axis)?;
             let at = if periodic(surface, axis) {
                 wrap(iso.at, middle)
             } else {
                 iso.at
             };
-            let Some(r) = along(u, iso) else { continue };
-            if !turned_copies(r, omid, periodic(surface, other))
-                .any(|r| r.lo() <= ohi && olo <= r.hi())
-            {
-                continue;
+            let beside = turned_copies(along(u, iso)?, omid, periodic(surface, other))
+                .any(|r| r.lo() <= ohi && olo <= r.hi());
+            if !beside {
+                return None;
             }
-            let Some(side) = face_side(u, iso, b.orientation()) else {
-                continue;
-            };
-            let (fb, ob) = if side > 0.0 {
-                (at.hi(), at.lo())
+            // The face past the cell's high end, or past its low end.
+            if face_side(u, iso, b.orientation())? > 0.0 {
+                (lo < at.lo() && at.lo() < hi && hi <= at.hi()).then_some(at.lo())
             } else {
-                (at.lo(), at.hi())
-            };
-            for (face_first, v) in [(true, fb), (false, ob)] {
-                if lo < v && v < hi {
-                    let d = (v - middle).abs();
-                    let better = match best {
-                        None => true,
-                        Some((bf, _, bd)) => (face_first && !bf) || (face_first == bf && d < bd),
-                    };
-                    if better {
-                        best = Some((face_first, v, d));
-                    }
-                    break;
-                }
+                (lo < at.hi() && at.hi() < hi && at.lo() <= lo).then_some(at.hi())
             }
-        }
-    }
-    best.map(|(_, v, _)| v)
+        })
 }
 
 /// The moving coordinate's range along a use, outer hull of its ends;

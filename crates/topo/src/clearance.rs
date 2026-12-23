@@ -3242,8 +3242,8 @@ where
         let floor = walk.budgets.max_cell_depth;
         let probe_here = pair.fresh
             || pair.depth == floor
-            || at_floor(pair.a.u, pair.a.v, x.u, x.v, floor)
-            || at_floor(pair.b.u, pair.b.v, y.u, y.v, floor);
+            || at_floor_of(&pair.a, (x.u, x.v), floor)
+            || at_floor_of(&pair.b, (y.u, y.v), floor);
         let mut split = Open {
             below: false,
             above: false,
@@ -6262,6 +6262,10 @@ struct Cell {
     /// [`CellRegion::Outside`] ([`RegionMemo::ask`]), since the cap's
     /// points are none of its image's.
     capped: bool,
+    /// Probe r25: what [`at_floor`] multiplies the cell's area share by:
+    /// 1, but for the sliver a far-end cut left, which is charged one
+    /// halving of its parent and not its width.
+    credit: f64,
 }
 
 impl Cell {
@@ -6292,6 +6296,7 @@ impl Cell {
                 v,
                 enc: image,
                 capped: false,
+                credit: 1.0,
             };
         };
         let pad = Interval::from_bounds(-cap.outset, cap.outset);
@@ -6300,6 +6305,7 @@ impl Cell {
             v,
             enc: Point3::new(image.x + pad, image.y + pad, image.z + pad),
             capped: true,
+            credit: 1.0,
         }
     }
 
@@ -6312,6 +6318,7 @@ impl Cell {
             v,
             enc: enclosure(surface, u, v),
             capped: false,
+            credit: 1.0,
         }
     }
 
@@ -7503,8 +7510,47 @@ fn halves<T: Real>(
     at: f64,
     floor: u32,
 ) -> Result<[Cell; 2], Uncut> {
-    cut((cell.u, cell.v), (root.u, root.v), axis, at, floor)
-        .map(|parts| parts.map(|(u, v)| Cell::on(root, u, v)))
+    if cell.credit == 1.0 && !far_end(cell, root, axis, at) {
+        return cut((cell.u, cell.v), (root.u, root.v), axis, at, floor)
+            .map(|parts| parts.map(|(u, v)| Cell::on(root, u, v)));
+    }
+    if at_floor_of(&cell, (root.u, root.v), floor) {
+        return Err(Uncut::Floor);
+    }
+    let half = area_share((cell.u, cell.v), (root.u, root.v)) * cell.credit / 2.0;
+    let lined = far_end(cell, root, axis, at);
+    cut((cell.u, cell.v), (root.u, root.v), axis, at, u32::MAX).map(|parts| {
+        parts.map(|(u, v)| {
+            let own = area_share((u, v), (root.u, root.v));
+            let mut c = Cell::on(root, u, v);
+            c.credit = if lined && own * cell.credit < half {
+                half / own
+            } else {
+                cell.credit
+            };
+            c
+        })
+    })
+}
+
+/// Probe r25 (`P24_FLOOR`): whether `at` is the far-end cut of `cell`.
+fn far_end<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis, at: f64) -> bool {
+    std::env::var_os("P24_FLOOR").is_some()
+        && injective::line_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v)) == Some(at)
+}
+
+/// Probe r25: the share of a window's area a cell takes.
+fn area_share((u, v): Rect, root: Rect) -> f64 {
+    share(u, root.0).unwrap_or(1.0) * share(v, root.1).unwrap_or(1.0)
+}
+
+/// Probe r25: [`at_floor`] of a cell, its [`Cell::credit`] read.
+fn at_floor_of(c: &Cell, root: Rect, floor: u32) -> bool {
+    if c.credit == 1.0 {
+        return at_floor(c.u, c.v, root.0, root.1, floor);
+    }
+    let least = 0.5f64.powi(i32::try_from(floor).unwrap_or(i32::MAX));
+    area_share((c.u, c.v), root) * c.credit < least * core::f64::consts::SQRT_2
 }
 
 /// A cell's `u` and `v` ranges, or a window's.
@@ -13867,6 +13913,7 @@ mod collapse_rows {
             v,
             enc: Point3::<f64>::origin().map(|x| Interval::from_bounds(x, x)),
             capped: false,
+            credit: 1.0,
         }
     }
 
@@ -13928,6 +13975,7 @@ mod collapse_rows {
             v,
             enc: Point3::<f64>::origin().map(|x| Interval::from_bounds(x, x)),
             capped: false,
+            credit: 1.0,
         }
     }
 
