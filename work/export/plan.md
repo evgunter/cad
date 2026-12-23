@@ -34,11 +34,8 @@ and the half-edge walk are conversions onto homes that already exist.
 
 ## Review posture
 
-OPEN, for this program's first dispatch. EXCH inherits protocol v7
-(`docs/MODEL-AB-LOG.md`, Ev 2026-09-19): the dual on triaged-in units
-only, opus/opus outside it. Nobody has re-asked the triage question for
-this slate, so the first orchestrator answers it here rather than
-inheriting an answer.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 ## REIMPORT's slate, merged in 2026-11-02
 

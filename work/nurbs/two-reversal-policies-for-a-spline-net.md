@@ -47,4 +47,4 @@ Ev ruled on `[ev]` PR 7902: the surface doors take
 `reversed_v` reflect through 0 (`Knots::negated`), total and exact on
 `[−hi, −lo]`, and `KnotVector::mirror_symmetric` with `KnotMirrorError`
 is deleted. One policy, on both doors. Built with
-`work/strut/interpolate-columns-averaged-knots-could-be-mirror-symmetric.md`.
+`interpolate-columns-averaged-knots-could-be-mirror-symmetric` (PR 7918; `docs/doc-ledger/strut-leaves-the-tracker.md`).

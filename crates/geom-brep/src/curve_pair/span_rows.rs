@@ -9,6 +9,8 @@ use core::f64::consts::{PI, TAU};
 use geom::Curve3;
 use geom_core::{Band, Point3, Vec3};
 
+use crate::curve_face::carrier_distance::Run;
+
 use super::{Hit, Place, Span, SpanEnd};
 
 const ZERO: f64 = 1e-9;
@@ -1400,7 +1402,7 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
     let span = Span::new(&c, (0.0, 1.0));
     let got = span.place_root(
         5.0 * z,
-        |_, (a, b): (f64, f64)| (a - b).abs() < 1e-3,
+        |_, Run { root: a, end: b }: Run<f64>| (a - b).abs() < 1e-3,
         band(),
     );
     assert_eq!(
@@ -1411,7 +1413,7 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
     let c = circle();
     let t1 = 1.5 * PI;
     let span = Span::new(&c, (0.0, t1));
-    let held = |_, (a, b): (f64, f64)| a.min(b) > -1e-6 && a.max(b) < t1 + 1e-6;
+    let held = |_, Run { root: a, end: b }: Run<f64>| a.min(b) > -1e-6 && a.max(b) < t1 + 1e-6;
     let got = span.place_root(t1 + 2.5 * z, held, band());
     assert_eq!(
         root_read(got, |x| x),
@@ -1435,7 +1437,7 @@ fn a_root_at_a_whole_turns_seam_reads_inside_and_does_not_escalate() {
     let span = Span::new(&c, (0.0, TAU));
     let got = span.place_root(
         2.5 * z,
-        |_, (a, b): (f64, f64)| (a - b).abs() < 1e-3,
+        |_, Run { root: a, end: b }: Run<f64>| (a - b).abs() < 1e-3,
         band(),
     );
     assert_eq!(
@@ -1491,18 +1493,24 @@ fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
             let on = |a: f64, b: f64| (a - b).abs() < 1e-3;
             let f = lane_log(|| {
                 root_read(
-                    Span::new(&c, (0.0, t1)).place_root(t, |_, (a, b)| on(a, b), band()),
+                    Span::new(&c, (0.0, t1)).place_root(
+                        t,
+                        |_, Run { root: a, end: b }| on(a, b),
+                        band(),
+                    ),
                     |x| x,
                 )
             });
-            let i =
-                lane_log(|| {
-                    root_read(
-                        Span::new(&ci, (Interval::from_f64(0.0), Interval::from_f64(t1)))
-                            .place_root(Interval::from_f64(t), |_, (a, b)| on(m(a), m(b)), band()),
-                        m,
-                    )
-                });
+            let i = lane_log(|| {
+                root_read(
+                    Span::new(&ci, (Interval::from_f64(0.0), Interval::from_f64(t1))).place_root(
+                        Interval::from_f64(t),
+                        |_, Run { root: a, end: b }| on(m(a), m(b)),
+                        band(),
+                    ),
+                    m,
+                )
+            });
             assert!(f.0.starts_with("Joined("), "{name}, t {t:e}: {f:?}");
             assert_eq!(f, i, "{name}, t {t:e}: the two lanes");
         }
@@ -1578,7 +1586,7 @@ fn an_undecided_whole_turn_escalates_with_the_sides_record() {
     let (got, log) = lane_log(|| {
         span.place_root(
             2.5 * z,
-            |_, (a, b): (f64, f64)| (a - b).abs() < 1e-3,
+            |_, Run { root: a, end: b }: Run<f64>| (a - b).abs() < 1e-3,
             band(),
         )
     });

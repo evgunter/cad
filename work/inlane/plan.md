@@ -14,8 +14,8 @@
 
 ## Review posture
 
-INTENT's, unchanged (the repo-wide tiers; rows in
-`docs/dual-review-log/rows/`; short readouts at each M-tier miss).
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 ## Exit criteria
 

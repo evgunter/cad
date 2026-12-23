@@ -41,3 +41,11 @@ opt-levels 0 and 1 agreeing against 2, but no run here was taken at opt-level 2.
 `a-filleted-box-does-not-finish-over-a-box-of-width` is filed on this witness's refusal, and its
 witness reads differently by machine, so that row's status is in question until this one is answered.
 (boxfinish/plate-past-the-junction lane)
+
+**2026-12-22 (CIW, from PR 9525's slow set): red on hosted runners too, at
+opt-level 1.** Probe run 51193949490 on main at `cbda3686b2` (default ε,
+`ubuntu-latest`, `CARGO_PROFILE_TEST_OPT_LEVEL=1`) reads the same
+`Ok([(Outer, [(Tangent, Stored) × 8])])`, as does PR 9525's slow-set job (run
+51171477494), which builds at the same level. So the cloud container is not
+what separates the readings. It leaves the optimisation level the likelier
+candidate; no hosted run at opt-level 2 was read here.

@@ -2,10 +2,11 @@
 id: viewer-readme-rustdoc-posture-describes-the-per-pr-skip-mode-pass
 kind: issue
 title: crates/viewer/README.md's Rustdoc posture bullet argues a per-PR skip-mode rustdoc pass that no PR runs since the latency cut
-status: open
+status: closed
 opened: 2026-09-28
 priority: P4
 cost: E
+closed: 2026-12-23
 ---
 
 
@@ -28,3 +29,11 @@ CI it describes moved, not a new decision), keeping the sweep rule and the
 "what the rule cannot match" paragraph, which are still true.
 
 Moved from VDOC to CHROME on 2026-11-20, by `git mv`, when VDOC merged into CHROME: VDOC held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CHROME carries.
+
+## Closed
+
+2026-12-23. The section now says what runs: links are checked by the nightly's
+all-features pass, and a pull request documents this crate with default
+features only, where the link lint is off. This row's own premise, that no
+pull request runs rustdoc, has gone stale since (`ci.yml`, "rustdoc (the doc
+gate's workspace pass)").

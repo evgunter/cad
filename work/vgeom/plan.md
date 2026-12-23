@@ -172,28 +172,11 @@ the unit lands on — not a register.
 
 ## Review posture
 
-**No A/B duals and no row in `docs/MODEL-AB-LOG.md`**, inherited from
-VIEW unchanged: style reviews, with a second correctness reviewer where
-a unit's failure mode is a confident wrong answer rather than a
-refusal. The band 5300-5399 stays claimed for bookkeeping and is
-expected to stay empty.
+**No A/B duals**, inherited from VIEW unchanged: style reviews, with a
+second correctness reviewer where a unit's failure mode is a confident
+wrong answer rather than a refusal. The band 5300-5399 stays claimed for
+bookkeeping and is expected to stay empty.
 
-**This is a recorded answer, not an open question**, and the roster
-says so in as many words. `docs/MODEL-AB-LOG.md`'s 2026-09-17 clause,
-on the four programs of VIEW's re-scope: *"All four inherit VIEW's
-posture verbatim (Ev, in-chat, 2026-09-04, reaffirmed that evening; the
-VIEW parenthesis above is the roster line they inherit): no duals and
-no row recorded … Each program's `plan.md` §Review posture states it."*
-Ev reaffirmed it to this orchestrator in chat at the hand-over that
-opened this session (*"still no AB protocol"*).
-
-**The 2026-09-20 priority-seam cut overwrote this section with the
-template for a NEWLY OPENED program** — *"OPEN, for this program's
-first dispatch … the first orchestrator answers it here rather than
-inheriting an answer"* — and VGEOM is not one. The same roster entry
-that records that cut is explicit about which programs the v7 triage
-question is open for: EMIT, GATHER and **FIT**, the three it opened,
-while *"WIRE and VGEOM are NOT closed and keep their bands 3700-3799
-and 5300-5399"*. So the template reached the parent as well as the
-children. Corrected here on the roster's own words; no new decision is
-being taken and none is owed.
+**This is a recorded answer, not an open question**: VIEW's posture is
+Ev's (in chat, 2026-09-04), and Ev reaffirmed it to this program's
+orchestrator (*"still no AB protocol"*).

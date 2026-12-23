@@ -51,9 +51,7 @@ than three PRs.
 
 ## Review posture
 
-OPEN, for this program's first dispatch. TESS inherited S-MESH's full
-v6 dual on kernel units; protocol v7 (`docs/MODEL-AB-LOG.md`, Ev
-2026-09-19) runs the dual on triaged-in units only. This program's
-ground is arithmetic whose failure mode is a confident wrong number,
-which is the case v7 says to triage IN — the first orchestrator
-confirms that rather than inheriting it.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. This
+program's ground is arithmetic whose failure mode is a confident wrong
+number, which weighs towards a full or dual review.

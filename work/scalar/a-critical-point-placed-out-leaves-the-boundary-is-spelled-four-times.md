@@ -2,10 +2,11 @@
 id: a-critical-point-placed-out-leaves-the-boundary-is-spelled-four-times
 kind: issue
 title: The rule 'a carrier's critical point placed definitely Out leaves the boundary as the bound' is spelled four times in cover.rs
-status: open
+status: closed
 opened: 2026-12-06
 priority: P3
 refs: [8186]
+closed: 2026-12-23
 ---
 
 
@@ -32,3 +33,17 @@ direction", which reads covers; and `boolean/reduce.rs`
 One reading of "a crest placed off the face" that the four call, or a
 written reason each needs its own; and a verdict on the two other
 readers.
+
+## Closed (2026-12-23)
+
+By BOXES' `a-face-reaches-a-box-wall-by-its-support`. A placement is read as
+a side of the face once (`cover::on_face`), which `face_nearest` and
+`crest_placement` call; the support bound is `face_support_along`'s alone,
+and `face_cover_toward` meets it into the cover (`pole_side` is gone).
+`face_extreme_points` names its candidates by the same `carrier_crests` and
+places them by `crest_placement`.
+
+The two readers beside them do not spell the rule.
+`separating::support_along` is a span of covers handed to it, and places no
+point. `boolean/reduce.rs` `vertex_face_side` reads a vertex's side of a
+plane, not a face's extreme.

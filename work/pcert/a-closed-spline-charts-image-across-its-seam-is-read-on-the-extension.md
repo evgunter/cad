@@ -2,11 +2,12 @@
 id: a-closed-spline-charts-image-across-its-seam-is-read-on-the-extension
 kind: issue
 title: On a spline chart closed in a channel, an image stated past the seam is certified against the boundary cell's polynomial extension, not the chart a period back, so the knot-rectangle hold skips that channel
-status: open
+status: dispatched
 opened: 2026-11-25
 priority: P1
 cost: H
 refs: [a-general-image-that-leaves-the-knot-rectangle-between-two-nodes-certifies-its-row-off-the-wall, a-lifted-copy-on-a-closed-spline-chart-has-no-placement-term]
+branch: pcert/closed-seam-image
 ---
 
 
@@ -52,3 +53,52 @@ is the neighbouring question of a whole-period lift's placement.
 Not probed: a curved closed chart (a round tube's net) with a face
 across its seam, at rest, to measure the over-refusal; and a carrier
 following the extension, to pin the hole.
+
+## Spec (2026-12-23)
+
+**The rule.** C4 (`crates/geom-brep/README.md`): a chart coordinate is a
+coordinate in the chart's cover and never wraps, and a spline net decided
+closed in a channel has that channel's knot-domain length as its period.
+So past the seam the chart is the net a period back, never the boundary
+cell's polynomial extension. The certificate reads it so, and
+`chart_domain_limb`'s exemption of a closed channel goes.
+
+**Measure first**, as rows, on main's behaviour:
+
+- the over-refusal: a curved closed chart (a round tube's net) with a
+  face across its seam, at rest;
+- the hole: a carrier that follows the extension off that surface between
+  two nodes of its image, and certifies.
+
+**Then build.** How the piece past the seam is read (the image's piece
+shifted by the period, or the net re-expressed over the next one) is the
+lane's choice. What has to hold:
+
+- the bound stays an enclosure, the image's crossing of the seam
+  included: a crossing parameter that is not exact is covered on both
+  sides of the seam;
+- closure is decided at the band, so the two boundary rows may differ by
+  up to the band's zero; that gap is charged, not dropped;
+- closure keeps its one home, `geom_brep::spline_net_closes`, asked only
+  of an escape;
+- both channels, a net closed in both, and more than one period past;
+- every reader of the composite that `chart_domain_limb` holds today
+  (the fitted door's check 4 and the edge certificate's limb 2), and a
+  sweep of the pointwise readers of a stored row past the rectangle
+  (tessellation, quadrature, `chart_region`, `clearance`): PR 7738 named
+  these as its blind spot. Fix or file each.
+
+**The lifted copy.** C4: a lifted copy is never a row of its own. Once
+the chart is read periodically, a row stored whole periods off its placed
+image would certify, where today only the extension refuses it. Settle
+`a-lifted-copy-on-a-closed-spline-chart-has-no-placement-term` in the
+same unit for every lane this change would let one through. If C4 does
+not say which copy is the placed one for a row the mint states today,
+stop and report the case instead of choosing.
+
+**Coupled work.** SCALAR's PR 9245 (`Pcurve::Fitted`, open) renames the
+fitted door (`certify_general` to `admit_fit`) and moves the lift. Say so
+in the PR; whichever lands second merges the other.
+
+**Letter H; review tier DUAL**: it widens what a soundness certificate
+accepts.

@@ -4,6 +4,9 @@ kind: issue
 title: A check's refusal discards every other resident's findings
 status: open
 opened: 2026-10-30
+priority: P2
+cost: M
+design: true
 ---
 
 

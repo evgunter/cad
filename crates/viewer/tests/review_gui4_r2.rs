@@ -37,9 +37,9 @@ use pncad::document::{CancelToken, EvalOptions, Frame, PartResolver, evaluate};
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::display::AdmissionFault;
+use viewer::nodes::RowStatus;
 use viewer::placement::PlacementEditor;
 use viewer::session::{DocSession, Refusal, SessionOp};
-use viewer::tree::RowStatus;
 
 /// **The standalone-part oracle**: the proposal's two sides name the
 /// faces the standalone part documents answer for — a derivation that
@@ -558,7 +558,7 @@ fn the_threaded_seam_resolves_the_assembly_too() {
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     assert!(!session.busy(), "the threaded run lands");
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     assert_eq!(
         rows.len(),
         4,
@@ -589,7 +589,7 @@ fn a_mid_session_file_deletion_is_absorbed_by_the_memo() {
     let outcome = session.perform(SessionOp::Reevaluate);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(
             row.status,
             RowStatus::Ok,
@@ -633,7 +633,7 @@ fn save_as_into_the_store_recovers_a_failed_resolution() {
     let outcome = session.perform(SessionOp::Save(store2.join("recovered.pncad")));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(
             row.status,
             RowStatus::Ok,

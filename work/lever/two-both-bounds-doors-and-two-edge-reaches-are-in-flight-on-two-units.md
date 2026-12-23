@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-01
 priority: P1
 cost: M
-blocked_on: [a-definite-sign-over-a-face-is-levered-past-its-displacement-arm]
+blocked_on: [a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray]
 ---
 
 
@@ -74,3 +74,4 @@ They differ on every reading the band decides Zero within the slack (or gap) of 
 The slack rule's Zero is not always a decided coincidence. Under `topo::link::metric::Reading::charged` the slack is a first-order residue charged one order down, and no coincidence was decided there; a Zero the band reads within that slack still stands as Zero. Four sites act on a Zero read under a slack: `link::on_ray` (and `Cone::closes`, which counts bounds on bounds by it), `rest::kept_bound`, `Sector::place`'s `Place::Bound`, and `second_order::kind` (a pinch's or a lying line's gap read Zero). Unifying the Zero rule decides what each of them may take a Zero for (the review of PR 8333, row R5, prints both rules on one reading).
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+- 2026-12-23: parked on the design question itself, `a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges`, in place of the umbrella.

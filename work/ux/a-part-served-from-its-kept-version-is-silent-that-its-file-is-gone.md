@@ -2,10 +2,11 @@
 id: a-part-served-from-its-kept-version-is-silent-that-its-file-is-gone
 kind: issue
 title: A part served from its kept version says nothing when its own file is gone or damaged
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P2
 cost: M
+branch: ux/part-version
 ---
 
 

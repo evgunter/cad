@@ -11,7 +11,7 @@
 //! Per body the sweep mirrors `crate::run_body`'s validation ladder
 //! (tiers 1 + 2, then 3′ with declared contacts for boolean results
 //! or plain tier 3 otherwise, the gate's certificate continued to the
-//! volume through [`crate::gated`] — a number, or a bracket where the
+//! volume through [`gated`] — a number, or a bracket where the
 //! schedule cannot reach the reporting target at this ε) — minus the
 //! mesh/STL/STEP export lanes: they are not in the K sweep's corpus
 //! (the mesh lanes do decide against the band, under their own funnel

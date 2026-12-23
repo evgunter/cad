@@ -309,6 +309,9 @@ impl core::error::Error for MeshPickError {}
 /// would — a table is a function of its patch's placed corners alone,
 /// and the memo's key says those corners are bit-identical — which is
 /// the row the same differential asserts after every landing.
+///
+/// Interior (the pncad façade does not carry it): a raw index a hand-built
+/// `PickTarget` needs, so `NodePick` stays the only door to a pick.
 #[derive(Debug, Clone)]
 pub struct MeshPick {
     /// Tree over the patches' boxes (item `i` ↔ `patches[i]`); a patch
@@ -750,7 +753,10 @@ impl NodePickError {
     /// each node as `doc` holds it now ([`crate::Doc::spoken`]). The door
     /// reads an evaluation alone, so the refusal holds ids, never a label.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::doc::Doc<P>,
+    ) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }
@@ -823,7 +829,10 @@ impl NameLookupError {
     /// each node as `doc` holds it now ([`crate::Doc::spoken`]). The door
     /// reads an evaluation alone, so the refusal holds ids, never a label.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::doc::Doc<P>,
+    ) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }
@@ -1339,14 +1348,12 @@ impl NodePick {
         // The node's keys, a value's or a family's: it has sources, so it
         // evaluated.
         let value = eval
-            .result(node)
-            .and_then(|result| {
-                Some(Keys {
-                    content_key: result.content_key()?,
-                    naming_key: result.naming_key()?,
-                })
+            .stand(node)
+            .map(|stand| Keys {
+                content_key: stand.content_key(),
+                naming_key: stand.naming_key(),
             })
-            .unwrap_or_else(|| unreachable!("{node:?} has sources, so it evaluated"));
+            .unwrap_or_else(|_| unreachable!("{node:?} has sources, so it evaluated"));
         memo.open();
         let tolerances = tolerance_bits(delta, tol);
         let picture = memo.picture;

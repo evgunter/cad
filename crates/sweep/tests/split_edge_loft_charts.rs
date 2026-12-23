@@ -130,8 +130,25 @@ fn described_image(body: &Body<f64>, edge: EdgeKey) -> Option<String> {
 ///
 /// Red under `EdgeCurve::split_specs` handing a child an image that
 /// differs from the parent's in any bit.
+///
+/// Since PR 9677 minted a loft's wall–wall junctions as shared rows of
+/// both walls' charts, the two prisms hold no edge described by an iso
+/// image, so the row reads nothing and is pinned there.
 #[test]
 fn a_split_edges_description_carries_the_parents_image() {
+    // Pinned red at every ε
+    // (`work/embedsmooth/split-edge-loft-charts-holds-no-iso-image-edge-since-pr-9677.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "a split edge's description carries the parent's image",
+        &["the fixtures hold an edge described by an iso image: 0"],
+        a_split_edges_description_carries_the_parents_image_row,
+    );
+}
+
+/// The row [`a_split_edges_description_carries_the_parents_image`] runs, under its pin.
+fn a_split_edges_description_carries_the_parents_image_row() {
     let mut read = 0;
     for which in ["IsoLine", "IsoArc"] {
         let edges: Vec<EdgeKey> = {

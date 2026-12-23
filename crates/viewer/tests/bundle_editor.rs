@@ -16,7 +16,9 @@ use pncad::document::{
     VarName,
 };
 use pncad::geom_core::Tol;
-use viewer::placement::{PlacementChoice, PlacementEditor, PlacementEvent, ValueFrom};
+use viewer::placement::{
+    PlacementChoice, PlacementEditor, PlacementError, PlacementEvent, ValueFrom,
+};
 use viewer::session::{DocSession, Refusal, SessionOp};
 
 /// post_b's bundle as authored.
@@ -214,9 +216,9 @@ fn the_door_names_a_repeated_equation_before_it_lands() {
 }
 
 /// **A copy that would not stand is not committed**: a point mate read
-/// off two flat faces does not evaluate (`SideUnevaluated`), so the door
-/// refuses with the placement's fault, and the op with it, nothing
-/// recorded.
+/// off two flat faces, which the editor proposes no bundle of, does not
+/// evaluate (`SideUnevaluated`), so the door refuses with the placement's
+/// fault, and the op with it, nothing recorded.
 #[test]
 fn a_bundle_whose_copy_would_not_stand_is_refused() {
     let tol = Tol::witness();
@@ -228,15 +230,26 @@ fn a_bundle_whose_copy_would_not_stand_is_refused() {
         flip: false,
         values: Vec::new(),
     };
-    let proposal = common::proposed(&session, &tool, point).expect("two faces propose as points");
-    let verdict = session.bundle_door(&proposal.op());
+    let unread = common::proposed(&session, &tool, point);
+    assert!(
+        matches!(
+            unread,
+            Err(PlacementError::KindDoesNotRead {
+                kind: VarKind::Point,
+                ..
+            })
+        ),
+        "the editor proposes no point off a flat face: {unread:?}"
+    );
+    let op = common::points_off_flat_faces(&session, &tool);
+    let verdict = session.bundle_door(&op);
     assert!(
         matches!(&verdict, Err(Refusal::PlacementFails { fault: Some(fault) })
             if matches!(**fault, pncad::document::MateFault::SideUnevaluated { .. })),
         "a point read off a flat face does not evaluate: {verdict:?}"
     );
     let states = session.history().len();
-    let outcome = session.perform(proposal.op());
+    let outcome = session.perform(op);
     assert!(
         matches!(&outcome.refusal, Some(Refusal::PlacementFails { fault: Some(fault) })
             if matches!(**fault, pncad::document::MateFault::SideUnevaluated { .. })),
@@ -326,7 +339,7 @@ fn removing_a_mate_from_a_turned_copy_keeps_it_where_it_stands() {
     let struck = PlacementEditor::edit_striking(doc, mate).expect("the rest is a mate");
     assert!(
         struck.rows()[0].struck(),
-        "the tree's remove opens it struck"
+        "the graph's remove opens it struck"
     );
     let draft = struck
         .proposal(doc, ev, tol)
@@ -684,7 +697,7 @@ fn a_turn_at_the_chains_pole_is_said_dropped() {
 
 /// **A placement's value rows in Properties name their freedom**: each
 /// row is called by the coordinate its value sets, as the editor's own
-/// rows and the tree's constraint rows are, so post_b's slides along
+/// rows and the graph's constraint rows are, so post_b's slides along
 /// `x`, `y` and `z` read apart.
 #[test]
 fn a_value_row_in_properties_names_its_axis() {

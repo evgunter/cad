@@ -2,7 +2,7 @@
 id: lever
 kind: program
 title: LEVER — a definite sign over an extent is a claim something proves, and a lever is read from the geometry it is used over
-status: ready
+status: active
 opened: 2026-12-22
 group: kernel/boolean/one-home
 prefix: lever/

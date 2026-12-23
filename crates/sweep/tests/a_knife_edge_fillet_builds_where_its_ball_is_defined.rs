@@ -319,7 +319,7 @@ fn a_lune_cusp_loses_its_horn_and_a_lune_slit_gains_it() {
 #[test]
 fn a_knifes_end_is_recorded_as_the_blends_choice() {
     use sweep::blend::Convexity;
-    use sweep::blend::battery::{BlendRequest, run_battery};
+    use sweep::blend::{BlendRequest, run_battery};
     let band = geom_core::Band::linear(tol()).expect("the run's band");
     for ((what, body, sign), want) in lune_rows()
         .into_iter()

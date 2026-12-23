@@ -13,7 +13,7 @@ use crate::fixture::value_channel::body_digest;
 use crate::fixture::{insert, insert_pinned, len, on_frame, place, slid, square};
 use editor_core::{
     AssertionRelation, CapEnd, ChecksConfig, DocEdit, DocumentId, EntityKind, InlineError,
-    Maintenance, MeasurePrimitive, Node, NodeResult, ProductError, ProfileDoc, RecipeNodeId,
+    Maintenance, MeasurePrimitive, Node, NodeStanding, ProductError, ProfileDoc, RecipeNodeId,
     RoleSeg, SitedRef, SplitError, StableName, product, product_named, run_checks,
 };
 use geom_core::Tol;
@@ -32,9 +32,11 @@ const FILES: [&str; 5] = [
 /// committed files'. A document that predates the world holds the
 /// product its base gathered over its root list before any placement
 /// existed, so test 6 holds its migration to that product; a document
-/// added since holds the product it had when it joined. A row moves
-/// only with what its product is, and the PR that moves one says which
-/// points moved and why.
+/// added since holds the product it had when it joined. The digest
+/// feeds the product's points in arena order, so a row moves with what
+/// its product is and also with a point landing in another arena slot;
+/// the PR that moves one says which points moved, or that only their
+/// order did, and why.
 const PRE_C: [(&str, &str); 40] = [
     ("die", "18a00a4411472694/532"),
     ("corner_table", "1b26e7ae1ba4a066/100"),
@@ -65,17 +67,21 @@ const PRE_C: [(&str, &str); 40] = [
     ("tube_ring", "c342379c65eab6d1/10"),
     ("tube_arc", "19b8e0af8227889b/16"),
     ("hollow_tube_elbow", "9ae3e25a75d4fecd/28"),
-    ("hollow_tube_ring", "1db62df6ebe2507d/16"),
+    // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points; the same points, bit for bit, in another arena order.
+    ("hollow_tube_ring", "b8e8849b597af7a1/16"),
     ("reshaped_rod", "128f9facfb4a7626/52"),
     ("pin_in_bore", "ab356f86c661a657/52"),
-    ("axis_projection", "9856d0ed9ba36a20/40"),
+    // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points; the same points, bit for bit, in another arena order.
+    ("axis_projection", "7a4b329fe3137ce0/40"),
     ("blocks_on_one_floor", "0a11e01c369a8633/52"),
-    ("revolves_on_one_axis", "17170d0ebb164176/22"),
+    // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points; the same points, bit for bit, in another arena order.
+    ("revolves_on_one_axis", "d75e086f6de62476/22"),
     ("path_sweeps", "4cde75dffc05c42b/112"),
     (FILES[0], "8853ddff30bcec28/154"),
     (FILES[1], "9db486ac369af200/64"),
     (FILES[2], "7a8c9d89d460ec3b/265"),
-    (FILES[3], "07c4e18f181e9b69/16"),
+    // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points; the same points, bit for bit, in another arena order.
+    (FILES[3], "8adb297119d60cf9/16"),
     (FILES[4], "fd7b71fa51270532/88"),
 ];
 
@@ -236,7 +242,7 @@ fn a_measured_and_asserted_block_placed_is_the_product() {
     let (doc, _) = place(doc, b);
     let run = ev(&doc);
     let body = product(&doc, &run, Tol::witness()).expect("the placed block is the product");
-    let Some(NodeResult::Ok(value)) = run.result(b) else {
+    let Ok(value) = run.usable(b) else {
         panic!("the block evaluates")
     };
     let editor_core::ValuePayload::Body(own) = &value.payload else {
@@ -281,11 +287,11 @@ fn a_failing_measure_and_its_assertion_gate_no_placement() {
     let (doc, _) = place(doc, b);
     let run = ev(&doc);
     assert!(
-        matches!(run.result(measure), Some(NodeResult::Failed(_))),
+        matches!(run.usable(measure), Err(NodeStanding::Failed { .. })),
         "the premise: the measure refuses"
     );
     assert!(
-        !matches!(run.result(assertion), Some(NodeResult::Ok(_))),
+        run.usable(assertion).is_err(),
         "and the assertion over it has no verdict"
     );
     product(&doc, &run, Tol::witness()).expect("the placed block is the product");
@@ -385,7 +391,10 @@ fn two_identity_placements_of_one_body_are_two_copies() {
     for placement in [p, q] {
         let copy = crate::fixture::product_name(&doc, &run, (placement, cap(a, CapEnd::End)));
         assert!(
-            matches!(names.lookup(&copy), Some(editor_core::Entry::Unique(_))),
+            matches!(
+                names.lookup(&copy),
+                Some(editor_core::names::Entry::Unique(_))
+            ),
             "the block's end cap is named once in copy {placement:?}"
         );
     }
@@ -778,8 +787,8 @@ fn inline_carries_a_reader_of_an_instance_whose_part_places_at_a_pose() {
         "the boolean reads the copy of the spliced placement's copy in the host's world"
     );
     let body = |run: &editor_core::Evaluation<f64>| {
-        let Some(NodeResult::Ok(value)) = run.result(fused) else {
-            panic!("the boolean evaluates: {:?}", run.result(fused))
+        let Ok(value) = run.usable(fused) else {
+            panic!("the boolean evaluates: {:?}", run.stand(fused))
         };
         let editor_core::ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. }) =
             &value.payload

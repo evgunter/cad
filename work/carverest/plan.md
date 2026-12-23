@@ -66,5 +66,5 @@ vocabulary.
 
 ## Review posture
 
-Protocol v7 (`docs/DUAL-REVIEW-PROTOCOL.md`), with the triage question
-OPEN for the first dispatch, as CARVE's was.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.

@@ -2,12 +2,13 @@
 id: a-sphere-against-a-torus-read-by-two-curves-splits-to-the-depth-floor-with-no-separator-margin-undecided
 kind: issue
 title: A sphere and a torus face, each presented by a curve along their shared edge, split to the depth floor with no separator's margin undecided, at up to 0.5 s a cell pair
-status: parked
+status: closed
+closed: 2026-12-23
+pr: 9827
 opened: 2026-12-08
 priority: P1
 cost: M
 refs: [a-failed-local-certificate-answers-split-with-no-ground]
-blocked_on: [two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens]
 ---
 
 
@@ -163,3 +164,13 @@ It is pinned in the slow set by
 
 What remains of this row is the three unions that refuse at the root
 (`two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens`).
+
+## Closed (2026-12-23, PR 9827)
+
+Two of the three read `Embedded` whole: ball ∪ donut about (1,1,0) after
+5,538 splits, donut ∪ ball after 5,530. With the ring's, no union here
+walks to the depth floor. The spline union (donut ∪ moved ball) is still
+`Uncertified`, at vertex 12v1 and by another cause, held by
+`embedchart/a-shared-section-edge-running-on-along-an-unshared-one-at-a-straight-angle-is-read-by-no-run-on-a-sphere`
+and the rows it names. The cost of such a walk is
+`embedwalk/every-cell-of-a-walk-restricts-an-edges-net-again-and-most-of-a-section-pairs-time-goes-there`.
