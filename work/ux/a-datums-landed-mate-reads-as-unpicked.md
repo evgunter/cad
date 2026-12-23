@@ -2,10 +2,11 @@
 id: a-datums-landed-mate-reads-as-unpicked
 kind: issue
 title: a datum's first mate, once it lands, reads 'to: none picked' and 'no mate 1 to picked yet' though the bundle holds it
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P2
 cost: C
+branch: ux/said-at-the-button
 ---
 
 

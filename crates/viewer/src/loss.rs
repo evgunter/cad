@@ -12,7 +12,8 @@
 //!
 //! - work undone and not redone (`DocSession::kept`);
 //! - the picks and numbers of a tool that has made nothing yet, which
-//!   are picked again;
+//!   are picked again (what a tool holds, picks or changes, is
+//!   [`Tools::leaving_loses`]'s one answer, read here);
 //! - display state, a way of looking and not work: the camera, what is
 //!   hidden, where things were moved to in the view, the display δ, and
 //!   the text the graph is searched for.
@@ -23,9 +24,10 @@
 use pncad::document::{Doc, ProfileProgram};
 
 use crate::drafts::Drafts;
+use crate::offer::Lost;
 use crate::placement::PlaceAsk;
 use crate::session::Kept;
-use crate::tools::Tools;
+use crate::tools::{Tools, Way};
 
 /// **What is about to go**: the document alone, another taking its
 /// place, or the document with the app around it.
@@ -68,20 +70,28 @@ pub(crate) fn losses(
     let document = match kept {
         Kept::Nowhere => Some(Loss::Changes),
         Kept::Handed => Some(Loss::Download),
-        Kept::Untouched | Kept::File => None,
+        Kept::Untouched | Kept::File | Kept::Folder => None,
     };
     let placement = tools.placement();
-    let placing = placement.and_then(|editor| {
-        let said = editor.closing_loses()?;
-        let begun = |(row, mate): (usize, &crate::placement::MateRow)| {
-            editor.incomplete(row) && !mate.untouched()
-        };
-        Some(if editor.rows().iter().enumerate().any(begun) {
-            Loss::Mate
-        } else {
-            Loss::Edits(crate::tree::spelled(said))
+    let begun = || {
+        placement.is_some_and(|editor| {
+            editor
+                .rows()
+                .iter()
+                .enumerate()
+                .any(|(row, mate)| editor.incomplete(row) && !mate.untouched())
         })
-    });
+    };
+    let placing = tools
+        // The picks, which alone are said over a document, are not read.
+        .leaving_loses(Way::Leave, None)
+        .into_iter()
+        .find_map(|lost| match lost {
+            Lost::Changes { .. } if begun() => Some(Loss::Mate),
+            Lost::Changes { said, .. } => Some(Loss::Edits(said)),
+            // Picked again; said once they are gone (`offer::Dropped`).
+            Lost::Picks { .. } => None,
+        });
     let name = placement.and_then(|editor| match editor.asking()? {
         PlaceAsk::Name { text, .. } => Some(text.as_str()),
         _ => None,
@@ -108,13 +118,17 @@ pub(crate) fn losses(
 
 impl Loss {
     /// **The loss as a question says it**, one sentence or two, of the
-    /// document called `here` whose file is `file`.
-    pub(crate) fn said(&self, here: &str, file: &str) -> String {
+    /// document called `here` whose file is `file`; `keeping` says how
+    /// its changes are kept instead, where there is a way.
+    pub(crate) fn said(&self, here: &str, file: &str, keeping: Option<&str>) -> String {
         match self {
-            Self::Changes => format!(
-                "{here} has changes that no file holds, and they are lost. Save As… downloads \
-                 {here} first."
-            ),
+            Self::Changes => {
+                let lost = format!("{here} has changes that no file holds, and they are lost.");
+                match keeping {
+                    Some(keeping) => format!("{lost} {keeping}"),
+                    None => lost,
+                }
+            }
             Self::Download => {
                 format!("{file} was handed to the browser. Check that it is in your downloads.")
             }
@@ -184,7 +198,7 @@ mod tests {
         let along = Coord::slide(TargetAxis::X);
         let by = typed_value(&doc, along.clone(), "5 mm").expect("a length");
         typed.type_value(along, by);
-        let said = crate::tree::spelled(&doc.spoken(placement));
+        let said = crate::tree::name_of(&doc, placement);
         assert_eq!(held(typed), [Loss::Edits(said)]);
 
         let mut begun = opened();
