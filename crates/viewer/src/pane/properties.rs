@@ -48,6 +48,11 @@ pub(crate) const REMOVE_CONSTRAINT: &str = "remove";
 /// The label on the button that opens a placement's editor.
 pub(crate) const EDIT_PLACEMENT: &str = "edit placement";
 
+/// What [`EDIT_PLACEMENT`] says on hover: a person who wants a mate looks
+/// for the word.
+pub(crate) const EDITS_PLACEMENT: &str =
+    "where this copy stands: mates to other parts, offsets and turns";
+
 /// The width of the selected node's name, which is its label field.
 const LABEL_FIELD_WIDTH: f32 = 160.0;
 
@@ -89,7 +94,7 @@ impl ViewerBehavior<'_> {
         super::hold::reserved(ui);
         let edited = self.tools.edited(self.session.selection());
         if edited != Edited::Tool(ToolKind::Place) {
-            self.drafts.sync_placement_edits(None, &[]);
+            self.drafts.sync_placement_door(None);
         }
         match &edited {
             Edited::Tool(tool) => {
@@ -1275,7 +1280,7 @@ impl ViewerBehavior<'_> {
             let taken = out
                 .is_some_and(|label| {
                     crate::widgets::losing(ui, "take out", (node, body), |ui| {
-                        ui.add(egui::Button::new(label).wrap()).clicked()
+                        ui.add(egui::Button::new(label).wrap())
                     })
                 })
                 .then_some(SessionOp::TakeFromProduct { node, body });
@@ -2366,7 +2371,7 @@ pub(crate) fn placement_door_buttons(
 ) -> Option<RecipeNodeId> {
     let mut clicked = None;
     for door in doors {
-        let button = ui.small_button(&door.says);
+        let button = ui.small_button(&door.says).on_hover_text(EDITS_PLACEMENT);
         let button = match &door.hover {
             Some(hover) => button.on_hover_text(hover),
             None => button,
@@ -2399,7 +2404,7 @@ pub(crate) fn placement_controls(
         ui.horizontal(|ui| {
             ui.label(&mate.said);
             let removes = crate::widgets::losing(ui, "remove mate", mate.mate, |ui| {
-                ui.small_button(REMOVE_CONSTRAINT).clicked()
+                ui.small_button(REMOVE_CONSTRAINT)
             });
             if removes {
                 clicks.remove = Some(mate.mate);

@@ -4339,3 +4339,35 @@ puts the keyboard on the commit.
   (`a-menu-in-a-menu-has-an-empty-tab-stop`).
 - The hand to the commit has no test of its own for a pattern's member, nor
   for a split's half outside the Boolean tool. They use the same door.
+
+**14:10Z. A path's next step is one press** (PR 10080, one full review, and my own
+read of the round after it). Landed on a full local run of the viewer's suite
+merged with main. The report is `reviews/10080.md` on `ux/briefs`.
+
+- **The rule for a button that loses something** now covers the pointer that
+  was there first. Such a button waits until the pointer has left it and come
+  back, whether the button arrived or what covered it closed. The review
+  found that a menu closing under a hand that moves a little let the press
+  through.
+- **What two verbs share has one home** (`Shared`, `crates/viewer/src/sketch.rs`).
+  The first version kept the numbers and lost the way an arc turns, since a
+  second rule knew about sides.
+- **The end that is kept is where the step ended**, since the next row starts
+  there. So `arc, fillet corner, arc` made a line keeps its second arc's end.
+- An end that is kept can be one the new verb refuses. The row then says so,
+  with the typed numbers still in it.
+
+**14:46Z. Mating two added parts** (PR 10093, one full review, and my own read of
+the round after it). Landed on a full local run of the viewer's suite merged
+with main. The report is `reviews/10093.md` on `ux/briefs`.
+
+- **One answer to "did the editor take this pick"**, and it is the tool's own.
+  The first version asked again by what was selected, so closing the editor
+  left another part selected whenever the copy had been reached by its face,
+  with **Delete** beside it.
+- **A sense is named only after it was asked and agrees.** Turning a frame over
+  is a turn about its own x, so it says nothing of a direction along x.
+- **A space's number is a position**, so it can change when another space goes.
+- A layout saved before today marks no frame as an insert's, so its frames count
+  as a person's and are still said.
+- New row: `a-placement-drag-is-not-drawn-until-it-is-let-go`.
