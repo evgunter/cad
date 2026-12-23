@@ -948,7 +948,7 @@ impl IdentityLadder {
 /// this function as an indirect site; the crate whose roster runs it
 /// (topo's `recourse_roster`) lists each call and spells each datum's
 /// name in a `const` the roster declares (`NameCarrier::Const`:
-/// `BOOL_WRAP_RIM`), under its door's prefix. A datum named by a
+/// `RIM_CIRCLE_AXIS_PARALLEL`), under its door's prefix. A datum named by a
 /// [`Decision`](crate::decision::Decision) is one variant, and needs no
 /// such row.
 pub fn read_identity<T: Decide, N: Names>(
