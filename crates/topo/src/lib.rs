@@ -1877,7 +1877,8 @@ pub use query::{
 };
 pub use readback::{EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError};
 pub use replace_face::{
-    MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset, replace_faces_offset,
+    EndGap, MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset,
+    replace_faces_offset,
 };
 #[cfg(any(feature = "test-support", feature = "sweep-testing"))]
 #[doc(hidden)]

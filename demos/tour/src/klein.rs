@@ -112,9 +112,10 @@
 //!    join, the bulb's cone sectioned by the loop's spline walls. The
 //!    `union` stops describing a quarter of the neck's rim, whose spline
 //!    wall is tangent to the neck's cylinder at one end of it
-//!    (`wall3_pinned`); the `subtract` stops sorting its pieces, at a
-//!    cone face the containment door cannot read (`wall4_pinned`), at
-//!    every ε alike. So the bottle cannot be one body, and the
+//!    (`wall3_pinned`); the `subtract` sorts its pieces and stops at the
+//!    interior-loop guard, which cannot rule out a loop between the
+//!    neck's cylinder and a loop wall tangent to it along the rim
+//!    (`wall4_pinned`). So the bottle cannot be one body, and the
 //!    self-intersection — the neck piercing the bulb, the one place a
 //!    Klein bottle MUST cross itself in 3-space — cannot be trimmed.
 //! 5. **The loop is ONE swept body** (walls 5 and 8, both retired).
@@ -228,7 +229,7 @@ use pncad::profile::SketchPlane;
 use pncad::sweep::blend::{BlendError, fillet_edges};
 use pncad::sweep::{LoftError, Revolution, RevolveAxis, revolve, sweep_body};
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{AtRestBody, Body, BooleanError, EdgeKey, PieceSortError, PointInSolidError};
+use pncad::topo::{AtRestBody, Body, BooleanError, BooleanOp, EdgeKey, PairRefusalSite};
 
 use crate::booleans::finished;
 use crate::scalar::{Scalar, frame_across};
@@ -627,16 +628,20 @@ pub fn wall3_pinned(e: &BooleanError) -> bool {
         )
 }
 
-/// Wall 4's pinned refusal: the difference is joined and described, and
-/// sorting its pieces asks whether a point lies in a shell one of whose
-/// cone faces has an outline the containment door does not read.
+/// Wall 4's pinned refusal: the difference is joined, described and
+/// sorted, and the interior-loop guard stops on the neck's cylinder and a
+/// spline wall of the loop, which touches that cylinder's carrier past the
+/// rim the neck's face ends at.
 pub fn wall4_pinned(e: &BooleanError) -> bool {
     matches!(
         e,
-        BooleanError::Pieces(PieceSortError::Probe {
-            source: PointInSolidError::PartialConeFace { .. },
+        BooleanError::CurvedPairUnsupported {
+            op: Some(BooleanOp::Subtract),
+            site: PairRefusalSite::InteriorLoopGuard,
+            kind: SurfaceKind::Cylinder,
+            other_kind: SurfaceKind::Nurbs,
             ..
-        })
+        }
     )
 }
 

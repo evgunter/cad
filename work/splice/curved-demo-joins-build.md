@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-03
 priority: P0
 cost: C
-blocked_on: [a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description, point-in-solid-refuses-a-ruled-face-a-spline-bounds]
+blocked_on: [a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description, the-interior-loop-guard-has-no-spline-by-curved-analytic-arm]
 ---
 
 
@@ -39,7 +39,7 @@ the same change.
 | join | pin | stops today at | then, as far as is known |
 |---|---|---|---|
 | **klein wall 3**: the swept loop ∪ the revolved bulb | `demos/tour/src/klein.rs` `wall3_pinned` | past the join, describing the result: `EdgeUndescribed { edge: 59v3, Escalated { TransversalityTube, ssi_tube_transversality_straddle } }`, a quarter of the neck's rim whose spline wall is tangent to the neck's cylinder at one end, at ε 1e-6, 1e-9 and 1e-12 (measured 2026-12-22 on `sectarms/nurbs-cone-arm`, PR 9817), `sectarms/a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description`. Its stop before, `GermFrameUnsupported { a_face: 6v1 Cone, b_face: 3v3 Nurbs }`, is taken by that PR's cone partner | not known |
-| **klein wall 4**: bulb ∖ loop, the self-intersection cut | `demos/tour/src/klein.rs` `wall4_pinned` | past the join and the descriptions, sorting the result's pieces: `Pieces(Probe { shell: 5v1, PartialConeFace { face: 22v3 } })` at ε 1e-6 and 1e-9 (measured 2026-12-22 on `sectarms/nurbs-cone-arm`, PR 9817) and at 1e-12 (measured 2026-12-23 on `sectarms/first-reading-unbudgeted`), `inside/point-in-solid-refuses-a-ruled-face-a-spline-bounds`. At 1e-12 it had stopped at the result's volume, past the trimmed lane's span limit: one shell's role went unread there, which the piece sort leaves to the result gate. That limit is gone, both roles read, and the sort probes as it does at the other two. Its stop before was wall 3's cone × spline germ frame | not known |
+| **klein wall 4**: bulb ∖ loop, the self-intersection cut | `demos/tour/src/klein.rs` `wall4_pinned` | past the join, the descriptions and the piece sort, at the interior-loop guard: `CurvedPairUnsupported { op: Subtract, site: InteriorLoopGuard, A 4v1 Cylinder, B 3v3 Nurbs }`, `splice/the-interior-loop-guard-has-no-spline-by-curved-analytic-arm`, at ε 1e-6 and 1e-9 (measured 2026-12-23 on `inside/ruled-face-spline-bounds`, PR 9891) and at 1e-12 (measured 2026-12-23 on `sectarms/first-reading-unbudgeted`, PR 10039, with PR 9891 in it). At 1e-12 PR 9891 measured it built as two solids, the bulb with its hole and the disc loose inside the loop's bore, each refused at its volume past the trimmed lane's span limit. That limit is gone, and the cut meets the guard there too. Its stops before were the piece sort's `PartialConeFace`, which PR 9891 takes, and wall 3's cone × spline germ frame | not known |
 
 Not joins, so not on this row: the tour's other walls are other verbs
 (lily 3 and 4, an oblique extrude and a non-uniform scale), meshes
