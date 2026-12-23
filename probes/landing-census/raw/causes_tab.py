@@ -56,11 +56,11 @@ SAY={
 LANE={'LEMON':'accepted into the merge as red; row a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts (P1)','V-TANGENT':'carry lane, diagnosis','ARC-RETURN':'embedgate/arc-return lane (files the row)','RUNCUTS':'embedgate/arc-return lane, after ARC-RETURN','TIE-curve':'line-and-arc lane, next','JUNCTION':'PR 9827 (EMBED), aimed at it','V-THROUGH':'implementer lane, embedgate/pinned-two-face-pair','PINNED':'embedgate/pinned-two-face-pair','SPINDLE-RIM':'gate lane','TIE-tangent':'line-and-arc lane','LUNES':'EMBEDWALK','BALL-WALL':'runaway lane','TORUS-FITTED':'runaway lane is filing the row'}
 def st(row):
     if not row: return 'none'
-    for ref in ('origin/main','HEAD','origin/embedgate/merge-main','origin/embedgate/gate'):
+    for ref in ('HEAD','origin/main','origin/embedgate/merge-main','origin/embedgate/gate'):
         r=subprocess.run(['git','-C','/home/user/cad','show',f'{ref}:work/{row}.md'],capture_output=True,text=True)
         if r.returncode==0:
             g=lambda k:(re.search(rf'^{k}: *(.*)$',r.stdout,re.M) or [0,'-'])[1]
-            return f'{row} ({g("priority")}, {g("status")}, on {"main" if ref=="origin/main" else "the gate"})'
+            return f'{row} ({g("priority")}, {g("status")}, on {"main" if ref in("origin/main","HEAD") else "the gate"})'
     return row+' (not found)'
 S={}
 for f in ('sm.jsonl','su.jsonl'):
@@ -75,15 +75,16 @@ SHAPE={
 'JUNCTION-B':('a_rod_inside_the_tubes','a_plane_nearly_through','a_rod_across_the_tube','a_plane_at_45','a_general_pose_builds','the_spline_edge_placement','two_donuts_in','a_drum_against'),
 'JUNCTION-C':('a_split_through_a_hole_walls','a_plane_tangent_to_a_holes','a_boolean_tangent_to_a_holes'),
 'CONE-APEX':('two_cones_through_one_apex_cross',),
+'CAP-CORNER':('a_trace_between_two_edges_in_one',),
 'JUNCTION-FREED':('a_rod_across_the_outer_equator',)}
 m.ROW['JUNCTION-A']=('','embedchart/a-shared-section-edge-running-on-along-an-unshared-one-at-a-straight-angle-is-read-by-no-run-on-a-sphere')
 m.ROW['JUNCTION-B']=('','embedchart/a-toruss-coordinate-line-corner-beside-a-projected-section-row-is-read-by-no-corner-reading')
 m.ROW['JUNCTION-C']=('','embedchart/a-hole-cut-tangent-to-its-rim-at-a-vertex-pinches-its-cap-and-wall-there-and-neither-is-read')
-m.ROW['JUNCTION-FREED']=('',None); m.ROW['CAP-CORNER']=('',None)
+m.ROW['JUNCTION-FREED']=('',None); m.ROW['CAP-CORNER']=('','embedcorner/a-plane-horn-of-two-arcs-is-read-by-no-corner')
 SAY.update({'JUNCTION-A':'a curved face\'s corner where a shared spline edge runs straight on into one the pair does not share (unread face: cylinder 7, sphere 4, torus 2, cone 1)',
 'JUNCTION-B':'a torus face\'s corner between its own circle, shared, and an unshared section spline, at a decided angle',
 'JUNCTION-C':'a cap and a hole\'s wall that each pass one vertex twice, where the cut touches the rim',
-'JUNCTION-FREED':'nothing: passes with PR 9827','CAP-CORNER':'two plane caps at a vertex they share alone, a corner of each unread',
+'JUNCTION-FREED':'nothing: passes with PR 9827','CAP-CORNER':'a plane cap\'s corner between two ellipse arcs that leave a vertex in one direction, at a vertex two caps share alone',
 'JUNCTION':'the same root refusal, corner not logged'})
 LANE.update({'JUNCTION-A':'embedgate/one-shared-run','JUNCTION-B':'none; row being raised to P1','JUNCTION-C':'none','JUNCTION':'none','JUNCTION-FREED':'PR 9827, on main','LUNE-ELLIPSE':'merge lane'})
 C=collections.defaultdict(list)
