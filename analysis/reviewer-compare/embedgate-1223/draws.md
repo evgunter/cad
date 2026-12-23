@@ -19,3 +19,5 @@ PR 9967: seven lane commits carry a Co-Authored-By trailer naming the implemente
 PR 10011: its one commit carries a Co-Authored-By trailer naming the implementer's model. The reviewer is given the diff and told not to read the commit log.
 
 PR 10013: its commits so far carry the trailer, and its PR body says so without naming a model. The reviewer is given the diff and told not to read the commit log.
+
+PR 9967, both reports in (R1 Opus 5.6, R2 Fable 5.2, the latter by its session's last_served_model). Blind-coding byte 8, even: A is R1, B is R2.
