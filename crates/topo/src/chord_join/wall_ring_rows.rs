@@ -1075,8 +1075,9 @@ fn a_carried_chord_on_an_unwalkable_spline_refuses_unwalked() {
 }
 
 /// **A fitted component's chord is its curve and a span, and reads its
-/// certificate**: a ball on the unit wall, whose section is one marched
-/// loop, and the arc of it a region leaves, open at both ends. A chord
+/// certificate**: the unit wall against a ball on it, whose section is one
+/// marched loop, and against an oblique cylinder, whose section a region
+/// cuts to one marched arc, open at both ends. A chord
 /// between two sites of either is the component's own carrier over the
 /// sites' parameters, and where it leaves backward that carrier run back
 /// over them negated; the certificate it hands the edge door covers it in
@@ -1086,14 +1087,33 @@ fn a_carried_chord_on_an_unwalkable_spline_refuses_unwalked() {
 #[test]
 fn a_fitted_components_chord_is_its_curve_and_reads_its_certificate() {
     let wall = CylFrame::canonical(1.0).surface(geom_core::Tol::witness());
-    let sphere = ball(at(0.8, 0.5), 0.3);
-    let region = geom_brep::ExtentBall::fixture(at(0.8, 0.8), 0.35);
-    for (what, region) in [("a loop", None), ("an open arc", Some(region))] {
+    let on = at(0.8, 0.5);
+    // An axis half a radian off the wall's, its wall crossing the unit
+    // one's at `on` halfway between tangent and square.
+    let (radial, along) = (
+        Vec3::new(0.8_f64.cos(), 0.8_f64.sin(), 0.0),
+        Vec3::new(-(0.8_f64.sin()), 0.8_f64.cos(), 0.0),
+    );
+    let (sin, cos) = 0.5_f64.sin_cos();
+    let axis = Vec3::unit_z() * cos + along * sin;
+    let out = (radial + along * cos - Vec3::unit_z() * sin).normalize();
+    let oblique = geom::Surface::Cylinder {
+        frame: geom::Frame::new(on - out * 0.8, axis, out),
+        radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),
+    };
+    for (what, partner, region) in [
+        ("a loop", ball(on, 0.3), None),
+        (
+            "an open arc",
+            oblique,
+            Some(geom_brep::ExtentBall::fixture(on, 0.3)),
+        ),
+    ] {
         let geom_brep::SectionRead::Built(section) =
-            geom_brep::pair_section(&wall, &sphere, region, None::<geom_core::NoLane>, band())
+            geom_brep::pair_section(&wall, &partner, region, None::<geom_core::NoLane>, band())
                 .unwrap()
         else {
-            panic!("{what}: the value builds cylinder × sphere");
+            panic!("{what}: the value builds the pair");
         };
         let carried = section
             .carry(Some(geom_brep::SsiLane::marched()), band())
@@ -1110,7 +1130,7 @@ fn a_fitted_components_chord_is_its_curve_and_reads_its_certificate() {
             let sense = if back { -1.0 } else { 1.0 };
             let (got, _) = closed_form_chord(
                 c.clone(),
-                sphere.clone(),
+                partner.clone(),
                 (c.carrier().eval(from), c.carrier().eval(to)),
                 c.carrier().deriv(from) * sense,
             );
@@ -1130,7 +1150,7 @@ fn a_fitted_components_chord_is_its_curve_and_reads_its_certificate() {
                 panic!("{what}: the component's certificate, not {:?}", chord.kept);
             };
             let params = (spec.param_start, spec.param_end);
-            for pair in [[&wall, &sphere], [&sphere, &wall]] {
+            for pair in [[&wall, &partner], [&partner, &wall]] {
                 assert!(
                     kept.covers(&spec.carrier, params, pair, band()),
                     "{what}, back {back}: the chord is covered"
@@ -1139,7 +1159,7 @@ fn a_fitted_components_chord_is_its_curve_and_reads_its_certificate() {
             if region.is_some() {
                 let past = (params.0, params.0 + 1.01 * (hi - lo));
                 assert!(
-                    !kept.covers(&spec.carrier, past, [&wall, &sphere], band()),
+                    !kept.covers(&spec.carrier, past, [&wall, &partner], band()),
                     "{what}, back {back}: nothing past the component"
                 );
             }
