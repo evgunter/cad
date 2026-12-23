@@ -4,6 +4,7 @@ kind: issue
 title: The mesher evaluates and bounds a spline face at lifted chart coordinates past its closed chart's seam, where the net is its boundary cell's extension
 status: open
 opened: 2026-12-23
+priority: P2
 ---
 
 Filed by PCERT's closed-seam unit

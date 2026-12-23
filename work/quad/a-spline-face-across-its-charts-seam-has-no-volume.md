@@ -4,6 +4,7 @@ kind: issue
 title: The trimmed quadrature lane reads a closed net on its knot domain, so a spline face whose boundary runs past the seam refuses its volume and no body holding it finishes
 status: open
 opened: 2026-12-23
+priority: P2
 ---
 
 Filed by PCERT's closed-seam unit
