@@ -216,7 +216,8 @@ struct Held {
 
 /// How long after the last a press of a held key can still be its repeat,
 /// where nothing says that the key went up: longer than a Mac's repeats
-/// are apart, and shorter than a person's two presses.
+/// are apart, and shorter than a person's two presses. The first repeat of
+/// a hold comes later than this, so it passes for a press.
 const REPEATS_WITHIN: f64 = 0.12;
 
 /// **What a person did, not yet done.**

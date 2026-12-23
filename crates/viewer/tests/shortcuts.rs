@@ -315,28 +315,27 @@ fn a_key_let_go_of_elsewhere_is_not_held() {
 
 /// **In a Mac's browser, which says no key went up while ⌘ is down, two
 /// presses of ⌘S are two saves, and ⌘S held down is not a save for each
-/// repeat.** Red where the second press is read as a repeat, and where
-/// the repeats, a tenth of a second apart, are read as presses.
+/// repeat**: the first repeat comes late enough to pass for a press, and
+/// is the only one that does. Red where the second press is read as a
+/// repeat, and where the repeats, a tenth of a second apart, are read as
+/// presses.
 #[test]
 fn two_saves_under_one_command_are_two_on_a_macs_page() {
     let mut d = plate("keys-mac-page");
     d.on_a_mac();
     let page = d.in_page();
-    let save = || vec![event(Key::S, Modifiers::COMMAND, true)];
-    d.step(save());
-    for _ in 0..15 {
-        d.step(Vec::new());
-    }
-    d.step(save());
-    d.step(Vec::new());
-    d.step(Vec::new());
+    let save = |d: &mut Driver| d.step(vec![event(Key::S, Modifiers::COMMAND, true)]);
+    let wait = |d: &mut Driver, frames| (0..frames).for_each(|_| d.step(Vec::new()));
+    save(&mut d);
+    wait(&mut d, 7);
+    save(&mut d);
+    wait(&mut d, 7);
     assert_eq!(page.downloads().len(), 2, "two presses");
     for _ in 0..10 {
-        d.step(Vec::new());
-        d.step(save());
+        save(&mut d);
+        wait(&mut d, 1);
     }
-    d.settle().expect("settles");
-    assert_eq!(page.downloads().len(), 2, "held on");
+    assert_eq!(page.downloads().len(), 3, "held on");
 }
 
 /// **A Redo with nothing to put back leaves a field and its text alone,
@@ -390,23 +389,29 @@ fn a_field_opened_on_an_expression_does_not_undo_into_its_number() {
     assert_eq!(at(&d), steps - 1, "{:?}\n{}", d.focused(), d.dump());
 }
 
-/// **What an undo takes away with its field is said, by the button and by
-/// the key.** Red where the line is silent, or leaves out the text.
+/// **Text goes with the node its field was of, and is said**: by Undo's
+/// button, by its key and by Delete. The next node, which an undo gives
+/// the same id, opens without it. Red where the line is silent or leaves
+/// out the text, and where the text stands in the next node's field.
 #[test]
-fn text_an_undo_takes_away_is_said() {
-    for by_key in [false, true] {
-        let mut d = plate(&format!("keys-text-gone-{by_key}"));
+fn text_goes_with_its_node_and_is_said() {
+    for way in ["Undo", "Ctrl+Z", "Delete"] {
+        let mut d = plate(&format!("keys-text-gone-{way}"));
         into_the_distance(&mut d, "0.003 m");
         d.type_text("37 zz").expect("settles");
         press(&mut d, Modifiers::NONE, Key::Enter);
-        if by_key {
-            press(&mut d, Modifiers::COMMAND, Key::Z);
-        } else {
-            click(&mut d, "Undo");
+        match way {
+            "Ctrl+Z" => press(&mut d, Modifiers::COMMAND, Key::Z),
+            button => click(&mut d, button),
         }
         let said = "Extrude 1: “37 zz”, typed in a field, was discarded — \
                     it is no longer in the document";
-        assert!(d.dump().contains(said), "{by_key}: {}", d.dump());
+        assert!(d.dump().contains(said), "{way}: {}", d.dump());
+        click(&mut d, "Fit");
+        click(&mut d, "Profile 1");
+        click(&mut d, "Extrude");
+        assert!(d.shows("Extrude 1"), "{way}: {}", d.dump());
+        assert!(!d.dump().contains("37 zz"), "{way}: {}", d.dump());
     }
 }
 

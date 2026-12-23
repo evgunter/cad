@@ -34,10 +34,10 @@ In Chrome, Firefox and Safari, on the page the nightly builds:
 - **Ctrl+O, Ctrl+S, Ctrl+Shift+S**, with ⌘ on a Mac: the page's chooser and
   download, and not the browser's.
 - **⌘S twice with ⌘ held down between, on a Mac**: two downloads, since the
-  browser does not say that S went up. **⌘S held down**: not one for each
-  repeat. The two are told apart by the time between them (`REPEATS_WITHIN`),
-  so a Mac whose keys start to repeat late, or repeat slowly, downloads more
-  than one.
+  browser does not say that S went up. **⌘S held down**: two, and not one
+  for each repeat. A press and a repeat are told apart by the time between
+  them (`REPEATS_WITHIN`), so the first repeat passes for a press, and on a
+  Mac set to repeat slowly each one does.
 - **⌘Z held down in a field, on a Mac**: it stops at the field.
 - On a Mac outside a browser: **⌘S** twice with ⌘ held down between saves
   twice.
