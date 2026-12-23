@@ -381,6 +381,7 @@ pub fn session_insert(session: &mut DocSession, op: SessionOp) -> RecipeNodeId {
                         ),
                         ..
                     }
+                    | DocEdit::SetMembers { .. }
                     | DocEdit::SetProduct { .. }
                     | DocEdit::DeleteNode { .. }
                     | DocEdit::DeclareVar { .. }

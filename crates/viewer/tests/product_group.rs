@@ -1146,11 +1146,106 @@ fn two_versions_of_a_mated_body_are_not_added_together() {
     }
 }
 
-/// **A member split after the press is its two halves**, in the `⊔` the
-/// split wrote for them: every body is in the product already, so the
-/// door has nothing to bring and says so.
+/// **A member patterned after the press is its family**, one entry in
+/// its place: taken out, it leaves the others where they stand, and
+/// added again it is back in the same list.
 ///
-/// Red if the door reads the halves as bodies the group does not hold.
+/// Red if a `⊔` is written inside the group's: the take-out then empties
+/// the product, and the next press finds the group in two places.
+#[test]
+fn a_member_patterned_after_the_press_is_one_entry_of_the_list() {
+    let (mut session, plate, bolt) = plate_and_bolt("group-pattern-after");
+    let copy = rested(&mut session, plate, bolt);
+    add(&mut session, copy);
+    let (place, list, _) = group_of(&session);
+    let family = common::session_insert(
+        &mut session,
+        SessionOp::AddPattern {
+            input: copy.into(),
+            count: 2,
+            rule: viewer::session::PatternRuleSpec::Linear {
+                direction: viewer::session::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: common::len(0.01),
+            },
+        },
+    );
+    session.pump();
+    assert_eq!(group_of(&session), (place, list, vec![plate, family]));
+    assert!(session.product_fault().is_none());
+    did(
+        &mut session,
+        SessionOp::TakeFromProduct {
+            node: family,
+            body: None,
+        },
+    );
+    assert_eq!(group_of(&session), (place, list, vec![plate]));
+    let act = session.product_act(family, None).answer.expect("a body");
+    assert_eq!(act.held, None);
+    add(&mut session, family);
+    assert_eq!(group_of(&session), (place, list, vec![plate, family]));
+    assert!(session.product_fault().is_none());
+}
+
+/// **A `⊔` a document already holds inside the group's is read
+/// through**: what it lists is in the product, one body of it is taken
+/// out alone, and pressing again puts that body back in the one group.
+///
+/// Red if the inner list is taken for a body of its own, or for a second
+/// place the world holds the group.
+#[test]
+fn a_list_inside_the_groups_list_is_read_through() {
+    let (mut session, plate, bolt) = plate_and_bolt("group-nested");
+    let copy = rested(&mut session, plate, bolt);
+    add(&mut session, copy);
+    let (place, list, _) = group_of(&session);
+    let tol = Tol::witness();
+    let plain = |node| pncad::document::BodyRead::plain(Operand::Node(node));
+    let (doc, inner) = viewer::test_support::inserted(
+        session.committed_doc(),
+        pncad::document::Node::Assemble {
+            members: pncad::document::Bodies::spelled(vec![plain(copy)]),
+        },
+        tol,
+    );
+    let (doc, _) = common::edited(
+        &doc,
+        pncad::document::DocEdit::SetMembers {
+            node: list,
+            members: pncad::document::Bodies::spelled(vec![plain(plate), plain(inner)]),
+        },
+        tol,
+    );
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    assert_eq!(group_of(&session), (place, list, vec![plate, inner]));
+    for body in [plate, copy] {
+        let act = session.product_act(body, None).answer.expect("a body");
+        assert!(act.held.is_some(), "it is in the product: {act:?}");
+    }
+    did(
+        &mut session,
+        SessionOp::TakeFromProduct {
+            node: copy,
+            body: None,
+        },
+    );
+    assert!(session.product_fault().is_none());
+    let act = session.product_act(copy, None).answer.expect("a body");
+    assert_eq!(act.held, None);
+    add(&mut session, copy);
+    let (at, to, mut listed) = group_of(&session);
+    listed.sort();
+    assert_eq!((at, to, listed), (place, list, vec![plate, copy]));
+    assert!(session.product_fault().is_none());
+}
+
+/// **A member split after the press is its two halves**, listed in its
+/// place: every body is in the product already, so the door has nothing
+/// to bring and says so.
+///
+/// Red if a `⊔` is written inside the group's, or the door reads the
+/// halves as bodies the group does not hold.
 #[test]
 fn a_member_split_after_the_press_is_in_the_product_already() {
     let (mut session, plate, bolt) = plate_and_bolt("group-split-after");
@@ -1167,6 +1262,7 @@ fn a_member_split_after_the_press_is_in_the_product_already() {
     );
     session.pump();
     assert!(session.product_fault().is_none());
+    assert_eq!(group_of(&session), (place, list, vec![split, split, copy]));
     for (node, body) in [(copy, None), (split, Some(0)), (split, Some(1))] {
         let out = session.perform(SessionOp::AddToProduct { node, body });
         assert!(

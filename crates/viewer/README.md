@@ -3314,7 +3314,11 @@ the new body the split makes, as a fillet makes `fillet(B)`, and it
 offers to re-point the placements onto it, the halves standing in the
 body's space where the body stood. Where nothing reads the body, along
 a seen path or as a placement's source, the split's halves are drawn in
-its place. A second copy of a body is a second placement of it:
+its place. What reads the body in a `⊔`'s list is written into that list:
+one entry for the body a feature makes, one splice for a pattern's
+family, one for each half of a split, so no gesture writes a `⊔` inside
+a `⊔`; the `above ⊔ below` is for the product slot and the placements,
+which read one body. A second copy of a body is a second placement of it:
 Place on the body, shown again in the View pane and picked as itself.
 Every placement is a copy to the viewer, wherever its target stands
 (D10 `[placement.placement]`: "each placement is a copy of its own"):

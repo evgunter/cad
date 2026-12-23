@@ -4626,28 +4626,35 @@ impl DocSession {
         })?;
         let tool = self.tool_plane(plane)?;
         let takeover = self.takeover(&target)?;
-        // Where placements read the body, the `⊔` is written too: what
-        // they would be re-pointed onto ([`SessionOp::RepointPlacements`]).
-        let seen =
-            !takeover.is_empty() || !crate::world::placements_of_read(doc, &target).is_empty();
+        // Where the product or a placement reads the body itself, a `⊔`
+        // of the halves is written: what the slot reads, and what the
+        // placements would be re-pointed onto
+        // ([`SessionOp::RepointPlacements`]).
+        let whole = takeover.product || !crate::world::placements_of_read(doc, &target).is_empty();
         Ok(taking_over(takeover, move |run| {
             let split = run.insert(Node::Split {
                 target: target.into(),
                 tool,
             })?;
-            if !seen {
-                return Ok(Wrote::one(split));
-            }
             let halves = pncad::select::SplitHalf::ALL
                 .map(|half| pncad::document::BodyRead::plain(Operand::output(split, half.port())));
-            let both = run.insert(Node::Assemble {
-                members: pncad::document::Bodies::spelled(halves.to_vec()),
-            })?;
+            let replacement = if whole {
+                run.insert(Node::Assemble {
+                    members: pncad::document::Bodies::spelled(halves.to_vec()),
+                })?
+            } else {
+                split
+            };
             Ok(Wrote {
                 made: split,
-                replacement: both,
+                replacement,
                 whole: None,
-                intact: run.doc().outputs(split),
+                listed: halves.map(pncad::document::Spell::One).to_vec(),
+                intact: if whole {
+                    run.doc().outputs(split)
+                } else {
+                    Vec::new()
+                },
             })
         }))
     }
@@ -4767,9 +4774,7 @@ impl DocSession {
             let part = run.insert(BooleanSpec::Union(vec![body.into(), image.into()]).node())?;
             Ok(Wrote {
                 made: image,
-                replacement: part,
-                whole: None,
-                intact: Vec::new(),
+                ..Wrote::one(part)
             })
         }))
     }
@@ -5009,7 +5014,7 @@ impl DocSession {
             )
         };
         let takeover = self.takeover(&input)?;
-        let reads_one_body = takeover.reads_one_body();
+        let in_the_slot = takeover.product;
         Ok(taking_over(takeover, move |run| {
             let index = declare(run)?;
             let row = run.insert(placement)?;
@@ -5022,10 +5027,10 @@ impl DocSession {
             let binder = inner.unwrap_or(index);
             run.apply(DocEdit::yielding_more(run.doc(), binder, &[copy]))?;
             match output {
-                // Several bodies, the family itself: a reader of one
-                // body reads them through a `⊔`.
+                // Several bodies, the family itself: the product slot,
+                // which reads one body, reads them through a `⊔`.
                 PatternOutputChoice::Instances => {
-                    let whole = if reads_one_body {
+                    let whole = if in_the_slot {
                         Some(run.insert(Node::Assemble {
                             members: pncad::document::Bodies::Family(row.into()),
                         })?)
@@ -5036,6 +5041,9 @@ impl DocSession {
                         made: row,
                         replacement: row,
                         whole,
+                        listed: vec![pncad::document::Spell::All(
+                            pncad::document::BodyRead::plain(Operand::Node(row)),
+                        )],
                         intact: Vec::new(),
                     })
                 }
@@ -6398,11 +6406,15 @@ struct Wrote {
     /// The node the action made, answered as the creation.
     made: RecipeNodeId,
     /// What replaces the taken body: what a copy of it copies, and what
-    /// every other reader reads where `whole` is `None`.
+    /// the product slot reads where `whole` is `None`.
     replacement: RecipeNodeId,
-    /// What a reader of one body reads where `replacement` is several (a
+    /// What the product slot reads where `replacement` is several (a
     /// pattern's family): a `⊔` over them.
     whole: Option<RecipeNodeId>,
+    /// The entries a `⊔` lists in the taken body's place: one for a body
+    /// or a family, one for each half of a split. No `⊔` lists a `⊔` a
+    /// feature wrote.
+    listed: Vec<pncad::document::Spell<pncad::document::BodyRead<Formula>>>,
     /// The reads the action wrote that hold the taken body's entities
     /// as themselves (a split's halves): where the kernel's takeover
     /// looks for a successor beside the body (`Recording::take_over`).
@@ -6416,6 +6428,9 @@ impl Wrote {
             made: node,
             replacement: node,
             whole: None,
+            listed: vec![pncad::document::Spell::One(
+                pncad::document::BodyRead::plain(Operand::Node(node)),
+            )],
             intact: Vec::new(),
         }
     }
@@ -6634,11 +6649,6 @@ impl Takeover {
     fn is_empty(&self) -> bool {
         self.sources.is_empty() && self.operands.is_empty() && !self.product
     }
-    /// Whether a reader takes only one body: a `⊔` operand or the
-    /// product slot, where a family is read through a `⊔` over it.
-    fn reads_one_body(&self) -> bool {
-        !self.operands.is_empty() || self.product
-    }
 
     /// **The takeover refuses where it would strand a pick**
     /// ([`Refusal::StrandedPick`]): the first reader it re-points that a
@@ -6710,9 +6720,9 @@ impl Takeover {
     }
 
     /// **Re-point every reader to what the action `wrote`** (A10), in the
-    /// action that authored it: a `⊔` reads it as its operand and the
-    /// product slot reads it, through the slot door, the `whole` where
-    /// there is one; and, for the accepted re-point alone, each placement
+    /// action that authored it: a `⊔` lists it in the body's place, each
+    /// body it became an entry of its own, and the product slot reads it,
+    /// through the slot door, the `whole` where there is one; and, for the accepted re-point alone, each placement
     /// of the body copies `replacement` in its place through the kernel's
     /// takeover (`Recording::take_over`), asked about the `intact` reads
     /// beside the body, which rebinds what read the copy where the
@@ -6731,16 +6741,44 @@ impl Takeover {
             made,
             replacement,
             whole,
+            listed,
             intact,
         } = wrote;
         let one = whole.unwrap_or(replacement);
-        for (node, seat) in self.operands {
-            run.apply(DocEdit::SetParam {
-                node,
-                slot: SlotId::Operand(seat),
-                value: pncad::document::SlotValue::Read(one.into()),
-                fresh: Vec::new(),
-            })?;
+        match &listed[..] {
+            [pncad::document::Spell::One(entry)] => {
+                for (node, seat) in self.operands {
+                    run.apply(DocEdit::SetParam {
+                        node,
+                        slot: SlotId::Operand(seat),
+                        value: pncad::document::SlotValue::Read(entry.read.clone()),
+                        fresh: Vec::new(),
+                    })?;
+                }
+            }
+            several => {
+                let nodes: std::collections::BTreeSet<RecipeNodeId> =
+                    self.operands.iter().map(|&(node, _)| node).collect();
+                for node in nodes {
+                    let entries = editor_core::continuation::spelled(run.doc(), node)
+                        .unwrap_or_else(|| unreachable!("a seat of a spelled list"));
+                    let entries = entries
+                        .into_iter()
+                        .enumerate()
+                        .flat_map(|(i, (_, authored))| {
+                            if self.operands.contains(&(node, OperandSlot::Member(i))) {
+                                several.to_vec()
+                            } else {
+                                vec![authored]
+                            }
+                        })
+                        .collect();
+                    run.apply(DocEdit::SetMembers {
+                        node,
+                        members: pncad::document::Bodies::Spelled(entries),
+                    })?;
+                }
+            }
         }
         if self.product {
             run.apply(DocEdit::SetProduct {
