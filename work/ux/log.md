@@ -3842,3 +3842,12 @@ docked ahead of the standing ones and pushed them along. Which are tried and
 the order they dock in are two rules now. Jumps: 47 against main's 112 at
 1280 x 700, 36 against 35 at 1600 x 1000. Per callout of one kind it is no
 worse than main anywhere; accepted, both numbers go in the body.
+
+**03:57Z. 9887 is open: a door that would replace unsaved work asks
+first** (`ux/ask-before-replacing`, head 5fde8d4927). One window and one set
+of words for New…, Open…, the part chooser's open button, Reopen and closing
+the desktop window; each loss is named. Its lane found Reopen going past the
+gate, since a refusal's offers wait outside the frame's ops, so the reviewer
+is asked first to list every path that replaces or drops the document. Full
+review, on Opus: a door missed loses a person's work. Still to come here: the
+function 9782 holds for what an open tool would lose.
