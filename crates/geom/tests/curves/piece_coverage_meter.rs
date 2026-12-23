@@ -26,7 +26,8 @@ use geom::NurbsCurve3;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::spline::pieces::binomial;
-use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Vec3};
 use test_utils::fuzz;
 
 fn ceiling_at(c: &NurbsCurve3<f64>, t: f64) -> f64 {

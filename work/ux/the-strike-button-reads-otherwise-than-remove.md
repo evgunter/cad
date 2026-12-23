@@ -2,8 +2,11 @@
 id: the-strike-button-reads-otherwise-than-remove
 kind: issue
 title: the placement editor's one button for the rows a target change strands says strike, and each row says remove
-status: open
+status: dispatched
 opened: 2026-12-22
+branch: ux/easy-said
+priority: P3
+cost: E
 ---
 
 

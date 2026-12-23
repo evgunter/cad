@@ -968,7 +968,9 @@ fn a_pieces_distance_from_a_plane_is_from_below() {
         ),
     ] {
         let off = piece_off_plane((plane.origin(), plane.axis_unit()), &piece).unwrap();
-        let (low, _) = geom_core::CertifiedEnclosure::certified_bracket(off).unwrap();
+        let low = geom_core::CertifiedEnclosure::certified_bracket(off)
+            .unwrap()
+            .lo();
         assert!(
             0.0 < low && low <= least,
             "{what}: {low:e} from below, {least:e} sampled"
