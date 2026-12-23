@@ -10,7 +10,7 @@
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 
 use geom::Curve3;
-use geom_core::{Band, Point3, Size, Tol, Vec3};
+use geom_core::{Band, Interval, Point3, Size, Tol, Vec3};
 
 use crate::cell::Cell;
 use crate::euler::{MefSite, MevSite};
@@ -22,28 +22,72 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
+/// The scalars a row builds its sheet at.
+trait Scalar: geom::StoresFoot + geom_core::Bounds + crate::props::AtRestPolicy {}
+impl Scalar for f64 {}
+impl Scalar for Interval {}
+
+/// A conic of the `z = 0` plane: its centre, its semi-axes along `x` and
+/// `y`, whether it runs counter-clockwise seen from `+z`, and which way
+/// along `x` (`±1`) its parameter 0 stands. A circle where the two axes
+/// are one.
+#[derive(Clone, Copy, Debug)]
+struct Conic {
+    center: (f64, f64),
+    axes: (f64, f64),
+    ccw: bool,
+    x: f64,
+}
+
+impl Conic {
+    fn carrier<T: Scalar>(self) -> Curve3<T> {
+        let f = T::from_f64;
+        let center = Point3::new(f(self.center.0), f(self.center.1), f(0.0));
+        let axis = Vec3::new(f(0.0), f(0.0), f(if self.ccw { 1.0 } else { -1.0 }));
+        let u_ref = Vec3::new(f(self.x), f(0.0), f(0.0));
+        let (a, b) = self.axes;
+        if a.to_bits() == b.to_bits() {
+            return Curve3::circle(center, axis, Size::fixture(f(a)), u_ref);
+        }
+        let axes = (Size::fixture(f(a)), Size::fixture(f(b)));
+        Curve3::ellipse(center, axis, axes.0, axes.1, u_ref).unwrap()
+    }
+}
+
 /// An edge of an outline drawn on an arc: the edge's index, its carrier
 /// and its span.
-type Arc = (usize, Curve3<f64>, (f64, f64));
+type Arc = (usize, Conic, (f64, f64));
 
-/// The half-turned circle of radius `r` about `(0, y)`, its parameter 0
-/// along `x`; `ccw` or clockwise seen from `+z`.
-fn circle(y: f64, r: f64, ccw: bool, x: f64) -> Curve3<f64> {
-    Curve3::circle(
-        Point3::new(0.0, y, 0.0),
-        if ccw { Vec3::unit_z() } else { -Vec3::unit_z() },
-        Size::fixture(r),
-        Vec3::new(x, 0.0, 0.0),
-    )
+/// The circle of radius `r` about `(0, y)`, its parameter 0 along `x`;
+/// `ccw` or clockwise seen from `+z`.
+const fn circle(y: f64, r: f64, ccw: bool, x: f64) -> Conic {
+    let (center, axes) = ((0.0, y), (r, r));
+    Conic { center, axes, ccw, x }
+}
+
+/// The ellipse of semi-axes `axes` about `(0, y)`, counter-clockwise from
+/// `+x`.
+const fn ellipse(y: f64, axes: (f64, f64)) -> Conic {
+    let (center, ccw, x) = ((0.0, y), true, 1.0);
+    Conic { center, axes, ccw, x }
 }
 
 /// A sheet on the `z = 0` plane: two faces whose loops run around
 /// `outline`, each planed through its corners, edge `i` running from
 /// `outline[i]` to the next corner, on a chord or on its arc of `arcs`.
 fn sheet(outline: &[(f64, f64)], arcs: &[Arc]) -> (Body<f64>, Vec<VertexKey>, Vec<EdgeKey>) {
+    sheet_at(outline, arcs)
+}
+
+/// [`sheet`] at a scalar.
+fn sheet_at<T: Scalar>(
+    outline: &[(f64, f64)],
+    arcs: &[Arc],
+) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
     let tol = tol();
-    let p = |k: usize| Point3::new(outline[k].0, outline[k].1, 0.0);
-    let mut body = Body::<f64>::new();
+    let f = T::from_f64;
+    let p = |k: usize| Point3::new(f(outline[k].0), f(outline[k].1), f(0.0));
+    let mut body = Body::<T>::new();
     let seed = body.mvfs(p(0), geom_brep::FaceSense::ALONG).unwrap();
     let r#loop = seed.r#loop;
     let first = body.mev_line(MevSite::Lone { r#loop }, p(1), tol).unwrap();
@@ -67,7 +111,7 @@ fn sheet(outline: &[(f64, f64)], arcs: &[Arc]) -> (Body<f64>, Vec<VertexKey>, Ve
         .unwrap();
     edges.push(close.edge);
     plane_every_face(&mut body, tol);
-    for (edge, carrier, (param_start, param_end)) in arcs {
+    for (edge, conic, (param_start, param_end)) in arcs {
         let he = body.get_edge(edges[*edge]).unwrap().he_plus;
         let r#loop = body.get_half_edge(he).unwrap().parent_loop;
         let face = body.get_loop(r#loop).unwrap().face;
@@ -76,9 +120,9 @@ fn sheet(outline: &[(f64, f64)], arcs: &[Arc]) -> (Body<f64>, Vec<VertexKey>, Ve
             edges[*edge],
             geom_brep::EdgeCurveSpec {
                 description: geom_brep::EdgeDescriptionSpec::chart(chart),
-                carrier: carrier.clone(),
-                param_start: *param_start,
-                param_end: *param_end,
+                carrier: conic.carrier(),
+                param_start: f(*param_start),
+                param_end: f(*param_end),
             },
             tol,
         )
@@ -89,7 +133,7 @@ fn sheet(outline: &[(f64, f64)], arcs: &[Arc]) -> (Body<f64>, Vec<VertexKey>, Ve
 
 /// The self-meeting arm's words on `body`, and the touches tier 3 hands
 /// on, once each.
-fn arm(body: &Body<f64>) -> (Vec<ValidationError>, Vec<CensusContact>) {
+fn arm<T: Scalar>(body: &Body<T>) -> (Vec<ValidationError>, Vec<CensusContact>) {
     let mut handed = Coincidences::default();
     let (errors, _) = crate::validate::tier3_local_checks_marked(
         body,
@@ -97,8 +141,8 @@ fn arm(body: &Body<f64>) -> (Vec<ValidationError>, Vec<CensusContact>) {
         &mut crate::Tier3Facts::default(),
         &mut handed,
         tol(),
-        crate::validate::PlusVCheck::Through(Some(crate::props::QuadLane::certified())),
-        <f64 as crate::props::AtRestPolicy>::offset_fit_lane(),
+        crate::validate::PlusVCheck::NotMade,
+        <T as crate::props::AtRestPolicy>::offset_fit_lane(),
     );
     let words = errors
         .into_iter()
@@ -126,7 +170,7 @@ fn arm(body: &Body<f64>) -> (Vec<ValidationError>, Vec<CensusContact>) {
 /// parts of `among` (each names the first crossing its own walk meets, and
 /// the two walk the boundary opposite ways).
 #[track_caller]
-fn crosses(label: &str, body: &Body<f64>, among: &[Cell]) {
+fn crosses<T: Scalar>(label: &str, body: &Body<T>, among: &[Cell]) {
     let (words, _) = arm(body);
     assert_eq!(words.len(), 2, "{label}: one refusal per face: {words:?}");
     let mut named = false;
@@ -147,7 +191,7 @@ fn crosses(label: &str, body: &Body<f64>, among: &[Cell]) {
 
 /// Tier 3 passes both faces and hands on exactly `expected`.
 #[track_caller]
-fn touches(label: &str, body: &Body<f64>, expected: &[CensusContact]) {
+fn touches<T: Scalar>(label: &str, body: &Body<T>, expected: &[CensusContact]) {
     let (words, mut found) = arm(body);
     assert_eq!(words, vec![], "{label}: a touch is no refusal");
     let mut expected = expected.to_vec();
@@ -371,22 +415,14 @@ fn a_shared_run() {
 fn the_cone_sections_loop_through_its_own_vertex() {
     let band = Band::linear(tol()).unwrap();
     let gap = 0.5 * (band.zero() + band.escalate());
-    let ellipse = Curve3::ellipse(
-        Point3::origin(),
-        Vec3::unit_z(),
-        Size::fixture(2.0),
-        Size::fixture(1.0),
-        Vec3::unit_x(),
-    )
-    .unwrap();
     for (label, a, carrier) in [
         ("circle", 1.0, circle(0.0, 1.0, true, 1.0)),
-        ("ellipse", 2.0, ellipse),
+        ("ellipse", 2.0, ellipse(0.0, (2.0, 1.0))),
     ] {
         let lunes = |y: f64| {
             sheet(
                 &[(a, 0.0), (-a, 0.0), (0.0, y), (0.5 * a, -4.0), (a, -4.0)],
-                &[(0, carrier.clone(), (0.0, PI))],
+                &[(0, carrier, (0.0, PI))],
             )
         };
         let (body, v, e) = lunes(1.0);
@@ -407,7 +443,7 @@ fn the_cone_sections_loop_through_its_own_vertex() {
                 (0.35, 2.0),
                 (-a, 3.0),
             ],
-            &[(0, carrier.clone(), (PI, 2.0 * PI))],
+            &[(0, carrier, (PI, 2.0 * PI))],
         );
         crosses(label, &body, &[Cell::Vertex(v[4]), Cell::Edge(e[0])]);
     }
@@ -492,4 +528,142 @@ fn a_touch_is_the_gates_and_a_crossing_is_tier_3s() {
     let records = crate::test_support::records(&p.body, cells(on_caps(&p, 3, [0, 1])));
     let recorded = crate::finish(Built::of(p.body).recording(records), tol).unwrap_err();
     crossing(recorded.as_slice());
+}
+
+/// Two arcs that share the corner `V` near `(1.9, -0.35)` and near one
+/// another again at `(0, 1)`, `rise` apart there, and the chord joining
+/// their free ends: the ellipse `x²/4 + y² = 1` counter-clockwise past the
+/// top, and `other` semi-axes' ellipse (a circle where they are one) back
+/// to `V`, its top `rise` over the first's.
+fn lune_from_a_corner(other: (f64, f64), rise: f64) -> (Vec<(f64, f64)>, Vec<Arc>) {
+    let (a, b) = other;
+    let y0 = 1.0 + rise - b;
+    // Both at `y`: `4(1 − y²) = a²(1 − (y − y0)²/b²)`, the lower root.
+    let k = a * a / (b * b);
+    let (p, q, r) = (k - 4.0, -2.0 * k * y0, 4.0 - a * a + k * y0 * y0);
+    let y = (-q + (q * q - 4.0 * p * r).sqrt()) / (2.0 * p);
+    let x = 2.0 * (1.0 - y * y).sqrt();
+    let own = (y.atan2(x / 2.0), 2.07);
+    let (from, to) = (2.0, ((y - y0) / b).atan2(x / a));
+    let at = |(a, b): (f64, f64), y0: f64, t: f64| (a * t.cos(), y0 + b * t.sin());
+    let back = Conic { ccw: false, ..ellipse(y0, other) };
+    (
+        vec![(x, y), at((2.0, 1.0), 0.0, own.1), at(other, y0, from)],
+        vec![(0, ellipse(0.0, (2.0, 1.0)), own), (2, back, (2.0 * PI - from, 2.0 * PI - to))],
+    )
+}
+
+/// A finger whose corner `(2, 0)` stands on a slab's sloped top (edge 5,
+/// or, `split`, a corner of its own there, vertex 6), its underside a
+/// spline from `(0, 0)` (edge 0).
+fn splined_finger(split: bool) -> (Body<f64>, Vec<VertexKey>, Vec<EdgeKey>) {
+    let mut outline = vec![
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (3.0, 3.0),
+        (6.0, 3.0),
+        (6.0, 2.0),
+        (-2.0, -2.0),
+        (-2.0, -5.0),
+        (9.0, -5.0),
+        (9.0, 6.0),
+        (-1.0, 6.0),
+    ];
+    if split {
+        outline.insert(5, (2.0, 0.0));
+    }
+    let (mut body, v, e) = sheet(&outline, &[]);
+    crate::test_support_fixtures::draw_on_bezier_arc(&mut body, e[0], 0.8, 0.5, tol());
+    (body, v, e)
+}
+
+#[test]
+fn zz_probe() {
+    fn show<T: Scalar>(label: &str, body: &Body<T>) {
+        let (words, touches) = arm(body);
+        let words: Vec<String> = words
+            .iter()
+            .map(|w| {
+                let w = format!("{w:?}");
+                w[..w.len().min(330)].to_string()
+            })
+            .collect();
+        println!("== {label}: touches {touches:?}");
+        for w in words {
+            println!("    {w}");
+        }
+    }
+    let eps = tol().eps();
+    for (name, other) in [("circle", (2.0, 2.0)), ("ellipse", (1.9, 1.7))] {
+        for k in [0.0, 0.3, 0.5, 1.0, 3.0, 10.0, 20.0, 50.0, 100.0, 1e6, -0.3, -1.0, -1.5, -3.0, -10.0, -20.0, -50.0, -100.0, -1e6] {
+            let (o, a) = lune_from_a_corner(other, k * eps);
+            show(&format!("lune {name} {k} f64"), &sheet_at::<f64>(&o, &a).0);
+            show(&format!("lune {name} {k} Interval"), &sheet_at::<Interval>(&o, &a).0);
+        }
+    }
+    show("splined", &splined_finger(false).0);
+    show("splined split", &splined_finger(true).0);
+    let (mut body, v, _) = splined_finger(true);
+    one_key(&mut body, [v[1], v[5]]);
+    show("splined one key", &body);
+    // a spur down onto the slab
+    let spur = [(0.0, 0.0), (8.0, 0.0), (8.0, 6.0), (3.0, 6.0), (3.0, 2.0), (3.0, 5.0), (7.0, 5.0), (7.0, 2.0), (0.0, 2.0)];
+    show("spur", &sheet(&spur, &[]).0);
+    // osculating
+    for th0 in [PI / 4.0, FRAC_PI_2, 0.0] {
+        for sc in [1.0, 1.0 + 1e-9, 1.0 + 1e-6, 1.001, 0.999, 0.8, 1.3] {
+            let (o, a) = osculating(th0, sc);
+            show(&format!("osc {th0} {sc}"), &sheet(&o, &a).0);
+        }
+    }
+    // tangent tip on a dome, tilted
+    for tilt in [0.0, 0.3, 1.0, 2.0, 3.0, 5.0, 9.0, 20.0, 1e6, -0.3, -1.0, -2.0, -3.0, -5.0, -9.0, -20.0, -1e6] {
+        let o = [(-3.0, -1.0), (5.0, -1.0), (5.0, 4.0), (1.0, 3.0), (0.0, 1.0), (4.0, 1.0 + 4.0 * tilt * eps), (4.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (-3.0, 0.0)];
+        show(&format!("tantip {tilt}"), &sheet(&o, &[(7, circle(0.0, 1.0, true, 1.0), (0.0, PI))]).0);
+    }
+    // a lens sharing both ends
+    for s in [1e-1_f64, 1e-3, 1e-5, 1e-6, 1e-7, 3e-8] {
+        let r = (1.0 + s * s) / (2.0 * s);
+        let h = (1.0_f64 / r).asin();
+        let o = [(-1.0, 0.0), (1.0, 0.0)];
+        let _ = o;
+        let o = [(1.0, 0.0), (0.0, -3.0), (-1.0, 0.0)];
+        // edge 2 is the line from (-1,0) to (1,0)?  take the arc back
+        let _ = (r, h, o);
+        let t = [(-1.0, 0.0), (0.0, s), (1.0, 0.0), (0.5, 0.0)];
+        let _ = t;
+        // chord and arc: outline two vertices
+        let (b, _, _) = sheet(&[(-1.0, 0.0), (1.0, 0.0), (0.0, 3.0)], &[(0, circle(s - r, r, false, -1.0), (FRAC_PI_2 - h, FRAC_PI_2 + h))]);
+        show(&format!("flat arc under a triangle {s}"), &b);
+    }
+}
+
+/// `osculating` at the ellipse's parameter `th0`: its arc, and the arc of
+/// a circle tangent to it there, of `scale` times its osculating circle's
+/// radius, on edges that share no end.
+fn osculating(th0: f64, scale: f64) -> (Vec<(f64, f64)>, Vec<Arc>) {
+    let (s, c) = th0.sin_cos();
+    let p = (2.0 * c, s);
+    let ctr = (1.5 * c * c * c, -3.0 * s * s * s);
+    let ctr = (p.0 + (ctr.0 - p.0) * scale, p.1 + (ctr.1 - p.1) * scale);
+    let r = (p.0 - ctr.0).hypot(p.1 - ctr.1);
+    let al = (p.1 - ctr.1).atan2(p.0 - ctr.0);
+    let at = |a: f64| (ctr.0 + r * a.cos(), ctr.1 + r * a.sin());
+    let own = |t: f64| (2.0 * t.cos(), t.sin());
+    let back = Conic { center: ctr, ..circle(0.0, r, false, 1.0) };
+    (
+        vec![own(th0 - 0.6), own(th0 + 0.6), at(al + 0.4), at(al - 0.4)],
+        vec![
+            (0, ellipse(0.0, (2.0, 1.0)), (th0 - 0.6, th0 + 0.6)),
+            (2, back, (2.0 * PI - al - 0.4, 2.0 * PI - al + 0.4)),
+        ],
+    )
+}
+
+/// Puts the second vertex on the first's point key.
+fn one_key(body: &mut Body<f64>, [keep, gone]: [VertexKey; 2]) {
+    let point = body.get_vertex(keep).unwrap().point;
+    let orphan = body.get_vertex(gone).unwrap().point;
+    body.vertices.get_mut(gone).unwrap().point = point;
+    body.points.remove(orphan);
 }
