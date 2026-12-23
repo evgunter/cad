@@ -1136,3 +1136,56 @@ fn a_band_of_two_branches_refuses_typed() {
         other => panic!("expected the band's shape refusal, got {other:?}"),
     }
 }
+
+#[test]
+fn zz_probe() {
+    let tol = Tol::witness();
+    let v = geom_core::Vec3::new;
+    let rho = 0.75f64.sqrt();
+    let two = std::env::var("ZZ_TWO").is_ok();
+    let t: f64 = std::env::var("ZZ_T").map_or(0.01, |s| s.parse().unwrap());
+    for d in [0.0, 0.5, 0.8, 0.9, 0.92, 0.93, 0.96, 0.98, 0.999, 1.02, 1.2] {
+        let mut line = String::new();
+        for k in 0..18 {
+            let a = f64::from(k) * PI / 9.0;
+            let ball = sweep::test_support::ball_poled(
+                1.0,
+                v(0.0, 0.0, 0.0),
+                v(d * rho * a.cos(), d * rho * a.sin(), 0.5),
+                tol,
+            );
+            let zlo = if two { -0.5 } else { 0.5 };
+            let zhi = if two { 0.5 } else { 2.0 };
+            let slab = sweep::test_support::brick((-2.0, 2.0), (-2.0, 2.0), (zlo, zhi), tol);
+            let cut =
+                match topo::intersect(&finished("b", ball, tol), &finished("s", slab, tol), tol) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        line += &format!(" cut:{:.60}", format!("{e:?}"));
+                        continue;
+                    }
+                };
+            let body: Body<f64> = topo::Body::clone(cut.body().unwrap());
+            let sph = faces_on(&body, geom::SurfaceKind::Sphere);
+            let r = open(&body, &sph, t);
+            match r {
+                Err(e) => line += &format!(" [{}]R:{:.90}", sph.len(), format!("{e:?}")),
+                Ok(s) => {
+                    let b: Body<f64> = topo::Body::clone(&s.body);
+                    let c = (
+                        b.faces().count(),
+                        b.loops().count(),
+                        b.edges().count(),
+                        b.vertices().count(),
+                    );
+                    let m = match mesh::tessellate(&finished("x", b.clone(), tol), 1e-2, tol) {
+                        Ok(m) => format!("{}", mesh::validate::check_mesh(&m).is_ok()),
+                        Err(e) => format!("{:.70}", format!("{e:?}")),
+                    };
+                    line += &format!(" [{}]{c:?}{m}", sph.len());
+                }
+            }
+        }
+        println!("d={d}:{line}");
+    }
+}

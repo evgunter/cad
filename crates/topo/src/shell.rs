@@ -2942,80 +2942,131 @@ fn band_seam<T: Decide>(
     let Some(read) = crate::chart::Chart::of(chart) else {
         return Ok(false);
     };
+    let read = (chart, &read);
     // Both sides wind once, an identity: any side not winding answers
     // `false`, whatever the other read ([`climb`], [`Answering::Any`]); a
     // side read in band is kept, refusing only where the other winds.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let unwound = climb(Answering::Any, sides, |side| {
-        let mut points = oriented_points(body, side);
-        let Some(&first) = points.first() else {
-            return Rung::Answers(());
-        };
-        points.push(first);
-        match winds_once(&read, &points, band) {
+        match winds_once(body, read, side, band) {
             Ok(true) => Rung::Passes,
             Ok(false) => Rung::Answers(()),
-            Err(diag) => Rung::kept(diag),
+            Err(unread) => unread.rung(),
         }
     });
     match unwound {
         Climb::Answered { .. } => Ok(false),
         Climb::Passed => Ok(true),
-        Climb::Undecided(source) => Err(ShellError::Escalated { source }),
+        Climb::Undecided(unread) => Err(unread.into()),
     }
 }
 
-/// The points a run of half-edges passes through, each edge's samples in
-/// its half-edge's direction.
-fn oriented_points<T: Decide>(body: &Body<T>, run: &[HeKey]) -> Vec<geom_core::Point3<T>> {
-    let mut points = Vec::new();
-    for &he in run {
-        let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-        let mut samples = half_edge_points(body, &[he]);
-        if proven(&body.edges, edge, EntityId::Edge).he_plus != he {
-            samples.reverse();
+/// Why a cycle's turn about its chart's axis was not read
+/// ([`winds_once`]).
+enum TurnUnread {
+    /// The lever or the turn, in band.
+    Undecided(Indeterminate),
+    /// An edge of the cycle has no image in the chart: the refusal the
+    /// finish would report of its row.
+    NoImage(crate::pcurves::PcurveMintError),
+}
+
+impl TurnUnread {
+    /// The reading as a ladder keeps it: a margin by its own standing,
+    /// an edge with no image as a limit.
+    fn rung<A>(self) -> Rung<A, Self> {
+        match self {
+            Self::Undecided(diag) if diag.margin.is_invalid() => Rung::Blocked(self),
+            Self::Undecided(_) => Rung::InBand(self),
+            Self::NoImage(_) => Rung::Blocked(self),
         }
-        points.extend(samples);
     }
-    points
 }
 
-/// Whether the closed polyline `points` winds `chart`'s `u` once, its
-/// angle unwrapped step by step. A cycle through the axis (no lever to
-/// read the angle by) does not.
+impl<T: Real> From<TurnUnread> for ShellError<T> {
+    fn from(unread: TurnUnread) -> Self {
+        match unread {
+            TurnUnread::Undecided(source) => Self::Escalated { source },
+            TurnUnread::NoImage(finding) => Self::NotValid {
+                findings: crate::NotFinished::new(vec![crate::validate::ValidationError::Pcurve {
+                    finding,
+                }]),
+            },
+        }
+    }
+}
+
+/// Whether the closed run of half-edges `cycle` winds `chart`'s `u` once.
+/// A cycle with a vertex on the axis (no lever to read an angle by) does
+/// not.
+///
+/// **The turn is the sum of what each edge turns.** An edge's image in
+/// the chart ([`geom_brep::chart_pcurve_over`]) is one continuous branch
+/// of the azimuth over the edge's whole interval, so its two ends' `u`
+/// differ by the angle the edge turns about the axis, however many turns
+/// that is and however near the axis it passes; an edge whose branch the
+/// image cannot follow refuses. Consecutive edges meet at a point off the
+/// axis, where their branches differ by whole periods, so round a closed
+/// cycle the turns alone add up to a whole number of periods.
 ///
 /// # Errors
 ///
-/// The lever's or the winding's reading, in band.
+/// The lever's or the turn's reading, in band, or an edge's want of an
+/// image.
 fn winds_once<T: Decide>(
-    chart: &crate::chart::Chart<T>,
-    points: &[geom_core::Point3<T>],
+    body: &Body<T>,
+    (surface, chart): (&geom::Surface<T>, &crate::chart::Chart<T>),
+    cycle: &[HeKey],
     band: Band,
-) -> Result<bool, Indeterminate> {
-    let Some(&first) = points.first() else {
+) -> Result<bool, TurnUnread> {
+    let mut least: Option<T> = None;
+    let mut turn = T::zero();
+    for &he in cycle {
+        let half = proven(&body.half_edges, he, EntityId::HalfEdge);
+        let start = body.linked_vertex_point(half.start, EntityId::HalfEdge(he), "start");
+        let lever = chart.radial(start);
+        if decide("shell_chart_lever", Margin::of(lever), band).map_err(TurnUnread::Undecided)?
+            != Sign::Positive
+        {
+            return Ok(false);
+        }
+        least = Some(least.map_or(lever, |l| l.min(lever)));
+        let edge = body.linked_edge(half.edge, EntityId::HalfEdge(he), "edge");
+        // A null edge has no carrier, and turns nothing.
+        let Some(geom) = edge.certified() else {
+            continue;
+        };
+        let (t0, t1) = geom.params();
+        let image = geom_brep::chart_pcurve_over(geom.carrier(), t0, t1, surface, band).map_err(
+            |error| {
+                TurnUnread::NoImage(crate::pcurves::PcurveMintError::Certify {
+                    half_edge: he,
+                    error,
+                })
+            },
+        )?;
+        let along = image.eval(t1).x - image.eval(t0).x;
+        turn = if proven(&body.edges, half.edge, EntityId::Edge).he_plus == he {
+            turn + along
+        } else {
+            turn - along
+        };
+    }
+    let Some(lever) = least else {
         return Ok(false);
     };
-    let lever = chart.radial(first);
-    if decide("shell_chart_lever", Margin::of(lever), band)? != Sign::Positive {
-        return Ok(false);
-    }
-    let mut winding = T::zero();
-    for pair in points.windows(2) {
-        let (sin, cos) = (chart.u_of(pair[1]) - chart.u_of(pair[0])).sin_cos();
-        // atan2: turn — the angle between two directions, atan2(cross, dot)
-        winding = winding + sin.atan2(cos);
-    }
     // Once round is `±τ` and a cycle that comes back is `0`: the
     // margin is the distance from half a turn, in metres.
-    let past_half = (winding.abs() - T::pi()) * lever;
-    Ok(decide("shell_chart_winds", Margin::of(past_half), band)? == Sign::Positive)
+    let past_half = (turn.abs() - T::pi()) * lever;
+    decide("shell_chart_winds", Margin::of(past_half), band)
+        .map(|sign| sign == Sign::Positive)
+        .map_err(TurnUnread::Undecided)
 }
 
 /// Whether the chart `faces` wear WRAPS its period: some cycle of their
 /// common boundary — their loops' half-edges along edges not interior to
-/// them, chained end to start — winds the chart's `u` once, read through
-/// [`crate::chart::Chart`] and unwrapped step by step along the
-/// cycle. A pole cap's rim winds; a window, however wide, comes back to
+/// them, chained end to start — winds the chart's `u` once, read edge
+/// by edge ([`winds_once`]). A pole cap's rim winds; a window, however wide, comes back to
 /// where it started. A plane has no period, and a spline chart no
 /// closed-form read, so neither wraps here.
 fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
@@ -3045,15 +3096,14 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
         })
         .filter(|&he| !interior.contains(&proven(&body.half_edges, he, EntityId::HalfEdge).edge))
         .collect();
-    // The boundary's cycles, each as the points its half-edges run
-    // through (topology only: nothing is decided here).
+    // The boundary's cycles, each as its half-edges in order (topology
+    // only: nothing is decided here).
     let mut cycles = Vec::new();
     while let Some(start) = boundary.pop() {
-        // One boundary cycle, as the points its half-edges run through.
-        let mut points = Vec::new();
+        let mut cycle = Vec::new();
         let mut he = start;
         loop {
-            points.extend(oriented_points(body, &[he]));
+            cycle.push(he);
             let end = body.proven_half_edge_end(he);
             let Some(at) = boundary
                 .iter()
@@ -3063,22 +3113,24 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
             };
             he = boundary.swap_remove(at);
         }
-        let Some(&first) = points.first() else {
-            continue;
-        };
-        points.push(first);
-        cycles.push(points);
+        cycles.push(cycle);
     }
     // Any cycle winding once wraps the period, whatever another read
     // ([`climb`], [`Answering::Any`]); a cycle read in band is kept,
     // refusing only where no cycle winds.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    climb(Answering::Any, &cycles, |points| {
-        Rung::of_reading(winds_once(&chart, points, band).map(|winds| winds.then_some(())))
-    })
-    .into_reading()
-    .map(|wraps| wraps.is_some())
-    .map_err(|source| ShellError::Escalated { source })
+    let wound = climb(Answering::Any, &cycles, |cycle| {
+        match winds_once(body, (surface, &chart), cycle, band) {
+            Ok(true) => Rung::Answers(()),
+            Ok(false) => Rung::Passes,
+            Err(unread) => unread.rung(),
+        }
+    });
+    match wound {
+        Climb::Answered { .. } => Ok(true),
+        Climb::Passed => Ok(false),
+        Climb::Undecided(unread) => Err(unread.into()),
+    }
 }
 
 /// The edges both of whose sides bound faces of `faces` — the seams a
