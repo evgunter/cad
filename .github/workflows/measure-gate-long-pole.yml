@@ -1,0 +1,90 @@
+name: measure gate-long-pole
+# Throwaway: paired builds for vigil/gate-long-pole. Never merged.
+on:
+  push:
+    branches: [vigil/gate-long-pole-measure]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_STRIP: debuginfo
+  CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+  CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+  CARGO_PROFILE_DEV_LTO: "off"
+  CARGO_PROFILE_TEST_LTO: "off"
+jobs:
+  kernel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        order: ["before after", "after before"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/install-nextest
+        with:
+          version: "0.9.140"
+      - name: prime, swap, build both ways
+        run: |
+          sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1; free -m
+          prime() {
+            cargo metadata --no-deps --format-version 1 \
+              | jq -r '.packages[].targets[] | [.src_path, if any(.kind[]; endswith("lib") or . == "proc-macro") then "" else "fn main() {}" end] | @tsv' \
+              | while IFS=$'\t' read -r src body; do printf '%s\n' "$body" > "$src"; done
+            cargo test --no-run --workspace > /dev/null 2>&1
+            cargo clean --workspace > /dev/null 2>&1
+            git checkout -q -- crates
+          }
+          for d in line-tables-only 0; do s=$SECONDS; CARGO_PROFILE_TEST_DEBUG=$d prime; echo "MEASURE prime debug=$d $((SECONDS - s)) s"; done
+          SCOPE="-p geom-brep -p sweep -p topo -p test-utils -p gate-features"
+          export RUSTC_WORKSPACE_WRAPPER="$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh" RUST_MIN_STACK=8388608
+          watch_memory() { local lo=99999999 sw=0 a s; while :; do
+            a=$(awk '/MemAvailable/{print $2}' /proc/meminfo); s=$(awk '/SwapTotal/{t=$2} /SwapFree/{f=$2} END{print t-f}' /proc/meminfo)
+            [ "$a" -ge "$lo" ] || lo=$a; [ "$s" -le "$sw" ] || sw=$s; echo "$((lo/1024)) $((sw/1024))" > "$RUNNER_TEMP/mem"; sleep 2; done; }
+          for v in ${{ matrix.order }}; do
+            git checkout -q -- crates Cargo.lock; git ls-files 'crates/*.rs' 'interval-transcendentals/*.rs' | xargs touch
+            if [ "$v" = after ]; then
+              [ -f /swapfile2 ] || { sudo fallocate -l 16G /swapfile2; sudo chmod 600 /swapfile2; sudo mkswap /swapfile2 >/dev/null; }
+              sudo swapon /swapfile2
+              export CARGO_PROFILE_TEST_DEBUG=0; python3 scripts/cut-self-dev-deps.py $SCOPE
+            else export CARGO_PROFILE_TEST_DEBUG=line-tables-only; fi
+            watch_memory & m=$!
+            s=$SECONDS; rc=0; cargo nextest run --no-run --profile ci --timings $SCOPE 2>&1 | grep -E "^error|Finished" || rc=$?
+            echo "MEASURE kernel $v $((SECONDS - s)) s rc=$rc min-available/max-swap MB $(cat "$RUNNER_TEMP/mem")"
+            kill $m
+            mv target/cargo-timings/cargo-timing.html "$RUNNER_TEMP/$v.html" || true
+            s=$SECONDS; cargo nextest run --profile ci $SCOPE --no-fail-fast 2>&1 | grep -E "Summary|^ +(FAIL|TIMEOUT)" || true
+            echo "MEASURE kernel $v tests $((SECONDS - s)) s"
+            [ "$v" = before ] || sudo swapoff /swapfile2 || true
+            python3 scripts/cut-self-dev-deps.py --selftest > /dev/null
+            cargo clean --workspace > /dev/null 2>&1
+          done
+          for v in before after; do echo "UNITS $v"; python3 -c '
+          import re, json, sys
+          u = json.loads(re.search(r"UNIT_DATA = (\[.*?\]);\n", open(sys.argv[1]).read(), re.S).group(1))
+          for x in sorted(u, key=lambda x: -x["duration"])[:9]: print("  %-11s %-22s %6.0f -> %6.0f" % (x["name"], x["target"], x["start"], x["start"] + x["duration"]))' "$RUNNER_TEMP/$v.html"; done
+  sym:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/install-nextest
+        with:
+          version: "0.9.140"
+      - name: the sym instrument job's row, dependencies primed
+        run: |
+          sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1
+          cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[].targets[] | [.src_path, if any(.kind[]; endswith("lib") or . == "proc-macro") then "" else "fn main() {}" end] | @tsv' \
+            | while IFS=$'\t' read -r src body; do printf '%s\n' "$body" > "$src"; done
+          cargo test --no-run --workspace > /dev/null 2>&1; cargo clean --workspace > /dev/null 2>&1; git checkout -q -- crates
+          E="binary_id(editor-core::all) & (test(/^contradiction_corpus::/) | test(/^sym11_exact_channel_rows::/))"
+          s=$SECONDS; cargo nextest run --no-run -p editor-core --test all --profile ci 2>&1 | tail -1; echo "MEASURE sym build $((SECONDS - s)) s"
+          s=$SECONDS; cargo nextest run -p editor-core --test all --profile ci --ignore-default-filter -E "$E" 2>&1 | grep -E "Summary|PASS|FAIL"; echo "MEASURE sym tests $((SECONDS - s)) s"
