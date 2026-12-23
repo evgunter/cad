@@ -75,7 +75,7 @@
 //! decides where the crossing stands decides for every candidate
 //! (`geom-core` README, DL5.2), within the reach, or as a face's trim does,
 //! of the span's stretch about the crossing, which holds them all
-//! ([`Stored::until`]).
+//! ([`Stored::part_about`], [`Stored::until`]).
 //!
 //! - a side that is not built refuses, typed
 //!   ([`StoreRefusal::NotBuilt`]): a line against a spline chart at a
@@ -374,7 +374,46 @@ impl<T: Decide> Stored<T> {
     pub fn until(&self, span: &Span<'_, T>, surface: &Surface<T>, s: T, band: Band) -> Between {
         super::carrier_distance::between(surface, span.carrier(), (self.t, s), band)
     }
+
+    /// **A part of `span` about this crossing that holds every feature of
+    /// `surface` one meeting with it**, for a reader choosing which features
+    /// to read. Each end is the span's, or a point of it decided off the
+    /// surface: past that point the span has left, so a feature met there is
+    /// another crossing's. One met on the part may be too: the part says
+    /// nothing of the way there.
+    ///
+    /// The points asked double away from the crossing, and the first decided
+    /// off is the end.
+    ///
+    /// **No answer rests on where an end lands.** A meeting past an end is
+    /// one that [`Self::until`] drops, since the end is a point off on the
+    /// way to it: the part leaves out only what its reader would. The
+    /// readings are therefore a choice, off the log under ledger row F60, and
+    /// one left undecided ends nothing.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F60): how far a crossing's part of its span reaches, sound at every point decided off"
+    )]
+    #[must_use]
+    pub fn part_about(&self, span: &Span<'_, T>, surface: &Surface<T>, band: Band) -> (T, T) {
+        let (t0, t1) = super::ascending(span.params());
+        let toward = |end: T| {
+            (1..=PART_HALVINGS)
+                .rev()
+                .map(|k| {
+                    let along = 0.5f64.powi(k);
+                    self.t * T::from_f64(1.0 - along) + end * T::from_f64(along)
+                })
+                .find(|&s| super::carrier_distance::off(surface, span.carrier().eval(s), band))
+                .unwrap_or(end)
+        };
+        geom_core::k_stats::unlogged("F60", || (toward(t0), toward(t1)))
+    }
 }
+
+/// How many times [`Stored::part_about`] halves the way to an end for the
+/// first point it asks: a kilometre halved so often is a nanometre.
+const PART_HALVINGS: i32 = 40;
 
 impl<T: StoresCrossing> Place<T> {
     /// **The place as a body stores it**: a solved root as it is, and a

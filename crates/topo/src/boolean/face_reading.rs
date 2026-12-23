@@ -464,10 +464,16 @@ struct OnMember<T: Real> {
 /// ([`geom_brep::curve_face::Stored::until`]). A member the span meets past
 /// that stretch is another crossing's.
 ///
-/// The whole span is read, so no answer rests on how far such a point can
-/// stand from the crossing. The points are the boundary
-/// pass's meetings and, where the pass could not read a member, the
-/// span's closest to each edge, where the edge's own closest point there is
+/// The span is read over a part that holds every such point
+/// ([`geom_brep::curve_face::Stored::part_about`]). Read whole, it would
+/// answer for another crossing's members too. One that the pass cannot read
+/// there is left over a window that may hold this crossing (a circle's window
+/// about a long edge is most of the circle), and over a box those undecided
+/// readings would stand on the node.
+///
+/// The points are the boundary pass's meetings and, where the pass could not
+/// read a member, the span's closest to each edge, where the edge's own
+/// closest point there is
 /// not decided apart from it. They go in one list, each with the member it
 /// was found on and asked the same two questions (is it on the crossing's
 /// stretch, which member holds it), and one answer is read off the list:
@@ -510,10 +516,11 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
     use super::reduce::Placed;
     use geom_brep::curve_face::carrier_distance::Between;
     use geom_brep::curve_pair::{Hit, MeetKind, Place};
-    let Some(boundary) = boundary_near(y, face, span, band)? else {
+    let part = Span::new(span.carrier(), stored.part_about(span, surface, band));
+    let Some(boundary) = boundary_near(y, face, &part, band)? else {
         return Ok(OnTheTrim::Apart);
     };
-    let located = boundary.located(span, band);
+    let located = boundary.located(&part, band);
     if let Some(BoundaryRefusal::Met(MeetKind::Fault { what })) = located.fault() {
         return Err(BooleanError::ClassificationInvariant { what });
     }
@@ -563,7 +570,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
     if unread.is_some() {
         for member in &boundary.edges {
             let edge = Span::new(member.curve.carrier(), member.curve.params());
-            let (t, u) = span.beside(&edge, stored.at(), band);
+            let (t, u) = part.beside(&edge, stored.at(), band);
             let p = span.carrier().eval(t);
             if !matches!(span.place_param(t, band), Ok(Place::Inside)) {
                 continue;

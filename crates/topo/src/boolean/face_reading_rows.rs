@@ -1997,6 +1997,143 @@ fn each_of_two_crossings_is_read_against_the_edge_beside_it() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// **What stands in the band's gap at a curve's second crossing does not
+/// refuse its first.** A unit circle rises through a brick's face, stands
+/// 46 mm over it and comes down again `over` zero bands from the face's
+/// upright edge. The first crossing is 0.6 m from that edge, inside the
+/// face. The edge is as long as the circle is wide, so the window the pass
+/// leaves it unread over holds the first crossing too, and only the part of
+/// the circle about the crossing says that the edge is not its. At `f64`, at
+/// a point `Interval`, and over a box of the circle's place, where nothing
+/// may be left undecided either.
+///
+/// Mutant: the part about the crossing not asked, red (in band).
+#[test]
+fn an_edge_in_band_at_a_curves_second_crossing_does_not_refuse_its_first() {
+    use geom_core::{Interval, Real};
+    fn read<T>(over: f64, x: T) -> (String, usize)
+    where
+        T: geom_core::Certifies
+            + geom_core::Bounds
+            + geom_brep::curve_face::StoresCrossing
+            + crate::props::AtRestPolicy,
+    {
+        let c = 0.3f64;
+        let sides = ((-1.0, c + over * band().zero()), (0.0, 1.0), (-1.0, 1.0));
+        let face = low_y_face(&crate::test_support::brick(
+            sides.0,
+            sides.1,
+            sides.2,
+            tol(),
+        ));
+        let y: Body<T> = crate::test_support::brick(sides.0, sides.1, sides.2, tol());
+        let circle = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(x, -T::from_f64((1.0 - c * c).sqrt()), T::zero()),
+                -Vec3::unit_z(),
+                Vec3::new(T::zero(), -T::one(), T::zero()),
+            ),
+            geom_core::Size::fixture(T::one()),
+        ));
+        let turn = std::f64::consts::PI;
+        let run = (T::from_f64(turn - 0.6), T::from_f64(turn + 0.6));
+        let surface = y.proven_face(face).expect_described().clone();
+        let span = Span::new(&circle, run);
+        let mut answer = geom_brep::curve_face::cross(&span, &surface, band()).expect("crosses");
+        assert_eq!(answer.meetings.len(), 2, "two crossings");
+        answer.meetings.truncate(1);
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = face_crossings(
+            (&y, Operand::B),
+            face,
+            &surface,
+            &span,
+            Ok(answer),
+            &|place| place.stored(&span, &surface, band()),
+            band(),
+        );
+        (side_read(got, |_| ()), bracket.finish().escalations.len())
+    }
+    let within = Interval::from_bounds(-1e-10, 1e-10);
+    let mut wrong = Vec::new();
+    for over in [-15.0, -5.0, 5.0, 9.0, 15.0] {
+        for (at, (side, undecided)) in [
+            ("f64", read(over, 0.0)),
+            ("a point", read(over, Interval::zero())),
+            ("a box", read(over, within)),
+        ] {
+            if side != "in" || undecided != 0 {
+                wrong.push(format!(
+                    "{over} over at {at}: {side}, {undecided} undecided"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// **Over a box whose members part on the way to a trim edge, the crossing
+/// refuses, and its undecided reading stays on the record.** A unit circle
+/// stands some zero bands over the face `y = 0` at its top and comes down
+/// beside the face's edge; its first crossing is read. Over a box from 14 to
+/// 16 the circle has left the face at every member before it comes back to
+/// the edge, and the crossing reads `In`. Over one from 5 to 25 it has left
+/// at some and is in the band's gap throughout at others, so no side holds
+/// at every member. Choosing how much of the span to read is off the
+/// record, so the reading that refuses has to be on it.
+///
+/// Mutant: an undecided stretch passed over, red at the wide box.
+#[test]
+fn a_box_whose_members_part_on_the_way_to_the_trim_refuses_on_the_record() {
+    use geom_core::{Interval, Real};
+    let zero = band().zero();
+    let c = (2.0 * 15.0 * zero).sqrt();
+    let sides = ((-1.0, c), (0.0, 1.0), (-1.0, 1.0));
+    let face = low_y_face(&crate::test_support::brick(
+        sides.0,
+        sides.1,
+        sides.2,
+        tol(),
+    ));
+    let y: Body<Interval> = crate::test_support::brick(sides.0, sides.1, sides.2, tol());
+    let turn = std::f64::consts::PI;
+    let run = (
+        Interval::from_f64(turn - 0.5),
+        Interval::from_f64(turn + 0.5),
+    );
+    for (from, to, sided) in [(14.0, 16.0, true), (5.0, 25.0, false)] {
+        let circle = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(
+                    Interval::zero(),
+                    Interval::from_bounds(from * zero - 1.0, to * zero - 1.0),
+                    Interval::zero(),
+                ),
+                -Vec3::unit_z(),
+                Vec3::new(Interval::zero(), -Interval::one(), Interval::zero()),
+            ),
+            geom_core::Size::fixture(Interval::one()),
+        ));
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = first_side((&y, face), &circle, run);
+        let undecided = bracket.finish().escalations;
+        assert_eq!(
+            got == "in",
+            sided,
+            "a box from {from} to {to} zero bands reads {got}"
+        );
+        assert!(
+            sided || !["edge", "vertex", "out"].contains(&got.as_str()),
+            "a side that does not hold at every member: {got}"
+        );
+        assert_eq!(
+            undecided.is_empty(),
+            sided,
+            "a refusal stands on the record, and an answer leaves none: {undecided:?}"
+        );
+    }
+}
+
 /// **A crossing that stands clear of the trim over a box leaves nothing
 /// undecided.** A line crosses a brick's face at its middle, at a sine that
 /// runs from 0.55 to 0.65 over the box, so at every member the crossing is
