@@ -5,7 +5,8 @@ title: a failure callout can cross the viewport in one frame as the view moves, 
 status: open
 opened: 2026-12-23
 priority: P2
-cost: D
+cost: M
+design: true
 ---
 
 ## Finding
