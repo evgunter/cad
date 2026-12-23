@@ -1890,3 +1890,12 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **9799** (a crossing's trim side): head `a52814f0f6a` is frozen for review. Letter H, tier DUAL, both reviews FULL and concurrent. The review does not wait for the lane's measurements (the refusal zone over the suites, the wall time, the 1 km oracle, the tour), which go on beside it.
 - **9245**: both re-reads are in. R2's one condition, the joint gap's pad on a chart that is not isometric, is filed and not fixed: both answers are typed refusals, main gives the same one, and the fix has to decide what the pad is where the chart's least stretch is not proved positive. The lane has ten last items, one of them code (two fits on one decision were charged as one, at the seam and at the ring).
 - **9771**: the second fix pass is pushed (`3e753eb6213`); its report is outstanding.
+
+## 2026-12-23 04:33Z — 9799's two reviews in and adjudicated; 9771's second pass re-read
+
+- **9799** (a crossing's trim side): both reviews of `a52814f0f6a` are in, one APPROVE-WITH-FIXES and one NOT-MERGEABLE-AS-IS, and every finding is taken. The list is `briefs/fixes-a-crossings-trim-side.md` on `scalar/briefs`. The two that block:
+  - Step 2 credits a crossing with a trim meeting its curve reaches only after leaving the surface's band and coming back. The run it reads was built to hold too much, which is right for skipping a member and wrong for claiming one.
+  - The fallback for a member the pass could not read skips the two-places check, so `Interval` answers where `f64` refuses.
+  - One finding stands as the code has it: a crossing within the band of one edge, with a second edge in the band's gap, is the first edge's. The fragments are read again, so the second edge is theirs.
+- **9771** (an end read ON): the second fix pass (`3e753eb6213`) replaces the monotone bracket with a stop that is past the form's own rounding, and removes `past_the_end_reach`. The same reviewer re-reads that change beside the lane's runs.
+- **9245** (an admitted fit's own arm): I read the change since the reviewed head (`54c961ad88e..21f75646351`) and accept it. It merges on the lane's local runs.
