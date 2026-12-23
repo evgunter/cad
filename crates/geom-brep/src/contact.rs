@@ -2530,7 +2530,7 @@ fn net_pieces<T: Decide>(
         };
         // The stretch's sine, with the forms over its norms above and
         // below; `None` past the degree a product is exact at.
-        let formed = || -> Option<(Bern<T>, Vec<Bern<T>>, Vec<Bern<T>>)> {
+        let formed = || -> Option<Formed<T>> {
             let d_plus = leaves(0);
             let n_plus = bvec_cross(&along, &d_plus)?;
             Some(match &partner {
@@ -2566,6 +2566,10 @@ fn net_pieces<T: Decide>(
 // ---------------------------------------------------------------------
 // The reader
 // ---------------------------------------------------------------------
+
+/// A stretch's sine, then the squared norms that bound it from above and
+/// from below.
+type Formed<T> = (Bern<T>, Vec<Bern<T>>, Vec<Bern<T>>);
 
 /// A spline face's chart with its certified image of the edge: that the
 /// face holds the edge's curve within the band, at the edge's own
