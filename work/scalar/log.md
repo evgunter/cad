@@ -2174,3 +2174,12 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **A value on the allowed side**: the shape is approved, a door that answers Holds or Fails and logs that answer as one sign by every path, so that a box about a witness certifies as one leaf.
 - **PR 10104's fix pass** is read up to `38085cb7083`: the place rule is what was asked. Owed before the re-read: on a cylinder wall the text allows the arc to stand √(2rε) from the ruling, and either the chord's endpoint gate rules that out or it is a hole.
 - **PR 10086**: its one red was a fault in its own row; the lane fixes that row and one more, and merges main.
+
+## 2026-12-23 17:11Z — the tilted cut in review, main's doc links mended, 10104's wall answered
+
+- **PR 10148 (the tilted cut's repair) is in review** at `fc8ea0e28a5` (P1; letter M, SINGLE, FULL tier). Reading the whole span refused 37 of 288 poses newly. Now each end of the part that is read is a point decided off the surface, found by doubling away from the crossing, and none of the 288 is refused at `f64` or over any box tried. The search is off the log, under a ledger row of its own (F60), since no answer rests on where an end lands. It closes the nightly's boolean-twins row too, the fifth red that 9799 left on main.
+- **PR 10142 merged** (`97d439353e4`): four doc links and a test header in `editor-core` named a function by its old name, and main's doc gate was red.
+- **PR 10129**: its hosted run at the frozen head is red in rows of its own, whose constants were fitted to the default ε, and in tests over the fast set's time bar. The lane has the fix ready and pushes it with the review's findings.
+- **PR 10086**: merged with main at `ea91a2d2893`, the unit's change compared before and after the merge. Its checks run here, and its lane reads the tilted cut against main.
+- **PR 10104's wall question is answered**: the certificate pins the closing arc's two ends to the ruling's, and along the arc the azimuth goes one way, so a chord off the ruling refuses. A row holds six planes. Owed before the re-read: the merge list, the count at three ε, and which check fails on the 50 drum results that newly build and are not tier 3′.
+- **A value on the allowed side**: the door and its two callers are built. Asked: one sign on the log for one answer, with a row over a box that reaches the limit.
