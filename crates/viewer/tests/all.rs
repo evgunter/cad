@@ -78,6 +78,8 @@ mod camera_ops;
 mod cascade_delete;
 #[path = "certify_reads.rs"]
 mod certify_reads;
+#[path = "certify_reads_review.rs"]
+mod certify_reads_review;
 #[path = "chrome_labels.rs"]
 mod chrome_labels;
 #[path = "clearance_consumer.rs"]
