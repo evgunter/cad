@@ -23161,6 +23161,21 @@ fn departure(
                 } },
                 _ => line += &format!("\n    unpresented: {:?} | {:?}", px.err(), py.err()),
             }
+            let n = (node.0, node.1);
+            for (sep, of, p, name) in [(x, y, present(y, &own(true), &near.vertices, band, &sy), "x's carrier"), (y, x, present(x, &own(false), &near.vertices, band, &sx), "y's carrier")] {
+                let (Some(imp), Some(extent), Ok(p)) = (implicit_of(sep, band), extent_of(x, y, near), p) else { continue };
+                let psi = Psi::Carrier(imp);
+                for (i, q) in p.pieces().iter().enumerate() {
+                    line += &format!("\n    order {name} piece {i}: first {:?}", sign_on(&psi, None, q, None, band).map(|d| d.side()));
+                    for t in tangent_at(&psi, q, n, band) {
+                        line += &format!(" tangent side {:?} parts {} held {}", t.side, parts([t.sine], &psi, Some(extent), band), held_to_ties(of, sep, &psi, n, t.side, (extent, band)));
+                    }
+                }
+                for (e, end, ray) in tangent_edges(of, &psi, n, extent, band) {
+                    let r = vmid(ray); let r = r * (1.0 / r.norm());
+                    line += &format!("\n      asks {e:?} {end:?} ray {:?} ties {} along {}", [r.x, r.y, r.z].map(|c| (c * 1e6).round() / 1e6), ties_of_end(of, sep, n.0, (e, end)).count(), along_of_end(of, sep, n.0, (e, end)).count());
+                }
+            }
             std::fs::OpenOptions::new().create(true).append(true).open(path).expect("log").write_all((line + "\n").as_bytes()).expect("log");
         }
         let unread = extent_of(x, y, near).and_then(|e| unread_tangency(x, y, node, e, band));
