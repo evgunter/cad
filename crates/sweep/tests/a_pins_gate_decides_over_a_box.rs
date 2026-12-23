@@ -122,10 +122,11 @@ fn a_pin_through_a_cube_over_a_box_on_its_radius_and_height() {
 }
 
 /// **An assembly whose cells change inside the box is still not decided**:
-/// a cube's edge along the pin's wall at the nominal radius, clear of it at
-/// a smaller one and through it at a larger. Its corners against the pin's lids and
-/// its faces against the pin's are undecided. Whether the pin's own two
-/// half circles are one curve is not in question, and is decided.
+/// a cube's edge along the pin's seam at the nominal radius, clear of the
+/// pin at a smaller one and inside it at a larger. The seam's ends off the
+/// cube's face and the gap of the two bodies' faces are undecided. Whether
+/// the pin's own two half circles are one curve is not in question, and is
+/// decided.
 #[test]
 fn a_pin_that_meets_a_cubes_edge_inside_the_box_is_left_undecided() {
     let left = in_session(|| {
