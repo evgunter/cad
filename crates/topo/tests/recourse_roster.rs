@@ -374,6 +374,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CLEARANCE_SUPPORT_GAP"),
     NameCarrier::Const("CLEARANCE_DEPTH_GAP"),
     NameCarrier::Const("CLEARANCE_RADIAL_GAP"),
+    NameCarrier::Const("SELF_INTERSECTION_CHART_CONCESSION"),
     NameCarrier::Const("SELF_INTERSECTION_COLUMN"),
     NameCarrier::Const("COMPONENT"),
     NameCarrier::Const("CONES_SHARE_APEX"),
@@ -414,7 +415,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("LINK_TIE"),
     NameCarrier::Const("LINK_WEDGE"),
     NameCarrier::Const("SELF_INTERSECTION_MONOTONE"),
-    NameCarrier::Const("SELF_INTERSECTION_POLE_CONCESSION"),
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_SIDE"),
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_MONOTONE"),
     // The opposed pair's depth, read in turn through the reader door

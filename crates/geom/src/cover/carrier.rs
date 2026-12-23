@@ -31,17 +31,19 @@ use crate::Surface;
 /// of a point), the clamp says only that the enclosure's overestimate
 /// crossed a domain's edge, and the defined values still bracket the
 /// true one: a reader of such a value may read the clamped bracket's
-/// ends (`structure_bracket`), saying so where it does. A bracket of a
+/// ends (`unasked_ends`), saying so where it does. A bracket of a
 /// place (a parameter, a point to read at), where any point serves, is
-/// read off `structure_bracket` too.
+/// read off `unasked_ends` too.
 pub(crate) fn low_end<T: CertifiedEnclosure>(x: T) -> f64 {
-    x.certified_bracket().map_or(f64::NEG_INFINITY, |(l, _)| l)
+    x.certified_bracket()
+        .map_or(f64::NEG_INFINITY, geom_core::Ends::lo)
 }
 
 /// **The high end of `x`, where its enclosure certifies** ([`low_end`]):
 /// `+∞` where it does not, a high end that decides nothing.
 pub(crate) fn high_end<T: CertifiedEnclosure>(x: T) -> f64 {
-    x.certified_bracket().map_or(f64::INFINITY, |(_, h)| h)
+    x.certified_bracket()
+        .map_or(f64::INFINITY, geom_core::Ends::hi)
 }
 
 /// **The least magnitude of `x`, from below** ([`low_end`],

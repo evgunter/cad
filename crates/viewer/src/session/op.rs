@@ -160,11 +160,14 @@ pub enum SessionOp {
     /// It is a document edit and enters the history like any other:
     /// the unit is stored in the document and persists, so changing it
     /// is a change to the document, not to the picture.
+    ///
+    /// Every slot it names moves together: one pick on a vector's row is
+    /// one history action, and a refusal at any of them refuses it whole.
     SetSlotUnit {
         /// The node.
         node: RecipeNodeId,
-        /// The slot.
-        slot: SlotId,
+        /// The slots: one, or a vector's written components.
+        slots: Vec<SlotId>,
         /// The unit to write it in.
         unit: UnitDef,
     },
@@ -2469,6 +2472,19 @@ pub enum ToolPlane {
     /// A plane read as written: a `Plane` variable, or a frame's
     /// coordinate plane read through its role.
     Read(pncad::document::pose::RoleRead<Operand>),
+}
+
+/// **Where a [`ToolPlane`] lies**
+/// ([`crate::session::DocSession::plane_taken`]), in its space's
+/// coordinates.
+#[derive(Debug, Clone, Copy)]
+pub struct TakenPlane {
+    /// The space it is read in.
+    pub space: Option<VarId>,
+    /// The point of it nearest that space's origin.
+    pub foot: pncad::geom_core::Point3<f64>,
+    /// Its unit normal.
+    pub normal: pncad::geom_core::Vec3<f64>,
 }
 
 /// **What a re-pick writes into its slot** ([`SessionOp::Repick`]), as

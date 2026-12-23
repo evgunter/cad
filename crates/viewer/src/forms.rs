@@ -57,6 +57,20 @@ vocabulary! {
     pub(crate) const ALL;
 }
 
+impl PatternLayoutChoice {
+    /// **What the rule does and what a person would use it for**, in one
+    /// sentence: its hover in the form's row.
+    pub(crate) fn meaning(self) -> &'static str {
+        match self {
+            Self::Linear => "Copies in a row, evenly spaced: for a line of holes or ribs.",
+            Self::Circular => {
+                "Copies turned about an axis, at even angles: for the bolt holes of a flange \
+                 or the teeth of a gear."
+            }
+        }
+    }
+}
+
 pub(crate) use crate::combine::boolean_op_label;
 pub(crate) use crate::nodes::split_half_label;
 

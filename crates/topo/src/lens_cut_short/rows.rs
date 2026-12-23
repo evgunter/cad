@@ -13,8 +13,8 @@ use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::{Body, FaceKey};
 use geom::{Curve3, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, EqualCylinderSection, FaceSense, SurfacePair};
-use geom_core::test_support::fixture;
-use geom_core::{Band, Bounds as _, Point3, Tol, Vec3};
+use geom_core::test_support::{RawEnds as _, fixture};
+use geom_core::{Band, Point3, Tol, Vec3};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()

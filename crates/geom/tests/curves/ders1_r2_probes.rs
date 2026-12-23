@@ -13,8 +13,9 @@ use geom_core::spline::Knots;
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
+use geom_core::Interval;
 use geom_core::spline::{KnotVector, SpanLocate};
-use geom_core::{Bounds, Interval};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Dual64, Point2, Point3, Real, Vec3};
 
 trait Bits {

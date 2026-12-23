@@ -67,6 +67,7 @@ use topo::LeafBody as _;
 
 use geom::{NurbsCurve3, Surface};
 use geom_core::k_stats::decide;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Interval, Margin, Point2, Point3, Real, Sign, Tol,
 };
@@ -738,6 +739,59 @@ fn a_revolved_ball_holds_and_its_lunes_are_read_in_their_own_windows() {
     let report = injective_on(&cut, None, BUDGET);
     assert_holds("the two lunes, a meridian cut", &report, &lunes);
     assert!(report.receipt.splits > 0, "{:?}", report.receipt);
+}
+
+/// **The two lunes of a large ball hold, read whole**: radii `180` and
+/// `900`, the second near the session box. At `ε = 1e-12` the slack the
+/// one-chart reading grants an angle spans two and ten tolerances there
+/// (`topo`'s `injective::chart_slack`), but the lunes' own rows and joints
+/// round within a float or two of each other and of the poles, which is
+/// within the tolerance. Red at `1e-12` if the reading declines by the
+/// slack and not by the angle that it concedes.
+#[test]
+fn the_two_lunes_of_a_large_ball_hold() {
+    for r in [180.0, 900.0] {
+        let p = |y: f64, b: f64| (Point2::new(0.0, y), b);
+        let mut lunes: Body<f64> =
+            revolved_about_y_at(vec![p(-r, 1.0), p(r, 0.0)], Revolution::Full, tol());
+        crate::seam_region_common::two_lunes(&mut lunes, tol());
+        let report = injective(&lunes, None, BUDGET);
+        assert_holds("the two lunes of a large ball", &report, &lunes);
+        assert_eq!(report.receipt.splits, 0, "R = {r}: {:?}", report.receipt);
+    }
+}
+
+/// **The one-chart reading takes its concession at the ball's own
+/// radius.** Three large balls, each turned about its axis and then cut
+/// into its two lunes, so that the two rows of the cut's meridian are
+/// stored a few floats apart. All hold. At ε = 1e-12 such a gap can be
+/// wider than the band at these radii, so some pair is split and holds on
+/// its halves; at a wider ε each is read whole. Whether one ball splits is
+/// its rows' rounding, so the row asks that one of the three does.
+///
+/// *Breaks if* the reading is given the radius 1, or none: at 1e-12 every
+/// pair is then read whole too.
+#[test]
+fn large_turned_balls_are_read_at_their_own_radius() {
+    use geom_core::{Affine3, Vec3};
+    let mut splits = 0;
+    for (r, turn) in [
+        (460.133_862_604_475_5, -2.545_685_692_760_056_6),
+        (600.0, 0.4259),
+        (600.0, 2.4407),
+    ] {
+        let p = |y: f64, b: f64| (Point2::new(0.0, y), b);
+        let ball: Body<f64> =
+            revolved_about_y_at(vec![p(-r, 1.0), p(r, 0.0)], Revolution::Full, tol());
+        let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), turn);
+        let turn = geom_core::test_support::rigid(&turn, tol());
+        let mut lunes = topo::transform_rigid(&ball, &turn).unwrap();
+        crate::seam_region_common::two_lunes(&mut lunes, tol());
+        let report = injective(&lunes, None, BUDGET);
+        assert_holds("the two lunes of a large turned ball", &report, &lunes);
+        splits += report.receipt.splits;
+    }
+    assert_eq!(splits > 0, tol().eps() <= 1e-12, "{splits} splits");
 }
 
 /// **The flat cone**: the triangle `(0,0) (1,0) (0,k·ε)` revolved a full
@@ -6417,7 +6471,7 @@ fn a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_it
             // vertices, and a volume enclosure, padded by the pinned
             // resolution, that brackets the `f64` body's pinned volume,
             // the enclosure itself no wider than 1e-9 of it.
-            use geom_core::Bounds;
+            use geom_core::test_support::RawEnds as _;
             fn counts<T: Real>(b: &Body<T>) -> (usize, usize, usize) {
                 (b.faces().count(), b.edges().count(), b.vertices().count())
             }
