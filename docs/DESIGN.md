@@ -111,7 +111,13 @@ is checked against what was meant.
   construction is its recourse, and its finding never refuses. Where a
   construction could also say it (one variable written for both
   sides), the assertion quiets all the same, and the finding names
-  the edit that would make it one construction. A
+  the edit that would make it one construction. A finding names a
+  particular edit only where the document with that edit made would
+  establish what the finding says is missing, which is checked before
+  the edit is named; where none is found, it names the kind of
+  construction and what an assertion can say. Today the edit is a mate
+  where a placed copy can still carry the relation ([placement]), and
+  otherwise one variable read in place of another. A
   lint reports and never changes a body.
 - **What counts as established.** `[intent.structural]` The principle
   is that an identity the document establishes is one that very likely
@@ -319,7 +325,7 @@ of them is a defect.
 | A topology-determining decision | a named predicate returning a trilean and a margin | [verdicts] |
 | A question about carriers | one reading per question | [one-way.readings] |
 | The region a carrier, an edge or a face can occupy | one cover per entity: `geom`'s reading of a bounded carrier, whole or over a span, `topo`'s of an edge with its vertices and of a trimmed face; every box, support, reach and ball is a method on it, never a second reading | [one-way.readings] |
-| f64 rounding, a verdict's lever arm, and the extent it is consumed over | `crates/geom-core/README.md`, "Float rounding" | [simple.conditioned] |
+| f64 rounding, a verdict's lever arm, and the extent it is consumed over | `crates/geom-core/README.md`, "Float rounding" and "Levers and extents" | [simple.conditioned], [tolerance.epsilon] |
 | What a decision may do with its answer | lane choice or structural act | [verdicts.consumers] |
 | A refusal's recourse | one per decision, written in the decision's levers; a failure carries as data what its recourse determines (the value or the cells, and the edit where its layer can name one), and its words are rendered from that | [tolerance.recourse] |
 | Topology construction | the Euler operators | [topology.operators] |
@@ -640,13 +646,19 @@ initialization lets the test suite run at several ε values.
 angle only means anything through the displacement it induces at a
 lever arm (d = r·θ), so a fixed εₐ would privilege a hidden length
 scale. **An angle is metered in whatever way is required to make all
-geometry correct to within ε**: every angular predicate uses θ = ε/r
-with its lever arm a `Lever` from one of its sources (`crates/geom-core/README.md`, "Float rounding"), the reach at which the
-angle displaces the geometry it governs — 1/κ_rel for tangency,
-capped by the narrower face's run across the edge, the
-distance of each face's own points from the other's carrier for
-parallelism, the session-box extent as the conservative universal arm
-only where no such geometry is in hand. ε ≈ 1e-9 m gives micron-to-kilometer coverage with ~4 orders of
+geometry correct to within ε**: a reading of an angle is right where
+what it decides is true of the geometry to within ε, and wrong where it
+is not, whichever meter it uses. How one question meets that is a
+means, which the code that asks the question owns and corrects. Today's
+means: θ = ε/r, with the lever arm r a
+`Lever` (`crates/geom-core/README.md`, "Levers and extents"), the reach at
+which the angle displaces the geometry it governs. For tangency that is
+1/κ_rel, capped by the narrower face's run across the edge; for
+parallelism, the distance of each face's own points from the other's
+carrier; and where no such geometry is in hand, the session-box extent,
+as the conservative universal arm. Where first order does not tell what
+the geometry does, the reading takes the second order too, as tier 3's
+crease does (`crates/topo/README.md`). ε ≈ 1e-9 m gives micron-to-kilometer coverage with ~4 orders of
 f64 headroom at km scale. Import does not motivate loosening ε ([import]).
 
 
@@ -744,12 +756,14 @@ refines the measured surface where its enclosure is widest, until a
 predicate over the enclosure resolves, until refinement stops paying (a
 floor no round removes), or until the work budget the caller states with
 its predicate, in one unit for every lane, as a multiple of reading the
-measured surface once. The kernel's own questions (the validity gate, a
-boolean's decisions, a document's assertions) state a fixed constant per
-question. What a measurement spends
+measured surface once. Reading the surface once is what any answer
+costs, so no budget refuses it: a budget bounds the refinement past it.
+The kernel's own questions (the validity gate, a boolean's decisions, a
+document's assertions) state a fixed constant per question, for what they
+spend refining past the reading. What a measurement spends
 depends on what it asks and on the geometry, never on how its surface is
-cut into faces. It returns the narrowest enclosure reached and why it
-stopped.
+cut into faces or how finely a trim curve was fitted. It returns the
+narrowest enclosure reached and why it stopped.
 
 A consumer that decides something passes its predicate: a sign, a
 relation against a bound as an assertion states it, or a containment. At
@@ -2057,8 +2071,8 @@ would take a freedom a value sets refuses as well. Where two copies
 meet beyond what their mates fix is a coincidence like any other,
 recorded and linted, and its recourse is an assertion ([assertions]):
 a relation the placement can still carry is a mate, of a richer kind
-where none says it yet, and one the mates already fix is claimed,
-never mated twice.
+where none says it yet, and one the mates already fix is built from a
+shared variable or claimed, never mated twice.
 
 **Mates.** `[placement.mates]` Each mate equates two poses of one
 kind, modulo that kind's symmetry: a pose read off the source's
@@ -3127,12 +3141,12 @@ is the board and `work/README.md` its contract.
 | `crates/topo/README.md` | Ratified (#178, #965) | Contact census & glued contact, CONTACT-DESIGN C1–C8 (the C7 join lane is shipped); at-rest census structural identity, the CENSUS-REST-CLOSURE-DESIGN clauses |
 | `crates/mesh/README.md` | Ratified (#5708) | The mesher's sizing rule, `[mesh.sizing]`: each lane meshes as coarse as its own pinned worst-triangle theorem allows, with no safety factor; what kind each other mesh constant is |
 | `crates/geom-core/README.md` | Ratified (Ev, 2026-09-05) | The spline layer's pairing rule, SPLINE-DESIGN S1: a span-restricted door takes one structure (a `Span` borrows its `KnotVector`, a window its curve or surface, `SplineCoeffs` its knot vector), so a mismatch is unrepresentable |
-| `crates/geom-core/README.md`, "Float rounding" section only | Ratified (Ev, PR 6329) | Float rounding: the run's admission rule on (ε, K), re-posing never charging, the `Lever` and its sources, the consumed extent, the session-box predicate ([simple.conditioned]) |
+| `crates/geom-core/README.md`, sections "Float rounding", "Levers and extents" and "The session box" | Ratified (Ev, PR 6329) | the run's admission rule on (ε, K), re-posing never charging, the `Lever` and its sources, the consumed extent, the session-box predicate ([simple.conditioned]) |
 | `crates/sweep/README.md` | Ratified (#992) | ARMS-3, ARMS3-DESIGN A3-1…A3-3: the sphere×sphere fillet arm, the valence-4 seam vertex that is not a corner, what a run-out IS; the blend-vocabulary clauses V1–V4 |
 | `crates/profile/README.md` | Ratified (V1–V8; enclosing tangency #1210) | Profiles as programs (PROFILES-V2-DESIGN V1–V8); the enclosing (ρ < 0) fillet tangency is permanently unreachable and a radius demanding it refuses typed (ENCLOSING-TANGENCY-DESIGN) |
 | `crates/viewer/GUI-DESIGN.md` | Ratified; GUI v1 shipped | GUI architecture G1–G7, GQ1–GQ7: the three-layer split, egui as toolkit, what v1 ships, how a layout is judged. `crates/viewer/README.md` beside it is the implementation record, which the program maintains itself |
 | `docs/ERROR-DESIGN.md` | Ratified (#110); M10 closed 2026-09-13 | Error propagation E1–E12: duals, stackups, the subdivision driver, trichotomy. M10 built it and closed 2026-09-13; the analysis lane is PROPS' and E12's symbolic tier continues as SYM |
-| `crates/geom-core/README.md`, "Reading a bracket where nothing certifies" section only | Ratified (Ev, PR 7155) | The delegation rule, DUAL-DESIGN DL5: a bracket read whose `f64` leaves or is only compared needs no lane door (DL5.1); a bound, a place and `f64`-built data never become a free `T`, and a constant enters through a door that takes no runtime `f64`, and a solved value is a candidate admitted by its check (DL5.2); certifying code is closed to a dual by type on its interior as well as at its doors, through a bound that grants nothing else (DL5.3) |
+| `crates/geom-core/README.md`, "Numbers in and out of a scalar" section only | Ratified (Ev, PR 7155) | The delegation rule, DUAL-DESIGN DL5: a bracket read whose `f64` leaves or is only compared needs no lane door (DL5.1); a bound, a place and `f64`-built data never become a free `T`, and a constant enters through a door that takes no runtime `f64`, and a solved value is a candidate admitted by its check (DL5.2); certifying code is closed to a dual by type on its interior as well as at its doors, through a bound that grants nothing else (DL5.3) |
 | `docs/DUAL-DESIGN.md` | Ratified (#1146) | The Dual contract DL1–DL6: a Dual is tangent transport and never certifies; ContentBits feeds both channels; the delegation rule; poison-vs-widen in certified lanes |
 | `docs/PATHS-DESIGN.md` | Ratified (#124) | The PartialPath authoring algebra |
 | `docs/LIBRARY-DESIGN.md` | Ratified (#229); program open | Usable-as-a-library L1–L8: façade, Python bindings via the document layer, v2-fronted PATHS, the authoring-ergonomics unit ladder |

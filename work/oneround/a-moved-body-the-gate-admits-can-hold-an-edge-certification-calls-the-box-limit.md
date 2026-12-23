@@ -4,6 +4,8 @@ kind: issue
 title: A moved body the box's fold admits can hold an edge whose re-certification refuses as the box's limit
 status: open
 opened: 2026-11-22
+priority: P3
+cost: M
 ---
 
 
