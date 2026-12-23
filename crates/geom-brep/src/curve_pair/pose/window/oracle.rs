@@ -257,7 +257,7 @@ fn check(
             // The middle, to the walk's last piece, whose reach is in the
             // zero.
             Read::NotOff => ds[ds.len() / 2] <= off + z + tol,
-            // Outward from the ring, or with no ring either way.
+            // Outward from the ring. A ringless arc hands none on.
             Read::Recedes => {
                 let grows = |seq: Vec<f64>| {
                     let mut most = f64::NEG_INFINITY;

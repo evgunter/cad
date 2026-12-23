@@ -1524,6 +1524,33 @@ fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
     }
 }
 
+/// **A witness is taken from a foot held to its span**: past either end it
+/// is that end, inside it is itself, and a poisoned foot stays poison and is
+/// no end. Red where a foot is taken as it lies, or held by an order that a
+/// poison passes.
+#[test]
+fn a_witness_is_taken_from_a_foot_held_to_its_span() {
+    use geom_core::{Bounds, Interval, Real};
+    let l = line();
+    let span = Span::new(&l, (1.0, 3.0));
+    let at = |f: f64| span.witness_params([f]);
+    for (foot, held) in [(9.0, 3.0), (-9.0, 1.0), (1.5, 1.5)] {
+        let halves = vec![2.0, 0.5 * (1.0 + held), 0.5 * (held + 3.0)];
+        assert_eq!(at(foot), halves, "the foot {foot}");
+    }
+    let poisoned = at(f64::NAN);
+    assert_eq!(poisoned[0], 2.0, "the middle rests on no foot");
+    assert!(poisoned[1..].iter().all(|t| t.is_nan()), "{poisoned:?}");
+    let li: Curve3<Interval> = l.fixture_at(geom_core::lift::Embed);
+    let ends = (Interval::from_f64(1.0), Interval::from_f64(3.0));
+    let nai = Interval::from_f64(f64::NAN);
+    let poisoned = Span::new(&li, ends).witness_params([nai]);
+    assert!(
+        poisoned[1..].iter().all(|t| t.lo().is_nan()),
+        "{poisoned:?}"
+    );
+}
+
 /// **The witnesses of a foot at or an ulp from an end read alike in both
 /// lanes** (`Span::witness_params`, named about the middle): on the circle
 /// over `(0.3, 0.3 + 3π/2)`, a foot at each end and an ulp either side of
@@ -1747,6 +1774,40 @@ fn a_point_past_a_span_on_its_carrier_is_recorded_alike() {
         }
     }
     assert!(parted.is_empty(), "the lanes part: {parted:#?}");
+}
+
+/// **A point of a line over a wide box is inside its span.** The point is
+/// the line's own at every value of its parameter, so its distance is
+/// decided zero as an identity while its enclosure is far wider than the
+/// escalation. With the read door shut nothing proves it near first. Red
+/// where such a zero is taken for impossible.
+#[test]
+fn a_lines_own_point_over_a_wide_box_is_inside() {
+    use geom_core::{Interval, Real, Sym, SymBudget, UnitVec3, sym};
+    let budget = SymBudget {
+        max_terms: 512,
+        max_degree: 16,
+    };
+    let shut = sym::SymRules {
+        read_door: false,
+        ..sym::SymRules::shipped()
+    };
+    let (got, _) = sym::with_session_rules(budget, shut, || {
+        type S = Sym<Interval>;
+        let (o, x) = (S::zero(), S::one());
+        let (dir, _) = UnitVec3::chord(Vec3::new(x, o, o));
+        let c = Curve3::Line(geom::Line {
+            origin: Point3::new(o, o, o),
+            dir,
+        });
+        let wide = Interval::from_bounds(0.3, 0.7);
+        let t = S::param_over(sym::ParamSymbol::new(1), wide, 0.3, 0.7);
+        let [y, z] = [2, 3].map(|n| S::param_over(sym::ParamSymbol::new(n), wide, 0.3, 0.7));
+        let hop = ((y + z) - z) - y;
+        let q = Point3::new(t, hop, hop);
+        Span::new(&c, (o, x)).place(q, t, band())
+    });
+    assert!(matches!(got, Ok(Place::Inside)), "{got:?}");
 }
 
 /// **A point that crosses a span's end over a box turns its record, or
