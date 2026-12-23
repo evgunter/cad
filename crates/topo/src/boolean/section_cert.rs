@@ -432,8 +432,9 @@
 //!   coincident (R-tan, named) and one in band escalates (R-tan). A
 //!   collapsed side not decided clear of the plane refuses at the door
 //!   (R-reach). Through the march door the boundary pass refuses a graze
-//!   or a side held tangent (R-tan, named), and the regularity sweep is
-//!   the guard's loop-free stage: the wall's normal bounded off the
+//!   or a side held tangent (R-tan, named), whatever the plane face
+//!   reaches (F1 has declined by here), and the regularity sweep reads
+//!   the surfaces loop-free: the wall's normal bounded off the
 //!   plane's, so no component closes in the wall's chart, each ending
 //!   on a side the pass found an end on; it clears by W1′ where every
 //!   such side bounds the wall, and is otherwise read whole. Any other
