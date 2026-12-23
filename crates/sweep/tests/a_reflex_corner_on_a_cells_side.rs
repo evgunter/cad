@@ -26,8 +26,10 @@
 //! poses at `f64`. At `Interval` the torus's carrier parts the coaxial
 //! seam's pairs and, in the mirrored pose, the bar's, the
 //! vertex-on-the-face's and the notched half donut's plane faces lying in
-//! a meridian's plane. At ε = 1e-12 the coaxial seam's moved poses and
-//! those mirrored poses refuse. The coaxial
+//! a meridian's plane. Every pose is embedded at the default ε, 1e-6 and
+//! 1e-12: the lines through these corners are there enclosures wider than
+//! the grid, and the walk cuts a cell that ends inside one at its near
+//! bound (`injective::line_cut`). The coaxial
 //! seam rebuilt with `A` swept `0.7` or `0.9` puts the reflex vertex
 //! strictly inside the cells halving makes; the walk cuts
 //! such a cell at the vertex's line, and it is embedded as the seam is.
@@ -450,12 +452,7 @@ fn the_bar_on_the_meridian_plane_at_f64() {
 /// on a periodic axis it spans less than a turn of.
 #[test]
 fn the_bar_on_the_meridian_plane_at_interval() {
-    embedded_in_every_pose(
-        "the bar",
-        "Interval",
-        bar_ops::<Interval>(),
-        |_, _| None,
-    );
+    embedded_in_every_pose("the bar", "Interval", bar_ops::<Interval>(), |_, _| None);
 }
 
 /// **The one-face torus whose vertex lies on the box face is

@@ -106,10 +106,12 @@
 //! - **the touch** ([`vacuous`], [`present_chart`]): a chart value held
 //!   as an enclosure is read against a cell's exact side three ways. A
 //!   clip's line is the cell's own side where no value of it lies inside
-//!   the cell and its enclosure's bound nearest the cell is the side
+//!   the cell and its enclosure's bound nearest the cell is the side, or
+//!   where the cell's span lies whole inside its enclosure
 //!   ([`on_cell_side`]), so it cuts nothing and its edges need not cover
-//!   it ([`Clip::open`]); a line any value of which may lie inside the
-//!   cell is a clip in it, read as its enclosure; a cell whose far side
+//!   it ([`Clip::open`]); any other line a value of which may lie inside
+//!   the cell is a clip in it, read as its enclosure, and the walk cuts a
+//!   cell that ends inside one at its near bound ([`line_cut`]); a cell whose far side
 //!   the line's whole enclosure lies at or past, off the face side, lies
 //!   outside it. A shared chart corner whose two lines are the cell's
 //!   sides is the rectangle's corner ([`rect_corners`]). In a pose
@@ -135,7 +137,11 @@
 //!   runs into the cell only inside its end's enclosure reaches none of
 //!   it, so its line neither clips the cell nor has it on its face side,
 //!   and [`vacuous`] may read the cell empty; what that drops is the face
-//!   beside the end, within the end's enclosure. An edge's end is read as
+//!   beside the end, within the end's enclosure. An edge the pair shares
+//!   is still named there, by a cell whole inside that enclosure
+//!   ([`in_an_ends_enclosure`]): the name claims the joint alone. Where
+//!   the two lines at a vertex both hold the cell whole, the pair meets
+//!   in it at that vertex at most ([`joint_box`]). An edge's end is read as
 //!   its joint's one enclosure (`clearance::image_ends`,
 //!   `crate::pcurves::Lift::joint_reading`): the hull of the joint's
 //!   point (at a corner, where the edge's line meets a line on the other
@@ -3967,6 +3973,58 @@ pub(crate) fn shared_line(
         .then(|| mid(first))
 }
 
+/// **Where the walk cuts a cell that ends inside a line's enclosure**,
+/// on `axis` (`clearance`'s `cut_at`): the line's bound nearest the cell,
+/// strictly inside it, where the cell stands off the face and its far
+/// end, toward the face, lies in the enclosure. One part then holds no
+/// value of the line and none of the face; the other lies whole inside
+/// the enclosure, which has the line as its side ([`line_on_side`]).
+/// `None` where no such line runs beside the cell, its edge read over
+/// its possible range ([`along`]).
+///
+/// Only an edge the face uses once: a seam's two halves are the chart's
+/// identification, the face goes on across its line, and no part beside
+/// it is empty. A halving instead never lands on the bound, so a cell
+/// beside a wide line would keep a part of the enclosure at every depth.
+pub(crate) fn line_cut(
+    b: &Boundary,
+    surface: &Surface<Interval>,
+    axis: Axis,
+    cell: ChartRect,
+) -> Option<f64> {
+    let (lo, hi) = axis.of(cell);
+    let other = axis.other();
+    let (olo, ohi) = other.of(cell);
+    b.edges
+        .iter()
+        .filter(|e| e.arc.is_some())
+        .filter_map(|e| match e.uses.as_slice() {
+            [one] => Some(one),
+            _ => None,
+        })
+        .find_map(|u| {
+            let iso = u.iso.filter(|iso| iso.held == axis)?;
+            let at = if periodic(surface, axis) {
+                wrap(iso.at, geom::mid_param(lo, hi))
+            } else {
+                iso.at
+            };
+            turned_copies(
+                along(u, iso)?,
+                geom::mid_param(olo, ohi),
+                periodic(surface, other),
+            )
+            .any(|r| r.lo() <= ohi && olo <= r.hi())
+            .then_some(())?;
+            // The face past the cell's high end, or past its low end.
+            if face_side(u, iso, b.orientation())? > 0.0 {
+                (lo < at.lo() && at.lo() < hi && hi <= at.hi()).then_some(at.lo())
+            } else {
+                (lo < at.hi() && at.hi() < hi && at.lo() <= lo).then_some(at.hi())
+            }
+        })
+}
+
 /// The moving coordinate's range along a use, outer hull of its ends;
 /// `None` where an end does not certify.
 fn along(u: &Use, iso: Iso) -> Option<Interval> {
@@ -6043,9 +6101,12 @@ fn sides_are_the_faces(
 
 /// **Whether a clip's line is the cell's own side**: no value of it
 /// lies inside the cell, and it touches the side, its enclosure's bound
-/// nearest the cell equal to the side. A line any value of which may
-/// lie inside the cell is a clip in it, read as its enclosure; one wholly
-/// outside it is apart from it. A posed line, `hull` (a hull of many
+/// nearest the cell equal to the side; or the cell's whole span across
+/// the line lies inside the enclosure, where no part of the cell is
+/// known to be past the line and the two are one to the enclosure's
+/// width. Any other line a value of which may lie inside the cell is a
+/// clip in it, read as its enclosure; one wholly outside it is apart
+/// from it. A posed line, `hull` (a hull of many
 /// values, not one value's enclosure), is the side where its enclosure
 /// holds the side.
 fn on_cell_side(c: &Clip, cell: ChartRect, hull: bool) -> bool {
@@ -6061,7 +6122,39 @@ fn line_on_side(line: Interval, side: Side, cell: ChartRect, hull: bool) -> bool
     }
     // The bound nearest the cell: the high one beside its low side.
     let near = if side.low() { line.hi() } else { line.lo() };
-    near == at
+    near == at || line.lo() <= lo && hi <= line.hi()
+}
+
+/// **Whether `span` lies whole inside the enclosure of one end of a run**
+/// along its line, the joint of the vertex there: from the bound of what
+/// the run possibly covers (`range`, [`line_ranges`]) to that of what it
+/// certainly covers (`core`, [`line_cores`]), on a copy moved by whole
+/// turns where the axis is `periodic`.
+fn in_an_ends_enclosure(
+    span: (f64, f64),
+    range: Interval,
+    core: (f64, f64),
+    periodic: bool,
+) -> bool {
+    if !(core.0.is_finite() && core.1.is_finite()) {
+        return false;
+    }
+    let near = geom::mid_param(span.0, span.1);
+    let ks = if periodic {
+        let k = ((near - geom::mid_param(core.0, core.1)) / TURN).round();
+        vec![0.0, k - 1.0, k, k + 1.0]
+    } else {
+        vec![0.0]
+    };
+    ks.into_iter().any(|k| {
+        let moved = |x: f64| wrap_by(at(x), k);
+        [
+            (moved(range.lo()).lo(), moved(core.0).hi()),
+            (moved(core.1).lo(), moved(range.hi()).hi()),
+        ]
+        .into_iter()
+        .any(|(a, b)| a < b && a <= span.0 && span.1 <= b)
+    })
 }
 
 /// **A rectangle's side moved to a line**, its bound outward: where a
@@ -6416,6 +6509,7 @@ fn present_chart_in<'a>(
     // edges: one whose edges, run through their joints, reach the cell's
     // span along the line at most at an end bounds none of it.
     let lines = Lines::of(piece.surface);
+    let mut at_an_end = Vec::new();
     for &(side, line, ei, clips_it) in &beside {
         let held = side.axis();
         let along = held.other();
@@ -6424,10 +6518,41 @@ fn present_chart_in<'a>(
             return Err(Unpresented::Local(None));
         };
         if !meets_core(along.of((x, y)), &cores, lines.periodic[along.index()]) {
+            if clips_it && near_edges.contains(&ei) {
+                let ranges = line_ranges(b, lines, &same, held, Some(ei)).unwrap_or_default();
+                at_an_end.push((side, line, ei, ranges, cores));
+            }
             continue;
         }
         inside = true;
         if clips_it {
+            clips.push(Clip::line(side, line, vec![ei]));
+        }
+    }
+    // A shared edge that reaches the cell only by an end's enclosure is
+    // named there too, under three conditions: the side's chart line is
+    // the edge's own line or circle ([`Along::whole`]); the cell, clipped
+    // across the edge, lies whole inside that end's enclosure, so the
+    // name claims the joint and no more; and the cell does not hold the
+    // line strictly inside it. The last is read on the cell as the sheet
+    // clips it, which is what the reading claims: the cell itself runs
+    // its window's slack past the sheet's copy of the line.
+    for (side, line, ei, ranges, cores) in at_an_end {
+        let along = side.axis().other();
+        let (mut mx, mut my) = (x, y);
+        for c in clips.iter().filter(|c| c.side.axis() == along) {
+            move_side(&mut mx, &mut my, c.side, c.at);
+        }
+        let span = along.of((mx, my));
+        let (hlo, hhi) = side.axis().of((x, y));
+        let straddles = hlo < line.lo() && line.hi() < hhi;
+        let own = Along::of(piece.surface, b, &[ei]).whole;
+        let joint = ranges
+            .iter()
+            .zip(&cores)
+            .any(|(&r, &c)| in_an_ends_enclosure(span, r, c, lines.periodic[along.index()]));
+        if own && !straddles && joint {
+            inside = true;
             clips.push(Clip::line(side, line, vec![ei]));
         }
     }
@@ -7664,21 +7789,31 @@ fn rect_corners(
         return Vec::new();
     }
     let corners = chart_corners(b);
-    let side_at = |iso: Iso| -> Option<(Side, Interval)> {
+    let side_at = |u: &Use, iso: Iso| -> Option<(Side, Interval)> {
         let line = placed(surface, iso, sheet, iso.held.of(rect))?;
         if !line.is_certified() {
             return None;
         }
-        [Side::of(iso.held, false), Side::of(iso.held, true)]
+        let on: Vec<Side> = [Side::of(iso.held, false), Side::of(iso.held, true)]
             .into_iter()
-            .find(|&side| line_on_side(line, side, rect, b.posed))
-            .map(|side| (side, line))
+            .filter(|&side| line_on_side(line, side, rect, b.posed))
+            .collect();
+        match on.as_slice() {
+            [one] => Some((*one, line)),
+            // A rectangle inside the line's enclosure has it on both
+            // sides: the corner's is the one away from the face.
+            [_, _] => {
+                let high = face_side(u, iso, b.orientation())? > 0.0;
+                Some((Side::of(iso.held, high), line))
+            }
+            _ => None,
+        }
     };
     near_vertices
         .iter()
         .filter_map(|&vertex| {
-            let [(_, _, p), (_, _, q)] = corners.get(&vertex)?;
-            let ((s, ls), (t, lt)) = (side_at(*p)?, side_at(*q)?);
+            let [(_, pu, p), (_, qu, q)] = corners.get(&vertex)?;
+            let ((s, ls), (t, lt)) = (side_at(pu, *p)?, side_at(qu, *q)?);
             let (s, t) = Side::by_axis(s, t);
             let lines = if s.axis() == p.held {
                 (ls, lt)
@@ -20024,6 +20159,9 @@ fn departure(
     two: bool,
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
+    if two && joint_box(x, y, near, band) {
+        return Outcome::Certified { corner: false };
+    }
     let got = first_order(x, y, near, band, two, faces);
     if !matches!(got, Outcome::Split { .. }) {
         return got;
@@ -20350,6 +20488,58 @@ impl<'r> PlaneCorner<'r> {
             enclosure_sign_as(arrive.dot(leave), SELF_INTERSECTION_CORNER),
         )
     }
+}
+
+/// **Whether one cell of the pair lies whole inside a joint of the two
+/// faces**, the vertex `V` they share: the faces then meet in it, if at
+/// all, within the ball the joint concession (the module docs) already
+/// takes as the one point `V`. A verdict on where they can meet, not a
+/// separator: nothing is signed. Read, each of them:
+///
+/// - `V` is a vertex the pair is near, by key, on both faces;
+/// - exactly two of the cell's face's half-edges end at `V`, by key, on
+///   lines of the two axes ([`chart_corners`]), and the cell lies whole
+///   inside the enclosures of both;
+/// - no other vertex's joint reaches the cell;
+/// - the cell's ball is no wider than the `4ε` of metres a joint
+///   concedes.
+fn joint_box(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> bool {
+    let of = |p: &Piece<'_>, q: &Piece<'_>| {
+        // The span on `axis`, and a chart value's copies about it.
+        let span = |axis: Axis| axis.of((p.u, p.v));
+        let copies = |x: Interval, axis: Axis| {
+            let (lo, hi) = span(axis);
+            turned_copies(x, geom::mid_param(lo, hi), periodic(p.surface, axis))
+        };
+        let inside = |iso: Iso| {
+            let (lo, hi) = span(iso.held);
+            iso.at.is_certified() && copies(iso.at, iso.held).any(|c| c.lo() <= lo && hi <= c.hi())
+        };
+        let reaches = |end: Point2<Interval>| {
+            [(end.x, Axis::U), (end.y, Axis::V)]
+                .into_iter()
+                .all(|(x, axis)| {
+                    let (lo, hi) = span(axis);
+                    copies(x, axis).any(|c| !(c.hi() < lo || hi < c.lo()))
+                })
+        };
+        let alone = |v: VertexKey| {
+            p.boundary.edges.iter().all(|e| {
+                e.ends.iter().enumerate().all(|(k, &w)| {
+                    w == v
+                        || e.uses
+                            .iter()
+                            .all(|u| u.image.is_some_and(|image| !reaches(image[k])))
+                })
+            })
+        };
+        let holds = |v: VertexKey| q.boundary.edges.iter().any(|e| e.ends.contains(&v));
+        p.ball.reach().hi() <= 2.0 * band.zero()
+            && chart_corners(p.boundary).into_iter().any(|(v, [a, b])| {
+                near.vertices.contains(&v) && holds(v) && inside(a.2) && inside(b.2) && alone(v)
+            })
+    };
+    of(x, y) || of(y, x)
 }
 
 /// [`departure`]'s separators, before a tied vertex is read.
@@ -57248,6 +57438,236 @@ mod presentation_rows {
                 "plus {plus}: the same side overlaps: {got:?}"
             );
         }
+    }
+
+    /// [`notched`] with the reflex corner's two lines given
+    /// width `δ`: edge 3's line `u = ½` and edge 2's end there, so edge
+    /// 2 (on `v = ½`, the face below it) certainly runs from `½ + δ` and
+    /// possibly from `½ − δ`.
+    fn notched_wide(d: f64) -> Boundary {
+        let mut b = notched();
+        if let Some(iso) = b.edges[3].uses[0].iso.as_mut() {
+            iso.at = Interval::from_bounds(0.5 - d, 0.5 + d);
+        }
+        if let Some(img) = b.edges[2].uses[0].image.as_mut() {
+            img[1] = Point2::new(Interval::from_bounds(0.5 - d, 0.5 + d), iv0(0.5));
+        }
+        b
+    }
+
+    /// The rectangle of [`notched_wide`]'s face in `cell` on
+    /// `surface`, edge 2 shared: `None` where it is not one presentation.
+    fn rect_and_zero(surface: &Surface<Interval>, cell: ChartRect) -> Option<(ChartRect, String)> {
+        let b = notched_wide(1e-14);
+        presented_near(
+            surface,
+            &b,
+            &[2, 3],
+            (&[2], &[vertex(4)]),
+            cell,
+            |p| match p {
+                Ok(Presentation::Of(p)) => Some(((p.x, p.y), format!("{:?}", p.zero))),
+                other => Some((
+                    ((f64::NAN, f64::NAN), (f64::NAN, f64::NAN)),
+                    format!("{:?}", other.err()),
+                )),
+            },
+        )
+    }
+
+    /// **A cell inside the joint whose span holds the shared edge's line
+    /// strictly inside names it nowhere.**
+    /// On the plane, the cell `u ∈ (½ − δ, ½ + δ/2)`, `v ∈ (¼, ¾)` at the
+    /// reflex corner: edge 2's line `v = ½` lies strictly inside its `v`
+    /// span, and the face there lies on both sides of it. The rectangle
+    /// keeps its top at `¾`. Red where a cell holding the line inside it
+    /// may take its name.
+    #[test]
+    fn a_straddling_cell_inside_the_joint_names_nothing() {
+        let d = 1e-14;
+        let cell = ((0.5 - d, 0.5 + d / 2.0), (0.25, 0.75));
+        let got = rect_and_zero(&floor(), cell);
+        assert!(
+            got.as_ref()
+                .is_some_and(|((_, y), z)| *y == (0.25, 0.75) && z == "None"),
+            "the cell as it stands, no zero: {got:?}"
+        );
+    }
+
+    /// **A side whose chart line is not its edge's own line or circle
+    /// keeps its certain span.** On the free-form sheet, the cell `u ∈ (½ − δ, ½ + δ/2)`, `v ∈ (¼, ½)`
+    /// below edge 2, inside the joint: edge 2 is named nowhere, so its
+    /// side is no zero. Red where a side that is not its edge's own line
+    /// may take its name past its certain span.
+    #[test]
+    fn a_spline_side_a_joint_wide_names_nothing() {
+        let d = 1e-14;
+        let cell = ((0.5 - d, 0.5 + d / 2.0), (0.25, 0.5));
+        let got = rect_and_zero(&sheet(), cell);
+        assert!(
+            got.as_ref().is_some_and(|(_, z)| !z.starts_with("Side(")),
+            "no side named past the edge's certain span: {got:?}"
+        );
+    }
+
+    /// **A cell on the edge's own line that runs out of the vertex's
+    /// enclosure names it nowhere.** On the plane, the cells
+    /// `u ∈ (¼, ½ − δ)` and `(¼, ½ − δ/2)`, `v ∈ (¼, ½)`, touch and enter
+    /// edge 2's possible end and run a quarter past it; the face goes on
+    /// across `v = ½` there. Red where the cell need not lie whole inside
+    /// the end's enclosure.
+    #[test]
+    fn a_cell_past_the_joint_names_nothing() {
+        for hi in [0.5 - 1e-14, 0.5 - 5e-15] {
+            let got = rect_and_zero(&floor(), ((0.25, hi), (0.25, 0.5)));
+            assert!(
+                got.as_ref()
+                    .is_some_and(|(_, z)| !z.contains("EdgeKey(3v1)")),
+                "{hi}: edge 2 is named past its end: {got:?}"
+            );
+        }
+    }
+
+    /// What [`joint_box`] says of the box about the reflex corner
+    /// `(½, ½)` of [`notched_wide`]'s face, both its lines and both
+    /// its edges' ends `δ` wide, against a partner of the upright plane
+    /// `x = ½`, which crosses the face in the box. The corner's two edges
+    /// end at `ends`, the partner's vertices are `partner`'s, and the box
+    /// reaches `half` past the corner each way.
+    fn joint_box_of(ends: [u64; 2], partner: u64, d: f64, half: f64) -> bool {
+        joint_box_with(ends, partner, d, half, false)
+    }
+
+    /// [`joint_box_of`], the face's edge 0 ending in the box too where `second`.
+    fn joint_box_with(ends: [u64; 2], partner: u64, d: f64, half: f64, second: bool) -> bool {
+        let wide = Interval::from_bounds(0.5 - d, 0.5 + d);
+        let mut b = notched_wide(d);
+        b.edges[2].uses[0].iso.as_mut().unwrap().at = wide;
+        b.edges[2].uses[0].image.as_mut().unwrap()[1] = Point2::new(wide, wide);
+        b.edges[3].uses[0].image.as_mut().unwrap()[0] = Point2::new(wide, wide);
+        b.edges[2].ends[1] = vertex(ends[0]);
+        b.edges[3].ends[0] = vertex(ends[1]);
+        if second {
+            b.edges[0].uses[0].image.as_mut().unwrap()[1] = Point2::new(wide, wide);
+        }
+        let mut q = staircase(&[(0.5, -1.0), (2.0, -1.0), (2.0, 1.0), (0.5, 1.0)]);
+        for (i, r) in q.edges.iter_mut().enumerate() {
+            r.key = edge(40 + i as u64);
+            r.ends = [vertex(40 + i as u64), vertex(40 + (i as u64 + 1) % 4)];
+        }
+        q.edges[0].ends[0] = vertex(partner);
+        q.edges[3].ends[1] = vertex(partner);
+        let (b, q) = (b.with_runs(), q.with_runs());
+        let s = floor();
+        let upright = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(iv0(0.5), iv0(0.0), iv0(0.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+            ),
+        };
+        let at = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
+        let la = Local {
+            edges: vec![2, 3],
+            vertices: vec![vertex(ends[0])],
+        };
+        let lb = Local {
+            edges: vec![],
+            vertices: vec![vertex(partner)],
+        };
+        let span = (0.5 - half, 0.5 + half);
+        let x = Piece {
+            face: face(1),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: span,
+            v: span,
+            local: &la,
+            ball: Ball::holding(
+                at(0.5, 0.5),
+                Point3::new(
+                    Interval::from_bounds(span.0, span.1),
+                    Interval::from_bounds(span.0, span.1),
+                    iv0(0.0),
+                ),
+            ),
+        };
+        let y = Piece {
+            face: face(2),
+            surface: &upright,
+            whole: false,
+            boundary: &q,
+            u: (0.5, 0.75),
+            v: (-0.25, 0.25),
+            local: &lb,
+            ball: Ball::holding(at(0.5, 0.5), at(0.5, 0.75)),
+        };
+        let near = Near {
+            edges: vec![],
+            vertices: vec![vertex(ends[0])],
+        };
+        joint_box(&x, &y, &near, band())
+    }
+
+    /// **A corner's box is its vertex's joint**: a cell whole inside the
+    /// enclosures of both lines at a vertex the partner holds. The rows
+    /// below it drop one of [`joint_box`]'s readings each, and the box is
+    /// then read like any cell.
+    #[test]
+    fn the_corner_box_is_its_vertexs_joint() {
+        assert!(joint_box_of([4, 4], 4, 1e-14, 1e-14));
+    }
+    #[test]
+    fn a_box_whose_partner_lacks_the_vertex_is_no_joint() {
+        assert!(!joint_box_of([4, 4], 40, 1e-14, 1e-14));
+    }
+    #[test]
+    fn a_box_of_two_edges_ends_is_no_joint() {
+        assert!(!joint_box_of([4, 30], 4, 1e-14, 1e-14));
+    }
+    #[test]
+    fn a_box_two_joints_reach_is_no_joint() {
+        assert!(!joint_box_with([4, 4], 4, 1e-14, 1e-14, true));
+    }
+    #[test]
+    fn a_box_past_the_lines_enclosures_is_no_joint() {
+        assert!(!joint_box_of([4, 4], 4, 1e-14, 2e-14));
+    }
+    #[test]
+    fn a_box_wider_than_the_joint_concedes_is_no_joint() {
+        assert!(!joint_box_of([4, 4], 4, 1e-3, 1e-3));
+    }
+
+    /// **A seam's line cuts no cell at its near bound**: the cell off a
+    /// wide line is cut at the line's near bound where the line is one
+    /// edge's own, and not where the edge has two uses, the face going on
+    /// across it. Red where a seam cuts too.
+    #[test]
+    fn a_seam_is_not_cut_at_its_near_bound() {
+        let d = 1e-14;
+        let mut b = staircase(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
+        b.edges[1].uses[0].iso.as_mut().unwrap().at = Interval::from_bounds(1.0 - d, 1.0 + d);
+        let right = ((1.0, 2.0), (0.25, 0.75));
+        let left = ((0.5, 1.0), (0.25, 0.75));
+        for r in &mut b.edges {
+            r.arc = Some((
+                Curve3::line(
+                    Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+                    geom_core::UnitVec3::exact_x(),
+                ),
+                (iv0(0.0), iv0(1.0)),
+            ));
+        }
+        let cut = |b: &Boundary| [left, right].map(|c| line_cut(b, &floor(), Axis::U, c));
+        assert_eq!(
+            cut(&b),
+            [None, Some(1.0 + d)],
+            "the side away from the face alone"
+        );
+        let again = b.edges[1].uses[0].clone();
+        b.edges[1].uses.push(again);
+        assert_eq!(cut(&b), [None, None], "a seam");
     }
 }
 

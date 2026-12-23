@@ -206,8 +206,7 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
     assert_eq!(
         budget(CellBudget::Depth { max_cell_depth: 40 }).to_string(),
         "a cell pair of face FaceKey(null) of the first side and face FaceKey(null) of the \
-         second side is still undecided with a cell at 2^-40 of its window's area, the depth \
-         budget"
+         second side is still undecided with a cell cut 40 times, the depth budget"
     );
     assert_eq!(
         budget(CellBudget::Pairs { max_cell_pairs: 7 }).to_string(),
