@@ -1780,6 +1780,7 @@ pub use geometry::{
 pub use instance::{
     GraftKeys, graft_disjoint, graft_disjoint_all, graft_disjoint_all_keyed, per_part_gate_owed,
 };
+pub use loop_winding::turn::{LOOP_TURN, LoopTurnEdge, LoopTurnUnread};
 pub use merge_faces::{
     EdgeDescribeFailure, MergeCoplanarError, MergeCoplanarOutcome, MergeDecision, MergeKind,
     MergedGroup, OutlineVerdict, SkippedMerge,

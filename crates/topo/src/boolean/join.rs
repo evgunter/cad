@@ -162,7 +162,7 @@
 //! degenerate results are netted at the component stage instead.
 
 use geom_brep::SectionPick;
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Margin, NonzeroSign, Point3, Real, Sign, UnitVec3, Vec3};
 use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
@@ -177,7 +177,7 @@ use crate::chord_join::{
 };
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::face_normal::{NoNormalAt, NormalAtError, face_outward_normal};
-use crate::loop_winding::{RunClosing, RunMissesEnd, Unwound};
+use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::null::NullFacePair;
 use crate::validate::decide;
 use geom_core::Tol;
@@ -4410,23 +4410,23 @@ fn ring_order<T: Decide>(
 /// side of a section 2-gon closes the run along the other side's copy,
 /// which encloses nothing in either order.
 ///
-/// Reified (issue #93): decided through the `bool_ring_run_winding`
-/// predicate by [`Body::planar_run_winding_decided`] — the one home of
-/// the sum, its dimension (`2A/P`, audit F4) and its orientation rule,
-/// `crate::loop_winding`'s module docs, which the merge's role assigner
-/// and `validate`'s tier-3 check 6 read for a stored loop. `normal` is
-/// the face's OUTWARD normal, read by [`choose_roles`] through
-/// [`face_outward_normal`] with the sense folded in; the run's stored
-/// traversal carries the other sign. `Indeterminate` escalates. Zero is
-/// a degenerate area-free run and a loud desync (the ring lane only
-/// closes full island cycles — slit-growing joins are mekr-lane
-/// merges), unless an end of the run faces a tied germ, where it winds
-/// as `tie` reads it ([`tie_winding`]).
+/// Read by [`Body::planar_run_winding`], the one home of the reading, its
+/// proof and its orientation rule (`crate::loop_winding`), which the
+/// merge's role assigner and `validate`'s tier-3 check 6 read for a
+/// stored loop. `normal` is the face's OUTWARD normal, read by
+/// [`choose_roles`] through [`face_outward_normal`] with the sense folded
+/// in; the run's stored traversal carries the other sign. A run whose
+/// turn is not read refuses, naming two of its edges
+/// ([`super::loop_turn_refused`]). One that encloses nothing, or whose
+/// two nearest edges are within ε, winds as `tie` reads it where an end of
+/// it faces a tied germ ([`tie_winding`]), and otherwise is a degenerate
+/// run and a loud desync (the ring lane only closes full island cycles —
+/// slit-growing joins are mekr-lane merges).
 ///
-/// The sum reads every carrier a run edge or the closing curve holds
+/// It reads every carrier a run edge or the closing curve holds
 /// (`crate::loop_winding`'s module docs: a spline by its own term, as a
 /// line, a conic and a spiric by theirs), so a planar face's run is
-/// wound whichever lane minted its chords. One the sum does not wind
+/// wound whichever lane minted its chords. One it does not wind
 /// refuses typed ([`JoinError::RingIslandUnread`]): an edge read by its
 /// enclosure alone (a spiric, a rational spline, a non-rational one past
 /// the exact rule's degrees) at a scalar that does not certify
@@ -4496,15 +4496,20 @@ fn ring_run_ccw<T: crate::props::AtRestPolicy>(
     };
     let closing = curve.run_closing(h1, face)?;
     let wound = body
-        .planar_run_winding_decided((h1, h2), RunClosing::of(closing.as_ref()), normal, band)
-        .map_err(|RunMissesEnd| desync("ring-run arc did not close"))?
-        .map_err(|Unwound::Uncertified| {
-            BooleanError::from(JoinError::RingIslandUnread {
+        .planar_run_winding((h1, h2), RunClosing::of(closing.as_ref()), normal, band)
+        .map_err(|RunMissesEnd| desync("ring-run arc did not close"))?;
+    match wound {
+        LoopWinding::Wound(Ok(turn)) => Ok(turn == NonzeroSign::Positive),
+        LoopWinding::Wound(Err(unread)) if unread.touching() => tied_order(tie),
+        LoopWinding::Wound(Err(unread)) => Err(super::loop_turn_refused(unread)),
+        LoopWinding::EnclosesNothing => tied_order(tie),
+        LoopWinding::Unsupported(Unwound::Uncertified) => {
+            Err(BooleanError::from(JoinError::RingIslandUnread {
                 face,
                 kind: geom::SurfaceKind::Plane,
-            })
-        })?;
-    ring_winding_order(wound.map(|decided| decided.sign), tie)
+            }))
+        }
+    }
 }
 
 /// The split root of the first spline (NURBS) edge on the run `h1 → h2`
@@ -4752,7 +4757,6 @@ fn ring_winding_order(
     wound: Result<Sign, geom_core::Indeterminate>,
     tie: Option<TieWinding>,
 ) -> Result<bool, BooleanError> {
-    let desync = |what| BooleanError::JoinDesync { what };
     let sign = wound.map_err(|diag| BooleanError::Escalated {
         decision: BooleanDecision::SelfCheck(SelfCheck::RingWinding),
         diag,
@@ -4760,8 +4764,16 @@ fn ring_winding_order(
     match sign {
         Sign::Positive => Ok(true),
         Sign::Negative => Ok(false),
-        Sign::Zero => tie.map(|t| t.ccw).ok_or(desync(DEGENERATE_RING_WINDING)),
+        Sign::Zero => tied_order(tie),
     }
+}
+
+/// The order of a run that encloses nothing: the tie's, else the
+/// degenerate run's refusal.
+fn tied_order(tie: Option<TieWinding>) -> Result<bool, BooleanError> {
+    tie.map(|t| t.ccw).ok_or(BooleanError::JoinDesync {
+        what: DEGENERATE_RING_WINDING,
+    })
 }
 
 /// What a chord arc's mef run captures of the still-loose halves, worst
@@ -6383,14 +6395,13 @@ mod edge_foot_rows {
     }
 }
 
-/// **The join's self-check refuses as the kernel's own**, at its site:
-/// a mutant routing it to a coincidence reds here.
+/// **What a ring run whose turn is not read refuses as**: its two edges,
+/// or, where it crosses itself, the kernel's own check.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod self_check_rows {
     use super::super::{BooleanDecision, BooleanError, SelfCheck};
-    use super::{ChordJoiner, JoinLane};
-    use geom_core::{Band, KERNEL_DEFECT_ENDING, Point3, Tol, Vec3};
+    use geom_core::{Band, Decide as _, Indeterminate, KERNEL_DEFECT_ENDING, Point3, Tol, Vec3};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -6413,67 +6424,75 @@ mod self_check_rows {
         );
     }
 
-    /// A ring run on a prism's top face whose enclosed mean width lies in
-    /// the band: the run `(0,0) → (1,h) → (2,0)`, closed by its chord, is
-    /// `2A/P ≈ h/2` wide. A zero width is a degenerate run, so its
-    /// in-band twin is the kernel's too. (The run is hand-picked on the
-    /// face; whether a join reaches one is not asked here.)
+    /// A loop that crosses itself is the kernel's own.
     #[test]
-    fn an_in_band_ring_run_winding_is_the_kernels_own_check() {
+    fn a_ring_run_that_crosses_itself_is_the_kernels_own_check() {
+        let gap = 3e-9_f64.sign_within(Band::new(1e-9, 1e-8).unwrap());
+        let unread = crate::LoopTurnUnread {
+            edges: [crate::LoopTurnEdge::Closing; 2],
+            gap: Indeterminate {
+                predicate: Some(crate::LOOP_TURN),
+                ..gap.unwrap_err()
+            },
+            crosses: true,
+        };
+        let err = super::super::loop_turn_refused(unread);
+        assert_defect(&err, SelfCheck::RingWinding, crate::LOOP_TURN);
+    }
+
+    /// A ring run that a movement could turn over: `(0,0) → (1,−h) →
+    /// (2,0)` closed by its chord, `h` 1.5 ε. The model is legal, so the
+    /// refusal names its two edges, not a kernel's defect. (The run is
+    /// hand-picked on the face; whether a join reaches one is not asked
+    /// here.)
+    #[test]
+    fn a_ring_run_that_could_be_turned_over_refuses_naming_its_edges() {
         let tol = Tol::witness();
         let b = band();
-        let h = b.zero() + b.escalate();
-        let prism = crate::test_support_fixtures::prism_z::<f64>(
-            &[(0.0, 0.0), (1.0, h), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)],
-            0.0,
-            1.0,
+        let t = crate::merge_faces::winding_arm_tests::tri(
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(1.0, -1.5 * b.zero(), 0.0),
+            Point3::new(2.0, 0.0, 0.0),
             tol,
         );
-        let body = &prism.body;
-        let start = |he| body.get_half_edge(he).unwrap().start;
-        let face = body.get_face(prism.top_face).unwrap();
-        let crate::LoopBoundary::Cycle { first } = body.get_loop(face.outer).unwrap().boundary
-        else {
-            panic!("the top face's outer loop is a cycle");
+        let l = t.body.get_loop(t.r#loop).unwrap();
+        let crate::LoopBoundary::Cycle { first } = l.boundary else {
+            panic!("the triangle's loop is a cycle");
         };
-        let cycle = body.loop_cycle(first).unwrap();
-        let h1 = *cycle
-            .iter()
-            .find(|&&he| {
-                start(he) == prism.top[0]
-                    && start(body.get_half_edge(he).unwrap().next) == prism.top[1]
-            })
-            .expect("the top loop runs (0,0) → (1,h)");
-        let h2 = body.get_half_edge(h1).unwrap().next;
-        let joiner = ChordJoiner::new(b);
-        let plan = joiner
-            .plan(body, (h1, h2), crate::chord_join::SegmentEdge::Locus(None))
-            .expect("the plan reads the prism's top loop");
-        let chord = joiner
-            .segment_curve(
-                &mut body.clone(),
-                &plan,
-                JoinLane::Planar,
-                crate::chord_join::Leave {
-                    at: [
-                        (h1, Vec3::new(1.0, 0.0, 0.0)),
-                        (h2, Vec3::new(-1.0, 0.0, 0.0)),
-                    ],
-                    datum: crate::chord_join::Datum::Germ,
-                },
-            )
-            .expect("a planar face's chord is straight")
-            .expect("the adjacent chords' between edges are no segment locus");
-        let up = super::IslandClosing::Planar(Vec3::new(0.0, 0.0, 1.0), &chord);
+        let cycle = t.body.loop_cycle(first).unwrap();
+        let start = |he| {
+            let v = t.body.get_half_edge(he).unwrap().start;
+            t.body
+                .get_point(t.body.get_vertex(v).unwrap().point)
+                .unwrap()
+                .x
+        };
+        let h1 = *cycle.iter().find(|&&he| start(he) == 0.0).unwrap();
+        let h2 = t.body.get_half_edge(h1).unwrap().next;
+        let chord = crate::chord_join::SegmentCurve::of((h1, h2), None);
         let err = super::ring_run_ccw(
-            (body, super::super::Operand::A),
-            prism.top_face,
+            (&t.body, super::super::Operand::A),
+            l.face,
             ((h1, h2), None),
-            up,
+            super::IslandClosing::Planar(Vec3::new(0.0, 0.0, 1.0), &chord),
             b,
         )
-        .expect_err("an in-band winding escalates");
-        assert_defect(&err, SelfCheck::RingWinding, "bool_ring_run_winding");
+        .expect_err("the run could be turned over");
+        assert!(
+            matches!(
+                err,
+                BooleanError::Escalated {
+                    decision: BooleanDecision::LoopTurn(
+                        [crate::LoopTurnEdge::Edge(_), crate::LoopTurnEdge::Closing]
+                            | [crate::LoopTurnEdge::Closing, crate::LoopTurnEdge::Edge(_)]
+                    ),
+                    ..
+                }
+            ),
+            "{err:?}"
+        );
+        let text = err.render(geom_brep::recourse::Reading::Build);
+        assert!(!text.contains(KERNEL_DEFECT_ENDING), "{text}");
     }
 
     /// **A planar ring run closed by a spline winds by the spline's own

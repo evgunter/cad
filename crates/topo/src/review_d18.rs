@@ -3714,7 +3714,10 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
     // to judge.
     for (l, _) in body.loops() {
         judge_read(capture, &mut census, "planar_loop_winding", || {
-            Ok(body.planar_loop_winding(l, Vec3::unit_z(), band).is_some())
+            Ok(matches!(
+                body.planar_loop_winding(l, Vec3::unit_z(), band),
+                crate::loop_winding::LoopWinding::Wound(_)
+            ))
         });
     }
     let q = Point3::new(0.5, 0.5, 0.0);

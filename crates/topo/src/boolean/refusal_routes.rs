@@ -142,12 +142,11 @@ pub enum BooleanDecision {
     /// Whether a split point lies on the circle it was placed on: a
     /// residual on a point the kernel placed.
     SplitPointOnCircle,
-    /// Which way a ring that a fate cut closes in a dropped coincident
-    /// face winds about the face's normal (`fate::winds_ccw`, its
-    /// signed area over its length): either definite sign passes, and a
-    /// ring that reads in band refuses rather than divide the face the
-    /// wrong way round.
-    CutRingWinding,
+    /// Which way a loop of a face turns (`crate::loop_winding::turn`),
+    /// where a movement by less than the tolerance could reverse it: the
+    /// two edges that such a movement could bring together, which the
+    /// diagnostic's margin is the distance between.
+    LoopTurn([crate::loop_winding::turn::LoopTurnEdge; 2]),
     /// Whether a length to measure an angle over is positive, at a gate
     /// that meters a reading by it.
     LeverArm(LeverArm),
@@ -914,12 +913,6 @@ const FLANK_SENSE: SizedDecision = SizedDecision {
 /// [`CORNER_SENSE`], [`BooleanDecision::BisectorSide`]).
 pub(crate) const CORNER_EDGES: &str = corner_edges!();
 
-/// The lever of a ring a fate cut cannot wind
-/// ([`BooleanDecision::CutRingWinding`]): the ring bounds the region the
-/// kept face holds of the dropped one, so moving the parts widens it.
-const CUT_RING_WINDING: &str = "move the parts so the region one coincident face holds of the other spans clearly more than \
-     the tolerance";
-
 /// **Which question the curved-extent scan asks of a sphere face**
 /// ([`BooleanDecision::Sphere`]). The scan takes no declarations; each
 /// question's pass set is its own, and each decided refusal ends as its
@@ -1024,6 +1017,20 @@ const CUT_LEVER: &str = "move the parts so the plane's circle on the sphere lies
 pub(crate) const EXTENT_LEVER: &str =
     "move them so their boundaries cross, or so their curved faces stand further apart";
 
+/// The Boolean's refusal of a loop whose turn is not read: the two edges
+/// that come together, or, of a loop that crosses itself, the kernel's
+/// own check, since the operation built that loop.
+pub(super) fn loop_turn_refused(unread: crate::LoopTurnUnread) -> super::BooleanError {
+    super::BooleanError::Escalated {
+        decision: if unread.crosses {
+            BooleanDecision::SelfCheck(SelfCheck::RingWinding)
+        } else {
+            BooleanDecision::LoopTurn(unread.edges)
+        },
+        diag: unread.gap,
+    }
+}
+
 /// **Which of the kernel's own checks escalated**
 /// ([`BooleanDecision::SelfCheck`]): each re-reads a margin an earlier
 /// decision fixed, or reads a quantity that cannot honestly be negative,
@@ -1046,8 +1053,9 @@ pub enum SelfCheck {
     /// margin decided a sign a norm cannot take. No caller's extent
     /// reads negative, so no declaration or move of the parts reads it.
     Normals,
-    /// Which way a ring run of the section winds
-    /// (`bool_ring_run_winding`): a zero area is a degenerate run
+    /// Which way a loop on a plane turns, where the loop crosses itself
+    /// (`crate::loop_winding::turn`), or a ring run on a curved face
+    /// (`bool_ring_run_winding`), whose zero area is a degenerate run
     /// (`JoinDesync`).
     RingWinding,
     /// Which way a one-vertex seam edge runs against its partner
@@ -1350,9 +1358,7 @@ impl BooleanDecision {
             Self::Crossing(decision) => decision.subject(),
             Self::VertexOnVertex => "whether two vertices coincide",
             Self::SplitPointOnCircle => "whether a split point lies on the circle it was placed on",
-            Self::CutRingWinding => {
-                "which way a ring that the cut of a coincident face closes winds"
-            }
+            Self::LoopTurn(_) => crate::loop_winding::turn::TURN_SUBJECT,
             Self::LeverArm(gate) => gate.subject(),
             Self::WallRoots(WallRung::AxisParallel) => {
                 "whether an edge runs parallel to a cylinder's axis"
@@ -1509,7 +1515,9 @@ impl BooleanDecision {
                 "distance between the vertices",
                 SizedPass::NonNegative,
             ),
-            Self::CutRingWinding => Ending::Lever(CUT_RING_WINDING),
+            // A smaller tolerance reads this loop and may bring another
+            // reading of the operation into the band.
+            Self::LoopTurn(_) => Ending::Lever(crate::loop_winding::turn::TURN_GAP.lever),
             // The arm passes on a positive length, and a zero-band one
             // is a size a smaller tolerance decides positive
             // (`geom_brep::enters`'s arm gate carries its margin).
@@ -1920,7 +1928,12 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::SplitPointOnCircle => {
                     vec![BooleanDecision::SplitPointOnCircle]
                 }
-                BooleanDecisionKind::CutRingWinding => vec![BooleanDecision::CutRingWinding],
+                BooleanDecisionKind::LoopTurn => {
+                    vec![BooleanDecision::LoopTurn([
+                        crate::LoopTurnEdge::Edge(EdgeKey::default()),
+                        crate::LoopTurnEdge::Closing,
+                    ])]
+                }
                 BooleanDecisionKind::Census => [
                     crate::CensusDecision::Touch,
                     crate::CensusDecision::SpanOverlap,
@@ -2527,12 +2540,9 @@ pub(in crate::boolean) mod tests {
                 .1,
             ),
             BooleanDecision::Census(decision) => (decision.subject(), Ending::Census(decision)),
-            BooleanDecision::CutRingWinding => (
-                "which way a ring that the cut of a coincident face closes winds",
-                Ending::Lever(
-                    "Recourse: move the parts so the region one coincident face holds of the \
-                     other spans clearly more than the tolerance",
-                ),
+            BooleanDecision::LoopTurn(_) => (
+                "which way a loop of a face turns where two of its edges come near each other",
+                Ending::Lever("Recourse: move those two edges clearly apart"),
             ),
         }
     }

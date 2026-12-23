@@ -408,7 +408,9 @@ use geom_brep::{CertCheck, CertifyError, SideLength};
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::one_line::on_one_line;
 use geom_core::tolerance::SESSION_BOX_EXTENT;
-use geom_core::{Band, BandError, Decide, Indeterminate, Margin, NOT_YET_ENDING, Real, Sign, Tol};
+use geom_core::{
+    Band, BandError, Decide, Indeterminate, Margin, NOT_YET_ENDING, NonzeroSign, Real, Sign, Tol,
+};
 use slotmap::{Key, SecondaryMap};
 
 use crate::attach::Named;
@@ -1576,14 +1578,10 @@ pub enum ValidationError {
     /// signed volume is itself winding-derived and therefore blind to
     /// a lone `sense` flip. (The curved kinds, analytic and spline, get the same
     /// statement from this check's curved arm,
-    /// [`Self::CurvedSenseInverted`] — M6-6.) `Zero` and escalated
-    /// windings are exempt (an orientation probe, not a thinness gate —
-    /// ε-tightening never flips valid → invalid; a genuinely
-    /// positive-area loop never classifies `Negative` under a
-    /// tighter ε). Examined on loops of `Line`, `Circle` and `Ellipse`
-    /// carriers, whose winding is exact (chord polygon plus each arc's
-    /// conic segment); a loop riding a spiric or NURBS carrier is not
-    /// examined.
+    /// [`Self::CurvedSenseInverted`] — M6-6.) A loop that encloses
+    /// nothing, and one whose turn is not read, are exempt
+    /// (`crate::loop_winding`): only a turn that is read, and is the wrong
+    /// one, refuses.
     LoopRoleInverted {
         /// The face whose loop roles disagree with the windings.
         face: FaceKey,
@@ -9283,49 +9281,24 @@ pub(crate) fn tier3_local_checks_marked<
     // region-bounding statement's PLANAR half, previously a documented
     // deferral of this battery: on every planar face, the outer loop
     // must wind positively around the outward normal and every cycle
-    // ring negatively (empty rings bound no area and are exempt;
-    // Zero/escalated windings are exempt). The
-    // margin is the Newell functional `n · Σ (pᵢ−p₀)×(pᵢ₊₁−p₀)` —
-    // twice the loop's signed enclosed area — through the reified
-    // `bool_ring_run_winding` predicate (the same margin the boolean
-    // join's ring lane and the merge role normalization decide on),
-    // metered to a LENGTH by the loop's perimeter: 2A/P, the region's
-    // mean width (audit F4; derivation at `crate::loop_winding`, the
-    // sum's one home).
+    // ring negatively. A loop that encloses nothing (an empty ring, a
+    // slit) bounds no area and is exempt, and so is one whose turn is not
+    // read, whose two edges come within reach of one movement by ε. The
+    // reading is `crate::loop_winding`'s, which the boolean join's ring
+    // lane and the merge's role assigner decide on as well.
     // A role inversion passes every volume gate (they are
     // role-invariant) but silently corrupts tessellation/export;
     // this closes that class structurally.
     //
-    // **Scope: loops of every carrier.** A
-    // bare vertex-chord Newell sum is the enclosed area only for
-    // straight boundaries — a 270° sector's chord quad self-crosses — so
-    // an arc enters exactly: `2A` is the chord Newell plus, per arc, its
-    // conic segment `axis · a·b · (Δ − sin Δ)` (`a = b = R` for a
-    // circle; an elliptic arc is the circle's affine image), odd in the
-    // signed span `Δ` and therefore carrying the traversal sign, and the
-    // perimeter lever is re-metered to the arcs' own lengths — exactly
-    // for a circle, and for an ellipse by the upper bound `|Δ|` times the
-    // larger semi-axis.
-    // An upper-bound lever shrinks the metered margin `2A/P`, so a thin
-    // elliptic region escalates where a circular one of the same width
-    // decides; escalation is exempt, so the bound can cost a verdict
-    // and never mint a wrong one. That arithmetic has
-    // one home, `crate::loop_winding`, which the merge's role assigner
-    // (`merge_faces`) decides on as well, so the checker falsifies a
-    // role by the very functional that assigned it — so an error IN the
-    // functional moves both sides together and this arm cannot see it.
-    // The independent guard is a row whose roles come from another
-    // derivation: `m5_s10_face_sense`'s extruded washer (roles from
-    // `profile`'s containment pass, chord terms zero) and its R ≠ 1,
+    // **Scope: loops of every carrier**, each edge by its own curve and
+    // never as its chord: a 270° sector's chord quad self-crosses.
+    // The checker falsifies a role by the very reading that assigned it,
+    // so an error IN the reading moves both sides together and this arm
+    // cannot see it. The independent guard is a row whose roles come from
+    // another derivation: `m5_s10_face_sense`'s extruded washer (roles
+    // from `profile`'s containment pass, chord terms zero) and its R ≠ 1,
     // Δ ≠ π crescent, which refuse the HONEST body under a mis-signed
-    // or mis-scaled arc term. A LINE-only loop is decided by the chord
-    // sum alone, the correction block structurally skipped.
-    //
-    // A spline edge and a spiric one enter the same way, by their own
-    // bulge and length bound (`crate::loop_winding`'s module docs: a
-    // non-rational spline's is exact through the exact rule's degrees; a
-    // rational spline's, a higher-degree one's and a spiric's a certified
-    // enclosure refined to a sign).
+    // or mis-scaled arc term.
     //
     // **The residue this arm does not examine**: a loop with an edge
     // read by its enclosure alone (a spiric, a rational spline, a
@@ -9362,21 +9335,18 @@ pub(crate) fn tier3_local_checks_marked<
         let outward = plane_outward_normal(face, normal).vec();
         for (role, l) in face.loop_roles() {
             let is_outer = role.is_outer();
-            // Only a DEFINITE wrong sign refuses (doc on the variant:
-            // Zero and escalated windings are exempt, so degenerate pillows
-            // stay legal and ε-tightening never flips valid → invalid).
+            // Only a turn that is READ, and is the wrong one, refuses (doc
+            // on the variant): degenerate pillows stay legal.
             let wrong = if is_outer {
-                Sign::Negative
+                NonzeroSign::Negative
             } else {
-                Sign::Positive
+                NonzeroSign::Positive
             };
-            // An empty ring and a loop the sum does not wind (banner:
-            // an enclosure-only edge with no certified enclosure) are
-            // not asked. Tier 3 runs on a body tier 1 cleared.
-            let Some(winding) = body.planar_loop_winding(l, outward, band) else {
-                continue;
-            };
-            if winding == Ok(wrong) {
+            // A loop that encloses nothing, one the kernel does not wind
+            // and one whose turn is not read are not asked (banner). Tier
+            // 3 runs on a body tier 1 cleared.
+            let turn = body.planar_loop_winding(l, outward, band);
+            if turn == crate::loop_winding::LoopWinding::Wound(Ok(wrong)) {
                 errors.push(ValidationError::LoopRoleInverted {
                     face: face_key,
                     r#loop: l,

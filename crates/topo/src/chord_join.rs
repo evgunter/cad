@@ -140,6 +140,7 @@ use crate::euler_ring::MekrSite;
 use crate::geometry::SurfaceKey;
 use crate::live::Proven;
 use crate::loop_side;
+use crate::loop_winding::LoopWinding;
 use crate::null::CurveGeom;
 #[cfg(test)]
 use crate::ring_path::path_parity;
@@ -543,6 +544,14 @@ pub enum JoinError {
         /// Its surface kind.
         kind: geom::SurfaceKind,
     },
+    /// Which way a loop on a plane turns is not read
+    /// ([`crate::LoopTurnUnread`]).
+    LoopTurn {
+        /// The face carrying the loop.
+        face: FaceKey,
+        /// The two edges that come together, and how near.
+        unread: crate::LoopTurnUnread,
+    },
     /// **Every path a ring's side was asked of on a curved face is
     /// degenerate**: a piece of each names no frame (a parallel through a
     /// point on its axis, a meridian centred on the torus's axis), or one
@@ -688,6 +697,7 @@ impl JoinError {
             | Self::SectionEndEscalated { diag, .. }
             | Self::TangentChordEscalated { diag, .. }
             | Self::TangentChordBendEscalated { diag, .. } => Ok(Refusal::Margin(*diag)),
+            Self::LoopTurn { unread, .. } => Ok(Refusal::Margin(unread.gap)),
             Self::SectionUnwalked(why) => Ok(why.refusal()),
             Self::RingHoming(why) => why.refusal(),
             // A tighter band may part each.
@@ -896,6 +906,7 @@ impl JoinError {
                     diag.ending(JOIN_RECOURSE)
                 )
             ),
+            Self::LoopTurn { unread, .. } => unread.written(at).fmt(f),
             // A fault ([`Self::refusal`]): the reduction admits no pose that
             // reaches it, so its ending is the kernel's, not a lever.
             Self::DegenerateSection { .. } => write!(
@@ -5592,6 +5603,7 @@ pub(crate) fn reads_loop_side<T: Decide>(surface: &geom::Surface<T>) -> bool {
 /// # Errors
 ///
 /// [`JoinError::RingIslandUnread`] on a face [`reads_loop_side`] does not
+/// read; [`JoinError::LoopTurn`] where a loop's turn on a plane does not
 /// read; [`JoinError::Escalated`] where no reading decides;
 /// [`JoinError::SectionInvariant`] where the readings disagree or every
 /// path reads in the zero band.
@@ -5613,10 +5625,11 @@ pub(crate) fn loop_holds_outer<T: Decide + crate::props::AtRestPolicy>(
             let face_data = body.get_face(face).ok_or_else(|| corrupt_face(face))?;
             let winding =
                 |l: LoopKey, normal: Vec3<T>| match body.planar_loop_winding(l, normal, band) {
-                    Some(Ok(sign @ (Sign::Positive | Sign::Negative))) => Ok(sign),
-                    Some(Err(diag)) => Err(escalated(diag)),
-                    _ => Err(invariant(
-                        "a one-site loop's walled-off conic does not wind definitely on its plane",
+                    LoopWinding::Wound(turn) => {
+                        turn.map_err(|unread| JoinError::LoopTurn { face: oldf, unread })
+                    }
+                    LoopWinding::EnclosesNothing | LoopWinding::Unsupported(_) => Err(invariant(
+                        "a one-site loop's walled-off conic encloses nothing on its plane",
                     )),
                 };
             let normal = plane.axis();

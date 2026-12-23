@@ -20,7 +20,7 @@
 //! read-only query; [`super::split`] on the same body splits it whole
 //! too and sorts each side into solids.
 
-use geom_core::{Decide, Indeterminate, Point2, Point3, Real, Vec2, Vec3};
+use geom_core::{Decide, Point2, Point3, Real, Vec2, Vec3};
 
 use super::join::SectionKind;
 use super::section_loops::{self, NestFault, SenseFault};
@@ -171,14 +171,14 @@ pub enum SectionError<T: Real> {
     /// mint.
     KnifeEdge(KnifeEdge),
     /// Whether a section polygon is an outline or a hole cannot be
-    /// read: its winding is in the band or decided zero (`diag`, the
-    /// margin it was decided on), or (`None`) unread because the polygon
-    /// carries an edge the winding does not read (`crate::loop_winding`).
+    /// read: which way it turns is not read (`unread`), or (`None`) it
+    /// encloses nothing or carries an edge the winding does not read
+    /// (`crate::loop_winding`).
     WindingUndecided {
         /// A corner of the polygon.
         corner: Point3<T>,
-        /// The winding's diagnostic, when the band decided it.
-        diag: Option<Indeterminate>,
+        /// The two edges of the polygon that come together, and how near.
+        unread: Option<crate::LoopTurnUnread>,
     },
     /// A hole of the section no outline is decided to enclose
     /// ([`super::UnplacedHole`], `hole` a corner of it), as the split
@@ -216,16 +216,18 @@ impl<T: Real> SectionError<T> {
                  plane off the tangency"
             ),
             Self::WindingUndecided {
-                diag: Some(diag), ..
+                unread: Some(unread),
+                ..
             } => write!(
                 f,
                 "{}",
-                diag.undecided(
-                    "whether a polygon of the section is an outline or a hole",
-                    diag.lever_ending(SECTION_PLANE_RECOURSE),
+                unread.gap.undecided(
+                    "whether a polygon of the section is an outline or a hole where two of its \
+                     edges come near each other",
+                    unread.gap.lever_ending(SECTION_PLANE_RECOURSE),
                 )
             ),
-            Self::WindingUndecided { diag: None, .. } => write!(
+            Self::WindingUndecided { unread: None, .. } => write!(
                 f,
                 "whether a polygon of the section is an outline or a hole cannot be read: it \
                  has an edge whose winding the kernel does not read (spiric edges pinched near \
@@ -345,8 +347,8 @@ where
         let corner = points[0];
         let outline = match section_loops::loop_sense(&red.body, section.below_loop, normal, band) {
             Ok(outline) => outline,
-            Err(SenseFault::Undecided(diag)) => {
-                return Err(SectionError::WindingUndecided { corner, diag });
+            Err(SenseFault::Undecided(unread)) => {
+                return Err(SectionError::WindingUndecided { corner, unread });
             }
         };
         let chart = |w: Vec3<F::Scalar>| Vec2::new(w.dot(u), w.dot(v));
@@ -384,7 +386,10 @@ where
                 // The split's carrier gate admits no spiric or NURBS edge,
                 // and its nesting reads none.
                 HalfCarrier::Unread => {
-                    return Err(SectionError::WindingUndecided { corner, diag: None });
+                    return Err(SectionError::WindingUndecided {
+                        corner,
+                        unread: None,
+                    });
                 }
             });
         }
@@ -595,6 +600,14 @@ mod winding_ending {
 
     use super::SectionError;
 
+    fn unread(gap: Indeterminate) -> crate::LoopTurnUnread {
+        crate::LoopTurnUnread {
+            edges: [crate::LoopTurnEdge::Closing; 2],
+            gap,
+            crosses: false,
+        }
+    }
+
     /// **An undecided section winding ends in the section's lever
     /// alone**, as its unreadable sibling does: no tolerance on a read
     /// margin, the unreadable-margin note on poison.
@@ -604,13 +617,14 @@ mod winding_ending {
         let read = 3e-9_f64.sign_within(band).unwrap_err();
         let text = SectionError::<f64>::WindingUndecided {
             corner: Point3::origin(),
-            diag: Some(read),
+            unread: Some(unread(read)),
         }
         .render(geom_brep::recourse::Reading::Build);
         assert_eq!(
             text,
             format!(
-                "whether a polygon of the section is an outline or a hole is undecided: {}. \
+                "whether a polygon of the section is an outline or a hole where two of its \
+                 edges come near each other is undecided: {}. \
                  Recourse: move the section plane",
                 read.payload()
             )
@@ -621,7 +635,7 @@ mod winding_ending {
         };
         let text = SectionError::<f64>::WindingUndecided {
             corner: Point3::origin(),
-            diag: Some(poisoned),
+            unread: Some(unread(poisoned)),
         }
         .render(geom_brep::recourse::Reading::Build);
         assert!(

@@ -832,13 +832,17 @@ tiers".
   edges that the operation holds as one place. A loop with nothing left
   encloses nothing, and any order it needs is the record's. *Today's
   means* is the reading of a shell's role ([coincidence.booleans]): off a
-  ray in the face's surface aimed at one of the loop's edges, and where
-  no ray reads, off the certified sign of its area, widened by what such
-  a movement can change as a claim on a volume is ([tolerance.measure]).
-  Where neither reads, the reading refuses, naming two edges that the
-  movement could bring together. It does not ask how thin the loop is:
-  the finished body's pairs are asked that ([topology.census]). *Not
-  yet:* the turn is read off the loop's mean width
+  ray in the face's surface from the middle of one of the loop's edges,
+  to a point ε or farther from every edge that the loop winds round, and
+  where no ray reads, off the certified sign of its area, widened by what
+  such a movement can change as a claim on a volume is
+  ([tolerance.measure]). Where neither reads, the reading refuses, naming
+  two edges that the movement could bring together. It does not ask how
+  thin the loop is: the finished body's pairs are asked that
+  ([topology.census]). *Not yet:* on a curved face's chart the turn is
+  read off the loop's mean width; `certify_section_area` and the sweep's
+  `loop_turn` keep copies of the sum; and check 6 passes a loop whose
+  turn is not read
   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it

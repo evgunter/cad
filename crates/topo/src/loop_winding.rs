@@ -192,18 +192,24 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         normal: Vec3<T>,
         band: geom_core::Band,
     ) -> LoopWinding {
+        Self::winding_of(self.loop_sides(l), normal, band)
+    }
+
+    /// What is left of loop `l` (module docs): nothing, of a lone vertex.
+    #[track_caller]
+    fn loop_sides(&self, l: LoopKey) -> (Vec<Side<'_, T>>, usize) {
         // loop-discard: audited — the discarded variant is answered by name, not passed over: a
-        // lone vertex encloses nothing, which every reader has an arm for
+        // lone vertex has no edge, so nothing of it is left
         let crate::entity::LoopBoundary::Cycle { first } =
             crate::live::proven(&self.loops, l, EntityId::Loop).boundary
         else {
-            return LoopWinding::EnclosesNothing;
+            return (Vec::new(), 0);
         };
         let walk = self.winding_walk(first, EntityId::Loop(l), "first", |_, next| next == first);
         let Some(cycle) = walk else {
             unreachable!("a cycle walk ends where it closes")
         };
-        Self::winding_of(self.sides_of(&cycle), normal, band)
+        self.sides_of(&cycle)
     }
 
     /// Which way the open run `h1 → h2` — the `next`-order arc from `h1`
@@ -232,6 +238,20 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         normal: Vec3<T>,
         band: geom_core::Band,
     ) -> Result<LoopWinding, RunMissesEnd> {
+        Ok(Self::winding_of(
+            self.run_sides((h1, h2), closing)?,
+            normal,
+            band,
+        ))
+    }
+
+    /// What is left of the run `h1 → h2` and its `closing` (module docs).
+    #[track_caller]
+    fn run_sides<'a>(
+        &'a self,
+        (h1, h2): (HalfEdgeKey, HalfEdgeKey),
+        closing: RunClosing<'a, T>,
+    ) -> Result<(Vec<Side<'a, T>>, usize), RunMissesEnd> {
         let start = crate::live::proven(&self.half_edges, h1, EntityId::HalfEdge).start;
         let run = self
             .winding_walk(h1, EntityId::HalfEdge(h1), "next", |he, _| he == h2)
@@ -251,7 +271,31 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 curve,
             });
         }
-        Ok(Self::winding_of((sides, dropped), normal, band))
+        Ok((sides, dropped))
+    }
+
+    /// Loop `l`'s region.
+    #[cfg(test)]
+    pub(crate) fn planar_loop_region(&self, l: LoopKey, normal: Vec3<T>) -> Region<'_, T> {
+        let (sides, dropped) = self.loop_sides(l);
+        let Ok(region) = Region::of(sides, dropped, normal) else {
+            unreachable!("a test's loop has a reading for each edge")
+        };
+        region
+    }
+
+    /// The run `h1 → h2`'s [`turn::Region::measure`], closed by `closing`.
+    #[cfg(test)]
+    pub(crate) fn planar_run_measure(
+        &self,
+        run: (HalfEdgeKey, HalfEdgeKey),
+        closing: RunClosing<'_, T>,
+        normal: Vec3<T>,
+    ) -> Option<(T, T)> {
+        let Ok((sides, dropped)) = self.run_sides(run, closing) else {
+            unreachable!("a test's run reaches its end")
+        };
+        Region::of(sides, dropped, normal).ok()?.measure()
     }
 
     /// Which way one closed curve, run with its parameter, turns about
@@ -419,9 +463,52 @@ pub(crate) fn winding_refined<R: Copy, E>(
     ))
 }
 
+/// The winding of the steps' chain, each a start and the curve that
+/// leaves it (`None` for a chord), to `end`, and back to the first start
+/// by a chord where `closes`.
+#[cfg(test)]
+fn wind_steps<T: crate::props::AtRestPolicy>(
+    steps: &[(geom_core::Point3<T>, Option<Traversed<'_, T>>)],
+    end: geom_core::Point3<T>,
+    closes: bool,
+    normal: Vec3<T>,
+    band: geom_core::Band,
+) -> LoopWinding {
+    Body::winding_of((step_sides(steps, end, closes), 0), normal, band)
+}
+
+/// [`wind_steps`]' sides.
+#[cfg(test)]
+fn step_sides<'a, T: Real>(
+    steps: &[(geom_core::Point3<T>, Option<Traversed<'a, T>>)],
+    end: geom_core::Point3<T>,
+    closes: bool,
+) -> Vec<Side<'a, T>> {
+    let ends = steps.iter().skip(1).map(|s| s.0).chain([end]);
+    let side = |from, to, curve| Side {
+        name: LoopTurnEdge::Closing,
+        from,
+        to,
+        curve,
+    };
+    let mut sides: Vec<_> = steps
+        .iter()
+        .zip(ends)
+        .map(|(&(from, curve), to)| side(from, to, curve))
+        .collect();
+    if closes {
+        sides.push(side(end, steps[0].0, None));
+    }
+    sides
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod spiric_rows;
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod spline_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod turn_rows;

@@ -610,8 +610,8 @@ which is what actually moves the number.
 | boolean/join.rs (`foot_travel`, for `along_facing` and `edge_facing`) | bool_join_foot_ahead | the carrier parameter from one site's foot to the other's, the way the germ leaves, metered by a floor on the carrier's speed between the two feet | m | OK |
 | boolean/join.rs (`along_sign`) | bool_join_foot_travel | a DIFFERENCE of two such parameters, metered by that speed: which partner's foot the germ reaches first | m | OK |
 | boolean/join.rs (`along_sign`) | bool_join_line_travel | a DIFFERENCE of two partners' foot parameters on a straight germ's line, each the germ's unit direction · the chord to the partner: which partner the germ reaches first | m | OK |
-| boolean/join.rs (`ring_run_ccw`, through `Body::planar_run_winding_decided`) | bool_ring_run_winding | (n̂ · Newell sum, each curved edge's bulge added) / run perimeter, the closing curve's length included — 2A/P, the run's mean width | m | FIXED (F4; was a bare **m² AREA**) |
-| boolean/fate.rs (`chord`, through `Body::planar_run_winding_decided`; `circular`, through `Body::closed_curve_winding`) | bool_ring_run_winding | the same sum over the ring a kept edge closes, its own curve the closing one: 2A/P, the mean width of the piece the cut makes | m | OK |
+| boolean/join.rs (`ring_run_ccw`, through `Body::planar_run_winding`) | loop_turn_clearance / _winding / _area / _gap, recorded as `loop_turn` | a clearance less ε, an angle less a half turn, an area less what a movement by ε changes; the gap between two edges | m / rad / m² (sign alone), m | OK (F4) |
+| boolean/fate.rs (`chord`, through `Body::planar_run_winding`; `circular`, through `Body::closed_curve_winding`) | loop_turn, as above | the same reading of the ring a kept edge closes, its own curve the closing one | as above | OK (F4) |
 | boolean/ops.rs:1194–1480 | bool_sphere_* | radius/gap differences; sin × radius | m | OK |
 | geom-brep/plane_eq.rs | plane_eq_parallel | sin(n̂1,n̂2) × arm | m | OK |
 | geom-brep/plane_eq.rs | plane_eq_orient | cos(n̂1,n̂2) × arm | m | FIXED (was bare cosine) |
@@ -710,8 +710,8 @@ which is what actually moves the number.
 | census.rs:812/831 | pm_census_confirm_* | distances / residuals | m | OK |
 | census.rs (`edge_vertex_at`, from the edge-on-face and collinear-overlap bound backings) | pm_census_bound_end | `s` and `len − s`: a bound's position along the edge's unit direction from `v0`, and its distance from `v1` (`len` the chord length the direction was normalised by) | m | OK |
 | census.rs (`any_boundary_vertex_at`) | pm_census_bound_vertex | `‖p_w − q‖`, a boundary vertex's distance from the bound's point (`Margin::norm3`) | m | OK |
-| merge_faces.rs (`merged_outline_ring`, through `Body::planar_loop_winding_decided`) | bool_ring_run_winding | (n̂ · Newell sum, each curved edge's bulge added) / loop perimeter | m | FIXED (F4) |
-| splitting/section_loops.rs (`loop_sense`, through `Body::planar_loop_winding_decided`, a decided zero refused as the gate's rejection of its margin) and chord_join.rs (`RimSide::holds_outer`, through `Body::planar_loop_winding`) | bool_ring_run_winding | the same margin, of a section loop and of a one-site loop's two sides | m | OK (F4's one home, `crate::loop_winding`) |
+| merge_faces.rs (`merged_outline_ring`, through `Body::planar_loop_winding`) | loop_turn, as above | the same reading of each loop of the merged face | as above | OK (F4) |
+| splitting/section_loops.rs (`loop_sense`) and chord_join.rs (`loop_holds_outer`), through `Body::planar_loop_winding` | loop_turn, as above | the same reading, of a section loop and of a one-site loop's two sides | as above | OK (F4) |
 | pcurves/decision.rs (`spline_gap_closes`: `chart_u_arm`, `v_meter`) | pcurve_loop_continuity | a SPLINE chart's (`Nurbs`/`Approx`) joint gap, on the sheet lifted by the joint's `u` and `v` periods where the net closes in each: Δu × `chart_u_arm` and Δv × `v_meter`, `geom_brep::chart_stretch_sup`'s `(sup \|S_u\|, sup \|S_v\|)`, the chart's own metre stretch | m | OK (`metered_sup` door: an escape metred through a certified upper bound can only refuse) |
 | pcurves/decision.rs (`near_pole_gap_closes`: `joint_arm`) | pcurve_loop_pole_gap | at a joint whose orbit marks missed (undecided, or the gap on one) at a band-sized lever (`lever_periods`; a vertex near a pole, or off a narrow cone's apex by more than the band with its lever `|p − apex|·sin α` under it): (gap − m·step) × the vertex's own distance from the axis, for the offsets m of the joint's `Orbit` (`Periods`: 0, ±1 whole periods; `HalfPeriodsWithTwin` where the image has a sphere twin: 0, ±1, ±2 half periods), then the two branches astride the mark the marks' walk stopped on (`Period::decide`), each a lift of the one point. Zero takes m; an offset in band, where none closes, escalates over the marks' decided on-mark miss | m | OK (`metered_sup` door; the rate is the vertex's own distance from the axis, exact there, so an escape it admits is ≤ ε in metres at that vertex) |
 | pcurves/decision.rs (`joint_has_room`: `axis_distance`) | loop_windings_joint_room | `loop_windings`' room fence, per joint off the singular set: a quarter of the chord two of the joint's chart ends would span half the orbit's step apart, `sin(step/4)/2` (`sin(π/4)/2` on a sphere, `1/2` on a cylinder, cone or torus) × the ends' least distance from the axis, `d − 2ε` at the vertex's own `d` | m | OK (levered door). It is an escape claim on the conservative side: only a definite `Positive` admits, so the chord `2·(d − 2ε)·sin(step/4)` is past four times the band's escalation, `4·K·ε > 4ε`, the joint bound, at every `K > 1`: no two chart ends of the joint lie half a step apart, and the decided integer is the joint's own. A spline chart is exempt: its joints decided their lifted chart-space gap |
@@ -734,7 +734,7 @@ which is what actually moves the number.
 | `geom-core` `linalg/rigid_motion.rs` (`RigidMotion::check_rigid`, the `f64` door a raw map is admitted at; a motion minted by construction asks none; the translation's finiteness is `Real::is_bounded`, as at the mints, and not a band decision) | transform_rigid_* (7 residuals) | unit-column/orthogonality/det residuals, at `f64` alone: within their own rounding (`rounding_charge` of the term bound, the admission floor's statement) the map is admitted as given, and beyond it refused; nothing is decided against any band, and no box scalar has the door (fork 258) | — | OK (no band; F10 retired) |
 | validate.rs:1662/1847 | planar_face/boundary_residual | plane residuals | m | OK |
 | validate.rs:1795 | tangent_second_order | κ_rel × arm²/2 | m | OK |
-| validate.rs (check 6's planar arm, through `Body::planar_loop_winding`) | bool_ring_run_winding | (outward · Newell sum, each curved edge's bulge added) / loop perimeter | m | FIXED (F4) |
+| validate.rs (check 6's planar arm, through `Body::planar_loop_winding`) | loop_turn, as above | the same reading of each loop of a planar face | as above | OK (F4) |
 | validate.rs (check 7, `PLUS_V_SIGN` → `props::role_walk_set` → `props::read_sign`) | positive_volume_exact | the solid's volume, its certified enclosure's sign alone: `Margin::sign_of` against `Band::enclosure_sign()` (D10's bandless sign read) | — | OK (no length is held against the band, so there is no dimension to convert) |
 | geom-brep sector_shape.rs (the three rungs) | sector_arm / sector_reflex / sector_straight | arm = shorter bounding chord (m); sin/cos × arm | m | OK — ONE implementation since the S5 sector-predicate unit, and since #652 ONE name set: the former `bool_sector_*` / `split_sector_*` pairs were the same computation on the same quantity, which is why this was already one row |
 | sector_shape.rs (`apex_shape`) | sector_apex_tilt / sector_apex_window | `sin α·‖n_r‖` levered by the arm (m): how far the plane's side varies round a cone's apex rulings; `2 sin α·sin(Δφ/2)` levered by the arm (m): the chord between two rulings' points a lever out, the window's width and an extremal ruling's distance in from each bound | m | OK (SPLITDOOR) |
@@ -1073,36 +1073,35 @@ speculative — each row below states what it measured):
   area B), so it flags the plate's 3 mm cube at 1e-9 and 1e-12 and not
   at 1e-6 (`test_support_volume`'s module docs; its
   `the_slack_is_eps_over_the_operands_boundary` pins the slack).
-- **F4** `bool_ring_run_winding` (one predicate, six readers — the
-  boolean join's ring lane `ring_run_ccw`, the fate cut's ring
-  (`boolean/fate.rs`, `chord` and `circular`), the merge's role assigner
-  `merged_outline_ring`, tier 3's check 6 planar arm, the splitter's
-  `section_loops::loop_sense` and the chord joiner's
-  `RimSide::holds_outer` — and one arithmetic home,
-  `crate::loop_winding`, which all six read): the Newell AREA is
-  divided by the region's boundary PERIMETER, giving `2A/P` — the
-  ring's MEAN WIDTH, the distance the boundary would have to move to
-  sweep the enclosed region away, and the same quantity
-  `split_section_area` already meters. The canonical derivation lives
-  in `crate::loop_winding`'s module docs; the sites cross-reference it.
-  The perimeter is arc-aware: each curved edge contributes an upper
-  bound on its length over its own stretch
-  (`geom::carrier_speed::length_hi`, and `props::spiric_length_bound`
-  for a spiric) — a circle's exact arc length; an ellipse's window
-  speed summed over 32 equal pieces of its span; a spline's
-  quotient-piece speed bound summed over the pieces of each knot span
-  its interval covers; a spiric's piecewise bound at the enclosure's
-  piece count. The lever is two-sided: an over-large P brings a real
-  region's margin under ε, which is decided Zero, so no edge is
-  charged for its whole carrier's fastest stretch (measured before
-  that held for a spline: 85× to 2500× the length, and Zero on regions
-  26ε to 5 mm wide). For an open run, the join's or the fate cut's, the perimeter
-  includes the curve that closes it. This retires an
-  EXECUTED in-band refusal: at ε = 1e-6 the mm pocket-subtract twin
-  refused typed on a 2e-6 m² margin inside Band{1e-6, 1e-5}; the same
-  decisions now carry 5e-4 / 7.5e-4 / 1e-3 m and compute on every ε row
-  in the hosted matrix. `rim_dim_boolean_twins`'s three-outcome F4
-  signature match is deleted, and the predicate is pinned LINEAR.
+- **F4** `loop_turn` (one reading, six readers: the boolean join's ring
+  lane `ring_run_ccw`, the fate cut's ring (`boolean/fate.rs`, `chord`
+  and `circular`), the merge's role assigner `merged_outline_ring`, tier
+  3's check 6 planar arm, the splitter's `section_loops::loop_sense` and
+  the chord joiner's `loop_holds_outer`; one home,
+  `crate::loop_winding::turn`, whose module docs hold the proofs). The
+  sites decided first on a bare Newell AREA, and then on that area over
+  the loop's perimeter, `2A/P`, a mean width that is no distance
+  (`[tolerance.margins]`). Now nothing divides the one by the other. Four
+  decisions, each inside `k_stats::read_in_turn`, which keeps the turn
+  once as `loop_turn`:
+  - `loop_turn_clearance`: how far a point stands from every edge, less
+    ε. Its sign alone is read, since ε is what the promise names.
+  - `loop_turn_winding`: the angle the loop is seen under from that
+    point, less half a turn. The angle is a whole number of turns, so the
+    sign alone settles which.
+  - `loop_turn_area`: twice the signed area, less twice what a movement
+    by less than ε can change it by, `ε·P + π·ε²` for each edge left out;
+    or less the disc about the point above, whose turn the area has to
+    agree with. An area against an area, for its sign alone. The length
+    `P` is an upper bound of each curved edge's over its own stretch
+    (`geom::carrier_speed::length_hi`, and `props::spiric_length_bound`
+    for a spiric); an over-large one can only make the area refuse.
+  - `loop_turn_gap`: the distance between the two edges that a refusal
+    names, in metres on the run's band.
+
+  A chart's winding (`chart_island_winding`, `spline_trim::chart_side`)
+  is still a mean width under `bool_ring_run_winding`
+  (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 Flagged, NOT fixed here (dispositions):
 
@@ -2642,6 +2641,22 @@ Flagged, NOT fixed here (dispositions):
   an escalation on a ring that was placed. **Carried as `k_stats::unlogged("F59", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
   `topo` `pcurves::rings::tests::picking_a_rings_point_leaves_nothing_on_the_log`.
+
+- **F60** (added by SCALAR's planar loop reader)
+  `topo/src/loop_winding/turn.rs`, three choices of the reader of a
+  loop's turn, each for its sign alone: whether a piece of a curved edge
+  is cut again (`loop_turn_piece`, a clearance less ε or a length less a
+  share of it), which pair of edges a refusal names (`loop_turn_nearer`,
+  the difference of two distances), and which piece count an area is
+  read at (`loop_turn_enclosure_refine`, an area less an area). What
+  keeps them off the logged doors is that no answer rests on one. The
+  pieces kept are held to ε together by `loop_turn_clearance`; every
+  count's enclosure holds the one area, which `loop_turn_area` decides;
+  and any pair is a true pair, whose distance `loop_turn_gap` reads.
+  Logged, a wide piece would leave an escalation beside a turn that its
+  halves read. **Carried as `k_stats::choose(.., "F60")`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
+  `topo` `loop_winding::turn_rows::the_record_holds_the_turn_once`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

@@ -1410,18 +1410,17 @@ pub enum SplitFinishError {
         /// station reads a corner.
         mixed: Option<geom_brep::MixedStations>,
     },
-    /// A section loop's winding about its chart normal has no sign, so
-    /// the section face's material side cannot be read: in the band, or
-    /// decided zero (`diag`, the margin it was decided on), or (`None`)
-    /// unread because the loop carries an edge the winding does not
-    /// read. The split's carrier gate admits only line,
+    /// Which way a section loop turns about its chart normal is not
+    /// read, so neither is the section face's material side (`unread`),
+    /// or (`None`) the loop encloses nothing or carries an edge the
+    /// winding does not read. The split's carrier gate admits only line,
     /// circle and ellipse edges, so every section edge is one the
     /// winding reads.
     SectionWindingUndecided {
         /// The null face the section loop bounds.
         face: FaceKey,
-        /// The winding's diagnostic, when the band decided it.
-        diag: Option<geom_core::Indeterminate>,
+        /// The two edges of the loop that come together, and how near.
+        unread: Option<crate::LoopTurnUnread>,
     },
     /// The plane is tangent to a curved face along the section's
     /// boundary with the two faces' materials OPPOSED: a wedge end the
@@ -1835,14 +1834,17 @@ impl SplitFinishError {
                 super::SPLIT_COINCIDENCE_RECOURSE
             ),
             Self::SectionWindingUndecided {
-                diag: Some(diag), ..
-            } => diag
+                unread: Some(unread),
+                ..
+            } => unread
+                .gap
                 .undecided(
-                    "which side of a cut face is material",
-                    diag.lever_ending(super::SPLIT_COINCIDENCE_RECOURSE),
+                    "which side of a cut face is material where two of its edges come near \
+                     each other",
+                    unread.gap.lever_ending(super::SPLIT_COINCIDENCE_RECOURSE),
                 )
                 .fmt(f),
-            Self::SectionWindingUndecided { diag: None, .. } => write!(
+            Self::SectionWindingUndecided { unread: None, .. } => write!(
                 f,
                 "which side of a cut face is material cannot be read: its outline has \
                  an edge whose winding the kernel does not read (spiric edges pinched \
@@ -3017,8 +3019,8 @@ fn section_sense<T: crate::props::AtRestPolicy>(
     band: geom_core::Band,
 ) -> Result<bool, SplitFinishError> {
     section_loops::loop_sense(body, l, normal, band).map_err(|fault| match fault {
-        section_loops::SenseFault::Undecided(diag) => {
-            SplitFinishError::SectionWindingUndecided { face, diag }
+        section_loops::SenseFault::Undecided(unread) => {
+            SplitFinishError::SectionWindingUndecided { face, unread }
         }
     })
 }
@@ -3714,7 +3716,11 @@ mod escalation_endings {
                 },
                 SplitFinishError::SectionWindingUndecided {
                     face: FaceKey::default(),
-                    diag: Some(diag),
+                    unread: Some(crate::LoopTurnUnread {
+                        edges: [crate::LoopTurnEdge::Closing; 2],
+                        gap: diag,
+                        crosses: false,
+                    }),
                 },
             ] {
                 let text = refusal.render(geom_brep::recourse::Reading::Build);

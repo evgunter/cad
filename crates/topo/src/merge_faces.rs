@@ -46,9 +46,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom::Surface;
 use geom::SurfaceKind;
-use geom_brep::recourse::{Reading, RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
+use geom_brep::recourse::{Reading, RefusedArm, Unsized};
 use geom_core::k_stats::{AttemptEnd, Ended, detached, read_in_turn, splice};
-use geom_core::{Band, BandError, Decided, Indeterminate, Sign, Tol};
+use geom_core::{Band, BandError, Indeterminate, NonzeroSign, Sign, Tol};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
@@ -58,7 +58,7 @@ use crate::euler::EulerOpError;
 use crate::face_normal::{face_outward_normal, face_plane};
 use crate::geometry::SurfaceKey;
 use crate::live::{BoundaryMember, linked, proven};
-use crate::loop_winding::{LoopWinding, WINDING_PREDICATE};
+use crate::loop_winding::{LoopWinding, turn};
 use crate::pcurves::RingPlacementError;
 use crate::validate::{ValidationError, validate_closed};
 use geom_brep::{CarrierEqError, PlaneRung};
@@ -609,10 +609,9 @@ pub enum MergeCoplanarError {
     /// positively-wound outline, so the outer/ring roles cannot be
     /// assigned; refused rather than guessed. The intra-face `kemr`
     /// designates its ring provisionally and the winding resolves it.
-    /// A zero winding that leaves no outline is not this variant: it
-    /// is the winding decision's own band-decided refusal,
+    /// A loop whose turn is not read is not this variant: it is
     /// [`MergeCoplanarError::Escalated`] with
-    /// [`MergeDecision::LoopWinding`] and the winding's margin.
+    /// [`MergeDecision::LoopTurn`].
     MergedFaceRoleAmbiguous {
         /// The merged survivor face.
         face: FaceKey,
@@ -1325,9 +1324,10 @@ pub enum MergeDecision {
     /// band, where the face-pair door decides neither one carrier nor
     /// two.
     NeighbourCoincidence,
-    /// Which way a loop of the merged face winds about its normal,
-    /// which decides the outline among its loops.
-    LoopWinding,
+    /// Which way a loop of the merged face turns about its normal,
+    /// which decides the outline among its loops: the two edges of it
+    /// that come together ([`crate::LoopTurnUnread`]).
+    LoopTurn([crate::LoopTurnEdge; 2]),
 }
 
 impl MergeDecision {
@@ -1340,7 +1340,7 @@ impl MergeDecision {
             Self::NeighbourCoincidence => {
                 "whether the two faces either side of an edge lie on one surface"
             }
-            Self::LoopWinding => "which way a loop of the merged face winds about its normal",
+            Self::LoopTurn(_) => turn::TURN_SUBJECT,
         }
     }
 
@@ -1353,23 +1353,10 @@ impl MergeDecision {
                 crate::boolean::BooleanDecision::Neighbours(rung).recourse(diag)
             }
             Self::NeighbourCoincidence => crate::boolean::refusal_routes::neighbour_ending(diag),
-            Self::LoopWinding => LOOP_WINDING.recourse(arm, at),
+            Self::LoopTurn(_) => turn::TURN_GAP.recourse(arm, at),
         }
     }
 }
-
-/// The winding decision: its margin is the loop's signed area over its
-/// length. A positive loop is an outline, a negative one a hole, and a
-/// zero one neither, so it passes on either nonzero sign. Its zero arm
-/// refuses where the zero winding leaves the merged face no outline
-/// ([`Body::merged_outline_ring`]), with the margin it was decided on.
-const LOOP_WINDING: SizedDecision = SizedDecision {
-    lever: "reshape the merged faces so each loop of the result clearly encloses an area",
-    size: "area a loop encloses over its length",
-    passes: SizedPass::NonZero,
-    side: RefusedSide::Lever,
-    no_size: None,
-};
 
 impl MergeCoplanarError {
     pub(crate) fn write(
@@ -3512,32 +3499,6 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         }
     }
 
-    /// [`Body::planar_loop_winding_decided`], in this door's error
-    /// vocabulary: an in-band margin escalates. The decided sign keeps
-    /// its margin, which a zero winding's refusal quotes. `normal` is
-    /// the face's OUTWARD normal.
-    ///
-    /// # Panics
-    ///
-    /// Where the walk is torn (D2 row 4).
-    fn loop_winding(
-        &self,
-        l: LoopKey,
-        normal: geom_core::Vec3<T>,
-        band: Band,
-    ) -> Result<LoopWinding<Decided>, MergeCoplanarError> {
-        let winding = self.planar_loop_winding_decided(l, normal, band);
-        match winding {
-            LoopWinding::Empty => Ok(LoopWinding::Empty),
-            LoopWinding::Unsupported(why) => Ok(LoopWinding::Unsupported(why)),
-            LoopWinding::Wound(Ok(decided)) => Ok(LoopWinding::Wound(decided)),
-            LoopWinding::Wound(Err(diag)) => Err(MergeCoplanarError::Escalated {
-                decision: MergeDecision::LoopWinding,
-                diag,
-            }),
-        }
-    }
-
     /// Which of the merged survivor's rings is its outline, decided by
     /// winding (doc at the call site): the unique positively-wound
     /// cycle is the outer loop. `Some(i)` means ring `i` must swap into
@@ -3554,17 +3515,14 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// When no loop is the unique outline, the verdict that left none,
     /// in this order:
     ///
+    /// - a loop whose turn is not read: [`MergeCoplanarError::Escalated`]
+    ///   ([`MergeDecision::LoopTurn`]), since it may be the outline;
     /// - several positive windings:
     ///   [`MergeCoplanarError::MergedFaceRoleAmbiguous`]
     ///   ([`OutlineVerdict::SeveralPositive`]);
-    /// - no positive winding and a zero one:
-    ///   [`MergeCoplanarError::Escalated`] ([`MergeDecision::LoopWinding`],
-    ///   the zero winding's own margin), the winding decision's
-    ///   band-decided refusal, named before a loop the kernel does not
-    ///   wind, which counts as not positive;
-    /// - no positive or zero winding and a loop the kernel does not
-    ///   wind: [`OutlineVerdict::UnsupportedWinding`];
-    /// - otherwise every loop is negative or a lone vertex:
+    /// - no positive winding and a loop the kernel does not wind, which
+    ///   counts as not positive: [`OutlineVerdict::UnsupportedWinding`];
+    /// - otherwise every loop is negative or encloses nothing:
     ///   [`OutlineVerdict::AllNegative`].
     ///
     /// # Panics
@@ -3589,53 +3547,33 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         };
         let normal = normal.vec();
         // Every loop's verdict, outline slot first (`None`). A negative
-        // winding and an empty loop are not positive and name nothing.
+        // winding and a loop that encloses nothing are not positive and
+        // name nothing.
         let mut positive: Vec<(Option<usize>, LoopKey)> = Vec::new();
-        let mut zero = None;
         let mut unsupported = None;
         let slots = survivor.loops().map(|(lk, _, role)| (role.ring(), lk));
         for (slot, l) in slots {
-            match self.loop_winding(l, normal, band)? {
-                LoopWinding::Wound(Decided {
-                    sign: geom_core::Sign::Positive,
-                    ..
-                }) => positive.push((slot, l)),
-                LoopWinding::Wound(
-                    decided @ Decided {
-                        sign: geom_core::Sign::Zero,
-                        ..
-                    },
-                ) => {
-                    zero.get_or_insert(decided);
+            match self.planar_loop_winding(l, normal, band) {
+                LoopWinding::Wound(Ok(NonzeroSign::Positive)) => positive.push((slot, l)),
+                LoopWinding::Wound(Err(unread)) => {
+                    return Err(MergeCoplanarError::Escalated {
+                        decision: MergeDecision::LoopTurn(unread.edges),
+                        diag: unread.gap,
+                    });
                 }
-                LoopWinding::Wound(Decided {
-                    sign: geom_core::Sign::Negative,
-                    ..
-                })
-                | LoopWinding::Empty => {}
+                LoopWinding::Wound(Ok(NonzeroSign::Negative)) | LoopWinding::EnclosesNothing => {}
                 LoopWinding::Unsupported(_) => {
                     unsupported.get_or_insert(l);
                 }
             }
         }
-        let verdict = match (&positive[..], zero, unsupported) {
-            (&[(slot, _)], _, _) => return Ok(slot),
-            ([_, _, ..], _, _) => OutlineVerdict::SeveralPositive {
+        let verdict = match (&positive[..], unsupported) {
+            (&[(slot, _)], _) => return Ok(slot),
+            ([_, _, ..], _) => OutlineVerdict::SeveralPositive {
                 loops: positive.iter().map(|&(_, l)| l).collect(),
             },
-            ([], Some(decided), _) => {
-                return Err(MergeCoplanarError::Escalated {
-                    decision: MergeDecision::LoopWinding,
-                    diag: geom_core::k_stats::gate_rejection(
-                        WINDING_PREDICATE,
-                        decided,
-                        band,
-                        LOOP_WINDING.passes,
-                    ),
-                });
-            }
-            ([], None, Some(r#loop)) => OutlineVerdict::UnsupportedWinding { r#loop },
-            ([], None, None) => OutlineVerdict::AllNegative,
+            ([], Some(r#loop)) => OutlineVerdict::UnsupportedWinding { r#loop },
+            ([], None) => OutlineVerdict::AllNegative,
         };
         Err(MergeCoplanarError::MergedFaceRoleAmbiguous { face, verdict })
     }
@@ -5499,7 +5437,7 @@ pub(crate) mod winding_arm_tests {
     use crate::euler::{FaceSurface, MefSite, MevSite};
     use crate::loop_winding::RunClosing::{self, Straight};
     use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
-    use geom_core::{Point3, Sign, Vec3};
+    use geom_core::{Bounds as _, Point3, Vec3};
 
     /// The plane every fixture here lives on, and the outward normal
     /// every winding is asked about.
@@ -5593,17 +5531,6 @@ pub(crate) mod winding_arm_tests {
         body.get_half_edge(he).unwrap().edge
     }
 
-    /// A winding's sign, its margin dropped.
-    fn signed(
-        r: Result<LoopWinding<Decided>, MergeCoplanarError>,
-    ) -> Result<LoopWinding<Sign>, MergeCoplanarError> {
-        r.map(|w| match w {
-            LoopWinding::Empty => LoopWinding::Empty,
-            LoopWinding::Unsupported(why) => LoopWinding::Unsupported(why),
-            LoopWinding::Wound(d) => LoopWinding::Wound(d.sign),
-        })
-    }
-
     fn band(tol: Tol) -> Band {
         Band::linear(tol).unwrap()
     }
@@ -5624,13 +5551,15 @@ pub(crate) mod winding_arm_tests {
             tol,
         );
         assert_eq!(
-            signed(t.body.loop_winding(t.r#loop, Vec3::unit_z(), band(tol))),
-            Ok(LoopWinding::Wound(Sign::Positive)),
+            t.body
+                .planar_loop_winding(t.r#loop, Vec3::unit_z(), band(tol)),
+            LoopWinding::Wound(Ok(NonzeroSign::Positive)),
             "the chord triangle winds positively about +z"
         );
         assert_eq!(
-            signed(t.body.loop_winding(t.r#loop, -Vec3::unit_z(), band(tol))),
-            Ok(LoopWinding::Wound(Sign::Negative)),
+            t.body
+                .planar_loop_winding(t.r#loop, -Vec3::unit_z(), band(tol)),
+            LoopWinding::Wound(Ok(NonzeroSign::Negative)),
             "and negatively about the opposite normal"
         );
     }
@@ -5649,13 +5578,13 @@ pub(crate) mod winding_arm_tests {
         let (body, disc, anti) = two_semicircle_disc(tol);
         let outward = Vec3::unit_z();
         assert_eq!(
-            signed(body.loop_winding(disc, outward, band(tol))),
-            Ok(LoopWinding::Wound(Sign::Positive)),
+            body.planar_loop_winding(disc, outward, band(tol)),
+            LoopWinding::Wound(Ok(NonzeroSign::Positive)),
             "the disc's own boundary encloses material about the outward normal"
         );
         assert_eq!(
-            signed(body.loop_winding(anti, outward, band(tol))),
-            Ok(LoopWinding::Wound(Sign::Negative)),
+            body.planar_loop_winding(anti, outward, band(tol)),
+            LoopWinding::Wound(Ok(NonzeroSign::Negative)),
             "the same boundary reversed anti-encloses — a ring's signature"
         );
     }
@@ -5750,224 +5679,84 @@ pub(crate) mod winding_arm_tests {
             )
             .unwrap();
         assert_eq!(
-            signed(t.body.loop_winding(t.r#loop, Vec3::unit_z(), band(tol))),
-            Ok(LoopWinding::Wound(Sign::Positive)),
+            t.body
+                .planar_loop_winding(t.r#loop, Vec3::unit_z(), band(tol)),
+            LoopWinding::Wound(Ok(NonzeroSign::Positive)),
             "chord 2A = 1 minus the bite the arc takes out of it"
         );
     }
 
-    /// The margin an escalation carries back, as an `f64`.
-    ///
-    /// **This is the module's one test-visible seam onto the deciding
-    /// scalar.** `loop_winding` hands back a [`Sign`] and nothing else
-    /// when it decides, so `2A/P` is unobservable from outside on the
-    /// deciding path — but an IN-BAND margin escalates typed, and
-    /// [`geom_core::MarginKind::Value`] then carries the exact quantity
-    /// that was classified. The two rows below aim their fixtures into
-    /// that band deliberately: it is the only place the numerator and
-    /// the DENOMINATOR can both be pinned, and the denominator — the
-    /// re-metered arc-length perimeter — is otherwise invisible to any
-    /// sign assertion, because scaling a lever cannot change a sign.
-    ///
-    /// Each escalation is also the winding decision's real raise for the
-    /// refusal-shape guard: one recourse, its subject, no stage prefix
-    /// and no declaration.
-    fn escalated_margin(r: Result<LoopWinding<Decided>, MergeCoplanarError>) -> f64 {
-        match r {
-            Err(
-                ref err @ MergeCoplanarError::Escalated {
-                    decision: MergeDecision::LoopWinding,
-                    diag,
-                },
-            ) => {
-                let text = err.render(geom_brep::recourse::Reading::Build);
-                assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
-                assert!(
-                    test_utils::refusal::subjectless_escalations(&text).is_empty()
-                        && test_utils::refusal::stage_prefixes(&text, &[]).is_empty()
-                        && text.starts_with(
-                            "which way a loop of the merged face winds about its normal is \
-                             undecided: "
-                        )
-                        && !text.contains("declare"),
-                    "{text}"
-                );
-                match diag.margin.diagnostic_f64_for_error_text() {
-                    geom_core::ErrorTextReading::Value(v) => v,
-                    other => panic!("expected a classified f64 margin, got {other:?}"),
-                }
-            }
-            other => panic!("expected an in-band escalation carrying its margin, got {other:?}"),
-        }
+    /// Twice the area and the length of `t`'s loop about `+z`, `a → b`
+    /// retyped onto `carrier` over the quarter that ends at `b`.
+    fn measured_on(t: &mut Tri, carrier: geom::Curve3<f64>, tol: Tol) -> (f64, f64) {
+        let spec = EdgeCurveSpec {
+            description: EdgeDescriptionSpec::chart(t.surface),
+            carrier,
+            param_start: -core::f64::consts::FRAC_PI_2,
+            param_end: 0.0,
+        };
+        t.body.set_edge_curve(t.ab, spec, tol).unwrap();
+        t.body
+            .planar_loop_region(t.r#loop, Vec3::unit_z())
+            .measure()
+            .expect("a line and a conic have a closed form")
     }
 
-    /// The relative tolerance the two value-pinning rows assert to.
-    ///
-    /// Bounded from BELOW by the fixtures' arithmetic and from ABOVE by
-    /// the mutations they must catch, and both bounds are stated
-    /// because the gap is what makes the rows meaningful:
-    ///
-    /// - **Floor.** Each fixture's residue is a difference of two O(1)
-    ///   quantities, so it carries a few ulps of `~0.5` — about
-    ///   `1e-16` absolute. The residue itself is `√(ε·K·ε)·P`, which
-    ///   at the TIGHTEST gated row (ε = 1e-12) is `~1.6e-11`, giving a
-    ///   relative noise near `1e-5`.
-    /// - **Ceiling.** The smallest mutation these rows must redden is
-    ///   deleting the perimeter re-metering on the Circle fixture:
-    ///   arc-metered `5.117` against chord-metered `4.961`, a **3.2%**
-    ///   move.
-    ///
-    /// `1e-3` sits two orders above the floor and one and a half below
-    /// the ceiling.
-    const TOL_REL: f64 = 1e-3;
-
-    /// The residue to place a fixture's verdict on, so that the row
-    /// travels EVERY tolerance lane.
-    ///
-    /// The two rows below have to land their margin strictly inside the
-    /// ambiguity band, because that is the only place the deciding
-    /// scalar is observable. The band is `(ε, K·ε)` from the RUN's
-    /// tolerance, and CI gates several ε rows — so a hard-coded
-    /// residue that sits mid-band at ε = 1e-9 DECIDES at ε = 1e-12 and
-    /// the row stops testing what it is for. The geometric mean
-    /// `√(ε · K·ε)` is strictly inside `(ε, K·ε)` for every ε and
-    /// every K > 1; scaled by the loop's perimeter it is the `2A` that
-    /// puts the verdict there.
-    ///
-    /// `perimeter` is a nominal value — only good enough to aim with.
-    /// Each row recomputes its EXACT perimeter afterwards and asserts
-    /// against `residue / that`, so nothing here enters the pin.
-    fn band_centre_residue(tol: Tol, perimeter: f64) -> f64 {
-        let b = band(tol);
-        (b.zero() * b.escalate()).sqrt() * perimeter
-    }
-
-    /// **The re-metering is the perimeter, and the perimeter is ARC
-    /// LENGTH** — pinned on the value, not on a sign.
-    ///
-    /// `perimeter = metered` replaces the chord perimeter wholesale on
-    /// a conic cycle. No sign assertion can see that: the lever is a
-    /// positive divisor, so doubling it, halving it or deleting the
-    /// replacement outright leaves every verdict's SIGN untouched. The
-    /// pin therefore has to read the margin itself.
-    ///
-    /// The fixture: the `a → b` side is a unit quarter arc, whose
-    /// bulge bites `π/2 − 1` out of the chord triangle; `d` is placed
-    /// so the chord area exceeds that bite by exactly `delta` —
-    /// [`band_centre_residue`], which aims the verdict at the middle of
-    /// the ambiguity band for whatever ε the run carries. The whole
-    /// verdict is then that residue over the loop's own perimeter,
-    /// `delta / P`, and the value comes back because it escalated.
-    /// [`TOL_REL`] states the arithmetic this survives.
-    ///
-    /// What it catches: `perimeter = metered` DELETED leaves the chord
-    /// perimeter (√2 for the arc's side instead of π/2 — a 3% smaller
-    /// lever, asserted below to be outside the tolerance), and the
-    /// lever DOUBLED halves the margin. Both red.
+    /// **A circle's edge enters by its own area and its own length**: the
+    /// `a → b` side is a unit quarter arc, whose bulge bites `π/2 − 1` out
+    /// of the chord triangle and whose length is `π/2`, not its chord's
+    /// `√2`.
     #[test]
-    fn the_conic_perimeter_is_re_metered_to_arc_length() {
+    fn a_circle_arc_is_metered_on_its_own_length() {
         let tol = Tol::witness();
-        // 2A = (chord Newell) + (bulge) = (y + 1) + (1 − π/2).
-        // This triangle's perimeter is ≈ 5.12; aiming with 5 is ample.
-        let delta = band_centre_residue(tol, 5.0);
-        let bulge_z = 1.0 - core::f64::consts::FRAC_PI_2; // R²(Δ − sin Δ), Δ = π/2
-        let y = delta - 1.0 - bulge_z;
         let (a, b, d) = (
             Point3::new(0.0, 1.0, 0.0),
             Point3::new(1.0, 0.0, 0.0),
-            Point3::new(2.0, y, 0.0),
+            Point3::new(2.0, 0.0, 0.0),
         );
         let mut t = tri(a, b, d, tol);
-        t.body
-            .set_edge_curve(
-                t.ab,
-                EdgeCurveSpec {
-                    description: EdgeDescriptionSpec::chart(t.surface),
-                    carrier: geom::Curve3::circle(
-                        Point3::new(0.0, 0.0, 0.0),
-                        -Vec3::unit_z(),
-                        geom_core::Size::fixture(1.0),
-                        Vec3::unit_x(),
-                    ),
-                    param_start: -core::f64::consts::FRAC_PI_2,
-                    param_end: 0.0,
-                },
-                tol,
-            )
-            .unwrap();
-        // The lever, stated as the arm states it: the conic edge
-        // contributes |Δ|·R, every Line edge its chord.
-        let sides = (d - b).norm() + (a - d).norm();
-        let metered = core::f64::consts::FRAC_PI_2 + sides;
-        let chorded = (b - a).norm() + sides;
-        let expected = delta / metered;
-        assert!(
-            (expected - delta / chorded).abs() > TOL_REL * expected,
-            "the pin has teeth only if the two levers differ by more than its tolerance"
+        let circle = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            -Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
         );
-        let got = escalated_margin(t.body.loop_winding(t.r#loop, Vec3::unit_z(), band(tol)));
+        let (area, length) = measured_on(&mut t, circle, tol);
+        let quarter = core::f64::consts::FRAC_PI_2;
+        let want = quarter + (d - b).norm() + (a - d).norm();
         assert!(
-            (got - expected).abs() <= TOL_REL * expected,
-            "the margin is the residue over the ARC-LENGTH perimeter: \
-             got {got:e}, expected {expected:e} (chord-metered would be {:e})",
-            delta / chorded
+            (area - (2.0 - quarter)).abs() <= 1e-14,
+            "chord 1 less the bite: {area}"
         );
+        assert!((length - want).abs() <= 1e-14, "{length} against {want}");
     }
 
     /// **The Ellipse arm: its area's two semi-axes, and its own arc's
-    /// length.**
-    ///
-    /// An ellipse arc's bulge takes `sa·sb`, the affine area factor, and
-    /// its length term is the arc's own: an upper bound within a few
-    /// percent of it, not the larger semi-axis times the span. The margin
-    /// itself is asserted, between the residue over a perimeter holding
-    /// the arc's length and one holding 4% more. A bulge on `major·major`
-    /// doubles it, and the larger semi-axis times the span, 30% over this
-    /// quarter's length, brings it under the bracket.
-    ///
-    /// Same construction as the mixed row: a chord triangle with its
-    /// `a → b` side retyped, `d` placed so the chord area exceeds the
-    /// arc's bite by `delta` and the verdict lands in the band.
+    /// length**: the bulge takes `sa·sb`, the affine area factor, and the
+    /// length term is an upper bound within 4% of the arc's own, where
+    /// the larger semi-axis times the span is 30% over this quarter's.
     #[test]
     fn an_ellipse_arc_is_metered_on_its_own_length_and_takes_both_semi_axes_for_area() {
         let tol = Tol::witness();
         const MAJOR: f64 = 1.0;
         const MINOR: f64 = 0.5;
-        // This triangle's perimeter is ≈ 4.72; aiming with 5 is ample.
-        let delta = band_centre_residue(tol, 5.0);
-        // The arc runs a → b over Δ = π/2; its bulge is
-        // `major·minor·(Δ − sin Δ)` about −ẑ, i.e. NEGATIVE about +ẑ.
-        let bulge_z = MAJOR * MINOR * (1.0 - core::f64::consts::FRAC_PI_2);
-        // 2A = (chord Newell) + (bulge) = (y + MINOR) + bulge_z.
-        let y = delta - MINOR - bulge_z;
         // `a` sits at the ellipse's own semi-minor tip, `b` at its
         // semi-major tip — the two points the arc below runs between.
         let (a, b, d) = (
             Point3::new(0.0, MINOR, 0.0),
             Point3::new(MAJOR, 0.0, 0.0),
-            Point3::new(2.0, y, 0.0),
+            Point3::new(2.0, 0.0, 0.0),
         );
         let mut t = tri(a, b, d, tol);
-        t.body
-            .set_edge_curve(
-                t.ab,
-                EdgeCurveSpec {
-                    description: EdgeDescriptionSpec::chart(t.surface),
-                    carrier: geom::Curve3::Ellipse(geom::Ellipse::new(
-                        geom::Frame::new(
-                            Point3::new(0.0, 0.0, 0.0),
-                            -Vec3::unit_z(),
-                            Vec3::unit_x(),
-                        ),
-                        geom_core::Size::fixture(MAJOR),
-                        geom_core::Size::fixture(MINOR),
-                    )),
-                    param_start: -core::f64::consts::FRAC_PI_2,
-                    param_end: 0.0,
-                },
-                tol,
-            )
-            .unwrap();
+        let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), -Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(MAJOR),
+            geom_core::Size::fixture(MINOR),
+        ));
+        let (area, length) = measured_on(&mut t, ellipse, tol);
+        // The bulge is `major·minor·(Δ − sin Δ)` about −ẑ.
+        let want = MINOR - MAJOR * MINOR * (core::f64::consts::FRAC_PI_2 - 1.0);
+        assert!((area - want).abs() <= 1e-14, "{area} against {want}");
         let sides = (d - b).norm() + (a - d).norm();
         // The quarter's length, as an inscribed polygon of 4096 chords.
         let at = |k: u32| {
@@ -5975,19 +5764,10 @@ pub(crate) mod winding_arm_tests {
             Point3::new(MAJOR * t.cos(), MINOR * t.sin(), 0.0)
         };
         let arc: f64 = (0..4096).map(|k| (at(k + 1) - at(k)).norm()).sum();
-        let (least, most) = (delta / (1.04 * arc + sides), delta / (arc + sides));
-        let on_major = delta / (core::f64::consts::FRAC_PI_2 * MAJOR + sides);
         assert!(
-            on_major < least * (1.0 - TOL_REL),
-            "the pin has teeth only if the larger semi-axis's lever reads under it: \
-             {on_major:e} against {least:e}"
-        );
-        let got = escalated_margin(t.body.loop_winding(t.r#loop, Vec3::unit_z(), band(tol)));
-        assert!(
-            least <= got && got <= most * (1.0 + TOL_REL),
-            "the ellipse is metered on its own arc and takes its area from `major·minor`: \
-             got {got:e}, between {least:e} and {most:e} (an area on `major·major` gives {:e})",
-            most * (MAJOR / MINOR)
+            (arc..1.04 * arc).contains(&(length - sides)),
+            "the arc's length term {} against its length {arc}",
+            length - sides
         );
     }
 
@@ -6103,9 +5883,8 @@ pub(crate) mod winding_arm_tests {
     /// reader of the sum says so.** The triangle `a → b → d` with `a → b`
     /// retyped as the rational quarter circle of radius 2 encloses the
     /// triangle's 4 and the circular segment's `π − 2`. The chord
-    /// triangle winds positively too, so the margin is what tells them
-    /// apart: `2A/P` with the segment in `A` and the arc's length bound in
-    /// `P`.
+    /// triangle winds positively too, so the area is what tells them
+    /// apart.
     ///
     /// The readers: the merge's assigner keeps the loop as the outline;
     /// the join's ring lane winds the run `a → b → d` closed straight;
@@ -6124,26 +5903,25 @@ pub(crate) mod winding_arm_tests {
             Point3::new(-1.0, -1.0, 0.0),
             tol,
         );
-        let chords = match t.body.planar_loop_winding_decided(t.r#loop, n, b) {
-            LoopWinding::Wound(Ok(d)) => d,
-            other => panic!("the chord triangle winds: {other:?}"),
-        };
-        assert_eq!(chords.sign, Sign::Positive);
+        let ccw = LoopWinding::Wound(Ok(NonzeroSign::Positive));
+        assert_eq!(t.body.planar_loop_winding(t.r#loop, n, b), ccw);
         let he_ab = t.body.get_edge(t.ab).unwrap().he_plus;
         let run = (he_ab, t.body.get_half_edge(he_ab).unwrap().next);
         fit_a_nurbs_quarter(&mut t, tol);
-        let fitted = match t.body.loop_winding(t.r#loop, n, b) {
-            Ok(LoopWinding::Wound(d)) => d,
-            other => panic!("the fitted cycle winds: {other:?}"),
-        };
-        assert_eq!(fitted.sign, Sign::Positive, "the assigner's reading");
         assert_eq!(
-            (chords.margin.kind(), fitted.margin.kind()),
-            (
-                geom_core::MarginKind::Value,
-                geom_core::MarginKind::Enclosure
-            ),
-            "a rational edge is read by its enclosure, at the interval scalar"
+            t.body.planar_loop_winding(t.r#loop, n, b),
+            ccw,
+            "the assigner's reading"
+        );
+        let (area, _) = t
+            .body
+            .planar_loop_region(t.r#loop, n)
+            .enclosure()
+            .expect("a rational edge is read by its enclosure, at the interval scalar");
+        let twice = 2.0 * (4.0 + core::f64::consts::PI - 2.0);
+        assert!(
+            area.lo() <= twice && twice <= area.hi() && area.hi() - area.lo() < 1e-3,
+            "{area:?} against {twice}"
         );
 
         let face = t.body.get_loop(t.r#loop).unwrap().face;
@@ -6153,10 +5931,8 @@ pub(crate) mod winding_arm_tests {
             "the merge keeps the loop as the outline"
         );
         assert_eq!(
-            t.body
-                .planar_run_winding_decided(run, Straight, n, b)
-                .map(|w| w.map(|d| d.map(|d| d.sign))),
-            Ok(Ok(Ok(Sign::Positive))),
+            t.body.planar_run_winding(run, Straight, n, b),
+            Ok(ccw),
             "the join's ring lane winds a run holding the spline"
         );
         let back = t.body.faces().map(|(k, _)| k).find(|&k| k != face).unwrap();
@@ -6189,21 +5965,16 @@ pub(crate) mod winding_arm_tests {
         );
     }
 
-    /// **A zero winding that leaves the merged face no outline tells
-    /// the winding decision's in-band story**, with the tolerance its
-    /// own margin gives, and is the gate's rejection on the frame's log.
+    /// **A loop whose turn is not read refuses naming its two edges**,
+    /// with the tolerance their distance gives, and is the one escalation
+    /// on the frame's log.
     ///
     /// The fixture: one triangle `(0,0) → (2,0) → (1,h)`, the merged
-    /// face's only loop, with `h` within the band's zero threshold. Its
-    /// margin `2A/P = 2h/P ≈ h/2` is nonzero and lies within the zero
-    /// band at every tolerance row, so the winding classifies zero and
-    /// no loop is an outline. [`LOOP_WINDING`] passes on either
-    /// nonzero sign, so a smaller tolerance decides this margin: the
-    /// ending offers `m/K`, read here off the loop's own geometry. The
-    /// refusal carries that decided margin tagged Zero, and it is the
-    /// one escalation the frame records.
+    /// face's only loop, with `h` within ε. Its middles stand `h/2` or
+    /// less off its other edges, so a tolerance `K` times smaller than
+    /// that tells them apart, which is what the ending offers.
     #[test]
-    fn a_zero_winding_that_leaves_no_outline_tells_the_winding_story() {
+    fn an_unread_turn_that_leaves_no_outline_names_its_two_edges() {
         let tol = Tol::witness();
         let band = band(tol);
         for h in [0.25, 0.5, 1.0].map(|f| f * band.zero()) {
@@ -6218,37 +5989,38 @@ pub(crate) mod winding_arm_tests {
             let err = t
                 .body
                 .merged_outline_ring(face, tol)
-                .expect_err("a face whose one loop winds zero has no outline");
+                .expect_err("a face whose one loop is not read has no outline");
             let log = bracket.finish();
             let MergeCoplanarError::Escalated {
-                decision: MergeDecision::LoopWinding,
+                decision: MergeDecision::LoopTurn([one, other]),
                 diag,
             } = &err
             else {
-                panic!("h {h:e}: the winding decision refuses: {err:?}");
+                panic!("h {h:e}: the turn refuses: {err:?}");
             };
+            assert_ne!(one, other, "h {h:e}: two edges");
             assert_eq!(
                 diag.margin.rejected_sign(),
                 Some(geom_core::Sign::Zero),
-                "h {h:e}: the gate's rejection of a decided zero"
+                "h {h:e}: the two edges are decided within ε"
             );
             assert_eq!(
                 log.escalations.iter().map(|e| e.source).collect::<Vec<_>>(),
                 vec![*diag],
-                "h {h:e}: the rejection is the one escalation on the log"
+                "h {h:e}: the refusal is the one escalation on the log"
             );
             let text = err.render(geom_brep::recourse::Reading::Build);
             assert_one_story(&text);
             assert!(
                 text.starts_with(
-                    "which way a loop of the merged face winds about its normal is undecided: \
-                     margin "
+                    "which way a loop of a face turns where two of its edges come near each \
+                     other is undecided: margin "
                 ) && text.contains("lies within the zero band")
-                    && text.contains(LOOP_WINDING.lever),
+                    && text.contains(turn::TURN_GAP.lever),
                 "{text}"
             );
-            let margin = 2.0 * h / (2.0 + 2.0 * (1.0 + h * h).sqrt());
-            let Some(want) = band.offer_deciding(margin) else {
+            let gap = h / (1.0 + h * h).sqrt();
+            let Some(want) = band.offer_deciding(gap) else {
                 assert!(
                     !text.contains("tighten"),
                     "no offer quotes a tolerance at or below EPS_MIN: {text}"
@@ -6261,8 +6033,8 @@ pub(crate) mod winding_arm_tests {
                 .and_then(|v| v.parse().ok())
                 .unwrap_or_else(|| panic!("a valued tolerance offer ends the text: {text}"));
             assert!(
-                (offered - want).abs() <= 1e-9 * want,
-                "the offer is the zero winding's own margin over K: offered {offered:e}, \
+                (0.4 * want..=want).contains(&offered),
+                "the offer is the two edges' distance over K: offered {offered:e}, \
                  want {want:e}: {text}"
             );
         }
@@ -6347,9 +6119,9 @@ pub(crate) mod winding_arm_tests {
         );
     }
 
-    /// The zero-winding triangle `(0,0) → (2,0) → (1,h)`, `h` the
-    /// band's zero threshold, shifted by `dx` and added to `body`: its
-    /// margin `2A/P ≈ h/2` lies within the zero band.
+    /// The triangle `(0,0) → (2,0) → (1,h)`, `h` the band's zero
+    /// threshold, shifted by `dx` and added to `body`: a movement of its
+    /// apex turns it over.
     fn thin_into(body: &mut Body<f64>, dx: f64, tol: Tol) -> LoopKey {
         let h = band(tol).zero();
         tri_into(
@@ -6364,12 +6136,12 @@ pub(crate) mod winding_arm_tests {
         .0
     }
 
-    /// Whether `err` is the winding decision's zero-band refusal.
-    fn is_the_zero_story(err: &MergeCoplanarError) -> bool {
+    /// Whether `err` is an unread turn's refusal.
+    fn is_unread(err: &MergeCoplanarError) -> bool {
         matches!(
             err,
             MergeCoplanarError::Escalated {
-                decision: MergeDecision::LoopWinding,
+                decision: MergeDecision::LoopTurn(_),
                 diag,
             } if diag.margin.kind() == geom_core::MarginKind::Value
         ) && err
@@ -6378,14 +6150,14 @@ pub(crate) mod winding_arm_tests {
     }
 
     /// **An empty loop bounds no area, so it is not positive and names
-    /// nothing**: beside a zero outline the zero winding tells its
-    /// story, and beside a clockwise outline every loop reads as a
+    /// nothing**: beside an outline whose turn is not read that
+    /// one refuses, and beside a clockwise outline every loop reads as a
     /// hole. An empty loop is not a carrier the kernel does not wind.
     /// (The first row is adopted from the review's `probe_winding.rs`.)
     #[test]
     fn an_empty_ring_is_not_positive_and_names_nothing() {
         let tol = Tol::witness();
-        // A zero outline beside an empty ring.
+        // An unread outline beside an empty ring.
         let mut body = Body::<f64>::new();
         let thin = thin_into(&mut body, 0.0, tol);
         let lone = body
@@ -6396,10 +6168,10 @@ pub(crate) mod winding_arm_tests {
         body.faces.get_mut(face).unwrap().rings = vec![lone];
         let err = body
             .merged_outline_ring(face, tol)
-            .expect_err("a zero outline is no outline");
+            .expect_err("an unread outline is no outline");
         assert!(
-            is_the_zero_story(&err),
-            "zero beside empty: {err:?}: {err_at}",
+            is_unread(&err),
+            "unread beside empty: {err:?}: {err_at}",
             err_at = err.render(geom_brep::recourse::Reading::Build)
         );
         // A clockwise outline beside an empty ring.
@@ -6528,16 +6300,15 @@ pub(crate) mod winding_arm_tests {
             let want = tear(&mut t.body, first);
             let mut got = None;
             let panicked = crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| {
-                got = Some(signed(t.body.loop_winding(
-                    t.r#loop,
-                    Vec3::unit_z(),
-                    band(tol),
-                )));
+                got = Some(
+                    t.body
+                        .planar_loop_winding(t.r#loop, Vec3::unit_z(), band(tol)),
+                );
             }));
             match (want, panicked) {
                 (None, None) => assert_eq!(
                     got,
-                    Some(Ok(LoopWinding::Wound(Sign::Positive))),
+                    Some(LoopWinding::Wound(Ok(NonzeroSign::Positive))),
                     "tearing {what}"
                 ),
                 (Some(want), Some(message)) => {
@@ -6553,9 +6324,9 @@ pub(crate) mod winding_arm_tests {
     /// **A run is the loop's sum with its closing chord added**, and
     /// nothing else (`crate::loop_winding`, the boolean join's ring
     /// lane): the open run `a → b → d` closed by the chord `d → a` is
-    /// the triangle, and is decided on the loop's margin bit for bit;
-    /// a null-edge strut on the run winds as its zero-length chord, on
-    /// the loop and the run alike; and the run reads the loop's claim,
+    /// the triangle, with the loop's area and length bit for bit;
+    /// a null-edge strut on the run is left out, on the loop and the
+    /// run alike; and the run reads the loop's claim,
     /// so a half its edge does not claim is refused rather than read as
     /// a minus half.
     #[test]
@@ -6576,19 +6347,21 @@ pub(crate) mod winding_arm_tests {
             let he_ab = t.body.get_edge(t.ab).unwrap().he_plus;
             (he_ab, t.body.get_half_edge(he_ab).unwrap().next)
         };
-        let loop_margin = |t: &Tri| match t.body.planar_loop_winding_decided(t.r#loop, n, b) {
-            LoopWinding::Wound(Ok(d)) => d,
-            other => panic!("the triangle winds: {other:?}"),
-        };
-        let run_margin =
-            |t: &Tri, (h1, h2)| match t.body.planar_run_winding_decided((h1, h2), Straight, n, b) {
-                Ok(Ok(Ok(d))) => d,
-                other => panic!("the run winds: {other:?}"),
-            };
+        let loop_margin = |t: &Tri| t.body.planar_loop_region(t.r#loop, n).measure();
+        let run_margin = |t: &Tri, run| t.body.planar_run_measure(run, Straight, n);
 
         let t = fresh();
         let whole = loop_margin(&t);
-        assert_eq!(whole.sign, Sign::Positive, "a → b → d is counterclockwise");
+        for wound in [
+            Ok(t.body.planar_loop_winding(t.r#loop, n, b)),
+            t.body.planar_run_winding(run_of(&t), Straight, n, b),
+        ] {
+            assert_eq!(
+                wound,
+                Ok(LoopWinding::Wound(Ok(NonzeroSign::Positive))),
+                "a → b → d is counterclockwise"
+            );
+        }
         assert_eq!(run_margin(&t, run_of(&t)), whole, "the run is the loop");
 
         let mut t = fresh();
@@ -6618,7 +6391,7 @@ pub(crate) mod winding_arm_tests {
         let other = t.body.edges().map(|(k, _)| k).find(|&k| k != own).unwrap();
         t.body.half_edges.get_mut(h2).unwrap().edge = other;
         let message = crate::surgery::tests::panic_message(std::panic::AssertUnwindSafe(|| {
-            let _ = t.body.planar_run_winding_decided((h1, h2), Straight, n, b);
+            let _ = t.body.planar_run_winding((h1, h2), Straight, n, b);
         }));
         assert!(
             message.contains(&format!(
@@ -6635,9 +6408,9 @@ pub(crate) mod winding_arm_tests {
     /// a half-disc whose chord Newell sum is exactly zero, so only the
     /// run's bulge can decide it, and it winds counterclockwise like the
     /// disc; the run over both semicircles closes on a zero-length chord
-    /// and is the disc's own loop, margin for margin. A closing CURVE is
+    /// and is the disc's own loop, measure for measure. A closing CURVE is
     /// one more edge: a semicircle closed by the other semicircle is the
-    /// disc, margin for margin, and closed by itself run back it encloses
+    /// disc, measure for measure, and closed by itself run back it encloses
     /// nothing — which a closing read as its straight chord would call
     /// the half-disc.
     #[test]
@@ -6651,21 +6424,22 @@ pub(crate) mod winding_arm_tests {
             panic!("the disc's loop is a cycle");
         };
         let second = body.get_half_edge(first).unwrap().next;
-        let run = |h1, h2| match body.planar_run_winding_decided((h1, h2), Straight, n, b) {
-            Ok(Ok(Ok(d))) => d,
-            other => panic!("the run winds: {other:?}"),
+        let ccw = LoopWinding::Wound(Ok(NonzeroSign::Positive));
+        let run = |h1, h2| {
+            (
+                body.planar_run_winding((h1, h2), Straight, n, b),
+                body.planar_run_measure((h1, h2), Straight, n),
+            )
         };
         for half in [first, second] {
             assert_eq!(
-                run(half, half).sign,
-                Sign::Positive,
+                run(half, half).0,
+                Ok(ccw),
                 "a semicircle closed by its diameter is a counterclockwise half-disc"
             );
         }
-        let whole = match body.planar_loop_winding_decided(disc, n, b) {
-            LoopWinding::Wound(Ok(d)) => d,
-            other => panic!("the disc winds: {other:?}"),
-        };
+        let whole = (Ok(ccw), body.planar_loop_region(disc, n).measure());
+        assert_eq!(body.planar_loop_winding(disc, n, b), ccw, "the disc");
         assert_eq!(run(first, second), whole, "the whole run is the disc");
         // The one-half run `opens` closed by a chord curve, as the ring
         // lane reads it: a [`SegmentCurve`] between `opens` and the other
@@ -6710,15 +6484,11 @@ pub(crate) mod winding_arm_tests {
             let segment = crate::chord_join::SegmentCurve::of(halves, Some(spec));
             let face = body.get_loop(disc).unwrap().face;
             let closing = segment.run_closing(opens, face).unwrap();
-            match body.planar_run_winding_decided(
-                (opens, opens),
-                RunClosing::of(closing.as_ref()),
-                n,
-                b,
-            ) {
-                Ok(Ok(Ok(d))) => d,
-                other => panic!("the closed run winds: {other:?}"),
-            }
+            let closing = RunClosing::of(closing.as_ref());
+            (
+                body.planar_run_winding((opens, opens), closing, n, b),
+                body.planar_run_measure((opens, opens), closing, n),
+            )
         };
         for (opens, other) in [(first, second), (second, first)] {
             assert_eq!(
@@ -6726,10 +6496,10 @@ pub(crate) mod winding_arm_tests {
                 whole,
                 "a semicircle closed by the other one is the disc"
             );
-            assert_eq!(
-                closed(opens, opens, false).sign,
-                Sign::Zero,
-                "a semicircle closed by itself run back encloses nothing"
+            let back = closed(opens, opens, false).0;
+            assert!(
+                matches!(back, Ok(LoopWinding::Wound(Err(unread))) if unread.touching()),
+                "a semicircle closed by itself run back turns no way: {back:?}"
             );
         }
     }
@@ -6739,8 +6509,8 @@ pub(crate) mod winding_arm_tests {
     /// are null). Struts at `a` and `d` of the triangle; the run from
     /// the strut half entering `a` through `a → b → d` to the strut half
     /// leaving `d` ends at that null half's far vertex — a copy of `d` —
-    /// and its closing chord `d → a` makes it the triangle, margin for
-    /// margin.
+    /// and its closing chord `d → a` makes it the triangle, measure for
+    /// measure.
     #[test]
     fn a_run_between_two_null_halves_is_the_region_they_bracket() {
         let tol = Tol::witness();
@@ -6752,10 +6522,7 @@ pub(crate) mod winding_arm_tests {
             Point3::new(-1.0, -1.0, 0.0),
             tol,
         );
-        let whole = match t.body.planar_loop_winding_decided(t.r#loop, n, b) {
-            LoopWinding::Wound(Ok(d)) => d,
-            other => panic!("the triangle winds: {other:?}"),
-        };
+        let whole = t.body.planar_loop_region(t.r#loop, n).measure();
         let he_ab = t.body.get_edge(t.ab).unwrap().he_plus;
         let he_bd = t.body.get_half_edge(he_ab).unwrap().next;
         let he_da = t.body.get_half_edge(he_bd).unwrap().next;
@@ -6783,10 +6550,15 @@ pub(crate) mod winding_arm_tests {
             Some(t.body.get_half_edge(h2).unwrap().start),
             "the run ends at the null half's far vertex, not at `d` itself"
         );
-        match t.body.planar_run_winding_decided((h1, h2), Straight, n, b) {
-            Ok(Ok(Ok(d))) => assert_eq!(d, whole, "the bracketed run is the triangle"),
-            other => panic!("the run winds: {other:?}"),
-        }
+        assert_eq!(
+            t.body.planar_run_measure((h1, h2), Straight, n),
+            whole,
+            "the bracketed run is the triangle"
+        );
+        assert_eq!(
+            t.body.planar_run_winding((h1, h2), Straight, n, b),
+            Ok(LoopWinding::Wound(Ok(NonzeroSign::Positive)))
+        );
     }
 }
 
