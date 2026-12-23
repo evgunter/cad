@@ -742,7 +742,7 @@ which is what actually moves the number.
 | face_normal.rs (`face_outward_normal_at_foot`) | foot_off_locus | a point's distance off a cylinder's axis or from a sphere's centre (`Margin::norm3`), and its height over a cone's apex plane along the axis (`Margin::of`), in m | m | OK (CLEAVE) |
 | splitting/classify.rs (`split_vertex_side`) | split_vertex_side | plane residual | m | OK |
 | geom-brep curve_face/plane_crossing.rs and curve_face/pose.rs, curve_face/cross.rs (the plane arm's pose, `place`) | curve_face_pose_plane_parallel / curve_face_pose_belly_graze / curve_face_pose_graze_side / curve_face_cross_apart / curve_face_cross_order (a span place is `curve_pair::Span::place_param`'s, below) | plane residual; rooted amplitude; the roots' chord (`_roots_apart`), then their parameter gap × the span's sup speed (`_root_order`) | m | OK |
-| geom-brep curve_face/stretch.rs (`near_surface`, for `Stored::near`) | curve_face_near_surface / curve_face_stretch_order | the distance from the face's surface to a point of the edge (`carrier_distance::distance`; a cone's `implicit_residual`), less the band's escalation; two span parameters' difference, proved on its sign alone (`curve_pair::compare`) | m / the span's parameter | OK |
+| geom-brep curve_face/stretch.rs (`reach_toward`, `stretch`) | curve_face_stretch_chord / curve_face_stretch_order | a probe's chord to the vertex; the next probe's reach along the span less the run's length at its greatest speed, or two span parameters' difference, each proved on its sign alone (`curve_pair::compare`) | m / m or the span's parameter | OK |
 | geom-brep curve_face/carrier_distance.rs (`run_within` and `between`, for the end rule and `Stored::until`) | curve_face_end_run_at / curve_face_end_run / curve_face_end_run_off_axis | the distance from the face's surface to a point of the edge; the upper end of its range over a piece (`piece_range`), at the band's zero and, scaled by zero over escalation, at its escalation; the medial axis's distance past the piece | m | OK |
 | splitting/classify.rs `reach_clears` | split_gate_box_side | an unarmed entity's reach, read in the plane's own frame, against the plane: its gap from the plane's offset along the unit normal, less the sweep pad (metres) | m | OK |
 | cover.rs `sphere_window` | cover_sphere_axis | a sphere's polar axis, read as a unit direction (`UnitVec3::new`'s own length decision) | m | OK |
@@ -848,6 +848,11 @@ which is what actually moves the number.
 | outline_apart.rs (geom-brep; via `chart_region.rs`'s `outlines_area`) | outline_along | a distance along an edge: a point from either end, the length two edges run together, a shared run's length signed by whether they walk it one way, or two cuts apart | m | OK |
 | chart_region.rs (`matched_area`) | chart_region_match | the distance between one pair of matched vertices of two metred polygons: decided apart, their rotation is left unread; undecided, its attempt is. A rotation whose vertices are each one point is read by `chart_region_area` on the two regions' mean width, less their rings, less the greatest such distance | m | OK |
 | ray_walk.rs (`walk`) | bool_point_in_solid_read / point_in_loop_read / point_in_arc_loop_read / chart_region_point_read / bool_sphere_region_read / bool_torus_region_read / bool_ruled_region_read | the reader door's question (`geom_core::k_stats::read_in_turn`), one name for each reader of the walk: whether a point its boundary pre-pass placed off the boundary is inside, inside Negative, answered by the first ray that reads it. It carries no margin of its own; an escalation under it carries the first undecided ray's | — | OK |
+| `geom` curves/on_carrier.rs (`Foot::on_carrier`) | CarrierRead::On / CarrierRead::OnRestarted / CarrierRead::Unwalked | the reader door's question (`geom_core::k_stats::read_in_turn_with`): whether a point lies on a carrier, answered by its foot's gap or by a lower bound on its distance from the whole carrier; `CarrierRead::On` Zero on it, Positive off it, `CarrierRead::OnRestarted` where the foot is the one settled from the walk's kept piece, and `CarrierRead::Unwalked` Zero where neither reading answers and no escalation says so (a walk that cannot run); no margin, the readings' own rows are the attempts' | — | OK |
+| `geom` curves/on_carrier.rs (`Curve3::one_way`) | CarrierRead::OneWay | a quarter of the carrier's speed at the kept piece's middle less the most `C′` can move over the stretch from that piece's start to the foot settled from it (`carrier_speed::accel_hi_over` times the stretch): metres per parameter, both sides | m/param | OK: a proof (`k_stats::proved`), against no band, so its unit is the carrier's own |
+| curve_pair/span.rs (`Span::read`, `Span::place`) | curve_pair_span_on / curve_pair_span_within / curve_pair_span_at / curve_pair_span_restarted / curve_pair_span_unwalked | the reader door's questions: whether a point is on a span (`curve_pair_span_on`) and whether it is past the span (`curve_pair_span_within`), Zero no, Positive yes; `curve_pair_span_at` which end it is at (Negative the start, Positive the stop, Zero neither), and `curve_pair_span_restarted` where the parameter is a restart's; `curve_pair_span_unwalked` Zero where the question is refused on a walk that cannot run; no margin, the chords', the sides' and the carrier's rows are the attempt's | — | OK |
+| curve_pair/span.rs (`Span::place`) | curve_pair_span_near / curve_pair_span_clear | a point's distance from a span: the band's escalation less it, a proof (`k_stats::proved`) that the span is not past the band, on a line and a circle the distance in closed form and on the other kinds the gap at a foot over the span; and on a line and a circle the distance itself, past the band | m | OK |
+| curve_pair/span.rs (`place_nearest`) | curve_pair_arc_nearest / curve_pair_arc_no_angle | the reader door's question: where a circle's point nearest a given one lies against an arc's ends, the verdicts `Span::place`'s; and about the axis, where there is no angle to read, the point's distance from the circle, which the refusal states | m | OK |
 | chart_region.rs (`shared_area`) | chart_region_shared | the reader door's question (`geom_core::k_stats::read_in_turn`): whether two trims share an area, answered by the first of the matched rotations, the two outlines, the region walk and the interior witness that reads it. It carries no margin of its own; an escalation under it carries the first undecided reading's | — | OK |
 | chart_region.rs | chart_region_arm_inf | a chart lever arm — metres per chart unit, gated as a length (the collapsed-arm idiom, `pcurve_interval_meter`'s shape) | m | OK. The arm is a certified LOWER stretch bound (`certified_arms`), which is the side a positive-extent claim needs: an over-stated arm would inflate the metred region and certify a sliver, so the sup bounds (`geom_brep::chart_stretch_sup`) are deliberately not reachable from this lane. Definite-positive walks on; a collapsed arm is `ArmUnbounded`; an in-band arm escalates |
 | chart_region.rs (M9-2, `seam_span_over`) | chart_region_seam_span | the pair's azimuth hull against one turn through the turn rule (`Period::turn`'s row) at `Exact(r)`; `Over` refuses (the margin is the headroom, the negation of the excess it was) | m | OK (new in M9-2) |
@@ -1703,7 +1708,7 @@ Flagged, NOT fixed here (dispositions):
   the pick**, by construction:
   - A foot has no bare parameter. The point's parameter is
     `OnCarrier::On`'s, certified by a gap in the band's zero
-    (`curve_carrier_gap`, logged), or `Foot::nearest`'s, certified by
+    (`curve_carrier_gap`), or `Foot::nearest`'s, certified by
     the kind (a line, a circle, which have no polish). `Foot::seed` is
     the parameter as found, for a further search or a bound, and its
     contract certifies nothing.
@@ -1724,10 +1729,11 @@ Flagged, NOT fixed here (dispositions):
     refine, and unlogged, the driver loses it. The loss is accepted here
     because the cue was never the certificate's: what is missing is a
     reading that the carrier's branches lie apart near the point. That
-    is filed as `a-carriers-branches-within-the-band-of-each-other`.
-  - Every verdict a foot gives is read and logged in `Foot::on_carrier`
+    is the at-rest gate's (`the-at-rest-gate-certifies-embedding`).
+  - Every verdict a foot gives is read in `Foot::on_carrier`
     (`curve_carrier_gap`, `curve_carrier_clear`,
-    `curve_carrier_piece_clear`, `curve_carrier_straddle`).
+    `curve_carrier_piece_clear`, `curve_carrier_straddle`), whose answer
+    is logged once (`CarrierRead::On`).
   - Logged, the pick escalated at `Interval` whatever the box: on a
     census of 240 feet (PR 6483's review, not pinned by a test), 1 to 6
     times per spline foot (at least 1), once per ellipse foot, never on
@@ -2641,6 +2647,44 @@ Flagged, NOT fixed here (dispositions):
   an escalation on a ring that was placed. **Carried as `k_stats::unlogged("F59", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
   `topo` `pcurves::rings::tests::picking_a_rings_point_leaves_nothing_on_the_log`.
+
+- **F60** (added by SCALAR's one-meeting unit)
+  `geom-brep/src/curve_face/store.rs` `Stored::part_about`, under the
+  `curve_face_end_run_at` as `Stored::until` asks it: how far along its
+  span a crossing is read against the face's trim. A point's distance from
+  the face's surface, in metres. What keeps the readings off the logged
+  doors is that **no outcome is a reading, only the part's length**, and
+  that no answer rests on that length: the argument is in the function's
+  doc.
+  - What the part holds is asked on the log: each member of the trim, and
+    `until` again on the way to each meeting found.
+  - Logged, a box whose members leave the surface at different places
+    would leave an escalation at a step that parts them, where every member
+    reads the same side of the trim.
+  - Nor are they samples of the K statistics, which want the margins that
+    the model drives toward zero. The doubling sets how near the band its
+    last points fall and, by the model's size over the band, how many it
+    asks.
+  - The length still reaches the log. `curve_pair_pose_parallel`'s margin
+    holds half the overlap of the part with a trim edge, and a longer part
+    asks `bool_touch_edge_clear` of a member that a shorter one prunes. So
+    a leaf may escalate or part by where an end lands, and no side moves
+    (`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).
+
+  **Carried as `k_stats::trial`**, which drops all five of the node's
+  records: `k_stats::detached` inside it the verdicts, the escalations, the
+  marks and the K samples, and `sym::trial` the symbolic layer's, its
+  decision logs among them, which `detached` alone leaves standing. Only
+  which point is the end comes out of it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES`
+  does not move. Rows: `topo` `boolean::face_reading::face_reading_rows`
+  `a_crossing_clear_of_the_trim_over_a_box_leaves_nothing_undecided`,
+  `an_edge_in_band_at_a_curves_second_crossing_does_not_refuse_its_first`,
+  and, for a meeting that the part holds and `until` drops,
+  `a_dip_the_doubled_points_step_over_is_told_by_the_way_there`. That
+  nothing is left on the record: `geom-brep`
+  `curve_face::rows::choosing_a_crossings_part_leaves_no_record`, and over
+  documents `editor-core`'s `revalue_corpus::revalue_boss_union` and
+  `revalue_plate_param` (slow set).
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
