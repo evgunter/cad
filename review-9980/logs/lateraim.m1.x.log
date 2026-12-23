@@ -1,0 +1,18 @@
+
+running 1 test
+test a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_whole ... 
+thread 'a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_whole' (22042) panicked at crates/editor-core/tests/a_tilted_cut_read_on_a_later_aim_certifies_whole.rs:269:9:
+assertion `left == right` failed: door true, ±0.2: certified, parted and splits (0 of 49 side reads on a later aim): [((0.0, 0.2), "Parted { node: RecipeNodeId(MintId { ordinal: 57, digest: 11902150991596466802 }), at: Choices(Mark { site: Site { name: \"bool_glue_pairs\", words: \"the face pairs whose boxes meet, read for glue\", kind: Query }, step: 7 }) }"), ((-0.1, 0.0), "Parted { node: RecipeNodeId(MintId { ordinal: 57, digest: 11902150991596466802 }), at: Choices(Mark { site: Site { name: \"bool_glue_pairs\", words: \"the face pairs whose boxes meet, read for glue\", kind: Query }, step: 7 }) }")]
+  left: (3, 2, 4)
+ right: (5, 0, 4)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_whole
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3961 filtered out; finished in 247.78s
+
+EXIT 101 secs 248

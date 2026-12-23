@@ -1,0 +1,150 @@
+
+running 1 test
+test a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::rev9980_a_certified_leaf_holds_one_topology ... REV case "corner" drive 306.543682362s
+receipt certified=27 refused=37 splits=63 holds=true
+witness_vector 578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[3fa999999999999a,3fb999999999999a] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[3fb999999999999a,3fc3333333333334] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[3fc3333333333334,3fc999999999999a] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[0000000000000000,3f9999999999999a] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[3f9999999999999a,3fa999999999999a] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bf8999999999999a,0000000000000000] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa0000000000000,bf9999999999999a] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bf9999999999999a,bf93333333333334] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bf93333333333334,bf8999999999999a] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa4ccccccccccce,bfa3333333333334] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa3333333333334,bfa199999999999a] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa199999999999a,bfa0000000000000] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa7333333333334,bfa6666666666667] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa6666666666667,bfa599999999999a] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa599999999999a,bfa4ccccccccccce] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa8666666666666,bfa8000000000000] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa8000000000000,bfa799999999999a] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa799999999999a,bfa7333333333334] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa9000000000000,bfa8cccccccccccd] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa8cccccccccccd,bfa899999999999a] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa899999999999a,bfa8666666666666] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa94cccccccccce,bfa9333333333334] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa9333333333334,bfa919999999999a] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa919999999999a,bfa9000000000000] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa9733333333334,bfa9666666666667] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa9666666666667,bfa959999999999a] key=578aca954045f3af50411350e4a76236
+certified 1:e2382e0f27e19466=[bfa959999999999a,bfa94cccccccccce] key=578aca954045f3af50411350e4a76236
+refused 1:e2382e0f27e19466=[bfc999999999999a,bfc3333333333334] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc3333333333334,bfc0000000000000] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfbccccccccccccd,bfb999999999999a] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfb999999999999a,bfb6666666666667] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfb6666666666667,bfb3333333333334] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfc0000000000000,bfbe666666666666] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfb3333333333334,bfb199999999999a] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfb199999999999a,bfb0000000000000] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfbd99999999999a,bfbccccccccccccd] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfb0000000000000,bfae666666666666] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfbe000000000000,bfbd99999999999a] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfae666666666666,bfad99999999999a] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfad99999999999a,bfaccccccccccccd] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfaccccccccccccd,bfac000000000000] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfbe333333333333,bfbe000000000000] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfac000000000000,bfab99999999999a] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfab99999999999a,bfab333333333334] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfab333333333334,bfaaccccccccccce] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfbe666666666666,bfbe4ccccccccccc] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfaaccccccccccce,bfaa99999999999a] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfaa99999999999a,bfaa666666666667] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfaa666666666667,bfaa333333333334] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfbe4ccccccccccc,bfbe400000000000] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfaa333333333334,bfaa19999999999a] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfaa19999999999a,bfaa000000000000] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfaa000000000000,bfa9e66666666666] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfbe400000000000,bfbe39999999999a] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfbe39999999999a,bfbe333333333333] budget leaves=64 57:a52cef443d2bb272 undecided
+refused 1:e2382e0f27e19466=[bfa9e66666666666,bfa9d9999999999a] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfa9d9999999999a,bfa9cccccccccccd] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfa9cccccccccccd,bfa9c00000000000] flip_crossing 57:a52cef443d2bb272:bool_vertex_face_side:Positive->Negative
+refused 1:e2382e0f27e19466=[bfa9c00000000000,bfa9b33333333334] budget leaves=64 57:a52cef443d2bb272 undecided
+refused 1:e2382e0f27e19466=[bfa9b33333333334,bfa9a66666666667] budget leaves=64 57:a52cef443d2bb272 undecided
+refused 1:e2382e0f27e19466=[bfa9a66666666667,bfa999999999999a] budget leaves=64 57:a52cef443d2bb272 undecided
+refused 1:e2382e0f27e19466=[bfa999999999999a,bfa98ccccccccccd] budget leaves=64 57:a52cef443d2bb272 undecided
+refused 1:e2382e0f27e19466=[bfa98ccccccccccd,bfa9800000000000] budget leaves=64 57:a52cef443d2bb272 undecided
+refused 1:e2382e0f27e19466=[bfa9800000000000,bfa9733333333334] budget leaves=64 57:a52cef443d2bb272 undecided
+decisions symbolic=212720 numeric=354106 frozen=64
+mass certified 3fe3fa0000000000
+mass flip_crossing 3fd7f00000000000
+mass budget 3f5c000000000020
+mass unanalyzed 0000000000000000
+containment false
+
+REV witness Ok(([6, 12, 8], 0.25))
+REV leaf [0.05, 0.1] differing members: []
+REV leaf [0.1, 0.15000000000000002] differing members: []
+REV leaf [0.15000000000000002, 0.2] differing members: []
+REV leaf [0, 0.025] differing members: []
+REV leaf [0.025, 0.05] differing members: []
+REV leaf [-0.0125, 0] differing members: []
+REV leaf [-0.03125, -0.025] differing members: []
+REV leaf [-0.025, -0.018750000000000003] differing members: []
+REV leaf [-0.018750000000000003, -0.0125] differing members: []
+REV leaf [-0.04062500000000001, -0.037500000000000006] differing members: []
+REV leaf [-0.037500000000000006, -0.034375] differing members: []
+REV leaf [-0.034375, -0.03125] differing members: []
+REV leaf [-0.045312500000000006, -0.043750000000000004] differing members: []
+REV leaf [-0.043750000000000004, -0.0421875] differing members: []
+REV leaf [-0.0421875, -0.04062500000000001] differing members: []
+REV leaf [-0.04765625, -0.046875] differing members: []
+REV leaf [-0.046875, -0.04609375] differing members: []
+REV leaf [-0.04609375, -0.045312500000000006] differing members: []
+REV leaf [-0.048828125, -0.0484375] differing members: []
+REV leaf [-0.0484375, -0.048046875] differing members: []
+REV leaf [-0.048046875, -0.04765625] differing members: []
+REV leaf [-0.04941406250000001, -0.049218750000000006] differing members: []
+REV leaf [-0.049218750000000006, -0.0490234375] differing members: []
+REV leaf [-0.0490234375, -0.048828125] differing members: []
+REV leaf [-0.049707031250000006, -0.049609375000000004] differing members: []
+REV leaf [-0.049609375000000004, -0.04951171875] differing members: []
+REV leaf [-0.04951171875, -0.04941406250000001] differing members: []
+REV member -0.2000 Ok(([5, 9, 6], 0.15999999999999992))
+REV member -0.1900 Ok(([5, 9, 6], 0.16376957494407163))
+REV member -0.1800 Ok(([5, 9, 6], 0.16761261261261254))
+REV member -0.1700 Ok(([5, 9, 6], 0.171530612244898))
+REV member -0.1600 Ok(([5, 9, 6], 0.17552511415525107))
+REV member -0.1500 Ok(([5, 9, 6], 0.17959770114942533))
+REV member -0.1400 Ok(([5, 9, 6], 0.18374999999999994))
+REV member -0.1300 Ok(([5, 9, 6], 0.18798368298368298))
+REV member -0.1200 Ok(([5, 9, 6], 0.19230046948356805))
+REV member -0.1100 Ok(([5, 9, 6], 0.1967021276595745))
+REV member -0.1000 Ok(([5, 9, 6], 0.20119047619047614))
+REV member -0.0900 Ok(([5, 9, 6], 0.20576738609112719))
+REV member -0.0800 Ok(([5, 9, 6], 0.21043478260869566))
+REV member -0.0700 Ok(([5, 9, 6], 0.2151946472019465))
+REV member -0.0600 Ok(([5, 9, 6], 0.2200490196078431))
+REV member -0.0500 Ok(([5, 9, 6], 0.225))
+REV member -0.0400 Ok(([6, 12, 8], 0.23000000000000007))
+REV member -0.0300 Ok(([6, 12, 8], 0.235))
+REV member -0.0200 Ok(([6, 12, 8], 0.24))
+REV member -0.0100 Ok(([6, 12, 8], 0.24499999999999997))
+REV member 0.0000 Ok(([6, 12, 8], 0.25))
+REV member 0.0100 Ok(([6, 12, 8], 0.255))
+REV member 0.0200 Ok(([6, 12, 8], 0.26))
+REV member 0.0300 Ok(([6, 12, 8], 0.2649999999999999))
+REV member 0.0400 Ok(([6, 12, 8], 0.26999999999999996))
+REV member 0.0500 Ok(([6, 12, 8], 0.27499999999999997))
+REV member 0.0600 Ok(([6, 12, 8], 0.2799999999999999))
+REV member 0.0700 Ok(([6, 12, 8], 0.285))
+REV member 0.0800 Ok(([6, 12, 8], 0.29000000000000004))
+REV member 0.0900 Ok(([6, 12, 8], 0.29499999999999993))
+REV member 0.1000 Ok(([6, 12, 8], 0.29999999999999993))
+REV member 0.1100 Ok(([6, 12, 8], 0.305))
+REV member 0.1200 Ok(([6, 12, 8], 0.31))
+REV member 0.1300 Ok(([6, 12, 8], 0.31499999999999995))
+REV member 0.1400 Ok(([6, 12, 8], 0.32000000000000006))
+REV member 0.1500 Ok(([6, 12, 8], 0.32499999999999996))
+REV member 0.1600 Ok(([6, 12, 8], 0.33000000000000007))
+REV member 0.1700 Ok(([6, 12, 8], 0.33499999999999996))
+REV member 0.1800 Ok(([6, 12, 8], 0.34))
+REV member 0.1900 Ok(([6, 12, 8], 0.34500000000000003))
+REV member 0.2000 Ok(([6, 12, 8], 0.3500000000000001))
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3961 filtered out; finished in 402.61s
+
+EXIT 0 secs 403

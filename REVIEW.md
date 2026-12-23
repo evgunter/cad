@@ -1,18 +1,16 @@
 # Review of PR 9980 at `ae2d3b0f44` (base `04322c2d1e`) — reviewer one
 
 **Verdict: APPROVE-WITH-FIXES.** No document-level unsoundness found; the
-door's containment of the *real* held under every attack I ran. Two things
-want fixing or an explicit ruling before merge (M1, M2), the rest are small.
+door holds the *real* under every attack I ran. M1 wants a fix or a ruling.
 
 ## Findings
 
-**M1 — MINOR (soundness, narrow; could be MAJOR if a document reaches it).
-At a step, the door's ends leave out `f64` members that the base's ends
-held.** `sym/read.rs` `node` (`Floor`, `Atan2`, `Select`, `Sqrt` under
-`Domain::Checked`), read by `Sym::door_ends`. Where an argument sits
-exactly on a discontinuity in the reals because its expression cancels,
-the first-order range is a point and the door answers the real's side;
-an `f64` member's rounded argument lands on the other. Over `x ∈ [0, 1]`
+**M1 — MAJOR (narrow: sure of the fact, unsure of its reach). At a step,
+the door's ends leave out `f64` members that the base's ends held.** `sym/read.rs` `node` (`Floor`, `Atan2`, `Select`, checked `Sqrt`), read by
+`Sym::door_ends`. Where an argument sits exactly on a discontinuity
+because its expression cancels,
+the door answers the real's side and an `f64` member's rounded argument
+lands on the other. Over `x ∈ [0, 1]`
 with `h = (x + ½) − x`: `floor(h + h)` has ends `[1, 1]` and 223 of 1001
 `f64` members compute `0`; `atan2(h − ½, −h)` has ends `[π⁻, π⁺]` and 223
 members compute `−π`; `select_le_zero(h − ½, 10, 20)` has ends `[10, 10]`
@@ -22,22 +20,23 @@ each of these read the own number (`[−1, 3]`, `[−π, π]` uncertified,
 `[10, 20]`, uncertified), which holds every member. It needs an exactly
 cancelling first-order form (dyadic brackets and constants): over 12,000
 random programs with the PR's own generator, 73 upgraded values, 2,841
-members, none NaN and none outside. The docs say "defined at every
-member" and "contains every member" without saying *the real at* a member;
-`point_value` was kept on the number for exactly this reason and the
-bracket reads were not. sure / DEMONSTRATED (`g1`, `g7`, `g8`, `g2` in
-`read_review9980_rows.rs`). Class: every op whose walk arm is `fresh(image)`
-of a discontinuous function, and `locate_spans` at a knot (not probed).
+members, none NaN and none outside. The docs say "contains every member"
+without saying *the real at* a member; `point_value` was kept on the
+number for this reason and the bracket reads were not. sure /
+DEMONSTRATED (`g1`, `g2`, `g7`, `g8`). Class: every op whose walk arm is
+the image of a discontinuous function; `locate_spans` at a knot not probed.
 
 **M2 — MINOR. With PR 10148 applied the pocket row is still red, at its
-door-shut pin.** `a_tilted_cut_with_a_pocket_…::the_leaves_that_differ_…`:
+door-shut pin; check it once 10148 lands.** `a_tilted_cut_with_a_pocket_…::the_leaves_that_differ_…`:
 the door-open half passes (members and all), then
 `(certified, parted, budget)` door-shut reads `(18, 31, 15)` against the
 pinned `(18, 33, 13)`; the receipt `(18, 46, 63)` holds. The body says the
 pocket "again reads 20 certified and 25 parted" with the repair and that
 the rows "stay red here until the repair lands"; this one stays red after
-it, in my scratch tree (10148 at `a867b7f9e`). BASE_REPAIR_LINE sure /
-DEMONSTRATED.
+it in my scratch tree. Base + 10148 reads the same `(18, 31, 15)`, so it
+is not this PR's reading: either 10148 moves the pin (it does not re-pin
+it) or my transplant does (its `crates/` diff at `a867b7f9e`, onto a base
+997 commits behind its own). Fact sure, cause not settled / DEMONSTRATED.
 
 **M3 — MINOR. `Real::same_number` says "yes" for two reals, and for two
 NaNs.** `real.rs` `same_number`, `sym.rs` `Sym::same_number`. Two
@@ -65,7 +64,8 @@ document records brackets late: not checked.
 
 **N1 — NOTE. No document-level row goes red when every moving value's
 ends are narrowed by 2 % a side.** `REV9980=2` in the scratch tree: the
-gather row, the narrow tilted cut and NARROW_LIST stay green; they pin
+gather row, the narrow and later-aim tilted cuts, the certified-set row
+and the ten `a_faces_loop_…` rows stay green; they pin
 leaf counts and hold members to the witness's *part*, not to a leaf's
 enclosures. geom-core's own rows catch it (2 red), and catch each other
 fault I planted (door off 7 red, domain check dropped 8, moved guard
@@ -99,14 +99,11 @@ door-shut pin (M2); the rim row's "2 %" exists on no commit of the base
 
 1. **Containment — held for the real, fell for `f64` members at a step
    (M1).** The PR's fuzz under five planted faults; my probes of meets,
-   invalid and infinite operands (`g7`), bare and pre-session parameters
-   (`g5`), opaque operands, zero-width boxes (the PR's shut-door row).
-   Nested sessions and cross-thread reads: by inspection only (a nested
-   session runs in the outer one, a second bracket sets `moved`).
+   invalid operands (`g7`), bare and pre-session parameters (`g5`).
+   Nested sessions and cross-thread reads: by inspection only.
 2. **Validity — held, with M1.** `asin`, `acos`, `1/x`, `x⁻¹`, `tan` at a
    pole, `atan2` at the origin, `0·√(−½)`, a cancelling pair of invalid
    roots, `min` with an invalid operand and an opaque radicand all refuse;
-   a selection drops an invalid arm it does not take, as `f64` does.
    `is_poison` is `false` for every `Trv` enclosure, before and after.
    Callers of `is_bounded` that then read the own number: not swept.
 3. **Signs and ends — held.** By inspection of `read_in`/`first_view`, and
@@ -114,18 +111,23 @@ door-shut pin (M2); the rim row's "2 %" exists on no commit of the base
 4. **Identity — no sixth reader found; `same_number`'s "yes" is M3.** A
    second sweep by other shapes (`to_bits` on ends, `ends() ==`, `Ends`
    equality, dedup calls, thread-local memos): every shipped hit is one of
-   the PR's, compares after the lift for a changed-or-not test, or keys a
-   memo whose compute is `Interval`/`f64` arithmetic on the key. "Not the
-   same" at the four callers: agree with the body by inspection.
+   the PR's, or keys a memo whose compute is arithmetic on the key. "Not
+   the same" at the four callers: agree with the body by inspection.
 5. **The cache — held.** `Session::bracket` is the one `params.insert`;
    `reads` is not in what a leaf hands back to the drive (`memo::Warm`);
    first-order forms depend on nodes and brackets only, `opens` reads the
    rule each ask.
 6. **One topology — held where I tried.** The pocket's pair walk is a
    broad-phase prune (the wall's box leaves `y = 0` once `lift > 0`), a
-   route. ROOF_LINE CORNER_LINE The existing row
-   `the_tilted_cuts_certified_set_ends_short_of_its_real_change` passes
-   with the repair. No document built that reaches M1.
+   route. Two documents that do change inside their box, driven with the shipped door (64 leaves, 17 `f64`
+   members rebuilt in each certified leaf): the pocket with its roof at
+   0.3 changes at offset −0.125 (cells 13/27/18 below, 10/24/16 above),
+   and 12 leaves certify over `[−0.1234, 0.0984]`, 34 beyond refuse as
+   `flip_crossing point_in_loop_read`; the cut alone about lift −0.4
+   changes at −0.05, and 27 leaves certify over `[−0.0497, 0.2]`, 30
+   refuse as `flip_crossing bool_vertex_face_side`. No certified leaf held
+   a member of other cells; nor did the pocket as shipped (20 certified).
+   No document built that reaches M1.
 7. **Lifts — held by inspection.** Each lift is an enclosure of the real at
    every member (`at_most_defined` of the door's ends), and two lifts of
    one node agree unless a bracket is recorded between them, when both
@@ -135,14 +137,21 @@ door-shut pin (M2); the rim row's "2 %" exists on no commit of the base
    the door's ends off (demonstrated), green under N1. Drum and curved
    walk (`sweep`): read, not run; both hold members. Rim (`topo`): read,
    not run; it holds the one true chord and a width bound.
-9. **Reds — ATTRIBUTION_LINE**
+9. **Reds — held for the three compared.** The narrow and the later-aim
+   tilted-cut rows fail on the base and on the head with byte-identical
+   messages (13 KB each: every leaf `Budget … node 57 … Undecided`), and
+   pass on head + 10148. The gather's door-shut pin reads 8 on the base
+   against its 16, as the body says; the head re-pins it and passes with
+   no repair. Of the body's table, ±0.05 (1/0), ±0.2 (5/0) and the pocket
+   (20/27: 25 parted, 2 at depth) reproduce with the repair; ±0.1 and
+   ±0.4 were not run. But see M2.
 10. **Cost — fell for many axes (M4).**
 11. **Docs — hold, but N3;** the opaque exception is in E12 and in
     `door_ends`' docs.
 
 ## Style
 
-Exercised Q1–Q8. The three that matter most are marked ★.
+Exercised Q1, Q3–Q5, Q8. The three that matter most are marked ★.
 
 - ★ **Q1, `sweep/blend/reach.rs` `same_frame`, `topo/spline_trim.rs`
   `close_gap`, `topo/props.rs` `vertex_rings`, `geom-brep/extent.rs`
@@ -165,20 +174,8 @@ Exercised Q1–Q8. The three that matter most are marked ★.
   counts and a closed-form volume; nothing reads the certified leaf's own
   enclosures. The slow-set timing comment (137 s) predates them. likely.
 - Q4, `read.rs` module docs cite `Sym::lifted`, which does not exist. sure.
-- Q4, `work/embed/a-body-over-a-document-box-…` (closed) and
-  `work/STATUS.md` still name `door_bracket`; STATUS is generated. unsure.
-- Q5, `real.rs` `is_bounded`: "every real the value stands for is finite",
-  true of `√(−½)` over the box (`g7`: bounded, no ends), which stands for
-  none. unsure.
-- Q2, `sym.rs` `door_ends`: 20 lines of doc on a one-line body, much of it
-  the list of callers, which the trait impls below repeat. unsure.
-- Q6, the interim lanes and the arm row are scheduled; M4's figures and
-  the body's two timings have no register. likely.
-- Q7, `Sym::same_number` at `Sym` could read the node and does not; the
-  filed row says so. I would have. likely.
-- Q8, `pcurve_cache.rs` `limb2_memo`: the key now lists what the round
-  forms in the scalar by hand (`derived`); a third thing formed there
-  would be missed the same way. unsure.
+- Q5/Q8, `real.rs` `is_bounded` is true of `√(−½)` (`g7`); `limb2_memo`'s
+  key lists by hand what the round forms in the scalar. unsure.
 
 ## Rubric
 
@@ -187,16 +184,15 @@ Exercised Q1–Q8. The three that matter most are marked ★.
 - Test quality: 4 — unit rows caught all five planted faults; the
   document rows pin routes more than enclosures.
 - Doc and comment honesty: 3 — careful, but "every member" is the real
-  and never says so, and one pin the body calls repaired is not.
+  and never says so; the body's lead says no reading site was edited.
 
 ## What ran, on which head
 
 Frozen head `ae2d3b0f44`, detached. `geom-core` probes on it. A scratch
 tree = head + PR 10148's `crates/` diff (`stretch.rs` taken whole from
-that branch) + runtime switches `REV9980=1..5`; `editor-core::all` built
-once there. Base `04322c2d1e` built for RUNS_LINE. Debug builds, several
-at once on four cores (the brief asked for one at a time; the timings in
-M4 are therefore loose). Not run: `topo` and `sweep` test binaries, any ε
+that branch) + runtime switches `REV9980=1..5`. Base `04322c2d1e` and the
+bare head built for the three red rows. Debug builds, several at once
+(the brief asked for one at a time; M4's timings are therefore loose). Not run: `topo` and `sweep` test binaries, any ε
 row but the default, the body's suites, the body's leaf table beyond the
 rows named, hosted CI (the PR is a draft). I saw the subject line of one
 later commit on the PR's branch (`d96779598`, my branch's starting point)

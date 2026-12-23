@@ -1,0 +1,126 @@
+
+running 1 test
+test a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::rev9980_a_certified_leaf_holds_one_topology ... REV case "default" drive 453.551857982s
+receipt certified=20 refused=27 splits=46 holds=true
+witness_vector 028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[0000000000000000,3fc999999999999a] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bf9999999999999a,0000000000000000] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa3333333333334,bf9999999999999a] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa6666666666667,bfa3333333333334] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa8000000000000,bfa6666666666667] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa8cccccccccccd,bfa8000000000000] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa9333333333334,bfa8cccccccccccd] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa9666666666667,bfa9333333333334] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa9800000000000,bfa9666666666667] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa98ccccccccccd,bfa9800000000000] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa9933333333334,bfa98ccccccccccd] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa9966666666667,bfa9933333333334] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa9980000000000,bfa9966666666667] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa998cccccccccd,bfa9980000000000] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa9993333333334,bfa998cccccccccd] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa9996666666667,bfa9993333333334] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa9998000000000,bfa9996666666667] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa9998ccccccccd,bfa9998000000000] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa9999333333334,bfa9998ccccccccd] key=028de5d9f0dbbe07b8dc149cc14d63ea
+certified 1:e2382e0f27e19466=[bfa9999666666667,bfa9999333333334] key=028de5d9f0dbbe07b8dc149cc14d63ea
+refused 1:e2382e0f27e19466=[bfc999999999999a,bfc3333333333334] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfc3333333333334,bfb999999999999a] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfb999999999999a,bfb3333333333334] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfb3333333333334,bfb0000000000000] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfb0000000000000,bfaccccccccccccd] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfaccccccccccccd,bfab333333333334] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfab333333333334,bfaa666666666667] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfaa666666666667,bfaa000000000000] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfaa000000000000,bfa9cccccccccccd] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa9cccccccccccd,bfa9b33333333334] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa9b33333333334,bfa9a66666666667] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa9a66666666667,bfa9a00000000000] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa9a00000000000,bfa99ccccccccccd] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa99ccccccccccd,bfa99b3333333334] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa99b3333333334,bfa99a6666666667] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa99a6666666667,bfa99a0000000000] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa99a0000000000,bfa999cccccccccd] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa999cccccccccd,bfa999b333333334] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa999b333333334,bfa999a666666667] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa999a666666667,bfa999a000000000] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa999a000000000,bfa9999ccccccccd] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa9999ccccccccd,bfa9999b33333334] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa9999800000000,bfa9999666666667] parted 96:edc8d7893f3dc752 choices step step=559
+refused 1:e2382e0f27e19466=[bfa9999b33333334,bfa9999a66666667] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+refused 1:e2382e0f27e19466=[bfa9999a66666667,bfa999999999999a] budget depth=24 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bfa999999999999a,bfa99998cccccccd] budget depth=24 96:edc8d7893f3dc752 undecided
+refused 1:e2382e0f27e19466=[bfa99998cccccccd,bfa9999800000000] parted 96:edc8d7893f3dc752 choices mark:bool_glue_pairs step=9
+decisions symbolic=339951 numeric=576089 frozen=0
+mass certified 3fe3ffff80000000
+mass parted 3fd8000080000000
+mass budget 3e80000000040000
+mass unanalyzed 0000000000000000
+containment false
+
+REV witness Ok(([10, 24, 16], 0.36000000000000004))
+REV leaf [0, 0.2] differing members: []
+REV leaf [-0.025, 0] differing members: []
+REV leaf [-0.037500000000000006, -0.025] differing members: []
+REV leaf [-0.043750000000000004, -0.037500000000000006] differing members: []
+REV leaf [-0.046875, -0.043750000000000004] differing members: []
+REV leaf [-0.0484375, -0.046875] differing members: []
+REV leaf [-0.049218750000000006, -0.0484375] differing members: []
+REV leaf [-0.049609375000000004, -0.049218750000000006] differing members: []
+REV leaf [-0.0498046875, -0.049609375000000004] differing members: []
+REV leaf [-0.04990234375, -0.0498046875] differing members: []
+REV leaf [-0.049951171875000006, -0.04990234375] differing members: []
+REV leaf [-0.049975585937500004, -0.049951171875000006] differing members: []
+REV leaf [-0.04998779296875, -0.049975585937500004] differing members: []
+REV leaf [-0.049993896484375, -0.04998779296875] differing members: []
+REV leaf [-0.049996948242187506, -0.049993896484375] differing members: []
+REV leaf [-0.049998474121093754, -0.049996948242187506] differing members: []
+REV leaf [-0.049999237060546875, -0.049998474121093754] differing members: []
+REV leaf [-0.04999961853027344, -0.049999237060546875] differing members: []
+REV leaf [-0.049999809265136724, -0.04999961853027344] differing members: []
+REV leaf [-0.049999904632568364, -0.049999809265136724] differing members: []
+REV member -0.2000 Ok(([10, 24, 16], 0.2600000000000001))
+REV member -0.1900 Ok(([10, 24, 16], 0.265))
+REV member -0.1800 Ok(([10, 24, 16], 0.27))
+REV member -0.1700 Ok(([10, 24, 16], 0.2749999999999999))
+REV member -0.1600 Ok(([10, 24, 16], 0.2800000000000001))
+REV member -0.1500 Ok(([10, 24, 16], 0.285))
+REV member -0.1400 Ok(([10, 24, 16], 0.29000000000000015))
+REV member -0.1300 Ok(([10, 24, 16], 0.2950000000000001))
+REV member -0.1200 Ok(([10, 24, 16], 0.3000000000000001))
+REV member -0.1100 Ok(([10, 24, 16], 0.30500000000000005))
+REV member -0.1000 Ok(([10, 24, 16], 0.3100000000000001))
+REV member -0.0900 Ok(([10, 24, 16], 0.31500000000000006))
+REV member -0.0800 Ok(([10, 24, 16], 0.32))
+REV member -0.0700 Ok(([10, 24, 16], 0.325))
+REV member -0.0600 Ok(([10, 24, 16], 0.33))
+REV member -0.0500 Ok(([10, 24, 16], 0.335))
+REV member -0.0400 Ok(([10, 24, 16], 0.34))
+REV member -0.0300 Ok(([10, 24, 16], 0.34500000000000003))
+REV member -0.0200 Ok(([10, 24, 16], 0.3500000000000001))
+REV member -0.0100 Ok(([10, 24, 16], 0.35500000000000004))
+REV member 0.0000 Ok(([10, 24, 16], 0.36000000000000004))
+REV member 0.0100 Ok(([10, 24, 16], 0.36500000000000005))
+REV member 0.0200 Ok(([10, 24, 16], 0.3700000000000001))
+REV member 0.0300 Ok(([10, 24, 16], 0.37500000000000006))
+REV member 0.0400 Ok(([10, 24, 16], 0.38000000000000006))
+REV member 0.0500 Ok(([10, 24, 16], 0.38500000000000006))
+REV member 0.0600 Ok(([10, 24, 16], 0.39000000000000007))
+REV member 0.0700 Ok(([10, 24, 16], 0.3950000000000001))
+REV member 0.0800 Ok(([10, 24, 16], 0.39999999999999997))
+REV member 0.0900 Ok(([10, 24, 16], 0.40499999999999997))
+REV member 0.1000 Ok(([10, 24, 16], 0.41))
+REV member 0.1100 Ok(([10, 24, 16], 0.4150000000000001))
+REV member 0.1200 Ok(([10, 24, 16], 0.42000000000000015))
+REV member 0.1300 Ok(([10, 24, 16], 0.425))
+REV member 0.1400 Ok(([10, 24, 16], 0.43))
+REV member 0.1500 Ok(([10, 24, 16], 0.4350000000000002))
+REV member 0.1600 Ok(([10, 24, 16], 0.44))
+REV member 0.1700 Ok(([10, 24, 16], 0.4450000000000001))
+REV member 0.1800 Ok(([10, 24, 16], 0.45))
+REV member 0.1900 Ok(([10, 24, 16], 0.45500000000000007))
+REV member 0.2000 Ok(([10, 24, 16], 0.45999999999999996))
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3961 filtered out; finished in 604.92s
+
+EXIT 0 secs 605

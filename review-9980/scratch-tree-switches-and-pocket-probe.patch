@@ -1,3 +1,7 @@
+diff --cc crates/geom-brep/src/curve_face/stretch.rs
+index 43235885e,7ec171a33..000000000
+--- a/crates/geom-brep/src/curve_face/stretch.rs
++++ b/crates/geom-brep/src/curve_face/stretch.rs
 diff --git a/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs b/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs
 index a8889f7f8..cfb043584 100644
 --- a/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs

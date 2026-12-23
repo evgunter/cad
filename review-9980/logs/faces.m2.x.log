@@ -1,0 +1,16 @@
+
+running 10 tests
+test a_faces_loop_reads_each_joint_off_the_body::a_boxs_top_reads_four_stored_corners_at_f64_and_interval ... ok
+test a_faces_loop_reads_each_joint_off_the_body::a_boxs_top_reads_four_stored_corners_over_its_box_and_in_the_replay ... ok
+test a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_at_f64_and_interval ... ok
+test a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_in_the_replay ... ok
+test a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_over_its_box ... ok
+test a_faces_loop_reads_each_joint_off_the_body::a_lunes_drawn_cusp_refuses_as_a_cusp_at_f64_interval_and_in_the_replay ... ok
+test a_faces_loop_reads_each_joint_off_the_body::a_pipes_end_cap_reads_each_joint_a_seam_by_identity_at_f64_and_interval ... ok
+test a_faces_loop_reads_each_joint_off_the_body::a_pipes_end_cap_reads_each_joint_a_seam_by_identity_over_its_box_and_in_the_replay ... ok
+test a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_at_f64_interval_and_in_the_replay ... ok
+test a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_over_its_box ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 3952 filtered out; finished in 20.55s
+
+EXIT 0 secs 20
