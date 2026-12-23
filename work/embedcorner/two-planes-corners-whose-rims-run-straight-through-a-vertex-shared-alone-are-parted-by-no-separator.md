@@ -26,19 +26,19 @@ second order:
 
 Here `f` and `g` are unit vectors in the plane `x = 0`. Curvatures are per
 metre. A positive `b` means that `G`'s rim bends across `x = 0` onto `F`'s
-side.
+side, and a negative `a` that `F`'s bends onto `G`'s.
 
-| | pose 1 | pose 2 |
-|---|---|---|
-| angle between the planes (and between `f` and `g`) | 7.77° | 36.87° |
-| `f` | (0, 0.92848, 0.37139) | (0, 0.89443, 0.44721) |
-| `a₊`, `a₋` | 0.862, 0.138 | 0.2, 0.8 |
-| `g` | (0, 0.97014, 0.24254) | (0, 0.44721, 0.89443) |
-| `b₊`, `b₋` | 0.059, 0.941 | 0.2, 0.2 |
-| what the rims are | two arcs each, all ellipses | same |
+| | pose 1 | pose 2 | pose 3 | pose 4 |
+|---|---|---|---|---|
+| angle between the planes (and between `f` and `g`) | 7.77° | 36.87° | 90° | 26.57° |
+| `f` | (0, 0.92848, 0.37139) | (0, 0.89443, 0.44721) | (0, 1, 0) | (0, 1, 0) |
+| `a₊`, `a₋` | 0.862, 0.138 | 0.2, 0.8 | 0, −1 | 0, −1 |
+| `g` | (0, 0.97014, 0.24254) | (0, 0.44721, 0.89443) | (0, 0, 1) | (0, 0.89443, 0.44721) |
+| `b₊`, `b₋` | 0.059, 0.941 | 0.2, 0.2 | −1, −1 | −0.2, −0.2 |
+| which rim crosses `x = 0` | `G`'s, both arms | `G`'s, both arms | `F`'s, its `s < 0` arm | `F`'s, its `s < 0` arm |
+| the rims | two arcs each, all ellipses | same | `F`: a line, then a unit circle; `G`: a unit circle | `F`: as pose 3; `G`: an ellipse |
 
-Each rim is two arcs that meet at `V` with one tangent. In both poses `G`'s
-rim is on `F`'s side of `x = 0` on both arms.
+Where a rim is two edges they meet at `V` with one tangent.
 
 The faces meet at `V` alone. A common point must lie on the common line, and
 there `F` holds `x ≥ 0` and `G` holds `x ≤ 0`.
@@ -48,7 +48,15 @@ there `F` holds `x ≥ 0` and `G` holds `x ≤ 0`.
 - pose 1 in `a_trace_between_two_edges_in_one_sector_answers_as_seams_off`
   (`mouth_at` with `rod_y_cut`): six pairs, three as built and three turned;
 - pose 2 in `the_steep_foot_off_the_node_answers_by_operand_order`
-  (`steep_foot` with `oblique_rod`): one pair.
+  (`steep_foot` with `oblique_rod`): one pair;
+- pose 3 is `subtract(foot(), across(rod(0, 4)))` in `a_rods_foot_on_a_plate…`
+  and `union(square_mouth(), across(rod(0, 4)))` in `a_bores_square_mouth…`,
+  one pair each, at the vertex (1, 0, 0);
+- pose 4 is `union(square_mouth(), oblique_rod())` in
+  `the_square_mouth_and_the_foot…`: one pair, at the same vertex.
+
+Poses 1 and 2 were printed from a run. Poses 3 and 4 are read off the bodies'
+definitions; that they refuse is measured.
 
 ## Why each separator fails
 
@@ -62,16 +70,16 @@ First order:
 
 Second order:
 
-- **That plane, with the rims read against it.** `G`'s rim is on `F`'s side
-  of it, so it does not part the faces.
+- **That plane, with the rims read against it.** One face's rim crosses to the
+  other's side of it, so it does not part the faces.
 - **The tied-vertex reading** (`tied_apart`). It needs a ray that an edge of
   each face leaves along. The rims' tangents differ, so there is none.
 - **A reading in one chart.** The faces lie on two planes, not on one surface.
 
 ## What tier 3 knows at `V`
 
-The two rims cross at `V` at a decided angle, and no edge of one face is
-tangent to the other face. Tier 3 therefore keeps no tie for the pair, and
+The two rims' tangents cross at `V` at a decided angle, and no edge of one face
+is tangent to the other face. Tier 3 therefore keeps no tie for the pair, and
 rightly: there is no tangency to state. It holds each edge's tangent and each
 face's plane.
 
@@ -81,7 +89,7 @@ the cell at once, because a smaller cell at `V` holds the same pair
 
 ## Neighbours that must keep refusing
 
-Take either pose, move `G` along `+x` by `h`, and keep the vertex listed as
+Take any pose, move `G` along `+x` by `h`, and keep the vertex listed as
 shared.
 
 - **`h` greater than ε:** the faces overlap along the common line over a
@@ -103,10 +111,19 @@ shared.
 
 ## How many tests stop here
 
-Two of the gate's tests, by seven refused pairs: six in `a_trace_between…`,
-one in `the_steep_foot…`. Neither turns green on this alone. Both also refuse
-on plane and cylinder pairs at a vertex, and `a_trace_between…` on six more
-plane pairs whose rims are tangent to one line and whose ties tier 3 keeps.
+Five of the gate's tests, by ten refused pairs: six in `a_trace_between…`, one
+in each of the other four. `a_trace_between…` and `the_steep_foot…` do not turn
+green on this alone. Both also refuse on plane and cylinder pairs at a vertex,
+and `a_trace_between…` on six more plane pairs whose rims are tangent to one
+line and whose ties tier 3 keeps. What else the other three refuse on is with
+the cylinder-node lane (PR 9903).
 
-Measured at default ε, `f64`, on `embedgate/merge-main` with the arc horns'
-readings of `embedgate/arc-return` added, so that no cap corner goes unread.
+**On main** no finish asks this question, so these bodies build there. The same
+separators answer a caller who asks whether a body meets itself
+(`topo::clearance::embedded`, and `editor-core`'s
+`clearance::self_intersection`), so such a caller should get the same refusal on
+main. That is read from the code and was not run.
+
+Measured at default ε, `f64`: poses 1 and 2 on `embedgate/merge-main` with the
+arc horns' readings of `embedgate/arc-return` added, so that no cap corner goes
+unread; poses 3 and 4 by the cylinder-node lane.
