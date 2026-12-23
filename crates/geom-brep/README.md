@@ -1653,8 +1653,7 @@ read past its refusals, `curve_face::located`). An arm with nothing
 local leaves the whole span as one window, and no arm refuses whole by
 kind. A door takes typed operands. The plane door has one entry point;
 dropping a root at an end of the span is the consumer's choice on the
-answer's end hit, not the door's. Every door is here (DESIGN's
-Layering row): the plane door (the pose's plane arm, its rows in
+answer's end hit, not the door's. Every door is here: the plane door (the pose's plane arm, its rows in
 `plane_crossing`), `line_quadric`, `conic_quadric`,
 `circle_torus`, `ellipse_torus`, `spiric_plane`, `composite` and
 `spline_face`. The spiric × plane door reads a spiric span by its

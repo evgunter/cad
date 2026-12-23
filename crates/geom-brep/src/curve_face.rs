@@ -219,6 +219,12 @@ pub fn decided_by_curve_face(predicate: &str) -> bool {
     ]
     .iter()
     .any(|decided| decided(predicate))
+        // The pose's re-reading of a spiric's regime, whose sites `geom`
+        // names.
+        || matches!(
+            geom::SpiricSite::of_key(predicate),
+            Some(geom::SpiricSite::CurveFaceOffAxis | geom::SpiricSite::CurveFaceTwoOvals)
+        )
 }
 
 /// What the boundary pass makes of a span ([`boundary`]).

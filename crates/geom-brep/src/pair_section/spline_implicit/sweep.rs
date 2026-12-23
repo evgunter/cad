@@ -115,7 +115,9 @@ geom_core::decisions! {
     pub enum CellRead {
         /// The section is regular in the cell.
         Regular,
-        /// The cell stands off the partner.
+        /// A piece of the wall stands off the partner: a cell, a piece of
+        /// a crease line, a crossing of two, or a stretch of a side
+        /// (`sides`).
         Excluded,
     }
 }
@@ -241,14 +243,7 @@ pub(super) fn sweep(
             .window()
             .map_or_else(crate::ssi::enclose::refused_box, |w| boxes.rect_box(w));
         let q = phi.framed(b);
-        let metres = phi.floor_metres(phi.value(q), q);
-        if metres.is_certified() {
-            Ok(metres)
-        } else {
-            Err(SsiError::UnsupportedCertificate {
-                what: "a partner's form over a cell of the wall does not certify",
-            })
-        }
+        floor_metres(phi, phi.value(q), q)
     };
     // The side of the partner a cell is decided on (`true` above), or
     // `None` where it is not excluded.
@@ -260,20 +255,7 @@ pub(super) fn sweep(
         }
         .filter(|_| cell.window().is_some())
     };
-    // Why a cell's `φ` in metres is not excluded: the band's escalation,
-    // where it reads within the band, decided Zero or in band. A cell
-    // decided within zero of the partner is nearer than one in band.
-    let in_band =
-        |metres: Interval| match decide_reported(CellRead::Excluded, Margin::of(metres), band) {
-            Ok(d) if d.sign == Sign::Zero => Some(gate_rejection(
-                CellRead::Excluded,
-                d,
-                band,
-                SizedPass::NonZero,
-            )),
-            Ok(_) => None,
-            Err(why) => Some(why),
-        };
+    let in_band = |metres: Interval| in_band(metres, band);
     let cell_in_band = |cell: UvRect| value(cell).ok().and_then(in_band);
     let excluded = RefCell::new(Vec::new());
     // The points decided so far; why the sweep stopped, once it has.
@@ -485,6 +467,45 @@ pub(super) fn sweep(
             Sweep::Enclosing { decided }
         }
         declined => declined,
+    }
+}
+
+/// **`φ` over a piece of the wall, in metres**: a signed floor on the
+/// distance from the partner `phi` of the piece's points, from `f`, the
+/// form's enclosure over it, and `q`, its box in the partner's frame.
+///
+/// # Errors
+///
+/// [`SsiError::UnsupportedCertificate`] where it does not certify.
+pub(super) fn floor_metres(
+    phi: Phi<'_>,
+    f: Interval,
+    q: Vec3<Interval>,
+) -> Result<Interval, SsiError> {
+    let metres = phi.floor_metres(f, q);
+    if metres.is_certified() {
+        Ok(metres)
+    } else {
+        Err(SsiError::UnsupportedCertificate {
+            what: "a partner's form over a cell of the wall does not certify",
+        })
+    }
+}
+
+/// **Why a piece's `φ` in metres is not excluded** ([`floor_metres`]):
+/// the band's escalation, where it reads within the band, decided Zero or
+/// in band; `None` where it is decided past it. A piece decided within
+/// zero of the partner is nearer than one in band.
+pub(super) fn in_band(metres: Interval, band: Band) -> Option<geom_core::Indeterminate> {
+    match decide_reported(CellRead::Excluded, Margin::of(metres), band) {
+        Ok(d) if d.sign == Sign::Zero => Some(gate_rejection(
+            CellRead::Excluded,
+            d,
+            band,
+            SizedPass::NonZero,
+        )),
+        Ok(_) => None,
+        Err(why) => Some(why),
     }
 }
 

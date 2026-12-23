@@ -327,6 +327,8 @@ mod gap_reads_a_cell_against_a_round_face;
 mod gap_reads_vertex_and_edge_cells;
 #[path = "named_source.rs"]
 mod named_source;
+#[path = "one_mate_implies_another.rs"]
+mod one_mate_implies_another;
 #[path = "placement_values_direction.rs"]
 mod placement_values_direction;
 #[path = "reach_slab_cut_sector_side.rs"]
@@ -488,6 +490,8 @@ mod onehome_switch_parity_interval;
 #[path = "rv_payloadrefs_probes.rs"]
 mod rv_payloadrefs_probes;
 
+#[path = "a_loft_refusal_asks_for_what_the_loop_can_take.rs"]
+mod a_loft_refusal_asks_for_what_the_loop_can_take;
 #[path = "expr_nesting_bound.rs"]
 mod expr_nesting_bound;
 #[path = "m10_4_r2_probes_interval.rs"]

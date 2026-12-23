@@ -1,9 +1,12 @@
 //! **A point against a closed chain of chart pieces, by ray parity**
-//! ([`ray_parity_as`]): the one loop both readers of a point against a
-//! loop in a face's chart run, the ring door's on an analytic chart
-//! (`crate::pcurves`' `Outer::side`) and the spline trim's
+//! ([`ray_parity_as`]): the one loop both readers that place a point
+//! past the band of a loop in a face's chart run, the ring door's on an
+//! analytic chart (`crate::pcurves`' `Outer::side`) and the spline trim's
 //! ([`crate::spline_trim`]), each over pieces of its own family
-//! ([`ChainPiece`]).
+//! ([`ChainPiece`]). The embedding question's sphere reader places a
+//! station that lies within the band of the loop, by its enclosures'
+//! order alone, which this loop reads as near, so it has its own
+//! (`crate::injective`'s `SphereChain::winding`, whose docs say why).
 
 use geom_core::predicate::Band;
 use geom_core::{Decide, InfSpeed, Margin, Real, Sign};

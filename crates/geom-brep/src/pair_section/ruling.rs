@@ -143,6 +143,12 @@ geom_core::decisions! {
         /// turn about it trusted or the loop's whole turns
         /// decided (`Sweeper::winds_about`).
         Winds,
+        /// Which way a crossing's second line turns from its first: their
+        /// sine (`crossing_turn`).
+        CrossingTurn,
+        /// Which side of a crossing's sector the section bends to: its
+        /// sagitta (`crossing_side`).
+        CrossingSide,
     }
 }
 

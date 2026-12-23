@@ -122,22 +122,26 @@ def failure_type(case: ET.Element) -> str:
     return ""
 
 
-def read_junit_dir(base: Path, leg_budget_s: float) -> dict[str, dict[str, Case]]:
+def interrupted(case: ET.Element) -> bool:
+    """Whether the test died of the SIGINT a leg's budget ends it with."""
+    said = "process aborted with signal 2 (SIGINT)"
+    return any(ch.tag in ("failure", "error") and said in f"{ch.get('message')}\n{ch.text}" for ch in case)
+
+
+def read_junit_dir(base: Path) -> dict[str, dict[str, Case]]:
     """{row: {"<binary-id> <test>": Case}} over `<base>/full-suite-junit-<leg>/junit.xml`.
 
-    A leg whose run lasted `leg_budget_s` or more was stopped at its budget;
-    its failures other than a panic or a test timeout are the tests it was
-    running then."""
+    A test that died of SIGINT was running when its leg stopped at its budget.
+    Any other signal is read as the test's own red: the kernel's SIGKILL at the
+    leg's memory cap, a stack overflow's SIGABRT. A test that ignores the budget's
+    SIGINT is killed by nextest with the same SIGKILL, so it is read as a red too."""
     rows: dict[str, dict[str, Case]] = {}
     for report in sorted(base.glob(f"{JUNIT_PREFIX}*/junit.xml")):
         leg = report.parent.name[len(JUNIT_PREFIX) :]
         cases = rows.setdefault(LEG.match(leg)["row"], {})
         root = ET.parse(report).getroot()  # noqa: S314 — a junit the nightly wrote
-        stopped = float(root.get("time") or 0) >= leg_budget_s
         for c in root.iter("testcase"):
-            ft = failure_type(c)
-            killed = stopped and bool(ft) and ft not in (PANIC, TIMEOUT)
-            cases[f"{c.get('classname')} {c.get('name')}"] = Case(ft, float(c.get("time") or 0), killed)
+            cases[f"{c.get('classname')} {c.get('name')}"] = Case(failure_type(c), float(c.get("time") or 0), interrupted(c))
     return rows
 
 
@@ -632,12 +636,11 @@ def main(args) -> int:
         info = gh_json(f"repos/{REPO}/actions/runs/{args.run}")
         head_sha = args.head_sha = info["head_sha"]
         log.append(f"run {args.run}: {info['event']} on {info['head_branch']} at {head_sha[:10]}")
-        budget_s = 60 * args.leg_budget_min
         dl = Path(tempfile.mkdtemp(prefix="attrib-junit-"))
         head_dir = Path(args.junit) if args.junit else dl / str(args.run)
         if not args.junit and not download_junit(args.run, head_dir):
             raise RuntimeError(f"run {args.run} uploaded no junit report")
-        head = read_junit_dir(head_dir, budget_s)
+        head = read_junit_dir(head_dir)
         if not head:
             raise RuntimeError(f"no junit report under {head_dir}: this run's full-suite rows uploaded none")
         bases: list[tuple[int, str, dict]] = []
@@ -649,7 +652,7 @@ def main(args) -> int:
                 log.append(f"run {prev['id']}: its junit could not be fetched ({type(e).__name__}): skipped")
                 continue
             if have:
-                bases.append((prev["id"], prev["head_sha"], read_junit_dir(d, budget_s)))
+                bases.append((prev["id"], prev["head_sha"], read_junit_dir(d)))
                 log.append(f"baseline candidate: run {prev['id']} at {prev['head_sha'][:10]} ({prev['created_at']})")
             else:
                 log.append(f"run {prev['id']} ({prev['created_at']}) has no junit report: skipped")
@@ -691,16 +694,16 @@ def main(args) -> int:
 # ---- selftest -------------------------------------------------------------
 
 
-def _junit(d: Path, leg: str, cases: dict[str, str], time_s: float = 100) -> None:
+def _junit(d: Path, leg: str, cases: dict[str, str]) -> None:
     (d / f"{JUNIT_PREFIX}{leg}").mkdir(parents=True)
     body = "".join(
         f'<testcase classname="{t.split()[0]}" name="{t.split()[1]}" time="1.0">'
-        + (f"<failure type='{ft}' message='x'/>" if ft else "")
+        + (f"<failure type='{ft.split(': ')[0]}' message='{ft.split(': ')[-1]}'/>" if ft else "")
         + "</testcase>"
         for t, ft in cases.items()
     )
     (d / f"{JUNIT_PREFIX}{leg}" / "junit.xml").write_text(
-        f'<testsuites time="{time_s}"><testsuite>{body}</testsuite></testsuites>'
+        f'<testsuites><testsuite>{body}</testsuite></testsuites>'
     )
 
 
@@ -787,25 +790,28 @@ def selftest() -> int:
     progress = lambda *a, **k: None  # noqa: E731
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
+        sigint = "test abort: process aborted with signal 2 (SIGINT)"
+        sigkill = "test abort: process aborted with signal 9 (SIGKILL)"
         _junit(t / "head", "default", {"a::all x": PANIC, "a::all y": PANIC, "b z": "", "c new": PANIC, "d s": ""})
-        _junit(t / "head", "1e-12-1of2", {"a::all x": PANIC, "d s": "test abort with signal 9", "e t": TIMEOUT}, time_s=6400)
+        _junit(t / "head", "1e-12-1of2", {"a::all x": PANIC, "d s": sigint, "e t": TIMEOUT, "f m": sigkill})
         _junit(t / "head", "1e-12-2of2", {"b z": PANIC})
         _junit(t / "n1", "default", {"a::all x": "", "a::all y": PANIC})
-        _junit(t / "n1", "1e-12-1of2", {"a::all x": "test abort with signal 9"}, time_s=6400)
+        _junit(t / "n1", "1e-12-1of2", {"a::all x": sigint})
         _junit(t / "n2", "default", {"b z": ""})
-        _junit(t / "n2", "1e-12-1of2", {"a::all x": "", "e t": ""})
+        _junit(t / "n2", "1e-12-1of2", {"a::all x": "", "e t": "", "f m": ""})
         _junit(t / "n2", "1e-12-2of2", {"b z": ""})
-        head = read_junit_dir(t / "head", 6300)
+        head = read_junit_dir(t / "head")
         assert set(head) == {"default", "1e-12"}, f"shards fold into one row: {set(head)}"
-        bases = [(1, "s1", read_junit_dir(t / "n1", 6300)), (2, "s2", read_junit_dir(t / "n2", 6300))]
+        bases = [(1, "s1", read_junit_dir(t / "n1")), (2, "s2", read_junit_dir(t / "n2"))]
         reds, unreported, stopped = newly_red(head, bases)
         got = {(r.test, r.row, r.base_run) for r in reds}
         # x @ default: green at n1. x @ 1e-12: n1's stopped leg was running it,
         # so its baseline is n2, green. y: red before. z @ 1e-12: n1 lacks the
         # row, n2 has it green. c: in no baseline. d @ 1e-12: this run's
         # stopped leg was running it. e: timed out in this run's stopped leg,
-        # which is a red of its own, green at n2.
-        want = {("a::all x", "default", 1), ("a::all x", "1e-12", 2), ("b z", "1e-12", 2), ("e t", "1e-12", 2)}
+        # which is a red of its own, green at n2. m: killed by the kernel at
+        # the leg's memory cap, a red too.
+        want = {("a::all x", "default", 1)} | {(t_, "1e-12", 2) for t_ in ("a::all x", "b z", "e t", "f m")}
         assert got == want, f"newly red: {got}"
         assert unreported == 1, f"unreported: {unreported}"
         assert stopped == [("d s", "1e-12")], f"leg stopped: {stopped}"
@@ -865,7 +871,6 @@ def parse(argv: list[str]):
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--only", help="attribute only the newly red tests matching this regex")
     p.add_argument("--lookback", type=int, default=7, help="earlier scheduled main nightlies searched for a baseline")
-    p.add_argument("--leg-budget-min", type=float, default=104, help="a leg that ran this long was stopped")
     p.add_argument("--max-probes", type=int, default=12)
     p.add_argument("--budget-min", type=float, default=60)
     p.add_argument("--probe-test-s", type=float, default=900)
