@@ -144,16 +144,6 @@ fn a_closed_spline_walls_two_faces_are_left_as_they_stand() {
     assert_kept(barrel_solid(&barrel(1.0, 0.0), (0.25, 0.75), tol), tol);
 }
 
-/// `net` with its channels exchanged.
-fn exchanged(net: &NurbsSurface<f64>) -> NurbsSurface<f64> {
-    let (_, rows) = net.control_counts();
-    let row = |r| net.control().iter().skip(r).step_by(rows).copied();
-    let control: Vec<_> = (0..rows).flat_map(row).collect();
-    let weights = vec![1.0; control.len()];
-    let (u, v) = (net.knot_values_v().clone(), net.knot_values_u().clone());
-    NurbsSurface::new(u, v, control, weights).unwrap()
-}
-
 /// **A spline chart is simply connected where its net is decided open in
 /// both channels.** The dome is; a closed wall is not, on either channel,
 /// nor is one whose sides stand in the band of each other, which is
@@ -176,7 +166,7 @@ fn a_spline_chart_is_simply_connected_where_its_net_is_decided_open() {
         (2.0 * escalate, true),
     ] {
         let wall = barrel(1.0, gap);
-        assert_eq!(read(exchanged(&wall)), open, "closed in v, {gap:e} apart");
+        assert_eq!(read(wall.transposed()), open, "closed in v, {gap:e} apart");
         assert_eq!(read(wall), open, "closed in u, {gap:e} apart");
     }
 }
@@ -439,7 +429,7 @@ fn cut_wall(net: &NurbsSurface<f64>, closed: Closed, tol: Tol) -> Body<f64> {
             param_end: 1.0,
         }
     };
-    let row = |span, v| rim(net, key, span, v);
+    let row = |span, v| rim(net, key, geom_brep::ChartAxis::U, span, v);
     let fan = |he| MevSite::Fan { he1: he, he2: he };
     let chords = |he1, he2| MefSite::Chords { he1, he2 };
     let foot = body

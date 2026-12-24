@@ -450,3 +450,48 @@ To check before it is built:
 - a margin that is zero by structure straddles at every width and would never
   settle (a meeting exactly at an extreme under `RootSide`);
 - what it costs, in leaves, a box whose member takes the longer road as well.
+
+- 2026-12-24 — **The pose router is behind the door** (pose-router lane,
+  PR 10567): `EdgePairPose::StandsApart` (with `EndToEnd` beside a no),
+  `RunsLevel` and `StandsOff` are each recorded once. **Its tilt does not
+  answer for its margins**, as "Another reader of this shape" above proposed:
+  a pair can stand apart and have a definite tilt too, so over a box that
+  holds both a crossing would be recorded where the witness recorded "apart",
+  and the leaf refused where it bisects today. Such a box keeps the question's
+  escalation.
+  - **No document yet shows a boxed shallow corner certifying because of
+    this.** At `f64` a rod cut on a slant and reunited drops from 24
+    escalations to none; its box build did not finish in 15 minutes. The
+    review found a document that reaches the router over a box (a rod less a
+    tool whose slanted wall pivots on a boxed length, caps flush), but every
+    tilt read there was exactly zero and nothing certified.
+  - **Two lines still part before the router's tilt, by reading and not
+    measured.** `beside` (PR 10360) decides on the offsets at the overlap's
+    ends whether the tilt is asked at all. A box that leaves such an offset
+    open goes on to a crossing by the tilt, where a member crosses by its
+    offsets, so the two records differ and nothing is undecided. `beside`
+    carries the ladders row's marker.
+  - `pose.rs`'s `put` can become `k_stats::asked` once PR 10501 has landed:
+    its readings leave their own escalations on the attempt's frame, which is
+    what `asked` reads the refusal off.
+  - Still this row's: `first_road`, `containment`'s arc runs, F24, F25 and
+    the census's region callers.
+
+## Two more readings beside `first_road` (OVOID, PR 10340, 2026-12-24)
+
+The pose of a conic with a line or a conic now reads two things off the
+log through one door, `curve_pair/pose.rs` `apart_from_the_log`:
+
+- **Whether the spans are proved apart** (`spans_apart`, through
+  `first_road`): several lower bounds on their distance, each decided
+  under `EdgePairPose::SpanClear`. The first past the band answers and
+  leaves its one record. The others leave nothing, an undecided one
+  included, so a box whose member is proved apart and which is not itself
+  leaves the longer road's record and parts from its member's.
+- **Whether the two are one curve** (`conic_conic`), read before that
+  stage, since the stage leaves a pair it decides. Its record goes back
+  where the arms in one plane take it as their answer, and is dropped
+  where the stage answers or the planes are read apart.
+
+Both are the class above. A bound short of the band says nothing about the
+pair, so its escalation is the "undecided" of the three outcomes above.

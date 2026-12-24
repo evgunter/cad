@@ -659,7 +659,7 @@ fn undo_restores_a_reader_a_delete_stranded() {
     let tol = Tol::witness();
     let (doc, profile, extrude) = common::parametric_plate(tol);
     let error_of = |doc: &Doc<ProfileProgram>| {
-        let evaluation: pncad::document::Evaluation<f64> = pncad::document::evaluate(
+        let evaluation: pncad::document::Evaluation<f64> = editor_core::test_support::evaluate(
             doc,
             None,
             &pncad::document::CancelToken::new(),
