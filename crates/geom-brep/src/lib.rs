@@ -289,7 +289,9 @@ pub use locus::{
     tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
-pub use mapped::{ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegment, SubRange};
+pub use mapped::{
+    ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegment, SubRange, placed_ellipse,
+};
 #[cfg(any(test, feature = "test-support"))]
 pub use newell::{NewellError, NewellRead, newell_plane};
 pub use nurbs_iso::IsoRow;
