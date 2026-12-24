@@ -1084,7 +1084,9 @@ pub enum CandidateRead {
     /// Every reading the answer rests on decided, and the candidate holds
     /// nothing the search asks for.
     Clear,
-    /// Found: it holds what the search asks for.
+    /// The search's own question is answered yes of it. Each search asks
+    /// something else: that two cells touch, or that no direction parts two
+    /// faces, which does not say that they meet.
     Stands,
     /// Not decided: a reading the answer rests on refused, or none is
     /// built. A pass says so itself, so that a refusal never reads as a

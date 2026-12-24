@@ -188,7 +188,7 @@ fn every_search_names_the_candidates_that_stand() {
             )),
             &[
                 ("census_vertex_face", &[[8, 3], [11, 3]]),
-                ("census_edge_face", &[]),
+                ("census_edge_face", &[[15, 3]]),
                 ("census_planar_face_pairs", &[]),
             ],
         ),
@@ -226,9 +226,17 @@ fn every_search_names_the_candidates_that_stand() {
             &[("census_backstop_solids", &[[0, 1]])],
         ),
         (
-            "a post on a face",
+            "a post on a face, whose touch is named where it was found",
             of(&with(&post((0.5, 0.5, 1.0)))),
-            &[("census_backstop_reaches", &[[0, 1], [1, 8]])],
+            &[("census_backstop_reaches", &[])],
+        ),
+        (
+            "two posts run into each other at two heights",
+            of(&beside(&post((0.0, 0.0, 0.0)), &post((0.1, 0.0, 0.2)))),
+            &[(
+                "census_backstop_reaches",
+                &[[0, 1], [0, 6], [0, 7], [1, 2], [1, 4], [2, 7], [4, 6]],
+            )],
         ),
         (
             "two posts on one carrier",
