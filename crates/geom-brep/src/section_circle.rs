@@ -453,18 +453,20 @@ fn flares<T: Real>(a: &Bend<T>, b: &Bend<T>, meets: Meets) -> Vec<PlacedCircle<T
         .into_iter()
         .flat_map(|(bend, flare)| {
             bend.ends(flare.axis).map(|own| {
-                let apart = own.center - flare.center;
-                let height = apart.dot(flare.axis);
+                let height = (own.center - flare.center).dot(flare.axis);
                 // In a plane through the flare's axis, the rim's distance
                 // from the flare's own spine is the flare's tube.
                 let off_wall =
                     ((own.radius - flare.ring).powi(2) + height.powi(2)).sqrt() - flare.tube.get();
-                let axis = pick(own.along.dot(flare.axis), -flare.axis, flare.axis);
+                let wall = Section {
+                    center: flare.center + flare.axis * height,
+                    along: flare.axis,
+                    radius: own.radius + off_wall,
+                    arm: T::zero(),
+                };
                 PlacedCircle {
                     circle: bend.circle(own.center, UnitVec3::squared(own.along)),
-                    miss: (apart - flare.axis * height).norm()
-                        + off_wall.abs()
-                        + own.radius * (own.along - axis).norm(),
+                    miss: own.miss(&wall),
                     outside: None,
                     flare: Some((height, meets)),
                 }
