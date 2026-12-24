@@ -441,22 +441,34 @@ pub enum JoinError {
         diag: Indeterminate,
     },
     /// **A piece of a section curve along which its two faces read
-    /// tangent**, or in band of it
-    /// (`geom_brep::CertCheck::Transversality`), which is not built. The
-    /// case that reaches it: where two faces touch at a point of the
-    /// curve they meet in (two equal cylinders' walls at a node of their
-    /// section), the angle they cross at falls to zero with the distance
-    /// from it, and a piece of the curve ending beside that point, where
-    /// an edge of one part crosses the other's face just off it, does not
-    /// certify
+    /// tangent**, which is not built. The case that reaches it: where two
+    /// faces touch at a point of the curve they meet in (two equal
+    /// cylinders' walls at a node of their section), the angle they cross
+    /// at falls to zero with the distance from it, and a piece of the
+    /// curve ending beside that point, where an edge of one part crosses
+    /// the other's face just off it, does not certify
     /// (`work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`).
-    /// A limit, raised by the Boolean where the certification refuses:
-    /// at a carried chord's mint, and where an operator would move an end
-    /// of an edge ([`rebased_arc_tangent`]). The split verb's chords keep
-    /// the certification's own refusal.
+    /// A limit, raised by the Boolean at a carried chord's mint. The split
+    /// verb's chords keep the certification's own refusal.
     SectionArcTangent {
-        /// The piece.
-        arc: TangentArc,
+        /// The face the chord divides.
+        face: FaceKey,
+        /// The chord's two ends.
+        ends: (VertexKey, VertexKey),
+    },
+    /// **A piece of a section curve whose two faces are not shown to
+    /// cross along it**: the angle they cross at, or the width it is
+    /// measured across (the piece's own reach), reads in band
+    /// (`geom_brep::CertCheck::Transversality`, `TransversalityArm`).
+    /// Raised where [`Self::SectionArcTangent`] is, and ranked by its
+    /// margin: a tighter band decides it.
+    SectionArcEscalated {
+        /// The face the chord divides.
+        face: FaceKey,
+        /// The chord's two ends.
+        ends: (VertexKey, VertexKey),
+        /// Diagnostics.
+        diag: Indeterminate,
     },
     /// A section chord's attachment pin misses where its carrier's own
     /// resolution over the edge
@@ -728,6 +740,7 @@ impl JoinError {
             Self::OrderEscalated { diag, .. }
             | Self::Escalated { diag, .. }
             | Self::SectionEndEscalated { diag, .. }
+            | Self::SectionArcEscalated { diag, .. }
             | Self::TangentChordEscalated { diag, .. }
             | Self::TangentChordBendEscalated { diag, .. } => Ok(Refusal::Margin(*diag)),
             Self::SectionUnwalked(why) => Ok(why.refusal()),
@@ -789,48 +802,39 @@ impl From<EulerOpError> for JoinError {
     }
 }
 
-/// The piece of a section curve a [`JoinError::SectionArcTangent`] is
-/// about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TangentArc {
-    /// A chord the join would mint, dividing this face between these two
-    /// vertices of the operand it is cutting.
-    Minted {
-        /// The face the chord divides.
-        face: FaceKey,
-        /// The chord's two ends.
-        ends: (VertexKey, VertexKey),
-    },
-    /// An edge an operator would move an end of.
-    Moved(EdgeKey),
-}
-
-/// Whether a certification's refusal is of its edge's two faces crossing
-/// along it: read tangent, or in band of it.
-fn reads_tangent(error: &geom_brep::CertifyError) -> bool {
-    matches!(
-        error,
-        geom_brep::CertifyError::NotTransverse { .. }
-            | geom_brep::CertifyError::Escalated {
-                check: geom_brep::CertCheck::Transversality,
-                ..
-            }
-    )
-}
-
-/// **An operator's refusal to move an end of an edge whose two faces no
-/// longer certify as crossing along it**
-/// ([`EulerOpError::RebasedCarrier`]), as the join's
-/// [`JoinError::SectionArcTangent`] naming that edge; `None` for every
-/// other refusal.
-pub(crate) fn rebased_arc_tangent(refusal: &EulerOpError) -> Option<JoinError> {
-    match refusal {
-        EulerOpError::RebasedCarrier { edge, error } if reads_tangent(error) => {
-            Some(JoinError::SectionArcTangent {
-                arc: TangentArc::Moved(*edge),
-            })
-        }
-        _ => None,
+/// **The join's reading of the gate's refusal to mint a carried chord**
+/// between the vertices `ends`, dividing `face`. Its two faces read
+/// tangent along it is [`JoinError::SectionArcTangent`]. A reading in band
+/// stands by its margin: of the angle they cross at, or of the width that
+/// angle is measured across, [`JoinError::SectionArcEscalated`]; of an end
+/// off the vertex it is minted to, [`JoinError::Escalated`]. Every other
+/// refusal is the gate's.
+fn carried_chord_refusal(
+    face: FaceKey,
+    ends: (VertexKey, VertexKey),
+    refusal: EulerOpError,
+) -> JoinError {
+    use geom_brep::{CertCheck as C, CertifyError};
+    let EulerOpError::DescriptionUncertified { error, .. } = &refusal else {
+        return refusal.into();
+    };
+    match *error {
+        CertifyError::NotTransverse { .. } => JoinError::SectionArcTangent { face, ends },
+        CertifyError::Escalated {
+            check: C::Transversality | C::TransversalityArm,
+            cause,
+            ..
+        } => JoinError::SectionArcEscalated {
+            face,
+            ends,
+            diag: cause,
+        },
+        CertifyError::Escalated {
+            check: C::EndpointStart | C::EndpointEnd,
+            cause,
+            ..
+        } => JoinError::Escalated { face, diag: cause },
+        _ => refusal.into(),
     }
 }
 
@@ -973,6 +977,12 @@ impl JoinError {
                  other's face close to a point the faces touch at. Recourse: move or turn the \
                  parts so their faces cross more steeply along that curve"
             ),
+            Self::SectionArcEscalated { diag, .. } => diag
+                .undecided(
+                    "whether two faces cross along a piece of the curve they meet in",
+                    diag.ending(JOIN_RECOURSE),
+                )
+                .fmt(f),
             Self::SingleSiteSectionLoop { count } => write!(
                 f,
                 "{count} section loop(s) close through a single vertex at a site the join \
@@ -3659,9 +3669,9 @@ impl<T: Decide> SegmentCurve<T> {
 
     /// The join's refusal of a chord on `spec`, this curve run from one of
     /// its ends between the vertices `ends`, dividing `face`, where the
-    /// gate refuses minting it: a carried chord's two faces read tangent
-    /// along it ([`JoinError::SectionArcTangent`]), a section conic's own
-    /// reading of its pin ([`section_pin_refusal`]), else the gate's.
+    /// gate refuses minting it: a carried chord's own reading
+    /// ([`carried_chord_refusal`]), a section conic's own reading of its
+    /// pin ([`section_pin_refusal`]), else the gate's.
     fn refusal(
         &self,
         body: &Body<T>,
@@ -3683,18 +3693,12 @@ impl<T: Decide> SegmentCurve<T> {
                 dihedral_sine(&spec.carrier, surface, at.1),
             )
         });
-        move |refusal| match (&refusal, read) {
-            (EulerOpError::DescriptionUncertified { error, .. }, _)
-                if carried && reads_tangent(error) =>
-            {
-                JoinError::SectionArcTangent {
-                    arc: TangentArc::Minted { face, ends },
-                }
-            }
-            (_, Some((reading, spec))) => {
+        move |refusal| match read {
+            _ if carried => carried_chord_refusal(face, ends, refusal),
+            Some((reading, spec)) => {
                 section_pin_refusal(reading, face, (&spec, at), sines, refusal, band)
             }
-            (_, None) => refusal.into(),
+            None => refusal.into(),
         }
     }
 

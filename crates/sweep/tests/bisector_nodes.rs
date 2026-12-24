@@ -476,9 +476,12 @@ fn a_rim_through_the_nodes_builds_at_an_oblique_angle() {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Answer {
     Built,
-    /// The join refused a piece of the section along which the walls
-    /// read tangent, at a chord's mint or at an edge whose end moves.
+    /// The join refused to mint a piece of the section along which the
+    /// walls read tangent.
     ArcTangent,
+    /// The join refused to mint a piece of the section whose walls'
+    /// angle, or the width it is measured across, reads in band.
+    ArcInBand,
     /// An escalation, by its decision's variant.
     Escalated(core::mem::Discriminant<topo::BooleanDecision>),
     /// Any other refusal, by its kind.
@@ -489,7 +492,11 @@ impl Answer {
     fn of(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> Self {
         match r {
             Ok(_) => Self::Built,
-            Err(_) if arc_tangent(r).is_some() => Self::ArcTangent,
+            Err(topo::BooleanError::Join(join)) => match join.error() {
+                topo::JoinError::SectionArcTangent { .. } => Self::ArcTangent,
+                topo::JoinError::SectionArcEscalated { .. } => Self::ArcInBand,
+                _ => Self::Refused(topo::BooleanErrorKind::Join),
+            },
             Err(topo::BooleanError::Escalated { decision, .. }) => {
                 Self::Escalated(core::mem::discriminant(decision))
             }
@@ -511,99 +518,75 @@ impl Answer {
 ///   capped at the meeting point, its seam turned `k` zeros off the node
 ///   on the side `B` lies. Past the band the seam crosses `B`'s wall
 ///   beside the node, and the join refuses the arc between them, two
-///   walls tangent at its end (`JoinError::SectionArcTangent`,
-///   `work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`).
-///   One zero off, `B` through, which this row does not read, every cell
-///   ends in the join's in-band escalation, which aborts: the crossing
-///   beside the seam's vertex is its end's, its carrier's end read within
-///   the band's zero of each bisector plane, and the vertex's distance
-///   from the node read within the zero (`0.99999997ζ`); the join reads
-///   the same distance again a few ulps past it (`1.00000016ζ`) and
-///   escalates
-///   (`work/embedcorner/a-cap-ten-zeros-off-a-node-aborts-at-the-join.md`);
-/// - *both caps*: `A` capped at the meeting point and `B` `k` zeros past
-///   it; and `B` short of it, through the band, past which that pose is
-///   another row's
-///   (`work/tang/two-caps-one-off-the-station-desync-the-join.md`).
-///
-/// Every operation in both operand orders, the differences both ways:
-/// each operation answers alike in either operand order, and none ends
-/// in a kernel fault at the poses read here. Ten zeros off, which this
-/// row does not read, every *one cap* cell ends in the join's in-band
-/// escalation, which aborts
-/// (`work/embedcorner/a-cap-ten-zeros-off-a-node-aborts-at-the-join.md`).
-/// Every pose but one builds in all six cells, at the closed forms, or
-/// refuses in all six with one kind of refusal.
-///
-/// That one is *one cap* from the crossings' band edge to `√(2Kε)`: the
-/// rim bulges `d²/2` out of `A`'s wall between its two crossings, so a
-/// result that keeps `B`'s cap keeps a lune that thin, and the result's
-/// gate refuses it (`[tolerance]`'s structural act). `A ∪ B`, `B ∪ A`
-/// and `B ∖ A` keep it and refuse; `A ∩ B`, `B ∩ A` and `A ∖ B` do not
-/// and build. The refusal stands as the lune's width reads: at four of
-/// the five offsets (15 and 40 zeros, `0.03` and `0.3·√escalate`) the
-/// width reads Zero, which no act built reads, so it stands unbuilt
-/// (row 2, `Refusal::Limit`); at `√escalate` it reads in band, the
-/// operands' ill-conditioning, ranked by its margin (row 1). At the
-/// band edge `√(2Kε)` itself the cells answer by operand order, `A ∪ B`
-/// building where `B ∪ A` refuses, the one exception to "alike", which
-/// the row does not read
-/// (`work/embedcorner/the-lune-at-the-band-edge-answers-by-operand-order.md`).
-///
-/// **Listed apart, two poses that answer by operand order**
-/// (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
-/// Neither ends in a fault.
-///
-/// - *The partner's seam*: `A` capped at the meeting point, `B`'s seam
-///   `k` zeros off the node. In the band that seam is in band of passing
-///   through the node and of lying in `A`'s cap plane, and the sweep
-///   raises whichever its order reads first; none builds.
-/// - *The rim's vertex beyond the partner's cap*: both capped at the
+///   walls tangent at its end (`JoinError::SectionArcTangent`, and
+///   `SectionArcEscalated` where their angle reads in band,
+///   `work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`);
+/// - *the rim's vertex beyond the partner's cap*: both capped at the
 ///   meeting point, `A`'s seam turned off the node on the side beyond
-///   `B`'s cap.
+///   `B`'s cap;
+/// - *the partner's seam*: `A` capped at the meeting point, `B`'s seam
+///   `k` zeros off the node;
+/// - *both caps*: `A` capped at the meeting point and `B` `k` zeros past
+///   it; and `B` short of it. Past the band that last pose, `B`'s wall no
+///   longer holding the node, may end in a fault, `JoinDesync` in every
+///   cell (`work/tang/two-caps-one-off-the-station-desync-the-join.md`):
+///   it alone may, and it answers alike as every other.
 ///
-/// From `0.3·√escalate` each builds in four cells and refuses in two,
-/// the two where the finish moves an end of the short arc beside the
-/// node and its two walls no longer certify along it (the same refusal,
-/// naming that edge): `A ∩ B` and `A ∖ B` for the partner's seam, which
-/// builds whole from `2·√escalate`; `B ∩ A` and `B ∖ A` for the vertex
-/// beyond the cap.
+/// Every operation in both operand orders, the differences both ways.
+/// **At every offset but three, each pose builds in all six cells, at the
+/// closed forms, or refuses in all six with one kind of refusal**, but
+/// where [`Owes`] says otherwise: what a cell keeps of the pose can be
+/// what refuses, and where a pose is in band of more than one decision
+/// the sweep raises the one its order reads first
+/// (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`),
+/// each by its margin.
+///
+/// **At the three offsets on an edge of the band** (one zero, `K` zeros,
+/// and `√(2Kε)`, where the lune's width `d²/2` is `Kε`) each cell builds
+/// at the closed form or refuses typed, and that is all it owes. There
+/// the two orders decide two true sizes, read off the vertex each mints on
+/// its own rod's rim, `d²/2` apart, which stand on either side of the
+/// edge: no reading at `f64` makes them agree there without
+/// holding a rounding bound. One part in a hundred to either side they
+/// agree.
 #[test]
 fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
-    use Answer::{ArcTangent, Built};
+    use Answer::{ArcInBand, ArcTangent, Built, Refused};
+    use geom_core::ladder::Refusal;
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
-    let (zero, root) = (band.zero(), band.escalate().sqrt());
+    let (zero, escalate, root) = (band.zero(), band.escalate(), band.escalate().sqrt());
     let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
     let (v_through, v_capped) = (4.0 * PI, 2.0 * PI);
-    let (mut built, mut ring_refused, mut splits, mut lunes) = (0, 0, 0, 0);
-    // In zeros of the band, then in `√escalate` (with that multiple).
-    let offsets = [0.3, 0.8, 1.0, 1.5, 4.0, 7.0, 15.0, 40.0]
-        .map(|k| (k * zero, None))
+    let (mut built, mut ring_refused, mut lunes, mut on_edge) = (0, 0, 0, 0);
+    // An offset, the multiple of `√escalate` it is, and whether it stands
+    // on an edge of the band.
+    let edge = |d: f64, roots: Option<f64>| {
+        [0.99, 1.0, 1.01].map(|f| (d * f, roots.map(|r| r * f), f == 1.0))
+    };
+    let offsets = [0.3, 0.8, 1.5, 4.0, 7.0, 15.0, 40.0]
+        .map(|k| (k * zero, None, false))
         .into_iter()
-        .chain([0.03, 0.3, 1.0, 2.0].map(|f| (f * root, Some(f))));
-    for (d, roots) in offsets {
+        .chain([0.03, 0.3, 1.0, 2.0].map(|f| (f * root, Some(f), false)))
+        .chain(edge(zero, None))
+        .chain(edge(escalate, None))
+        .chain(edge((2.0 * escalate).sqrt(), Some(2.0_f64.sqrt())));
+    for (d, roots, at_edge) in offsets {
         let k = d / zero;
         // The shared piece beyond a plane `d` off the partner's axis.
         let beyond = {
             let s = (1.0 - d * d).sqrt();
             2.0 * (s.powi(3) / 3.0 - d * d.acos() + s)
         };
-        // What the pose owes: one answer in every cell, or the cells
-        // that refuse the arc where it answers by order.
-        enum Owes {
-            Alike,
-            ByOrder([bool; 6]),
-        }
-        let no = false;
-        for (what, a, b, (va, vb), shared, owes) in [
+        // In zeros, past every reading of `d` itself in the band.
+        let past = roots.is_some();
+        for (what, a, b, (va, vb), shared) in [
             (
                 "one cap",
                 rod(-2.0, 2.0),
                 across(&rod(d, 2.0)),
                 (v_through, PI * (2.0 - d)),
                 beyond,
-                Owes::Alike,
             ),
             (
                 "one cap past the station",
@@ -611,7 +594,6 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                 across(&rod(-d, 2.0)),
                 (v_through, PI * (2.0 + d)),
                 16.0 / 3.0 - beyond,
-                Owes::Alike,
             ),
             (
                 "both caps",
@@ -619,7 +601,6 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                 across(&rod(d, 2.0)),
                 (v_capped, v_capped),
                 4.0 / 3.0,
-                Owes::Alike,
             ),
             (
                 "both caps, B's past the station",
@@ -627,7 +608,6 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                 across(&rod(-d, 2.0)),
                 (v_capped, v_capped),
                 4.0 / 3.0,
-                Owes::Alike,
             ),
             (
                 "the rim's vertex",
@@ -635,7 +615,6 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                 across(&rod(-2.0, 2.0)),
                 (v_capped, v_through),
                 8.0 / 3.0,
-                Owes::Alike,
             ),
             (
                 "the rim's vertex, B capped",
@@ -643,7 +622,6 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                 across(&rod(0.0, 2.0)),
                 (v_capped, v_capped),
                 4.0 / 3.0,
-                Owes::Alike,
             ),
             (
                 "the rim's vertex beyond B's cap",
@@ -651,7 +629,6 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                 across(&rod(0.0, 2.0)),
                 (v_capped, v_capped),
                 4.0 / 3.0,
-                Owes::ByOrder([no, no, no, true, no, true]),
             ),
             (
                 "the partner's seam",
@@ -659,20 +636,8 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                 across(&rod_at(-2.0, 2.0, d)),
                 (v_capped, v_through),
                 8.0 / 3.0,
-                Owes::ByOrder([no, no, true, no, true, no]),
             ),
         ] {
-            // Past the band B's wall no longer holds the node (the row
-            // named above), and a cap past the station at `2·√escalate`
-            // builds a body the narrowest band cannot measure at rest.
-            // The rim's vertex one zero off aborts at the join (the row
-            // named in the doc).
-            if (what == "both caps" && k > 7.5)
-                || (what == "one cap past the station" && roots == Some(2.0))
-                || (what == "the rim's vertex" && roots.is_none() && (0.9..=1.1).contains(&k))
-            {
-                continue;
-            }
             let (a, b) = (finished("A", a, tol), finished("B", b, tol));
             let cells = [
                 ("A ∪ B", topo::union(&a, &b, tol), va + vb - shared),
@@ -684,109 +649,112 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
             ];
             let cut = format!("{what}, {k} zeros off");
             let answers: Vec<Answer> = cells.iter().map(|(_, r, _)| Answer::of(r)).collect();
-            for (op, r, _) in &cells {
+            let desync = Refused(topo::BooleanErrorKind::JoinDesync);
+            for ((op, r, _), answer) in cells.iter().zip(&answers) {
                 assert!(
-                    !r.as_ref().is_err_and(|e| e.refusal().is_err()),
+                    !r.as_ref().is_err_and(|e| e.refusal().is_err())
+                        || (what == "both caps" && k > 30.0 && *answer == desync),
                     "{cut}, {op}: a kernel fault: {r:?}"
                 );
             }
-            match owes {
-                // In the band a rim's vertex beside two caps is in band
-                // of more than one decision, and the sweep raises the one
-                // its order reads first (the row named above): every cell
-                // escalates.
-                Owes::Alike
-                    if what == "the rim's vertex, B capped" && (0.9..=10.0).contains(&k) =>
+            let by_margin = || {
+                cells.iter().all(|(_, r, _)| {
+                    r.as_ref()
+                        .is_err_and(|e| matches!(e.refusal(), Ok(Refusal::Margin(_))))
+                })
+            };
+            let alike = answers.iter().all(|x| *x == answers[0]);
+            if at_edge {
+                on_edge += 1;
+            } else {
+                match Owes::of(what, k, roots) {
+                    Owes::Alike => assert!(
+                        alike,
+                        "{cut}: every operation and order answers alike: {answers:?}"
+                    ),
+                    Owes::InBand => assert!(
+                        by_margin(),
+                        "{cut}: every cell refuses by its margin: {answers:?}"
+                    ),
+                    Owes::Lune => {
+                        let lune = Refused(topo::BooleanErrorKind::ResultInvalid);
+                        assert_eq!(
+                            answers,
+                            [lune, lune, Built, Built, Built, lune],
+                            "{cut}: the cells that keep the lune refuse it, the others build"
+                        );
+                        // In band from `√escalate`, Zero at every offset below.
+                        let in_band = matches!(roots, Some(f) if f >= 1.0);
+                        for (op, r, _) in &cells {
+                            let Err(e) = r else {
+                                continue;
+                            };
+                            let standing = e.refusal();
+                            assert!(
+                                if in_band {
+                                    matches!(standing, Ok(Refusal::Margin(_)))
+                                } else {
+                                    standing == Ok(Refusal::Limit)
+                                },
+                                "{cut}, {op}: the lune stands as its width reads \
+                                 (in band: {in_band}): {standing:?}"
+                            );
+                        }
+                        lunes += 1;
+                    }
+                    Owes::Unmeasured => assert!(
+                        answers[..5].iter().all(|x| *x == Built)
+                            && (answers[5] == Built
+                                || cells[5]
+                                    .1
+                                    .as_ref()
+                                    .is_err_and(|e| e.refusal() == Ok(Refusal::Limit))),
+                        "{cut}: every cell builds, but B ∖ A may go unmeasured: {answers:?}"
+                    ),
+                }
+                // The rim's two crossings `2k` zeros apart, in the band.
+                if what.starts_with("one cap") && (0.8..=4.0).contains(&k) {
+                    assert!(
+                        cells.iter().all(|(_, r, _)| matches!(
+                            r,
+                            Err(topo::BooleanError::Escalated {
+                                decision: topo::BooleanDecision::VertexOnVertex,
+                                ..
+                            })
+                        )),
+                        "{cut}: crossings in band of each other escalate as one vertex pair: \
+                         {answers:?}"
+                    );
+                }
+                // Between the band and `2·√escalate` the join refuses the arc
+                // from the seam's crossing to the node.
+                if matches!(what, "the rim's vertex" | "the rim's vertex, B capped") && k > 30.0 {
+                    assert!(
+                        answers.iter().all(|x| matches!(x, ArcTangent | ArcInBand)),
+                        "{cut}: the arc beside the node is refused: {answers:?}"
+                    );
+                    ring_refused += 1;
+                }
+                // The short arc beside the node is minted at its walls' whole
+                // reach, and moving its end asks nothing of it again.
+                if past
+                    && matches!(
+                        what,
+                        "the rim's vertex beyond B's cap" | "the partner's seam"
+                    )
                 {
                     assert!(
-                        answers.iter().all(|x| matches!(x, Answer::Escalated(_))),
-                        "{cut}: every cell escalates: {answers:?}"
+                        answers.iter().all(|x| *x == Built),
+                        "{cut}: every cell builds: {answers:?}"
                     );
                 }
-                Owes::Alike
-                    if what == "one cap" && k > 7.5 && d < (2.0 * band.escalate()).sqrt() =>
-                {
-                    let lune = Answer::Refused(topo::BooleanErrorKind::ResultInvalid);
-                    assert_eq!(
-                        answers,
-                        [lune, lune, Built, Built, Built, lune],
-                        "{cut}: the cells that keep the lune refuse it, the others build"
-                    );
-                    // In band at `√escalate`, Zero at every other offset.
-                    let in_band = roots == Some(1.0);
-                    for (op, r, _) in &cells {
-                        let Err(e) = r else {
-                            continue;
-                        };
-                        let standing = e.refusal();
-                        assert!(
-                            if in_band {
-                                matches!(standing, Ok(geom_core::ladder::Refusal::Margin(_)))
-                            } else {
-                                standing == Ok(geom_core::ladder::Refusal::Limit)
-                            },
-                            "{cut}, {op}: the lune stands as its width reads \
-                             (in band: {in_band}): {standing:?}"
-                        );
-                    }
-                    lunes += 1;
-                }
-                Owes::Alike => assert!(
-                    answers.iter().all(|x| *x == answers[0]),
-                    "{cut}: every operation and order answers alike: {answers:?}"
-                ),
-                Owes::ByOrder(refuses) => {
+                if k < 0.5 {
                     assert!(
-                        answers.iter().all(|x| matches!(x, Built | ArcTangent))
-                            || (k < 30.0 && !answers.contains(&Built)),
-                        "{cut}: past the band each cell builds or refuses the arc, and in \
-                         it none builds: {answers:?}"
+                        answers.iter().all(|x| *x == Built),
+                        "{cut}: within the zero the rim passes through the node and builds: \
+                         {answers:?}"
                     );
-                    if matches!(roots, Some(f) if f == 0.3 || f == 1.0) {
-                        let want: Vec<Answer> = refuses
-                            .iter()
-                            .map(|&refuses| if refuses { ArcTangent } else { Built })
-                            .collect();
-                        assert_eq!(answers, want, "{cut}: the cells that refuse the arc");
-                        splits += 1;
-                    }
-                    if what == "the partner's seam" && roots == Some(2.0) {
-                        assert!(
-                            answers.iter().all(|x| *x == Built),
-                            "{cut}: past the ring every cell builds: {answers:?}"
-                        );
-                    }
                 }
-            }
-            // The rim's two crossings `2k` zeros apart, in the band.
-            if what.starts_with("one cap") && (0.8..=4.0).contains(&k) {
-                assert!(
-                    cells.iter().all(|(_, r, _)| matches!(
-                        r,
-                        Err(topo::BooleanError::Escalated {
-                            decision: topo::BooleanDecision::VertexOnVertex,
-                            ..
-                        })
-                    )),
-                    "{cut}: crossings in band of each other escalate as one vertex pair: \
-                     {answers:?}"
-                );
-            }
-            // Between the band and `2·√escalate` the join refuses the arc
-            // from the seam's crossing to the node.
-            if matches!(what, "the rim's vertex" | "the rim's vertex, B capped") && k > 30.0 {
-                assert!(
-                    answers.iter().all(|x| *x == ArcTangent),
-                    "{cut}: the arc beside the node is refused: {answers:?}"
-                );
-                ring_refused += 1;
-            }
-            if k < 0.5 {
-                assert!(
-                    answers.iter().all(|x| *x == Built),
-                    "{cut}: within the zero the rim passes through the node and builds: \
-                     {answers:?}"
-                );
             }
             for (op, r, want) in cells {
                 let Ok(r) = r else {
@@ -811,17 +779,59 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
             }
         }
     }
-    // Eight poses within the zero, six cells each.
-    assert!(built >= 48, "the poses within the zero build: {built}");
-    assert!(
-        ring_refused >= 8,
-        "the ring's cells were read: {ring_refused}"
-    );
-    assert_eq!(splits, 4, "both poses that answer by order, at two offsets");
+    // Eight poses within the zero, and two past the node at the six
+    // offsets counted in `√escalate` off the edge, six cells each.
+    assert!(built >= 48 + 72, "the poses that build build: {built}");
+    assert_eq!(ring_refused, 14, "the ring's poses were read");
+    assert_eq!(on_edge, 24, "eight poses on each edge of the band");
     assert_eq!(
-        lunes, 5,
-        "the lune refused at 15 and 40 zeros, 0.03, 0.3 and 1·√escalate"
+        lunes, 7,
+        "the lune refused at 10.1, 15 and 40 zeros, 0.03, 0.3, 1 and 0.99·√2·√escalate"
     );
+}
+
+/// What a pose of
+/// [`a_rim_near_a_node_answers_alike_in_either_operand_order`] owes off
+/// the band's edges.
+enum Owes {
+    /// One answer in all six cells.
+    Alike,
+    /// The pose is in band of more than one decision, and every cell
+    /// refuses by the margin of the one its order reads first.
+    InBand,
+    /// *One cap* from the crossings' band edge to `√(2Kε)`: the rim bulges
+    /// `d²/2` out of `A`'s wall between its two crossings, so a result
+    /// that keeps `B`'s cap keeps a lune that thin, and the result's gate
+    /// refuses it (`[tolerance]`'s structural act). `A ∪ B`, `B ∪ A` and
+    /// `B ∖ A` keep it and refuse; `A ∩ B`, `B ∩ A` and `A ∖ B` do not and
+    /// build. The refusal stands as the lune's width reads: Zero, which no
+    /// act built reads, stands unbuilt (`Refusal::Limit`), and in band it
+    /// is the operands' ill-conditioning, ranked by its margin.
+    Lune,
+    /// *One cap past the station* at `2·√escalate`: every cell builds, but
+    /// where the volume's quadrature does not resolve the cap's sliver at
+    /// the narrowest bands `B ∖ A` refuses as the gate's limit.
+    Unmeasured,
+}
+
+impl Owes {
+    /// What the pose `what`, `k` zeros off the node, owes; `roots` is the
+    /// offset over `√escalate`, where it is counted in it.
+    fn of(what: &str, k: f64, roots: Option<f64>) -> Self {
+        let band = (0.5..=10.5).contains(&k);
+        match what {
+            "one cap" if k > 10.0 && roots.is_none_or(|f| f < 2.0_f64.sqrt()) => Self::Lune,
+            "one cap past the station" if roots == Some(2.0) => Self::Unmeasured,
+            "the rim's vertex, B capped" | "the rim's vertex beyond B's cap" if k > 1.0 && band => {
+                Self::InBand
+            }
+            "the partner's seam" if band => Self::InBand,
+            "both caps, B's past the station" if roots.is_some_and(|f| f > 1.0 && f < 1.5) => {
+                Self::InBand
+            }
+            _ => Self::Alike,
+        }
+    }
 }
 
 /// **An arc beside a far node refuses as itself.** `A` is three parts
@@ -830,7 +840,7 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
 /// about `z` at `y = 5`, through, its seam turned `√escalate` off the
 /// node it makes with `B` there. `B` is a unit rod about `y` through
 /// both. The far rod's seam crosses `B`'s wall beside its own node, and
-/// the join refuses that arc, naming a chord (`TangentArc::Minted`), in
+/// the join refuses to mint that arc, its walls' angle in band, in
 /// every operation and order: nothing of it is the rim's, five units
 /// away, which builds. With the far seam `2·√escalate` off, every cell
 /// builds.
@@ -876,10 +886,8 @@ fn an_arc_beside_a_far_node_refuses_as_itself() {
             assert!(
                 matches!(
                     join.error(),
-                    topo::JoinError::SectionArcTangent {
-                        arc: topo::TangentArc::Minted { .. },
-                        ..
-                    }
+                    topo::JoinError::SectionArcEscalated { diag, .. }
+                        if diag.predicate != Some(geom_brep::WedgeRead::ArmWedge.key())
                 ),
                 "{cut}: the arc beside the far node, a chord, got {r:?}"
             );
@@ -1189,26 +1197,12 @@ fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> boo
 
 /// Whether `r` is the join's refusal, at its mint, of a piece of the
 /// section along which the two walls read tangent
-/// (`JoinError::SectionArcTangent`, `TangentArc::Minted`): a chord from a
-/// pierce to a node, `2δ` long at a dihedral of about `δ`,
-/// described by the two walls, whose crossing angle there reads `Zero`
-/// or in the band
+/// (`JoinError::SectionArcTangent`), or their angle reads in band
+/// (`SectionArcEscalated`): a chord from a pierce to a node, `2δ` long at
+/// a dihedral of about `δ`, described by the two walls
 /// (`work/sectarms/an-edge-within-root-band-of-a-tangency-node-has-its-transversality-escalate.md`).
 fn transversality_refused(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
-    matches!(arc_tangent(r), Some(topo::TangentArc::Minted { .. }))
-}
-
-/// The piece of the section `r` refuses as read tangent by its two
-/// faces (`JoinError::SectionArcTangent`): a chord at its mint, or an
-/// edge whose end an operator would move.
-fn arc_tangent(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> Option<topo::TangentArc> {
-    let Err(topo::BooleanError::Join(join)) = r else {
-        return None;
-    };
-    match join.error() {
-        topo::JoinError::SectionArcTangent { arc } => Some(*arc),
-        _ => None,
-    }
+    matches!(Answer::of(r), Answer::ArcTangent | Answer::ArcInBand) && !chord_arm_refused(r)
 }
 
 /// Whether `r` is the join's refusal to mint a chord whose faces' angle
@@ -1223,14 +1217,8 @@ fn chord_arm_refused(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool
     };
     matches!(
         join.error(),
-        topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
-            error: geom_brep::CertifyError::Escalated {
-                check: geom_brep::CertCheck::TransversalityArm,
-                cause,
-                ..
-            },
-            ..
-        }) if cause.predicate == Some(geom_brep::WedgeRead::ArmWedge.key())
+        topo::JoinError::SectionArcEscalated { diag, .. }
+            if diag.predicate == Some(geom_brep::WedgeRead::ArmWedge.key())
     )
 }
 

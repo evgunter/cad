@@ -114,9 +114,10 @@ pub trait Construct<T: geom_core::Real> {
     /// endpoints of the re-based edge, and **refuses**
     /// [`EulerOpError::RebasedCarrier`] naming the edge where THIS
     /// MOVE is what makes the answer no — body untouched, like every
-    /// other precondition. A carrier that already missed its own
-    /// endpoint before the call is carried rather than refused: it
-    /// names a defect this operation did not create. Re-describing a
+    /// other precondition. An edge that fails the same way at the
+    /// endpoints it had before the call (a carrier that already missed
+    /// one, two faces not shown to cross along it) is carried rather than
+    /// refused: it names nothing this operation made. Re-describing a
     /// run is [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s decision, with the caller's own
     /// spec; the gate's own docs carry the argument for why an
     /// operator re-certifies exactly rather than re-fitting. A **null

@@ -18,10 +18,10 @@ Filed 2026-12-05 by the EMBEDCORNER gate-standing lane, from the second review o
 - At `d = √(2Kε)` (1.41421e-4 at `Tol::witness()`), where `d²/2 = Kε` exactly, `A ∪ B` builds and `B ∪ A` refuses `BooleanError::ResultInvalid` with two `TieRefused::Narrow(TieGap::InBand)` findings. `B ∖ A` refuses; `A ∩ B`, `B ∩ A` and `A ∖ B` build.
 - At 0.99 and 0.999 × the edge all three keepers refuse alike; at 1.001, 1.01 and 1.1 × the edge all six cells build.
 - **Pre-existing on main**: run on `origin/main` at `ae1a3fad0b` at the edge, `A ∪ B`, `A ∩ B`, `B ∩ A` and `A ∖ B` build, and `B ∪ A` and `B ∖ A` refuse `ResultInvalid` with the same two findings (there standing `Aborts`, as every gate refusal did before PR 8269).
-- The row's offsets jump from `1·√escalate` to `2·√escalate`, so it never reads the edge; its doc names this row as the one exception to "alike".
+- The row reads the edge since 2026-12-24, and at it asks each cell only to build at the closed form or refuse typed, as at the band's other two edges; at 0.99 and 1.01 × the edge it holds the cells above alike.
 
 The edge is a boundary point of the band, so a split by operand order is a reading at rounding there: the two orders build the lune's width from operands minted in a different order, and the decision lands each side of `Kε`.
 
 ## Fix
 
-Either show the two orders read one width at the edge (one minting order for the lune's two edges, or a width read off the operands rather than off the result), or pin the edge as a straddle both orders refuse alike. Then add `√(2Kε)` to the row's offsets.
+Either show the two orders read one width at the edge (one minting order for the lune's two edges, or a width read off the operands rather than off the result), or pin the edge as a straddle both orders refuse alike.

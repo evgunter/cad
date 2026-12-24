@@ -2,10 +2,11 @@
 id: the-rebased-arc-mapping-renames-every-boolean-rebase-refusal
 kind: issue
 title: The Boolean's moved-edge transversality mapping covers every operator refusal, not only the finish's zip and merge
-status: open
+status: closed
 opened: 2026-11-30
 priority: P3
 cost: E
+closed: 2026-12-24
 ---
 
 
@@ -20,3 +21,10 @@ This is latent: the PR 7906 delta check found no pose that reaches it, because o
 The mapping is applied at the finish's zip and merge call sites alone, and the blanket `From` passes `RebasedCarrier` through unchanged. A row pins that one rebase refusal outside those sites keeps its own variant. Alternatively, the doc of `TangentArc::Moved` is widened to say that it names any moved edge.
 
 Found by the PR 7906 delta check (follow-up (b); not done before merge because the lane ran out of budget).
+
+## Closed (2026-12-24)
+
+The mapping is gone, and `TangentArc::Moved` with it. The re-basing gate
+carries an edge whose two faces read the same along it before the move and
+after it, so a moved end no longer raises a transversality refusal, and the
+Boolean's two conversions pass every operator's refusal through as it is.

@@ -2385,11 +2385,6 @@ impl ArenaCounts {
 
 /// Does this re-certification failure name an ENDPOINT residual — the
 /// one failure class re-basing a half-edge run can introduce?
-///
-/// Every other variant is a statement about the description or the
-/// surfaces it names, which a move does not touch, so
-/// [`Body::certify_rebased_run`]'s pre-existing-staleness arm is scoped
-/// to these two checks and nothing else.
 fn is_endpoint_residual(error: CertifyError) -> bool {
     matches!(
         error,
@@ -2398,6 +2393,88 @@ fn is_endpoint_residual(error: CertifyError) -> bool {
             ..
         }
     )
+}
+
+/// Does this re-certification failure say that **both endpoint pins
+/// passed**? The certification asks its checks in order and answers with
+/// the first that refuses, so a check read after the pins says so, and one
+/// read before them hides what they would say. Exhaustive, so a refusal
+/// added states which it is: a variant or check raised on both sides of
+/// the pins is `false`.
+fn past_the_endpoint_pins(error: CertifyError) -> bool {
+    use CertifyError as E;
+    use geom_brep::CertCheck as C;
+    match error {
+        E::ResidualExceeded { check, .. } | E::Escalated { check, .. } => match check {
+            // The interval, the chart image and its lane.
+            C::ParamSpan
+            | C::ParamSpanMeter
+            | C::ParamWinding
+            | C::ImageSpan
+            | C::ChartImage
+            | C::ChartClass
+            | C::ChartIncidence
+            | C::GeneralLane
+            // The pins themselves.
+            | C::EndpointStart
+            | C::EndpointEnd => false,
+            C::SurfaceResidual { .. }
+            | C::WitnessSurfaceResidual { .. }
+            | C::WitnessMidpoint
+            | C::Transversality
+            | C::TransversalityTube
+            | C::TransversalityArm
+            | C::TangentPlanes
+            | C::TangentParallel
+            | C::TangentGap
+            | C::TangentSecondOrder
+            | C::TangentHull
+            | C::TangentTube
+            | C::MappedSource
+            | C::ChartResidual
+            | C::StatedImage
+            | C::PlaneNurbsOnLocus
+            | C::PlaneNurbsHull
+            | C::PlaneNurbsHullValue
+            | C::AnalyticBreakResidual
+            | C::AnalyticHull
+            | C::PlaneNurbsReportedTransversality
+            | C::PlaneNurbsChartSpeed
+            | C::PlaneNurbsChartSpeedBound => true,
+        },
+        E::StatedImageMissed { .. }
+        | E::StatedImageUnsettled
+        | E::NotTransverse { .. }
+        | E::ArmCollapsed { .. }
+        | E::NotSecondOrderSeparated { .. }
+        | E::TubeNotSeparated { .. }
+        | E::TangentCertificateUnsupported
+        | E::TangentDriftUnargued { .. }
+        | E::TangentOrientationFlips { .. }
+        | E::ContactTurns { .. }
+        | E::ContactContrary { .. }
+        | E::PlaneNurbs(_)
+        | E::AnalyticRung3(_) => true,
+        E::OutsideSessionBox { .. }
+        | E::SessionBoxUnshown { .. }
+        | E::SessionBoxUncovered { .. }
+        | E::ChartImageUnavailable { .. }
+        | E::FitStated
+        | E::NoGeneralLane { .. }
+        | E::Incidence(_)
+        | E::UnresolvedSurface { .. }
+        | E::PendingSurface { .. }
+        | E::Unimplemented
+        | E::IntersectionSameSurface { .. }
+        | E::WrapOnNonPeriodic
+        | E::IntervalNotForward { .. }
+        | E::SpanMeterCollapsed { .. }
+        | E::WindingExceeded
+        | E::StatedInterval { .. }
+        | E::Band(_)
+        | E::PeriodicView(_)
+        | E::Row { .. } => false,
+    }
 }
 
 impl<T: Decide> Body<T> {
@@ -4334,18 +4411,26 @@ impl<T: Decide> Body<T> {
     /// re-description is [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s, with the caller's
     /// own spec.
     ///
-    /// **A pre-existing staleness is carried, not refused.** Where the
-    /// re-certification fails on an ENDPOINT residual, the gate asks
-    /// the same question of the endpoints the edge has NOW; where that
-    /// fails the same way, the carrier already missed its own endpoint
-    /// and this move is not what made it false. Refusing there would
-    /// name a defect this operation did not create, on an edge it may
-    /// not even touch; tier 3 reports such a carrier at rest, and the
-    /// gate's claim is the narrow one: no edge's carrier is made false
-    /// BY THIS MOVE. (No re-basing door leaves one — this gate refuses,
-    /// and both kill doors refuse or re-describe what a merge would
-    /// strand — so the arm is fed only by a body that arrives with
-    /// one.) Every other refusal is unconditional.
+    /// **A move is refused only for what the move makes false.** Where
+    /// the re-certification fails, the gate asks the same question of the
+    /// endpoints the edge has NOW, and carries the edge where that fails
+    /// the same way. Tier 3 reads every edge at rest, against its two
+    /// faces as they stand then. Two classes of failure are asked:
+    ///
+    /// - **An endpoint residual**: the carrier already missed its own
+    ///   endpoint. No re-basing door leaves one (this gate refuses, and
+    ///   both kill doors refuse or re-describe what a merge would strand),
+    ///   so it is fed only by a body that arrives with one.
+    /// - **Any check read after the endpoint pins**
+    ///   ([`past_the_endpoint_pins`]): that it refused says that the ends
+    ///   the move gives the edge passed, and none of those checks reads
+    ///   an end. What does change under them is the edge's two faces: a
+    ///   finish moves ends while faces are half joined, and a wedge
+    ///   levered at such a face's reach can go undecided where the wedge
+    ///   the edge was minted at, and the one the finish leaves it, cross.
+    ///
+    /// A check read before the pins hides what the pins would say, so its
+    /// refusal is unconditional, as an endpoint in band is.
     ///
     /// **A null edge is refused where the run moves one of its ends and
     /// not the other** ([`EulerOpError::RebasedNoCarrier`]). It carries
@@ -4432,11 +4517,10 @@ impl<T: Decide> Body<T> {
             let Err(error) = recertify(p_start, p_end) else {
                 continue;
             };
-            if is_endpoint_residual(error) {
-                // The carrier misses an endpoint AFTER the move. Ask
-                // the same question of the endpoints it has NOW: an
-                // identical answer means it already missed one, so
-                // this move is not what made it false.
+            if is_endpoint_residual(error) || past_the_endpoint_pins(error) {
+                // Ask the same question of the endpoints it has NOW: an
+                // identical answer means that this move is not what made
+                // it false.
                 let (now_start, now_end) = self.rebased_endpoints(edge_key, &[], p_new);
                 if recertify(now_start, now_end).err() == Some(error) {
                     continue;
@@ -6583,6 +6667,88 @@ mod tests {
         )
         .unwrap();
         assert_eq!(validate(&body), Ok(()));
+    }
+
+    /// [`described_pillow`] with its chord edge described as the
+    /// `Intersection` of its two faces' planes, `z = 0` and `y = 0`, and
+    /// the second plane then turned about that line to `sine` off the
+    /// first: the edge's carrier still lies on both, pinned at both ends,
+    /// and its wedge reads `sine` at half its unit length. Returns the
+    /// body and a half of that edge.
+    fn pillow_of_two_planes_at(sine: f64, tol: Tol) -> (Body<f64>, HalfEdgeKey) {
+        let (mut body, _seg, split) = described_pillow(tol);
+        let origin = Point3::new(0.0, 0.0, 0.0);
+        let x = geom_core::Vec3::unit_x();
+        let plane = |normal| geom::Surface::Plane {
+            frame: geom::Frame::new(origin, normal, x),
+        };
+        let s_plus = body.get_face(split.face).unwrap().surface;
+        let seed_face = body.face_of_half_edge(split.he_plus).unwrap();
+        let s_seed = body.get_face(seed_face).unwrap().surface;
+        let turned = geom_core::Vec3::new(0.0, sine, (1.0 - sine * sine).sqrt());
+        assert!(body.describe_slot_for_tests(s_seed, plane(geom_core::Vec3::unit_z())));
+        *body.surface_mut(s_plus).unwrap() = plane(geom_core::Vec3::unit_y());
+        let chord = geom_brep::EdgeCurveSpec::line_between(origin, Point3::new(1.0, 0.0, 0.0));
+        let spec = geom_brep::EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(s_seed, s_plus),
+                selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
+            },
+            ..chord
+        };
+        body.set_edge_curve(split.edge, spec, tol).unwrap();
+        *body.surface_mut(s_plus).unwrap() = plane(turned);
+        (body, split.he_plus)
+    }
+
+    /// An edge whose two faces are not shown to cross along it, at the
+    /// ends it has and at the ends a move gives it alike, is carried
+    /// where the move keeps its ends on the carrier, and refused for its
+    /// END where the move takes one off. The second half holds the order
+    /// of the certification's checks: a wedge read before the endpoint
+    /// pins would hide the moved end behind a refusal the gate carries.
+    #[test]
+    fn the_gate_refuses_a_moved_end_and_not_a_wedge_the_move_leaves_alone() {
+        use geom_brep::{CertCheck, CertifyError};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        // Half the unit edge is the arm: a tenth of the zero, and thrice it.
+        // Nothing bounds the reach of an unfinished face from above, so the
+        // gate reads neither as tangent and both undecided.
+        for sine in [0.2 * band.zero(), 6.0 * band.zero()] {
+            let (body, he) = pillow_of_two_planes_at(sine, tol);
+            let edge = body.get_half_edge(he).unwrap().edge;
+            let curve = body.proven_edge(edge).certified().unwrap();
+            let (start, end) = body.rebased_endpoints(edge, &[], Point3::new(0.0, 0.0, 0.0));
+            let reach = crate::wedge_reach::wedge_reach_unfinished(
+                &body,
+                crate::edge_faces(&body, edge),
+                curve.carrier(),
+                curve.params(),
+                band,
+            );
+            let at_rest = curve
+                .reattach(
+                    start,
+                    end,
+                    |k| body.resolve_surface(k),
+                    reach.bounds(),
+                    band,
+                    None,
+                )
+                .map(|_| ());
+            assert!(
+                matches!(
+                    at_rest,
+                    Err(CertifyError::Escalated {
+                        check: CertCheck::Transversality,
+                        ..
+                    })
+                ),
+                "sine {sine:e}: the edge refuses its wedge where it stands: {at_rest:?}"
+            );
+            assert_both_gate_arms(&body, he, "two planes nearly tangent");
+        }
     }
 
     #[test]
