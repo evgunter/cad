@@ -17,7 +17,8 @@
 
 use crate::corpus;
 
-use editor_core::{CancelToken, EvalOptions, NodeStanding, Stand, ValuePayload, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, NodeStanding, Stand, ValuePayload};
 use geom_core::Tol;
 
 #[test]

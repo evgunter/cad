@@ -603,7 +603,8 @@ promises. Here is how each is checked.
   (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
   and a loop against itself
   (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
-  *Not yet*, off the plane: two cycles that meet so
+  *Not yet*, off the plane: two cycles that meet so, on a spline chart only
+  on a face the region arm exempts (`one_region.rs` lists them)
   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
   and a curved face's loop against itself
   (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
@@ -803,6 +804,17 @@ question that runs out of them refuses as it does at the share, by the
 same name. A caller that sets a larger share is answered at its own. What this gives up: a corner beside an edge shorter than
 about that width refuses on a large face, as does one that needs more
 splits.
+
+**A cell beside what is shared is read as one that holds it.** The proof
+starts from what the two faces share, so a cell that does not reach it can
+only be told apart by distance. Close beside a small angle that distance is
+within the band, however small the cell. So both cells are grown until they
+hold an edge the faces share, or where they share none, a vertex, and read
+again: a proof about the larger pieces is one about the cells in them.
+Whatever growing takes in is read too. *Not yet*: a straight edge on a curved
+face is not grown to, nor is a vertex of one, nor one of two faces that share
+an edge elsewhere
+(`work/embedgate/a-cell-beside-a-shared-vertex-is-grown-to-it-between-two-planes-that-share-no-edge-alone.md`).
 
 **A side is read at the order of contact.** The proof parts two pieces
 by a *separator*: a surface, a plane, or a curve run on past its end.
