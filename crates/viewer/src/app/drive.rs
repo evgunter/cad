@@ -2785,8 +2785,16 @@ mod axis_pick_review {
             "the hover: {}",
             driver.dump()
         );
-        // The seam is held, so nothing settles here.
-        let _ = driver.click_at(spot, egui::PointerButton::Primary, egui::Modifiers::NONE, 1);
+        // The seam is held, so nothing settles here: the press by hand.
+        let button = |pressed| egui::Event::PointerButton {
+            pos: spot,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        driver.move_to(spot);
+        driver.step(vec![button(true), button(false)]);
+        driver.step(Vec::new());
         assert!(
             driver.shows(&format!("Revolve: {waits} — nothing picked")),
             "the press: {}",
