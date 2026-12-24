@@ -96,3 +96,16 @@ unchanged. No row is dispatchable; the track opens `blocked`.
   tangency with no recorded touch beside it, which decides from the band
   alone; and giving the census the decision rows, which is the open
   question of `a-touch-along-a-glued-tangency-cites-no-tangency-decision`.
+- 2026-12-24 (orchestrator): two decisions on PR 10459's review.
+  - **C3's `κ_rel` rule stands as ratified.** The first version read the
+    two faces' curvature for the edge's record, which was an exception to
+    it. The reading now asks the edge's own as well. Not taken: the
+    exception, which is Ev's, and is
+    `a-rim-tangent-to-a-tangent-line-refuses-in-band` (P3).
+  - **PR 10459 waits for the cut's record.** It lets bodies build that a
+    subtract then cuts with no record at the new end, where they had
+    refused. So it merges back to back with PR 10618, which writes those
+    records. Not taken: merging it alone with the gap filed at P1.
+- 2026-12-24 (orchestrator): PR 10618 found the same silent loss in a split
+  that merges a seam away (P1). It is dispatched, stacked on it, to the lane
+  that found it.
