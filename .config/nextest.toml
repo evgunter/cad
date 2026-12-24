@@ -2952,6 +2952,8 @@ failure-output = "immediate-final"
 #    0.7 s  topo spline_stops::rows::a_cell_on_an_image_with_no_error_is_undecided
 # A notch in a spline wall merged back, finished and its volume read (this box, dev, alone):
 #    3.1 s  topo merge_faces::spline_rows::a_notch_merged_back_is_the_domed_cube_at_rest
+#    3.1 s  topo merge_faces::spline_rows::a_notch_in_an_open_spline_wall_merges_back
+#    2.9 s  mesh::all a_merged_spline_wall_meshes::a_notch_merged_back_meshes_to_the_domed_cube
 # A body whose rim's ends stand either side of ε of a crossing, two built
 # and finished, four refused (local, opt-level 1):
 #   6.5 s    sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings
@@ -2965,7 +2967,8 @@ failure-output = "immediate-final"
 #    8.8 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_toleranced_slide_is_sampled_and_stacked_up
 default-filter = """
 not (
-  (binary_id(topo) & test(=merge_faces::spline_rows::a_notch_merged_back_is_the_domed_cube_at_rest)) |
+  (binary_id(topo) & (test(=merge_faces::spline_rows::a_notch_merged_back_is_the_domed_cube_at_rest) | test(=merge_faces::spline_rows::a_notch_in_an_open_spline_wall_merges_back))) |
+  (binary_id(mesh::all) & test(=a_merged_spline_wall_meshes::a_notch_merged_back_meshes_to_the_domed_cube)) |
   (binary_id(text-outlines) & (test(=tests::a_damaged_font_never_panics) | test(=tests::rules::the_newest_reader_says_what_harfbuzz_says) | test(=tests::the_real_caps_stop_a_reader) | test(=tests::rules::what_gives_no_glyph_is_in_a_range))) |
   (binary_id(topo) & (test(=clearance::part_distance::spline_rows::a_part_across_a_closed_splines_seam_is_read_on_both_its_sides) | test(=clearance::part_distance::spline_rows::a_part_beside_a_cylinder_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance) | test(=clearance::part_distance::spline_rows::a_part_beside_a_folded_spline_is_read_against_every_sheet) | test(=clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::a_part_on_the_carrier_past_an_inner_trim_clears) | test(=clearance::part_distance::spline_rows::a_line_over_a_saddles_middle_is_read_to_its_distance))) |
   (binary_id(topo) & (test(=chord_join::sphere_island_rows::a_re_homing_no_path_decides_escalates_with_the_first_reading) | test(=link::dir_fuzz::a_decision_at_both_bounds_holds_at_every_length_between))) |

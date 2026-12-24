@@ -17,7 +17,8 @@ use geom_core::{Band, Point3, Tol};
 
 use super::{MergeCoplanarError, simply_connected};
 use crate::Body;
-use crate::construction::{FaceSurface, MefSite, MevSite};
+use crate::construction::{FaceSurface, MefSite, MevSite, Rechart};
+use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, VertexKey};
 use crate::test_support_closed_wall::{barrel, barrel_solid, rim};
 use crate::test_support_fixtures::dome;
 use crate::test_support_notched_dome::{
@@ -349,30 +350,62 @@ fn an_edge_where_an_open_net_meets_itself_stays() {
     assert_eq!(counts(&body), was, "the body is as it was found");
 }
 
-/// Whether a wall's two sides have their feet at one vertex.
+/// What closes a [`cut_wall`].
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Feet {
-    Apart,
-    One,
+enum Closed {
+    /// One face over everything, its plane holding none of its edges: for
+    /// a wall whose sides stand too near for an edge from one to the other.
+    ByOneFace,
+    /// The planes of its feet, its tops and its two sides.
+    ByPlanes,
+    /// Those, the two sides' feet being one vertex.
+    ByPlanesFromOneFoot,
 }
 
-/// **`net` as a sheet of two faces**, cut by its generator at `u = ½`, that
-/// generator two edges: a run whose second edge is a same-face edge once the
-/// first is gone. `net` has a [`barrel`]'s knots. Its two sides are edges of
-/// their own, with their feet as `feet` says; what closes the sheet stands
-/// on planes no other face is on.
-fn cut_wall(net: &NurbsSurface<f64>, feet: Feet, tol: Tol) -> Body<f64> {
-    let plane = |normal, u_ref| FaceSurface::New {
-        surface: Surface::Plane {
-            frame: geom::Frame::new(net.eval(0.5, 0.0), normal, u_ref),
-        },
-        sense: FaceSense::ALONG,
+/// The half-edge of `face`'s outline that starts at `vertex`.
+fn out_of(body: &Body<f64>, face: FaceKey, vertex: VertexKey) -> HalfEdgeKey {
+    let outer = body.get_face(face).unwrap().outer;
+    let LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
+        panic!("the outline is a cycle")
     };
-    let (x, z) = (geom_core::Vec3::unit_x(), geom_core::Vec3::unit_z());
+    let mut leaving = body.loop_cycle(first).unwrap();
+    leaving.retain(|&he| body.get_half_edge(he).unwrap().start == vertex);
+    let [he] = leaving[..] else {
+        panic!("{} half-edges leave there", leaving.len())
+    };
+    he
+}
+
+/// **`net` as two faces of one record**, cut by its generator at `u = ½`,
+/// that generator two edges: a run whose second edge is a same-face edge
+/// once the first is gone. `net` has a [`barrel`]'s knots, its feet at
+/// `z = 0`, its tops at `z = 1` and its two sides in the plane `y = 0`.
+fn cut_wall(net: &NurbsSurface<f64>, closed: Closed, tol: Tol) -> Body<f64> {
+    let (x, y, z) = (
+        geom_core::Vec3::unit_x(),
+        geom_core::Vec3::unit_y(),
+        geom_core::Vec3::unit_z(),
+    );
+    let plane = |v: f64, normal| Surface::Plane {
+        frame: geom::Frame::new(net.eval(0.0, v), normal, x),
+    };
     let mut body = Body::<f64>::new();
     let seed = body.mvfs(net.eval(0.0, 0.0), FaceSense::ALONG).unwrap();
-    body.set_face_surface(seed.face, plane(x, z)).unwrap();
-    let key = body.add_surface(Surface::Nurbs(Arc::new(net.clone())));
+    // The planes are put under their faces last, once their edges stand.
+    let key = if closed == Closed::ByOneFace {
+        let back = FaceSurface::New {
+            surface: plane(0.0, -y),
+            sense: FaceSense::ALONG,
+        };
+        body.set_face_surface(seed.face, back).unwrap();
+        body.add_surface(Surface::Nurbs(Arc::new(net.clone())))
+    } else {
+        let wall = FaceSurface::New {
+            surface: Surface::Nurbs(Arc::new(net.clone())),
+            sense: FaceSense::ALONG,
+        };
+        body.set_face_surface(seed.face, wall).unwrap()
+    };
     let sheet = || FaceSurface::Shared {
         key,
         sense: FaceSense::ALONG,
@@ -422,32 +455,25 @@ fn cut_wall(net: &NurbsSurface<f64>, feet: Feet, tol: Tol) -> Body<f64> {
         tol,
     )
     .unwrap();
-    let last = match feet {
-        Feet::Apart => {
-            let foot = body
-                .mev(
-                    fan(foot.he_minus),
-                    net.eval(1.0, 0.0),
-                    row((0.5, 1.0), 0.0),
-                    tol,
-                )
-                .unwrap();
-            body.mev(fan(foot.he_minus), net.eval(1.0, 1.0), generator(1.0), tol)
-                .unwrap()
-        }
-        Feet::One => {
-            let last = body
-                .mev(fan(first.he_plus), net.eval(1.0, 1.0), generator(1.0), tol)
-                .unwrap();
-            body.mef(
-                chords(foot.he_minus, last.he_plus),
+    let one_foot = closed == Closed::ByPlanesFromOneFoot;
+    let (last, last_foot) = if one_foot {
+        let last = body
+            .mev(fan(first.he_plus), net.eval(1.0, 1.0), generator(1.0), tol)
+            .unwrap();
+        (last, None)
+    } else {
+        let foot = body
+            .mev(
+                fan(foot.he_minus),
+                net.eval(1.0, 0.0),
                 row((0.5, 1.0), 0.0),
-                plane(z, x),
                 tol,
             )
             .unwrap();
-            last
-        }
+        let last = body
+            .mev(fan(foot.he_minus), net.eval(1.0, 1.0), generator(1.0), tol)
+            .unwrap();
+        (last, Some(foot.vertex))
     };
     body.mef(
         chords(cut.he_minus, last.he_minus),
@@ -456,6 +482,41 @@ fn cut_wall(net: &NurbsSurface<f64>, feet: Feet, tol: Tol) -> Body<f64> {
         tol,
     )
     .unwrap();
+    let mut planes = Vec::new();
+    let mut on = |v, normal, face| {
+        planes.push(Rechart::new(plane(v, normal), face, FaceSense::ALONG));
+    };
+    if one_foot {
+        let feet = body
+            .mef(
+                chords(foot.he_minus, last.he_plus),
+                row((0.5, 1.0), 0.0),
+                sheet(),
+                tol,
+            )
+            .unwrap();
+        on(0.0, -z, feet.face);
+    }
+    if closed != Closed::ByOneFace {
+        // Across the sides' plane, along the tops and along the feet.
+        let mut across = |from, to, v| {
+            let ends = [from, to].map(|v| out_of(&body, seed.face, v));
+            let line = EdgeCurveSpec::line_between(
+                *body
+                    .get_point(body.get_vertex(from).unwrap().point)
+                    .unwrap(),
+                *body.get_point(body.get_vertex(to).unwrap().point).unwrap(),
+            );
+            let cap = body.mef(chords(ends[0], ends[1]), line, sheet(), tol);
+            on(v, if v == 0.0 { -z } else { z }, cap.unwrap().face);
+        };
+        across(first.vertex, last.vertex, 1.0);
+        if let Some(last_foot) = last_foot {
+            across(last_foot, seed.vertex, 0.0);
+        }
+        on(0.0, -y, seed.face);
+        body.set_face_surfaces_describing(planes, &[], tol).unwrap();
+    }
     body.split_edge(cut.edge, 0.5, tol).unwrap();
     body
 }
@@ -486,10 +547,10 @@ fn assert_merged(mut body: Body<f64>, tol: Tol) {
 fn a_nearly_closed_walls_cut_goes_where_its_sides_are_decided_apart() {
     let tol = Tol::witness();
     let zero = Band::linear(tol).unwrap().zero();
-    let wall = |gap: f64| cut_wall(&barrel(1.0, gap * zero), Feet::Apart, tol);
-    assert_kept(wall(1.01), tol);
-    assert_merged(wall(10.0), tol);
-    assert_merged(wall(1000.0), tol);
+    let wall = |gap: f64, closed| cut_wall(&barrel(1.0, gap * zero), closed, tol);
+    assert_kept(wall(1.01, Closed::ByOneFace), tol);
+    assert_merged(wall(10.0, Closed::ByPlanes), tol);
+    assert_merged(wall(1000.0, Closed::ByPlanes), tol);
 }
 
 /// **A wall whose two sides meet at their feet alone merges whole**: the
@@ -501,10 +562,10 @@ fn a_wall_whose_sides_meet_at_one_end_merges_whole() {
     let wall = barrel(1.0, 0.0);
     let mut control = wall.control().to_vec();
     let last = control.len() - 1;
-    control[last - 1].y -= 0.1;
-    control[last].y -= 0.2;
+    control[last - 1].x -= 0.1;
+    control[last].x -= 0.2;
     let weights = vec![1.0; control.len()];
     let (u, v) = (wall.knot_values_u().clone(), wall.knot_values_v().clone());
     let net = NurbsSurface::new(u, v, control, weights).unwrap();
-    assert_merged(cut_wall(&net, Feet::One, tol), tol);
+    assert_merged(cut_wall(&net, Closed::ByPlanesFromOneFoot, tol), tol);
 }
