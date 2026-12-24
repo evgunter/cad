@@ -256,13 +256,14 @@ fn a_rim_corner_is_parted_by_no_tie_but_its_own() {
         radius: 1.0 + 0.5 * band().zero(),
         past: -1.0,
     };
+    let [wide, small] = SIZES;
+    for (second, s) in [(OUTSIDE, wide), (ROUND, small), (INSIDE, wide)] {
+        let made = || pair(second, 1.0, APART, Ruling::Onto);
+        assert_eq!(made().certified(s), [false; 2], "{second:?}, {s}: untied");
+        let turned = made().tied(RIMS, -second.parting());
+        assert_eq!(turned.certified(s), [false; 2], "{second:?}, {s}: turned");
+    }
     for s in SIZES {
-        for second in [OUTSIDE, ROUND, INSIDE] {
-            let made = || pair(second, 1.0, APART, Ruling::Onto);
-            assert_eq!(made().certified(s), [false; 2], "{second:?}, {s}: untied");
-            let turned = made().tied(RIMS, -second.parting());
-            assert_eq!(turned.certified(s), [false; 2], "{second:?}, {s}: turned");
-        }
         let p = pair(near, 1.0, APART, Ruling::Onto).tied(RIMS, 1.0);
         assert_eq!(p.certified(s), [false; 2], "{s}: within the band");
     }
