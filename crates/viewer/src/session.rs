@@ -84,6 +84,7 @@ use crate::generation::{Generation, KeyedMemo, Moment, RunMemo, Settled, Waits};
 use crate::graph::RecipeGraph;
 use crate::history::{History, HistoryId, Rehome};
 use crate::layout::{self, Layout, LayoutFault, LayoutReport};
+use crate::lists::{Makes, Plan, Results};
 use crate::nodes::{self, NodeRow};
 use crate::page::HandedFile;
 use crate::parts::{self, PartFiles};
@@ -5483,40 +5484,15 @@ impl DocSession {
     fn combining(&self, spec: BooleanSpec, relates: &[Relation]) -> Result<Creating, Refusal> {
         let operands = spec.operands();
         let relates = self.related(&operands, relates)?;
-        let takeover = self.takeover_of(&operands)?;
-        self.not_in_an_operand(&takeover, &operands)?;
+        let makes = match &spec {
+            BooleanSpec::Union(_) => Makes::Joined,
+            BooleanSpec::Intersect(_) => Makes::Shared,
+            BooleanSpec::Subtract { .. } => Makes::Cut,
+        };
+        let takeover = self.takeover_of(&operands, makes)?;
         Ok(taking_over(takeover, move |run| {
             Ok(Wrote::one(insert_boolean(run, &spec, &relates)?))
         }))
-    }
-
-    /// **That no list `takeover` writes the result into is one the result
-    /// is built from**: the list would read itself. An operand is a member
-    /// of that list, or is built from it. The list read whole is no such
-    /// one ([`Takeover`]).
-    fn not_in_an_operand(
-        &self,
-        takeover: &Takeover,
-        operands: &[pncad::document::BodyRead<Formula>],
-    ) -> Result<(), Refusal> {
-        let doc = self.committed_doc();
-        for (list, taken) in &takeover.lists {
-            let list = *list;
-            let taken = taken.first().and_then(|&var| doc.operation_of(var));
-            let built = doc.readers(list, false);
-            let from = operands
-                .iter()
-                .filter_map(|operand| Some(crate::world::read_output(doc, &operand.read)?.0))
-                .find(|node| *node == list || built.contains(node));
-            if let Some((held, from)) = taken.zip(from) {
-                return Err(Refusal::ListedInOperand {
-                    held: doc.spoken(held),
-                    list: Box::new(doc.spoken(list)),
-                    built: (from != list).then(|| Box::new(doc.spoken(from))),
-                });
-            }
-        }
-        Ok(())
     }
 
     /// Insert one split of an existing body ([`SessionOp::AddSplit`]):
@@ -5542,7 +5518,8 @@ impl DocSession {
         // of the halves is written: what the slot reads, and what the
         // placements would be re-pointed onto
         // ([`SessionOp::RepointPlacements`]).
-        let whole = takeover.product || !crate::world::placements_of_read(doc, &target).is_empty();
+        let whole = takeover.plan.slot.is_some()
+            || !crate::world::placements_of_read(doc, &target).is_empty();
         Ok(taking_over(takeover, move |run| {
             let split = run.insert(Node::Split {
                 target: target.into(),
@@ -5561,7 +5538,7 @@ impl DocSession {
                 made: split,
                 replacement,
                 whole: whole.then_some(replacement),
-                listed: halves.map(pncad::document::Spell::One).to_vec(),
+                listed: Results::One(halves.map(pncad::document::Spell::One).to_vec()),
                 intact: if whole {
                     run.doc().outputs(split)
                 } else {
@@ -5851,7 +5828,7 @@ impl DocSession {
                     target: member,
                     tool: self.committed_plane(&plane)?,
                 },
-                self.takeover(&family_read.into())?,
+                self.takeover_of(&[family_read.into()], Makes::EachMember)?,
             ),
             EachMember::Mirror { plane, .. } => (
                 Node::Mirror {
@@ -5869,8 +5846,7 @@ impl DocSession {
                 }
                 let operands = family_operands(&family_read, &spec);
                 let relates = self.related(&operands, &relates)?;
-                let takeover = self.takeover_of(&operands)?;
-                self.not_in_an_operand(&takeover, &operands)?;
+                let takeover = self.takeover_of(&operands, Makes::EachMember)?;
                 return Ok(taking_over(takeover, move |run| {
                     let made = insert_boolean(run, &spec, &relates)?;
                     yield_outputs(run, binder, made)
@@ -6067,9 +6043,9 @@ impl DocSession {
             match output {
                 // Several bodies, the family itself.
                 PatternOutputChoice::Instances => Ok(Wrote {
-                    listed: vec![pncad::document::Spell::All(
+                    listed: Results::One(vec![pncad::document::Spell::All(
                         pncad::document::BodyRead::plain(Operand::Node(row)),
-                    )],
+                    )]),
                     ..Wrote::one(row)
                 }),
                 PatternOutputChoice::Fused => {
@@ -6388,16 +6364,18 @@ impl DocSession {
     /// ([`Takeover::stranded_pick`]): the takeover a gesture whose result
     /// holds no pieces makes (a feature, a mirror's union, a pattern).
     fn takeover(&self, read: &pncad::document::BodyRead<Formula>) -> Result<Takeover, Refusal> {
-        self.takeover_of(core::slice::from_ref(read))
+        self.takeover_of(core::slice::from_ref(read), Makes::Joined)
     }
 
-    /// [`Self::takeover`] of all that `reads` read, whose material is in
-    /// the one result: a combine's operands. A list that shows several of
-    /// them holds the result once, and no placement is written. Read off
-    /// the committed document before the operands are placed.
+    /// [`Self::takeover`] of all that `reads` read, by an operation that
+    /// `makes` its result of them, refused too where a list it would write
+    /// is one that an operand is built from
+    /// ([`Refusal::ListedInOperand`]). Read off the committed document
+    /// before the operands are placed.
     fn takeover_of(
         &self,
         reads: &[pncad::document::BodyRead<Formula>],
+        makes: Makes,
     ) -> Result<Takeover, Refusal> {
         let doc = self.committed_doc();
         let takeover = Takeover {
@@ -6405,8 +6383,17 @@ impl DocSession {
                 prior: self.memo(),
                 resolver: self.run_resolver(),
             },
-            ..Takeover::of(doc, reads)
+            ..Takeover::of(doc, reads, makes)
         };
+        if let Some(crate::lists::Held { read, list, built }) = takeover.plan.held
+            && let Some(held) = doc.operation_of(read)
+        {
+            return Err(Refusal::ListedInOperand {
+                held: doc.spoken(held),
+                list: Box::new(doc.spoken(list)),
+                built: built.map(|built| Box::new(doc.spoken(built))),
+            });
+        }
         takeover.stranded_pick(doc)?;
         Ok(takeover)
     }
@@ -6600,12 +6587,11 @@ impl DocSession {
                     }
                     Relation::Place { body, into } => (body == operand).then_some((None, *into)),
                 })?;
-                let read = Takeover::of(doc, [operand]);
-                let reader = if read.product {
+                let read = Takeover::of(doc, [operand], Makes::Joined).plan;
+                let reader = if read.slot.is_some() {
                     in_the_product(doc, node)
                 } else {
-                    let (reader, _) = read.lists.first()?;
-                    StillReads::Node(doc.spoken(*reader))
+                    StillReads::Node(doc.spoken(read.lists.first()?.list))
                 };
                 Some(Refusal::SpaceStillRead {
                     copy: doc.spoken(node),
@@ -7336,7 +7322,7 @@ impl DocSession {
                 source: doc.spoken_var(source),
             });
         }
-        let takeover = Takeover::of(doc, [&placed.into()]);
+        let takeover = Takeover::of(doc, [&placed.into()], Makes::Joined);
         takeover.stranded_pick(doc)?;
         Ok(taking_over(takeover, move |run| {
             let read = match source {
@@ -8188,7 +8174,7 @@ struct Wrote {
     /// The entries a `⊔` lists in the taken body's place: one for a body
     /// or a family, one for each half of a split. No `⊔` lists a `⊔` a
     /// feature wrote.
-    listed: Vec<pncad::document::Spell<pncad::document::BodyRead<Formula>>>,
+    listed: Results,
     /// The reads the action wrote that hold the taken body's entities
     /// as themselves (a split's halves): where the kernel's takeover
     /// looks for a successor beside the body (`Recording::take_over`).
@@ -8202,9 +8188,9 @@ impl Wrote {
             made: node,
             replacement: node,
             whole: None,
-            listed: vec![pncad::document::Spell::One(
+            listed: Results::One(vec![pncad::document::Spell::One(
                 pncad::document::BodyRead::plain(Operand::Node(node)),
-            )],
+            )]),
             intact: Vec::new(),
         }
     }
@@ -8320,22 +8306,15 @@ fn placed_in_world(
 /// accepts ([`SessionOp::RepointPlacements`]), the placements that read
 /// it. No feature gesture re-points a placement's source (Ev, PR 6353).
 ///
-/// An entry is taken where the operation reads all that it shows
-/// ([`crate::lists::Taken`]): the body, a family whole, the one member it
-/// names. An entry showing more is left as it stands, and so is a list the
-/// operation itself reads (a `⊔` united with a body it lists): it is what
-/// the result is made from, and the result takes its own place.
+/// Which entries change, and where the result goes, is
+/// [`crate::lists::Plan`]'s.
 struct Takeover {
-    /// The bodies the operation reads.
-    taken: crate::lists::Taken,
+    /// What the lists become.
+    plan: Plan,
     /// The sources redefined onto the result: empty but for the
     /// accepted re-point ([`Takeover::source`]), which asks only
     /// [`Self::stranded_pick`] of it.
     sources: Vec<VarId>,
-    /// Each `⊔` with an entry taken, and what its taken entries read.
-    lists: Vec<(RecipeNodeId, Vec<VarId>)>,
-    /// Whether the product slot itself reads what is taken.
-    product: bool,
     /// What the kernel's takeover reads the result's table under
     /// ([`DocSession::takeover_of`]).
     reads: TakeoverReads,
@@ -8345,32 +8324,21 @@ impl Takeover {
     /// The takeover of no body: it re-points nothing.
     fn nothing() -> Self {
         Self {
-            taken: crate::lists::Taken::default(),
+            plan: Plan::default(),
             sources: Vec::new(),
-            lists: Vec::new(),
-            product: false,
             reads: TakeoverReads::default(),
         }
     }
 
-    /// The takeover of the bodies `reads` read in `doc`: the `⊔`s that
-    /// show them and the product slot.
+    /// The takeover of the bodies `reads` read in `doc`, by an operation
+    /// that `makes` its result of them.
     fn of<'r>(
         doc: &Doc<ProfileProgram>,
         reads: impl IntoIterator<Item = &'r pncad::document::BodyRead<Formula>>,
+        makes: Makes,
     ) -> Self {
-        let taken = crate::lists::Taken::by(doc, reads);
-        let lists = doc
-            .ids()
-            .into_iter()
-            .filter(|&id| !taken.reads_whole(doc, id))
-            .map(|id| (id, taken.of_list(doc, id)))
-            .filter(|(_, reads)| !reads.is_empty())
-            .collect();
         Self {
-            lists,
-            product: taken.is_the_product(doc),
-            taken,
+            plan: Plan::of(doc, reads, makes),
             ..Self::nothing()
         }
     }
@@ -8440,8 +8408,8 @@ impl Takeover {
             }
             copied.into_iter().chain(held.of.iter().copied()).collect()
         };
-        for (union, taken) in &self.lists {
-            let union = *union;
+        for rewrite in &self.plan.lists {
+            let (union, taken) = (rewrite.list, &rewrite.changed);
             let outputs = doc.outputs(union);
             let through = picks.iter().find(|(_, held)| {
                 taken.iter().any(|taken| held.of.contains(taken))
@@ -8455,9 +8423,8 @@ impl Takeover {
     }
 
     /// **Re-point every reader to what the action `wrote`** (A10), in the
-    /// action that authored it: each `⊔` lists it in the taken entries'
-    /// place, each body it became an entry of its own
-    /// ([`crate::lists::Taken::replaced`]), and the product slot reads
+    /// action that authored it: each `⊔` lists it as the plan says, each
+    /// body it became an entry of its own, and the product slot reads
     /// what is listed, or the `whole` where there is one; and, for the
     /// accepted re-point alone, each placement of the body copies
     /// `replacement` in its place through the kernel's takeover
@@ -8481,16 +8448,17 @@ impl Takeover {
             listed,
             intact,
         } = wrote;
-        for (list, _) in self.lists {
-            let members = self.taken.replaced(run.doc(), list, &listed);
-            crate::lists::set_list(run, list, members)?;
+        for rewrite in self.plan.lists {
+            let members = crate::lists::written(rewrite.pieces, &listed);
+            crate::lists::set_list(run, rewrite.list, members)?;
         }
-        if self.product {
-            let list = match whole {
-                Some(whole) => vec![crate::lists::Rewritten::new(run.doc(), whole.into())],
-                None => listed.into_iter().map(Into::into).collect(),
+        if let Some(pieces) = self.plan.slot {
+            let listed = match whole {
+                Some(whole) => Results::One(vec![crate::lists::listing(run.doc(), whole.into())]),
+                None => listed,
             };
-            crate::lists::write_product(run, list)?;
+            let list = crate::lists::written(pieces, &listed);
+            crate::lists::write_product(run, list.into_iter().map(Into::into).collect())?;
         }
         let mut taken = run.take_over(
             &self.sources,
@@ -8633,9 +8601,8 @@ fn yield_outputs(
 ) -> Result<Wrote, EditError> {
     let outputs = run.doc().outputs(made);
     run.apply(DocEdit::yielding_more(run.doc(), binder, &outputs))?;
-    let family = |read| pncad::document::Spell::All(pncad::document::BodyRead::plain(read));
     Ok(Wrote {
-        listed: outputs.into_iter().map(Operand::Var).map(family).collect(),
+        listed: Results::EachMember(outputs.into_iter().map(Operand::Var).collect()),
         ..Wrote::one(made)
     })
 }
@@ -8742,23 +8709,12 @@ fn splice_families(
     doc: &Doc<ProfileProgram>,
     node: pncad::document::AuthoredNode,
 ) -> pncad::document::AuthoredNode {
-    type Entry = pncad::document::Spell<pncad::document::BodyRead<Formula>>;
-    let binders = doc.binders();
-    let spell = |entries: Vec<Entry>| -> Vec<Entry> {
+    let spell = |entries: Vec<crate::lists::Written>| -> Vec<crate::lists::Written> {
         entries
             .into_iter()
             .map(|entry| match entry {
                 pncad::document::Spell::One(read) if !read.is_indexed() => {
-                    let var = match &read.read {
-                        Operand::Var(var) => Some(*var),
-                        Operand::Node(id) => doc.outputs(*id).first().copied(),
-                        Operand::Output { node, port } => doc.output(*node, *port),
-                        _ => None,
-                    };
-                    match var {
-                        Some(var) => binders.spell(doc, var, read),
-                        None => pncad::document::Spell::One(read),
-                    }
+                    crate::lists::listing(doc, read.read)
                 }
                 other => other,
             })

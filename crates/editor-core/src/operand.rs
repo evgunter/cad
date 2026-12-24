@@ -111,13 +111,15 @@ impl Operand {
     }
 
     /// The names this operand authors a selection of, its body's
-    /// included.
+    /// included, each with the body it is read in.
     #[must_use]
-    pub fn selected_names(&self) -> Vec<&crate::names::StableName> {
+    pub fn selected_names(
+        &self,
+    ) -> Vec<(&crate::BodyRead<crate::Formula>, &crate::names::StableName)> {
         match self {
             Self::Select { body, names } => {
                 let mut held = body.read.selected_names();
-                held.extend(names);
+                held.extend(names.iter().map(|name| (&**body, name)));
                 held
             }
             Self::Pose(def) => def
@@ -754,6 +756,19 @@ impl<R> Bodies<R> {
                 .enumerate()
                 .map(|(i, read)| ((seats.each)(i), read.read_mut()))
                 .collect(),
+        }
+    }
+
+    /// **The entries of the list this is**: a family read whole is the one
+    /// splice of it.
+    #[must_use]
+    pub fn entries(&self) -> Vec<Spell<R>>
+    where
+        R: Clone,
+    {
+        match self {
+            Self::Family(read) => vec![Spell::All(read.clone())],
+            Self::Spelled(entries) => entries.clone(),
         }
     }
 

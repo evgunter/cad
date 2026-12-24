@@ -205,8 +205,9 @@ fn as_the_door_answers(
 /// are picked, in one space or in two.
 ///
 /// *Breaks if* a combine of operands in one space is offered unjudged: a
-/// family cut by a member of itself is several cuts; or if a `⊔` cannot be
-/// combined with a body it lists, picked in either order.
+/// family cut by a member of itself is several cuts, and a body cut by a
+/// `⊔` that holds it is nothing; or if a `⊔` cannot be united with a body
+/// it lists, picked in either order.
 #[test]
 fn every_combine_offered_lands() {
     let Zoo {
@@ -242,7 +243,11 @@ fn every_combine_offered_lands() {
     withheld.sort();
     assert_eq!(
         withheld,
-        ["Subtract family with family", "Subtract family with member",],
+        [
+            "Subtract family with family",
+            "Subtract family with member",
+            "Subtract in the product with the product's \u{2294}",
+        ],
         "the combines in one space that no press can make"
     );
 }

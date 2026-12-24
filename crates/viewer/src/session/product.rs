@@ -19,6 +19,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
+use pncad::select::{Level, ReadIn};
 
 use super::{
     Current, DocSession, OpOutcome, PlaceTarget, Refusal, Relation, SessionOp, Takeover, retarget,
@@ -450,7 +451,7 @@ impl Bench {
             if product == was {
                 return Ok(());
             }
-            write_product(run, product)
+            product_written(run, product)
         })?;
         Ok(staged.map(|staged| Staged {
             moved,
@@ -595,14 +596,7 @@ impl Bench {
                     }
                 }
                 for Rewrite { list, entries } in rewrites {
-                    let members = Bodies::Spelled(entries);
-                    apply(
-                        run,
-                        DocEdit::SetMembers {
-                            node: list,
-                            members,
-                        },
-                    )?;
+                    lists::set_list(run, list, entries).map_err(refused)?;
                 }
                 node
             }
@@ -1301,7 +1295,7 @@ fn listed(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Vec<lists::Written> 
 }
 
 /// `list` written as the product's.
-fn write_product(
+fn product_written(
     run: &mut Recording<'_, ProfileProgram>,
     list: impl IntoIterator<Item = Entry>,
 ) -> Result<(), Refusal> {
@@ -1333,14 +1327,14 @@ fn taken_out(
         let mut product = lists::product(doc);
         let listed_apart = product.iter().all(|entry| !entry.is_whole(read));
         let Some(member) = body.filter(|_| listed_apart) else {
-            return write_product(run, without(read));
+            return product_written(run, without(read));
         };
         let held = product.len();
         product.retain(|entry| !(entry.var() == read && entry.shows_only(doc, member)));
         if product.len() == held {
             return Err(not_there());
         }
-        return write_product(run, product);
+        return product_written(run, product);
     }
     // A `⊔` left with nothing goes out of the one that lists it.
     let mut out = var;
@@ -1359,7 +1353,7 @@ fn taken_out(
         }
         match doc.output(list, 0) {
             Some(whole) if group::listed_in_product(doc, whole).is_some() => out = whole,
-            _ => return write_product(run, without(copy)),
+            _ => return product_written(run, without(copy)),
         }
     };
     let body = group::drawn_as(doc, var);
@@ -1369,13 +1363,7 @@ fn taken_out(
             pick: doc.spoken_var(pick),
         });
     }
-    apply(
-        run,
-        DocEdit::SetMembers {
-            node: list,
-            members: Bodies::Spelled(left),
-        },
-    )
+    lists::set_list(run, list, left).map_err(refused)
 }
 
 /// The pick or selection that names a piece one of the `⊔`s `lists` holds
@@ -1402,18 +1390,35 @@ fn piece_picked(
         VarDef::Select(select) => select
             .names
             .iter()
-            .any(|name| of_a_piece(name, lists, is_it))
+            .any(|name| of_a_piece(doc.read_in(select.body.read), name, lists, is_it))
             .then_some(var),
         _ => None,
     })
 }
 
 /// Whether `name` is an entity of a piece one of the `⊔`s `lists` holds by
-/// a read `is_it` answers to, under whatever `⊔` lists that one.
-fn of_a_piece(name: &StableName, lists: &[RecipeNodeId], is_it: &dyn Fn(VarId) -> bool) -> bool {
+/// a read `is_it` answers to, under whatever `⊔` lists that one. `read` is
+/// where the name is read: a part's own `⊔`, brought in by an instance's
+/// copy, is none of this document's.
+fn of_a_piece(
+    read: ReadIn<'_, ProfileProgram>,
+    name: &StableName,
+    lists: &[RecipeNodeId],
+    is_it: &dyn Fn(VarId) -> bool,
+) -> bool {
+    if read.parts(name) {
+        return false;
+    }
     let list = lists.contains(&name.node);
     name.path.iter().any(|seg| match seg {
-        RoleSeg::From { read, of } => (list && is_it(*read)) || of_a_piece(of, lists, is_it),
+        RoleSeg::From { read: member, of } => {
+            let within = read.within(Level {
+                at: name.node,
+                read: Some(*member),
+                name: of,
+            });
+            (list && is_it(*member)) || of_a_piece(within, of, lists, is_it)
+        }
         _ => false,
     })
 }

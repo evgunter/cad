@@ -122,6 +122,10 @@ pub struct ReadBody {
     pub node: RecipeNodeId,
     /// Which of its bodies.
     pub covers: Covers,
+    /// Which members of a half are read, by member, where `node` is a split
+    /// of each member of a family and the read names some: `covers` says
+    /// the half. `None` for every one, and for any other node.
+    pub of_half: Option<BTreeSet<u32>>,
     /// The piece of `node`'s copy read, where the read is a pick. The
     /// picture draws the copy as one body, so `covers` does not say it.
     pub piece: Option<pncad::document::Pick>,
@@ -150,9 +154,12 @@ pub(crate) fn shown_by(
                     Covers::Only(members.into_iter().collect())
                 })
             };
+            let half = matches!(doc.node(*node)?, Node::Split { .. }) && !at.is_empty();
+            let of_half = half.then(|| members_read(doc, reader, *node, at)).flatten();
             Some(ReadBody {
                 node: *node,
                 covers,
+                of_half: of_half.map(|members| members.into_iter().collect()),
                 piece: None,
             })
         }
@@ -246,7 +253,8 @@ pub(crate) fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeN
         return Vec::new();
     };
     if let Node::Assemble { members } = node {
-        return crate::lists::stored(members)
+        return members
+            .entries()
             .iter()
             .filter_map(|entry| crate::lists::shows(doc, id, entry))
             .map(|shown| (shown.node, shown.covers))
@@ -1426,20 +1434,18 @@ pub fn seat_read(
 
 /// **Whether something reads a body of `node` along a seen path**: a
 /// copy of one of its bodies ([`Doc::placements_of`]; a pick's copy of
-/// one piece is none), a `⊔` entry showing one, or the product, through
-/// a source or a pick as well as itself. A `⊔`'s entry reading a member
-/// alone shows that member and not the family, so it is passed over
-/// unless it is the product's.
+/// one piece is none), or a list that shows one, a `⊔`'s or the product's,
+/// through a source or a pick as well as itself. An entry reading a member
+/// alone shows that member and not the family, so it is passed over.
 pub fn is_seen(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
-    let shows = |list, entry: &pncad::document::Spell<pncad::document::BodyRead<VarId>>| {
-        crate::lists::shows(doc, list, entry).is_some_and(|shown| shown.node == node)
+    let shows = |list, entry: &crate::lists::Stored| {
+        !entry.read().is_indexed()
+            && crate::lists::shows(doc, list, entry).is_some_and(|shown| shown.node == node)
     };
     let listed = || {
         doc.ids().into_iter().any(|id| {
             matches!(doc.node(id), Some(Node::Assemble { members })
-                if crate::lists::stored(members)
-                    .iter()
-                    .any(|entry| !entry.read().is_indexed() && shows(id, entry)))
+                if members.entries().iter().any(|entry| shows(id, entry)))
         })
     };
     !doc.placements_of(node).is_empty()

@@ -19,3 +19,5 @@ Found by the unit `doors/lists-keep-their-entries` through the session's ops, wi
 So a grid can be made only through the API's `pncad::pattern::grid`. `work/refs/a-rank-change-leaves-readers-unsaveable.md` is the same rank rule seen from a selection.
 
 **Closes when** a pattern of a pattern lands through `AddPattern`, with a row that reads its members where they stand, and one whose inner family a list shows (the takeover then lists the grid in its place, `lists_keep_their_entries`).
+
+**On main too** (the review of PR 10530 ran it there).
