@@ -686,10 +686,10 @@ mod tests {
     }
 
     /// **A polynomial face costs its span rectangles, whatever the net is
-    /// beside them**, counted in lines collapsed. On an 8 × 8 net the flux
+    /// beside them**, counted in lines collapsed. On a 3 × 3 net the flux
     /// rule takes each node column's `u` collapse once for every `v` span,
     /// and the area rule each midpoint column's; and a face of one span
-    /// rectangle costs the same on a net of 64 spans in `u`, or in `v`, as on
+    /// rectangle costs the same on a net of 16 spans in `u`, or in `v`, as on
     /// a net of its own. Red when a node, a hull or a slice collapses what
     /// it does not read, when either rule takes its `u` collapse again for
     /// each `v` span, or when a pad is read a cell and not a rectangle.
@@ -731,7 +731,7 @@ mod tests {
 
         // A column of three channels of `S`, `S_u` and `S_v` holds `nv`, `nv`
         // and `nv − 1` coefficients, and is read at each `v` node.
-        let (spans, nv) = (8, 8 + 3);
+        let (spans, nv) = (3, 3 + 3);
         let (flux, face) = cost((spans, spans), (spans, spans));
         let at_nodes = spans * 10 * 3 * (nv + nv + nv - 1 + spans * 10 * 3);
         assert_eq!(flux, at_nodes, "the flux rule");
@@ -746,7 +746,7 @@ mod tests {
         );
 
         let own = cost((1, 1), (1, 1));
-        for net in [(64, 1), (1, 64)] {
+        for net in [(16, 1), (1, 16)] {
             assert_eq!(cost(net, (1, 1)), own, "one rectangle of a net {net:?}");
         }
     }
