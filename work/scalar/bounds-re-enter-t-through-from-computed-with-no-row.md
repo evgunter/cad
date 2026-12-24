@@ -2,11 +2,13 @@
 id: bounds-re-enter-t-through-from-computed-with-no-row
 kind: issue
 title: Bounds re-entered as T that no bound row names: a cell's half width, a span's half width, a sum's rounding factor, a window's ends
-status: open
+status: closed
 opened: 2026-11-23
 priority: P2
 cost: E
 parent: from-computed-claims-a-zero-tangent-at-a-dual
+closed: 2026-12-24
+pr: 10797
 ---
 
 
@@ -75,3 +77,7 @@ Still owed here: `form_ceiling`, the two `from_f64` sites, and
   width was rounded to nearest.
 
 Nothing is left here.
+
+## Closed by PR 10797 (2026-12-24)
+
+Nothing is left here. (SCALAR orchestrator)

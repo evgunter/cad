@@ -2,10 +2,12 @@
 id: a-periodic-views-whole-turn-shift-is-a-count-of-its-period
 kind: issue
 title: A periodic view's whole-turn shift is a count of its period, built at T
-status: open
+status: closed
 opened: 2026-11-20
 priority: P3
 cost: E
+closed: 2026-12-24
+pr: 10797
 ---
 
 
@@ -35,3 +37,7 @@ Nothing is left here. The two asked ends are a caller's `f64`s that can have
 been read off a value that moves, which is
 `an-edges-parameter-ends-enter-a-carrier-piece-as-constants`, and their one
 mark names it.
+
+## Closed by PR 10797 (2026-12-24)
+
+Nothing is left here. (SCALAR orchestrator)

@@ -2,11 +2,13 @@
 id: constants-spelled-through-from-computed
 kind: issue
 title: Exact f64 constants at a concrete Interval, and a census threshold, spelled through from_computed
-status: open
+status: closed
 opened: 2026-11-23
 priority: P3
 cost: E
 parent: from-computed-claims-a-zero-tangent-at-a-dual
+closed: 2026-12-24
+pr: 10797
 ---
 
 
@@ -27,3 +29,7 @@ Cost: E. Each enters by its door (`Real::lit`, `Real::count`), or at a concrete 
 `sphere_region_cover`'s threshold is an odd count of half spheres, by
 `Real::integer`. No value moves. `ruling.rs` `coverage` is a point of the
 concrete `Interval` as the first two are. Nothing is left here.
+
+## Closed by PR 10797 (2026-12-24)
+
+Nothing is left here. (SCALAR orchestrator)

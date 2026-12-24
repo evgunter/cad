@@ -2,10 +2,12 @@
 id: a-straight-chart-images-span-box-has-no-tangent-at-a-dual
 kind: issue
 title: A straight chart image's span box has no tangent at a dual: the amplitude's root is taken at zero
-status: open
+status: closed
 opened: 2026-12-04
 priority: P2
 cost: C
+closed: 2026-12-24
+pr: 10797
 ---
 
 
@@ -68,3 +70,7 @@ fixture is straight again, and its row does not show this: the window's fold
 reads a straight stretch by its two ends (`cover/stretches.rs`) and not by
 this box. Nothing is left here; the covers' own root at zero is
 `a-support-across-a-circles-zero-swing-has-no-tangent-at-a-dual`.
+
+## Closed by PR 10797 (2026-12-24)
+
+Nothing is left here. (SCALAR orchestrator)
