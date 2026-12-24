@@ -288,7 +288,7 @@ fn every_plane_cone_pose_lists_its_components() {
                 assert_eq!(
                     section.tangency().map(|z| z.decision.name()),
                     (listed == Listed::Tangent)
-                        .then_some(geom_brep::SectionPoseRead::PlaneConeApexSection.key()),
+                        .then_some(geom_brep::SectionPoseRead::PlaneConeApexSection.erased()),
                     "{what}: the decided tangency"
                 );
                 match listed {
@@ -580,7 +580,7 @@ fn a_near_parabola_escalates_and_is_never_snapped_to_an_ellipse() {
             };
             let got = read(&turned(sliver));
             assert!(
-                matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeType.key())),
+                matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeType.erased())),
                 "in band, plane first {plane_first}: the conic type escalates, got {got:?}"
             );
             let got = read(&turned(4.0 * b.escalate()));
