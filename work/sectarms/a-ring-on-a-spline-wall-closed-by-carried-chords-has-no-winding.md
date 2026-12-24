@@ -66,5 +66,5 @@ any wall at a scalar wider than a point
 Re-homing refuses where the face a chord walls off holds one of the
 wall's rim edges
 (`re-homing-a-ring-on-a-spline-wall-refuses-where-the-new-face-holds-a-rim-edge`),
-and a point just below a closed wall's seam has no path
-(`a-closed-spline-walls-projection-stops-at-its-seam`).
+and a point just below a closed wall's seam had no path
+(`a-closed-spline-walls-projection-stops-at-its-seam`, since closed).
