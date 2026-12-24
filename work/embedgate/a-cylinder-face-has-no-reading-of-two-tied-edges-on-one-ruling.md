@@ -2,8 +2,9 @@
 id: a-cylinder-face-has-no-reading-of-two-tied-edges-on-one-ruling
 kind: issue
 title: The question reads two tied edges on one ruling of a cylinder face as the chart's own seam, and refuses Uncertified Departure where the edge ends
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P1
 cost: H
 ---
@@ -54,3 +55,27 @@ Rows it needs:
 - must refuse: a pair that does not share the tied edge, crossing the wall beside it. The
   readers that skip a seam (`unplaced_line`, `strip_empty`, `walls_beside`, `chart_walls`)
   leave the tied edge out, which only makes the face larger.
+
+## Closed
+
+`injective::present_tied` reads a cylinder face beside an edge that it uses twice, where
+the pair shares that edge, as several parts: one for each use, and at the edge's end one for each visit
+the loops make there. The body above builds at three bearings, with the bore's floor
+rim a full circle and with it cut into two arcs
+(`a_pierce_held_in_a_curved_face::a_bore_closing_on_a_square_holes_corner_builds`).
+
+- **What parts the two at the edge's end** is the hole's wall's own plane, which signs the
+  bore's two parts, one on either side. The side that runs on past the vertex is not read.
+- **A full circle's two ends** are both at the vertex, and a corner there is read at its
+  start alone, so on one side of the ruling. Each part names the end its visit passes.
+- **A tied ruling that stops inside a wall** reaches the question from no Boolean known:
+  the parting refuses it before, `EdgeInFace { gap: CurvedFace }`. The one visit at its tip
+  passes both uses, and is read as before.
+- A cell about two such edges with no end in common, or about both ends of one, splits.
+- The readers that take an edge used twice for a seam and leave it out are unchanged. A
+  block through the wall beside the ruling, which shares no edge with it, still reads
+  `Crosses` (`record_ties::a_wall_on_both_sides_of_a_shared_ruling_is_read_on_each`).
+
+`a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order` stays red on
+`EdgeFaceOffPlanes`, the edge along a ruling
+(`the-gate-has-no-tie-reading-for-an-edge-on-a-face-inside-a-solid`).

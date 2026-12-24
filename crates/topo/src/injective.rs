@@ -1249,6 +1249,40 @@ impl Boundary {
             .collect()
     }
 
+    /// **This boundary with an edge's uses held to `steps`** ([`present_tied`]):
+    /// each edge of a step keeps the uses the steps make of it. At a vertex
+    /// `v`, every other edge that ends there bounds nothing, and an edge with
+    /// both ends there keeps the name of the end its step passes: the first
+    /// step arrives at `v`, and the second leaves it.
+    fn with_steps(&self, steps: &[Step], v: Option<VertexKey>) -> Self {
+        let mut part = self.clone();
+        for (i, e) in part.edges.iter_mut().enumerate() {
+            let of: Vec<(usize, bool)> = steps
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.0 == i)
+                .map(|(k, s)| (k, s.1))
+                .collect();
+            if of.is_empty() {
+                if v.is_some_and(|v| e.ends.contains(&v)) {
+                    e.arc = None;
+                }
+                continue;
+            }
+            e.uses
+                .retain(|u| of.iter().any(|&(_, plus)| plus == u.plus));
+            if let (Some(v), &[(k, plus)]) = (v, of.as_slice())
+                && e.ends == [v, v]
+            {
+                // The end the step passes: it arrives at the end it runs
+                // to, and leaves the one it runs from.
+                let passed = usize::from(plus == (k == 0));
+                e.ends[1 - passed] = VertexKey::default();
+            }
+        }
+        part
+    }
+
     /// [`Walk::alone`] of the face's walk.
     fn walk_alone(&self) -> Option<&[Step]> {
         self.walk.as_ref()?.alone()
@@ -6408,6 +6442,157 @@ impl Clip {
     }
 }
 
+/// **A cylinder face beside an edge it lies on both sides of, where the
+/// pair shares that edge**: two of its edges on one ruling tied into one
+/// name ([`seam`]), a chart's own seam tied to the partner's edge among
+/// them. `None` where no such edge is near: the stored chart's reading
+/// stands, which takes an edge used twice for a seam and leaves it out
+/// ([`analytic_seam`]).
+///
+/// Left out, the edge is no zero of the face's part, which then lies on
+/// both sides of every plane through it. So the part is read as several,
+/// each with the boundary its own side has, and each is
+/// [`present_chart`]'s reading of that boundary:
+///
+/// - off the edge's ends, one a use, with the edge used once;
+/// - at an end `v`, one a visit the loops make there ([`Boundary::visits`]),
+///   as [`present_plane`]'s `sectors` are: of the edges at `v`, the two the
+///   visit passes, each used the one way it passes it.
+///
+/// **The parts hold the face's part of the cell.** Every face point of a
+/// cell this small lies beside some use, or in some visit's sector: a
+/// visit's sector runs from its leaving edge to its arriving one, and every
+/// leaving edge has a visit. Each part drops boundary and adds none, and a
+/// presentation of less boundary is a larger set.
+///
+/// **A rim that starts and ends at `v`**, a full circle, is passed by two
+/// visits, by one end each. In a visit's part it keeps that end's name and
+/// not the other's, which lies a turn away on the strip the part is of. So
+/// [`convex`] reads the end the visit passes. Everywhere else such a rim is
+/// read at its start ([`End::of`]), which is the corner on one side of the
+/// edge and not on the other.
+///
+/// At the tip of a slit, which one visit passes both ways, the part keeps
+/// both uses and is read as the stored chart's.
+///
+/// Where the walks are not known, or no visit is found, no smaller cell at
+/// `v` reads more: `Structural`. A cell about two such edges with no end in
+/// common, or about both ends of one, is `Local`.
+fn present_tied<'a>(
+    piece: &Piece<'a>,
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Option<Result<Presentation<'a>, Unpresented>> {
+    let b = piece.boundary;
+    if piece.whole || !matches!(piece.surface, Surface::Cylinder { .. }) {
+        return None;
+    }
+    let twice = |&i: &usize| b.edges.get(i).is_some_and(|e| seam(e) && e.arc.is_some());
+    let tied: Vec<usize> = near_edges.iter().copied().filter(twice).collect();
+    if tied.is_empty() {
+        return None;
+    }
+    let at: Vec<VertexKey> = piece
+        .local
+        .vertices
+        .iter()
+        .copied()
+        .filter(|v| tied.iter().any(|&i| b.edges[i].ends.contains(v)))
+        .collect();
+    let parts: Vec<Boundary> = match (tied.as_slice(), at.as_slice()) {
+        (&[i], []) => [true, false]
+            .map(|plus| b.with_steps(&[(i, plus)], None))
+            .into(),
+        (_, &[v]) => {
+            let walk = b.walk.iter().flat_map(Walk::loops);
+            let visits: Vec<_> = walk.flat_map(|rows| b.visits(rows, v)).collect();
+            if visits.is_empty() {
+                return Some(Err(Unpresented::Structural(Stuck::at(v))));
+            }
+            visits
+                .into_iter()
+                .map(|(arrive, leave)| b.with_steps(&[arrive, leave], Some(v)))
+                .collect()
+        }
+        _ => return Some(Err(Unpresented::Local(None))),
+    };
+    let mut pieces = Vec::new();
+    let mut unread: Option<Unpresented> = None;
+    for part in &parts {
+        let of = Piece {
+            boundary: part,
+            ..piece.grown(piece.rect(), piece.local, piece.ball)
+        };
+        match present_chart(&of, near_edges, near_vertices, band) {
+            Ok(read) => pieces.extend(
+                read.into_pieces()
+                    .into_iter()
+                    .map(|p| beside_its_use(p, (b, part), piece.surface)),
+            ),
+            Err(e @ Unpresented::Structural(_)) => return Some(Err(e)),
+            Err(e) => unread = Some(e),
+        }
+    }
+    if let Some(e) = unread {
+        return Some(Err(e));
+    }
+    Some(Ok(match pieces.len() {
+        0 => Presentation::Vacuous,
+        1 => Presentation::Of(Box::new(pieces.remove(0))),
+        _ => Presentation::Sectors(pieces),
+    }))
+}
+
+/// **A part of a face beside an edge it lies on both sides of**
+/// ([`present_tied`]), read off `part`, the face's boundary `whole` as that
+/// side has it: its zero says which use of the edge it lies along
+/// ([`Along::side`]), so that [`turns_beside`] holds it to its own edge's
+/// turn, and it is on the face's own `surface`.
+fn beside_its_use<'a>(
+    p: Presented<'_>,
+    (whole, part): (&Boundary, &Boundary),
+    surface: &'a Surface<Interval>,
+) -> Presented<'a> {
+    let of_use = |a: &mut Along| {
+        if let &[edge] = a.edges.as_slice()
+            && let Some(i) = whole.index(edge)
+            && seam(&whole.edges[i])
+            && let [u] = part.edges[i].uses.as_slice()
+        {
+            a.side = Some(u.plus);
+        }
+    };
+    let Presented {
+        surface: _,
+        map,
+        x,
+        y,
+        mut zero,
+        corner,
+        cache,
+        origin,
+    } = p;
+    match &mut zero {
+        Zero::Side(_, a) | Zero::Past(_, a) | Zero::Through(_, a, _) => of_use(a),
+        Zero::Corner((_, a), (_, c)) => {
+            of_use(a);
+            of_use(c);
+        }
+        Zero::None | Zero::Point(..) | Zero::Curve(..) => {}
+    }
+    Presented {
+        surface,
+        map,
+        x,
+        y,
+        zero,
+        corner,
+        cache,
+        origin,
+    }
+}
+
 /// **Present `piece`'s face in its cell**, the shared cell being the
 /// edges `near_edges` (indices into the face's boundary) and the vertices
 /// `near_vertices`.
@@ -6435,6 +6620,9 @@ fn present<'a: 'h, 'h>(
     band: Band,
     poses: &'h Poses<'_>,
 ) -> Result<Presentation<'h>, Unpresented> {
+    if let Some(read) = present_tied(piece, near_edges, near_vertices, band) {
+        return read;
+    }
     match piece.surface {
         Surface::Plane { .. } => present_plane(piece, near_edges, near_vertices, band),
         Surface::Nurbs(_) => present_chart(piece, near_edges, near_vertices, band),
@@ -7705,7 +7893,8 @@ fn chart_slack(values: &[f64]) -> f64 {
 
 /// **Whether the face lies on both sides of an edge**: it holds it twice,
 /// once each side. A chart's seam, which is no boundary; on a plane, two of
-/// its edges tied into one name, or a slit.
+/// its edges tied into one name, or a slit; on a cylinder, two of its edges on
+/// one ruling tied into one name ([`present_tied`]).
 fn seam(e: &Rim) -> bool {
     e.uses.len() > 1
 }
@@ -87179,5 +87368,114 @@ mod carrier_lap_rows {
         );
         let p = zero(&circle).params.expect("params");
         assert!(p.lap_width.is_none(), "a conic's repeats by a turn: {p:?}");
+    }
+}
+
+/// Rows on a cylinder face on both sides of an edge it shares
+/// ([`present_tied`]).
+#[cfg(test)]
+mod both_sides_rows {
+    #![allow(clippy::expect_used)]
+
+    use super::{
+        Ball, Boundary, Local, Piece, Presentation, Unpresented, Zero, iv, present_chart,
+        present_tied, seam,
+    };
+    use geom::Surface;
+    use geom_core::test_support::RawEnds;
+    use geom_core::{Band, Interval, Point3, Tol, Vec3};
+
+    /// The seamed unit drum's wall, its seam's index and its bottom rim's.
+    fn wall() -> (Surface<Interval>, Boundary, usize, usize) {
+        let tol = Tol::witness();
+        let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, tol);
+        let on_cylinder =
+            |f: crate::FaceKey| matches!(drum.face_surface(f), Ok(Surface::Cylinder { .. }));
+        let face = drum
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| on_cylinder(f))
+            .expect("the wall");
+        let b = crate::clearance::boundary_for_rows(&drum, face).expect("the wall lifts");
+        let point = |x: f64| Interval::from_bounds(x, x);
+        let vec = |x: f64, y: f64, z: f64| Vec3::new(point(x), point(y), point(z));
+        let surface = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(point(0.0), point(0.0), point(0.0)),
+                vec(0.0, 0.0, 1.0),
+                vec(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(point(1.0), tol),
+        };
+        let its_seam = b.edges.iter().position(seam).expect("the seam");
+        let foot = b.edges[its_seam]
+            .ends
+            .into_iter()
+            .find(|v| b.vertices[v].z.lo() < 0.5)
+            .expect("the seam's lower end");
+        let rim = b.edges.iter().position(|e| e.ends == [foot, foot]);
+        (surface, b, its_seam, rim.expect("the bottom rim"))
+    }
+
+    /// **A full circle whose two ends are one vertex is a corner there on
+    /// both sides of an edge in this reading alone.** About
+    /// the foot of the seamed wall's seam, the pair sharing the seam: two
+    /// parts, one either side, each with the seam for its zero and its use
+    /// named. [`present_chart`] of either side with the rim's two ends both
+    /// there reads the rim's start: one side is read, and the other refused,
+    /// `Local`. The pair not sharing the seam is not read here.
+    ///
+    /// Red if a closed rim's corner is accepted anywhere else.
+    #[test]
+    fn a_full_circles_corner_is_read_beside_a_shared_edge_alone() {
+        let band = Band::linear(Tol::witness()).expect("a band");
+        let (surface, b, its_seam, rim) = wall();
+        let foot = b.edges[rim].ends[0];
+        let local = Local {
+            edges: vec![its_seam, rim],
+            vertices: vec![foot],
+        };
+        let halves = [false, true].map(|plus| b.with_steps(&[(its_seam, plus)], None));
+        let cell = |boundary| Piece {
+            face: crate::FaceKey::default(),
+            surface: &surface,
+            whole: false,
+            boundary,
+            u: (-0.1, 0.1),
+            v: (0.0, 0.1),
+            local: &local,
+            ball: Ball::holding(
+                Point3::new(iv((1.0, 1.0)), iv((0.0, 0.0)), iv((0.0, 0.0))),
+                Point3::new(iv((1.0, 1.0)), iv((0.1, 0.1)), iv((0.1, 0.1))),
+            ),
+            toward: None,
+        };
+        let read = present_tied(&cell(&b), &[its_seam], &[foot], band);
+        let Some(Ok(Presentation::Sectors(parts))) = read else {
+            panic!("two parts");
+        };
+        let sides: Vec<_> = parts
+            .iter()
+            .map(|p| match &p.zero {
+                Zero::Side(_, a) => (a.edges.clone(), a.side, p.x),
+                _ => panic!("a side of each part"),
+            })
+            .collect();
+        let key = b.edges[its_seam].key;
+        assert_eq!(sides.len(), 2);
+        assert!(sides.iter().all(|(edges, ..)| *edges == [key]));
+        assert_ne!(sides[0].1, sides[1].1, "each its own use: {sides:?}");
+        let (one, other) = (sides[0].2, sides[1].2);
+        assert!(
+            one.1 <= other.0 + 1e-12 || other.1 <= one.0 + 1e-12,
+            "one either side: {one:?} {other:?}"
+        );
+        let read = halves
+            .iter()
+            .map(|half| present_chart(&cell(half), &[its_seam], &[foot], band))
+            .filter(|read| !matches!(read, Err(Unpresented::Local(_))))
+            .count();
+        assert_eq!(read, 1, "the rim's start is a corner on one side");
+        assert!(present_tied(&cell(&b), &[], &[foot], band).is_none());
     }
 }

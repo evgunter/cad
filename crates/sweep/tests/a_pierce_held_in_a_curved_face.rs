@@ -683,6 +683,69 @@ fn a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order() {
     }
 }
 
+/// **A bore whose wall goes a full turn, both its ends on the ruling a
+/// square hole's corner lies on**: the plate less the joined rod and square,
+/// the hole running on below the bore. The wall holds the two edges on that
+/// ruling, tied into one, and the embedding question reads it on either
+/// side of them (`topo::injective`'s `present_tied`). The bore's floor is
+/// one circle from the ruling round to it, and, with a notch cut across the
+/// floor's rim on the far side, two arcs that end there. Each body builds,
+/// with the volume.
+#[test]
+fn a_bore_closing_on_a_square_holes_corner_builds() {
+    let plate = brick::<f64>(PLATE[0], PLATE[1], PLATE[2], tol());
+    let plate = finished("the plate", plate, tol());
+    let less =
+        |what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>| match topo::subtract(a, b, tol()) {
+            Ok(BooleanResult::Body(r)) => r.body,
+            other => panic!("{what}: {other:?}"),
+        };
+    let holes = PI * R * R * (PLATE[2].1 - ROD_Z.0) + SQ_AREA * (PLATE[2].1 - SQ_Z.0);
+    // The notch, across the floor's rim at the bearing opposite the square.
+    const HALF: f64 = 0.05;
+    const NOTCH_Z: (f64, f64) = (0.4, 0.6);
+    let notch = [
+        (-R - HALF, -HALF),
+        (-R + HALF, -HALF),
+        (-R + HALF, HALF),
+        (-R - HALF, HALF),
+    ];
+    let area = 4.0 * HALF * HALF;
+    let in_bore = simpson(&|y| (R * R - y * y).sqrt() - R + HALF, -HALF, HALF);
+    let notched = area * (ROD_Z.0 - NOTCH_Z.0) + (area - in_bore) * (NOTCH_Z.1 - ROD_Z.0);
+    for turn in TURNS {
+        let foot = square_foot(turn);
+        let (rod, sq) = (rod(), prism(&foot, SQ_Z));
+        let pair = joined(&format!("turn {turn}"), &rod, &sq);
+        let bored = less(
+            &format!("turn {turn}: the plate less the pair"),
+            &plate,
+            &pair,
+        );
+        let left = |q| in_plate(q) && !in_rod(q) && !in_prism(&foot, SQ_Z, q);
+        sound(
+            &format!("turn {turn}: bored"),
+            &bored,
+            &left,
+            6.0 - holes,
+            99,
+        );
+        let cut = notch.map(|p| turned(turn, p));
+        let two_arcs = less(
+            &format!("turn {turn}: notched"),
+            &bored,
+            &prism(&cut, NOTCH_Z),
+        );
+        sound(
+            &format!("turn {turn}: bored and notched"),
+            &two_arcs,
+            &|q| left(q) && !in_prism(&cut, NOTCH_Z, q),
+            6.0 - holes - notched,
+            99,
+        );
+    }
+}
+
 /// **A plane face holds the point over a curved pierced face**: two
 /// prisms touching along the rod's axis line, one's side face holding
 /// the other's edge, joined, and the lying cylinder, whose top that

@@ -4211,6 +4211,95 @@ fn a_vertex_inside_a_sphere_a_cone_or_a_torus_is_no_tie() {
     }
 }
 
+/// **The seamed drum and a part with an edge along its seam**, one solid:
+/// the drum's wall lies on both sides of its seam, the ruling at angle 0,
+/// and the part's edge lies along the whole of it, its other two edges `b`
+/// and `c` from the foot. The two edges are tied end to end, and the vertices
+/// there. `beside` is grafted in too. Asked of the question.
+fn part_on_a_drums_seam([b, c]: [[f64; 3]; 2], beside: Option<Part>) -> Embedding {
+    let mut body = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, tol());
+    let ends = |body: &Body<f64>, among: &dyn Fn(VertexKey) -> bool| {
+        [0.0, 1.0].map(|z| {
+            body.vertex_points()
+                .find(|&(v, p)| among(v) && p.equals_exactly(Point3::new(1.0, 0.0, z)))
+                .map(|(v, _)| v)
+                .expect("a vertex at the ruling's end")
+        })
+    };
+    let of_drum: Vec<VertexKey> = body.vertices.keys().collect();
+    let part = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], b, c);
+    graft_into_the_solid(&mut body, &part_body(part), part.0);
+    let held = [
+        ends(&body, &|v| of_drum.contains(&v)),
+        ends(&body, &|v| !of_drum.contains(&v)),
+    ];
+    if let Some(beside) = beside {
+        graft_into_the_solid(&mut body, &part_body(beside), beside.0);
+    }
+    let [seam, edge] = held.map(|[foot, top]| edge_between(&body, foot, top));
+    let runs_up = |e, foot| crate::query::edge_ends(&body, e).0 == foot;
+    let turned = runs_up(seam, held[0][0]) != runs_up(edge, held[1][0]);
+    let ties = RecordTies {
+        vertices: [0, 1].map(|k| [held[0][k], held[1][k]]).to_vec(),
+        edges: vec![vec![(seam, false), (edge, turned)]],
+        ..RecordTies::default()
+    };
+    verdict_tied(&body, ties)
+}
+
+/// **A cylinder's wall on both sides of a ruling it shares is read on
+/// either side of it** (`injective::present_tied`), the ruling here the
+/// wall's own seam, and both its rims full circles that start and end there.
+/// A part standing off the wall: embedded. Then what must not pass:
+///
+/// - a part one of whose faces stands off and whose other cuts a chord of
+///   the drum, so that it crosses the wall on one side of the ruling only,
+///   on either side, at 0.3 or at 0.02 from it;
+/// - a block through the wall beside the ruling, which shares no edge with
+///   it, on either side.
+#[test]
+fn a_wall_on_both_sides_of_a_shared_ruling_is_read_on_each() {
+    // Each edge dips, so that no face lies in the plane of a cap.
+    let off = [[0.3, -0.2, -0.1], [0.3, 0.2, -0.1]];
+    let got = part_on_a_drums_seam(off, None);
+    assert!(matches!(got, Embedding::Embedded), "standing off: {got:?}");
+    for at in [0.3_f64, 0.02, -0.02, -0.3] {
+        // Along the chord to the angle `at`, twice as far.
+        let chord = [2.0 * (at.cos() - 1.0), 2.0 * at.sin(), -0.1];
+        let legs = if at > 0.0 {
+            [off[0], chord]
+        } else {
+            [chord, off[1]]
+        };
+        let got = part_on_a_drums_seam(legs, None);
+        assert!(
+            matches!(got, Embedding::Crosses(_)),
+            "a face through the wall at {at}: {got:?}"
+        );
+    }
+    for (at, legs) in [
+        (0.1_f64, [[0.3, -0.4, -0.1], [0.3, -0.2, -0.1]]),
+        (-0.1, [[0.3, 0.2, -0.1], [0.3, 0.4, -0.1]]),
+    ] {
+        let through = (
+            [0.9 * at.cos(), 0.9 * at.sin() - 0.025, 0.4],
+            [0.2, 0.0, 0.0],
+            [0.0, 0.05, 0.0],
+            [0.0, 0.0, 0.1],
+        );
+        let got = part_on_a_drums_seam(legs, Some(through));
+        assert!(
+            matches!(got, Embedding::Crosses(_)),
+            "a block through the wall at {at}: {got:?}"
+        );
+        let got = part_on_a_drums_seam(legs, None);
+        assert!(
+            matches!(got, Embedding::Embedded),
+            "without the block at {at}: {got:?}"
+        );
+    }
+}
+
 /// The edge between `a` and `b`.
 fn edge_between(body: &Body<f64>, a: VertexKey, b: VertexKey) -> crate::EdgeKey {
     body.edges()
