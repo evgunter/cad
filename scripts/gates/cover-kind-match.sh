@@ -84,7 +84,7 @@ MARKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/site_markers.py"
 
 COVER_READER_DIRECTIONS_RE='^(prunes|refuses|examines|two-sided|namesake)$'
 MARKER="'// cover-reader: DIRECTION — ARGUMENT'"
-RULE='`[one-way.places]` (docs/DESIGN.md): the region an entity can occupy is its cover. Read the bound as a method on it (`support`, `box_in`, `range_along`, `distance_range`, `ball`, `aabb`) of `topo::face_cover`, `topo::edge_cover` or `geom`'"'"'s `Curve3::cover_over` over the span consumed, and mark the read with the direction it reads looseness in ('"$MARKER"'); a tighter construction goes into the cover'"'"'s arm (`geom::cover`, `crates/topo/src/cover.rs`), never at the reader. Move the code; do not raise the count'
+RULE='`[one-way.places]` (docs/DESIGN.md): the region an entity can occupy is its cover. Read the bound as a method on it (`support`, `box_in`, `range_along`, `nearest_from`, `farthest_from`, `nearest_about`, `farthest_about`, `ball`, `aabb`) of `topo::face_cover`, `topo::edge_cover` or `geom`'"'"'s `Curve3::cover_over` over the span consumed, and mark the read with the direction it reads looseness in ('"$MARKER"'); a tighter construction goes into the cover'"'"'s arm (`geom::cover`, `crates/topo/src/cover.rs`), never at the reader. Move the code; do not raise the count'
 
 # The counter over the tree at the working directory (lib.sh, "THE
 # BASE'S CENSUS").

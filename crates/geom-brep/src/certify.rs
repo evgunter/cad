@@ -562,6 +562,20 @@ pub enum CertifyError {
         /// The box's extent less the points' reach, metres (negative).
         margin: MarginDiag,
     },
+    /// **The edge's carrier's stored extent is past the box the run's
+    /// rounding reach reads** (`SessionBoxRead::StoredReach`; the geom-core
+    /// README, "Stored lengths"): a stored point, out to its radii along
+    /// an axis, past the session box scaled by the reach over its
+    /// diagonal, on a carrier not held about a point of the edge. A limit
+    /// of the kernel (`[failure.taxonomy]` row 2), not a finding that the
+    /// edge is wrong. Asked once the box holds the edge
+    /// ([`crate::session_box::edge_in_box`]), before any residual: an edge
+    /// past the box has the box's refusal.
+    PastRoundingReach {
+        /// Which stored point, the bound less its extent, the bound, and
+        /// the least ε whose bound holds it.
+        past: crate::session_box::PastReach,
+    },
     /// **The edge's cover reaches definitely past the session box**
     /// (`SessionBoxRead::Reach`) and no point known to lie on it does: a
     /// limit (`[failure.taxonomy]` row 2), not a finding that the edge
@@ -664,8 +678,8 @@ pub enum CertifyError {
     },
     /// A described surface is the `Nurbs` kind (no implicit form —
     /// its residual story is the SSI foot-point machinery, not this
-    /// module's), or a `Nurbs` carrier arrived under a conventional
-    /// (`MappedCurve`/`Seam`) description.
+    /// module's), or a `Nurbs` carrier arrived under a description that
+    /// names no surface to bound it against.
     ///
     /// THREE `Intersection` rungs certify, and this variant is what is
     /// left over. The analytic rung: both operands analytic (M5 PR 9,
@@ -1109,6 +1123,7 @@ impl core::fmt::Display for CertifyError {
                 margin.readable_below_zero(),
                 geom_core::tolerance::SESSION_BOX_EXTENT
             ),
+            Self::PastRoundingReach { past } => write!(f, "the edge cannot be read: {past}"),
             Self::SessionBoxUnshown { margin } => write!(
                 f,
                 "the kernel's bound on the edge reaches {} m past the {:e} m session box, and no \
@@ -1203,11 +1218,12 @@ impl core::fmt::Display for CertifyError {
             Self::Incidence(refusal) => refusal.write_at::<CertCheck>(f),
             Self::Unimplemented => write!(
                 f,
-                "a Nurbs described surface, or a Nurbs carrier under a \
-                 conventional description, cannot be certified in this build — rung-3 \
-                 carriers certify as the Intersection of two analytic surfaces, or of \
+                "a Nurbs described surface, or a Nurbs carrier whose \
+                 description names no surface, cannot be certified in this build — a Nurbs \
+                 carrier certifies on the chart of an analytic surface, on a pair of analytic \
+                 surfaces, or as the Intersection of two analytic surfaces, of \
                  one plane, sphere, cylinder, cone or torus and one described NURBS wall, or of \
-                 two spline charts, through the declare-and-check lane"
+                 two spline charts"
             ),
             Self::IntersectionSameSurface { key } => write!(
                 f,
@@ -1565,6 +1581,7 @@ impl CertifyError {
             Self::AnalyticRung3(refusal) => return Some(refusal.decided()),
             Self::Row { refusal, .. } => refusal.decision()?,
             Self::OutsideSessionBox { .. }
+            | Self::PastRoundingReach { .. }
             | Self::SessionBoxUnshown { .. }
             | Self::SessionBoxUncovered { .. }
             | Self::UnresolvedSurface { .. }
@@ -1631,6 +1648,12 @@ impl CertifyError {
             ))),
             Self::SessionBoxUnshown { .. } => Some(f(crate::recourse::End::Text(
                 crate::session_box::SESSION_BOX_RECOURSE.into(),
+                Ok(geom_core::ladder::Refusal::Limit),
+            ))),
+            // A limit of the kernel: the geometry moves, and a looser
+            // tolerance is named only as the last resort.
+            Self::PastRoundingReach { past } => Some(f(crate::recourse::End::Text(
+                past.recourse().into(),
                 Ok(geom_core::ladder::Refusal::Limit),
             ))),
             // A stored-data fault reads the door's defect culprit, a
@@ -2698,7 +2721,9 @@ pub struct Certificate<T: Real> {
     /// lanes (the residual × NURBS and NURBS × NURBS limbs' on-locus
     /// maximum and sup bound), with the envelopes of the pcurve
     /// certificates the edge read (a stated chart image's, a shared
-    /// row's two), in meters; zero where none ran. The split from
+    /// row's two) and a spline carrier's bound from the analytic surface
+    /// its description names (a derived chart image's chart, an `OnPair`'s
+    /// two), in meters; zero where none ran. The split from
     /// [`Self::max_residual`] is a limb's numbers, held as `f64`s,
     /// against what the schedule decided at `T`, and not a bound against
     /// a measurement: limb 1's on-locus maximum is a sampled one. At
@@ -5670,27 +5695,19 @@ fn resolve_spec<T: Decide>(
     surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
 ) -> Result<Resolved<T>, CertifyError> {
     // ---- Check 1: implementedness / description well-formedness. ----
-    // Rung-3 (`Nurbs`) carriers certify under an intrinsic description
-    // of two ANALYTIC surfaces — the class the curved boolean zip
-    // mints (M5 PR 9, C12.3; the fitted SSI branch) — and under a
-    // chart description whose image the CONSTRUCTION states (M6-3: the
-    // loft/sweep wall–wall seam class, whose residual is the genuinely
-    // metric `|C(t) − S(P(t))|`). A `Nurbs` carrier under a chart
-    // description whose image would have to be DERIVED stays refused,
-    // and so does one under the scaffolding door: nothing mints
-    // either, and neither has a certified meter — a derived image
-    // needs the analytic chart machinery, and a fitted carrier
-    // "matching" a mapped source states no residual at all. An `OnPair`
-    // passes here and is decided where its pair resolves: the plane ×
-    // NURBS lane's limb 2 bounds any carrier between its samples, and
-    // two analytic surfaces' per-sample residuals do not.
+    // A spline carrier certifies under every description that names a
+    // surface, since each has a bound of the carrier over the whole
+    // span: a pair's limb 2 against each operand, and a chart's image
+    // against its carrier ([`ImageBound`]), stated or derived. A
+    // description that names none (the scaffolding door's) states no
+    // residual a spline could be bounded by, so it refuses.
     if matches!(spec.carrier, Curve3::Nurbs(_))
         && !matches!(
             spec.description,
             EdgeDescriptionSpec::Intersection { .. }
                 | EdgeDescriptionSpec::TangentIntersection { .. }
                 | EdgeDescriptionSpec::OnPair { .. }
-                | EdgeDescriptionSpec::Chart { image: Some(_), .. }
+                | EdgeDescriptionSpec::Chart { .. }
         )
     {
         return Err(CertifyError::Unimplemented);
@@ -5806,12 +5823,6 @@ fn resolve_spec<T: Decide>(
                     declared,
                 }
             } else {
-                // Two analytic surfaces' `OnPair` holds no lane for a
-                // spline carrier yet
-                // (`work/select/onpair-on-two-analytic-surfaces-refuses-a-spline-carrier.md`).
-                if matches!(spec.carrier, Curve3::Nurbs(_)) {
-                    return Err(CertifyError::Unimplemented);
-                }
                 Resolved::OnPair {
                     surfs: [(k1, resolve(k1)?), (k2, resolve(k2)?)],
                     declared,
@@ -5922,7 +5933,7 @@ fn decide_turn<T: Decide>(
             // short span at an ellipse's fast vertex reads its arc at up
             // to `sup/inf` less at the floor, and the chord does not
             // (`Extent::forward_by_arc`).
-            let sup = geom::carrier_speed::speed_range(periodic).1;
+            let sup = geom::carrier_speed::speed_sup(periodic);
             let chord = periodic.eval(t1) - periodic.eval(t0);
             let extent = Extent::forward_by_arc(
                 (
@@ -6084,7 +6095,7 @@ fn canonical_of<T: Decide>(
                 // which is what makes description and cache the same
                 // object.
                 // Whether the carrier lies on the chart is read by the
-                // door that holds this (`StatedChart`).
+                // door that holds this (`ImageBound`).
                 // A fit is the lane's proposal, which no description
                 // states (DL5.3): the door refuses it.
                 #[cfg(any(test, feature = "test-support"))]
@@ -6116,47 +6127,64 @@ fn canonical_of<T: Decide>(
     })
 }
 
-/// **Where a description states its chart image**, decided once
-/// ([`StatedDoor`], by structure): bounded over the span by the door its
-/// class names ([`stated_bound`]); or not at all (a derived image, or any
-/// other description). On an analytic chart the certificate reads the
-/// carrier after the pins ([`stated_analytic_bound`]: the incidence read,
-/// or a spline net bounded over the span).
-enum StatedChart<'a, T: Real> {
-    Bounded {
+/// **What bounds a chart image over the span**, decided once by
+/// structure: an image that the description states, by the door its class
+/// names ([`StatedDoor`], [`stated_bound`]); one that the certificate
+/// derived from a spline carrier, by the carrier's own distance from the
+/// chart ([`analytic_chart_bound`]); any other, by nothing past the
+/// schedule's samples (a derived image of a line or a conic) or by no
+/// image at all (every other description). On an analytic chart a stated
+/// image's carrier is read before the image, after the pins.
+enum ImageBound<'a, T: Real> {
+    Stated {
         surface: &'a Surface<T>,
         door: StatedDoor<'a, T>,
     },
-    None,
+    /// The image is the carrier's projection on the chart, point by point,
+    /// so its distance from the carrier is the carrier's from the chart:
+    /// that bound over the span is the image's, and it has no other to
+    /// meet. The samples still meter it, as they do every derived image.
+    ///
+    /// One bound, one read: at the escalate edge a miss can end in band
+    /// ([`crate::IncidenceRead::Undecided`]) where a second measurement of
+    /// the same distance would round past it. It refuses either way.
+    Derived { surface: &'a Surface<T> },
+    /// Nothing past the schedule's samples: a derived image of a line or a
+    /// conic, or a description that has no image.
+    Sampled,
 }
 
-impl<'a, T: Real> StatedChart<'a, T> {
-    fn of(resolved: &'a Resolved<T>) -> Self {
-        let Resolved::Chart {
-            surface,
-            image: Some(image),
-            ..
-        } = resolved
-        else {
-            return Self::None;
+impl<'a, T: Real> ImageBound<'a, T> {
+    fn of(resolved: &'a Resolved<T>, carrier: &Curve3<T>) -> Self {
+        let Resolved::Chart { surface, image, .. } = resolved else {
+            return Self::Sampled;
+        };
+        let Some(image) = image else {
+            return match carrier {
+                Curve3::Nurbs(_) | Curve3::Periodic(_) => Self::Derived { surface },
+                Curve3::Line(_)
+                | Curve3::Circle(_)
+                | Curve3::Ellipse(_)
+                | Curve3::Spiric { .. } => Self::Sampled,
+            };
         };
         #[cfg(test)]
         if surface.spline_chart().is_some() && crate::pcurve_cache::mutants::stated_image_sampled()
         {
-            return Self::None;
+            return Self::Sampled;
         }
-        Self::Bounded {
+        Self::Stated {
             surface,
             door: StatedDoor::of(surface, image),
         }
     }
 
-    /// The analytic chart a stated image names, whose carrier is read
-    /// before the image.
+    /// The analytic chart whose carrier is read over the span.
     fn analytic(&self) -> Option<&'a Surface<T>> {
         match *self {
-            Self::Bounded { surface, .. } if surface.spline_chart().is_none() => Some(surface),
-            Self::Bounded { .. } | Self::None => None,
+            Self::Stated { surface, .. } if surface.spline_chart().is_none() => Some(surface),
+            Self::Derived { surface } => Some(surface),
+            Self::Stated { .. } | Self::Sampled => None,
         }
     }
 }
@@ -6345,14 +6373,18 @@ fn stated_analytic_read<T: geom_core::Certifies>(
     .map_err(|e| mint_refusal(e, surface, &spec.carrier))
 }
 
-/// **A stated chart image's read on an analytic chart, at the
-/// certificate** (D3): [`stated_analytic_read`], save that a spline net
-/// is read bounded over the span ([`crate::pcurve_cache::read_net_bound`]),
-/// since the schedule's residual meters the image at its samples only.
+/// **A carrier's read against an analytic surface, at the certificate**
+/// (D3): [`stated_analytic_read`], save that a spline net is read bounded
+/// over the span ([`crate::pcurve_cache::read_net_bound`]), since the
+/// schedule's residual meters it at its samples only. Answers that bound,
+/// in metres; `None` for a carrier of any other class, whose read has none.
+///
+/// The surface is the chart of an image, or an operand of an `OnPair`: one
+/// question, and one refusal for it ([`CertifyError::Incidence`]).
 ///
 /// `offset` is limb 2's reader at the certifying scalar
 /// ([`crate::pcurve_cache::limb2_offset_sup`]), handed in by the engine.
-fn stated_analytic_bound<T: geom_core::Certifies>(
+fn analytic_chart_bound<T: geom_core::Certifies>(
     spec: &EdgeCurveSpec<T>,
     surface: &Surface<T>,
     band: Band,
@@ -6362,18 +6394,21 @@ fn stated_analytic_bound<T: geom_core::Certifies>(
         &Surface<T>,
         Band,
     ) -> Result<crate::pcurve_cache::projected::OffsetRead, PcurveCertifyError>,
-) -> Result<(), CertifyError> {
-    if spec.carrier.kind() != geom::CurveKind::Nurbs {
-        return stated_analytic_read(spec, surface, band);
+) -> Result<Option<f64>, CertifyError> {
+    match spec.carrier {
+        Curve3::Nurbs(_) | Curve3::Periodic(_) => {
+            let span = (spec.param_start, spec.param_end);
+            // A periodic cubic is bounded on its clamped view, a net.
+            let view = reading_of(&spec.carrier, span)?;
+            let carrier = view.as_ref().unwrap_or(&spec.carrier);
+            crate::pcurve_cache::read_net_bound(carrier, span, surface, band, offset)
+                .map(Some)
+                .map_err(|e| mint_refusal(e, surface, carrier))
+        }
+        Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+            stated_analytic_read(spec, surface, band).map(|()| None)
+        }
     }
-    crate::pcurve_cache::read_net_bound(
-        &spec.carrier,
-        (spec.param_start, spec.param_end),
-        surface,
-        band,
-        offset,
-    )
-    .map_err(|e| mint_refusal(e, surface, &spec.carrier))
 }
 
 /// **A chart image's refusal, as the edge certificate's**: an incidence
@@ -6551,7 +6586,9 @@ impl<T: Real> ReadSpec<T> {
 }
 
 /// **Check 0**: the session box of `spec`'s carrier over its stated span
-/// with its two ends ([`crate::session_box::edge_in_box`]).
+/// with its two ends ([`crate::session_box::edge_in_box`]), then the
+/// carrier's stored extent against the scaled box
+/// ([`crate::session_box::stored_past_reach`]).
 fn in_the_box<T: Decide>(
     spec: &EdgeCurveSpec<T>,
     ends: (Point3<T>, Point3<T>),
@@ -6568,7 +6605,11 @@ fn in_the_box<T: Decide>(
         BoxRefusal::Point { margin } => CertifyError::OutsideSessionBox { margin },
         BoxRefusal::Unshown { margin } => CertifyError::SessionBoxUnshown { margin },
         BoxRefusal::Uncovered(why) => CertifyError::SessionBoxUncovered { why: why.cause() },
-    })
+    })?;
+    if let Some(past) = crate::session_box::stored_past_reach(spec.carrier.stored_extent(), band) {
+        return Err(CertifyError::PastRoundingReach { past });
+    }
+    Ok(())
 }
 
 /// The certification engine (check sequence documented on
@@ -6622,15 +6663,34 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         )?,
     ];
 
-    // A stated image's bound over the span, the description's sampled
+    // A chart image's bound over the span, the description's sampled
     // checks and C2's limbs.
-    let chart_stated = StatedChart::of(resolved);
-    if let Some(surface) = chart_stated.analytic() {
-        stated_analytic_bound(spec, surface, band, |c, w, s, b| {
+    let image = ImageBound::of(resolved, &spec.carrier);
+    let on_analytic = |surface: &Surface<T>| {
+        analytic_chart_bound(spec, surface, band, |c, w, s, b| {
             crate::pcurve_cache::limb2_offset_sup(c, w, s, crate::pcurve_cache::Limb2Locus::Face, b)
-        })?;
+        })
+    };
+    if let Some(surface) = image.analytic() {
+        let bound = on_analytic(surface)?;
+        // A stated image's door records its own envelope below.
+        if let (ImageBound::Derived { .. }, Some(bound)) = (&image, bound) {
+            record_limb(bound);
+        }
     }
-    if let StatedChart::Bounded { surface, door } = chart_stated {
+    // An `OnPair`'s samples read a line or a conic on an analytic surface;
+    // a spline may leave it between them, so its distance from each
+    // operand is bounded over the span.
+    if let (Resolved::OnPair { surfs, .. }, Curve3::Nurbs(_) | Curve3::Periodic(_)) =
+        (resolved, &spec.carrier)
+    {
+        for (_, operand) in surfs {
+            if let Some(bound) = on_analytic(operand)? {
+                record_limb(bound);
+            }
+        }
+    }
+    if let ImageBound::Stated { surface, door } = image {
         let outer = crate::carrier_net::outer_ends((t0, t1));
         let certificate = stated_bound(
             spec,
@@ -6912,7 +6972,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 // A stated image is bounded over the span above
                 // (`stated_bound`); a derived one is the mint's, metered
                 // here.
-                if let StatedChart::None = chart_stated {
+                if !matches!(image, ImageBound::Stated { .. }) {
                     let q = chart.pcurve.eval(t);
                     check_residual(
                         EnvelopeRead::MapResidual,
@@ -8784,6 +8844,13 @@ mod tests {
     /// drift the residual IS `|dz|`, linear in the mint's error, and
     /// any re-association shows at full strength.
     fn d2_iso_delta(anchor: f64) -> (i64, ChartCurve<f64>) {
+        d2_iso_certified(anchor).expect("the nurbs iso certifies")
+    }
+
+    /// [`d2_iso_delta`], or the certification's refusal: an anchor past
+    /// the band's scaled box stores its line's origin past it, and
+    /// check 0 refuses it (the geom-core README, "Stored lengths").
+    fn d2_iso_certified(anchor: f64) -> Result<(i64, ChartCurve<f64>), CertifyError> {
         // Fixture "nurbs-iso": an iso curve of a described NURBS
         // wall over an interval that does NOT start at zero.
         //
@@ -8844,8 +8911,7 @@ mod tests {
             crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             d2_band(2.5e-10),
             NurbsLane::certified(),
-        )
-        .expect("the nurbs iso certifies");
+        )?;
         let iso_chart = iso_cert
             .description()
             .chart()
@@ -8863,7 +8929,25 @@ mod tests {
         );
         let iso_delta = ulps(iso_cert.max_residual, iso_legacy);
 
-        (iso_delta, iso_chart)
+        Ok((iso_delta, iso_chart))
+    }
+
+    /// Whether `anchor` stores the iso fixture's line origin (about
+    /// `anchor` along z) past the scaled box of the band it is certified
+    /// under (`d2_band`'s, whose zero is 1e-9 at every run ε, so about
+    /// 731 km), where its certification refuses at check 0. Pins the
+    /// refusal for such an anchor.
+    fn d2_past_the_reach(anchor: f64) -> bool {
+        let band = d2_band(2.5e-10);
+        let past = anchor > geom_core::tolerance::stored_extent_bound(band.zero(), band.k());
+        if past {
+            let got = d2_iso_certified(anchor).map(|_| ());
+            assert!(
+                matches!(got, Err(CertifyError::PastRoundingReach { .. })),
+                "anchor {anchor:e} past the reach: {got:?}"
+            );
+        }
+        past
     }
 
     /// The iso fixture's minted chart image at a given anchor — the
@@ -9016,7 +9100,16 @@ mod tests {
                 0x3fd5_5555_5555_5145,
             ),
         ];
-        let measured: Vec<(f64, u64, u64)> = PINNED
+        // An anchor past its band's scaled box refuses at check 0 and
+        // mints nothing. The band is the row's own at every run ε: the
+        // 1e6 anchor stores its line's origin past the box (about 731 km)
+        // and is pinned to that refusal at every ε, and the rest mint.
+        let pinned: Vec<(f64, u64, u64)> = PINNED
+            .iter()
+            .copied()
+            .filter(|&(anchor, _, _)| !d2_past_the_reach(anchor))
+            .collect();
+        let measured: Vec<(f64, u64, u64)> = pinned
             .iter()
             .map(|&(anchor, _, _)| {
                 let (chart, _) = d2_iso_chart(anchor);
@@ -9027,8 +9120,7 @@ mod tests {
             })
             .collect();
         assert_eq!(
-            measured,
-            PINNED.to_vec(),
+            measured, pinned,
             "the iso mint's arithmetic moved. The mint is \
              `(v0 − slope·t0) + slope·t`, written that way ON PURPOSE — \
              re-expressing it is what D2 forbids, and restating these \
@@ -9038,11 +9130,15 @@ mod tests {
 
     #[test]
     fn d2_iso_move_is_unbounded_in_the_anchor_offset() {
-        let measured: Vec<(f64, i64)> = D2_ANCHOR_SWEEP
+        let pinned: Vec<(f64, i64)> = D2_ANCHOR_SWEEP
+            .iter()
+            .copied()
+            .filter(|&(t0, _)| !d2_past_the_reach(t0))
+            .collect();
+        let measured: Vec<(f64, i64)> = pinned
             .iter()
             .map(|&(t0, _)| (t0, d2_iso_delta(t0).0))
             .collect();
-        let pinned: Vec<(f64, i64)> = D2_ANCHOR_SWEEP.to_vec();
         assert_eq!(
             measured, pinned,
             "the anchor-offset sweep moved: measured (t0, iso ULP) = {measured:?}, \
@@ -9073,7 +9169,10 @@ mod tests {
     /// is the bound the D1 argument needs: the collapse evaluates the
     /// quantity the description STATES, but at a far enough anchor
     /// both evaluations are dominated by the carrier's own
-    /// representation error, and no meter can repair that.
+    /// representation error, and no meter can repair that. That row
+    /// is now its refusal: its line's origin stands past the scaled box
+    /// of the row's band (`d2_past_the_reach`), and the kernel reads
+    /// nothing there.
     const D2_ANCHOR_SWEEP: [(f64, i64); 4] =
         [(0.0, D2_A0), (1.7, D2_A1), (1.0e3, D2_A2), (1.0e6, D2_A3)];
     /// Anchor 0: the two expressions are identical (`slope·t0 = 0`).
@@ -9736,14 +9835,84 @@ mod tests {
         );
     }
 
+    /// **A derived image of either spline kind is bounded over the span,
+    /// and a line's is sampled** ([`ImageBound`]): a stored periodic cubic
+    /// never falls to the samples alone. The certificate reads one through
+    /// its clamped view, a spline; handed the stored loop itself, the bound
+    /// takes that view, and refuses the loop lifted off the plane.
+    #[test]
+    fn a_periodic_carriers_derived_image_is_bounded_as_a_splines_is() {
+        let (keys, _) = table(vec![Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        }]);
+        let surface = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let resolved = Resolved::Chart {
+            surface,
+            key: keys[0],
+            image: None,
+            wrap: false,
+            declared: None,
+        };
+        let (p0, p1) = (Point3::origin(), Point3::new(1.0, 0.0, 0.0));
+        let quarter = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)];
+        let loop_ = geom::PeriodicNurbs3::new(
+            vec![0.0, 0.25, 0.5, 0.75],
+            quarter.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
+            1.0,
+        )
+        .unwrap();
+        let derived = |carrier: Curve3<f64>| {
+            matches!(
+                ImageBound::of(&resolved, &carrier),
+                ImageBound::Derived { .. }
+            )
+        };
+        let carrier = Curve3::Periodic(std::sync::Arc::new(loop_));
+        assert!(derived(carrier.clone()));
+        let spec = EdgeCurveSpec {
+            carrier,
+            param_start: 0.0,
+            param_end: 0.75,
+            ..line_spec(p0, p1)
+        };
+        let bound = |z: f64| {
+            let at = Surface::Plane {
+                frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+            };
+            analytic_chart_bound(&spec, &at, band(), |c, w, s, b| {
+                crate::pcurve_cache::limb2_offset_sup(
+                    c,
+                    w,
+                    s,
+                    crate::pcurve_cache::Limb2Locus::Face,
+                    b,
+                )
+            })
+        };
+        assert!(
+            matches!(bound(0.0), Ok(Some(b)) if b <= band().zero()),
+            "{:?}",
+            bound(0.0)
+        );
+        assert!(
+            matches!(bound(1e-3), Err(CertifyError::Incidence(_))),
+            "{:?}",
+            bound(1e-3)
+        );
+        assert!(derived(geom::test_support::nurbs_segment(p0, p1)));
+        assert!(!derived(line_spec(p0, p1).carrier));
+    }
+
     /// **`OnPair` meters incidence on both surfaces, and nothing about
     /// how they meet.** A line in the floor `z = 0` along the generator
     /// of a cylinder resting on it certifies as the pair (a tangency the
     /// certificate does not judge); lifted off the cylinder by `1e-3` it
     /// refuses on that surface's residual; one surface named twice is
-    /// no pair; and a spline carrier, whose between-sample bound only the
-    /// rung-3 lane states, refuses typed rather than certify on nine
-    /// samples.
+    /// no pair; and a spline along the generator certifies, its distance
+    /// from each surface bounded between the samples
+    /// (`tests/analytic_rung3_certificate.rs` has the one that leaves).
     #[test]
     fn on_pair_meters_incidence_on_both_surfaces() {
         let (keys, lookup) = table(vec![
@@ -9813,20 +9982,17 @@ mod tests {
         );
         let mut spline = on(p0, p1);
         spline.carrier = geom::test_support::nurbs_segment(p0, p1);
-        assert_eq!(
-            EdgeCurve::certify(
-                spline,
-                p0,
-                p1,
-                &lookup,
-                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
-                band(),
-                NurbsLane::certified()
-            )
-            .unwrap_err(),
-            CertifyError::Unimplemented,
-            "a spline carrier on a pair refuses typed: no between-sample bound"
-        );
+        spline.param_end = 1.0;
+        EdgeCurve::certify(
+            spline,
+            p0,
+            p1,
+            &lookup,
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            band(),
+            NurbsLane::certified(),
+        )
+        .expect("a spline along the generator is bounded on both surfaces");
     }
 
     #[test]
@@ -9845,7 +10011,7 @@ mod tests {
             )
             .unwrap_err()
         };
-        // A spline carrier outside an `Intersection` is not implemented.
+        // A spline carrier whose description names no surface has no bound.
         let mut spec = line_spec(p0, p1);
         spec.carrier = geom::test_support::nurbs_segment(p0, p1);
         assert_eq!(certify(spec, p0, p1), CertifyError::Unimplemented);

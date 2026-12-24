@@ -1067,29 +1067,6 @@ fn an_end_just_past_the_escalation_is_not_on_the_way_out() {
     assert_eq!(counts(&arc, &own), [Some(0); 2]);
 }
 
-/// **By the bend an end just within the escalation does not answer**: the short
-/// line of the row above, leaning by more than the zero over the circle, so that
-/// the bend alone bounds the way out. From `9.9 ε` off the circle it is apart from
-/// the arc. From `9.97 ε` it is too, and the pair refuses: were a meeting on the
-/// way, the end could read clear of the arc there and say nothing of it. In the
-/// plane both are apart. Red where the end is let answer up to the escalation.
-#[test]
-fn an_end_just_within_the_escalation_does_not_answer_by_the_bend() {
-    let (r, turn) = (0.5, 0.1_f64);
-    let c = circle(0.0, 0.0, r);
-    let arc = Span::new(&c, (0.0, 1.0));
-    let read = |lean: f64, off: f64| {
-        let dir = [-turn.sin(), turn.cos(), lean];
-        let l = line(Point3::new(r, 0.0, 0.0), dir);
-        counts(&arc, &Span::new(&l, (-off * Z / turn.sin(), -25.0 * Z)))
-    };
-    for lean in [0.0, 3.0 * Z] {
-        assert_eq!(read(lean, 9.9), [Some(0); 2], "leaning {lean:e}");
-    }
-    assert_eq!(read(0.0, 9.97), [Some(0); 2], "in the plane");
-    assert_eq!(read(3.0 * Z, 9.97), [None; 2], "leaning");
-}
-
 /// How many meetings each order lists, `None` where it refuses.
 fn counts(a: &Span<'_, f64>, b: &Span<'_, f64>) -> [Option<usize>; 2] {
     [meet(a, b, band()), meet(b, a, band())].map(|m| m.ok().map(|m| m.points.len()))

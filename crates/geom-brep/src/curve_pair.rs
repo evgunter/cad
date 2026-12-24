@@ -196,12 +196,14 @@ pub struct Meeting<T: geom_core::Real> {
 /// What [`meet`] found (C5's stretch rule, `crates/geom-brep/README.md`).
 #[derive(Clone, Debug)]
 pub struct Meetings<T: geom_core::Real> {
-    /// `Some` where the pose read the carriers as one curve, or the walk
-    /// read two spans of one spline sharing parameters: the spans'
-    /// meeting is then the shared run of that curve. `points` are the
-    /// run's witnesses that read on both spans. Where the spans share no
-    /// run of the curve ([`Self::shares_a_run`]) they are the ends that
-    /// meet, or none.
+    /// `Some` where the spans are one curve: over both whole spans where
+    /// the pose read the carriers so ([`Pose::Coincident`]), or over the
+    /// run and no farther, where two lines are within the zero of each
+    /// other all along their overlap ([`Pose::Run`]) or the walk read two
+    /// spans of one spline sharing parameters. The spans' meeting is then
+    /// the shared run of that curve. `points` are the run's witnesses that
+    /// read on both spans. Where the spans share no run of the curve
+    /// ([`Self::shares_a_run`]) they are the ends that meet, or none.
     pub shared: Option<Sense>,
     /// The meetings at a point, each read on both spans and each the one
     /// meeting of its stretch: a candidate nearer a found meeting than
@@ -458,9 +460,10 @@ pub struct MeetRefusal<T: geom_core::Real> {
     /// Meetings decided before the refusal: a subset of the spans'
     /// meetings, never the complete set.
     pub found: Vec<Meeting<T>>,
-    /// As [`Meetings::shared`]: `Some` where the pose, or the walk on two
-    /// spans of one spline, read one curve, so `found` holds the run's
-    /// witnesses.
+    /// As [`Meetings::shared`]: `Some` where the pose read one curve over
+    /// both spans, or the walk two spans of one spline, so `found` holds
+    /// the run's witnesses. A run along two lines' overlap is decided, and
+    /// never refuses.
     pub shared: Option<Sense>,
     /// As [`Meetings::beside`]: the meetings beside the run decided before
     /// the refusal.
@@ -525,6 +528,20 @@ fn closed<T: geom::StoresFoot>(
         beside: Box::default(),
     })?;
     match pose {
+        Pose::Run { sense, at, margin } => {
+            // Inside both spans by the length the pose decided, so its
+            // place is not read again.
+            let on = |span: &Span<'_, T>, t: T| Hit::On {
+                t: span.branch(t),
+                margin,
+            };
+            let sides = (at.point, on(a, at.ta), on(b, at.tb));
+            Ok(Meetings {
+                shared: Some(sense),
+                points: vec![tangent::meeting((a, b), at.root, sides, band)],
+                beside: Box::default(),
+            })
+        }
         Pose::Coincident { sense, witnesses } => {
             let mut run = Found::default();
             for c in witnesses {
@@ -731,7 +748,8 @@ fn points_of<T: geom_core::Real>(found: &[Meeting<T>]) -> impl Iterator<Item = P
 }
 
 /// **Whether a pair read as one curve shares a run of positive length**: a
-/// meeting among `points` lies inside both spans, clear of all four ends.
+/// meeting among `points` lies inside both spans, by its place against all
+/// four ends or by the run's own length ([`Pose::Run`]).
 fn a_run<T: geom_core::Real>(shared: Option<Sense>, points: &[Meeting<T>]) -> bool {
     let inside = |m: &Meeting<T>| matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }));
     shared.is_some() && points.iter().any(inside)
@@ -1113,7 +1131,9 @@ impl<T: Decide> Found<T> {
     /// in one left open, refuses, carrying the meetings; and, but along a
     /// shared run, two meetings in one stretch escalate (`stretches`).
     ///
-    /// **On one curve that is what reads a short overlap** (C5). No longer
+    /// **On one curve that is what reads a short overlap** (C5), but of two
+    /// lines, whose pose decides the run by the overlap's own length
+    /// ([`Pose::Run`]). No longer
     /// than the escalation, its two ends are one meeting. Where its middle
     /// reads inside both spans, which takes about twice that, it is a run.
     /// Between, it is two meetings, the point halfway in the gap of both. A
@@ -1247,12 +1267,18 @@ fn window_off<T: geom::StoresFoot>(
     }))
 }
 
-/// **The end rule on a pair of spans** (C5's stretch rule; the curve ×
-/// face lane's [`Span::place_root`]): a meeting on one span, inside it or at
-/// its other end, that a run of that span, from an end holding a meeting,
-/// joins to that end, the run everywhere on the other span ([`run_joins`]),
-/// is that end's meeting and no second one. Read from each end of each span,
+/// **What one end's run joins on a pair of spans** (C5's stretch rule: a
+/// stretch with one meeting is that meeting): a meeting on one span, inside it
+/// or at its other end, that a run of that span joins to an end holding a
+/// meeting is no second one ([`run_joins`]). Read from each end of each span,
 /// nearest meeting first, until a run is not certified.
+///
+/// The curve × face lane's end rule ([`Span::place_root`]) is another answer to
+/// the same question. It places one root against the two ends of one span, whose
+/// own places on the face its readers have read, and a root joined to both ends
+/// belongs to neither. Here the list is the whole answer, the ends' meetings on
+/// it and the vertices of both edges read off it alone. So one of the joined
+/// stands for all, an end where there is one.
 ///
 /// Answers, for each of `points`, the index of the one that stands for it.
 /// Each end's run is read over all the meetings found, whichever another
@@ -1327,7 +1353,8 @@ fn run_from<T: Decide>(
 /// **Whether `own`'s run from the meeting at its end joins the one it goes
 /// to**, each its parameters on `own` and on `other`: the run lies everywhere
 /// on `other`'s carrier ([`run_on_curve`]), and `other` itself goes from the
-/// one meeting to the other along it.
+/// one meeting to the other along it, or leaves a gap there that is one meeting
+/// wide.
 ///
 /// The carrier alone does not say so. An arc's circle goes on past its stop to
 /// its start, over the gap that the arc leaves. So the point of `other`
@@ -1335,7 +1362,9 @@ fn run_from<T: Decide>(
 /// along the run it lies between them, nearer the run's own halfway point than
 /// they are to each other, and where `other` goes round the other way it is
 /// across the curve. A carrier with no period, and a span with no ends, leave
-/// no gap; nor does an arc whose two ends are one meeting ([`far_edge`]).
+/// no gap; nor does an arc whose two ends are one meeting ([`far_edge`]):
+/// the run then crosses a gap narrower than the escalation, where it may stand
+/// off `other` itself by up to half of that.
 ///
 /// The two are lengths, compared with no band ([`compare`]). Along the run
 /// they differ by about the run's whole length, which on a short one a band
@@ -1581,6 +1610,8 @@ mod ladder_rows;
 mod leaning_pair_rows;
 #[cfg(test)]
 mod lever_rows;
+#[cfg(test)]
+mod lines_beside_rows;
 #[cfg(test)]
 mod meet_oracle;
 #[cfg(test)]
