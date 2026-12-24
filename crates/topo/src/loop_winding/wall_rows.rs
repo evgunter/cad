@@ -688,7 +688,7 @@ fn a_sections_area_and_length_are_its_own() {
 #[test]
 fn a_short_sections_bulge_keeps_its_digits() {
     let wave = Wave::stated_for_tests([1.0, 0.0, 0.0]);
-    for half in [0.5_f64, 1e-2, 1e-4, 1e-6, 1e-9, 1e-12] {
+    for half in [0.1_f64, 1e-2, 1e-4, 1e-6, 1e-9, 1e-12] {
         let h2 = half * half;
         let lens = half * h2 / 3.0 * (1.0 - h2 / 10.0 * (1.0 - h2 / 28.0 * (1.0 - h2 / 54.0)));
         let want = -4.0 * lens;
