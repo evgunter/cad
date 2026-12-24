@@ -33,9 +33,11 @@ lifting to the existing `Curve3::Ellipse`, as an arc lifts to
   both vertices on the carrier, the sweep agreeing with them mod 2π (a
   table carries no directions since PR 8364: they are minted at
   validate, so there is no recorded direction to check); each condition
-  checked at validate for a table and never twice. A table ellipse whose
-  semi-axes are close, or equal, is the ellipse that it says, and does
-  not refuse for that (DESIGN `[verdicts.consumers]`). A full-turn
+  checked at validate for a table and never twice. A table ellipse does
+  not refuse for being nearly round: it is an arc of a circle where one
+  stands in for it to within ε, so that a circle has one form
+  (`[one-way]`), and an ellipse arc everywhere else, in band included
+  (DESIGN `[verdicts.consumers]`). A full-turn
   ellipse is one segment at one vertex.
 - The junction reads an ellipse leg's turn at its own lever
   (`seg::junction_turn`, `heading_on`, an `arc_lever` analogue for the
