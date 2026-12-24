@@ -5342,6 +5342,39 @@ impl<'a> Presented<'a> {
         Some([unit(vmid(self.leaving(xs)))?, unit(vmid(self.leaving(ys)))?])
     }
 
+    /// Whether the zero is one side of the chart collapsed to a vertex.
+    fn collapsed_side(&self) -> bool {
+        matches!(&self.zero, Zero::Side(_, a) if a.collapsed().is_some())
+    }
+
+    /// **The unit directions a part leaves its vertex `q` in**, to choose a
+    /// plane by ([`fans_apart`]): a corner's two axes, or of a side
+    /// collapsed to `q` the way to the far end of the chart line at each of
+    /// its ends, a cone's two outermost rulings. `None` for any other zero.
+    fn fan(&self, q: Point3<f64>) -> Option<Vec<Vec3<f64>>> {
+        if let Some(axes) = self.corner_axes() {
+            return Some(axes.to_vec());
+        }
+        let Zero::Side(s, _) = self.zero else {
+            return None;
+        };
+        if !self.collapsed_side() {
+            return None;
+        }
+        let (lo, hi) = self.span(s);
+        let far = self.bound(s.far());
+        [lo, hi]
+            .into_iter()
+            .map(|t| {
+                let (x, y) = match s.axis() {
+                    Axis::U => (far, t),
+                    Axis::V => (t, far),
+                };
+                unit(pmid(self.image((x, x), (y, y))) - q)
+            })
+            .collect()
+    }
+
     /// The outward unit normal at the middle of the side on the shared
     /// edge, at `f64`, of a face of sense `sense` (the cusp test's
     /// reading); `None` where no one side or curve is on it. A plane's
@@ -25876,6 +25909,32 @@ fn wedges_apart(px: &Presented<'_>, py: &Presented<'_>) -> Option<Vec3<f64>> {
     parting_normal(px.corner_axes()?, py.corner_axes()?)
 }
 
+/// **The normal of a plane through a shared vertex `q` that parts two
+/// parts by the directions each leaves it in** ([`Presented::fan`]), where
+/// one is a chart's side collapsed to the vertex: a cone's cell at its
+/// apex, a sphere's at its pole. [`planes_through`] tries it beside the
+/// plane across the two headings. A heading is one direction of a part, so
+/// that plane can cut a corner whose far edge lies nearer the partner than
+/// the corner's middle does, in cells of any size: a box's face cornered
+/// at a cone's apex, whose edge stands short of the plane's second ruling.
+/// This one leans furthest from every direction read, as
+/// [`wedges_apart`]'s does, and like it decides nothing. `None` where
+/// neither part is collapsed there or a part has no such directions, or
+/// where nothing parts them.
+fn fans_apart(px: &Presented<'_>, py: &Presented<'_>, q: Point3<f64>) -> Option<Vec3<f64>> {
+    if !(px.collapsed_side() || py.collapsed_side()) {
+        return None;
+    }
+    let g: Vec<[f64; 3]> = px
+        .fan(q)?
+        .into_iter()
+        .chain(py.fan(q)?.into_iter().map(|d| -d))
+        .map(|d| [d.x, d.y, d.z])
+        .collect();
+    let [x, y, z] = gordan(&g)?;
+    unit(Vec3::new(x, y, z))
+}
+
 /// [`wedges_apart`]'s normal from the two corners' axes.
 fn parting_normal([a1, a2]: [Vec3<f64>; 2], [b1, b2]: [Vec3<f64>; 2]) -> Option<Vec3<f64>> {
     let g = [a1, a2, -b1, -b2].map(|d| [d.x, d.y, d.z]);
@@ -25920,7 +25979,13 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 ///   any other to the band ([`Banded`]);
 /// - through two line edges with a common end, at a shared vertex: `n`
 ///   their stored directions' cross product, `q` a point of the first.
-///   It lists both and their ends;
+///   It lists both and their ends. Then through each alone, as through one
+///   line edge. In a cell at a cone's apex both of the rulings two faces
+///   share are near, wherever the cell lies, and two cones' faces may lie
+///   to one side of the plane through both; beside one ruling they are
+///   parted by a plane through that one. The other ruling is not on it, so
+///   where the cells hold more of it than the apex both faces' parts of it
+///   take one sign, and the plane parts nothing;
 /// - through two parallel line edges, their stored directions one line
 ///   as one value ([`one_line`]), as a half tube's two seams are in its
 ///   stored pose, or as a point-scalar body states them
@@ -25936,7 +26001,9 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 ///   leaning furthest from both wedges ([`wedges_apart`]); against any
 ///   other presentation (a sphere's pole read as its chart's collapsed
 ///   side, a curve through the vertex), where a face has no corner
-///   axes, `n` across the faces' two headings. Two corners the wedge
+///   axes, `n` across the faces' two headings, and beside it the plane
+///   leaning furthest from every direction the two are read to leave in,
+///   where one is a side collapsed to the vertex ([`fans_apart`]). Two corners the wedge
 ///   plane does not part get no plane: any plane [`sign_on`] reads
 ///   departing both of their rectangles parts their axes, so the wedge
 ///   plane is missing only where those axes part by a least cosine
@@ -26103,7 +26170,7 @@ fn planes_through(
     }
     let lines: Option<Vec<(Point3<Interval>, Vec3<Interval>)>> =
         rims.iter().map(|r| anchored::line(r)).collect();
-    let plane = || {
+    let planes = || -> Option<Vec<(Psi, On)>> {
         let headings = || {
             let q0 = pmid(anchor(x, near)?);
             Some((heading(px, q0)?, heading(py, q0)?))
@@ -26133,7 +26200,7 @@ fn planes_through(
             let (plane, _) = about(r0)?;
             let (exact, other): (Vec<&Rim>, Vec<&Rim>) =
                 rims.iter().partition(|s| one_stored_line(r0, s));
-            return Some((plane.bare(), banded_on(through(&exact), &other)));
+            return Some(vec![(plane.bare(), banded_on(through(&exact), &other))]);
         }
         match (lines.as_slice(), rims.as_slice()) {
             ([], []) => {
@@ -26141,11 +26208,14 @@ fn planes_through(
                 // ([`one_shared_vertex`] argues it).
                 let v = *near.vertices.first()?;
                 let q = *b.vertices.get(&v)?;
-                let n = match (&px.zero, &py.zero) {
-                    (Zero::Point(..), Zero::Point(..)) => wedges_apart(px, py)?,
+                let normals = match (&px.zero, &py.zero) {
+                    (Zero::Point(..), Zero::Point(..)) => vec![wedges_apart(px, py)?],
                     _ => {
-                        let (hx, hy) = headings()?;
-                        unit(hx - hy)?
+                        let across = headings().and_then(|(hx, hy)| unit(hx - hy));
+                        across
+                            .into_iter()
+                            .chain(fans_apart(px, py, pmid(q)))
+                            .collect()
                     }
                 };
                 let on = On {
@@ -26155,19 +26225,32 @@ fn planes_through(
                     run: None,
                     banded: Banded::default(),
                 };
-                Some((Psi::Anchored(anchored::Anchored::at(v, q, lift(n))), on))
+                let through = |n| Psi::Anchored(anchored::Anchored::at(v, q, lift(n)));
+                Some(
+                    normals
+                        .into_iter()
+                        .map(|n| (through(n), on.clone()))
+                        .collect(),
+                )
             }
-            ([_], [r]) => about(r).map(|(plane, on)| (Psi::Anchored(plane), on)),
+            ([_], [r]) => about(r).map(|(plane, on)| vec![(Psi::Anchored(plane), on)]),
             ([(q, d), (_, e)], [r, s])
                 if !near.vertices.is_empty() && r.ends.iter().any(|v| s.ends.contains(v)) =>
             {
-                Some((
-                    Psi::Linear {
-                        n: d.cross(*e),
-                        q: *q,
-                    },
-                    through(&[*r, *s]),
-                ))
+                let both = Psi::Linear {
+                    n: d.cross(*e),
+                    q: *q,
+                };
+                let each = [*r, *s]
+                    .into_iter()
+                    .filter_map(about)
+                    .map(|(plane, on)| (Psi::Anchored(plane), on));
+                Some(
+                    [(both, through(&[*r, *s]))]
+                        .into_iter()
+                        .chain(each)
+                        .collect(),
+                )
             }
             ([(q, d), (p, e)], [r, s])
                 if one_line(*d, *e) || stated_parallel(r, s) || line_alike(*d, *e) =>
@@ -26177,18 +26260,18 @@ fn planes_through(
                 } else {
                     banded_on(through(&[*r]), &[*s])
                 };
-                Some((
+                Some(vec![(
                     Psi::Linear {
                         n: d.cross(*p - *q),
                         q: *q,
                     },
                     on,
-                ))
+                )])
             }
             _ => None,
         }
     };
-    plane().into_iter().collect()
+    planes().unwrap_or_default()
 }
 
 /// **A plane separator that holds a piece of the boundary by its
@@ -63951,17 +64034,16 @@ mod presentation_rows {
             Some(RunEdge::new(Curve3::line(a, dir), (iv0(0.0), len)))
         };
         let apex = origin();
-        let (p0, p1) = (p3(s2, 0.0, s2), p3(0.0, -s2, s2));
+        let p0 = p3(s2, 0.0, s2);
         // The plane's second edge ends at `q`, its chart point `far`.
         let q = p3(far.1, 0.0, far.0);
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
-                apex,
-                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-            ),
-            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
-        };
+        let (cone, c) = cone_sector(
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0],
+            (0.0, 1.5 * pi),
+            [[s2, 0.0, s2], [0.0, -s2, s2]],
+            3,
+        );
         let plane = Surface::Plane {
             frame: geom::Frame::new(
                 apex,
@@ -63969,45 +64051,6 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
             ),
         };
-        let mut c = Boundary {
-            closes: false,
-            unmet: None,
-            loops: [None; 2],
-            corners: Vec::new(),
-            sense: geom_brep::FaceSense::ALONG,
-            edges: vec![
-                rim(1, [1, 2], Axis::U, 0.0, (0.0, 0.0), (0.0, 1.0)),
-                rim(
-                    2,
-                    [1, 3],
-                    Axis::U,
-                    1.5 * pi,
-                    (1.5 * pi, 0.0),
-                    (1.5 * pi, 1.0),
-                ),
-                rim(3, [2, 3], Axis::V, 1.0, (0.0, 1.0), (1.5 * pi, 1.0)),
-            ],
-            vertices: BTreeMap::from([(vertex(1), apex), (vertex(2), p0), (vertex(3), p1)]),
-            extent: Some([(0.0, 1.5 * pi), (0.0, 1.0)]),
-            walk: None,
-            facts: None,
-        }
-        .with_runs()
-        .with_singular(&[vertex(1)]);
-        c.edges[0].arc = line(apex, p0);
-        c.edges[0].uses[0].plus = false;
-        c.edges[1].arc = line(apex, p1);
-        // The rim: the circle at `v = 1` from `p0` to `p1`, run back.
-        c.edges[2].arc = Some(RunEdge::new(
-            Curve3::circle(
-                p3(0.0, 0.0, s2),
-                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                geom_core::Size::fixture(iv0(s2)),
-                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-            ),
-            (iv0(0.0), iv0(1.5 * pi)),
-        ));
-        c.edges[2].uses[0].plus = false;
         let unread = |n: u64, ends: [u64; 2], arc, plus| Rim {
             key: edge(n),
             arc,
@@ -64097,6 +64140,256 @@ mod presentation_rows {
             !matches!(got, Outcome::Certified { .. }),
             "the faces meet along the ruling at u = π: {got:?}"
         );
+    }
+
+    /// A sector of the 45° cone from the origin about `axis`, `u` read from
+    /// `xref`, over `u ∈ us`, `v ∈ [0, 1]`: its apex vertex 1, its rulings
+    /// edges 1 and 2 to vertices 2 and 3 at `ends`, and its rim edge `rim_key`.
+    fn cone_sector(
+        axis: [f64; 3],
+        xref: [f64; 3],
+        us: (f64, f64),
+        ends: [[f64; 3]; 2],
+        rim_key: u64,
+    ) -> (Surface<Interval>, Boundary) {
+        let s2 = core::f64::consts::FRAC_1_SQRT_2;
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let ends = ends.map(|p| origin() + v3(p));
+        let line = |b: Point3<Interval>| {
+            let (dir, len) = geom_core::UnitVec3::chord(b - origin());
+            Some(RunEdge::new(Curve3::line(origin(), dir), (iv0(0.0), len)))
+        };
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(origin(), v3(axis), v3(xref)),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+        };
+        let mut b = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![
+                rim(1, [1, 2], Axis::U, us.0, (us.0, 0.0), (us.0, 1.0)),
+                rim(2, [1, 3], Axis::U, us.1, (us.1, 0.0), (us.1, 1.0)),
+                rim(rim_key, [2, 3], Axis::V, 1.0, (us.0, 1.0), (us.1, 1.0)),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), origin()),
+                (vertex(2), ends[0]),
+                (vertex(3), ends[1]),
+            ]),
+            extent: Some([us, (0.0, 1.0)]),
+            walk: None,
+            facts: None,
+        };
+        b.edges[0].arc = line(ends[0]);
+        b.edges[0].uses[0].plus = false;
+        b.edges[1].arc = line(ends[1]);
+        b.edges[2].arc = Some(RunEdge::new(
+            Curve3::circle(
+                origin() + v3(axis) * iv0(s2),
+                v3(axis),
+                geom_core::Size::fixture(iv0(s2)),
+                v3(xref),
+            ),
+            (iv0(us.0), iv0(us.1)),
+        ));
+        b.edges[2].uses[0].plus = false;
+        let b = b
+            .with_runs()
+            .with_vertex_runs(&[vertex(1)])
+            .with_singular(&[vertex(1)]);
+        (cone, b)
+    }
+
+    /// [`certify_pair`] of two faces' cells at the apex, vertex 1 of both,
+    /// their first two edges near it and `edges` of those shared.
+    fn at_the_apex(
+        a: (&Surface<Interval>, &Boundary, (f64, f64), (f64, f64)),
+        b: (&Surface<Interval>, &Boundary, (f64, f64), (f64, f64)),
+        edges: Vec<(usize, usize)>,
+    ) -> [Outcome; 2] {
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let of = |n, (surface, boundary, u, v)| Piece {
+            toward: None,
+            face: face(n),
+            surface,
+            whole: false,
+            boundary,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let (x, y) = (of(1, a), of(2, b));
+        let near = |edges| Near {
+            edges,
+            vertices: vec![vertex(1)],
+        };
+        let turned = edges.iter().map(|&(i, j)| (j, i)).collect();
+        [
+            certify_pair(&x, &y, &near(edges), band()),
+            certify_pair(&y, &x, &near(turned), band()),
+        ]
+    }
+
+    /// The plane `y = 0` charted `(z, x)`, and on it the triangle from the
+    /// apex along the directions `turns` from the axis toward `−x`, sharing
+    /// no edge with [`cone_sector`]: read at the apex against the cone's
+    /// ruling at `u = π`, 45° from the axis, over `u ∈ π + about`.
+    fn a_corner_beside_a_ruling(turns: [f64; 2], about: (f64, f64)) -> [Outcome; 2] {
+        let pi = core::f64::consts::PI;
+        let s2 = core::f64::consts::FRAC_1_SQRT_2;
+        let (cone, c) = cone_sector(
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 0.0],
+            (0.0, 1.5 * pi),
+            [[s2, 0.0, s2], [0.0, -s2, s2]],
+            3,
+        );
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+            ),
+        };
+        let [p, q] = turns.map(|t| {
+            let t = t.to_radians();
+            Point3::new(iv0(-t.sin()), iv0(0.0), iv0(t.cos()))
+        });
+        let side = |n: u64, ends: [u64; 2], a: Point3<Interval>, b: Point3<Interval>, plus| {
+            let (dir, len) = geom_core::UnitVec3::chord(b - a);
+            Rim {
+                key: edge(n),
+                arc: Some(RunEdge::new(Curve3::line(a, dir), (iv0(0.0), len))),
+                ends: ends.map(vertex),
+                uses: vec![Use {
+                    plus,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                }],
+                ..Rim::bare()
+            }
+        };
+        let w = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![
+                side(4, [1, 4], origin(), p, false),
+                side(5, [1, 5], origin(), q, true),
+                side(6, [5, 4], q, p, true),
+            ],
+            vertices: BTreeMap::from([(vertex(1), origin()), (vertex(4), p), (vertex(5), q)]),
+            extent: None,
+            walk: None,
+            facts: None,
+        }
+        .with_runs()
+        .with_vertex_runs(&[vertex(1)]);
+        at_the_apex(
+            (&plane, &w, (-1e-3, 1e-3), (-1e-3, 1e-3)),
+            (&cone, &c, (pi + about.0, pi + about.1), (0.0, 1e-3)),
+            Vec::new(),
+        )
+    }
+
+    /// **A plane's corner standing beside a cone's ruling at its apex is
+    /// parted from the cone by the directions the two leave it in**
+    /// ([`fans_apart`]): the plane's quarter from 10° outside the ruling, whose
+    /// middle stands 55° off it, so that the plane across the two headings
+    /// cuts the quarter's near edge in cells of any size. And a quarter that
+    /// holds the ruling, or runs along it, meets the cone there and is parted
+    /// in neither order. A cell of the cone more than a radian wide, most of
+    /// it to one side of the ruling, is parted from the quarter too. Red if
+    /// the headings' plane alone is tried.
+    #[test]
+    fn a_corner_beside_a_cones_ruling_is_parted_at_the_apex() {
+        let certified = |got: &[Outcome; 2]| {
+            got.each_ref()
+                .map(|o| matches!(o, Outcome::Certified { .. }))
+        };
+        for (turns, want, what) in [
+            ([55.0, 145.0], true, "10° outside the ruling"),
+            ([46.0, 136.0], true, "1° outside it"),
+            ([35.0, 125.0], false, "holding it"),
+            ([44.0, 134.0], false, "holding it, 1° in"),
+            ([45.0, 135.0], false, "along it"),
+        ] {
+            let got = a_corner_beside_a_ruling(turns, (-3e-3, 3e-3));
+            assert_eq!(certified(&got), [want; 2], "{what}: {got:?}");
+        }
+        let got = a_corner_beside_a_ruling([60.0, 150.0], (-0.2, 1.2));
+        assert_eq!(certified(&got), [true; 2], "a wide cell: {got:?}");
+    }
+
+    /// Two 45° cones from one apex, their axes `z` and `0.6` from it toward
+    /// `x`, and of each the sector on the `+x` side of the two rulings they
+    /// share, which bound it: the first inside the second, the second outside
+    /// the first. `same` reads the first cone's sector for both, under keys of
+    /// its own. Read at the apex in the cells `width` wide beside the ruling on
+    /// the `+y` side.
+    fn two_cones_beside_a_shared_ruling(same: bool, width: f64) -> [Outcome; 2] {
+        let turn = 0.6f64;
+        let half = 0.5 * turn;
+        // The shared rulings' directions: `cos β` along the axes' bisector,
+        // `± sin β` along `y`.
+        let cb = core::f64::consts::FRAC_1_SQRT_2 / half.cos();
+        let sb = (1.0 - cb * cb).sqrt();
+        let ray = |s: f64| [cb * half.sin(), s * sb, cb * half.cos()];
+        let ends = [ray(-1.0), ray(1.0)];
+        let inner = sb.atan2(cb * half.sin());
+        let outer = core::f64::consts::PI - inner;
+        let first = |k| cone_sector([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], (-inner, inner), ends, k);
+        let (s, a) = first(3);
+        let (t, b, high) = if same {
+            let (t, b) = first(4);
+            (t, b, inner)
+        } else {
+            let (t, b) = cone_sector(
+                [turn.sin(), 0.0, turn.cos()],
+                [turn.cos(), 0.0, -turn.sin()],
+                (-outer, outer),
+                ends,
+                4,
+            );
+            (t, b, outer)
+        };
+        at_the_apex(
+            (&s, &a, (inner - width, inner), (0.0, 1e-3)),
+            (&t, &b, (high - width, high), (0.0, 1e-3)),
+            vec![(0, 0), (1, 1)],
+        )
+    }
+
+    /// **Two cones' faces to one side of the plane through the two rulings
+    /// they share are parted beside one by a plane through it**
+    /// ([`planes_through`]'s two line edges with a common end): at the apex
+    /// both rulings are near, and the plane through both has both faces on one
+    /// side. Two faces of one cone there, which are one surface, are parted by
+    /// none. Red if only the plane through both is tried.
+    #[test]
+    fn two_cones_beside_one_of_two_shared_rulings_are_parted_at_the_apex() {
+        for width in [0.1, 1e-2] {
+            let got = two_cones_beside_a_shared_ruling(false, width);
+            assert!(
+                got.iter().all(|o| matches!(o, Outcome::Certified { .. })),
+                "{width} beside the ruling: {got:?}"
+            );
+            let got = two_cones_beside_a_shared_ruling(true, width);
+            assert!(
+                !got.iter().any(|o| matches!(o, Outcome::Certified { .. })),
+                "one surface, {width} beside the ruling: {got:?}"
+            );
+        }
     }
 
     /// **The one-shared-vertex arm reads a corner at its vertex by its
