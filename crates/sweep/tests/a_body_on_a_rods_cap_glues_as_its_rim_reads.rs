@@ -554,6 +554,7 @@ mod zz_cuts {
                 if std::env::var("ZZ_QUICK").is_ok() {
                     for (x, y) in [(&stub, top), (top, &stub)] {
                         let t0 = std::time::Instant::now();
+                        if let Ok(p) = std::env::var("RW_LOG") { use std::io::Write; let _ = writeln!(std::fs::OpenOptions::new().append(true).create(true).open(p).unwrap(), "U {what} {t}"); }
                         let r = topo::union(x, y, Tol::witness());
                         let ms = t0.elapsed().as_millis();
                         let r = match r { Ok(BooleanResult::Body(b)) => format!("built {} solids {} faces", b.body.solids().count(), b.body.faces().count()), Ok(_) => "none".into(), Err(e) => format!("REFUSED {:?}", e.kind()) };
