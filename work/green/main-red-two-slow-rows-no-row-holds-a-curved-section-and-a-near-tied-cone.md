@@ -5,7 +5,7 @@ title: Main red: the plane's section reading at the least eps answers a wall it 
 status: open
 opened: 2026-12-24
 priority: P1
-cost: S
+cost: M
 ---
 
 
