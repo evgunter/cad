@@ -1072,7 +1072,8 @@ fn a_feature_of_all_but_a_member_leaves_that_member() {
 
 /// **A family less a member goes on leaving it out when it comes into the
 /// world**, by the button that answers a product reading bodies outside
-/// it. Red if the copy comes in whole.
+/// it: moved there itself, or read as the copy that stands there. Red if
+/// either comes in whole.
 #[test]
 fn a_family_less_a_member_comes_into_the_world_less_it() {
     let tol = Tol::witness();
@@ -1088,41 +1089,81 @@ fn a_family_less_a_member_comes_into_the_world_less_it() {
         value: pncad::document::SlotValue::Read(space.into()),
         fresh: Vec::new(),
     };
-    let doc = pncad::document::apply(&doc, &away, tol).expect("the family leaves");
-    let mut session = common::inline_without_door(doc.doc, tol);
-    session.pump();
-    let outcome = session.perform(SessionOp::ProductIntoWorld);
-    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
-    session.pump();
-    let got = product_volume(&session, "brought in");
-    assert!(near(got, 2.0 * volume(A) + volume(D)), "{got}");
+    let away = pncad::document::apply(&doc, &away, tol).expect("the family leaves");
+    let copied = placed_each(&away.doc, family);
+    for (what, doc) in [("moved", away.doc), ("its copy", copied)] {
+        let mut session = common::inline_without_door(doc, tol);
+        session.pump();
+        let outcome = session.perform(SessionOp::ProductIntoWorld);
+        assert!(outcome.refusal.is_none(), "{what}: {:?}", outcome.refusal);
+        session.pump();
+        let got = product_volume(&session, what);
+        assert!(near(got, 2.0 * volume(A) + volume(D)), "{what}: {got}");
+    }
+}
+
+/// `doc` with each member of `family` placed in the world, a family of
+/// copies.
+fn placed_each(doc: &Doc<ProfileProgram>, family: RecipeNodeId) -> Doc<ProfileProgram> {
+    let tol = Tol::witness();
+    let read = doc.output(family, 0).expect("the family");
+    let binder = doc.yielding(read).expect("a binder yields it");
+    let own = doc.binder_indices(binder).into_iter();
+    let own = own.map(|index| Formula::var(index, pncad::prelude::Dimension::Count));
+    let place = Node::place(
+        BodyRead::indexed(Operand::Var(read), own.collect::<Vec<_>>()),
+        Operand::Var(pncad::document::VarId::WORLD),
+        pncad::document::stand().bundle(),
+    );
+    let (doc, copies) = common::inserted(doc, place, tol);
+    let yields = DocEdit::yielding_more(&doc, binder, &doc.outputs(copies));
+    let doc = pncad::document::apply(&doc, &yields, tol);
+    doc.expect("the binder yields the copies").doc
 }
 
 /// **One member of a family split leaves the others in the slot**, its
-/// halves beside them, and writes no list that nothing reads. Red if the
-/// `⊔` of the halves is written where the slot does not come to read it.
+/// halves beside them, two entries. A `⊔` of the halves is written only
+/// where a copy of the member could be pointed at it. Red if it is written
+/// with nothing to read it, or if the product comes to list it.
 #[test]
 fn one_member_split_leaves_the_others_in_the_slot() {
     let stage = stage();
     let family = stage.family;
-    let mut session = making(&stage.doc, family.into());
-    let plane = common::cut_across(&session, stage.beside, A[2] / 2.0);
     let target = Operand::source(member(family, 1));
-    let split = SessionOp::AddSplit { target, plane };
-    let before = session.committed_doc().ids().len();
-    let want = 3.0 * volume(A);
-    pressed(
-        &mut session,
-        split,
-        "split",
-        want,
-        Out::Nothing,
-        |doc, made| {
-            let made = made.expect("a split");
-            assert_eq!(listed(doc), [less(family, 1), only(made, 0), only(made, 1)]);
-            assert_eq!(doc.ids().len(), before + 2, "the split and the list");
-        },
-    );
+    let copy = common::world_place(target.clone());
+    let (copied, copy) = common::inserted(&stage.doc, copy, Tol::witness());
+    // The member as a named variable, which the copy reads too.
+    let source = copied.copied_read(copy).expect("the copy's source");
+    let name = DocEdit::RenameVar {
+        var: source.into(),
+        name: Some(pncad::document::VarName::from_static("second")),
+    };
+    let copied = pncad::document::apply(&copied, &name, Tol::witness());
+    let copied = copied.expect("the source is named").doc;
+    let copied = drawn::pinned(copied, copy, &drawn::translated([0.0, 0.4, 0.0]));
+    for (what, doc, target, more) in [
+        ("alone", &stage.doc, target, 2),
+        ("copied", &copied, Operand::Var(source), 3),
+    ] {
+        let mut session = making(doc, family.into());
+        let plane = common::cut_across(&session, stage.beside, A[2] / 2.0);
+        let split = SessionOp::AddSplit { target, plane };
+        let before = session.committed_doc().ids().len();
+        let want = 3.0 * volume(A);
+        pressed(
+            &mut session,
+            split,
+            what,
+            want,
+            Out::Nothing,
+            |doc, made| {
+                let made = made.expect("a split");
+                let halves = [less(family, 1), only(made, 0), only(made, 1)];
+                assert_eq!(listed(doc), halves, "{what}");
+                assert_eq!(doc.ids().len(), before + more, "{what}");
+            },
+        );
+    }
 }
 
 /// The boolean tool on `op` with a click on the drawn member 0 of `family`,
