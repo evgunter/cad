@@ -2830,3 +2830,9 @@ step, that the dual has no such door at all.
 - **The fork on a bound inside a margin's arithmetic ended agreed after four rounds**, three designers, each of whom moved more than once. Nothing for Ev: PR 8421's clause 3 had settled where a lane computes over a box. The decision is `briefs/fork-bound/decision.md` on `scalar/briefs` @ `f673909b88d`, and the rows carry it.
 - **Dispatched:** `scalar/a-bound-answers-the-side-it-bounds` (P1's), `scalar/held-is-arithmetic-over-a-bound`, and `scalar/the-last-numbers-with-no-tangent` (three marks that no unit had). Each M, single full. Check 4's envelope and the volume follow them.
 - The places lane has its last five marks free.
+
+## 2026-12-24 23:13Z: three small rulings for lanes in flight
+
+- **No bracket read on `ScalarLanes`'s value channel.** The blend meter's cells are places, so their readings go to `T::Value`, and the readings take brackets. Asking `Value: Bounds` of `ScalarLanes` would give the read to about 550 generics (`real.rs`, the named compound bound). `Bounds` itself hands it on instead, by a method in the certify half's shape: it grants nothing to code that has not marked its `Bounds` already. If rustc or the half needs more, the three marks stay.
+- **A ruling cell's angle is not only decided on.** The lane read it through: a cone pair's crossing is built from it and leaves as a `T`. The two marks stay, and two rows come of it (the ruling sweep on the value channel; a crossing's angle).
+- **PR 10877's frozen head does not build `sweep`'s tests** (three patterns without the new field). The lane found it and pushed the fix, tests only (`0bf11e55b`); the review keeps its head.
