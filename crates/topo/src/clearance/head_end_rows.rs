@@ -113,7 +113,8 @@ fn read<
             let (a, b) = (head.reached.min(edge.far()), head.reached.max(edge.far()));
             let at = |x: f64| Interval::from_bounds(x, x);
             let rest = (a < b).then(|| {
-                let part = PartAt::Edge(curve, (at(a), at(b)));
+                let left = geom_brep::RunEdge::new(curve.clone(), (at(a), at(b)));
+                let part = PartAt::Edge(&left);
                 read_to_face(&part, w, boundary, regions, band(), super::STALL_CUTS)
             });
             Got { head, pieces, rest }

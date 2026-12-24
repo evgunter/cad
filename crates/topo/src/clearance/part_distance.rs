@@ -5242,10 +5242,10 @@ pub(super) mod rows {
         let (carrier, span) = piece([0.5, 0.5, 1.0], [0.5, 0.5, 2.0]);
         let at = |x: f64| Interval::from_bounds(x, x);
         let edge = crate::EdgeKey::default();
+        let whole = geom_brep::RunEdge::new(carrier, (at(span.0), at(span.1)));
         let rest = crate::injective::near_run::Rest {
             key: edge,
-            carrier: &carrier,
-            span: (at(span.0), at(span.1)),
+            edge: &whole,
             on: [true, true],
         };
         let read = |heads| {
