@@ -263,15 +263,6 @@ pub enum BooleanDecision {
     /// (`BooleanDecision::LineWedges`), or refuse the reversal
     /// ([`crate::RevertError`]).
     LineEdges,
-    /// Whether two straight edges on one line overlap, read past the
-    /// rounding their projections carry (`census::collinear_overlaps`
-    /// on edges kilometres long at a fine tolerance): the order of their
-    /// ends along the line, and the overlap's length, each decided at its
-    /// value less and plus that rounding. In band, the reading is the
-    /// representation's precision at the edges' length, not a
-    /// near-coincidence of the geometry: no move apart reaches it, and
-    /// the lever is shorter edges (`census::SPAN_PRECISION_RECOURSE`).
-    LineSpanPrecision,
     /// The order along an edge of the result that lies in a face along
     /// part of its length (`slit::divide`) of the points it is divided
     /// at, where it crosses the face's boundary, and of each vertex a
@@ -842,10 +833,6 @@ const CLOSED_DISC_LEVER: &str = geom_core::move_lever!(
                                  larger than the tolerance and the face's outline lies clearly off \
                                  its plane"
 );
-
-/// [`BooleanDecision::LineSpanPrecision`]' lever: the precision limit's
-/// recourse, never a move apart.
-const LINE_SPAN_PRECISION_LEVER: &str = crate::census::SPAN_PRECISION_RECOURSE;
 
 /// [`BooleanDecision::LineWedges`]' lever.
 const LINE_WEDGES_LEVER: &str = geom_core::move_lever!(
@@ -1423,9 +1410,6 @@ impl BooleanDecision {
                  their curvature"
             }
             Self::LineEdges => "whether two straight edges lie on one line along a length",
-            Self::LineSpanPrecision => {
-                "whether two long straight edges on one line overlap, read past their ends' rounding"
-            }
             Self::PartingOrder => {
                 "the order of the points an edge running past a face is divided at"
             }
@@ -1645,7 +1629,6 @@ impl BooleanDecision {
             Self::SeamWedge => Ending::Sized(SEAM_WEDGE),
             Self::SeamJet => Ending::Sized(SEAM_JET),
             Self::LineEdges => Ending::Lever(LINE_EDGES_LEVER),
-            Self::LineSpanPrecision => Ending::Lever(LINE_SPAN_PRECISION_LEVER),
             Self::PartingOrder => Ending::Lever(PARTING_ORDER_LEVER),
             Self::ClosedDisc => Ending::Lever(CLOSED_DISC_LEVER),
             Self::RiderPass => Ending::Lever(RIDER_PASS_LEVER),
@@ -1968,7 +1951,6 @@ pub(in crate::boolean) mod tests {
                 }
                 BooleanDecisionKind::Census => [
                     crate::CensusDecision::Touch,
-                    crate::CensusDecision::SpanOverlap,
                     crate::CensusDecision::FacesTouch,
                     crate::CensusDecision::RegionsOverlap,
                 ]
@@ -2009,7 +1991,6 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::SeamWedge => vec![BooleanDecision::SeamWedge],
                 BooleanDecisionKind::SeamJet => vec![BooleanDecision::SeamJet],
                 BooleanDecisionKind::LineEdges => vec![BooleanDecision::LineEdges],
-                BooleanDecisionKind::LineSpanPrecision => vec![BooleanDecision::LineSpanPrecision],
                 BooleanDecisionKind::PartingOrder => vec![BooleanDecision::PartingOrder],
                 BooleanDecisionKind::ClosedDisc => vec![BooleanDecision::ClosedDisc],
                 BooleanDecisionKind::RiderPass => vec![BooleanDecision::RiderPass],
@@ -2403,14 +2384,6 @@ pub(in crate::boolean) mod tests {
                 Ending::Lever(
                     "Recourse: move the geometry so the straight edges along that line clearly \
                      stand apart",
-                ),
-            ),
-            BooleanDecision::LineSpanPrecision => (
-                "whether two long straight edges on one line overlap, read past their ends' rounding",
-                Ending::Lever(
-                    "Recourse: make the straight edges along that line shorter, splitting them \
-                     where they run long: at their length, their ends' rounding passes this \
-                     tolerance's room",
                 ),
             ),
             BooleanDecision::PartingOrder => (
@@ -3853,6 +3826,7 @@ pub(in crate::boolean) mod tests {
         ));
         raises::<crate::FateRead>(sectors);
         raises::<crate::LineWedgeRead>(BooleanDecision::LineWedges);
+        raises::<geom_brep::ConicBendRead>(BooleanDecision::ConicBend);
         raises::<crate::ArcOrderRead>(BooleanDecision::Coincidence(
             Coincide::EdgeOnCurvedFace,
             DeclarationRead::Moot,
@@ -4255,7 +4229,29 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// The pierce's readings ask two questions, each reading one.
+    /// A touch's overlap raises under its locus's coincidence, with the read
+    /// its site hands over.
+    #[test]
+    fn a_touchs_overlap_raises_under_its_locus() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        let escalation = crate::validate::decide(
+            crate::TouchLocusRead::LineOverlap,
+            geom_core::Margin::of(mid),
+            b,
+        )
+        .expect_err("a margin inside the band");
+        assert_eq!(
+            BooleanError::with_read(escalation, Some(spent)).escalated(),
+            Some((
+                BooleanDecision::Coincidence(Coincide::TangentLocus, spent),
+                escalation.erased()
+            ))
+        );
+    }
+
+    /// The pierce's readings ask three questions, each reading one.
     #[test]
     fn a_pierce_reading_raises_under_its_own_question() {
         use crate::VertexGlueRead as R;
@@ -4270,6 +4266,10 @@ pub(in crate::boolean) mod tests {
             (R::PierceGermLine, sectors),
             (R::NodeCapsParallel, sectors),
             (R::HeldPierceCurved, BooleanDecision::PierceCurvature),
+            (
+                R::HeldOnCurved,
+                BooleanDecision::Coincidence(Coincide::VertexOnFace, DeclarationRead::Moot),
+            ),
         ] {
             let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
                 .expect_err("a margin inside the band");

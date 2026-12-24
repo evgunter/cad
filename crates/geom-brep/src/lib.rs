@@ -212,15 +212,15 @@ pub use description::{
 };
 pub use dihedral::WedgeRead;
 pub use dihedral::{
-    AlignmentReading, Convexity, Corner, DIHEDRAL_ARM, DIHEDRAL_ARM_CLAUSE, DIHEDRAL_ARM_NOUN,
-    DIHEDRAL_WEDGE_ROWS, Dihedral, DihedralClass, GradientAlignment, MATERIAL_PAIRING,
-    MATERIAL_PAIRING_CLAUSE, MaterialPairing, MixedStations, MustCarryDescription,
-    MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict, PairRefusal, RestLocus,
-    SeamEscalation, SeamFace, SecondOrder, SmoothJoin, Station, Tangency, WedgeEnd,
-    WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported, classify_seam,
-    folded_lever, folded_lever_arm, gradient_alignment, material_kappa_rel, must_carry_description,
-    must_carry_over_edge, must_carry_reads, reask_chart, reask_pair, rest_locus,
-    tangent_second_order,
+    AlignmentReading, AlignmentUnread, Convexity, Corner, DIHEDRAL_ARM, DIHEDRAL_ARM_CLAUSE,
+    DIHEDRAL_ARM_NOUN, DIHEDRAL_WEDGE_ROWS, Dihedral, DihedralClass, GradientAlignment,
+    MATERIAL_PAIRING, MATERIAL_PAIRING_CLAUSE, MaterialPairing, MixedStations,
+    MustCarryDescription, MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict,
+    PairRefusal, RestLocus, SeamEscalation, SeamFace, SecondOrder, SmoothJoin, Station, Tangency,
+    WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported,
+    classify_seam, folded_lever, folded_lever_arm, gradient_alignment, material_kappa_rel,
+    must_carry_description, must_carry_over_edge, must_carry_reads, reask_chart, reask_pair,
+    rest_locus, tangent_second_order,
 };
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
@@ -402,13 +402,13 @@ pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
     ChartLayout, ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane,
     Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection,
-    JetFrame, ReachBound, SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionReading,
-    SectionRoot, SettlingRefusal, SplineRect, SsiBoundaryContact, SsiBranch, SsiCertificate,
+    JetFrame, SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionAt, SectionReading,
+    SectionRoot, SettleStop, SplineRect, SsiBoundaryContact, SsiBranch, SsiCertificate,
     SsiDecision, SsiDomain, SsiError, SsiLimb, SsiOperand, SsiOutcome, SsiTube, StepFault,
-    StepperMode, TangentPair, TorusPair, TraceDecision, TubeDegeneracy, boundary_section,
-    certify_rung3, cone_torus_ssi, cylinder_sphere_ssi, cylinder_torus_ssi, idealized_trace_r3,
-    march_cone_torus, march_cylinder_torus, march_torus_torus, plane_nurbs_ssi, sphere_torus_ssi,
-    spline_is_c1_in, spline_jet, torus_torus_ssi, trace_plane_nurbs_uncertified,
+    StepperMode, TangentPair, TorusPair, TraceDecision, TubeDegeneracy, Unsettled,
+    boundary_section, certify_rung3, cone_torus_ssi, cylinder_sphere_ssi, cylinder_torus_ssi,
+    idealized_trace_r3, march_cone_torus, march_cylinder_torus, march_torus_torus, plane_nurbs_ssi,
+    sphere_torus_ssi, spline_is_c1_in, spline_jet, torus_torus_ssi, trace_plane_nurbs_uncertified,
 };
 pub use ssi::{BoundaryRead, MarchRead, PairTangency, PartnerZeroRead, SectionLimbRead};
 #[cfg(any(test, feature = "test-support"))]

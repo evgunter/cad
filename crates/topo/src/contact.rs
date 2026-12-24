@@ -18,8 +18,6 @@ use crate::entity::FaceKey;
 geom_core::decisions! {
     /// Whether a claimed tangent contact holds.
     pub enum ContactVerifyRead {
-        /// Which way the two bend apart.
-        BendSign,
         /// The two carriers touch.
         Touch,
         /// The two part at second order.
@@ -28,8 +26,6 @@ geom_core::decisions! {
         Opposed,
         /// The two normals are parallel.
         Parallel,
-        /// The two part at second order at a point.
-        SecondOrderAt,
         /// The two faces share a run of the locus.
         Overlap,
         /// The two normals are not parallel.
@@ -40,6 +36,17 @@ geom_core::decisions! {
         OffSecond,
         /// The two faces' runs meet.
         Gap,
+    }
+}
+
+geom_core::decisions! {
+    /// The tangent table's readings that no refusal is raised under: an
+    /// undecided one is no evidence, and the table's own reading stands.
+    pub enum ContactVerifyUnraisedRead {
+        /// Which way the two bend apart at a station.
+        BendSign,
+        /// The two part at second order at a sample, its drift left out.
+        SecondOrderAt,
     }
 }
 
@@ -509,7 +516,7 @@ pub enum TangentVerdict {
     /// Ruled out.
     Ruled(TangentRuling),
     /// A reading in band.
-    InBand(Indeterminate),
+    InBand(crate::TangentInBand),
     /// Outside what the certificate reaches.
     NotCertifiable(Uncertified),
 }
