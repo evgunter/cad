@@ -217,5 +217,7 @@ second pose of the bar; the seamed cap, two torus faces each sharing one
 circle, was not asked again. Its top circle is an unshared edge clear of the
 plane on the bend's side, which the reading takes.
 
-Left to other rows: the length is still halved where a flat end cap meets the
+Left to other rows: four unions of `review_curved` at ε 1e-6, two of them named
+above as not traced, still spend the budget
+(`embedgate/four-review-curved-unions-spend-the-pair-budget-at-1e-6`); and the length is still halved where a flat end cap meets the
 cut (`embedgate/a-slivers-flat-end-cap-and-its-cut-share-a-chord-and-split-thousands-of-times-to-part`).
