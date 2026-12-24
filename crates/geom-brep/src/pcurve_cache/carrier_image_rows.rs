@@ -1376,71 +1376,6 @@ fn a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band() {
     }
 }
 
-/// **An image refined where its path lands on a side breaks there, however
-/// few rounds would have cleared it without** (`[failure]`: a cap decides
-/// whether there is an answer, never which). The lines of
-/// [`a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band`],
-/// at tolerances of a micrometre to a tenth of a millimetre and overruns
-/// from a thousandth of the band's zero up to it: an image either keeps
-/// its chain, its corner rounded within the share, or holds a knot at its
-/// degree on the landing.
-///
-/// Red against: the break taken only by a second build, once the first has
-/// spent its rounds. Halving to the middle clears these within a dozen or
-/// two, on smooth spans crowded at the landing.
-#[test]
-fn an_image_refined_at_a_landing_breaks_there_in_the_round_that_misses() {
-    use crate::carrier_image::carrier_image;
-    let wall = flat_wall();
-    let (mut kept, mut broken) = (0, 0);
-    // The least image that refines: its chain and the one break.
-    let mut least = usize::MAX;
-    for eps in [1e-6, 1e-5, 1e-4] {
-        let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
-        for (along, from) in [
-            (Vec3::new(1.0, 0.0, 0.0), Point3::new(0.2, 0.0, 0.5)),
-            (Vec3::new(1.0, 0.0, 0.5), Point3::new(0.2, 0.0, 0.3)),
-        ] {
-            let line = Curve3::line(from, geom::stated_direction(along * (1.0 / along.norm())));
-            let (reach, across) = (0.8 * along.norm(), 1.0 / along.norm());
-            for step in 0..=6 {
-                let over = 10.0_f64.powf(-3.0 + 0.5 * f64::from(step)) * band.zero();
-                let span = (0.0, reach + over / across);
-                let image = carrier_image(&line, span, &wall, band)
-                    .unwrap_or_else(|e| panic!("{over:e} m past the side: {e:?}"));
-                if image.control().len() <= CLOSED_FORM_CHAIN {
-                    kept += 1;
-                    continue;
-                }
-                broken += 1;
-                least = least.min(image.control().len());
-                let knots = image.knot_values();
-                let whole = knots
-                    .runs()
-                    .filter(|&(k, m)| k > span.0 && k < span.1 && m == image.degree())
-                    .any(|(k, _)| (k - reach).abs() <= 1e-9 * reach);
-                assert!(
-                    whole,
-                    "at ε = {eps:e}, {over:e} m past the side: refined to {} control points \
-                     with no break at the landing, {reach}: {knots:?}",
-                    image.control().len()
-                );
-            }
-        }
-    }
-    assert!(
-        kept > 0 && broken > 0,
-        "the ladder crosses the share: {kept} kept, {broken} broken"
-    );
-    // The break is the first knot such an image takes. One that waits a
-    // round halves the span first, and has a control point more.
-    assert_eq!(
-        least,
-        CLOSED_FORM_CHAIN + IMAGE_DEGREE,
-        "the first miss at a landing is mended by the break alone"
-    );
-}
-
 /// **A line along a seam is one image, on the side it runs on** (C2).
 /// A ruling of [`closed_wall`] at an azimuth on the seam, and off it to
 /// either side by lengths from far inside the band's zero to five of
@@ -1957,11 +1892,14 @@ fn a_periodic_carrier_is_entered_at_the_middle_of_its_period() {
 /// reaches it is [`a_path_with_more_corners_than_the_image_holds_knots_is_refused_inside_the_band`]'s.
 #[test]
 fn a_miss_at_the_cap_is_refused_inside_the_band() {
-    use crate::carrier_image::{IMAGE_KNOTS, IMAGE_ROUNDS, ImageRefusal, at_cap, capped};
-    assert!(capped(0, 3, 10), "no span can take a knot");
-    assert!(capped(2, IMAGE_ROUNDS, 10), "the rounds are spent");
-    assert!(capped(2, 3, IMAGE_KNOTS - 1), "the knots are spent");
-    assert!(!capped(2, 3, IMAGE_KNOTS - 2), "a round within every cap");
+    use crate::carrier_image::{ImageRefusal, at_cap, capped};
+    assert!(capped(0, (3, 24), (10, 4096)), "no span can take a knot");
+    assert!(capped(2, (24, 24), (10, 4096)), "the rounds are spent");
+    assert!(capped(2, (3, 24), (4095, 4096)), "the knots are spent");
+    assert!(
+        !capped(2, (3, 24), (4094, 4096)),
+        "a round within every bound"
+    );
     let refusal = at_cap(0.5 * band().zero(), band());
     assert!(
         matches!(
@@ -1986,7 +1924,7 @@ fn a_miss_at_the_cap_is_refused_inside_the_band() {
 /// band's zero either side of even spacing: the wall is a plane, and its
 /// chart turns a corner at every knot line. A line across 3200 of them
 /// has a foot path with a corner at each, and a break at each is three
-/// knots, more than the image holds ([`crate::carrier_image::IMAGE_KNOTS`]).
+/// knots, more than the first build adds ([`crate::carrier_image::UNBROKEN_KNOTS`]).
 /// At the cap the image misses the path by less than the band's zero and
 /// more than its share of it, and is refused in limb 2's words.
 ///

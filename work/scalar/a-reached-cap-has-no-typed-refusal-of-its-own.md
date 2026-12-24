@@ -79,8 +79,11 @@ reached, since a larger cap would not help it.
 3. The sites where a spent bound starts another construction. Read in the
    code and not run; no input is known that shows one:
    - `carrier_image`'s second build, with breaks where the path lands on a
-     side: a span that misses where the path lands takes its break in that
-     round;
+     side: the first build's bounds are part of the construction, with
+     constants of their own (`UNBROKEN_ROUNDS`, `UNBROKEN_KNOTS`), and their
+     docs say so. The two builds stay until limb 3 links a tube along a side
+     (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`),
+     since a break at every landing makes edges refuse that certify;
    - limb 2's `HullStop::Work`, which `ssi/refine.rs` answers with a refit
      and `ssi/ends.rs::branches` with the march: part of the construction,
      so its docs say so;
@@ -292,6 +295,17 @@ and its spending is not measured.
   a section or a fit than it costs. 1,128 slow rows reach no recorded door.
   13 of the slow rows ran out of their minute at twice: what they had
   recorded by then is compared.
+- **164 of the 370 outran their 30 s in the base run, and were compared
+  nowhere:** 92 of `sweep`'s, 38 of `topo`'s, 21 of `geom-brep`'s, 12 of
+  `mesh`'s and one of `geom-core`'s. They are named in
+  `capscale/timed-out.txt` on the scratch branch. One of them,
+  `rest_rows::a_leaning_rims_answer_does_not_turn`, is a row that the single
+  build of `carrier_image` broke ("What unit 3 did").
+- **An image was recorded at one door of four:** `pcurve_cache`'s mint. The
+  images of an edge certified at rest (`edge_nurbs.rs`), of a node's end
+  (`ssi/ends.rs`) and of a section's branch (`ssi.rs`) show only through what
+  a recorded door around them answers, and a row that certifies an edge
+  directly has none around it.
 - **The rows are the inputs.** A cap that no row spends is not tested by this.
 - `mesh` is thin: 71 calls of `tessellate`, since most of its rows ask an inner
   function. `MAX_PIECE_ASKS` and `MAX_CORRECTION_ROUNDS` are untested by it.
@@ -313,34 +327,20 @@ The rest:
 
 ### What unit 3 did
 
-**Mended: `carrier_image`.** A span that misses where the path lands on a side
-takes its break there in the round that finds the miss. There is one build, and
-`IMAGE_ROUNDS` caps it. An image that rounds its landing within the share still
-keeps no break. Old and new build side by side over the fast rows at ε = 1e-9
-and 1e-6, and over the slow rows that build an image:
+**`carrier_image` keeps its two builds.** The first takes no break where the
+path lands on a side; its bounds are now `UNBROKEN_ROUNDS` and `UNBROKEN_KNOTS`,
+construction, at the values it shared. `IMAGE_ROUNDS` and `IMAGE_KNOTS` cap the
+second build alone, where spending them refuses. No image moves. The runs above
+name both builds' rounds `IMAGE_ROUNDS`; what moves there is the first build's.
 
-| ε | Images that answer in both, slow rows | Moved | Built before and refuses now | Other doors that moved |
-|---|---|---|---|---|
-| 1e-9 | 651 | 7 | 0 | 0 |
-| 1e-6 | 599 | 19 | 0 | 0 |
-
-No fast row's image moved at either, nor any other door over the 1,879 slow rows
-compared above at 1e-9. The spans, old to new, with the breaks the
-new image holds (the old ones hold none):
-
-| Row | At 1e-9 | At 1e-6 | Row's time, 1e-9 | 1e-6 |
-|---|---|---|---|---|
-| `a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified` | 99 → 81 and 117 → 83, 2 breaks | 37 → 37 and 52 → 31, 2 breaks | 0.94 → 0.88 s | 1.19 → 1.18 s |
-| `a_fan_mev_rebases_the_plane_x_nurbs_class_…` | 578 → 533, 9 breaks | 168 → 139, 9 breaks | 0.50 → 0.38 s | 0.20 → 0.13 s |
-| `an_arc_starting_short_of_a_seam_…` | four, 88 → 89, 1 break | four of 14 → 15, 30 → 17, 48 → 16, 1 break | 1.32 → 0.76 s | 0.34 → 0.22 s |
-| `a_line_overrunning_an_open_side_…` | none | ten, 26 to 60 → 10 to 12, 1 break | 0.70 → 0.06 s | 0.44 → 0.06 s |
-
-The times are one run each. The nine breaks are a circle that only touches the
-wall's sides: where a path grazes a side, its landing moves as the spans narrow,
-and the breaks crowd there, down to 6e-12 of a radian apart.
+A single build was tried, with the break taken in the round that finds the
+miss. It made edges refuse that certify, and it is out: the readings are on
+`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`,
+whose end is when the second build can go.
 
 **Said to be construction**, each in its own docs: `SEARCH_STEPS`,
 `REFINE_STEPS`, `STEP_HALVINGS`, `BRACKET_TRIES`, `PROJECT_MAX_ITERS`,
+`UNBROKEN_ROUNDS`, `UNBROKEN_KNOTS`,
 `KRAWCZYK_ROUNDS`, `CROSSING_HALVINGS`, `SETTLE`, `STRIP_PIECES_LOG2`,
 `SSI_HULL_WORK`, `SSI_HULL_CUTS`, `COVER_PER_BOX`, `COVER_FLOOR`, and
 `REGULARITY_CELLS`, which is the regularity sweep's own constant, no longer
