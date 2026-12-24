@@ -3184,7 +3184,7 @@ mod chart_window_slack_rows {
                     ends: None,
                 };
                 let w = window
-                    .finish(channels, RowAllowance::measured(at(envelope)))
+                    .finish(channels, RowAllowance::measured(envelope))
                     .expect("inside the guard");
                 assert!(w.v.is_none(), "{}: a cylinder reads no v", $lane);
                 let u = w.u.expect("a cylinder reads its u").turn.window();

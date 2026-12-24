@@ -251,7 +251,9 @@ use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::period::{Bounded, Exact, Extent, Period, TurnRows, TurnUndecided};
 use geom_core::predicate::Band;
 use geom_core::spline::{KnotVector, ParamRange, SpanLocate, poison_from};
-use geom_core::{Decide, Indeterminate, Interval, Margin, Point2, Point3, Real, Sign, Vec2, Vec3};
+use geom_core::{
+    Decide, Held, Indeterminate, Interval, Margin, Point2, Point3, Real, Sign, Vec2, Vec3,
+};
 
 use crate::harmonic::{harmonic_sup, harmonic_sup_scalar};
 use crate::offset::Nappe;
@@ -3152,10 +3154,12 @@ impl Meters<geom_core::Interval> {
             Self::Spindle { major, minor } => (major, minor),
             _ => {
                 let axial = match self {
-                    Self::Cone { locus, .. } => axial_floor(z, locus),
+                    Self::Cone { locus, .. } => point(axial_floor(z, locus)),
                     _ => point(0.0),
                 };
-                return self.over_at(f, rho.0, axial, |lever| positive(lever, Lever::Divisor));
+                return self.over_at(f, rho.0, axial, point(0.0), |lever| {
+                    positive(lever, Lever::Divisor)
+                });
             }
         };
         // `M² − r²` over the box: its least value where `ρ + R` keeps one
@@ -3170,7 +3174,7 @@ impl Meters<geom_core::Interval> {
         let sigma = geom::meridian_side(major);
         let (one, half) = (point(1.0), point(0.5));
         let outer = ((one + sigma) * least - (one - sigma) * most) * half;
-        let d = tube_miss(f, positive(outer, Lever::Divisor)?, minor);
+        let d = tube_miss(f, positive(outer, Lever::Divisor)?, minor, point(0.0));
         positive(minor * rho.0 - d * major.abs(), Lever::Side)?;
         Ok(d)
     }
@@ -3325,6 +3329,26 @@ impl Positivity {
         }
     }
 
+    /// [`Self::positive`] of a number a hull bound may have gone into
+    /// ([`Margin::held`]): the same rule, its sign reading as
+    /// [`Self::positive_bound`]'s.
+    fn positive_held<N: geom_core::decision::Names, T: Decide>(
+        self,
+        name: N,
+        value: Held<T>,
+        band: Band,
+    ) -> Result<bool, N::Escalation> {
+        positive_as(name, Margin::held(value), self.held_against(band))
+    }
+
+    /// The band a bound is held against under this reading.
+    fn held_against(self, band: Band) -> Band {
+        match self {
+            Self::Metres => band,
+            Self::Sign => Band::enclosure_sign(),
+        }
+    }
+
     /// [`Self::positive`] of an `f64` bound off the hull walk (a piece's
     /// `x′` lower end), the same rule: in metres against the run's band
     /// ([`Margin::bound`], a length's door), or by its sign alone against
@@ -3341,11 +3365,7 @@ impl Positivity {
         x: f64,
         band: Band,
     ) -> Result<bool, N::Escalation> {
-        let band = match self {
-            Self::Metres => band,
-            Self::Sign => Band::enclosure_sign(),
-        };
-        positive_as(name, Margin::<T>::bound(x), band)
+        positive_as(name, Margin::<T>::bound(x), self.held_against(band))
     }
 }
 
@@ -3381,16 +3401,16 @@ fn checked<R>(
     }
 }
 
-/// [`positive_as`] of `value` as a check-4 verdict ([`checked`]): `value`
+/// [`Positivity::positive_held`] of `value` as a check-4 verdict ([`checked`]): `value`
 /// when it decides positive.
 fn require_positive_as<N: geom_core::decision::Names, T: Decide>(
     name: N,
-    value: T,
+    value: Held<T>,
     band: Band,
     check: PcurveCheck,
     at: usize,
     refused: PcurveCertifyError,
-) -> Result<T, PcurveCertifyError> {
+) -> Result<Held<T>, PcurveCertifyError> {
     require_positive_read(Positivity::Metres, name, value, band, check, at, refused)
 }
 
@@ -3398,14 +3418,14 @@ fn require_positive_as<N: geom_core::decision::Names, T: Decide>(
 fn require_positive_read<N: geom_core::decision::Names, T: Decide>(
     reading: Positivity,
     name: N,
-    value: T,
+    value: Held<T>,
     band: Band,
     check: PcurveCheck,
     at: usize,
     refused: PcurveCertifyError,
-) -> Result<T, PcurveCertifyError> {
+) -> Result<Held<T>, PcurveCertifyError> {
     checked(
-        reading.positive(name, value, band).map_err(N::erase),
+        reading.positive_held(name, value, band).map_err(N::erase),
         check,
         at,
         refused,
@@ -3478,24 +3498,22 @@ fn foot_along((sin, cos): (Interval, Interval), rho: Interval, sz: Interval) -> 
 }
 
 /// `(σz)_min` over a part whose `z` ranges over `z`, on a nappe, and
-/// `|z|_min` on the double cone: a bound the hull walk computed, so at
-/// `Sym` an unknown.
-fn axial_floor<T: Real>(z: (f64, f64), locus: Locus) -> T {
-    let least = match locus {
+/// `|z|_min` on the double cone: a bound the hull walk computed.
+fn axial_floor(z: (f64, f64), locus: Locus) -> f64 {
+    match locus {
         Locus::Nappe(nappe) => upright(z, nappe).0,
         Locus::Carrier => abs_z(z).0,
-    };
-    // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
-    //   hull bound as a T operand
-    T::from_computed(least)
+    }
 }
 
 /// The torus's distance `|m − r|` of a part whose `|f|` is at most `f`
 /// from the tube of radius `minor`, `outer` the least of the form's other
-/// factor over the part.
-fn tube_miss<S: Real>(f: S, outer: S, minor: S) -> S {
+/// factor over the part. The core's distance is at least `r` less the
+/// first bound on the miss, and at least `zero`, which the caller spells
+/// (an [`geom_core::Arithmetic`] has no constant).
+fn tube_miss<S: geom_core::Arithmetic>(f: S, outer: S, minor: S, zero: S) -> S {
     let first = f / (minor * outer);
-    f / ((minor + (minor - first).max(S::zero())) * outer)
+    f / ((minor + (minor - first).max(zero)) * outer)
 }
 
 /// The distance of an angle from the nearest point of `shift + pℤ`, `p`
@@ -3586,6 +3604,73 @@ impl<S> WholeMeters<S> {
     }
 }
 
+impl<S: geom_core::Arithmetic> Meters<S> {
+    /// An upper bound in metres on the distance of a part whose `|f|` is
+    /// at most `f`, whose `ρ` is at least `rho` and, on a cone, whose `σz`
+    /// is at least `axial` (read there alone). `zero` is the scalar's own,
+    /// for the torus's reading ([`tube_miss`]). Each lever it divides by is
+    /// `positive`'s answer on it first, since the division needs it
+    /// positive: on a cone `ρ cos α + (σz) sin α`, on a torus
+    /// `(ρ + R)² − r²` through the length `ρ + R − r` that carries its
+    /// sign. A sheet's reading needs both ends of its part's `ρ` and
+    /// `|z|`, and is [`Self::over`]'s, in certification arithmetic: no
+    /// other reader is handed a sheet.
+    pub(crate) fn over_at<E>(
+        self,
+        f: S,
+        rho: S,
+        axial: S,
+        zero: S,
+        positive: impl Fn(S) -> Result<S, E>,
+    ) -> Result<S, E> {
+        Ok(match self {
+            Self::Plane => f,
+            Self::Cylinder { radius } | Self::Sphere { radius } => {
+                f / (radius + rho.max(radius - f / radius))
+            }
+            Self::Cone { sin, cos, .. } => f / positive(rho * cos + axial * sin)?,
+            // The divisor is the area `(ρ + R)² − r²`; its sign is the
+            // length `ρ + R − r`'s (`ρ + R + r > 0`), which is what is
+            // decided, so a positive lever reads positive at every scale.
+            Self::Torus { major, minor } => {
+                positive(rho + major - minor)?;
+                tube_miss(f, (rho + major).powi(2) - minor.powi(2), minor, zero)
+            }
+            Self::Spindle { .. } => {
+                unreachable!("a sheet is read in certification arithmetic alone")
+            }
+        })
+    }
+}
+
+impl<S: Copy> Meters<S> {
+    /// These with every scalar read by `read`.
+    fn map<To>(self, read: impl Fn(S) -> To) -> Meters<To> {
+        match self {
+            Self::Plane => Meters::Plane,
+            Self::Cylinder { radius } => Meters::Cylinder {
+                radius: read(radius),
+            },
+            Self::Sphere { radius } => Meters::Sphere {
+                radius: read(radius),
+            },
+            Self::Cone { sin, cos, locus } => Meters::Cone {
+                sin: read(sin),
+                cos: read(cos),
+                locus,
+            },
+            Self::Torus { major, minor } => Meters::Torus {
+                major: read(major),
+                minor: read(minor),
+            },
+            Self::Spindle { major, minor } => Meters::Spindle {
+                major: read(major),
+                minor: read(minor),
+            },
+        }
+    }
+}
+
 impl<S: Real> Meters<S> {
     /// These as a whole surface's; `None` for a sheet's.
     pub(crate) fn whole(self) -> Option<WholeMeters<S>> {
@@ -3650,41 +3735,6 @@ impl<S: Real> Meters<S> {
                 CanonicalSurface::Torus { major, minor }
             }
         }
-    }
-
-    /// An upper bound in metres on the distance of a part whose `|f|` is
-    /// at most `f`, whose `ρ` is at least `rho` and, on a cone, whose `σz`
-    /// is at least `axial` (read there alone). Each lever it divides by is
-    /// `positive`'s answer on it first, since the division needs it
-    /// positive: on a cone `ρ cos α + (σz) sin α`, on a torus
-    /// `(ρ + R)² − r²` through the length `ρ + R − r` that carries its
-    /// sign. A sheet's reading needs both ends of its part's `ρ` and
-    /// `|z|`, and is [`Self::over`]'s, in certification arithmetic: no
-    /// other reader is handed a sheet.
-    pub(crate) fn over_at<E>(
-        self,
-        f: S,
-        rho: S,
-        axial: S,
-        positive: impl Fn(S) -> Result<S, E>,
-    ) -> Result<S, E> {
-        Ok(match self {
-            Self::Plane => f,
-            Self::Cylinder { radius } | Self::Sphere { radius } => {
-                f / (radius + rho.max(radius - f / radius))
-            }
-            Self::Cone { sin, cos, .. } => f / positive(rho * cos + axial * sin)?,
-            // The divisor is the area `(ρ + R)² − r²`; its sign is the
-            // length `ρ + R − r`'s (`ρ + R + r > 0`), which is what is
-            // decided, so a positive lever reads positive at every scale.
-            Self::Torus { major, minor } => {
-                positive(rho + major - minor)?;
-                tube_miss(f, (rho + major).powi(2) - minor.powi(2), minor)
-            }
-            Self::Spindle { .. } => {
-                unreachable!("a sheet is read in certification arithmetic alone")
-            }
-        })
     }
 
     /// At a point `p` of the chart's frame, a factor with
@@ -3925,11 +3975,10 @@ fn apex_cuts<T: Decide>(
 
 /// A part's reach, `√(ρ_max² + |z|_max²)`: the farthest its points are
 /// from the chart's origin, the apex on a cone.
-fn part_reach_of<T: Real>(span: &SpanHull) -> T {
+fn part_reach_of<T: Real>(span: &SpanHull) -> Held<T> {
+    use geom_core::Arithmetic as _;
     let (_, far) = abs_z(span.z);
-    // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — part_reach_of:
-    //   a span bound as a T operand
-    let (rho_hi, z_hi) = (T::from_computed(span.rho_hi), T::from_computed(far));
+    let (rho_hi, z_hi) = (Held::bound(span.rho_hi), Held::bound(far));
     (rho_hi.powi(2) + z_hi.powi(2)).sqrt()
 }
 
@@ -3957,26 +4006,27 @@ pub(super) fn apex_read_for_rows<T: Decide>(
 }
 
 /// What [`apex_reading`] reads of an image with an apex end.
-pub(super) struct ApexRead<T> {
+pub(super) struct ApexRead<T: Real> {
     /// The apex parts' whole bound.
-    pub(super) apex_part: T,
+    pub(super) apex_part: Held<T>,
     /// The incidence of the parts off the apex.
-    rest: T,
+    rest: Held<T>,
     /// The least radial floor of the stored carrier over the parts off
     /// the apex.
-    rho_floor: T,
+    rho_floor: Held<T>,
     /// The raw fidelity through the cone's Lipschitz bound, part by part
     /// off the apex: the largest `(1 + sin α·(|s| + d)/(ρ − d))·d`, each
     /// part's `d` its own controls' gap from the twin's.
-    fidelity: T,
+    fidelity: Held<T>,
     /// The pole term: how far reading the azimuth off `G` moves the
     /// image's point off `N(ξ)` on the parts off the apex.
-    pub(super) pole: T,
+    pub(super) pole: Held<T>,
 }
 
 impl<T: Real> ApexRead<T> {
     /// The parts' incidence, the apex parts' whole bound among them.
-    fn incidence(&self) -> T {
+    fn incidence(&self) -> Held<T> {
+        use geom_core::Arithmetic as _;
         self.apex_part.max(self.rest)
     }
 }
@@ -4022,6 +4072,7 @@ fn apex_reading<T: Decide>(
     twin: &Surface<T>,
     band: Band,
 ) -> Result<ApexRead<T>, PcurveCertifyError> {
+    use geom_core::Arithmetic as _;
     let refuse = |why| PcurveCertifyError::ImageMismatch {
         image: PcurveKind::Projected,
         why,
@@ -4083,7 +4134,8 @@ fn apex_reading<T: Decide>(
         })
         .collect();
     // ---- The apex parts, bounded whole. ----
-    let mut apex_part = T::zero();
+    let zero = Held::read(T::zero());
+    let mut apex_part = zero;
     for &j in &apex {
         let span = &hull.spans[j];
         if !(span.rho_hi.is_finite() && span.z.0.is_finite() && span.z.1.is_finite()) {
@@ -4091,7 +4143,10 @@ fn apex_reading<T: Decide>(
         }
         let reach = part_reach_of::<T>(span);
         let d = gap_over(span.range);
-        let v = image.v_off.abs() + image.v_sign.abs() * (reach + d) * (sin.abs() + cos.abs());
+        let v = Held::read(image.v_off.abs())
+            + Held::read(image.v_sign.abs())
+                * (reach + Held::read(d))
+                * Held::read(sin.abs() + cos.abs());
         apex_part = apex_part.max(v + reach);
     }
     // ---- The parts off the apex. ----
@@ -4105,18 +4160,16 @@ fn apex_reading<T: Decide>(
         &apex,
         Positivity::Sign,
     )?;
-    let (s, c) = (twin_sin.abs(), twin_cos.abs());
-    let (mut ratio, mut fidelity) = (T::zero(), T::zero());
+    let (s, c) = (Held::read(twin_sin.abs()), Held::read(twin_cos.abs()));
+    let (mut ratio, mut fidelity) = (zero, zero);
     for j in window.filter(|j| !apex.contains(j)) {
         let span = &hull.spans[j];
-        let d = gap_over(span.range);
+        let d = Held::read(gap_over(span.range));
         let (_, far) = abs_z(span.z);
-        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — apex_reading:
-        //   a span bound as a T operand
         let (rho_lo, rho_hi, z_hi) = (
-            T::from_computed(span.rho_lo),
-            T::from_computed(span.rho_hi),
-            T::from_computed(far),
+            Held::bound(span.rho_lo),
+            Held::bound(span.rho_hi),
+            Held::bound(far),
         );
         // Decided by its sign alone, as the part's lever is.
         let floor = rho_lo - d;
@@ -4134,7 +4187,7 @@ fn apex_reading<T: Decide>(
         )?;
         let part = (rho_hi * s + z_hi * c + d) / floor;
         ratio = ratio.max(part);
-        fidelity = fidelity.max((T::one() + part * s) * d);
+        fidelity = fidelity.max((Held::read(T::one()) + part * s) * d);
     }
     // ---- The pole term: the apex controls' radial parts. ----
     let w = net.weights();
@@ -4156,7 +4209,7 @@ fn apex_reading<T: Decide>(
         rest,
         rho_floor,
         fidelity,
-        pole: T::from_f64(2.0) * miss * ratio * s,
+        pole: Held::read(T::from_f64(2.0) * miss) * ratio * s,
     })
 }
 
@@ -4198,7 +4251,7 @@ pub(super) fn net_incidence<T: Decide>(
     twin: &Surface<T>,
     d: T,
     band: Band,
-) -> Result<(T, T), PcurveCertifyError> {
+) -> Result<(Held<T>, Held<T>), PcurveCertifyError> {
     net_incidence_past(hull, window, locus, twin, d, band, &[], Positivity::Metres)
 }
 
@@ -4217,17 +4270,20 @@ fn net_incidence_past<T: Decide>(
     band: Band,
     skip: &[usize],
     reading: Positivity,
-) -> Result<(T, T), PcurveCertifyError> {
+) -> Result<(Held<T>, Held<T>), PcurveCertifyError> {
+    use geom_core::Arithmetic as _;
     let refuse = |why| PcurveCertifyError::ImageMismatch {
         image: PcurveKind::Projected,
         why,
     };
-    let mut incidence = T::zero();
-    let mut rho_floor: Option<T> = None;
+    let (zero, d) = (Held::read(T::zero()), Held::read(d));
+    let mut incidence = zero;
+    let mut rho_floor: Option<Held<T>> = None;
     let window = window_of(hull, (t0, t1))?.parts;
     let Some(meters) = Meters::of(twin, locus, |x| x) else {
         unreachable!("a projected chart is analytic")
     };
+    let meters = meters.map(Held::read);
     for (j, span) in hull.spans.iter().enumerate() {
         if !window.contains(&j) || skip.contains(&j) {
             continue;
@@ -4246,23 +4302,19 @@ fn net_incidence_past<T: Decide>(
                 "a knot span's radial or axial floor is not certified",
             ));
         }
-        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — net_incidence:
-        //   a span bound as a T operand
-        let rho = T::from_computed(span.rho_lo);
-        let floor = (rho - d).max(T::zero());
+        let rho = Held::bound(span.rho_lo);
+        let floor = (rho - d).max(zero);
         rho_floor = Some(rho_floor.map_or(floor, |m| m.min(floor)));
-        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — net_incidence:
-        //   a span bound as a T operand
-        let f = T::from_computed(span.f_sup);
+        let f = Held::bound(span.f_sup);
         // Not [`Meters::part_bound`]: this reading is at the lane scalar
-        // `T`, and decides each lever at the band, escalating where the
+        // ([`Held`]), and decides each lever at the band, escalating where the
         // band cannot tell, where `part_bound` reads interval enclosures
         // and takes a lever positive only where its lower end is.
         let axial = match meters {
-            Meters::Cone { locus, .. } => axial_floor(span.z, locus),
-            _ => T::zero(),
+            Meters::Cone { locus, .. } => Held::bound(axial_floor(span.z, locus)),
+            _ => zero,
         };
-        let disp = meters.over_at(f, rho, axial, |lever| {
+        let disp = meters.over_at(f, rho, axial, zero, |lever| {
             require_positive_read(
                 reading,
                 ProjectedRead::Lever,
@@ -4272,7 +4324,6 @@ fn net_incidence_past<T: Decide>(
                 j,
                 sector_refused(j, SectorChannel::Lever),
             )
-            .map(|_| lever)
         })?;
         incidence = incidence.max(disp);
     }
@@ -4522,9 +4573,10 @@ pub(crate) fn line_off_cylinder_sup<T: Real>(q0: Vec3<T>, q1: Vec3<T>, r: T) -> 
     let chord = (q1.x - q0.x).powi(2) + (q1.y - q0.y).powi(2);
     let terms = radial_sq(q0) + radial_sq(q1) + r.powi(2) + chord;
     let big = segment_form_sup(form(q0), form(q1), chord, terms);
-    let Ok(sup) = Meters::Cylinder { radius: r }.over_at(big, T::zero(), T::zero(), |x| {
-        Ok::<T, core::convert::Infallible>(x)
-    });
+    let Ok(sup) =
+        Meters::Cylinder { radius: r }.over_at(big, T::zero(), T::zero(), T::zero(), |x| {
+            Ok::<T, core::convert::Infallible>(x)
+        });
     sup
 }
 
@@ -4617,15 +4669,16 @@ fn closed_form_meters<T: Decide>(
     part: usize,
     band: Band,
 ) -> Result<T, PcurveCertifyError> {
-    meters.over_at(f, rho, axial, |lever| {
+    meters.over_at(f, rho, axial, T::zero(), |lever| {
         require_positive_as(
             ProjectedRead::Lever,
-            lever,
+            Held::read(lever),
             band,
             PcurveCheck::Sector,
             part,
             sector_refused(part, SectorChannel::Lever),
         )
+        .map(|_| lever)
     })
 }
 
@@ -4759,6 +4812,7 @@ pub(super) fn projected_envelope<T: Decide>(
     lane: Option<impl crate::FittedLaneOf<T>>,
     parts: super::Parts,
 ) -> Result<(EnvelopeTerms<T>, super::ImageName), PcurveCertifyError> {
+    use geom_core::Arithmetic as _;
     let mut terms = EnvelopeTerms::new();
     let refuse = |why| PcurveCertifyError::ImageMismatch {
         image: PcurveKind::Projected,
@@ -4797,7 +4851,7 @@ pub(super) fn projected_envelope<T: Decide>(
     let Some((o, e)) = chart_frame(surface) else {
         unreachable!("an analytic chart has a frame")
     };
-    let reach = |x: T| {
+    let reach = |x: Held<T>| {
         require_positive_as(
             ProjectedRead::Reach,
             x,
@@ -4818,7 +4872,7 @@ pub(super) fn projected_envelope<T: Decide>(
     let met: Vec<usize> = (lo..=hi).collect();
     // An image with an apex end: its fidelity through the Lipschitz bound
     // over the parts off the apex, and its pole term ([`apex_reading`]).
-    let mut apex_ratio: Option<(T, T)> = None;
+    let mut apex_ratio: Option<(Held<T>, Held<T>)> = None;
     // ---- Incidence, raw fidelity and the radial floor. ----
     let (incidence, d, rho_floor) = match (&image.carrier, carrier) {
         (FramedCarrier::Net(net), Curve3::Nurbs(c)) => {
@@ -4895,7 +4949,7 @@ pub(super) fn projected_envelope<T: Decide>(
             )?;
             #[cfg(test)]
             let incidence = super::mutants::circle_incidence(surface).unwrap_or(incidence);
-            (incidence, d, rho_floor)
+            (Held::read(incidence), d, Held::read(rho_floor))
         }
         (
             &FramedCarrier::Line { point, dir, .. },
@@ -4947,10 +5001,15 @@ pub(super) fn projected_envelope<T: Decide>(
                     )?
                 }
             };
-            (incidence, d, rho_floor)
+            (Held::read(incidence), d, Held::read(rho_floor))
         }
         _ => return Err(refuse("the stored carrier is not the edge's carrier kind")),
     };
+    // From here a term is a net's, computed from the hull's bounds, or a
+    // closed form's, computed from readings alone: one body, which records
+    // which it was ([`Held`]).
+    let d = Held::read(d);
+    let (zero, one) = (Held::read(T::zero()), Held::read(T::one()));
     let (u_arm, v_arm) = match *surface {
         Surface::Plane { .. }
         | Surface::Spindle { .. }
@@ -4980,22 +5039,27 @@ pub(super) fn projected_envelope<T: Decide>(
             }
         }
     }
-    terms.add(EnvelopeTerm::Incidence, incidence);
+    terms.add_held(EnvelopeTerm::Incidence, incidence);
     // ---- Fidelity: the stored carrier through N's Lipschitz bound. ----
     let lipschitz = match *surface {
         Surface::Cylinder { radius, .. } => {
-            (radius.get() / reach(radius.get() - incidence - d)?).max(T::one())
+            let radius = Held::read(radius.get());
+            (radius / reach(radius - incidence - d)?).max(one)
         }
-        Surface::Sphere { radius, .. } => radius.get() / reach(radius.get() - incidence - d)?,
+        Surface::Sphere { radius, .. } => {
+            let radius = Held::read(radius.get());
+            radius / reach(radius - incidence - d)?
+        }
         // An image with an apex end reads its fidelity part by part
         // ([`apex_reading`]).
-        Surface::Cone { .. } if apex_ratio.is_some() => T::zero(),
+        Surface::Cone { .. } if apex_ratio.is_some() => zero,
         Surface::Cone { half_angle, .. } => {
-            T::one() + (boxed.v_reach() + d) * half_angle.sin().abs() / reach(rho_floor)?
+            one + (Held::read(boxed.v_reach()) + d) * Held::read(half_angle.sin().abs())
+                / reach(rho_floor)?
         }
         Surface::Torus { ring, .. } => {
-            let major_radius = ring.major_radius();
-            let minor_radius = ring.minor_radius();
+            let major_radius = Held::read(ring.major_radius());
+            let minor_radius = Held::read(ring.minor_radius());
             (major_radius + minor_radius) / reach(major_radius - minor_radius - incidence - d)?
                 + minor_radius / reach(minor_radius - incidence - d)?
         }
@@ -5009,12 +5073,12 @@ pub(super) fn projected_envelope<T: Decide>(
             )
         }
     };
-    terms.add(EnvelopeTerm::Fidelity, lipschitz * d);
+    terms.add_held(EnvelopeTerm::Fidelity, lipschitz * d);
     if let Some((fidelity, pole)) = apex_ratio {
-        terms.add(EnvelopeTerm::Fidelity, fidelity + pole);
+        terms.add_held(EnvelopeTerm::Fidelity, fidelity + pole);
     }
     if let Some(pole) = image.pole {
-        terms.add(
+        terms.add_held(
             EnvelopeTerm::Fidelity,
             pole_term(image, pole, (t0, t1), lipschitz)
                 .ok_or_else(|| refuse("an image with a pole end is a conic's on a sphere chart"))?,
@@ -5072,15 +5136,18 @@ pub(super) fn projected_envelope<T: Decide>(
             let drift = harmonic_sup_scalar(sin - s, cos - c);
             #[cfg(test)]
             let drift = super::mutants::cone_drift(sin - s, cos - c).unwrap_or(drift);
-            terms.add(EnvelopeTerm::FidelityV, drift * (v_reach + incidence + d));
+            terms.add_held(
+                EnvelopeTerm::FidelityV,
+                Held::read(drift) * (Held::read(v_reach) + incidence + d),
+            );
         }
         (ProjectedChart::Torus { major }, Surface::Torus { ring, .. }) => {
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
-            let core = reach(minor_radius - incidence - d)?;
-            terms.add(
+            let core = reach(Held::read(minor_radius) - incidence - d)?;
+            terms.add_held(
                 EnvelopeTerm::FidelityV,
-                minor_radius * (major - major_radius).abs() / core,
+                Held::read(minor_radius * (major - major_radius).abs()) / core,
             );
         }
         _ => {}
@@ -5110,8 +5177,8 @@ fn pole_term<T: Decide>(
     image: &ProjectedImage<T>,
     pole: PoleEnd<T>,
     (t0, t1): (T, T),
-    lipschitz: T,
-) -> Option<T> {
+    lipschitz: Held<T>,
+) -> Option<Held<T>> {
     let (FramedCarrier::Conic { centre, a, b, .. }, ProjectedChart::Sphere) =
         (&image.carrier, &image.chart)
     else {
@@ -5122,7 +5189,7 @@ fn pole_term<T: Decide>(
     let (big_a, big_b) = pole.half_angle_pair(radial_of(*a), radial_of(*b));
     let sup_g = harmonic_sup(in_frame(big_a), in_frame(big_b));
     let excess = pole.reach_past((t0, t1));
-    Some(T::from_f64(2.0) * lipschitz * (miss + excess * sup_g))
+    Some(Held::read(T::from_f64(2.0)) * lipschitz * Held::read(miss + excess * sup_g))
 }
 
 /// Check 4's terms of a projected `pcurve` over `[t0, t1]`
@@ -5173,7 +5240,7 @@ pub(super) fn run_projected_checks<T: Decide>(
     surface: &Surface<T>,
     band: Band,
     lane: Option<impl crate::FittedLaneOf<T>>,
-) -> Result<super::PcurveCertificate<T>, PcurveCertifyError> {
+) -> Result<super::PcurveVerdict<T>, PcurveCertifyError> {
     use super::{EnvelopeStatement, Record};
     let Pcurve::Projected(image) = pcurve else {
         unreachable!("run_projected_checks: every caller matches `Pcurve::Projected` to reach it")
@@ -5387,7 +5454,7 @@ pub(super) fn run_projected_checks<T: Decide>(
         Some(read) => read,
         None => envelope(super::Parts::Each(INCIDENCE_CUTS))?,
     };
-    Ok(super::PcurveCertificate::closed(
+    Ok(super::PcurveVerdict::closed(
         samples,
         max_residual,
         envelope,

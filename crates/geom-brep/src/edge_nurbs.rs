@@ -1276,10 +1276,10 @@ impl geom_core::solved::net_certificate_roster::Listed for PlaneNurbsIncidence {
 impl<T: Real> geom_core::solved::net_certificate_roster::Listed for PlaneNurbsLimbs<T> {}
 
 /// A row image's limbs 1 and 2 ([`crate::PcurveCertificate::limbs`]) at
-/// their brackets' upper ends, NaN where one does not certify.
+/// their upper ends, limb 1's NaN where it does not certify.
 fn limb_ends<T: geom_core::CertifiedEnclosure>(c: &crate::PcurveCertificate<T>) -> (f64, f64) {
     let (on_locus, hull) = c.limbs();
-    (certified_ends(on_locus).1, certified_ends(hull).1)
+    (certified_ends(on_locus).1, hull)
 }
 
 /// What [`plane_nurbs_incidence`] certified: limbs 1 and 2 over both

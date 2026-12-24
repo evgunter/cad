@@ -6561,7 +6561,7 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 fn measured_allowance<T: geom_core::Certifies>(
     body: &Body<T>,
     f: FaceView<'_, T>,
-    envelope: impl Fn(&geom_brep::PcurveCache<T>) -> T,
+    envelope: impl Fn(&geom_brep::PcurveCache<T>) -> f64,
 ) -> crate::cover::RowAllowance<T> {
     let envelope = f
         .boundary_by_loop()
@@ -6570,7 +6570,7 @@ fn measured_allowance<T: geom_core::Certifies>(
             BoundaryMember::Edge { he, .. } => body.pcurve(he),
             BoundaryMember::Isolated { .. } => None,
         })
-        .fold(T::zero(), |widest, row| widest.max(envelope(row)));
+        .fold(0.0_f64, |widest, row| widest.max(envelope(row)));
     crate::cover::RowAllowance::measured(envelope)
 }
 

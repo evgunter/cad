@@ -779,7 +779,7 @@ pub(super) fn certify<T: Decide>(
     carrier: &Curve3<T>,
     surface: &Surface<T>,
     band: Band,
-) -> Result<super::PcurveCertificate<T>, PcurveCertifyError> {
+) -> Result<super::PcurveVerdict<T>, PcurveCertifyError> {
     let residual = residual_of((image, form), span, carrier, surface, band)?;
     let miss = |t: T| {
         let p = image.eval(t);
@@ -793,10 +793,10 @@ pub(super) fn certify<T: Decide>(
         band,
         miss,
     )?;
-    Ok(super::PcurveCertificate::closed(
+    Ok(super::PcurveVerdict::closed(
         0,
         T::zero(),
-        bound,
+        geom_core::Held::read(bound),
         super::EnvelopeStatement::MapResidualClosedForm,
     ))
 }

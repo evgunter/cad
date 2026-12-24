@@ -6311,7 +6311,9 @@ impl<'a, T: Real> ImageBound<'a, T> {
 /// has the one constructor, so it is the door the mint takes through the
 /// scalar's `AtRestPolicy::fitted_lane` too, and both certify one image
 /// alike. `outer` is the span's outer ends, `f64` structure (C6).
-fn stated_bound<T: geom_core::Certifies>(
+// bounds: certify-half — 2026-12-03 (PR 8100), the certify half: reached from the edge's mint
+// alone; the bracket read is the stored end of the envelope, after its verdict
+fn stated_bound<T: geom_core::Certifies + geom_core::CertifiedEnclosure>(
     spec: &EdgeCurveSpec<T>,
     (surface, door): (&Surface<T>, StatedDoor<'_, T>),
     outer: (f64, f64),
@@ -6323,6 +6325,7 @@ fn stated_bound<T: geom_core::Certifies>(
         outer,
     };
     crate::PcurveCache::certify_stated_bound(door, span, &spec.carrier, surface, band, fitted)
+        .map(|found| found.certificate(band))
         .map_err(|e| stated_refusal(e, surface, &spec.carrier))
 }
 
@@ -6818,7 +6821,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         )?;
         let (residual, envelope) = certificate.limbs();
         max_residual = max_residual.max(residual);
-        record_limb(certified_ends(envelope).1);
+        record_limb(envelope);
     }
 
     // ---- Check 4: per-sample description residuals. ----
@@ -7327,7 +7330,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         for cache in [&held_a, &held_b] {
             let (on_locus, hull) = cache.certificate().limbs();
             max_residual = max_residual.max(on_locus.abs());
-            record_limb(certified_ends(hull).1);
+            record_limb(hull);
         }
         let [(_, a, image_a), (_, b, image_b)] = walls;
         let read = crate::row_contact::row_contact(
