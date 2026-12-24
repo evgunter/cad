@@ -55,3 +55,16 @@ admission of the escalation.
   a puck does today, and PR 10293 records the inner touch of more such
   poses. Tier single, FULL, since a confirm that accepts a wrong record is
   silent.
+- 2026-12-24 — reproduced on `e10a354bb7`, and one premise above is wrong.
+  **No edge–face record here cites the glue's tangency decision.** On the
+  union of the two-arc boss and the disc, the face–face record cites row 0
+  (`SurfaceTangent`, `TangentWitness`), and each edge–face record cites its
+  own row (`Meet` of the wall and the rim edge, `VertexFusion`). The census
+  is handed the records and no rows, a row's cells are keyed in the
+  operation's inputs, and after the next operation both records cite
+  `Carried` only. So the citation cannot confirm the record, and how a
+  record names the glue's decision is the open design question of
+  `work/heldrecords/a-touch-along-a-glued-tangency-cites-no-tangency-decision.md`.
+  Stopped there for a ruling. The branch holds a candidate that reads the
+  decision off the face–face record beside it (`confirm_edge_face`,
+  `point::edge_on_tangent_line`), with no test of its own yet.

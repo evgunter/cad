@@ -521,6 +521,62 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     )
 }
 
+/// **One edge–face record read off a tangency decision** (C7): `wall`, a
+/// face `edge` bounds, and `face` are tangent along a line, so their
+/// carriers meet on that line alone, each in one closed side of the other,
+/// and `edge` meets `face`'s carrier exactly where it meets the line. The
+/// line is the one the two carriers derive on this body
+/// ([`crate::boolean::tangent_pair_at_rest`]), and the edge's meetings with
+/// it are the crossing layer's reading
+/// ([`crate::boolean::reduce::meetings_with_locus`]).
+///
+/// Met where a meeting strictly inside the edge is strictly inside `face`;
+/// stale where the edge has such meetings and `face`'s trim leaves out
+/// every one. `None` where this reading says nothing: the two derive no
+/// tangent line, or the edge meets it nowhere inside itself, runs along
+/// it, or does not read against it. An edge that passes the line within
+/// the band's strip about it is among these, and is not met here.
+pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    (wall, face): (FaceKey, FaceKey),
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Option<Read> {
+    use geom_brep::curve_pair::Hit;
+    let Ok(crate::boolean::RestTangent::Locus { carrier: line, .. }) =
+        crate::boolean::tangent_pair_at_rest(body, wall, face, band)
+    else {
+        return None;
+    };
+    line.as_line()?;
+    let span = curved::span_of(body, edge, band, &mut Vec::new())?;
+    let at = (body, body.proven_edge(edge));
+    let met = crate::boolean::reduce::meetings_with_locus(&span.span(), at, &line, band)?;
+    if met.shared.is_some() {
+        return None;
+    }
+    let inside = met
+        .points
+        .iter()
+        .filter(|m| matches!(m.on_a, Hit::On { .. }));
+    let mut unread = Vec::new();
+    let reads: Vec<_> = inside
+        .map(|m| in_face(body, face, m.point, band, &mut unread))
+        .collect();
+    if reads.is_empty() {
+        return None;
+    }
+    if reads.contains(&Some(true)) {
+        return Some(Read::Met);
+    }
+    if reads.contains(&None) {
+        errors.extend(unread);
+        return Some(Read::Pushed);
+    }
+    Some(Read::Stale)
+}
+
 /// **A curved edge lying on a face's carrier, read in the carrier for a
 /// gap**: the edge is connected and lies on the surface the face is a
 /// region of, so where it is apart from every edge of the face's boundary

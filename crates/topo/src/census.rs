@@ -13959,6 +13959,10 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 ///   whose bounds that pass reads).
 /// - **A straight edge on a cylinder or a cone** is confirmed along its
 ///   own line ([`confirm_line_in_curved_face`]).
+/// - **An edge whose wall a face–face record beside this one holds
+///   against the face** is read where it meets the line the two are
+///   tangent along ([`point::edge_on_tangent_line`]), where they derive
+///   one and it meets it.
 /// - **Otherwise** the touch is read where the record holds a point of
 ///   the edge's interior: a conventional vertex, inside the face
 ///   ([`confirm_vertex_on_face`]'s two readings), or else the point
@@ -14032,7 +14036,14 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
             return;
         }
     }
-    let read = match (point::edge_face(body, edge, face, band, errors), line) {
+    let sides = body.proven_edge(edge).record();
+    let on_line = [sides.he_plus, sides.he_minus]
+        .into_iter()
+        .filter_map(|h| body.face_of_half_edge(h))
+        .filter(|&wall| beside.is_some_and(|b| b.faces.contains(&(wall, face))))
+        .find_map(|wall| point::edge_on_tangent_line(body, edge, (wall, face), band, errors));
+    let touch = on_line.unwrap_or_else(|| point::edge_face(body, edge, face, band, errors));
+    let read = match (touch, line) {
         (point::Read::Lies, Some(e)) => {
             confirm_line_in_curved_face(body, geo, e, face, (band, reading, beside), errors)
         }

@@ -2487,9 +2487,8 @@ fn settled_on_locus<T: Decide + crate::props::AtRestPolicy>(
 /// locus ([`super::GluedPairs::tangent_locus`]) carries the edge on a
 /// carrier that meets `face`'s on that locus alone, so the edge meets
 /// `face`'s carrier exactly where it meets the locus. Those meetings are
-/// read as two curves' ([`geom_brep::curve_pair::meet`]), the edge's
-/// span against the locus over a window holding the edge's cover
-/// ([`locus_window`]), and each one strictly inside the edge is placed
+/// read as two curves' ([`meetings_with_locus`]), and each one strictly
+/// inside the edge is placed
 /// in `face`'s trim, every one before any is acted on. The first, in the
 /// reader's order, that lands in the face or on its boundary is the
 /// event: a [`CurvedEvent::Pierce`] the sweep splits the edge at and
@@ -2524,7 +2523,7 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
     declared: &super::GluedPairs<T>,
     band: Band,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
-    use geom_brep::curve_pair::{Hit, Span, meet};
+    use geom_brep::curve_pair::{Hit, Span};
     let view = x.proven_edge(edge_key);
     let edge = view.record();
     let locus = covering_parents(x, x_is, edge, face, declared)
@@ -2532,15 +2531,9 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
     let Some(locus) = locus else {
         return Ok(None);
     };
-    let Some(window) = locus_window(&locus, x, view) else {
-        return Ok(None);
-    };
     let curve = certified(view)?;
-    let Ok(meetings) = meet(
-        &Span::new(curve.carrier(), curve.params()),
-        &Span::new(&locus, window),
-        band,
-    ) else {
+    let span = Span::new(curve.carrier(), curve.params());
+    let Some(meetings) = meetings_with_locus(&span, (x, view), &locus, band) else {
         return Ok(None);
     };
     if meetings.shared.is_some() {
@@ -2581,6 +2574,25 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
         };
     }
     Ok(Some(event))
+}
+
+/// **Where an edge meets the curve two carriers are tangent along**, read
+/// as two curves ([`geom_brep::curve_pair::meet`]): the edge's `span`
+/// against `locus` over the window of it the edge reaches
+/// ([`locus_window`]). The one reading of a touch a tangent pair places:
+/// the crossing layer's ([`touch_on_glued_locus`]) and the census's
+/// confirm of the record that layer writes
+/// (`census::point::edge_on_tangent_line`). `None` where the edge has no
+/// window or the reader refuses.
+pub(crate) fn meetings_with_locus<T: Decide + geom::StoresFoot>(
+    span: &geom_brep::curve_pair::Span<'_, T>,
+    (x, view): (&Body<T>, crate::live::EdgeView<'_, T>),
+    locus: &geom::Curve3<T>,
+    band: Band,
+) -> Option<geom_brep::curve_pair::Meetings<T>> {
+    use geom_brep::curve_pair::{Span, meet};
+    let window = locus_window(locus, x, view)?;
+    meet(span, &Span::new(locus, window), band).ok()
 }
 
 /// **The parameter window of `locus` holding every point of `view`'s
