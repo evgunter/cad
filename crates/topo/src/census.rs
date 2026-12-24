@@ -28323,7 +28323,8 @@ mod shallow_runs {
 
     use super::{
         CensusContact, EdgesMeeting, FaceKey, Facing, Meeting, ValidationError, edges_meet,
-        ee_meeting, on_one_plane_record, planar_face, planar_interiors_meet, snapshot,
+        ee_meeting, lines_meeting, on_one_plane_record, planar_face, planar_interiors_meet,
+        snapshot,
     };
     use crate::ContactRecords;
     use crate::body::Body;
@@ -28337,13 +28338,15 @@ mod shallow_runs {
     }
 
     /// Two prisms in one body, `z` the second's span: the first's top is
-    /// `[-1, 1] × [-1, 0]` at `z = 0`, and the second stands on the far
-    /// side of the line `y = 0` from it. Its near side leaves at `angle`
+    /// `[-1, 1] × [-1, 0]` at `z = 0`, and the second reaches `depth` from
+    /// the line `y = 0`, on the far side of it where that is positive. Its
+    /// near side leaves at `angle`
     /// from a corner `overlap` zeros short of the first's corner `(1, 0)`,
     /// and crosses `y = 0` at `at` of the overlap. Returns the body, the
     /// two tops and the first's edge along `y = 0` at its top.
     fn pair(
         (angle, overlap, at): (f64, f64, f64),
+        depth: f64,
         z: (f64, f64),
     ) -> (Body<f64>, [FaceKey; 2], EdgeKey) {
         let tol = Tol::witness();
@@ -28352,12 +28355,11 @@ mod shallow_runs {
         let (x, y) = (1.0 - run, -angle.tan() * at * run);
         let corner = |u: f64, v: f64| (x + u * cos - v * sin, y + u * sin + v * cos);
         let near = [(-1.0, -1.0), (1.0, -1.0), (1.0, 0.0), (-1.0, 0.0)];
-        let far = [
-            corner(0.0, 0.0),
-            corner(0.5, 0.0),
-            corner(0.5, 0.3),
-            corner(0.0, 0.3),
-        ];
+        let mut far = [(0.0, 0.0), (0.5, 0.0), (0.5, depth), (0.0, depth)];
+        if depth < 0.0 {
+            far.reverse();
+        }
+        let far = far.map(|(u, v)| corner(u, v));
         let mut body = Body::new();
         let low = prism_ops(
             &mut body,
@@ -28411,7 +28413,7 @@ mod shallow_runs {
     /// asserted, so the row is red where pass 5 reads it.
     #[test]
     fn pass_5_reports_a_shallow_run_as_an_overlap() {
-        let (body, _, a) = pair(SHALLOW, (0.0, 1.0));
+        let (body, _, a) = pair(SHALLOW, 0.3, (0.0, 1.0));
         let b = near_side(&body, a);
         let geo = snapshot(&body);
         let (ea, eb) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
@@ -28445,7 +28447,7 @@ mod shallow_runs {
     /// point, so it reads the sides a record never answers for.
     #[test]
     fn a_record_of_a_shallow_run_is_read_along_it() {
-        let (body, _, a) = pair(SHALLOW, (0.0, 1.0));
+        let (body, _, a) = pair(SHALLOW, 0.3, (0.0, 1.0));
         let b = near_side(&body, a);
         let read = edges_meet(&body, &snapshot(&body), (a, b), band()).expect("the pair reads");
         assert!(
@@ -28454,24 +28456,32 @@ mod shallow_runs {
         );
     }
 
-    /// **Two tops that only lie along a shallow run are never read sharing
-    /// interior.** The second prism's near side crosses the first top's
-    /// edge line at `0.015` radians in the middle of an overlap of eighty
-    /// zeros, so the two tops share a sliver `0.6` zeros deep. The pair
-    /// lies along a run, and its corners in band leave the reading
-    /// undecided. Red where the lines' crossing inside both spans is read
-    /// as two half-planes sharing a quadrant.
+    /// **A run hides no interior two tops share.** The second prism lies on
+    /// the first's side of the line, so the tops share a strip thirty zeros
+    /// wide, and their two near sides, whose lines cross inside both spans,
+    /// share a run. The run is no crossing, and the corners on it read the
+    /// strip. Red where the reading answers "apart" once the sides cross
+    /// nowhere.
     #[test]
-    fn a_shallow_run_is_no_shared_interior() {
-        let (body, [ta, tb], _) = pair((-0.015, 80.0, 0.5), (-1.0, 0.0));
+    fn a_shallow_run_hides_no_shared_interior() {
+        let (body, [ta, tb], a) = pair(SHALLOW, -0.3, (-1.0, 0.0));
+        let b = near_side(&body, a);
         let geo = snapshot(&body);
+        let (ea, eb) = (geo.line_edge(a).unwrap(), geo.line_edge(b).unwrap());
+        assert!(
+            matches!(
+                lines_meeting(&body, ea, eb, band(), &mut Vec::new()),
+                Some(Some(Meeting::Overlap(..)))
+            ),
+            "the near sides share a run"
+        );
         let (fa, fb) = (
             planar_face(&geo, ta).unwrap(),
             planar_face(&geo, tb).unwrap(),
         );
         for (x, y) in [(fa, fb), (fb, fa)] {
             let read = planar_interiors_meet(&body, &geo, x, y, Facing::Same, band());
-            assert_ne!(read, Ok(true), "the tops share no interior past the zero");
+            assert_eq!(read, Ok(true), "the tops share a strip past the band");
         }
     }
 }
