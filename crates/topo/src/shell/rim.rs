@@ -46,6 +46,8 @@ struct Rim<T: Real> {
     /// `edge`'s curve carried in along the wall's normal, at its
     /// parameters.
     carried: Curve3<T>,
+    /// The direction out of the wall across `edge`, at each end of `span`.
+    out: [Vec3<T>; 2],
     /// `edge`'s own interval, as `he_plus` runs.
     span: (T, T),
     /// The authority `edge` was described by, kept across the move.
@@ -369,6 +371,7 @@ fn rims<T: Decide + crate::props::AtRestPolicy>(
             &EndEdge {
                 carrier: curve.carrier(),
                 at,
+                span,
                 along: data.record().he_plus == mate,
             },
             site.thickness,
@@ -379,8 +382,22 @@ fn rims<T: Decide + crate::props::AtRestPolicy>(
             NoSquareEnd::Undecided(source) => ShellError::Escalated { source },
         })?;
         let normal = implicit_outward_normal(surface, sense, curve.carrier().eval(at)).vec();
-        let carried = carried(curve.carrier(), at, normal, site.thickness)
+        let carried = end
+            .inner
+            .clone()
+            .or_else(|| carried(curve.carrier(), at, normal, site.thickness))
             .ok_or_else(|| Barred::EndsMeet.at(site.named))?;
+        // The way out of the wall at each end of the edge.
+        let out = [span.0, span.1].map(|t| {
+            let normal = implicit_outward_normal(surface, sense, curve.carrier().eval(t)).vec();
+            let forward = curve.carrier().deriv(t).normalize();
+            let ahead = if data.record().he_plus == mate {
+                forward
+            } else {
+                -forward
+            };
+            ahead.cross(normal)
+        });
         let twin = site.edges[edge];
         let inner_wall = [proven(&body.edges, twin, EntityId::Edge)]
             .into_iter()
@@ -395,6 +412,7 @@ fn rims<T: Decide + crate::props::AtRestPolicy>(
             inner: inner_wall,
             end,
             carried,
+            out,
             span,
             declared: match curve.restated_description() {
                 EdgeDescriptionSpec::OnPair { declared, .. }
@@ -430,10 +448,15 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
     }
     // Where each wall's end stands over the corner.
     let forward = |he: HeKey| proven(&body.edges, edge_of(body, he), EntityId::Edge).he_plus == he;
-    let of_span =
-        |rim: &Rim<T>, last: bool| rim.carried.eval(if last { rim.span.1 } else { rim.span.0 });
-    let reached = of_span(before, forward(arriving));
-    let starts = of_span(after, !forward(leaving));
+    let of_span = |rim: &Rim<T>, last: bool| {
+        if last {
+            (rim.carried.eval(rim.span.1), rim.out[1])
+        } else {
+            (rim.carried.eval(rim.span.0), rim.out[0])
+        }
+    };
+    let (reached, out_before) = of_span(before, forward(arriving));
+    let (starts, out_after) = of_span(after, !forward(leaving));
     let [edge] = kept[..] else {
         if kept.is_empty() {
             return Ok(Corner::One {
@@ -489,12 +512,8 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
             -runs
         }
     };
-    for (rim, at) in [(before, reached), (after, starts)] {
-        let out = rim
-            .end
-            .sense
-            .signed(geom_brep::implicit_gradient(&rim.end.surface, at));
-        let ahead = out.normalize().dot(leaves) * site.thickness;
+    for out in [out_before, out_after] {
+        let ahead = out.dot(leaves) * site.thickness;
         if matches!(
             decide(ShellRead::WallRises, Margin::of(ahead), site.band),
             Ok(Sign::Positive)
@@ -502,7 +521,12 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
             return Err(Barred::WallRises.at(site.named));
         }
     }
-    let (p, q) = (root(&before.end)?, root(&after.end)?);
+    let patches = [before, after].map(|rim| rim.end.inner.is_some());
+    let (p, q) = if patches.contains(&true) {
+        (reached, starts)
+    } else {
+        (root(&before.end)?, root(&after.end)?)
+    };
     if decide(ShellRead::EndsMeet, Margin::of((q - p).norm()), site.band).map_err(|source| {
         ShellError::Escalated {
             source: source.erased(),
@@ -543,6 +567,12 @@ fn one_surface<T: Decide>(
     b: &Rim<T>,
     site: &Site<'_, T>,
 ) -> Result<bool, ShellError<T>> {
+    if core::ptr::eq(a, b) {
+        return Ok(true);
+    }
+    if a.end.inner.is_some() || b.end.inner.is_some() {
+        return Ok(false);
+    }
     let desc = |end: &SquareEnd<T>| {
         crate::face_normal::carrier_desc_facing(end.sense, &end.surface)
             .unwrap_or_else(|| unreachable!("a square end is a plane, a cylinder or a cone"))
@@ -990,7 +1020,9 @@ fn across<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<(Curve3<T>, T, T), ShellError<T>> {
     let zero = T::zero();
     let straight = (chord.clone(), zero, length);
-    if faces.iter().all(|f| matches!(f, Surface::Plane { .. })) {
+    if faces.iter().all(|f| matches!(f, Surface::Plane { .. }))
+        || faces.iter().any(|f| matches!(f, Surface::Nurbs(_)))
+    {
         return Ok(straight);
     }
     let places = (chord.eval(zero), chord.eval(length));
@@ -1094,7 +1126,25 @@ fn finish<T: Decide + crate::props::AtRestPolicy>(
                 .unwrap_or_else(|| unreachable!("{edge:?} was made with its curve"))
                 .restated_spec();
             spec.description = if keys[0] == keys[1] {
-                EdgeDescriptionSpec::wrap(keys[0])
+                let end = faces
+                    .iter()
+                    .find(|(f, _)| *f == sides[0])
+                    .map(|(_, end)| end);
+                match end.and_then(|end| end.surface.spline_chart()) {
+                    // A patch round the whole rim starts at the rim's one
+                    // corner, and runs across from the opened side.
+                    Some(net) => EdgeDescriptionSpec::Chart {
+                        surface: keys[0],
+                        image: Some(Box::new(geom_brep::Pcurve::iso_column(
+                            net.knot_values_u().domain().0,
+                            net.knot_values_v().domain(),
+                            (spec.param_start, spec.param_end),
+                        ))),
+                        wrap: true,
+                        declared: None,
+                    },
+                    None => EdgeDescriptionSpec::wrap(keys[0]),
+                }
             } else {
                 let worn = |i: usize| {
                     faces.iter().find(|(f, _)| *f == sides[i]).map_or_else(
@@ -1113,6 +1163,23 @@ fn finish<T: Decide + crate::props::AtRestPolicy>(
                         across([worn(0), worn(1)], &spec.carrier, spec.param_end, site)?;
                 }
                 let span = (spec.param_start, spec.param_end);
+                if !geom_brep::must_carry_reads(worn(0), worn(1)) {
+                    // A patch's edges are what its two faces were cut to.
+                    let pair = geom_brep::SurfacePair::new(keys[0], keys[1]);
+                    let strut = faces.iter().filter(|(f, _)| sides.contains(f)).count() == 2;
+                    spec.description = if strut {
+                        EdgeDescriptionSpec::OnPair { pair, declared }
+                    } else {
+                        EdgeDescriptionSpec::Intersection {
+                            pair,
+                            selector: geom_brep::CurveSelector::Witness(
+                                spec.carrier.mid_point(span.0, span.1),
+                            ),
+                        }
+                    };
+                    specs.push((edge, spec));
+                    continue;
+                }
                 geom_brep::reask_pair(
                     [(keys[0], worn(0)), (keys[1], worn(1))],
                     &spec.carrier,
