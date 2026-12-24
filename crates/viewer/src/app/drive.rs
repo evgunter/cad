@@ -2281,6 +2281,9 @@ mod axis_pick {
         at_rest(&driver, steps + 1);
         let run = driver.session().evaluation().expect("a run");
         assert!(run.value(ring).is_some(), "it builds: {}", driver.dump());
+        for word in ["axis slide x", "axis slide y", "axis spin", "revolve angle"] {
+            assert!(driver.shows(word), "the {word} row: {}", driver.dump());
+        }
         driver
             .type_text("-50 mm")
             .expect("a field has the keyboard");
@@ -2339,7 +2342,10 @@ mod axis_pick {
             Step::LineTo(Target::Start),
         ]);
         let session = driver.session();
-        let node = session.selection().node().expect("the profile");
+        let node = session
+            .selection()
+            .node(session.doc())
+            .expect("the profile");
         let value = session.profile_as_it_stands(node).expect("a value");
         for (turn, refused) in [
             (Turn::Whole, true),

@@ -11260,6 +11260,43 @@ mod properties_pane_tests {
         );
     }
 
+    /// **New axis line's slide is written as a person would
+    /// type it** in the working unit: the circle of the row above, in
+    /// inches, gets its axis at a tenth of an inch, not at the
+    /// 0.19685… a width to its left converts to.
+    #[test]
+    fn the_new_axis_line_reads_as_a_round_number_in_inches() {
+        use crate::pane::create::{NEW_AXIS_LINE, REVOLVE};
+        let mut driven = Driven::with(vec![SessionOp::AddProfile {
+            loops: vec![
+                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005).expect("a finite circle"),
+            ],
+        }]);
+        driven.app.session.set_notation(crate::props::Notation {
+            length: pncad::prelude::IN,
+            ..crate::props::Notation::DEFAULT
+        });
+        let profile = *driven.app.session.doc().ids().last().expect("the circle");
+        driven.select(Selection::Node(profile));
+        driven.settle();
+        let before = driven.app.session.doc().ids();
+        let at = sweep_button(&mut driven, REVOLVE);
+        driven.click_at(at);
+        let at = sweep_button(&mut driven, NEW_AXIS_LINE);
+        driven.click_at(at);
+        let made = the_new_node(&driven, &before);
+        let row = driven.row(made, SlotId::AxisLine(pncad::document::LineMove::SlideX));
+        assert_eq!(
+            crate::test_support::literal_field_text(&row, driven.app.session.notation()),
+            "0.1"
+        );
+        driven.settle();
+        assert!(
+            volume(&driven, made) > 0.0,
+            "and the profile, wholly right of it, revolves"
+        );
+    }
+
     /// **A profile with no loops is edited by its editor and offers no
     /// act that would make nothing** (`EditSurface`): no "carries no
     /// parameters" line over the editor, no discard with nothing
