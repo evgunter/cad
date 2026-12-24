@@ -45,9 +45,10 @@
 //! ([`near_is_free`], then [`witness`]): every carrier point within a reach of a
 //! piece (an edge's carrier over a span, or a point), the piece lying
 //! within that reach of the carrier ([`Near`]). It takes the same two
-//! steps, the set's cover in place of a ball: each stop is cleared by
-//! the piece's own distance to it from below, less the reach, and one
-//! station says on which side the set lies.
+//! steps: each stop is cleared by the ball about the piece's middle that
+//! holds the set, as a cell's is, or else by the piece's own distance to
+//! it from below, less the reach ([`clears_every_stop`]), and one station
+//! says on which side the set lies.
 //!
 //! **A third: a path of the face's chart** ([`path_on_face`]), the image of
 //! the segment between two chart places ([`FacePath`]). It takes the two
@@ -71,7 +72,7 @@ use geom_core::{Band, Bounds, CertifiedBounds, Decide, Margin, Point3, Sign, Vec
 use crate::Body;
 use crate::clearance::{longest_between, piece_farthest_from_carrier, piece_off_plane};
 use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_placement};
-use crate::containment::held_arc_floor;
+use crate::containment::{conic_floor, held_arc_floor};
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::validate::decide;
@@ -80,12 +81,13 @@ geom_core::decisions! {
     /// What a cell's distance floor is read against, one row per kind of
     /// thing it keeps off.
     pub enum CellRegionRead {
-        /// The cell stands off a vertex.
+        /// The ball stands off a vertex.
         ///
-        /// The rows a feature is decided clear of a patch's ball
-        /// on: metres from the ball's centre to the feature, less
-        /// the ball's radius, one row per reading so their
-        /// populations stay apart. Only a definite `Positive`
+        /// The rows a feature is decided clear of a [`Ball`] on, a
+        /// cell's patch's or that of a set read about a piece: metres
+        /// from the ball's centre to the feature, less the ball's
+        /// radius, one row per reading so their populations stay
+        /// apart. Only a definite `Positive`
         /// clears. A stop whose error is certified
         /// ([`StopError::Certified`]) is decided on no row: its
         /// distance's certified low end is compared with that error
@@ -93,11 +95,11 @@ geom_core::decisions! {
         ///
         /// A vertex's point.
         VertexGap,
-        /// The cell stands off a straight edge.
+        /// The ball stands off a straight edge.
         SegmentGap,
-        /// The cell stands off a conic edge.
+        /// The ball stands off a conic edge.
         ConicGap,
-        /// The cell stands off a pieced edge's ball.
+        /// The ball stands off a pieced edge's.
         BallGap,
         /// The cell stands off the chart's singular point.
         SingularGap,
@@ -108,7 +110,9 @@ geom_core::decisions! {
         /// below, less the set's reach. The distance is the stop's own, or
         /// first one the caller holds of the whole trim
         /// ([`Reach::apart`]): a margin recorded here for that one is no
-        /// single stop's, and is the lesser.
+        /// single stop's, and is the lesser. A run's high end is asked
+        /// here too, to end it: metres between a point of the piece and
+        /// one of the stop, less the reach.
         NearGap,
         /// A piece stands off a cone's apex plane.
         ///
@@ -120,8 +124,8 @@ geom_core::decisions! {
 }
 
 /// The edge rows, by the carrier the floor was read on: a line edge's
-/// segment; a circular or elliptic edge's cover, and an elliptic one's
-/// pieces past it; a spiric or spline edge's cover, and its pieces past
+/// segment; a circular or elliptic edge's middle point ([`conic_floor`])
+/// and its cover, and an elliptic one's pieces past it; a spiric or spline edge's cover, and its pieces past
 /// it. A walk's piece decisions count on its carrier's row.
 const ARC_ROWS: FloorRows = FloorRows {
     segment: CellRegionRead::SegmentGap,
@@ -215,7 +219,8 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let (mu, mv) = centre(u, v);
     let station = surface.eval_at(mu, mv);
     let ball = Ball::holding(station, surface.rect_enclosure(u, v));
-    let clear_as = |row: CellRegionRead, distance: Interval| ball.clear_as(row, distance, band);
+    let clear_as =
+        |row: CellRegionRead, distance: Interval| clear_at_band(row, distance, ball.reach, band);
     if !(clear_of_singular(surface, station, &clear_as) && clear_of_boundary(boundary, ball, band))
     {
         return CellRegion::Undecided;
@@ -443,17 +448,18 @@ pub(crate) fn placement_band<T: geom_core::Real>(
     }
 }
 
-/// **A cell's ball**: a station of the cell's patch, and a radius about
-/// it that holds the patch's enclosure. Both are interval arithmetic, so
-/// a feature this decides clear of the ball meets no point of the patch.
+/// **A ball that holds a set of a face's carrier**: a cell's patch, about
+/// a station of it ([`Ball::holding`]), or a set read about a piece, about
+/// the piece's middle ([`NearPiece::ball`]). Both the centre and the radius
+/// are interval arithmetic, so a feature this decides clear of the ball
+/// meets no point of the set.
 ///
-/// It reads features already lifted to [`Interval`], on the same rows
-/// [`cell_region`] clears them on at the band. The readings differ where
-/// an edge's error is certified: [`cell_region`] clears its stops past
-/// that error ([`stop_clear`]), while a reader of the ball alone
-/// (`injective::Local::of`, which keeps a cell's local boundary) still
-/// clears at the band, so it keeps more features than placement drops;
-/// keeping a feature only widens what that reader asks.
+/// It reads features already lifted to [`Interval`], each past the error
+/// its reader gives ([`stop_clear`]). A stop of a face's boundary is read
+/// past its own; `injective::Local::of`, which keeps a cell's local
+/// boundary, reads every feature at the band ([`StopError::Band`]), so it
+/// keeps more features than placement drops; keeping a feature only widens
+/// what that reader asks.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Ball {
     centre: Point3<Interval>,
@@ -484,24 +490,38 @@ impl Ball {
         }
     }
 
-    fn clear_as<N: geom_core::decision::Names>(
+    /// Is the point decided clear of the ball, past `error`
+    /// ([`stop_clear`])?
+    pub(crate) fn clear_of_point(self, p: Point3<Interval>, error: StopError, band: Band) -> bool {
+        let distance = (p - self.centre).norm();
+        stop_clear(CellRegionRead::VertexGap, distance, self.reach, error, band)
+    }
+
+    /// Is the edge decided clear of the ball, past `error`
+    /// ([`stop_clear`])? A conic is asked first off its middle point
+    /// ([`conic_floor`]), and then, as every edge is, by its cover.
+    pub(crate) fn clear_of_edge(
         self,
-        row: N,
-        distance: Interval,
+        edge: &RunEdge<Interval>,
+        error: StopError,
         band: Band,
     ) -> bool {
-        clear_at_band(row, distance, self.reach, band)
+        let clear = |row, distance| stop_clear(row, distance, self.reach, error, band);
+        conic_floor(edge, self.centre).is_some_and(|d| clear(ARC_ROWS.conic, d))
+            || held_arc_floor(edge, self.centre)
+                .is_some_and(|floor| floor.clears_as(ARC_ROWS, clear))
     }
 
-    /// Is the point decided clear of the ball?
-    pub(crate) fn clear_of_point(self, p: Point3<Interval>, band: Band) -> bool {
-        self.clear_as(CellRegionRead::VertexGap, (p - self.centre).norm(), band)
-    }
-
-    /// Is the edge decided clear of the ball?
-    pub(crate) fn clear_of_edge(self, edge: &RunEdge<Interval>, band: Band) -> bool {
-        held_arc_floor(edge, self.centre)
-            .is_some_and(|floor| floor.clears_as(ARC_ROWS, |row, d| self.clear_as(row, d, band)))
+    /// **Is one stop of a face's boundary decided clear of the ball, past
+    /// the stop's error?** What a cell's patch asks of every stop
+    /// ([`clear_of_boundary`]), and a set about a piece before it runs to
+    /// one ([`clears_every_stop`]).
+    fn clear_of_stop(self, stop: &BoundaryStop, band: Band) -> bool {
+        match stop {
+            BoundaryStop::Vertex(p, error) => self.clear_of_point(*p, *error, band),
+            BoundaryStop::Arc(edge, error) => self.clear_of_edge(edge, *error, band),
+            BoundaryStop::Unreadable => false,
+        }
     }
 }
 
@@ -877,30 +897,15 @@ fn stop_clear<N: geom_core::decision::Names>(
 /// Is every stop of a face's lifted boundary decided clear of the
 /// ball? The first stop that is not ends the walk.
 fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
-    let station = ball.centre;
-    stops.iter().all(|stop| match stop {
-        BoundaryStop::Vertex(p, error) => stop_clear(
-            CellRegionRead::VertexGap,
-            (*p - station).norm(),
-            ball.reach,
-            *error,
-            band,
-        ),
-        BoundaryStop::Arc(arc, error) => held_arc_floor(arc, station).is_some_and(|floor| {
-            floor.clears_as(ARC_ROWS, |row, d| {
-                stop_clear(row, d, ball.reach, *error, band)
-            })
-        }),
-        BoundaryStop::Unreadable => false,
-    })
+    stops.iter().all(|stop| ball.clear_of_stop(stop, band))
 }
 
 /// **The cuts a stop's near run may spend** ([`clears_every_stop`]): each
 /// stop's distance to the piece is refined until its low end clears the
-/// stop or these are spent, and the first stop that does not clear ends the
-/// step. So a set costs its face at most this many cuts per stop, beside a
-/// part's `1.5 · RUN_CUTS` (`injective::near_run`). Most stops that clear do
-/// so at their first reading, with no cut; the budget is for a
+/// stop, a point is found that does not, or these are spent, and the first
+/// stop that does not clear ends the step. So a set costs its face at most
+/// this many cuts per stop, beside a part's `1.5 · RUN_CUTS`
+/// (`injective::near_run`). Most stops clear with no run; the budget is for a
 /// pair whose first low end is loose. No row varies it: 64 is a
 /// sixty-fourth of `RUN_CUTS`, a share a face of a few dozen stops
 /// spends without passing the part's own.
@@ -986,6 +991,27 @@ impl NearPiece {
             Self::Point(p) => *p,
         }
     }
+
+    /// **The ball about [`Self::middle`] that holds every point within
+    /// `within` of the piece**: its radius is the farthest the piece's cover
+    /// lies from the middle, and `within`. `None` where the piece has no
+    /// cover.
+    fn ball(&self, within: Interval) -> Option<Ball> {
+        let centre = self.middle();
+        let far = match self {
+            Self::Span(edge) => {
+                // cover-reader: refuses — the piece's cover's far distance is taken off what the ball's stops stand from its middle: a looser cover widens the ball and clears less, never a wrong clear
+                crate::cover::run_edge_cover(edge)?
+                    .distance_range(&geom::cover::Site::Point(centre))
+                    .1
+            }
+            Self::Point(_) => Interval::from_bounds(0.0, 0.0),
+        };
+        Some(Ball {
+            centre,
+            reach: far + within,
+        })
+    }
 }
 
 /// **A connected set of a face's carrier, read about a piece**: every
@@ -1017,8 +1043,9 @@ pub(crate) struct Reach {
     /// A distance from the piece to every stop of the trim, from below,
     /// that the caller already holds: zero where it holds none.
     pub(crate) apart: f64,
-    /// Whether a stop that `apart` does not clear is read by a near run of
-    /// its own. Without it a set is cleared for the price of a comparison.
+    /// Whether a stop that `apart` does not clear is read for itself, by
+    /// the set's ball and then by a near run. Without it a set is cleared
+    /// by `apart` alone, for the price of a comparison.
     pub(crate) runs: bool,
 }
 
@@ -1120,15 +1147,19 @@ pub(crate) fn near_is_free(
 /// places it ([`witness`]). What makes the caller's set connected,
 /// and within that reach, is the caller's ([`near_is_free`]).
 ///
-/// A stop that `reach.apart` clears is not read again, and one that it does
-/// not is read only where `reach.runs`. An edge with the face on both its
+/// A stop is asked three distances in turn, and the first that clears it
+/// ends its reading: `reach.apart`, which the caller holds; then, where
+/// `reach.runs`, the ball that holds all of the set ([`NearPiece::ball`]);
+/// then a near run from the piece to the stop. The ball clears a stop that
+/// stands off the piece's middle by more than the piece's farthest point
+/// does, the reach and the stop's error besides, so a run starts only where
+/// that is not shown. An edge with the face on both its
 /// sides (a seam, a slit's edge, a strut) changes no side and is no stop; its
 /// end vertices are stops all the same ([`lift_boundary`]).
 ///
 /// **No row tells a vertex's stop left out**, for a set crosses the trim
 /// only over an edge, whose own stop holds its ends. A vertex is read for its
-/// error, which may be the greater, and first of all as what most often
-/// lies in a set that does not clear.
+/// error, which may be the greater.
 pub(crate) fn clears_every_stop(
     piece: &NearPiece,
     boundary: &[BoundaryStop],
@@ -1142,48 +1173,58 @@ pub(crate) fn clears_every_stop(
     use geom_brep::{NearRun, RunPart};
     let reach = Interval::from_bounds(within, within);
     let apart = Interval::from_bounds(apart, apart);
-    let clear = |target: RunPart<'_, Interval>, error: StopError| {
-        // The caller's own distance first: a stop it clears is not run to.
+    let ball = std::cell::OnceCell::new();
+    let clear = |stop: &BoundaryStop| {
+        let (target, error) = match stop {
+            BoundaryStop::Vertex(p, error) => (RunPart::Vertex(*p), *error),
+            BoundaryStop::Arc(edge, error) => (RunPart::Edge(edge), *error),
+            BoundaryStop::Unreadable => return false,
+        };
         if stop_clear(CellRegionRead::NearGap, apart, reach, error, band) {
             return true;
         }
         if !runs {
             return false;
         }
-        let Some(mut run) = NearRun::of(piece.run_from(), &[target]) else {
-            return false;
-        };
-        loop {
-            if stop_clear(CellRegionRead::NearGap, run.low(), reach, error, band) {
-                return true;
-            }
-            // A point of the stop found within the set's reach of the piece
-            // is in the set, and no cut parts them.
-            let met = run
-                .high()
-                .and_then(|(h, _)| h.ends())
-                .is_some_and(|h| h.hi() <= within);
-            if met || run.cuts() >= NEAR_CUTS || !run.step() {
-                return false;
-            }
+        if ball
+            .get_or_init(|| piece.ball(reach))
+            .is_some_and(|ball| ball.clear_of_stop(stop, band))
+        {
+            return true;
         }
+        NearRun::of(piece.run_from(), &[target])
+            .is_some_and(|mut run| run_clears(&mut run, reach, error, band))
     };
-    // A stop's vertex within the set's reach of the piece's middle is in
-    // the set: read first, for it is what most sets that do not clear hold.
-    let middle = piece.middle();
-    let held = runs
-        && boundary.iter().any(|stop| {
-            matches!(stop, BoundaryStop::Vertex(p, _)
-            if (*p - middle).norm().ends().is_some_and(|far| far.hi() <= within))
-        });
-    if held {
-        return false;
+    boundary.iter().all(clear)
+}
+
+/// **Whether a stop's near run comes to clear it** past the stop's error
+/// ([`stop_clear`]): it is cut until its low end does, until a pair of
+/// points already found does not, or until its cuts are spent
+/// ([`NEAR_CUTS`]).
+///
+/// A run given up at such a pair is never a wrong clear, but the clear may be
+/// lost. The low end never passes the least distance found
+/// ([`geom_brep::NearRun::low`]), so at points one is lost by a rounding
+/// alone. For wide enclosures a nearer pair found later takes the first
+/// one's place, and its low end may be the greater. The set is then left
+/// undecided.
+fn run_clears(
+    run: &mut geom_brep::NearRun<Interval>,
+    reach: Interval,
+    error: StopError,
+    band: Band,
+) -> bool {
+    let clear = |distance| stop_clear(CellRegionRead::NearGap, distance, reach, error, band);
+    loop {
+        if clear(run.low()) {
+            return true;
+        }
+        let met = run.high().is_some_and(|(found, _)| !clear(found));
+        if met || run.cuts() >= NEAR_CUTS || !run.step() {
+            return false;
+        }
     }
-    boundary.iter().all(|stop| match stop {
-        BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
-        BoundaryStop::Arc(edge, error) => clear(RunPart::Edge(edge), *error),
-        BoundaryStop::Unreadable => false,
-    })
 }
 
 /// **A path of a face's chart**: the image `p = S ∘ q` of the segment `q`
@@ -1403,7 +1444,7 @@ pub(crate) mod margin_rows {
 
     use super::{
         Ball, BoundaryStop, CellRegion, Near, Reach, StopError, cell_region, clear_of_boundary,
-        lift_boundary, near_is_free, placement_band, stop_clear, witness,
+        lift_arc, lift_boundary, near_is_free, placement_band, stop_clear, witness,
     };
     use crate::test_support_fixtures::{exact_segment, two_cubes_on_one_spline_edge};
     use crate::{Body, EdgeKey, FaceKey};
@@ -1688,49 +1729,195 @@ pub(crate) mod margin_rows {
         }
     }
 
-    /// **A stop's edge is started at the first set that is run to it, and
-    /// not before, and the set's piece with it** ([`RunEdge`]): on the
-    /// cube's top face, whose four edges are its stops, a set the caller's
-    /// own distance clears of every stop starts neither them nor its piece,
-    /// and one it does not clear starts all five, each kept where the
-    /// caller holds it. Red where a boundary's lift starts its edges, where
-    /// the caller's distance is read after the run is made, or where a run
-    /// is handed an edge of its own and not the one that is held.
+    /// How many edges of a lifted boundary a near run has started.
+    fn started(boundary: &[super::BoundaryStop]) -> usize {
+        boundary
+            .iter()
+            .filter(|stop| matches!(stop, super::BoundaryStop::Arc(edge, _) if edge.is_started()))
+            .count()
+    }
+
+    /// **A near run starts at a stop beside the piece and at no other**
+    /// ([`super::clears_every_stop`]), and what it starts is kept where the
+    /// caller holds it ([`RunEdge`]): on the cube's top face, whose four
+    /// edges are its stops, a set the caller's own distance clears starts
+    /// nothing, nor does one that stands farther from every edge than half
+    /// its piece's length. A longer piece starts the one edge it runs beside,
+    /// and itself. Red where the run is asked before the piece's ball or
+    /// before the caller's distance, where a boundary's lift starts its
+    /// edges, or where a run is handed an edge of its own and not the one
+    /// that is held.
     #[test]
-    fn a_stops_edge_is_started_at_the_first_set_run_to_it() {
+    fn a_run_starts_only_at_a_stop_beside_the_piece() {
         use super::NearPiece;
         let body = cube(true);
         let boundary = lift_boundary(&body, top(&body), band());
-        let started = || {
-            boundary
-                .iter()
-                .filter(
-                    |stop| matches!(stop, super::BoundaryStop::Arc(edge, _) if edge.is_started()),
-                )
-                .count()
+        let is_started = |piece: &NearPiece| {
+            let NearPiece::Span(edge) = piece else {
+                unreachable!("a segment is a span")
+            };
+            edge.is_started()
         };
-        let piece = segment([0.4, 0.5, 1.0], [0.6, 0.5, 1.0]);
-        let NearPiece::Span(of_the_piece) = &piece else {
-            unreachable!("a segment is a span")
-        };
-        let clears = |apart, runs| {
+        let clears = |piece: &NearPiece, apart, runs| {
             let reach = super::Reach {
                 within: 1e-9,
                 apart,
                 runs,
             };
-            super::clears_every_stop(&piece, &boundary, reach, band())
+            super::clears_every_stop(piece, &boundary, reach, band())
         };
-        assert!(clears(0.4, true), "every stop is 0.4 off");
-        assert!(!clears(0.0, false), "nothing known, and no run asked");
-        assert_eq!(started(), 0, "no run was made");
-        assert!(!of_the_piece.is_started(), "nor one from the piece");
+        let long = segment([0.2, 0.2, 1.0], [0.8, 0.2, 1.0]);
+        assert!(clears(&long, 0.2, true), "every stop is 0.2 off");
         assert!(
-            clears(0.0, true),
-            "the runs find what the caller did not say"
+            !clears(&long, 0.0, false),
+            "nothing known, and no run asked"
         );
-        assert_eq!(started(), 4, "each edge was run to");
-        assert!(of_the_piece.is_started(), "each run was from the piece");
+        let short = segment([0.4, 0.5, 1.0], [0.6, 0.5, 1.0]);
+        assert!(
+            clears(&short, 0.0, true),
+            "0.5 off from a middle 0.1 to each end"
+        );
+        assert_eq!(started(&boundary), 0, "no run was made");
+        assert!(
+            !is_started(&long) && !is_started(&short),
+            "nor one from a piece"
+        );
+        assert!(
+            clears(&long, 0.0, true),
+            "the run finds what the ball does not say"
+        );
+        assert_eq!(started(&boundary), 1, "the edge it runs beside, alone");
+        assert!(is_started(&long), "the run was from the piece");
+    }
+
+    /// **A stop is dropped off a piece's middle only past the piece's own
+    /// half length, the set's reach and the stop's error**
+    /// ([`super::NearPiece::ball`]): on the cube's top face, segments square to the
+    /// edge `y = 0` that end `g` short of it, where the ball's bound is the
+    /// distance itself. The first clears with no run. Of the rest, each red
+    /// where the bound leaves out one term: the half length, the error (ε)
+    /// and the set's reach.
+    #[test]
+    fn a_stop_is_dropped_off_a_middle_past_every_term_of_the_bound() {
+        let body = cube(true);
+        let boundary = lift_boundary(&body, top(&body), band());
+        let eps = band().zero();
+        let clears = |g: f64, within: f64| {
+            let piece = segment([0.5, 0.4, 1.0], [0.5, g * eps, 1.0]);
+            super::clears_every_stop(&piece, &boundary, Reach::of(within * eps), band())
+        };
+        assert!(clears(3.0, 0.0), "3 eps short, past the error");
+        assert_eq!(started(&boundary), 0, "by the ball alone");
+        assert!(!clears(-1.0, 0.0), "across the edge, its middle 0.2 off");
+        assert!(!clears(0.5, 0.0), "half an eps short, within the error");
+        assert!(!clears(3.0, 2.5), "3 eps short, the set 2.5 eps wide");
+    }
+
+    /// **A stop that the caller's own distance clears is asked nothing
+    /// else** ([`super::Reach::apart`]): a vertex a metre off a unit
+    /// segment's middle, every coordinate `w` wide, and a set that reaches
+    /// to just short of the least distance any member of the two has. Read
+    /// for itself the vertex does not clear, its distance being as wide as
+    /// the points are. Red where a reading of the vertex comes before the
+    /// caller's distance and gives the set up.
+    #[test]
+    fn a_wide_vertex_is_cleared_by_the_callers_own_distance() {
+        for w in [1e-12, 1e-9, 1e-7] {
+            let p = |x: f64, y: f64| {
+                Point3::new(x, y, 0.0).map(|c| Interval::from_bounds(c - w, c + w))
+            };
+            let piece = super::NearPiece::chord([p(-0.5, 0.0), p(0.5, 0.0)]);
+            let stops = [BoundaryStop::Vertex(p(0.0, 1.0), StopError::Certified(0.0))];
+            let held = 1.0 - 2.0 * w;
+            let clears = |apart| {
+                let reach = super::Reach {
+                    within: held * (1.0 - 1e-15),
+                    apart,
+                    runs: true,
+                };
+                super::clears_every_stop(&piece, &stops, reach, band())
+            };
+            assert!(clears(held), "{w:e} wide: the caller's distance clears");
+            assert!(!clears(0.0), "{w:e} wide: the vertex's own does not");
+        }
+    }
+
+    /// **A conic is not cleared off its middle point alone**
+    /// ([`crate::containment::conic_floor`]): half a circle and half an ellipse, and a
+    /// ball a hundredth wide about a point of each at its start, its middle
+    /// and its end, none clear; one a metre off, clear. Red where the most
+    /// that the arc lies from its middle is left out, or read short.
+    #[test]
+    fn a_ball_about_any_point_of_a_conic_is_not_clear_of_it() {
+        use geom_core::Size;
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let (o, z, x) = (
+            Point3::new(at(0.0), at(0.0), at(0.0)),
+            Vec3::new(at(0.0), at(0.0), at(1.0)),
+            Vec3::new(at(1.0), at(0.0), at(0.0)),
+        );
+        let [a, b] = [0.4, 0.3].map(|r| Size::fixture(at(r)));
+        let pi = core::f64::consts::PI;
+        for conic in [
+            geom::Curve3::circle(o, z, a, x),
+            geom::Curve3::ellipse(o, z, a, b, x).unwrap(),
+        ] {
+            let clear = |centre: Point3<Interval>| {
+                let edge = geom_brep::RunEdge::new(conic.clone(), (at(0.0), at(pi)));
+                Ball::holding(centre, centre + x * at(0.01)).clear_of_edge(
+                    &edge,
+                    StopError::Certified(0.0),
+                    band(),
+                )
+            };
+            for t in [0.0, 0.5 * pi, pi] {
+                assert!(!clear(conic.eval(at(t))), "about its point at {t}");
+            }
+            assert!(clear(o + x * at(1.5)), "a metre off");
+        }
+    }
+
+    /// **A near run is cut while a cut may clear its stop, and no longer**
+    /// ([`super::run_clears`]), against the edge `y = 0` of the cube's top
+    /// face. An arc that ends `1e-3` short of the edge, on a circle that
+    /// crosses it, clears it only once it is cut: red where a run is read by
+    /// its first low end alone. A segment that ends half an ε short of the
+    /// edge, inside the edge's error (ε), never clears, and the run ends in a
+    /// few cuts: red where it goes on until a point is found within the set's
+    /// own reach.
+    #[test]
+    fn a_run_is_cut_while_a_cut_may_clear_its_stop_and_no_longer() {
+        use geom_brep::{NearRun, RunPart};
+        let body = cube(true);
+        let boundary = lift_boundary(&body, top(&body), band());
+        let edge = body.edge(top_front_edge(&body)).unwrap();
+        let edge = lift_arc(edge.certified().unwrap());
+        let eps = band().zero();
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let run = |piece: &super::NearPiece| {
+            let mut run = NearRun::of(piece.run_from(), &[RunPart::Edge(&edge)]).unwrap();
+            let clears = super::run_clears(&mut run, at(0.0), StopError::Certified(eps), band());
+            (clears, run.cuts())
+        };
+        // Its point at `t` stands `0.2 − 0.3·cos t` from the edge.
+        let round = geom::Curve3::circle(
+            Point3::new(at(0.5), at(0.2), at(1.0)),
+            Vec3::new(at(0.0), at(0.0), at(1.0)),
+            geom_core::Size::fixture(at(0.3)),
+            Vec3::new(at(0.0), at(-1.0), at(0.0)),
+        );
+        let arc = super::NearPiece::over(round, (at((0.199_f64 / 0.3).acos()), at(2.8)));
+        let (clears, cuts) = run(&arc);
+        assert!(clears && cuts > 0, "an arc 1e-3 off: {clears}, {cuts} cuts");
+        assert!(
+            super::clears_every_stop(&arc, &boundary, Reach::of(0.0), band()),
+            "and so the set about it"
+        );
+        let (clears, cuts) = run(&segment([0.5, 0.4, 1.0], [0.5, 0.5 * eps, 1.0]));
+        assert!(
+            !clears && cuts <= 4,
+            "within the error: {clears}, {cuts} cuts"
+        );
     }
 
     /// A segment of exact ends, as a piece.
@@ -2709,9 +2896,15 @@ pub(crate) mod margin_rows {
     /// front edge, at the chart points they had, are decided as they are on
     /// the cube at rest; at `ε/2` neither is. With the front edge moved
     /// `0.4ε` off either vertex first, it and both its vertices carry
-    /// `1.4ε`. At
-    /// `1e17 ε` out, where the rounding is wider than ε, the stops read the
-    /// band.
+    /// `1.4ε`.
+    ///
+    /// At `1e17 ε` out the coordinates stand further apart than ε, and the
+    /// move leaves each edge at a height of its own over the plane: some
+    /// within ε, most not. So every vertex reads the band, since each has an
+    /// edge that is off. An edge that reads certified is within ε as it is
+    /// stored, and carries beside that its vertices' true distances from the
+    /// line's ends. That part holds only where an edge reads certified there:
+    /// one does at ε 1e-9 and at 1e-12, and none at 1e-6.
     ///
     /// Red where a moved edge's stops read the band, where either vertex's
     /// distance from its end is dropped, and, farthest out, where the
@@ -2724,21 +2917,16 @@ pub(crate) mod margin_rows {
         let geom::Surface::Plane { frame } = *still.face(face).unwrap().surface().unwrap() else {
             unreachable!()
         };
-        for (steps, reads) in [(0.0, true), (1e11, true), (1e13, true), (1e17, false)] {
+        for steps in [0.0, 1e11, 1e13] {
             let out = steps * eps;
             let moved = turned(&still, out);
             let (arcs, vertices) = errors(&moved, face);
             assert!(
-                arcs.iter().chain(&vertices).all(|e| if reads {
-                    certified_in(*e, (eps, 1.1 * eps))
-                } else {
-                    *e == StopError::Band
-                }),
+                arcs.iter()
+                    .chain(&vertices)
+                    .all(|e| certified_in(*e, (eps, 1.1 * eps))),
                 "{out} out: {arcs:?} {vertices:?}"
             );
-            if !reads {
-                continue;
-            }
             // The front edge off one vertex by 0.4ε, moved: its error and
             // its vertices' hold that beside the bound.
             let (off, on) = (Vec3::new(0.0, -0.4 * eps, 0.0), Vec3::new(0.0, 0.0, 0.0));
@@ -2772,6 +2960,37 @@ pub(crate) mod margin_rows {
                     "{out} out, {y}ε off the edge"
                 );
             }
+        }
+        let far = lift_boundary(&turned(&still, 1e17 * eps), face, band());
+        let mut points = Vec::new();
+        for stop in &far {
+            if let BoundaryStop::Vertex(p, error) = stop {
+                assert_eq!(*error, StopError::Band, "a vertex far out: {far:?}");
+                points.push(*p);
+            }
+        }
+        for stop in &far {
+            let BoundaryStop::Arc(arc, StopError::Certified(error)) = stop else {
+                continue;
+            };
+            let geom::Curve3::Line(line) = arc.carrier() else {
+                unreachable!("the cube's edges are lines")
+            };
+            // The near points are subtracted first: a point of the line
+            // rounds, this far out, by more than the distance asked.
+            let off = |t: Interval| {
+                let gaps = points.iter().map(|p| {
+                    let gap = (line.origin - *p) + line.dir.get() * t;
+                    gap.norm().ends().unwrap().lo()
+                });
+                gaps.fold(f64::INFINITY, f64::min)
+            };
+            let (t0, t1) = arc.span();
+            let least = eps + off(t0).max(off(t1));
+            assert!(
+                least <= *error,
+                "an edge far out carries its vertices' distances, {least:e} at least: {error:e}"
+            );
         }
     }
 

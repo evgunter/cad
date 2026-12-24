@@ -2,8 +2,9 @@
 id: topo-prism-z-construction-is-written-out-again-across-the-tree
 kind: issue
 title: prism_z's construction is written out again elsewhere in the tree, including once inside its own file
-status: open
+status: closed
 opened: 2026-09-16
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -149,3 +150,9 @@ error — reading a corner list as ordered when its consumer is
 rotation-invariant — is worth a reader's guard.
 
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `topo-the-ops-cube-has-four-spellings-and-no-shared-home`
+
+`quad_prism`, `add_quad_prism` and `tprism` now call `prism_ops`, and `cube_ops`
+is no longer a separate builder in `tests/common`. The one copy left,
+`triangle_prism`, is carried there.

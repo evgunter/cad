@@ -686,7 +686,7 @@ impl ChartRegionError {
                     diag,
                     OVERLAP_SUBJECT,
                     // reads-at: build — an invalid margin is the build's construction, ended at a
-                    // build at every door
+                    // build at every run door
                     geom_brep::recourse::at_build(at)
                         .map(|at| geom_brep::recourse::defect_ending(at).to_owned()),
                 )
@@ -730,8 +730,18 @@ impl ChartRegionError {
             Self::NoOutline(_) => write!(
                 f,
                 "chart-region: a face's outline is a single vertex, so the face bounds no \
-                 region to read. {}",
-                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                 region to read{}",
+                geom_brep::recourse::defect_after(
+                    // reads-at: at_rest — a stored body is at rest at every run door
+                    geom_brep::recourse::at_rest(at)
+                )
+            ),
+            // No caller built a file's body, and at no door this is its payload.
+            Self::Corrupt if at.is_none_or(|at| at.is_file()) => write!(
+                f,
+                "chart-region: the pair's topology cannot be walked, or its crossing walk \
+                 contradicts itself{}",
+                geom_brep::recourse::defect_after(at)
             ),
             Self::Corrupt => write!(
                 f,
@@ -4425,8 +4435,7 @@ fn shared_width<T: Decide>(
 /// standing ([`ChartRegionError::refusal`]) and a later definite vertex
 /// answers. That is a premise about the input, not a theorem of the
 /// rule, so the ladder climbs under [`geom_core::ladder::Answering::First`] (a kept vertex
-/// ahead stays live on the record), pending 6592's `Alike`
-/// (`work/onecopy/side-at-infinity-aimed-rays-disagree.md`).
+/// ahead stays live on the record).
 fn polygon_relation<T: Decide>(
     of: &[Point2<T>],
     to: &[Point2<T>],
@@ -4712,8 +4721,7 @@ mod tests {
         );
     }
 
-    /// **A ray read in band is set aside, and a later ray answers**
-    /// (`work/charttail/chart-region-polygon-walk-refuses-on-a-ray-level-margin`).
+    /// **A ray read in band is set aside, and a later ray answers.**
     /// The square's right side carries a vertex `3e-9` off the `+x` ray
     /// line from its centre — in the band of the first schedule member's
     /// `ChartRegionRead::Side` row — and `+y` reads the centre inside.
