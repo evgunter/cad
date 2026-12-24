@@ -4658,20 +4658,28 @@ impl CubeEnd {
 /// apex or a crossing tangency, with each one's cube
 /// ([`SsiTube::Spatial`]'s `nodes`).
 ///
-/// - **The end is at the node:** a cone operand's apex stands within
-///   [`NODE_END_SEED`] escalations of the carrier's end, and the
-///   partner's value there is decided zero in metres (`SectionLimbRead::ApexOnPartner`):
-///   the apex lies on both surfaces. Or, of two quadrics one of them a
-///   cone, the cube of [`NODE_END_SEED`] escalations about the end holds
-///   the pair's one tangency, on the partner and a node
-///   ([`super::crossing::tangency_in`], `PartnerZeroRead::On`): a
-///   crossing tangency, the Krawczyk zero of the pair's tangency system.
-///   Where that cube's reading is not made (no zero isolated, or one whose
-///   partner value or kind is not decided) the end may be at a crossing
-///   the reading cannot claim, and it is [`CubeEnd::Unclaimed`], naming
-///   the crossing; where it is decided no node (no tangency, a critical
-///   point decided off the partner, a touch) or a gradient vanishes
-///   there, the end is an arc's.
+/// - **The end is at the node:** the node stands within ε of the carrier's
+///   end in space ([`stands_within`]). [`NODE_END_SEED`] escalations are
+///   how far a node is looked for, and measure nothing. The node is a cone
+///   operand's apex where the partner's value there is decided zero in
+///   metres (`SectionLimbRead::ApexOnPartner`): the apex lies on both
+///   surfaces. Or, of two quadrics one of them a cone, it is the pair's one
+///   tangency in the cube of that reach about the end, on the partner and a
+///   node ([`super::crossing::tangency_in`], `PartnerZeroRead::On`): a
+///   crossing tangency, the Krawczyk zero of the pair's tangency system,
+///   read at the farthest of the box it is contracted to. The box counts
+///   against ε (at 1e-12 it takes 0.19 ε at unit size, and more than ε at a
+///   thousand), so an end within ε of a crossing can read as an arc's. An
+///   end short of such a node, or past it, by more than ε is an arc's, and
+///   the tube refuses the chain at the node it stands beside. So is one
+///   where an apex that reads as on the partner stands within the reach and
+///   past ε, even where the pair crosses within ε of the end: a crossing
+///   that near the apex is not told apart from it. Where that cube's
+///   reading is not made (no zero isolated, or one whose partner value or
+///   kind is not decided) the end may be at a crossing the reading cannot
+///   claim, and it is [`CubeEnd::Unclaimed`], naming the crossing; where it
+///   is decided no node (no tangency, a critical point decided off the
+///   partner, a touch) or a gradient vanishes there, the end is an arc's.
 /// - **The cube is the node's:** the cube about the end holds the end
 ///   link's hull and the node (the apex, or the box the crossing's zero
 ///   was contracted to), and no other point of it is a tangency of the
@@ -4716,6 +4724,7 @@ impl CubeEnd {
 /// refuses the box that holds its apex (a carrier read at rest along a
 /// ruling into the apex).
 ///
+/// [`stands_within`]: super::node::stands_within
 /// [`NODE_END_SEED`]: super::node::NODE_END_SEED
 /// [`apex_alone`]: super::enclose::apex_alone
 /// [`node_cube_half`]: super::march::node_cube_half
@@ -4770,6 +4779,14 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
                 (reach(apex, end) <= seed && on_partner(partner, apex))
                     .then_some((cone, partner, apex))
             });
+        // The apex is a node of the pair, so past ε the end is an arc's,
+        // and the crossing's reading is not asked. The pair may have a
+        // crossing within ε of the end as well, its partner tangent to
+        // the cone as near the apex as this: at that distance the apex
+        // reads as on the partner and the two are not told apart.
+        if apex.is_some_and(|(_, _, apex)| !super::node::stands_within(apex, end, band)) {
+            return CubeEnd::Arc;
+        }
         // The node and what its cube must hold: the apex, or the box the
         // crossing's zero was contracted to.
         let (node, held) = match apex {
@@ -4778,11 +4795,14 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
             None => {
                 use super::crossing::{CrossingRefusal as R, Reading};
                 match crossing(end.pad(seed)) {
-                    Reading::Node(zero) => (CubeNode::Crossing, Some(zero)),
+                    Reading::Node(zero) if super::node::stands_within(zero, end, band) => {
+                        (CubeNode::Crossing, Some(zero))
+                    }
                     Reading::Refused(R::NotIsolated | R::PartnerUndecided | R::KindUndecided) => {
                         (CubeNode::Crossing, None)
                     }
-                    Reading::Touch
+                    Reading::Node(_)
+                    | Reading::Touch
                     | Reading::Refused(
                         R::NotQuadric | R::NoGradient | R::NoTangency | R::OffPartner,
                     ) => return CubeEnd::Arc,
@@ -9080,6 +9100,94 @@ mod node_cube_rows {
             [CubeEnd::Arc; 2],
             "into a touch"
         );
+    }
+
+    /// **A chain's end is at a node within ε of it, and past that is an
+    /// arc's, naming no node** (`cube_ends`, `stands_within`): into the
+    /// apex of the 45° cone about `z` on a cylinder along `z` through it, a
+    /// pair whose crossing is read too, and into that cone's crossing with
+    /// the rod along `x`, the end `off` ε short of the node along the
+    /// section. Red where an apex past ε is
+    /// handed to the crossing's reading, which isolates no tangency in the
+    /// cube that holds it and has the end unclaimed at a crossing that is
+    /// not there.
+    #[test]
+    fn an_end_past_eps_of_a_node_is_an_arcs() {
+        use super::{CoverBase, CubeEnd, cube_ends};
+        use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4};
+        use geom::{NurbsCurve3, Surface};
+        use geom_core::spline::KnotVector;
+        use geom_core::{Band, Point3};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+        };
+        let round = |origin: Point3<f64>, axis: Vec3<f64>, r: f64| Surface::Cylinder {
+            frame: geom::Frame::new(origin, axis, Vec3::unit_y()),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        };
+        let post = round(Point3::new(0.5, 0.0, 0.0), Vec3::unit_z(), 0.5);
+        let graze = round(Point3::new(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2);
+        // The two sections by arc length at the node, to first order.
+        let on_post = |s: f64| {
+            let t = s * FRAC_1_SQRT_2;
+            Point3::new(t.sin().powi(2), t.sin() * t.cos(), t.sin())
+        };
+        let on_graze = |s: f64| {
+            let x = s * FRAC_1_SQRT_2;
+            let z = 0.5 + x * FRAC_1_SQRT_2;
+            Point3::new(x, (z * z - x * x).sqrt(), z)
+        };
+        let read = |at: &dyn Fn(f64) -> Point3<f64>, partner: &Surface<f64>, off: f64| {
+            let carrier = NurbsCurve3::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.999, 1.0, 1.0], 1).unwrap(),
+                vec![at(0.1), at(1e-4), at(off * band.zero())],
+                vec![1.0; 3],
+            )
+            .unwrap();
+            cube_ends(&CoverBase::of(&carrier), (&cone, partner), (band, 1.0))
+        };
+        for (what, at, partner) in [
+            ("the apex", &on_post as &dyn Fn(f64) -> Point3<f64>, &post),
+            ("the crossing", &on_graze, &graze),
+        ] {
+            for off in [0.0, 0.9, -0.9] {
+                let read = read(at, partner, off);
+                assert!(
+                    matches!(read, [CubeEnd::Arc, CubeEnd::Node(_)]),
+                    "{off} ε short of {what}: {read:?}"
+                );
+            }
+            for off in [1.1, 3.0, 35.0, -1.1, -3.0, -35.0] {
+                assert_eq!(
+                    read(at, partner, off),
+                    [CubeEnd::Arc; 2],
+                    "{off} ε short of {what}"
+                );
+            }
+        }
+    }
+
+    /// **A node read in a box is within ε of an end where the box's
+    /// farthest point is** (`stands_within`), as a distance in space: a box
+    /// from the end to `0.9 ε` off it is, one on to `1.1 ε` is not though it holds the end, and a corner `0.8 ε` off along each
+    /// of two axes, `1.13 ε` away, is not. Red under the box's nearest
+    /// point or its middle read for its farthest, and under the greatest
+    /// axis read for the distance.
+    #[test]
+    fn a_nodes_box_stands_within_eps_by_its_farthest_point() {
+        use crate::ssi::{enclose::Box3, node::stands_within};
+        use geom_core::{Band, Point3};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let end = Point3::new(0.0, 0.0, 0.0);
+        let to = |x: f64, y: f64| {
+            let far = Point3::new(x * band.zero(), y * band.zero(), 0.0);
+            stands_within(Box3::between(end, far), Box3::between(end, end), band)
+        };
+        assert!(to(0.9, 0.0) && to(-0.9, 0.0));
+        assert!(!to(1.1, 0.0) && !to(0.0, -1.1));
+        assert!(!to(0.8, 0.8));
     }
 
     /// **The pad narrows toward the node in proportion to the distance**
