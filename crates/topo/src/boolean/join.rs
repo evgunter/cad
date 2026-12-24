@@ -4603,7 +4603,8 @@ fn ring_run_turn<T: crate::props::AtRestPolicy>(
         Sign::Negative => Ok(RunTurn::Encloses { ccw: false }),
         Sign::Zero => {
             if let Some(corners) = corners
-                && corners_on_chord(body, &corners, run, band)?.map_err(winding_undecided)?
+                && corners_on_chord(body, &corners, run_ends(body, run)?, band)
+                    .map_err(winding_undecided)?
             {
                 return Ok(RunTurn::FoldsBack);
             }
@@ -4636,6 +4637,7 @@ fn planar_run_turn<T: crate::props::AtRestPolicy>(
         report,
     };
     let closing = curve.run_closing(h1, face)?;
+    let ends = run_ends(body, (h1, h2))?;
     let read = read_in_turn(
         GermJoinRead::RingRunTurn,
         [Ask::Turn, Ask::Corners],
@@ -4665,7 +4667,7 @@ fn planar_run_turn<T: crate::props::AtRestPolicy>(
                     let Some(corners) = corners else {
                         return Ok(Err(unread(None)));
                     };
-                    Ok(match corners_on_chord(body, corners, (h1, h2), band)? {
+                    Ok(match corners_on_chord(body, corners, ends, band) {
                         Ok(true) => Ok(Sign::Zero),
                         Ok(false) => Err(unread(None)),
                         Err(source) => Err(Ended {
@@ -5149,30 +5151,36 @@ fn winding_undecided(diag: geom_core::Indeterminate) -> BooleanError {
 fn corners_on_chord<T: Decide>(
     body: &Body<T>,
     corners: &[VertexKey],
-    (h1, h2): (HalfEdgeKey, HalfEdgeKey),
+    [start, end]: [VertexKey; 2],
     band: Band,
-) -> Result<Result<bool, geom_core::Indeterminate>, BooleanError> {
-    let desync = |what| BooleanError::JoinDesync { what };
+) -> Result<bool, geom_core::Indeterminate> {
     let at = |v| body.resolve_vertex_point(v, crate::live::Proven);
-    let start = body
-        .get_half_edge(h1)
-        .ok_or(desync("ring-run half no longer resolves"))?
-        .start;
-    let end = body
-        .half_edge_end(h2)
-        .ok_or(desync("a ring-run half's ends no longer resolve"))?;
     let (chord, length) = geom::Line::chord(at(start), at(end));
     for &v in corners {
         let off = Margin::of(chord.distance_within(at(v), (T::zero(), length)));
-        // Every corner is to stand on the chord, and no other answers for
-        // one in band.
-        match decide(GermJoinRead::RunCornerOnChord, off, band) {
-            Ok(Sign::Zero) => {}
-            Ok(_) => return Ok(Ok(false)),
-            Err(undecided) => return Ok(Err(undecided.erased())),
+        // question-mark: not-a-search — every corner is to stand on the chord, and no other answers
+        // for one in band.
+        let read = decide(GermJoinRead::RunCornerOnChord, off, band).map_err(Escalation::erased)?;
+        if read != Sign::Zero {
+            return Ok(false);
         }
     }
-    Ok(Ok(true))
+    Ok(true)
+}
+
+/// Where the ring run `h1 → h2` starts and where it ends.
+fn run_ends<T: Decide>(
+    body: &Body<T>,
+    (h1, h2): (HalfEdgeKey, HalfEdgeKey),
+) -> Result<[VertexKey; 2], BooleanError> {
+    let desync = |what| BooleanError::JoinDesync { what };
+    Ok([
+        body.get_half_edge(h1)
+            .ok_or(desync("ring-run half no longer resolves"))?
+            .start,
+        body.half_edge_end(h2)
+            .ok_or(desync("a ring-run half's ends no longer resolve"))?,
+    ])
 }
 
 /// What a chord arc's mef run captures of the still-loose halves, worst

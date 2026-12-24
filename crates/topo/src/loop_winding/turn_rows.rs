@@ -384,7 +384,8 @@ fn arcs_as_thin_as_a_movement_are_not_read_off_their_chords() {
 
 /// **A loop that crosses itself has no turn to read**: a figure of eight
 /// whose two lobes run opposite ways, alike or not, unless one is past
-/// what the other and the movement can take back.
+/// what the other and the movement can take back. Red where points that
+/// disagree are not held against each other.
 #[test]
 fn a_figure_of_eight_is_refused_as_crossing_itself() {
     let eight = |right: f64| polygon(&[[-1.0, -1.0], [right, right], [right, -right], [-1.0, 1.0]]);
@@ -393,6 +394,16 @@ fn a_figure_of_eight_is_refused_as_crossing_itself() {
             panic!("{right}: read");
         };
         assert!(unread.crosses, "{right}: {unread:?}");
+    }
+    // Two thin lobes, one a little the larger, so that the area has a sign.
+    let e = 1e-9;
+    let thin = polygon(&[[-1.0, 0.0], [1.0, 20.0 * e], [1.0, 0.0], [-1.0, 20.5 * e]]);
+    for shape in [&thin, &thin.back()] {
+        let read = shape.read(1.0, band(e));
+        assert!(
+            matches!(read, LoopWinding::Wound(Err(unread)) if unread.crosses),
+            "{read:?}"
+        );
     }
 }
 
@@ -728,7 +739,7 @@ fn an_edge_run_both_ways_is_no_part_of_the_turn() {
 /// **A point is found where no edge's middle is beside it**: loops that
 /// have a point up to 2 ε off every edge, none of them past `ε·P` in area
 /// and none read half way across from the middle of an edge. Red where the
-/// search is dropped.
+/// search is dropped, or does not climb.
 #[test]
 fn a_thin_loop_is_read_off_a_point_that_is_searched_for() {
     let star = [
@@ -746,12 +757,30 @@ fn a_thin_loop_is_read_off_a_point_that_is_searched_for() {
         [3.4, -3.9],
         [1.6, -0.9],
     ];
+    // Its deepest point is only climbed to: no disc grown on an edge has
+    // its centre there.
+    let round = [
+        [1.71, -0.13],
+        [1.55, 0.96],
+        [0.94, 1.21],
+        [0.30, 1.95],
+        [-0.87, 1.80],
+        [-1.54, 1.08],
+        [-1.75, 0.15],
+        [-1.78, -0.65],
+        [-1.10, -1.29],
+        [-0.32, -1.69],
+        [0.53, -1.84],
+        [1.12, -1.47],
+        [1.80, -0.57],
+    ]
+    .map(|p: P| p.map(|x| x * 0.7));
     let wedges = [
         [[0.0, 0.0], [139.9, 0.0], [4.2, 3.8]],
         [[0.0, 0.0], [131.8, 0.0], [129.6, 3.9]],
     ];
     for e in EPS {
-        for corners in [&star[..], &wedges[0], &wedges[1]] {
+        for corners in [&star[..], &round, &wedges[0], &wedges[1]] {
             let shape = polygon(&corners.iter().map(|p| p.map(|x| x * e)).collect::<Vec<_>>());
             let (ccw, cw) = (shape.read(1.0, band(e)), shape.back().read(1.0, band(e)));
             assert_eq!(ccw, LoopWinding::Wound(Ok(NonzeroSign::Positive)), "{e:e}");
