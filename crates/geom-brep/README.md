@@ -916,9 +916,11 @@ span, and each vertex's one stored point.
 - **`[geom-brep.face-anchored.shape]` A face's flux is its position and
   its shape.** About a point `c` it is `(a − c)·A⃗ + S(a)`: `a` is the
   anchor, `A⃗` the vector area, and `S(a) = ∫ (x − a)·n dA`. The shape
-  `S` is again two terms. One is minus the anchor's offset from the
-  surface times the face's projected area. The other is for curvature:
-  zero for a plane, and of one sign over a face. Only the offset depends
+  `S` is three terms. One is minus the anchor's offset from the
+  surface times the face's projected area. One is for curvature:
+  zero for a plane, and of one sign over a face. The third is the
+  strip's flux about the anchor (`.strip`), zero where the boundary lies
+  on the surface. Only the offset depends
   on where the datum stands, so it is computed from the stored data
   without rounding there (`geom_core::exact`). Its rounding is therefore
   never irreducible. A kind that does not yet read it so is a defect
@@ -929,10 +931,33 @@ span, and each vertex's one stored point.
 - **`[geom-brep.face-anchored.plane]` A plane's term is its boundary's
   flux, read through its record.** Its curvature term is zero. A face
   can stand slightly off its record, as one does that a union glued onto
-  another's plane, and the offset accounts for that. The interval lane
+  another's plane, and its offset and its strip (`.strip`) account for
+  that. The interval lane
   encloses the same flux about the same anchor. Check 7 decides on that
   enclosure at a scalar that rounds, and on its own sum at a scalar
   whose sums are already enclosures.
+- **`[geom-brep.face-anchored.strip]` A face is its surface out to the
+  feet of its boundary, and the strip that joins the two.** A stored
+  boundary, read as `.closed` reads it, may stand off the face's surface
+  by up to the band. Its *feet* are the surface's nearest points to it,
+  and its *strip* is the ruled surface of the segments from each foot to
+  its boundary point. A face's flux and vector area are those of the
+  surface inside the feet together with the strip; its area is the
+  surface's inside the feet alone. So a measure depends on the face's
+  records and on nothing else: not on the anchor, on where a vertex
+  stands along an edge, or on the form that reads it. Over a closed
+  shell the faces and their strips close, and the volume is what they
+  enclose, which is the solid the stored surfaces bound to the square of
+  the stand-off. Every form of every kind, at every scalar, reads this
+  one real, and an enclosure holds it, never a hull of two readings.
+  *Current means*: the strip's term is `∮ h·(x − a)·(n × dx)`, with `h`
+  the boundary's signed stand-off from the surface, exact for a plane,
+  and elsewhere with a remainder of the order of `h²` times the
+  boundary's length, which an enclosure bounds as a truncation and not
+  as a pad. A form may carry the boundary to the surface other than by
+  its feet if it reads the strip of its own carrying and that carrying
+  is never more oblique than 45° to the normal: the two then differ only
+  at second order.
 - **`[geom-brep.face-anchored.datum]` Coincidence moves the datum to the
   face.** Two records of one cylinder can have origins far apart on the
   axis. `extent::anchored_at` slides a datum, along the freedom that its

@@ -47,3 +47,16 @@
   - The pair raised one f64 regression, now fixed. A small rim far from the origin read its azimuth at the world origin's distance: 4.0e-8 placed, against main's 4.6e-13.
   - It also raised two unpinned mechanisms, `(q − p)·A⃗` and topo's routing. Both are pinned now.
   - Next: `nearpoint/cylinder-axis` (PR 10382) folds its cylinder door into the torus's `curved_face_about`.
+- 2026-12-24 — **Design fork: a curved face whose stored boundary stands off its surface** (`[ev]` PR PRNUM). The reviews of PRs 10179, 10189 and 10193 found that on such a face the arms read different reals:
+  - **Sphere:** the small-face and wide forms part by up to about (R/h)·δ·Area on a cap of height h, and about 2δ·Area once that part is gone. A face growing across the threshold steps by about 15·δ·Area. One form's enclosure excluded the other's real, and on a thin cap it excluded the volume the stored surfaces bound.
+  - **Cone:** the slant read by height and by radius are two reals once an ellipse stands about 1e-13 off. The merged enclosure holds both.
+  - **Torus:** the point a loop is read about moves the flux by 4e-10 of the area on loops ±2e-10 off, with disjoint enclosures.
+  - **Cylinder:** the near and far forms part by about δ·Area.
+
+  Two designers (draw on the analysis branch, protocol `254b47a1c79`) agreed on first reports. Their measurements, at 50–60 digits:
+  - **Sphere, against the stored surfaces' solid (R 1, rim grown 5e-10):** the strip reading is within 3e-9·δ·Area at h 1e-2, against 33·δ·Area for a reading that ignores the feet, and 3,300·δ·Area at h 1e-4. The strip reading sits within 2.5e-19 of the area, against −1.7e-8 by height and +6.7e-12 by radius.
+  - **Plane, on main:** a unit square whose loop tilts off its record by z = δ·x reads flux −0.5·δ. With one vertex added mid-edge, on its carrier, it reads −0.6·δ. The strip reading is −1.5·δ for both. So `.closed`'s "a new vertex on an edge changes nothing" fails today on a face off its plane.
+  - **Cylinder, on main:** a band R 1, height 1, top rim at radius 1 + δ, reads 2π − πδ wherever the anchor stands. The strip reading is 2π − 2πδ.
+  - **A unit box whose top rim is stored δ high:** the stored surfaces bound 1. The strip reading gives 1, and the plane's ratified reading 1 + 2δ/3.
+
+  Their probes are under `/home/user/scratch-design-{A,B}` on the orchestrator's machine and are not kept.
