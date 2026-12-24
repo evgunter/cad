@@ -706,11 +706,15 @@ fn holds_until_parting(
 /// of a run's ends are read as points (`geom_brep::EndRunRead::At`, PR
 /// 9793: 22 more), at every ε row. The checks pair further, to one that
 /// reads exactly 0 at `p0` and not at `p1`.
+///
+/// Among the checks are 20 of the reader of a loop's turn, for the
+/// sixteen loops tier 3 asks it of: one each, and a second for the four
+/// that run clockwise (`topo`'s `loop_winding::turn`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (4471, 6541),
+        (4471, 6545),
         PerRow {
             at_1e6: 3008,
             at_1e9: 3034,
@@ -845,7 +849,10 @@ rows! {
 /// each certified edge and of each carrier's stored extent, and four more
 /// of a run's end (`geom_brep::EndRunRead::At`, PR 9793). A contact's touch
 /// is read once for its record and not found first and read again, three
-/// decisions fewer for each of four: 3117 compared.
+/// decisions fewer for each of four: 3115 compared. Which
+/// way a loop turns is no choice among them: its reader records the
+/// answer, and here only what its attempts read, as checks (`topo`'s
+/// `loop_winding::turn`).
 #[test]
 fn revalue_cut_cylinder() {
     test_utils::pinned_red::row(
@@ -854,7 +861,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 3117,",
+            "compared: 3115,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],

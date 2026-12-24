@@ -259,8 +259,8 @@ pub enum MassPropsError {
         /// What failed to resolve (static description).
         what: &'static str,
     },
-    /// A face's outer loop is a lone vertex: the face has no outline,
-    /// so no region to measure ([`crate::NoOutline`]).
+    /// A face's outer loop is one point, or a loop of it is not drawn
+    /// yet: the face has no outline, so no region to measure ([`crate::NoOutline`]).
     NoOutline(crate::NoOutline),
     /// The body's copy at its base scalar, which a dual reads a volume's
     /// sign on, is refused ([`AtRestPolicy::roles_at_base`]): at a dual no
@@ -431,8 +431,8 @@ impl MassPropsError {
             }
             Self::NoOutline(_) => write!(
                 f,
-                "a face's outline is a single vertex, so the face bounds no region to \
-                 measure{}",
+                "a face's outline is a single point or not drawn yet, so the face \
+                 bounds no region to measure{}",
                 geom_brep::recourse::defect_after(
                     // reads-at: at_rest — a stored body is at rest at every run door
                     geom_brep::recourse::at_rest(at)
@@ -3037,13 +3037,10 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
         let mut handed = 0usize;
         for part in parts {
             assert!(
-                core::ptr::eq(part.body, body)
-                    && part.band == band
-                    && part.tol == tol
-                    && part.quad.is_some() == quad.is_some(),
-                "a sign certificate assembled from a part derived against another body, band, \
-                 tolerance or lane"
+                core::ptr::eq(part.body, body),
+                "a sign certificate assembled from a part derived against another body"
             );
+            assert_one_reading::<T>((part.band, part.tol, part.quad), (band, tol, quad));
             for run in part.runs {
                 handed += 1;
                 by_face.insert(run.face, run);
@@ -3225,6 +3222,24 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     }
 }
 
+/// **Two certificates' runs sum to one enclosure**: they were taken at one
+/// band and tolerance, and both through a lane or both through none. The
+/// lane is compared by presence ([`SignCertificate::assembled`] says why).
+///
+/// # Panics
+///
+/// Where they were not.
+#[track_caller]
+fn assert_one_reading<T: AtRestPolicy>(
+    a: (Band, Tol, Option<T::QuadLane>),
+    b: (Band, Tol, Option<T::QuadLane>),
+) {
+    assert!(
+        a.0 == b.0 && a.1 == b.1 && a.2.is_some() == b.2.is_some(),
+        "sign certificates put together that were taken at another band, tolerance or lane"
+    );
+}
+
 /// **Check 7's certificate without its borrow of the body**: what a
 /// finished body ([`crate::AtRestBody`]) keeps of its finish, beside the
 /// one body it was derived over, so a reader measures through the rounds
@@ -3270,8 +3285,9 @@ impl<T: AtRestPolicy> KeptSign<T> {
     /// **This certificate in the keys of the graft its body was grafted
     /// into** with `keys` ([`crate::Assembled::graft_finished`]): each run
     /// re-keyed to the face the graft minted for its face, so
-    /// [`SignCertificate::assembled`] reads the arrivals' runs over the
-    /// aggregate and checks they partition its face arena.
+    /// [`SignCertificate::assembled`] reads the arrivals' runs
+    /// ([`Self::join`]) over the aggregate and checks they partition its
+    /// face arena.
     ///
     /// # Panics
     ///
@@ -3297,6 +3313,22 @@ impl<T: AtRestPolicy> KeptSign<T> {
             tol: self.tol,
             quad: self.quad,
         }
+    }
+
+    /// **`arrival`'s runs after these**: two arrivals of one graft, both
+    /// in its keys ([`Self::grafted`]).
+    ///
+    /// # Panics
+    ///
+    /// Where the two were taken at another band or tolerance, or one of
+    /// them through no lane: every arrival was finished by one scalar's
+    /// gate at the run's one tolerance, so that is a kernel bug.
+    pub(crate) fn join(&mut self, arrival: Self) {
+        assert_one_reading::<T>(
+            (self.band, self.tol, self.quad),
+            (arrival.band, arrival.tol, arrival.quad),
+        );
+        self.runs.extend(arrival.runs);
     }
 
     /// Each run's reference point, in run order: where the face's flux is
@@ -6209,7 +6241,7 @@ pub(crate) type FlatLoop<T> = (Vec<LoopEdge<T>>, Vec<HalfEdgeKey>);
 fn flat_loops<T: Decide>(face: FaceView<'_, T>) -> Result<Vec<FlatLoop<T>>, MassPropsError> {
     let mut loops = Vec::new();
     for (lp, _) in area_of(face)?.cycles() {
-        let image = chart_image_edges(lp)?;
+        let image = chart_image_edges(lp.cycle_loop())?;
         if geom_brep::chart_image::bounds_area(&image.0) {
             loops.push(image);
         }
@@ -6266,7 +6298,9 @@ fn closed_form_of<U: Decide>(
     }
 }
 
-/// [`closed_form_of`] about `about`: the face's surface and loops
+/// [`closed_form_of`] about `about`: read there with the record as
+/// stored, where the kind's closed form reads about any point
+/// ([`geom_brep::props::curved_face_about`]); else the face's surface and loops
 /// carried by `−about`, so its flux is read about that point and its
 /// width is the face's own size's, wherever the body sits. A kind with
 /// no analytic datum to move refuses ([`quad_lane::translated_surface`];
@@ -6295,6 +6329,12 @@ fn closed_form_about<U: Decide>(
         let (_, loops) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
         return geom_brep::props::planar_face_at_offset(offset, frame.axis(), &loops);
     }
+    let slices: Vec<&[LoopEdge<U>]> = loops.iter().map(Vec::as_slice).collect();
+    if let Some(read) =
+        geom_brep::props::curved_face_about(surface, &slices, held, sense, band, about)
+    {
+        return read;
+    }
     let (moved, loops) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
     let held: Vec<Point3<U>> = held
         .iter()
@@ -6306,7 +6346,7 @@ fn closed_form_about<U: Decide>(
 /// **The vertex a shell or region is read about**, on the face `face`:
 /// of its outer loop's first half-edge's two ends, the one whose stored
 /// point comes first by its coordinates in turn, x, then y, then z
-/// ([`first_by_coordinates`]); where an enclosure leaves that order open,
+/// ([`geom_brep::props::first_by_coordinates`]); where an enclosure leaves that order open,
 /// the end the half-edge's edge starts at, where its carrier runs from
 /// (`start(he_plus)`); a lone outer loop's vertex where the loop has no
 /// edge. A stored vertex, so the levers about it are the body's own size
@@ -6338,7 +6378,7 @@ fn face_reference<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
             let start = body.linked_vertex_point(half.start, EntityId::HalfEdge(first), "start");
             let end = body.proven_half_edge_end(first);
             let end = body.linked_vertex_point(end, EntityId::HalfEdge(half.next), "start");
-            match first_by_coordinates(start, end) {
+            match geom_brep::props::first_by_coordinates(start, end) {
                 Some(true) => start,
                 Some(false) => end,
                 None => {
@@ -6352,25 +6392,6 @@ fn face_reference<T: Decide>(body: &Body<T>, face: FaceKey) -> Point3<T> {
             }
         }
     }
-}
-
-/// **Whether `p` comes before `q` by its coordinates in turn**: the
-/// lesser x, or, at equal x, the lesser y, or, at equal y, the lesser z;
-/// `false` where the two are one point, and `None` where an enclosure
-/// leaves a coordinate's order open. Decided on the least band
-/// ([`Band::least`]), the home of an exact order, so at `f64` it is the
-/// exact order and answers for every pair; it asks the same question of
-/// `q` and `p` whichever is passed first.
-fn first_by_coordinates<T: Decide>(p: Point3<T>, q: Point3<T>) -> Option<bool> {
-    for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
-        // NO-DECISION: which of two stored vertices to read about, each a sound centre.
-        match d.sign_within(Band::least()).ok()?.sign {
-            Sign::Negative => return Some(true),
-            Sign::Positive => return Some(false),
-            Sign::Zero => {}
-        }
-    }
-    Some(false)
 }
 
 /// **Whether a face of a shell takes the quadrature**, as the shell's
@@ -7107,7 +7128,7 @@ pub(crate) fn seam_region<T: Decide>(
     while let Some(&f) = members.get(i) {
         let view = body.face(f).ok_or(unresolved)?;
         let first = loops.len();
-        // A face with no outline leaves the region unread; a lone ring
+        // A face with no outline leaves the region unread; a point ring
         // bounds no area and holds no edge a seam crosses.
         let area = match view.area_loops_unchecked() {
             Ok(area) => area,
@@ -7117,7 +7138,7 @@ pub(crate) fn seam_region<T: Decide>(
             }
         };
         for (lp, _) in area.cycles() {
-            let hes = lp.cycle();
+            let hes = lp.cycle_loop().cycle();
             let Ok(edges) = run_edges(body, &hes) else {
                 return Ok(None);
             };
@@ -7774,7 +7795,7 @@ fn lifted_exits<T: Decide>(
 
 /// The stored points of the tips of every loop of `face`
 /// ([`crate::surface_boundary::tips`]), each cycle's as
-/// [`image_with_tips`] reads them, and each lone ring's vertex: the
+/// [`image_with_tips`] reads them, and each point ring's point: the
 /// points the face holds that its chart image drops.
 ///
 /// # Errors
@@ -7788,13 +7809,14 @@ pub(crate) fn face_tips<T: Decide>(
     let area = area_of(face)?;
     let mut held = Vec::new();
     for (lp, _) in area.cycles() {
-        let tips =
-            crate::surface_boundary::tips(body, &lp.cycle()).ok_or(LoopEdgesError::Corrupt {
+        let tips = crate::surface_boundary::tips(body, &lp.cycle_loop().cycle()).ok_or(
+            LoopEdgesError::Corrupt {
                 what: "half-edge mate does not resolve",
-            })?;
+            },
+        )?;
         held.extend(tip_points(body, &tips)?);
     }
-    held.extend(area.lone_rings().iter().map(|lone| lone.point));
+    held.extend(area.point_rings().iter().map(|ring| ring.point));
     Ok(held)
 }
 
@@ -9252,16 +9274,12 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         about: Point3<Interval>,
         height: Option<f64>,
     ) -> Result<LaneRun, PropsError>;
-    /// `crate::loop_winding::enclosed_winding_with`.
-    fn enclosed_winding(
+    /// `crate::loop_winding::turn::EnclosedSum::of`.
+    fn enclosed_sum(
         self,
-        walked: &[crate::loop_winding::Step<'_, T>],
-        end: Point3<T>,
-        closing: Option<crate::loop_winding::Traversed<'_, T>>,
-        gapped: bool,
+        sides: &[crate::loop_winding::turn::Side<'_, T>],
         normal: geom_core::Vec3<T>,
-        band: Band,
-    ) -> crate::loop_winding::Winding;
+    ) -> Result<crate::loop_winding::turn::EnclosedSum, crate::loop_winding::Unwound>;
 }
 
 #[allow(clippy::too_many_arguments, private_interfaces)]
@@ -9353,16 +9371,12 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
     ) -> Result<LaneRun, PropsError> {
         (self.entered_face_rounds)(face, same_sense, band, window, about, height)
     }
-    fn enclosed_winding(
+    fn enclosed_sum(
         self,
-        walked: &[crate::loop_winding::Step<'_, T>],
-        end: Point3<T>,
-        closing: Option<crate::loop_winding::Traversed<'_, T>>,
-        gapped: bool,
+        sides: &[crate::loop_winding::turn::Side<'_, T>],
         normal: geom_core::Vec3<T>,
-        band: Band,
-    ) -> crate::loop_winding::Winding {
-        crate::loop_winding::enclosed_winding_with(self, walked, end, closing, gapped, normal, band)
+    ) -> Result<crate::loop_winding::turn::EnclosedSum, crate::loop_winding::Unwound> {
+        crate::loop_winding::turn::EnclosedSum::of(self, sides, normal)
     }
 }
 
@@ -9453,15 +9467,11 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
     ) -> Result<LaneRun, PropsError> {
         match self {}
     }
-    fn enclosed_winding(
+    fn enclosed_sum(
         self,
-        _walked: &[crate::loop_winding::Step<'_, T>],
-        _end: Point3<T>,
-        _closing: Option<crate::loop_winding::Traversed<'_, T>>,
-        _gapped: bool,
+        _sides: &[crate::loop_winding::turn::Side<'_, T>],
         _normal: geom_core::Vec3<T>,
-        _band: Band,
-    ) -> crate::loop_winding::Winding {
+    ) -> Result<crate::loop_winding::turn::EnclosedSum, crate::loop_winding::Unwound> {
         match self {}
     }
 }
@@ -11764,6 +11774,8 @@ mod at_rest_policy_tests {
 /// module owns everything that needs half-edges and vertex points.
 mod quad_lane;
 pub(crate) mod settle;
+#[cfg(test)]
+mod tube_about_rows;
 pub use settle::{Budget, HoldsAt, MassMeasurement, Question, Settle, SettleVerdict, Stop, Unmet};
 use settle::{Claim, ClaimReading};
 
@@ -12820,7 +12832,7 @@ mod shell_reference_rows {
     }
 
     /// **The order a shell's reference vertex is picked by is the exact
-    /// order at `f64`, and open where an enclosure is** ([`first_by_coordinates`]):
+    /// order at `f64`, and open where an enclosure is** ([`geom_brep::props::first_by_coordinates`]):
     /// at `f64` it answers for every pair, alike whichever point is
     /// passed first; at the interval scalar two ends whose x enclosures
     /// overlap leave it open, so the pick falls to the edge's own start
@@ -12835,16 +12847,24 @@ mod shell_reference_rows {
             (Point3::new(1.0, 2.0, 3.0 - 4.0 * f64::EPSILON), false, true),
             (p, false, false),
         ] {
-            assert_eq!(first_by_coordinates(p, q), Some(p_first), "{q:?}");
-            assert_eq!(first_by_coordinates(q, p), Some(q_first), "{q:?}");
+            assert_eq!(
+                geom_brep::props::first_by_coordinates(p, q),
+                Some(p_first),
+                "{q:?}"
+            );
+            assert_eq!(
+                geom_brep::props::first_by_coordinates(q, p),
+                Some(q_first),
+                "{q:?}"
+            );
         }
         let wide = Interval::from_bounds;
         let at = |x| Interval::from_bounds(x, x);
         let p = Point3::new(wide(0.0, 1.0), at(0.0), at(0.0));
         let q = Point3::new(wide(0.5, 2.0), at(-1.0), at(0.0));
-        assert_eq!(first_by_coordinates(p, q), None);
+        assert_eq!(geom_brep::props::first_by_coordinates(p, q), None);
         let q = Point3::new(wide(1.5, 2.0), at(-1.0), at(0.0));
-        assert_eq!(first_by_coordinates(p, q), Some(true));
+        assert_eq!(geom_brep::props::first_by_coordinates(p, q), Some(true));
     }
 
     /// **A shell with no quadrature face is read about its first face's
