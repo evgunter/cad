@@ -33,10 +33,10 @@
 //! A NESTED REFUSAL is not flattened into its FIELDS. `NotAtRest` holds
 //! the validator's findings, and the at-rest arm the validator's finding
 //! or the gather's refusal, shared whole; which shell, and which face,
-//! belong to those types' own vocabularies. What crosses here is the word a caller branches on —
-//! `inner_variant` for the inner refusal's discriminant — and the
-//! prose those types render, as `reason`. A finding the evidence
-//! carries whole (an interference, a carried row) crosses on the
+//! belong to those types' own vocabularies. What crosses here is the
+//! word a caller branches on — `inner_variant` for the inner refusal's
+//! discriminant — and the prose those types render, as `reason`. A
+//! finding the evidence carries whole (an interference, a carried row) crosses on the
 //! Python value, as a coincidence's row does.
 
 use std::borrow::Cow;

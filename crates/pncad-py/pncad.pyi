@@ -964,8 +964,7 @@ class ChecksError(PncadError):
     `variant` is `placement_without_value` (a placement produced no value in
     this evaluation — checks are defined over copies that evaluated, and
     a report over a partial one would claim more than was checked),
-    `evaluation_of_another
-    _document` (the evaluation is not an evaluation of this document —
+    `evaluation_of_another_document` (the evaluation is not an evaluation of this document —
     DI3, refused before any check runs), `product_unavailable` (the
     document's product did not gather, so the registry has no subject
     for a check that reads one) or `canceled` (the coincidence door's

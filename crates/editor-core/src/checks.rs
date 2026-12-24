@@ -1602,8 +1602,8 @@ impl<T: topo::AtRestPolicy + Decide> Subject<'_, T> {
 ///
 /// [`ChecksError`] — an evaluation of another document, a counted body
 /// without a value in `ev`, or a document whose placements do not gather
-/// into a product for a resident that reads one. These mean the checks could not run at all; a check that ran
-/// and disagreed is a FINDING, not an error. [`ChecksError::Canceled`]
+/// into a product for a resident that reads one. These mean the checks
+/// could not run at all; a check that ran and disagreed is a FINDING, not an error. [`ChecksError::Canceled`]
 /// once `stop`'s token cancels the coincidence door, which `stop` holds
 /// to its member budget.
 // bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
@@ -1655,8 +1655,8 @@ pub fn run_checks<
 /// # Errors
 ///
 /// [`ChecksError::EvaluationOfAnotherDocument`] for a mispaired
-/// argument; [`ChecksError::Placement`], the
-/// registry's own precondition; and [`ChecksError::Product`] when an
+/// argument; [`ChecksError::Placement`], the registry's own
+/// precondition; and [`ChecksError::Product`] when an
 /// enabled resident reads the subject and finds
 /// [`Subject::Unavailable`] — after the residents that read no subject
 /// have answered, so their refusals still come first; and

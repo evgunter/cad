@@ -340,10 +340,10 @@ impl CheckEvidence {
     }
 
     /// The inner refusal's own word, where the arm carries one: the
-    /// validator's first
-    /// finding's on `not_at_rest`, and on `at_rest` the validator's or
-    /// the gather's (`AtRestEvidence.inner_variant`). `reason` is the
-    /// same refusal's sentence; this is the part a caller matches on.
+    /// validator's first finding's on `not_at_rest`, and on `at_rest` the
+    /// validator's or the gather's (`AtRestEvidence.inner_variant`).
+    /// `reason` is the same refusal's sentence; this is the part a caller
+    /// matches on.
     #[getter]
     fn inner_variant(&self) -> Option<&'static str> {
         self.payload().inner_variant
