@@ -40,3 +40,20 @@ lane choice, "A lane choice records nothing".
   `fold` is gone from `scripts/gates/reader-door-catches.counts`.
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+
+## What rests on `walk_kept` (2026-12-23)
+
+`geom`'s restart (`Curve3::restart`, `on_carrier.rs`) rests on two things
+about that walk, whatever door its test goes through:
+
+- **It stops at the first piece, in parameter order, that it does not
+  clear, and every piece before it is cleared past the band's
+  escalation.** So two lanes' restarts, held from their kept pieces'
+  starts, stand on one stretch and answer at one place. A walk that
+  skips a piece, or clears one on less than that, ends the argument.
+- **An undecided piece it stops at is an escalation still.** `Span`'s far
+  foot and the on-carrier refusal both read "kept, undecided" as no
+  answer; a test that answers only proved or not proved has to keep the
+  escalation of the piece the walk stops at.
+
+(BOXFINISH foot-reading lane)

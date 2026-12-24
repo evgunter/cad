@@ -427,10 +427,10 @@ fn a_degenerate_varying_axis_is_one_leaf_and_never_a_silent_partial() {
     assert_eq!(degenerate.split(depth), None);
     // And it binds at Interval as the nominal exactly.
     let env = var_env_over::<Interval, _>(&doc, &degenerate).expect("a point axis binds");
-    let editor_core::ParamValue::Continuous { value, .. } = env.bindings[&depth] else {
+    let editor_core::expr::ParamValue::Continuous { value, .. } = env.bindings[&depth] else {
         panic!("depth is continuous")
     };
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     assert_eq!((value.lo(), value.hi()), (1.0, 1.0));
     let _ = analyzed;
 }
@@ -506,7 +506,7 @@ fn a_closed_and_a_fixed_box_agree_on_verdicts_and_on_content_keys() {
 /// ("`-0.0` and `0.0` are the same offset in every arithmetic sense").
 #[test]
 fn the_point_scalar_door_refuses_by_bits_not_by_value() {
-    use editor_core::AxisScalar;
+    use editor_core::analysis::AxisScalar;
     use editor_core::analysis::SpanRefusal::{NeedsSession, Unrepresentable};
     assert_eq!(f64::axis(0.0, 0.0), Ok(0.0));
     assert_eq!(f64::axis(1.5, 1.5), Ok(1.5));
@@ -523,7 +523,7 @@ fn the_point_scalar_door_refuses_by_bits_not_by_value() {
     );
     // `Interval` is one real at a point too (ERROR-DESIGN E1), and a
     // dual over it binds what it binds, still with a zero tangent.
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let i = Interval::axis(1.5, 1.5).expect("a point axis binds");
     assert_eq!((i.lo(), i.hi()), (1.5, 1.5));
     assert_eq!(Interval::axis(-1.0, 1.0).err(), Some(Unrepresentable));

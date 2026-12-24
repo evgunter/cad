@@ -132,7 +132,12 @@ fn node_failure(
         error.spoken(doc, evaluation).to_string(),
         None,
     );
-    with_carried(py, err, error.kind.carried_chain(), Some(doc))
+    with_carried(
+        py,
+        err,
+        error.kind.carried_chain(),
+        Some(d::Speaker::of(doc).within(evaluation)),
+    )
 }
 
 /// **`node`'s standing in `evaluation` raised**, with the REAL typed
@@ -236,7 +241,7 @@ pub(crate) fn with_carried(
     py: Python<'_>,
     err: PyErr,
     chain: d::CarriedChain<'_>,
-    here: Option<&d::ProfileDoc>,
+    here: Option<d::Speaker<'_>>,
 ) -> PyErr {
     if let Some(cause) = carried_cause(py, chain, here) {
         err.set_cause(py, Some(cause));
@@ -271,11 +276,11 @@ pub(crate) const LINKED_LEVELS: usize = 256;
 pub(crate) fn carried_cause(
     py: Python<'_>,
     chain: d::CarriedChain<'_>,
-    here: Option<&d::ProfileDoc>,
+    here: Option<d::Speaker<'_>>,
 ) -> Option<PyErr> {
     let levels: Vec<d::CarriedLevel<'_>> = chain.collect();
     let line = |level: &d::CarriedLevel<'_>| match here {
-        Some(doc) => level.line_in(doc).to_string(),
+        Some(by) => level.line_in(by).to_string(),
         None => level.line().to_string(),
     };
     let (linked, folded) = levels.split_at(levels.len().min(LINKED_LEVELS).saturating_sub(1));
@@ -361,7 +366,12 @@ fn poisoning(
         &fields,
     );
     match root {
-        Some(error) => with_carried(py, err, error.kind.carried_chain(), Some(doc)),
+        Some(error) => with_carried(
+            py,
+            err,
+            error.kind.carried_chain(),
+            Some(d::Speaker::of(doc).within(evaluation)),
+        ),
         None => err,
     }
 }
@@ -516,14 +526,12 @@ impl Question {
 impl Settle {
     /// The volume's sign: `verdict` is `"outer"` for a positive volume
     /// and `"void"` for a negative one. Recorded under
-    /// `py_measure_sign` (the walk's sums) and `py_measure_sign_exact`
-    /// (the interval re-derivation).
+    /// `py_measure_sign_exact`.
     #[staticmethod]
     fn sign() -> Self {
-        Self(topo::Settle::Sign(topo::SignNames {
-            walk: topo::RoleNames::one("py_measure_sign"),
-            certified: topo::RoleNames::one("py_measure_sign_exact"),
-        }))
+        Self(topo::Settle::Sign {
+            name: "py_measure_sign_exact",
+        })
     }
 
     /// The volume at most `bound` (m³): `verdict` is whether it holds.
@@ -588,7 +596,7 @@ impl Settle {
 
     fn __repr__(&self) -> String {
         match self.0 {
-            topo::Settle::Sign(_) => "Settle.sign()".to_owned(),
+            topo::Settle::Sign { .. } => "Settle.sign()".to_owned(),
             topo::Settle::AtMost { bound, .. } => format!("Settle.at_most({})", py_float(bound)),
             topo::Settle::AtLeast { bound, .. } => {
                 format!("Settle.at_least({})", py_float(bound))
@@ -1788,8 +1796,9 @@ impl Evaluation {
         };
         if let Some(family) = self
             .inner
-            .result(node.0)
-            .and_then(d::NodeResult::family)
+            .stand(node.0)
+            .ok()
+            .and_then(d::Stand::family)
             .and_then(|family| Value::family(family, *node))
         {
             return Ok(family);
@@ -2596,7 +2605,7 @@ impl StructureNormalization {
 
     /// The move's bound (metres): how far building the frames moved a
     /// point of the session box on `placement_re_minted`, how far a face
-    /// on either record lies from the other's surface on `one_record`,
+    /// of the joined record lies from the kept one's surface on `one_record`,
     /// how far the snap moved a point of the surface's faces on `snapped`,
     /// how far the build moved a vertex from its printed point on
     /// `vertex_built`, how far the printed carrier stands off the built one

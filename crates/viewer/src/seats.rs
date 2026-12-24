@@ -169,9 +169,12 @@ vocabulary! {
         /// The body a shell hollows, held by the shell tool beside the
         /// faces it opens rather than in a [`Seats`].
         ShelledBody,
-        /// The profile a live node's profile, section or path is
-        /// re-picked onto (`crate::combine::RepickTool`).
+        /// The profile a live node's profile or section is re-picked
+        /// onto (`crate::combine::RepickTool`).
         Profile,
+        /// The path a live sweep is re-picked onto
+        /// (`crate::combine::RepickTool`).
+        Path,
         /// The body a live node's reference is re-picked onto: a
         /// clearance's or a measure's, which reads a body whole as well
         /// as one face (`crate::combine::RepickTool`).
@@ -204,6 +207,7 @@ impl Seat {
         match self {
             Self::PartInstance => NodeKindWanted::Instances,
             Self::LoftSection | Self::Profile => NodeKindWanted::Profile,
+            Self::Path => NodeKindWanted::Path,
             Self::Member
             | Self::SubtractFrom
             | Self::SubtractTool
@@ -233,6 +237,7 @@ impl Seat {
             | Self::LoftSection
             | Self::ShelledBody
             | Self::Profile
+            | Self::Path
             | Self::Referenced => false,
         }
     }
@@ -255,6 +260,7 @@ impl Seat {
             | Self::LoftSection
             | Self::ShelledBody
             | Self::Profile
+            | Self::Path
             | Self::Referenced => false,
         }
     }
@@ -274,6 +280,7 @@ impl Seat {
             Self::LoftSection => "loft section",
             Self::ShelledBody => "shelled body",
             Self::Profile => "profile",
+            Self::Path => "path",
             Self::Referenced => "referenced body",
         }
     }
@@ -356,6 +363,9 @@ pub enum SeatError {
         /// Which one.
         seat: Seat,
     },
+    /// The second body of two is still open, and which seat it goes in is
+    /// not settled ([`crate::tools::Tools::click_turns`]).
+    NoOther,
     /// A list that needs two or more picks holds one: the loft tool's
     /// sections, which skin nothing until there is a second.
     OnlyOne {
@@ -366,6 +376,11 @@ pub enum SeatError {
     /// mirror's, held beside its body seat as a face or as a plane
     /// variable, named by the role the panel line gives it.
     NoPlane {
+        /// The plane's role.
+        role: PlaneRole,
+    },
+    /// The plane held is a curved face, which has no plane.
+    CurvedPlane {
         /// The plane's role.
         role: PlaneRole,
     },
@@ -388,12 +403,54 @@ pub enum SeatError {
         /// Which one.
         seat: Seat,
     },
+    /// The re-pick tool holds what its slot already reads, so its commit
+    /// would write nothing.
+    AsRead,
+    /// A seat of the assertion tool holds a pick the form's measure
+    /// does not read: a face where it counts a body's solids, a body
+    /// where it measures between two faces, or a family of copies, which
+    /// no measure reads whole.
+    Unread {
+        /// Which one.
+        seat: Seat,
+        /// The measure.
+        measure: crate::combine::AssertionMeasure,
+        /// What the seat holds.
+        held: AssertedKind,
+    },
+}
+
+/// **What a pick at a seat of the assertion tool is**, as its measures
+/// tell picks apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AssertedKind {
+    /// A face, or the plane a face lies in.
+    Face,
+    /// One body.
+    Body,
+    /// A family of bodies, as a pattern makes.
+    Family,
+    /// A node that defines no one body.
+    Other,
+}
+
+impl AssertedKind {
+    /// The pick, with its article.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Face => "a face",
+            Self::Body => "a body",
+            Self::Family => "a family of copies",
+            Self::Other => "no single body",
+        }
+    }
 }
 
 impl core::fmt::Display for SeatError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let (unpicked, how) = match self {
             Self::Empty { seat } => (seat.name(), ""),
+            Self::NoOther => ("other body", ""),
             Self::OnlyOne { seat } => {
                 return write!(f, "one {} picked: pick a second", seat.name());
             }
@@ -402,12 +459,47 @@ impl core::fmt::Display for SeatError {
             } => (FaceRole::DrawnOn.name(), ": click one in the viewport"),
             Self::NoFace { role } => (role.name(), ""),
             Self::NoPlane { role } => (role.name(), ": pick a face or a datum"),
+            Self::CurvedPlane { role } => {
+                return write!(
+                    f,
+                    "a curved face has no plane: pick a flat one for the {}",
+                    role.name()
+                );
+            }
             Self::NoEdges { role } => (role.name(), ""),
             Self::HalfUnchosen { seat } => {
                 return write!(
                     f,
                     "the {} is a split: choose its above or below half",
                     seat.name()
+                );
+            }
+            Self::AsRead => {
+                return f.write_str("this is what it reads already: change what is picked");
+            }
+            Self::Unread {
+                seat,
+                measure,
+                held,
+            } => {
+                use crate::combine::AssertionMeasure as M;
+                let (reads, pick) = match measure {
+                    M::Solids => ("one body", "a body in the recipe graph"),
+                    M::Gap | M::Distance => ("two faces", "a face in the picture"),
+                    M::Clearance => ("a body or a face at each seat", "a face in the picture"),
+                };
+                // A pick fills the second seat once the first is held,
+                // so only a second seat takes another pick in place.
+                let first = match seat {
+                    Seat::AssertedSecond => "",
+                    _ => "press Cancel, open the assertion tool again and ",
+                };
+                return write!(
+                    f,
+                    "{} reads {reads}, and the {} holds {}: {first}pick {pick}",
+                    measure.label(),
+                    seat.name(),
+                    held.name()
                 );
             }
         };
@@ -1059,6 +1151,36 @@ fn admits_pick(
                     && matches!(doc.node(node), Some(Node::Split { .. })))
         }
     }
+}
+
+/// **Whether a seat wanting `wanted` has a use for what `selection`
+/// picks**: a face, an edge or a vertex is asked as the node whose body
+/// it is on ([`crate::session::Selection::seat_node`]).
+///
+/// Wider than the commit's gate at a body seat: any node holding a body
+/// or several is one, since such a pick is seated, and what one seat
+/// cannot read of it (a split's half unchosen, a family where one body is
+/// wanted) is chosen or refused from there, in words.
+pub(crate) fn has_a_use(
+    doc: &Doc<ProfileProgram>,
+    selection: &crate::session::Selection,
+    wanted: NodeKindWanted,
+) -> bool {
+    selection.seat_node().is_some_and(|node| match wanted {
+        NodeKindWanted::Body => doc
+            .outputs(node)
+            .into_iter()
+            .filter_map(|var| doc.var(var))
+            .any(|var| {
+                matches!(
+                    var.kind(),
+                    pncad::document::VarKind::Body | pncad::document::VarKind::Bodies
+                )
+            }),
+        NodeKindWanted::Instances | NodeKindWanted::Profile | NodeKindWanted::Path => {
+            admits(doc, node, wanted)
+        }
+    })
 }
 
 /// **Each held node spoken again from `doc`** ([`SpokenNode::respoken`]):

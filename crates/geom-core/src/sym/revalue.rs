@@ -36,7 +36,7 @@ use crate::predicate::{Decided, Indeterminate, Sign};
 #[derive(Clone, Debug)]
 pub struct Decision {
     /// The funnel predicate in flight (`k_stats::decide`'s name).
-    pub predicate: &'static str,
+    pub predicate: crate::decision::Predicate,
     /// The margin's DAG node.
     pub node: SymId,
     /// The value channel, where it is an `f64` (`Sym<f64>`): read back

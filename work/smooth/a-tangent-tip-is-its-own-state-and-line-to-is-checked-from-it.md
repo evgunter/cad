@@ -163,3 +163,12 @@ No schema change: `ProgramStep` gains no variant.
 Tier **single (FULL)**: a type-level flavour on the public typed surface
 and a new checked row at three doors. A reviewer has to run the
 differentials and the refusals, and a read will not do. Difficulty **L**.
+
+## Met again in an exploratory drive (2026-12-23)
+
+A person in the viewer reaches this by following a refusal (`drive.rs`, main at `0561d22df`). A `line
+to` that leaves an arc along its tangent is refused with "declare it:
+.tangent()"; with `continue smoothly` put before it the same `line to` is
+refused with "the LineTo verb is not a legal continuation of tip state
+DirectedIncoming, at loop 0 step 5. Recourse: continue with Line, ArcTo,
+TangentArcTo, …". The script is in `path-recourses-spell-the-builders-methods`.

@@ -14,8 +14,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, LoopProgram, Node, NodeResult, ProfileDoc,
-    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, evaluate,
+    CancelToken, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram,
+    ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, evaluate,
 };
 use geom_core::Tol;
 use std::f64::consts::{FRAC_PI_2, TAU};
@@ -219,10 +219,7 @@ fn a_mate_on_a_full_turn_bore_names() {
                         members: editor_core::Bodies::spelled(reads.to_vec()),
                     },
                 );
-                assert!(
-                    matches!(eval(&doc).nodes.get(&union), Some(NodeResult::Ok(_))),
-                    "{tag}: the union names"
-                );
+                assert!(eval(&doc).usable(union).is_ok(), "{tag}: the union names");
             }
         }
     }

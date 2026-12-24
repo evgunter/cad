@@ -16,9 +16,9 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, Diagnosis, EntityKind, Entry, EvalOptions, Evaluation, FragmentGroups,
-    GroupCutters, NameTable, Node, ProfileDoc, Qualifier, RecipeNodeId, Resolution, ResolveError,
-    RoleSeg, RunCtx, StableName, evaluate,
+    CancelToken, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc, RecipeNodeId,
+    Resolution, ResolveError, RoleSeg, RunCtx, StableName, evaluate, names::Entry,
+    names::FragmentGroups, names::Qualifier, resolve::Diagnosis, resolve::GroupCutters,
 };
 use fixture::{insert, len, minted};
 use geom_core::k_stats::{Mark, MarkItem, QuerySite, Role, Site, TestSite, Verdict};
@@ -281,10 +281,10 @@ fn a_unions_slide_sweep_names_the_query_its_runs_part_at() {
 // subject here — the rung's PLACE is).
 // ---------------------------------------------------------------
 
-fn body_ent(i: u32) -> editor_core::EntityRef {
-    editor_core::EntityRef {
+fn body_ent(i: u32) -> editor_core::names::EntityRef {
+    editor_core::names::EntityRef {
         body: i,
-        key: editor_core::EntityKey::Body,
+        key: editor_core::names::EntityKey::Body,
     }
 }
 
@@ -328,19 +328,12 @@ fn hand_eval(
     let mut nodes = std::collections::BTreeMap::new();
     nodes.insert(
         node,
-        editor_core::NodeResult::Ok(editor_core::NodeValue::hand_built(t, groups, Vec::new())),
+        editor_core::NodeValue::hand_built(t, groups, Vec::new()),
     );
     for (at, (verdicts, marks)) in logs {
-        let entry = nodes.entry(at).or_insert_with(|| {
-            editor_core::NodeResult::Ok(editor_core::NodeValue::hand_built(
-                NameTable::new(),
-                FragmentGroups::new(),
-                Vec::new(),
-            ))
+        let value = nodes.entry(at).or_insert_with(|| {
+            editor_core::NodeValue::hand_built(NameTable::new(), FragmentGroups::new(), Vec::new())
         });
-        let editor_core::NodeResult::Ok(value) = entry else {
-            unreachable!("every hand-built node is Ok")
-        };
         value.verdicts = std::sync::Arc::new(verdicts);
         value.marks = std::sync::Arc::new(marks);
     }
@@ -671,9 +664,9 @@ fn logged_group_diagnosis(
                 .map(|_| {
                     next += 1;
                     match kind {
-                        EntityKind::Face => editor_core::EntityRef {
+                        EntityKind::Face => editor_core::names::EntityRef {
                             body: next,
-                            key: editor_core::EntityKey::Face(topo::FaceKey::default()),
+                            key: editor_core::names::EntityKey::Face(topo::FaceKey::default()),
                         },
                         _ => body_ent(next),
                     }
@@ -721,7 +714,7 @@ fn diag(f: &editor_core::ResolutionFailure) -> &Diagnosis {
 
 fn fallback(h: &Hand) -> Diagnosis {
     Diagnosis::RecipeEdit {
-        edit: editor_core::RecipeEditRef::NodeChanged { node: h.node },
+        edit: editor_core::resolve::RecipeEditRef::NodeChanged { node: h.node },
     }
 }
 
@@ -764,7 +757,7 @@ fn a_group_that_stops_being_divided_is_resized_to_one_and_offers_the_base() {
 fn a_recorded_turn_outranks_the_group_size_rung() {
     let h = hand();
     let turn = |sign| Verdict {
-        predicate: "bool_point_in_solid_plane",
+        predicate: topo::SolidPointRead::OnPlane.key(),
         sign,
         role: geom_core::k_stats::Role::Choice,
     };
@@ -786,7 +779,7 @@ fn a_recorded_turn_outranks_the_group_size_rung() {
     assert_eq!(
         diag(&f),
         &Diagnosis::PredicateFlip {
-            predicate: "bool_point_in_solid_plane",
+            predicate: topo::SolidPointRead::OnPlane.key(),
             from: Sign::Negative,
             to: Sign::Positive,
         }
@@ -843,7 +836,7 @@ fn parting_diagnosis(h: &Hand, prior: Logs, now: Logs) -> Diagnosis {
 #[test]
 fn a_parting_at_a_mark_outranks_the_group_size_rung() {
     let h = hand();
-    let c = |sign| choice("bool_point_in_solid_plane", sign);
+    let c = |sign| choice(topo::SolidPointRead::OnPlane.key(), sign);
     let cand = |i| MarkItem::Candidate(i);
     // A query that handed on candidate 0 then 1, against one that
     // handed on 0 alone: the runs part at its second step.
@@ -921,7 +914,7 @@ fn a_recorded_turn_outranks_a_parting() {
     // The walls' node, on the path the vanished piece's name spells.
     let other = h.walls[0].node;
     assert_ne!(other, h.node);
-    let c = |sign| choice("bool_point_in_solid_plane", sign);
+    let c = |sign| choice(topo::SolidPointRead::OnPlane.key(), sign);
     let parts = |item| {
         (
             h.node,
@@ -940,7 +933,7 @@ fn a_recorded_turn_outranks_a_parting() {
     assert_eq!(
         d,
         Diagnosis::PredicateFlip {
-            predicate: "bool_point_in_solid_plane",
+            predicate: topo::SolidPointRead::OnPlane.key(),
             from: Sign::Negative,
             to: Sign::Positive,
         }
@@ -962,7 +955,7 @@ fn a_parting_at_no_mark_falls_to_the_group_size_rung() {
     };
     use editor_core::resolve::{FirstTurn, Parting, compare};
     let c = |predicate| choice(predicate, Sign::Positive);
-    let same = || c("bool_point_in_solid_plane");
+    let same = || c(topo::SolidPointRead::OnPlane.key());
     let at = |verdicts: Vec<Verdict>, marks: Vec<Mark>| vec![(h.node, (verdicts, marks))];
     let one = |site, before, item| vec![mark(site, before, item, Role::Choice)];
     // Each case with how its node's two runs compare: where the first
@@ -970,8 +963,11 @@ fn a_parting_at_no_mark_falls_to_the_group_size_rung() {
     let cases: [(&str, Logs, Logs, FirstTurn); 5] = [
         (
             "another predicate",
-            at(vec![same(), c("bool_point_in_solid_plane")], vec![]),
-            at(vec![same(), c("plane_eq_parallel")], vec![]),
+            at(vec![same(), c(topo::SolidPointRead::OnPlane.key())], vec![]),
+            at(
+                vec![same(), c(geom_brep::PlaneEqRead::Parallel.key())],
+                vec![],
+            ),
             FirstTurn::Parted(Parting::Step { step: 1 }),
         ),
         (

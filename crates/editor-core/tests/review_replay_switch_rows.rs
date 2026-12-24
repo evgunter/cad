@@ -7,16 +7,23 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::a_dual_builds_gate_refuses_where_its_record_does::documents;
-use editor_core::{CancelToken, EvalOptions, Evaluation, NodeResult};
+use editor_core::{CancelToken, EvalOptions, Evaluation, NodeStanding, RecipeNodeId};
 use geom_core::{Decide, Dual64, DualInterval, Interval, Tol};
 
 /// A node's result with its refusal whole: the kind as it prints, every
 /// finding in it.
-fn standing<T: topo::AtRestPolicy + Decide>(result: &NodeResult<T>) -> String {
-    match result {
-        NodeResult::Ok(_) | NodeResult::Members(_) => "built".to_owned(),
-        NodeResult::Failed(e) => format!("refused {:?}", e.kind),
-        NodeResult::Poisoned { .. } => "poisoned".to_owned(),
+fn standing<T: topo::AtRestPolicy + Decide>(ev: &Evaluation<T>, id: RecipeNodeId) -> String {
+    match ev.stand(id) {
+        Ok(_) => "built".to_owned(),
+        Err(NodeStanding::Failed { .. }) => {
+            let e = ev.node_error(id).expect("a failed node has its error");
+            format!("refused {:?}", e.kind)
+        }
+        Err(NodeStanding::Poisoned { .. }) => "poisoned".to_owned(),
+        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+            "absent".to_owned()
+        }
+        Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
     }
 }
 
@@ -26,12 +33,9 @@ where
     B: topo::AtRestPolicy + Decide,
 {
     let mut out = Vec::new();
-    for (id, theirs) in &plain.nodes {
-        let ours = dual
-            .nodes
-            .get(id)
-            .map_or_else(|| "absent".to_owned(), standing);
-        let theirs = standing(theirs);
+    for (id, _) in plain.stands() {
+        let ours = standing(dual, id);
+        let theirs = standing(plain, id);
         if ours != theirs {
             out.push(format!("{id:?}:\n    base {theirs}\n    dual {ours}"));
         }
@@ -58,8 +62,9 @@ fn a_dual_builds_refusals_are_its_plain_builds_finding_for_finding() {
             &opts,
             tol,
         );
-        for r in plain.nodes.values() {
-            if let NodeResult::Failed(e) = r {
+        for (id, stand) in plain.stands() {
+            if let Err(NodeStanding::Failed { .. }) = stand {
+                let e = plain.node_error(id).expect("a failed node has its error");
                 refused += 1;
                 println!("{name}: f64 refused {:?}", e.kind);
             }
@@ -98,7 +103,7 @@ fn a_dual_over_interval_stands_where_interval_stands() {
             "Escalated { check: MappedSource",
             "Enclosure { lo: 0.0, hi: 1.0140788532468717e-12",
             "dual refused PathSweep(Build { place: None, source: NotFinished",
-            "predicate: Some(\"pcurve_envelope\")",
+            "predicate: Some(\"geom_brep::EnvelopeRead::Envelope\")",
         ],
         a_dual_over_interval_stands_where_interval_stands_row,
     );
@@ -118,11 +123,10 @@ fn a_dual_over_interval_stands_where_interval_stands_row() {
             &opts,
             tol,
         );
-        nodes += plain.nodes.len();
+        nodes += plain.stands().count();
         refused += plain
-            .nodes
-            .values()
-            .filter(|r| matches!(r, NodeResult::Failed(_)))
+            .stands()
+            .filter(|(_, stand)| matches!(stand, Err(NodeStanding::Failed { .. })))
             .count();
         for line in parted(&plain, &dual) {
             parted_at.push(format!("{name}: {line}"));
@@ -165,11 +169,7 @@ fn an_unbound_dual_run_is_the_bound_run_where_the_record_completes() {
                 tol,
             ));
         });
-        let completes = record
-            .unwrap()
-            .nodes
-            .values()
-            .all(|r| matches!(r, NodeResult::Ok(_) | NodeResult::Members(_)));
+        let completes = record.unwrap().stands().all(|(_, stand)| stand.is_ok());
         if !completes {
             continue;
         }

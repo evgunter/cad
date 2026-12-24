@@ -126,8 +126,10 @@ enum Closed {
 /// - whether an extent along the channel is short of one turn, a whole
 ///   turn, or over one ([`Period::turn`]).
 ///
-/// No whole-period integer is read off a value: [`Period::decide`]
-/// decides it through the marks, and every other integer is structure.
+/// No whole-period integer that an answer rests on is read off a value:
+/// [`Period::decide`] decides it through the marks, and every other
+/// integer is structure. [`Period::turn_from`] counts turns off an `f64`
+/// for a schedule, which decides nothing.
 /// A chart places its angles in principal windows by deciding turns
 /// off them through these marks (`geom::Window`, and `geom_brep`'s
 /// placement, which re-exports this type).
@@ -196,6 +198,25 @@ pub fn domain_end<T: Real>(x: T, (lo, hi): (T, T)) -> Option<DomainEnd> {
         Some(DomainEnd::High)
     } else {
         None
+    }
+}
+
+impl Period<f64> {
+    /// **The turn that holds `t`, counted from the one that starts at
+    /// `start`**: `k` with `t` in `[start + kP, start + (k + 1)P)`, by one
+    /// floored quotient, so a `t` within rounding of a turn's end may be
+    /// named on either side of it. Where a reader's walk over the turns
+    /// begins or ends, and never an answer: a reader whose answer turns
+    /// on the side asks [`Period::at_or_above`]. `None` where the count
+    /// is not a number an `i32` holds.
+    #[must_use]
+    pub fn turn_from(self, t: f64, start: f64) -> Option<i32> {
+        let k = ((t - start) / self.length()).floor();
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a whole number inside i32's range"
+        )]
+        (k.abs() < f64::from(i32::MAX)).then_some(k as i32)
     }
 }
 
@@ -296,29 +317,50 @@ impl<T: Real> Period<T> {
     /// the greater of `hi − t` and `(t − P) − lo`. Each is negative only
     /// where `t` is past that end on its own copy and before the other
     /// end on the copy a period away, so a box named whole on one copy
-    /// ([`Period::near`] about a span's middle, a box astride the
-    /// middle's antipode) whose other copy reaches into the span reads
-    /// no end decided past.
+    /// whose other copy reaches into the span reads no end decided past.
     ///
-    /// For a `t` within half a period of the span's middle, each copy's
-    /// margin is at most `t`'s own in ℝ (`hi − (t + P) − (t − lo)` is
-    /// `2(mid − t) − P`, at most `0`, and likewise at the stop), so on a
-    /// point named about the middle the margins are its own. They are
-    /// equal only at the tie, `t` half a period from the middle, the
-    /// antipode, which a point there is past on either copy: at or within
-    /// rounding of it the copy's rounding can move the margin's last bit,
-    /// never its sign past the band (measured over topo, sweep,
-    /// editor-core, step-import and mesh at ε 1e-9 and 1e-12: every moved
-    /// point reading is at or within rounding of such a tie). A reader
+    /// **In the gap that a span shorter than a period leaves, one margin
+    /// is negative and the other is not**, and which one is the copy's
+    /// doing: the stop's for a `t` past the stop, the start's for the copy
+    /// a period back. Either is the distance to the nearer end. So a
+    /// reader that puts both signs on its record names `t` by a rule that
+    /// no rounding decides ([`Period::at_or_above`] the start, where the
+    /// stop's is the negative one throughout), or reads [`Period::inside_by`],
+    /// which is one number for both copies.
+    ///
+    /// A `t` inside the span reads its own distance from either end on its
+    /// own copy, and the copy's reading is never above it. A reader
     /// takes the period from its carrier (`geom::Curve3::period`), never
     /// one of its own, and meters the margins itself.
     pub fn span_margins(self, t: T, (lo, hi): (T, T)) -> (T, T) {
         let p = self.length();
         ((t - lo).max(hi - (t + p)), (hi - t).max((t - p) - lo))
     }
+
+    /// **How far inside the span `(lo, hi)` `t` lies**, negative past it:
+    /// the lesser of [`Period::span_margins`]. In the gap it is the
+    /// distance to the nearer end, the same number for the copy past the
+    /// stop and the one before the start, so a tie between the two does
+    /// not show in it.
+    pub fn inside_by(self, t: T, span: (T, T)) -> T {
+        let (start, stop) = self.span_margins(t, span);
+        start.min(stop)
+    }
 }
 
 impl<T: Decide> Period<T> {
+    /// **Whether the stop's margin of [`Period::span_margins`] was read
+    /// against the start**, on `t`'s copy a period back: whether that copy
+    /// is nearer the start than `t` is the stop. It says whose chord to
+    /// quote beside the margin, and answers nothing. **A tie takes the
+    /// stop**: the two distances are then one, so the margin is as much the
+    /// stop's.
+    pub fn start_is_nearer(self, t: T, (lo, hi): (T, T)) -> bool {
+        use crate::k_stats::{Pick, choose};
+        let by = ((t - self.length()) - lo) - (hi - t);
+        choose(PeriodRow::NearerEnd, Margin::of(by), "F31") == Pick::Positive
+    }
+
     /// **A branch, decided as structure**: the whole number of periods
     /// `k` with `|gap − k·length| < length/2`, as the integer it is. It
     /// is read off the half period of room a branch has, by sign
@@ -663,13 +705,13 @@ impl<T: Decide> Period<T> {
     /// # Errors
     ///
     /// [`TurnUndecided`] where no reading settles a [`Turn`].
-    pub fn turn<R: TurnRate<T>>(
+    pub fn turn<R: TurnRate<T>, N: Names>(
         self,
-        rows: TurnRows<R::Straddle>,
+        rows: TurnRows<R::Straddle<N>, N>,
         extent: Extent<T>,
         rate: R,
         band: Band,
-    ) -> Result<Turn, TurnUndecided> {
+    ) -> Result<Turn, TurnUndecided<N::Escalation>> {
         rate.read(rows, Headroom(self.length() - extent.0), band)
     }
 
@@ -686,13 +728,13 @@ impl<T: Decide> Period<T> {
         clippy::disallowed_methods,
         reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether a turn is not over: an undecided turn not over at its sup supersedes the reading, else the turn's run is spliced"
     )]
-    pub fn not_over<R: TurnRate<T>>(
+    pub fn not_over<R: TurnRate<T>, N: Names>(
         self,
-        rows: TurnRows<R::Straddle>,
+        rows: TurnRows<R::Straddle<N>, N>,
         extent: Extent<T>,
         rate: R,
         band: Band,
-    ) -> Result<bool, TurnUndecided> {
+    ) -> Result<bool, TurnUndecided<N::Escalation>> {
         let (turn, recording) = crate::k_stats::detached(|| self.turn(rows, extent, rate, band));
         match turn {
             Err(undecided) if undecided.not_over_at_sup() => {
@@ -712,13 +754,13 @@ impl<T: Decide> Period<T> {
     /// # Errors
     ///
     /// [`TurnUndecided`] where no reading settles a [`Turn`].
-    pub fn strictly_partial<R: TurnRate<T>>(
+    pub fn strictly_partial<R: TurnRate<T>, N: Names>(
         self,
-        rows: TurnRows<R::Straddle>,
+        rows: TurnRows<R::Straddle<N>, N>,
         extent: Extent<T>,
         rate: R,
         band: Band,
-    ) -> Result<bool, TurnUndecided> {
+    ) -> Result<bool, TurnUndecided<N::Escalation>> {
         self.turn(rows, extent, rate, band)
             .map(|turn| matches!(turn, Turn::Short(_)))
     }
@@ -729,13 +771,13 @@ impl<T: Decide> Period<T> {
     /// # Errors
     ///
     /// [`TurnUndecided`] where no reading settles a [`Turn`].
-    pub fn whole_turn<R: TurnRate<T>>(
+    pub fn whole_turn<R: TurnRate<T>, N: Names>(
         self,
-        rows: TurnRows<R::Straddle>,
+        rows: TurnRows<R::Straddle<N>, N>,
         extent: Extent<T>,
         rate: R,
         band: Band,
-    ) -> Result<bool, TurnUndecided> {
+    ) -> Result<bool, TurnUndecided<N::Escalation>> {
         self.turn(rows, extent, rate, band)
             .map(|turn| matches!(turn, Turn::Whole(_)))
     }
@@ -749,9 +791,10 @@ pub struct Extent<T>(T);
 
 /// Why [`Extent::forward`] gave no extent.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum NotForward {
-    /// The span is in the band.
-    Undecided(Indeterminate),
+pub enum NotForward<E = Indeterminate> {
+    /// The span is in the band: the escalation of the decision it was
+    /// read under ([`Names::Escalation`]).
+    Undecided(E),
     /// The span is within the zero band: no extent.
     Zero(MarginDiag),
     /// The span runs definitely backwards.
@@ -806,7 +849,7 @@ impl<T: Decide> Extent<T> {
         t1: T,
         rate: InfSpeed<T>,
         band: Band,
-    ) -> Result<Self, NotForward> {
+    ) -> Result<Self, NotForward<N::Escalation>> {
         let span = t1 - t0;
         // A rate that is not positive decides every span not forward: the
         // span's magnitude against it, never a reversed span's product
@@ -825,7 +868,7 @@ impl<T: Decide> Extent<T> {
                 sign: Sign::Negative,
                 margin,
             }) => Err(NotForward::Reversed(margin)),
-            Err(cause) => Err(NotForward::Undecided(N::erase(cause))),
+            Err(cause) => Err(NotForward::Undecided(cause)),
         }
     }
 
@@ -847,14 +890,14 @@ impl<T: Decide> Extent<T> {
     /// # Errors
     ///
     /// [`Extent::forward`]'s, where neither reading settles it.
-    pub fn forward_by_arc(
-        (name, chord_name, sense_name): (impl Names, impl Names, impl Names),
+    pub fn forward_by_arc<N: Names>(
+        (name, chord_name, sense_name): (N, N, N),
         t0: T,
         t1: T,
         (inf, sup): (InfSpeed<T>, SupSpeed<T>),
         chord: crate::Vec3<T>,
         band: Band,
-    ) -> Result<Self, NotForward> {
+    ) -> Result<Self, NotForward<N::Escalation>> {
         let short = match Self::forward(name, t0, t1, inf, band) {
             Ok(extent) => return Ok(extent),
             Err(NotForward::Reversed(margin)) => return Err(NotForward::Reversed(margin)),
@@ -898,9 +941,8 @@ impl<T: Decide> Extent<T> {
         net: T,
         rate: InfSpeed<T>,
         band: Band,
-    ) -> Result<(NonzeroSign, Self), Indeterminate> {
-        let (sign, _) =
-            decide_nonzero_reported(name, Margin::metered(net, rate), band).map_err(N::erase)?;
+    ) -> Result<(NonzeroSign, Self), N::Escalation> {
+        let (sign, _) = decide_nonzero_reported(name, Margin::metered(net, rate), band)?;
         Ok(match sign {
             NonzeroSign::Positive => (sign, Self(net)),
             NonzeroSign::Negative => (sign, Self(-net)),
@@ -978,6 +1020,9 @@ crate::decisions! {
         WindowEnd,
         /// Whether a lifted copy lands on a window's excluded end.
         WindowOpenEnd,
+        /// Which end of a span a parameter in its gap is nearer
+        /// ([`Period::start_is_nearer`]).
+        NearerEnd,
     }
 }
 
@@ -989,26 +1034,21 @@ crate::decisions! {
 /// two bounds on one quantity, so one row holds them, as the site's own
 /// spelling did.
 ///
-/// **Where its names are registered**: a reader that mints its own two
-/// names into one is a row bundle, registered in its crate's `rows`
-/// registry behind a type of that crate's (`topo::rows::ConicRows`,
-/// `geom_brep::rows::PeriodRows`), which alone can build one. A caller of
-/// [`TurnRows::exact`] with a name minted elsewhere (a parameter, a closed decision's `predicate()`, a
-/// shared site's const) is a plain site in this wrapper, whose uniqueness
-/// is the plain-site census's question
-/// (`work/onecopy/plain-predicate-sites-have-no-tree-wide-census.md`).
+/// A reader that reads both under names of its own holds them as a row
+/// bundle of its crate's (`topo`'s `rows::ConicRows`), which alone
+/// builds one.
 #[derive(Clone, Copy, Debug)]
-pub struct TurnRows<S> {
+pub struct TurnRows<S, N> {
     /// The headroom's row, `(period − extent)` at the rate.
-    turn: &'static str,
+    turn: N,
     /// The row a straddle of the two readings is named by.
     straddle: S,
 }
 
-impl<S: Copy> TurnRows<S> {
+impl<S: Copy, N: Copy> TurnRows<S, N> {
     /// The headroom's row.
     #[must_use]
-    pub const fn turn(&self) -> &'static str {
+    pub const fn turn(&self) -> N {
         self.turn
     }
 
@@ -1019,33 +1059,20 @@ impl<S: Copy> TurnRows<S> {
     }
 }
 
-impl TurnRows<()> {
+impl<N: Copy> TurnRows<(), N> {
     /// The rows of an [`Exact`] site.
     #[must_use]
-    pub const fn exact(turn: &'static str) -> Self {
+    pub const fn exact(turn: N) -> Self {
         Self { turn, straddle: () }
     }
 }
 
-impl TurnRows<&'static str> {
-    /// The rows of a [`Bounded`] site, two names of one reader's: a row
-    /// bundle. Crate-private: outside this crate a reader mints its two
-    /// names in its crate's `rows` registry ([`Self::registered`]).
+impl<D: crate::decision::Decision> TurnRows<D, D> {
+    /// The rows of a [`Bounded`] site that decides under one family of
+    /// decisions: the reading's, and the straddle's.
     #[must_use]
-    pub(crate) const fn bounded(turn: &'static str, straddle: &'static str) -> Self {
+    pub const fn straddling(turn: D, straddle: D) -> Self {
         Self { turn, straddle }
-    }
-
-    /// **The rows of a [`Bounded`] site, minted by a crate's `rows`
-    /// registry alone**: the registry's own bundle type wraps it
-    /// (`topo::rows::ConicRows`, `geom_brep::rows::PeriodRows`), and
-    /// editor-core's tree-wide test refuses a call of this outside a
-    /// `rows.rs` in any crate's `src`. A test probe of the period door
-    /// calls it too.
-    #[doc(hidden)]
-    #[must_use]
-    pub const fn registered(turn: &'static str, straddle: &'static str) -> Self {
-        Self::bounded(turn, straddle)
     }
 }
 
@@ -1061,9 +1088,9 @@ pub enum TurnRow {
 /// **No [`Turn`] settled**: the escalation, the row it is named by, and
 /// the sign the sup reading decided, where it was read and decided.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TurnUndecided {
-    /// The escalation (the row's name inside).
-    pub diag: Indeterminate,
+pub struct TurnUndecided<E = Indeterminate> {
+    /// The escalation, keyed by the row it is named by.
+    pub diag: E,
     /// The row it is named by.
     pub on: TurnRow,
     /// The sign of the headroom at the sup rate: `None` at an [`Exact`]
@@ -1072,7 +1099,7 @@ pub struct TurnUndecided {
     pub sup: Option<Sign>,
 }
 
-impl TurnUndecided {
+impl<E> TurnUndecided<E> {
     /// Whether the sup reading put the extent definitely over a turn.
     #[must_use]
     pub fn over_at_sup(&self) -> bool {
@@ -1150,34 +1177,34 @@ impl<T> sealed::Sealed for Bounded<T> {}
 /// Sealed: the rule's readings are these two.
 pub trait TurnRate<T: Decide>: sealed::Sealed + Copy {
     /// What a caller names a straddle by: `()` where none can arise.
-    type Straddle: Copy;
+    type Straddle<N: Names>: Copy;
 
     /// The lower bound, the rate `Over` and `Short` read the headroom at.
     fn inf(self) -> InfSpeed<T>;
 
     /// The rule at this rate, on the headroom [`Period::turn`] formed.
     #[doc(hidden)]
-    fn read(
+    fn read<N: Names>(
         self,
-        rows: TurnRows<Self::Straddle>,
+        rows: TurnRows<Self::Straddle<N>, N>,
         headroom: Headroom<T>,
         band: Band,
-    ) -> Result<Turn, TurnUndecided>;
+    ) -> Result<Turn, TurnUndecided<N::Escalation>>;
 }
 
 impl<T: Decide> TurnRate<T> for Exact<T> {
-    type Straddle = ();
+    type Straddle<N: Names> = ();
 
     fn inf(self) -> InfSpeed<T> {
         InfSpeed::new(self.0)
     }
 
-    fn read(
+    fn read<N: Names>(
         self,
-        rows: TurnRows<()>,
+        rows: TurnRows<(), N>,
         Headroom(headroom): Headroom<T>,
         band: Band,
-    ) -> Result<Turn, TurnUndecided> {
+    ) -> Result<Turn, TurnUndecided<N::Escalation>> {
         decide_reported(rows.turn, Margin::metered(headroom, self.inf()), band)
             .map(Turn::of)
             .map_err(|diag| TurnUndecided {
@@ -1189,18 +1216,18 @@ impl<T: Decide> TurnRate<T> for Exact<T> {
 }
 
 impl<T: Decide> TurnRate<T> for Bounded<T> {
-    type Straddle = &'static str;
+    type Straddle<N: Names> = N;
 
     fn inf(self) -> InfSpeed<T> {
         self.inf
     }
 
-    fn read(
+    fn read<N: Names>(
         self,
-        rows: TurnRows<&'static str>,
+        rows: TurnRows<N, N>,
         Headroom(headroom): Headroom<T>,
         band: Band,
-    ) -> Result<Turn, TurnUndecided> {
+    ) -> Result<Turn, TurnUndecided<N::Escalation>> {
         let low = decide_reported(rows.turn, Margin::metered(headroom, self.inf), band);
         if let Ok(
             decided @ Decided {
@@ -1212,7 +1239,7 @@ impl<T: Decide> TurnRate<T> for Bounded<T> {
             return Ok(Turn::of(decided));
         }
         let high = decide_reported(rows.turn, Margin::metered_sup(headroom, self.sup), band);
-        let sup = high.ok().map(|decided| decided.sign);
+        let sup = high.as_ref().ok().map(|decided| decided.sign);
         let undecided = |diag, on| Err(TurnUndecided { diag, on, sup });
         match (low, high) {
             (
@@ -1245,6 +1272,20 @@ mod period_rows {
 
     use super::{BranchMiss, Period, WalkStop};
 
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum PeriodAsked {
+            T,
+            TForward,
+            Fwd,
+            TChord,
+            Net,
+            TSense,
+            Straddle,
+            Turn,
+        }
+    }
+
     fn band() -> Band {
         Band::new(1e-9, 1e-8).expect("a band")
     }
@@ -1257,16 +1298,16 @@ mod period_rows {
         let tau = f64::tau();
         let period = Period::new(tau);
         assert!(matches!(
-            period.decide("t", 25.3 * tau, Margin::of, band()),
+            period.decide(PeriodAsked::T, 25.3 * tau, Margin::of, band()),
             Ok(25)
         ));
         assert!(matches!(
-            period.decide("t", -25.3 * tau, Margin::of, band()),
+            period.decide(PeriodAsked::T, -25.3 * tau, Margin::of, band()),
             Ok(-25)
         ));
         let half = Period::new(tau / 2.0);
         assert!(matches!(
-            half.decide("t", 3.5 * tau, Margin::of, band()),
+            half.decide(PeriodAsked::T, 3.5 * tau, Margin::of, band()),
             Ok(7)
         ));
     }
@@ -1317,7 +1358,7 @@ mod period_rows {
     /// `t`.
     #[test]
     fn the_windows_from_an_end_hold_both_ends() {
-        use crate::Bounds;
+        use crate::test_support::RawEnds as _;
         let tau = f64::tau();
         let period = Period::new(tau);
         let a = 0.89_f64;
@@ -1473,11 +1514,15 @@ mod period_rows {
         use crate::{InfSpeed, SupSpeed};
         let band = band();
         let rates = (InfSpeed::new(1.0_f64), SupSpeed::new(1000.0));
-        const ARC_ROWS: (&str, &str, &str) = ("t_forward", "t_chord", "t_sense");
+        const ARC_ROWS: (PeriodAsked, PeriodAsked, PeriodAsked) = (
+            PeriodAsked::TForward,
+            PeriodAsked::TChord,
+            PeriodAsked::TSense,
+        );
         let chord = |x: f64| crate::Vec3::new(x, 0.0, 0.0);
         let dt = 5e-11;
         assert!(matches!(
-            Extent::forward("t_forward", 0.0, dt, rates.0, band),
+            Extent::forward(PeriodAsked::TForward, 0.0, dt, rates.0, band),
             Err(NotForward::Zero(_))
         ));
         let extent = Extent::forward_by_arc(ARC_ROWS, 0.0, dt, rates, chord(5e-8), band)
@@ -1506,7 +1551,7 @@ mod period_rows {
     /// `from + τ`, is astride `from`'s copy the same way.
     #[test]
     fn run_from_at_an_enclosure_astride_the_start_holds_both_runs() {
-        use crate::Bounds;
+        use crate::test_support::RawEnds as _;
         let period = Period::new(Interval::tau());
         let from = Interval::from_f64(1.0);
         let tau = f64::tau();
@@ -1547,7 +1592,7 @@ mod period_rows {
     /// rounding of that turn.
     #[test]
     fn near_keeps_an_enclosure_narrow_across_the_antipode() {
-        use crate::Bounds;
+        use crate::test_support::RawEnds as _;
         let tau = Interval::tau();
         let period = Period::new(tau);
         let r = Interval::from_f64(0.4);
@@ -1577,7 +1622,7 @@ mod period_rows {
         let mark = Interval::from_f64(40.5 * f64::tau());
         let gap =
             (mark - Interval::from_f64(1e-10)).enclosure_hull(mark + Interval::from_f64(1e-10));
-        match Period::new(Interval::tau()).decide("t", gap, Margin::of, band()) {
+        match Period::new(Interval::tau()).decide(PeriodAsked::T, gap, Margin::of, band()) {
             Err(WalkStop {
                 miss: BranchMiss::OnMark(_) | BranchMiss::Undecided(_),
                 astride: Some([40, 41]),
@@ -1593,7 +1638,8 @@ mod period_rows {
         let mark = |at: f64| {
             let m = gap - at * tau;
             asked.borrow_mut().push(m);
-            crate::k_stats::decide("t", Margin::of(m), band())
+            crate::k_stats::decide(PeriodAsked::T, Margin::of(m), band())
+                .map_err(crate::Escalation::erased)
         };
         let on = |k: i32, side: f64| f64::from(k) + side;
         let mut k = 0;
@@ -1650,7 +1696,7 @@ mod period_rows {
             let want = step_walk(gap, &walked);
             let got = Period::new(tau)
                 .decide(
-                    "t",
+                    PeriodAsked::T,
                     gap,
                     |m| {
                         galloped.borrow_mut().push(m);
@@ -1691,12 +1737,12 @@ mod period_rows {
         };
         let period = Period::new(tau);
         assert!(matches!(
-            period.decide("t", (1e9 + 0.25) * tau, meter, band()),
+            period.decide(PeriodAsked::T, (1e9 + 0.25) * tau, meter, band()),
             Ok(1_000_000_000)
         ));
         assert!(asked.get() < 100, "{} marks", asked.get());
         assert!(matches!(
-            period.decide("t", -3e9 * tau, Margin::of, band()),
+            period.decide(PeriodAsked::T, -3e9 * tau, Margin::of, band()),
             Err(WalkStop {
                 miss: BranchMiss::Undecided(_),
                 astride: None
@@ -1713,8 +1759,8 @@ mod period_rows {
         let tau = f64::tau();
         let k = f64::from(i32::MAX);
         let period = Period::new(tau);
-        let up = period.decide("t", (k + 0.1) * tau, Margin::of, band());
-        let down = period.decide("t", -(k + 0.1) * tau, Margin::of, band());
+        let up = period.decide(PeriodAsked::T, (k + 0.1) * tau, Margin::of, band());
+        let down = period.decide(PeriodAsked::T, -(k + 0.1) * tau, Margin::of, band());
         assert!(matches!(up, Ok(i32::MAX)), "up: {up:?}");
         assert!(matches!(down, Ok(-2_147_483_647)), "down: {down:?}");
     }
@@ -1741,7 +1787,7 @@ mod period_rows {
             let half = Interval::from_f64(0.5);
             let mark = |k: i32, side: Interval| {
                 decide(
-                    "t",
+                    PeriodAsked::T,
                     meter(gap - (Interval::from_f64(f64::from(k)) + side) * tau),
                     band,
                 )
@@ -1781,7 +1827,7 @@ mod period_rows {
             }
             let w = widths[rng.below(widths.len())];
             let gap = (tau * Interval::from_f64(c)).enclosure_hull(tau * Interval::from_f64(c + w));
-            let got = match Period::new(tau).decide("t", gap, meter, band) {
+            let got = match Period::new(tau).decide(PeriodAsked::T, gap, meter, band) {
                 Ok(k) => format!("Ok({k})"),
                 Err(WalkStop {
                     miss: BranchMiss::OnMark(_),
@@ -1812,7 +1858,7 @@ mod period_rows {
         for gap in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
             assert!(
                 matches!(
-                    period.decide("t", gap, Margin::of, band()),
+                    period.decide(PeriodAsked::T, gap, Margin::of, band()),
                     Err(WalkStop {
                         miss: BranchMiss::Undecided(_),
                         astride: None
@@ -1829,14 +1875,25 @@ mod period_rows {
 mod turn_rows {
     use crate::NonzeroSign;
     use crate::k_stats::Bracket;
-    use crate::{Band, InfSpeed, MarginDiag, Real, SupSpeed};
+    use crate::{Band, Escalation, InfSpeed, MarginDiag, Real, SupSpeed};
 
     use super::{
         Bounded, Exact, Extent, NotForward, Period, Turn, TurnRow, TurnRows, TurnUndecided, Within,
     };
 
+    crate::decisions! {
+        /// What this module's rows decide.
+        enum TurnAsked {
+            Turn,
+            Straddle,
+            Fwd,
+            Net,
+        }
+    }
+
     const EPS: f64 = 1e-9;
-    const ROWS: TurnRows<&str> = TurnRows::bounded("t_turn", "t_straddle");
+    const ROWS: TurnRows<TurnAsked, TurnAsked> =
+        TurnRows::straddling(TurnAsked::Turn, TurnAsked::Straddle);
 
     fn band() -> Band {
         Band::new(EPS, 10.0 * EPS).expect("a band")
@@ -1852,12 +1909,22 @@ mod turn_rows {
         Extent::fixture(f64::tau() - h)
     }
 
-    fn exact(h: f64) -> Result<Turn, TurnUndecided> {
-        one_turn().turn(TurnRows::exact("t_turn"), past(h), Exact::new(1.0), band())
+    fn exact(h: f64) -> Result<Turn, TurnUndecided<Escalation<TurnAsked>>> {
+        one_turn().turn(
+            TurnRows::exact(TurnAsked::Turn),
+            past(h),
+            Exact::new(1.0),
+            band(),
+        )
     }
 
     /// The rule at an inf of 1 and a sup of 20, with what it recorded.
-    fn turn_of(h: f64) -> (Result<Turn, TurnUndecided>, crate::k_stats::Recorded) {
+    fn turn_of(
+        h: f64,
+    ) -> (
+        Result<Turn, TurnUndecided<Escalation<TurnAsked>>>,
+        crate::k_stats::Recorded,
+    ) {
         let bracket = Bracket::open();
         let rate = Bounded::new(InfSpeed::new(1.0), SupSpeed::new(20.0));
         let got = one_turn().turn(ROWS, past(h), rate, band());
@@ -1933,7 +2000,8 @@ mod turn_rows {
             };
             assert_eq!(undecided.over_at_sup(), over, "{h:e}");
             assert_eq!(undecided.not_over_at_sup(), !over, "{h:e}");
-            assert_eq!(diag.predicate, Some("t_straddle"), "{h:e}");
+            let diag = diag.erased();
+            assert_eq!(diag.predicate, Some(TurnAsked::Straddle.erased()), "{h:e}");
             // The headroom the rule read: `τ − (τ − h)`, rounded.
             let read = f64::tau() - (f64::tau() - h);
             let (lo, hi) = if over {
@@ -1949,7 +2017,7 @@ mod turn_rows {
             let escalations: Vec<_> = recorded.escalations.iter().map(|e| e.predicate()).collect();
             assert_eq!(
                 escalations,
-                ["t_straddle"],
+                [TurnAsked::Straddle.erased()],
                 "{h:e}: one escalation, the straddle"
             );
         }
@@ -1989,24 +2057,24 @@ mod turn_rows {
     fn the_extent_doors_decide_what_they_claim() {
         let rate = InfSpeed::new(1.0);
         assert_eq!(
-            Extent::forward("t_fwd", 1.0, 3.0, rate, band()).map(Extent::get),
+            Extent::forward(TurnAsked::Fwd, 1.0, 3.0, rate, band()).map(Extent::get),
             Ok(2.0)
         );
         assert!(matches!(
-            Extent::forward("t_fwd", 1.0, 1.0, rate, band()),
+            Extent::forward(TurnAsked::Fwd, 1.0, 1.0, rate, band()),
             Err(NotForward::Zero(_))
         ));
         assert!(matches!(
-            Extent::forward("t_fwd", 3.0, 1.0, rate, band()),
+            Extent::forward(TurnAsked::Fwd, 3.0, 1.0, rate, band()),
             Err(NotForward::Reversed(_))
         ));
         assert!(matches!(
-            Extent::forward("t_fwd", 1.0, 1.0 + 3.0 * EPS, rate, band()),
+            Extent::forward(TurnAsked::Fwd, 1.0, 1.0 + 3.0 * EPS, rate, band()),
             Err(NotForward::Undecided(_))
         ));
-        let (sign, extent) = Extent::decide_signed("t_net", -2.0, rate, band()).unwrap();
+        let (sign, extent) = Extent::decide_signed(TurnAsked::Net, -2.0, rate, band()).unwrap();
         assert_eq!((sign, extent.get()), (NonzeroSign::Negative, 2.0));
-        assert!(Extent::decide_signed("t_net", 0.0, rate, band()).is_err());
+        assert!(Extent::decide_signed(TurnAsked::Net, 0.0, rate, band()).is_err());
         assert_eq!(Extent::hull([2.0, -1.0, 0.5]).map(Extent::get), Some(3.0));
         assert_eq!(
             Extent::hull([1.0, 0.0]).map(Extent::get),
@@ -2016,7 +2084,7 @@ mod turn_rows {
         assert!(Extent::hull(core::iter::empty::<f64>()).is_none());
         assert_eq!((Extent::fixture(1.0) + Extent::fixture(2.0)).get(), 3.0);
         let hull = one_turn().turn(
-            TurnRows::exact("t_turn"),
+            TurnRows::exact(TurnAsked::Turn),
             Extent::hull([1.0]).unwrap(),
             Exact::new(1.0),
             band(),
@@ -2039,14 +2107,14 @@ mod turn_rows {
         for (t0, t1) in [(3.0, 1.0), (1.0, 3.0)] {
             assert!(
                 matches!(
-                    Extent::forward("t_fwd", t0, t1, negative, band()),
+                    Extent::forward(TurnAsked::Fwd, t0, t1, negative, band()),
                     Err(NotForward::Reversed(_))
                 ),
                 "({t0}, {t1}) at a negative rate"
             );
         }
         let over = one_turn().turn(
-            TurnRows::exact("t_turn"),
+            TurnRows::exact(TurnAsked::Turn),
             past(-20.0 * EPS),
             Exact::new(-1.0),
             band(),
@@ -2074,7 +2142,8 @@ mod turn_rows {
 #[cfg(test)]
 #[allow(clippy::float_cmp)]
 mod domain_rows {
-    use crate::{Bounds as _, Dual, Interval, ParamSymbol, Real, Sym};
+    use crate::test_support::RawEnds as _;
+    use crate::{Dual, Interval, ParamSymbol, Real, Sym};
 
     use super::{DomainEnd, Period, domain_end};
 

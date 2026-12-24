@@ -14,10 +14,10 @@
 //! SUM, never the two terms one at a time (each just inside the band
 //! would sum to nearly twice it). The section rows that serve a verdict
 //! beside such a datum read that sum on each verdict's own side
-//! (`decide_across` in `geom_core::k_stats`): `pc_parallel_gap`,
-//! `cc_coaxial`, `cc_parallel_gap`, `tangent_locus_internal_gap`,
-//! `coc_coaxial`, `pt_spiric_two_ovals` (`geom::spiric_regime`), `pt_cap_gap` and
-//! `pn_apex_section`. The tightest lever reads the position
+//! (`decide_across` in `geom_core::k_stats`): `SectionPoseRead::PlaneCylinderGap`,
+//! `CcDecision::Coaxial`, `CcDecision::ParallelGap`, `LocusRead::InternalGap`,
+//! `SectionPoseRead::ConeCylinderCoaxial`, `geom::SpiricSite::PlaneTorusTwoOvals` (`geom::spiric_regime`), `SectionPoseRead::PlaneTorusCap` and
+//! `SectionPoseRead::PlaneConeApexSection`. The tightest lever reads the position
 //! datum at the pivot nearest the ball's centre ([`ExtentBall::foot_on`]
 //! for an axis), where the lever is little more than the ball's radius.
 //!
@@ -69,7 +69,7 @@ use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncov
 use geom::{Conic, Curve3, Ellipse, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
-use geom_core::{CertifiedBounds, Lever, Point3, Real, Vec3, is_finite_length, poison};
+use geom_core::{CertifiedBounds, Ends, Lever, Point3, Real, Vec3, is_finite_length, poison};
 
 /// **The farthest of the consumed `points` from `at`**: the largest
 /// `|p − at|`, read as the root of the largest square (`norm_squared`
@@ -177,7 +177,7 @@ pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>
 /// ```
 #[derive(Clone, Copy)]
 pub struct AnchorPlace<T> {
-    bracket: fn(T) -> Option<(f64, f64)>,
+    bracket: fn(T) -> Option<Ends>,
     step: fn(f64) -> T,
 }
 
@@ -238,8 +238,12 @@ pub fn surface_anchored_at<T: Real>(
     let at = match place {
         None => at,
         Some(place) => at.map(|x| match (place.bracket)(x) {
-            Some((lo, hi)) if lo.is_finite() && hi.is_finite() && lo.to_bits() != hi.to_bits() => {
-                (place.step)(geom_core::mid_param(lo, hi))
+            Some(e)
+                if e.lo().is_finite()
+                    && e.hi().is_finite()
+                    && e.lo().to_bits() != e.hi().to_bits() =>
+            {
+                (place.step)(geom_core::mid_param(e.lo(), e.hi()))
             }
             _ => x,
         }),
@@ -675,10 +679,7 @@ fn speed_sup<T: SpanLocate>(carrier: &Curve3<T>) -> T {
             let (big, r) = (major_radius.abs(), minor_radius.abs());
             geom::curves::spiric_rate_bounds(r, *offset, (big - r, big + r), T::one()).0
         }
-        Curve3::Nurbs(_) | Curve3::Periodic(_) => match carrier.whole_net() {
-            Some(net) => net.speed_upper_bound().get(),
-            None => unreachable!("a spline has a net"),
-        },
+        Curve3::Nurbs(_) | Curve3::Periodic(_) => geom::carrier_speed::speed_range(carrier).1.get(),
     }
 }
 
@@ -1122,6 +1123,20 @@ impl<T: Real> LeverBounds<T> {
             },
         }
     }
+
+    /// **The bounds on a far distance read from one point, for the same
+    /// thing read from another `moved` away**: the two distances differ by
+    /// at most `moved` (the triangle inequality), so each bound gives by
+    /// it, the one from below no further than nothing. A caller reading
+    /// from the point the bounds were taken at moves nothing and keeps
+    /// them as they are.
+    #[must_use]
+    pub fn widened(self, moved: T) -> Self {
+        Self::Between {
+            below: Lever::of_consumed_extent((self.below().length() - moved).max(T::zero())),
+            above: Lever::of_consumed_extent(self.above().length() + moved),
+        }
+    }
 }
 
 /// **How far an edge reaches from the point it is read from** (any
@@ -1182,13 +1197,10 @@ impl<T: Real> EdgeReach<T> {
     /// beside an edge's foot).
     #[must_use]
     pub fn placed_at(self, at: Point3<T>) -> PlacedReach<T> {
-        let moved = points_lever_from(at, [self.from]).length();
-        let (below, above) = (self.bounds.below(), self.bounds.above());
         PlacedReach {
-            bounds: LeverBounds::Between {
-                below: Lever::of_consumed_extent((below.length() - moved).max(T::zero())),
-                above: Lever::of_consumed_extent(above.length() + moved),
-            },
+            bounds: self
+                .bounds
+                .widened(points_lever_from(at, [self.from]).length()),
             mint: self.from,
             at,
             underflowed: self.underflowed,
@@ -1377,10 +1389,10 @@ impl<T: geom_core::Decide> SideLength<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`].
-    pub fn decide_levered(
+    pub fn decide_levered<N: geom_core::Names>(
         self,
         other: Self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         x: T,
         band: geom_core::Band,
     ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
@@ -1404,11 +1416,11 @@ impl<T: geom_core::Decide> SideLength<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`].
-    pub fn decide_middle(
+    pub fn decide_middle<N: geom_core::Names>(
         (a, b): (Self, Self),
         chord: T,
         other: Self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         x: T,
         band: geom_core::Band,
     ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
@@ -1528,8 +1540,8 @@ impl<T: SpanLocate> EdgeReach<T> {
 /// Either reading's escalation, or the straddle.
 ///
 /// [`Decided`]: geom_core::Decided
-pub fn decide_at_lever<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+pub fn decide_at_lever<N: geom_core::Names, T: geom_core::Decide>(
+    names: (N, N),
     lever: LeverBounds<T>,
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
@@ -1548,8 +1560,8 @@ pub fn decide_at_lever<T: geom_core::Decide>(
 /// # Errors
 ///
 /// As [`decide_at_lever`].
-pub fn decide_at_lever_off<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+pub fn decide_at_lever_off<N: geom_core::Names, T: geom_core::Decide>(
+    names: (N, N),
     lever: LeverBounds<T>,
     gap: Option<T>,
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
@@ -1578,8 +1590,12 @@ pub fn decide_at_lever_off<T: geom_core::Decide>(
 /// # Errors
 ///
 /// Either bound's refusal, or the straddle.
-pub fn settle_at_bounds<T: geom_core::Real, E: From<geom_core::Indeterminate>>(
-    straddle_name: &'static str,
+pub fn settle_at_bounds<
+    N: geom_core::decision::Names,
+    T: geom_core::Real,
+    E: From<geom_core::Indeterminate>,
+>(
+    straddle_name: N,
     lever: LeverBounds<T>,
     settle: impl Fn(Lever<T>) -> Result<geom_core::Decided, E>,
     band: geom_core::Band,
@@ -1739,8 +1755,12 @@ pub enum LeverSide {
 /// # Errors
 ///
 /// Either side's refusal, or the straddle.
-pub fn settle_at_sides<B: Bounded, E: From<geom_core::Indeterminate>>(
-    straddle_name: &'static str,
+pub fn settle_at_sides<
+    N: geom_core::decision::Names,
+    B: Bounded,
+    E: From<geom_core::Indeterminate>,
+>(
+    straddle_name: N,
     of: &[B],
     settle: impl Fn(LeverSide) -> Result<geom_core::Decided, E>,
     band: geom_core::Band,
@@ -1753,22 +1773,25 @@ pub fn settle_at_sides<B: Bounded, E: From<geom_core::Indeterminate>>(
         settle(LeverSide::Below)?,
         settle(LeverSide::Above)?,
         band,
-    )?)
+    )
+    .map_err(N::erase)?)
 }
 
 /// One reading `m`, read across `± gap` where the caller carries one
 /// ([`geom_core::k_stats::decide_across`]); alone for a lever with no
 /// second point, and for a corner whose two sides leave one.
-fn read_off<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+fn read_off<N: geom_core::Names, T: geom_core::Decide>(
+    names: (N, N),
     m: geom_core::Margin<T>,
     gap: Option<T>,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
     use geom_core::k_stats::{decide_across_served, decide_reported};
     match gap {
-        None => decide_reported(names.0, m, band),
-        Some(gap) => decide_across_served([names.0, names.1], m.value(), gap, band),
+        None => decide_reported(names.0, m, band).map_err(N::erase),
+        Some(gap) => {
+            decide_across_served([names.0, names.1], m.value(), gap, band).map_err(N::erase)
+        }
     }
 }
 
@@ -1781,8 +1804,8 @@ fn read_off<T: geom_core::Decide>(
 /// # Errors
 ///
 /// As [`decide_at_lever`].
-pub fn decide_at_levers<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+pub fn decide_at_levers<N: geom_core::Names, T: geom_core::Decide>(
+    names: (N, N),
     (a, b): (LeverBounds<T>, LeverBounds<T>),
     gap: Option<T>,
     margin: impl Fn(Lever<T>, Lever<T>) -> geom_core::Margin<T>,
@@ -1796,7 +1819,8 @@ pub fn decide_at_levers<T: geom_core::Decide>(
             read(margin(a.below(), b.below()))?,
             read(margin(a.above(), b.above()))?,
             band,
-        ),
+        )
+        .map_err(N::erase),
     }
 }
 
@@ -1809,8 +1833,8 @@ pub fn decide_at_levers<T: geom_core::Decide>(
 /// # Errors
 ///
 /// Either reading's escalation, or the straddle.
-pub fn decide_between<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+pub fn decide_between<N: geom_core::Names, T: geom_core::Decide>(
+    names: (N, N),
     lower: geom_core::Margin<T>,
     upper: geom_core::Margin<T>,
     band: geom_core::Band,
@@ -1818,22 +1842,23 @@ pub fn decide_between<T: geom_core::Decide>(
     use geom_core::k_stats::decide_reported;
     agreed(
         names.1,
-        decide_reported(names.0, lower, band)?,
-        decide_reported(names.0, upper, band)?,
+        decide_reported(names.0, lower, band).map_err(N::erase)?,
+        decide_reported(names.0, upper, band).map_err(N::erase)?,
         band,
     )
+    .map_err(N::erase)
 }
 
 /// Two readings of one datum, `lower` at the lesser end of what it may
 /// be (a length's bound from below) and `upper` at the greater: the agreed
 /// verdict, a definite sign's reading the one from below and a Zero's the
 /// one from above, or their straddle under `straddle_name`.
-fn agreed(
-    straddle_name: &'static str,
+fn agreed<N: geom_core::decision::Names>(
+    straddle_name: N,
     lower: geom_core::Decided,
     upper: geom_core::Decided,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     if lower.sign == upper.sign {
         return Ok(if lower.sign == geom_core::Sign::Zero {
             upper
@@ -2008,6 +2033,8 @@ pub enum Reach<T: Real> {
     Face {
         /// The point the caller measured from.
         at: Point3<T>,
+        /// The axis `below` and `above` were measured along.
+        axis: UnitVec3<T>,
         /// How far the face reaches from `at` against the axis.
         below: T,
         /// How far the face reaches from `at` along the axis.
@@ -2037,13 +2064,18 @@ impl<T: Real> Reach<T> {
     }
 
     /// **A face measured from `at`** ([`Self::Face`]): its window along
-    /// the surface's axis either way from `at`, `below` and `above` (the
+    /// the surface's `axis` either way from `at`, `below` and `above` (the
     /// axial positions of its boundary, as its reader reads them), and
     /// its farthest distance from `at`, a read of its boundary.
     #[must_use]
-    pub fn of_face(at: Point3<T>, (below, above): (T, T), across: Lever<T>) -> Self {
+    pub fn of_face(
+        at: Point3<T>,
+        (axis, (below, above)): (UnitVec3<T>, (T, T)),
+        across: Lever<T>,
+    ) -> Self {
         Self::Face {
             at,
+            axis,
             below,
             above,
             across,
@@ -2087,6 +2119,33 @@ pub fn cover_range_from<T: Real>(cover: &Cover<T>, pivot: Point3<T>, dir: Vec3<T
     (lo - base, hi - base)
 }
 
+/// **How far the region `cover` holds runs from `pivot` along `dir`**,
+/// `dir` unit, from above: the far end of its range there
+/// ([`cover_range_from`]). The lever of a reading that tilts along `dir`
+/// about `pivot`.
+#[must_use]
+pub fn cover_run_from<T: Real>(cover: &Cover<T>, pivot: Point3<T>, dir: Vec3<T>) -> Lever<T> {
+    Lever::of_consumed_extent(cover_range_from(cover, pivot, dir).1)
+}
+
+/// **A face's window along `dir`, read from the point it was measured
+/// from**: bounds on `(x − at)·dir` for every direction, given that
+/// `x − at` runs from `below` against `axis` to `above` along it and is no
+/// longer than `across`. The run along `axis` moves the reading by `axis·dir`
+/// a metre, and what `x − at` has off `axis` by at most `dir`'s part off
+/// it: nothing for `dir = ±axis`.
+fn face_window<T: Real>(
+    axis: UnitVec3<T>,
+    (below, above): (T, T),
+    across: Lever<T>,
+    dir: Vec3<T>,
+) -> (T, T) {
+    let along = axis.get().dot(dir);
+    let off = across.length() * (dir - axis.get() * along).norm();
+    let (back, on) = (T::zero() - below * along, above * along);
+    (back.min(on) - off, back.max(on) + off)
+}
+
 impl<T: Real> Reach<T> {
     /// The lever a tilt pinned at `pivot` is metered at. For a reach
     /// that holds its region ([`Self::Ball`], [`Self::Region`]), an
@@ -2126,10 +2185,12 @@ impl<T: Real> Reach<T> {
     ///
     /// - [`Self::Ball`]: the centre's reading, less and plus the radius
     ///   times `|dir|`.
-    /// - [`Self::Measured`]: the caller's length either way from `at`;
-    ///   [`Self::Face`]: its `below` and `above` from `at` (along its
-    ///   surface's axis, which `dir` is); each moved by `at`'s own
-    ///   reading `(at − pivot)·dir`.
+    /// - [`Self::Measured`]: the caller's length either way from `at`,
+    ///   moved by `at`'s own reading `(at − pivot)·dir`.
+    /// - [`Self::Face`]: its window from `at` (`face_window`), moved
+    ///   likewise: its `below` and `above` along its axis, exchanged
+    ///   against it, and widened by its farthest distance as `dir` turns
+    ///   off the axis.
     /// - [`Self::Region`]: the cover's range along `dir`
     ///   ([`Cover::range_along`]): exact on a segment and a conic arc.
     #[must_use]
@@ -2140,24 +2201,37 @@ impl<T: Real> Reach<T> {
             Self::Measured { at: from, lever } => (at(*from) - *lever, at(*from) + *lever),
             Self::Face {
                 at: from,
+                axis,
                 below,
                 above,
-                ..
-            } => (at(*from) - *below, at(*from) + *above),
+                across,
+            } => {
+                let (lo, hi) = face_window(*axis, (*below, *above), *across, dir);
+                (at(*from) + lo, at(*from) + hi)
+            }
             Self::Region(cover) => cover_range_from(cover, pivot, dir),
         }
     }
 
     /// **The plane×cylinder row's lever from the rulings' hinge**: the
     /// farthest a consumed point stands along the axis from the hinge's
-    /// station, `shift` along the axis from `pivot` (the foot the gap is
-    /// read at). A [`Self::Face`] reads it exactly from its two sides,
-    /// `max(|above − shift|, |below + shift|)`; every other reach adds
-    /// `|shift|` to its lever from the foot.
+    /// station, `shift` along the axis `a` from `pivot` (the foot the gap
+    /// is read at). A [`Self::Face`] reads it from the two ends of its
+    /// window along `a`; every other reach adds `|shift|` to its lever
+    /// from the foot.
     #[must_use]
-    fn hinge_lever(&self, pivot: Point3<T>, shift: T) -> Lever<T> {
+    fn hinge_lever(&self, pivot: Point3<T>, a: UnitVec3<T>, shift: T) -> Lever<T> {
         Lever::of_consumed_extent(match self {
-            Self::Face { below, above, .. } => (*above - shift).abs().max((*below + shift).abs()),
+            Self::Face {
+                axis,
+                below,
+                above,
+                across,
+                ..
+            } => {
+                let (lo, hi) = face_window(*axis, (*below, *above), *across, a.get());
+                (hi - shift).abs().max((lo - shift).abs())
+            }
             Self::Ball(_) | Self::Measured { .. } | Self::Region(_) => {
                 self.reach_from(pivot) + shift.abs()
             }
@@ -2222,7 +2296,7 @@ impl<T: Real> Reach<T> {
         let hinge = o - n * gap_signed;
         let cos = (T::one() - c.powi(2)).max(T::zero()).sqrt();
         let lever = Lever::of_consumed_extent(
-            self.hinge_lever(o, -(gap_signed * c)).length()
+            self.hinge_lever(o, a, -(gap_signed * c)).length()
                 + self.turn_lever(hinge, (n, a), c, cos).length(),
         );
         crate::intersect::RuledFrame {
@@ -2330,9 +2404,9 @@ impl<T: Real> Reach<T> {
     /// foot's distance to the other line, and while the lines are
     /// parallel only within the band that distance changes along the
     /// axis at the tilt's rate: at a consumed point a foot's lever `ρ`
-    /// away it has moved by up to `ρ·θ`. A lever shorter than a foot's
-    /// would let that change exceed what the gap row was told it
-    /// bridges.
+    /// away it has moved by up to `ρ·θ`. This lever admits the tilt; the
+    /// gap's rows then read the change itself, over the window along the
+    /// axis (`parallel_swing`).
     ///
     /// **The lever here is floored at the foot's distance from `at`** for
     /// a length the caller measured ([`Self::Measured`], [`Self::Face`]),
@@ -2348,21 +2422,21 @@ impl<T: Real> Reach<T> {
     /// length leaves in the band served.
     #[must_use]
     pub fn lever_between(&self, line1: Line<T>, line2: Line<T>) -> Lever<T> {
-        self.foot_lever(line1).1.min(self.foot_lever(line2).1)
+        self.foot_lever(line1).min(self.foot_lever(line2))
     }
 
-    /// One line's half of [`Self::lever_between`]: the foot on the line
-    /// `axis` ([`Self::foot_on`]) and its lever, floored for a measured
+    /// One line's half of [`Self::lever_between`]: the lever from the foot
+    /// on the line `axis` ([`Self::foot_on`]), floored for a measured
     /// length at the foot's distance from `at`.
     #[must_use]
-    pub fn foot_lever(&self, axis: Line<T>) -> (Point3<T>, Lever<T>) {
+    fn foot_lever(&self, axis: Line<T>) -> Lever<T> {
         let pivot = self.foot_on(axis);
         let reach = self.reach_from(pivot);
         let lever = match self {
             Self::Measured { at, .. } | Self::Face { at, .. } => reach.max((*at - pivot).norm()),
             Self::Ball(_) | Self::Region(_) => reach,
         };
-        (pivot, Lever::of_consumed_extent(lever))
+        Lever::of_consumed_extent(lever)
     }
 }
 
@@ -2488,7 +2562,7 @@ impl<T: SpanLocate> BoundaryStations<T> {
 mod near_run;
 #[cfg(any(test, feature = "test-support"))]
 pub use near_run::with_near_run_start;
-pub use near_run::{NearRun, RunFrom, RunPart};
+pub use near_run::{NearRun, RunEdge, RunFrom, RunPart};
 
 /// **The line a closed planar curve with a centre winds once about**:
 /// through the centre of a circle, an ellipse or a spiric oval, square
@@ -2765,7 +2839,8 @@ mod tests {
                 "a corner {corner:?} outside the ball {ball:?}"
             );
         }
-        use geom_core::Bounds;
+
+        use geom_core::test_support::RawEnds as _;
         let (meet, square) = crossing::<geom_core::Interval>();
         let ball = ExtentBall::of_cover_boxed(&meet);
         assert!(
@@ -3257,7 +3332,11 @@ mod tests {
     #[test]
     fn a_faces_turn_lever_covers_its_reading_points_offset_from_the_hinge() {
         let at = Point3::new(1.0, 0.0, 0.0);
-        let face = Reach::of_face(at, (0.0, 0.0), ExtentBall::point(Point3::origin()).lever());
+        let face = Reach::of_face(
+            at,
+            (UnitVec3::exact_z(), (0.0, 0.0)),
+            ExtentBall::point(Point3::origin()).lever(),
+        );
         let a = Vec3::new(0.0, 0.0, 1.0);
         let tilts = [1e-4_f64, 0.3, 1.0, core::f64::consts::FRAC_PI_2].map(f64::sin_cos);
         for (c, cos) in tilts.into_iter().chain([(1.0, 0.0)]) {
@@ -3288,7 +3367,7 @@ mod tests {
         let off = tilted.cross(Vec3::new(1.0, 0.0, 0.0)).normalize();
         let leaning = Reach::of_face(
             Point3::origin() + off,
-            (0.0, 0.0),
+            (geom::stated_direction(tilted), (0.0, 0.0)),
             ExtentBall::point(Point3::origin()).lever(),
         );
         let lever = leaning
@@ -3418,7 +3497,7 @@ mod tests {
                 },
             ),
         ] {
-            let (_, lever) = reach.foot_lever(axis);
+            let lever = reach.foot_lever(axis);
             assert!(
                 lever.length() < 1.1,
                 "{what}: the foot's lever reaches {}, past the arc",
@@ -3429,8 +3508,7 @@ mod tests {
 
     /// The pivot on `axis` and its lever, read at `reach`.
     fn pivot_and_lever(reach: &Reach<f64>, axis: Line<f64>) -> (Point3<f64>, f64) {
-        let (foot, lever) = reach.foot_lever(axis);
-        (foot, lever.length())
+        (reach.foot_on(axis), reach.foot_lever(axis).length())
     }
 
     /// **A spline's sub-span is read at its own window, not its whole
@@ -3782,7 +3860,8 @@ mod tests {
     /// building one-point covers only, and by no row.
     #[test]
     fn a_wide_stations_run_holds_its_near_side() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let iv = Interval::from_f64;
         let origin = Point3::new(iv(0.0), iv(0.0), iv(0.0));
         let dir = geom_core::UnitVec3::exact_x();
@@ -3985,7 +4064,8 @@ mod tests {
     /// the covers support.
     #[test]
     fn a_pieced_locus_reads_each_stations_distance_as_its_covers_do() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         // An enclosure's two ends, each `f64`'s bits, and whether it
         // certifies.
         let ends = |x: Interval| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified());
@@ -4039,7 +4119,8 @@ mod tests {
     #[test]
     fn a_run_from_an_ellipse_stays_under_the_faces_true_run() {
         use core::f64::consts::PI;
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let ellipse = |a: f64, b: f64| {
             Curve3::ellipse(
                 p(0.0, 0.0, 0.0),
@@ -4188,7 +4269,8 @@ mod tests {
     /// hundredths of it (each reads 0.997 to 0.998).
     #[test]
     fn a_station_in_a_splines_plane_reads_its_distance_from_the_whole_curve() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let sampled = |c: &Curve3<f64>, (t0, t1): (f64, f64), at: Point3<f64>| {
             (0..=20_000)
                 .map(|k| (c.eval(t0 + (t1 - t0) * f64::from(k) / 20_000.0) - at).norm())
@@ -4351,7 +4433,8 @@ mod tests {
     /// `run_from_edge` of the face bounded by `edges` from `edges[from]`
     /// at `f64`, and its enclosure's ends at `Interval`.
     fn run_both(edges: &[(Curve3<f64>, (f64, f64))], from: usize) -> (f64, (f64, f64)) {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let float = stations(edges)
             .run_from_edge(&edges[from].0, edges[from].1)
             .length();
@@ -4505,7 +4588,8 @@ mod tests {
 mod anchor_rows {
     use super::*;
     use geom::Surface;
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
 
     /// The widest coordinate of a point enclosure.
     fn width(p: Point3<Interval>) -> f64 {
@@ -5126,6 +5210,42 @@ mod geometry_door_rows {
         assert_eq!(ball.stand_off(Point3::new(1.0, 5.0, 0.0)), 3.0, "outside");
     }
 
+    /// **A face's window holds the face along any direction**: a face
+    /// measured from `(2, 0, 1)` against `z`, `1` back and `3` on, about a
+    /// point it reaches `√10` from. Along `z` its window is `(−1, 3)`,
+    /// against it `(−3, 1)`, and along `x`, which its two sides say
+    /// nothing of, `±√10`; along any direction no point of the box it was
+    /// measured on (`x ∈ [1, 3]`, `y = 0`) falls outside. Its lever from a
+    /// ruling's hinge is the same whichever way the wall's axis is named.
+    /// Red against `below` and `above` read along `dir` as given.
+    #[test]
+    fn a_faces_window_holds_it_along_any_direction() {
+        let at = Point3::new(2.0, 0.0, 1.0);
+        let across = ExtentBall::new(at, 10.0_f64.sqrt()).lever();
+        let face = Reach::of_face(at, (UnitVec3::exact_z(), (1.0, 3.0)), across);
+        assert_eq!(face.range_along(at, Z), (-1.0, 3.0));
+        assert_eq!(face.range_along(at, -Z), (-3.0, 1.0));
+        let far = 10.0_f64.sqrt();
+        assert_eq!(face.range_along(at, Vec3::new(1.0, 0.0, 0.0)), (-far, far));
+        for k in 0..16 {
+            let (sin, cos) = (f64::from(k) * core::f64::consts::PI / 8.0).sin_cos();
+            let dir = Vec3::new(sin, 0.0, cos);
+            let (lo, hi) = face.range_along(Point3::origin(), dir);
+            for corner in [(1.0, 0.0), (1.0, 4.0), (3.0, 0.0), (3.0, 4.0)] {
+                let at = (Point3::new(corner.0, 0.0, corner.1) - Point3::origin()).dot(dir);
+                assert!(
+                    lo <= at + 1e-12 && at <= hi + 1e-12,
+                    "along {dir:?}: {corner:?} at {at}, outside [{lo}, {hi}]"
+                );
+            }
+        }
+        let hinge = |a: Vec3<f64>, shift: f64| {
+            face.hinge_lever(at, geom::stated_direction(a), shift)
+                .length()
+        };
+        assert_eq!((hinge(Z, -0.5), hinge(-Z, 0.5)), (3.5, 3.5));
+    }
+
     /// **A line's run toward the ball is centred on its closest
     /// approach**: the line through `(−10, 3, 0)` along `x` passes
     /// closest to the centre `(4, 0, 0)` at `t = 14`, and a radius of 5
@@ -5222,7 +5342,7 @@ mod geometry_door_rows {
         };
         let face = Reach::of_face(
             on_axis(5.0) + Y * 0.7,
-            (1.5, 2.5),
+            (geom::stated_direction(a), (1.5, 2.5)),
             ExtentBall::new(Point3::origin(), 3.0).lever(),
         );
         let frame = face.ruled_pivot_lever(&pc);

@@ -132,8 +132,18 @@ fn the_boss_union_document_row_f64_volume_and_roundtrip() {
         Tol::witness(),
     );
     assert_eq!(
-        format!("{:?}", ev.nodes),
-        format!("{:?}", ev2.nodes),
+        format!(
+            "{:?}",
+            ev.stands()
+                .map(|(id, s)| format!("{id:?}: {s:?} {:?}", ev.node_error(id)))
+                .collect::<Vec<_>>()
+        ),
+        format!(
+            "{:?}",
+            ev2.stands()
+                .map(|(id, s)| format!("{id:?}: {s:?} {:?}", ev2.node_error(id)))
+                .collect::<Vec<_>>()
+        ),
         "f64 replay fingerprint drifted across save/load"
     );
 }
@@ -153,11 +163,10 @@ fn the_boss_union_document_row_interval_bit_replay() {
             Tol::witness(),
         );
         let bad: Vec<String> = ev
-            .nodes
-            .iter()
+            .stands()
             .filter_map(|(id, r)| match r {
-                editor_core::NodeResult::Ok(_) => None,
-                other => Some(format!("{id:?}: {other:?}")),
+                Ok(editor_core::Stand::Value(_)) => None,
+                other => Some(format!("{id:?}: {other:?} {:?}", ev.node_error(id))),
             })
             .collect();
         assert!(
@@ -182,10 +191,17 @@ fn the_boss_union_document_row_interval_bit_replay() {
         .volume;
         let expect = 7.2 + std::f64::consts::PI * 0.35 * 0.35 * 0.5;
         assert!(
-            geom_core::Bounds::lo(vol) <= expect && expect <= geom_core::Bounds::hi(vol),
+            geom_core::test_support::RawEnds::lo(vol) <= expect
+                && expect <= geom_core::test_support::RawEnds::hi(vol),
             "Interval volume enclosure {vol:?} does not bracket {expect}"
         );
-        format!("{:?}|{:?}", ev.order, ev.nodes)
+        format!(
+            "{:?}|{:?}",
+            ev.order,
+            ev.stands()
+                .map(|(id, s)| format!("{id:?}: {s:?} {:?}", ev.node_error(id)))
+                .collect::<Vec<_>>()
+        )
     };
     let a = fp();
     let b = fp();

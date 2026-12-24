@@ -5,8 +5,8 @@
 
 use eframe::egui;
 use pncad::document::{
-    DimensionError, Formula, MateSide, Node, RecipeNodeId, Said, Sentence, Speaker, TracePassage,
-    TraceSense,
+    Dimension, DimensionError, Formula, MateSide, Node, RecipeNodeId, Said, Sentence, Speaker,
+    TracePassage, TraceSense,
 };
 use pncad::quantity::WrittenLength;
 use pncad::select::SplitHalf;
@@ -15,7 +15,10 @@ use pncad::topo::BooleanOp;
 use crate::app::ViewerBehavior;
 use crate::blend::{BlendKindChoice, FREEZE_NOTE};
 use crate::combine::{AssertionMeasure, BooleanTool, PatternOutputChoice};
-use crate::drafts::{Buffered, CommitFault, Drafts, PROFILE_NOUN};
+use crate::drafts::{
+    CommitFault, CountOf, Drafts, PROFILE_NOUN, PlacementField, PlacementFields, TO_CROSSING,
+    unentered,
+};
 use crate::forms::{PatternLayoutChoice, boolean_op_label, split_half_label};
 use crate::frame::{self, Tone};
 use crate::marks::{PairRole, Referent, Shown};
@@ -23,14 +26,17 @@ use crate::nodes;
 use crate::nodes::DrawnBody;
 use crate::parts::{PartChooser, PartEntry, Unpickable, UnreadFile};
 use crate::placement::{MATE_KINDS, PlacementEditor, SeatHolds, SeatSaid};
-use crate::props::{Notation, WorkingNotation as _};
-use crate::seats::{EdgeRole, NONE_PICKED, Seat, Seats, open_pick, seat_line};
+use crate::props::{Notation, SlotValue, WorkingNotation as _};
+use crate::seats::{EdgeRole, NONE_PICKED, Seat, SeatError, Seats, open_pick, seat_line};
 use crate::session::{
     CombineOffer, Creation, NodeKindWanted, PlaceTarget, Refusal, Selection, SessionOp, admits,
 };
 use crate::theme::Theme;
-use crate::tools::{FormKind, ToolKind, ToolNotice, Way};
-use crate::widgets::{CANCEL, count_field, door};
+use crate::tools::{FormKind, ToolKind, Way};
+use crate::widgets::{
+    CANCEL, CountDoor, FieldRoom, FieldVocabulary, GestureVocabulary, count_row, door,
+    value_field_ops,
+};
 
 /// **The smallest instance index the part form offers.**
 ///
@@ -53,17 +59,27 @@ pub(crate) const PROJECTION_IS_PLACED: &str = "the selected copy is read out of 
      stands: the pattern draws its other copies, and a pick on any of them in the viewport \
      seats that copy";
 
+/// What the projection tool's count is called on its row.
+const INSTANCE: &str = "instance";
+
+/// What a boolean member's count is called on its row.
+const READ_MEMBER: &str = "read member";
+
 /// **The part form's rows**: the instance index, and what committing it
 /// does to the picture ([`PROJECTION_IS_PLACED`]).
 ///
 /// A free function over the `Ui`: `ViewerBehavior` borrows the whole
 /// application, so this is the only seam a headless row can drive, and
 /// the method's job is to call it.
-pub(crate) fn part_selector_rows(ui: &mut egui::Ui, theme: &Theme, instance: &mut i64) {
-    ui.horizontal(|ui| {
-        ui.label("instance");
-        ui.add(count_field(instance).range(MIN_PART_INSTANCE..=i64::MAX));
-    });
+pub(crate) fn part_selector_rows(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    door: CountDoor<'_>,
+    of: &CountOf,
+    instance: &mut i64,
+) {
+    let count = (instance, MIN_PART_INSTANCE..=i64::MAX);
+    count_row(ui, theme, door, of, INSTANCE, count, |_, _, _| ());
     crate::widgets::message_toned(
         ui,
         "instances are numbered from zero, in placement order",
@@ -77,11 +93,66 @@ pub(crate) fn part_selector_rows(ui: &mut egui::Ui, theme: &Theme, instance: &mu
 /// claim is inserted bounded at least contact, or as a finding's lead
 /// says (`AssertionTool::relation`), and how it bounds is then the
 /// assertion's own shape row, its bounds its slot rows.
-pub(crate) fn assertion_claim_rows(ui: &mut egui::Ui, drafts: &mut Drafts) {
-    ui.horizontal(|ui| {
+///
+/// Each choice says on hover what it measures
+/// ([`AssertionMeasure::meaning`]), and one that `tool`'s picks rule out
+/// is greyed, its reason first on the same hover
+/// ([`crate::combine::AssertionTool::unmeasured`], over what the kernel
+/// `reads` of them). One the picture does not answer for yet stays open,
+/// and says that it waits. A gap over the two sides of a wall says what a
+/// person has there, on its hover and, chosen, under the row
+/// ([`crate::combine::PairReads::note`]).
+pub(crate) fn assertion_claim_rows(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    drafts: &mut Drafts,
+    tool: &crate::combine::AssertionTool,
+    reads: &crate::combine::PairReads,
+) {
+    crate::widgets::row(ui, |ui| {
         ui.label("measure");
         for choice in AssertionMeasure::ALL {
-            ui.radio_value(&mut drafts.assertion_measure, choice, choice.label());
+            let unmeasured = tool.unmeasured(choice, reads);
+            let ruled_out = (unmeasured.as_ref()).is_some_and(|why| why.rules_out());
+            let first = (unmeasured.map(|why| why.to_string()))
+                .or_else(|| reads.note(choice).map(str::to_owned));
+            let hover = match first {
+                Some(first) => format!("{first}\n{}", choice.meaning()),
+                None => choice.meaning().to_owned(),
+            };
+            let radio = ui.add_enabled(
+                !ruled_out,
+                egui::RadioButton::new(drafts.assertion_measure == choice, choice.label()),
+            );
+            let radio = radio
+                .on_hover_text(hover.as_str())
+                .on_disabled_hover_text(hover.as_str());
+            if radio.clicked() {
+                drafts.assertion_measure = choice;
+            }
+        }
+    });
+    super::hold::block(ui, "assertion through material", |ui| {
+        if let Some(note) = reads.note(drafts.assertion_measure) {
+            crate::widgets::message_toned(ui, note, theme, Tone::Advisory);
+        }
+    });
+}
+
+/// **A radio row whose every choice says on hover what a person would
+/// use it for** (`meaning`), each drawn as `label`.
+fn radio_row<T: Copy + PartialEq>(
+    ui: &mut egui::Ui,
+    name: &str,
+    held: &mut T,
+    choices: impl IntoIterator<Item = (T, &'static str)>,
+    meaning: impl Fn(T) -> &'static str,
+) {
+    crate::widgets::row(ui, |ui| {
+        ui.label(name);
+        for (choice, label) in choices {
+            ui.radio_value(held, choice, label)
+                .on_hover_text(meaning(choice));
         }
     });
 }
@@ -148,12 +219,12 @@ fn halves_drawn(
     let mut any = false;
     for (i, said) in waiting {
         any = true;
-        ui.horizontal(|ui| {
+        crate::widgets::row(ui, |ui| {
             ui.label(format!("{said}: read the"));
             // One button per half the KERNEL has, in its order: the row
             // offers the vocabulary, never a copy of it.
             for half in SplitHalf::ALL {
-                if ui.button(split_half_label(half)).clicked() {
+                if crate::widgets::clicked_away(&ui.button(split_half_label(half))) {
                     chosen = Some((i, half));
                 }
             }
@@ -194,11 +265,21 @@ pub(crate) fn boolean_family_picks(
     tool: &BooleanTool,
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
 ) -> Vec<MemberRow> {
-    tool.family_picks()
-        .into_iter()
-        .map(|(i, family)| {
+    let picks = tool.family_picks();
+    let before = |at: usize, family| {
+        let earlier = picks[..at].iter();
+        earlier.filter(|(_, held)| *held == family).count()
+    };
+    picks
+        .iter()
+        .enumerate()
+        .map(|(at, &(i, family))| {
             let members = crate::world::members_of(doc, family).unwrap_or_default();
             MemberRow {
+                of: CountOf::Member {
+                    family,
+                    among: before(at, family),
+                },
                 pick: i,
                 called: boolean_pick_called(tool, i),
                 members,
@@ -210,6 +291,8 @@ pub(crate) fn boolean_family_picks(
 
 /// **One member row's matter.**
 pub(crate) struct MemberRow {
+    /// The count its number is.
+    pub(crate) of: CountOf,
     /// The pick's index in the tool.
     pub(crate) pick: usize,
     /// What the row calls the pick.
@@ -244,59 +327,86 @@ pub(crate) const MEMBER_BUTTONS: usize = 8;
 /// answer is the pick and what a click chose, which it then reads.
 pub(crate) fn member_rows(
     ui: &mut egui::Ui,
+    theme: &Theme,
+    door: CountDoor<'_>,
     waiting: impl IntoIterator<Item = MemberRow>,
 ) -> Option<MemberChoice> {
     // Arriving with a pick that reads a family: a hold block of its own.
-    super::hold::block(ui, "tool members", |ui| members_drawn(ui, waiting))
+    super::hold::block(ui, "tool members", |ui| {
+        members_drawn(ui, theme, door, waiting)
+    })
 }
 
 /// [`member_rows`]' rows, drawn.
 fn members_drawn(
     ui: &mut egui::Ui,
+    theme: &Theme,
+    CountDoor { scope, held }: CountDoor<'_>,
     waiting: impl IntoIterator<Item = MemberRow>,
 ) -> Option<MemberChoice> {
     let mut chosen = None;
     for MemberRow {
+        of,
         pick,
         called,
         members,
         widens,
     } in waiting
     {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(format!("{called}: read member"));
-            if members.len() <= MEMBER_BUTTONS {
+        let label = format!("{called}: {READ_MEMBER}");
+        let every = |ui: &mut egui::Ui| {
+            (widens && crate::widgets::clicked_away(&ui.button(EVERY_MEMBER)))
+                .then_some((pick, None))
+        };
+        let read = if members.len() <= MEMBER_BUTTONS {
+            crate::widgets::row(ui, |ui| {
+                ui.label(label);
+                let mut read = None;
                 for at in &members {
-                    if ui.button(crate::seats::member_said(at)).clicked() {
-                        chosen = Some((pick, Some(at.clone())));
+                    if crate::widgets::clicked_away(&ui.button(crate::seats::member_said(at))) {
+                        read = Some((pick, Some(at.clone())));
                     }
                 }
-            } else {
-                let id = ui.id().with(("member row", pick));
-                let mut position = ui.data_mut(|d| *d.get_temp_mut_or(id, 0_usize));
-                ui.add(count_field(&mut position).range(0..=members.len() - 1));
-                ui.data_mut(|d| d.insert_temp(id, position));
+                every(ui).or(read)
+            })
+            .inner
+        } else {
+            let id = ui.id().with(("member row", format!("{of:?}")));
+            let mut position = ui.data_mut(|d| *d.get_temp_mut_or(id, 0_usize));
+            let door = CountDoor {
+                scope,
+                held: &mut *held,
+            };
+            let count = (&mut position, 0..=members.len() - 1);
+            let read = count_row(ui, theme, door, &of, label, count, |ui, waits, position| {
                 ui.label(format!("of {}", members.len()));
-                if let Some(at) = members.get(position)
-                    && ui
-                        .button(format!("read {}", crate::seats::member_said(at)))
-                        .clicked()
-                {
-                    chosen = Some((pick, Some(at.clone())));
-                }
-            }
-            if widens && ui.button(EVERY_MEMBER).clicked() {
-                chosen = Some((pick, None));
-            }
-        });
+                let at = members.get(position);
+                let clicked = at.is_some_and(|at| {
+                    let label = format!("read {}", crate::seats::member_said(at));
+                    let button = ui.add_enabled(waits.is_none(), egui::Button::new(label));
+                    let waits = waits.map(|text| unentered(READ_MEMBER, text));
+                    let button = button.on_disabled_hover_text(waits.unwrap_or_default());
+                    crate::widgets::clicked_away(&button)
+                });
+                let read = at.filter(|_| clicked).map(|at| (pick, Some(at.clone())));
+                every(ui).or(read)
+            });
+            ui.data_mut(|d| d.insert_temp(id, position));
+            read
+        };
+        chosen = read.or(chosen);
     }
     chosen
 }
 
 /// **What the boolean tool asks for under `op`**: any number of bodies
 /// for union and intersect, the two seats in order for subtract.
-pub(crate) fn boolean_prompt(op: BooleanOp) -> &'static str {
+///
+/// `turns` where the one pick has no role yet
+/// ([`crate::tools::Tools::click_turns`]).
+pub(crate) fn boolean_prompt(op: BooleanOp, turns: bool) -> &'static str {
     match op {
+        BooleanOp::Subtract if turns => "pick the other body",
         BooleanOp::Union | BooleanOp::Intersect => "pick the bodies, one or more, then commit",
         BooleanOp::Subtract => "pick the body to keep, then the body to remove",
     }
@@ -332,7 +442,7 @@ pub(crate) fn mate_picks_row(
             if !seats.iter().any(|seat| seat.side == side) {
                 continue;
             }
-            ui.horizontal_wrapped(|ui| {
+            crate::widgets::row(ui, |ui| {
                 crate::widgets::message_toned(
                     ui,
                     format!("{}:", side.name()),
@@ -694,188 +804,269 @@ pub(crate) fn picks_line_ui(
     ops.extend(followed.map(SessionOp::Follow));
 }
 
-/// **A text field that buffers what is typed until it loses focus**:
-/// it shows `shown` while `edits` holds no text under `key`, and the
-/// text typed once it does; the frame it loses focus, the text typed is
-/// taken out of `edits` and answered, the field's commit. A field never
-/// typed in commits nothing. Its text is `width` wide. Answers with the
-/// commit whether the caret entered the field, by a click, a drag or Tab.
-fn buffered_field<K: PartialEq>(
-    ui: &mut egui::Ui,
-    edits: &mut Vec<Buffered<K>>,
-    key: K,
-    shown: String,
-    width: f32,
-    hover: Option<&str>,
-) -> (Option<String>, bool) {
-    let held = edits.iter().position(|edit| edit.key == key);
-    let mut text = match held {
-        Some(at) => {
-            edits[at].shown.clone_from(&shown);
-            edits[at].text.clone()
-        }
-        None => shown.clone(),
-    };
-    let field = ui.add(egui::TextEdit::singleline(&mut text).desired_width(width));
-    let field = match hover {
-        Some(hover) => field.on_hover_text(hover),
-        None => field,
-    };
-    let held = match held {
-        Some(at) if field.changed() => {
-            edits[at].text = text;
-            Some(at)
-        }
-        None if field.changed() => {
-            edits.push(Buffered { key, shown, text });
-            Some(edits.len() - 1)
-        }
-        held => held,
-    };
-    let committed = match held {
-        Some(at) if field.lost_focus() => Some(edits.remove(at).text),
-        _ => None,
-    };
-    (committed, field.gained_focus())
+/// **What one number field of the placement editor is over**
+/// ([`placement_number`]).
+pub(crate) struct PlacementNumber<'d> {
+    /// Which field.
+    pub(crate) field: PlacementField,
+    /// What its number is of, said in the field.
+    pub(crate) name: &'static str,
+    /// The formula the draft holds.
+    pub(crate) by: &'d Formula,
+    /// What the number measures.
+    pub(crate) dimension: Dimension,
+    /// What it is, said on hover.
+    pub(crate) hover: Option<&'static str>,
+    /// The text standing in it, where it is to be entered again
+    /// ([`crate::drafts::Drafts::reenter`]).
+    pub(crate) again: Option<String>,
 }
 
-/// **What a formula field holds and reads**: the text it shows untyped
-/// and the formula that text is, the document and notation its value
-/// is read under, and how typed text reads as a formula.
-pub(crate) struct FormulaShown<'d, P> {
-    /// The formula as the person reads it ([`crate::placement::value_text`]),
-    /// and the formula; `None` for an empty field.
-    pub(crate) shown: Option<(String, &'d Formula)>,
-    /// The document the formula was read from, and the notation its
-    /// value is spelled in; `None` where none has landed, and nothing
-    /// is read.
-    pub(crate) reading: Option<(
-        &'d pncad::document::Doc<pncad::document::ProfileProgram>,
-        Notation,
-    )>,
-    /// Typed text as a formula, `None` where it reads none.
-    pub(crate) parse: P,
+/// **A text a placement editor's number field refused**, and why.
+#[derive(Debug)]
+pub(crate) struct RefusedNumber {
+    /// What was typed.
+    pub(crate) text: String,
+    /// Why it is no value there.
+    pub(crate) error: crate::placement::TypedValueError,
 }
 
-/// **A [`buffered_field`] said as an equation** ([`crate::props::Equation`],
-/// [`crate::props::Equation::around_written`]): `<name> =` ahead of the
-/// field, which holds the formula as written, and `= <value>` after it
-/// where an expression drives the value. While the field holds typed
-/// text, the value is that text's where it reads as a formula, and
-/// nothing is said where it does not — its commit says the refusal.
-/// The field is narrowed so the line holds the value beside it, and
-/// keeps its width while text is typed unless a wider value needs the
-/// room. Drawn on a horizontal line; answers as [`buffered_field`] does.
-pub(crate) fn formula_field<K: PartialEq>(
+/// **Where a placement editor's number field stands**, for every field
+/// alike.
+#[derive(Clone, Copy)]
+pub(crate) struct PlacementReads<'d> {
+    /// The placement edited.
+    pub(crate) placement: pncad::document::RecipeNodeId,
+    /// The committed document, which typed text is read under.
+    pub(crate) doc: &'d pncad::document::Doc<pncad::document::ProfileProgram>,
+    /// The landed document an expression's value is read under; `None`
+    /// before a run lands, and no value is said.
+    pub(crate) landed: Option<&'d pncad::document::Doc<pncad::document::ProfileProgram>>,
+    /// The notation of a value nobody wrote.
+    pub(crate) notation: Notation,
+    /// The pane's colours.
+    pub(crate) theme: &'d crate::theme::Theme,
+}
+
+/// What a gesture or a keyboard edit of a placement editor's number
+/// field does.
+#[derive(Clone, Debug)]
+enum PlacementAct {
+    /// A drag's press.
+    Press,
+    /// A drag: the number moves to this canonical value.
+    Drag(f64),
+    /// A drag's release: the draft takes the number.
+    Release,
+    /// A drag's Escape: the draft keeps its own.
+    Abandon,
+    /// A number typed, canonical.
+    Number(SlotValue),
+    /// Text typed.
+    Text(String),
+}
+
+/// **A number field of the placement editor**: the value field every
+/// other value has ([`crate::widgets::value_field_ops`]), over what the
+/// draft holds as a profile editor's held field is. A click selects its
+/// text, a bare number is read in the unit the field shows, and a drag
+/// moves it, the draft taking the number at the release. `read` reads
+/// any other text; text it refuses stands in the field with the reason
+/// under it, until the field takes a value or Escape puts back the
+/// draft's (`held`). Answers what was entered, the formula or the text
+/// refused, and whether the caret entered the field or a drag of it began.
+pub(crate) fn placement_number(
     ui: &mut egui::Ui,
-    edits: &mut Vec<Buffered<K>>,
-    key: K,
-    name: &str,
-    field: FormulaShown<'_, impl Fn(&str) -> Option<Formula>>,
-    hover: Option<&str>,
-) -> (Option<String>, bool) {
-    let typed = edits
-        .iter()
-        .find(|edit| edit.key == key)
-        .map(|edit| edit.text.clone());
-    let read = typed.as_deref().map(|text| (field.parse)(text));
-    let (text, formula) = match (&typed, &read, &field.shown) {
-        (Some(text), Some(read), _) => (text.clone(), read.as_ref()),
-        (None, _, Some((text, formula))) => (text.clone(), Some(*formula)),
-        _ => (String::new(), None),
+    held: &mut PlacementFields,
+    number: PlacementNumber<'_>,
+    reads: PlacementReads<'_>,
+    read: impl Fn(&str) -> Result<Formula, crate::placement::TypedValueError>,
+    notices: &mut Vec<frame::Message>,
+) -> (Option<Result<Formula, RefusedNumber>>, bool) {
+    let PlacementNumber {
+        field,
+        name,
+        by,
+        dimension,
+        hover,
+        again,
+    } = number;
+    let refused = held.refused.text(&field).map(str::to_owned);
+    let standing = refused.is_some();
+    let dragged = held
+        .dragged
+        .as_ref()
+        .filter(|(at, _)| *at == field)
+        .map(|(_, by)| by.clone());
+    let by = dragged.as_ref().unwrap_or(by);
+    let written = crate::placement::value_text(reads.doc, by);
+    let lone = if crate::placement::constant_zero(reads.doc, by) {
+        Some((None, 0.0))
+    } else {
+        crate::placement::typed_number(reads.doc, by).map(|(unit, value)| (Some(unit), value))
     };
-    let (ahead, after) = match (field.reading, formula) {
-        (Some((doc, notation)), Some(formula)) => {
-            crate::props::formula_equation(doc, formula, Some(name), &text, notation)
-                .around_written()
-        }
-        _ => crate::props::Equation {
-            name: Some(name),
-            expression: None,
-            value: String::new(),
-        }
-        .around_written(),
+    let driven = lone.is_none();
+    let (unit, value) = lone.unwrap_or((None, 0.0));
+    let writing = crate::forms::FieldWriting::of(dimension, unit, reads.notation);
+    let said = lone
+        .is_none()
+        .then_some(reads.landed)
+        .flatten()
+        .map(|landed| {
+            let said =
+                crate::props::formula_equation(landed, by, Some(name), &written, reads.notation);
+            (said.expression.map(str::to_owned), said.value)
+        });
+    let (expression, text, source) = match (refused, driven, said) {
+        (Some(refused), _, _) => (None, Some(refused), None),
+        (None, false, _) => (None, None, None),
+        (None, true, Some((expression, value))) => (expression, Some(value), Some(written.clone())),
+        (None, true, None) => (None, Some(written.clone()), None),
     };
-    if let Some(ahead) = ahead {
-        ui.label(ahead);
+    let showing = crate::widgets::FieldShowing {
+        name: Some(name.to_owned()),
+        expression,
+        room: FieldRoom::Left(ui.available_width()),
+        writing,
+        dimension,
+        number: crate::props::shown_value(writing.unit, value),
+        text,
+        standing,
+        source,
+        unit: writing.unit.map(|unit| unit.symbol()),
+        stops: None,
+    };
+    let mut acts = Vec::new();
+    let response = value_field_ops(
+        ui,
+        Some(egui::Id::new((
+            "placement value field",
+            reads.placement,
+            format!("{field:?}"),
+        ))),
+        showing,
+        GestureVocabulary::held(
+            PlacementAct::Press,
+            PlacementAct::Drag,
+            PlacementAct::Release,
+            PlacementAct::Abandon,
+        ),
+        FieldVocabulary {
+            number: PlacementAct::Number,
+            text: PlacementAct::Text,
+        },
+        &mut acts,
+    );
+    let entered = response.as_ref().is_some_and(egui::Response::gained_focus)
+        || acts.iter().any(|act| matches!(act, PlacementAct::Press));
+    let id = response.as_ref().map(|response| response.id);
+    if let (Some(response), Some(hover)) = (response, hover) {
+        response.on_hover_text(hover);
     }
-    let after_width = after.as_ref().map_or(0.0, |after| {
-        let font = egui::TextStyle::Body.resolve(ui.style());
-        ui.fonts_mut(|fonts| {
-            fonts
-                .layout_no_wrap(after.clone(), font, egui::Color32::PLACEHOLDER)
-                .size()
-                .x
-        }) + ui.spacing().item_spacing.x
-    });
-    // The room kept for the value: while text is typed, the widest
-    // value it has said since typing began, so the field does not move
-    // as the text turns from reading to not reading and back.
-    let reserve_id = ui.id().with(("formula field reserve", name));
-    let reserved = match typed {
-        Some(_) => ui
-            .data(|d| d.get_temp::<f32>(reserve_id))
-            .unwrap_or(0.0)
-            .max(after_width),
-        None => after_width,
+    let literal = |value: SlotValue| {
+        if crate::props::is_lone_zero(value) {
+            return Ok(Formula::zero(dimension));
+        }
+        crate::props::typed_literal(dimension, value, writing.unit)
     };
-    ui.data_mut(|d| d.insert_temp(reserve_id, reserved));
-    // What is left of the line from the cursor, no more than is on
-    // screen, less the room kept for the value; never under a control's
-    // least width, nor wider than a text field is drawn.
-    let left = ui
-        .available_size_before_wrap()
-        .x
-        .min(ui.clip_rect().right() - ui.cursor().min.x);
-    let width = (left - reserved)
-        .min(ui.spacing().text_edit_width)
-        .max(ui.spacing().interact_size.x);
-    let shown = field.shown.map(|(text, _)| text).unwrap_or_default();
-    let answered = buffered_field(ui, edits, key, shown, width, hover);
-    if let Some(after) = after {
-        ui.label(after);
+    acts.extend(again.map(PlacementAct::Text));
+    let mut taken = None;
+    let mut refused = None;
+    let mut driving = None;
+    let mut told = |value: Result<Formula, pncad::document::DimensionError>| match value {
+        Ok(by) => Some(by),
+        Err(error) => {
+            notices.push(frame::refusal_message_untargeted(
+                &crate::session::Refusal::Dimension(error),
+            ));
+            None
+        }
+    };
+    for act in acts {
+        match act {
+            PlacementAct::Press => {
+                held.dragged = None;
+                if driven {
+                    driving = Some(crate::placement::TypedValueError::Driven {
+                        name,
+                        written: written.clone(),
+                    });
+                }
+            }
+            PlacementAct::Drag(_) if driven => {}
+            PlacementAct::Drag(value) => {
+                held.dragged =
+                    told(literal(SlotValue::Continuous(value))).map(|by| (field.clone(), by));
+            }
+            PlacementAct::Release => {
+                taken = held.dragged.take().map(|(_, by)| by).or(taken);
+            }
+            PlacementAct::Abandon => held.dragged = None,
+            PlacementAct::Number(value) => taken = told(literal(value)).or(taken),
+            PlacementAct::Text(text) => match read(&text) {
+                Ok(by) => {
+                    taken = Some(by);
+                    refused = None;
+                }
+                Err(error) => {
+                    held.refused.refuse(field.clone(), text.clone());
+                    refused = Some(RefusedNumber { text, error });
+                }
+            },
+        }
     }
-    answered
+    if let Some(driving) = driving {
+        notices.push(frame::tool_news(&ToolKind::Place.refuses(&driving)));
+    }
+    if taken.is_some()
+        || held.refused.text(&field).is_some()
+            && crate::widgets::escape::take_for_refused_text(ui.ctx(), id)
+    {
+        held.refused.settle(&field);
+    }
+    if let Some(text) = held.refused.text(&field) {
+        let (said, tone) = match read(text) {
+            Err(error) => (error.to_string(), Tone::Actionable),
+            Ok(_) => (
+                crate::pane::properties::NOT_ENTERED.to_owned(),
+                Tone::Advisory,
+            ),
+        };
+        crate::widgets::message_toned(ui, said, reads.theme, tone);
+    }
+    (taken.map(Ok).or(refused.map(Err)), entered)
 }
 
 /// What a value row whose freedom reads no number says under its field.
 pub(crate) const NOT_MEASURED: &str = "not measured: the mate's poses do not evaluate here";
 
-/// **A placement editor's value row**: its freedom's [`formula_field`]
-/// over `row`'s formula, read under `reading`, and — where the freedom
-/// reads no number where the copy stands — [`NOT_MEASURED`] on its own
-/// lines under it. Answers the text the field committed.
+/// **A placement editor's value row**: its freedom's
+/// [`placement_number`] over `row`'s formula, and — where the freedom
+/// reads no number where the copy stands — [`NOT_MEASURED`] under it.
+/// Answers what was entered ([`placement_number`]).
 pub(crate) fn placement_value_row(
     ui: &mut egui::Ui,
-    edits: &mut Vec<Buffered<pncad::document::Coord<pncad::document::Operand>>>,
-    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
-    reading: Option<(
-        &pncad::document::Doc<pncad::document::ProfileProgram>,
-        Notation,
-    )>,
+    held: &mut PlacementFields,
+    reads: PlacementReads<'_>,
     row: &crate::placement::ValueRow,
-) -> Option<String> {
-    let typed = ui
-        .horizontal(|ui| {
-            formula_field(
-                ui,
-                edits,
-                row.coord.clone(),
-                row.coord.name(),
-                FormulaShown {
-                    shown: Some((crate::placement::value_text(doc, &row.by), &row.by)),
-                    reading,
-                    parse: |text: &str| {
-                        reading.and_then(|(doc, _)| {
-                            crate::placement::typed_value(doc, row.coord.clone(), text).ok()
-                        })
-                    },
-                },
-                None,
-            )
-        })
-        .inner
-        .0;
+    again: Option<String>,
+    notices: &mut Vec<frame::Message>,
+) -> Option<Result<Formula, RefusedNumber>> {
+    let (typed, _) = placement_number(
+        ui,
+        held,
+        PlacementNumber {
+            field: PlacementField::Value(row.coord.clone()),
+            name: row.coord.name(),
+            by: &row.by,
+            dimension: row.coord.dimension(),
+            hover: None,
+            again,
+        },
+        reads,
+        |text| crate::placement::typed_value(reads.doc, row.coord.clone(), text),
+        notices,
+    );
     if row.from == crate::placement::ValueFrom::Unmeasured {
         crate::widgets::message(ui, NOT_MEASURED);
     }
@@ -925,67 +1116,49 @@ fn last_in_its_space(
 }
 
 /// **A mate row's offset row** (DESIGN `[placement.mates]`: a standoff
-/// is a construction on the target, never a value): a length field
-/// ([`formula_field`]) showing how far the row's `to` stands off along
+/// is a construction on the target, never a value): a length
+/// ([`placement_number`]) saying how far the row's `to` stands off along
 /// the outward direction of the pose it is read off
-/// ([`crate::placement::offset_role`]), empty while it does not. It takes
-/// a number or a formula, read as the value rows read theirs
-/// ([`crate::placement::typed_offset`]); left empty, it takes the offset
-/// off. Its value is read under `reading`, the landed document the
-/// proposal is read from. Drawn for a row whose kind takes an offset;
-/// answers the change the field committed, and whether the caret entered
-/// it. `edits` holds the text typed
-/// and not yet committed (`Drafts::mate_offset_edits`), keyed by
-/// `placement` and `at`, the row within its draft.
-#[allow(clippy::too_many_arguments)]
+/// ([`crate::placement::offset_role`]). A row with no offset stands off
+/// by the constant `0`, and a lone `0` entered takes the offset off.
+/// Drawn for a row whose kind takes an offset; answers the offset
+/// entered ([`placement_number`]), and whether the caret entered the
+/// field or a drag of it began.
 pub(crate) fn mate_offset_row(
     ui: &mut egui::Ui,
-    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
-    reading: Option<(
-        &pncad::document::Doc<pncad::document::ProfileProgram>,
-        Notation,
-    )>,
-    placement: pncad::document::RecipeNodeId,
+    held: &mut PlacementFields,
+    reads: PlacementReads<'_>,
     row: &crate::placement::MateRow,
-    at: usize,
-    edits: &mut Vec<Buffered<(pncad::document::RecipeNodeId, usize)>>,
-) -> (
-    Option<Result<Option<pncad::document::Formula>, crate::placement::TypedValueError>>,
-    bool,
-) {
+    again: Option<String>,
+    notices: &mut Vec<frame::Message>,
+) -> (Option<Result<Option<Formula>, RefusedNumber>>, bool) {
     let Some(role) = crate::placement::offset_role(row.kind()) else {
         return (None, false);
     };
     let hover = match role {
         pncad::document::pose::PoseRole::Normal => {
-            "how far `to` stands off along its face's outward normal; empty for none"
+            "how far `to` stands off along its face's outward normal"
         }
-        _ => "how far `to` slides along its frame's z, its edge's line; empty for none",
+        _ => "how far `to` slides along its frame's z, its edge's line",
     };
-    let mut answered = (None, false);
-    ui.horizontal(|ui| {
-        answered = formula_field(
-            ui,
-            edits,
-            (placement, at),
-            "offset",
-            FormulaShown {
-                shown: row
-                    .offset()
-                    .map(|by| (crate::placement::value_text(doc, by), by)),
-                reading,
-                parse: |text: &str| {
-                    reading.and_then(|(doc, _)| {
-                        crate::placement::typed_offset(doc, text).ok().flatten()
-                    })
-                },
-            },
-            Some(hover),
-        );
-    });
-    let (committed, entered) = answered;
+    let none = Formula::zero(Dimension::Length);
+    let (typed, entered) = placement_number(
+        ui,
+        held,
+        PlacementNumber {
+            field: PlacementField::Offset(row.key()),
+            name: "offset",
+            by: row.offset().unwrap_or(&none),
+            dimension: Dimension::Length,
+            hover: Some(hover),
+            again,
+        },
+        reads,
+        |text| Ok(crate::placement::typed_offset(reads.doc, text)?.unwrap_or_else(|| none.clone())),
+        notices,
+    );
     (
-        committed.map(|typed| crate::placement::typed_offset(doc, &typed)),
+        typed.map(|typed| typed.map(|by| Some(by).filter(|by| !by.is_zero()))),
         entered,
     )
 }
@@ -1202,16 +1375,6 @@ impl NewTube {
     }
 }
 
-/// A tube's spine radius as inserted, metres.
-const DEFAULT_TUBE_MAJOR_RADIUS: f64 = 0.02;
-
-/// A tube's cross-sectional radius as inserted, metres: a hollow
-/// tube's outer one.
-const DEFAULT_TUBE_MINOR_RADIUS: f64 = 0.005;
-
-/// A hollow tube's wall as inserted, metres.
-const DEFAULT_TUBE_WALL: f64 = 0.001;
-
 /// An elbow's window as inserted, radians: a quarter turn from the
 /// tube's own `x`.
 const DEFAULT_ELBOW_WINDOW: [f64; 2] = [0.0, core::f64::consts::FRAC_PI_2];
@@ -1278,7 +1441,11 @@ fn not_a_face(selection: &Selection) -> Option<&'static str> {
     match selection {
         Selection::Edge(_) => Some("an edge"),
         Selection::Vertex(_) => Some("a vertex"),
-        Selection::None | Selection::Node(_) | Selection::Variable(_) | Selection::Face(_) => None,
+        Selection::None
+        | Selection::Node(_)
+        | Selection::Body(_)
+        | Selection::Variable(_)
+        | Selection::Face(_) => None,
     }
 }
 
@@ -1305,7 +1472,7 @@ const LOFT_PICKS: &str = "pick two or more profiles, in the recipe graph or by t
 /// What the shell panel says of its picks.
 const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on one body: a picked \
      face picked again closes, and picked once more opens last. Or pick the body alone in the recipe \
-     graph for a sealed hollow. Its wall is a millimetre, its row once made";
+     graph for a sealed hollow. Its wall is read off the body, and is its row once made";
 
 /// What the split panel says of its picks.
 const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
@@ -1519,7 +1686,7 @@ fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 
 /// (`extent`), at one figure in `unit`, so a plate comes
 /// out as a plate whatever its size and its depth row reads like a
 /// number a person typed. Where the extent is not to hand (the profile
-/// still evaluating, or drawing nothing), [`sketch::NOTHING_DRAWN`].
+/// still evaluating, or drawing nothing), [`crate::sketch::NOTHING_DRAWN`].
 ///
 /// # Errors
 ///
@@ -1557,14 +1724,11 @@ fn revolve_axis_x(lo: f64, hi: f64) -> Result<f64, NoAxis> {
     let clear = lo - width;
     #[allow(clippy::cast_possible_truncation)]
     let exponent = libm::log10(width).floor() as i32;
-    // A power of ten divided by, not multiplied by its reciprocal, so a
-    // decimal multiple reads back as its shortest spelling.
-    let x = if exponent >= 0 {
-        let step = 10_f64.powi(exponent);
-        (clear / step).floor() * step
+    let nearest = crate::props::round_at(clear, exponent);
+    let x = if nearest > clear {
+        crate::props::round_at(nearest - 10_f64.powi(exponent), exponent)
     } else {
-        let per = 10_f64.powi(-exponent);
-        (clear * per).floor() / per
+        nearest
     };
     if x.is_finite() {
         Ok(x)
@@ -1573,9 +1737,23 @@ fn revolve_axis_x(lo: f64, hi: f64) -> Result<f64, NoAxis> {
     }
 }
 
-/// **The tube a tube row's button commits**, at the default values in
-/// `notation`'s units.
-pub(crate) fn tube_op(notation: Notation, button: NewTube) -> Result<SessionOp, DimensionError> {
+/// **The tube a tube row's button commits**, its sizes read off what is
+/// drawn (`across`, the longer side of it, metres), each at one figure of
+/// `notation`'s length unit rounded down: its spine's radius a quarter
+/// ([`crate::sketch::SCALED_SHARE`]) of that, or
+/// [`crate::sketch::NOTHING_DRAWN`] with nothing drawn, its section's a
+/// quarter of its spine's, and a hollow one's wall a quarter of its
+/// section's.
+pub(crate) fn tube_op(
+    notation: Notation,
+    button: NewTube,
+    across: Option<f64>,
+) -> Result<SessionOp, DimensionError> {
+    use crate::sketch::SCALED_SHARE;
+    let round =
+        |metres| crate::props::one_figure(metres, notation.length, crate::props::Rounding::Down);
+    let major = round(across.map_or(crate::sketch::NOTHING_DRAWN, |side| SCALED_SHARE * side));
+    let minor = round(SCALED_SHARE * major);
     let window = if button.full() {
         pncad::document::TubeWindow::Full
     } else {
@@ -1585,14 +1763,14 @@ pub(crate) fn tube_op(notation: Notation, button: NewTube) -> Result<SessionOp, 
             t1: notation.angle_literal(t1)?,
         }
     };
-    let major_radius = notation.length_literal(DEFAULT_TUBE_MAJOR_RADIUS)?;
-    let minor_radius = notation.length_literal(DEFAULT_TUBE_MINOR_RADIUS)?;
+    let major_radius = notation.length_literal(major)?;
+    let minor_radius = notation.length_literal(minor)?;
     Ok(if button.hollow() {
         SessionOp::AddHollowTube {
             major_radius,
             window,
             minor_radius,
-            wall: notation.length_literal(DEFAULT_TUBE_WALL)?,
+            wall: notation.length_literal(round(SCALED_SHARE * minor))?,
         }
     } else {
         SessionOp::AddTube {
@@ -1615,7 +1793,7 @@ impl ViewerBehavior<'_> {
     /// opened on the node ([`Self::edit_profile_ui`]).
     pub(crate) fn create_bar_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.menu_button(ADD_FEATURE, |ui| {
+            crate::widgets::menu(ui, ADD_FEATURE, |ui| {
                 self.new_profile_ui(ui);
                 self.tool_door(ui, ToolKind::ProfileOnFace);
                 self.sweep_buttons(ui);
@@ -1627,7 +1805,7 @@ impl ViewerBehavior<'_> {
             });
             // Everything above makes a body out of nothing; everything
             // here takes bodies that exist and makes another one.
-            ui.menu_button(COMBINE_BODIES, |ui| {
+            crate::widgets::menu(ui, COMBINE_BODIES, |ui| {
                 self.tool_door(ui, ToolKind::Boolean);
                 self.tool_door(ui, ToolKind::Split);
                 self.tool_door(ui, ToolKind::Mirror);
@@ -1638,19 +1816,19 @@ impl ViewerBehavior<'_> {
             });
             // A body that exists, reshaped where its picks say — the
             // blend at its edges, the shell at the faces it opens.
-            ui.menu_button(RESHAPE_BODY, |ui| {
+            crate::widgets::menu(ui, RESHAPE_BODY, |ui| {
                 self.tool_door(ui, ToolKind::Blend);
                 self.tool_door(ui, ToolKind::Shell);
             });
             // The tools that place a body: an instance of a part, and
             // the Place tool, the placement editor.
-            ui.menu_button(ASSEMBLE_PARTS, |ui| {
+            crate::widgets::menu(ui, ASSEMBLE_PARTS, |ui| {
                 self.add_part_door(ui);
                 self.tool_door(ui, ToolKind::Place);
             });
             // A recorded claim the geometry is checked against, which
             // makes no body.
-            ui.menu_button(REQUIREMENTS, |ui| {
+            crate::widgets::menu(ui, REQUIREMENTS, |ui| {
                 self.tool_door(ui, ToolKind::Assertion);
             });
         });
@@ -1711,13 +1889,14 @@ impl ViewerBehavior<'_> {
             &self.theme,
             self.ops,
         );
-        assertion_claim_rows(ui, self.drafts);
+        let reads = self.session.pair_reads(&tool);
+        assertion_claim_rows(ui, &self.theme, self.drafts, &tool, &reads);
         let measure = self.drafts.assertion_measure;
         super::hold::block(ui, "assertion inserted", |ui| {
             crate::widgets::message_toned(
                 ui,
                 format!(
-                    "inserted {} {}; its bound shape and its bound are then rows of the requirement",
+                    "inserted {} {}; both are then rows of the requirement",
                     crate::combine::shape_label(tool.relation().into()),
                     match measure {
                         AssertionMeasure::Solids => "1",
@@ -1735,6 +1914,9 @@ impl ViewerBehavior<'_> {
             .length_literal(0.0)
             .map_err(CommitFault::from)
             .and_then(|contact| {
+                if let Some(why) = tool.unmeasured(measure, &reads) {
+                    return Err(CommitFault::Unmeasured(why));
+                }
                 formed(tool.op(measure.claim(tool.relation(), measure.at(contact))))
             });
         self.tool_commit_row(ui, ToolKind::Assertion, None, work);
@@ -1751,15 +1933,27 @@ impl ViewerBehavior<'_> {
     /// the editor: its landed changes stay, and a held draft goes with it,
     /// said on the button's hover before and on the line after.
     pub(crate) fn place_tool_ui(&mut self, ui: &mut egui::Ui) {
+        // A new row's sense follows the mates before it: kept by the draft
+        // before its controls show it.
+        if let Some(tool) = self.tools.placement_mut()
+            && let Some(landed) = self.session.placement_proposal(tool)
+            && let Ok(proposal) = &*landed.proposed
+        {
+            tool.open_senses(proposal);
+        }
         // A CLONE of the tool value, edited here and written back whole
         // when it changed.
         let Some(tool) = self.tools.placement().cloned() else {
-            self.drafts.sync_placement_edits(None, &[]);
+            self.drafts.sync_placement_door(None);
             return;
         };
         // Before any field is drawn: text typed under another draft is
         // never shown or committed on this one's rows.
-        self.drafts.sync_placement_door(tool.door());
+        self.drafts.sync_placement_door(tool.editing());
+        let doc = self.session.committed_doc();
+        let gone = self.drafts.retain_placement_offsets(&tool, doc);
+        self.notices
+            .extend(gone.iter().map(crate::offer::TextGone::notice));
         let mut edited = tool.clone();
         // What it is doing changes as it is used: a hold block of its own.
         super::hold::block(ui, "tool_prompt", |ui| {
@@ -1768,6 +1962,22 @@ impl ViewerBehavior<'_> {
                 ToolKind::Place.says(&tool.prompt(self.session.committed_doc())),
             )
         });
+        let taken = super::hold::block(ui, "place offered", |ui| {
+            let doc = self.session.committed_doc();
+            let (body, space) = self.tools.place_offered(doc)?;
+            let body = pncad::document::BodyRead::plain(body);
+            ui.button(format!(
+                "Place {} into {}",
+                crate::nodes::said_in(doc, &crate::combine::operand_said(doc, &body)),
+                crate::spaces::Stands::at(doc, space).name()
+            ))
+            .clicked()
+            .then_some(())
+        });
+        if taken.is_some() {
+            self.tools.take_place_offered(self.session.committed_doc());
+            return;
+        }
         let waiting = tool
             .awaiting_half()
             .map(|split| (0, crate::nodes::called(self.session.committed_doc(), split)));
@@ -1796,7 +2006,7 @@ impl ViewerBehavior<'_> {
                     crate::placement::said_target(doc, target)
                 ));
             });
-            ui.horizontal(|ui| {
+            crate::widgets::row(ui, |ui| {
                 let picking = tool.picking_target();
                 if ui
                     .selectable_label(picking, "pick a body")
@@ -1874,16 +2084,6 @@ impl ViewerBehavior<'_> {
             }
             .keep(ui.ctx());
             edited.strike(at, true);
-            // The text typed on the rows after one that left moves with
-            // them.
-            if edited.rows().len() < rows.len() {
-                self.drafts.mate_offset_edits.retain_mut(|edit| {
-                    let (_, row) = &mut edit.key;
-                    let stays = *row != at;
-                    *row -= usize::from(*row > at);
-                    stays
-                });
-            }
         }
         // A loaded value along a direction or about an axis reads its
         // space too, and is marked the same way.
@@ -1908,7 +2108,7 @@ impl ViewerBehavior<'_> {
             }
         }
         // A target change leaves the mates reading the space it leaves
-        // as written: one button strikes them all.
+        // as written: one button removes them all.
         if let (Some(loaded), Some((doc, ev))) = (tool.loaded_target(), self.session.landed_pair())
             && let Some(old) = crate::placement::PlacementEditor::target_space(loaded)
         {
@@ -1922,10 +2122,9 @@ impl ViewerBehavior<'_> {
             if reading > 0 && tool.target() != Some(loaded) {
                 // It arrives when a run lands, so it is a block of the
                 // hold: a row under a resting pointer stays put.
-                let space = crate::spaces::Stands::at(doc, old).name();
+                let label = crate::spaces::remove_readers(doc, reading, old);
                 let struck = super::hold::block(ui, "place strike", |ui| {
-                    ui.button(format!("strike the {reading} that read {space}"))
-                        .clicked()
+                    crate::widgets::losing(ui, "strike", old, |ui| ui.button(label))
                 });
                 if struck {
                     edited.strike_reading(doc, ev, old);
@@ -1941,42 +2140,54 @@ impl ViewerBehavior<'_> {
         let landed = self.session.placement_proposal(&edited);
         let proposal = landed.as_ref().map(|landed| &*landed.proposed);
         let doc = self.session.committed_doc();
-        let coords: Vec<_> = match proposal {
-            Some(Ok(proposal)) => proposal
-                .values
-                .iter()
-                .map(|row| row.coord.clone())
-                .collect(),
-            _ => Vec::new(),
-        };
-        self.drafts.retain_placement_values(&coords);
+        let coords = proposal.and_then(|proposal| {
+            let values = &proposal.as_ref().ok()?.values;
+            Some(
+                values
+                    .iter()
+                    .map(|row| row.coord.clone())
+                    .collect::<Vec<_>>(),
+            )
+        });
+        let gone = (self.drafts).retain_placement_values(coords.as_deref(), doc);
+        self.notices
+            .extend(gone.iter().map(crate::offer::TextGone::notice));
+        let mut refused = Vec::new();
         match proposal {
             Some(Ok(proposal)) => {
-                // Every value row is a field showing its formula as the
-                // person reads it ([`crate::placement::value_text`]), with
-                // the value it reads under the landed document the
-                // proposal was read from; typing replaces it, and the
-                // field's commit is a change.
+                // Every value row is a field over its formula, with the
+                // value an expression reads under the landed document the
+                // proposal was read from; what is entered is a change.
                 let reading = landed.as_ref().map(|landed| (landed.doc, *self.notation));
+                let reads = PlacementReads {
+                    placement: proposal.door.placement,
+                    doc,
+                    landed: landed.as_ref().map(|landed| landed.doc),
+                    notation: *self.notation,
+                    theme: &self.theme,
+                };
                 // The rows arrive and leave as the proposal lands: each a
                 // hold block, keyed by its freedom.
                 for row in &proposal.values {
+                    let at = crate::drafts::EntryField::Placed {
+                        placement: reads.placement,
+                        field: PlacementField::Value(row.coord.clone()),
+                    };
+                    let again = self.drafts.reenter(&at);
                     let typed = super::hold::block(ui, ("place value", row.coord.name()), |ui| {
                         placement_value_row(
                             ui,
-                            &mut self.drafts.placement_value_edits,
-                            doc,
-                            reading,
+                            &mut self.drafts.placement_fields,
+                            reads,
                             row,
+                            again,
+                            self.notices,
                         )
                     });
-                    if let Some(typed) = typed {
-                        match crate::placement::typed_value(doc, row.coord.clone(), &typed) {
-                            Ok(by) => edited.type_value(row.coord.clone(), by),
-                            Err(error) => self
-                                .notices
-                                .push(frame::tool_news(&ToolKind::Place.refuses(&error))),
-                        }
+                    match typed {
+                        Some(Ok(by)) => edited.type_value(row.coord.clone(), by),
+                        Some(Err(error)) => refused.push((at, error)),
+                        None => {}
                     }
                 }
                 for (i, row) in proposal.dropped.iter().enumerate() {
@@ -2017,6 +2228,9 @@ impl ViewerBehavior<'_> {
             }
             None => {}
         }
+        for (field, refused) in refused {
+            self.typed_refused(field, refused);
+        }
         // **Each change is offered as it is made**, once the picture
         // answers the committed document: the draft's bundle is derived
         // against the landed pair, and an edit still evaluating would
@@ -2045,6 +2259,7 @@ impl ViewerBehavior<'_> {
         // A sentence, drawn as one: a refusal's nodes are links, and a
         // node the document no longer holds is words with its tag on
         // hover (G4).
+        let way_out = self.session.way_out(&edited);
         let pending = |rest: Sentence| {
             let mut line = Sentence::from(format!("{} ", crate::pane::profile::PENDING));
             line.append(rest);
@@ -2056,7 +2271,10 @@ impl ViewerBehavior<'_> {
             // and the door refuses nothing else of a draft that holds one.
             crate::placement::HeldDraft::Refused(_) if !off_target.is_empty() => None,
             crate::placement::HeldDraft::Refused(refusal) => Some((
-                pending(refusal.said(Speaker::of(self.session.doc()), None)),
+                pending(match &way_out.opposite {
+                    Some(opposite) => Sentence::from(opposite.to_string()),
+                    None => refusal.said(Speaker::of(self.session.doc()), None),
+                }),
                 Tone::Actionable,
             )),
             crate::placement::HeldDraft::WaitsUnwritten => Some((
@@ -2087,9 +2305,8 @@ impl ViewerBehavior<'_> {
         self.ops.extend(followed.map(SessionOp::Follow));
         // The way out of two mates refused together, where one mate says
         // both: it arrives with the refusal, under it.
-        let one_mate = self.session.one_mate(&edited);
         super::hold::block(ui, "place one mate", |ui| {
-            if let Some(one) = &one_mate
+            if let Some(one) = &way_out.one
                 && ui.button(one.label()).on_hover_text(one.hover()).clicked()
             {
                 one.put(self.session.committed_doc(), &mut edited);
@@ -2100,21 +2317,22 @@ impl ViewerBehavior<'_> {
         // Close first on its line, so the discard arriving beside it
         // moves no control.
         let goes = self.leaving_loses(Way::Close);
-        let (close, discard) = ui
-            .horizontal(|ui| {
-                let button = ui.button(crate::widgets::CLOSE);
-                let close = match goes {
-                    Some(goes) => button.on_hover_text(goes),
-                    None => button,
-                }
-                .clicked();
-                let loses = edited.closing_loses().is_some();
-                let discard = crate::pane::profile::discard_control(ui, loses);
-                (close, discard)
-            })
-            .inner;
+        let (close, discard) = crate::widgets::row(ui, |ui| {
+            let button = ui.button(crate::widgets::CLOSE);
+            let close = match goes {
+                Some(goes) => button.on_hover_text(goes),
+                None => button,
+            }
+            .clicked();
+            let loses =
+                edited.closing_loses().is_some() || self.drafts.placement_text_loses().is_some();
+            let discard = crate::pane::profile::discard_control(ui, loses);
+            (close, discard)
+        })
+        .inner;
         if discard {
             edited.discard(self.session.committed_doc());
+            self.drafts.placement_fields = PlacementFields::default();
         }
         if let Some(op) = formed {
             self.ops.push(op);
@@ -2153,7 +2371,7 @@ impl ViewerBehavior<'_> {
     ) -> bool {
         let key = row.key();
         super::hold::block(ui, ("mate kind", key), |ui| {
-            ui.horizontal(|ui| {
+            crate::widgets::row(ui, |ui| {
                 let name = format!("mate {}", at + 1);
                 if row.struck() {
                     let kind = MATE_KINDS
@@ -2183,7 +2401,7 @@ impl ViewerBehavior<'_> {
         });
         let mut removing = false;
         super::hold::block(ui, ("mate sense", key), |ui| {
-            ui.horizontal(|ui| {
+            crate::widgets::row(ui, |ui| {
                 // The button stands first, so neither a kind with other
                 // senses nor its own click moves it.
                 if row.struck() {
@@ -2192,12 +2410,14 @@ impl ViewerBehavior<'_> {
                     }
                     return;
                 }
-                removing = ui
-                    .small_button(crate::pane::properties::REMOVE_CONSTRAINT)
-                    .clicked();
+                removing = crate::widgets::losing(ui, "remove row", key, |ui| {
+                    ui.small_button(crate::pane::properties::REMOVE_CONSTRAINT)
+                });
                 if let Some(senses) = crate::placement::senses(row.kind()) {
                     for (label, flip) in senses {
-                        if ui.radio(row.flip() == flip, label).clicked() {
+                        let does = crate::placement::sense_does(row.kind(), flip);
+                        let radio = ui.radio(row.flip() == flip, label);
+                        if radio.on_hover_text(does).clicked() {
                             edited.focus(at);
                             edited.set_sense(at, flip);
                         }
@@ -2209,18 +2429,26 @@ impl ViewerBehavior<'_> {
             return false;
         }
         if let Some(door) = tool.door() {
-            let edits = &mut self.drafts.mate_offset_edits;
+            let field = crate::drafts::EntryField::Placed {
+                placement: door.placement,
+                field: PlacementField::Offset(key),
+            };
+            let again = self.drafts.reenter(&field);
+            let reads = PlacementReads {
+                placement: door.placement,
+                doc: self.session.committed_doc(),
+                landed: self.session.landed_pair().map(|(doc, _)| doc),
+                notation: *self.notation,
+                theme: &self.theme,
+            };
             let (change, entered) = super::hold::block(ui, ("mate offset", key), |ui| {
                 mate_offset_row(
                     ui,
-                    self.session.committed_doc(),
-                    self.session
-                        .landed_pair()
-                        .map(|(doc, _)| (doc, *self.notation)),
-                    door.placement,
+                    &mut self.drafts.placement_fields,
+                    reads,
                     row,
-                    at,
-                    edits,
+                    again,
+                    self.notices,
                 )
             });
             // A commit focuses nothing: the click that made it may be on
@@ -2229,11 +2457,9 @@ impl ViewerBehavior<'_> {
                 edited.focus(at);
             }
             match change {
-                None => {}
                 Some(Ok(by)) => edited.set_offset(at, by),
-                Some(Err(error)) => self
-                    .notices
-                    .push(frame::tool_news(&ToolKind::Place.refuses(&error))),
+                Some(Err(refused)) => self.typed_refused(field, refused),
+                None => {}
             }
         }
         let by = frame::landed_speaker(self.session.landed_pair());
@@ -2296,7 +2522,7 @@ impl ViewerBehavior<'_> {
                 );
                 let mut commit = None;
                 let mut cancel = false;
-                ui.horizontal(|ui| {
+                crate::widgets::row(ui, |ui| {
                     let Some(text) = edited.name_text_mut() else {
                         return;
                     };
@@ -2305,8 +2531,7 @@ impl ViewerBehavior<'_> {
                         egui::TextEdit::singleline(text).desired_width(120.0),
                         egui::Id::new(PLACE_SHARE_FIELD),
                     );
-                    let entered =
-                        field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let entered = crate::widgets::entered(ui, &field);
                     let name = pncad::document::VarName::new(text.trim());
                     let button = ui.add_enabled(name.is_ok(), egui::Button::new("Name and place"));
                     let button = match &name {
@@ -2337,7 +2562,7 @@ impl ViewerBehavior<'_> {
                     Tone::Actionable,
                 );
                 let mut chosen = None;
-                ui.horizontal_wrapped(|ui| {
+                crate::widgets::row(ui, |ui| {
                     for &source in sources {
                         if ui
                             .button(crate::props::variable_label(doc, source))
@@ -2398,10 +2623,10 @@ impl ViewerBehavior<'_> {
         let through = crate::relations::Related::named(doc, source);
         let button = self
             .session
-            .repoint_button(source, self.session.selection().node());
+            .repoint_button(source, self.session.selection().node(self.session.doc()));
         let ops = &mut *self.ops;
         super::hold::block(ui, "place copy of", |ui| {
-            ui.horizontal_wrapped(|ui| {
+            crate::widgets::row(ui, |ui| {
                 ui.label("copy of:");
                 crate::pane::properties::related_entry(ui, doc, &copied, ops);
                 if let Some(through) = &through {
@@ -2622,7 +2847,7 @@ impl ViewerBehavior<'_> {
         if let Some(chooser) = self.part_chooser.take() {
             part_window(ui, self.floating_room).show(ui.ctx(), |ui| {
                 chosen = part_listing(ui, &self.theme, &chooser);
-                ui.horizontal(|ui| {
+                crate::widgets::row(ui, |ui| {
                     if ui
                         .button("Rescan")
                         .on_hover_text(
@@ -2713,7 +2938,7 @@ impl ViewerBehavior<'_> {
                 crate::spaces::Stands::at(doc, space).name()
             )
         });
-        ui.horizontal(|ui| {
+        crate::widgets::row(ui, |ui| {
             for (datum, label) in NewDatum::ALL {
                 let button = ui.add_enabled(space.is_ok(), egui::Button::new(label));
                 let button = match &into {
@@ -2787,7 +3012,7 @@ impl ViewerBehavior<'_> {
     pub(crate) fn new_tube_ui(&mut self, ui: &mut egui::Ui) {
         let mut chosen = None;
         for row in NewTube::ALL.chunks(2) {
-            ui.horizontal(|ui| {
+            crate::widgets::row(ui, |ui| {
                 for &(button, label) in row {
                     if ui.button(label).on_hover_text(button.hover()).clicked() {
                         chosen = Some(button);
@@ -2798,7 +3023,7 @@ impl ViewerBehavior<'_> {
         let Some(button) = chosen else {
             return;
         };
-        match tube_op(*self.notation, button) {
+        match tube_op(*self.notation, button, self.scene.longest_side()) {
             Ok(op) => self.push_labelled(button.noun(), op),
             Err(error) => self
                 .notices
@@ -2898,7 +3123,7 @@ impl ViewerBehavior<'_> {
         // with its run.
         for &(label, plane) in rows {
             super::hold::block(ui, ("latch", plane), |ui| {
-                ui.horizontal_wrapped(|ui| {
+                crate::widgets::row(ui, |ui| {
                     ui.label(label).on_hover_text(if plane {
                         ON_THE_FACE_HOVER
                     } else {
@@ -2908,7 +3133,7 @@ impl ViewerBehavior<'_> {
                         && let Some(datum) = datum
                         && picked.is_none()
                     {
-                        if ui.button(USE_THE_PICKED_DATUM).clicked() {
+                        if crate::widgets::clicked_away(&ui.button(USE_THE_PICKED_DATUM)) {
                             tool.latch_datum(datum, doc);
                         }
                     } else if ui
@@ -3047,18 +3272,52 @@ impl ViewerBehavior<'_> {
     /// The trace's gesture: the crossing it goes to, and the sense it
     /// follows the trace in.
     fn trace_gesture_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(of) = (self.tools.on_face()).and_then(crate::drafts::crossing_of) else {
+            return;
+        };
+        let doc = self.session.committed_doc();
+        let door = CountDoor {
+            scope: &|| doc.var_scope(),
+            held: &mut self.drafts.counts,
+        };
         let gesture = &mut self.drafts.trace_gesture;
-        ui.horizontal(|ui| {
-            ui.label("to crossing");
-            ui.add(count_field(&mut gesture.crossing.nth).range(1..=MAX_TRACE_CROSSING));
-            for passage in [TracePassage::Leave, TracePassage::Enter] {
-                ui.radio_value(&mut gesture.crossing.passage, passage, passage.word());
-            }
-        });
-        ui.horizontal(|ui| {
+        let passes = &mut gesture.crossing.passage;
+        let count = (&mut gesture.crossing.nth, 1..=MAX_TRACE_CROSSING);
+        count_row(
+            ui,
+            &self.theme,
+            door,
+            &of,
+            TO_CROSSING,
+            count,
+            |ui, _, _| {
+                for passage in [TracePassage::Leave, TracePassage::Enter] {
+                    ui.radio_value(passes, passage, passage.word())
+                        .on_hover_text(match passage {
+                            TracePassage::Leave => {
+                                "Counts where the path comes out of the material."
+                            }
+                            TracePassage::Enter => "Counts where the path goes into the material.",
+                        });
+                }
+            },
+        );
+        crate::widgets::row(ui, |ui| {
             ui.label("then along the trace");
-            for (sense, word) in [(TraceSense::With, "with"), (TraceSense::Against, "against")] {
-                ui.radio_value(&mut gesture.sense, sense, word);
+            for (sense, word, does) in [
+                (
+                    TraceSense::With,
+                    "with",
+                    "Runs with the material on the left.",
+                ),
+                (
+                    TraceSense::Against,
+                    "against",
+                    "Runs with the material on the right.",
+                ),
+            ] {
+                ui.radio_value(&mut gesture.sense, sense, word)
+                    .on_hover_text(does);
             }
         });
         crate::widgets::message(
@@ -3074,7 +3333,7 @@ impl ViewerBehavior<'_> {
     /// test the door itself refuses with ([`admits`] for
     /// [`NodeKindWanted::Profile`], over the committed document as
     /// `DocSession::require_kind` reads it), beside the selection and
-    /// outside the collapsed creation sections ([`Self::create_ui`]).
+    /// outside the collapsed creation sections ([`Self::create_bar_ui`]).
     ///
     /// Each button inserts its node at default values, labelled `Kind N`
     /// ([`nodes::proposed_label`]), as one undo step, and the node is
@@ -3085,13 +3344,17 @@ impl ViewerBehavior<'_> {
     /// until that evaluation lands, or where it holds no extent, the
     /// button is disabled and says why.
     pub(crate) fn sweep_ui(&mut self, ui: &mut egui::Ui) {
-        let selected_profile = self.session.selection().node().is_some_and(|node| {
-            admits(self.session.committed_doc(), node, NodeKindWanted::Profile)
-        });
+        let selected_profile = self
+            .session
+            .selection()
+            .node(self.session.doc())
+            .is_some_and(|node| {
+                admits(self.session.committed_doc(), node, NodeKindWanted::Profile)
+            });
         if !selected_profile {
             return;
         }
-        ui.horizontal(|ui| self.sweep_buttons(ui));
+        crate::widgets::row(ui, |ui| self.sweep_buttons(ui));
     }
 
     /// **Whether Extrude and Revolve take the selection**: the selected
@@ -3103,7 +3366,7 @@ impl ViewerBehavior<'_> {
         let profile = self
             .session
             .selection()
-            .node()
+            .node(doc)
             .filter(|node| admits(doc, *node, NodeKindWanted::Profile))
             .ok_or_else(|| SWEEP_WAITS.to_owned())?;
         // The editor open on the profile governs, asked first: loops
@@ -3204,14 +3467,16 @@ impl ViewerBehavior<'_> {
             return;
         };
         let mut op = tool.operation();
-        ui.horizontal(|ui| {
-            ui.label("operation");
-            // One button per operation the KERNEL has, in its order:
-            // the form offers the vocabulary, never a copy of it.
-            for &choice in BooleanOp::ALL {
-                ui.radio_value(&mut op, choice, boolean_op_label(choice));
-            }
-        });
+        // One button per operation the KERNEL has, in its order: the
+        // form offers the vocabulary, never a copy of it.
+        let operations = BooleanOp::ALL.iter().map(|&op| (op, boolean_op_label(op)));
+        radio_row(
+            ui,
+            "operation",
+            &mut op,
+            operations,
+            crate::combine::boolean_op_meaning,
+        );
         if op != tool.operation()
             && let Some(open) = self.tools.boolean_mut()
         {
@@ -3220,27 +3485,42 @@ impl ViewerBehavior<'_> {
         let Some(tool) = self.tools.boolean() else {
             return;
         };
+        let turns =
+            (self.tools).click_turns(self.session.committed_doc(), &self.session.run_standing());
         // It says what the operation asks for, which changes with it.
         super::hold::block(ui, "tool_prompt", |ui| {
             crate::widgets::message(
                 ui,
-                ToolKind::Boolean.says(&boolean_prompt(tool.operation())),
+                ToolKind::Boolean.says(&boolean_prompt(tool.operation(), turns)),
             )
         });
+        let by = frame::landed_speaker(self.session.landed_pair());
+        let line = if turns {
+            tool.line_without_roles(by)
+        } else {
+            tool.line(by)
+        };
         picks_line_ui(
             ui,
             ("line", 0),
-            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            &line,
             self.session.doc(),
             &self.theme,
             self.ops,
         );
         if let Some((pick, half)) = half_rows(ui, boolean_waiting(&tool), &self.theme) {
             self.tools.choose_half(pick, half);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Boolean));
         }
         let waiting = boolean_family_picks(&tool, self.session.committed_doc());
-        if let Some((pick, at)) = member_rows(ui, waiting) {
+        let doc = self.session.committed_doc();
+        let door = CountDoor {
+            scope: &|| doc.var_scope(),
+            held: &mut self.drafts.counts,
+        };
+        if let Some((pick, at)) = member_rows(ui, &self.theme, door, waiting) {
             self.tools.choose_members(pick, at);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Boolean));
         }
         let Some(tool) = self.tools.boolean() else {
             return;
@@ -3249,7 +3529,13 @@ impl ViewerBehavior<'_> {
         // The commit names every placement it writes, and is there only
         // where it lands (`crates/viewer/README.md`, *Place*).
         let clear = match tool.spec().map(|spec| self.session.combine_offer(&spec)) {
-            Err(seat) => self.tool_commit_row(ui, ToolKind::Boolean, held, Err(seat.into())),
+            Err(seat) => {
+                let seat = match seat {
+                    SeatError::Empty { .. } if turns => SeatError::NoOther,
+                    seat => seat,
+                };
+                self.tool_commit_row(ui, ToolKind::Boolean, held, Err(seat.into()))
+            }
             Ok(CombineOffer { commit, spaces, op }) => {
                 let commit = commit.unwrap_or_else(|| ToolKind::Boolean.commit());
                 let (work, refusal) = match op {
@@ -3264,8 +3550,59 @@ impl ViewerBehavior<'_> {
                 clear
             }
         };
-        if clear && let Some(open) = self.tools.boolean_mut() {
-            open.clear();
+        if clear {
+            self.tools.clear_picks();
+        }
+        self.cut_row(ui);
+        self.stands_on_row(ui);
+    }
+
+    /// **What the subtraction does with its picks**
+    /// ([`crate::combine::BooleanTool::cut_said`]), under the closing row.
+    fn cut_row(&mut self, ui: &mut egui::Ui) {
+        let doc = self.session.committed_doc();
+        let by = frame::landed_speaker(self.session.landed_pair());
+        let said = self.tools.boolean().and_then(|tool| tool.cut_said(by));
+        let followed = super::hold::block(ui, "combine cuts", |ui| {
+            crate::widgets::sentence(ui, &said?, doc, None)
+        });
+        self.ops.extend(followed.map(SessionOp::Follow));
+    }
+
+    /// **The body the boolean tool's one pick stands on, offered as the
+    /// other** ([`crate::world::stands_on`]): the document says which it
+    /// is, and one press picks it. Under the closing row, so nothing
+    /// above it moves as it arrives and leaves.
+    ///
+    /// While the pick is the tool's own, a click on that body is the same
+    /// press (`Tools::feed`), and in a subtraction it is the pick that is
+    /// removed, which the row says under the button
+    /// ([`crate::tools::Tools::click_turns`]).
+    fn stands_on_row(&mut self, ui: &mut egui::Ui) {
+        let doc = self.session.committed_doc();
+        let under = self.tools.stands_on(doc, &self.session.run_standing());
+        let taken = super::hold::block(ui, "combine stands on", |ui| {
+            let (under, over) = (under?, self.tools.boolean()?.picks().first().copied()?);
+            let said = crate::nodes::said_in(doc, &Said(&under, Speaker::of(doc)).sentence());
+            let over = crate::nodes::name_of(doc, over);
+            let turns = self.tools.click_turns(doc, &self.session.run_standing());
+            let offer = ui.button(format!("Pick {said} too")).on_hover_text(format!(
+                "{over} stands on {said}. {said} goes first: a subtraction keeps {said} and \
+                     cuts {over} from it"
+            ));
+            if turns {
+                crate::widgets::message(
+                    ui,
+                    format!(
+                        "{over} stands on {said}: picking {said} keeps {said} and removes {over}"
+                    ),
+                );
+            }
+            crate::widgets::clicked_away(&offer).then_some(under)
+        });
+        if let Some(under) = taken {
+            self.tools.pick_under(doc, under);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Boolean));
         }
     }
 
@@ -3334,9 +3671,32 @@ impl ViewerBehavior<'_> {
         let drafts = &mut *self.drafts;
         let news = self.tools.edit_in_the_way(|tools| {
             lead.and_then(|lead| drafts.take_lead(lead, tools, doc))
-                .or_else(|| heard.and_then(|heard| drafts.take_heard(heard, tools, doc)))
+                .or_else(|| heard.and_then(|heard| drafts.take_heard(heard, None, tools, doc)))
         });
         self.notices.extend(news);
+    }
+
+    /// **A text the placement editor's `field` refused**, which stands
+    /// there with the reason under it: where it names a variable the
+    /// document does not hold, that variable is offered.
+    fn typed_refused(&mut self, field: crate::drafts::EntryField, refused: RefusedNumber) {
+        let crate::placement::TypedValueError::Parse(parse) = refused.error else {
+            return;
+        };
+        let asked = crate::drafts::Asked {
+            field,
+            text: refused.text,
+        };
+        let refusal = crate::session::Refusal::Parse(parse.0);
+        for heard in crate::recourse::offers(crate::recourse::Failure::Refused(&refusal)).heard {
+            let news = self.drafts.take_heard(
+                heard,
+                Some(asked.clone()),
+                self.tools,
+                self.session.committed_doc(),
+            );
+            self.notices.extend(news);
+        }
     }
 
     /// **The loft tool's panel**: the sections held in skin order
@@ -3352,14 +3712,32 @@ impl ViewerBehavior<'_> {
         };
         let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
         let held = Some((tool.picks().len(), Picked::Sections));
-        let work =
-            tool.sections()
-                .map_err(CommitFault::from)
-                .map(|(first, then)| -> ClickWork<'static> {
-                    Box::new(move |_, notation| {
-                        Ok(crate::combine::loft_op(first, &then, notation)?)
-                    })
+        let session = self.session;
+        let longest = move |sections: &[RecipeNodeId]| {
+            let evaluation = session.evaluation()?;
+            sections
+                .iter()
+                .filter_map(|&node| profile_extent(evaluation.value(node)?).ok())
+                .filter_map(crate::sketch::longer_side)
+                .reduce(f64::max)
+        };
+        let work = tool
+            .sections()
+            .map_err(CommitFault::from)
+            .map(|(first, then)| {
+                let work: ClickWork<'_> = Box::new(move |_, notation| {
+                    let all: Vec<RecipeNodeId> = core::iter::once(first)
+                        .chain(then.iter().copied())
+                        .collect();
+                    Ok(crate::combine::loft_op(
+                        first,
+                        &then,
+                        longest(&all),
+                        notation,
+                    )?)
                 });
+                work
+            });
         crate::widgets::message(ui, ToolKind::Loft.says(&LOFT_PICKS));
         picks_line_ui(
             ui,
@@ -3369,10 +3747,8 @@ impl ViewerBehavior<'_> {
             &self.theme,
             self.ops,
         );
-        if self.tool_commit_row(ui, ToolKind::Loft, held, work)
-            && let Some(open) = self.tools.loft_mut()
-        {
-            open.clear();
+        if self.tool_commit_row(ui, ToolKind::Loft, held, work) {
+            self.tools.clear_picks();
         }
     }
 
@@ -3388,16 +3764,13 @@ impl ViewerBehavior<'_> {
         };
         let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
         let count = tool.count();
-        let work = crate::shelltool::default_thickness(self.notation.length)
+        let shortest = tool.target().and_then(|target| {
+            crate::session::shortest_edge(self.session.evaluation()?, target.node(), target.body())
+        });
+        let work = crate::shelltool::default_thickness(self.notation.length, shortest)
             .map_err(CommitFault::from)
             .and_then(|thickness| formed(tool.op(thickness)));
         crate::widgets::message(ui, ToolKind::Shell.says(&SHELL_PICKS));
-        crate::widgets::message_toned(
-            ui,
-            crate::shelltool::FREEZE_NOTE,
-            &self.theme,
-            Tone::Advisory,
-        );
         picks_line_ui(
             ui,
             ("line", 0),
@@ -3406,11 +3779,10 @@ impl ViewerBehavior<'_> {
             &self.theme,
             self.ops,
         );
-        if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work)
-            && let Some(tool) = self.tools.shell_mut()
-        {
-            tool.clear();
+        if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work) {
+            self.tools.clear_picks();
         }
+        after_a_later_edit(ui, crate::shelltool::FREEZE_NOTE);
     }
 
     /// The split tool's panel: the target and the plane it is cut
@@ -3435,15 +3807,19 @@ impl ViewerBehavior<'_> {
             .then(|| (0, Seat::SplitTarget.name().to_owned()));
         if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
             self.tools.choose_half(seat, half);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Split));
         }
-        self.tool_commit_row(ui, ToolKind::Split, None, formed(tool.op()));
+        let op = tool.offered(self.session.evaluation());
+        self.tool_commit_row(ui, ToolKind::Split, None, formed(op));
     }
 
     /// **The re-pick tool's panel**, in the inspector's first rows
     /// while it is open: the slot and the node, what is held for it
     /// ([`crate::combine::RepickTool`]), what moves with a profile put
     /// on another frame, a split's half where the seat holds a split,
-    /// and the one committed edit, withheld while the pick is missing.
+    /// the controls of the tool that inserts a set (`Select all edges`,
+    /// `Clear picks`), and the one committed edit, withheld while the pick
+    /// is missing or is what the slot reads already.
     pub(crate) fn repick_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.repick().cloned() else {
             return;
@@ -3486,14 +3862,27 @@ impl ViewerBehavior<'_> {
         let waiting = tool.awaits_half().then(|| (0, tool.slot().label()));
         if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
             self.tools.choose_half(seat, half);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Repick));
         }
-        self.tool_commit_row_as(
+        // A set's own controls, the inserting tool's: a blend's
+        // `Select all edges`, and `Clear picks`.
+        let set = if let Some(edges) = tool.edges() {
+            self.all_edges_row(ui, edges.target().or(tool.set_on()));
+            Some((edges.count(), Picked::Edges))
+        } else {
+            tool.faces().map(|faces| (faces.count(), Picked::Faces))
+        };
+        if self.tool_commit_row_as(
             ui,
             ToolKind::Repick,
             tool.commit(),
-            None,
-            Some(formed(tool.op())),
-        );
+            set,
+            Some(formed(
+                tool.op(self.session.committed_doc(), self.session.evaluation()),
+            )),
+        ) {
+            self.tools.clear_picks();
+        }
     }
 
     /// The mirror tool's panel: the body and the plane it is reflected
@@ -3523,8 +3912,10 @@ impl ViewerBehavior<'_> {
             .then(|| (0, Seat::MirrorBody.name().to_owned()));
         if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
             self.tools.choose_half(seat, half);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Mirror));
         }
-        self.tool_commit_row(ui, ToolKind::Mirror, None, formed(tool.op()));
+        let op = tool.offered(self.session.evaluation());
+        self.tool_commit_row(ui, ToolKind::Mirror, None, formed(op));
     }
 
     /// The pattern tool's panel: a body pick, the rule and output
@@ -3551,19 +3942,22 @@ impl ViewerBehavior<'_> {
             self.ops,
         ) {
             self.tools.choose_half(seat, half);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Pattern));
         }
-        ui.horizontal(|ui| {
-            ui.label("rule");
-            for (kind, label) in PatternLayoutChoice::ALL {
-                ui.radio_value(&mut self.drafts.pattern_kind, kind, label);
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label("output");
-            for (output, label) in PatternOutputChoice::ALL {
-                ui.radio_value(&mut self.drafts.pattern_output, output, label);
-            }
-        });
+        radio_row(
+            ui,
+            "rule",
+            &mut self.drafts.pattern_kind,
+            PatternLayoutChoice::ALL,
+            PatternLayoutChoice::meaning,
+        );
+        radio_row(
+            ui,
+            "output",
+            &mut self.drafts.pattern_output,
+            PatternOutputChoice::ALL,
+            PatternOutputChoice::meaning,
+        );
         let session = self.session;
         // The work is the body read its ops take, and the spacing is
         // measured off that body only at the click.
@@ -3616,24 +4010,38 @@ impl ViewerBehavior<'_> {
             self.ops,
         ) {
             self.tools.choose_half(seat, half);
+            crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Part));
         }
-        part_selector_rows(ui, &self.theme, &mut self.drafts.part_instance);
-        let work = formed(tool.instance_op(self.drafts.part_instance));
+        let of = CountOf::Instance(tool.pattern());
+        let doc = self.session.committed_doc();
+        let door = CountDoor {
+            scope: &|| doc.var_scope(),
+            held: &mut self.drafts.counts,
+        };
+        part_selector_rows(ui, &self.theme, door, &of, &mut self.drafts.part_instance);
+        let work = tool
+            .instance_op(self.drafts.part_instance)
+            .map_err(CommitFault::from)
+            .and_then(|op| {
+                self.drafts.shows_its_count(&of, INSTANCE)?;
+                formed(Ok::<_, CommitFault>(op))
+            });
         self.tool_commit_row(ui, ToolKind::Part, None, work);
     }
 
-    /// The blend tool's panel: activation, the freeze sentence, the
-    /// live count of held edges, the all-edges affordance, the kind
-    /// choice, and the one committed edit. The blend is inserted at
+    /// The blend tool's panel: the steps, the live count of held edges,
+    /// the all-edges affordance, the kind choice, the one committed edit,
+    /// and the freeze sentence folded under them. The blend is inserted at
     /// [`crate::blend::default_size`], and its size is then its
     /// Properties slot row.
     ///
-    /// **The freeze sentence is not decoration.** #217 makes the
-    /// selection a commitment — a later edit that adds an edge does
-    /// not extend the blend, and one that strands a picked edge
-    /// refuses on the node — and the moment a user needs to know that
-    /// is while they are choosing the set, so it is stated here rather
-    /// than only in the node's docs.
+    /// **The freeze sentence is in reach, and not in the way.** #217
+    /// makes the selection a commitment — a later edit that adds an edge
+    /// does not extend the blend, and one that strands a picked edge
+    /// refuses on the node — which matters to a person choosing the set
+    /// for a body they mean to edit, so it is here and not only in the
+    /// node's docs, behind the question it answers
+    /// ([`after_a_later_edit`]). What the tool opens on is its steps.
     pub(crate) fn blend_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.blend() else {
             return;
@@ -3649,8 +4057,7 @@ impl ViewerBehavior<'_> {
                 BlendKindChoice::Fillet => formed(tool.fillet_op(size)),
                 BlendKindChoice::Chamfer => formed(tool.chamfer_op(size)),
             });
-        crate::widgets::message(ui, ToolKind::Blend.says(&"pick the edges to blend"));
-        crate::widgets::message_toned(ui, FREEZE_NOTE, &self.theme, Tone::Advisory);
+        crate::widgets::message(ui, ToolKind::Blend.says(&BLEND_STEPS));
         // Respoken as the run lands and as its body is renamed: a hold
         // block of its own.
         // Said by the landed document, else the committed one: by label.
@@ -3661,28 +4068,29 @@ impl ViewerBehavior<'_> {
         super::hold::block(ui, "blend target", |ui| {
             ui.weak(match target {
                 Some(target) => format!(
-                    "{count} edges picked on {}",
+                    "{} picked on {}",
+                    crate::blend::edges_said(count),
                     crate::nodes::said_in(doc, &Said(&target, Speaker::of(doc)).sentence())
                 ),
                 None => open_pick(EdgeRole::Blended.name()),
             })
         });
         self.all_edges_row(ui, target);
-        ui.horizontal(|ui| {
-            ui.label("blend");
-            for (kind, label) in BlendKindChoice::ALL {
-                ui.radio_value(&mut self.drafts.blend_kind, kind, label);
-            }
-        });
+        radio_row(
+            ui,
+            "blend",
+            &mut self.drafts.blend_kind,
+            BlendKindChoice::ALL,
+            BlendKindChoice::meaning,
+        );
         // `Clear picks` is this tool's third button: a set-valued tool
         // needs a way to start the PICKS over without closing the form
         // beside them, which is what `BlendTool::clear` is and what
         // Cancel is not.
-        if self.tool_commit_row(ui, ToolKind::Blend, Some((count, Picked::Edges)), work)
-            && let Some(tool) = self.tools.blend_mut()
-        {
-            tool.clear();
+        if self.tool_commit_row(ui, ToolKind::Blend, Some((count, Picked::Edges)), work) {
+            self.tools.clear_picks();
         }
+        after_a_later_edit(ui, FREEZE_NOTE);
     }
 
     /// **The all-edges affordance** — `editor_core::all_edges` through
@@ -3696,22 +4104,26 @@ impl ViewerBehavior<'_> {
     /// start, and once picking has begun the button cannot move the
     /// tool to another body behind the user's back.
     ///
-    /// **A graph click does not name a body.** `Selection::Node` is a
-    /// feature, and a feature is not a `(node, body)` pair — the body
-    /// index a load must narrow by only exists on a pick made against
-    /// something DRAWN. Assuming body 0 there was a guess that read
-    /// wrong on exactly the nodes the narrowing matters for, so the
-    /// button is disabled instead and says what it wants.
+    /// **A graph click names a body where its node draws one**
+    /// ([`crate::pickindex::PickIndex::only_body_of`]). Where it draws
+    /// several the click does not say which, so the button is disabled
+    /// and says what it wants.
     pub(crate) fn all_edges_row(&mut self, ui: &mut egui::Ui, held: Option<DrawnBody>) {
-        let target = held.or_else(|| DrawnBody::of_selection(self.session.selection()));
-        let ready = target.zip(self.session.landed_pair()).zip(self.index);
-        let Some(((target, (landed, eval)), index)) = ready else {
-            ui.add_enabled(false, egui::Button::new("Select all edges"))
-                .on_disabled_hover_text(
-                    "click an edge or a face of the body first, and let it evaluate — \
-                     a box picked in the graph does not say which body",
-                );
-            return;
+        let target = held.or_else(|| match self.session.selection() {
+            Selection::Node(node) => self.index?.only_body_of(*node),
+            selection => DrawnBody::of_selection(selection),
+        });
+        let ready = match (self.session.landed_pair(), self.index, target) {
+            (Some(run), Some(index), Some(target)) => Ok((run, index, target)),
+            (run, index, _) => Err(no_edge_set(run.is_some(), index.is_some(), self.indexing)),
+        };
+        let ((landed, eval), index, target) = match ready {
+            Ok(ready) => ready,
+            Err(why) => {
+                ui.add_enabled(false, egui::Button::new("Select all edges"))
+                    .on_disabled_hover_text(why);
+                return;
+            }
         };
         let clicked = ui
             .button("Select all edges")
@@ -3729,22 +4141,26 @@ impl ViewerBehavior<'_> {
         // with no renderer, and this is its one widget.
         let event = self
             .tools
-            .blend_mut()
+            .edges_mut()
             .and_then(|tool| tool.load_all_edges(target, landed, eval, index));
         if let Some(event) = event {
             self.notices.push(frame::tool_notice(
-                &ToolNotice::Blend(event),
+                &self.tools.edges_notice(event),
                 Some((landed, eval)),
             ));
         }
     }
 
     /// **A closed tool's door** ([`door`]): one modal tool at a time,
-    /// so the click goes to `Tools::open`, which closes whatever was
-    /// open — the rule and its argument live in that value rather than
-    /// at each door.
+    /// so the click goes to `Tools::open_on`, which closes whatever was
+    /// open and holds what is selected as its first pick — both rules
+    /// and their arguments live in that value rather than at each door.
     fn tool_door(&mut self, ui: &mut egui::Ui, kind: ToolKind) {
         let entry = door(ui, kind.button());
+        let entry = match kind.hover() {
+            Some(hover) => entry.on_hover_text(hover),
+            None => entry,
+        };
         if self
             .says_what_leaving_loses(Way::Open(kind), entry)
             .clicked()
@@ -3753,7 +4169,7 @@ impl ViewerBehavior<'_> {
             self.tools.show();
             match kind {
                 ToolKind::ProfileOnFace => self.open_on_face(),
-                kind => self.tools.open(kind),
+                kind => self.tools.open_on(kind, self.session.selection()),
             }
         }
     }
@@ -3918,6 +4334,7 @@ impl ViewerBehavior<'_> {
                 }
             },
         );
+        crate::widgets::take_keyboard(ui.ctx(), commit_of(kind), closing.live);
         if closing.commit
             && let Some(work) = work
         {
@@ -3937,6 +4354,29 @@ impl ViewerBehavior<'_> {
         }
         clear
     }
+}
+
+/// What the commit of tool `kind` is called where the keyboard is handed
+/// to it ([`crate::widgets::hand_keyboard`]), by a press that settles what
+/// it waited for.
+fn commit_of(kind: ToolKind) -> egui::Id {
+    egui::Id::new("a tool's commit").with(kind.name())
+}
+
+/// What the blend tool asks for, in the order it is done: the size is
+/// the blend's own row, which its commit puts the cursor in.
+const BLEND_STEPS: &str = "pick the edges, commit, then type the size";
+
+/// The fold [`after_a_later_edit`] draws its note under.
+pub(crate) const AFTER_A_LATER_EDIT: &str = "If the body changes later";
+
+/// **What a later edit does to a tool's stored picks**, `note`, folded:
+/// the last thing in the tool's form, so opening it moves nothing.
+fn after_a_later_edit(ui: &mut egui::Ui, note: &str) {
+    crate::widgets::fold(ui, AFTER_A_LATER_EDIT)
+        // Each tool's its own, so opening one leaves the other shut.
+        .id_salt(note)
+        .show(ui, |ui| crate::widgets::message(ui, note));
 }
 
 /// **What a tool's picks are, for its `Clear picks`**: what a click
@@ -3992,6 +4432,27 @@ fn clear_picks_button(
 /// **The creation forms' own widgets, driven** —
 /// `crate::pane::headless` carries the harness and what it can and
 /// cannot reach.
+/// **Why `Select all edges` has no set to load**, one sentence per
+/// absence, the first the reader cannot act past: nothing evaluated, no
+/// index of what is drawn (on its way or not, by `seam`), and only then
+/// no body named, which a graph selection cannot be without an index.
+fn no_edge_set(evaluated: bool, indexed: bool, seam: crate::pickcache::IndexSeam) -> &'static str {
+    use crate::pickcache::IndexSeam;
+    match (evaluated, indexed, seam) {
+        (false, _, _) => "nothing has been evaluated yet, so no body has edges to select",
+        (true, false, IndexSeam::Building) => {
+            "the picture is still being indexed: its bodies' edges can be selected once it is"
+        }
+        (true, false, IndexSeam::Idle) => {
+            "the picture has no pick index and none is being built, so its bodies' edges \
+             cannot be selected"
+        }
+        (true, true, _) => {
+            "select a body first; of a node that draws several, click an edge or a face of the one"
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // Panicking is a test's failure mechanism (workspace lint note).
@@ -4003,10 +4464,11 @@ mod tests {
     use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
 
     use super::{
-        Picked, assertion_claim_rows, clear_picks_button, mate_picks_row, part_selector_rows,
-        seats_row,
+        CountDoor, CountOf, Picked, assertion_claim_rows, clear_picks_button, mate_picks_row,
+        part_selector_rows, seats_row,
     };
     use crate::combine::BooleanTool;
+    use crate::drafts::Refused;
     use crate::frame::Tone;
     use crate::pane::headless::{painted_after_clicking, painted_text, painted_while_hovering};
     use crate::placement::PlacementEditor;
@@ -4014,22 +4476,6 @@ mod tests {
     use crate::theme::Theme;
     use pncad::select::SplitHalf;
     use pncad::topo::BooleanOp;
-
-    /// **What a held field would show follows the document**: a text the
-    /// document has since come to say is no longer one it lacks.
-    #[test]
-    fn a_held_text_is_compared_with_what_the_field_would_show_now() {
-        let held = |shown: &str, text: &str| crate::drafts::Buffered {
-            key: 0,
-            shown: shown.to_owned(),
-            text: text.to_owned(),
-        };
-        let mut edits = vec![held("1", "2")];
-        let _ = painted_text(|ui| {
-            super::buffered_field(ui, &mut edits, 0, "2".to_owned(), 80.0, None);
-        });
-        assert_eq!(edits, [held("2", "2")]);
-    }
 
     /// **The assertion form asks for the measure and nothing about the
     /// bound's shape**: one create button, which inserts at least
@@ -4040,7 +4486,15 @@ mod tests {
     #[test]
     fn the_assertion_form_offers_no_bound_shape_and_inserts_at_least() {
         let mut drafts = crate::drafts::Drafts::default();
-        let painted = painted_text(|ui| assertion_claim_rows(ui, &mut drafts));
+        let painted = painted_text(|ui| {
+            assertion_claim_rows(
+                ui,
+                &Theme::DEFAULT,
+                &mut drafts,
+                &crate::combine::AssertionTool::new(),
+                &crate::combine::PairReads::Unasked,
+            );
+        });
         for (_, label) in crate::combine::BOUND_SHAPES {
             assert!(!painted.contains(label), "{label:?} offered: {painted}");
         }
@@ -4240,7 +4694,12 @@ mod tests {
             let mut chosen = None;
             let drawn = painted_after_clicking(target, |ui| {
                 let waiting = super::boolean_family_picks(&tool, &doc);
-                if let Some(choice) = super::member_rows(ui, waiting) {
+                if let Some(choice) = super::member_rows(
+                    ui,
+                    &Theme::DEFAULT,
+                    CountDoor::nameless(&mut Refused::default()),
+                    waiting,
+                ) {
                     chosen = Some(choice);
                 }
             });
@@ -4270,7 +4729,12 @@ mod tests {
         let mut tool = BooleanTool::new();
         tool.pick(&doc, row);
         let whole = painted_after_clicking("[1]", |ui| {
-            let _ = super::member_rows(ui, super::boolean_family_picks(&tool, &doc));
+            let _ = super::member_rows(
+                ui,
+                &Theme::DEFAULT,
+                CountDoor::nameless(&mut Refused::default()),
+                super::boolean_family_picks(&tool, &doc),
+            );
         });
         assert!(
             !whole.contains(super::EVERY_MEMBER),
@@ -4279,7 +4743,12 @@ mod tests {
         tool.choose_member(0, vec![1]);
         let mut chosen = None;
         let drawn = painted_after_clicking(super::EVERY_MEMBER, |ui| {
-            if let Some(choice) = super::member_rows(ui, super::boolean_family_picks(&tool, &doc)) {
+            if let Some(choice) = super::member_rows(
+                ui,
+                &Theme::DEFAULT,
+                CountDoor::nameless(&mut Refused::default()),
+                super::boolean_family_picks(&tool, &doc),
+            ) {
                 chosen = Some(choice);
             }
         });
@@ -4307,7 +4776,12 @@ mod tests {
         let [before, clicked, after] = crate::pane::headless::rects_around_clicking("[0]", |ui| {
             let waiting = super::boolean_family_picks(&tool, &doc);
             painted_every |= waiting.iter().any(|row| row.widens);
-            if let Some((pick, at)) = super::member_rows(ui, waiting) {
+            if let Some((pick, at)) = super::member_rows(
+                ui,
+                &Theme::DEFAULT,
+                CountDoor::nameless(&mut Refused::default()),
+                waiting,
+            ) {
                 tool.choose_members(pick, at);
             }
         });
@@ -4327,7 +4801,15 @@ mod tests {
     #[test]
     fn the_part_form_paints_the_index() {
         let mut instance = 3_i64;
-        let drawn = painted_text(|ui| part_selector_rows(ui, &Theme::DEFAULT, &mut instance));
+        let drawn = painted_text(|ui| {
+            part_selector_rows(
+                ui,
+                &Theme::DEFAULT,
+                CountDoor::nameless(&mut Refused::default()),
+                &CountOf::Instance(None),
+                &mut instance,
+            )
+        });
         assert!(drawn.contains("instance"), "{drawn}");
         assert!(
             drawn.contains("numbered from zero"),
@@ -4342,7 +4824,15 @@ mod tests {
     #[test]
     fn the_part_form_says_what_the_projection_draws() {
         let mut instance = 1_i64;
-        let drawn = painted_text(|ui| part_selector_rows(ui, &Theme::DEFAULT, &mut instance));
+        let drawn = painted_text(|ui| {
+            part_selector_rows(
+                ui,
+                &Theme::DEFAULT,
+                CountDoor::nameless(&mut Refused::default()),
+                &CountOf::Instance(None),
+                &mut instance,
+            )
+        });
         assert!(
             drawn.contains("the selected copy is read out of the pattern as a body of its own"),
             "{drawn}"
@@ -4390,6 +4880,30 @@ mod tests {
 /// from the control's right-hand edge at infinite width; each row here
 /// holds that it is on a line of its own instead, under the control it
 /// is about.
+#[cfg(test)]
+mod no_edge_set_said {
+    use super::no_edge_set;
+    use crate::pickcache::IndexSeam::{Building, Idle};
+
+    /// **Each absence is said as itself**: a body is asked for only where
+    /// one could be named, and an index on its way is not one that is not
+    /// coming.
+    #[test]
+    fn each_absence_has_its_own_sentence() {
+        let asks = |said: &str| said.contains("select a body first");
+        let said = [
+            no_edge_set(false, false, Idle),
+            no_edge_set(true, false, Building),
+            no_edge_set(true, false, Idle),
+            no_edge_set(true, true, Idle),
+        ];
+        assert_eq!(said.map(asks), [false, false, false, true]);
+        assert!(said[1].contains("still being indexed"), "{}", said[1]);
+        assert!(said[2].contains("none is being built"), "{}", said[2]);
+        assert!(said[0].contains("evaluated"), "{}", said[0]);
+    }
+}
+
 #[cfg(test)]
 mod layout_tests {
     // Panicking is a test's failure mechanism (workspace lint note).
@@ -4829,8 +5343,12 @@ mod creation_nouns {
         let tol = Tol::witness();
         let doc: Doc<ProfileProgram> = Doc::empty_derived("creation-nouns-tube", tol);
         let mut session = DocSession::inline(doc, tol);
-        for (button, _) in NewTube::ALL {
-            let op = tube_op(pncad::quantity::Notation::DEFAULT, button).expect("the defaults");
+        for ((button, _), across) in NewTube::ALL
+            .into_iter()
+            .flat_map(|button| [None, Some(0.003), Some(2.7)].map(|across| (button, across)))
+        {
+            let op =
+                tube_op(pncad::quantity::Notation::DEFAULT, button, across).expect("the defaults");
             assert!(
                 op.selects_what_it_makes(),
                 "{button:?}: the tube is selected"
@@ -4865,6 +5383,37 @@ mod creation_nouns {
                 "{button:?}: the defaults build a body: {:?}",
                 evaluation.node_error(node)
             );
+        }
+    }
+
+    /// **A tube's sizes are read off what is drawn**, each a quarter of
+    /// the one before at one figure: beside an 80 mm part a 20 mm spine, a
+    /// 5 mm section and a 1 mm wall. Red at fixed sizes, which beside a
+    /// 3 mm part would draw a tube seven times its size.
+    #[test]
+    fn a_tubes_sizes_are_read_off_what_is_drawn() {
+        for (across, want) in [
+            (None, [0.01, 0.002, 0.0005]),
+            (Some(0.08), [0.02, 0.005, 0.001]),
+            (Some(0.003), [0.0007, 0.0001, 0.00002]),
+        ] {
+            let op = tube_op(
+                pncad::quantity::Notation::DEFAULT,
+                NewTube::ALL[2].0,
+                across,
+            );
+            let Ok(SessionOp::AddHollowTube {
+                major_radius,
+                minor_radius,
+                wall,
+                ..
+            }) = op
+            else {
+                panic!("a hollow tube: {op:?}")
+            };
+            let got = [major_radius, minor_radius, wall]
+                .map(|size| size.literal_value().expect("a literal"));
+            assert_eq!(got, want, "beside {across:?}");
         }
     }
 

@@ -18,16 +18,16 @@
 //! - **The order** `m` is the least `j ≥ 1` whose coefficient decides
 //!   nonzero, each read as the separation `c_j·L^j` its term makes over
 //!   the window's local length `L`, over the form's gradient at the end
-//!   (`curve_face_end_root_order`). A coefficient decided Zero is a coincidence the
+//!   (`EndRootRead::Order`). A coefficient decided Zero is a coincidence the
 //!   door acts on, as the glue does (D10), and the walk steps past it; one
 //!   in band refuses, and the walk never steps on it. Every coefficient
 //!   decided Zero is the carrier lying on the surface.
 //! - **The window** `[0, s_w]`, read against a pivot term `p ≥ m`,
 //!   halved from `L` until the terms past `p` are at most half the `p`-th
-//!   over it (`curve_face_end_root_tail`), so the quotient
+//!   over it (`EndRootRead::Tail`), so the quotient
 //!   `Q(s) = Σ_{j≥p} c_j s^{j−p}` keeps `c_p`'s sign there with
 //!   `|Q| ≥ |c_p|/2`. A circle's `L` is a quarter turn at most
-//!   (`curve_face_end_root_run`); the window is the whole span only where
+//!   (`EndRootRead::Run`); the window is the whole span only where
 //!   `L` is the span's own and no halving was taken. The pivots are tried
 //!   from `m` up and the first window that holds is taken: a higher one
 //!   only where `c_m` is small against its tail, as near a point where
@@ -40,14 +40,14 @@
 //!   `c_m` up to the pivot with no verdict read on them, so a small true
 //!   coefficient cannot move a root out of what is charged. The roots in the window then lie where `s^p·|c_p|/2` does not
 //!   exceed the charge, which must end strictly inside the window
-//!   (`curve_face_end_root_spread`). At the order's own pivot that is a
+//!   (`EndRootRead::Spread`). At the order's own pivot that is a
 //!   double root's neighbourhood, `√(2ε/κ)` long and not `ε`, which no
 //!   reading at the band shortens; at a higher pivot it also holds the
 //!   quotient's roots near the end. The door returns the
 //!   spread's length; what its roots are is the caller's to read (a
 //!   junction reads the edge's side of the rim over it).
 //! - **The window's far end** must stand definitely off the surface
-//!   (`curve_face_end_root_window_clear`, the linearized residual), so no root of
+//!   (`EndRootRead::WindowClear`, the linearized residual), so no root of
 //!   the rest of the span sits within the band of where the window ends.
 //!   The rest of the span is the root doors', unchanged.
 //!
@@ -57,6 +57,25 @@
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+
+geom_core::decisions! {
+    /// Whether a crossing beside an edge's end is the end's own.
+    pub enum EndRootRead {
+        /// The first power whose term leads at the end.
+        Order,
+        /// The crossings beside the end lie within the band of it.
+        Spread,
+        /// A circle's span is at most the quarter turn the window
+        /// starts from.
+        Run,
+        /// The terms past the leading one are at most half of it.
+        Tail,
+        /// The window's far end is off the surface.
+        WindowClear,
+        /// The edge's circle is the rim it ends on.
+        RimCarrier,
+    }
+}
 
 /// Which end of the span the root sits at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,17 +124,6 @@ pub enum EndRootRefusal {
     Window(Option<Indeterminate>),
 }
 
-/// The order walk's predicate.
-pub const END_ROOT_ORDER: &str = "curve_face_end_root_order";
-/// The spread's predicate.
-pub const END_ROOT_SPREAD: &str = "curve_face_end_root_spread";
-/// Whether a circle's span is at most the quarter turn its window
-/// starts from; anything short of proven reads as longer.
-pub const END_ROOT_RUN: &str = "curve_face_end_root_run";
-/// The window's tail: the terms past the pivot at most half its term.
-pub const END_ROOT_TAIL: &str = "curve_face_end_root_tail";
-/// The window's far end, off the surface.
-pub const END_ROOT_WINDOW_CLEAR: &str = "curve_face_end_root_window_clear";
 /// The halvings each of the door's three searches takes at most (the
 /// window against its tail, the window's far end, the spread's
 /// bisection): a double's mantissa, past which a halving moves the
@@ -242,7 +250,7 @@ fn local<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T), end: SpanEnd) -> Opti
             // covered: the rest of it is the root doors'.
             let quarter = T::from_f64(core::f64::consts::FRAC_PI_2);
             let covers = matches!(
-                geom_core::k_stats::prove(END_ROOT_RUN, Margin::sign_of(quarter - span)),
+                geom_core::k_stats::prove(EndRootRead::Run, Margin::sign_of(quarter - span)),
                 Ok(Sign::Positive | Sign::Zero)
             );
             let turned = if covers { span } else { quarter };
@@ -360,13 +368,13 @@ pub fn end_window<T: Decide>(
     let mut order = None;
     for (j, &c) in n.iter().enumerate().skip(1) {
         let term = c * pow(run, j);
-        match decide(END_ROOT_ORDER, Margin::over_lever(term, g), band) {
+        match decide(EndRootRead::Order, Margin::over_lever(term, g), band) {
             Ok(Sign::Positive | Sign::Negative) => {
                 order = Some(j);
                 break;
             }
             Ok(Sign::Zero) => {}
-            Err(diag) => return Err(EndRootRefusal::Order(diag)),
+            Err(diag) => return Err(EndRootRefusal::Order(diag.erased())),
         }
     }
     let m = order.ok_or(EndRootRefusal::LiesOn)?;
@@ -430,7 +438,7 @@ impl<T: Decide> Pivot<'_, T> {
         for _ in 0..HALVINGS {
             let tail =
                 (p + 1..n.len()).fold(T::zero(), |acc, j| acc + n[j].abs() * pow(s_w, j - p));
-            if geom_core::k_stats::prove(END_ROOT_TAIL, Margin::sign_of(lead - tail))
+            if geom_core::k_stats::prove(EndRootRead::Tail, Margin::sign_of(lead - tail))
                 == Ok(Sign::Positive)
             {
                 held = true;
@@ -451,7 +459,7 @@ impl<T: Decide> Pivot<'_, T> {
         let excess = |s: T| lead * pow(s, p) - abs_terms(self.charge, 0..p, s);
         let mut in_band = None;
         for _ in 0..HALVINGS {
-            if geom_core::k_stats::prove(END_ROOT_SPREAD, Margin::sign_of(excess(s_w)))
+            if geom_core::k_stats::prove(EndRootRead::Spread, Margin::sign_of(excess(s_w)))
                 != Ok(Sign::Positive)
             {
                 return Err(EndRootRefusal::Spread(None));
@@ -466,7 +474,7 @@ impl<T: Decide> Pivot<'_, T> {
             };
             let far: Point3<T> = carrier.eval(at);
             match decide(
-                END_ROOT_WINDOW_CLEAR,
+                EndRootRead::WindowClear,
                 Margin::of(crate::implicit_residual(surface, far)),
                 band,
             ) {
@@ -476,8 +484,10 @@ impl<T: Decide> Pivot<'_, T> {
                     let (mut lo, mut hi) = (T::zero(), s_w);
                     for _ in 0..HALVINGS {
                         let mid = geom_core::mid_param(lo, hi);
-                        if geom_core::k_stats::prove(END_ROOT_SPREAD, Margin::sign_of(excess(mid)))
-                            == Ok(Sign::Positive)
+                        if geom_core::k_stats::prove(
+                            EndRootRead::Spread,
+                            Margin::sign_of(excess(mid)),
+                        ) == Ok(Sign::Positive)
                         {
                             hi = mid;
                         } else {
@@ -490,7 +500,7 @@ impl<T: Decide> Pivot<'_, T> {
                 // A nearer window may clear; the first reading in band is
                 // the refusal's where none does.
                 Err(diag) => {
-                    in_band.get_or_insert(diag);
+                    in_band.get_or_insert(diag.erased());
                 }
             }
             s_w = s_w * T::from_f64(0.5);
@@ -500,13 +510,10 @@ impl<T: Decide> Pivot<'_, T> {
     }
 }
 
-/// The predicate [`is_the_circle`] reads.
-pub const END_ROOT_RIM_CARRIER: &str = "curve_face_end_root_rim_carrier";
-
 /// **Whether `carrier` is the circle of `radius` about `center` in the
 /// plane normal to the unit `axis`**: a circle whose points a third of a
 /// turn apart each lie on that circle, their distance from it decided
-/// Zero (`curve_face_end_root_rim_carrier`), three points fixing a
+/// Zero (`EndRootRead::RimCarrier`), three points fixing a
 /// circle. Any other carrier is not.
 #[must_use]
 pub fn is_the_circle<T: Decide>(
@@ -525,7 +532,7 @@ pub fn is_the_circle<T: Decide>(
             let height = w.dot(axis);
             let radial = (w - axis * height).norm() - radius;
             decide(
-                END_ROOT_RIM_CARRIER,
+                EndRootRead::RimCarrier,
                 Margin::of((radial.powi(2) + height.powi(2)).sqrt()),
                 band,
             ) == Ok(Sign::Zero)

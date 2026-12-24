@@ -47,11 +47,12 @@
 
 use core::f64::consts::{PI, SQRT_2};
 
-use crate::band_closed_mixed_chain_shapes::tightest_interval;
+use crate::band_closed_mixed_chain_shapes::{assert_contact_touch_escalates, tightest_interval};
 use crate::band_open_mixed_chain::{
     assert_chamfer_unbuilt_at_the_tightest, assert_shared_row_unadmitted,
 };
 use geom_core::Point2;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Affine3, Bounds, CertifiedBounds, Decide, Interval, Point3, Tol, Vec3};
 use sweep::blend::{BlendError, Blended, chamfer_edges, fillet_edges};
 use sweep::test_support::{
@@ -133,8 +134,8 @@ impl Verb {
     }
 
     /// The refusal pinned at `Interval` at ε = 1e-12, as these
-    /// witnesses read it where one refuses and [`SEAM_UNREAD`] does not
-    /// list it: a section's shared row does not admit
+    /// witnesses read it where one refuses and neither [`SEAM_UNREAD`] nor
+    /// [`TOUCH_UNREAD`] lists it: a section's shared row does not admit
     /// ([`assert_shared_row_unadmitted`]); the chamfer's mixed chain
     /// refuses as every one does. Which witness refuses is the fixture's,
     /// by its radius and pose: the pins say what these bodies do, not what
@@ -434,8 +435,36 @@ const SEAM_UNREAD: &[&str] = &[
      as built",
     "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.25, \
      moved off the grid",
+    "Interval: the slot's run with a cut on a section's tangent point Filleted at 0.1, \
+     moved off the grid",
     "Interval: the slot's run with a cut on a section's tangent point Filleted at 0.25, \
      moved off the grid",
+];
+
+/// The fillets that stop at `Interval` at ε = 1e-12 on a contact edge's
+/// touch, each with its enclosure's upper end
+/// ([`assert_contact_touch_escalates`]): the stadium turned off the axes,
+/// whose sections stand as the shared rows of their bands there
+/// (`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
+const TOUCH_UNREAD: &[(&str, f64)] = &[
+    (
+        "Interval: the stadium's closed rim Filleted at 0.1, turned about a generic axis",
+        5.6e-8,
+    ),
+    (
+        "Interval: the stadium's closed rim Filleted at 0.25, turned about a generic axis",
+        5.4e-8,
+    ),
+    (
+        "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.1, \
+         turned about a generic axis",
+        5.4e-8,
+    ),
+    (
+        "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.25, \
+         turned about a generic axis",
+        5.3e-8,
+    ),
 ];
 
 /// Blend `w` at `r` under `verb` in every pose and check the carve:
@@ -455,6 +484,9 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
     for (pose, body) in poses(w.body.clone()) {
         let what = format!("{scalar}: {} {verb:?}ed at {r}, {pose}", w.what);
         let run = verb.run(&body, &w.edges, T::from_f64(r));
+        let touch = TOUCH_UNREAD
+            .iter()
+            .find(|(listed, _)| tightest_interval::<T>() && *listed == what);
         if tightest_interval::<T>() && SEAM_UNREAD.contains(&what.as_str()) {
             let got = format!("{:?}", run.map(|_| "built"));
             assert!(
@@ -464,9 +496,18 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
             continue;
         }
         let out = match run {
-            Ok(out) => out,
+            Ok(out) => {
+                assert!(
+                    touch.is_none(),
+                    "{what}: built where it is pinned to refuse"
+                );
+                out
+            }
             Err(e) if tightest_interval::<T>() => {
-                verb.tightest(&what, &e);
+                match touch {
+                    Some((_, hi)) => assert_contact_touch_escalates(&what, &e, *hi),
+                    None => verb.tightest(&what, &e),
+                }
                 continue;
             }
             Err(e) => panic!("{what}: the band crosses the cut, got {e:?}"),

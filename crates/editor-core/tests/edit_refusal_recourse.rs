@@ -13,7 +13,8 @@ use crate::blocks::{block, block_on};
 use crate::fixture;
 use editor_core::{
     Dimension, Distribution, DocEdit, DocumentId, EditError, Formula, FreeVar, Node, ProfileDoc,
-    ProfileProgram, RecipeNodeId, SplitError, UnitSym, UpstreamCause, VarKind, VarName, apply,
+    ProfileProgram, RecipeNodeId, SplitError, UnitSym, VarKind, VarName, apply,
+    resolve::UpstreamCause,
 };
 use fixture::{insert, len, run, step};
 use geom_core::{Sign, Tol};
@@ -277,9 +278,9 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // model question to put in words.
         "tier 3, at the boolean door",
         &[
-            "pcurve_line_chart_incident",
-            "pcurve_point_chart_incident",
-            "positive_volume_exact",
+            geom_brep::ChartIncidence::Line.key(),
+            geom_brep::ChartIncidence::Point.key(),
+            topo::AtRestRead::VolumeExact.key(),
         ],
     ),
     (
@@ -288,7 +289,7 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // pre-pass — so no one decision's words are true of it
         // (`topo::decision_words`).
         "one name, two decisions",
-        &["bool_contact_vertex"],
+        &[topo::ContainRead::Vertex.key()],
     ),
     (
         // Raised by the loop-winding lane for every caller that asks a
@@ -297,7 +298,7 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // boolean door — so, as above, no one decision's words are true
         // of it.
         "one name, several decisions",
-        &["bool_ring_run_winding"],
+        &[topo::LoopWindingRead::RingRun.key()],
     ),
     (
         // `geom_brep::parting_side`'s two gates, raised by every
@@ -305,37 +306,40 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // (`topo::bound_side`), a declared tangency's lump, a curve
         // against a plane, so no one decision's words are true of them.
         "one parting, several decisions",
-        &["tangent_sector_order2", "tangent_sector_order2_arm"],
+        &[
+            geom_brep::EntersRead::SectorOrder2.key(),
+            geom_brep::EntersRead::SectorOrder2Arm.key(),
+        ],
     ),
     (
         // Filed: work/doctail/flip-reports-name-no-decision-for-most-predicates.md.
         "no words yet",
         &[
-            "bool_chord_side",
-            "bool_contact_edge",
-            "bool_contact_edge_length",
-            "germ_line",
-            "bool_join_chord",
-            "bool_join_facing",
-            "bool_join_nearest",
-            "bool_pierce_sector_side_curved",
-            "carrier_endpoint_end",
-            "carrier_endpoint_start",
-            "carrier_matches_mapped_source",
-            "carrier_on_surface_1",
-            "carrier_on_surface_2",
-            "dihedral_arm",
-            "dihedral_sign",
-            "dihedral_wedge",
-            "enters_material",
-            "enters_material_arm",
-            "extrusion_normal_component",
-            "interval_span_forward",
-            "side_planes_cosurface",
-            "within_band",
-            "witness_at_mid_parameter",
-            "witness_on_surface_1",
-            "witness_on_surface_2",
+            topo::BoundSideRead::ChordSide.key(),
+            topo::ContainRead::Edge.key(),
+            topo::ContainRead::EdgeLength.key(),
+            topo::StarCutRead::Line.key(),
+            topo::GermJoinRead::Chord.key(),
+            topo::GermJoinRead::Facing.key(),
+            topo::GermJoinRead::Nearest.key(),
+            topo::BoundSideRead::SectorSideCurved.key(),
+            geom_brep::CertifyRead::EndpointEnd.key(),
+            geom_brep::CertifyRead::EndpointStart.key(),
+            geom_brep::CertifyRead::MappedSource.key(),
+            geom_brep::CertifyRead::OnSurface1.key(),
+            geom_brep::CertifyRead::OnSurface2.key(),
+            geom_brep::WedgeRead::Arm.key(),
+            geom_brep::WedgeRead::Sign.key(),
+            geom_brep::WedgeRead::Wedge.key(),
+            geom_brep::EntersRead::Enters.key(),
+            geom_brep::EntersRead::EntersArm.key(),
+            sweep::ExtrusionRead::NormalComponent.key(),
+            geom_brep::IntervalSpan::Forward.key(),
+            sweep::CosurfaceRead::SidePlanes.key(),
+            geom_brep::WithinBandRead::Within.key(),
+            geom_brep::CertifyRead::WitnessAtMid.key(),
+            geom_brep::CertifyRead::WitnessOnSurface1.key(),
+            geom_brep::CertifyRead::WitnessOnSurface2.key(),
         ],
     ),
 ];
@@ -390,7 +394,7 @@ fn every_predicate_a_subtract_logs_has_words_or_a_reason() {
         // The owners outside this crate, asked directly: words there
         // that the report does not show fell through the lookup.
         for words in [
-            profile::decision_subject(predicate),
+            profile::gate::decision_subject(predicate),
             topo::decision_words(predicate),
         ]
         .into_iter()

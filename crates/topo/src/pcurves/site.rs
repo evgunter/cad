@@ -19,6 +19,14 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopKey};
 use crate::joint::{JointElement, Winding};
 use crate::props::AtRestPolicy;
 
+geom_core::decisions! {
+    /// Whether a loop's images close.
+    pub enum PcurveSiteRead {
+        /// A loop's images come round to where they began.
+        TurnCloses,
+    }
+}
+
 /// The two rows a parameter split leaves where ONE parent half-edge's
 /// row was, named by where they go: the first child's `[t₀, t]` stays
 /// on the parent half (which IS the first child's half), the second
@@ -283,11 +291,12 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         // sub-interval: a closed-form or projected image is derived
         // there, exactly as the mint derives it. A fitted, general or iso
         // image has no angular placement, and its children restrict the
-        // parent's, verbatim (`Pcurve::is_placed`).
+        // parent's (`Pcurve::is_placed`), a net's image named again in the
+        // knot domain of a closed channel where the child's own midpoint is
+        // past its seam.
         // A derivation that refuses over a child's span refuses the split
         // (fail-loud): the parent's image is not the child's row there.
-        let placed_again = image.is_placed();
-        let (first, second) = if placed_again {
+        let (first, second, placed_again) = if image.is_placed() {
             // A child keeps the parent's ends, and its end at the split's
             // new vertex is read at the carrier's point there, where the
             // split puts that vertex.
@@ -305,9 +314,18 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
                 start: at_split,
                 end: parent.end,
             };
-            (child(t0, t, first_ends)?, child(t, t1, second_ends)?)
+            (child(t0, t, first_ends)?, child(t, t1, second_ends)?, true)
         } else {
-            (image.clone(), image.clone())
+            let child = |a: T, b: T| {
+                geom_brep::placed_on_net(&image, (a, b), &surface, band).map_err(refused)
+            };
+            let (first, second) = (child(t0, t)?, child(t, t1)?);
+            let moved = first.is_some() || second.is_some();
+            (
+                first.unwrap_or_else(|| image.clone()),
+                second.unwrap_or_else(|| image.clone()),
+                moved,
+            )
         };
         // The loop runs from the child the parent's entry fed into the
         // other: first into second on a plus half, the other way on a
@@ -968,7 +986,7 @@ pub(crate) fn site_rows<T: Decide>(
     // A half the body holds enters at its start vertex. A new half's
     // vertex may not exist before the surgery, so it enters at its
     // carrier's end, which the edge certificate pins to the vertex the
-    // surgery makes (`carrier_endpoint_start` / `_end`).
+    // surgery makes (`geom_brep::CertifyRead::EndpointStart` / `_end`).
     let traversal = |at: SiteHalf| -> SiteTraversal<T> {
         match at {
             SiteHalf::Existing(he) => {
@@ -1204,7 +1222,7 @@ pub(crate) fn apply_site_rows<T: Decide>(
 /// `Ok(None)` where the half stores no image or its ends do not meet.
 ///
 /// Whether the ends meet is decided in 3-D, as the distance between the
-/// edge's two vertices (`pcurve_turn_closes`): the joint decision
+/// edge's two vertices (`PcurveSiteRead::TurnCloses`): the joint decision
 /// ([`decide_joint`]) takes the coincidence of the two points it joins as
 /// given, so it is not asked until the coincidence is decided. Where they
 /// meet, the turn is decided at that point as every joint is.
@@ -1236,10 +1254,14 @@ pub(crate) fn turn_element<T: geom_brep::ScalarLanes>(
     };
     let chart = DescribedChart::of(&surface);
     let (start, end) = edge_vertex_points(body, half_edge);
-    match decide("pcurve_turn_closes", Margin::of(start.distance(end)), band) {
+    match decide(
+        PcurveSiteRead::TurnCloses,
+        Margin::of(start.distance(end)),
+        band,
+    ) {
         Ok(Sign::Zero) => {}
         Ok(Sign::Positive | Sign::Negative) => return Ok(None),
-        Err(cause) => return Err(Some(cause)),
+        Err(cause) => return Err(Some(cause.erased())),
     }
     let (t0, t1) = row.params();
     let (entry_t, exit_t) = entry_exit(is_plus(body, half_edge), t0, t1);

@@ -7,6 +7,11 @@ opened: 2026-12-20
 priority: P3
 ---
 
+**2026-12-23, `embed/rest-feet-run`:** `by_projection` is gone, and the
+projection stays: `part_distance::by_feet` reads a straight part over a
+plane by `plane_feet`, through the same frame and at the same width. What it
+holds back is as below.
+
 Found by `embed/rest-trim-bound` (the placement, @ 48f75dc8b6) at the
 ε sweep's 1e-12. Nothing here is unsound: a wider projection only
 leaves the placement undecided, and the pair is then read by the
@@ -22,7 +27,7 @@ carrier's frame: `p − n·((p − o)·n)` (its `project` closure). At the
 point is about as wide as that width times the lever `|p − o|` from
 the frame's origin. Where the lever is long and a rest's margin past
 the trim's certified error is small, the projection is as wide as the
-margin, and `cell_region::near_region_lifted` cannot clear the stop.
+margin, and `cell_region::near_is_free` cannot clear the stop.
 The rest then reads `Undecided Floor`.
 
 **Measured: the limit goes as `s·ε`.** On the slotted pyramid

@@ -10,8 +10,8 @@
 use std::sync::{Arc, Mutex};
 
 use editor_core::{
-    AssertionVerdict, EvalOptions, EvalOutcome, Evaluation, NodeResult, ResolveFailure,
-    ResolveFault, ValuePayload, VarDecl, VarRef,
+    AssertionVerdict, EvalOptions, EvalOutcome, Evaluation, ResolveFailure, ResolveFault, Stand,
+    ValuePayload, VarDecl, VarRef,
 };
 use pncad::analysis::{ClearanceAnswer, ClearanceMemo, ClearanceOutcome, clearances_at_nominal};
 use pncad::document::{
@@ -86,19 +86,19 @@ fn whole(
     asserted(doc)
         .into_iter()
         .map(|assertion| {
-            let answer = match ev.result(assertion) {
-                Some(NodeResult::Ok(v)) => match &v.payload {
+            let answer = match ev.stand(assertion) {
+                Ok(Stand::Value(v)) => match &v.payload {
                     ValuePayload::Assertion(AssertionVerdict::Clearance(report)) => {
                         ClearanceOutcome::of(report.verdict(), Speaker::of(doc))
                     }
                     other => panic!("not a clearance: {}", other.kind_name()),
                 },
-                Some(NodeResult::Members(_)) => ClearanceOutcome::over_members(doc, assertion),
-                _ => ClearanceOutcome::Unanswered {
+                Ok(Stand::Family(_)) => ClearanceOutcome::over_members(doc, assertion),
+                Err(_) => ClearanceOutcome::Unanswered {
                     sentence: ev
                         .node_error(assertion)
                         .expect("a failure has an error")
-                        .kind_spoken(doc),
+                        .kind_spoken(doc, &ev),
                 },
             };
             ClearanceAnswer { assertion, answer }
@@ -535,8 +535,8 @@ fn a_whole_run_keeps_a_verdict_over_a_part_whose_file_moved() {
     };
     let violated = |ev: &Evaluation<Interval>| {
         matches!(
-            ev.result(stated),
-            Some(NodeResult::Ok(v)) if matches!(
+            ev.stand(stated),
+            Ok(Stand::Value(v)) if matches!(
                 &v.payload,
                 ValuePayload::Assertion(AssertionVerdict::Clearance(report))
                     if matches!(
@@ -547,11 +547,11 @@ fn a_whole_run_keeps_a_verdict_over_a_part_whose_file_moved() {
         )
     };
     let first = run(None, &opts);
-    assert!(violated(&first), "2 mm apart: {:?}", first.result(stated));
+    assert!(violated(&first), "2 mm apart: {:?}", first.stand(stated));
     store.insert(part(0.028, tol), tol);
     let moved = crate::fixture::resolver::with_resolver(store.clone());
     let kept = run(Some(&first), &moved);
-    assert!(violated(&kept), "kept: {:?}", kept.result(stated));
+    assert!(violated(&kept), "kept: {:?}", kept.stand(stated));
     assert_eq!(kept.recomputed, 0, "and nothing ran");
     assert!(
         run(None, &moved).node_error(stated).is_some(),

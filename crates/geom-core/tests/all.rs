@@ -61,6 +61,8 @@ mod a_drives_table_and_what_is_outside_it;
 mod a_nodes_answer_at_the_symbolic_scalar_is_its_own;
 #[path = "a_plane_direction_crosses_a_records_map_as_lifted_does.rs"]
 mod a_plane_direction_crosses_a_records_map_as_lifted_does;
+#[path = "a_point_reads_its_foot_on_an_axis_to_its_own_digits.rs"]
+mod a_point_reads_its_foot_on_an_axis_to_its_own_digits;
 #[path = "a_value_with_no_expression_is_named_where_it_was_minted.rs"]
 mod a_value_with_no_expression_is_named_where_it_was_minted;
 #[path = "ambiguity_k_env.rs"]
@@ -77,8 +79,6 @@ mod cert3r1_probes;
 mod certification_door_differential;
 #[path = "certified_door.rs"]
 mod certified_door;
-#[path = "certified_endpoint_census.rs"]
-mod certified_endpoint_census;
 #[path = "coeffs_bit_identity.rs"]
 mod coeffs_bit_identity;
 #[path = "coeffs_bit_identity_ext.rs"]

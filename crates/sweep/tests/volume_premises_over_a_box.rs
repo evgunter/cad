@@ -16,16 +16,17 @@
 //! a radius as a boxed parameter, or a datum written wrong.
 //!
 //! A cone has no row. Its walk refuses over a box at
-//! `props_chart_junction_closed` before any premise is read again
+//! `geom_brep::ChartLoopRead::JunctionClosed` before any premise is read again
 //! (`work/nearpoint/a-cones-chart-junction-gap-is-wide-over-a-box-on-its-axial-position.md`),
 //! and so do a cylinder bounded by rulings and a sphere of boxed
-//! radius, at `props_meridian_on_surface`
+//! radius, at `geom_brep::MeridianRead::OnSurface`
 //! (`work/boxfinish/a-radial-distance-and-a-rulings-azimuth-recover-the-radius-through-a-root.md`)
-//! and `props_sphere_circle_fit`
+//! and `geom_brep::SphereFaceRead::CircleFit`
 //! (`work/boxfinish/a-spheres-circle-fit-recovers-the-radius-through-a-root.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::cell::Cell;
+use geom_core::test_support::RawEnds as _;
 
 use geom_core::{
     CertifiedBounds, Interval, ParamSymbol, Point2, Real, RigidMotion, Sym, SymBudget, Tol, Vec3,
@@ -159,8 +160,8 @@ const WALLS: [Wall; 3] = [Wall::Cylinder, Wall::Torus, Wall::Sphere];
 /// The premise the closed form run again loses over a box on `wall`.
 fn lost(wall: Wall) -> &'static str {
     match wall {
-        Wall::Cylinder | Wall::Torus => "props_rim_fit",
-        Wall::Sphere => "props_sphere_circle_on",
+        Wall::Cylinder | Wall::Torus => geom_brep::RimRead::Fit.key(),
+        Wall::Sphere => geom_brep::SphereFaceRead::CircleOn.key(),
     }
 }
 
@@ -194,7 +195,7 @@ fn ceiling(wall: Wall) -> f64 {
 ///
 /// Red where every scalar reads the re-derivation (the closed form run
 /// again over the lifted geometry): the walk refuses
-/// `VolumeUncomputable` at `props_rim_fit` `[-0.1, 0.1]` on the
+/// `VolumeUncomputable` at `geom_brep::RimRead::Fit` `[-0.1, 0.1]` on the
 /// cylinder.
 ///
 /// The bracket held is the sum's value channel
@@ -419,7 +420,7 @@ fn false_premise<T: CertifiedPolicy + CertifiedBounds>(
     let c = T::from_f64;
     match named {
         // The wall's radius is not its rims'.
-        "props_rim_fit" => restated(
+        n if n == geom_brep::RimRead::Fit.key() => restated(
             seamless_drum::<T>(R, 1.0, tol),
             &[
                 (Some(Stored::Surface), R, r + c(OFF)),
@@ -428,7 +429,7 @@ fn false_premise<T: CertifiedPolicy + CertifiedBounds>(
             ],
         ),
         // Both rims' centres stand off the wall's axis.
-        "props_cylinder_circle_off_axis" => restated(
+        n if n == geom_brep::CylinderFaceRead::CircleOffAxis.key() => restated(
             placed_drum::<T>(tol),
             &[
                 (Some(Stored::Curve), 7.0, c(7.0 + OFF)),
@@ -437,7 +438,7 @@ fn false_premise<T: CertifiedPolicy + CertifiedBounds>(
             ],
         ),
         // One ruling stands outside the wall.
-        "props_meridian_on_surface" => restated(
+        n if n == geom_brep::MeridianRead::OnSurface.key() => restated(
             ruled_cylinder::<T>(tol),
             &[(Some(Stored::Curve), -R, c(-R - OFF))],
         ),
@@ -455,15 +456,17 @@ fn refusal_of<V: core::fmt::Debug>(read: &Result<V, topo::MassPropsError>) -> (S
         .into_iter()
         .find(|kind| text.contains(kind))
         .unwrap_or("other");
-    let named = text.split('"').find(|part| part.starts_with("props_"));
+    let named = text
+        .split('"')
+        .find(|part| geom_brep::props::decided_by_props(part));
     (kind.into(), named.unwrap_or("none").into())
 }
 
 /// **A face whose premise is false at every member is refused at every
 /// scalar, the premise named, with the refusal's kind as it is today**:
-/// a wall whose radius is not its rims' (`props_rim_fit`), rims whose
-/// centres stand off the axis (`props_cylinder_circle_off_axis`) and a
-/// ruling off the wall (`props_meridian_on_surface`), each by a
+/// a wall whose radius is not its rims' (`geom_brep::RimRead::Fit`), rims whose
+/// centres stand off the axis (`geom_brep::CylinderFaceRead::CircleOffAxis`) and a
+/// ruling off the wall (`geom_brep::MeridianRead::OnSurface`), each by a
 /// thousandth.
 ///
 /// At an exact parameter (`f64`, the interval scalar, the symbolic
@@ -474,13 +477,13 @@ fn refusal_of<V: core::fmt::Debug>(read: &Result<V, topo::MassPropsError>) -> (S
 /// nonzero constant over the box, and the refusal is definite again. The
 /// wall off its rims is read there at the interval scalar and at the
 /// symbolic one; the rims off the axis at the symbolic one only, since
-/// the interval scalar refuses the true `props_rim_fit` first. The ruling is read at an exact parameter only, since a ruled
+/// the interval scalar refuses the true `geom_brep::RimRead::Fit` first. The ruling is read at an exact parameter only, since a ruled
 /// wall's true premise is not yet read over a box (the module's last
 /// paragraph).
 ///
-/// `props_rim_center_on_axis` has no row of its own: it measures the
+/// `geom_brep::RimRead::CenterOnAxis` has no row of its own: it measures the
 /// rim centre's distance from the axis, the quantity
-/// `props_cylinder_circle_off_axis` is asked for first, so no body is
+/// `geom_brep::CylinderFaceRead::CircleOffAxis` is asked for first, so no body is
 /// false on it alone.
 ///
 /// Red, for each premise, where `cylinder_boundary` does not ask it
@@ -499,9 +502,17 @@ fn a_false_premise_is_refused_at_every_scalar() {
     // Each premise with its kind over the box at the interval scalar and
     // at the symbolic one, where it is read there.
     for (named, at_interval, at_symbolic) in [
-        ("props_rim_fit", Some("Escalated"), Some("OffSurface")),
-        ("props_cylinder_circle_off_axis", None, Some("OffSurface")),
-        ("props_meridian_on_surface", None, None),
+        (
+            geom_brep::RimRead::Fit.key(),
+            Some("Escalated"),
+            Some("OffSurface"),
+        ),
+        (
+            geom_brep::CylinderFaceRead::CircleOffAxis.key(),
+            None,
+            Some("OffSurface"),
+        ),
+        (geom_brep::MeridianRead::OnSurface.key(), None, None),
     ] {
         let (body, hits) = false_premise::<f64>(named, R, tol);
         assert!(hits > 0, "{named}: the table restated nothing");
@@ -550,7 +561,7 @@ fn a_false_premise_is_refused_at_every_scalar() {
 /// **A rim that fits its wall only at the nominal is not accepted over a
 /// box that separates them**: the rims' radius and the wall's are two
 /// parameters over one box. Their difference is no identity, so the
-/// symbolic scalar leaves `props_rim_fit` open, and the walk refuses
+/// symbolic scalar leaves `geom_brep::RimRead::Fit` open, and the walk refuses
 /// before anything is read off it. The same body at the nominal, where
 /// the two are equal, reads its volume.
 ///
@@ -590,8 +601,8 @@ fn a_rim_that_fits_only_at_the_nominal_is_not_accepted_over_a_box() {
         };
         let text = format!("{refusal:?}");
         assert!(
-            text.contains("Escalated") && text.contains("props_rim_fit"),
-            "refused, but not as an open props_rim_fit: {text}"
+            text.contains("Escalated") && text.contains(geom_brep::RimRead::Fit.key()),
+            "refused, but not as an open geom_brep::RimRead::Fit: {text}"
         );
     });
 }

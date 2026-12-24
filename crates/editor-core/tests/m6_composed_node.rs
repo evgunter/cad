@@ -40,8 +40,7 @@ use std::collections::BTreeSet;
 
 use corpus::die_composed;
 use editor_core::{
-    CancelToken, DocEdit, EntityKind, EvalOptions, Node, NodeResult, RoleSeg, StableName, apply,
-    evaluate,
+    CancelToken, DocEdit, EntityKind, EvalOptions, Node, RoleSeg, StableName, apply, evaluate,
 };
 use geom_core::Tol;
 
@@ -145,8 +144,8 @@ fn the_composed_die_recipe_evaluates() {
     let doc = die_composed::document();
     let ev = eval(&doc.doc);
     let result = doc.result.expect("the document names its result");
-    match ev.nodes.get(&result) {
-        Some(NodeResult::Ok(_)) => {}
+    match ev.usable(result) {
+        Ok(_) => {}
         other => panic!("the composed die must evaluate, got {other:?}"),
     }
 }
@@ -193,10 +192,10 @@ fn every_edge_selected_builds_what_the_selection_without_the_meridians_builds() 
     .expect("inserting a fillet of every edge");
     let all_round = applied.record.minted.expect("an insert mints an id");
     let ev = eval(&applied.doc);
-    let Some(NodeResult::Ok(_)) = ev.nodes.get(&all_round) else {
+    let Ok(_) = ev.usable(all_round) else {
         panic!(
             "the fillet of every edge must build, got {:?}",
-            ev.nodes.get(&all_round)
+            ev.stand(all_round)
         );
     };
     let bands: Vec<String> = ev
@@ -308,7 +307,7 @@ fn the_surgery_names_every_entity_of_the_composed_die() {
     let doc = die_composed::document();
     let ev = eval(&doc.doc);
     let result = doc.result.expect("a result");
-    let Some(NodeResult::Ok(v)) = ev.nodes.get(&result) else {
+    let Ok(v) = ev.usable(result) else {
         panic!("the composed die evaluates")
     };
     let editor_core::ValuePayload::Body(body) = &v.payload else {
@@ -388,8 +387,8 @@ fn the_selection_survives_the_corpus_bump_and_names_stay_covariant() {
 
     // The bump really recomputes the fillet's cone.
     let result = doc.result.expect("a result");
-    match after.nodes.get(&result) {
-        Some(NodeResult::Ok(_)) => {}
+    match after.usable(result) {
+        Ok(_) => {}
         other => panic!("the bumped composed die must evaluate, got {other:?}"),
     }
     // The selection is untouched by the bump — a `SetParam` is not a

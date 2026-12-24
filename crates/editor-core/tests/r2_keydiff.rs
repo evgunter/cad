@@ -15,7 +15,7 @@ use crate::fixture;
 use editor_core::UnitSym;
 use editor_core::{
     CancelToken, Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, FreeVar, Node,
-    NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId, VarName, apply, evaluate,
+    ProfileDoc, ProfileProgram, RecipeNodeId, VarName, apply, evaluate,
 };
 use fixture::len;
 use geom_core::Tol;
@@ -118,13 +118,13 @@ fn r2_measure_free_content_keys() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let mut ids: Vec<RecipeNodeId> = ev.nodes.keys().copied().collect();
+    let mut ids: Vec<RecipeNodeId> = ev.stands().map(|(id, _)| id).collect();
     ids.sort();
     for id in ids {
-        match ev.nodes.get(&id) {
-            Some(NodeResult::Ok(v)) => println!("R2KEY {} {:032x}", id.0, v.content_key.0),
+        match ev.usable(id) {
+            Ok(v) => println!("R2KEY {} {:032x}", id.0, v.content_key.0),
             other => println!("R2KEY {} FAILED {other:?}", id.0),
         }
     }
-    assert!(!ev.nodes.is_empty(), "the document evaluated");
+    assert!(ev.stands().next().is_some(), "the document evaluated");
 }

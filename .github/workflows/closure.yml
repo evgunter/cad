@@ -31,9 +31,9 @@ jobs:
   closure:
     name: closure tests (outside the gate)
     runs-on: ubuntu-latest
-    # The quoted word is the busy-mode switch, `normal` or `busy`: set it with
-    # `scripts/ci-busy.py on|off`, whose header says what the mode does.
-    if: github.event.pull_request.draft != true && 'busy' != 'busy'
+    # The quoted word is CI's mode, `normal`, `mindful` or `busy`: set it with
+    # `scripts/ci-busy.py <word>`, whose header says what it does.
+    if: github.event.pull_request.draft != true && 'mindful' != 'busy'
     timeout-minutes: 120
     # At most ten of these hold or wait for a runner at once, across every
     # PR, so the runs no merge waits for queue behind each other and not in
@@ -74,6 +74,14 @@ jobs:
         id: classify
         run: |
           set -o pipefail
+          # The `if:` above was read when the run was created, so a run that
+          # waited reads the mode again, off main as this checkout fetched it.
+          # If it cannot be read, the run goes on.
+          if mode="$(git show origin/main:.github/workflows/closure.yml | python3 scripts/ci-busy.py status --stdin)" \
+            && [ "$mode" = busy ]; then
+            echo "stood_down=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           scripts/ci-filter.py --base "$(git rev-parse HEAD^1)" > filter.out
           grep -E '^(TIER|SEEDS|PKGS|GATE_SCOPE|CLOSURE_SCOPE)=' filter.out
           grep -E '^(CLOSURE_SCOPE|TEST_FILTER)=' filter.out >> "$GITHUB_OUTPUT"
@@ -84,6 +92,13 @@ jobs:
           else
             echo "Testing outside the gate: $scope" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+      # `ci-busy.py demand` counts the runs in which this step ran, by its name.
+      - name: 'stood down: CI is in busy mode'
+        if: steps.classify.outputs.stood_down == 'true'
+        run: |
+          line="Nothing was tested: CI went into busy mode while this run waited, and closure tests do not run in it."
+          echo "::notice title=closure stood down::$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
       - uses: dtolnay/rust-toolchain@stable
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
       - uses: Swatinem/rust-cache@v2
@@ -101,6 +116,10 @@ jobs:
             echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
+      # After rust-cache too, which hashes the manifests this edits.
+      - name: a crate's unit-test harness does not wait for its own library
+        if: steps.classify.outputs.CLOSURE_SCOPE != ''
+        run: python3 scripts/cut-self-edges.py
       - name: install cargo-nextest (pinned, official prebuilt)
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
         uses: ./.github/actions/install-nextest

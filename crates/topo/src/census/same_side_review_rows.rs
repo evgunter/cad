@@ -587,10 +587,9 @@ fn a_boxed_brick_in_a_hole_reads_apart_only_where_every_member_is() {
 /// tops of two prisms share the unit square, on a carrier Door 1 read in
 /// band, the second reaching a unit further one way and three zeros
 /// further the other: a match of their vertices is undecided at one corner
-/// and decided apart at another. From three of the corners the loops can
-/// start at, the faces' own reading finds the shared area and nothing is
-/// left escalated. From the first the region walk itself ends in band, and
-/// that is the refusal. Red where a rotation ends undecided at its first
+/// and decided apart at another. Whichever corner the loops start at, the
+/// refusal is the outlines', which read the edges three zeros apart, and
+/// never a match's. Red where a rotation ends undecided at its first
 /// undecided vertex, before the ones after it are read.
 #[test]
 fn a_match_decided_apart_hides_no_reading_after_it() {
@@ -632,13 +631,13 @@ fn a_match_decided_apart_hides_no_reading_after_it() {
         });
         (read, bracket.finish().escalations.len())
     };
-    let reads: Vec<(Reading, usize)> = (0..4).map(read).collect();
-    let [(first, _), rest @ ..] = &reads[..] else {
-        panic!("four starts");
-    };
-    assert!(
-        matches!(first, Err(cause) if cause.contains("chart_region_collinear_offset")),
-        "{first:?}"
-    );
-    assert_eq!(rest, vec![(Ok(true), 0); 3]);
+    for start in 0..4 {
+        let (said, escalated) = read(start);
+        assert!(
+            matches!(&said, Err(cause) if cause.contains("geom_brep::OutlineRead::")),
+            "start {start}: {said:?}"
+        );
+        // One for each order the faces are asked in.
+        assert_eq!(escalated, 2, "start {start}");
+    }
 }

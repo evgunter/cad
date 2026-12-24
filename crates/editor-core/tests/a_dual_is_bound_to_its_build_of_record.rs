@@ -9,8 +9,9 @@
 
 #![allow(clippy::panic, clippy::expect_used)]
 
+use crate::fixture::own_failure;
 use editor_core::{
-    CancelToken, EvalOptions, EvalOutcome, Evaluation, NodeError, NodeErrorKind, NodeResult,
+    CancelToken, EvalOptions, EvalOutcome, Evaluation, NodeError, NodeErrorKind, NodeStanding,
     RecordMispairing, evaluate, evaluate_recorded,
 };
 use geom_core::{Dual64, Tol};
@@ -62,9 +63,8 @@ fn a_chain_of(label: &str) -> (editor_core::ProfileDoc, editor_core::RecipeNodeI
     assert!(
         record.order.len() >= 2
             && record
-                .nodes
-                .values()
-                .all(|r| matches!(r, NodeResult::Ok(_))),
+                .stands()
+                .all(|(_, r)| matches!(r, Ok(editor_core::Stand::Value(_)))),
         "the chain builds"
     );
     let first = record.order[0];
@@ -84,11 +84,11 @@ fn a_node_the_record_refused_is_refused_at_the_dual() {
     let (doc, first) = a_chain();
     let mut record = nominal(&doc);
     let clean = dual(&doc, &record);
-    for (id, r) in &clean.nodes {
+    for (id, _) in clean.stands() {
         assert!(
             !matches!(
-                r,
-                NodeResult::Failed(NodeError {
+                own_failure(&clean, id),
+                Some(NodeError {
                     kind: NodeErrorKind::RecordRefused,
                     ..
                 })
@@ -98,38 +98,35 @@ fn a_node_the_record_refused_is_refused_at_the_dual() {
     }
     // The record refuses its first node, as a tier-3 refusal at the
     // base scalar would.
-    let NodeResult::Ok(_) = record.nodes[&first] else {
+    let Ok(_) = record.usable(first) else {
         unreachable!("the chain builds")
     };
-    record.nodes.insert(
-        first,
-        NodeResult::Failed(NodeError {
-            node: first,
-            kind: NodeErrorKind::MissingInput { input: first },
-            escalations: Default::default(),
-            verdicts: std::sync::Arc::default(),
-            marks: std::sync::Arc::default(),
-            sym: std::sync::Arc::default(),
-            keys: None,
-        }),
-    );
+    record.plant_failure(NodeError {
+        node: first,
+        kind: NodeErrorKind::MissingInput { input: first },
+        escalations: Default::default(),
+        verdicts: std::sync::Arc::default(),
+        marks: std::sync::Arc::default(),
+        sym: std::sync::Arc::default(),
+        keys: None,
+    });
     let bound = dual(&doc, &record);
     assert!(
         matches!(
-            bound.nodes[&first],
-            NodeResult::Failed(NodeError { kind: NodeErrorKind::RecordRefused, node, .. })
-                if node == first
+            own_failure(&bound, first),
+            Some(NodeError { kind: NodeErrorKind::RecordRefused, node, .. })
+                if *node == first
         ),
         "the record's refusal is the dual's: {:?}",
-        bound.nodes[&first]
+        bound.stand(first)
     );
     // Every other node either built, as at the record, or is poisoned
     // through the refused one: nothing else refuses.
     let mut poisoned = 0;
-    for (id, r) in bound.nodes.iter().filter(|(id, _)| **id != first) {
+    for (id, r) in bound.stands().filter(|(id, _)| *id != first) {
         match r {
-            NodeResult::Ok(_) => {}
-            NodeResult::Poisoned { through } if *through == first => poisoned += 1,
+            Ok(editor_core::Stand::Value(_)) => {}
+            Err(NodeStanding::Poisoned { through, .. }) if through == first => poisoned += 1,
             other => panic!("node {id:?}: {other:?}"),
         }
     }
@@ -148,12 +145,12 @@ fn a_record_of_another_document_refuses_every_node() {
     let (a, b) = (&a, &b);
     let foreign = nominal(b);
     let bound = dual(a, &foreign);
-    assert!(!bound.nodes.is_empty(), "the document has nodes");
-    for (id, r) in &bound.nodes {
+    assert!(bound.stands().next().is_some(), "the document has nodes");
+    for (id, r) in bound.stands() {
         assert!(
             matches!(
-                r,
-                NodeResult::Failed(NodeError {
+                own_failure(&bound, id),
+                Some(NodeError {
                     kind: NodeErrorKind::RecordMispaired(RecordMispairing::Document {
                         expected,
                         found,
@@ -168,12 +165,12 @@ fn a_record_of_another_document_refuses_every_node() {
 
 /// Every node of `bound` refused as `RecordMispaired(why)`.
 fn every_node_mispaired(bound: &Evaluation<Dual64>, why: &RecordMispairing) {
-    assert!(!bound.nodes.is_empty(), "the document has nodes");
-    for (id, r) in &bound.nodes {
+    assert!(bound.stands().next().is_some(), "the document has nodes");
+    for (id, r) in bound.stands() {
         assert!(
             matches!(
-                r,
-                NodeResult::Failed(NodeError { kind: NodeErrorKind::RecordMispaired(m), .. })
+                own_failure(bound, id),
+                Some(NodeError { kind: NodeErrorKind::RecordMispaired(m), .. })
                     if m == why
             ),
             "node {id:?}: {r:?}, expected {why:?}"
@@ -222,21 +219,21 @@ fn a_node_a_canceled_record_never_reached_is_refused_at_the_dual() {
     let mut record = nominal(&doc);
     let last = *record.order.last().expect("the chain has nodes");
     assert_ne!(last, first, "the chain has two nodes");
-    record.nodes.remove(&last);
+    record.forget_node(last);
     record.outcome = EvalOutcome::Canceled;
     let bound = dual(&doc, &record);
     assert!(
         matches!(
-            bound.nodes[&last],
-            NodeResult::Failed(NodeError { kind: NodeErrorKind::RecordRefused, node, .. })
-                if node == last
+            own_failure(&bound, last),
+            Some(NodeError { kind: NodeErrorKind::RecordRefused, node, .. })
+                if *node == last
         ),
         "the node the record never reached: {:?}",
-        bound.nodes[&last]
+        bound.stand(last)
     );
     assert!(
-        matches!(bound.nodes[&first], NodeResult::Ok(_)),
+        matches!(bound.stand(first), Ok(editor_core::Stand::Value(_))),
         "the node the record built is the dual's own: {:?}",
-        bound.nodes[&first]
+        bound.stand(first)
     );
 }

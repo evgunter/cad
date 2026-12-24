@@ -9,10 +9,12 @@
 
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds as _, Interval, RigidMotion, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, RigidMotion, Vec3};
 
 use super::carry_rows::{band, pt};
 use super::rest_rows::at_rest;
+use crate::PlaneNurbsRefusal;
 use crate::certify::{CertCheck, CertifyError};
 use crate::ssi::residual::ImplicitForm;
 
@@ -189,13 +191,18 @@ fn off_the_start(off: f64) -> [f64; 3] {
 /// is that node's end ([`crate::ssi::node::end_at_side`],
 /// [`crate::ssi::node::node_end`]).
 fn step(rim: &Rim, lean: [f64; 3], by: &RigidMotion<f64>) -> (Interval, bool) {
+    step_at(rim, lean, (0.0, 0.0), by)
+}
+
+/// [`step`], from the wall's corner `end`.
+fn step_at(rim: &Rim, lean: [f64; 3], end: (f64, f64), by: &RigidMotion<f64>) -> (Interval, bool) {
     let wall = leaning(rim, lean).map_points(|p| by.transform_point(p));
     let form = ImplicitForm::of(&moved(&rim.partner, by)).expect("the partner's form");
     let charted = crate::ssi::ChartedNurbs::mint(&wall).expect("the wall mints");
-    let (jets, start) = (charted.boxes(), (0.0, 0.0));
-    let read = crate::ssi::node::end_at_side(jets, &form, (start, jets.domain()), band())
-        .expect("the start reads a node");
-    let at = (start, charted.speeds().pad(1.0), jets.domain());
+    let jets = charted.boxes();
+    let read = crate::ssi::node::end_at_side(jets, &form, (end, jets.domain()), band())
+        .expect("the end reads a node");
+    let at = (end, charted.speeds().pad(1.0), jets.domain());
     let node = crate::ssi::node::node_end(jets, &form, at, band());
     (read.step, node.is_some())
 }
@@ -251,6 +258,63 @@ fn a_rim_nearly_tangent_at_an_end_is_read_by_its_distance_from_the_node() {
     }
 }
 
+/// **The same at the rim's far end beside a sphere**, the node 0.9 ε past
+/// it, 0.9 ε inside it, and 0.9 ε inside it with the rim tangent at its
+/// start too. Red at ε 1e-12 against a reading at a point taken in the
+/// partner's seat
+/// ([`ImplicitForm::seated_over`](crate::ssi::residual::ImplicitForm::seated_over)),
+/// whose rounding takes the step past ε.
+#[test]
+fn a_spheres_rim_nearly_tangent_at_its_far_end_certifies() {
+    let off = 0.9 * band().zero() * 0.5 * LEAN / R;
+    let sphere = rims().into_iter().find(|rim| rim.what == "the sphere");
+    let (sphere, at_rest) = (sphere.expect("a sphere"), RigidMotion::identity());
+    for (what, lean) in [
+        ("past the end", [LEAN, 0.5 * LEAN, off]),
+        ("inside the end", [LEAN, 0.5 * LEAN, -off]),
+        (
+            "inside the end, tangent at the start",
+            [0.0, 0.5 * LEAN, -off],
+        ),
+    ] {
+        let got = read(&sphere, lean, &at_rest);
+        assert!(got.is_ok(), "the node 0.9 ε {what}: {got:?}");
+    }
+}
+
+/// **A turned rim that meets its wall at a slope falling to 4e-5
+/// certifies**, its node 0.3 mm off its start, beside a sphere and a cone.
+/// At ε 1e-12 its tube is not proved one arc
+/// (`work/sectarms/a-turned-transversal-rim-certifies-at-1e-10-and-refuses-at-1e-12.md`).
+/// Red at ε 1e-6 against the frames at a window's corners taken as readings at
+/// a point (`crate::ssi::enclose`'s `along_at_corners`): the whole window
+/// is read in them, so they are seats.
+#[test]
+fn a_turned_rim_whose_node_is_past_its_start_certifies() {
+    let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the turn's axis", band());
+    let by = RigidMotion::rotation(axis.unwrap(), 0.7).expect("a rotation");
+    for rim in rims() {
+        if !["the sphere", "the cone"].contains(&rim.what) {
+            continue;
+        }
+        let got = read(&rim, off_the_start(3e-4), &by);
+        if band().zero() <= 1e-12 {
+            assert!(
+                matches!(
+                    got,
+                    Err(CertifyError::PlaneNurbs(
+                        PlaneNurbsRefusal::TubeNotOneArc { .. }
+                    ))
+                ),
+                "{}: {got:?}",
+                rim.what
+            );
+            continue;
+        }
+        assert!(got.is_ok(), "{}: {got:?}", rim.what);
+    }
+}
+
 /// **A rim tangent to its wall between its ends refuses**: where a sample
 /// stands on the tangency, as its angle; between the samples, as a tube
 /// that straddles; and beside a tangent end, the same, as near as 0.02 of
@@ -277,16 +341,65 @@ fn a_rim_tangent_to_its_wall_between_its_ends_refuses() {
     }
 }
 
+/// How much of `∇φ` at a rim's end, a unit normal on a unit tangent, the
+/// interval operations it is read by can widen each way, in units of
+/// `2⁻⁵²`, one a rounded endpoint (`geom_core::interval`), with every
+/// vector at the length one it is read at.
+/// - The normal and the tangent read in the world's frame and multiplied, 24: the
+///   partner's centre 4 and its gradient 5, the wall's slope off its
+///   control points 12, and their dot product 3.
+/// - The turned pair's own storage, 6: the turn rounds the wall's points
+///   and the partner's frame, 3 each.
+const END_ROUNDINGS: f64 = 24.0 + 6.0;
+
+/// The most a rigid map of the pair moves the step off the rim's end, in
+/// metres: [`END_ROUNDINGS`] through the inverse of `φ`'s Hessian there,
+/// in metres per metre² along the rim and up the wall. The rim lies on
+/// both surfaces, so the entry along it is zero; the mixed one is the
+/// slope the wall gains a metre along it ([`off_the_start`]), `h`; and up
+/// the wall, which is straight, stands the partner's own curvature along
+/// its meridian, `k`. So the step's two parts are off by at most
+/// `(h + k)/h²` and `1/h` times what `∇φ` is.
+fn turned_pad(rim: &Rim) -> f64 {
+    let h = 0.5 * LEAN / (TALL * R);
+    let k = match &rim.partner {
+        Surface::Sphere { radius, .. } => 1.0 / radius.get(),
+        _ => 0.0,
+    };
+    END_ROUNDINGS * f64::EPSILON * (2.0 * h + k) / (h * h)
+}
+
+/// **An end's step on a shallow wall is its rounding in the world's frame**:
+/// the pair tangent at the rim's end with a tenth of [`LEAN`], about the
+/// slope of klein's neck, as built and turned a quarter. The node is the
+/// end, so all that is read is rounding, 1.4e-12 m beside the sphere. Read
+/// in the partner's seat it is 1.4e-11 m, and an end is a node's only
+/// where the step is within ε.
+#[test]
+fn a_shallow_end_reads_its_step_without_a_seats_rounding() {
+    let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "the turn's axis", band());
+    let quarter = RigidMotion::rotation(axis.unwrap(), std::f64::consts::FRAC_PI_2);
+    let lean = [0.1 * LEAN, 0.05 * LEAN, 0.0];
+    for by in [RigidMotion::identity(), quarter.expect("a rotation")] {
+        for rim in rims() {
+            let (step, _) = step_at(&rim, lean, (1.0, 0.0), &by);
+            assert!(step.hi() <= 5e-12, "{}: {step:?}", rim.what);
+        }
+    }
+}
+
 /// **A rigid map of the pair moves the end's reading by its rounding
 /// alone**: the node 0.5 ε off the rim's start, beside each partner, the
-/// pair turned about three axes: the step reads within `2⁻⁴⁴` m of the
-/// unturned pair's.
+/// pair turned about three axes: the step reads within [`turned_pad`] of
+/// the unturned pair's, 1.7e-13 m beside the sphere, which curves up
+/// the wall, and 3e-14 m beside the others.
 #[test]
 fn a_turned_pairs_end_reads_the_same_step() {
     let at_rest = RigidMotion::identity();
     let lean = off_the_start(0.5 * band().zero());
     for rim in rims() {
         let (still, _) = step(&rim, lean, &at_rest);
+        let pad = turned_pad(&rim);
         for (axis, angle) in [
             ([1.0, 2.0, 3.0], 0.7),
             ([-2.0, 1.0, 0.5], 1.9),
@@ -297,8 +410,7 @@ fn a_turned_pairs_end_reads_the_same_step() {
             let by = RigidMotion::rotation(axis, angle).expect("a rotation");
             let (turned, _) = step(&rim, lean, &by);
             assert!(
-                (turned.lo() - still.lo()).abs() <= 2f64.powi(-44)
-                    && (turned.hi() - still.hi()).abs() <= 2f64.powi(-44),
+                (turned.lo() - still.lo()).abs() <= pad && (turned.hi() - still.hi()).abs() <= pad,
                 "{} turned {angle}: {turned:?}, unturned {still:?}",
                 rim.what
             );
@@ -330,27 +442,32 @@ fn a_shallow_tangent_end_is_cut_past_its_box() {
 }
 
 /// **An angle the kernel cannot bound is not the faces' fault**: a wall
-/// crossing at 11° all along the rim, the pair turned 0.7 rad, refuses at
-/// 1e-6 beside the sphere and the cone on the tube's bound, the enclosure
-/// there being loose, and the refusal of an edge the kernel built ends in
-/// the kernel's limit. Under a finer band, whose tubes are narrower, the
-/// same walls certify.
+/// crossing at 0.23° all along the rim, a fiftieth of [`LEAN`]'s slope,
+/// refuses at 1e-6 beside the sphere and the cone on the tube's bound, the
+/// enclosure there being loose, and the refusal of an edge the kernel built
+/// ends in the kernel's limit. Under a finer band, whose tubes are
+/// narrower, the same walls certify. Turning the pair changes neither
+/// answer, and a wall crossing at 11° certifies turned or not.
 #[test]
 fn a_turned_walls_loose_bound_ends_in_the_kernels_limit() {
     let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the turn's axis", band());
-    let by = RigidMotion::rotation(axis.unwrap(), 0.7).expect("a rotation");
+    let turn = RigidMotion::rotation(axis.unwrap(), 0.7).expect("a rotation");
     for rim in rims() {
         if !matches!(rim.what, "the sphere" | "the cone") {
             continue;
         }
-        let got = read(&rim, [LEAN; 3], &by);
-        if band().zero() < 1e-7 {
-            assert!(got.is_ok(), "{}: {got:?}", rim.what);
-            continue;
+        for by in [RigidMotion::identity(), turn] {
+            let steep = read(&rim, [LEAN; 3], &by);
+            assert!(steep.is_ok(), "{} at 11°: {steep:?}", rim.what);
+            let got = read(&rim, [0.02 * LEAN; 3], &by);
+            if band().zero() < 1e-7 {
+                assert!(got.is_ok(), "{}: {got:?}", rim.what);
+                continue;
+            }
+            assert!(straddles(&got), "{}: {got:?}", rim.what);
+            let ending = got.unwrap_err().built_ending(false);
+            assert_eq!(ending, geom_core::KERNEL_LIMIT_RECOURSE, "{}", rim.what);
         }
-        assert!(straddles(&got), "{}: {got:?}", rim.what);
-        let ending = got.unwrap_err().built_ending(false);
-        assert_eq!(ending, geom_core::KERNEL_LIMIT_RECOURSE, "{}", rim.what);
     }
 }
 

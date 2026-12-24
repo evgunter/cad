@@ -22,9 +22,9 @@ use crate::fixture;
 use std::collections::BTreeMap;
 
 use editor_core::{
-    CancelToken, Diagnosis, DocEdit, EntityKind, Entry, EvalOptions, Evaluation, Node, ProfileDoc,
-    Qualifier, RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, StableName, diff_verdicts,
-    evaluate,
+    CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId,
+    Resolution, ResolveError, RoleSeg, RunCtx, StableName, evaluate, names::Entry,
+    names::Qualifier, resolve::Diagnosis, resolve::diff_verdicts,
 };
 use fixture::{insert, len, on_frame, step};
 use geom_core::Tol;
@@ -213,7 +213,7 @@ fn dropped_fused_vertex_identity_diagnoses_honestly() {
     let doc2 = slide(doc.clone(), placement, 0.5);
     // M5 PR 8: the scenario runs under BOTH sweep strategies. The
     // idealized (brute-force) run keeps this pin at its original
-    // strength — the disjoint prior run decides `bool_vertex_face_side`
+    // strength — the disjoint prior run decides `topo::ReduceRead::VertexFaceSide`
     // on every pair, so the fusion edit leaves recorded flip evidence
     // and the diagnosis MUST use it. The realized (production, BVH)
     // run prunes the disjoint prior's pair space EMPTY — the flip
@@ -304,7 +304,7 @@ fn fused_vertex_scenario(
         let honest_fallback = matches!(
             diagnosis,
             Diagnosis::RecipeEdit {
-                edit: editor_core::RecipeEditRef::NodeChanged { node }
+                edit: editor_core::resolve::RecipeEditRef::NodeChanged { node }
             } | Diagnosis::Parted { node, .. }
                 | Diagnosis::GroupResized { node, .. } if *node == name.node
         );

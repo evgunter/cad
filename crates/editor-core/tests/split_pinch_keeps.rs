@@ -12,8 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::fixture::{self, against, ang, axes_at, desc, insert, len, on_frame};
 use editor_core::{
-    CancelToken, EntityKey, EntityRef, Entry, EvalOptions, Evaluation, Formula, Node, ProfileDoc,
-    Qualifier, RecipeNodeId, RoleSeg, SplitHalf, StableName, evaluate,
+    CancelToken, EvalOptions, Evaluation, Formula, Node, ProfileDoc, RecipeNodeId, RoleSeg,
+    SplitHalf, StableName, evaluate, names::EntityKey, names::EntityRef, names::Entry,
+    names::Qualifier,
 };
 use geom_core::{Point3, Tol};
 
@@ -868,12 +869,12 @@ fn a_pentagons_upper_section_is_bare_below_its_apex_and_two_borders_pieces_above
         doc: &doc,
         eval: &before,
     };
-    match editor_core::resolve_with_prior(new, prior, above, &bare).unwrap() {
+    match editor_core::resolve::resolve_with_prior(new, prior, above, &bare).unwrap() {
         editor_core::Resolution::Failed(f) => assert!(
             matches!(
                 f.error,
                 editor_core::ResolveError::Vanished {
-                    diagnosis: editor_core::Diagnosis::PredicateFlip { .. },
+                    diagnosis: editor_core::resolve::Diagnosis::PredicateFlip { .. },
                     ..
                 }
             ),

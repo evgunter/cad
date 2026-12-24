@@ -5,6 +5,32 @@ use crate::{
     Told,
 };
 
+/// **A value's two ends as a row reads them**, whether or not the value
+/// certifies, `NaN` at poison. For assertions alone: production reads
+/// [`Bounds::ends`](crate::Bounds::ends), which answers the refusal.
+pub trait RawEnds: crate::SpanLocate {
+    /// The lower end.
+    fn lo(self) -> f64 {
+        raw_ends(self).0
+    }
+
+    /// The upper end.
+    fn hi(self) -> f64 {
+        raw_ends(self).1
+    }
+}
+
+impl<T: crate::SpanLocate> RawEnds for T {}
+
+fn raw_ends<T: crate::SpanLocate>(x: T) -> (f64, f64) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "place: a row states what it reads, a clamped value's ends among them"
+    )]
+    let ends = x.unasked_ends();
+    ends.unwrap_or((f64::NAN, f64::NAN))
+}
+
 /// The upper end of a reporting margin: the point margin, or the
 /// enclosure's upper end; `NaN` for a poisoned reading, which no bound
 /// comparison passes. The rows that pin a refusal's bound against a
@@ -20,8 +46,8 @@ pub fn upper(margin: MarginDiag) -> f64 {
 /// **Whether the witness band is the one the carrier-frame cost rows
 /// pin**, ε ≤ 1e-12 (PR 7131, Ev approved 2026-11-20): there each cost
 /// row pins the refusal it gives, and at ε 1e-9 and 1e-6, where the
-/// suites run it too, it builds. The one home of the rows' causes, each
-/// named by the row that pins it:
+/// suites run it too, it builds. The causes such a refusal can have,
+/// where its row names one:
 ///
 /// - **polar**: a stored frame read as its polar enclosure (decision 1).
 ///   A frame stored at `f64` a rounding off rigid reads at `Interval`
@@ -30,7 +56,9 @@ pub fn upper(margin: MarginDiag) -> f64 {
 ///   the stored entries as points) removes it.
 /// - **bracket**: a frame built at `Interval` from bracket inputs, a
 ///   rigid-motion claim (fork 274). Squaring the brackets carries the
-///   squaring's width, which main's raw, unsquared frame did not.
+///   squaring's width, which main's raw, unsquared frame did not. The
+///   width is the build's alone: check 4 reads the stored enclosure and
+///   does not square it again (`geom_brep`'s `orthonormal_chart`).
 ///   Mutant **F1X** (that squaring, at an `Exact` kind off the
 ///   stated-point path, stores the stated vectors raw) removes it.
 /// - **f64 squaring**: a frame squared at `f64` from stated directions,
@@ -40,20 +68,35 @@ pub fn upper(margin: MarginDiag) -> f64 {
 /// - **both, jointly**: polar and bracket, each alone under the band, so
 ///   A alone and F1X alone each remove it.
 ///
-/// The mutants are a patch in PR 7131's body; each row names its cause
-/// and the mutants that turn its pin red.
+/// The mutants are a patch in PR 7131's body.
 #[must_use]
 pub fn at_the_frame_cost_band(tol: Tol) -> bool {
     tol.eps() <= 1e-12
+}
+
+crate::decisions! {
+    /// **A fixture's stand-in decision**: what a row hands a door, or
+    /// writes in a hand-built cause, where which decision it is does not
+    /// matter. No production site decides under it.
+    pub enum StandIn {
+        /// A reading.
+        Reading,
+        /// A second reading, told from the first.
+        Another,
+    }
 }
 
 /// **Whether `cause` escalated `predicate` with its margin's upper end in
 /// `(lo, hi]`**: the window a frame-cost row
 /// ([`at_the_frame_cost_band`]) pins its refusal to.
 #[must_use]
-pub fn escalated(cause: &Indeterminate, predicate: &str, (lo, hi): (f64, f64)) -> bool {
+pub fn escalated(
+    cause: &Indeterminate,
+    predicate: impl crate::decision::Names,
+    (lo, hi): (f64, f64),
+) -> bool {
     let m = upper(cause.margin);
-    cause.predicate == Some(predicate) && m > lo && m <= hi
+    cause.predicate == Some(predicate.predicate()) && m > lo && m <= hi
 }
 
 /// The lower end of a reporting margin: the point margin, or the
@@ -215,7 +258,7 @@ pub fn bernstein_restriction_as_retired(
 /// than trusting ordinary ends.
 #[must_use]
 pub fn refused_point(x: f64) -> crate::Interval {
-    use crate::{Bounds as _, Real as _};
+    use crate::Real as _;
     let p = crate::Interval::from_bounds(-1.0, 1.0).sqrt() * crate::Interval::from_bounds(0.0, 0.0)
         + crate::Interval::from_bounds(x, x);
     assert!(
@@ -247,11 +290,12 @@ pub fn least_turn_band_edge(tol: Tol, arm: f64) -> f64 {
 #[cfg(feature = "probe")]
 pub mod twins {
     use crate::Sign;
+    use crate::decision::Predicate;
     use crate::k_stats::{MarginSample, SampleOutcome};
     use std::collections::BTreeMap;
 
     /// One run's samples by predicate, each list in recording order.
-    pub type Streams = BTreeMap<&'static str, Vec<MarginSample>>;
+    pub type Streams = BTreeMap<Predicate, Vec<MarginSample>>;
 
     /// `samples` grouped by predicate, in recording order.
     #[must_use]
@@ -279,7 +323,7 @@ pub mod twins {
     #[derive(Clone, Copy, Debug)]
     pub struct Twins<'a> {
         /// The predicate both streams are of, for the messages.
-        pub predicate: &'a str,
+        pub predicate: Predicate,
         /// The smaller twin's samples, in recording order.
         pub small: &'a [MarginSample],
         /// The larger twin's samples, in recording order.
@@ -290,8 +334,8 @@ pub mod twins {
         /// `predicate`'s streams in both runs; an empty stream where a run
         /// did not fire it.
         #[must_use]
-        pub fn of(predicate: &'a str, small: &'a Streams, large: &'a Streams) -> Self {
-            let read = |s: &'a Streams| s.get(predicate).map_or(&[][..], Vec::as_slice);
+        pub fn of(predicate: Predicate, small: &'a Streams, large: &'a Streams) -> Self {
+            let read = |s: &'a Streams| s.get(&predicate).map_or(&[][..], Vec::as_slice);
             Twins {
                 predicate,
                 small: read(small),
@@ -369,9 +413,16 @@ pub mod twins {
         use super::*;
         use crate::Band;
 
+        crate::decisions! {
+            /// What these samples were taken under.
+            enum SupportAsked {
+                P,
+            }
+        }
+
         fn sample(margin: f64, band: (f64, f64), outcome: SampleOutcome) -> MarginSample {
             MarginSample {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 margin,
                 band_zero: band.0,
                 band_escalate: band.1,
@@ -401,7 +452,7 @@ pub mod twins {
                 sample(0.0, linear, SampleOutcome::Definite(Sign::Zero)),
             ];
             let twins = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             };
@@ -420,7 +471,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(2e-3, linear, POS)];
             let large = [sample(2.0, linear, POS), sample(1.0, linear, POS)];
             let twins = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             };
@@ -443,7 +494,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(5e-7, least(), POS)];
             let large = [sample(1.0, linear, POS), sample(9.0, linear, POS)];
             let _ = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             }
@@ -457,7 +508,7 @@ pub mod twins {
             let small = [sample(1e-3, linear, POS), sample(2e-3, linear, POS)];
             let large = [sample(1.0, linear, POS), sample(2.0, linear, POS)];
             let _ = Twins {
-                predicate: "p",
+                predicate: SupportAsked::P.erased(),
                 small: &small,
                 large: &large,
             }
@@ -609,7 +660,6 @@ pub fn unit_gram_sign(x: f64, y: f64) -> f64 {
 /// not, each read exactly ([`unit_gram_sign`]).
 #[must_use]
 pub fn box_holds_a_unit(x: crate::Interval, y: crate::Interval) -> bool {
-    use crate::Bounds;
     let near = |i: crate::Interval| {
         if i.lo() <= 0.0 && 0.0 <= i.hi() {
             0.0

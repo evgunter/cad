@@ -11,12 +11,12 @@
 //! with ONE documented exception: **the fillet constructor's gates**
 //! ([`line_line_fillet_trims`] / [`arc_fillet_trims`]), reified
 //! predicates through the k_stats funnel. The original (#101 review
-//! MAJOR-1) is `fillet_leg_fit`, which refuses a radius whose tangent
+//! MAJOR-1) is `Gate::FilletLegFit`, which refuses a radius whose tangent
 //! points fall outside their legs, on the run's linear band; M5 S2's
-//! arc-leg corners add `fillet_leg_reach` (the corner-side extent test,
+//! arc-leg corners add `Gate::FilletLegReach` (the corner-side extent test,
 //! on the exact-order band) and, against the run's linear band,
-//! `fillet_corner_arm`,
-//! `fillet_corner_turn`, `fillet_enclosing_carrier` and the
+//! `Gate::FilletCornerArm`,
+//! `Gate::FilletCornerTurn`, `Gate::FilletEnclosingCarrier` and the
 //! `fillet_offset_*` carrier-intersection family. They are the one place sugar decides, and they decide only
 //! *which construction the author asked for* — never a geometric
 //! verdict about the finished loop, which stays
@@ -26,7 +26,8 @@
 //! that [`crate::Profile::validate`] rejects with typed errors — the
 //! sugar never guesses and never panics.
 
-use crate::gate::{Escalation, Gate, decide, decide_passing, prove};
+use crate::gate::{Escalation, Gate};
+use geom_core::k_stats::{decide, decide_passing, prove};
 use geom_core::{
     Band, BandError, Circles, Decide, Margin, Point2, Real, Sign, Tol, UnitVec2, Vec2,
 };
@@ -194,7 +195,7 @@ pub(crate) struct LineFilletTrims<T: Real> {
     /// The fillet arc's bulge tan(φ/4), by the quarter-angle identity on
     /// tan(φ/2) (see [`line_line_fillet_trims`]'s docs).
     pub bulge: T,
-    /// The incoming leg's fit classification (`fillet_leg_fit`, the
+    /// The incoming leg's fit classification (`Gate::FilletLegFit`, the
     /// run's linear band): `Positive` emits the straight piece + declared
     /// joint, `Zero` suppresses both (a run validation would not keep).
     pub fit_in: Sign,
@@ -208,7 +209,7 @@ pub(crate) struct LineFilletTrims<T: Real> {
 /// file is the ratified fillet-gate seam).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum TrimRefusal<T: Real> {
-    /// A Negative `fillet_leg_fit` on at least one leg: the tangent
+    /// A Negative `Gate::FilletLegFit` on at least one leg: the tangent
     /// setback exceeds that leg's extent. Both legs ride, in
     /// `[incoming, outgoing]` order.
     DoesNotFit {
@@ -229,7 +230,7 @@ pub(crate) enum TrimRefusal<T: Real> {
     Escalated(Escalation),
 }
 
-/// What `fillet_leg_fit` passes: a run (`Positive`) or none (`Zero`).
+/// What `Gate::FilletLegFit` passes: a run (`Positive`) or none (`Zero`).
 /// A leg the setback overruns refuses, so an overrun in band is no size a
 /// smaller tolerance keeps, and its ending offers none.
 const RUN_PASSES: geom_core::SizedPass = geom_core::SizedPass::NonNegative;
@@ -240,7 +241,7 @@ const RUN_PASSES: geom_core::SizedPass = geom_core::SizedPass::NonNegative;
 /// v₁ = corner − head, v₂ = next − corner, computes tan(φ/2), the arc
 /// bulge, the setback `σ·r·tan(φ/2)` (`sgn` the corner's decided turn
 /// as the literal ±1, the sign of tan(φ/2) wherever that decision
-/// holds, so no sign atom enters the setback), both `fillet_leg_fit` gates (on `band`, the
+/// holds, so no sign atom enters the setback), both `Gate::FilletLegFit` gates (on `band`, the
 /// run's linear band: a run validation would call degenerate is a Zero
 /// fit, and none is built), and the tangent points. The turn and the
 /// tangent points are read off `dirs`, the legs' unit directors as the
@@ -332,9 +333,9 @@ pub(crate) struct ArcFilletCandidate<T: Real> {
     /// classification ([`crate::Held::ByDecision`]); see [`OffsetCentres`].
     pub centre_held: crate::Held,
     /// The fillet arc's turn sense: the corner's decided turn
-    /// (`fillet_corner_turn`), a left turn rounding counter-clockwise.
+    /// (`Gate::FilletCornerTurn`), a left turn rounding counter-clockwise.
     pub sense: ArcSweep,
-    /// The incoming leg's `fillet_leg_fit` classification: `Positive`
+    /// The incoming leg's `Gate::FilletLegFit` classification: `Positive`
     /// emits the trimmed piece + constructed joint, `Zero` suppresses both.
     pub fit_in: Sign,
     /// The outgoing leg's fit classification, same rule.
@@ -390,7 +391,7 @@ pub(crate) struct UndecidedCandidate<T: Real> {
 /// CONSTRUCTION's diagnostics, not one caller's.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum ArcTrimRefusal<T: Real> {
-    /// `fillet_corner_arm` not Positive: no length scale, so the
+    /// `Gate::FilletCornerArm` not Positive: no length scale, so the
     /// corner's angle means nothing. Both arms ride so the door can name
     /// the shorter leg on its own channel.
     LegDegenerate {
@@ -404,7 +405,7 @@ pub(crate) enum ArcTrimRefusal<T: Real> {
         /// Their minimum — the gate's margin.
         arm: T,
     },
-    /// `fillet_corner_turn` Zero: the legs' turn at the corner, levered
+    /// `Gate::FilletCornerTurn` Zero: the legs' turn at the corner, levered
     /// by the shorter leg's arm, does not clear the band, so the side
     /// both carriers offset toward is undecided and the construction has
     /// no corner it can cut. This is the construction's statement, not a
@@ -421,7 +422,7 @@ pub(crate) enum ArcTrimRefusal<T: Real> {
         /// The lever arm the turn was levered by.
         arm: T,
     },
-    /// `fillet_enclosing_carrier` Zero: the requested radius is the
+    /// `Gate::FilletEnclosingCarrier` Zero: the requested radius is the
     /// leg's own carrier radius at tolerance, with the senses that put
     /// the fillet inside it — its signed offset radius ρ = R − σ·τ·r is
     /// within ε of zero. The fillet's centre is then the carrier's
@@ -437,7 +438,7 @@ pub(crate) enum ArcTrimRefusal<T: Real> {
         /// Its signed offset radius ρ = R − σ·τ·r, the margin decided.
         offset_radius: T,
     },
-    /// `fillet_enclosing_carrier` Negative: the requested radius demands
+    /// `Gate::FilletEnclosingCarrier` Negative: the requested radius demands
     /// the **enclosing** tangency on this leg — its signed offset radius
     /// ρ = R − σ·τ·r is negative, which is exactly σ·τ = +1 with r > R.
     /// The only circle of radius `r` tangent to a radius-R carrier with
@@ -475,7 +476,7 @@ pub(crate) enum ArcTrimRefusal<T: Real> {
         /// the class bound is all the site honestly has.
         largest_tangent_radius: Option<T>,
     },
-    /// A Negative `fillet_leg_fit` on every corner-side candidate: the
+    /// A Negative `Gate::FilletLegFit` on every corner-side candidate: the
     /// radius pushes a tangent point off the far end of a leg on each
     /// of them. EVERY such candidate is carried, in enumeration order,
     /// with both legs' numbers at the scalar; which one the refusal is
@@ -507,7 +508,7 @@ pub(crate) enum ArcTrimRefusal<T: Real> {
         /// Which way it failed.
         reason: NoCornerReason,
     },
-    /// `fillet_half_turn` not Positive: the fillet turns so nearly a
+    /// `Gate::FilletHalfTurn` not Positive: the fillet turns so nearly a
     /// half turn that its legs do not place it. Its centre is where the
     /// offset curves cross nearly tangentially, and there a rounding of
     /// either leg moves the arc's middle along its own normal by that
@@ -718,9 +719,9 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     // (4/5) the branch rule and the fit gate, one pass in candidate
     // order: a candidate survives when both tangent points lie *within*
     // their legs' corner-side extents — on the corner's side
-    // (`fillet_leg_reach`, SIGNED on both leg kinds, so "past the
+    // (`Gate::FilletLegReach`, SIGNED on both leg kinds, so "past the
     // corner" really does classify Negative) and short of the far end
-    // (`fillet_leg_fit`). Reach reads the centre ([`Leg::reach`]). Fit
+    // (`Gate::FilletLegFit`). Reach reads the centre ([`Leg::reach`]). Fit
     // reads the centre, the legs' authored ends, the fillets tangent at
     // those ends and the offset curves' other crossing ([`Leg::fit`]),
     // never a joint's place along its leg.
@@ -1174,7 +1175,7 @@ fn coincident_refusal<T: Real>(
 /// blend circle contains the leg's carrier, hence the corner. That class
 /// is permanently refused (`crates/profile/README.md`), and this
 /// function is where the refusal reads its verdict: `arc_fillet_trims`'
-/// `fillet_enclosing_carrier` gate classifies this value, so the
+/// `Gate::FilletEnclosingCarrier` gate classifies this value, so the
 /// construction's own ρ decides the class rather than a second
 /// re-derivation kept in step with this one by hand. Everything below —
 /// the offset intersections, the measured-spoke projection with its
@@ -1505,7 +1506,7 @@ impl<T: Real> Leg<T> {
                     }),
                     len,
                     // The curvature arm folded with the extent — the
-                    // `dihedral_wedge` lever-arm rule (D4 ¶1).
+                    // `geom_brep::WedgeRead::Wedge` lever-arm rule (D4 ¶1).
                     arm: len.min(radius),
                     side,
                 }
@@ -1571,7 +1572,7 @@ impl<T: Real> Leg<T> {
 
 impl<T: Real> Leg<T> {
     /// **Which side of the corner the fillet touches this leg on**, as
-    /// a margin positive on the corner side (`fillet_leg_reach`).
+    /// a margin positive on the corner side (`Gate::FilletLegReach`).
     ///
     /// On a straight leg it is the centre's projection on the leg from
     /// the corner, which is the tangent point's setback. On a circular
@@ -1596,7 +1597,7 @@ impl<T: Real> Leg<T> {
 
     /// **How the fillet of `pose` fits on this leg**, whose authored end
     /// is `end`: the joint's setback from the corner along the leg
-    /// (meters, told and not decided), the fit margin `fillet_leg_fit`
+    /// (meters, told and not decided), the fit margin `Gate::FilletLegFit`
     /// decides, the angle at a circular leg's centre from the joint to
     /// the end (told), and the centre of the fillet that ends exactly at
     /// `end` ([`Self::landed`]).
@@ -1715,7 +1716,7 @@ impl<T: Real> Leg<T> {
 struct LegFitAt<T: Real> {
     /// The joint's setback from the corner along the leg, meters.
     setback: T,
-    /// The margin `fillet_leg_fit` decides, meters.
+    /// The margin `Gate::FilletLegFit` decides, meters.
     margin: T,
     /// A circular leg's carrier radius and the angle at its centre from
     /// the joint to the leg's end.
@@ -1782,7 +1783,7 @@ impl<T: Real> Leg<T> {
         // at `Line2::circle_heights` would round it off by an ulp.
         let h = offset.side(arc.center);
         let foot = arc.center - normal * h;
-        // ρ is decided positive (`fillet_enclosing_carrier`); `h` is a
+        // ρ is decided positive (`Gate::FilletEnclosingCarrier`); `h` is a
         // side no gate decided.
         match decide(
             Gate::FilletOffsetLineCircle,

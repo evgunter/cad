@@ -21,7 +21,7 @@ use common::{along_x, displayed_face_at, plate_index, session_insert};
 use pncad::document::SlotId;
 use pncad::document::pose::PoseDef;
 use pncad::document::{
-    Dimension, Doc, DocEdit, EditError, Formula, LoopProgram, Node, NodeErrorKind, NodeResult,
+    Dimension, Doc, DocEdit, EditError, Formula, LoopProgram, Node, NodeErrorKind, NodeStanding,
     Operand, RecipeNodeId,
 };
 use pncad::geom_core::Tol;
@@ -726,7 +726,7 @@ fn a_live_mirrors_plane_re_picks_onto_another_face() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("a plane is held");
     let steps = session.history().len();
     let outcome = session.perform(op);
@@ -828,9 +828,9 @@ fn a_mirror_across_a_curved_face_refuses_typed_where_it_evaluates() {
     );
     let (image, _) = mirror_in(&mut session, mirror_op(&tools));
     let eval = session.evaluation().expect("landed");
-    let refusal = match eval.nodes.get(&image) {
-        Some(NodeResult::Failed(refusal)) => refusal,
-        other => panic!("the mirror refuses on its own row, not {other:?}"),
+    let refusal = match eval.usable(image) {
+        Err(NodeStanding::Failed { .. }) => eval.node_error(image).expect("a failed node's error"),
+        other => panic!("the mirror refuses on its own row, not {:?}", other.err()),
     };
     assert!(
         matches!(
@@ -1462,9 +1462,9 @@ fn a_mirror_over_a_variable_undoes_redoes_and_outlives_a_rename() {
         session.pump();
         let eval = session.evaluation().expect("landed");
         assert!(
-            matches!(eval.nodes.get(&image), Some(NodeResult::Failed(_))),
+            matches!(eval.usable(image), Err(NodeStanding::Failed { .. })),
             "a mirror whose variable is gone fails on its own row: {:?}",
-            eval.nodes.get(&image)
+            eval.stand(image)
         );
         let back = session.perform(SessionOp::Undo);
         assert!(back.refusal.is_none(), "{:?}", back.refusal);

@@ -232,7 +232,7 @@ pub(crate) enum Walk {
     /// verbs and their blocks' indices against the document's variable
     /// table (`Doc::block_fault`: an index that is no index, a read of
     /// it outside its block), and the path programs' open walk of the
-    /// lattice ([`crate::ProfilePayload::path_fault`]) — the questions
+    /// lattice ([`crate::program::ProfilePayload::path_fault`]) — the questions
     /// the edit door asks a program too (`[recipe.doors]`): a violation
     /// is the corrupt-file class, which no authoring surface produces.
     /// A block whose index was deleted loads, as every reader of a
@@ -414,7 +414,7 @@ enum ReadAddress {
     /// A SLOT expression, at the slot that addresses it
     /// ([`Walk::SlotRead`]).
     Slot(SlotId),
-    /// An expression no slot addresses ([`crate::node::payload_exprs`],
+    /// An expression no slot addresses ([`crate::node::payload_expr`],
     /// [`Walk::PayloadRead`]): the node is the whole address.
     Payload,
 }
@@ -522,7 +522,7 @@ fn free_vars(snapshot: &ProfileDoc) -> impl Iterator<Item = (VarId, &FreeVar)> {
 fn first_output_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
     let mut rows: std::collections::BTreeMap<(RecipeNodeId, u8), VarId> =
         std::collections::BTreeMap::new();
-    for (&id, var) in &snapshot.vars {
+    for (&id, var) in snapshot.vars.iter() {
         let Some((node, port)) = var.def().output() else {
             continue;
         };
@@ -567,7 +567,7 @@ fn first_output_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         }
         rows.insert((node, port), id);
     }
-    for (&node, live) in &snapshot.nodes {
+    for (&node, live) in snapshot.nodes.iter() {
         for (port, signed) in (0u8..).zip(live.outputs()) {
             if !rows.contains_key(&(node, port)) {
                 return Some(SnapshotError::OutputSignature {
@@ -808,7 +808,7 @@ fn first_var_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
     if let Some(entry) = snapshot.mint.out_of_order() {
         return Some(SnapshotError::MintLogOrder { entry });
     }
-    for (&id, var) in &snapshot.vars {
+    for (&id, var) in snapshot.vars.iter() {
         if let Some(def) = var.def().kind().filter(|_| !var.kind_holds()) {
             return Some(SnapshotError::VarKind {
                 var: snapshot.spoken_var(id),
@@ -825,7 +825,7 @@ fn first_var_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         }
     }
     let mut held: std::collections::BTreeMap<&VarName, VarId> = std::collections::BTreeMap::new();
-    for (&id, name) in &snapshot.var_names {
+    for (&id, name) in snapshot.var_names.iter() {
         if !snapshot.vars.contains_key(&id) {
             return Some(SnapshotError::NameOnMissingVar {
                 var: id,
@@ -851,7 +851,7 @@ fn first_var_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
 /// none listed twice or by two binders.
 fn index_seat_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
     let mut after: std::collections::BTreeMap<VarId, VarId> = std::collections::BTreeMap::new();
-    for (&id, var) in &snapshot.vars {
+    for (&id, var) in snapshot.vars.iter() {
         let Some(index) = var.def().index() else {
             continue;
         };
@@ -964,7 +964,7 @@ fn first_definition_read_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
 /// a deleted variable is its stranded reader (VR7). The load asks it of
 /// every source, the edit door of every source a redefined source
 /// reaches (`edit::check_source_readers`).
-pub(crate) fn source_read_fault<P: crate::ProfilePayload>(
+pub(crate) fn source_read_fault<P: crate::program::ProfilePayload>(
     snapshot: &crate::Doc<P>,
     id: VarId,
     body: &crate::BodyRead<VarId>,
@@ -1028,10 +1028,11 @@ fn first_definition_cycle(snapshot: &ProfileDoc) -> Option<SnapshotError> {
 /// the document itself.
 fn first_slot_read_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, SlotId, VarReadFault)> {
     snapshot.nodes.iter().find_map(|(&id, node)| {
-        node.rows().into_iter().find_map(|(slot, &var)| {
-            let reader = Expr::var(var, slot.expr_dimension());
-            Some((id, slot, refused_read(snapshot, &reader)?))
-        })
+        node.slot_reads(snapshot)
+            .into_iter()
+            .find_map(|(slot, var, dim)| {
+                Some((id, slot, refused_read(snapshot, &Expr::var(var, dim))?))
+            })
     })
 }
 
@@ -1105,18 +1106,15 @@ fn first_operand_read_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
 /// The first PAYLOAD expression with a reader this door refuses, as
 /// `(node, fault)`, by the same predicate.
 ///
-/// The expressions no slot addresses ([`crate::node::payload_exprs`]):
-/// a [`crate::Node::Measure`]'s measured expression leaves and a
-/// [`crate::Node::Assertion`]'s bound. The address reported is the
+/// The expression no slot addresses ([`crate::node::payload_expr`]): a
+/// [`crate::Node::Assertion`]'s value. The address reported is the
 /// NODE, because that is the address the expression has. Runs after the
 /// slot read walk, so a document broken in a slot AND in a payload is
 /// diagnosed at the slot, which is the address that carries more.
 fn first_payload_read_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, VarReadFault)> {
     snapshot.nodes.iter().find_map(|(&id, node)| {
-        node.payload_reads(snapshot)
-            .into_iter()
-            .flatten()
-            .find_map(|(var, dim)| Some((id, refused_read(snapshot, &Expr::var(var, dim))?)))
+        let (var, dim) = node.payload_read(snapshot)?;
+        Some((id, refused_read(snapshot, &Expr::var(var, dim))?))
     })
 }
 
@@ -1350,7 +1348,7 @@ pub enum SnapshotError {
     /// a log no mint wrote.
     MintLogOrder {
         /// The first entry whose ordinal is not its place in the log.
-        entry: crate::Minted,
+        entry: crate::mint::Minted,
     },
     /// A name the document holds carries a read
     /// ([`crate::names::RoleSeg::From`]) its mint log does not hold as a
@@ -1607,9 +1605,9 @@ pub enum SnapshotError {
         /// reads `w` as an angle).
         expected: crate::SlotKind,
     },
-    /// A node whose PAYLOAD expression — a measured expression's value
-    /// leaf or an assertion's bound, the expressions no slot addresses
-    /// ([`crate::node::payload_exprs`]) — reads a live variable at
+    /// A node whose PAYLOAD expression — an assertion's value, the one
+    /// expression no slot addresses
+    /// ([`crate::node::payload_expr`]) — reads a live variable at
     /// another dimension than its kind. The address is the NODE: there
     /// is no slot to name.
     PayloadVarKind {
@@ -2303,7 +2301,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     // document — the three things the edit doors' minting makes true
     // (N1).
     let mut seen_steps = std::collections::BTreeSet::new();
-    for (&id, node) in &doc.nodes {
+    for (&id, node) in doc.nodes.iter() {
         let (Node::Profile(program) | Node::Path(program)) = node else {
             continue;
         };
@@ -2333,7 +2331,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     // minted ids to (`mint::admit_ids`), against the mint log and
     // across the whole document.
     let mut seen_sections = std::collections::BTreeSet::new();
-    for (&id, node) in &doc.nodes {
+    for (&id, node) in doc.nodes.iter() {
         let Some(ids) = node.loft_section_ids() else {
             continue;
         };
@@ -2357,7 +2355,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     }
     let mut constraint_ids: std::collections::BTreeSet<crate::node::ConstraintId> =
         std::collections::BTreeSet::new();
-    for (&id, node) in &doc.nodes {
+    for (&id, node) in doc.nodes.iter() {
         if id == RecipeNodeId::WORLD {
             continue;
         }
@@ -2593,12 +2591,12 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
 /// ([`ProfileProgram::trace_fault`](crate::ProfileProgram::trace_fault)), then
 /// a profile's blocks' faults in the document (`Doc::block_fault`); and
 /// a path's program that is not one chain drawn on no frame
-/// ([`crate::ProfilePayload::path_fault`]).
+/// ([`crate::program::ProfilePayload::path_fault`]).
 fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRefusal)> {
-    use crate::ProfilePayload as _;
+    use crate::program::ProfilePayload as _;
     snapshot.nodes.iter().find_map(|(&id, node)| {
         let checked = match node {
-            Node::Profile(program) => crate::ProfilePayload::lattice(program)
+            Node::Profile(program) => crate::program::ProfilePayload::lattice(program)
                 .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
             Node::Path(program) => program.path_fault(),
             _ => return None,
@@ -2831,7 +2829,7 @@ mod tests {
                 },
             },
             SnapshotError::MintLogOrder {
-                entry: crate::Minted::Step(crate::node::StepId::new(0, 3)),
+                entry: crate::mint::Minted::Step(crate::node::StepId::new(0, 3)),
             },
             SnapshotError::NameReadNotMinted {
                 name: crate::SpokenName::absent(face()),
@@ -3135,7 +3133,7 @@ mod tests {
     fn the_save_door_speaks_a_refused_programs_node() {
         let tol = Tol::witness();
         let (mut doc, profile) = labelled_triangle(tol);
-        let Some(Node::Profile(program)) = doc.nodes.get_mut(&profile) else {
+        let Some(Node::Profile(program)) = doc.nodes_mut().get_mut(&profile) else {
             panic!("the profile is a profile");
         };
         let crate::program::LoopProgram::Chain(steps) = &mut program.loops[0] else {
@@ -3179,7 +3177,7 @@ mod tests {
             .expect("a straight path inserts");
         let path = applied.record.minted.expect("an insert mints a node");
         let mut doc = applied.doc;
-        let Some(Node::Path(program)) = doc.nodes.get_mut(&path) else {
+        let Some(Node::Path(program)) = doc.nodes_mut().get_mut(&path) else {
             panic!("the path is a path");
         };
         let LoopProgram::Chain(steps) = &program.loops[0] else {
@@ -3223,7 +3221,7 @@ mod tests {
             .expect("a straight path inserts");
         let path = applied.record.minted.expect("an insert mints a node");
         let mut doc = applied.doc;
-        let Some(Node::Path(program)) = doc.nodes.get_mut(&path) else {
+        let Some(Node::Path(program)) = doc.nodes_mut().get_mut(&path) else {
             panic!("the path is a path");
         };
         let LoopProgram::Chain(steps) = &mut program.loops[0] else {
@@ -3338,7 +3336,7 @@ mod tests {
             ),
         ] {
             let mut bent = doc.clone();
-            bent.vars.insert(
+            bent.vars_mut().insert(
                 wall,
                 crate::var::Var::written(crate::var::WrittenDef::Free(free)),
             );

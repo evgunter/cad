@@ -27,6 +27,7 @@
 //! chart that places it ([`super::read_back`]), never a second spelling
 //! of it.
 
+use super::MateRead;
 use geom_core::linalg::{Affine3, Mat3, Point3, Vec3};
 use geom_core::{Band, RigidMotion, Tol, UnitVec3};
 
@@ -95,7 +96,7 @@ fn held_nearest(mated: &MatedDirection<f64>, p: Vec3<f64>) -> Vec3<f64> {
 fn unplaced(pose: PoseValue<f64>, at: &Affine3<f64>, tol: Tol) -> Option<PoseValue<f64>> {
     let (back, t) = (at.linear.transpose(), at.translation);
     let band = Band::linear(tol).ok()?;
-    let unit = |v: Vec3<f64>| UnitVec3::new(back * v, "mate_seat_unplaced", band).ok();
+    let unit = |v: Vec3<f64>| UnitVec3::new(back * v, MateRead::SeatUnplaced, band).ok();
     Some(match pose {
         PoseValue::Plane { normal, offset } => PoseValue::Plane {
             normal: unit(normal.get())?,
@@ -452,7 +453,7 @@ pub fn written_constant(doc: &ProfileDoc, placement: RecipeNodeId, id: Constrain
         .and_then(|c| c.value())
         .is_some_and(|v| {
             let written = doc.written(&crate::Expr::var(v.by, v.coord.dimension()));
-            doc.is_typed_value(v.by) || written.is_zero() || written.literal_value().is_some()
+            doc.is_typed_value(v.by) || written.literal_or_zero().is_some()
         })
 }
 
