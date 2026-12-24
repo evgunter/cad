@@ -296,7 +296,7 @@ pub enum PoseRefusal {
         /// The rung.
         rung: PoseRung,
         /// The meter's row.
-        row: &'static str,
+        row: geom_core::Predicate,
     },
     /// An arm the table has not built ([`Route::implemented`]), or one
     /// `cross` does not read yet ([`CONIC_OR_SPLINE_ON_A_SPLINE_FACE`]).
@@ -933,7 +933,7 @@ fn reaches<T: Decide>(
         }
         super::cross::PlaceWhy::Unjoined(None, _) => PoseRefusal::Meter {
             rung: PoseRung::Kappa,
-            row: EndRunRead::Budget.key(),
+            row: EndRunRead::Budget.erased(),
         },
         _ => PoseRefusal::Fault("the end rule placed a root by a reading it does not make"),
     })?;
@@ -1907,7 +1907,7 @@ pub(super) fn line_cone_read<T: Decide>(
             }),
             Ok(Sign::Positive | Sign::Negative) => Err(PoseRefusal::Meter {
                 rung: PoseRung::ApexSpread,
-                row: EdgeFacePose::ConeApexSpread.key(),
+                row: EdgeFacePose::ConeApexSpread.erased(),
             }),
         };
     }
@@ -2272,8 +2272,8 @@ pub(crate) fn lane_first_as<N: geom_core::decision::Names, T: Decide>(
 ///
 /// [`PoseRung::Noise`]'s meter refused; a cone's reach past the band
 /// ([`PoseRung::Coaxial`]'s meter); [`PoseRung::Coaxial`] in band.
-pub(crate) fn harmonic_constant_as<T: Decide>(
-    names: (&'static str, &'static str, &'static str, &'static str),
+pub(crate) fn harmonic_constant_as<N: geom_core::Names, T: Decide>(
+    names: (N, N, N, N),
     h: &super::circle_roots::FirstHarmonic<T>,
     cone: Option<T>,
     band: Band,
@@ -2286,7 +2286,7 @@ pub(crate) fn harmonic_constant_as<T: Decide>(
         Ok(Sign::Positive) | Err(_) => {
             return Err(PoseRefusal::Meter {
                 rung: PoseRung::Noise,
-                row: noise_row,
+                row: noise_row.predicate(),
             });
         }
     }
@@ -2315,7 +2315,7 @@ pub(crate) fn harmonic_constant_as<T: Decide>(
                 }
                 Ok(_) | Err(_) => Err(PoseRefusal::Meter {
                     rung: PoseRung::Coaxial,
-                    row: reach_row,
+                    row: reach_row.predicate(),
                 }),
             }
         }
@@ -2351,10 +2351,10 @@ fn first_harmonic<T: ScalarLanes>(
 ) -> Result<Pose<T>, Refused<T>> {
     match harmonic_constant_as(
         (
-            EdgeFacePose::Noise.key(),
-            EdgeFacePose::Coaxial.key(),
-            EdgeFacePose::Constant.key(),
-            EdgeFacePose::ConeOnSurface.key(),
+            EdgeFacePose::Noise,
+            EdgeFacePose::Coaxial,
+            EdgeFacePose::Constant,
+            EdgeFacePose::ConeOnSurface,
         ),
         &h,
         cone,
@@ -2522,7 +2522,7 @@ fn conic_apex<T: Decide>(
         }),
         Ok(Sign::Positive | Sign::Negative) => Err(PoseRefusal::Meter {
             rung: PoseRung::ApexSpread,
-            row: EdgeFacePose::ConicApexSpread.key(),
+            row: EdgeFacePose::ConicApexSpread.erased(),
         }),
     }
 }
@@ -2596,10 +2596,10 @@ fn conic_torus<T: ScalarLanes>(
     };
     match circle_torus_shape_as(
         (
-            EdgeFacePose::TorusTilt.key(),
-            EdgeFacePose::TorusOffset.key(),
-            EdgeFacePose::TorusConstant.key(),
-            EdgeFacePose::Meridian.key(),
+            EdgeFacePose::TorusTilt,
+            EdgeFacePose::TorusOffset,
+            EdgeFacePose::TorusConstant,
+            EdgeFacePose::Meridian,
         ),
         &circle,
         surface,
@@ -2644,8 +2644,8 @@ pub(crate) enum CircleTorus<T: Real> {
 ///
 /// [`PoseRung::Coaxial`] or [`PoseRung::Meridian`] in band; a fault for
 /// a surface that is not a torus, or a length read negative.
-pub(crate) fn circle_torus_shape_as<T: Decide>(
-    names: (&'static str, &'static str, &'static str, &'static str),
+pub(crate) fn circle_torus_shape_as<N: geom_core::Names, T: Decide>(
+    names: (N, N, N, N),
     circle: &geom::Circle<T>,
     surface: &geom::Surface<T>,
     band: Band,
@@ -2664,7 +2664,7 @@ pub(crate) fn circle_torus_shape_as<T: Decide>(
         && tilted.sign == Sign::Zero
     {
         let centred = geom_core::k_stats::decide_reported(offset, Margin::of(axes.offset), band)
-            .map_err(PoseRefusal::in_band(PoseRung::Coaxial))?;
+            .map_err(|e| PoseRefusal::in_band(PoseRung::Coaxial)(N::erase(e)))?;
         return match centred.sign {
             // Coaxial: on the surface on the constant's two ends and the
             // tilt and offset that made it coaxial.
@@ -2691,7 +2691,7 @@ pub(crate) fn circle_torus_shape_as<T: Decide>(
         &axes,
     );
     let read = geom_core::k_stats::decide_reported(meridian, Margin::of(deviation), band)
-        .map_err(PoseRefusal::in_band(PoseRung::Meridian))?;
+        .map_err(|e| PoseRefusal::in_band(PoseRung::Meridian)(N::erase(e)))?;
     match read.sign {
         Sign::Zero => Ok(CircleTorus::Meridian(read.margin)),
         Sign::Positive => Ok(CircleTorus::Other),
@@ -2722,7 +2722,7 @@ fn torus_parallel<T: Decide>(
     let c =
         super::circle_torus::contours(circle, (major_radius, minor_radius), axes, span.params());
     let in_band = PoseRefusal::in_band(PoseRung::Contour);
-    let height = EdgeFacePose::TorusPlaneHeight.key();
+    let height = EdgeFacePose::TorusPlaneHeight;
     let graze = match crate::roots::spread_readings(
         EdgeFacePose::TorusPlaneHeight,
         c.depth,
@@ -2744,8 +2744,8 @@ fn torus_parallel<T: Decide>(
         )),
         Err(diag) => Some(in_band(diag.erased())),
     };
-    let residual = EdgeFacePose::ContourResidual.key();
-    let side = EdgeFacePose::ContourSide.key();
+    let residual = EdgeFacePose::ContourResidual;
+    let side = EdgeFacePose::ContourSide;
     let place = |theta: T, rho: T| -> Result<Band3, PoseRefusal> {
         let res = crate::implicit_residual(surface, circle.point_at(theta));
         let (below, above) =
