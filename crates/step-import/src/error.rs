@@ -59,6 +59,19 @@ pub(crate) const BUILD_SUBJECT: &str =
     "where an edge's surfaces meet, read while building its carrier or its ends";
 
 /// Which reading of the build [`StepImportError::BuildEscalated`] reports.
+///
+/// **Not carried by the `pncad` façade, argued**, as [`BuiltEntity`] beside
+/// it on the same variant is not. It picks what the rendered message says
+/// was read and how the message ends, and the message is the whole of what
+/// it changes for a caller: a smaller tolerance decides either reading, and
+/// what a `Meeting` offers besides (moving the edge's surfaces) is a change
+/// to the model that the message states. The façade carries the variant (and
+/// Python its word, `build_escalated`), which is what a caller routes on.
+/// The falsifier: a caller that must act on WHICH reading escalated without
+/// reading the message (a GUI offering to edit the surfaces for a `Meeting`
+/// and only the tolerance for a `SectionExit`) — then the carry is
+/// `pncad::prelude`'s export, the façade's matchability row, and a Python
+/// attribute beside `variant`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuildRead {
     /// Where an edge's surfaces meet, or its ends.
