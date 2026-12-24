@@ -1390,13 +1390,18 @@ fn floor_of(row: TorusPairRead) -> TorusPairRead {
 /// them deciding.
 fn torus_gap<T: Decide>([a, b]: [Ring<T>; 2], band: Band) -> Result<TorusGap<T>, TorusPoseRefusal> {
     swept(a, circle(b), [a.r(), b.r()], &TT_GAP, band).or_else(|first| {
-        // Two walks of one question: one that met its floor says why
-        // before one that spent its cells.
-        swept(b, circle(a), [b.r(), a.r()], &TT_GAP, band).map_err(|second| match first {
-            TorusPoseRefusal::Spent(_) => second,
-            first => first,
-        })
+        swept(b, circle(a), [b.r(), a.r()], &TT_GAP, band).map_err(|second| said(first, second))
     })
+}
+
+/// What two walks of one question that both stopped say: the first's
+/// refusal, but where it spent its cells and the second met its floor, the
+/// floor.
+fn said(first: TorusPoseRefusal, second: TorusPoseRefusal) -> TorusPoseRefusal {
+    match first {
+        TorusPoseRefusal::Spent(_) => second,
+        first => first,
+    }
 }
 
 fn circle<T: Real>(ring: Ring<T>) -> Spine<T> {
@@ -1464,9 +1469,25 @@ pub(super) fn torus_torus<T: Decide>(
 
 #[cfg(test)]
 mod unordered_rows {
-    use super::{SectionError, arm_refused};
+    use super::{SectionError, TorusPoseRefusal, arm_refused, said, undecided_gap};
     use crate::pair_section::torus_arms::{TorusArmRead, ordered_side_as};
     use geom_core::Band;
+
+    /// **Of a pair's two orders, one at its floor speaks for one that spent
+    /// its cells**, whichever ran first. Mutant: the first's word kept.
+    #[test]
+    fn a_floor_in_either_order_is_said_over_a_spent_cap() {
+        let floor = undecided_gap(geom_core::Indeterminate {
+            margin: geom_core::MarginDiag::value(5e-9),
+            band: Band::new(1e-9, 1e-8).unwrap(),
+            predicate: None,
+            terminal_sliver: false,
+        });
+        let spent = TorusPoseRefusal::Spent(crate::SpanCap::Halvings.ran_out());
+        assert_eq!(said(spent.clone(), floor.clone()), floor);
+        assert_eq!(said(floor.clone(), spent.clone()), floor);
+        assert_eq!(said(spent.clone(), spent.clone()), spent);
+    }
 
     /// **An unordered crossing reads by its side's margin**: decided
     /// `Zero` it is the crossing unordered, in band; undecided it is the
