@@ -11,7 +11,7 @@ use test_utils::fuzz::{self, Rng};
 
 use super::meet_rows::{circle, ellipse};
 use super::pose::{one_curve, one_curve_gap};
-use super::{Hit, MeetFault, MeetRefusal, Meetings, Span, meet};
+use super::{MeetFault, MeetRefusal, Meetings, Span, meet};
 use geom::Conic;
 
 fn band() -> Band {
@@ -664,32 +664,6 @@ fn a_joined_vertex_reads_one_touch() {
                 "{p}, {q}"
             );
         }
-    }
-}
-
-/// How many of `met`'s points lie inside both spans: a shared run's
-/// witnesses, where it is one.
-fn witnesses<T: geom_core::Real>(met: &Meetings<T>) -> usize {
-    (met.points.iter())
-        .filter(|m| matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. })))
-        .count()
-}
-
-/// **A run is found by one witness, whatever the others read.** `[0, 2]` on a
-/// line and a span of it that starts 1.4 zeros past the middle, sixty zeros
-/// long: the first witness, that middle, is in the gap of the second's end,
-/// and a later one lies inside both. Whether the first is on the run is no
-/// question about the spans. Red where it refuses the pair, and where a
-/// second witness is read once one has found the run.
-#[test]
-fn an_undecided_witness_refuses_no_run_that_another_finds() {
-    let l = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
-    let z = band().zero();
-    let a = Span::new(&l, (0.0, 2.0));
-    let b = Span::new(&l, (1.0 + 1.4 * z, 1.0 + 61.4 * z));
-    for met in either_way(&a, &b) {
-        let met = met.unwrap_or_else(|r| panic!("{r:?}"));
-        assert_eq!((witnesses(&met), met.shares_a_run()), (1, true));
     }
 }
 

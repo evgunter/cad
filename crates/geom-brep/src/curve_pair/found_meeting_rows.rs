@@ -838,3 +838,34 @@ fn a_span_centred_in_another_reads_its_run_over_a_box_on_its_slide() {
         }
     }
 }
+
+/// **A run is found by one witness, whatever an earlier one reads.** A span
+/// that starts at the other's middle at the nominal, boxed: the first
+/// witness, that middle, is on it at some members and off it at others, and
+/// a later one lies inside both at every member. The pair is a run, and the
+/// first one's reading stays on the log, so that a driven leaf is split: a
+/// member that decides it stops there. Red where it refuses the pair, and
+/// where its reading is dropped.
+#[test]
+fn an_undecided_witness_refuses_no_run_that_another_finds() {
+    let k = Boxed::from_f64;
+    for round in [false, true] {
+        over_a_box(0.5, 1e-6, |s| {
+            let c = if round {
+                circle(k(0.0), k(0.0), k(1.0))
+            } else {
+                line(Point3::origin(), [1.0, 0.0, 0.0])
+            };
+            let a = Span::new(&c, (k(0.0), k(1.0)));
+            let b = Span::new(&c, (s, k(0.9)));
+            let bracket = Bracket::open();
+            let met = meet(&a, &b, band());
+            let left = bracket.finish().escalations.len();
+            assert!(
+                met.as_ref().is_ok_and(Meetings::shares_a_run),
+                "round {round}: {met:?}"
+            );
+            assert!(left > 0, "round {round}: the first is on the log");
+        });
+    }
+}
