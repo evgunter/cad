@@ -905,7 +905,9 @@ impl EnteredFaceQ {
         accept: &mut Accept<'_>,
     ) -> Result<LaneRun, PropsError> {
         let face = self.face.clone().placed(outward, at);
-        entered_rounds::<T>(&face, &self.entries, band, window, accept)
+        let entries = face_entries(&face, round_zero_reading(&face, window.first))?;
+        let _ = &self.entries;
+        entered_rounds::<T>(&face, &entries, band, window, accept)
     }
 }
 
@@ -921,10 +923,7 @@ impl RotationalChartQ {
         match self {
             Self::Cylinder { radius } => Ok((radius, false)),
             Self::Sphere { radius, .. } => Ok((radius, true)),
-            Self::Torus { .. } => Err(PropsError::QuadratureUnsupported {
-                what: "a torus face's side read by the rotational lane — its loops wind \
-                       a chart closed in both channels",
-            }),
+            Self::Torus { minor, .. } => Ok((minor, false)),
         }
     }
 }
