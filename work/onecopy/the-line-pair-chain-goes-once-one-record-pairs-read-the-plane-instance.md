@@ -23,7 +23,7 @@ onto the curve-pair table for two line edges on different plane records
 | `lines_meeting`, for a pair on one plane record | how the two interiors meet |
 | `interiors_meet`, under `line_segments_meet` and `span_clear_as`'s sides | whether two segments' interiors meet, some held by no body |
 | `line_overlap` (`tied_vertex.rs`, tier 3) | whether two edges overlap along a length |
-| `collinear_overlaps` (`boolean/ops.rs`) | every overlapping pair of line edges |
+| `collinear_overlaps` (`boolean/ops.rs`), an open row of its own: `a-booleans-own-overlap-check-misses-a-run-that-pass-5-reports` | every overlapping pair of line edges |
 | `line_holds_another_edge` (`boolean/slit.rs`) | whether an edge's line holds another edge |
 | `line_segments_overlap` | whether two segments overlap |
 
@@ -33,10 +33,13 @@ does. Then `ee_meeting`, `crossing_reading`, `parallel_reading`,
 `parallel_overlap`, `collinear_overlap` and `settle_in_band` have no
 caller and go, with the rows that read them alone
 (`edge_pairs_as_segments`). Segments no body holds have no record; `meet`
-reads them as it reads any two spans.
+reads them as it reads any two spans. `census::Meeting` goes with the
+chain: it is the table's `curved::Interior` but for the overlap's span,
+which the chain decides and the table does not give.
 
 **What differs until then.** On two records the overlap readers above
-and pass 5 can disagree about one pair: lines crossing at `1e-3` to
-`3e-2` radians over an overlap of 20 to 50 ε are a run to the table and a
-crossing, or nothing, to the chain. A boolean's own check can then pass a
-pair that pass 5 reports when the result is validated.
+and pass 5 can disagree about one pair: two lines that stay within ε of
+each other over their whole overlap, where the shorter edge as a whole
+tilts past `Kε`. That is a run to the table, and a crossing or nothing to
+the chain. The overlap can have any length: one is 2.26 million ε long, at
+`5.7e-8` radians.

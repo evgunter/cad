@@ -19,9 +19,9 @@
 //! vertex is conventional reads as a span with no ends. A meeting at an
 //! end of either edge is not one, and a refusal past the band's own
 //! escalation is pushed typed on both edges. Tier 3′'s pass 5′ sweeps
-//! with the same reading ([`interiors_meeting`]), and pass 5 reads two
-//! line edges on different plane records by it, each as the segment
-//! between its vertices ([`segments_meeting`]). A meeting at an end
+//! with the same reading ([`interiors_meeting`]), and pass 5 reads by it
+//! the line pairs that [`super::lines_meeting`] gives it, each edge as the
+//! segment between its vertices ([`segments_meeting`]). A meeting at an end
 //! takes its whole stretch, so the in-band points about a vertex event
 //! are no meeting of their own.
 
@@ -84,7 +84,7 @@ fn refuse(
     });
 }
 
-/// Pushes the meeting of two curved edges refused for `why`, its
+/// Pushes the meeting of two edges refused for `why`, its
 /// reading's typed reason, carried whole.
 fn refuse_meeting(edge: EdgeKey, why: MeetUnread, errors: &mut Vec<ValidationError>) {
     errors.push(ValidationError::CensusUnsupported {
@@ -374,7 +374,7 @@ fn on_interior_at<T: geom::StoresFoot>(
     }
 }
 
-/// **What a refused meeting of two curved edges says**: the reason of a
+/// **What a refused meeting of two edges says**: the reason of a
 /// reading that did not run to an answer, or `Err` with the cause of one
 /// in band. A kernel fault is the census's ([`super::meet_fault`],
 /// reported `on` the pair).

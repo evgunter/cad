@@ -2475,7 +2475,11 @@ Flagged, NOT fixed here (dispositions):
   confirm of a curved edge–edge record, and `curved_overlap`, which ∖
   reads for an unjoined coincidence (`boolean/ops.rs`
   `no_unjoined_coincidence`); the edge-against-boundary reading
-  (`meetings`); and the arc interiors (`arc_interiors_meet`).
+  (`meetings`); and the arc interiors (`arc_interiors_meet`). For two
+  line edges on different plane records (`topo/src/census.rs`
+  `lines_meeting`) the same reading (`segments_meeting`) serves pass 5's
+  sweep, the confirm of a record of the two, and the interiors of two
+  planar faces (`planar_interiors_meet`).
 
   **What keeps the verdicts off the log**: the meeting's route is the
   scalar's. A closed-form arm's pose polishes its roots and asks which
