@@ -244,3 +244,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10731 merged (ef8feb3288): the P0 is closed.** Kernel rows pass hosted at the three ε; both new rows are red on the old order at two ε; the tilted cut has the same certified, refused and split counts as its merge base at every width.
 - Main's slow list named a test that PR 10790 had renamed, which turned `test (kernel)` red on every PR. Renamed with this log.
 - The plan now lists what is out, in landing order.
+
+2026-12-24, 20:20Z
+
+- **PR 10725 (glue) reviewed: APPROVE-WITH-FIXES**, no MAJOR; review rows on `attempts/review-glue` 1a5a4d4999. A ten-point fix pass is out. What outlives it: an n-ary union loses the fact that a parted pair lies on one carrier, so a peg in a bore with interleaved seams refuses beside any third body, on main too; the lane files it on `oneround`.
+- It changes no ratified decision: DESIGN's `[coincidence.booleans]` decides every *meeting* between the operands, and faces shown apart have none.
