@@ -479,6 +479,22 @@ pub trait ScalarLanes:
         p: geom_core::Point3<Self::Value>,
         reach: Self::Value,
     ) -> Result<Self::Value, crate::ChartArmRefusal>;
+
+    /// **Whether a blend grows from an edge to the size asked for**, on
+    /// this scalar's value channel ([`crate::growth::grow`]). Its answer is
+    /// in certification arithmetic at every scalar.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::growth::GrowthRefusal`].
+    fn grow(
+        supports: [&Surface<Self::Value>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self::Value>,
+        extent: f64,
+        ask: (crate::growth::Grown, Self::Value),
+        band: Band,
+    ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal>;
 }
 
 /// **Which reading of the within-band reader** ([`read`]) a
@@ -582,6 +598,17 @@ macro_rules! the_reader {
             ) -> Result<Self, crate::ChartArmRefusal> {
                 crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach).map($embed)
             }
+
+            fn grow(
+                supports: [&Surface<Self>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<Self>,
+                extent: f64,
+                ask: (crate::growth::Grown, Self),
+                band: Band,
+            ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
+                crate::growth::grow(supports, sides, edge, extent, ask, band)
+            }
         }
     )*};
 }
@@ -627,6 +654,17 @@ where
             //   the arm, an f64 bound, entered as Sym's opaque unknown for the sector charges
             .map(<Self as Real>::from_computed)
     }
+
+    fn grow(
+        supports: [&Surface<Self>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self>,
+        extent: f64,
+        ask: (crate::growth::Grown, Self),
+        band: Band,
+    ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
+        crate::growth::grow(supports, sides, edge, extent, ask, band)
+    }
 }
 
 /// A dual's method is its base scalar's, on its value part.
@@ -654,6 +692,17 @@ macro_rules! the_base {
                 reach: $base,
             ) -> Result<$base, crate::ChartArmRefusal> {
                 <$base as ScalarLanes>::chart_arm(chart, p, reach)
+            }
+
+            fn grow(
+                supports: [&Surface<$base>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<$base>,
+                extent: f64,
+                ask: (crate::growth::Grown, $base),
+                band: Band,
+            ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
+                <$base as ScalarLanes>::grow(supports, sides, edge, extent, ask, band)
             }
         }
     )*};

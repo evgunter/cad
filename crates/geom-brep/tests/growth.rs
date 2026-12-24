@@ -106,4 +106,10 @@ fn probe() {
             );
         }
     }
+    for r in [1e-3, 3.4e-3, 4e-3] {
+        run(3e-3, Inner, Grown::Ball, r);
+    }
+    run(8.5e-3, Inner, Grown::Ball, 1e-3);
+    run(6e-3, Outer, Grown::Ball, 1e-3);
+    run(3e-3, Inner, Grown::Flat, 1e-3);
 }

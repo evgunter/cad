@@ -27,7 +27,7 @@ pub(super) fn beside(run: &Run, under: &Layer, at: Vec3<f64>, work: &mut Work) -
     let near = under
         .cells
         .iter()
-        .map(|c| middle(c.top(&run.pair).place()))
+        .map(|c| middle(c.over(&run.pair, Interval::zero(), Interval::zero())))
         .min_by(|a, b| (*a - at).norm().total_cmp(&(*b - at).norm()))?;
     let found = [at, near]
         .into_iter()

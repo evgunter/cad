@@ -16,6 +16,9 @@ const OVERLAP: f64 = 0.9;
 const LONGER: f64 = 1.6;
 /// An open edge's end is carried through a layer in this many steps.
 const STEPS: f64 = 8.0;
+/// How far past its radii a cell reaches, as a share of them, so that a
+/// radius computed twice falls in every cell it should.
+const ROUNDING: f64 = 64.0 * f64::EPSILON;
 /// A cell shorter than this share of the length asked for is not tried.
 const SHORTEST: f64 = 1.0 / (1u64 << 30) as f64;
 
@@ -289,9 +292,14 @@ impl Cell {
         both(self.h)
     }
 
-    /// The path at the cell's middle station, at its largest radius.
-    pub(super) fn top(&self, pair: &Pair) -> Spot {
-        self.spot(pair, Interval::zero(), Interval::point(self.q_half))
+    /// The path at the cell's middle station, at the radius `rho`.
+    pub(super) fn top(&self, pair: &Pair, rho: f64) -> Spot {
+        self.spot(pair, Interval::zero(), self.offset(rho))
+    }
+
+    /// The radius `rho` as an offset from the cell's middle one.
+    fn offset(&self, rho: f64) -> Interval {
+        Interval::point(rho) - Interval::point(self.rho)
     }
 
     /// The stations of the path's points `x`, where they are this cell's:
@@ -361,8 +369,8 @@ impl Cell {
         (along(rate - lift(self.v)), changed(path), changed(still))
     }
 
-    /// **The point `x` of the path at the cell's least radius, carried by
-    /// the growth to its largest**: everywhere it passes, and where it
+    /// **The point `x` of the path at the radius `from`, carried by the
+    /// growth to `to`**: everywhere it passes, and where it
     /// ends; `None` where it is not shown to stay in the cell. The growth
     /// moves a centre at [`rate`].
     ///
@@ -372,10 +380,11 @@ impl Cell {
     /// `f_s·(s − s₀) + f_q·q` added: the first of these is carried on `s`
     /// itself, so that what is unknown of `s` does not count twice, and the
     /// last cancels over the cell but for what `f_q` varies by.
-    fn carried(&self, pair: &Pair, x: &Spot) -> Option<(Spot, Spot)> {
+    fn carried(&self, pair: &Pair, x: &Spot, (from, to): (f64, f64)) -> Option<(Spot, Spot)> {
         let s = self.holds(x)?;
-        let half = Interval::point(self.q_half);
-        let rise = half * Interval::point(2.0);
+        let (low, high) = (self.offset(from), self.offset(to));
+        let rise = high - low;
+        let half = Interval::point(0.5);
         let mut room = both(1e-3 * self.h);
         for _ in 0..4 {
             let all = s + room;
@@ -391,11 +400,11 @@ impl Cell {
                 let end = s0
                     + (s - s0) * (Interval::one() + rise * by_s)
                     + rise * f0
-                    + by_s * (moved * half)
-                    + half.sqr() * Interval::point(0.5) * (by_q - by_q);
+                    + by_s * (moved * rise * half)
+                    + (by_q * high.sqr() - by_q * low.sqr()) * half;
                 return Some((
-                    self.spot(pair, all, self.radii()),
-                    self.spot(pair, end.meet_sound(s + moved), half),
+                    self.spot(pair, all, Interval::hull(low, high)),
+                    self.spot(pair, end.meet_sound(s + moved), high),
                 ));
             }
             room = both(2.0 * Certification::mag(moved));
@@ -487,7 +496,7 @@ pub(super) fn layer(
                     .iter()
                     .all(|x| cell.holds(x).is_some())
                     .then(|| start.clone()),
-                None => cell.holds(&track.start).map(|_| cell.top(pair)),
+                None => cell.holds(&track.start).map(|_| cell.top(pair, to)),
             };
             if let Some(start) = start {
                 break (cell, start);
@@ -615,7 +624,7 @@ pub(super) fn carry(
                     return None;
                 }
                 if let Some(cell) = Cell::new(pair, c, turn, h, (rho, q_half)) {
-                    passed = cell.carried(pair, &x);
+                    passed = cell.carried(pair, &x, (at, next));
                 }
                 if passed.is_some() {
                     break;
@@ -648,7 +657,7 @@ fn middle_and_half(from: f64, to: f64) -> (f64, f64) {
     } else {
         0.0
     };
-    let half = half + 4.0 * f64::EPSILON * rho.abs();
+    let half = half + ROUNDING * to.abs();
     (rho, half)
 }
 

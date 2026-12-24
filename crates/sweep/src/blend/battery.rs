@@ -2315,10 +2315,14 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     let mut smooth = Vec::new();
     for meet in &req.meets {
         match *meet {
-            Meet::Edge(edge) => match resolve_link(body, edge, size, band, kind)? {
-                Resolved::Link(link) => links.push(link),
-                Resolved::Smooth(edge, margin) => smooth.push((edge, margin)),
-            },
+            Meet::Edge(edge) => {
+                match resolve_link(body, edge, size, band, kind).map_err(|unbuilt| {
+                    super::grown::told(body, &req.meets, edge, unbuilt, (size, kind, band))
+                })? {
+                    Resolved::Link(link) => links.push(link),
+                    Resolved::Smooth(edge, margin) => smooth.push((edge, margin)),
+                }
+            }
             Meet::Contact(contact) => {
                 // Each crescent's arm: the knife's, between its two
                 // supports, toward the void (`super::contact`). The
