@@ -1499,7 +1499,11 @@ fn turned_gap<S: geom_core::Decide + super::StoresFoot>(
         )
     } else {
         (
-            Curve3::line(origin, geom_core::UnitVec3::new(x, "rows", band()).unwrap()),
+            Curve3::line(
+                origin,
+                geom_core::UnitVec3::new(x, geom_core::test_support::StandIn::Reading, band())
+                    .unwrap(),
+            ),
             f(0.5),
         )
     };
