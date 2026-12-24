@@ -2531,3 +2531,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 18:56Z **Main's doc gate is red on two links in `topo/src/census.rs`;** PR 10784 mends them, merging on its lint. PR 10759's only hosted red is that one (app tests, slow job, clippy and gates green), so it merges by hand after a compile with today's main. PR 10603's kernel job is green. The rectangle cut's rows and argument are agreed with the JUNCTION lane.
 
 2026-12-24 18:59Z **PR 10759 merged** (a filleted box builds over its box), by hand; the reason is on the PR.
+
+2026-12-24 18:59Z **PR 10640's second review is in and held** until its first is. **PR 10609's second review started** on the shared machine.
