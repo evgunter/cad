@@ -543,7 +543,7 @@ fn closed<T: geom::StoresFoot>(
             }
             found.finish(a, b, None, band)
         }
-        Pose::Concentric | Pose::Parallel | Pose::Apart => found.finish(a, b, None, band),
+        Pose::Parallel | Pose::Apart => found.finish(a, b, None, band),
     }
 }
 
@@ -1580,6 +1580,8 @@ mod section_side_oracle_rows;
 mod section_side_rows;
 #[cfg(test)]
 mod span_rows;
+#[cfg(test)]
+mod spans_apart_rows;
 #[cfg(test)]
 mod stand_rows;
 #[cfg(test)]

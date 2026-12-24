@@ -123,7 +123,7 @@
 //!   - **two circles**: their centres' distance `d`
 //!     (`EdgePairPose::Centres`). Zero is one centre, and the radii's gap
 //!     with `d` and the slant as its spread (`EdgePairPose::Radii`)
-//!     decides [`Pose::Concentric`]. Read zero all round, it disagrees with
+//!     decides [`Pose::Apart`]. Read zero all round, it disagrees with
 //!     the one-curve reading, which is at most `d + |Δr|` plus the slant and
 //!     its rounding: only that rounding can part the two, under an escalation
 //!     hardly past the zero, and it refuses ([`Unsettled::Meter`]). Definite,
@@ -139,6 +139,45 @@
 //!     with a ceiling on the level per metre of it (`coplanar_ellipses`).
 //!     A circle is the ellipse of its equal semi-axes, its level
 //!     `(|q − c|² − r²)/r²`; the ellipse is the one parametrized.
+//!
+//! # Two spans apart
+//!
+//! **A pose proves two spans apart from where each can lie, before a
+//! reading of their whole carriers escalates**
+//! (`EdgePairPose::SpanClear`). The screens and arms above read a conic
+//! as its whole carrier, so a near touch of the carriers off both spans is
+//! in the band's gap for them and says nothing of the spans. This stage
+//! runs where a side is a conic, after the screens that prove a pair apart
+//! (the router's, and `EdgePairPose::PlaneApart`) and before every other
+//! reading: the tilt, the swings, the one-curve gap and the extremes.
+//!
+//! **Each bound is a lower bound on the distance between the two spans**,
+//! read from each span's cover ([`Curve3::cover_over`]), a region that
+//! holds the span:
+//! - **a span's distance from the other's carrier**, whole
+//!   ([`geom::cover::Cover::range_about`]), both ways: the other span lies
+//!   on that carrier. None is read about an ellipse. *Not yet*:
+//!   `work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`;
+//! - **the two spans' parting along a direction** `d`, unit
+//!   ([`geom::cover::Cover::range_along`]): `|p − q| ≥ |(p − q)·d|` for
+//!   every `d`, so a direction is only proposed, and no answer rests on
+//!   how. Two kinds are: the normal, in its own plane, of each span's
+//!   chord, since two disjoint arcs of one circle are parted by one of
+//!   theirs; and from each span's end toward its foot on the other, held
+//!   to that span, since spans that are nearest at an end are parted near
+//!   there along it.
+//!
+//! **It never reads apart for a pair with a meeting, nor for one in the
+//! band's gap.** A meeting is two points of the spans within the zero `z`,
+//! and spans in the gap have two within the escalation `e`; either way
+//! every bound is below `e`, and only a bound at or past `e` answers. The
+//! bounds are exact inequalities, and what each loses to rounding is
+//! charged against it: the terms a conic's points are summed from, which
+//! are its semi-axis and not the run's coordinates, and a line's the same
+//! by its parameters. Where the pair's ends met already, the stage is not
+//! read. A bound short of `e` says nothing, and leaves nothing on the log:
+//! the carriers' readings answer, and escalate on their own rows where
+//! they did.
 //!
 //! # A first harmonic's roots, and a double root
 //!
@@ -754,7 +793,8 @@
 //! other reading on, an escalation included, to the readings after it,
 //! which decide the pair or escalate on their own: the router's parallel
 //! margin (`EdgePairPose::Parallel`), its gap (`EdgePairPose::Gap`)
-//! and its tilt over the overlap (`EdgePairPose::Tilt`), the polish's
+//! and its tilt over the overlap (`EdgePairPose::Tilt`), the spans'
+//! parting (`EdgePairPose::SpanClear`), the polish's
 //! clearance (`EdgePairPose::Clear`), and the like in the window's
 //! readings and the branch compares. A basin that is not proved refuses
 //! [`Unsettled::Meter`], but at a height's extreme in the gap, which
@@ -967,15 +1007,14 @@ pub enum Pose<T: geom_core::Real> {
         /// The overlap's candidate points.
         witnesses: Vec<Candidate<T>>,
     },
-    /// Two circles in one plane on one centre, their radii definitely
-    /// apart: no point meets.
-    Concentric,
     /// Parallel lines, or a line parallel to a conic's plane, definitely
     /// apart: no point meets.
     Parallel,
     /// Definitely apart otherwise: the spans' projections on a line
     /// apart past the band, a conic wholly to one side of the other's
-    /// plane, or the residual's extremes one-signed.
+    /// plane, the two spans apart from where each can lie, two circles on
+    /// one centre with their radii apart, or the residual's extremes
+    /// one-signed.
     Apart,
     /// One touch: a double root the band cannot split, of the residual in
     /// one plane or of the height above the other's plane.
@@ -1079,7 +1118,6 @@ fn swapped<T: geom_core::Real>(pose: Pose<T>) -> Pose<T> {
         },
         Pose::Tangent(c) => Pose::Tangent(flip(c)),
         Pose::Generic(cs) => Pose::Generic(cs.into_iter().map(flip).collect()),
-        Pose::Concentric => Pose::Concentric,
         Pose::Parallel => Pose::Parallel,
         Pose::Apart => Pose::Apart,
     }
@@ -1961,7 +1999,7 @@ fn line_conic<T: geom::StoresFoot>(
 /// frames the log alone, as `k_stats::trial` does not.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: whether a found meeting is all of them: spliced where it answers, dropped where the pose solves for the rest instead"
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: whether a found meeting is all of them, and whether two spans stand apart: spliced where it answers, dropped where the pose reads on instead"
 )]
 fn first_road(answer: Sign, read: impl FnOnce() -> Result<Sign, geom_core::Indeterminate>) -> bool {
     let (got, record) = geom_core::k_stats::detached(read);
@@ -2196,9 +2234,10 @@ fn about<T: Decide>(c: &Curve3<T>) -> Option<Around<T>> {
 /// bound holds alone, and they are read in turn until one does. Each span
 /// comes with the normal of its own plane, a line with the other's. No
 /// bound where a span has no cover.
-fn some_apart_bound<T: Decide>(
+pub(super) fn some_apart_bound<T: geom::StoresFoot>(
     (a, na): (&Span<'_, T>, Vec3<T>),
     (b, nb): (&Span<'_, T>, Vec3<T>),
+    band: Band,
     mut holds: impl FnMut(T) -> bool,
 ) -> bool {
     let cover = |s: &Span<'_, T>| {
@@ -2220,22 +2259,24 @@ fn some_apart_bound<T: Decide>(
     let ranged = [(&ca, b), (&cb, a)]
         .into_iter()
         .filter_map(|(cover, other)| Some(cover.range_about(&about(other.carrier())?).0));
-    let mid = |s: &Span<'_, T>| {
-        let (t0, t1) = s.params();
-        s.carrier().eval(geom::mid_param(t0, t1))
-    };
     let across = [(a, na), (b, nb)].into_iter().filter_map(|(s, n)| {
         let mut ends = s.ends().map(|(_, q)| q);
         Some(n.cross(ends.next()? - ends.next()?))
     });
-    let parted = core::iter::once_with(|| mid(b) - mid(a))
-        .chain(across)
-        .chain([na, nb])
-        .map(|dir| {
-            let dir = dir.normalize();
-            let ((a0, a1), (b0, b1)) = (ca.range_along(dir), cb.range_along(dir));
-            (b0 - a1).max(a0 - b1)
-        });
+    let held = |s: &Span<'_, T>, q: Point3<T>| {
+        let (t0, t1) = s.params();
+        let t = s.branch(foot(s, q, band));
+        s.carrier().eval(t.max(t0.min(t1)).min(t0.max(t1)))
+    };
+    let beside = [(a, b), (b, a)]
+        .into_iter()
+        .flat_map(|(s, other)| s.ends().map(move |(_, q)| (q, other)))
+        .map(|(q, other)| held(other, q) - q);
+    let parted = across.chain(beside).map(|dir| {
+        let dir = dir.normalize();
+        let ((a0, a1), (b0, b1)) = (ca.range_along(dir), cb.range_along(dir));
+        (b0 - a1).max(a0 - b1)
+    });
     ranged.chain(parted).any(|gap| holds(gap - charge))
 }
 
@@ -2243,12 +2284,12 @@ fn some_apart_bound<T: Decide>(
 /// (`EdgePairPose::SpanClear`; module docs, "Two spans apart"): some
 /// bound of [`some_apart_bound`] decided past the band. Any other reading
 /// says nothing, and the carriers' readings answer.
-fn spans_apart<T: Decide>(
+fn spans_apart<T: geom::StoresFoot>(
     a: (&Span<'_, T>, Vec3<T>),
     b: (&Span<'_, T>, Vec3<T>),
     band: Band,
 ) -> bool {
-    some_apart_bound(a, b, |gap| {
+    some_apart_bound(a, b, band, |gap| {
         first_road(Sign::Positive, || {
             decide(EdgePairPose::SpanClear, Margin::of(gap), band)
                 .map_err(geom_core::Escalation::erased)
@@ -2572,7 +2613,7 @@ fn coplanar_circles<T: Decide>(
         // radii whose gap reads zero all round with the centres' are one
         // curve but for the one-curve reading's own rounding charge.
         return if constant_as(EdgePairPose::Radii, ra - rb, d + slant, band)? {
-            Ok(Pose::Concentric)
+            Ok(Pose::Apart)
         } else {
             Err(MeetFault::Unsettled(Unsettled::Meter {
                 row: EdgePairPose::Radii.key(),

@@ -389,6 +389,16 @@ it, and answers where they meet.
   vertex are found to meet there because their ends do. A caller that
   knows that they share it says so (`Span::joined`), because the two
   ends can each be ε from the vertex and so 2ε from each other.
+- **Two spans are proved apart from where each can lie, before a reading
+  of their whole curves escalates.** Two circles may come within the
+  band of touching at a place that neither arc holds, and that says
+  nothing about the arcs. The proof is a lower bound on the distance
+  between the spans, and it counts only where it is certainly past the
+  band. Today the pose of two closed-form curves reads it
+  (`EdgePairPose::SpanClear`), from each span's cover: how far it stands
+  from the other's curve, and how far the two part along a direction.
+  *Not yet*: a cover reads no distance from an ellipse
+  (`work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`).
 
 **Two curves on one surface are a different question.** Their distance
 in space is zero wherever they cross on the surface, so measuring it

@@ -380,9 +380,9 @@ fn a_decided_coplanar_touch_lies_on_both_circles() {
     }
 }
 
-/// **Near-concentric arcs are decided** by the circle pair's arm: a radius
-/// gap in the zero band is one curve, whose overlapping arcs meet; a
-/// definite one is two circles on one centre, which meet nowhere.
+/// **Near-concentric arcs are decided**: a radius gap in the zero band is
+/// one curve, whose overlapping arcs meet; a definite one is two circles
+/// on one centre, which stand apart by it and meet nowhere.
 #[test]
 fn near_concentric_arcs_are_decided() {
     let a = circle([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 1.0);
@@ -404,7 +404,7 @@ fn near_concentric_arcs_are_decided() {
             );
             assert!(interiors_meet(&m), "{gap:e}: the overlap meets");
         } else {
-            assert!(matches!(got, Pose::Concentric), "{gap:e}: {got:?}");
+            assert!(matches!(got, Pose::Apart), "{gap:e}: {got:?}");
             assert!(m.points.is_empty(), "{gap:e}: {m:?}");
         }
     }
@@ -2677,34 +2677,47 @@ fn a_candidate_with_no_window_reads_as_its_point_alone() {
     }
 }
 
+/// The rim's end of [`keel_wall_and_bores_rim`].
+const RIM_STOP: f64 = 2.214_296_488_955_094_7;
+
+/// A keel's wall, leaned `0.3` rad along the radius of the bore's rim it
+/// passes, and that rim: the wall crosses the rim's plane `1.7·10⁻⁸` past
+/// [`RIM_STOP`] along the rim's tangent there.
+fn keel_wall_and_bores_rim() -> (Curve3<f64>, Curve3<f64>) {
+    let at = Point3::new(1.0, -1.710_783_078_032_602_8e-8, 2.0);
+    let centre = Point3::new(1.037_500_008_874_687_3, -1.774_937_458_641_49e-8, 2.0);
+    let (sin, cos) = 0.3_f64.sin_cos();
+    let down = Vec3::new(0.0, 0.0, -1.0) * cos + (at - centre).normalize() * sin;
+    let wall = Curve3::line(at - down * 0.75, geom::stated_direction(down));
+    let rim = Curve3::circle(
+        centre,
+        Vec3::new(0.0, 0.0, 1.0),
+        geom_core::Size::fixture(0.037_500_008_874_691_515),
+        Vec3::new(0.599_999_621_346_698_8, 0.800_000_283_989_836, 0.0),
+    );
+    (wall, rim)
+}
+
 /// **A keel's wall past a bore's rim is cleared by its held end's
-/// floor, with main's answer.** A line down the keel's wall crosses the
+/// floor.** A line down the keel's wall crosses the
 /// plane of the bore's rim at the rim's own end, `2.2143` rad, and just
 /// past it (`a_keel_on_a_bores_ruling`'s near-tangent pose, as `meet` met
-/// it). The polish is held to the spans, so the pair stops at the rim's
+/// it, the wall leaned `0.3` rad along the rim's radius and the rim run
+/// round to half a radian short of its end: neither span's cover then
+/// proves them apart, and the candidate answers). The polish is held to the spans, so the pair stops at the rim's
 /// end, `1.7·10⁻⁸` from the line, past the band's escalation. The gap
 /// there runs along the rim's tangent, so the two-sided floor across both
 /// tangents is nothing; but every pair of the window has the rim's side
 /// on the arc into its span, which runs away from the line, so the floor
 /// read across the line's tangent with the rim's arc a half-line is the
 /// whole gap less the bend (`pose`'s module docs, "A held end's floor"):
-/// no meeting, as main read it on its convergence meter and then by the
-/// run arm. With no floor, the same pair escalates.
+/// no meeting. With no floor, the same pair escalates.
 #[test]
 fn a_keel_wall_past_a_bores_rim_is_cleared_by_its_held_ends_floor() {
-    let wall = Curve3::line(
-        Point3::new(1.0, -1.710_783_078_032_602_8e-8, 2.75),
-        geom::stated_direction(Vec3::new(0.0, 0.0, -1.0)),
-    );
-    let rim = Curve3::circle(
-        Point3::new(1.037_500_008_874_687_3, -1.774_937_458_641_49e-8, 2.0),
-        Vec3::new(0.0, 0.0, 1.0),
-        geom_core::Size::fixture(0.037_500_008_874_691_515),
-        Vec3::new(0.599_999_621_346_698_8, 0.800_000_283_989_836, 0.0),
-    );
+    let (wall, rim) = keel_wall_and_bores_rim();
     let (a, b) = (
-        Span::new(&wall, (-1.25, 0.75)),
-        Span::new(&rim, (0.0, 2.214_296_488_955_094_7)),
+        Span::new(&wall, (0.0, 2.0)),
+        Span::new(&rim, (RIM_STOP + 0.5 - TAU, RIM_STOP)),
     );
     let got = meet(&a, &b, band());
     assert!(
@@ -2717,10 +2730,7 @@ fn a_keel_wall_past_a_bores_rim_is_cleared_by_its_held_ends_floor() {
     let Some(c) = cs.into_iter().find(|c| c.bound.is_some()) else {
         panic!("a polished candidate")
     };
-    assert_eq!(
-        c.tb, 2.214_296_488_955_094_7,
-        "held at the rim's end: {c:?}"
-    );
+    assert_eq!(c.tb, RIM_STOP, "held at the rim's end: {c:?}");
     let no_floor = super::Candidate {
         bound: c.bound.map(|w| super::WindowBound {
             floor: f64::NEG_INFINITY,
@@ -3013,20 +3023,10 @@ fn a_shallow_segment_stopping_short_of_a_circle_is_cleared_by_its_held_ends_floo
 /// one of its two pieces.
 #[test]
 fn a_held_end_whose_span_comes_round_within_the_window_reads_it_two_sided() {
-    let wall = Curve3::line(
-        Point3::new(1.0, -1.710_783_078_032_602_8e-8, 2.75),
-        geom::stated_direction(Vec3::new(0.0, 0.0, -1.0)),
-    );
-    let rim = Curve3::circle(
-        Point3::new(1.037_500_008_874_687_3, -1.774_937_458_641_49e-8, 2.0),
-        Vec3::new(0.0, 0.0, 1.0),
-        geom_core::Size::fixture(0.037_500_008_874_691_515),
-        Vec3::new(0.599_999_621_346_698_8, 0.800_000_283_989_836, 0.0),
-    );
-    let stop = 2.214_296_488_955_094_7;
+    let (wall, rim) = keel_wall_and_bores_rim();
     let (a, b) = (
-        Span::new(&wall, (-1.25, 0.75)),
-        Span::new(&rim, (stop + 1e-6 - TAU, stop)),
+        Span::new(&wall, (0.0, 2.0)),
+        Span::new(&rim, (RIM_STOP + 1e-6 - TAU, RIM_STOP)),
     );
     let got = meet(&a, &b, band());
     assert!(

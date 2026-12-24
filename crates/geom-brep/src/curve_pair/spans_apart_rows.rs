@@ -1,0 +1,529 @@
+//! **Two spans are proved apart from where each can lie** (`pose`'s
+//! module docs, "Two spans apart"): pairs whose carriers come within the
+//! band's gap of each other off both spans, at `f64` and at `Interval`,
+//! in both orders; the pairs beside them that are in the gap on the
+//! spans, or that meet, which the stage must leave alone; and its bounds
+//! held under the distance of points drawn on the two spans.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+test_utils::gated_to![
+    "crates/geom-brep/src/curve_pair/pose.rs",
+    "crates/geom-brep/src/curve_pair.rs",
+    "crates/geom/src/cover.rs",
+    "crates/geom/src/cover/",
+];
+
+use core::f64::consts::{FRAC_PI_2, PI, TAU};
+
+use geom::{Conic, Curve3, StoresFoot};
+use geom_core::lift::Stated;
+use geom_core::test_support::RawEnds;
+use geom_core::{Interval, Point3, Real, Size, Vec3};
+use test_utils::fuzz::{self, Rng};
+
+use super::meet_rows::{ZERO, band, circle, ellipse, line};
+use super::pose::{EdgePairPose, some_apart_bound};
+use super::{MeetFault, Meetings, Span, meet};
+
+const UP: [f64; 3] = [0.0, 0.0, 1.0];
+
+/// A carrier clearance in the band's gap.
+const IN_GAP: f64 = 5.5 * ZERO;
+
+/// A carrier and its span.
+type Side = (Curve3<f64>, (f64, f64));
+
+/// The row a refusal escalated on, or the meetings' shape.
+type Read = Result<(usize, bool), &'static str>;
+
+fn read<T: StoresFoot>(
+    a: (&Curve3<T>, (T, T)),
+    b: (&Curve3<T>, (T, T)),
+    order: &str,
+) -> (String, Read) {
+    let shape = |m: Meetings<T>| (m.points.len(), m.shared.is_some());
+    let got = meet(&Span::new(a.0, a.1), &Span::new(b.0, b.1), band());
+    let got = got.map(shape).map_err(|r| match r.fault {
+        MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate.unwrap_or("unnamed"),
+        other => panic!("{order}: {other:?}"),
+    });
+    (format!("{order} at {}", core::any::type_name::<T>()), got)
+}
+
+/// `a` and `b` read in both orders, at `f64` and at `Interval`.
+fn every_way(a: &Side, b: &Side) -> [(String, Read); 4] {
+    let i = <Interval as Real>::from_f64;
+    let up = |s: &Side| (s.0.fixture_at(Stated(i)), (i(s.1.0), i(s.1.1)));
+    let (ai, bi) = (up(a), up(b));
+    [
+        read((&a.0, a.1), (&b.0, b.1), "a, b"),
+        read((&b.0, b.1), (&a.0, a.1), "b, a"),
+        read((&ai.0, ai.1), (&bi.0, bi.1), "a, b"),
+        read((&bi.0, bi.1), (&ai.0, ai.1), "b, a"),
+    ]
+}
+
+fn all_read(label: &str, a: &Side, b: &Side, want: Read) {
+    for (how, got) in every_way(a, b) {
+        assert_eq!(got, want, "{label}, {how}");
+    }
+}
+
+/// **Two spans far apart on carriers in the band's gap have no
+/// meeting.** Each pair's carriers come within the gap, or lie within it
+/// of one curve, at a place neither span holds; the spans stand from
+/// `0.4` to `2` metres apart.
+#[test]
+fn spans_apart_on_carriers_in_the_gap_have_no_meeting() {
+    let unit = || circle([0.0; 3], UP, 1.0);
+    let x_axis = || line([0.0; 3], [1.0, 0.0, 0.0]);
+    let over = |x: f64| circle([x, 1.0 + IN_GAP, 0.0], UP, 1.0);
+    let pairs: [(&str, Side, Side); 7] = [
+        (
+            "a line ending a metre short of a graze",
+            (x_axis(), (-1.0, 1.0)),
+            (over(2.0), (PI, TAU)),
+        ),
+        (
+            "a line under a circle, its arc the far half",
+            (x_axis(), (-1.0, 1.0)),
+            (over(0.0), (0.25, PI - 0.25)),
+        ),
+        (
+            "half circles on the far sides of an outer near touch",
+            (unit(), (FRAC_PI_2, 1.5 * PI)),
+            (
+                circle([2.0 + IN_GAP, 0.0, 0.0], UP, 1.0),
+                (-FRAC_PI_2, FRAC_PI_2),
+            ),
+        ),
+        (
+            "half circles on the far sides of an inner near touch",
+            (unit(), (FRAC_PI_2, 1.5 * PI)),
+            (
+                circle([0.5 + IN_GAP, 0.0, 0.0], UP, 0.5),
+                (FRAC_PI_2, 1.5 * PI),
+            ),
+        ),
+        (
+            "two arcs of nearly one circle, its centre moved",
+            (unit(), (0.0, 1.0)),
+            (circle([IN_GAP, 0.0, 0.0], UP, 1.0), (3.0, 4.0)),
+        ),
+        (
+            "two arcs of nearly one circle, its radius moved",
+            (unit(), (0.0, 0.5)),
+            (circle([0.0; 3], UP, 1.0 + 3.0 * ZERO), (PI, PI + 0.5)),
+        ),
+        (
+            "a line beside a circle, its near touch off the arc",
+            (
+                line([0.0, 1.0 + 3.0 * ZERO, 0.0], [1.0, 0.0, 0.0]),
+                (-0.5, 0.5),
+            ),
+            (unit(), (PI, PI + 0.5)),
+        ),
+    ];
+    for (label, a, b) in &pairs {
+        all_read(label, a, b, Ok((0, false)));
+    }
+}
+
+/// **Spans in the band's gap escalate on the carrier reading's own
+/// row**: the same carriers with the near place on both spans.
+#[test]
+fn spans_in_the_gap_escalate_on_the_carrier_readings_row() {
+    let unit = || circle([0.0; 3], UP, 1.0);
+    let extreme = EdgePairPose::Extreme.key();
+    let pairs: [(&str, Side, Side, &str); 5] = [
+        (
+            "a line over a circle's top",
+            (line([0.0, 1.0 + IN_GAP, 0.0], [1.0, 0.0, 0.0]), (-0.5, 0.5)),
+            (unit(), (1.0, 2.0)),
+            extreme,
+        ),
+        (
+            "an outer near touch",
+            (unit(), (-0.5, 0.5)),
+            (
+                circle([2.0 + IN_GAP, 0.0, 0.0], UP, 1.0),
+                (PI - 0.5, PI + 0.5),
+            ),
+            extreme,
+        ),
+        (
+            "an inner near touch",
+            (unit(), (-0.5, 0.5)),
+            (circle([0.5 - IN_GAP, 0.0, 0.0], UP, 0.5), (-0.5, 0.5)),
+            extreme,
+        ),
+        (
+            "overlapping arcs of nearly one circle, its centre moved",
+            (unit(), (0.0, 1.0)),
+            (circle([IN_GAP, 0.0, 0.0], UP, 1.0), (0.5, 1.5)),
+            EdgePairPose::OneCurve.key(),
+        ),
+        (
+            "overlapping arcs of nearly one circle, its radius moved",
+            (unit(), (0.0, 1.0)),
+            (circle([0.0; 3], UP, 1.0 + 5.0 * ZERO), (0.5, 1.5)),
+            EdgePairPose::OneCurve.key(),
+        ),
+    ];
+    for (label, a, b, row) in &pairs {
+        all_read(label, a, b, Err(row));
+    }
+}
+
+/// **The stage answers from the band's escalation up and not below
+/// it.** A line half the escalation over the unit circle's top, starting
+/// past the top at the `x` where its start stands `d` from the circle,
+/// `d = √(x² + y²) − 1`: at `0.98` of the escalation the pair escalates
+/// on the carriers' extreme, and at `1.02` it has no meeting.
+#[test]
+fn the_stage_answers_from_the_escalation_up() {
+    let e = band().escalate();
+    let y = 1.0 + 0.5 * e;
+    let near = |d: f64| {
+        let x = ((d - 0.5 * e) * (2.0 + d + 0.5 * e)).sqrt();
+        (line([0.0, y, 0.0], [1.0, 0.0, 0.0]), (x, 1.0))
+    };
+    let arc: Side = (circle([0.0; 3], UP, 1.0), (0.0, PI));
+    all_read(
+        "just inside the gap",
+        &near(0.98 * e),
+        &arc,
+        Err(EdgePairPose::Extreme.key()),
+    );
+    all_read("just past it", &near(1.02 * e), &arc, Ok((0, false)));
+}
+
+/// **A meeting beside the carriers' extreme is still read**: a line that
+/// cuts the unit circle's top by a depth just past the escalation, one of
+/// its two crossings on the spans, about `10⁻⁴` from the extreme.
+#[test]
+fn a_meeting_beside_the_extreme_is_read() {
+    let arc: Side = (circle([0.0; 3], UP, 1.0), (0.0, PI));
+    for depth in [1.1, 2.0, 10.0].map(|k| k * band().escalate()) {
+        let cut = line([0.0, 1.0 - depth, 0.0], [1.0, 0.0, 0.0]);
+        all_read("one crossing", &(cut, (0.0, 0.5)), &arc, Ok((1, false)));
+    }
+}
+
+/// Every bound the stage reads of a pair, in the order it reads them.
+fn bounds<T: StoresFoot>(a: (&Curve3<T>, (T, T)), b: (&Curve3<T>, (T, T))) -> Vec<T> {
+    let axis = |c: &Curve3<T>| c.conic().map(Conic::axis);
+    let (na, nb) = (axis(a.0), axis(b.0));
+    let mut out = Vec::new();
+    some_apart_bound(
+        (&Span::new(a.0, a.1), na.or(nb).unwrap()),
+        (&Span::new(b.0, b.1), nb.or(na).unwrap()),
+        band(),
+        |gap| {
+            out.push(gap);
+            false
+        },
+    );
+    out
+}
+
+/// A unit vector, uniform on the sphere.
+fn unit(rng: &mut Rng) -> Vec3<f64> {
+    let (z, turn) = (rng.range(-1.0, 1.0), rng.range(0.0, TAU));
+    let flat = (1.0 - z * z).sqrt();
+    Vec3::new(flat * turn.cos(), flat * turn.sin(), z)
+}
+
+/// A carrier of one of the three kinds and a span holding a parameter
+/// whose point is `at`: its tangent there along `t`, its plane's normal
+/// `n`, square to `t`.
+fn through(rng: &mut Rng, kind: usize, at: Point3<f64>, t: Vec3<f64>, n: Vec3<f64>) -> Side {
+    let size = rng.log_uniform(1e-2, 1e4);
+    let (carrier, s, most) = if kind == 0 {
+        let origin = rng.range(-1.0, 1.0) * size;
+        (
+            Curve3::line(at - t * origin, geom::stated_direction(t)),
+            origin,
+            10.0,
+        )
+    } else {
+        let s = rng.range(0.0, TAU);
+        let (p, q) = match kind {
+            1 => (size, size),
+            _ => (size, size * rng.log_uniform(1e-2, 1.0)),
+        };
+        // The ellipse's tangent at `s` is `−p·sin s·u + q·cos s·v`; `u` is
+        // the direction that puts it along `t`.
+        let (sin, cos) = s.sin_cos();
+        let (x, y) = (-p * sin, q * cos);
+        let speed = x.hypot(y);
+        let (x, y) = (x / speed, y / speed);
+        let side = n.cross(t);
+        let (u, v) = (t * x - side * y, t * y + side * x);
+        let centre = at - u * (p * cos) - v * (q * sin);
+        let frame = geom::Frame::new(centre, n, u);
+        let carrier = if kind == 1 {
+            Curve3::Circle(geom::Circle::new(frame, Size::fixture(size)))
+        } else {
+            Curve3::Ellipse(geom::Ellipse::new(
+                frame,
+                Size::fixture(p),
+                Size::fixture(q),
+            ))
+        };
+        (carrier, s, 0.45 * TAU)
+    };
+    let mut reach = || match rng.below(4) {
+        0 => 0.0,
+        _ => rng.log_uniform(1e-4, most),
+    };
+    let window = (s - reach(), s + reach());
+    (carrier, window)
+}
+
+/// **No bound is past the distance of two points on the spans.** Two
+/// carriers are drawn through points `d` apart, `d` from nothing to a
+/// metre, their tangents there free, alike, or alike in one plane, and
+/// each span holds its point: every bound the stage reads, at `f64` and
+/// at `Interval`, is at most `d`, so a pair that meets, or that is in the
+/// band's gap, is never proved apart. The allowance is the drawn
+/// carriers' own placing of the two points, `10⁻¹⁵` of a size.
+#[test]
+fn no_bound_is_past_the_distance_of_two_points_on_the_spans() {
+    let mut rng = fuzz::start("the stage's bounds against points on the spans");
+    let (mut read, mut near) = (0_usize, 0_usize);
+    for _ in 0..fuzz::scaled(600) {
+        let kinds = match rng.below(5) {
+            0 => (0, 1),
+            1 => (0, 2),
+            2 => (1, 1),
+            3 => (1, 2),
+            _ => (2, 2),
+        };
+        let at = Point3::new(
+            rng.range(-9.0, 9.0),
+            rng.range(-9.0, 9.0),
+            rng.range(-9.0, 9.0),
+        );
+        let t = unit(&mut rng);
+        let n = t.cross(unit(&mut rng)).normalize();
+        let (t2, n2, along) = match rng.below(3) {
+            0 => {
+                let t2 = unit(&mut rng);
+                (t2, t2.cross(unit(&mut rng)).normalize(), unit(&mut rng))
+            }
+            1 => (t, t.cross(unit(&mut rng)).normalize(), n.cross(t)),
+            _ => (t * -1.0, n, n.cross(t)),
+        };
+        let d = match rng.below(4) {
+            0 => 0.0,
+            _ => rng.log_uniform(1e-10, 1.0),
+        };
+        let a = through(&mut rng, kinds.0, at, t, n);
+        let b = through(&mut rng, kinds.1, at + along * d, t2, n2);
+        let size = |s: &Side| match s.0.conic() {
+            Some(k) => k.speed_hi(),
+            None => s.1.0.abs() + s.1.1.abs(),
+        };
+        let allow = 1e-15 * (size(&a) + size(&b) + 30.0);
+        let i = <Interval as Real>::from_f64;
+        let up = |s: &Side| (s.0.fixture_at(Stated(i)), (i(s.1.0), i(s.1.1)));
+        let (ai, bi) = (up(&a), up(&b));
+        let at_f = bounds((&a.0, a.1), (&b.0, b.1));
+        let at_i = bounds((&ai.0, ai.1), (&bi.0, bi.1));
+        let at_i = at_i.into_iter().map(RawEnds::lo);
+        for bound in at_f.into_iter().chain(at_i).filter(|x| !x.is_nan()) {
+            read += 1;
+            near += usize::from(d > 0.0 && bound > 0.5 * d);
+            assert!(
+                bound <= d + allow,
+                "a bound of {bound:e} on spans {d:e} apart: {a:?} {b:?}\n{}",
+                fuzz::replay()
+            );
+        }
+    }
+    assert!(read > 0 && near > 0, "{near} of {read} bounds near");
+}
+
+/// A circle whose frame is exactly these numbers.
+fn stated_circle(c: [f64; 3], n: [f64; 3], u: [f64; 3], r: f64) -> Curve3<f64> {
+    let frame = geom::Frame::new(
+        Point3::from_array(c),
+        Vec3::from_array(n),
+        Vec3::from_array(u),
+    );
+    Curve3::Circle(geom::Circle::new(frame, Size::fixture(r)))
+}
+
+/// **A bound is charged what its carriers' terms round by.** Three pairs
+/// near touching, one of a circle with a line, whose uncharged bound reads
+/// past the spans' distance by its own rounding, `3.8·10⁻¹²` to
+/// `2·10⁻¹¹` on circles of kilometres. Each distance is the exact one of the
+/// carriers as stated, solved at 45 digits. They are the worst of 4,000
+/// drawn pairs of radii from 1 to `10⁶`, where the rounding was at most
+/// `5.3` half ulps of the terms the charge is sixteen of. The charged
+/// bound is short of the distance, by no more than the charge.
+#[test]
+fn a_bound_is_charged_what_its_carriers_terms_round_by() {
+    let pairs: [(Side, Side, f64); 3] = [
+        (
+            (
+                stated_circle(
+                    [
+                        395.546_199_190_105_3,
+                        248.205_855_600_355_56,
+                        -501.123_649_475_890_26,
+                    ],
+                    [
+                        0.378_115_609_527_733_5,
+                        0.678_686_557_235_333_9,
+                        0.629_613_486_878_672_8,
+                    ],
+                    [
+                        0.019_221_823_508_651_256,
+                        -0.685_714_643_192_282_8,
+                        0.727_616_622_688_543_8,
+                    ],
+                    674.155_573_038_437_3,
+                ),
+                (-0.710_294_183_807_593_1, -0.192_160_352_310_390_86),
+            ),
+            (
+                stated_circle(
+                    [
+                        -4_604.835_153_664_012,
+                        -2_878.036_777_365_027_3,
+                        5_871.772_065_714_457,
+                    ],
+                    [
+                        0.378_115_609_527_733_5,
+                        0.678_686_557_235_333_9,
+                        0.629_613_486_878_672_8,
+                    ],
+                    [
+                        -0.724_826_503_961_179_4,
+                        0.640_116_003_185_348_7,
+                        -0.254_711_683_323_378_73,
+                    ],
+                    8_008.643_810_530_004,
+                ),
+                (-1.813_981_232_056_280_5, -0.870_796_326_794_896_6),
+            ),
+            7.690_702_030_826_451e-5,
+        ),
+        (
+            (
+                stated_circle(
+                    [
+                        -13_236.449_296_872_624,
+                        2_359.673_250_629_208_7,
+                        32_272.443_989_489_984,
+                    ],
+                    [
+                        0.882_680_977_471_474_3,
+                        0.326_403_476_584_017_4,
+                        0.338_134_680_983_583_35,
+                    ],
+                    [
+                        -0.290_298_645_934_303_8,
+                        0.944_478_910_337_310_8,
+                        -0.153_903_489_553_538_4,
+                    ],
+                    34_951.311_514_230_65,
+                ),
+                (-1.916_307_809_429_869_1, -1.102_323_687_258_545),
+            ),
+            (
+                stated_circle(
+                    [
+                        -4.144_110_706_886_763,
+                        2.340_450_262_555_112_5,
+                        5.826_372_262_692_031,
+                    ],
+                    [
+                        0.882_680_977_471_474_3,
+                        0.326_403_476_584_017_4,
+                        0.338_134_680_983_583_35,
+                    ],
+                    [
+                        0.278_503_936_283_361_95,
+                        -0.942_821_560_196_943,
+                        0.183_093_044_932_011_2,
+                    ],
+                    2.737_239_487_399_153,
+                ),
+                (-1.683_042_129_122, -0.870_796_326_794_896_6),
+            ),
+            9.513_314_004_435_548e-5,
+        ),
+        (
+            (
+                stated_circle(
+                    [
+                        -3_389.542_239_918_232,
+                        -1_844.928_907_623_722_4,
+                        -11_969.536_462_397_507,
+                    ],
+                    [
+                        0.051_481_346_187_062_47,
+                        -0.989_074_857_111_968_6,
+                        0.138_132_537_889_183_28,
+                    ],
+                    [
+                        0.967_932_426_494_975,
+                        0.015_362_884_093_121_504,
+                        -0.250_740_502_376_243_57,
+                    ],
+                    12_580.939_039_282_075,
+                ),
+                (1.546_206_330_795_565, 2.046_206_330_795_565),
+            ),
+            (
+                line(
+                    [
+                        273.394_163_376_819_96,
+                        7.088_279_683_194_3,
+                        -73.637_328_309_801_43,
+                    ],
+                    [
+                        0.961_593_893_471_91,
+                        0.011_753_235_547_186_627,
+                        -0.274_224_443_643_715_57,
+                    ],
+                ),
+                (-292.549_398_582_997_36, -271.206_901_691_764_64),
+            ),
+            0.000_181_372_376_727_249_18,
+        ),
+    ];
+    for (a, b, distance) in &pairs {
+        let terms = |s: &Side| match s.0.conic() {
+            Some(k) => k.speed_hi(),
+            None => s.1.0.abs() + s.1.1.abs(),
+        };
+        let charge = geom_core::rounding_charge(terms(a) + terms(b));
+        let got = bounds((&a.0, a.1), (&b.0, b.1));
+        let most = got.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        assert!(most <= *distance, "{most:e} of {distance:e}");
+        assert!(most + charge > *distance, "{most:e} of {distance:e}");
+    }
+}
+
+/// **A pair with an ellipse is read by its own hull**: two ellipses in
+/// one plane, near touching where neither span is, and the same with the
+/// touch on both.
+#[test]
+fn ellipses_apart_off_their_near_touch_have_no_meeting() {
+    let one = || ellipse([0.0; 3], UP, [1.0, 0.0, 0.0], 2.0, 1.0);
+    let two = || ellipse([3.0 + IN_GAP, 0.0, 0.0], UP, [1.0, 0.0, 0.0], 1.0, 0.5);
+    all_read(
+        "off the touch",
+        &(one(), (FRAC_PI_2, 1.5 * PI)),
+        &(two(), (-FRAC_PI_2, FRAC_PI_2)),
+        Ok((0, false)),
+    );
+    for (how, got) in every_way(&(one(), (-0.5, 0.5)), &(two(), (PI - 0.5, PI + 0.5))) {
+        assert!(got.is_err(), "on the touch, {how}: {got:?}");
+    }
+}
