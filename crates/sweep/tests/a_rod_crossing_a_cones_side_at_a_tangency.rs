@@ -767,16 +767,29 @@ fn probe_the_rod_by_op() {
         let t = std::time::Instant::now();
         match topo::geometric(body, tol) {
             Ok(g) => {
-                let r = topo::clearance::embedded(
-                    &g,
-                    body.faces().map(|(k, _)| k).collect(),
-                    geom_core::Band::linear(tol).unwrap(),
-                    topo::clearance::Budgets {
-                        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
-                        max_cell_pairs: 65_536,
-                    },
-                );
-                println!("EMBED {:.1} s {:?} {:?}", t.elapsed().as_secs_f64(), r.verdict, r.receipt);
+                let ks: Vec<_> = body.faces().map(|(k, _)| k).collect();
+                for (i, &f) in ks.iter().enumerate() {
+                    for &h in &ks[i..] {
+                        let t = std::time::Instant::now();
+                        let ask = if f == h { vec![f] } else { vec![f, h] };
+                        let r = topo::clearance::embedded(
+                            &g,
+                            ask,
+                            geom_core::Band::linear(tol).unwrap(),
+                            topo::clearance::Budgets {
+                                max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                                max_cell_pairs: 65_536,
+                            },
+                        );
+                        println!(
+                            "PAIR {f:?} {h:?} {:.1} s {:?} splits {} certified {}",
+                            t.elapsed().as_secs_f64(),
+                            r.verdict,
+                            r.receipt.splits,
+                            r.receipt.certified
+                        );
+                    }
+                }
             }
             Err(e) => println!("TIER3 {e:?}"),
         }
