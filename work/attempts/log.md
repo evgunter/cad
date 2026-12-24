@@ -181,3 +181,11 @@ Traced by the on-demand lane on main 8c8754a71a. A ray that runs nearly along a 
 
 - Fix on its own PR, `attempts/line-edge-met` from main, ahead of every other unit: met only where the upper end is within the band, else the ray is set aside. In trial it leaves no wrong side and no refused point.
 - PR 10504 reads the same lower end and takes the rule when it merges main. PR 10525 waits behind it.
+
+## 2026-12-24 16:22 UTC — PR 10502 is on main, and two reds of ours with it
+
+PR 10502 (foot seeds) merged as 79ffdbd9c6, on a hosted run of 34,780 tests at three ε with one red, main's.
+
+- **Two reds of main were ours**, from PR 10499's review rows: a fuzz row of 6.9 s in the fast set, and a slab one tolerance thick that does not build at 1e-6. I had merged 10499 on local runs at one ε and no time bar. Fixed in PR 10709.
+- **"gate ok" can be green with nothing run**: marking a PR ready beside a push lets the push's event, still a draft's, cancel the real run. Look for `test (kernel)`, not for `gate ok`.
+- The corrected rows of the disc's flat come in a rows-only PR of the foot lane's.
