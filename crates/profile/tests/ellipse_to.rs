@@ -272,11 +272,13 @@ fn a_boxed_factor_draws_one_leg() {
         };
         // The pole's tangent is the stretch's own direction at every
         // factor, so a bound one checks over the box.
-        Open.at(Point2::new(l(0.0), l(1.0)))
+        let bound = Open
+            .at(Point2::new(l(0.0), l(1.0)))
             .toward(l(1.0), l(0.0), tol())
-            .and_then(|t| t.ellipse_to(spec, tol()))
-            .map(|_| ())
-            .unwrap_or_else(|e| panic!("the box checks: {e}"));
+            .unwrap_or_else(|e| panic!("the box binds: {e}"));
+        if let Err(e) = bound.ellipse_to(spec, tol()) {
+            panic!("the box checks: {e}");
+        }
         let lp = Open
             .at(Point2::new(l(0.0), l(1.0)))
             .ellipse_to(spec, tol())
@@ -297,7 +299,7 @@ fn a_boxed_factor_draws_one_leg() {
 #[test]
 fn each_datum_refuses_in_its_own_words() {
     let good = oval(O, (2.0, 1.0), ArcSweep::Ccw, p(0.0, 1.0));
-    let with = |edit: &dyn Fn(&mut Stretched<f64, Point2<f64>>)| {
+    let with = |edit: fn(&mut Stretched<f64, Point2<f64>>)| {
         let mut spec = good;
         edit(&mut spec);
         refused(spec)
@@ -305,25 +307,25 @@ fn each_datum_refuses_in_its_own_words() {
     let rows: [(&str, PathError<f64>, PathErrorKind, &[&str]); 9] = [
         (
             "zero factor",
-            with(&|s| s.factor = 0.0),
+            with(|s| s.factor = 0.0),
             PathErrorKind::NonpositiveStretchFactor,
             &["stretched by 0", "a positive number"],
         ),
         (
             "mirrored",
-            with(&|s| s.factor = -2.0),
+            with(|s| s.factor = -2.0),
             PathErrorKind::NonpositiveStretchFactor,
             &["stretched by -2"],
         ),
         (
             "no direction",
-            with(&|s| s.along = Vec2::new(0.0, 0.0)),
+            with(|s| s.along = Vec2::new(0.0, 0.0)),
             PathErrorKind::StretchAlongNotUnit,
             &["has length 0", "unit vector"],
         ),
         (
             "not a unit",
-            with(&|s| s.along = Vec2::new(3.0, 4.0)),
+            with(|s| s.along = Vec2::new(3.0, 4.0)),
             PathErrorKind::StretchAlongNotUnit,
             &["(3, 4) has length 5", "divided by its length"],
         ),
@@ -335,25 +337,25 @@ fn each_datum_refuses_in_its_own_words() {
         ),
         (
             "off the ellipse",
-            with(&|s| s.p = p(0.0, 1.5)),
+            with(|s| s.p = p(0.0, 1.5)),
             PathErrorKind::StretchEndOffEllipse,
             &["0.5 m off", "never moved"],
         ),
         (
             "centre on the tip",
-            with(&|s| s.c = p(2.0, 0.0)),
+            with(|s| s.c = p(2.0, 0.0)),
             PathErrorKind::DegenerateArcCenter,
             &["within tolerance of an endpoint"],
         ),
         (
             "flat",
-            with(&|s| s.factor = 1e30),
+            with(|s| s.factor = 1e30),
             PathErrorKind::DegenerateStretch,
             &["nearer 1"],
         ),
         (
             "back to its tip",
-            with(&|s| s.p = p(2.0, 0.0)),
+            with(|s| s.p = p(2.0, 0.0)),
             PathErrorKind::DegenerateEllipseChord,
             &["another point of the ellipse"],
         ),
