@@ -261,7 +261,7 @@ fn chart_of(surface: &Surface<f64>) -> (&'static str, bool) {
 fn units_of(chart: &str) -> (&'static str, &'static str) {
     match chart {
         "plane" => ("m", "m"),
-        "cylinder" | "cone" => ("rad", "m"),
+        "cylinder" | "elliptic cylinder" | "cone" => ("rad", "m"),
         "sphere" | "spheroid" | "torus" | "spindle" => ("rad", "rad"),
         _ => ("", ""),
     }

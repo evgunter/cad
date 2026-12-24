@@ -27623,6 +27623,41 @@ mod iso_circle_rows {
         }
     }
 
+    /// **An elliptic cylinder's chart facts, each beside the round
+    /// cylinder's.** The two share a chart's topology: `u` goes round, `v`
+    /// is a length without end, every sheet is canonical and every point
+    /// regular. They part where the stretch shows: a parallel is an
+    /// ellipse, so no chart line of the wall is a circle. Red if a reader's
+    /// wildcard answers for the kind.
+    #[test]
+    fn an_elliptic_cylinder_shares_a_cylinders_period_and_not_its_parallels() {
+        let frame = geom::Frame::new(
+            Point3::new(at(0.3), at(-0.2), at(0.1)),
+            Vec3::new(at(0.0), at(0.0), at(1.0)),
+            Vec3::new(at(1.0), at(0.0), at(0.0)),
+        );
+        let tol = geom_core::Tol::witness();
+        let round = Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(at(2.0), tol),
+        };
+        assert!(iso_circle(&round, Axis::V, 0.4).is_some());
+        for semi_v in [0.5, 3.0] {
+            let wall = Surface::EllipticCylinder {
+                frame,
+                section: geom::SectionAxes::fixture_at(2.0, semi_v, tol),
+            };
+            assert_eq!(super::periodic_axes(&wall), [true, false]);
+            assert_eq!(super::periodic_axes(&round), [true, false]);
+            for range in [(-1.0, 1.0), (1.0, 1.7), (-9.0, 40.0)] {
+                assert!(super::on_canonical_sheet(&wall, range), "{range:?}");
+                assert!(super::chart_regular(&wall, range), "{range:?}");
+            }
+            assert!(iso_circle(&wall, Axis::V, 0.4).is_none(), "a parallel");
+            assert!(iso_circle(&wall, Axis::U, 0.4).is_none(), "a ruling");
+        }
+    }
+
     /// **A spheroid's chart facts, each beside the sphere's.** The two
     /// share a chart's topology: one period, a pole at each end of the
     /// latitude, one canonical sheet between them. They part where the

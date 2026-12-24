@@ -10272,6 +10272,38 @@ mod buried_rows {
         body
     }
 
+    /// **A face on an elliptic cylinder is refused by the clearance window
+    /// as a kind it does not take yet**, and not as clear. Red if the
+    /// window answers a round cylinder's chart for it.
+    #[test]
+    fn an_elliptic_cylinder_face_refuses_by_its_kind() {
+        let mut body = cube(0.0, 2.0);
+        let face = faces(&body)[0];
+        let key = body.get_face(face).unwrap().surface;
+        *body.surfaces.get_mut(key).unwrap() =
+            crate::SurfaceSlot::plain(geom::Surface::EllipticCylinder {
+                frame: geom::Frame::new(
+                    Point3::new(1.0, 1.0, 1.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                section: geom::SectionAxes::fixture(1.0, 0.5, tol()),
+            })
+            .unwrap();
+        let window = super::window_of(&body, face, Which::First, None);
+        assert!(
+            matches!(
+                window,
+                Err(EngineRefusal::Unsupported { face: named, carrier, .. })
+                    if named == face
+                        && carrier.contains("elliptic cylinder")
+                        && carrier.ends_with("yet")
+            ),
+            "the window: {:?}",
+            window.err()
+        );
+    }
+
     /// **A face on a spheroid is refused as a kind no reader takes yet**,
     /// by the clearance window and by the containment door, and not as
     /// outside or as clear. Red if either answers for the kind.
