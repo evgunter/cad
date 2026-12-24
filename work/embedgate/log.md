@@ -2433,3 +2433,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:20Z **PR 10210's delta read and accepted** (5b01c385781). Before the merge: main with 8634, whether any certificate concedes both the strip's width and 8634's depth at one point, and the slow sets on that head. Overrun-strip is reworked: a cell is taken out over its strips once, before any reading.
 
 2026-12-24 17:23Z **PR 10264 holds main with 8634 locally**; its own reading is unchanged, 8634 frees its cone body without it, and the lane is asking which bodies still need the reading. Full run going.
+
+2026-12-24 17:25Z **PR 10518 reviewed twice: approve with fixes, no MAJOR, no wrong certificate.** Coded blind (21 distinct, 7 shared); the list is with the lane. Its must-refuse body never reaches the new reading; a fuzz row takes that place.
