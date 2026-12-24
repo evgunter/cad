@@ -62,6 +62,11 @@
 //! docs). A walk past [`geom_core::bisect::PIECE_BUDGET`] refuses typed
 //! ([`Unsettled::Exhausted`]).
 //!
+//! **What is answered is held.** A meeting at no proved angle
+//! ([`crosses`]) may be any point of a touch's arc, so it is answered only
+//! where its closest pair is proved within the band of it ([`placed`]), on
+//! every way out of the meeting (`Found::placed`).
+//!
 //! # The reach and the run, past a span
 //!
 //! The walk's pair reads its window's reach and run past a span
@@ -111,7 +116,7 @@ use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Pick, Says, choose, decide, decide_reported, straddle,
+    Answer, Answered, AttemptEnd, Pick, Says, choose, decide, decide_reported, proved, straddle,
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign, SupSpeed, Vec3};
 
@@ -134,6 +139,8 @@ geom_core::decisions! {
         Basin,
         /// The least point stays where the span holds it.
         BasinHeld,
+        /// The speed about a parameter stays past half what it is there.
+        SpeedNear,
         /// Two curves leave the band before they could turn parallel.
         Crosses,
         /// Which of a span's ends is nearer.
@@ -233,19 +240,102 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     /// window held at a span end, which all lie on the span's side of the
     /// end; a crease exactly at `u` is clear of that run
     /// ([`geom::NurbsCurve3::accel_upper_bound_over`]), so a window held at
-    /// a creased end reads the curvature of its own side. Where no
-    /// parameter is known to cover it ([`geom::carrier_speed::param_reach`]),
-    /// the whole carrier's bound.
+    /// a creased end reads the curvature of its own side.
+    ///
+    /// A least speed is the whole carrier's, so one place where a spline all
+    /// but stops leaves none proved above zero, or one so small that the
+    /// bound is no use anywhere. So the arcs are read from the speed at `u`,
+    /// `v`, as well, from the arcs' own side: over the parameters
+    /// `W = 2·reach/v` the speed changes by at most `A·W`, `A` the bound on
+    /// `|C″|` over them, since `C′` is continuous across every knot that is
+    /// no crease and `A` is not finite over one that is. Where `A·W` is under
+    /// `v/2` (`PairWalkRead::SpeedNear`, read without the division as
+    /// `A·reach < (v/2)²`) the speed is past `v/2` over all of `W`, so `W`
+    /// covers `reach` metres, and the curvature is at most `A/(v/2)²` there.
+    /// Both bound the same arcs, so the smaller stands. Where neither speed
+    /// is proved, it reads the whole carrier's bound.
     fn curvature_near(&self, u: T, reach: T, arcs: Arcs) -> T {
-        let Some(width) = geom::carrier_speed::param_reach(self.curve(), reach) else {
-            return self.curvature;
+        let floor = geom::carrier_speed::param_reach(self.curve(), reach)
+            .map(|width| geom::carrier_speed::curvature_hi_over(self.curve(), arcs.run(u, width)));
+        let near = self.near(u, reach, arcs);
+        let near = proved(
+            PairWalkRead::SpeedNear,
+            Margin::of(near.spare),
+            "another bound stands, and what reads the curvature decides on it",
+        )
+        .then(|| near.bend / near.half.powi(2));
+        match (floor, near) {
+            (Some(floor), Some(near)) => floor.min(near),
+            (Some(one), None) | (None, Some(one)) => one,
+            (None, None) => self.curvature,
+        }
+    }
+
+    /// The speed at `u` against its change over `reach` metres of the arcs
+    /// ([`Self::curvature_near`]).
+    fn near(&self, u: T, reach: T, arcs: Arcs) -> NearSpeed<T> {
+        // From the arcs' own side: a crease at `u` turns the speed there.
+        let speed = match arcs {
+            Arcs::Around => geom::carrier_speed::speed_at_any(self.curve(), u),
+            Arcs::Toward(side) => self.curve().ders1_from(u, side).1.norm(),
         };
-        let run = match arcs {
-            Arcs::Around => (u - width, u + width),
-            Arcs::Toward(ParamSide::Above) => (u, u + width),
-            Arcs::Toward(ParamSide::Below) => (u - width, u),
-        };
-        geom::carrier_speed::curvature_hi_over(self.curve(), run)
+        let half = speed * T::from_f64(0.5);
+        let bend = geom::carrier_speed::accel_hi_over(self.curve(), arcs.run(u, reach / half));
+        NearSpeed {
+            half,
+            bend,
+            spare: half.powi(2) - bend * reach,
+        }
+    }
+}
+
+/// The speed at a parameter against its change about it (`Read::near`).
+struct NearSpeed<T> {
+    /// Half the speed at the parameter.
+    half: T,
+    /// The bound on `|C″|` over the arcs' parameters at that speed.
+    bend: T,
+    /// The half's square less the bend over the reach, positive where the
+    /// speed stays past the half.
+    spare: T,
+}
+
+/// **Two carriers at a pair of their parameters**, with the point and
+/// derivative of each there: what every reading of a pair's angle starts
+/// from.
+struct PairAt<'p, 'r, 's, T: Decide> {
+    a: (&'p Read<'r, 's, T>, T, (Point3<T>, Vec3<T>)),
+    b: (&'p Read<'r, 's, T>, T, (Point3<T>, Vec3<T>)),
+}
+
+impl<'p, 'r, 's, T: Decide> PairAt<'p, 'r, 's, T> {
+    fn of((ra, s): (&'p Read<'r, 's, T>, T), (rb, t): (&'p Read<'r, 's, T>, T)) -> Self {
+        Self {
+            a: (ra, s, ra.curve().ders1(s)),
+            b: (rb, t, rb.curve().ders1(t)),
+        }
+    }
+
+    /// The angle and the gap, read from both sides of each parameter.
+    fn along(&self) -> super::polish::Along<T> {
+        super::polish::Along::two_sided(self.a.2, self.b.2)
+    }
+
+    /// The carriers' summed curvature within `reach` metres of the pair, on
+    /// both sides (`Read::curvature_near`).
+    fn curvature(&self, reach: T) -> T {
+        let ((ra, s, _), (rb, t, _)) = (self.a, self.b);
+        ra.curvature_near(s, reach, Arcs::Around) + rb.curvature_near(t, reach, Arcs::Around)
+    }
+
+    /// How far the closest pair within `span` metres can lie from this one
+    /// ([`super::polish::Along::beside`]).
+    fn beside(
+        &self,
+        span: T,
+    ) -> Result<Option<T>, geom_core::decision::Escalation<super::PolishRead>> {
+        let gap = (self.b.2.0 - self.a.2.0).norm();
+        self.along().beside(gap, self.curvature(span), span)
     }
 }
 
@@ -258,6 +348,17 @@ enum Arcs {
     /// One side only: a window held at a span's end, whose arcs all lie
     /// on its span's side.
     Toward(ParamSide),
+}
+
+impl Arcs {
+    /// The parameters within `width` of `u` on these arcs.
+    fn run<T: Decide>(self, u: T, width: T) -> (T, T) {
+        match self {
+            Self::Around => (u - width, u + width),
+            Self::Toward(ParamSide::Above) => (u, u + width),
+            Self::Toward(ParamSide::Below) => (u - width, u),
+        }
+    }
 }
 
 /// A run `(a, b)` of a span, cut `depth` times.
@@ -541,12 +642,11 @@ fn window<T: Decide>(
     };
     let span = run(ra, pa, s).max(run(rb, pb, t));
     let e = band.escalate_width().at::<T>();
-    let curvature =
-        ra.curvature_near(s, span, Arcs::Around) + rb.curvature_near(t, span, Arcs::Around);
+    let pair = PairAt::of((ra, s), (rb, t));
     let two = super::polish::bound(
         (PairWalkRead::Basin, None),
-        super::polish::Along::two_sided(ra.curve().ders1(s), rb.curve().ders1(t)),
-        curvature,
+        pair.along(),
+        pair.curvature(span),
         (e, span),
     );
     // A two-sided reading that bounds its reach stands; one whose basin
@@ -592,9 +692,8 @@ pub(super) fn angle_past_turning<T: Decide>(
 ) -> T {
     let e = band.escalate_width().at::<T>();
     let (ra, rb) = (Read::of(a), Read::of(b));
-    let (da, db) = (ra.curve().ders1(s).1, rb.curve().ders1(t).1);
-    let curvature = ra.curvature_near(s, e, Arcs::Around) + rb.curvature_near(t, e, Arcs::Around);
-    da.normalize().cross(db.normalize()).norm() - T::from_f64(2.0) * curvature * e
+    let pair = PairAt::of((&ra, s), (&rb, t));
+    pair.along().sine() - T::from_f64(2.0) * pair.curvature(e) * e
 }
 
 /// **Whether two curves cross at the in-band pair `(s, t)`**, for a pair
@@ -616,12 +715,56 @@ pub(super) fn crosses<T: Decide>(
     band: Band,
 ) -> bool {
     let (ra, rb) = (Read::of(a), Read::of(b));
-    let along = super::polish::Along::two_sided(ra.curve().ders1(s), rb.curve().ders1(t));
+    let pair = PairAt::of((&ra, s), (&rb, t));
+    let along = pair.along();
     let e = band.escalate_width().at::<T>();
     let r = T::from_f64(4.0) * along.excess(e) / along.sine();
-    let curvature = ra.curvature_near(s, r, Arcs::Around) + rb.curvature_near(t, r, Arcs::Around);
-    super::polish::bound((PairWalkRead::Crosses, None), along, curvature, (e, r))
-        .is_some_and(|window| geom_core::is_finite_length(window.reach))
+    super::polish::bound(
+        (PairWalkRead::Crosses, None),
+        along,
+        pair.curvature(r),
+        (e, r),
+    )
+    .is_some_and(|window| geom_core::is_finite_length(window.reach))
+}
+
+/// **Whether the meeting `m` is placed within the band of every other
+/// reading of it** (`pose`'s module docs, "Where the closest pair is"): the
+/// closest pair of the spans within twice the band's escalation of it, along
+/// both carriers, is proved to lie so near that two readings are one point
+/// (`EdgePairPose::TouchSpread`). A meeting at an end of a span is that end,
+/// and is not asked.
+///
+/// # Errors
+///
+/// [`MeetFault::Escalated`] where the two could lie apart in the band's gap,
+/// or whether a closest pair is proved is undecided, as it is where a
+/// spline's least speed is (its curvature is then an enclosure with no top,
+/// and so is the reading). [`Unsettled::Meter`] on
+/// the spread's row where they could lie apart past the band, and on
+/// `PolishRead::Placed` where no closest pair is proved: a touch, whose arc
+/// is one meeting and no one point of it nearer than the next, or a crease.
+pub(super) fn placed<T: Decide>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    m: &Meeting<T>,
+    band: Band,
+) -> Result<(), MeetFault> {
+    let (super::Hit::On { t: s, .. }, super::Hit::On { t, .. }) = (m.on_a, m.on_b) else {
+        return Ok(());
+    };
+    let two = T::from_f64(2.0);
+    let span = band.escalate_width().at::<T>() * two;
+    let (ra, rb) = (Read::of(a), Read::of(b));
+    let pair = PairAt::of((&ra, s), (&rb, t));
+    let off = pair
+        .beside(span)
+        .map_err(|gap| MeetFault::Escalated(gap.erased()))?;
+    let Some(off) = off else {
+        return Err(MeetFault::Unsettled(Unsettled::Meter {
+            row: super::PolishRead::Placed.erased(),
+        }));
+    };
+    super::pose::spread_held(two * off, band)
 }
 
 /// **A polished parameter at its span's end is that end**: where the
@@ -985,10 +1128,11 @@ fn one_spline_run<T: geom::StoresFoot>(
     let mut run = Found::default();
     run.read_pair(a, b, witness, places, band);
     let mut met = run.finish(a, b, Some(super::Sense::Same), band)?;
-    let (mut beside, mut fault) = (Vec::new(), None);
+    let (mut beside, mut fault, mut unplaced) = (Vec::new(), None, false);
     for (own, other, first) in [(a, b, true), (b, a, false)] {
-        let (points, refused) = beside_the_run(own, other, over, band);
+        let (points, refused, off) = beside_the_run(own, other, over, band);
         fault = fault.or(refused);
+        unplaced |= off;
         for m in points {
             let m = if first { m } else { m.swapped() };
             match super::ring(super::points_of(&beside), m.point, band) {
@@ -1006,6 +1150,7 @@ fn one_spline_run<T: geom::StoresFoot>(
         Some(fault) => Err(MeetRefusal {
             fault,
             found: met.points,
+            unplaced,
             shared: met.shared,
             beside: met.beside,
         }),
@@ -1013,7 +1158,9 @@ fn one_spline_run<T: geom::StoresFoot>(
 }
 
 /// The meetings of `other` with the parts of `own` outside `over`, the
-/// parameters the two share a run over, and the first refusal a part met.
+/// parameters the two share a run over, the first refusal a part met, and
+/// whether a part met `other` at a point no reading places
+/// ([`MeetRefusal::unplaced`]).
 ///
 /// A part meets the run at its cut, and that meeting is the run's. The walk
 /// reads one meeting at a point, so a part that comes back to the cut's
@@ -1024,11 +1171,11 @@ fn beside_the_run<T: geom::StoresFoot>(
     other: &Span<'_, T>,
     (lo, hi): (T, T),
     band: Band,
-) -> (Vec<Meeting<T>>, Option<MeetFault>) {
+) -> (Vec<Meeting<T>>, Option<MeetFault>, bool) {
     use super::SpanEnd::{Start, Stop};
     // A closed curve shares all of itself ([`common`]).
     if !own.ended() {
-        return (Vec::new(), None);
+        return (Vec::new(), None, false);
     }
     let falls = |s: &Span<'_, T>| {
         let (t0, t1) = s.params();
@@ -1043,7 +1190,7 @@ fn beside_the_run<T: geom::StoresFoot>(
     } else {
         (Stop, Start)
     };
-    let (mut out, mut refused) = (Vec::new(), None);
+    let (mut out, mut refused, mut unplaced) = (Vec::new(), None, false);
     for (keep, at, cut, on_other) in [
         (Start, near_start, Stop, at_start),
         (Stop, near_stop, Start, at_stop),
@@ -1073,6 +1220,7 @@ fn beside_the_run<T: geom::StoresFoot>(
             Ok(met) => met.points,
             Err(refusal) => {
                 refused = refused.or(Some(refusal.fault));
+                unplaced |= refusal.unplaced;
                 refusal.found
             }
         };
@@ -1082,7 +1230,7 @@ fn beside_the_run<T: geom::StoresFoot>(
                 .filter(|m| !matches!(m.on_a, super::Hit::End(end) if end == cut)),
         );
     }
-    (out, refused)
+    (out, refused, unplaced)
 }
 
 /// **Whether `part` leaves the point it was cut at**, the parameter `at`:
@@ -1413,6 +1561,7 @@ fn one_spline_run_back<T: geom::StoresFoot>(
         Err(refusal) => Err(MeetRefusal {
             fault: refusal.fault,
             found: all(refusal.found),
+            unplaced: refusal.unplaced,
             shared: turned(refusal.shared),
             beside: all(refusal.beside.into()).into(),
         }),
@@ -1431,13 +1580,12 @@ fn walked<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     let (ra, rb) = (Read::of(a), Read::of(b));
-    let mut found = Found::default();
-    let exhausted = |found: Found<T>| MeetRefusal {
-        fault: MeetFault::Unsettled(Unsettled::Exhausted),
-        found: found.points,
-        shared: None,
-        beside: Box::default(),
+    let mut found = Found {
+        holds: super::Holds::Undecided,
+        ..Found::default()
     };
+    let exhausted =
+        |found: Found<T>| found.refused((a, b), MeetFault::Unsettled(Unsettled::Exhausted), band);
     // Each span's ends against the other, first: none of an endless one.
     for (r, other, first) in [(&ra, &rb, true), (&rb, &ra, false)] {
         for (t, q) in r.span.ends() {
@@ -1530,11 +1678,13 @@ mod tests {
     };
     use crate::curve_pair::Span;
 
-    /// **A length no parameter step is known to cover reads the whole
-    /// carrier's curvature**, which nothing bounds: a hairpin with no least
-    /// speed, and a line that runs evenly to a corner and then turns back,
-    /// read on the even run clear of the corner. Red where such a length is
-    /// read as no width, which reads no turning there over no speed.
+    /// **Where neither the least speed nor the speed at the parameter covers
+    /// a length, the whole carrier's curvature is read**, which nothing
+    /// bounds: a hairpin with no least speed, and a line that runs evenly to
+    /// a corner and then turns back, each read where it all but stops. Red
+    /// where such a length is read as no width, which reads no turning there
+    /// over no speed. Clear of that place the speed at the parameter covers
+    /// it, and bounds the curvature.
     #[test]
     fn a_curvature_with_no_least_speed_is_unbounded() {
         use geom::NurbsCurve3;
@@ -1561,7 +1711,7 @@ mod tests {
                 [1.0, 0.0, 0.0],
             ],
         );
-        for (label, c) in [("hairpin", hairpin), ("turning", turning)] {
+        for (label, c, slow) in [("hairpin", hairpin, 0.3), ("turning", turning, 0.75)] {
             let floor = geom::carrier_speed::speed_inf(&c).get();
             assert!(floor <= 0.0, "{label}: a least speed of {floor}");
             let span = Span::new(&c, (0.0, 1.0));
@@ -1571,8 +1721,10 @@ mod tests {
                 Arcs::Toward(ParamSide::Below),
             ];
             for arcs in arcs {
-                let bound = Read::of(&span).curvature_near(0.2, 1e-3, arcs);
+                let bound = Read::of(&span).curvature_near(slow, 1e-3, arcs);
                 assert!(bound == f64::INFINITY, "{label}: {bound}");
+                let clear = Read::of(&span).curvature_near(0.2, 1e-3, arcs);
+                assert!(clear.is_finite(), "{label}, clear of it: {clear}");
             }
         }
     }
@@ -1645,6 +1797,41 @@ mod tests {
             );
         }
         bound.reach
+    }
+
+    /// **A window held at a crease reads its own side's speed**: three
+    /// quadratic arcs, the first turning back on itself, so that the whole
+    /// carrier has no least speed, and a crease at `t = 2/3` from a slow arc
+    /// that bends to a fast one. The bound below it holds the slow arc's
+    /// curvature there, and is a bound. Red where the speed is the plain
+    /// derivative's, which is the fast arc's.
+    #[test]
+    fn a_window_held_at_a_crease_reads_its_own_sides_speed() {
+        let third = 1.0 / 3.0;
+        let (one, two) = (third, 2.0 * third);
+        let knots = vec![0.0, 0.0, 0.0, one, one, two, two, 1.0, 1.0, 1.0];
+        let net = [
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (0.0, 0.0),
+            (0.1, 0.0),
+            (0.2, 0.1),
+            (5.0, 0.1),
+            (10.0, 0.0),
+        ];
+        let net = net.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
+        let knots = geom_core::spline::KnotVector::clamped(knots, 2).unwrap();
+        let c = geom::NurbsCurve3::new(knots, net, vec![1.0; 7]).unwrap();
+        let c = Curve3::Nurbs(std::sync::Arc::new(c));
+        let span = Span::new(&c, (0.4, two));
+        let below = super::Arcs::Toward(geom::ParamSide::Below);
+        let bound = Read::of(&span).curvature_near(two, 1e-6, below);
+        // `C′ = (0.6, 0.6)` and `C″ = (0, 1.8)` at the slow arc's end.
+        let true_there = 0.6 * 1.8 / (0.6 * 2.0_f64.sqrt()).powi(3);
+        assert!(
+            bound >= true_there && bound.is_finite(),
+            "{bound} against {true_there}"
+        );
     }
 
     /// **A polished parameter within the band of its span's end is that

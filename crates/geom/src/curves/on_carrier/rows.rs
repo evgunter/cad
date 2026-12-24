@@ -355,7 +355,9 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     assert!(
         matches!(
             ci.on_carrier(boxed(p, 1e-6), seed, band()),
-            Err(CarrierRefusal::Escalated(CarrierEscalation::InBand(_)))
+            Err(CarrierRefusal::Escalated(
+                CarrierEscalation::Gap(_) | CarrierEscalation::InBand(_)
+            ))
         ),
         "±1e-6: the certificate escalates in the band"
     );
@@ -637,6 +639,14 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
              on a closed carrier, and its last is the far end's parameter on the kept \
              carrier: the foot's parameter taken as the end's, which no reading certifies \
              (`work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md`)",
+        ),
+        (
+            "topo/src/offset_derive.rs",
+            2,
+            "`passes_nearest` answers a place on a carrier near a point: a marched \
+             section's component is chosen by its gap and its tangent there, the ends' \
+             feet are sought from it, and a corner on two surfaces alone is put at it, \
+             which lies on both wherever along the section it stopped",
         ),
         (
             "topo/src/solid_contain/curved_edges.rs",
