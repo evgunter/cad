@@ -1595,6 +1595,20 @@ impl Asked {
         }
     }
 
+    /// Two edges that may be two halves of one cut, their meeting read in
+    /// band: two cuts of one surface, a sign and a touch alike.
+    pub(super) const fn of_one_cut(kind: geom_brep::curve_pair::MeetKind) -> Option<Self> {
+        Self::of_boundary_meeting(kind, true)
+    }
+
+    /// Whether two such halves end together, in band: the same question,
+    /// whichever reading of the meeting left it.
+    pub(super) fn of_one_cuts_end(
+        undecided: geom_core::Escalation<geom_brep::curve_pair::MeetRead>,
+    ) -> Self {
+        Self::new(BooleanDecision::CurveMeeting, undecided.erased())
+    }
+
     /// A touch of an edge and a curved face's boundary, held until the
     /// caller's frontier stands: two cuts of the face's surface, on its
     /// carrier or not.

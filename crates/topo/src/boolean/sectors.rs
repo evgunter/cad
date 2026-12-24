@@ -2514,15 +2514,13 @@ fn one_run<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     use geom_brep::curve_pair::{MeetKind, MeetRead, Sense, meet};
-    let escalated = |diag| BooleanError::Escalated {
-        decision: BooleanDecision::CurveMeeting,
-        diag,
-    };
     let met = match meet(a, b, band) {
         Ok(met) => met,
         Err(refusal) => {
             return match refusal.fault.kind() {
-                MeetKind::Escalated(diag) | MeetKind::Touch(diag) => Err(escalated(diag)),
+                kind @ (MeetKind::Escalated(_) | MeetKind::Touch(_)) => {
+                    Err(Asked::held(Asked::of_one_cut(kind)))
+                }
                 MeetKind::Unread(_) => Ok(false),
                 MeetKind::Fault { what } => Err(BooleanError::ClassificationInvariant { what }),
             };
@@ -2543,15 +2541,14 @@ fn one_run<T: geom::StoresFoot>(
     // any-climb: pin — an_end_apart_answers_past_one_in_the_gap
     let apart = climb(Answering::Any, ends, |((_, p), q)| {
         let read = decide(MeetRead::Same, Margin::norm3(p - q), band);
-        Rung::of_reading(match read {
-            Ok(Sign::Zero) => Ok(None),
-            Ok(Sign::Positive | Sign::Negative) => Ok(Some(())),
-            Err(diag) => Err(diag.erased()),
-        })
+        Rung::of_asked(read.map(|side| match side {
+            Sign::Zero => None,
+            Sign::Positive | Sign::Negative => Some(()),
+        }))
     });
     match apart.into_reading() {
         Ok(apart) => Ok(apart.is_none()),
-        Err(diag) => Err(escalated(diag)),
+        Err(undecided) => Err(Asked::of_one_cuts_end(undecided).raise()),
     }
 }
 
