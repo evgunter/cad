@@ -331,3 +331,57 @@ fn a_loft_turning_past_a_full_turn_crosses_itself() {
         );
     }
 }
+
+/// **A loft turned by less than a full turn is embedded** (red with the rest
+/// ask on for the lune from 4.5, and the pinned square's heads take minutes
+/// from 6.0): the two shapes of
+/// [`a_loft_turning_past_a_full_turn_crosses_itself`], through `sections`
+/// placed evenly over `total` radians about their hinge, a turn that leaves a
+/// gap between the last cap and the first.
+fn turned_short_of_a_full_turn(total: f64, sections: u32, square: bool) {
+    let turns: Vec<f64> = (0..sections)
+        .map(|k| total * f64::from(k) / f64::from(sections - 1))
+        .collect();
+    let (shape, body) = if square {
+        let body = wrapped(
+            &pinned_square(),
+            [-1.0, -1.0, 0.0],
+            [1.0, -1.0, 0.0],
+            &turns,
+        );
+        ("a pinned square", body)
+    } else {
+        let lune = vec![profile::test_support::bulge_loop(vec![
+            (Point2::new(-1.0, 0.0), 0.0),
+            (Point2::new(1.0, 0.0), core::f64::consts::FRAC_PI_8.tan()),
+        ])];
+        ("a lune", wrapped(&lune, [0.0; 3], [1.0, 0.0, 0.0], &turns))
+    };
+    let got = verdict(shape, &body);
+    assert!(
+        matches!(got, Embedding::Embedded),
+        "{shape} turned {total} through {sections} sections: {got:?}"
+    );
+}
+
+macro_rules! turned_rows {
+    ($($name:ident: $total:expr, $square:expr;)*) => {$(
+        #[test]
+        fn $name() {
+            turned_short_of_a_full_turn($total, 4, $square);
+        }
+    )*};
+}
+
+turned_rows! {
+    a_lune_turned_3_3_is_embedded: 3.3, false;
+    a_lune_turned_4_5_is_embedded: 4.5, false;
+    a_lune_turned_5_6_is_embedded: 5.6, false;
+    a_lune_turned_6_0_is_embedded: 6.0, false;
+    a_lune_turned_6_2_is_embedded: 6.2, false;
+    a_pinned_square_turned_3_3_is_embedded: 3.3, true;
+    a_pinned_square_turned_4_5_is_embedded: 4.5, true;
+    a_pinned_square_turned_5_6_is_embedded: 5.6, true;
+    a_pinned_square_turned_6_0_is_embedded: 6.0, true;
+    a_pinned_square_turned_6_2_is_embedded: 6.2, true;
+}
