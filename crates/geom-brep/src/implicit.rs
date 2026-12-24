@@ -1555,6 +1555,7 @@ mod tests {
 
     /// `x`'s bracket is within `tol` of `want`, at any scalar.
     #[track_caller]
+    // sole-bounds: payload — a test compares the bracket's f64 ends with a stated number and stops.
     fn near<T: geom_core::Bounds>(x: T, want: f64, tol: f64, what: &str) {
         let ends = x
             .ends()
@@ -1571,6 +1572,7 @@ mod tests {
     /// The chart's point lies on the residual's zero set, the gradient
     /// there is the chart's normal, and the chart's partials are tangent
     /// to it.
+    // sole-bounds: payload — a test compares the bracket's f64 ends with a stated number and stops.
     fn spheroid_forms_agree<T: geom_core::Bounds>() {
         for (a, c) in SPHEROID_RADII {
             let s = spheroid::<T>(a, c);

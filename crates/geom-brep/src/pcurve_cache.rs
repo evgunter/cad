@@ -8043,13 +8043,10 @@ fn azimuth_lever<T: Real>(surface: &Surface<T>, v_sup: T) -> T {
 pub fn azimuth_lever_inf<T: Real>(surface: &Surface<T>, v_lo: T, v_hi: T) -> InfSpeed<T> {
     let arm = match *surface {
         Surface::Cylinder { radius, .. } => radius.get(),
-        Surface::Sphere { radius, .. } => {
+        // The equator's radius, which is the greatest lever.
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
             let half_turn = T::pi() * T::from_f64(0.5);
-            radius.get() * v_lo.abs().max(v_hi.abs()).min(half_turn).cos()
-        }
-        Surface::Spheroid { radii, .. } => {
-            let half_turn = T::pi() * T::from_f64(0.5);
-            radii.equatorial_radius() * v_lo.abs().max(v_hi.abs()).min(half_turn).cos()
+            azimuth_lever(surface, T::zero()) * v_lo.abs().max(v_hi.abs()).min(half_turn).cos()
         }
         Surface::Torus { ring, .. } => {
             let major_radius = ring.major_radius();
@@ -13145,17 +13142,9 @@ fn farthest_at<T: Real>(
     at: impl Fn(T) -> Point3<T>,
 ) -> (T, T) {
     let (anchor, size) = match *surface {
-        Surface::Plane { frame, .. } => {
-            let origin = frame.origin();
-            (origin, T::zero())
-        }
-        Surface::Cylinder { frame, radius, .. } => {
-            let origin = frame.origin();
-            (origin, radius.get())
-        }
-        Surface::Sphere { frame, radius, .. } => {
-            let center = frame.origin();
-            (center, radius.get())
+        Surface::Plane { frame, .. } | Surface::Cone { frame, .. } => (frame.origin(), T::zero()),
+        Surface::Cylinder { frame, radius, .. } | Surface::Sphere { frame, radius, .. } => {
+            (frame.origin(), radius.get())
         }
         Surface::Spheroid { frame, radii } => (
             frame.origin(),
@@ -13165,10 +13154,6 @@ fn farthest_at<T: Real>(
             let (major_radius, minor_radius) = surface.revolved_radii();
             let center = frame.origin();
             (center, major_radius.abs() + minor_radius)
-        }
-        Surface::Cone { frame, .. } => {
-            let apex = frame.origin();
-            (apex, T::zero())
         }
         Surface::Nurbs(_) | Surface::Approx(_) => {
             unreachable!("farthest_at: the incidence test reads an analytic chart")
@@ -15744,12 +15729,10 @@ fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
             let (_, w) = crate::implicit::axial_radial(p, origin, axis);
             wall_gap(radius.get(), w)
         }
-        // The root of a quartic, not built: poison, which decides
-        // nothing. The incidence test refuses the chart before it asks
+        // The incidence test refuses a spheroid before it asks
         // ([`incidence_chart`]).
-        Surface::Spheroid { .. } => crate::implicit::poison(),
-        Surface::Nurbs(_) | Surface::Approx(_) => {
-            unreachable!("chart_distance: the incidence test reads an analytic chart")
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            unreachable!("chart_distance: the incidence test reads a chart with a distance")
         }
     }
 }

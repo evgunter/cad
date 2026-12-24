@@ -103,8 +103,19 @@ fn a_true_image_on_a_spheroid_is_refused_for_its_chart() {
         )
     };
     for s in spheroids() {
-        let derived = chart_pcurve(&carrier, &s, band()).expect_err("no image is derived");
-        assert!(unbuilt(&derived), "{derived:?}");
+        // The second carrier is a tangent line at the equator: a curve
+        // off the surface is refused for the chart too, as no distance is
+        // read of it.
+        for carrier in [
+            carrier.clone(),
+            Curve3::Line(geom::Line {
+                origin: Point3::new(EQUATORIAL, 0.0, 0.0),
+                dir: geom_core::UnitVec3::exact_z(),
+            }),
+        ] {
+            let derived = chart_pcurve(&carrier, &s, band()).expect_err("no image is derived");
+            assert!(unbuilt(&derived), "{carrier:?}: {derived:?}");
+        }
         let certified = PcurveCache::certify(image.clone(), 0.0, 1.0, &carrier, &s, band())
             .expect_err("no row is certified");
         assert!(unbuilt(&certified), "{certified:?}");

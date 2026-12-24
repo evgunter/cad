@@ -440,10 +440,34 @@ pub fn offset_surface<T: geom_core::Decide>(
                 ring,
             })
         }
-        Surface::Spheroid { .. } => Err(OffsetError::Spheroid),
-        Surface::Spindle { .. } => Err(OffsetError::SpindleSheet),
-        Surface::Nurbs(_) => Err(OffsetError::NotClosedUnderOffset),
-        Surface::Approx(_) => Err(OffsetError::ApproxNesting),
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Err(kind_refusal(surface)),
+    }
+}
+
+/// **The refusal of a kind [`offset_surface`] mints at no distance.**
+///
+/// # Panics
+///
+/// On a kind it mints.
+fn kind_refusal<T: geom_core::Real>(surface: &Surface<T>) -> OffsetError<T> {
+    match surface {
+        Surface::Spheroid { .. } => OffsetError::Spheroid,
+        Surface::Spindle { .. } => OffsetError::SpindleSheet,
+        Surface::Nurbs(_) => OffsetError::NotClosedUnderOffset,
+        Surface::Approx(_) => OffsetError::ApproxNesting,
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Sphere { .. }
+        | Surface::Torus { .. } => {
+            unreachable!(
+                "kind_refusal: offset_surface mints a {}",
+                surface.kind().name()
+            )
+        }
     }
 }
 
@@ -528,12 +552,13 @@ pub fn offset_distance<T: geom_core::Real>(
             let onto_apex = cone_frame.origin();
             Ok((apex - onto_apex).dot(axis) * half_angle.sin())
         }
-        (Surface::Nurbs(_), _) => Err(OffsetDistanceError::Offset(
-            OffsetError::NotClosedUnderOffset,
-        )),
-        (Surface::Approx(_), _) => Err(OffsetDistanceError::Offset(OffsetError::ApproxNesting)),
-        (Surface::Spheroid { .. }, _) => Err(OffsetDistanceError::Offset(OffsetError::Spheroid)),
-        (Surface::Spindle { .. }, _) => Err(OffsetDistanceError::Offset(OffsetError::SpindleSheet)),
+        (
+            Surface::Spheroid { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_),
+            _,
+        ) => Err(OffsetDistanceError::Offset(kind_refusal(from))),
         (from, onto) => Err(OffsetDistanceError::KindsDiffer {
             from: from.kind(),
             onto: onto.kind(),
