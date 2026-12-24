@@ -91,8 +91,7 @@ fn diags() -> [Indeterminate; 3] {
     let with = |margin| Indeterminate {
         margin,
         band: band(),
-        // UNDECIDED-NAME: the in-band cause diags() hands every ValidationError sample
-        predicate: Some("side_of_plane"),
+        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
         terminal_sliver: false,
     };
     [
@@ -117,9 +116,13 @@ fn zero_verdict(margin: f64) -> Refused {
 
 /// A positive-passing gate's rejection of a reading past the band on
 /// the refused side.
-fn rejected_negative_as(predicate: &'static str) -> Indeterminate {
-    geom_core::k_stats::decide_positive(predicate, geom_core::Margin::of(-1e-3), band())
-        .expect_err("a definitely negative reading is the gate's rejection")
+fn rejected_negative_as(predicate: geom_core::Predicate) -> Indeterminate {
+    geom_core::k_stats::decide_positive(
+        geom_core::Handed(predicate),
+        geom_core::Margin::of(-1e-3),
+        band(),
+    )
+    .expect_err("a definitely negative reading is the gate's rejection")
 }
 
 /// A sign-certain negative verdict on `margin`.
@@ -843,12 +846,12 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::Escalated {
             check: CertCheck::TransversalityArm,
             sample: 4,
-            cause: rejected_negative_as(geom_brep::WedgeRead::Arm.key()),
+            cause: rejected_negative_as(geom_brep::WedgeRead::Arm.erased()),
         },
         CertifyError::Escalated {
             check: CertCheck::ParamSpanMeter,
             sample: geom_brep::certify::NOT_A_SAMPLE,
-            cause: rejected_negative_as("param_span_meter"),
+            cause: rejected_negative_as(geom_core::test_support::StandIn::Reading.erased()),
         },
     ];
     v.extend(band_errors().into_iter().map(CertifyError::Band));
@@ -1313,7 +1316,7 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
         }),
         OffsetFitError::Meter(MeterError::Escalated {
             meter: Meter::NormalFloor,
-            source: diag().with_predicate(Meter::NormalFloor.key()),
+            source: diag().with_predicate(Meter::NormalFloor.erased()),
         }),
         OffsetFitError::Fit(geom::curves::fit::FitError::TooFewPoints { have: 2, need: 4 }),
         OffsetFitError::Structure(geom_core::spline::Built::new(
@@ -2275,7 +2278,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         "CensusEscalated/SpanRounding".to_owned(),
         ValidationError::CensusEscalated {
             cause: Indeterminate {
-                predicate: Some(CensusRead::SpanRounding.key()),
+                predicate: Some(CensusRead::SpanRounding.erased()),
                 ..diag()
             },
         },

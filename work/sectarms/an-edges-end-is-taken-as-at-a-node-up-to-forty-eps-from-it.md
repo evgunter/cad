@@ -2,8 +2,9 @@
 id: an-edges-end-is-taken-as-at-a-node-up-to-forty-eps-from-it
 kind: issue
 title: An edge's end is taken as at an interior node up to 40 ε away from it
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
 priority: P1
 cost: M
 ---
@@ -39,3 +40,18 @@ reading for both, and no constant of its own.
 **To establish first:** whether any body reaches this. A traced arc is
 ended at the node itself, so a wrong end has to come from a described or
 an imported edge. If a boolean accepts one, this is P0.
+
+## Closed (2026-12-23, PR 10021)
+
+An end is at a node where the node stands within ε of it along the wall,
+the wall's speeds read over the box from one to the other
+(`ssi::node::within`): one rule for a node inside the wall and one on its
+side. The four escalations are the box a node is looked for in, and
+measure nothing. `node_end_rows` holds the edge of it, 0.9 ε either side
+of the node certifying and 1.1 ε refusing.
+
+Every node end the library's rows read, traced or at rest, stands within
+`8e-14` m of its node, so none is lost at 1e-6, 1e-9 or 1e-12.
+
+The ℝ³ chain's ends keep the wider reach:
+`an-r3-edges-end-is-taken-as-at-a-node-up-to-forty-eps-from-it`.

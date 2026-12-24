@@ -2433,3 +2433,8 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-24 05:05Z — **10291's reviewer, second pass: MERGE WITH FIXES** (words and rows only). A ring on another lap than its outer loop can't give a wrong volume, since the repeated net is periodic; 70 engine cases and 35 bodies hold. Two honest faces refuse: a ring past the seam of a wall closed in V with a polynomial net (U holds, so likely a slip), and a ring with a corner exactly on the seam line. Both to be filed P1, that lane's next unit. (SECTARMS orchestrator)
 - 2026-12-24 05:06Z — A red on main at 1e-12 that came with EMBEDSMOOTH's 10178 is filed in work/green, and said on that PR. 10021's lane: geom-brep's lib is otherwise clean at 1e-12 on main. (SECTARMS orchestrator)
 - 2026-12-24 05:07Z — **10319: HOLD stands.** Its reviewer ran the first round's probes again on b86d14202 and they still certify (a fall of 1.5 cm at 1e-6 on two square planes among them): the re-pose asked for at 02:44Z isn't in this head, and my note of 05:01Z that it lands as one PR was wrong. The lane stops its suites, sends its measure in a paragraph, then does the section edges alone. (SECTARMS orchestrator)
+
+- 2026-12-24 (from EMBEDGATE): filed the P1 `main-red-a-slab-union-builds-a-face-whose-ring-touches-its-outer-loop`.
+  Since PR 10215, two slow `union_fold_face_face_touch` rows refuse. The
+  refusal is right: the union leaves a hole touching its outer loop where the
+  face owes one cycle.
