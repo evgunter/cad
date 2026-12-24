@@ -73,6 +73,8 @@ mod a_buried_body_violates_a_clearance_interval;
 mod a_census_row_is_among_the_values_coincidences;
 #[path = "a_check_carries_the_assertion_that_quiets_it.rs"]
 mod a_check_carries_the_assertion_that_quiets_it;
+#[path = "a_containment_ray_set_aside_over_a_box_leaves_no_record.rs"]
+mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
 #[path = "a_driven_leaf_holds_its_members_wall_normals.rs"]

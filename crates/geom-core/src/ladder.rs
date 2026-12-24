@@ -1528,6 +1528,7 @@ mod tests {
             LazyA,
             LazyB,
             LazyC,
+            Question,
         }
     }
 
@@ -1863,6 +1864,74 @@ mod tests {
             [LadderAsked::LazyA.erased(), LadderAsked::LazyC.erased()],
             "undecided: both stand, in order"
         );
+    }
+
+    /// **A ladder asked as one question records its answer and no rung**
+    /// ([`super::climb_any`], [`super::climb_every`]): a box that keeps the
+    /// first item and answers on the second leaves the record of its
+    /// member, which answers on the first. Refused, the one escalation is
+    /// the question's, and it is final only where every item kept is: a
+    /// split may decide either.
+    #[test]
+    fn a_ladder_asked_as_one_question_records_its_answer_and_no_rung() {
+        use super::{Refusal, climb_any, climb_every};
+        use crate::Interval;
+        let over = |lo: f64, hi: f64| Interval::hull(Interval::point(lo), Interval::point(hi));
+        let run = |every: bool, items: [Interval; 2]| {
+            let bracket = Bracket::open();
+            let holds = |m: Interval| {
+                crate::k_stats::decide(LadderAsked::A, Margin::of(m), band())
+                    .map(|s| s == Sign::Positive)
+                    .map_err(crate::Escalation::erased)
+            };
+            let standing = |e: &Indeterminate| Ok(Refusal::Margin(*e));
+            let got = if every {
+                climb_every(LadderAsked::Question, items, holds, standing)
+            } else {
+                climb_any(LadderAsked::Question, items, holds, standing)
+            };
+            let log = bracket.finish();
+            let said: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+            let left: Vec<_> = log
+                .escalations
+                .iter()
+                .map(|e| (e.predicate(), e.source.terminal_sliver))
+                .collect();
+            (got.ok(), said, left)
+        };
+        let (yes, no) = (over(1.0, 2.0), over(-2.0, -1.0));
+        let (straddles_up, straddles_down) = (over(0.0, 1.0), over(-1.0, 0.0));
+        let question = LadderAsked::Question.erased();
+        for (every, member, boxed, sign) in [
+            (false, [yes, yes], [straddles_up, yes], Sign::Positive),
+            (true, [no, no], [straddles_down, no], Sign::Negative),
+        ] {
+            let answer = Some(sign == Sign::Positive);
+            let want = (answer, vec![(question, sign)], vec![]);
+            assert_eq!(run(every, member), want, "every {every}: the member");
+            assert_eq!(run(every, boxed), want, "every {every}: the box");
+        }
+        // No item answers: the other outcome, recorded alike.
+        assert_eq!(
+            run(false, [no, no]),
+            (Some(false), vec![(question, Sign::Negative)], vec![])
+        );
+        assert_eq!(
+            run(true, [yes, yes]),
+            (Some(true), vec![(question, Sign::Positive)], vec![])
+        );
+        let sliver = over(2e-9, 5e-9);
+        for (items, last) in [
+            ([sliver, sliver], true),
+            ([sliver, straddles_up], false),
+            ([straddles_up, sliver], false),
+        ] {
+            assert_eq!(
+                run(false, items),
+                (None, vec![], vec![(question, last)]),
+                "{items:?}"
+            );
+        }
     }
 
     /// **A differing ladder answers on two decided answers that differ**,
