@@ -99,6 +99,12 @@ spline is reported by its distance from it.
   (`an-imported-tangency-with-no-closed-form-locus-refuses`), at ε 1e-6,
   1e-7, 1e-9 and 1e-12.
 
+- A native body met it too (`canal/survey-probes`): two crossing rods, radii
+  10 and 6 mm, united, exported and read back, refused at 9.99999e-9 m at
+  ε 1e-9. It reads back with its census and volume, and is the test
+  `two_united_crossing_rods_read_back`. Either change alone cures it, and
+  with neither it refuses as reported.
+
 A loop that runs along the ball's boundary for a whole cell is still
 undecided, and still reports the band's edge:
 `a-loop-running-along-the-sweep-balls-boundary-refuses-at-a-coarse-band`.

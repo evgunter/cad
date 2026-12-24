@@ -13,10 +13,11 @@ use crate::common::{arena_census, at_rest};
 
 use std::collections::BTreeMap;
 
-use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use geom_core::{Affine3, Arc2, Point2, Point3, Tol, Vec3};
+use profile::{Profile, RawLoop, Segment, SketchPlane};
 use step_import::{ImportOptions, StepImport, import_step};
-use sweep::Revolution;
 use sweep::test_support as ts;
+use sweep::{ExtrudeSide, Extrusion, Revolution, extrude};
 use topo::{AtRestBody, Body, BooleanResult};
 
 fn tol() -> Tol {
@@ -436,21 +437,34 @@ fn a_ringed_wall_misstated_refuses_typed() {
 }
 
 /// **Two crossing rods read back**: a rod of radius 10 mm and one of
-/// radius 6 mm leaving it square from its axis, united. Their one marched
-/// edge rings the wide rod's wall, and the ball about it ends on the plane
-/// of the two axes, where the ruling sweep places a cut. Red if that cut is
-/// read on the ball's boundary: the edge then refuses at the band's own
-/// top, whatever the band.
+/// radius 6 mm leaving it square from its axis, united, the wide rod's seam
+/// under the narrow one. An edge of theirs ends where the ruling sweep
+/// places a cut. Red if the sweep's ball ends at that edge and the cut is
+/// left on the ball's boundary: the edge then refuses at the band's own
+/// top. Either the importer's wider ball or the sweep's cut clear of it is
+/// enough here.
 #[test]
 fn two_united_crossing_rods_read_back() {
-    let rod = |r: f64, y0: f64, y1: f64| {
-        turned_about_y(&[(0.0, y0), (r, y0), (r, y1), (0.0, y1)], Revolution::Full)
+    let rod = |plane, r: f64, h: f64| {
+        let circle = RawLoop::new([(
+            Point2::new(r, 0.0),
+            Segment::Arc(Arc2 {
+                centre: Point2::new(0.0, 0.0),
+                radius: r,
+                sweep: core::f64::consts::TAU,
+            }),
+        )]);
+        let profile = Profile::new(plane, vec![circle]).validate(tol()).unwrap();
+        let along = Extrusion::Distance {
+            depth: h,
+            side: ExtrudeSide::Along,
+        };
+        at_rest(&extrude(&profile, along, tol()).unwrap().body)
     };
-    let branch = rotated(
-        &rod(0.006, 0.0, 0.040),
-        Vec3::new(1.0, 0.0, 0.0),
-        core::f64::consts::FRAC_PI_2,
+    let run = SketchPlane::xy_at(Point3::new(0.0, 0.0, -0.040));
+    let native = joined(
+        &rod(run, 0.010, 0.080),
+        &rod(SketchPlane::yz(), 0.006, 0.040),
     );
-    let native = joined(&rod(0.010, -0.040, 0.040), &branch);
     reads_back("two crossing rods", &native, &exported(&native));
 }
