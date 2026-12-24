@@ -1931,3 +1931,6 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 **PR 10284, item 1: my ruling was too strict.** "A decided side stands" refuses the ridge body at three ε. The depth is conceded within ε even where the first order has a sign, so the tie is asked after the rate, and the rate's refusal stands where the tie doesn't concede. Items 2 to 7 done; pushing after its checks.
 
 2026-12-24 08:57Z **PR 10474 merged into main** (the editor test back on the slow list). **PR 10466's two reviews started here** on 7901fd53cc, identical briefs.
+
+2026-12-24 08:58Z **Slow set, half 1 at 951 of 1,247:** 841 pass, 103 red, 7 without a verdict; four of the later reds in no list (one freed by 10363, one lens node, one old name, one count). **Fifteen more tests pass over a body the gate refuses** (eight a spline wall against a plane, four flat probes, a cone's apex, near-tangent cylinders, one tier 3′'s). With the other half's 24, these are losses a green suite would hide: a column in causes.tsv, valid or not judged against main, and the landing PR quotes them beside the reds. Tests over a freed class are to assert the build.
+**PR 10452:** sweep's slow run 1,204 of 1,209, the five main's; freezes after a short recheck.
