@@ -409,6 +409,8 @@ mod two_caps_flush_on_one_plane;
 #[path = "rv_matehead_probes.rs"]
 mod rv_matehead_probes;
 
+#[path = "a_body_cut_twice_certifies_over_its_box.rs"]
+mod a_body_cut_twice_certifies_over_its_box;
 #[path = "a_boxed_rectangle_certifies_over_its_box.rs"]
 mod a_boxed_rectangle_certifies_over_its_box;
 #[path = "a_pipe_unions_with_its_elbow.rs"]

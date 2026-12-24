@@ -77,3 +77,41 @@ fn cut_twice(corners: [(f64, f64); 4], half: f64, h: f64, (z, x): (f64, f64)) ->
     );
     doc
 }
+
+#[test]
+fn a_slab_cut_level_and_then_upright_certifies_whole_in_one_leaf() {
+    // The slab's right side, back corner and left side, its height, and the
+    // two cuts' places: poses whose tied crossings round apart at `f64`.
+    for (a, b, c, w, h, cuts) in [
+        (-0.21, 0.9, 1.1, 1.13, 0.7, (0.3, 0.37)),
+        (0.33, 1.07, 0.93, 1.05, 0.859, (0.4776, 0.415)),
+        (0.07, 0.77, 1.23, 0.83, 1.3, (0.61, 0.59)),
+        (0.29, 1.19, 0.71, 1.17, 0.9, (0.41, 0.71)),
+    ] {
+        for half in [1e-6, 1e-3] {
+            let label = format!("w = {w} ± {half:e}");
+            let doc = cut_twice([(0.0, 0.0), (1.0, a), (w, b), (0.0, c)], half, h, cuts);
+            let v = drive(
+                &doc,
+                &analyzed_box(&doc, &AnalysisPolicy::default()),
+                &DriveConfig {
+                    max_leaves: 32,
+                    ..DriveConfig::default()
+                },
+                &editor_core::Stop::default(),
+                Tol::witness(),
+            )
+            .unwrap_or_else(|e| panic!("{label}: the drive runs: {e:?}"));
+            let refused: Vec<String> = v
+                .refused()
+                .iter()
+                .map(|l| format!("{:?}", l.reason).chars().take(300).collect())
+                .collect();
+            assert_eq!(
+                (v.certified().len(), refused),
+                (1, Vec::new()),
+                "{label}: the leaves that certify, and why the others do not"
+            );
+        }
+    }
+}
