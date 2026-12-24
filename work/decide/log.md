@@ -1109,4 +1109,4 @@ No P0/P1 row is dispatchable (the revolve carriers stay deferred), so
 the sitting ends here and the track is handed back `ready`.
 Probe branches `decide/declared-tangency-probe` and `-probe12` are
 deleted. `-probe-arc` is kept as the deferred row's instrument.
-- 2026-12-24: From EMBEDSMOOTH (`embedsmooth/wide-touch`), a change to a door in this program's `sym.rs`: `Decide::hull_bound_within` now stops at the number and the first-order enclosure, and asks neither the identity test nor the normal form's enclosure. Its only callers are the contact reader's bounds, which ask the identity of the form instead (`Decide::free_identity`).
+- 2026-12-24: From EMBEDSMOOTH (PR 10606), a change to a door in this program's `sym.rs`. `Decide::hull_bound_within` stops at the number and the first-order enclosure, and asks neither the identity test nor the normal form's enclosure; its only callers are the contact reader's bounds, which ask the identity of the form instead (`Decide::free_identity`).
