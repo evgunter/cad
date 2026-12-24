@@ -20,9 +20,9 @@ H.update({'TORUS-MERIDIAN':('PR 10208, on main; comes with merge 5','told: its l
 H.update({'UNTRACED':('traced (traces.tsv): PR 10311 by its subject; the torus line lane by shape; the JUNCTION lane; d2_reached_variants the budget lane','told'),
 'SINGLE':('traced (traces.tsv): cones lane; two-cylinder-walls lane; PR 10464 and PR 10438 by shape; the cone past a graze by PR 10264, being confirmed','told'),
 'PIERCE-WIDE':('freed since the tip by PR 10310: passes on the gate at 2d1d2417a8','told'),'SEAM-ON-WALL':('two-cylinder-walls lane','told'),'FLAT-VEE300':('nobody: the trial tree is to show whether anything frees them','')}) # 12:15Z
-H.update({'TORUS-CUT-SMALL':('nobody has said; PR 10208 on main is near it',''),'COLLAPSED':('nobody has said',''),'BOX-DOC':('nobody has said',''),'TIPS':('nobody has said','')})
+H.update({'TORUS-CUT-SMALL':('nobody has said; PR 10208 on main is near it',''),'COLLAPSED':('nobody has said',''),'BOX-DOC':('nobody has said',''),'TIPS':('PR 10640','by title; its branch being run')})
 H['SLOW-EXACT']=('this lane','run alone; main took 160 to 300 s before PR 10178, 138 s after')
-H['COLLAPSED']=('nobody yet; this lane traces it','one body of eleven: the lune in the last slab')
+H['COLLAPSED']=('PR 10348 has the reading that frees it','a prototype of the same reading frees it; the branch being run')
 H['TIE-curve']=('PR 10311','measured: all nine pass on a644385f3ea')
 H['TIE-in-band']=('PRs 10498 and 10451','measured: both pass on a644385f3ea')
 H['PIERCE-WIDE']=('PR 10310','measured: passes on a644385f3ea')

@@ -94,7 +94,7 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   "By title" is a guess from an open PR's title, not a run. A body the gate refuses is
   taken for valid unless its cause says not (a pin, a re-pin, KISS-VOID); it is not
   checked one by one. `raw/landing_table.py` writes it.
-- `traces.tsv`: the ten tests no lane held, each with its pair, the stop, and whether
+- `traces.tsv`: the tests no lane held, each with its pair, the stop, and whether
   the body is valid, read at `be8ea023f5`. PRs 10310, 10311, 10451, 10498 and 10509 went
   into the gate after it. `raw/traces-on-the-tip.tsv` is the log.
 - `no-verdict.tsv`: the 34 of them with no verdict, and whether a refused body
