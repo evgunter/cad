@@ -171,9 +171,8 @@ fn die_pip() -> topo::AtRestBody<f64> {
     let slab = topo::test_support::finished("the die slab", slab, Tol::witness());
     let ball = topo::test_support::finished("the die ball", ball, Tol::witness());
     let cut = topo::boolean::subtract(&slab, &ball, Tol::witness()).expect("the die pip cuts");
-    topo::test_support::finished(
-        "the body",
-        (*cut.body().expect("a pip is a dent, not a void").body).clone(),
-        geom_core::Tol::witness(),
-    )
+    cut.body()
+        .expect("a pip is a dent, not a void")
+        .body
+        .clone()
 }

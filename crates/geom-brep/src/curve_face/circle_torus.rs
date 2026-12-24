@@ -17,9 +17,9 @@
 //! four.
 //!
 //! The door's rows are the special poses' (`curve_face_pose_torus_*`,
-//! the parallel arm's `curve_face_pose_contour_residual`,
+//! the parallel arm's `EdgeFacePose::ContourResidual`,
 //! `_contour_side`, `_plane_height` and `_root_slack`, and
-//! `curve_face_pose_meridian`, below), then the walk's
+//! `EdgeFacePose::Meridian`, below), then the walk's
 //! (`circle_torus_sub_*`). An in-band classifying sign is
 //! [`DoorRefusal::Escalated`](super::circle_roots::DoorRefusal::Escalated);
 //! an in-band coaxial tilt or offset only routes the pose
@@ -42,9 +42,9 @@
 //!   the torus axis): `S` and `h` are constant, so `F` is constant and
 //!   the quartic is `F·(1 + t²)²` — a repeated complex pair the ladder
 //!   cannot answer. It is decided FIRST, geometrically
-//!   (`curve_face_pose_torus_tilt`, `_offset`, both metres), and the
+//!   (`EdgeFacePose::TorusTilt`, `_offset`, both metres), and the
 //!   constant residual then decides it, its spread from the in-band
-//!   offset and tilt charged (`curve_face_pose_torus_constant`,
+//!   offset and tilt charged (`EdgeFacePose::TorusConstant`,
 //!   [`super::circle_roots`], "A constant residual"): zero is
 //!   [`Roots::On`](crate::roots::Roots::On) (a rim circle of the torus), and
 //!   definite a [`CircleRoots::Miss`].
@@ -64,7 +64,7 @@
 //!   0`, so the pole is on the torus at every anchor and the ladder
 //!   cannot answer. It is decided before the ladder, on one margin
 //!   bounding every carrier point's distance from the torus
-//!   (`curve_face_pose_meridian`, [`meridian_deviation`]): Zero is
+//!   (`EdgeFacePose::Meridian`, [`meridian_deviation`]): Zero is
 //!   [`Roots::On`](crate::roots::Roots::On), in band an escalation, and a definite
 //!   deviation takes the ladder. The reduction records an
 //!   `On` arc only under `reduce::lying_on`'s certificates.
@@ -92,8 +92,27 @@ use crate::roots::{RootRefusal, Unsettled};
 use geom_core::k_stats::decide;
 use geom_core::rounding_charge;
 
+geom_core::decisions! {
+    /// What a circle's crossings of a torus read of their roots, and the
+    /// walk's subdivision.
+    pub enum CircleTorusRead {
+        /// A root is placed within the band.
+        RootSlack,
+        /// A piece holds no root.
+        SubClear,
+        /// A piece is monotone.
+        SubMonotone,
+        /// The residual's side at a piece's end.
+        SubSide,
+        /// A piece is wider than the band.
+        SubWidth,
+    }
+}
+
 /// The circle × torus lane's ladder rows.
-const CIRCLE_TORUS_ROWS: crate::half_angle::SubdivisionRows = crate::rows::CIRCLE_TORUS;
+const CIRCLE_TORUS_ROWS: crate::half_angle::SubdivisionRows<
+    crate::curve_face::circle_torus::CircleTorusRead,
+> = crate::rows::CIRCLE_TORUS;
 
 /// The refusal of a carrier or a surface of a kind the door does not
 /// read.
@@ -483,7 +502,7 @@ pub(super) fn contours<T: Decide>(
 /// crossing is `(|ρ± − R|/r)·(ρc·d·sin spread/ρ±)` per radian, so the
 /// true roots lie within `charge/slope` radians of these, plus the `acos`
 /// argument's own rounding, `δc/sin spread`. That arc length must be
-/// inside the band (`circle_torus_root_slack`), or a caller's span and
+/// inside the band (`CircleTorusRead::RootSlack`), or a caller's span and
 /// trim decisions are on the wrong point.
 ///
 /// # Errors
@@ -530,13 +549,13 @@ pub(super) fn parallel_roots<T: Decide>(
         let rounding = rounding_charge(contour.powi(2) + offset.powi(2) + radius.powi(2))
             / (two * radius * offset);
         let slack = radius * (contours.charge / slope + rounding / sin_spread);
-        match decide("circle_torus_root_slack", Margin::of(slack), band) {
+        match decide(CircleTorusRead::RootSlack, Margin::of(slack), band) {
             // A NaN slack (a zero slope, which the placements have
             // already refused as a graze) is `Err` and refuses too.
             Ok(Sign::Zero | Sign::Negative) => {}
             Ok(Sign::Positive) | Err(_) => {
                 return Err(Unsettled::Meter {
-                    row: "circle_torus_root_slack",
+                    row: CircleTorusRead::RootSlack.erased(),
                 }
                 .into());
             }
@@ -1291,12 +1310,12 @@ mod tests {
             assert!(
                 matches!(
                     &got,
-                    Ok(Err(_))
-                        | Err(DoorRefusal::Escalated(geom_core::Indeterminate {
-                            predicate: Some("curve_face_pose_contour_residual"),
-                            ..
-                        },))
-                ),
+                    Ok(Err(_)) | Err(DoorRefusal::Escalated(_))
+                ) && got.as_ref().err().is_none_or(|refused| matches!(
+                        refused,
+                        DoorRefusal::Escalated(diag)
+                            if diag.predicate == Some(crate::EdgeFacePose::ContourResidual.erased())
+                )),
                 "tilt {tilt}: the in-band bump is not two crossings, got {got:?}"
             );
         }
@@ -1518,14 +1537,12 @@ mod tests {
             fixed_band(),
         );
         assert!(
-            matches!(
-                &got,
-                Ok(Err(_))
-                    | Err(DoorRefusal::Escalated(geom_core::Indeterminate {
-                        predicate: Some("curve_face_pose_contour_residual"),
-                        ..
-                    },))
-            ),
+            matches!(&got, Ok(Err(_)) | Err(DoorRefusal::Escalated(_)))
+                && got.as_ref().err().is_none_or(|refused| matches!(
+                        refused,
+                        DoorRefusal::Escalated(diag)
+                            if diag.predicate == Some(crate::EdgeFacePose::ContourResidual.erased())
+                )),
             "the charged bump is inside the band: {got:?}"
         );
     }

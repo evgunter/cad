@@ -107,7 +107,7 @@ fn tube(end: Point3<f64>) -> AtRestBody<f64> {
 ///
 /// At ε 1e-6 the union stops before the rim, in both orders: a bound's
 /// side charged for the other sector's curvature
-/// (`bool_pierce_sector_side_curved`) reads the valid margin `1.397e-6`,
+/// (`topo::BoundSideRead::SectorSideCurved`) reads the valid margin `1.397e-6`,
 /// inside the band `[1e-6, 1e-5]`, and escalates `PierceCurvature`;
 /// asserted, margin and band. At the default ε and at 1e-12 the union
 /// passes that charge and stops at the description above.
@@ -121,8 +121,10 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
     ];
     if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
         for (order, _, got) in runs {
-            let in_band =
-                crate::common::escalation::in_band_on(&got, "bool_pierce_sector_side_curved");
+            let in_band = crate::common::escalation::in_band_on(
+                &got,
+                topo::BoundSideRead::SectorSideCurved.key(),
+            );
             assert_eq!(
                 in_band.as_deref(),
                 Some("1.397e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }"),

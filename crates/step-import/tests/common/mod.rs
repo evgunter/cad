@@ -19,7 +19,9 @@ use topo::{AtRestBody, Body};
 /// `body` finished through the at-rest gate: what the export door
 /// takes. An imported body passed the gate already; the export door's
 /// type asks for the verdict, so it is taken again here.
-pub fn at_rest(body: &Body<f64>) -> AtRestBody<f64> {
+pub fn at_rest(
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+) -> AtRestBody<f64> {
     topo::test_support::finished("the exported body", body.clone(), Tol::witness())
 }
 
@@ -247,9 +249,9 @@ pub fn halfcap_with_its_arc_through_the_pole(tol: Tol) -> Body<f64> {
 }
 
 /// The imported solid body, panicking on a wireframe disposition.
-pub fn import_body(name: &str) -> (Body<f64>, f64) {
+pub fn import_body(name: &str) -> (AtRestBody<f64>, f64) {
     match import_fixture(name) {
-        step_import::StepImport::Solid { body, eps_in, .. } => (body.into_body(), eps_in),
+        step_import::StepImport::Solid { body, eps_in, .. } => (body, eps_in),
         step_import::StepImport::Wireframe { .. } => {
             panic!("{name} imported as a wireframe, expected a solid")
         }

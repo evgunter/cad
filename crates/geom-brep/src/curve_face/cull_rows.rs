@@ -1,4 +1,4 @@
-//! **The ball cull's rows** ([`super::pose::culled`], `curve_face_pose_clearance`):
+//! **The ball cull's rows** ([`super::pose::culled`], `EdgeFacePose::Clearance`):
 //! the cull decides `Apart` only where the exact oracle
 //! ([`crate::curve_face::conic_oracle::exact::truth`], double-double on the
 //! stored data) finds no crossing and no point of the conic within the

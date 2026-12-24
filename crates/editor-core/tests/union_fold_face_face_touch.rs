@@ -147,11 +147,7 @@ fn touches(
     assert_eq!(body.body().solids().count(), solids, "{what}: solids");
     let v = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(body.body()),
-            Tol::witness(),
-        ),
+        body.holding().at_f64(),
         Tol::witness(),
     )
     .volume;
@@ -853,11 +849,7 @@ fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
             .unwrap_or_else(|e| panic!("{what}: the union's body is finished: {e:?}"))
             .bar();
         assert_eq!(bar, topo::Bar::Tier3Prime, "{what}: the census confirms");
-        let finished = topo::test_support::finished(
-            "the rods' union",
-            topo::Body::clone(body.body()),
-            Tol::witness(),
-        );
+        let finished = topo::AtRestBody::clone(body.holding().at_f64());
         let v =
             topo::test_support::pinned_volume("the rods' union", &finished, Tol::witness()).volume;
         let want = PI / 4.0 * (1.0 + h);

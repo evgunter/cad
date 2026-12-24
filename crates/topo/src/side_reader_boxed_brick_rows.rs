@@ -11,12 +11,13 @@
 //!
 //! No door builds a brick whose side differs across its box: such a box
 //! holds a member with a cap on its twin, and the edge between the caps
-//! refuses its own span there (`interval_span_forward`).
+//! refuses its own span there (`geom_brep::IntervalSpan::Forward`).
 
 #![allow(clippy::expect_used, clippy::panic)]
 
 use super::*;
 use crate::construction::FaceSurface;
+use crate::side_reader::SideAtInfinityRead;
 use crate::test_support_fixtures::{FaceGeometry, brick, prism_ops};
 use geom::Surface;
 use geom_core::{Interval, ParamSymbol, Real as _, Sym, SymBudget, SymRules, Tol};
@@ -346,7 +347,7 @@ fn beside(a: usize, c: usize, hi: f64, margin: f64) -> ([f64; 3], [f64; 3]) {
 /// With the read door shut (`read_door` off in `SymRules::shipped`) the
 /// ray's gap from the edge is an enclosure from zero up over the box,
 /// though no member's ray comes near it, and each ray is set aside on
-/// the edge's own row (`side_at_infinity_edge`). With the door open (the
+/// the edge's own row (`SideAtInfinityRead::Edge`). With the door open (the
 /// shipped session) the gap is read on its expression, where the box's
 /// parameter cancels as it does in every member, so the gap is decided
 /// and no ray is set aside at the edge. In both sessions no ray reads
@@ -414,7 +415,7 @@ fn a_ray_beside_a_moving_silhouette_edge_is_set_aside_at_it() {
                             "{what}: the side no member has: {boxed}"
                         );
                         let at_the_edge = boxed.starts_with("Ok(SetAside(Crossing(")
-                            && boxed.contains("side_at_infinity_edge");
+                            && boxed.contains(SideAtInfinityRead::Edge.key());
                         assert_eq!(
                             at_the_edge,
                             door == "shut",
