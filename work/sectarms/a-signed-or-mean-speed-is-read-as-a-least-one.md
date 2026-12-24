@@ -2,10 +2,12 @@
 id: a-signed-or-mean-speed-is-read-as-a-least-one
 kind: issue
 title: Three readers take a speed that is not a least one for one
-status: open
+status: review
 opened: 2026-12-24
 priority: P1
 cost: E
+pr: 10568
+branch: sectarms/a-spline-end-on-a-plane-is-met
 ---
 
 Found by the reviewer of PR 10377, whose fault these share: a length is

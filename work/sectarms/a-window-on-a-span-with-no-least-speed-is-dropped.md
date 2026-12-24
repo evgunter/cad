@@ -127,5 +127,4 @@ By PR 10377 (`e45f81a1e0`). A window on a span with no positive least
 speed is the whole span, and a gap or a cut is metred at the span's
 greatest speed. What is left: three readers of the same kind
 (`a-signed-or-mean-speed-is-read-as-a-least-one`), and the refusal's
-width, which narrows with a least speed per stretch
-(`work/cpair/the-census-spline-speed-floor-refuses-whole-arcs.md`).
+width (`a-touch-on-a-span-with-no-least-speed-costs-its-crossings`).
