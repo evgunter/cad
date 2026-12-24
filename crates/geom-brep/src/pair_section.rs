@@ -7447,10 +7447,7 @@ mod whole_reading_rows {
                 assert_eq!(CarryError::Refused(held).ran_out(), Some(out));
             }
         }
-        let off = SsiError::WallImage(WallImageStop::AmbiguousBranch {
-            t: 0.0,
-            apart: 1.0,
-        });
+        let off = SsiError::WallImage(WallImageStop::AmbiguousBranch { t: 0.0, apart: 1.0 });
         assert_eq!(off.ran_out(), None);
         assert!(matches!(
             whole_reading_refused(off),

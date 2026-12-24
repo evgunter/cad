@@ -9253,8 +9253,8 @@ mod pattern_presets_are_recognised_as_themselves {
 #[test]
 fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     use pncad::analysis::{
-        CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths, EngineRefusal,
-        NearPart, SelectionRefusal, SharedCell, StrangerPart, TangentReading, Which,
+        CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths,
+        EngineRefusal, NearPart, SelectionRefusal, SharedCell, StrangerPart, TangentReading, Which,
     };
     fn budget(b: &CellBudget) -> String {
         format!("{b:?}")

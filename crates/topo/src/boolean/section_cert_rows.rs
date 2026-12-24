@@ -475,10 +475,7 @@ fn a_general_torus_pose_is_read_from_its_march() {
         Section::Spent(cap) if cap == out
     ));
     assert!(matches!(
-        marched(geom_brep::WallImageStop::AmbiguousBranch {
-            t: 0.0,
-            apart: 1.0
-        }),
+        marched(geom_brep::WallImageStop::AmbiguousBranch { t: 0.0, apart: 1.0 }),
         Section::Unmarched
     ));
     // About `(1, 0, 0)` the second core passes `(3, 0, 0)` and
