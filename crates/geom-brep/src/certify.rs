@@ -404,10 +404,10 @@ pub enum CertCheck {
     /// bound on the miss, never the miss.
     PlaneNurbsHullValue,
     /// Intersection, limb 2 against an analytic operand: the carrier's
-    /// residual against it at a break of limb 2's composite — limb 1's
-    /// own residual, measured where the composite's bound did not clear:
-    /// the implicit form linearized to metres at the search, and a
-    /// certified lower bound on the carrier's distance from the surface
+    /// residual against it at a point of it, where limb 2's bound did not
+    /// clear: a break of its composite, or a line's end against a plane.
+    /// It is limb 1's own residual, the implicit form linearized to metres,
+    /// at the search, and the carrier's certified distance from the surface
     /// at the edge certificate (`crate::analytic_edge_limbs`).
     AnalyticBreakResidual,
     /// Intersection of two analytic surfaces: the carrier's certified
@@ -512,7 +512,7 @@ impl core::fmt::Display for CertCheck {
                  bound on the carrier's distance from the surface"
             }
             Self::AnalyticBreakResidual => {
-                "the carrier's linearized residual against an analytic surface, at a break"
+                "the carrier's residual against an analytic surface, measured at a point of it"
             }
             Self::AnalyticHull => "the carrier's certified distance bound from an analytic surface",
             Self::PlaneNurbsReportedTransversality => {
@@ -655,6 +655,17 @@ pub enum CertifyError {
         carrier: geom::CurveKind,
         /// Why there is no general image ([`crate::LaneGap`]).
         gap: crate::LaneGap,
+    },
+    /// The carrier's image on a spline chart was still being refined when a
+    /// cap of the kernel's was reached ([`crate::WallImageStop::Spent`]):
+    /// no reading of the carrier, and no lane that is not written.
+    ImageSpent {
+        /// The chart kind the description named.
+        chart: geom::SurfaceKind,
+        /// The carrier kind offered against it.
+        carrier: geom::CurveKind,
+        /// The cap that ran out.
+        out: geom_core::work::RanOut,
     },
     /// The carrier is not shown on the chart its description names
     /// ([`PcurveCertifyError::Incidence`], [`CertCheck::ChartIncidence`]):
@@ -1164,6 +1175,17 @@ impl core::fmt::Display for CertifyError {
                 chart.name(),
                 carrier.name()
             ),
+            Self::ImageSpent {
+                chart,
+                carrier,
+                out,
+            } => write!(
+                f,
+                "a conventional description's {} carrier on its {} chart: {}",
+                carrier.name(),
+                chart.name(),
+                crate::WallImageStop::Spent(*out),
+            ),
             Self::NoGeneralLane {
                 chart,
                 carrier,
@@ -1577,6 +1599,12 @@ impl CertifyError {
                 ..
             } => (CertCheck::GeneralLane, RefusedArm::SignCertain(None)),
             Self::Incidence(refusal) => (CertCheck::ChartIncidence, refusal.arm()),
+            // The SSI door's ending of the same stop.
+            Self::ImageSpent { out, .. } => {
+                return Some(Decision::Ssi(crate::ssi::SsiError::WallImage(
+                    crate::WallImageStop::Spent(*out),
+                )));
+            }
             Self::PlaneNurbs(refusal) => return Some(refusal.decided()),
             Self::AnalyticRung3(refusal) => return Some(refusal.decided()),
             Self::Row { refusal, .. } => refusal.decision()?,
@@ -3701,7 +3729,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         band: Band,
     ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
     {
-        crate::stopped_foot::foot(surface.project(point), band, StoredRootRead::NurbsFoot)
+        crate::stopped_foot::nearest_foot(surface.project(point), band, StoredRootRead::NurbsFoot)
     }
 
     /// [`Self::certified_chart_arm`]'s chart read once: its cells at its
@@ -5437,7 +5465,13 @@ pub fn is_side_row<T: Real>(wall: &Surface<T>, image: &Pcurve<T>) -> bool {
     crate::description::wall_row(wall, image) == Ok(crate::description::WallRow::Spline)
 }
 
-/// **A picked side row's check**: `image` certifies on `wall` as the
+/// **The side of `wall`'s chart that `image` runs along**, where it is a
+/// row on one ([`is_side_row`]).
+pub fn side_row<T: Real>(wall: &Surface<T>, image: &Pcurve<T>) -> Option<crate::ssi::ChartSide> {
+    crate::description::domain_side(wall.spline_chart()?, image)
+}
+
+/// **A picked side row's check**: `image` certified on `wall` as the
 /// image of `carrier` over `span` ([`crate::PcurveCache::certify`]).
 ///
 /// A [`ChartImage::Certified`](crate::ChartImage::Certified) image whose
@@ -5457,9 +5491,11 @@ pub fn certify_side_row<T: Decide>(
     image: &crate::ChartImage<T>,
     (carrier, (t0, t1)): (&Curve3<T>, (T, T)),
     band: Band,
-) -> Result<(), crate::PcurveCertifyError> {
+) -> Result<crate::PcurveCache<T>, crate::PcurveCertifyError> {
     match image {
-        crate::ChartImage::Certified(cache) if same_span(cache.params(), (t0, t1)) => Ok(()),
+        crate::ChartImage::Certified(cache) if same_span(cache.params(), (t0, t1)) => {
+            Ok(cache.clone())
+        }
         other => crate::pcurve_cache::PcurveCache::certify(
             other.pcurve().clone(),
             t0,
@@ -5467,8 +5503,7 @@ pub fn certify_side_row<T: Decide>(
             carrier,
             wall,
             band,
-        )
-        .map(drop),
+        ),
     }
 }
 
@@ -5635,7 +5670,8 @@ fn gap_orientation<T: Decide>(
             [crate::FaceSense::ALONG; 2],
             extent,
             band,
-        )?;
+        )
+        .map_err(|why| why.erased(Escalation::erased))?;
         reading
             .pairing()
             .map_err(Escalation::erased)
@@ -6384,8 +6420,14 @@ fn stated_refusal<T: Real>(
             SsiLimb::HullValueChart | SsiLimb::ImageMiss => missed(NOT_A_SAMPLE, Some(margin)),
             _ => gap(LaneGap::Envelope),
         },
-        // The wall's image stopped: no image, so no envelope to read.
-        PcurveCertifyError::WallImage(_) => gap(LaneGap::Envelope),
+        // The carrier reads off the wall, or on several sheets of it: no
+        // image, so no envelope to read.
+        PcurveCertifyError::WallImage(
+            crate::WallImageStop::OffWall { .. } | crate::WallImageStop::AmbiguousBranch { .. },
+        ) => gap(LaneGap::Envelope),
+        PcurveCertifyError::WallImage(crate::WallImageStop::Spent(_)) => {
+            mint_refusal(e, surface, carrier)
+        }
         PcurveCertifyError::FittedEscalated {
             decision: SsiDecision::Limb(_) | SsiDecision::Trace(_),
             cause,
@@ -6546,6 +6588,13 @@ fn mint_refusal<T: Real>(
         PcurveCertifyError::Incidence(_) => {
             unreachable!("mint_refusal: an incidence refusal is lifted above")
         }
+        PcurveCertifyError::WallImage(crate::WallImageStop::Spent(out)) => {
+            CertifyError::ImageSpent {
+                chart: surface.kind(),
+                carrier: carrier.kind(),
+                out,
+            }
+        }
         // Every other refusal says the same thing: this (chart, carrier)
         // pair has no certified chart image. That is a fact about the
         // DESCRIPTION's geometry, and it is reported as one — not as
@@ -6559,7 +6608,9 @@ fn mint_refusal<T: Real>(
         | PcurveCertifyError::IsoUnsupported { .. }
         | PcurveCertifyError::ChartRow { .. }
         | PcurveCertifyError::FittedLimb { .. }
-        | PcurveCertifyError::WallImage(_)
+        | PcurveCertifyError::WallImage(
+            crate::WallImageStop::OffWall { .. } | crate::WallImageStop::AmbiguousBranch { .. },
+        )
         | PcurveCertifyError::FittedCertificate { .. }
         | PcurveCertifyError::CarrierDomain(_)
         | PcurveCertifyError::CarrierEnclosure(_)
@@ -7247,9 +7298,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // that chart (C2), and the row's contact class over the whole row:
     // the walls cross or touch along all of it, read by the one reader
     // of an edge's contact (`row_contact`). Two spline walls whose rows
-    // that reader does not reach (their nets differ along the row) are
-    // read as a crease only, by the chart speeds' turn bound. No limb 3:
-    // the row is the curve. ----
+    // that reader does not reach (an arc rim whose two copies are not one
+    // row number for number) are read as a crease only, by the chart
+    // speeds' turn bound. No limb 3: the row is the curve. ----
     if let Resolved::SharedRow { walls } = &resolved {
         let walls = &**walls;
         // An analytic row is read clear of its chart's singular points
@@ -7260,8 +7311,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 crate::row_contact::row_clear_of_singularities(*key, wall, image, (t0, t1), band)?;
             }
         }
-        for (key, wall, image) in walls {
-            let cache = crate::pcurve_cache::PcurveCache::certify(
+        let held = |(key, wall, image): &(SurfaceKey, Surface<T>, Pcurve<T>)| {
+            crate::pcurve_cache::PcurveCache::certify(
                 image.clone(),
                 t0,
                 t1,
@@ -7269,14 +7320,18 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 wall,
                 band,
             )
-            .map_err(|e| row_image_refusal(*key, e))?;
+            .map_err(|e| row_image_refusal(*key, e))
+        };
+        let [first, second] = walls;
+        let (held_a, held_b) = (held(first)?, held(second)?);
+        for cache in [&held_a, &held_b] {
             let (on_locus, hull) = cache.certificate().limbs();
             max_residual = max_residual.max(on_locus.abs());
             record_limb(certified_ends(hull).1);
         }
         let [(_, a, image_a), (_, b, image_b)] = walls;
         let read = crate::row_contact::row_contact(
-            [(a, image_a), (b, image_b)],
+            [(a, &held_a), (b, &held_b)],
             &spec.carrier,
             (t0, t1),
             extent,
@@ -7284,6 +7339,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         );
         let stations = |a, b| {
             crate::edge_nurbs::row_transversality(
+                &spec.carrier,
                 (t0, t1),
                 (a, image_a),
                 (b, image_b),
@@ -7328,6 +7384,13 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                         ends(image_b, 1),
                     ])
                 };
+                // The bound is of the walls as stored, and it proves no
+                // sign and is asked for none: that the two stored walls
+                // cross along the whole row. The stations above read that
+                // the angle about the edge is a crease at each of them, and
+                // which way it turns is the wedge's to read, whose own
+                // bound is held to the sign its stations read
+                // (`WedgeWalk::covers`).
                 let crossing = crate::ssi::row_crossing((a, b), span, read).map_err(
                     |crate::ssi::RowUnreadable(wall, refusal)| CertifyError::Row {
                         surface: walls[wall].0,
@@ -7904,6 +7967,59 @@ mod tests {
             sites[0] > minted && !code[minted..sites[0]].contains("\n    fn "),
             "the one literal is `MintedEdge::minted`'s"
         );
+    }
+
+    /// **A carrier's image out of its rounds is that cap at both doors**, a
+    /// stated edge's and a minted one's: the kernel's limit, with the cap's
+    /// token, and never a lane "not yet" written, which a carrier off the
+    /// wall is at the stated door.
+    #[test]
+    fn a_wall_image_out_of_its_rounds_is_that_cap_at_both_doors() {
+        use geom_core::ladder::Refusal;
+        use geom_core::work::{Allowed, Cap, Counted};
+        const CAP: Cap = Cap::new(
+            &Counted {
+                name: "a_rows_rounds",
+                unit: "rounds",
+            },
+            4,
+        );
+        let spent = Allowed::fixed(CAP).ran_out(4);
+        let wall = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let line = Curve3::Line(geom::Line {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: geom_core::UnitVec3::squared(Vec3::unit_x()),
+        });
+        let stop = || PcurveCertifyError::WallImage(crate::WallImageStop::Spent(spent));
+        for e in [
+            stated_refusal(stop(), &wall, &line),
+            mint_refusal(stop(), &wall, &line),
+        ] {
+            assert!(
+                matches!(e, CertifyError::ImageSpent { out, .. } if out == spent),
+                "{e:?}"
+            );
+            assert!(matches!(
+                e.standing(Reading::Build),
+                Some(Ok(Refusal::Unsettled))
+            ));
+            let text = e.render(Reading::Build);
+            assert!(
+                text.ends_with(KERNEL_LIMIT_RECOURSE)
+                    && text.contains("the kernel's bound of 4 rounds ran out"),
+                "{text}"
+            );
+        }
+        let off = PcurveCertifyError::WallImage(crate::WallImageStop::AmbiguousBranch {
+            t: 0.0,
+            apart: 1.0,
+        });
+        assert!(matches!(
+            stated_refusal(off, &wall, &line),
+            CertifyError::NoGeneralLane { .. }
+        ));
     }
 
     fn band() -> Band {

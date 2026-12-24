@@ -270,3 +270,41 @@ fn the_gates_log_is_one_at_f64_and_sym() {
     let (sym, _) = geom_core::sym::with_session(budget, || logged::<Sym<Interval>>(2));
     assert_eq!(logged::<f64>(2), sym);
 }
+
+/// **A part with an own pair that stands is not clean, whatever the pair
+/// finds**: its name is on the gate's log at every copy, where the
+/// certificate reads it. The part is two bricks meeting along an edge, the
+/// touch on its records, so every pair of it that stands is answered for and
+/// finds nothing. Red where only a finding or an escalation keeps a part
+/// from being clean: the touch of one run that another run decides apart
+/// would then be on neither's log.
+#[test]
+fn an_own_pair_that_stands_and_finds_nothing_is_named_at_every_copy() {
+    use geom_core::k_stats::{CandidateRead, MarkItem};
+    let pair = row_of::<f64>(&unit_brick::<f64>(), 2, [1.0, 0.0, 1.0]);
+    let pair = crate::finish_assembled(pair, tol()).unwrap();
+    assert!(!pair.rows.is_empty() && pair.findings.is_empty());
+    let part = pair.body;
+    let named = |copies| {
+        let graft = row_of::<f64>(&part, copies, [40.0, 0.0, 0.0]);
+        let scope = geom_core::k_stats::Bracket::open();
+        let gate = crate::finish_assembled(graft, tol()).unwrap();
+        let marks = scope.finish().marks;
+        assert!(gate.findings.is_empty(), "{:?}", gate.findings);
+        // The pair sweeps' own searches: another pass's names are read in
+        // place whatever this one calls clean.
+        let sweeps = [
+            "census_vertex_vertex",
+            "census_vertex_edge",
+            "census_edge_edge",
+        ];
+        let stands = |m: &&geom_core::k_stats::Mark| {
+            matches!(m.item, MarkItem::Named(CandidateRead::Stands, _))
+                && sweeps.contains(&m.site.name)
+        };
+        marks.iter().filter(stands).count()
+    };
+    let one = named(1);
+    assert!(one > 0, "an own pair stands, and is named");
+    assert_eq!(named(3), 3 * one);
+}

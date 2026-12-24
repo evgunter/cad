@@ -546,20 +546,7 @@ pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Ban
         return vec![(t0, t1)];
     };
     let speed = span.speed_inf().get();
-    let held = |(lo, hi): (T, T)| {
-        let (a, b) = (lo.max(t0), hi.min(t1));
-        let before = (t0, (t0 + reach).min(t1));
-        let after = ((t1 - reach).max(t0), t1);
-        let end = (
-            (hi - t0).select_le_zero(before.0, after.0),
-            (hi - t0).select_le_zero(before.1, after.1),
-        );
-        let width = b - a;
-        (
-            width.select_le_zero(end.0, a),
-            width.select_le_zero(end.1, b),
-        )
-    };
+    let held = |window: (T, T)| held_to((t0, t1), window, reach);
     let meets = |window: (T, T)| {
         let at = [Undecided { window, why: () }];
         undecided_over(&at, (t0, t1), speed, band).is_some()
@@ -594,6 +581,16 @@ pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Ban
         }
     }
     vec![(t0, t1)]
+}
+
+/// **A window that meets the span, held to it**: inside the span, and
+/// never shorter than the escalation's `reach` at an end it touches or
+/// stands past by a gap in band. Each side is a bound, and no end is
+/// chosen: over a box whose window stands on one end and past it at
+/// different members, a choice would answer the hull of the two ends,
+/// which is the whole span.
+fn held_to<T: Decide>((t0, t1): (T, T), (lo, hi): (T, T), reach: T) -> (T, T) {
+    (lo.min(t1 - reach).max(t0), hi.max(t0 + reach).min(t1))
 }
 
 /// The most copies of a window [`on_span`] reads along a span of many
@@ -681,7 +678,7 @@ fn pass<T: geom::StoresFoot>(
             pass.reading.shared.push((i, met.shares_a_run()));
         }
         // Along a run the points are the ends that meet, read as the walk's
-        // vertices, and the run's witnesses; the meetings are those beside it.
+        // vertices, and the run's witness; the meetings are those beside it.
         // An edge ends at its vertex, up to a zero from its carrier's end, so
         // the vertex's reading decides there and `met.undecided` is not read.
         let points = if met.shared.is_some() {
@@ -810,7 +807,7 @@ pub use cross::{
     Along, BesideEnd, CrossRefusal, CrossWhy, Crossings, Each, Meeting, MeetingKind, OnChart,
     OnSpan, Place, Proposal, Selection, Shared, ends_agree,
 };
-pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
+pub use pose::{Form, Pose, PoseMargin, PoseRefusal, PoseRung, Singular, Touch};
 pub use store::{
     Candidates, Member as TrimMember, StoreRefusal, Stored, StoresCrossing, stored_beside,
 };
