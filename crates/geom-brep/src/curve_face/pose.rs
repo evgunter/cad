@@ -1370,7 +1370,7 @@ fn spiric_plane<T: ScalarLanes>(
         geom::SpiricReader::CurveFace.sites(),
         band,
     )
-    .map_err(PoseRefusal::in_band(PoseRung::SpiricRegime))?
+    .map_err(|why| PoseRefusal::in_band(PoseRung::SpiricRegime)(why.erased()))?
     {
         geom::SpiricRegime::TwoOvals => {}
         regime @ (geom::SpiricRegime::ThroughAxis | geom::SpiricRegime::PastInnerEquator) => {

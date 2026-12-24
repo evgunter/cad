@@ -537,6 +537,12 @@ geom_core::decisions! {
         RiderWallCoplanar,
         /// A rider is on the curved face.
         RiderOnCurved,
+        /// A spiric edge's plane stands off its torus's axis.
+        RiderSpiricOffAxis,
+        /// A spiric edge is one of two ovals: the margin's far row.
+        RiderSpiricTwoOvals,
+        /// That margin's floor row.
+        RiderSpiricTwoOvalsFloor,
         /// The direction leaves the first bound inward.
         PassAfterLeaving,
         /// The direction is short of the second bound.
