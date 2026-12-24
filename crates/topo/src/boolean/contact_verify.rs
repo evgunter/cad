@@ -1110,7 +1110,7 @@ fn on_surface_at<T: Decide>(side: PairSide, r: T, band: Band) -> Result<(), Unse
             sign: Sign::Zero, ..
         }) => Ok(()),
         Ok(by) => Err(ruled(row, by)),
-        Err(undecided) => Err(Unsettled::InBand(undecided.erased())),
+        Err(why) => Err(Unsettled::InBand(TangentInBand::Read(why))),
     }
 }
 
