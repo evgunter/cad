@@ -625,6 +625,54 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
     ends
 }
 
+/// **Whether the whole of `edge` runs along the edges `others`**: whether
+/// no stretch of it stands off all of them. The places where a run along
+/// one of `others` starts or stops on it ([`run_ends`]), and its own two
+/// ends, cut it into stretches, and an edge that lies along part of a
+/// stretch lies along all of it. So some edge of `others` is asked for at
+/// the middle of each. That an edge leans no farther off than a movement
+/// is the ends' to say: one that stands in band there does not read. A
+/// reading that escalates or refuses is a stretch not known to be covered,
+/// and `false`.
+pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    others: &[EdgeKey],
+    band: Band,
+) -> bool {
+    use crate::{LoopTurnRead, loop_winding::CHOICES};
+    use geom_core::k_stats::{Pick, choose};
+    let read = |e| read(body, e, band, &mut Vec::new());
+    let Some(own) = read(edge) else {
+        return false;
+    };
+    let along: Option<Vec<Read<T>>> = others.iter().map(|&o| read(o)).collect();
+    let runs = others.iter().flat_map(|&o| run_ends(body, edge, o, band));
+    let runs: Result<Vec<T>, _> = runs.map(|end| end.map(|(_, (t, _))| t)).collect();
+    let (Some(along), Ok(mut places)) = (along, runs) else {
+        return false;
+    };
+    places.extend([own.span.0, own.span.1]);
+    let speed = geom::carrier_speed::speed_inf_between(&own.curve, own.span.0, own.span.1);
+    let after = |&a: &T, &b: &T| {
+        let past = Margin::metered(a - b, speed);
+        Ok::<_, core::convert::Infallible>(
+            choose(LoopTurnRead::Along, past, CHOICES) == Pick::Positive,
+        )
+    };
+    let Ok(()) = geom_brep::order::insertion_sort_by(&mut places, after);
+    let covered = |t: T| {
+        along.iter().any(|r| {
+            let (_, on) = joined((span(body, &own), own.ends), (span(body, r), r.ends), band);
+            let near = geom::mid_param(r.span.0, r.span.1);
+            matches!(on.contact(own.curve.eval(t), near, band), Ok(Some(_)))
+        })
+    };
+    places
+        .windows(2)
+        .all(|w| covered(geom::mid_param(w[0], w[1])))
+}
+
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
 /// curve**: a meeting on both interiors of two spans read as one curve,
 /// over both or over the run they share
