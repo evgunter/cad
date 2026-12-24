@@ -93,3 +93,5 @@ PR 10340: fix pass at f345bb974e, 13:27Z; no answer changed, so no second review
 PR 10480: d5's last check 13:29Z (4f338b4178): APPROVE-WITH-FIXES 0/1/1. Closing asked; the saved step announced on the PR.
 
 PR 10332: MERGED 13:59Z, f268050575.
+
+PR 10462: last pass 9260f6b234 (14:11Z), its placement read by the orchestrator: right. Waits for PR 10340, then merges main. Row drafted.
