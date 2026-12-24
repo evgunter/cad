@@ -20,3 +20,5 @@ const `MATE_POINT_HELD` (`mate/coset.rs`), not declared a carrier.
 
 **What done is.** The const declared a carrier, or the site listed with its
 reason.
+
+**2026-12-24:** `crates/editor-core/tests/recourse_roster.rs` is deleted: the names it read are variants of closed enums (`geom_core::decisions!`, PR 9460), so a site cannot name one that is not declared, and the test this row reports no longer exists.
