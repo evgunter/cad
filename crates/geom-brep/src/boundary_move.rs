@@ -78,8 +78,8 @@
 //! ball is nothing beside `ε·A`, or is all ε.
 
 use geom::{NurbsSurface, Surface};
-use geom_core::interval::Interval;
-use geom_core::{Bounds, Real};
+use geom_core::Real;
+use geom_core::interval::{Interval, certified_hi, certified_lo};
 
 use crate::patch_bound::{Ball, PartAt, PartRead, Parts, PatchBoundError};
 use crate::props::{LoopEdge, PropsError};
@@ -101,6 +101,7 @@ const MOST_PARTS: usize = 2048;
 
 /// `x` as an interval.
 fn at(x: f64) -> Interval {
+    // from_f64: concrete — an f64 bound or constant, as its point
     Interval::from_f64(x)
 }
 
@@ -150,7 +151,7 @@ fn length(e: &LoopEdge<Interval>) -> Interval {
 
 /// A bound that came out a number, or the refusal of one that did not.
 fn bounded(x: Interval) -> Result<f64, PropsError> {
-    let hi = x.hi();
+    let hi = certified_hi(x);
     if x.is_certified() && hi.is_finite() {
         Ok(hi.max(0.0))
     } else {
@@ -266,7 +267,7 @@ fn parts_excess(
     let parts = Parts::of(chart)?;
     let mut open: std::collections::VecDeque<PartAt> = parts.whole().collect();
     let most = open.len() + MOST_PARTS;
-    let small = (eps * area * at(POLE_SHARE)).max(ball(eps * at(2.0))).lo();
+    let small = certified_lo((eps * area * at(POLE_SHARE)).max(ball(eps * at(2.0))));
     let (mut read, one, zero) = (0usize, Interval::one(), Interval::zero());
     let (mut tilt, mut rest, mut steepest) = (zero, zero, zero);
     // First in, first read, so that a budget that runs out has read the
@@ -277,10 +278,10 @@ fn parts_excess(
         let normal = cell.s_u.cross(&cell.s_v);
         let sheet = sine(&normal).map(at);
         let held = held_ball(part, &cell, eps);
-        let flat = sheet.filter(|s| s.hi() <= STEEPEST);
+        let flat = sheet.filter(|s| certified_hi(*s) <= STEEPEST);
         let charge = match (flat, sheet) {
             (Some(sine), _) => Charge::Sheet(sine),
-            (None, _) if held.hi() <= small => Charge::Ball(held),
+            (None, _) if certified_hi(held) <= small => Charge::Ball(held),
             (None, _) if read + open.len() < most => {
                 if let Some(halves) = halved(part, &cell) {
                     open.extend(halves);
@@ -333,7 +334,7 @@ fn sine(normal: &Ball) -> Option<f64> {
         .iter()
         .fold(Interval::zero(), |sum, c| sum + c.powi(2))
         .sqrt();
-    let sine = (at(normal.reach) / centre).hi();
+    let sine = certified_hi(at(normal.reach) / centre);
     (sine < 1.0).then_some(sine)
 }
 
@@ -374,6 +375,7 @@ fn halved(part: PartAt, cell: &PartRead) -> Option<[PartAt; 2]> {
 mod tests {
     use super::*;
     use geom_core::scalar_map::Included;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::{KnotVector, Point3};
 
     /// The octant of a sphere of radius `r` about the origin, its pole

@@ -140,9 +140,9 @@
 //! recourse (two-tolerance, D4 ¶1 addendum). And the must-carry rule
 //! over every contact edge at the description pass (`attach_contact`,
 //! through [`geom_brep::must_carry_over_edge`]):
-//! **`tangent_second_order`** at the certification schedule's seven
+//! **`geom_brep::WedgeRead::SecondOrder`** at the certification schedule's seven
 //! interior stations, each first gated by the first-order wedge
-//! (`dihedral_wedge` behind its `dihedral_arm`) —
+//! (`geom_brep::WedgeRead::Wedge` behind its `geom_brep::WedgeRead::Arm`) —
 //! jet-determinate stores the intrinsic tangency, under-determined the
 //! conventional chart image, in-band refuses [`BlendError::Escalated`]
 //! at the link, and a transverse station refuses
@@ -209,6 +209,7 @@
 //! file and of the two open bands under `open/`.
 
 use geom_brep::Convexity;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{OrthonormalizeError, RigidMotion, Size, UnitVec3};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -528,7 +529,7 @@ enum HostFoot {
 /// tier 3's check 11 refuses at rest, so no blend door takes the body
 /// (`fillet_h5_r2_probes::a_curved_single_face_carrying_both_arcs_is_construction_state`).
 /// The half-band gate that refused it has no at-rest witness left
-/// (`work/gauge/door-arms-only-a-hand-split-operand-reached.md`).
+/// (`work/cleavetail/door-arms-only-a-hand-split-operand-reached.md`).
 ///
 /// A RINGED host is served under [`Self::Struts`]: the band's host trim
 /// becomes that face's new outer boundary, and each ring is admissible
@@ -948,7 +949,8 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 let (carrier, t0, t1) = super::battery::carrier_of(source, link.edge())?;
                 let at = carrier.eval(geom::mid_param(t0, t1));
                 let side = super::arms::frustum_rim_side(&link.blend, at)
-                    .filter(|x| x.lo() > 0.0 || x.hi() < 0.0)
+                    .and_then(|x| x.ends())
+                    .filter(|x| x.mig() > 0.0)
                     .ok_or_else(|| {
                         unbuilt_geometry(
                             EntityId::Edge(link.edge()),
@@ -2515,7 +2517,7 @@ fn ring_edge_unmetered(edge: EdgeKey) -> BlendError {
 fn worse<T: Bounds>((a, a_bounded): (T, bool), (b, b_bounded): (T, bool)) -> (T, bool) {
     (
         a.min(b),
-        if b.lo() < a.lo() {
+        if certified_lo(b) < certified_lo(a) {
             b_bounded
         } else {
             a_bounded
@@ -2887,7 +2889,7 @@ impl<T: Decide + Bounds> ArcReads<T> for geom::Circle<T> {
         let rho = plane.norm();
         let whole_near = (h.powi(2) + (rho - radius).powi(2)).sqrt();
         let whole_far = (h.powi(2) + (rho + radius).powi(2)).sqrt();
-        if rho.lo() <= 0.0 {
+        if !rho.ends().is_some_and(|x| x.lo() > 0.0) {
             return (whole_near, whole_far);
         }
         let toward = plane * (radius / rho);
@@ -2928,7 +2930,7 @@ impl<T: Decide + Bounds> ArcReads<T> for geom::Circle<T> {
         let plane = u - self.axis() * u.dot(self.axis());
         let nu = plane.norm();
         let (whole_low, whole_high) = (mid - radius * nu, mid + radius * nu);
-        if nu.lo() <= 0.0 {
+        if !nu.ends().is_some_and(|x| x.lo() > 0.0) {
             return (whole_low, whole_high);
         }
         let toward = plane * (radius / nu);
@@ -2960,8 +2962,8 @@ fn past_misses<T: Bounds>(past: T, (ta, tb): (T, T)) -> bool {
     // period: owed — should read its carrier's or chart's period; filed in
     // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     !geom::periodic_window_may_hold(
-        (past.lo(), past.hi()),
-        (0.0, (tb - ta).hi()),
+        (certified_lo(past), certified_hi(past)),
+        (0.0, certified_hi(tb - ta)),
         core::f64::consts::TAU,
     )
 }
@@ -3218,7 +3220,7 @@ fn ring_clearance_pass<T: Decide + Bounds>(
                 if sign == Sign::Positive {
                     continue;
                 }
-                if least.is_none_or(|(l, _)| margin.hi() < l.hi()) {
+                if least.is_none_or(|(l, _)| certified_hi(margin) < certified_hi(l)) {
                     least = Some((margin, sign));
                 }
             }
@@ -3479,9 +3481,9 @@ fn strip_clearance<T: Decide + Bounds>(
             // may still refuse there, so the bound is a candidate the blend
             // door tries just under before stating it.
             let claim = super::battery::ClearanceClaim {
-                size: size.map(|size| size.lo()),
-                setback: across.hi(),
-                room: lo_m.lo(),
+                size: size.map(certified_lo),
+                setback: certified_hi(across),
+                room: certified_lo(lo_m),
                 room_kind: super::Room::ToAnotherEdge,
             };
             screen.meter(
@@ -3712,15 +3714,13 @@ fn cycles_clearance<T: Decide + Bounds>(
 // only where ring_clearance and the piece meters do, as selections (DL5(b))
 pub(super) fn arc_pieces<T: Decide + Bounds>(t0: T, t1: T) -> Option<Vec<(T, T)>> {
     let sweep = t1 - t0;
-    if sweep.lo() <= 0.0 {
-        return None;
-    }
-    let half_turns = 0.5 * (sweep.lo() + sweep.hi()) / core::f64::consts::PI;
+    let turned = sweep.ends().filter(|turned| turned.lo() > 0.0)?;
+    let half_turns = 0.5 * (turned.lo() + turned.hi()) / core::f64::consts::PI;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let k = half_turns.floor().max(0.0) as usize + 1;
     let count = (0..k).fold(T::zero(), |n, _| n + T::one());
     let piece = sweep / count;
-    if (piece - T::pi()).hi() >= 0.0 {
+    if !(piece - T::pi()).ends().is_some_and(|x| x.hi() < 0.0) {
         return None;
     }
     let mut pieces = Vec::with_capacity(k);
@@ -3798,8 +3798,8 @@ impl<T: Decide + Bounds> StripLevel<T> {
         // The rim lies one setback off the trim, so this bracket read is
         // definite wherever the trim exists; it selects which end of an
         // edge's range is decided, and an indefinite read refuses.
-        let rim_above = (rim_at - at_trim).lo() > 0.0;
-        if !rim_above && (rim_at - at_trim).hi() >= 0.0 {
+        let rim_above = certified_lo(rim_at - at_trim) > 0.0;
+        if !(rim_above || certified_hi(rim_at - at_trim) < 0.0) {
             return Err(unbuilt_geometry(
                 EntityId::Edge(l.edge()),
                 "a rim and its trim are not separated on their support",
@@ -4005,7 +4005,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
                 distance = distance.min(near.max(half));
             }
             // A narrower layer is a subset, its level no lower.
-            if (near - width).lo() >= 0.0 {
+            if certified_lo(near - width) >= 0.0 {
                 break;
             }
             width = half;
@@ -4067,12 +4067,12 @@ impl<T: Decide + Bounds> StripLevel<T> {
                         .into_iter()
                         .filter_map(|clip| {
                             let (lo, hi) = clip.window;
-                            if b.lo() > 0.0 {
+                            if certified_lo(b) > 0.0 {
                                 Some(Clip {
                                     window: (lo.max(-a / b), hi),
                                     ..clip
                                 })
-                            } else if b.hi() < 0.0 {
+                            } else if certified_hi(b) < 0.0 {
                                 Some(Clip {
                                     window: (lo, hi.min(-a / b)),
                                     ..clip
@@ -4090,7 +4090,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
                 .filter_map(|clip| {
                     let (lo, hi) = clip.window;
                     let width = (hi - lo) * speed;
-                    if width.lo() >= 0.0 {
+                    if certified_lo(width) >= 0.0 {
                         return Some(clip);
                     }
                     let ordered = Clip {
@@ -4110,7 +4110,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
     /// certainly negative by more than the band, and otherwise a TOUCH
     /// whose clearance is `−into`.
     fn graze(clip: Clip<T>, into: T, band: Band) -> Option<Clip<T>> {
-        if into.lo() >= 0.0 {
+        if certified_lo(into) >= 0.0 {
             Some(clip)
         } else if sure(GRAZE_CLEAR, -into, band) {
             None
@@ -4155,7 +4155,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
         let plane = u - c.axis() * u.dot(c.axis());
         let reach = c.radius() * plane.norm();
         let k = (c.frame().origin() - o).dot(u);
-        if windows.is_empty() || (k - reach).hi() >= 0.0 {
+        if windows.is_empty() || !(k - reach).ends().is_some_and(|x| x.hi() < 0.0) {
             return windows;
         }
         let into = k + reach;
@@ -4164,7 +4164,7 @@ impl<T: Decide + Bounds> StripLevel<T> {
         }
         let touch = (!sure(ARC_INTO, into, band)).then_some(-into);
         let alpha = (-k / reach).max(-T::one()).min(T::one()).acos();
-        let mid = |x: T| geom_core::mid_param(x.lo(), x.hi());
+        let mid = |x: T| x.middle().unwrap_or(f64::NAN);
         // period: owed — should read its carrier's or chart's period; filed in
         // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let turns = |x: f64| x / core::f64::consts::TAU;
@@ -4579,7 +4579,7 @@ pub(super) fn split_param_in_span<T: Decide + Bounds>(
     // which `param_near` names whole on one copy, reads outside on that
     // copy and so refuses: the test never answers inside for a parameter
     // it holds a turn away, and the window is under one period (above).
-    let inside = (t - st0).lo() > 0.0 && (st1 - t).lo() > 0.0;
+    let inside = certified_lo(t - st0) > 0.0 && certified_lo(st1 - t) > 0.0;
     Ok(inside.then_some(t))
 }
 
@@ -6501,9 +6501,12 @@ pub(super) fn arc_window<T: Decide + Bounds>(
         None => t0,
     };
     let t1 = c.param_near(p1, near)?;
-    [t0.lo(), t0.hi(), t1.lo(), t1.hi()]
+    [t0, t1]
         .iter()
-        .all(|v| v.is_finite())
+        .all(|t| {
+            t.ends()
+                .is_some_and(|t| t.lo().is_finite() && t.hi().is_finite())
+        })
         .then_some((t0, t1))
 }
 
@@ -6620,7 +6623,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
     let placed = |curve: Curve3<T>, via: Option<Point3<T>>| -> Option<(Curve3<T>, T, T)> {
         let window = |c: &Curve3<T>| arc_window(c, p0, via, p1);
         let (t0, t1) = window(&curve)?;
-        if (t1 - t0).lo() > 0.0 {
+        if certified_lo(t1 - t0) > 0.0 {
             Some((curve, t0, t1))
         } else {
             let back = curve.reversed()?;
@@ -7424,6 +7427,7 @@ mod tests {
     #[test]
     fn a_piece_beside_a_wedge_reads_clipped_and_a_deciding_touch_escalates() {
         use geom::Curve3;
+        use geom_core::test_support::RawEnds as _;
         use geom_core::{Band, Bounds, Decide, Interval};
 
         use super::super::BlendDecision;
@@ -7776,6 +7780,7 @@ mod tests {
     #[test]
     fn misses_is_the_relative_bracket_read() {
         use super::past_misses;
+        use geom_core::test_support::RawEnds as _;
         use geom_core::{Bounds, Interval, Real};
         // The former predicate, the oracle every assertion below reads.
         // sole-bounds: payload — a test-side ORACLE inside `misses_is_the_relative_bracket_read`,

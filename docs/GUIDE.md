@@ -1814,10 +1814,26 @@ variable's readers unresolved, and evaluation refuses at each. The id is
 never used again.
 
 In Python the edit is `DocEdit.define_var(VarName(…),
-FreeVar.length(…))`. *Not yet:* `pncad.circle(centre, radius)` takes a
-`Length` and no formula, so a profile whose radius follows a parameter
-cannot be written from Python
-(`work/pydoor/python-writes-no-formula-into-a-circle-or-a-path-step.md`).
+FreeVar.length(…))`. `circle`, `circle_split` and `rectangle` take a
+`Var` or a `Formula` wherever they take a length or an angle, so both
+holes can read `hole_r`:
+
+```python
+from pncad import Doc, DocEdit, FreeVar, Node, VarName, circle, m, rectangle
+
+doc = Doc()
+doc.apply(DocEdit.declare_var(VarName("hole_r"), FreeVar.length(0.25 * m)))
+hole_r = doc.var(VarName("hole_r"))
+holes = [circle((1 * m, 1 * m), hole_r), circle((2.2 * m, 1 * m), doc.parse_formula("hole_r"))]
+profile = doc.insert(Node.profile([rectangle((2 * m, 1 * m), 4 * m, 2 * m), *holes]))
+plate = doc.insert(Node.extrude(profile, 0.5 * m))
+```
+
+A loop written in lengths is drawn where it is written, and refuses
+there. One that reads a variable is drawn when the document evaluates
+it, so its refusals arrive at `evaluate`. *Not yet:* a step of a path
+takes numbers only
+(`work/pydoor/python-writes-no-formula-into-a-path-step.md`).
 
 ### 3.3 Distributions: how much a parameter varies
 

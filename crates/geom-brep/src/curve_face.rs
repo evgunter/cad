@@ -32,10 +32,35 @@
 //! spans, in the face's walk order, and its lone vertices, so it serves
 //! every face kind alike.
 
+pub use carrier_distance::EndRunRead;
+pub use carrier_distance::WallRead;
+pub use circle_torus::CircleTorusRead;
+pub use composite::CompositeRead;
+pub use conic_quadric::ConicQuadricRead;
+pub use cross::CrossRead;
+pub use ellipse_torus::EllipseTorusRead;
+pub use end_root::EndRootRead;
 use geom::{CurveKind, SurfaceKind};
+use geom_core::decision::{Decision, Escalation};
 use geom_core::{Band, Decide, Indeterminate, Point3};
+pub use line_patch::LinePatchRead;
+pub use line_quadric::LineQuadricRead;
+pub use pose::EdgeFacePose;
+pub use spiric_plane::SpiricOvalRead;
+pub use spline_face::SplineFaceRead;
+pub use store::LiftRead;
+pub use stretch::StretchRead;
 
 use crate::curve_pair::{Hit, MeetFault, MeetKind, Span, meet};
+
+geom_core::decisions! {
+    /// How two windows of a meeting, or a window and a span, stand along
+    /// the carrier.
+    pub enum WindowRead {
+        /// The two stand apart.
+        Gap,
+    }
+}
 
 /// The door that reads a span against a face's interior, once its
 /// boundary has left the span undecided.
@@ -166,49 +191,40 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
 const PERIODIC_READS_ITS_VIEW: &str = "a periodic cubic's span is read on its clamped view, \
      which routes as a spline";
 
-/// **The K-name prefix of every door this crate decides in**, by door:
-/// a K name's prefix is the module that decides its margin
-/// (`[topo.homes]`), and every name decided in `curve_face.rs` or under
-/// `curve_face/` starts with one of these or with [`TABLE_K_PREFIX`]
-/// (its row `every_door_name_carries_a_listed_prefix` reads those
-/// sources for it). A door built elsewhere decides under its own
-/// module's prefix there, and has no row here until it moves beside
-/// [`route`]. A reader that asks whether a recorded name is curve × face
-/// machinery asks [`decided_by_curve_face`], not a copy of this list.
-///
-/// The plane door decides no row of its own: its class is the pose's
-/// (`curve_face_pose_*`), its roots' places the crossing's
-/// (`curve_face_cross_*`), both under [`TABLE_K_PREFIX`].
-pub const DOOR_K_PREFIXES: &[(Door, &str)] = &[
-    (Door::LineRoots, "line_quadric_"),
-    (Door::ConicQuadric, "conic_quadric_"),
-    (Door::ConicTorus, "circle_torus_"),
-    (Door::ConicTorus, "ellipse_torus_"),
-    (Door::SplineComposite, "spline_composite_"),
-    (Door::SplineFace, "spline_face_"),
-    (Door::SpiricPlane, "spiric_plane_"),
-];
-
-/// The K-name prefix of this module's own readings, ahead of any door:
-/// the boundary pass and its windows.
-pub const TABLE_K_PREFIX: &str = "curve_face_";
-
 /// Whether `predicate` is decided by the curve × face table or one of
-/// its doors in this crate ([`TABLE_K_PREFIX`], [`DOOR_K_PREFIXES`]),
-/// the pose's re-reading of a spiric's regime among them, whose sites
-/// `geom` names.
+/// its doors in this crate: a name of a family declared in this module
+/// or under it.
 #[must_use]
 pub fn decided_by_curve_face(predicate: &str) -> bool {
-    predicate.starts_with(TABLE_K_PREFIX)
-        || DOOR_K_PREFIXES
-            .iter()
-            .any(|(_, prefix)| predicate.starts_with(prefix))
-        || [
-            geom::SpiricSite::CurveFaceOffAxis,
-            geom::SpiricSite::CurveFaceTwoOvals,
-        ]
-        .iter()
-        .any(|site| site.key() == predicate)
+    fn of<D: Decision>(predicate: &str) -> bool {
+        D::of_key(predicate).is_some()
+    }
+    [
+        of::<WindowRead>,
+        of::<EdgeFacePose>,
+        of::<CrossRead>,
+        of::<EndRootRead>,
+        of::<EndRunRead>,
+        of::<WallRead>,
+        of::<LiftRead>,
+        of::<StretchRead>,
+        of::<LineQuadricRead>,
+        of::<LinePatchRead>,
+        of::<ConicQuadricRead>,
+        of::<CircleTorusRead>,
+        of::<EllipseTorusRead>,
+        of::<CompositeRead>,
+        of::<SplineFaceRead>,
+        of::<SpiricOvalRead>,
+    ]
+    .iter()
+    .any(|decided| decided(predicate))
+        // The pose's re-reading of a spiric's regime, whose sites `geom`
+        // names.
+        || matches!(
+            geom::SpiricSite::of_key(predicate),
+            Some(geom::SpiricSite::CurveFaceOffAxis | geom::SpiricSite::CurveFaceTwoOvals)
+        )
 }
 
 /// What the boundary pass makes of a span ([`boundary`]).
@@ -286,10 +302,10 @@ pub struct BoundaryMeeting<T: geom_core::Real> {
 pub struct BoundaryReading<T: geom_core::Real> {
     /// The meetings: each vertex read on the span, then each edge's point
     /// meetings, those beside the run where the span shares one with it
-    /// ([`Meetings::beside`]).
+    /// ([`crate::curve_pair::Meetings::beside`]).
     pub meetings: Vec<BoundaryMeeting<T>>,
     /// The edges, by index in the walk, whose carrier the meeting reader
-    /// read as the span's own curve ([`Meetings::shared`]), each with
+    /// read as the span's own curve ([`crate::curve_pair::Meetings::shared`]), each with
     /// whether they share a run of positive length
     /// ([`crate::curve_pair::Meetings::shares_a_run`]). The run's witnesses
     /// are not in `meetings`.
@@ -436,7 +452,7 @@ impl<T: Decide> Located<T> {
 
 /// **The first window the run `(a, b)` can reach into**: one it does not
 /// definitely end at or before, or start at or after
-/// (`curve_face_window`, the parameters metred at `speed`, the span
+/// (`WindowRead::Gap`, the parameters metred at `speed`, the span
 /// carrier's). A window is the escalation wider than where its meetings
 /// can lie, so a run past it by a zero gap misses them.
 #[must_use]
@@ -453,18 +469,15 @@ pub fn undecided_over<T: Decide, W>(
 }
 
 /// **A gap between windows, or a window and a span, read as the band
-/// reads it** (`curve_face_window`, the parameter metred at `speed`):
+/// reads it** (`WindowRead::Gap`, the parameter metred at `speed`):
 /// the one reading every window comparison takes.
 pub(crate) fn window_gap<T: Decide>(
     gap: T,
     speed: T,
     band: Band,
 ) -> Result<geom_core::Sign, Indeterminate> {
-    geom_core::k_stats::decide(
-        "curve_face_window",
-        geom_core::Margin::of(gap * speed),
-        band,
-    )
+    geom_core::k_stats::decide(WindowRead::Gap, geom_core::Margin::of(gap * speed), band)
+        .map_err(Escalation::erased)
 }
 
 /// A gap of zero or more, decided: what stands past it misses what it
@@ -496,7 +509,7 @@ pub(crate) fn escalation_reach<T: Decide>(span: &Span<'_, T>, band: Band) -> T {
 /// span runs, so a window across the seam answers its piece at each end
 /// of a span near a whole turn, and at each turn of a longer one; on any
 /// other carrier, the window as spelled. A copy misses where the span
-/// stands past it by a gap of zero or more (`curve_face_window`, at the
+/// stands past it by a gap of zero or more (`WindowRead::Gap`, at the
 /// span's least speed: the window is the escalation wider than its
 /// meetings); a gap in band keeps it, as that end's escalation on the
 /// span. A window a period or wider is the whole span.
@@ -803,6 +816,8 @@ mod end_rule_rows;
 mod line_clearance_fuzz;
 pub mod line_patch;
 pub mod line_quadric;
+#[cfg(test)]
+mod line_run_rows;
 #[cfg(test)]
 pub(crate) mod plane_crossing;
 pub mod pose;

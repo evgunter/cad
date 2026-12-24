@@ -2637,7 +2637,7 @@ impl StructureNormalization {
 
     /// The move's bound (metres): how far building the frames moved a
     /// point of the session box on `placement_re_minted`, how far a face
-    /// on either record lies from the other's surface on `one_record`,
+    /// of the joined record lies from the kept one's surface on `one_record`,
     /// how far the snap moved a point of the surface's faces on `snapped`,
     /// how far the build moved a vertex from its printed point on
     /// `vertex_built`, how far the printed carrier stands off the built one

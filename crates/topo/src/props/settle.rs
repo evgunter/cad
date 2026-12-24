@@ -95,7 +95,9 @@ impl<T: Real> Settle<T> {
 /// **What a measurement may spend** (`[tolerance.measure]`): a multiple
 /// of the work of reading the measured surface once, that reading
 /// included, in one unit for every lane. There is no default: a caller
-/// states it with its predicate ([`Settle::within`]).
+/// states it with its predicate ([`Settle::within`]). The kernel's own
+/// questions state a fixed constant instead, for what they spend refining
+/// past that reading. No budget refuses the reading.
 ///
 /// The reading is every measured face's first round, counted in weighted
 /// cell evaluations (`geom_brep::props::quad::KERNEL_QUESTION_WORK`'s
@@ -114,7 +116,8 @@ pub struct Budget(Spendable);
 enum Spendable {
     /// A multiple of the reading: the public doors' form.
     Readings(f64),
-    /// A fixed amount of work: the kernel's own questions' constant.
+    /// A fixed amount of work past the reading: the kernel's own
+    /// questions' constant.
     Work(usize),
 }
 
@@ -134,8 +137,8 @@ impl Budget {
         geom_brep::props::quad::KERNEL_QUESTION_WORK,
     ));
 
-    /// A fixed amount of `work`: the kernel's form, for the rows that
-    /// measure as the kernel's own questions do.
+    /// A fixed amount of `work` past the reading: the kernel's form, for
+    /// the rows that measure as the kernel's own questions do.
     #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     #[must_use]
@@ -157,8 +160,21 @@ impl Budget {
             .map_err(|readings| super::MassPropsError::Budget { readings })
     }
 
-    /// **The work this budget allows a question whose reading cost
-    /// `reading`**, or the multiple the door refuses.
+    /// **The work this budget allows a question that reads the surface
+    /// itself**, that reading, which cost `reading`, included: the
+    /// multiple of it, or the fixed work past it. The multiple the door
+    /// refuses is the error.
+    pub(crate) fn with_reading(self, reading: usize) -> Result<usize, f64> {
+        let work = self.of_reading(reading)?;
+        Ok(match self.0 {
+            Spendable::Work(_) => work.saturating_add(reading),
+            Spendable::Readings(_) => work,
+        })
+    }
+
+    /// **The work this budget allows a question on a surface already
+    /// read**, whose reading cost `reading`, or the multiple the door
+    /// refuses.
     pub(crate) fn of_reading(self, reading: usize) -> Result<usize, f64> {
         match self.0 {
             Spendable::Work(work) => Ok(work),
@@ -532,17 +548,17 @@ fn reads(read: &Result<geom_core::Decided, Indeterminate>, sign: Sign) -> bool {
 
 /// Whether `margin` is decided as one of `signs`, asked as a probe that
 /// steers the walk and is no question of the body: off the log, under
-/// ledger row F61 (`docs/predicate-dimension-audit.md`).
+/// ledger row F63 (`docs/predicate-dimension-audit.md`).
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F61): whether a narrower enclosure could decide a claim, which settles no claim"
+    reason = "reader door, dropped (ledger row F63): whether a narrower enclosure could decide a claim, which settles no claim"
 )]
 fn probe_reads<U: Decide, A: geom_core::MarginTerms>(
     name: &'static str,
     margin: Margin<U, A>,
     signs: &[Sign],
 ) -> bool {
-    let read = geom_core::k_stats::unlogged("F61", || claim_sign(name, margin));
+    let read = geom_core::k_stats::unlogged("F63", || claim_sign(name, margin));
     signs.iter().any(|sign| reads(&read, *sign))
 }
 
@@ -637,20 +653,21 @@ impl Claim<Interval> {
     /// bound again and read against the same enclosure, so it is widened
     /// until that sum, rounded against the claim, still clears.
     pub(crate) fn holds_at(self, (lo, hi): (f64, f64), change: f64) -> HoldsAt {
-        use geom_core::Bounds;
+        use geom_core::interval::{certified_hi, certified_lo};
+        // from_f64: concrete — an f64 bound, as its point
         let at = Interval::from_f64;
         // The least `t` at or past `from`, going up, that `room(t)` clears.
         let widened = |from: f64, room: &dyn Fn(Interval) -> Interval| {
             let mut t = at(from);
             // By what it is short, and after that by twice the rounding left.
             for by in [1.0, 2.0, 2.0, 2.0, 2.0] {
-                let short = room(t).lo();
+                let short = certified_lo(room(t));
                 if short >= 0.0 {
                     break;
                 }
-                t = at((t - at(short) * at(by)).hi());
+                t = at(certified_hi(t - at(short) * at(by)));
             }
-            t.hi()
+            certified_hi(t)
         };
         let (volume_lo, volume_hi, change) = (at(lo), at(hi), at(change));
         match self.kind {
@@ -669,8 +686,8 @@ impl Claim<Interval> {
                 lo: least,
                 hi: most,
             } => HoldsAt::Range {
-                lo: -widened(-least.lo(), &|t| volume_lo + t - change),
-                hi: widened(most.hi(), &|t| t - volume_hi - change),
+                lo: -widened(-certified_lo(least), &|t| volume_lo + t - change),
+                hi: widened(certified_hi(most), &|t| t - volume_hi - change),
             },
         }
     }
@@ -680,11 +697,15 @@ impl Claim<Interval> {
     /// stated decided, whichever way. `None` where the enclosure reaches
     /// one, where no smaller ε is known to decide it.
     pub(crate) fn clearance(self, (lo, hi): (f64, f64)) -> Option<f64> {
-        use geom_core::Bounds;
+        use geom_core::interval::certified_lo;
+        // from_f64: concrete — an f64 bound, as its point
         let at = Interval::from_f64;
         // From `[lo, hi]` to one threshold, on whichever side it is clear.
         let to = |threshold: Interval| {
-            let (above, below) = ((at(lo) - threshold).lo(), (threshold - at(hi)).lo());
+            let (above, below) = (
+                certified_lo(at(lo) - threshold),
+                certified_lo(threshold - at(hi)),
+            );
             above.max(below)
         };
         let clear = match self.kind {
@@ -834,7 +855,7 @@ mod tests {
     /// **What steers the walk is no question of the body**: a round that
     /// leaves a claim open logs the two readings that could have settled
     /// it, for each bound it has, and none of what says whether to refine
-    /// again (ledger row F61).
+    /// again (ledger row F63).
     #[test]
     fn what_steers_the_walk_leaves_nothing_on_the_log() {
         let d = (0.125, 0.125);

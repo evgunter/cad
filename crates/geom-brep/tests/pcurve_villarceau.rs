@@ -15,7 +15,8 @@ use geom_brep::{
     CERT_SAMPLES, EnvelopeStatement, FocalImage, Pcurve, PcurveCache, PcurveCertifyError,
     PcurveCheck, chart_pcurve, chart_pcurve_over,
 };
-use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Tol, Vec3};
 
 const MAJOR: f64 = 2.0;
 const MINOR: f64 = 0.7;
@@ -645,7 +646,7 @@ fn each_villarceau_gate_alone_refuses_typed() {
 
 /// **The tube rate gate refuses typed, and a tube angle swept past a
 /// period is no image.** A stored image whose tube rate is off `±1` by
-/// `3·K·ε/r` refuses at check 1 (`pcurve_focal_section_tube_rate`). One
+/// `3·K·ε/r` refuses at check 1 (`geom_brep::FocalSectionRead::TubeRate`). One
 /// whose tube angle carries a harmonic part that sweeps it more than a
 /// period over a span its azimuth does not needs no period gate: the
 /// carrier's interval is held to one period by the edge certificate, and
@@ -718,7 +719,7 @@ fn the_tube_rate_gate_refuses_typed_and_a_swept_tube_is_no_image() {
 /// Villarceau circle moved along its own normal by `3e-9` or `6e-9` is
 /// read on the torus by the incidence test, at either phase of its pinch
 /// against the 64 samples, and the gates escalate on
-/// `pcurve_torus_villarceau_plane`. Moved `3e-8`, with the pinch on a
+/// `geom_brep::VillarceauRead::Plane`. Moved `3e-8`, with the pinch on a
 /// sample, it is read on the torus with the plane gate past the band.
 /// Either way the Villarceau class is not shown, a lane choice (D3): the
 /// circle takes the general lane, its projected image, at every pose, and

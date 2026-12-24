@@ -603,7 +603,7 @@ fn strip_loft_at(s: f64, delta: f64, dx: f64) -> Body<f64> {
 /// Two copies grafted as two solids are one check-7 walk over the solids
 /// ([`topo::validate_geometric_certificate`]). Each solid is refined, and
 /// its role read, only while its own sign is open, so the pair records
-/// exactly the two singles' role reads under `positive_volume_exact`
+/// exactly the two singles' role reads under `topo::AtRestRead::VolumeExact`
 /// (an escalation each round its sign is open, a verdict when it is
 /// decided): a
 /// walk that left one solid waiting while another refined would read the
@@ -626,7 +626,7 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
         }
         // A round that leaves the sign open records an escalation, the
         // round that decides it a verdict: both are reads.
-        let name = "positive_volume_exact";
+        let name = topo::AtRestRead::VolumeExact.key();
         recorded
             .verdicts
             .iter()

@@ -96,7 +96,7 @@
 //! read `NaN` and its boxes refused, and every consumer's `≤ ε` check
 //! refuses the face.
 
-use geom_core::Bounds;
+use geom_core::{Bounds, Ends};
 use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
@@ -104,7 +104,7 @@ use std::ops::RangeInclusive;
 use crate::recourse::{NARROW_SPAN, NARROW_SPAN_RECOURSE};
 use geom::surfaces::NurbsSurface;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, certified_hi, cross, max_bound, norm_sup};
+use geom_core::interval::{Interval, certified_hi, certified_lo, cross, max_bound, norm_sup};
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::net::{TensorChannels, TensorCoeffs, TensorNet};
 use geom_core::spline::weight_scale::unit_scale_exact;
@@ -368,6 +368,7 @@ impl Ball {
     #[cfg(test)]
     #[must_use]
     pub fn of_box(b: &[Interval; 3]) -> Self {
+        use geom_core::test_support::RawEnds as _;
         if !b.iter().all(|x| x.is_certified()) {
             return Self::refused();
         }
@@ -404,7 +405,7 @@ impl Ball {
         let (a, b) = (self, other);
         let cc = a.centre[0] * b.centre[0] + a.centre[1] * b.centre[1] + a.centre[2] * b.centre[2];
         let (ra, rb) = (Interval::point(a.reach), Interval::point(b.reach));
-        let r = (a.centre_norm() * rb + ra * b.centre_norm() + ra * rb).hi();
+        let r = certified_hi(a.centre_norm() * rb + ra * b.centre_norm() + ra * rb);
         cc + Interval::from_bounds(-r, r)
     }
 
@@ -417,8 +418,8 @@ impl Ball {
         }
         let c = self.centre_norm();
         let r = Interval::point(self.reach);
-        let lo = (c - r).lo().max(0.0);
-        let hi = (c + r).hi();
+        let lo = max_bound(certified_lo(c - r), 0.0);
+        let hi = certified_hi(c + r);
         Interval::from_bounds(lo, hi).sqr()
     }
 
@@ -436,7 +437,7 @@ impl Ball {
         let (ra, rb) = (Interval::point(self.reach), Interval::point(other.reach));
         Self {
             centre: [a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0],
-            reach: (self.centre_norm() * rb + ra * other.centre_norm() + ra * rb).hi(),
+            reach: certified_hi(self.centre_norm() * rb + ra * other.centre_norm() + ra * rb),
         }
     }
 }
@@ -880,8 +881,8 @@ fn centre(vectors: &[[Interval; 3]]) -> [Interval; 3] {
     core::array::from_fn(|c| {
         let sum: f64 = vectors
             .iter()
-            .map(|v| geom_core::mid_param(v[c].lo(), v[c].hi()))
-            .map(|m| if m.is_finite() { m } else { 0.0 })
+            .map(|v| geom_core::interval::middle_of(v[c]))
+            .filter(|m| m.is_finite())
             .sum();
         #[allow(clippy::cast_precision_loss)]
         let m = sum / vectors.len() as f64;
@@ -1066,9 +1067,7 @@ fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundEr
     // the door; re-checked here so THIS bound never reads an unproven
     // weight.
     // A weight that is no point reads NaN, which the regime refuses.
-    let point = |w: &Interval| {
-        if w.lo() == w.hi() { w.lo() } else { f64::NAN }
-    };
+    let point = |w: &Interval| w.ends().and_then(Ends::point).unwrap_or(f64::NAN);
     let weights: Vec<f64> = n.weights().iter().map(point).collect();
     if !weights
         .iter()
@@ -1119,13 +1118,7 @@ fn quotient_cells_where(
             let points = on_window(su, sv, |iu, iv| n.control()[iu * nv + iv].to_array());
             // The span window's first point, or a point in its bracket: an
             // exact point near the data.
-            let frame = points[0].map(|x| {
-                if x.lo() == x.hi() {
-                    x.lo()
-                } else {
-                    geom::bracket_mid((x.lo(), x.hi()))
-                }
-            });
+            let frame = points[0].map(geom_core::interval::middle_of);
             let weights = on_window(su, sv, |iu, iv| Interval::point(scaled[iu * nv + iv]));
             let (counts, pieces) = cell_second_quotients(
                 (CellAxis::Span(su, &held_u), CellAxis::Span(sv, &held_v)),
@@ -1240,7 +1233,7 @@ impl Parts {
         };
         // Every knot is a point, so its lower end is it.
         let extent = |k: &geom_core::spline::Knots<Interval>, i: usize| {
-            (k.values()[i].lo(), k.values()[i + 1].lo())
+            (certified_lo(k.values()[i]), certified_lo(k.values()[i + 1]))
         };
         let nv = kv.structure().control_count();
         let mut spans = Vec::new();
@@ -1252,7 +1245,8 @@ impl Parts {
                 let (su, sv) = (su.span(), sv.span());
                 let points = on_window(su, sv, |i, j| n.control()[i * nv + j].to_array());
                 let weights = on_window(su, sv, |i, j| Interval::point(scaled[i * nv + j]));
-                let frame = points[0].map(|x| geom::bracket_mid((x.lo(), x.hi())));
+                let frame =
+                    points[0].map(|x| geom::bracket_mid((certified_lo(x), certified_hi(x))));
                 let axes = (
                     CellAxis::Span(su, ku.values()),
                     CellAxis::Span(sv, kv.values()),
@@ -1367,19 +1361,13 @@ fn signed_box(q: &QuotientPiece<Interval, 3>) -> [Interval; 3] {
 /// The quotient's norm sup over its piece, read from above; `NaN` when
 /// it does not certify.
 pub(crate) fn certified_sup(q: &QuotientPiece<Interval, 3>) -> f64 {
-    let s = q.sup_norm();
-    if s.is_certified() { s.hi() } else { f64::NAN }
+    certified_hi(q.sup_norm())
 }
 
 /// The quotient's norm inf over its piece, read from below; `0.0` when
 /// it does not certify or does not separate the piece from zero.
 pub(crate) fn certified_inf(q: &QuotientPiece<Interval, 3>) -> f64 {
-    let s = q.inf_norm();
-    if s.is_certified() {
-        s.lo().max(0.0)
-    } else {
-        0.0
-    }
+    q.inf_norm().ends().map_or(0.0, |s| s.lo().max(0.0))
 }
 
 /// The integral arm's [`PatchCell::m_inf`] on the span cell
@@ -1454,6 +1442,7 @@ mod moving_rows;
 pub(crate) mod tests {
     use super::*;
     use geom_core::spline::weight_scale::pow2_scaled;
+    use geom_core::test_support::RawEnds as _;
 
     /// **The rational arm reads a crease as the end of one span and the
     /// start of the next.** A half cylinder, two rational quarter arcs
