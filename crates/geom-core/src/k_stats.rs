@@ -16,7 +16,8 @@
 //! Every classifying door — [`decide`], [`decide_reported`],
 //! [`decide_flagged`], [`decide_magnitude`], the
 //! gates ([`decide_positive`], [`decide_negative`], [`decide_nonzero`]),
-//! the one-sided doors ([`decide_bound`], [`decide_bound_flagged`]), and
+//! the one-sided doors ([`decide_bound`], [`decide_bound_flagged`]), the
+//! band's own ([`decide_past`]), and
 //! the least-band doors [`prove`] (a proof's inequality, logged) and
 //! [`choose`] (a heuristic's choice, unlogged) —
 //! delegates to one private `classify`. The name write and the verdict
@@ -521,8 +522,9 @@ fn classify<T: Decide, A: MarginTerms>(
 }
 
 /// The one classification body, and the one place a door reads a margin.
-/// [`classify`] is this with the escalation left as classified, and
-/// [`classify_bound`] with the band read as a claim's; a row whose
+/// [`classify`] is this with the escalation left as classified,
+/// [`classify_bound`] with the band read as a claim's and [`decide_past`]
+/// with it read for its far edge; a row whose
 /// refusal quotes another reading of the same decision
 /// ([`decide_across`]'s far row, which quotes the bracket's floor) has it
 /// minted as `quote` restates it. `quote` keeps the predicate, the band
@@ -887,7 +889,8 @@ fn record_verdict(verdict: Verdict) {
 /// the requirement a predicate puts on an answer the funnel gave
 /// definitely; [`straddle`], for two decided bounds on one quantity
 /// that straddle the band; and [`read_in_turn`], for a question no
-/// attempt answered.
+/// attempt answered; and [`WithinBand::rests_on_its_sign`], for a length
+/// read within the band whose reader stops on its sign.
 ///
 /// It is not the only place the channel is WRITTEN: [`splice`] extends
 /// it with a [`detached`] run's escalations, which this function minted
@@ -1794,6 +1797,101 @@ fn classify_bound<T: Decide>(
         Sign::Positive | Sign::Zero => Kept::Holds,
         Sign::Negative => Kept::Fails,
     })
+}
+
+/// **Where a length lies against the band's far edge** ([`decide_past`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Placed {
+    /// At the band's escalation or more: definitely there.
+    Past,
+    /// Short of it.
+    Within(WithinBand),
+}
+
+/// **A length read short of the band's escalation** ([`decide_past`]),
+/// wherever in the band it lies: a decided reading, made by that door
+/// alone.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WithinBand {
+    margin: MarginDiag,
+    band: Band,
+    predicate: Predicate,
+}
+
+impl WithinBand {
+    /// Whether the length is a decided zero, as [`decide`] would read it.
+    #[must_use]
+    pub fn is_zero(self) -> bool {
+        self.margin.zero_within(self.band)
+    }
+
+    /// **The reader stops on this length's sign, which the band leaves
+    /// open**: the escalation [`decide`] would have given, on this thread's
+    /// open frame and handed back; `None` where the length is a decided
+    /// zero. For a reader that met the length as within the band, and then
+    /// found that it cannot answer beside one.
+    pub fn rests_on_its_sign(self) -> Option<Indeterminate> {
+        (!self.is_zero()).then(|| {
+            record_escalation(
+                self.margin
+                    .sign_left_open(self.band)
+                    .with_predicate(self.predicate),
+            )
+        })
+    }
+}
+
+/// **Whether a length lies past the band** (DESIGN `[verdicts]`): the
+/// question of a reader that does one thing for every length within the
+/// band, wherever in it, as a ray does that meets each edge it passes
+/// there. The band forbids deciding a sign inside it, and this asks for
+/// none:
+///
+/// - past, where every member is `escalate` or more;
+/// - within, where every member is less;
+/// - undecided, where the members lie on both sides of `escalate`, which a
+///   smaller box may decide, or the length is invalid.
+///
+/// For a reader that answers differently for a zero and a length in the
+/// sliver band, the question is the length's sign, and [`decide`]'s. The
+/// length is a magnitude, on [`decide_magnitude`]'s precondition.
+///
+/// **What it leaves** is one verdict or one escalation under `name`:
+/// [`Sign::Positive`] past the band and [`Sign::Zero`] within it. A probe
+/// sample is [`decide_bound`]'s kind: a length between `zero` and
+/// `escalate` is `Definite(Sign::Zero)` at its own margin, which is no
+/// evidence about K.
+///
+/// # Errors
+///
+/// An enclosure across the band's escalation, never terminal, or an
+/// invalid length.
+///
+/// # Panics
+///
+/// On a definite `Negative`, which the precondition rules out.
+pub fn decide_past<T: Decide, N: Names>(
+    name: N,
+    length: Margin<T>,
+    band: Band,
+) -> Result<Placed, N::Escalation> {
+    let predicate = name.predicate();
+    let Decided { sign, margin } =
+        classify_quoting(predicate, length, Against::a_reach(band), |source| source)
+            .map_err(|e| name.escalation(e, Mint(())))?;
+    match sign {
+        Sign::Positive => Ok(Placed::Past),
+        Sign::Zero => Ok(Placed::Within(WithinBand {
+            margin,
+            band,
+            predicate,
+        })),
+        Sign::Negative => unreachable!(
+            "`{predicate}` decided a length Negative (margin {margin:e}, band ({:e}, {:e}))",
+            band.zero(),
+            band.escalate()
+        ),
+    }
 }
 
 /// **A proof's inequality, read exactly**, and logged under `name`: the

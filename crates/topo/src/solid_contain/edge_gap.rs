@@ -7,36 +7,32 @@
 //! approach, the offset of a carrier crossing from a passage, a root's
 //! reach margin) is one of three ([`Reach`]):
 //!
-//! - **past** the band: decided Positive;
-//! - **within** it ([`Gap`]): decided Zero, or an escalation in the
-//!   band;
-//! - **unplaced**: any other escalation. An enclosure reaching past the
-//!   band's edge holds members that pass the edge and members that meet
-//!   it; a carrier's two bounds on one distance that straddle the band
-//!   say neither; a poisoned margin says nothing. None is a reading, so
-//!   none stands for a crossing: the ray is set aside where the edge
-//!   could be met ([`set_aside`]).
+//! - **past** the band, at every member;
+//! - **within** it ([`Gap`]), at every member, wherever in it each lies;
+//! - **unplaced**: anything else. An enclosure across the band's edge
+//!   holds members that pass the edge and members that meet it; a
+//!   carrier's two bounds on one distance that straddle the band say
+//!   neither; a poisoned margin says nothing. None is a reading, so none
+//!   stands for a crossing: the ray is set aside where the edge could be
+//!   met ([`set_aside`]).
 //!
-//! **Which escalation is in the band** is the classifier's word, read
-//! here and nowhere else in the ray's edge arms
-//! ([`crate::validate::in_band`]): a point margin is (at `f64` the
-//! classifier escalates only inside the sliver), an enclosure is where
-//! the classifier flagged it a terminal sliver (it set the flag on an
-//! enclosure wholly inside the sliver; the bounds are not read again
-//! here), and a poisoned margin is not.
+//! **Which it is** is one decision, asked as that question
+//! ([`geom_core::k_stats::decide_past`]). A carrier's reading of a point
+//! asks for a sign, and an escalation of it is within the band where the
+//! classifier says it lies in it ([`crate::validate::in_band`]).
 //!
 //! **What the types hold.** A [`Gap`] has no constructor outside this
-//! file: an arm gets one only as this file's sorting of a decision's
-//! result ([`Reach::of`]) or of a carrier's reading
-//! ([`Reach::on_carrier`]). So an arm cannot read an escalation as an
-//! edge met by writing a gap of its own. It can still forge the result
-//! it hands the door (`Reach::of(Ok(Magnitude::Zero))`); no type here
-//! forbids that, and the rows that go red under it are what hold it
+//! file: an arm gets one only as this file's sorting of a decision
+//! ([`Reach::of`], whose answer the deciding door alone makes) or of a
+//! carrier's reading ([`Reach::on_carrier`]). So an arm cannot read an
+//! escalation as an edge met by writing a gap of its own. It can still
+//! forge the carrier's result it hands over; no type here forbids that,
+//! and the rows that go red under it are what hold it
 //! (`curved_edges::straddle_rows`, `topo`'s
 //! `an_aimed_ray_beside_a_boxed_cylinders_moving_rim`).
 
 use geom::CarrierRefusal;
-use geom_core::k_stats::Magnitude;
+use geom_core::k_stats::{Placed, WithinBand};
 use geom_core::{Band, Decide, Indeterminate, MarginDiag, Sign};
 
 use super::{Mark, PointInSolidError, RayRows};
@@ -44,31 +40,42 @@ use crate::entity::FaceKey;
 use crate::ray_walk::RayFault;
 
 /// How far the ray passes an edge it meets, as a wedge's mark reads it:
-/// decided Zero, or in the band's gap.
+/// zero, or in the band's gap.
 #[derive(Clone, Copy)]
 pub(super) struct Gap(Within);
 
 #[derive(Clone, Copy)]
 enum Within {
-    Zero,
+    /// Read as within the band.
+    Read(WithinBand),
+    /// The carrier's point decided on it.
+    OnCarrier,
+    /// The carrier's point in the band's gap from it, an escalation
+    /// already on the record.
     InBand(Indeterminate),
 }
 
 impl Gap {
     /// The mark two met edges of one face read: a wedge where either gap
     /// is in band, else a graze.
-    pub(super) const fn mark(self, other: Self) -> Mark {
-        match (self.0, other.0) {
-            (Within::InBand(gap), _) | (Within::Zero, Within::InBand(gap)) => {
-                Mark::SetAside(crate::side_reader::MarkKind::Wedge, gap)
-            }
-            (Within::Zero, Within::Zero) => Mark::Graze,
-        }
+    pub(super) fn mark(self, other: Self) -> Mark {
+        [self, other]
+            .into_iter()
+            .find(|gap| !gap.is_zero())
+            .map_or(Mark::Graze, |gap| match gap.0 {
+                Within::Read(read) => Mark::Wedge(read),
+                Within::InBand(diag) => Mark::SetAside(crate::side_reader::MarkKind::Wedge, diag),
+                Within::OnCarrier => unreachable!("a gap decided zero is no wedge's"),
+            })
     }
 
     /// Whether the gap is decided Zero.
-    pub(super) const fn is_zero(self) -> bool {
-        matches!(self.0, Within::Zero)
+    pub(super) fn is_zero(self) -> bool {
+        match self.0 {
+            Within::Read(read) => read.is_zero(),
+            Within::OnCarrier => true,
+            Within::InBand(_) => false,
+        }
     }
 }
 
@@ -83,12 +90,12 @@ pub(super) enum Reach {
 }
 
 impl Reach {
-    /// The reach a magnitude's decision states.
-    pub(super) fn of(read: Result<Magnitude, Indeterminate>) -> Self {
+    /// The reach a length's decision states.
+    pub(super) fn of(read: Result<Placed, Indeterminate>) -> Self {
         match read {
-            Ok(Magnitude::Positive) => Self::Past,
-            Ok(Magnitude::Zero) => Self::Within(Gap(Within::Zero)),
-            Err(diag) => Self::escalated(diag),
+            Ok(Placed::Past) => Self::Past,
+            Ok(Placed::Within(read)) => Self::Within(Gap(Within::Read(read))),
+            Err(diag) => Self::Unplaced(diag),
         }
     }
 
@@ -101,21 +108,14 @@ impl Reach {
         read: Result<MarginDiag, CarrierRefusal>,
     ) -> Option<Result<Gap, Indeterminate>> {
         match read {
-            Ok(_) => Some(Ok(Gap(Within::Zero))),
-            Err(refused) => refused
-                .escalation()
-                .ok()
-                .and_then(|diag| Self::escalated(diag).met()),
-        }
-    }
-
-    /// The one sorting of an escalation: within the band where the
-    /// classifier says it lies in it, unplaced otherwise.
-    fn escalated(diag: Indeterminate) -> Self {
-        if crate::validate::in_band(&diag) {
-            Self::Within(Gap(Within::InBand(diag)))
-        } else {
-            Self::Unplaced(diag)
+            Ok(_) => Some(Ok(Gap(Within::OnCarrier))),
+            Err(refused) => refused.escalation().ok().map(|diag| {
+                if crate::validate::in_band(&diag) {
+                    Ok(Gap(Within::InBand(diag)))
+                } else {
+                    Err(diag)
+                }
+            }),
         }
     }
 
@@ -148,10 +148,8 @@ impl Reach {
 pub(super) fn shown(read: Result<Sign, Indeterminate>) -> Result<bool, Indeterminate> {
     match read {
         Ok(sign) => Ok(sign != Sign::Positive),
-        Err(diag) => match Reach::escalated(diag) {
-            Reach::Unplaced(diag) => Err(diag),
-            Reach::Past | Reach::Within(_) => Ok(false),
-        },
+        Err(diag) if crate::validate::in_band(&diag) => Ok(false),
+        Err(diag) => Err(diag),
     }
 }
 
@@ -202,9 +200,10 @@ pub(super) fn start<N: geom_core::decision::Names, T: Decide>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod rows {
-    use super::{Reach, shown};
-    use geom_core::k_stats::Magnitude;
-    use geom_core::{Band, Indeterminate, MarginDiag, Sign};
+    use super::{CarrierRefusal, Reach, shown};
+    use geom_core::k_stats::decide_past;
+    use geom_core::test_support::StandIn;
+    use geom_core::{Band, Indeterminate, Interval, Margin, MarginDiag, Sign};
 
     const ZERO: f64 = 1e-9;
 
@@ -217,57 +216,69 @@ mod rows {
         }
     }
 
-    /// **Only an escalation the classifier placed in the band is a gap
-    /// in band.** A point margin in the sliver is within the band, and
-    /// so is an enclosure the classifier flagged a terminal sliver. The
-    /// same enclosure without the flag is unplaced: the door reads the
-    /// classifier's flag, never the bounds. An enclosure from on the
-    /// edge to far past it (a box some of whose members meet the edge
-    /// and others pass it), one from inside the zero band to past the
-    /// escalation (a carrier's straddle) and a poisoned margin are
-    /// unplaced. Red under `Reach::escalated` sorting every escalation
-    /// within the band, where all four are within.
+    /// **A length is a gap wherever in the band it lies, and unplaced
+    /// where its members lie on both sides of the band's edge.** An
+    /// enclosure from inside the zero band to short of the escalation is
+    /// within, though its sign is open; one wholly in the sliver band is,
+    /// and no Zero. An enclosure that reaches the escalation, and a
+    /// poisoned length, are unplaced. Red where the gap is asked for its
+    /// sign (the first is unplaced).
     #[test]
-    fn an_escalation_reaching_past_the_band_is_unplaced() {
-        let sort = |margin, flag| Reach::of(Err(escalation(margin, flag)));
-        assert!(
-            Reach::of(Ok(Magnitude::Zero))
-                .met()
-                .unwrap()
-                .unwrap()
-                .is_zero()
-        );
-        assert!(matches!(Reach::of(Ok(Magnitude::Positive)), Reach::Past));
-        let sliver = sort(MarginDiag::value(5.0 * ZERO), false);
-        assert!(
-            matches!(sliver.met(), Some(Ok(gap)) if !gap.is_zero()),
-            "a point margin in the sliver"
-        );
+    fn a_length_across_the_bands_edge_is_unplaced() {
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let sort = |lo: f64, hi: f64| {
+            Reach::of(
+                decide_past(
+                    StandIn::Reading,
+                    Margin::of(Interval::from_bounds(lo * ZERO, hi * ZERO)),
+                    band,
+                )
+                .map_err(geom_core::Escalation::erased),
+            )
+        };
+        for (lo, hi, zero) in [(0.0, 1.0, true), (0.5, 9.0, false), (2.0, 5.0, false)] {
+            let met = sort(lo, hi).met();
+            assert!(
+                matches!(met, Some(Ok(gap)) if gap.is_zero() == zero),
+                "{lo} to {hi}"
+            );
+        }
+        assert!(matches!(sort(10.0, 20.0), Reach::Past));
+        for (lo, hi) in [(0.6, 20.0), (5.0, 10.0), (0.0, f64::INFINITY)] {
+            assert!(matches!(sort(lo, hi), Reach::Unplaced(_)), "{lo} to {hi}");
+        }
+        let poisoned = decide_past(StandIn::Reading, Margin::of(f64::NAN), band);
+        assert!(matches!(
+            Reach::of(poisoned.map_err(geom_core::Escalation::erased)),
+            Reach::Unplaced(_)
+        ));
+    }
+
+    /// **A carrier's escalation is a gap only where the classifier placed
+    /// it in the band**: a point margin in the sliver, and an enclosure
+    /// flagged a terminal sliver. The same enclosure without the flag is
+    /// unplaced, and so are a box's reaching past the band and a poisoned
+    /// one. Red under [`Reach::on_carrier`] sorting every escalation
+    /// within the band.
+    #[test]
+    fn a_carriers_escalation_past_the_band_is_unplaced() {
+        let sort = |margin, flag| {
+            let refused = geom::CarrierEscalation::Straddle(escalation(margin, flag));
+            Reach::on_carrier(Err(CarrierRefusal::Escalated(refused))).unwrap()
+        };
         let inside = MarginDiag::enclosure(2.0 * ZERO, 5.0 * ZERO);
-        assert!(sort(inside, true).within(), "flagged a terminal sliver");
-        for (what, margin) in [
-            ("the same bounds, not flagged", inside),
-            (
-                "a box from on the edge to far past it",
-                MarginDiag::enclosure(0.0, 0.4),
-            ),
-            (
-                "a straddle's bracket",
-                MarginDiag::enclosure(0.6 * ZERO, 20.0 * ZERO),
-            ),
-            ("a poisoned margin", MarginDiag::INVALID),
-        ] {
-            let reach = sort(margin, false);
-            assert!(matches!(reach, Reach::Unplaced(_)), "{what}");
-            assert!(!reach.within(), "{what}");
+        assert!(sort(MarginDiag::value(5.0 * ZERO), false).is_ok_and(|gap| !gap.is_zero()));
+        assert!(sort(inside, true).is_ok(), "flagged a terminal sliver");
+        for margin in [inside, MarginDiag::enclosure(0.0, 0.4), MarginDiag::INVALID] {
+            assert!(sort(margin, false).is_err(), "{margin:e}");
         }
     }
 
     /// **A signed margin shows its claim on Negative or Zero alone**:
     /// Positive and an escalation in the band show nothing, and an
-    /// escalation past the band's edge is unplaced. Red under
-    /// `Reach::escalated` sorting every escalation within the band (the
-    /// last reads "not shown" where it refuses).
+    /// escalation past the band's edge is unplaced. Red where every
+    /// escalation is sorted within the band (the last reads "not shown"
+    /// where it refuses).
     #[test]
     fn a_signed_margin_is_shown_not_shown_or_unplaced() {
         assert_eq!(shown(Ok(Sign::Negative)), Ok(true));

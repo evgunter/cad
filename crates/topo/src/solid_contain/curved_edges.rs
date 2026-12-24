@@ -58,6 +58,7 @@ use crate::entity::FaceKey;
 use crate::ray_walk::RayFault;
 use crate::side_reader::MarkKind;
 use crate::validate::decide;
+use geom_core::k_stats::Placed;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
 /// The alternate feet that carry a crossing's point to the ray's closest
@@ -87,7 +88,8 @@ enum Folded<T> {
     Nothing,
     /// Read nowhere: a graze marked at each of these advances.
     Grazes(Vec<T>),
-    /// A passage whose gap nothing placed: the ray is set aside.
+    /// A passage whose gap nothing placed, or passages that nothing says
+    /// are one place or two: the ray is set aside.
     SetAside(Indeterminate),
     /// The edge is met over `span`, at `at`, by `gap`.
     Meets { at: T, span: (T, T), gap: Gap },
@@ -96,11 +98,13 @@ enum Folded<T> {
 /// **One edge's passages, folded** (module docs, "Whether it meets it"):
 /// every passage inside the span, met or unplaced, takes part alike in
 /// where the edge is passed, so an unplaced one is never read past.
-/// Passages definitely apart are met at two places, a graze at each; a
-/// span wholly behind the ray's start reads nothing, and one straddling
-/// it is a graze ([`super::edge_gap::start`]); else an unplaced gap sets
-/// the ray aside, and the edge is met by a gap decided Zero where one
-/// is, or the first.
+/// Passages wholly behind the ray's start read nothing
+/// ([`super::edge_gap::start`]). Passages past the band of each other are
+/// met at two places, a graze at each; passages within it are one place,
+/// and where the band does not say which, the ray is set aside. One place
+/// straddling the ray's start is a graze; else an unplaced gap sets the
+/// ray aside, and the edge is met by a gap decided Zero where one is, or
+/// the first.
 fn fold<N: geom_core::decision::Names, T: Decide>(
     found: &[(T, Result<Gap, Indeterminate>)],
     ray: &geom::Ray<T>,
@@ -113,17 +117,21 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
     let (lo, hi) = found
         .iter()
         .fold((first, first), |(lo, hi), &(s, _)| (lo.min(s), hi.max(s)));
-    // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-    if geom_core::k_stats::decide_magnitude(rows.order(), Margin::of(hi - lo), band)
-        .is_ok_and(|m| m == geom_core::k_stats::Magnitude::Positive)
-    {
-        return Folded::Grazes(vec![lo, hi]);
+    let start = super::edge_gap::start(ray, (lo, hi), rows, band);
+    if start == Start::Behind {
+        return Folded::Nothing;
+    }
+    if found.len() > 1 {
+        let spread = Margin::of(hi - lo);
+        match geom_core::k_stats::decide_past(rows.order(), spread, band) {
+            Ok(Placed::Past) => return Folded::Grazes(vec![lo, hi]),
+            Ok(Placed::Within(_)) => {}
+            Err(diag) => return Folded::SetAside(N::erase(diag)),
+        }
     }
     let at = geom::mid_param(lo, hi);
-    match super::edge_gap::start(ray, (lo, hi), rows, band) {
-        Start::Behind => return Folded::Nothing,
-        Start::Straddles => return Folded::Grazes(vec![at]),
-        Start::Ahead => {}
+    if start == Start::Straddles {
+        return Folded::Grazes(vec![at]);
     }
     let mut gaps = Vec::with_capacity(found.len());
     for &(_, gap) in found {
@@ -469,7 +477,7 @@ fn nearest<N: geom_core::decision::Names, T: Decide>(
 mod straddle_rows {
     use super::{Passes, passes};
     use crate::census::EdgeSpan;
-    use geom_core::{Band, Point3, Vec3};
+    use geom_core::{Band, Margin, Point3, Vec3};
 
     const ZERO: f64 = 1e-9;
 
@@ -484,7 +492,7 @@ mod straddle_rows {
     /// unplaced, which sets the ray aside ([`super::super::edge_gap`]).
     /// An arc whose span lies past the closest approach is clear of it, a
     /// placement decided on the span's own ends. Red where a straddle
-    /// reads as the edge met (`edge_gap::Reach::escalated` sorting every
+    /// reads as the edge met (`edge_gap::Reach::on_carrier` sorting every
     /// escalation within the band, or `passes` handing the door a forged
     /// `Ok` for a carrier that refused), or its `Past` is read anything
     /// but clear.
@@ -548,11 +556,13 @@ mod straddle_rows {
     #[test]
     fn an_unplaced_passage_is_folded_as_a_met_one_is() {
         use super::{Folded, fold};
-        use geom_core::k_stats::Magnitude;
         let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
         let rows = crate::rows::AIMED_RAY;
         let ray = geom::Ray::new(Point3::origin(), geom_core::UnitVec3::exact_x());
-        let met = super::Reach::of(Ok(Magnitude::Zero)).met().unwrap();
+        let zero = geom_core::k_stats::decide_past(rows.edge(), Margin::of(0.0), band);
+        let met = super::Reach::of(zero.map_err(geom_core::Escalation::erased))
+            .met()
+            .unwrap();
         let unplaced = Err(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::enclosure(0.0, 0.4),
             band,
@@ -571,6 +581,54 @@ mod straddle_rows {
         assert_eq!(folded(&[(-1.0, unplaced)]), "nothing");
         assert_eq!(folded(&[(1.0, met), (1.0 + ZERO, unplaced)]), "set aside");
         assert_eq!(folded(&[(1.0, met)]), "meets");
+    }
+
+    /// **Two passages of one edge are one meeting only where every member
+    /// reads them as one.** Two passages of a rim ahead of the ray, both
+    /// on it, their spread 5 ε at one end of a box and 15 ε at the other:
+    /// the member at 5 ε meets the edge, the member at 15 ε is met at two
+    /// places, a graze at each, so the box is neither and sets the ray
+    /// aside. A box within the band meets the edge, wherever in the band
+    /// it lies, and leaves no escalation; and one passage has no spread,
+    /// however wide the box makes it. A ray both passages lie behind reads
+    /// nothing of them, whatever their spread. The fold is read directly:
+    /// no body here gives two such passages. Red where a spread not shown
+    /// past the band is one meeting (the first box meets the edge).
+    #[test]
+    fn two_passages_across_the_bands_edge_are_no_one_meeting() {
+        use super::{Folded, fold};
+        use geom_core::k_stats::Bracket;
+        use geom_core::{Decide, Interval};
+        fn folded<T: Decide>(at: &[T]) -> (&'static str, usize) {
+            let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+            let rows = crate::rows::AIMED_RAY;
+            let ray = geom::Ray::new(Point3::origin(), geom_core::UnitVec3::exact_x());
+            let zero = geom_core::k_stats::decide_past(rows.edge(), Margin::of(0.0), band);
+            let met = super::Reach::of(zero.map_err(geom_core::Escalation::erased))
+                .met()
+                .unwrap();
+            let found: Vec<_> = at.iter().map(|&s| (s, met)).collect();
+            let frame = Bracket::open();
+            let says = match fold(&found, &ray, band, rows) {
+                Folded::Nothing => "nothing",
+                Folded::Grazes(_) => "grazes",
+                Folded::SetAside(_) => "set aside",
+                Folded::Meets { .. } => "meets",
+            };
+            (says, frame.finish().escalations.len())
+        }
+        let member = |by: f64| folded(&[1.0, 1.0 + by * ZERO]);
+        let boxed = |start: f64, lo: f64, hi: f64| {
+            let far = Interval::from_bounds(start + lo * ZERO, start + hi * ZERO);
+            folded(&[Interval::from_bounds(start, start), far])
+        };
+        assert_eq!(member(5.0), ("meets", 0));
+        assert_eq!(member(15.0), ("grazes", 0));
+        assert_eq!(boxed(1.0, 5.0, 15.0), ("set aside", 1));
+        assert_eq!(boxed(1.0, 0.5, 8.0), ("meets", 0));
+        assert_eq!(boxed(1.0, 12.0, 15.0), ("grazes", 0));
+        assert_eq!(boxed(-1.0, 5.0, 15.0), ("nothing", 0));
+        assert_eq!(folded(&[Interval::from_bounds(1.0, 2.0)]), ("meets", 0));
     }
 
     /// **A place refusal at the door is a graze at the edge's end**: a

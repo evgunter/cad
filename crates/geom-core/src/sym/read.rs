@@ -407,9 +407,9 @@ fn read_in(
 /// where both enclose one real over one box; after a bracket the
 /// session held was moved (a value made over the old bracket, its
 /// expression read over the new one) a `Zero` stands only where `e`
-/// alone reads it. That covers a claim's `Zero` ([`Against`]), which
-/// takes the lower end alone: the value held no claim, so the end that
-/// does is a method's.
+/// alone reads it. That covers the `Zero` of a reading that asks for no
+/// sign ([`Against`]): the value did not answer it, so an end that does is
+/// a method's.
 fn settled(sess: &Session, x: Interval, e: Interval, against: Against) -> Option<Decided> {
     // read-door: door — the intersection with a method's enclosure
     let decided = x.sign_within(against).ok()?;

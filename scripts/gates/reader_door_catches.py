@@ -48,7 +48,7 @@ LOGGED_DOORS = (
     "decide_positive", "decide_negative", "decide_nonzero", "decide_nonzero_reported",
     "decide_magnitude", "decide_magnitude_reported", "decide_across",
     "decide_across_reported", "decide_across_served", "decide_passing", "decide_bound",
-    "decide_bound_flagged", "prove", "param_order",
+    "decide_bound_flagged", "decide_past", "prove", "param_order",
     "gate_measured", "check_residual", "require_zero", "require_extent",
     "gap_is_zero", "signed_is_zero",
 )

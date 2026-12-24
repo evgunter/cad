@@ -59,6 +59,8 @@ mod span_fixtures;
 mod a_claim_reads_alike_at_every_scalar;
 #[path = "a_drives_table_and_what_is_outside_it.rs"]
 mod a_drives_table_and_what_is_outside_it;
+#[path = "a_length_is_past_the_band_alike_at_every_scalar.rs"]
+mod a_length_is_past_the_band_alike_at_every_scalar;
 #[path = "a_nodes_answer_at_the_symbolic_scalar_is_its_own.rs"]
 mod a_nodes_answer_at_the_symbolic_scalar_is_its_own;
 #[path = "a_plane_direction_crosses_a_records_map_as_lifted_does.rs"]

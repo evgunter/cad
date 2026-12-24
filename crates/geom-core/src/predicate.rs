@@ -469,37 +469,65 @@ pub struct Band {
 impl crate::scalar_map::HoldsNoScalar for Band {}
 
 /// **What a margin is classified against** ([`Decide::sign_within`]): a
-/// band, and whether both its sides are read.
+/// band, and which question is asked of it ([`Asked`]).
 ///
-/// A [`Band`] converts to one that reads both, which is what every
-/// decision hands the classifier. The other is a claim that the margin
-/// is not negative (DESIGN `[verdicts.bound]`): it holds where no member
-/// is more than `zero` below zero and fails where every member is
-/// `escalate` or more below it, so the band stands on the failing side
-/// alone, and where it leaves a two-sided reading open on the allowed
-/// side the classifier answers [`Sign::Zero`]: *not past the bound*, and
-/// not *within `zero` of it*. Nothing outside this crate builds that one
-/// (the constructor is this crate's, and its one caller is the body that
-/// [`decide_bound`](crate::k_stats::decide_bound) and
-/// [`decide_bound_flagged`](crate::k_stats::decide_bound_flagged) share),
-/// so no such reading reaches a door whose Zero means a coincidence. The refusal it ends in carries the plain [`Band`].
+/// A [`Band`] converts to one that asks for the sign, which is what every
+/// decision hands the classifier. The others have a [`Sign::Zero`] that is
+/// no *within `zero`*, and nothing outside this crate builds one: each
+/// constructor is this crate's, and is called by the one body of the doors
+/// that ask its question, whose answers are types of their own. So no such
+/// reading reaches a door whose Zero means a coincidence. The refusal each
+/// ends in carries the plain [`Band`].
 #[derive(Debug, Clone, Copy)]
 pub struct Against {
     band: Band,
-    /// Whether the band stands on the failing side alone.
-    claim: bool,
+    asked: Asked,
+}
+
+/// What is asked of a margin read against a band ([`Against`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    /// Its sign: the band stands on both sides of zero.
+    Sign,
+    /// Whether it is not negative (DESIGN `[verdicts.bound]`): it holds
+    /// where no member is more than `zero` below zero and fails where every
+    /// member is `escalate` or more below it, so the band stands on the
+    /// failing side alone, and where it leaves the sign open on the allowed
+    /// side the classifier answers [`Sign::Zero`]: *not past the bound*.
+    Claim,
+    /// Whether it lies past the band (DESIGN `[verdicts]`): where every
+    /// member is short of `escalate` the classifier answers
+    /// [`Sign::Zero`], *not past the band*, wherever in it they lie, so
+    /// only an enclosure across the band's edge is open.
+    Reach,
 }
 
 impl From<Band> for Against {
     fn from(band: Band) -> Self {
-        Self { band, claim: false }
+        Self {
+            band,
+            asked: Asked::Sign,
+        }
     }
 }
 
 impl Against {
-    /// A claim that the margin is not negative, read against `band`.
+    /// A claim that the margin is not negative, read against `band`
+    /// ([`decide_bound`](crate::k_stats::decide_bound)'s).
     pub(crate) const fn a_claim(band: Band) -> Self {
-        Self { band, claim: true }
+        Self {
+            band,
+            asked: Asked::Claim,
+        }
+    }
+
+    /// Whether the margin lies past `band`
+    /// ([`decide_past`](crate::k_stats::decide_past)'s).
+    pub(crate) const fn a_reach(band: Band) -> Self {
+        Self {
+            band,
+            asked: Asked::Reach,
+        }
     }
 
     /// The band.
@@ -507,10 +535,14 @@ impl Against {
         self.band
     }
 
-    /// Whether a margin whose least member is `lo` holds the claim this
-    /// reads, where it reads one.
-    pub(crate) fn holds_from(self, lo: f64) -> bool {
-        self.claim && lo >= -self.band.zero
+    /// **Whether a margin whose members run from `lo` to `hi`, its sign
+    /// open, answers what this asks** with [`Sign::Zero`].
+    pub(crate) fn answered_over(self, lo: f64, hi: f64) -> bool {
+        match self.asked {
+            Asked::Sign => false,
+            Asked::Claim => lo >= -self.band.zero,
+            Asked::Reach => -self.band.escalate < lo && hi < self.band.escalate,
+        }
     }
 }
 
@@ -867,6 +899,13 @@ impl Band {
     /// [`Band::zero`] by construction.
     pub fn escalate(self) -> f64 {
         self.escalate
+    }
+
+    /// Whether `[lo, hi]` lies wholly inside one open sliver band, where no
+    /// smaller enclosure decides its sign.
+    pub(crate) fn one_sliver_holds(self, lo: f64, hi: f64) -> bool {
+        let (zero, escalate) = (self.zero, self.escalate);
+        (zero < lo && hi < escalate) || (-escalate < lo && hi < -zero)
     }
 
     /// The band's `K`: its escalation threshold in zero thresholds,
@@ -2800,6 +2839,24 @@ impl MarginDiag {
         }
     }
 
+    /// Whether this reading, decided not past `band`, is a Zero of its
+    /// sign: proven so, or wholly within the zero band.
+    pub(crate) fn zero_within(self, band: Band) -> bool {
+        self.proven() || self.placement(band) == Placement::ZeroBand
+    }
+
+    /// **The escalation of this reading's sign**, a reading decided not
+    /// past `band` and no Zero ([`Self::zero_within`]): final where it
+    /// encloses nothing outside one sliver band, as the classifier flags it.
+    pub(crate) fn sign_left_open(self, band: Band) -> Indeterminate {
+        Indeterminate {
+            margin: self.with_zero(None),
+            band,
+            predicate: None,
+            terminal_sliver: matches!(self.0, Reading::Enclosure { lo, hi, .. } if band.one_sliver_holds(lo, hi)),
+        }
+    }
+
     /// The sign the classifier decided, where this reading is a gate's
     /// rejection of it; `None` for every other reading (in band,
     /// straddling, poisoned). A verdict, read as a sign — never the
@@ -4321,8 +4378,9 @@ pub trait Decide: SpanLocate {
 
 /// `f64` classification: |m| ≤ `zero` ⇒ `Zero`; |m| ≥ `escalate` ⇒ the
 /// sign of m; strictly between ⇒ [`Indeterminate`]; NaN ⇒
-/// [`Indeterminate`] with an invalid [`MarginDiag`]. A claim's reading
-/// ([`Against`]) answers `Zero` for the positive in-between too. Every outcome
+/// [`Indeterminate`] with an invalid [`MarginDiag`]. A reading that asks
+/// for no sign ([`Against`]) answers `Zero` in between where that answers
+/// it. Every outcome
 /// reports the margin as submitted ([`MarginDiag::value`]).
 ///
 /// Deterministic per D9: built from IEEE comparisons and `abs` (exact,
@@ -4356,7 +4414,7 @@ impl Decide for f64 {
             } else {
                 Sign::Negative
             }
-        } else if against.holds_from(self) {
+        } else if against.answered_over(self, self) {
             Sign::Zero
         } else {
             // A point margin says nothing about a box.

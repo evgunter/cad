@@ -2512,12 +2512,17 @@ pub(crate) struct RayHit<T> {
 pub(crate) enum Mark {
     /// A mark in band of the ray, of its kind, `gap` its margin
     /// ([`crate::side_reader::MarkKind`], the one list of them): a vertex
-    /// within the band of the ray, its distance; a face the ray passes
-    /// within the band of at two of its edges, narrower than the band
-    /// there, the nearer edge's distance; or a face met at an edge whose
+    /// within the band of the ray, its distance; a wedge ([`Self::Wedge`])
+    /// whose edge's carrier read the gap; or a face met at an edge whose
     /// two crossings the passage could not order, the reading
     /// ([`curved_edges`]'s nearest crossing).
     SetAside(crate::side_reader::MarkKind, Indeterminate),
+    /// A wedge: a face the ray passes within the band of at two of its
+    /// edges, narrower than the band there, and one edge's distance, no
+    /// Zero. The ray met each edge by its distance, and it stops on this
+    /// one's sign only where its count reaches the mark
+    /// ([`RayHit::unread`]).
+    Wedge(geom_core::k_stats::WithinBand),
     /// A vertex on the ray, a wedge whose edges it passes through, or a
     /// crossing no reading here places.
     Graze,
@@ -2649,6 +2654,9 @@ impl<T: Copy> RayHit<T> {
             let faces = [h.face, h.other.unwrap_or(h.face)];
             match h.mark {
                 Some(Mark::SetAside(kind, gap)) => Some((kind, faces, gap)),
+                Some(Mark::Wedge(gap)) => gap
+                    .rests_on_its_sign()
+                    .map(|gap| (crate::side_reader::MarkKind::Wedge, faces, gap)),
                 Some(Mark::Graze | Mark::Unplaced) | None => None,
             }
         }) {
@@ -2854,7 +2862,7 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         meets.read.insert(pass.edge);
         meets.clear.insert(pass.edge);
         let Some(gap) = Reach::of(
-            geom_core::k_stats::decide_magnitude(rows.edge(), Margin::of(pass.gap[0]), band)
+            geom_core::k_stats::decide_past(rows.edge(), Margin::of(pass.gap[0]), band)
                 .map_err(N::erase),
         )
         .met() else {
@@ -4215,7 +4223,7 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
                 // unread is not near: the crossing then stands only
                 // where the face holds it, the reading that asks more.
                 let near = Reach::of(
-                    geom_core::k_stats::decide_magnitude(rows.represents(), Margin::of(off), band)
+                    geom_core::k_stats::decide_past(rows.represents(), Margin::of(off), band)
                         .map_err(N::erase),
                 )
                 .within();
@@ -6506,10 +6514,13 @@ mod reach_tests {
             at: root - off,
             span: (root - off, root - off),
             cross: [Cross::Root(0); 2],
-            gap: Reach::of(Ok(geom_core::k_stats::Magnitude::Zero))
-                .met()
-                .and_then(Result::ok)
-                .expect("a decided Zero is a gap"),
+            gap: Reach::of(
+                geom_core::k_stats::decide_past(SCHEDULE_ROWS.edge(), Margin::of(0.0), band)
+                    .map_err(geom_core::Escalation::erased),
+            )
+            .met()
+            .and_then(Result::ok)
+            .expect("a zero is a gap"),
         };
         let (mut decided, mut in_band) = (0, 0);
         for i in 0..400 {
