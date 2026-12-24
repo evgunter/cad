@@ -18478,6 +18478,9 @@ fn present_plane_corner<'a>(
     // from that tie at its one end as a lens is at its two
     // ([`lens_leaves`]); any other corner at its order of contact
     // ([`leaves_line`]; a plane's chart has no copies).
+    // The tie is asked first: a rate's sign refuses a curve that rises across
+    // the line at any slope the walk tells from zero, which the tie concedes
+    // within ε at its arm.
     let horn = |rim: &Rim, path: &ChartCurve, vertex, x: f64| {
         LensVertex::tied(
             b,
