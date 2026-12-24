@@ -2,11 +2,14 @@
 id: the-boolean-holds-another-cells-point-on-a-carrier-by-construction
 kind: issue
 title: Eight Boolean and split sites hold a point on a carrier it was only read near, so the held check panics where the re-read lands past the band's zero
-status: open
+status: closed
 opened: 2026-12-21
 priority: P1
 cost: E
 refs: [9742, 9982, the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier]
+closed: 2026-12-24
+pr: 10354
+branch: onecopy/held-points
 ---
 
 Found by the sweep of `boxfinish/census-held-panic`, which cured the
@@ -66,3 +69,34 @@ rounding alone, at the call. The panic is the only outcome that moves.
 **Beside it.** `census::placement` and `contain::placement_unheld` are
 near-copies: each dispatches a plane to its containment door and a curved
 face to its region, with nothing said of the carrier.
+
+## Closed
+
+Every `Held::constructed` and `Held::decided` outside a test was read. The
+list was longer than eight, and one of the eight was already true.
+
+- **`Held::in_band` now**: the five `constructed` sites above; the factored
+  crossing's end on a bisector plane, at both its doors (the node landing and
+  `vertex_on_curved_face_at`); `reduce`'s `landing`, with the factored
+  crossing on a plane, which held a root of the curve as constructed on the
+  face; and `one_run_vertices` on a face a merge kept from the operand, whose
+  plane is not the cut's.
+- **Unchanged, the margin being the residual the check re-reads**: `reduce`'s
+  planar `decided` arm. `implicit_residual` of a plane has been
+  `geom::plane_offset` since `4762608626a`, so the row's "just past the zero"
+  cannot arise, and `Held::check`'s doc no longer says that it can. Also
+  `vtxfac`'s two arms, the curved `decided` arm, and `one_run_vertices` on a
+  section face.
+- **Unchanged, rounding alone**: the feet of `stretch_reading::run_side` and
+  `face_reading::ball_off_face`, and `cell_region::place`'s station.
+
+Rows: `a_block_an_epsilon_over_an_oblique_cut_refuses_the_union`,
+`a_pair_equal_to_within_the_band_escalates_on_the_partner_wall`,
+`a_point_a_hair_past_the_band_off_a_divided_face_is_placed` and
+`a_strut_a_hair_past_the_band_off_its_carrier_is_read`. The merge-kept arm of
+`one_run_vertices` has none: no body was found that puts an apex and a merged
+face on either side of the cut plane, since the Boolean that would build it
+escalates.
+
+`census::placement` is gone. `placed` asks `contain::placement_on_carrier`
+and `in_overlap_closure` asks `contain::placement_unheld`.
