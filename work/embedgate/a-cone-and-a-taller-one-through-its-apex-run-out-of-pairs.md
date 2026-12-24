@@ -18,7 +18,8 @@ two cones parted beside one shared ruling. The bodies are the ops of:
   through it.
 
 `clearance::embedded` at `max_cell_pairs: 65_536` and the default ε, `f64`,
-answers alike for both heights:
+answers alike for both heights, on a tree that held that branch and
+`embedgate/cone-corner-alone` (PR 10243):
 
 | op | answer |
 |---|---|
@@ -27,8 +28,8 @@ answers alike for both heights:
 | ∪ | `Budget(Pairs)`, faces `1v5` and `5v1` |
 | taller ∖ cone | `Budget(Pairs)`, faces `2v1` and `4v7` |
 
-The two budget refusals are the same without that change to
-`planes_through`. With cones of equal height all but the differences are
+The two budget refusals are the same with the plane through one ruling
+alone taken out of `planes_through`. With cones of equal height all but the differences are
 `Embedded`, and those touch themselves where the rulings end on both rims.
 
 **Not traced:** which surfaces the refusing faces lie on, the cell the walk
