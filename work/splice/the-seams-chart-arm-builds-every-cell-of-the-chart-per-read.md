@@ -7,6 +7,7 @@ opened: 2026-10-27
 closed: 2026-12-24
 priority: P1
 branch: lathe/spline-repeats
+pr: 10836
 cost: M
 ---
 

@@ -8,6 +8,7 @@ closed: 2026-12-24
 priority: P1
 cost: E
 branch: lathe/spline-repeats
+pr: 10836
 ---
 
 Found by LATHE's loft probe (`lathe/loft-probe`, 9d01ba2fcb).
