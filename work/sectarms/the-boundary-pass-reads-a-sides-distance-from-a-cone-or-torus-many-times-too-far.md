@@ -7,7 +7,8 @@ opened: 2026-12-23
 priority: P1
 cost: M
 branch: sectarms/rim-row-distance
-closed: 2026-12-23
+pr: 10279
+closed: 2026-12-24
 ---
 
 
