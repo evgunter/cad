@@ -6017,7 +6017,7 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
                 member: 2,
                 read: editor_core::VarId::new(0, tagged(2)),
                 refusal: Box::new(NodeErrorKind::Boolean {
-                    error: Box::new(topo::test_support::escalated(
+                    error: Box::new(topo::BooleanError::escalated_on(
                         topo::BooleanDecision::Coincidence(
                             topo::Coincide::CornerCrossing,
                             topo::DeclarationRead::Moot,

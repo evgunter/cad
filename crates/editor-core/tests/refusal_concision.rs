@@ -597,7 +597,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
         ),
         (
             "Escalated",
-            topo::test_support::escalated(
+            topo::BooleanError::escalated_on(
                 topo::BooleanDecision::Coincidence(
                     topo::Coincide::VertexOnFace,
                     topo::DeclarationRead::Moot,
@@ -610,29 +610,29 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
         // `topo`'s `every_escalation_renders_within_the_viewers_word_budget`).
         (
             "Escalated (PierceCurvature, in band)",
-            topo::test_support::escalated(topo::BooleanDecision::PierceCurvature, in_band),
+            topo::BooleanError::escalated_on(topo::BooleanDecision::PierceCurvature, in_band),
         ),
         (
             "Escalated (PierceCurvature, in-band enclosure)",
-            topo::test_support::escalated(topo::BooleanDecision::PierceCurvature, enclosed),
+            topo::BooleanError::escalated_on(topo::BooleanDecision::PierceCurvature, enclosed),
         ),
         (
             "Escalated (Neighbours(Parallel), in-band enclosure)",
-            topo::test_support::escalated(
+            topo::BooleanError::escalated_on(
                 topo::BooleanDecision::Neighbours(geom_brep::PlaneRung::Parallel),
                 enclosed,
             ),
         ),
         (
             "Escalated (LeverArm(Seam), in-band enclosure)",
-            topo::test_support::escalated(
+            topo::BooleanError::escalated_on(
                 topo::BooleanDecision::LeverArm(topo::LeverArm::Seam),
                 enclosed,
             ),
         ),
         (
             "Escalated (TangentSide, declared, in-band enclosure)",
-            topo::test_support::escalated(
+            topo::BooleanError::escalated_on(
                 topo::BooleanDecision::Coincidence(
                     topo::Coincide::TangentSide,
                     topo::DeclarationRead::Spent(topo::GlueClass::Tangent),
@@ -642,7 +642,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
         ),
         (
             "Escalated (Sphere(Nested), in-band enclosure)",
-            topo::test_support::escalated(
+            topo::BooleanError::escalated_on(
                 topo::BooleanDecision::Sphere(topo::SphereQuestion::Nested),
                 enclosed,
             ),
@@ -670,14 +670,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
         ),
         (
             "Escalated (LeverArm(Seam), in band)",
-            topo::test_support::escalated(
+            topo::BooleanError::escalated_on(
                 topo::BooleanDecision::LeverArm(topo::LeverArm::Seam),
                 in_band,
             ),
         ),
         (
             "Escalated (EdgeOnPlane, no declaration read, in band)",
-            topo::test_support::escalated(
+            topo::BooleanError::escalated_on(
                 topo::BooleanDecision::Coincidence(
                     topo::Coincide::EdgeOnPlane,
                     topo::DeclarationRead::Moot,
@@ -690,14 +690,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
         // 3513's second fix pass: F7's in-band bend rendered 77).
         (
             "Escalated (Neighbours(Parallel), in band)",
-            topo::test_support::escalated(
+            topo::BooleanError::escalated_on(
                 topo::BooleanDecision::Neighbours(geom_brep::PlaneRung::Parallel),
                 in_band,
             ),
         ),
         (
             "Escalated (TangentSide, declared, in band)",
-            topo::test_support::escalated(
+            topo::BooleanError::escalated_on(
                 topo::BooleanDecision::Coincidence(
                     topo::Coincide::TangentSide,
                     topo::DeclarationRead::Spent(topo::GlueClass::Tangent),
