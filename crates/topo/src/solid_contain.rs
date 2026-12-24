@@ -4623,9 +4623,13 @@ enum Measure {
 /// it afresh ([`geom_core::k_stats::replay_or_derive`]): how many queries
 /// a selection serves, and in what order, shows in no frame.
 ///
-/// It holds the first reading taken, at that one's band. A query at
-/// another band reads afresh each time and keeps nothing. (The run has one
-/// tolerance, [`Tol`].)
+/// It holds the first reading taken, at that one's band and in that one's
+/// scope. A query at another band, or that it cannot replay for, reads
+/// afresh each time and keeps nothing: where the first was taken outside
+/// an attempt of the reader door (the boundary pre-pass's), every later
+/// one inside an attempt (a ray's) pays for its own, and the reverse. The
+/// key has no tolerance, since [`Tol`] has one value; were there two, it
+/// would need it.
 #[derive(Clone, Debug, Default)]
 struct SelectionInfinity(
     std::sync::OnceLock<(Band, InfinityReading, geom_core::k_stats::Replayable)>,
@@ -5281,7 +5285,18 @@ mod infinity_rows {
     /// Whether `ask` was served a held reading that deriving again does
     /// not give: the door's check panics on it.
     fn refused_by_the_check<R>(ask: impl FnOnce() -> R) -> bool {
-        std::panic::catch_unwind(core::panic::AssertUnwindSafe(ask)).is_err()
+        let Err(panic) = std::panic::catch_unwind(core::panic::AssertUnwindSafe(ask)) else {
+            return false;
+        };
+        let said = panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied());
+        let refusals = ["a held value's record is not", "a held value differs"];
+        if !said.is_some_and(|said| refusals.iter().any(|r| said.starts_with(r))) {
+            std::panic::resume_unwind(panic);
+        }
+        true
     }
 
     fn brick<T: Decide + crate::props::AtRestPolicy>() -> Body<T> {
@@ -5507,6 +5522,34 @@ mod infinity_rows {
         assert!(refused_by_the_check(|| ask(&wrong, q)));
         for other in of() {
             assert_eq!(ask(&other, q), Ok(SolidContainment::Out));
+        }
+    }
+
+    /// **Two threads that ask one selection at once, at one band or at
+    /// two, each answer and record as of a selection of its own.**
+    #[test]
+    fn two_threads_asking_one_selection_at_once_record_as_of_one_each() {
+        let body = brick::<f64>();
+        let (band, tol) = keys();
+        let q = Point3::new(2.0, 0.5, 0.5);
+        let ask = |sel: &Sel<'_, f64>, band| recorded(|| point_in_solid_faces(sel, q, band, tol));
+        for bands in [[band, band], [band, Band::new(1e-8, 1e-5).unwrap()]] {
+            for _ in 0..50 {
+                let shared = Sel::of_body(&body).unwrap();
+                let gate = std::sync::Barrier::new(2);
+                let (shared, gate, ask) = (&shared, &gate, &ask);
+                let got = std::thread::scope(|s| {
+                    let asked = bands.map(|band| {
+                        s.spawn(move || {
+                            gate.wait();
+                            ask(shared, band)
+                        })
+                    });
+                    asked.map(|t| t.join().unwrap())
+                });
+                let fresh = bands.map(|band| ask(&Sel::of_body(&body).unwrap(), band));
+                assert_eq!(got, fresh);
+            }
         }
     }
 

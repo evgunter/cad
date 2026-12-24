@@ -2802,11 +2802,20 @@ pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
     (out, record)
 }
 
+impl<R> Got<R> {
+    /// The value, held or derived.
+    pub fn into_value(self) -> R {
+        match self {
+            Self::Held(value) | Self::Derived(value, _) => value,
+        }
+    }
+}
+
 impl Replayable {
     /// **This record as the derivation it stands for would record it
     /// here, where that is exact**, and `None` where it is not, so that a
-    /// reader derives again. The one place that says where a replay is a
-    /// derivation:
+    /// reader derives again. A replay is a derivation in its frame, where
+    /// these hold:
     ///
     /// - **The role.** Verbatim in the role it was taken in, and every
     ///   verdict and mark a [`Role::Check`] inside a check scope, which
@@ -2821,8 +2830,18 @@ impl Replayable {
     ///   the symbolic lane ([`crate::sym::decisions_listed`]): neither is
     ///   in the record.
     ///
-    /// The symbolic session's counts are neither: they count work done
-    /// ([`crate::sym::SymCounts`]), and a replay is work not done.
+    /// Three things differ and are not asked, since no record holds them:
+    ///
+    /// - **The symbolic session's counts** count work done
+    ///   ([`crate::sym::SymCounts`]), and a replay is work not done.
+    /// - **The open mint scope's ordinal.** A derivation that mints an
+    ///   unknown ([`crate::sym::MintScope`]) advances it and a replay does
+    ///   not, so what is minted after it bears another name. A name says
+    ///   only which unknown is which, and no value held today carries one
+    ///   out of its derivation.
+    /// - **The watches** ([`margin_watch`], [`door_watch`]) see a
+    ///   derivation and no replay. They are instruments of test builds
+    ///   that answer what was read, and nothing was.
     #[must_use]
     pub fn here(&self) -> Option<Recorded> {
         #[cfg(feature = "probe")]
@@ -2859,8 +2878,13 @@ pub enum Got<R> {
     Derived(R, Replayable),
 }
 
-/// **A value held from its derivation, or derived: the one door for a
-/// value kept in place of deriving it again.**
+/// **A value held from its derivation, or derived again where its record
+/// is not exact here**: the door for a value kept with its derivation's
+/// record.
+///
+/// *Not yet* the one door: three holders keep a raw [`Recorded`] and
+/// [`relog`] it, asking nothing of the scope
+/// (`work/boxfinish/three-holders-relog-a-kept-record-without-asking-whether-it-is-exact-here.md`).
 ///
 /// Where nothing is `held`, or its record is not what deriving would
 /// record in this scope ([`Replayable::here`]), `derive` runs under its

@@ -46,7 +46,7 @@ use std::sync::Arc;
 
 use geom::{Curve3, Surface};
 use geom_core::Real;
-use geom_core::k_stats::{self, Replayable};
+use geom_core::k_stats::{self, Got, Replayable};
 use geom_core::predicate::Band;
 
 /// C2's limbs 2–3 over one support (module docs). Cheap to clone: the
@@ -191,25 +191,6 @@ pub mod counts {
     }
 }
 
-/// What [`read_or_derive`] gave: a held certificate it read, or one it
-/// derived with the record its derivation left in the decision frame.
-pub(crate) enum Got<R> {
-    /// The held certificate, its record replayed.
-    Read(R),
-    /// A derivation's certificate and its record, for the caller to keep
-    /// beside it.
-    Derived(R, Replayable),
-}
-
-impl<R> Got<R> {
-    /// The certificate, read or derived.
-    pub(crate) fn certificate(self) -> R {
-        match self {
-            Self::Read(r) | Self::Derived(r, _) => r,
-        }
-    }
-}
-
 /// **A certificate read by its support, or derived** (module docs):
 /// [`k_stats::replay_or_derive`] of a derivation that can refuse, `held`
 /// where a reader's comparison found one. A refusal is kept by nobody, so
@@ -239,10 +220,10 @@ pub(crate) fn read_or_derive<R, E>(
         |held, again| matches!((held, again), (Ok(held), Ok(again)) if agree(held, again)),
     );
     #[cfg(any(test, feature = "read-pins-testing"))]
-    counts::tally(kind, matches!(got, k_stats::Got::Held(_)));
+    counts::tally(kind, matches!(got, Got::Held(_)));
     match got {
-        k_stats::Got::Held(held) => held.map(Got::Read),
-        k_stats::Got::Derived(out, record) => out.map(|derived| Got::Derived(derived, record)),
+        Got::Held(held) => held.map(Got::Held),
+        Got::Derived(out, record) => out.map(|derived| Got::Derived(derived, record)),
     }
 }
 

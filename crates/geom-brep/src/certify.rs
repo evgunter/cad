@@ -7235,8 +7235,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             )
             .map_err(CertifyError::AnalyticRung3)?;
             Some(match got {
-                crate::locus_certificate::Got::Read(held) => held,
-                crate::locus_certificate::Got::Derived(_, recorded) => {
+                geom_core::k_stats::Got::Held(held) => held,
+                geom_core::k_stats::Got::Derived(_, recorded) => {
                     LocusCertificate::derived(stored, (t0, t1), pair, band, recorded)
                 }
             })
