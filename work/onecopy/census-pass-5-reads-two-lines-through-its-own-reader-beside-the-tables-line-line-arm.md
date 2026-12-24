@@ -47,6 +47,10 @@ near the band at ε = 1e-6 and 1e-9, at `f64` and `Interval`, with an
 exact oracle for distance; and both readings logged at each caller of
 `ee_meeting` over the topo and sweep suites (ci profile).
 
+**The two rows where the chain was right are the table's now**
+(`curve_pair/pose.rs` `beside`, PR 10373). What is left differs where
+the table is right, or neither is.
+
 **No definite answer of either reading was false about distance.** They
 differ in which entity owns a meeting, in runs, and in what they leave
 undecided:

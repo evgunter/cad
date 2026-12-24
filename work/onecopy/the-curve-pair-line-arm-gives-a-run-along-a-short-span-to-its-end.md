@@ -2,10 +2,11 @@
 id: the-curve-pair-line-arm-gives-a-run-along-a-short-span-to-its-end
 kind: issue
 title: the curve-pair table reads two lines' run along a short span as a meeting at its end, so the run is lost
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-24
 ---
 
 Found by the differential of census pass 5's line reading against

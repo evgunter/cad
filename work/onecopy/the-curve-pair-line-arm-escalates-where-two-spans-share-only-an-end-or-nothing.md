@@ -2,10 +2,11 @@
 id: the-curve-pair-line-arm-escalates-where-two-spans-share-only-an-end-or-nothing
 kind: issue
 title: the curve-pair table's line arm escalates for lines whose spans share only an end, and for lines definitely apart
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: M
+closed: 2026-12-24
 ---
 
 Found by the differential of census pass 5's line reading against
