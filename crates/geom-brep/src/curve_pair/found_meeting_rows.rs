@@ -484,6 +484,7 @@ fn a_candidate_in_an_open_ring_is_held_or_off() {
                     bend: k(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
+                root: crate::curve_pair::Root::Own,
             };
             posed(&mut found, &a, &b, c, band());
             (found.points.len(), found.held.is_empty())
@@ -539,6 +540,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
                     bend: k(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
+                root: crate::curve_pair::Root::Own,
             };
             let bracket = Bracket::open();
             posed(&mut found, &a, &b, c, band());
@@ -997,5 +999,32 @@ fn two_ends_at_two_roots_leave_none_owed() {
     let own = Span::new(&l, (-0.2, 0.2));
     for met in [meet(&arc, &own, band()), meet(&own, &arc, band())] {
         assert_eq!(met.unwrap().points.len(), 2);
+    }
+}
+
+/// **A root past a span's end leaves what reaches the spans to that end**, with
+/// nothing found: a line runs toward an arc and stops `0.3 K·ε` and `0.6 K·ε`
+/// short of it, its crossing with the circle past its stop. The pair is near on the
+/// spans, and no root on them says so. The line's end reads in the band's gap,
+/// and the pair refuses, in either order. Red where that end is let read clear,
+/// which answers the pair apart.
+#[test]
+fn a_root_past_an_end_leaves_the_near_miss_to_the_end() {
+    let r = 0.5;
+    let c = circle(0.0, 0.0, r);
+    let arc = Span::new(&c, (-1.0, 1.0));
+    let ratio = band().escalate() / band().zero();
+    for turn in [1e-3_f64, 0.05] {
+        let l = line(Point3::new(r, 0.0, 0.0), [-turn.sin(), turn.cos(), 0.0]);
+        for off in [0.3 * ratio, 0.6 * ratio] {
+            let own = Span::new(&l, (-0.1, -off * band().zero() / turn));
+            for met in [meet(&arc, &own, band()), meet(&own, &arc, band())] {
+                let refused = met.unwrap_err();
+                assert!(refused.found.is_empty(), "{:?}", refused.found);
+                let fault = refused.fault;
+                let held = matches!(fault, super::MeetFault::Escalated(_));
+                assert!(held, "turn {turn}, {off} ε short: {fault:?}");
+            }
+        }
     }
 }

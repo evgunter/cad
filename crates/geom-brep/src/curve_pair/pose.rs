@@ -269,8 +269,8 @@
 //!   side of it (above, "The candidates"). The pose reads a pair as in
 //!   the plane where `H`'s lean, its swing `√(h_c² + h_s²)`, is proved below the zero
 //!   (`EdgePairPose::LevelFlat`). What a lean below the zero leaves
-//!   of `H`'s turn over the arc is
-//!   `work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`'s.
+//!   of `H`'s turn over the arc is not argued
+//!   (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
 //! - **Slanted, where `e/z` is at least `2.33`**: a stretch to one side
 //!   of an extreme holds at most one part (below, "No second part on a
 //!   side arc"), and the pair is read. The first tilt branch and the
@@ -649,19 +649,41 @@
 //! span at one root. Where the extreme is within the zero, nothing is owed
 //! ("A found meeting that is all of them", below).
 //!
-//! **A reflection in the zero and decided past a span's end is not owed**
-//! either. The squared distance between a conic's point and a line is a
-//! trigonometric polynomial of degree two in the angle, with four turns at
-//! most, so at any level it has at most two stretches. Where the found meeting
-//! and its reflection lie in two, there is no third, and what the spans hold
-//! of the reflection's is parted from it by a span's end, whose own reading
-//! answers for it (below, "On the spans"). Where they lie in one, the other
-//! could only be one that a ripple parts from it. On past either of them `R`
-//! runs from within the zero to its root, and `H` keeps one course or is at
-//! its turn, where it hardly moves. So the ripple stands less than the zero
-//! above what lies past it, and nothing there is decided apart from the found
-//! meeting's stretch. Two circles' reflection carries
-//! no window, and one read off a span is no meeting on the same argument.
+//! # A root past a span's end
+//!
+//! **A line and a conic's root, or touch, that reads in the zero and is
+//! decided past an end of either span is no candidate**, whether or not any
+//! meeting is found: what the spans hold of its stretch, that end's own
+//! reading answers for. Two circles' candidate carries no window, and one read
+//! off a span is no meeting on the same argument.
+//!
+//! Let `P` be a pair in the zero and on both spans. `R` has one root `ρ` on
+//! `P`'s side of its extremes. Where `ρ` is out of the zero or on the spans, it
+//! is placed and read as any root is. Otherwise walk from `P` to `ρ` along the
+//! conic, each point with its foot on the line. `ρ` is past an end and `P` is
+//! not, so the walk crosses an end `E`. It remains that `E` does not read clear
+//! of the other span: then it is on the list or held, and nothing goes unsaid
+//! ("On the spans", below).
+//!
+//! - **In the plane.** `R` is monotone between `P` and `ρ`, so `|R| ≤ z` at
+//!   `E`, and `H` is constant. So `E` is in the zero.
+//! - **Leaning, `H` monotone between `P` and `ρ`.** Both are in the zero, so
+//!   `|H| ≤ z` at `E` too, which is within `√2·z`.
+//! - **Leaning, `H` turning between them.** The router read the pair level: the
+//!   lean over the nearer span's reach is within the zero, so on the spans `H`
+//!   moves by at most `2z`, and is at most `3z` at `E`, which is within
+//!   `√10·z`.
+//!
+//! So `E` reads short of the escalation where `e/z` is past `√10`. A leaning
+//! pair is not read where it is below `2.33` (`EdgePairPose::SlantTight`).
+//! Between the two the last case is not proved. In 240,000 random leaning
+//! pairs it arose 63 times, and `E` was never past `1.58·z`. It needs `H` to
+//! swing farther than `R` does, which beside a circle it cannot.
+//!
+//! The router's reading is a premise: on a pair not level, `E` can stand
+//! hundreds of `z` off.
+//!
+//! # A found meeting is no root
 //!
 //! **A found meeting need not be a root.** A meeting the ends find is a
 //! span's end within the zero band of the other span, which need not lie
@@ -918,6 +940,34 @@ pub struct Candidate<T: geom_core::Real> {
     pub tb: T,
     /// The window it stands for, `None` for a point that is its own.
     pub bound: Option<WindowBound<T>>,
+    /// What its parameters solve.
+    pub root: Root<T>,
+}
+
+/// **What a candidate's parameters solve**, said by the reading that found
+/// it, and so the equations [`super::meet`] reads the meeting's tangent
+/// from (`super::tangent`). It is not the pose's: [`Pose::Tangent`] also
+/// names a conic that touches the other's *plane*, where the two curves may
+/// cross, and [`Pose::Generic`] holds a touch found beside a crossing.
+#[derive(Clone, Copy, Debug)]
+pub enum Root<T: geom_core::Real> {
+    /// A place that moves as its own parameters say: a span's end with its
+    /// foot on the other, or a witness of a shared run.
+    Own,
+    /// A crossing: the reading decided the two curves at an angle there.
+    Crossing,
+    /// A double root the band cannot split, of two curves in the plane of
+    /// this normal: they touch. Their curvatures there differ, decided by
+    /// the reading that found the root (`super::tangent`).
+    Contact(Vec3<T>),
+    /// The reading that found it decided no angle between the curves.
+    Unread,
+    /// The walk's witness of a meeting, a point of one span with its foot on
+    /// the other: within the band of a root and not at it, at an angle no
+    /// reading decided. It is handed out where the root lies in its ring;
+    /// further off, the root is a second meeting of one stretch, which
+    /// escalates.
+    Beside,
 }
 
 /// **What a polished pair states of its window** (module docs, "The
@@ -1065,6 +1115,7 @@ fn flip<T: geom_core::Real>(c: Candidate<T>) -> Candidate<T> {
         ta: c.tb,
         tb: c.ta,
         bound: c.bound,
+        root: c.root,
     }
 }
 
@@ -1161,6 +1212,7 @@ pub(super) fn end_candidates<T: geom::StoresFoot>(
             ta,
             tb: foot(b, point, band),
             bound: None,
+            root: Root::Own,
         });
     }
     for (tb, point) in b.ends() {
@@ -1169,6 +1221,7 @@ pub(super) fn end_candidates<T: geom::StoresFoot>(
             ta: foot(a, point, band),
             tb,
             bound: None,
+            root: Root::Own,
         });
     }
     out
@@ -1227,6 +1280,7 @@ fn witnesses<T: Decide>(
             ta,
             tb: foot_b(point),
             bound: None,
+            root: Root::Own,
         });
     }
     for tb in b.witness_params(ends(a, foot_b)) {
@@ -1236,6 +1290,7 @@ fn witnesses<T: Decide>(
             ta: foot_a(point),
             tb,
             bound: None,
+            root: Root::Own,
         });
     }
     out
@@ -1540,6 +1595,7 @@ impl<T: Decide> Polish<'_, T> {
             ta: s,
             tb: t,
             bound: Some(bound),
+            root: Root::Crossing,
         }))
     }
 }
@@ -1734,6 +1790,7 @@ fn line_line<T: Decide>(
             ta: la.param(point),
             tb: lb.param(point),
             bound: None,
+            root: Root::Crossing,
         }])
     };
     match route(s, (off, Offset::Distance), at, (arm, over), band)? {
@@ -1854,9 +1911,15 @@ fn line_conic<T: geom::StoresFoot>(
     // `e` of that: where the ball of that reach about the candidate's
     // point is clear of either span, by the span's own walk, the stretch
     // holds no pair on the spans.
-    let place = |theta: T| -> Result<Option<Candidate<T>>, MeetFault> {
-        let (floor, run) = level.read(theta)?;
+    // What a root in the zero and past a span's end leaves on the spans, that
+    // end answers for (module docs, "A root past a span's end").
+    let past = |s: &Span<'_, T>, t: T| first_road(super::Place::Past, || s.place_param(t, band));
+    let place = |theta: T, root: Root<T>| -> Result<Option<Candidate<T>>, MeetFault> {
         let point = k.point_at(theta);
+        if in_zero(level.gap(theta), band) && (past(a, line.param(point)) || past(b, theta)) {
+            return Ok(None);
+        }
+        let (floor, run) = level.read(theta)?;
         let reach = k.speed_hi() * run + level.e;
         if a.clear_by(point, reach, band) || b.clear_by(point, reach, band) {
             return Ok(None);
@@ -1871,6 +1934,7 @@ fn line_conic<T: geom::StoresFoot>(
                 bend: T::zero(),
                 spans: WindowSpans::MayPass,
             }),
+            root,
         }))
     };
     // What the found meetings leave owed (module docs, "A found meeting that
@@ -1882,32 +1946,30 @@ fn line_conic<T: geom::StoresFoot>(
     if flat && !known.is_empty() && one_stretch() {
         return Ok(Pose::Generic(Vec::new()));
     }
-    let past = |s: &Span<'_, T>, t: T| first_road(super::Place::Past, || s.place_param(t, band));
     // Where a reflection is shown no root, both roots are read
     // (`Slant::roots`, which decides no gap between them), and ringing drops
     // the one within the band of the found meeting's point.
-    let harmonic = match owed(&range, known, |c| c.tb) {
-        Owed::Both => all_roots(&k, &range, band)?,
+    // Both roots are owed only where none is found, and are read off extremes
+    // either side of zero, so each is simple. No reading puts the others at an
+    // angle.
+    let (harmonic, crossed) = match owed(&range, known, |c| c.tb) {
+        Owed::Both => (all_roots(&k, &range, band)?, Root::Crossing),
         Owed::Other(j) if reflected(&k, &range, j, e, band) => {
-            let mirror = range.mirror(j.tb);
-            let on_a = line.param(k.point_at(mirror));
-            if touch(mirror) && (past(a, on_a) || past(b, mirror)) {
-                return Ok(Pose::Generic(Vec::new()));
-            }
-            Harmonic::Cross(vec![mirror])
+            (Harmonic::Cross(vec![range.mirror(j.tb)]), Root::Unread)
         }
         Owed::Other(_) => {
             let (lo, hi) = level.roots();
-            Harmonic::Cross(vec![lo, hi])
+            (Harmonic::Cross(vec![lo, hi]), Root::Unread)
         }
-        Owed::Neither => Harmonic::Cross(Vec::new()),
+        Owed::Neither => return Ok(Pose::Generic(Vec::new())),
     };
     Ok(match harmonic {
         Harmonic::Apart => Pose::Apart,
         // A touch whose extreme is within the zero is one run, read at the
         // extreme; otherwise the zero set may part about the two roots,
         // and both are read (module docs, "A slanted pair in one plane").
-        Harmonic::Touch(theta) if level.within_zero(theta) => match place(theta)? {
+        Harmonic::Touch(theta) if level.within_zero(theta) => match place(theta, Root::Contact(n))?
+        {
             Some(c) => {
                 spread_held(angle_spread(k.speed_hi(), c.tb), band)?;
                 Pose::Tangent(c)
@@ -1918,14 +1980,14 @@ fn line_conic<T: geom::StoresFoot>(
             let (lo, hi) = level.roots();
             let mut out = Vec::with_capacity(2);
             for theta in [lo, hi] {
-                out.extend(place(theta)?);
+                out.extend(place(theta, Root::Unread)?);
             }
             Pose::Generic(out)
         }
         Harmonic::Cross(thetas) => {
             let mut out = Vec::with_capacity(2);
             for theta in thetas {
-                out.extend(place(theta)?);
+                out.extend(place(theta, crossed)?);
             }
             Pose::Generic(out)
         }
@@ -2261,13 +2323,15 @@ fn conic_conic<T: geom::StoresFoot>(
             witnesses: witnesses(a, b, &foot_a, &foot_b),
         });
     }
-    let place = |theta: T| {
+    // Two circles' or ellipses' roots, crossings or touches in one plane.
+    let place = |theta: T, root: Root<T>| {
         let point = ka.point_at(theta);
         Candidate {
             point,
             ta: theta,
             tb: foot(b, point, band),
             bound: None,
+            root,
         }
     };
     match coplanar {
@@ -2474,7 +2538,7 @@ fn coplanar_circles<T: Decide>(
     ka: &dyn Conic<T>,
     kb: &dyn Conic<T>,
     slant: T,
-    place: &impl Fn(T) -> Candidate<T>,
+    place: &impl Fn(T, Root<T>) -> Candidate<T>,
     known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
@@ -2515,18 +2579,21 @@ fn coplanar_circles<T: Decide>(
     if !known.is_empty() && (touch(lo) || touch(hi)) {
         return Ok(Pose::Generic(Vec::new()));
     }
-    let harmonic = match owed(&range, known, |c| c.ta) {
-        Owed::Both => all_roots(ka, &range, band)?,
-        Owed::Other(j) => Harmonic::Cross(vec![range.mirror(j.ta)]),
-        Owed::Neither => Harmonic::Cross(Vec::new()),
+    // What each root says of its angle is as `line_conic`'s.
+    let (harmonic, crossed) = match owed(&range, known, |c| c.ta) {
+        Owed::Both => (all_roots(ka, &range, band)?, Root::Crossing),
+        Owed::Other(j) => (Harmonic::Cross(vec![range.mirror(j.ta)]), Root::Unread),
+        Owed::Neither => return Ok(Pose::Generic(Vec::new())),
     };
     Ok(match harmonic {
         Harmonic::Apart => Pose::Apart,
         Harmonic::Touch(theta) => {
             spread_held(angle_spread(ra, theta), band)?;
-            Pose::Tangent(place(theta))
+            Pose::Tangent(place(theta, Root::Contact(kb.axis())))
         }
-        Harmonic::Cross(thetas) => Pose::Generic(thetas.into_iter().map(place).collect()),
+        Harmonic::Cross(thetas) => {
+            Pose::Generic(thetas.into_iter().map(|t| place(t, crossed)).collect())
+        }
     })
 }
 
@@ -2535,10 +2602,11 @@ fn coplanar_circles<T: Decide>(
 /// candidate: none is [`Pose::Apart`], one touch alone is
 /// [`Pose::Tangent`], and a refusal is typed.
 fn subdivided<T: Decide>(
+    n: Vec3<T>,
     terms: Terms<'_, T>,
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
-    place: &impl Fn(T) -> Candidate<T>,
+    place: &impl Fn(T, Root<T>) -> Candidate<T>,
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let found = certified_subdivision_touching(
@@ -2549,6 +2617,7 @@ fn subdivided<T: Decide>(
         &COPLANAR_TOUCH,
         band,
     )?;
+    let touches = Root::Contact(n);
     let roots: &[T] = match &found.roots {
         Roots::Miss => &[],
         Roots::Certified(r) => r.roots(),
@@ -2559,13 +2628,12 @@ fn subdivided<T: Decide>(
     }
     Ok(match (roots, &found.touches[..]) {
         ([], []) => Pose::Apart,
-        ([], &[touch]) => Pose::Tangent(place(touch.at)),
+        ([], &[touch]) => Pose::Tangent(place(touch.at, touches)),
         _ => Pose::Generic(
             roots
                 .iter()
-                .copied()
-                .chain(found.touches.iter().map(|t| t.at))
-                .map(place)
+                .map(|&t| place(t, Root::Crossing))
+                .chain(found.touches.iter().map(|t| place(t.at, touches)))
                 .collect(),
         ),
     })
@@ -2591,7 +2659,7 @@ fn coplanar_ellipses<T: Decide>(
     e: &Span<'_, T>,
     ka: &dyn Conic<T>,
     kb: &dyn Conic<T>,
-    place: &impl Fn(T) -> Candidate<T>,
+    place: &impl Fn(T, Root<T>) -> Candidate<T>,
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let (big_a, big_b) = kb.semi_axes();
@@ -2624,7 +2692,14 @@ fn coplanar_ellipses<T: Decide>(
         degree: 2,
     };
     let residual = |theta: T| geom::level_clearance(kb.level_at(ka.point_at(theta)), small);
-    subdivided(Terms::Local(local), &residual, &frame, place, band)
+    subdivided(
+        kb.axis(),
+        Terms::Local(local),
+        &residual,
+        &frame,
+        place,
+        band,
+    )
 }
 
 /// **`b`'s level along `a`**: `F(θ) = X²/A² + Y²/B² − 1` at the image of
@@ -3011,7 +3086,7 @@ enum Harmonic<T> {
 }
 
 /// **Whether a found meeting's reflection is its harmonic's other root**
-/// (module docs, "The spans' ends, and deflation"). The reflection
+/// (module docs, "A found meeting is no root"). The reflection
 /// `2θ_hi − θ_J` is that root where `θ_J` is one. It is not where it
 /// rings onto the found meeting's point in metres
 /// (`MeetRead::Same`) while its angle from `θ_J`, the least way
@@ -3237,6 +3312,7 @@ mod held_bound_rows {
                 ta: k(0.0),
                 tb: theta,
                 bound: None,
+                root: Root::Own,
             };
             let bracket = Bracket::open();
             let offered = reflected(&c, &r, &j, k(1e-8), band);
@@ -3281,6 +3357,7 @@ mod held_bound_rows {
                 ta: 0.0,
                 tb: core::f64::consts::FRAC_PI_2,
                 bound: None,
+                root: Root::Own,
             };
             slant.found_run(&j, (1.0, r.swing()), band)
         };
@@ -3569,3 +3646,134 @@ mod one_line_rows {
 
 #[cfg(test)]
 mod level_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod root_rows {
+    use super::super::Arm;
+    use super::{Candidate, Curve3, Over, Pose, Root, Span, closed, conic_of, transverse};
+    use geom_core::{Band, Point3, Size, Tol, Vec3};
+
+    /// **A double root of a height over the other's plane is offered as a
+    /// crossing**: a circle standing on the unit circle's plane at
+    /// `(1, 0, 0)`, read by its own height, touches the *plane* there, so
+    /// the pose is [`Pose::Tangent`], and crosses the unit circle square
+    /// on. Red where the candidate is offered as a contact.
+    #[test]
+    fn a_touch_of_the_plane_is_offered_as_a_crossing() {
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let one = Size::fixture(1.0);
+        let upright = Curve3::circle(Point3::new(1.0, 0.0, 1.0), y, one, -z);
+        let flat = Curve3::circle(Point3::origin(), z, one, x);
+        let (a, b) = (
+            Span::new(&upright, (-0.7, 1.0)),
+            Span::new(&flat, (-1.0, 1.5)),
+        );
+        let (ka, kb) = (conic_of(&upright).unwrap(), conic_of(&flat).unwrap());
+        let height = Over::of(&ka, &kb, upright.eval(0.15));
+        let ball = |c: &Curve3<f64>| crate::ExtentBall::of_covered(c.cover().as_ref().ok());
+        let arm = ball(&upright).lever().max(ball(&flat).lever());
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read = transverse((&a, &ka, &kb, &b), &height, arm, &[], band).unwrap();
+        let Pose::Tangent(c) = read else {
+            panic!("a double root of the height: {read:?}")
+        };
+        assert!(c.ta.abs() < 1e-7 && c.tb.abs() < 1e-7, "{c:?}");
+        assert!(matches!(c.root, Root::Crossing), "{c:?}");
+    }
+
+    /// The roots `closed` offers for the line through `at` along `along`,
+    /// `half` either way, and a conic about the origin in `z = 0`, its
+    /// half-axis along `x` first and its span `middle ± 1.5`, `found` the
+    /// conic's angles known.
+    fn offered(
+        (at, along, half): (Point3<f64>, Vec3<f64>, f64),
+        ((a, b), middle): ((f64, f64), f64),
+        found: &[f64],
+        band: Band,
+    ) -> Pose<f64> {
+        let (x, up) = (Vec3::unit_x(), Vec3::unit_z());
+        let frame = geom::Frame::new(Point3::origin(), up, x);
+        let conic = Curve3::Ellipse(geom::Ellipse::new(
+            frame,
+            Size::fixture(a),
+            Size::fixture(b),
+        ));
+        let line = Curve3::Line(geom::Line {
+            origin: at,
+            dir: geom_core::UnitVec3::squared(along),
+        });
+        let (l, k) = (
+            Span::new(&line, (-half, half)),
+            Span::new(&conic, (middle - 1.5, middle + 1.5)),
+        );
+        let known = found.iter().map(|&tb| Candidate {
+            point: conic.eval(tb),
+            ta: (conic.eval(tb) - at).dot(along),
+            tb,
+            bound: None,
+            root: Root::Own,
+        });
+        closed(Arm::LineConic, &l, &k, &known.collect::<Vec<_>>(), band).unwrap()
+    }
+
+    /// **A root is a crossing only where a reading put the curves at an
+    /// angle there** ([`Root::Unread`]). Both roots of a chord are read
+    /// either side of the residual's zero. With one end's meeting known the
+    /// other root is its reflection, read against nothing; where the
+    /// reflection is within the band of the known one on the conic's other
+    /// branch, both roots are read, against nothing too. A touch parted
+    /// about its two roots by a slant
+    /// (`meet_rows::a_touch_parted_about_its_roots_meets_at_both`, where
+    /// `meet` hands both out) decided them no angle either. Red where any
+    /// of the three is offered as a crossing.
+    #[test]
+    fn a_root_no_reading_decided_at_an_angle_says_so() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let tight = Band::new(1e-9, 1.05e-9).unwrap();
+        let (x, y) = (Vec3::unit_x(), Vec3::unit_y());
+        let (half, pi) = (core::f64::consts::FRAC_PI_2, core::f64::consts::PI);
+        let chord = (Point3::new(0.0, 0.5, 0.0), x, 2.0);
+        let unit = ((1.0, 1.0), half);
+        // The thin ellipse's branches `9.6·10⁻⁹` m apart at the line, and its
+        // vertex `1.15·10⁻⁹` past it, so no touch.
+        let (thin, turn) = (((1e-4, 1e-6), 0.0), 4.8e-3_f64);
+        let across = (Point3::new(1e-4 * turn.cos(), 0.0, 0.0), y, 1e-5);
+        let (r, off) = (1e-3, 0.9e-9);
+        let slanted = (Point3::new(0.0, r - off, off), x, 2.0 * r);
+        for (what, pose, roots, unread) in [
+            ("a chord", offered(chord, unit, &[], band), 2, false),
+            (
+                "a reflection",
+                offered(chord, unit, &[5.0 * pi / 6.0], band),
+                1,
+                true,
+            ),
+            (
+                "the other branch",
+                offered(across, thin, &[turn], band),
+                2,
+                true,
+            ),
+            (
+                "a parted touch",
+                offered(slanted, ((r, r), half), &[], tight),
+                2,
+                true,
+            ),
+        ] {
+            let Pose::Generic(offered) = pose else {
+                panic!("{what}: {pose:?}")
+            };
+            assert_eq!(offered.len(), roots, "{what}: {offered:?}");
+            for c in &offered {
+                let as_read = match c.root {
+                    Root::Unread => unread,
+                    Root::Crossing => !unread,
+                    _ => false,
+                };
+                assert!(as_read, "{what}: {c:?}");
+            }
+        }
+    }
+}
