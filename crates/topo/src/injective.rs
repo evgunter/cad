@@ -278,6 +278,11 @@
 //!    presentation holds the strip. At a convex corner a cell may drop a
 //!    strip on each axis, and the cells beside it one each; the cell
 //!    diagonally across holds both.
+//!
+//!    *Not yet*: a cell read by a curve is not taken out to a line beside
+//!    the curve that ends at none of its vertices, so there neither cell
+//!    holds the strip
+//!    (`work/embedgate/a-cell-past-a-line-and-its-neighbour-can-both-leave-unread-the-strip-the-touch-drops.md`).
 //! 2. That cell's pair is asked. The walk clears two cells by their
 //!    distance, read before any widening, and only where it is
 //!    [`Band::escalate`] or more. A meeting inside the strips lies within

@@ -454,6 +454,12 @@ fn the_bar_on_the_meridian_plane_at_f64() {
 /// *Breaks if* that cell is taken out to the line: it then stands past the
 /// corner by the same rounding however small it is, and its pair with the
 /// plane across the corner is halved until the band refuses it.
+///
+/// The count is the whole body's. It moves with where the walk cuts its
+/// cells and with what one cell's reading decides, so a change to either may
+/// move it a little. A count that grows by a cell's halvings to the band, some
+/// forty a pair, is a cell that no split helps: find the pair before the bound
+/// is raised.
 #[test]
 fn a_cut_a_rounding_past_a_reflex_corner_costs_no_depth() {
     let body = bar_ops::<f64>()
@@ -475,7 +481,7 @@ fn a_cut_a_rounding_past_a_reflex_corner_costs_no_depth() {
         },
     );
     assert_eq!(report.verdict, Embedding::Embedded, "{:?}", report.receipt);
-    // 1,065 splits when written.
+    // 1,065 splits when the bound was set.
     assert!(report.receipt.splits < 1_200, "{:?}", report.receipt);
 }
 
