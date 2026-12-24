@@ -844,6 +844,9 @@ numbers are cited from code.
    exactly, or whose seam's two rows differ in weight, which refuses
    `QuadratureUnsupported`
    (`work/quad/a-rational-wall-whose-knots-round-a-lap-on-has-no-volume-across-its-seam.md`).
+   *Not yet*: a rational wall of degree above 64, which refuses
+   `WallDegreeCostly` for the time that it would take
+   (`work/quad/a-rational-wall-past-degree-64-refuses-its-volume-for-its-cost.md`).
    A boundary over more than sixteen laps refuses too, as no face's.
 8. **Linear algebra** is the kernel's own, with a fixed order of
    elimination (`geom-core/src/linalg`), since the result has to repeat

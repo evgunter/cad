@@ -2,11 +2,13 @@
 id: a-spans-blossom-widens-an-enclosure-threefold-per-degree
 kind: issue
 title: A span's Bernstein row widens its enclosures threefold per degree, so a rational spline's speed stops certifying near degree 30
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
 refs: [the-volume-of-a-spline-wall-refuses-above-degree-eleven, a-rational-rims-power-form-has-a-width-floor-that-grows-threefold-per-degree]
+closed: 2026-12-24
+pr: 10431
 ---
 
 Found by LATHE's `lathe/quotient-degree`, asking what stops a rational
@@ -61,3 +63,21 @@ case: a constant row reads an exact zero difference today.
 
 A degree-40 rational Bézier with weights in `[1, 1.5]` meters its speed at
 `Interval`, and the table above is within a few ulps times the degree.
+
+## How it was closed
+
+PR 10431. `pieces::span_row` past degree 11 is `convex_row`: the convex step,
+in two triangles of steps, so its work is the degree's square where
+the difference form's is the cube. Through degree 11 the difference form and
+its bits stand.
+
+**What it reached before the fix** (PR 10431's review, a quarter arc raised by
+factors from 0.875 to 1.25): the acceleration bound was 36 at degree 29 and
+2.7e4 at 33, against 2.75 sampled here, with a speed sup of 171 against 1.66.
+At a 1 mm target
+`nurbs_chord_count` read 19 chords from degree 2 to 25, 53 at 28, 339 at 31
+and 1849 at 33, and refused from 34.
+
+**After it**, at `Interval`, the same arc at degrees 2 to 150, weight spreads
+up to 588: the speed is bounded in `[1.4135, 1.6570]` and the acceleration by
+2.7455 at every one.

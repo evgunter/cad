@@ -77,8 +77,8 @@
 //! **No table of binomials refuses a degree.** Every quotient here is an
 //! exact Bernstein product or an enclosure of one
 //! (`geom_core::spline::derivative`'s module docs, "Binomials"). A high
-//! degree costs time and width, and a product whose binomials pass the
-//! greatest `f64` (degree 1030) is poison, which refuses.
+//! degree costs time, as its square, and a rational direction of degree
+//! above 64 refuses typed for that ([`PatchBoundError::DegreeCostly`]).
 //!
 //! **A wide weight spread at a high degree can refuse.** The
 //! weight power's coefficients are interval enclosures, and a spread
@@ -145,6 +145,9 @@ pub enum PatchBoundError {
     /// surface refuses these already, so a face reaching this bound
     /// carrying one is also a finding.
     NonPositiveWeight,
+    /// A rational direction of degree above 64: a limit of time, and of
+    /// nothing the bound can show.
+    DegreeCostly,
     /// A refinement's knot-insertion chain refused: the narrow-span
     /// decision ([`NARROW_SPAN`](crate::recourse::NARROW_SPAN)), as [`Self::DerivedKnots`] is.
     RefinementFailed,
@@ -157,6 +160,13 @@ pub enum PatchBoundError {
     /// read between two numbers, and its span has none ([`Parts`]).
     WideKnots,
 }
+
+/// The greatest degree in a direction that the quotient statement reads a
+/// patch at, here and for its volume (`crate::props::quad`). It is a limit
+/// of time and not of what the statement can show: a reading's cost grows as
+/// the degree's square, and at this degree a solid with one such wall
+/// takes a few seconds to finish.
+pub(crate) const RATIONAL_DEGREE_MAX: usize = 64;
 
 impl PatchBoundError {
     /// The refusal's prose — one spelling, shared by every consumer
@@ -174,6 +184,11 @@ impl PatchBoundError {
             Self::Crease => {
                 "NURBS face with a sharp crease inside it. Recourse: split the face at the \
                  crease"
+            }
+            Self::DegreeCostly => {
+                "rational NURBS face of degree above 64 in a direction, whose derivative \
+                 bounds take too long to form. Recourse: describe the face at degree 64 or \
+                 below in each direction"
             }
             Self::NonPositiveWeight => {
                 "rational NURBS face with a non-positive or non-finite weight, which \
@@ -460,7 +475,8 @@ pub(crate) fn unit_scaled_weights(n: &NurbsSurface<f64>) -> Cow<'_, NurbsSurface
 /// # Errors
 ///
 /// [`PatchBoundError`] — a C⁰-creased or degree-0 direction, an
-/// illegal rational description.
+/// illegal rational description, a rational direction of degree above 64
+/// ([`PatchBoundError::DegreeCostly`]).
 pub fn patch_cells(n: &NurbsSurface<f64>) -> Result<Vec<PatchCell>, PatchBoundError> {
     cells(&n.included())
 }
@@ -1042,8 +1058,12 @@ fn rational_cells(
 ///
 /// # Errors
 ///
-/// [`PatchBoundError::NonPositiveWeight`].
+/// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::DegreeCostly`].
 fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundError> {
+    let (u, v) = (n.knots_u_f64_interim(), n.knots_v_f64_interim());
+    if u.degree().max(v.degree()) > RATIONAL_DEGREE_MAX {
+        return Err(PatchBoundError::DegreeCostly);
+    }
     // The licence, on f64 STRUCTURE: `NurbsSurface::new` refuses these at
     // the door; re-checked here so THIS bound never reads an unproven
     // weight.
@@ -1072,7 +1092,7 @@ pub(crate) type SpanCell = ((usize, usize), (f64, f64), (f64, f64));
 ///
 /// # Errors
 ///
-/// [`PatchBoundError::NonPositiveWeight`].
+/// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::DegreeCostly`].
 fn quotient_cells_where(
     n: &NurbsSurface<Interval>,
     splits: usize,
@@ -1467,6 +1487,35 @@ pub(crate) mod tests {
                 "weights {c}"
             );
         }
+    }
+
+    /// **A rational degree past the greatest the statement is read at is
+    /// refused, and the refusal's words name it.** An integral patch of
+    /// that degree still reads.
+    #[test]
+    fn a_rational_degree_too_costly_to_read_refuses() {
+        let p = RATIONAL_DEGREE_MAX + 1;
+        let kv = |p: usize| {
+            KnotVector::clamped([vec![0.0; p + 1], vec![1.0; p + 1]].concat(), p).expect("kv")
+        };
+        #[allow(clippy::cast_precision_loss)]
+        let control: Vec<_> = (0..2 * (p + 1))
+            .map(|k| geom_core::Point3::new((k / 2) as f64 / p as f64, (k % 2) as f64, 0.0))
+            .collect();
+        let mut weights = vec![1.0; 2 * (p + 1)];
+        let cells = |weights: &[f64]| {
+            patch_cells(
+                &NurbsSurface::new(kv(p), kv(1), control.clone(), weights.to_vec()).expect("ok"),
+            )
+        };
+        assert!(cells(&weights).is_ok());
+        weights[7] = 1.5;
+        assert_eq!(cells(&weights).unwrap_err(), PatchBoundError::DegreeCostly);
+        assert!(
+            PatchBoundError::DegreeCostly
+                .note()
+                .contains(&format!("above {RATIONAL_DEGREE_MAX}"))
+        );
     }
 
     /// **A high degree certifies on both arms, past the binomials an

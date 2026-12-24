@@ -2316,7 +2316,7 @@ pub fn stretch_pieces<T: Real>(
 ///   `N = A·(A_u×A_v) + c·M̃` for the block's frame `c`.
 ///
 /// Read at [`Interval`] on the part of the
-/// block a cut keeps ([`Self::area_on`], [`Self::flux_second_on`]).
+/// block a cut keeps ([`Self::area_over`], [`Self::flux_second_over`]).
 #[derive(Clone, Debug)]
 pub struct CellMeasureQuotients<T> {
     area: Raised<T, 3>,
@@ -2394,48 +2394,70 @@ pub fn cell_measure_quotients<T: Real>(
 }
 
 impl CellMeasureQuotients<Interval> {
-    /// The area element and its slopes on the part of the block over
-    /// `[a, b]` along each axis given a cut, one piece each: every
-    /// numerator and weight power restricted as
-    /// [`CellFirstQuotients::restrict`] restricts them. The slopes share
-    /// one restricted `W⁴`. `None` on a refused restriction.
+    /// The area element and its slopes on the parts of the block over the
+    /// `u` cut and each `v` cut in turn, one piece each: every numerator
+    /// and weight power restricted as [`CellFirstQuotients::restrict`]
+    /// restricts them, along `u` once for every part. The slopes share one
+    /// restricted `W⁴`. `None` on a refused restriction.
     #[must_use]
-    pub fn area_on(
+    pub fn area_over(
         &self,
-        cuts: (Option<AxisCut>, Option<AxisCut>),
-    ) -> Option<AreaSlopes<Interval>> {
-        let w4 = self.slope_u.denom.restricted(cuts);
-        Some(AreaSlopes {
-            area: piece_on(&self.area, cuts, &self.area.denom.restricted(cuts))?,
-            u: piece_on(&self.slope_u, cuts, &w4)?,
-            v: piece_on(&self.slope_v, cuts, &w4)?,
-        })
+        u: Option<AxisCut>,
+        v: impl IntoIterator<Item = Option<AxisCut>>,
+    ) -> Option<Vec<AreaSlopes<Interval>>> {
+        let on_u = (u, None);
+        let (area, slope_u, slope_v) = (
+            self.area.numer.restricted(on_u),
+            self.slope_u.numer.restricted(on_u),
+            self.slope_v.numer.restricted(on_u),
+        );
+        let w3 = self.area.denom.restricted(on_u);
+        let w4 = self.slope_u.denom.restricted(on_u);
+        v.into_iter()
+            .map(|v| {
+                let w4 = w4.restricted((None, v));
+                Some(AreaSlopes {
+                    area: piece_on(&area, v, &w3.restricted((None, v)))?,
+                    u: piece_on(&slope_u, v, &w4)?,
+                    v: piece_on(&slope_v, v, &w4)?,
+                })
+            })
+            .collect()
     }
 
-    /// `∂_uu` and `∂_vv` of the flux integrand on the part of the block
-    /// a cut keeps, one piece each, over one restricted `W⁵`.
+    /// `∂_uu` and `∂_vv` of the flux integrand on the parts of the block
+    /// over the `u` cut and each `v` cut in turn, one piece each, over one
+    /// restricted `W⁵` ([`Self::area_over`]'s terms).
     #[must_use]
-    pub fn flux_second_on(
+    pub fn flux_second_over(
         &self,
-        cuts: (Option<AxisCut>, Option<AxisCut>),
-    ) -> Option<(QuotientPiece<Interval, 1>, QuotientPiece<Interval, 1>)> {
-        let w5 = self.flux_uu.denom.restricted(cuts);
-        Some((
-            piece_on(&self.flux_uu, cuts, &w5)?,
-            piece_on(&self.flux_vv, cuts, &w5)?,
-        ))
+        u: Option<AxisCut>,
+        v: impl IntoIterator<Item = Option<AxisCut>>,
+    ) -> Option<Vec<(QuotientPiece<Interval, 1>, QuotientPiece<Interval, 1>)>> {
+        let on_u = (u, None);
+        let (uu, vv) = (
+            self.flux_uu.numer.restricted(on_u),
+            self.flux_vv.numer.restricted(on_u),
+        );
+        let w5 = self.flux_uu.denom.restricted(on_u);
+        v.into_iter()
+            .map(|v| {
+                let w5 = w5.restricted((None, v));
+                Some((piece_on(&uu, v, &w5)?, piece_on(&vv, v, &w5)?))
+            })
+            .collect()
     }
 }
 
-/// `q`'s numerator restricted to `cuts`, as one piece over `denom`, the
-/// weight power restricted to the same cuts.
+/// The numerator `numer` restricted to the `v` cut, as one piece over
+/// `denom`, the weight power restricted to the same part.
 fn piece_on<const D: usize>(
-    q: &Raised<Interval, D>,
-    cuts: (Option<AxisCut>, Option<AxisCut>),
+    numer: &Grid<Interval, D>,
+    v: Option<AxisCut>,
     denom: &Grid<Interval, 1>,
 ) -> Option<QuotientPiece<Interval, D>> {
     QuotientPiece::new(
-        q.numer.restricted(cuts).arrays(),
+        numer.restricted((None, v)).arrays(),
         denom.c.iter().map(|w| w.0[0]).collect(),
     )
 }
@@ -3084,10 +3106,18 @@ mod tests {
                 ((s0, s1), (x.min(y), x.max(y)))
             };
             let (cu, cv) = (cut(&mut rng, du), cut(&mut rng, dv));
-            let area = whole.area_on((Some(cu), Some(cv))).expect("the cut's area");
-            let (fuu, fvv) = whole
-                .flux_second_on((Some(cu), Some(cv)))
+            let [area] = &whole
+                .area_over(Some(cu), [Some(cv)])
+                .expect("the cut's area")[..]
+            else {
+                panic!("one cut, one part")
+            };
+            let flux = whole
+                .flux_second_over(Some(cu), [Some(cv)])
                 .expect("the cut's flux");
+            let [(fuu, fvv)] = &flux[..] else {
+                panic!("one cut, one part")
+            };
             // `∂_u^i ∂_v^j` of `A = Σ B w P` and `W = Σ B w` at `(x, y)`.
             let at = |x: f64, y: f64| {
                 let (tu, tv) = ((x - du.0) / (du.1 - du.0), (y - dv.0) / (dv.1 - dv.0));

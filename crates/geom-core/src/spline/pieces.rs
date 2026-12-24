@@ -233,6 +233,11 @@ pub fn blossom<T: Real, V: Copy + Add<Output = V> + Sub<Output = V> + Mul<T, Out
 /// difference form's cost and bits stand.
 const DIFFERENCE_STEP_MAX: usize = 11;
 
+/// The greatest degree [`super::SpanLocate::restrict_windows`] reads by
+/// whole triangles of levels, one a coefficient: its cost is the degree's
+/// cube, and through this degree its bits stand.
+pub(super) const LEVELS_DEGREE_MAX: usize = 28;
+
 /// The span's Bernstein row of degree `active.len() − 1` on
 /// `[u0, u1]`: entry `k` is the [`blossom`] at `(u0^{n−k}, u1^k)`. Past
 /// [`DIFFERENCE_STEP_MAX`] it is [`convex_row`]'s, the same row in exact

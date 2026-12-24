@@ -1468,10 +1468,7 @@ impl QuotientBlocks {
         let edges_u = knot_aligned_cuts(u0, u1, HULL_BLOCKS_PER_SPAN, kv_u.knots());
         let edges_v = knot_aligned_cuts(v0, v1, HULL_BLOCKS_PER_SPAN, kv_v.knots());
         let (cells_u, cells_v) = (span_cells(kv_u, &edges_u)?, span_cells(kv_v, &edges_v)?);
-        let area = cells_u
-            .iter()
-            .flat_map(|u| cells_v.iter().map(|v| measure.area_bounds(u, v)))
-            .collect::<Result<Vec<_>, _>>()?;
+        let area = measure.area_bounds(&cells_u, &cells_v)?;
         Ok(Self {
             edges_u,
             edges_v,
