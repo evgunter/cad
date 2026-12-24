@@ -20,7 +20,17 @@ certified by `geom_brep::ssi::certify` with a fitted image on the patch.
 A 60 × 40 × 30 mm cup, drafted by 5 degrees, its corners rounded at 4 mm,
 opened at `t` = 2 mm. Release build:
 
-RELTABLE
+| | widens to its mouth | narrows to it |
+|---|---|---|
+| the shell | 4.0 to 4.5 s | 4.6 s |
+| the shell of the same cup with sharp corners | 0.06 s | 0.08 s |
+| union with a block across a flat end | 1.2 to 1.3 s | 1.2 to 1.4 s |
+| the same, its rim cut flat first | 0.02 s | 0.02 to 0.03 s |
+| union with a block across a rounded corner | 0.9 to 1.0 s | 0.9 to 1.1 s |
+| the same, its rim cut flat first | 0.03 s | 0.02 to 0.03 s |
+
+The unions are the operation alone. Finishing the result again, measuring it
+and meshing it take each to between 2 and 3.2 s. Two runs, beside a build.
 
 In a debug build `certify_branch` runs 16 times for the cup, 0.6 to 0.75 s
 each, on images of 33 to 37 control points. Most of the rest is in fitting
