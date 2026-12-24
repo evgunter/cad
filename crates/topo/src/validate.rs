@@ -9845,7 +9845,7 @@ pub(crate) fn tier3_local_checks_marked<
     // ring negatively. The reading is `crate::loop_winding`'s, which the
     // boolean join's ring lane and the merge's role assigner decide on as
     // well. A turn that is not read refuses as undecided
-    // (`docs/DESIGN.md` `[topology.tiers]`), and so does a loop that runs
+    // (`docs/DESIGN.md` `[topology.operators]`), and so does a loop that runs
     // every edge both ways: it bounds no region.
     // What passes, and who asks it instead:
     // - a **slit**, a loop that runs back along itself on other edges in
