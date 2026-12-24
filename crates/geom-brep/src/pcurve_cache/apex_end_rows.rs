@@ -406,7 +406,7 @@ fn the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial() {
     else {
         panic!("a net's image on a cone is the projected one")
     };
-    let twin = orthonormal_chart(&si);
+    let twin = si.clone();
     let (ot, et) = projected::chart_frame(&twin).unwrap();
     let Curve3::Nurbs(cn) = &ci else {
         unreachable!("the carrier is a net")
@@ -555,7 +555,7 @@ fn the_apex_parts_whole_bound_holds_its_sampled_miss() {
         else {
             panic!("a net's image on a cone is the projected one")
         };
-        let twin = orthonormal_chart(&si);
+        let twin = si.clone();
         let (ot, et) = projected::chart_frame(&twin).unwrap();
         let Curve3::Nurbs(cn) = &ci else {
             unreachable!("the carrier is a net")
@@ -661,7 +661,7 @@ fn an_apex_end_far_from_zero_cuts_distinctly_and_refuses_at_the_apex_parts_incid
         else {
             panic!("a net's image on a cone is the projected one")
         };
-        let twin = orthonormal_chart(&s);
+        let twin = s.clone();
         let (ot, et) = projected::chart_frame(&twin).unwrap();
         let Curve3::Nurbs(cn) = &c else {
             unreachable!("the carrier is a net")
@@ -744,7 +744,7 @@ fn an_apex_images_sign_decisions_refuse_a_bound_not_positive() {
         panic!("a net's image on a cone is the projected one")
     };
     assert_eq!(image.positivity(), projected::Positivity::Sign);
-    let twin = orthonormal_chart(&si);
+    let twin = si.clone();
     let (ot, et) = projected::chart_frame(&twin).unwrap();
     let Curve3::Nurbs(cn) = &ci else {
         unreachable!("the carrier is a net")
