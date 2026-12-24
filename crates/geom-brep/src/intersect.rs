@@ -818,6 +818,13 @@ impl SectionMargin {
             about: SectionQuestion::Pose,
         }
     }
+
+    /// A margin a row states.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub const fn fixture(reading: Indeterminate, about: SectionQuestion) -> Self {
+        Self { reading, about }
+    }
 }
 
 /// Reads as the reading it holds.
