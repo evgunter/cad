@@ -474,17 +474,19 @@ fn read<T: crate::ScalarLanes>(
             if clear(&piece, &read) {
                 return Ok(Step::Settled);
             }
-            let Some(slope) =
-                slope_row(&piece.num, &piece.den).filter(|row| one_signed(row).is_some())
-            else {
-                return cut(piece, floor, &read).map(Step::Halve);
-            };
-            // The monotone verdict is read only where its own pose holds.
-            if !posed(slope_lever(&piece, &slope)) {
-                return Err(Unsettled::Meter {
-                    row: CompositeRead::Posed.erased(),
+            // The monotone verdict, off the piece's own rows, and only where
+            // its pose holds; off the knot span it is a part of where it is
+            // too short for its own ([`way`]).
+            match slope_row(&piece.num, &piece.den).filter(|row| one_signed(row).is_some()) {
+                Some(slope) if posed(slope_lever(&piece, &slope)) => {}
+                Some(_) => {
+                    return Err(Unsettled::Meter {
+                        row: CompositeRead::Posed.erased(),
+                    }
+                    .into());
                 }
-                .into());
+                None if way(&piece).is_some() => {}
+                None => return cut(piece, floor, &read).map(Step::Halve),
             }
             let is_shallow = |left: Sign, part: &Piece<T>| -> Result<bool, CompositeRefusal> {
                 // Where `L` itself passes the box, a sign decided past the
@@ -1844,7 +1846,8 @@ fn outward_on_span<T: Decide>(
     let whole = |s: T| span.a * (T::one() - s) + span.b * s;
     let ends = (whole(shares.0), whole(shares.1));
     // No rest where the end is the span's own.
-    if !(ends.0.value_channel() < ends.1.value_channel()) {
+    let (from, to) = (ends.0.value_channel(), ends.1.value_channel());
+    if from.partial_cmp(&to) != Some(core::cmp::Ordering::Less) {
         return None;
     }
     let part = |row: &[T]| {

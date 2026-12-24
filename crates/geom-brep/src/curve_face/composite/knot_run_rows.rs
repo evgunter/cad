@@ -17,10 +17,11 @@ use crate::curve_pair::Span;
 
 const ZEROS: [f64; 3] = [1e-6, 1e-9, 1e-12];
 
-/// The plane `z = 0`.
-fn ground<T: geom_core::Decide>() -> Surface<T> {
+/// The plane `z = height`.
+fn ground<T: geom_core::Decide>(height: f64) -> Surface<T> {
+    let origin = Point3::new(T::zero(), T::zero(), T::from_f64(height));
     Surface::Plane {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        frame: geom::Frame::new(origin, Vec3::unit_z(), Vec3::unit_x()),
     }
 }
 
@@ -34,10 +35,10 @@ fn spline(degree: usize, knots: &[f64], xz: &[(f64, f64)]) -> Curve3<f64> {
 }
 
 /// The corner edge of a barrel of four stations: `z` runs evenly from
-/// `−3·at` to `3·(1 − at)`, so it crosses the ground at the parameter `at`,
-/// `x` bulges, and the one inner knot is at a half.
-fn strut(at: f64) -> Curve3<f64> {
-    let z = |t: f64| 3.0 * (t - at);
+/// `3·at` under `ground` to `3·(1 − at)` over it, so it crosses it at the
+/// parameter `at`, `x` bulges, and the one inner knot is at a half.
+fn strut(at: f64, ground: f64) -> Curve3<f64> {
+    let z = |t: f64| 3.0 * (t - at) + ground;
     spline(
         2,
         &[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
@@ -87,14 +88,18 @@ fn only_the_end<T: geom_core::Decide + core::fmt::Debug>(
 fn an_edge_cut_beside_a_knot_meets_the_plane_at_the_cut() {
     fn case<T: crate::ScalarLanes + geom_core::Decide + core::fmt::Debug>() {
         for zero in ZEROS {
-            for at in beside(zero) {
-                let carrier = strut(at).fixture_at(geom_core::lift::Stated(&T::from_f64));
+            // A ground of no exact height rounds the rows.
+            for (at, height) in beside(zero)
+                .into_iter()
+                .flat_map(|at| [(at, 0.0), (at, 0.7)])
+            {
+                let carrier = strut(at, height).fixture_at(geom_core::lift::Stated(&T::from_f64));
                 for (from, to) in [(0.0, at), (at, 1.0)] {
                     let span = Span::new(&carrier, (T::from_f64(from), T::from_f64(to)));
                     only_the_end(
-                        &cross(&span, &ground(), band(zero)),
+                        &cross(&span, &ground(height), band(zero)),
                         &format!(
-                            "ε {zero:e}, cut {:e} from the knot, [{from}, {to}]",
+                            "ε {zero:e}, ground {height}, cut {:e} from the knot, [{from}, {to}]",
                             at - 0.5
                         ),
                     );
@@ -109,13 +114,16 @@ fn an_edge_cut_beside_a_knot_meets_the_plane_at_the_cut() {
 /// **An edge that turns back at the knot is no one run**: it comes up
 /// through the plane, turns at the knot within the band of it, and goes
 /// down again, so it meets the plane twice and no end stands for both. It
-/// refuses, whichever of its ends is near. Red where the pieces are joined
-/// for being short.
+/// refuses, whichever of its ends is near, and though that end stands on
+/// the plane exactly. Red where the pieces are joined for being short.
 #[test]
 fn an_edge_that_turns_back_at_the_knot_is_refused() {
     for zero in ZEROS {
-        for height in [0.1, 0.5, 2.0] {
-            let (near, top) = (-0.4 * zero, height * zero);
+        for (under, height) in [0.1, 0.5, 2.0]
+            .into_iter()
+            .flat_map(|height| [(0.4, height), (0.0, height)])
+        {
+            let (near, top) = (-under * zero, height * zero);
             // Of degree one, so the turn is at the knot; the short piece
             // climbs a metre a unit.
             let short = top - near;
@@ -128,8 +136,11 @@ fn an_edge_that_turns_back_at_the_knot_is_refused() {
                     &[0.0, 0.0, knot, 1.0, 1.0],
                     &[(x[0], z[0]), (x[1], z[1]), (x[2], z[2])],
                 );
-                let got = cross(&Span::new(&carrier, (0.0, 1.0)), &ground(), band(zero));
-                assert!(got.is_err(), "ε {zero:e}, {height} ε up: {got:?}");
+                let got = cross(&Span::new(&carrier, (0.0, 1.0)), &ground(0.0), band(zero));
+                assert!(
+                    got.is_err(),
+                    "ε {zero:e}, from {under} ε under to {height} ε up: {got:?}"
+                );
             }
         }
     }
@@ -149,7 +160,7 @@ fn a_crossing_far_along_the_run_is_its_own() {
             &[0.0, 0.0, knot, 1.0, 1.0],
             &[(0.0, z(0.0)), (knot, z(knot)), (1.0, z(1.0))],
         );
-        let got = cross(&Span::new(&carrier, (0.0, 1.0)), &ground(), band(zero)).unwrap();
+        let got = cross(&Span::new(&carrier, (0.0, 1.0)), &ground(0.0), band(zero)).unwrap();
         let inside: Vec<f64> = got
             .meetings
             .iter()

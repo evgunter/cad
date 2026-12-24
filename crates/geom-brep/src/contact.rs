@@ -4315,32 +4315,37 @@ mod tests {
         case::<Interval>();
     }
 
-    /// **An end span a few ε long hides nothing longer than ε.** The end
-    /// span is `k` ε of metres, at either end of the edge. A crease that
-    /// runs one way over all of it is a crossing at every `k`: the length
-    /// of a knot span is no fact about the faces. One that turns in the end
-    /// span is no one class wherever the span is past ε; under ε the span
-    /// is left out, and the turn it hides is within ε of the edge's end,
-    /// where the vertex stands. Red on the first where a length in the
-    /// band's gap is refused, on the second where it is left out.
+    /// **What an edge leaves of a knot span at its end hides nothing longer
+    /// than ε.** An edge that ends `k` ε of metres past a knot, at either
+    /// end, reads a crease that runs one way as a crossing at every `k`:
+    /// where the edge ends beside a knot is no fact about its faces. Red
+    /// where a length in the band's gap is refused.
+    ///
+    /// Where the row's own knot span is `k` ε long and the crease turns in
+    /// it, no one class is read once it is past ε. Under ε it is left out,
+    /// and the turn it hides is within ε of the edge's end, where the
+    /// vertex stands. Red where a stretch past ε is left out.
     #[test]
     fn an_end_span_a_few_eps_long_is_read_as_it_runs() {
         fn case<T: Decide + Debug>() {
             let flat = off(1.0, [0.0; 3]);
             for k in [0.5, 1.5, 3.0, 9.0, 30.0] {
                 let sliver = k * band().zero();
+                for ends in [(0.0, 1.0 + sliver), (1.0 - sliver, 1.75)] {
+                    let row = Row::of(&[0.0, 1.0, 2.0], &[0.0, 1.0, 2.0], ends);
+                    let steady = row.read::<T>([&flat, &off(-1.0, [0.5; 3])]);
+                    assert!(crossing(&steady), "{k} ε past the knot: {steady:?}");
+                }
                 for (x, turn) in [
                     ([0.0, 1.0, 1.0 + sliver], [0.5, 0.5, -0.5]),
-                    ([-sliver, 0.0, 1.0], [-0.5, 0.5, 0.5]),
+                    ([0.0, sliver, 1.0 + sliver], [-0.5, 0.5, 0.5]),
                 ] {
                     let row = Row::of(&x, &x, (x[0], x[2]));
-                    let steady = row.read::<T>([&flat, &off(-1.0, [0.5; 3])]);
-                    assert!(crossing(&steady), "{k} ε, one way: {steady:?}");
                     let turns = row.read::<T>([&flat, &off(-1.0, turn)]);
                     assert_eq!(
                         matches!(turns, Ok(Contact::Crossing(_) | Contact::Touching)),
                         k < 1.0,
-                        "{k} ε, turning in the end span: {turns:?}"
+                        "a turn in the last {k} ε: {turns:?}"
                     );
                 }
             }
