@@ -2910,9 +2910,11 @@ pub(super) fn apart_bounds<T: geom::StoresFoot>(
         s.carrier().eval(t.max(t0.min(t1)).min(t0.max(t1)))
     };
     let beside = ends.iter().map(|c| held(b, c.tb) - held(a, c.ta));
+    // Both spans are read from one point beside them.
+    let from = held(a, a.params().0);
     let parted = across.chain(beside).map(|dir| {
         let dir = dir.normalize();
-        let ((a0, a1), (b0, b1)) = (ca.range_along(dir), cb.range_along(dir));
+        let ((a0, a1), (b0, b1)) = (ca.range_along(from, dir), cb.range_along(from, dir));
         (b0 - a1).max(a0 - b1)
     });
     ranged.chain(parted).map(|gap| gap - charge).collect()
