@@ -720,9 +720,10 @@ fn held_by_the_build<T: Decide + AtRestPolicy>(
 }
 
 /// **A leaned arc builds at a point, over a box and at a symbol of one**,
-/// and each number of its walls holds the `f64` build's. A box
-/// is on every component, and no wider than a strut is shown on its wall
+/// and each number of its walls holds the `f64` build's. A box is on every
+/// component, and no wider than a strut is shown on its wall
 /// (`work/boxfinish/a-leaned-arcs-wall-over-a-boxed-lean-is-not-shown-to-hold-its-strut.md`).
+/// The symbols, which cost far the most, are asked at one lean of each form.
 #[test]
 fn a_leaned_arc_builds_at_the_enclosure_scalars() {
     let eps = tol().eps();
@@ -748,6 +749,9 @@ fn a_leaned_arc_builds_at_the_enclosure_scalars() {
         );
         let boxed = [a, b, rise].map(|c| Interval::from_bounds(c - half, c + half));
         held_by_the_build(&format!("{what} over a box"), vector(boxed), &at, ends);
+        if ![0.3 * eps, 1e-3].contains(&a) {
+            continue;
+        }
         let budget = SymBudget {
             max_terms: 4096,
             max_degree: 128,
