@@ -620,14 +620,14 @@ impl<T: Real> DraftError<T> {
             } => {
                 f.write_str("at the draft angle ")?;
                 f.cell(Edge(*edge))?;
-                f.write_str(", where ")?;
+                f.write_str(", which ")?;
                 f.cell(Face(*wall))?;
                 f.write_str(" and ")?;
                 f.cell(Face(*neighbour))?;
-                f.write_str(" meet it,")?;
+                f.write_str(" meet,")?;
                 write!(
                     f,
-                    " has no length left, or runs or climbs the other way. Recourse: {}",
+                    " has no length, or runs or climbs backwards. Recourse: {}",
                     Q::Sweep.lever()
                 )
             }
