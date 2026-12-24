@@ -4532,7 +4532,7 @@ impl Stop {
 
 /// **An evaluation a door ran stopped short of its schedule**: canceled
 /// by its caller, or out of its member budget. The door refuses with it
-/// rather than read a prefix as an answer.
+/// rather than read what had settled as an answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stopped {
     /// The caller's token was canceled.
