@@ -449,8 +449,10 @@ fn p5_the_spool_refuses_identically_both_ways_and_names_no_split() {
 /// `refused`, the fillet of `edges` at `r`, with what builds in its place
 /// asked: its whole text.
 fn answered(body: &AtRestBody<f64>, edges: &[EdgeKey], r: f64, refused: BlendRefusal) -> String {
-    what_builds(body, edges, r, refused, tol(), || false)
-        .render(pncad::geom_brep::recourse::Reading::Build)
+    what_builds(body, edges, (r, pncad::quantity::M), refused, tol(), || {
+        false
+    })
+    .render(pncad::geom_brep::recourse::Reading::Build)
 }
 
 /// `body` finished for a blend door, which takes finished bodies only.
