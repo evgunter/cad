@@ -12932,6 +12932,96 @@ mod end_rule_rows {
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
+    /// **And at every scalar**: the row above's line, and the same line stated
+    /// as a cubic, read at `f64`, at `Dual64` and at `Interval`. Each is split
+    /// at the edge, into the face and out of it, and with the edge past the
+    /// crossing none is.
+    ///
+    /// Red, at one scalar or more, where the run is read by a value that the
+    /// scalar does not hold.
+    // bounds: driver — a test row's generic reader, built at each scalar, calling wall_crossing
+    #[test]
+    fn a_joined_run_over_the_faces_edge_reads_alike_at_every_scalar() {
+        use geom_core::{Dual64, Interval, Real as _};
+        fn read<T>(line: &geom::Curve3<f64>, to: f64, lift: &dyn Fn(f64) -> T) -> SpanVerdict<T>
+        where
+            T: geom_core::Bounds
+                + crate::props::AtRestPolicy
+                + geom_brep::curve_face::StoresCrossing,
+        {
+            let tol = Tol::witness();
+            let unit = ((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+            let brick = crate::test_support_fixtures::brick::<T>(unit.0, unit.1, unit.2, tol);
+            let top = crate::test_support_fixtures::face_facing(
+                &crate::test_support_fixtures::brick::<f64>(unit.0, unit.1, unit.2, tol),
+                1.0,
+            );
+            let plane = brick.face(top).unwrap().surface().unwrap().clone();
+            let line = line.fixture_at(geom_core::lift::Stated(lift));
+            wall_crossing(
+                &brick,
+                top,
+                crate::boolean::Operand::B,
+                &plane,
+                &line,
+                lift(0.0),
+                lift(to),
+                Band::linear(tol).unwrap(),
+                &super::door_escalates,
+            )
+            .unwrap()
+        }
+        fn split_at<T: geom_core::Real>(read: &SpanVerdict<T>) -> Option<T> {
+            match read {
+                SpanVerdict::Pierce {
+                    p,
+                    at: super::StandsOn::OnEdge(..),
+                    ..
+                } => Some(p.x),
+                SpanVerdict::NoInterior => None,
+                other => panic!("neither the edge nor nothing: {other:?}"),
+            }
+        }
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        for (from, root, met) in [
+            (180.0, -20.0, true),
+            (-180.0, 20.0, true),
+            (100.0, 50.0, false),
+            (-100.0, -50.0, false),
+        ] {
+            let (run, length): (f64, f64) = (root - from, 0.3);
+            let sin = 0.5 / run.abs();
+            let d = Vec3::new(run.signum() * f64::sqrt(1.0 - sin * sin), 0.0, -sin);
+            let start = Point3::new(from * zero, 0.5, 1.0 + 0.5 * zero);
+            let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+            let knots = geom_core::spline::KnotVector::clamped(
+                vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+                3,
+            )
+            .unwrap();
+            let net = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0].map(|s| start + d * (s * length));
+            let net = geom::NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap();
+            let cubic = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+            for (what, curve, to) in [("line", &line, length), ("cubic", &cubic, 1.0)] {
+                let base = split_at(&read::<f64>(curve, to, &|x| x));
+                let dual = split_at(&read::<Dual64>(curve, to, &|x| Dual64::constant(x)));
+                let boxed = split_at(&read::<Interval>(curve, to, &|x| {
+                    Interval::from_bounds(x, x)
+                }));
+                let at = [
+                    base,
+                    dual.map(|x| x.without_tangent()),
+                    boxed.map(geom_core::interval::certified_hi),
+                ];
+                assert!(
+                    at.iter()
+                        .all(|x| x.is_some() == met && x.is_none_or(|x| x.abs() < 0.1 * zero)),
+                    "{what}, {from} to {root}: {at:?}"
+                );
+            }
+        }
+    }
+
     /// **An edge with both ends on a wall meets the face's side it passes over
     /// beside one of them**: a chord of the unit wall 20 mm long, at a sine of
     /// `10⁻²` to it. It starts half a zero band outside the wall, `20ε` inside

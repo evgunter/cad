@@ -1,0 +1,536 @@
+diff --git a/crates/topo/src/boolean/face_reading.rs b/crates/topo/src/boolean/face_reading.rs
+index a21efe76e..58699d561 100644
+--- a/crates/topo/src/boolean/face_reading.rs
++++ b/crates/topo/src/boolean/face_reading.rs
+@@ -518,7 +518,7 @@ fn on_the_run<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
+ ) -> Result<OnTheTrim<T>, BooleanError> {
+     let from = Stored::at_end(span, end);
+     decided_past(|| {
+-        if leaves_at_the_end(surface, span, &from, band) {
++        if !zz_mut(3) && (zz_mut(4) || leaves_at_the_end(surface, span, &from, band)) {
+             return Ok(OnTheTrim::Apart);
+         }
+         let whose = Whose::End(run);
+@@ -534,7 +534,9 @@ fn past_the_run<T: Decide>(
+     t: T,
+     band: Band,
+ ) -> bool {
++    if zz_mut(1) { return false; }
+     let (carrier, t) = (carrier.value_view(), t.without_tangent());
++    if zz_mut(2) { return before(t, lo) || before(hi, t); }
+     let apart = |end| {
+         gap_clears(
+             (carrier.eval(t) - carrier.eval(end)).norm(),
+@@ -542,6 +544,7 @@ fn past_the_run<T: Decide>(
+             band,
+         )
+     };
++    if zz_mut(12) { return !(before(lo, t) && before(t, hi) && apart(lo) && apart(hi)); }
+     before(t, lo) && apart(lo) || before(hi, t) && apart(hi)
+ }
+ 
+@@ -561,7 +564,7 @@ fn leaves_at_the_end<T: Decide>(
+     band: Band,
+ ) -> bool {
+     let (t0, t1) = geom_brep::curve_face::ascending(span.params());
+-    let step = band.escalate_width().at::<T>() / span.carrier().deriv(from.at()).norm();
++    let step = band.escalate_width().at::<T>() / span.carrier().deriv(from.at()).norm() * if zz_mut(8) { T::from_f64(100.0) } else { T::one() };
+     if !step.is_bounded() {
+         return false;
+     }
+@@ -673,7 +676,13 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
+         return Err(BooleanError::ClassificationInvariant { what });
+     }
+     // A place past an end's root is not on its run.
+-    let until = |s| match whose {
++    let until = |s: T| match whose {
++        // zz mutant 13: not decided apart from the ROOT's end of the run => not on it.
++        Whose::End((lo, hi)) if zz_mut(13) && {
++            let (c, v, e) = (span.carrier().value_view(), s.without_tangent(), stored.at().without_tangent());
++            let root = if before((hi - e).abs(), (lo - e).abs()) { lo } else { hi };
++            !gap_clears((c.eval(v) - c.eval(root)).norm(), <T::Value as Real>::zero(), band)
++        } => Between::Leaves,
+         Whose::End(run) if past_the_run(span.carrier(), run, s, band) => Between::Leaves,
+         Whose::End(_) | Whose::Crossing => stored.until(span, surface, s, band),
+     };
+@@ -754,6 +763,8 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
+     let first = places.iter().position(|a| {
+         places.iter().all(|b| match whose {
+             Whose::Crossing => places.iter().all(|c| !apart(b, c)),
++            Whose::End(_) if zz_mut(5) => places.iter().all(|c| !apart(b, c)),
++            Whose::End(_) if zz_mut(6) => !apart(a, b) || before(from(b), from(a)),
+             Whose::End(_) => !apart(a, b) || before(from(a), from(b)),
+         })
+     });
+@@ -761,7 +772,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
+         return Ok(OnTheTrim::Unread(TrimWhy::Unread(TrimUnread::TwoPlaces)));
+     }
+     if let Some(diag) = stretch
+-        && (matches!(whose, Whose::Crossing) || first.is_none())
++        && (zz_mut(7) || matches!(whose, Whose::Crossing) || first.is_none())
+     {
+         return Ok(OnTheTrim::Unread(
+             diag.map_or(TrimWhy::Unread(TrimUnread::Stretch), TrimWhy::InBand),
+@@ -1059,6 +1070,11 @@ pub(super) fn ball_clear_of_boundary<T: Decide + Bounds>(
+     }
+ }
+ 
++pub(super) fn zz_mut(n: u32) -> bool {
++    static M: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("ZZ_MUT").unwrap_or_default().split(',').filter_map(|s| s.parse().ok()).collect()).contains(&n)
++}
++
+ #[cfg(test)]
+ #[path = "face_reading_rows.rs"]
+ mod face_reading_rows;
+diff --git a/crates/topo/src/boolean/planar_lane_rows.rs b/crates/topo/src/boolean/planar_lane_rows.rs
+index 46caa4dda..e67dd69dc 100644
+--- a/crates/topo/src/boolean/planar_lane_rows.rs
++++ b/crates/topo/src/boolean/planar_lane_rows.rs
+@@ -665,3 +665,133 @@ fn an_arc_through_a_face_and_out_over_its_trim_edge_is_split_at_both_crossings()
+     }
+     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+ }
++
++#[cfg(test)]
++#[allow(clippy::all, clippy::pedantic, warnings)]
++mod zz_body_probe {
++    use super::*;
++    trait M { fn eval_mid_(&self) -> geom_core::Point3<f64>; }
++    impl M for geom::NurbsCurve3<f64> { fn eval_mid_(&self) -> geom_core::Point3<f64> { geom::Curve3::Nurbs(std::sync::Arc::new(self.clone())).eval(0.5) } }
++    /// `prism_over_a_trim_edge`'s prism started on the face's band: its long
++    /// edges begin half a zero band under the face, `run = .5z/sine` before the
++    /// crossing; the brick's side stands `part*run` before the crossing.
++    /// handle: None = lines, Some(h) = the same lines as cubics with P1 at h of the length.
++    fn pair(sine: f64, part: f64, body_past: bool, up: f64, handle: Option<f64>) -> ([crate::AtRestBody<f64>; 2], f64) {
++        let tol = Tol::witness();
++        let z = band().zero();
++        let run = 0.5 * z / sine;
++        let e = Vec3::new(1.0, sine * up, 0.0).normalize();
++        let xy = |along: f64, off: f64| (e.x * along - e.y * off, e.y * along + e.x * off);
++        let pts = [xy(-run, 0.0), xy(0.27, 0.0), xy(0.0, 0.2 )];
++        let mut a = prism_z::<f64>(&pts, -0.3, 0.3, tol).body;
++        let long: Vec<_> = a.edges().map(|(k, _)| k).filter(|&k| {
++            let curve = a.proven_edge(k).certified().unwrap();
++            let (t0, t1) = curve.params();
++            let chord = curve.carrier().eval(t1) - curve.carrier().eval(t0);
++            (chord.norm() - 0.27).abs() < 1e-2 && chord.normalize().dot(e).abs() > 0.9999
++        }).collect();
++        assert_eq!(long.len(), 2);
++        if let Some(h) = handle {
++            for k in long {
++                let curve = a.proven_edge(k).certified().unwrap();
++                let (t0, t1) = curve.params();
++                let (q0, q1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
++                let fwd = (q1 - q0).dot(e) > 0.0;
++                let (s1, s2) = crate::readback::edge_sides(&a, k).unwrap().surfaces();
++                let knots = geom_core::spline::KnotVector::clamped(vec![0.0,0.0,0.0,0.0,1.0,1.0,1.0,1.0], 3).unwrap();
++                let at = if fwd { [0.0, h, 2.0/3.0, 1.0] } else { [0.0, 1.0/3.0, 1.0 - h, 1.0] };
++                let net = at.map(|t| q0 + (q1 - q0) * t);
++                let net = geom::NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap();
++                a.set_edge_curve(k, geom_brep::EdgeCurveSpec {
++                    description: geom_brep::EdgeDescriptionSpec::Intersection {
++                        pair: geom_brep::SurfacePair::new(s1, s2),
++                        selector: geom_brep::CurveSelector::Witness(net.eval_mid_()),
++                    },
++                    carrier: geom::Curve3::Nurbs(std::sync::Arc::new(net)), param_start: 0.0, param_end: 1.0,
++                }, tol).unwrap();
++            }
++        }
++        let c = -part * run;
++        let xs = if part > 100.0 { (-(part - 100.0) * run, -(part - 100.0) * 0.5 * run) } else if body_past { (c, 1.0) } else { (-1.0, c) };
++        let ys = if up > 0.0 { (0.0, 1.0) } else { (-1.0, 0.0) };
++        let ys = if body_past { ys } else { ys };
++        let b = crate::test_support_fixtures::brick::<f64>(xs, ys, (-1.0, 1.0), tol);
++        // overlap by arithmetic: triangle clipped to the brick's rectangle, times .6
++        let mut poly: Vec<(f64, f64)> = pts.to_vec();
++        for (ax, keep_ge, v) in [(0, true, xs.0), (0, false, xs.1), (1, true, ys.0), (1, false, ys.1)] {
++            let f = |p: &(f64, f64)| { let q = if ax == 0 { p.0 } else { p.1 }; if keep_ge { q - v } else { v - q } };
++            let mut out = Vec::new();
++            for i in 0..poly.len() {
++                let (p, q) = (poly[i], poly[(i + 1) % poly.len()]);
++                let (u, w) = (f(&p), f(&q));
++                if u >= 0.0 { out.push(p); }
++                if (u > 0.0 && w < 0.0) || (u < 0.0 && w > 0.0) { let s = u / (u - w); out.push((p.0 + s*(q.0-p.0), p.1 + s*(q.1-p.1))); }
++            }
++            poly = out; if poly.is_empty() { break; }
++        }
++        let area: f64 = (0..poly.len()).map(|i| { let (p, q) = (poly[i], poly[(i+1) % poly.len()]); p.0*q.1 - q.0*p.1 }).sum::<f64>() / 2.0;
++        ([a, b].map(|body| crate::finish(crate::Built::of(body), tol).expect("finished")), area.abs() * 0.6)
++    }
++    #[test]
++    fn zz_body_slow() {
++        let tol = Tol::witness();
++        for sine in [1e-2, 1e-3] { for part in [0.5] { for body_past in [true, false] { for up in [1.0, -1.0] {
++            for handle in [None, Some(1.0/3.0), Some(1e-3), Some(1e-5), Some(1e-7)] {
++                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++                    let ([a, b], lap) = pair(sine, part, body_past, up, handle);
++                    let vol = |b: &crate::AtRestBody<f64>| crate::mass_properties(b, tol, crate::test_support::resolution(1e-6)).ok().and_then(|m| m.met().ok().map(|m| m.volume)).unwrap_or(f64::NAN);
++                    let (va, vb) = (vol(&a), vol(&b));
++                    [("A+B", crate::union(&a, &b, tol), va+vb-lap), ("A-B", crate::subtract(&a, &b, tol), va-lap), ("B-A", crate::subtract(&b, &a, tol), vb-lap), ("A.B", crate::intersect(&a, &b, tol), lap)]
++                        .map(|(n, g, owed)| match g {
++                            Ok(crate::BooleanResult::Body(g)) => { let v = vol(&g.body); if (v-owed).abs() < 1e-6 { format!("{n} right") } else { format!("{n} WRONG {v} owed {owed}") } }
++                            Ok(_) => if owed.abs() < 1e-6 { format!("{n} right(empty)") } else { format!("{n} WRONG empty owed {owed}") },
++                            Err(e) => format!("{n} ref {}", format!("{e:?}").chars().take(110).collect::<String>()),
++                        }).join(" | ")
++                }));
++                println!("BODY sine={sine} past={body_past} up={up} h={handle:?}: {}", r.unwrap_or_else(|_| "panicked in setup/op".into()));
++            }
++        }}}}
++    }
++    /// The brick a bar the run passes over twice; and its sides within the run.
++    #[test]
++    fn zz_body_two() {
++        let tol = Tol::witness();
++        for sine in [1e-3, 1e-4, 1e-5] { for part in [100.4, 100.9, 101.6, 103.0] { for up in [1.0, -1.0] { for handle in [None, Some(1.0/3.0)] {
++            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++                let ([a, b], lap) = pair(sine, part, true, up, handle);
++                let vol = |b: &crate::AtRestBody<f64>| crate::mass_properties(b, tol, crate::test_support::resolution(1e-9)).ok().and_then(|m| m.met().ok().map(|m| m.volume)).unwrap_or(f64::NAN);
++                let (va, vb) = (vol(&a), vol(&b));
++                let slack = 1e-3 * vb;
++                [("A+B", crate::union(&a, &b, tol), va+vb-lap), ("A-B", crate::subtract(&a, &b, tol), va-lap), ("B-A", crate::subtract(&b, &a, tol), vb-lap), ("A.B", crate::intersect(&a, &b, tol), lap),
++                 ("B+A", crate::union(&b, &a, tol), va+vb-lap), ("B.A", crate::intersect(&b, &a, tol), lap)]
++                    .map(|(n, g, owed)| match g {
++                        Ok(crate::BooleanResult::Body(g)) => { let v = vol(&g.body); if (v-owed).abs() < slack { format!("{n} right") } else { format!("{n} WRONG {v} owed {owed} bar {vb:e}") } }
++                        Ok(_) => if owed.abs() < slack { format!("{n} right(empty)") } else { format!("{n} WRONG empty owed {owed}") },
++                        Err(e) => format!("{n} ref {}", format!("{e:?}").chars().take(110).collect::<String>()),
++                    }).join(" | ")
++            }));
++            println!("BODY2 sine={sine} part={part} up={up} h={handle:?}: {}", r.unwrap_or_else(|_| "panicked".into()));
++        }}}}
++    }
++    /// The plane lane's poses, the refusals in full.
++    #[test]
++    fn zz_body_plane() {
++        let tol = Tol::witness();
++        for sine in [1e-1, 1e-2, 1e-3] { for part in [0.3, 0.5, 0.8, 1.0, 1.5] { for past in [true, false] { for up in [1.0, -1.0] {
++            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++                let ([a, b], lap) = pair(sine, part, past, up, None);
++                let vol = |b: &crate::AtRestBody<f64>| crate::mass_properties(b, tol, crate::test_support::resolution(1e-6)).ok().and_then(|m| m.met().ok().map(|m| m.volume)).unwrap_or(f64::NAN);
++                let (va, vb) = (vol(&a), vol(&b));
++                for (n, g, owed) in [("A+B", crate::union(&a, &b, tol), va+vb-lap), ("A-B", crate::subtract(&a, &b, tol), va-lap), ("B-A", crate::subtract(&b, &a, tol), vb-lap), ("A.B", crate::intersect(&a, &b, tol), lap)] {
++                    let said = match g {
++                        Ok(crate::BooleanResult::Body(g)) => { let v = vol(&g.body); if (v-owed).abs() < 1e-6 { "right".to_string() } else { format!("WRONG {v} owed {owed}") } }
++                        Ok(_) => if owed.abs() < 1e-6 { "right".to_string() } else { format!("WRONG empty owed {owed}") },
++                        Err(e) => format!("refused {}", format!("{e:?}").chars().take(300).collect::<String>()),
++                    };
++                    println!("BAT p{sine} {part} {past} {up} 0 {n}: {said}");
++                }
++            }));
++            if r.is_err() { println!("BAT p{sine} {part} {past} {up} 0 all: panicked"); }
++        }}}}
++    }
++}
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 2b8f2f988..43292b265 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -1603,7 +1603,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
+                     // is one of the two pieces' again, and either may meet
+                     // more of the boundary, so both are read against this
+                     // face again.
+-                    SpanVerdict::Pierce { t, p, at } if crossed == 0 => {
++                    SpanVerdict::Pierce { t, p, at } if crossed == 0 && !super::face_reading::zz_mut(9) => {
+                         if let Some(tr) = trace.as_deref_mut() {
+                             tr.accept_last();
+                         }
+@@ -1612,7 +1612,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
+                             (x, tips, x_is, edge_key, &edge),
+                             (y, face),
+                             (t, p, at),
+-                            j,
++                            if super::face_reading::zz_mut(10) { j + 1 } else { j },
+                             (&lying_in, declared),
+                             contacts,
+                             band,
+@@ -4538,7 +4538,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
+                     lying_on(&arc, y, contacts)?.ok_or_else(frontier)
+                 }
+                 // The face's boundary, met on an end's run.
+-                SpanVerdict::Pierce { t, p, at } if !matches!(at, StandsOn::In(_)) => {
++                SpanVerdict::Pierce { t, p, at } if !matches!(at, StandsOn::In(_)) && !super::face_reading::zz_mut(11) => {
+                     Ok(CurvedEvent::Pierce {
+                         t,
+                         p,
+@@ -13105,3 +13105,281 @@ mod spline_blame_rows;
+ #[cfg(test)]
+ #[path = "crossing_review_a.rs"]
+ mod crossing_review_a;
++
++#[cfg(test)]
++#[allow(clippy::all, clippy::pedantic, warnings)]
++mod zz_probe {
++    use super::{SpanVerdict, StandsOn, wall_crossing};
++    use crate::boolean::BooleanError;
++    use geom_core::{Band, Point3, Tol, Vec3, Interval};
++
++    fn cls(z: f64, got: &Result<SpanVerdict<f64>, BooleanError>) -> String {
++        match got {
++            Ok(SpanVerdict::Pierce { p, at, .. }) => format!("Pierce x={:.2}e y={:.3e} z-1={:.2}e {}", p.x / z, p.y, (p.z-1.0)/z, match at { StandsOn::In(_) => "In", StandsOn::OnEdge(..) => "OnEdge", StandsOn::OnVertex(..) => "OnVertex" }),
++            Ok(v) => format!("{v:?}").chars().take(150).collect(),
++            Err(e) => format!("Err {e:?}").chars().take(230).collect(),
++        }
++    }
++    fn top_read(c: &geom::Curve3<f64>, t0: f64, t1: f64) -> Result<SpanVerdict<f64>, BooleanError> {
++        let tol = Tol::witness();
++        let band = Band::linear(tol).unwrap();
++        let body = crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
++        let top = crate::test_support_fixtures::face_facing(&body, 1.0);
++        let plane = body.face(top).unwrap().surface().unwrap().clone();
++        wall_crossing(&body, top, crate::boolean::Operand::B, &plane, c, t0, t1, band, &super::door_escalates)
++    }
++    // Handle: the cubic starts over x = from*z, crosses plane at root*z, |P1-P0| = h.
++    const DIVE: bool = true;
++    fn slow(from: f64, root: f64, h: f64, rev: bool) -> (geom::Curve3<f64>, f64) {
++        let z = Band::linear(Tol::witness()).unwrap().zero();
++        let dir = (root - from).signum();
++        let len = (root - from).abs() * z;
++        let x2 = 1.0 / 3.0;
++        // x = 3h s(1-s)^2 + 3 x2 s^2(1-s) + s^3
++        let xs = |s: f64| 3.0*h*s*(1.0-s)*(1.0-s) + 3.0*x2*s*s*(1.0-s) + s*s*s;
++        let (mut a, mut b) = (0.0, 0.5);
++        for _ in 0..200 { let m = 0.5*(a+b); if xs(m) < len { a = m } else { b = m } }
++        let s = a;
++        // z = 1 + .5z - slope*x : keep planar line height proportional to x near start
++        let sl = 0.5 * z / len;
++        let hts = [0.5*z, 0.5*z - sl*h, 0.5*z - sl*x2, if DIVE { -0.5 } else { 0.5*z - sl*1.0 }];
++        let xsn = [0.0, h, x2, 1.0];
++        let mut ctl: Vec<Point3<f64>> = xsn.iter().zip(hts).map(|(x, q)| Point3::new(from*z + dir*x, 0.5, 1.0 + q)).collect();
++        if rev { ctl.reverse(); }
++        let k = geom_core::spline::KnotVector::clamped(vec![0.0,0.0,0.0,0.0,1.0,1.0,1.0,1.0], 3).unwrap();
++        (geom::Curve3::Nurbs(std::sync::Arc::new(geom::NurbsCurve3::new(k, ctl, vec![1.0;4]).unwrap())), s)
++    }
++    fn spline_read(c: &geom::Curve3<f64>) -> String {
++        let tol = Tol::witness();
++        let band = Band::linear(tol).unwrap();
++        let body = crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
++        let top = crate::test_support_fixtures::face_facing(&body, 1.0);
++        let plane = body.face(top).unwrap().surface().unwrap().clone();
++        let got = wall_crossing(&body, top, crate::boolean::Operand::B, &plane, c, 0.0, 1.0, band, &super::door_escalates);
++        let c = geom_brep::curve_face::cross(&geom_brep::curve_pair::Span::new(c, (0.0, 1.0)), &plane, band);
++        let c = match c { Ok(c) => format!("{:?}", c.meetings.iter().map(|m| m.on_span).collect::<Vec<_>>()), Err(e) => format!("found {:?} windows {:?}", e.found.iter().map(|m| m.on_span).collect::<Vec<_>>(), e.windows).chars().take(260).collect() };
++        format!("{} ## {c}", cls(band.zero(), &got))
++    }
++    #[test]
++    fn zz_slow_start() {
++        let z = Band::linear(Tol::witness()).unwrap().zero();
++        for h in [1.0/3.0, 1e-2, 1e-3, 3e-4, 1e-4, 3e-5, 1e-5, 1e-6, 1e-7, 1e-8, 0.0] {
++            for (from, root) in [(-180.0, 20.0), (180.0, -20.0), (-100.0,100.0), (100.0,-100.0), (-1000.0, 1000.0), (1000.0, -1000.0)] {
++                for rev in [false, true] {
++                    println!("SLOW h={h:e} {from}->{root} rev={rev}: {}", spline_read(&slow(from, root, h, rev).0));
++                }
++            }
++        }
++    }
++    /// A straight run-in whose parametrization starts slowly: P1 at `h` of the length `len`.
++    fn slow_line(from: f64, root: f64, len: f64, h: f64) -> geom::Curve3<f64> {
++        let z = Band::linear(Tol::witness()).unwrap().zero();
++        let dir = (root - from).signum();
++        let sl = 0.5 / (root - from).abs();
++        let ctl: Vec<Point3<f64>> = [0.0, h, 1.0/3.0, 1.0].iter().map(|f| Point3::new(from*z + dir*len*f, 0.5, 1.0 + 0.5*z - sl*len*f)).collect();
++        let k = geom_core::spline::KnotVector::clamped(vec![0.0,0.0,0.0,0.0,1.0,1.0,1.0,1.0], 3).unwrap();
++        geom::Curve3::Nurbs(std::sync::Arc::new(geom::NurbsCurve3::new(k, ctl, vec![1.0;4]).unwrap()))
++    }
++    #[test]
++    fn zz_slow2() {
++        let z = Band::linear(Tol::witness()).unwrap().zero();
++        for len in [100.0, 300.0, 1000.0, 1e4, 1e5] { for h in [1.0/3.0, 0.1, 0.03, 0.01, 3e-3, 1e-3, 1e-4] {
++            for (from, root) in [(-15.0, 25.0), (15.0, -25.0), (-20.0, 10.0), (20.0,-10.0)] {
++                println!("SLOW2 len={len}e h={h:.4} {from}->{root}: {}", spline_read(&slow_line(from, root, len*z, h)));
++            }
++        }}
++    }
++    /// `slow_line` for its first `len`, then on along the same line to `far`, C0 at a triple knot.
++    fn slow_then(from: f64, root: f64, len: f64, h: f64, far: f64) -> geom::Curve3<f64> {
++        let z = Band::linear(Tol::witness()).unwrap().zero();
++        let dir = (root - from).signum();
++        let sl = 0.5 / (root - from).abs();
++        let at = |x: f64| Point3::new(from*z + dir*x, 0.5, 1.0 + 0.5*z - sl*x);
++        let ctl: Vec<Point3<f64>> = [0.0, h*len, len/3.0, len, len+(far-len)/3.0, len+(far-len)*2.0/3.0, far].iter().map(|x| at(*x)).collect();
++        let k = geom_core::spline::KnotVector::clamped(vec![0.0,0.0,0.0,0.0,0.5,0.5,0.5,1.0,1.0,1.0,1.0], 3).unwrap();
++        geom::Curve3::Nurbs(std::sync::Arc::new(geom::NurbsCurve3::new(k, ctl, vec![1.0;7]).unwrap()))
++    }
++    /// A circle in y = 0.5 that starts `high` over the top face's plane (`edge` before the
++    /// brick's side) and leaves the plane past its root at `root`, all in zero bands.
++    #[test]
++    fn zz_circ() {
++        let tol = Tol::witness();
++        let band = Band::linear(tol).unwrap();
++        let z = band.zero();
++        let body = crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
++        let top = crate::test_support_fixtures::face_facing(&body, 1.0);
++        let plane = body.face(top).unwrap().surface().unwrap().clone();
++        for r in [0.3, 1.0, 3.0] { for high in [0.05, 0.1, 0.3, 0.6, 0.9] { for q in [0.0, 1e-6, 1e-5, 1e-4, 1e-3] { for frac in [0.2, 0.5, 0.8] { for s in [1.0, -1.0] { for up in [1.0, -1.0] {
++            let root = r * (-q + f64::sqrt(q*q + 2.0*high*z/r));
++            let edge = frac * root;
++            if edge < 12.0*z || root - edge < 12.0*z { continue; }
++            // down (up = 1): d = (s cos, 0, -up*q)
++            let d = Vec3::new(s * f64::sqrt(1.0 - q*q), 0.0, -up*q);
++            let n = Vec3::new(0.0, 0.0, up);
++            let m = (n - d * n.dot(d)).fixture_unit_() * -1.0;
++            let start = Point3::new(-s*edge, 0.5, 1.0 + up*high*z);
++            let c = geom::Curve3::circle(start + m*r, (m * -1.0).cross(d).fixture_unit_(), geom_core::Size::fixture(r), m * -1.0);
++            let got = wall_crossing(&body, top, crate::boolean::Operand::B, &plane, &c, 0.0, 0.3, band, &super::door_escalates);
++            let k = cls(z, &got);
++            let x = geom_brep::curve_face::cross(&geom_brep::curve_pair::Span::new(&c, (0.0, 0.3)), &plane, band);
++            let x = match x { Ok(c) => format!("{:?}", c.meetings.iter().map(|m| m.on_span).collect::<Vec<_>>()), Err(e) => format!("found {:?} windows {:?}", e.found.iter().map(|m| m.on_span).collect::<Vec<_>>(), e.windows).chars().take(260).collect() };
++            println!("CIRC r={r} high={high} q={q:e} edge={:.0} root={:.0} s={s} up={up}: {} ## {x}", edge/z, root/z, k.chars().take(90).collect::<String>());
++        }}}}}}
++    }
++    fn lifted<T: geom_core::Bounds + crate::props::AtRestPolicy + geom_brep::curve_face::StoresCrossing>(c: &geom::Curve3<f64>, t1: f64, lift: &dyn Fn(f64) -> T) -> String {
++        let tol = Tol::witness();
++        let band = Band::linear(tol).unwrap();
++        let body = crate::test_support_fixtures::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
++        let top = crate::test_support_fixtures::face_facing(&crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol), 1.0);
++        let plane = body.face(top).unwrap().surface().unwrap().clone();
++        let c = c.clone().fixture_at(geom_core::lift::Stated(lift));
++        let got = wall_crossing(&body, top, crate::boolean::Operand::B, &plane, &c, lift(0.0), lift(t1), band, &super::door_escalates);
++        match got {
++            Ok(SpanVerdict::Pierce { p, at, .. }) => format!("Pierce {:?} {}", p.x, match at { StandsOn::In(_) => "In", StandsOn::OnEdge(..) => "OnEdge", StandsOn::OnVertex(..) => "OnVertex" }),
++            Ok(v) => format!("{v:?}"),
++            Err(e) => format!("Err {e:?}"),
++        }.chars().take(170).collect()
++    }
++    #[test]
++    fn zz_scalars() {
++        let z = Band::linear(Tol::witness()).unwrap().zero();
++        for (from, root) in [(180.0, -20.0), (-180.0, 20.0), (100.0, -3.0), (-100.0, -3.0), (100.0, 50.0), (-100.0, -50.0)] {
++            let d: f64 = (root - from) as f64; let sin = 0.5 / d.abs();
++            let l = line(Point3::new(from*z, 0.5, 1.0 + 0.5*z), Vec3::new(d.signum()*(1.0-sin*sin).sqrt(), 0.0, -sin));
++            let cubic = slow_line(from, root, 0.3, 1.0/3.0);
++            // a circle through the same start and root, bending down
++            let q = 1e-3; let s = d.signum();
++            let dir = Vec3::new(s * f64::sqrt(1.0 - sin*sin), 0.0, -sin);
++            let n = Vec3::new(0.0, 0.0, 1.0);
++            let m = (n - dir * n.dot(dir)).fixture_unit_() * -1.0;
++            let circ = geom::Curve3::circle(Point3::new(from*z, 0.5, 1.0 + 0.5*z) + m, (m * -1.0).cross(dir).fixture_unit_(), geom_core::Size::fixture(1.0), m * -1.0);
++            for (what, c, t1) in [("line", &l, 0.3), ("circle", &circ, 0.3), ("cubic", &cubic, 1.0)] {
++                println!("SCAL {what} {from}->{root} f64: {}", lifted::<f64>(c, t1, &|x| x));
++                println!("SCAL {what} {from}->{root} Dual64: {}", lifted::<geom_core::Dual64>(c, t1, &|x| geom_core::Dual64::constant(x)));
++                println!("SCAL {what} {from}->{root} Interval: {}", lifted::<Interval>(c, t1, &|x| Interval::from_bounds(x, x)));
++            }
++        }
++    }
++    #[test]
++    fn zz_slow3() {
++        let z = Band::linear(Tol::witness()).unwrap().zero();
++        for two in [false, true] { for len in [200.0, 300.0, 500.0, 1000.0, 2000.0] { for h in [0.1, 0.05, 0.03, 0.02, 0.01, 5e-3] {
++            for (from, root) in [(11.0, -1.0), (11.0, -5.0), (12.0, -12.0), (14.0, -30.0)] { for s in [1.0, -1.0] {
++                let c = if two { slow_then(s*from, s*root, len*z, h, 0.01) } else { slow_line(s*from, s*root, len*z, h) };
++                println!("SLOW3 two={two} len={len}e h={h:.4} {}->{}: {}", s*from, s*root, spline_read(&c));
++            }}
++        }}}
++    }
++    fn line(p: Point3<f64>, d: Vec3<f64>) -> geom::Curve3<f64> { geom::Curve3::line(p, geom_core::UnitVec3::squared(d)) }
++    #[test]
++    fn zz_gap() {
++        let z = Band::linear(Tol::witness()).unwrap().zero();
++        // boundary near the start / near the root / past it
++        for from in [1.0, 2.0, 5.0, 9.0, 11.0, 15.0, 30.0, 100.0] {
++            for root in [-300.0,-100.0,-30.0,-15.0,-11.0,-9.0,-5.0,-0.5, 0.5, 5.0, 9.0, 11.0, 15.0] {
++                for s in [1.0, -1.0] {
++                    if from - root <= 0.5 { continue; }
++                    let len = (from - root) * z;
++                    let sin = 0.5 * z / len;
++                    if sin > 0.9 { continue; }
++                    let d = Vec3::new(-s * f64::sqrt(1.0 - sin*sin), 0.0, -sin);
++                    let got = top_read(&line(Point3::new(s*from*z, 0.5, 1.0 + 0.5*z), d), 0.0, 0.5);
++                    println!("GAP {from} {root} {s}: {}", cls(z, &got));
++                }
++            }
++        }
++        // corner passed in the gap, then the side
++        for lat in [0.0, 0.5, 2.0, 5.0, 8.0, 12.0, 20.0] {
++            for cross_at in [50.0, 100.0, 400.0] {
++                let root = 2.0 * cross_at; let from = -180.0;
++                let len = (root - from) * z; let sin = 0.5 * z / len;
++                let d = Vec3::new(1.0, lat / cross_at, 0.0).fixture_unit_() ;
++                let start = Point3::new(from*z, -lat*z - (lat/cross_at)*180.0*z, 1.0+0.5*z);
++                let d = d + Vec3::new(0.0,0.0,-sin);
++                let got = top_read(&line(start, d), 0.0, 0.5);
++                println!("CORNER lat={lat} side at {cross_at}: {}", cls(z, &got));
++            }
++        }
++    }
++    trait U { fn fixture_unit_(self) -> Self; }
++    impl U for Vec3<f64> { fn fixture_unit_(self) -> Self { self / self.norm() } }
++
++    struct R(u64);
++    impl R { fn f(&mut self, a: f64, b: f64) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; a + (b-a) * ((self.0 >> 11) as f64 / (1u64<<53) as f64) } }
++
++    /// line and circle across the brick's edge; line and circle across a cap's rim.
++    #[test]
++    fn zz_fuzz() {
++        let tol = Tol::witness();
++        let band = Band::linear(tol).unwrap();
++        let z = band.zero();
++        let (body, cap) = crate::test_support_fixtures::sphere_cap(0.5, tol);
++        let sphere = geom::Surface::Sphere { frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()), radius: geom::Radius::fixture(1.0, tol) };
++        let mut r = R(88172645463325252);
++        let mut tally = std::collections::BTreeMap::<String, usize>::new();
++        for i in 0..4000 {
++            let sgn = if r.f(0.0,1.0) < 0.5 { 1.0 } else { -1.0 };
++            let a = 10f64.powf(r.f(1.2, 3.5)); let b = 10f64.powf(r.f(1.2, 3.5));
++            let high = r.f(0.05, 0.95) * if r.f(0.0,1.0) < 0.5 { 1.0 } else { -1.0 };
++            let sin = high / (a + b);
++            let past = r.f(0.0,1.0) < 0.3; // the boundary past the root instead
++            // start at s=-a (boundary 0) root at +b ; or boundary at a+b+c
++            let c = 10f64.powf(r.f(1.2, 3.5));
++            let bdy = if past { a + b + c } else { a };
++            if past && (c * sin.abs()) > 0.9 { continue; }
++            let lat = r.f(-1.0, 1.0); // heading along the boundary
++            let rev = r.f(0.0,1.0) < 0.5;
++            // on plane
++            {
++                let h = Vec3::new(sgn, lat, 0.0).fixture_unit_();
++                let dx = bdy * h.x.abs();
++                let start = Point3::new(-sgn * dx * z, 0.5, 1.0 + high * z);
++                let d = h * (1.0 - sin*sin).sqrt() + Vec3::new(0.0,0.0,-sin);
++                let c = if rev { line(start + d*0.3, d * -1.0) } else { line(start, d) };
++                let got = top_read(&c, 0.0, 0.3);
++                let k = match &got { Ok(SpanVerdict::Pierce{p, at: StandsOn::OnEdge(..), ..}) if p.x.abs() < z => "edge".into(), o => cls(z, o).split(' ').take(4).collect::<Vec<_>>().join(" ").chars().take(60).collect::<String>() };
++                let k = if k.starts_with("Pierce") { format!("PIERCE-ELSEWHERE") } else { k };
++                println!("CASE {i} planeline past={past} a={a:.0} b={b:.0} c={c:.0} high={high:.2} : {k}", c = 10f64); *tally.entry(format!("plane line past={past} rev={rev} : {k}")).or_default() += 1;
++                // circle: tangent plane dir d at start, curving down (radius 1)
++                let n = Vec3::new(0.0,0.0,1.0);
++                let rr = r.f(0.3, 3.0);
++                let m = (n - d * n.dot(d)).fixture_unit_() * if high > 0.0 { -1.0 } else { 1.0 };
++                // angle such that sag small over the run
++                let circ = Some(geom::Curve3::circle(start + m*rr, (m*-1.0).cross(d).fixture_unit_(), geom_core::Size::fixture(rr), m*-1.0));
++                if let Some(circ) = circ {
++                    let got = top_read(&circ, 0.0, 0.3);
++                    let k = match &got { Ok(SpanVerdict::Pierce{p, at: StandsOn::OnEdge(..), ..}) if p.x.abs() < z => "edge".into(), o => cls(z, o).split(' ').take(4).collect::<Vec<_>>().join(" ").chars().take(60).collect::<String>() };
++                    let k = if k.starts_with("Pierce") { format!("PIERCE-ELSEWHERE") } else { k };
++                    let sg = high.signum(); let (q, w) = (sin.abs(), high.abs()*z); let root = rr*(-q + (q*q + 2.0*w/rr).sqrt()) / z; let past = root < bdy; println!("CASE {i} planecirc past={past} bdy={bdy:.0} root={root:.0} high={high:.2} : {k}"); *tally.entry(format!("plane circle past={past} : {k}")).or_default() += 1;
++                }
++            }
++            // on the sphere: rim at z=.5
++            {
++                let az = r.f(0.3, 6.0);
++                let phi0 = f64::asin(0.5);
++                let down = |phi: f64| Vec3::new(phi.sin()*az.cos(), phi.sin()*az.sin(), -phi.cos());
++                let east = Vec3::new(-az.sin(), az.cos(), 0.0);
++                let up = |phi: f64| Vec3::new(phi.cos()*az.cos(), phi.cos()*az.sin(), phi.sin());
++                let h = (down(phi0) * sgn + east*lat).fixture_unit_();
++                let comp = h.dot(down(phi0)).abs();
++                let root_past = (a + b - bdy) * comp; // signed distance past the rim along sgn*down
++                let phi = phi0 - sgn * root_past * z;
++                let at = Point3::origin() + up(phi);
++                let h = (down(phi) * sgn + east*lat).fixture_unit_();
++                // inward
++                let s = sin.abs();
++                let d = h*(1.0 - s*s).sqrt() - up(phi)*s;
++                let start = at - d*((a+b)*z);
++                let c = if rev { line(start + d*(0.5*s), d * -1.0) } else { line(start, d) };
++                let l = 0.5*s;
++                if l < 3.0*(a+b+c_(&c))*z { continue; }
++                let got = wall_crossing(&body, cap, crate::boolean::Operand::B, &sphere, &c, 0.0, l, band, &super::door_escalates);
++                let k = match &got { Ok(SpanVerdict::Pierce{p, at: StandsOn::OnEdge(..), ..}) if (p.z-0.5).abs() < z => "edge".into(), o => cls(z, o).split(' ').take(4).collect::<Vec<_>>().join(" ").chars().take(60).collect::<String>() };
++                let k = if k.starts_with("Pierce") { format!("PIERCE-ELSEWHERE") } else { k };
++                println!("CASE {i} sphere past={past} rev={rev} a={a:.0} b={b:.0} bdy={bdy:.0} high={high:.2} : {k}"); *tally.entry(format!("sphere line past={past} rev={rev}: {k}")).or_default() += 1;
++            }
++        }
++        for (k, n) in tally { println!("FUZZ {n:5} {k}"); }
++    }
++    fn c_(_: &geom::Curve3<f64>) -> f64 { 0.0 }
++}
