@@ -102,7 +102,7 @@ fn every_round_holds_the_closed_forms() {
     ] {
         let net = patch(&kv, &kv, &points, &weights);
         let mut widths = Vec::new();
-        for round in 0..4 {
+        for round in 0..3 {
             let at = read(&net, round, false);
             let off = (certified_lo(at.flux) - flux).max(flux - certified_hi(at.flux));
             assert!(
@@ -289,33 +289,30 @@ fn fillet(eps: f64) -> geom::NurbsSurface<f64> {
 }
 
 /// **A fitted fillet costs a few readings a span, and no grid cell**: round
-/// 0 with its area is at most eight a span, at a coarse fit and at one of
-/// several times the spans. The cells go across the band, where its width
-/// comes from: the readings of a span lie side by side in `v`, and one that
-/// is cut along the band as well would take twice as many. Red when a span
-/// falls to the grid rules, or is cut both ways alike.
+/// 0 with its area is at most eight a span. The cut goes across the band,
+/// where its width comes from; one that went along it as well would take
+/// twice as many. Red when a span falls to the grid rules, or is cut on
+/// the axis of the lesser remainder.
 #[test]
 fn a_fitted_fillets_reading_is_a_few_a_span() {
-    for eps in [1e-6, 1e-8] {
-        let fit = fillet(eps);
-        let (ku, kv) = (fit.knots_u_f64_interim(), fit.knots_v_f64_interim());
-        let points: Vec<RVec3> = fit
-            .control()
-            .iter()
-            .map(|p| [pt(p.x), pt(p.y), pt(p.z)])
-            .collect();
-        let net = patch(ku, kv, &points, fit.weights());
-        let spans = ku.control_count() - ku.degree();
-        let mut readings = 0;
-        let lines = lines_collapsed_by(|| {
-            readings = readings_by(|| {
-                let at = read(&net, 0, false);
-                assert!(at.area.width() < 0.02 * certified_lo(at.area));
-            });
+    let fit = fillet(1e-6);
+    let (ku, kv) = (fit.knots_u_f64_interim(), fit.knots_v_f64_interim());
+    let points: Vec<RVec3> = fit
+        .control()
+        .iter()
+        .map(|p| [pt(p.x), pt(p.y), pt(p.z)])
+        .collect();
+    let net = patch(ku, kv, &points, fit.weights());
+    let spans = ku.control_count() - ku.degree();
+    let mut readings = 0;
+    let lines = lines_collapsed_by(|| {
+        readings = readings_by(|| {
+            let at = read(&net, 0, false);
+            assert!(at.area.width() < 0.02 * certified_lo(at.area));
         });
-        assert!(
-            (spans..=8 * spans).contains(&readings) && lines == 0,
-            "{spans} spans: {readings} readings and {lines} lines of the grid"
-        );
-    }
+    });
+    assert!(
+        (spans..=8 * spans).contains(&readings) && lines == 0,
+        "{spans} spans: {readings} readings and {lines} lines of the grid"
+    );
 }

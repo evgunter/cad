@@ -1,11 +1,11 @@
 ---
 id: a-fitted-faces-volume-is-its-area-pass-at-seconds-a-reading
 kind: issue
-title: A fitted face's volume still takes seconds, and for an offset's fit most of it is the area pass's midpoints
+title: A fitted offset's volume still takes seconds, most of it the area pass's midpoints, which the high-order rule could read
 status: open
 opened: 2026-12-24
 priority: P2
-cost: M
+cost: E
 ---
 
 
@@ -28,26 +28,19 @@ Release, a 4-core cloud container, one run each.
   rectangles: 3.0 s a reading. The area pass is 82% of it, and 66% is
   `Certification::between`, the de Boor step at the area's midpoints. The
   exact flux rule is 15%.
-- **A blend's fit** (`fit_blend_spec` on `canal/band-fit`: a fillet
-  between two crossing cylinders, cubic along, one rational quadratic
-  across) takes the rational lane, at 38 ms a span: round 0 alone is
-  1.2 s at 35 × 3 points (ε 1e-6), and 7.3 s and 9.7 s at 180 × 3 and
-  257 × 3 (ε 1e-9). The area is about three quarters of it: the midpoints
-  42%, and the pads of its hull blocks (`MeasureCells::area_bounds`) 30%.
-  The flux hulls (`MeasureCells::block_hulls`) are 18%.
-- The same blends as chamfers are polynomial, and cost 0.05 to 0.06 s and
-  0.28 to 0.37 s.
+- **A blend's chamfer**, cubic along and linear across: 0.05 to 0.06 s
+  at ε 1e-6, and 0.28 to 0.37 s at 1e-9 (131 and 197 points along).
 
-**The fillet's flux is no narrower for its spans.** Round 0 encloses it
-to 4.1e-10 m³ at 35 points along and to 3.8e-10 at 257, since the width
-that is left is the one span's across the band. A round halves the cells
-both ways all the same.
+A blend's fillet is rational, and is read by the high-order rule
+(`props/quad/ellipse.rs`): 0.24 s at 257 × 3 points, where the grid took
+9.7 s.
 
 ## Owed
 
-A cheaper area cell or a higher-order area rule, as
-`the-area-pass-at-32-cells-a-span-halves-a-one-span-faces-resolution`
-asks for a one-span face, at an enclosure no wider than today's. The grid
-itself is a decision (O6, `crates/geom-brep/README.md`). A fit with fewer
-knots costs less by as much
+The high-order rule reads a rational cell's area no wider than the grid's,
+at a few readings of 81 nodes for the grid's 1,024 midpoints. A polynomial
+patch is one whose weight is one, so the rule serves it as it stands where
+both degrees are at most four. What is owed is to read this lane's area by
+it, cell by cell, and the grid where it declines. The flux keeps its exact
+rule. A fit with fewer knots costs less by as much
 (`work/encl/an-offset-fit-keeps-every-knot-it-refined-to.md`).

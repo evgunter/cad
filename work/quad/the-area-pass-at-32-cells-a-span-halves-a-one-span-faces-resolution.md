@@ -24,3 +24,12 @@ A higher-order area rule (the flux's Taylor remainder has one; the area's Lipsch
 ## The hull blocks, the same trade
 
 `HULL_BLOCKS_PER_SPAN = 4` (`cells.rs`): a one-span face had 8 blocks a direction and has 4, so its Taylor-remainder hulls and its area pads are read over wider blocks. At the work wall (a one-span face's round 7) the composite arm's one-span carriers are about 2× wider than they were: the R = 2 m quarter torus 4.687e-8 → 9.301e-8 m, the unit sphere octant 2.920e-8 → 5.794e-8 m (`review_r1_rational_probes`' pins, ε = 1e-12). Both still certify the 1.024e-6 m default target, by 11× and 18×. At 2 blocks a span the whole 9 × 9 torus's at-rest gate cost 1.7 s against 2.6 s at 4 under the per-span-cell wall this PR first carried (2.35 s at 4 under the per-face wall; main: 1.86 s), but the one-span carriers are 3.5× wider, and the extreme-weight hypar's area width (38 against a 6 m perimeter) trips the A2 tripwire at ε = 1e-6, a release panic; at 8, about 5 s.
+
+## The rational half is met (CANAL, `canal/band-measure`, 2026-12-24)
+
+A rational cell of degree at most four is read by the high-order rule of
+`props/quad/ellipse.rs`, whose area is no wider than the grid's and
+usually ten times narrower or more. It is of second order without a kink,
+since it takes the root out: `|M| = (|M|²/σ + σ)/2 − (|M| − σ)²/(2σ)`.
+What is left of this row is the polynomial lane, and the cells that the
+rule declines.
