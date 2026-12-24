@@ -459,7 +459,7 @@ impl<T: Decide> Located<T> {
         if self.undecided.is_empty() {
             return None;
         }
-        undecided_over(&self.undecided, run, span.speeds().1.get(), band)
+        undecided_over(&self.undecided, run, span.speed_sup().get(), band)
     }
 }
 
@@ -545,7 +545,7 @@ pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Ban
     let Some(reach) = escalation_reach(span, band) else {
         return vec![(t0, t1)];
     };
-    let speed = span.speeds().0.get();
+    let speed = span.speed_inf().get();
     let held = |(lo, hi): (T, T)| {
         let (a, b) = (lo.max(t0), hi.min(t1));
         let before = (t0, (t0 + reach).min(t1));

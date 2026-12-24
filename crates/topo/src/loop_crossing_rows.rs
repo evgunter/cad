@@ -741,7 +741,7 @@ fn only_undecided<T: geom_core::Bounds + AtRestPolicy>(body: &Body<T>) -> bool {
 // at f64 and Interval, calling the arm at its own bound
 fn a_corners_two_arcs_meeting_again<T: geom_core::Bounds + AtRestPolicy>(scalar: &str) {
     let eps = tol().eps();
-    let fine = scalar == "Interval" && eps <= 1e-12;
+    let fine = scalar == "Interval" && eps <= test_utils::least_eps();
     // A circle, and an ellipse no circle: the two arms that read a pair of
     // coplanar conics.
     for (name, other) in [("circle", (2.0, 2.0)), ("ellipse", (1.9, 1.7))] {

@@ -73,7 +73,7 @@ fn band() -> Band {
 /// The rates [`clusters`] reads: the speed bound and the curvature bound.
 fn rates(c: &Curve3<f64>) -> (geom_core::SupSpeed<f64>, f64) {
     (
-        geom::carrier_speed::speed_range(c).1,
+        geom::carrier_speed::speed_sup(c),
         geom::carrier_speed::curvature_hi(c),
     )
 }

@@ -69,6 +69,8 @@ mod a_point_reads_its_foot_on_an_axis_to_its_own_digits;
 mod a_two_sided_reading_is_the_bands_alone;
 #[path = "a_value_with_no_expression_is_named_where_it_was_minted.rs"]
 mod a_value_with_no_expression_is_named_where_it_was_minted;
+#[path = "admission_families.rs"]
+mod admission_families;
 #[path = "ambiguity_k_env.rs"]
 mod ambiguity_k_env;
 #[path = "band_tolerance.rs"]
