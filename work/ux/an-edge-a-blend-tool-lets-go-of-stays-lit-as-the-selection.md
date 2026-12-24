@@ -2,10 +2,13 @@
 id: an-edge-a-blend-tool-lets-go-of-stays-lit-as-the-selection
 kind: issue
 title: an edge or a face a second click lets go of stays lit, as the selection, so it looks held still
-status: open
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-picks
+closed: 2026-12-24
+pr: 10254
 ---
 
 
@@ -25,3 +28,7 @@ faces, do the same.
 
 **Done when** what a second click lets go of is no longer lit once the
 pointer leaves it.
+
+## Closed (2026-12-24)
+
+PR 10254. What is let go of leaves the one body it was on selected.

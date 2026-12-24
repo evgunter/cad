@@ -43,6 +43,14 @@ use geom_core::{Band, COINCIDENCE_RECOURSE, Decide, Indeterminate, Margin, Point
 
 use crate::ssi::ChartAxis;
 
+geom_core::decisions! {
+    /// Where an iso row stands in its chart's domain.
+    pub enum IsoRow {
+        /// The row is an end of the domain.
+        AtDomainEnd,
+    }
+}
+
 /// The `u = 0` (`end = false`) or `u = 1` (`end = true`) boundary
 /// iso-curve of a clamped surface: the first/last u-row of the control
 /// net over `knots_v`, weights matching.
@@ -321,7 +329,7 @@ impl<T: Real> std::error::Error for IsoRowError<T> {}
 /// chart's own end knot rather than the parameter it came in with.
 ///
 /// The coincidence `at = a₀` / `at = a₁` is a named margined decide
-/// (`iso_row_at_domain_end`), not an equality: a stored parameter and a
+/// (`IsoRow::AtDomainEnd`), not an equality: a stored parameter and a
 /// held end knot are two values, and asking whether they name the same
 /// chart line is a question with a band. The parameter gap is metered at
 /// the chart's sup stretch along the axis ([`NurbsSurface::stretch_sup`]),
@@ -358,8 +366,10 @@ pub fn iso_boundary_row<T: Decide>(
         // span-end-gap: sup — metered at the chart's sup stretch, so a Zero is within the band in
         // arc and reads as the domain's end soundly
         let margin = Margin::metered_sup(at - end, stretch);
-        let sign = decide("iso_row_at_domain_end", margin, band)
-            .map_err(|source| IsoRowError::Escalated { source })?;
+        let sign =
+            decide(IsoRow::AtDomainEnd, margin, band).map_err(|source| IsoRowError::Escalated {
+                source: source.erased(),
+            })?;
         Ok(sign == Sign::Zero)
     };
     let end = if is_end(h0)? {

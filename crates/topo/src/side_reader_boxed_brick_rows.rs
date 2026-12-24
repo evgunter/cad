@@ -11,12 +11,13 @@
 //!
 //! No door builds a brick whose side differs across its box: such a box
 //! holds a member with a cap on its twin, and the edge between the caps
-//! refuses its own span there (`interval_span_forward`).
+//! refuses its own span there (`geom_brep::IntervalSpan::Forward`).
 
 #![allow(clippy::expect_used, clippy::panic)]
 
 use super::*;
 use crate::construction::FaceSurface;
+use crate::side_reader::SideAtInfinityRead;
 use crate::test_support_fixtures::{FaceGeometry, brick, prism_ops};
 use geom::Surface;
 use geom_core::{Interval, ParamSymbol, Real as _, Sym, SymBudget, SymRules, Tol};
@@ -346,7 +347,7 @@ fn beside(a: usize, c: usize, hi: f64, margin: f64) -> ([f64; 3], [f64; 3]) {
 /// With the read door shut (`read_door` off in `SymRules::shipped`) the
 /// ray's gap from the edge is an enclosure from zero up over the box,
 /// though no member's ray comes near it, and each ray is set aside on
-/// the edge's own row (`side_at_infinity_edge`). With the door open (the
+/// the edge's own row (`SideAtInfinityRead::Edge`). With the door open (the
 /// shipped session) the gap is read on its expression, where the box's
 /// parameter cancels as it does in every member, so the gap is decided
 /// and no ray is set aside at the edge. In both sessions no ray reads
@@ -414,7 +415,7 @@ fn a_ray_beside_a_moving_silhouette_edge_is_set_aside_at_it() {
                             "{what}: the side no member has: {boxed}"
                         );
                         let at_the_edge = boxed.starts_with("Ok(SetAside(Crossing(")
-                            && boxed.contains("side_at_infinity_edge");
+                            && boxed.contains(SideAtInfinityRead::Edge.key());
                         assert_eq!(
                             at_the_edge,
                             door == "shut",
@@ -518,7 +519,10 @@ fn member(top: f64) -> Body<f64> {
 /// Whether the enclosure of `x` holds `value` and is no wider than
 /// `width`, as the reason it does not.
 fn held(x: Boxed, value: f64, width: f64) -> Result<(), String> {
-    let (lo, hi) = (geom_core::Bounds::lo(x), geom_core::Bounds::hi(x));
+    let (lo, hi) = (
+        geom_core::test_support::RawEnds::lo(x),
+        geom_core::test_support::RawEnds::hi(x),
+    );
     if lo <= value && value <= hi && hi - lo <= width {
         Ok(())
     } else {
@@ -561,7 +565,7 @@ fn a_moving_caps_turn_is_as_narrow_as_a_members() {
         }
         for half in HALVES {
             let turn = over_lined(half, |body, _| {
-                let (face, normal) = top_cap(body, geom_core::Bounds::lo);
+                let (face, normal) = top_cap(body, geom_core::test_support::RawEnds::lo);
                 let height = crate::face_normal::face_plane(body, face)
                     .expect("a cap is planar")
                     .origin
@@ -601,7 +605,7 @@ fn a_moving_caps_aim_is_stepped_by_its_members_step() {
     );
     for half in HALVES {
         let aim = over_lined(half, |body, _| {
-            let (face, normal) = top_cap(body, geom_core::Bounds::lo);
+            let (face, normal) = top_cap(body, geom_core::test_support::RawEnds::lo);
             loop_aim(body, face, normal).expect("a brick's cap aims")
         });
         for (axis, got, want, width) in [

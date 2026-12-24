@@ -42,3 +42,10 @@ A fourth waits behind another refusal: `low_cost_robot/gripper_trigger.step`
 cylinder and a torus, once
 `an-edge-refusal-reports-a-distance-that-follows-the-band` is fixed (seen
 with that fix tried locally, 2026-12-23).
+
+## Two poses our own exports reach (2026-12-23, PR 10224)
+
+Each has its own row: a swept pipe's bend
+(`a-swept-pipes-bend-refuses-to-re-import-where-it-leaves-tangent`), and a
+revolved blend beside a cone or another blend
+(`a-revolved-blend-beside-a-cone-or-another-blend-refuses-to-re-import`).
