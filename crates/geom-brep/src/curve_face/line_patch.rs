@@ -1048,7 +1048,23 @@ pub fn read<T: Decide>(
     chart: &NurbsSurface<T>,
     band: Band,
 ) -> Result<Vec<PatchCrossing<T>>, PatchRefusal<T>> {
-    read_measured(line, span, chart, band, &mut Measure::default())
+    let mut m = Measure::default();
+    let read = read_measured(line, span, chart, band, &mut m);
+    if std::env::var_os("SCREWDBG").is_some() && chart.screw().is_some() {
+        eprintln!(
+            "RAY visits {} depth {} {} from {:?} along {:?}",
+            m.visits,
+            m.depth,
+            match &read {
+                Ok(f) => format!("crossings {}", f.len()),
+                Err(PatchRefusal::Whole(_)) => "whole refused".into(),
+                Err(PatchRefusal::Stretches { unread, .. }) => format!("unread {}", unread.len()),
+            },
+            line.origin,
+            line.dir.get()
+        );
+    }
+    read
 }
 
 /// **Why a found crossing's closing stopped** (the walk's `closed`).
