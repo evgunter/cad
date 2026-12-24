@@ -9,7 +9,7 @@
 //! no second band and no f64 extraction from `T` is ever needed. Each
 //! predicate's margin and lever arm are documented at its definition.
 //!
-//! The pair-contact classification ([`pair_contacts`]) is the closed-form
+//! The pair-contact classification ([`closed_contacts`]) is the closed-form
 //! simplicity core: line/line, line/arc, arc/arc, all exact. Its outcome
 //! vocabulary: a **crossing** (transversal interior contact), a
 //! **touch** (isolated contact at a segment endpoint, found by reading
@@ -2474,6 +2474,7 @@ pub(crate) fn pair_contacts<T: Decide>(
 
 /// A segment a row built as a line or a circular arc.
 #[cfg(test)]
+#[allow(clippy::panic, reason = "a row states its own segments")]
 fn closed<T: Real>(seg: &Seg<T>) -> Closed<'_, T> {
     Closed::of(seg).unwrap_or_else(|| panic!("a line or a circular arc"))
 }
