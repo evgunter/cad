@@ -914,9 +914,18 @@ fn grown(r: &mut Rng, state: TipState, steps: &[Step<f64>]) -> Step<f64> {
             step(r, verb, state)
         }
         2 if state == TipState::DirectedPoint => Step::LineTo(Target::Start),
+        // At a directed tip `arc_to`'s mode `End` is drawn as often as a
+        // verb: it is the one arc leg there that runs to a target, and
+        // few chains close without it.
         _ => {
-            let verb = verbs[r.below(verbs.len())];
-            step(r, verb, state)
+            let directed = matches!(state, TipState::DirectedPlain | TipState::DirectedIncoming);
+            match verbs.get(r.below(verbs.len() + usize::from(directed))) {
+                Some(&verb) => step(r, verb, state),
+                None => {
+                    let k = TargetKind::ALL[r.below(3)];
+                    Step::ArcTo(ArcData::End { target: tgt(r, k) })
+                }
+            }
         }
     }
 }

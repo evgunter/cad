@@ -24,11 +24,11 @@ use common::{
 use geom_core::Point2;
 use geom_core::Tol;
 use profile::lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
+use profile::{ArcData, End, RawLoop};
 use profile::{
     Bulge, Open, ProfileLoop, Segment, Start, Step, Target, Verb, circle, circle_split, replay,
     test_support::bulge_loop,
 };
-use profile::{ArcData, End, RawLoop};
 
 /// The coarse bucket a census row falls in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
