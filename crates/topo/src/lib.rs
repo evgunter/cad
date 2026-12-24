@@ -301,6 +301,9 @@ mod review_d18_probes;
 #[cfg(test)]
 mod review_d21_probes;
 #[cfg(test)]
+#[allow(warnings, clippy::all)]
+mod review_p5_drive;
+#[cfg(test)]
 mod review_m0_pr7;
 #[cfg(test)]
 mod review_m1_pr1;
