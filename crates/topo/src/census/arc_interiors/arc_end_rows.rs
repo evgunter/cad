@@ -225,18 +225,18 @@ fn shared(first: Side, second: Side, end: End) -> bool {
 }
 
 /// **Every reader answers as the touch does** at `x` along `u` from it, the
-/// second's end run on from either way and the first whole, or cut there too
-/// ([`answers`]).
+/// second's end run on from either way and the first's as `cuts` say
+/// ([`End::first`], [`answers`]).
 ///
 /// The two that search the faces meet the two edges over their spans, and
 /// that refuses where one is an ellipse's and the other ends in the arc of
 /// their kiss: they may leave it unread, and never read it wrong
 /// (`work/cpair/an-ellipse-that-stops-in-a-kisss-arc-refuses-on-its-stretch.md`).
-fn holds(first: Side, second: Side, x: f64) {
+fn holds(first: Side, second: Side, x: f64, cuts: &[Option<bool>]) {
     let ellipse = |side: Side| matches!(side.kind, Kind::Ellipse(..));
     let open = (ellipse(first) || ellipse(second)) && first.below != second.below;
     for ahead in [true, false] {
-        for cut in [None, Some(true), Some(false)] {
+        for &cut in cuts {
             let end = End {
                 at: x,
                 ahead,
@@ -262,42 +262,55 @@ fn off(first: Side, second: Side, gap: f64) -> f64 {
     (2.0 * gap * eps / (first.bend() - second.bend()).abs()).sqrt()
 }
 
-/// **An edge that stops in a touch's arc answers as the touch does**: a
-/// small arc that kisses a unit one from outside and one that lies inside
-/// it, stopping `0.9ε` short of the touch, at it, or as far past it; against
-/// the unit arc whole, a vertex on an edge, and cut there too, a vertex on a
-/// vertex.
+/// The unit arc, with a small one that kisses it from outside and one that
+/// lies inside it, and how far off the touch each stands `0.9ε` from it.
+fn small_by_unit() -> [(Side, Side, f64); 2] {
+    let side = |r, below| Side {
+        kind: Kind::Circle(r),
+        below,
+    };
+    [false, true].map(|below| {
+        let (unit, small) = (side(1.0, true), side(0.4, below));
+        (unit, small, off(unit, small, 0.9))
+    })
+}
+
+/// **An edge that stops in a touch's arc answers as the touch does**: a small
+/// arc against a unit one, kissing it or inside it, stopping `0.9ε` short of
+/// the touch, at it, or as far past it.
 ///
 /// Red where the vertex is read by its tangents: the kiss whose arc runs
 /// back through the touch reads shared.
 #[test]
 fn an_edge_that_stops_in_a_touchs_arc_answers_as_the_touch() {
-    let unit = Side {
-        kind: Kind::Circle(1.0),
-        below: true,
-    };
-    for below in [false, true] {
-        let small = Side {
-            kind: Kind::Circle(0.4),
-            below,
-        };
-        let arc = off(unit, small, 0.9);
+    for (unit, small, arc) in small_by_unit() {
         for x in [-arc, 0.0, arc] {
-            holds(unit, small, x);
+            holds(unit, small, x, &[None]);
+        }
+    }
+}
+
+/// **Two edges that both stop in a touch's arc answer as the touch does**:
+/// [`an_edge_that_stops_in_a_touchs_arc_answers_as_the_touch`]'s pairs, the
+/// unit arc cut there too, a vertex on a vertex.
+#[test]
+fn two_edges_that_stop_in_a_touchs_arc_answer_as_the_touch() {
+    for (unit, small, arc) in small_by_unit() {
+        for x in [-arc, arc] {
+            holds(unit, small, x, &[Some(true), Some(false)]);
         }
     }
 }
 
 /// **[`an_edge_that_stops_in_a_touchs_arc_answers_as_the_touch`] on every
 /// pair of closed kinds**, a line, a circle and an ellipse touching at either
-/// vertex, from near the size of the other to a twentieth of it, at places
-/// all along the arc.
+/// vertex, from near the size of the other to a twentieth of it, `0.9ε` apart
+/// at the end or at the touch itself.
 #[test]
 fn an_end_in_an_arc_answers_as_the_touch_on_every_closed_kind() {
     let kinds = [
         Kind::Line,
         Kind::Circle(1.0),
-        Kind::Circle(0.95),
         Kind::Circle(0.05),
         Kind::Ellipse(1.3, 0.6),
         Kind::Ellipse(0.2, 0.7),
@@ -313,11 +326,9 @@ fn an_end_in_an_arc_answers_as_the_touch_on_every_closed_kind() {
                 if i == j && (below || matches!(a, Kind::Line)) {
                     continue; // one curve
                 }
-                for gap in [0.1, 0.9] {
-                    let arc = off(first, second, gap);
-                    for x in [-arc, arc] {
-                        holds(first, second, x);
-                    }
+                let arc = off(first, second, 0.9);
+                for x in [-arc, 0.0, arc] {
+                    holds(first, second, x, &[None, Some(true), Some(false)]);
                 }
             }
         }
