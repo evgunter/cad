@@ -2,10 +2,12 @@
 id: a-parts-names-read-at-a-colliding-id-attribute-to-a-host-feature
 kind: issue
 title: A part copy's faces, at a host-colliding id, are attributed to the host's feature by tree::feature_of and lit by marks::focus
-status: open
+status: closed
 opened: 2026-11-25
 priority: P2
 cost: M
+closed: 2026-12-24
+pr: 10107
 ---
 
 
@@ -91,3 +93,7 @@ picture face.png                 # both pins lit
 This makes the row an everyday one: any part used twice. The words that the
 same click puts in the pane are
 `work/ux/a-clicked-face-of-an-added-part-is-said-as-not-in-this-document.md`.
+
+## Closed (2026-12-24)
+
+PR 10107. A pick's feature is asked of where its name is read, so a copy's face marks, lights and offers no feature of the host. What a delete in the host does to such a name is refs' `a-part-name-in-the-host-is-spelled-in-the-parts-ids`.
