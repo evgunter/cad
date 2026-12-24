@@ -1,0 +1,22 @@
+Review evgunter/cad PR 10683 (a Rust B-rep CAD kernel), frozen head a0a8a86a5a1fba02aa0f4cb8ff2f55c5f8894166 (`git fetch origin refs/pull/10683/head`), base `main`: `git diff 284336fd949dd7723f8e6e3f8c75f91239933168...a0a8a86a5a1fba02aa0f4cb8ff2f55c5f8894166`. Check out that exact commit. Don't read the commit log.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (from origin/main; it is the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/10683 --jq .body`); `crates/topo/src/link/README.md` whole; then `crates/topo/src/link/second_order.rs` `lenses`, `pair`, `held`, `parted`, `overlap`, `less_wedge`, `one_wedge`, `kind`, `parts`; and in `crates/topo/src/link.rs` `rest::lensed` and who calls it.
+
+Background. Tier 3' reads a vertex where a body touches itself through the vertex's link: the sectors its faces fill about the point. Two sheets tangent on one wedge are read one order down (their bends). Until now one sheet had to hold the whole wedge. The PR adds the pair where each sheet runs on past the other's edge: both are cut there. A `Rest` for solids that share points is the worst fault; a `Crossing` for solids that do not is the second; a refusal is allowed.
+
+Falsify:
+1. **No false `Rest`**, by an oracle of your own that decides from the bent sheets themselves and not from the kernel's readings: random pairs of corners with a mouth on each sheet, sheets of several bends (cylinders, cones, spheres, saddle-shaped pairs), walls leaving at every angle at both mouths, both materials (void and sliver), either solid first, turned and mirrored. The PR's own random row takes its answer from the angles alone: is that enough where the bends decide?
+2. **The gap over the wedge** (`kind`): decided at both ends with one sign, and the middle value not the other. Is that enough between two quadratic forms over a wedge wider than a right angle, near half a turn, and for a form that changes sign twice inside?
+3. **The mouths.** The body says a face crossing the running sheet at a mouth puts the wedge outside the material, so the touch refuses. Try the third face at each mouth: leaving along the sheet, folded back over the wedge, tangent there.
+4. **The remainders** (`rest`, now up to two): each keeps the right bound edge and the right wedges when a fan has several wedges, when `W` is the last of both or the first of both, and when both happen (two wedges, read one at a time). Can the second pass find the same wedge again, or run without end?
+5. **`overlap` is reached where `held` says no**: does any link that main reads or refuses by name change its answer, other than from unread? The wedge as a sector of its own in `lensed` in place of `sectors[own]`: the same for main's pairs?
+6. **In band**: cuts in band find no pair. Is any in-band case answered instead?
+7. **The filed wrong verdict** (a thorn inside a void's gap called `Crossing`): is it stated rightly, and does this PR reach a body with it? Look for a body, not a link, that gets a wrong `Crossing` here and was unread on main.
+8. **The rows** go red without what they guard; the pinned refusal in `rim_star_nodes` that became a pass is right (check that body's touch by hand or by sampling).
+9. Docs, comments, README and body say what is true and no more.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r10683-*`. Put all scratch tests in one build and switch mutants at run time. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is one message under 1,300 words, headed "Review report, PR 10683". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
