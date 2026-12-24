@@ -59,9 +59,9 @@ fixed seeds. Counts are pairs that escalate and read no cell:
 | `len` at both | 7 | 2 | 3 | 4 |
 | the carrier's own foot parameter, `param(p1) = t(p1)/|û|²` | | | 29 | 30 |
 
-At `10⁻¹²`, `t(p1)` and `len` both read every pair, 100 of 100. The pinned row
-`census::two_carrier_records::end_coordinate_rows::a_line_carriers_span_ends_at_its_arc_length`
-(slow set) draws 400–850 m edges. On that floor, with `len`, 0 to 4 pairs in 300 escalated at the end (mean 2 over five seeds);
+At `10⁻¹²`, `t(p1)` and `len` both read every pair, 100 of 100. A pinned slow row
+drew the same pose with 400–850 m edges, and was deleted when the floor rose, since it reads the
+same with either end. On the earlier floor, with `len`, 0 to 4 pairs in 300 escalated at the end (mean 2 over five seeds);
 with `t(p1)` at either site, 2 to 12 in 100 did.
 
 The arc length is the end the carrier's readings agree with best. The foot parameter
@@ -79,7 +79,7 @@ One line carrier whose parameter is its projection coordinate, so that both fami
 and every end site reads one number. Two ways in: a carrier that evaluates and measures its
 span in the coordinate `t(·)`, or a census whose line readings never hand a projection
 coordinate to a carrier. Neither is weighed here. Until then, the two families sit at the
-sites above, and the row pins the carrier family's end.
+sites above, and no row pins the carrier family's end.
 
 The cut lists' end (`census.rs:4628`, `4816`) is not pinned by a row of its own; `cut_vertex`'s
 pairing with it is (`a_cut_at_an_edges_end_reads_its_vertex`).

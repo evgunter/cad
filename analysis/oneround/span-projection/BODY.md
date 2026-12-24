@@ -102,7 +102,7 @@ Measured before the floor came in, against the main of the day, with each named 
 | `a_spans_overlap_with_itself_is_its_own_span` | the overlap's clip is `[0, t(p1)]`: red with `len`, by its bits |
 | `an_overlap_in_band_reads_the_bands_zero` | the same end, in a band of 1e-12: red with `len` |
 | `a_bound_at_bs_stored_end_reads_its_vertex_or_escalates` | a bound at `b`'s end is a vertex or an escalation, never silently none |
-| `a_bound_at_as_far_end_reads_its_vertex`, `a_cut_at_an_edges_end_reads_its_vertex`, `a_line_carriers_span_ends_at_its_arc_length` (slow) | the verdict at the least band only. With the other family's end they stay green on this floor (0 of 300 pairs pushed in the slow row, at 400–850, 850–1360 and 1300–2080 m). They were red before the floor rose, at bands no session can now ask for |
+| `a_bound_at_as_far_end_reads_its_vertex`, `a_cut_at_an_edges_end_reads_its_vertex` | the verdict at the least band only. With the other family's end they stay green on this floor and were red before the floor rose, at bands no session can now ask for. A slow row that drew 300 kilometre pairs for the carrier family's end is deleted for the same reason: it read all 300 with either end |
 
 ## On the floor and main
 
@@ -139,7 +139,7 @@ On `c129499557`, over `topo`, `geom-core`, `profile`, `geom-brep` and `sweep`. T
 | `contact::tests::the_cause_quotes_the_reading_left_open_at_either_sign` | least | *floor alone*: it expects the advice to tighten the tolerance |
 | `shallow_arc_extrude_grid_interval::the_shallow_arc_grid_census_is_mains_at_every_eps_row` | least | *floor alone*: 30 cells certify where 29 are pinned |
 
-On `0cb6ea89e9`, which merges the floor's `cf271f6077` (test and text only): `near_circular_sections`, the test file that merge touched, passes 11 of 11 at the three ε; `editor-core`'s `gap_reads_a_cell_against_a_round_face` passes 4 of 4 at 1e-9; and fmt, `work.py lint`, the gates and `scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit` pass. The sets above were not run again on it.
+On `0cb6ea89e9`, which merges the floor's `cf271f6077` (test and text only): `near_circular_sections`, the test file that merge touched, passes 11 of 11 at the three ε; `editor-core`'s `gap_reads_a_cell_against_a_round_face` passes 4 of 4 at 1e-9; and fmt, `work.py lint`, the gates and `scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit` pass. The sets above were not run again on it. They include `a_line_carriers_span_ends_at_its_arc_length`, deleted since.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
