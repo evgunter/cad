@@ -4,7 +4,7 @@ kind: issue
 title: A lofted strut that crosses a plane exactly at its own interior knot refuses SplineCrossingUnsettled, Floor
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P0
 cost: M
 refs: [an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses]
 ---
@@ -29,5 +29,36 @@ floor whose enclosure the band cannot decide. One reading, not checked: here
 the knot, the middle of the edge's parameter and the crossing are one point,
 so every bisection keeps the root on a piece's end.
 
-Priced P2 since a cut a hair off the knot builds. Raise it if a document meets
-it.
+## Poses
+
+By `subtract` and `intersect`, each with the brick on either side of the cut.
+
+| loft (degree 2) | cut | answer |
+|---|---|---|
+| round, 4 stations as above, sections of 2, 4, 5, 6 or 8 arcs, first corner on +x; 4 arcs turned 0.3 rad | level, `z = 1.5`, ε 1e-9 | `Floor` |
+| the same, 4 arcs | the same, ε 1e-6 | `Floor` |
+| the same, 3 arcs | level, `z = 1.5`, ε 1e-9 | builds |
+| the same, 4 arcs | ε/100, ε/2 and 2ε above the knot | builds |
+| the same, 4 arcs | one ulp above or below | `Floor` |
+| the same, 4 arcs | tilted, normal (0.3, 0, 1), through the knot, ε 1e-9 | `Floor` |
+| square, 4 stations | level, at the knot, ε 1e-6 | `Floor` |
+| square, 5 stations | level, at a knot, ε 1e-6 and 1e-9 | `Floor` |
+
+The 5- and 6-arc sections, the turned one and the heights beside the knot
+were read on main of 2026-12-23 or 24, and not all on one commit.
+
+A pocket in the side of a straight barrel (`barrel_solid`, brick x 0.7..3,
+z 0.3..0.7, y 0..0.3) stops at the same refusal with the operands the other
+way (`operand: B, face_of: A`). It may be another cause. From y = -0.01 it
+refuses `UnpairedLooseEnds { count: 4 }`, and from y = 0.02 it escalates at
+`LeverArm(Seam)`, margin `Invalid`.
+
+## Priority
+
+P0: a level cut at mid-height of a loft that is the same above and below is a
+normal cut of a normal body.
+
+## Done when
+
+Every loft of the table, cut at its knot at ε 1e-6, 1e-9 and 1.37e-12, gives
+two halves whose volumes sum to the loft's.
