@@ -3382,8 +3382,10 @@ fn coplanar_circles<T: Decide>(
     let past = |(r, other): (T, T), level: T, at_hi: T| {
         let (near, far) = ((r - d).abs(), r + d);
         let swing = T::from_f64(4.0) * r * d;
-        // No circle lies further inside the other than its centre.
-        let rim = (other + level).max(T::zero());
+        // Negative for a level further in than the other's centre, `level`
+        // twice the escalation: it is not crossed, the centres being decided
+        // more than the escalation apart.
+        let rim = other + level;
         let excess = |x: T| (x - rim) * (x + rim) + along.powi(2);
         let metres = |x: T| excess(x) / ((x.powi(2) + along.powi(2)).sqrt() + rim);
         Range {

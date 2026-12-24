@@ -321,38 +321,78 @@ fn plain(ovals: &[Oval; 2], band: Band, swap: bool) -> Option<Vec<Said>> {
     read(ovals, same, &|t| t, band, swap)
 }
 
-/// **Two poses where a curve never parts by twice the escalation on one way
-/// round**: a circle within one whose radius is short of that, which gets as
-/// far off as its far side; and a circle that touches an ellipse at both ends
-/// of its narrow way, whose arc about either stops short of the other. Red
-/// where a circle's far level is read past the other's centre, or a search
-/// runs past the next meeting.
+/// **An arc ends as far off as its curve gets**, where that is less than
+/// twice the escalation: a circle within one whose radius is short of that
+/// ends at its far side.
 #[test]
 fn an_arc_ends_as_far_off_as_its_curve_gets() {
-    let oval = |x: f64, axes, left| Oval {
-        at: [x, 0.0],
-        along: [1.0, 0.0],
-        axes,
-        left,
-    };
     for eps in [1e-6, 1e-9] {
         let e = 10.0 * eps;
         for left in [true, false] {
-            let within = [
-                oval(-0.8 * e, (0.8 * e, 0.8 * e), left),
-                oval(-1.2 * e, (1.2 * e, 1.2 * e), true),
-            ];
-            assert_eq!(judge(&within, eps, &plain), 1, "one in another");
-            for (r, by) in [(1.0, 1.5), (30.0 * e, 1.02), (1.0, 1.0 + 1e-3)] {
-                let round = oval(-r, (r, r), left);
-                let long = Oval {
-                    along: [0.0, 1.0],
-                    ..oval(-r, (by * r, r), true)
-                };
-                let found = judge(&[round, long], eps, &plain);
-                println!("r {r:e}, {by}: {found} touches");
-            }
+            let round = |r: f64, left| Oval {
+                at: [-r, 0.0],
+                along: [1.0, 0.0],
+                axes: (r, r),
+                left,
+            };
+            let within = [round(0.65 * e, left), round(1.7 * e, true)];
+            assert_eq!(judge(&within, eps, &plain), 1);
         }
+    }
+}
+
+/// **An arc stops short of the pair's next meeting** though its curve has not
+/// parted by twice the escalation there: a thin ellipse a few times the band
+/// wide and a circle that it runs back through. Red where the search does not
+/// read the other meetings.
+#[test]
+fn an_arc_stops_short_of_the_next_meeting() {
+    let thin = Oval {
+        at: [0.004000788615081937, -0.0001245395876860228],
+        along: [0.9997128554674102, -0.023962608647581353],
+        axes: (0.004560989447822623, 5.972564343878138e-5),
+        left: true,
+    };
+    let round = Oval {
+        at: [0.0, -0.00017349825366048775],
+        along: [0.999210728383408, -0.039723044741049554],
+        axes: (0.00017349825366048775, 0.00017349825366048775),
+        left: true,
+    };
+    assert_eq!(judge(&[thin, round], 1e-6, &plain), 1);
+}
+
+/// **An arc is no longer than its curve needs**: a metre's ellipse parts from
+/// a circle of four times the escalation within a hundredth of twice the escalation, by
+/// its point's own distance. Red where the distance is bounded by the level's
+/// first order alone, which is two thirds of it out there.
+#[test]
+fn an_arc_ends_as_soon_as_its_curve_is_clear() {
+    let eps = 1e-9;
+    let long = Oval {
+        at: [-2.0, 0.0],
+        along: [1.0, 0.0],
+        axes: (2.0, 1.0),
+        left: true,
+    };
+    let r = 40.0 * eps;
+    let small = Oval {
+        at: [r, 0.0],
+        along: [1.0, 0.0],
+        axes: (r, r),
+        left: true,
+    };
+    let pair = [long, small];
+    assert_eq!(judge(&pair, eps, &plain), 1);
+    let band = Band::new(eps, 10.0 * eps).unwrap();
+    let said = plain(&pair, band, false).unwrap();
+    let [lo, _, hi] = said[0].arcs[0];
+    for end in [lo, hi] {
+        let off = small.distance(long.curve().eval(end)) / (20.0 * eps);
+        assert!(
+            (0.999..1.01).contains(&off),
+            "{off} of twice the escalation"
+        );
     }
 }
 
@@ -364,15 +404,10 @@ fn an_arc_ends_as_far_off_as_its_curve_gets() {
 #[test]
 fn each_conics_arc_ends_where_it_has_parted() {
     for eps in [1e-6, 1e-9, 1.37e-12] {
-        sweep("conics_parted", eps, 60, |ovals, band, swap| {
-            read(
-                ovals,
-                geom_core::lift::Stated(|x: f64| x),
-                &|t| t,
-                band,
-                swap,
-            )
-        });
+        let mut rng = fuzz::start("conics_parted");
+        for _ in 0..fuzz::scaled(60) {
+            judge(&draw(&mut rng, eps), eps, &plain);
+        }
     }
 }
 

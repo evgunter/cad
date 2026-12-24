@@ -26,13 +26,13 @@ pub(super) fn clear_of_a_touch<T: Decide>(band: Band) -> T {
 /// The most of a run between two meetings that one step of the search takes.
 const STRIDE: f64 = 1.0 / 32.0;
 
-/// The halvings, and the thirds, that a place is closed on by.
-const CLOSINGS: usize = 60;
+/// The halvings that a place is closed on by.
+const HALVINGS: usize = 60;
 
 /// **Where `k`, which touches `other` at its angle `at`, stands `clear` of
 /// it**, before the touch and after: on each side the first place that the
-/// search finds, and where it stands nowhere so far off, as far as it gets.
-/// `outside` says which side of `other` it runs on, and `others` are its
+/// search finds, and where it stands nowhere so far off, as far as it gets
+/// ([`first_clear`]). `outside` says which side of `other` it runs on, and `others` are its
 /// angles at the pair's other meetings, which neither place lies past. The
 /// two are at most a turn apart.
 pub(super) fn clear_about<T: Decide>(
@@ -89,59 +89,44 @@ fn stands_off<T: Decide>(k: &dyn Conic<T>, other: &dyn Conic<T>, small: T, theta
 
 /// **The first run past zero at which `off` reaches `clear`**, looked for
 /// from `least` up to `whole`, and where it does not, the run at which it is
-/// greatest.
+/// greatest of those looked at.
 ///
 /// Along a conic `off` is a level of degree two in the angle, so between two
 /// meetings it rises and falls once or twice. The strides double from
 /// `least`, so a rise about the touch is found at its own size, and are held
-/// to [`STRIDE`] of the run.
+/// to [`STRIDE`] of the run, so the greatest looked at falls short of the
+/// greatest there is by less than a hundredth.
 fn first_clear(off: &dyn Fn(f64) -> f64, clear: f64, (least, whole): (f64, f64)) -> f64 {
-    let stride = |run: f64| run.max(least).min(whole * STRIDE);
-    let closed = |mut short: f64, mut far: f64| {
-        for _ in 0..CLOSINGS {
-            let middle = short + (far - short) / 2.0;
-            if off(middle) >= clear {
-                far = middle;
-            } else {
-                short = middle;
-            }
-        }
-        far
-    };
     let mut run = 0.0;
-    // The greatest so far, with the strides either side of it.
-    let mut most = (f64::NEG_INFINITY, (0.0, 0.0, whole));
+    let mut most = (f64::NEG_INFINITY, 0.0);
     while run < whole {
-        let next = (run + stride(run)).min(whole);
+        let next = (run + run.max(least).min(whole * STRIDE)).min(whole);
         let here = off(next);
         if here >= clear {
-            return closed(run, next);
+            return closed(off, clear, (run, next));
         }
         if here > most.0 {
-            most = (here, (run, next, (next + stride(next)).min(whole)));
+            most = (here, next);
         }
-        if next <= run {
+        // Also where a side is no number.
+        if next.partial_cmp(&run) != Some(core::cmp::Ordering::Greater) {
             break;
         }
         run = next;
     }
-    let (_, (mut lo, mut at, mut hi)) = most;
-    let short = lo;
-    for _ in 0..CLOSINGS {
-        let third = (hi - lo) / 3.0;
-        let (a, b) = (lo + third, hi - third);
-        if off(a) < off(b) {
-            lo = a;
+    most.1
+}
+
+/// The crossing of `clear` between a run short of it and one that reaches it,
+/// from the side that reaches it.
+fn closed(off: &dyn Fn(f64) -> f64, clear: f64, (mut short, mut far): (f64, f64)) -> f64 {
+    for _ in 0..HALVINGS {
+        let middle = short + (far - short) / 2.0;
+        if off(middle) >= clear {
+            far = middle;
         } else {
-            hi = b;
+            short = middle;
         }
     }
-    let top = lo + (hi - lo) / 2.0;
-    if off(top) >= clear {
-        return closed(short, top);
-    }
-    if off(top) > most.0 {
-        at = top;
-    }
-    at
+    far
 }
