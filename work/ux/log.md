@@ -4876,3 +4876,35 @@ with a second look, and my own read of the last fixes).
   few weeks in which branches from before it are open, and are not in the tree.
 - The row `a-cheap-result-waits-for-the-slow-one-beside-it` stays open: which
   node runs when is the next PR.
+
+**2026-12-24 14:29Z. Spaces are told apart in text** (PR 10594; one style review, and my own
+read of the fixes).
+
+- **Class: a slow row that a change turns red is not seen before main.** The
+  `ci` profile leaves the slow set out, and this head had turned two of its rows
+  red. So had other merges of ours: the branch `ux/slow-rows-moved` takes them.
+  **A lane now runs, by name, the slow rows that its change can reach**, and not
+  only those in files that it edited (`lane-common.md` on `ux/briefs`).
+- **A label can say anything**, a generated name too, so names are told apart by
+  what each reads as in the end. Comparing the labels alone left a hole that the
+  README's sentence denied.
+- **A landing whose checks were red** (PR 10425, 13:18Z). The gates had failed
+  and I merged without reading their result, since the push and the merge were
+  one command after it. The three reds are main's own (PR 10580), and the PR's
+  body is corrected. **A landing reads each check's result from a file that names
+  the head, and refuses one that is red and has no row.**
+
+**2026-12-24 18:05Z. The slow rows that our own merges turned red** (PR 10749; the
+orchestrator's read, as only tests change).
+
+- **A pin that holds an id by its number moves at every new id before it.** One
+  variable more in a revolve (PR 10323) turned four tables red with no body and
+  no name moved. The digests now read an id by its rank among the ids that the
+  names mention, so an id that nothing names moves none of them. What proved the
+  new spelling: with the old one put back on the same tree, every old pin held.
+- **"Pinned, unjudged" was the debt here**: `kitchen_sink`'s digest had moved at
+  three merges, and nobody could say whether the body was right. A row now holds
+  the body to its recipe's closed form, so the next move of the digest can be
+  judged.
+- **A row whose distances were written for one ε** (from PR 10277) was red at the
+  other two. They are multiples of ε now.

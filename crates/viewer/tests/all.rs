@@ -167,6 +167,8 @@ mod lands_unplaced;
 mod leaving;
 #[path = "leaving_review.rs"]
 mod leaving_review;
+#[path = "lists_keep_their_entries.rs"]
+mod lists_keep_their_entries;
 #[path = "mate_door_and_badge.rs"]
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
@@ -326,6 +328,8 @@ mod review_named_press;
 mod review_narrow_window;
 #[path = "review_recheck_6300.rs"]
 mod review_recheck_6300;
+#[path = "review_space_said.rs"]
+mod review_space_said;
 #[path = "review_subtract_tool_seat.rs"]
 mod review_subtract_tool_seat;
 #[path = "rv_matehead_probes.rs"]
