@@ -3168,6 +3168,15 @@ pub fn apart<R>(work: impl FnOnce() -> R) -> (R, NodeRecord) {
     node_scope([], work)
 }
 
+/// **The open scope rests on `held`**, the record a scope of its own
+/// left ([`MintScope::node`], [`apart`]) for a result that is kept and
+/// read here without being made here: this scope absorbs what the scope
+/// that made it absorbed when that one closed, so the two leave alike.
+/// The kept half of `k_stats::relog`, for the symbolic session.
+pub fn rest_on(held: &Arc<NodeRecord>) {
+    let ((), _) = apart(|| serve(held));
+}
+
 /// [`MintScope::node`]'s session half: `work` in a node scope of its
 /// own, opened over `upstream`'s registrations in the order given and
 /// over nothing of the scope it is opened inside, and the record it

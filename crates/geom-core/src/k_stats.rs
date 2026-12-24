@@ -3164,6 +3164,21 @@ impl Replayable {
     }
 }
 
+impl Replayable {
+    /// **This record, relogged in place of the derivation it stands for,
+    /// where that is exact** ([`Self::here`], [`relog`]); whether it was.
+    /// Where it was not, nothing is logged and the caller derives again.
+    ///
+    /// For a holder that hands on what it holds by reference, or whose
+    /// derivation is too dear for [`replay_or_derive`]'s check to run at
+    /// every read: such a holder's own rows compare a replay's log with a
+    /// derivation's.
+    #[must_use = "a record that is not exact here is not logged: the caller derives again"]
+    pub fn replay(&self) -> bool {
+        self.here().inspect(relog).is_some()
+    }
+}
+
 /// What [`replay_or_derive`] gave.
 #[derive(Debug)]
 pub enum Got<R> {

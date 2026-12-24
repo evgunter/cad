@@ -84,6 +84,10 @@ const NONE: u128 = 0;
 /// A session's root scope: a fixed name, the same in every session.
 const SESSION_ROOT: u128 = 0x5345_5353_494f_4e5f_524f_4f54_5f5f_5f5f;
 
+/// The word that keeps [`MintScope::owed`]'s names off every other
+/// child's.
+const OWED: u64 = u64::from_be_bytes(*b"owed run");
+
 /// The next thread token: a thread takes one at its first mint outside
 /// a session.
 static THREADS: AtomicU64 = AtomicU64::new(1);
@@ -126,6 +130,17 @@ impl MintScope {
             |h, &w| h.word(w),
         );
         Self(named.finish())
+    }
+
+    /// **A scope of its own inside the one open on this thread**, named by
+    /// the open one and the ordinal its next mint would take, which it
+    /// takes: two asked for in turn are two scopes. For work that is
+    /// named where it is owed and run later, wherever it is first asked
+    /// for: what it mints is named by its owner and not by its asker.
+    #[must_use]
+    pub fn owed() -> Self {
+        let (scope, ordinal) = take();
+        Self(scope).child(&[OWED, ordinal])
     }
 
     /// **Runs `work` as the node this scope names**: the scope open
