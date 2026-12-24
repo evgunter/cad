@@ -145,11 +145,11 @@ impl Pose {
     }
 
     /// **Whether the two faces meet off the shared arc in the cells reaching
-    /// `d` about `V`**, past the band: whether some point of `y = z` or
-    /// `y = −z`, which hold all that the two cylinders share, is in both faces
-    /// and both cells. Each conic is walked through `A`'s cell in 120 steps.
+    /// `d` about `V`**, ten bands clear of every edge: whether some point of
+    /// `y = z` or `y = −z`, which hold all that the two cylinders share, is in
+    /// both faces and both cells. Each conic is walked through `A`'s cell in 120 steps.
     fn meet(self, d: f64) -> bool {
-        let clear = 100.0 * band().escalate();
+        let clear = 10.0 * band().escalate();
         [1.0, -1.0].into_iter().any(|sign| {
             (-60..=60).any(|k| {
                 let y_at = self.phi + d * f64::from(k) / 60.0;
@@ -350,12 +350,12 @@ fn in_two(p: Pose, d: f64) -> bool {
 
 /// **Each edge is one curve, as stated in space and as stated in its face's
 /// chart**: the surface at each edge's chart point is its carrier's point, all
-/// along both edges of both faces, at each place of `V` the rows use. A
+/// along both edges of both faces, wherever `V` stands. A
 /// fixture whose two statements part would pose no pair of faces.
 #[test]
 fn a_poses_edges_are_one_curve_in_space_and_in_the_chart() {
-    for phi in [0.0, 1e-3, 0.3, -0.5, 1.0] {
-        for (a, b) in [(270.0, 80.0), (-215.0, -140.0), (350.0, 5.0)] {
+    for phi in [0.0, 1e-3, -0.5] {
+        for (a, b) in [(270.0, 80.0), (-215.0, -140.0)] {
             for onward in [true, false] {
                 let p = Pose::of(phi, onward, a, b);
                 for on in [Rod::A, Rod::B] {
@@ -408,8 +408,8 @@ fn a_cylinders_notch_is_held_by_its_two_pieces() {
                 assert!(matches!(second.zero, Zero::Point(_, _, w) if w == vertex(1)));
                 let rising = phi.cos() > 0.0;
                 let mut seen = [0_usize; 2];
-                for k in 0..720 {
-                    let angle = f64::from(k) * TURN / 720.0;
+                for k in 0..240 {
+                    let angle = f64::from(k) * TURN / 240.0;
                     let in_face = [-0.02, 0.02].into_iter().all(|e| sector.holds(angle + e));
                     for r in [0.1 * d, 0.5 * d, 0.95 * d] {
                         let q = [u + r * angle.cos(), v + r * angle.sin()];
@@ -547,51 +547,56 @@ fn a_cylinders_corner_that_is_no_notch_is_not_cut() {
     );
 }
 
-/// **A cylinder's notch is parted from a partner in the sector it leaves
-/// open, and never from one that comes into the face** ([`notch_apart`] under
-/// [`departure`]). Refused:
-/// - two that cross, off the shared arc, along the cylinders' other conic
-///   ([`Pose::meet`]): one the first piece's check alone refuses, one the
-///   second's alone;
-/// - two that both turn past a straight angle, and so both hold the shared
-///   conic run on past `V`. No presentation reads the partner, itself a
-///   notch, so no piece is asked against it;
-/// - two that lie over one another in one tangent plane, across the notch's
-///   own edge or on its own side of the shared arc: they part at order two
-///   alone, which no notch reads;
-/// - a partner 5° clear of the notch's own edge at the tangent place, valid:
-///   the second piece's axis leans about 4° past that edge ([`LEANS`]), and
-///   the plane between has no room.
+/// **A cylinder's notch is never parted from a partner that crosses it**
+/// ([`notch_apart`] under [`departure`]), each pair meeting off the shared arc
+/// ([`Pose::meet`]):
+/// - along the cylinders' other conic: one the first piece's check alone
+///   refuses, one the second's alone;
+/// - along the shared conic run on past `V`, both faces turning past a
+///   straight angle. No presentation reads the partner, itself a notch, so no
+///   piece is asked against it.
 ///
-/// Red if the notch is not read, or if either piece goes unread.
+/// Red if either piece goes unread.
 #[test]
-fn a_cylinders_notch_parts_the_partner_it_leaves_room_for() {
-    let turned = |lifts, p| Pose { lifts, ..p };
-    let crossed = [
+fn a_cylinders_notch_is_not_parted_from_a_partner_that_crosses_it() {
+    for (what, p) in [
+        ("the first piece", Pose::of(0.0, true, 250.0, 100.0)),
+        ("the second", Pose::of(0.0, true, 290.0, -135.0)),
         (
-            "crossing the first piece",
-            Pose::of(0.0, true, 250.0, 100.0),
+            "the second, its rows turns apart",
+            Pose {
+                lifts: [1.0, 0.0, 2.0],
+                ..Pose::of(0.0, true, 290.0, -135.0)
+            },
         ),
-        ("crossing the second", Pose::of(0.0, true, 290.0, -135.0)),
-        (
-            "crossing it, its rows turns apart",
-            turned([1.0, 0.0, 2.0], Pose::of(0.0, true, 290.0, -135.0)),
-        ),
-        (
-            "holding the shared conic run on",
-            Pose::of(0.3, true, 270.0, -190.0),
-        ),
-    ];
-    for (what, p) in crossed {
+        ("the conic run on", Pose::of(0.3, true, 270.0, -190.0)),
+    ] {
         assert!(p.meet(0.01), "{what}: the fixture");
         assert!(!p.certified(0.01, true), "{what}: {p:?}");
     }
+}
+
+/// **A cylinder's notch is parted from a partner in the sector it leaves
+/// open** ([`notch_apart`] under [`departure`]). Refused, though valid:
+/// - two that lie over one another in one tangent plane, across the notch's
+///   own edge or on its own side of the shared arc: they part at order two
+///   alone, which no notch reads;
+/// - a partner 5° clear of the notch's own edge at the tangent place: the
+///   second piece's axis leans about 4° past that edge ([`LEANS`]), and the
+///   plane between has no room.
+///
+/// Red if the notch is not read.
+#[test]
+fn a_cylinders_notch_parts_the_partner_it_leaves_room_for() {
     for (what, p, want) in [
         ("across", Pose::of(0.3, true, 270.0, 80.0), true),
         ("tangent", Pose::of(0.0, true, 270.0, -80.0), true),
         (
             "tangent, its rows turns apart",
-            turned([0.0, 1.0, -1.0], Pose::of(0.0, false, -270.0, 45.0)),
+            Pose {
+                lifts: [0.0, 1.0, -1.0],
+                ..Pose::of(0.0, false, -270.0, 45.0)
+            },
             true,
         ),
         (

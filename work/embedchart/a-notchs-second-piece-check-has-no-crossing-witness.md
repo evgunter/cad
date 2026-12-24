@@ -60,7 +60,6 @@ is kept at P3: nothing measured reaches the case.
 cylinder. Two equal cylinders crossing square meet in a second conic, which
 passes the shared one where the two are tangent. Two faces that both hold it
 there cross. `cylinder_notch_rows`'
-`a_cylinders_notch_parts_the_partner_it_leaves_room_for` has such a pair for
-each check, certified without it: "crossing the first piece" and "crossing the
-second". `Pose::meet` finds the crossing by walking both conics. On a torus,
+`a_cylinders_notch_is_not_parted_from_a_partner_that_crosses_it` has such a
+pair for each check, certified without it: "the first piece" and "the second". `Pose::meet` finds the crossing by walking both conics. On a torus,
 this row's subject, nothing has changed.
