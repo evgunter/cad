@@ -24,7 +24,7 @@ fn a_loft_whose_corners_turn_a_quarter_is_creased_along_every_edge() {
     let mut top = square;
     top.rotate_left(1);
     let body = sweep::loft_body::<f64>(
-        &vec![straight(square), straight(trapezoid), straight(top)],
+        &[straight(square), straight(trapezoid), straight(top)],
         &stacked_at(&[0.0, 1.0, 2.0]),
         2,
         tol,
