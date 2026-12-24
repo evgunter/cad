@@ -360,3 +360,10 @@ Nothing dispatched.
   refuse, and rightly. I took the lane's reading that a letter which the
   font's own rules delete is served, since the host cannot tell a deletion
   from a joined glyph.
+- 2026-12-24 — **The screw wall's form is settled** (PR 10374, draft; its
+  lane's interim report). An `Approx` described by its screw and the curve
+  that it moves, in a chart whose rows are the flat section turned, so a cut
+  square to the axis is one row. The certificate adds three bounds: the
+  section's fit, one span of the turn, and every stored pole against the one
+  that those two give. The boolean unit is dispatched once the door builds a
+  rod.
