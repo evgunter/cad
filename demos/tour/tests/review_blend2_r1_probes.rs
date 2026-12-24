@@ -14,7 +14,7 @@ use pncad::geom::Surface;
 use pncad::geom_core::{Point2, Point3, Tol, Vec2};
 use pncad::prelude::{ArcSweep, BlendError, Center, ConstructedLoop, Open, SketchPlane, Start};
 use pncad::prelude::{fillet_edges, mass_properties, subtract, validate_geometric};
-use pncad::sweep::blend::{BlendRefusal, FILLET3_CLEARANCE_SPLIT_RECOURSE, SizeUnit, what_builds};
+use pncad::sweep::blend::{BlendRefusal, FILLET3_CLEARANCE_SPLIT_RECOURSE, what_builds};
 use pncad::sweep::{Revolution, RevolveAxis, revolve};
 use pncad::topo::{AtRestBody, Body, EdgeKey, SolidContainment};
 
@@ -432,8 +432,10 @@ fn p5_the_spool_refuses_identically_both_ways_and_names_no_split() {
 /// `refused`, the fillet of `edges` at `r`, with what builds in its place
 /// asked: its whole text.
 fn answered(body: &AtRestBody<f64>, edges: &[EdgeKey], r: f64, refused: BlendRefusal) -> String {
-    what_builds(body, edges, (r, SizeUnit::METRE), refused, tol(), || false)
-        .render(pncad::geom_brep::recourse::Reading::Build)
+    what_builds(body, edges, (r, pncad::quantity::M), refused, tol(), || {
+        false
+    })
+    .render(pncad::geom_brep::recourse::Reading::Build)
 }
 
 /// `body` finished for a blend door, which takes finished bodies only.

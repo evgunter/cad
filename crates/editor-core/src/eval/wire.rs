@@ -2844,22 +2844,22 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
 }
 
 /// **The unit a size stated for `slot` of `node` is a short number in**:
-/// the length unit the refusal is told in ([`super::failure_notation`]),
-/// which is the one the slot is written in. A slot that is no written
-/// number (an expression, a variable) has no unit of its own, and its
-/// refusal is told in the reader's working unit, which no evaluation
-/// knows: the metre then, whose three figures are three figures of the
-/// millimetre and the centimetre too.
+/// the length unit the refusal is told in ([`super::failure_notation`]).
+/// Where nothing was written in one (an expression, in a node with no
+/// other length) the refusal is told in the reader's working unit, which
+/// no evaluation knows: the metre then, whose three figures are three
+/// figures of the millimetre and the centimetre too.
 fn size_unit(
     doc: &crate::doc::Doc<ProfileProgram>,
     node: RecipeNodeId,
     slot: SlotId,
-) -> sweep::blend::SizeUnit {
-    super::failure_notation(doc, node, Some((node, slot)))
-        .length
-        .and_then(|unit| unit.ratio())
-        .and_then(|(num, den)| sweep::blend::SizeUnit::of_a_metre(u32::from(num), u32::from(den)))
-        .unwrap_or(sweep::blend::SizeUnit::METRE)
+) -> quantity::LengthUnit {
+    match super::failure_notation(doc, node, Some((node, slot))).length {
+        None => quantity::M,
+        Some(unit) => unit.as_length().unwrap_or_else(|| {
+            unreachable!("`failure_notation` chose {unit:?} among the length units")
+        }),
+    }
 }
 
 /// **The blend pair's ONE lowering**, driven by the verb's

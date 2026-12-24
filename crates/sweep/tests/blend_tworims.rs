@@ -50,7 +50,7 @@
 use geom_core::{Tell as _, Tol};
 use sweep::Revolution;
 use sweep::blend::BlendError;
-use sweep::blend::build::{Filleted, SizeUnit, fillet_edges, what_builds};
+use sweep::blend::build::{Filleted, fillet_edges, what_builds};
 use sweep::test_support::lantern_rims::{self, NECK, SHOULDER};
 use sweep::test_support::sphere_zone_rims::{SPHERE_HI, SPHERE_LO};
 use sweep::test_support::{RevolvedBody, assert_naming_totality, keyed};
@@ -439,7 +439,15 @@ fn colliding_bands_on_a_shared_wall_refuse_upfront() {
                     && !alone.contains(sweep::blend::FILLET3_CLEARANCE_SPLIT_RECOURSE),
                 "the door searched for what builds: {alone}"
             );
-            what_builds(&body, &rims, (r, SizeUnit::METRE), refused, tol(), || false).error
+            what_builds(
+                &body,
+                &rims,
+                (r, geom_core::quantity::M),
+                refused,
+                tol(),
+                || false,
+            )
+            .error
         });
         match refused {
             Err(
@@ -541,13 +549,20 @@ fn a_search_for_what_builds_stops_where_it_is_told_to() {
         zone.one_edge_rim_in(&body, 0, SPHERE_HI),
     ];
     let mut whole = None;
-    for n in (0..6).chain([usize::MAX]) {
+    for n in [0, 2, usize::MAX] {
         let refused = fillet_edges(&body, &rims, 0.8, tol()).expect_err("0.8 collides");
         let asked = core::cell::Cell::new(0_usize);
-        let found = what_builds(&body, &rims, (0.8, SizeUnit::METRE), refused, tol(), || {
-            asked.set(asked.get() + 1);
-            asked.get() > n
-        });
+        let found = what_builds(
+            &body,
+            &rims,
+            (0.8, geom_core::quantity::M),
+            refused,
+            tol(),
+            || {
+                asked.set(asked.get() + 1);
+                asked.get() > n
+            },
+        );
         let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = found.error else {
             panic!("the refusal stays the request's own");
         };

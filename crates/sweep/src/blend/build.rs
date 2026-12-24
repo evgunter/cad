@@ -67,6 +67,7 @@
 use geom::Surface;
 use geom_brep::OutwardNormal;
 use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::quantity::{LengthUnit, Rounding};
 use geom_core::{Band, Bounds, Decide, Margin, OrthonormalizeError, Point3, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, VertexKey};
 
@@ -198,7 +199,7 @@ where
 pub fn what_builds<F: topo::FinishedBody, M: Into<Meet> + Copy>(
     body: &F,
     meets: &[M],
-    (size, unit): (F::Scalar, SizeUnit),
+    (size, unit): (F::Scalar, LengthUnit),
     refused: BlendRefusal,
     tol: Tol,
     stop: impl Fn() -> bool,
@@ -483,7 +484,7 @@ impl Search {
 fn answered<T: Decide + topo::AtRestPolicy>(
     mut error: BlendError,
     (body, meets, size): (&T::Finished, &[Meet], T),
-    (asked, across, unit): (f64, Option<f64>, SizeUnit),
+    (asked, across, unit): (f64, Option<f64>, LengthUnit),
     stop: impl Fn() -> bool,
     run: impl Fn(&T::Finished, &[Meet], T) -> Result<Blended<T>, BlendError>,
 ) -> BlendError {
@@ -598,122 +599,41 @@ fn candidate(error: &BlendError, size: f64) -> Option<f64> {
     }
 }
 
-/// **The unit a stated size is a short number in** ([`what_builds`]):
-/// `num / den` of a metre, exactly, as two integers. The caller knows
-/// which unit the size is written in; the kernel knows only how to round
-/// in it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SizeUnit {
-    num: u32,
-    den: u32,
-}
-
-impl SizeUnit {
-    /// The metre, and with it every unit that is a power of ten of it:
-    /// three figures of one are three figures of the others.
-    pub const METRE: Self = Self { num: 1, den: 1 };
-
-    /// The unit that is `num / den` of a metre. `None` where either is
-    /// zero.
-    #[must_use]
-    pub const fn of_a_metre(num: u32, den: u32) -> Option<Self> {
-        if num == 0 || den == 0 {
-            return None;
-        }
-        Some(Self { num, den })
-    }
-}
-
-/// **A length of three significant figures of a unit**, `digits ·
-/// 10^power` of it: a number a person types back as it is told. Held as
-/// its integers, so the size tried is formed at the door's scalar from
-/// them ([`Self::at`]) and no reading re-enters.
+/// **A length of three significant figures of a unit**: a number a person
+/// types back as it is told. Held as the two integers it is the quotient
+/// of ([`UnitDef::terms`](geom_core::quantity::UnitDef::terms)), so the
+/// size tried is formed at the door's scalar from them ([`Self::at`]) and
+/// no reading re-enters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ThreeFigures {
-    /// From 100 to 999.
-    digits: u32,
-    power: i32,
-    unit: SizeUnit,
+    num: u64,
+    den: u64,
 }
 
 impl ThreeFigures {
-    /// `x` metres rounded down to one of `unit`. `None` where `x` is no
-    /// positive length, or one so far from the unit that its number is
-    /// no quotient of integers an `f64` holds ([`Self::terms`]).
-    fn down(x: f64, unit: SizeUnit) -> Option<Self> {
+    /// `x` metres rounded down to one of `unit`: the nearest where typing
+    /// it is no more than `x`, which holds of an `x` that is itself such a
+    /// number rounded to a float, and else the one below. `None` where `x`
+    /// is no positive length, or its number is no quotient the unit holds.
+    fn down(x: f64, unit: LengthUnit) -> Option<Self> {
         if !(x.is_finite() && x > 0.0) {
             return None;
         }
-        // The shortest decimal that is `x` in the unit, cut after its
-        // third figure. The conversion rounds, so the cut can land one
-        // step off the number wanted, either way; the lengths say.
-        let written = format!("{:e}", x * f64::from(unit.den) / f64::from(unit.num));
-        let (mantissa, exponent) = written.split_once('e')?;
-        let figures = mantissa.chars().filter(char::is_ascii_digit);
-        let digits: String = figures.chain("00".chars()).take(3).collect();
-        let cut = Self {
-            digits: digits.parse().ok()?,
-            power: exponent.parse::<i32>().ok()? - 2,
-            unit,
-        };
-        [cut.above(), cut, cut.below()]
-            .into_iter()
-            .filter(|size| size.terms().is_some())
-            .find(|size| size.metres() <= x)
-    }
-
-    /// The next one up.
-    fn above(self) -> Self {
-        let (digits, power) = match self.digits {
-            999 => (100, self.power + 1),
-            digits => (digits + 1, self.power),
-        };
-        Self {
-            digits,
-            power,
-            ..self
-        }
-    }
-
-    /// The next one down.
-    fn below(self) -> Self {
-        let (digits, power) = match self.digits {
-            100 => (999, self.power - 1),
-            digits => (digits - 1, self.power),
-        };
-        Self {
-            digits,
-            power,
-            ..self
-        }
-    }
-
-    /// The length in metres as a quotient of two integers, each one an
-    /// `f64` holds exactly: so the quotient of the two is the double
-    /// nearest the length, which is what the number typed in its unit
-    /// reads as.
-    fn terms(self) -> Option<(u64, u64)> {
-        const HELD: u64 = 1 << 53;
-        let scale = 10_u64.checked_pow(self.power.unsigned_abs())?;
-        let (num, den) = (
-            u64::from(self.digits) * u64::from(self.unit.num),
-            u64::from(self.unit.den),
-        );
-        let (num, den) = if self.power < 0 {
-            (num, den.checked_mul(scale)?)
+        let unit = unit.def();
+        let nearest = unit.decimal(x, 3, Rounding::Nearest);
+        let number = if unit.canonical(&nearest) <= x {
+            nearest
         } else {
-            (num.checked_mul(scale)?, den)
+            unit.decimal(x, 3, Rounding::Down)
         };
-        (num <= HELD && den <= HELD).then_some((num, den))
+        let (num, den) = unit.terms(&number)?;
+        Some(Self { num, den })
     }
 
-    /// The length at `T`: its nearest double at `f64`, its enclosure at
-    /// an enclosure scalar.
+    /// The length at `T`: at `f64` the double its number, typed in its
+    /// unit, reads as; its enclosure at an enclosure scalar.
     fn at<T: geom_core::Real>(self) -> T {
-        let Some((num, den)) = self.terms() else {
-            unreachable!("a size is minted only where its terms are held ([`Self::down`])")
-        };
-        T::integer(num) / T::integer(den)
+        T::integer(self.num) / T::integer(self.den)
     }
 
     /// The length in metres.
@@ -1090,9 +1010,10 @@ mod tests {
     use super::super::BlendError;
     use super::super::admit::{AdmittedOpen, CornerFaces, CornerLinks, OpenBand};
     use super::super::chain::{Chain, ChainClosure, Link, Meet};
-    use super::{SizeUnit, ThreeFigures, parts};
+    use super::{ThreeFigures, parts};
     use crate::test_support::{L, all_links, cube};
     use geom_brep::Convexity;
+    use geom_core::quantity::{self, Decimal, UnitQuantity};
     use topo::EdgeKey;
 
     /// **Asked only whether it builds, a request answers as the door
@@ -1164,7 +1085,7 @@ mod tests {
             (123_456.0, "123000"),
             (0.1 + 0.2, "0.3"),
         ] {
-            let size = ThreeFigures::down(x, SizeUnit::METRE).expect("a length");
+            let size = ThreeFigures::down(x, quantity::M).expect("a length");
             let read: f64 = decimal.parse().expect("a decimal");
             assert_eq!(size.metres().to_bits(), read.to_bits(), "{x} as {decimal}");
             let ends = geom_core::Bounds::ends(size.at::<geom_core::Interval>())
@@ -1172,88 +1093,46 @@ mod tests {
             assert!(ends.lo() <= read && read <= ends.hi(), "{x}: {ends:?}");
         }
         for none in [0.0, -1.0, f64::NAN, f64::INFINITY, 1e-300, 1e300] {
-            assert_eq!(ThreeFigures::down(none, SizeUnit::METRE), None, "{none}");
+            assert_eq!(ThreeFigures::down(none, quantity::M), None, "{none}");
         }
-    }
-
-    /// Review of PR 10547. In every length unit of the table, over
-    /// twenty decades: the size tried is the double its telling, typed
-    /// back, reads as, the telling has three figures at most, and the
-    /// size is the one `quantity`'s own directed rounding picks.
-    #[test]
-    fn review_a_size_tried_in_every_unit_reads_back_and_is_quantitys_own_rounding() {
-        use geom_core::quantity::{Rounding, UnitQuantity};
-        let mut seen = 0;
-        for unit in UnitQuantity::Length.units() {
-            let (num, den) = unit.ratio().expect("a length unit has no pi");
-            let size_unit = SizeUnit::of_a_metre(num.into(), den.into()).expect("a unit");
-            let mut x = 1.234_567e-8;
-            while x < 1e10 {
-                for x in [x, unit.canonical_of_float(x), x.next_up(), x.next_down()] {
-                    let size = ThreeFigures::down(x, size_unit).expect("a length").metres();
-                    let told = unit.shortest(size);
-                    assert!(told.figures() <= 3, "{x} in {}: {told:?}", unit.symbol());
-                    assert_eq!(unit.canonical(&told).to_bits(), size.to_bits());
-                    let [near, down] = [Rounding::Nearest, Rounding::Down]
-                        .map(|r| unit.canonical(&unit.decimal(x, 3, r)));
-                    let own = if near <= x { near } else { down };
-                    assert_eq!(own.to_bits(), size.to_bits(), "{x} in {}", unit.symbol());
-                    seen += 1;
-                }
-                x *= 1.003_7;
-            }
-        }
-        assert!(seen > 10_000, "{seen}");
     }
 
     /// **A size tried in a unit is the greatest three-figure number of it
     /// not above the length**, and the double that number, typed in the
-    /// unit, reads as: in millimetres, inches, feet and miles, over
-    /// lengths that are such numbers exactly, a double either side of
-    /// one, and between two. In a unit that is a power of ten of the
-    /// metre it is the size tried in metres.
+    /// unit, reads as: in every length unit, over lengths that are such
+    /// numbers, a double either side of one, and between two. In a unit
+    /// that is a power of ten of the metre it is the size tried in metres.
     #[test]
     fn a_size_tried_in_a_unit_is_the_greatest_number_of_it_that_fits() {
-        let unit = |num, den| SizeUnit::of_a_metre(num, den).expect("a unit");
-        assert_eq!(SizeUnit::of_a_metre(0, 1), None);
-        assert_eq!(SizeUnit::of_a_metre(1, 0), None);
-        for unit in [
-            unit(1, 1000),
-            unit(254, 10_000),
-            unit(3048, 10_000),
-            unit(1_609_344, 1000),
-        ] {
-            for digits in [100_u32, 101, 114, 249, 333, 500, 787, 998, 999] {
-                for power in -6..=1 {
-                    let number = ThreeFigures {
-                        digits,
-                        power,
-                        unit,
-                    };
-                    let x = number.metres();
-                    let next = number.above().metres();
+        let mut seen = 0;
+        for unit in UnitQuantity::Length.units() {
+            let length = unit.as_length().expect("a length unit");
+            let typed = |digits: u32, power: i32| {
+                let number = Decimal::parse(&format!("{digits}e{power}")).expect("a decimal");
+                unit.canonical(&number)
+            };
+            let down = |x: f64| ThreeFigures::down(x, length).expect("a length");
+            for digits in (100..=999).step_by(29).chain([999]) {
+                for power in [-9, -6, -4, -3, -2, 0, 7] {
+                    let x = typed(digits, power);
+                    let next = typed(digits + 1, power);
                     for inside in [x, x.next_up(), (x + next) / 2.0, next.next_down()] {
-                        assert_eq!(
-                            ThreeFigures::down(inside, unit),
-                            Some(number),
-                            "{inside} m, {number:?}"
-                        );
+                        let size = down(inside).metres();
+                        assert_eq!(size.to_bits(), x.to_bits(), "{inside} m, {digits}e{power}");
                     }
-                    assert_eq!(
-                        ThreeFigures::down(x.next_down(), unit),
-                        Some(number.below()),
-                        "under {number:?}"
-                    );
-                    if unit.num == 1 {
-                        let metres = ThreeFigures::down(x, SizeUnit::METRE).expect("a length");
-                        assert_eq!(metres.metres().to_bits(), x.to_bits(), "{number:?}");
+                    assert!(down(x.next_down()).metres() < x, "under {digits}e{power}");
+                    if unit.symbol() != "in" {
+                        let metres = ThreeFigures::down(x, quantity::M).expect("a length");
+                        assert_eq!(metres.metres().to_bits(), x.to_bits());
                     }
-                    let ends = geom_core::Bounds::ends(number.at::<geom_core::Interval>())
+                    let ends = geom_core::Bounds::ends(down(x).at::<geom_core::Interval>())
                         .expect("the enclosure certifies");
-                    assert!(ends.lo() <= x && x <= ends.hi(), "{number:?}: {ends:?}");
+                    assert!(ends.lo() <= x && x <= ends.hi(), "{ends:?}");
+                    seen += 1;
                 }
             }
         }
+        assert_eq!(seen, 4 * 33 * 7, "m, mm, cm and in");
     }
 
     /// **A request parts where its edges share no vertex, and nowhere

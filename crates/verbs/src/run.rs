@@ -250,7 +250,7 @@ impl<T: DoorScalar> Blend<T> {
     pub fn what_builds(
         &self,
         operand: &T::Finished,
-        unit: sweep::blend::SizeUnit,
+        unit: geom_core::quantity::LengthUnit,
         refused: BlendRefusal,
         tol: Tol,
         stop: impl Fn() -> bool,

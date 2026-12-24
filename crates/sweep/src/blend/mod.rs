@@ -171,7 +171,7 @@ pub use battery::{
     cap_transverse, chain_g1, corner_independence, face_clearance, radius_headroom, run_battery,
     run_battery_for, signed, spine_regularity,
 };
-pub use build::{Blended, Chamfered, Filleted, SizeUnit, chamfer_edges, fillet_edges, what_builds};
+pub use build::{Blended, Chamfered, Filleted, chamfer_edges, fillet_edges, what_builds};
 pub use chain::{
     Chain, ChainClosure, ContactEnd, ContactLink, ContactSite, Crescent, EdgeSite, Junction, Link,
     LinkSite, Meet,
@@ -2471,12 +2471,12 @@ pub struct ClearanceFit {
 
 impl ClearanceFit {
     /// **A size that was built where the requested one was refused**: the
-    /// size tried, three figures of the unit the search was given
-    /// ([`build::SizeUnit`]), told as the number tried, so typed back it
-    /// is the size that built. Only that size: a smaller one can be refused where it builds (a far feature
-    /// met only at middling sizes, a ring a larger blend swallows and a
-    /// smaller one crosses). `None` where none was built, or none was
-    /// searched for.
+    /// size tried, three figures of the unit the search was given,
+    /// told as the number tried, so typed back it is the size that built.
+    /// Only that size: a smaller one can be refused where it builds (a far
+    /// feature met only at middling sizes, a ring a larger blend swallows
+    /// and a smaller one crosses). `None` where none was built, or none
+    /// was searched for.
     #[must_use]
     pub fn builds(&self) -> Option<Told> {
         Some(length(self.search.as_ref()?.built()?))

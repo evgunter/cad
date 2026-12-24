@@ -35,13 +35,15 @@ blend doors' signatures would not carry one.
 
 ## Closed (2026-12-24)
 
-`what_builds` takes the unit as a quotient of two integers of a metre
-(`sweep::blend::SizeUnit`), and tries three figures of that. The
-evaluation hands it the unit the refusal is told in
-(`failure_notation`): the one the slot is written in. A slot that is no
-written number, an expression or a variable, has none, and the size is a
-round number of metres there, so of millimetres and centimetres. A
-reader whose working unit is the inch still reads that one at the
-float's length: the evaluation does not know a reader's working unit,
-and running it again for a change of one would be a build for a
-spelling.
+`what_builds` takes the length unit the size will be told in, and tries
+three figures of it, with `quantity`'s own rounding (`UnitDef::decimal`)
+and its exact quotient (`UnitDef::terms`). The evaluation hands it the
+unit the refusal is told in (`failure_notation`): the one the slot is
+written in, which for a slot that reads a variable is the unit that
+variable's value is written in.
+
+A slot that is an expression is written in no unit, and the size is a
+round number of metres there, so of millimetres and centimetres. A reader
+whose working unit is the inch still reads that one at the float's length:
+the evaluation does not know a reader's working unit, and running it again
+for a change of one would be a build for a spelling.
