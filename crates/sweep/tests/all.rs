@@ -74,6 +74,8 @@ mod a_blend_leaves_a_smooth_edge_as_it_is;
 mod a_blend_names_a_line_contact_as_its_site;
 #[path = "a_blend_reads_the_wedge_through_the_one_fold.rs"]
 mod a_blend_reads_the_wedge_through_the_one_fold;
+#[path = "a_block_an_epsilon_off_an_oblique_cut.rs"]
+mod a_block_an_epsilon_off_an_oblique_cut;
 #[path = "a_body_on_a_rods_cap_glues_as_its_rim_reads.rs"]
 mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
 #[path = "a_boxed_filleted_rectangle_keeps_its_fillet_axes.rs"]
@@ -304,6 +306,8 @@ mod a_sphere_or_spindle_cover_holds_its_face;
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
 mod a_split_and_reminted_loft_holds_its_volume;
+#[path = "a_split_corner_off_a_merged_faces_plane.rs"]
+mod a_split_corner_off_a_merged_faces_plane;
 #[path = "a_split_edge_joins_back_on_its_carrier.rs"]
 mod a_split_edge_joins_back_on_its_carrier;
 #[path = "a_split_operand_does_not_finish.rs"]
@@ -1736,6 +1740,8 @@ mod a_peg_in_a_two_segment_bore_moves_only_its_wall;
 mod a_pending_end_face_is_refused_as_scaffolding;
 #[path = "a_rest_on_a_cut_in_piece_lands_on_it.rs"]
 mod a_rest_on_a_cut_in_piece_lands_on_it;
+#[path = "a_rod_through_a_lofted_wall.rs"]
+mod a_rod_through_a_lofted_wall;
 #[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]
 mod a_rods_wall_at_a_node_is_read_as_a_notch;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
