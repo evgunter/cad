@@ -204,6 +204,8 @@ mod a_plane_holding_a_conic_tangent_at_a_vertex;
 mod a_plane_moved_to_a_cone_apex;
 #[path = "a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size.rs"]
 mod a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size;
+#[path = "a_plane_off_a_long_bores_far_end_leaves_no_edge.rs"]
+mod a_plane_off_a_long_bores_far_end_leaves_no_edge;
 #[path = "a_plane_through_a_cones_apex.rs"]
 mod a_plane_through_a_cones_apex;
 #[path = "a_plane_through_a_pole_cuts_a_cap.rs"]
@@ -1575,6 +1577,10 @@ mod a_boxed_motion_moves_a_finished_body;
 mod a_closed_conic_in_the_partners_face;
 #[path = "a_cone_with_a_tilted_seam.rs"]
 mod a_cone_with_a_tilted_seam;
+#[path = "a_cut_along_a_narrow_cove_lands.rs"]
+mod a_cut_along_a_narrow_cove_lands;
+#[path = "a_cut_square_to_a_bores_wall_lands_at_every_scalar.rs"]
+mod a_cut_square_to_a_bores_wall_lands_at_every_scalar;
 #[path = "a_cut_through_a_pits_apex_reads_its_wedge_along_the_ruling_it_makes.rs"]
 mod a_cut_through_a_pits_apex_reads_its_wedge_along_the_ruling_it_makes;
 #[path = "a_cylinder_and_an_annulus_pinched_along_one_circle.rs"]
