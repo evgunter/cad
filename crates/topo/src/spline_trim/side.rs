@@ -89,7 +89,7 @@ geom_core::decisions! {
 
 /// The ledger row of the reader's one choice, on which no answer rests
 /// (`docs/predicate-dimension-audit.md`).
-const CHOICES: &str = "F71";
+const CHOICES: &str = "F72";
 
 /// The floor, in shares of ε: a piece of an edge this short that is not
 /// clear puts the edge within that much of not being, and is not cut

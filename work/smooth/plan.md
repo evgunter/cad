@@ -1,6 +1,6 @@
 # SMOOTH — the plan
 
-No orchestrator yet. Live state is `work/smooth/log.md`'s tail and the
+Live state is `work/smooth/log.md`'s tail and the
 item files beside this plan.
 
 Branch prefix **`smooth/`**; away-channel tag `(SMOOTH orchestrator)`.
@@ -10,8 +10,9 @@ Branch prefix **`smooth/`**; away-channel tag `(SMOOTH orchestrator)`.
 The build changes a vocabulary every corpus file speaks. It is staged
 **additive, then subtractive**:
 
-1. **Add** the inherited flavour with `line_to`'s checked row, and the
-   `End` mode with its fused rows, beside the old verbs. Each old verb
+1. **Add** the checked rows of `line_to` and of `arc_to`'s self-aiming
+   modes from a `Directed` tip, and the `End` mode with its fused rows,
+   beside the old verbs. Each old verb
    is re-pointed at the new row's kernel in the same unit, so there is
    one kernel per act from the first unit on and never two
    implementations of one arc or one straight leg.
@@ -22,8 +23,7 @@ The build changes a vocabulary every corpus file speaks. It is staged
 
 Why not one atomic unit: the whole of it is about 580 occurrences of the
 two verbs in some 120 files, plus the bare leg-end sites. Put in one diff,
-the new semantics (a type-level flavour, a checked row, a new arc mode,
-two new fused acts) would be reviewed inside a mechanical sweep, and a
+the new semantics (the checked rows, a new arc mode, two new fused acts) would be reviewed inside a mechanical sweep, and a
 reviewer could not tell a respelling from a behaviour change.
 
 Why not migrate before deleting: a migration with the old rows still
@@ -57,15 +57,16 @@ channel before it lands.
 
 | # | unit | cost | tier | waits on |
 |---|---|---|---|---|
-| 1 | `a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it` | H | single (FULL) | — |
+| 1 | `a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it` | M | single (FULL) | — |
 | 2 | `arc-to-gains-the-end-mode` | M | single (FULL) | — |
 | 3 | `the-fused-verbs-take-end-and-radius-at-every-directed-tip` | M | single (FULL) | 2 |
 | 4 | `tangent-arc-to-retires-into-arc-to-end` | M | single (STYLE) | 2 |
 | 5 | `continue-to-and-the-bare-leg-end-rows-retire` | H | single (FULL) | 1, 3, 4 |
+| 6 | `arc-tos-self-aiming-modes-are-checked-from-a-directed-tip` | M | single (FULL) | 2 |
+| 7 | `path-recourses-spell-the-builders-methods` | E | own read | after 5 |
 
 - 1 and 2 run at once: different rows of one table, coupled only in
-  that whichever lands second makes its rows generic over the other's
-  addition (2's `End` row over 1's flavour). Both touch
+  that both widen the `Directed` surface. Both touch
   `transition_table!`, the Python door's path module and the census,
   so textual conflicts are routine.
 - 3 and 4 run at once after 2.
@@ -73,6 +74,10 @@ channel before it lands.
   Directed tip as the respellings of what it deletes, and it follows 4
   because both sweep the same test files and the same recourse
   sentence.
+
+- 6 runs beside 3 and 4. Nothing waits on it here, and REPEAT's build needs
+  it less to do.
+- 7 re-words sentences that 4 and 5 also touch, so it goes after them.
 
 The parent row, `tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point`,
 is parked on unit 5 and closes with it.
@@ -84,6 +89,6 @@ with unit 3.
 - No `tangent_arc_to`, `continue_to`, `TangentArcTo` or `ContinueTo`
   is left in `crates`, `demos`, `tools` or the Python stub, outside
   `RETIRED_VERB_TAGS` and quoted history.
-- `Verb::states` admits no heading-taking verb at `DirectedPoint`.
-- §3's table and `transition_table!` agree row for row. The
-  `JunctionTurnWithinTolerance` recourse matches §4 item 1.
+- `Verb::states` admits no bearing-taking verb at `DirectedPoint`.
+- The page's *Not yet* table names no row of this program, and the
+  `JunctionTurnWithinTolerance` recourse gives §4 item 1's two remedies.

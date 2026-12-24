@@ -362,7 +362,7 @@ after (at `d2c8363bc6` merged with main).
 
 | | ε 1e-9 | ε 1e-6 |
 |---|---|---|
-| read both times, alike | all but the next two rows | the same |
+| read alike, answers and refusals | 993 faces | 993 |
 | read now, and not before | 5 faces (4 `Undecided`, 1 `Thin`) | the same 5 |
 | read before, and `Crosses` now | 2 faces | the same 2 |
 | read the other way | none | none |
