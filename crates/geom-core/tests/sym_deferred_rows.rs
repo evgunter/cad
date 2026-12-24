@@ -317,3 +317,57 @@ fn a_difference_of_two_symbols_names_both() {
         assert_eq!(got, want, "{case}");
     }
 }
+
+/// **A Zero under a bound keeps an opaque atom, and no place**: what keeps
+/// a margin open is asked for its recourse, a place being rebuilt at one
+/// construction and a bound being no choice of the code's. The second
+/// margin is an identity but for its bound.
+#[test]
+fn an_open_margin_under_a_bound_keeps_an_opaque_atom() {
+    let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
+        let x = p("x", 1.0);
+        [p("z", 1.0) - p("w", 1.0), x - x].map(|r| {
+            let d = geom_core::k_stats::decide_reported(
+                "sym_deferred_row",
+                Margin::of(r).less(-1e-12),
+                band(),
+            )
+            .expect("decided");
+            assert_eq!(d.sign, Sign::Zero);
+            discharge_or_why(d.margin)
+        })
+    });
+    assert_eq!(got, [Err(Undischarged::KeepsAnOpaqueAtom); 2]);
+}
+
+/// **A margin formed with a bound rests on what its reading rests on, and
+/// what is marked with a Zero decided under one rests on an open Zero.**
+/// The first is asked of a scaled identity, whose own Zero discharges under
+/// its bound, so what is left open is the mark its reading carried in. The
+/// second is an identity less a bound of zero: measured, and never proved.
+#[test]
+fn a_margin_under_a_bound_keeps_its_readings_marks_and_marks_as_open() {
+    use geom_core::Decide as _;
+    use geom_core::sym::deferred::{difference_of_two_symbols, rests_or_why};
+    use geom_core::test_support::fixture_lever;
+    let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
+        let on_zero = |m: Margin<Sym<f64>, geom_core::Allowance>| {
+            let d = geom_core::k_stats::decide_reported("sym_deferred_row", m, band())
+                .expect("decided");
+            assert_eq!(d.sign, Sign::Zero);
+            d.margin
+        };
+        let (x, z) = (p("x", 1.0), p("z", 1.0));
+        let open = zero(x - p("y", 1.0));
+        let scaled = |r| Rests::on(on_zero(Margin::levered_at(r, fixture_lever(2.0))));
+        let marked = z.resting_on(open);
+        let under = z.resting_on(on_zero(Margin::of(x - x).less(0.0)));
+        [
+            rests_or_why(scaled(z - z)).is_ok(),
+            rests_or_why(scaled(marked - marked)).is_ok(),
+            difference_of_two_symbols(scaled(marked - marked)).is_some(),
+            rests_or_why(under.rests()).is_ok(),
+        ]
+    });
+    assert_eq!(got, [true, false, true, false]);
+}

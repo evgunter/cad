@@ -252,7 +252,7 @@ fn two_cut_offs_on_one_rim_build_apart_and_refuse_crossing() {
                     let at = format!("{verb:?} h − 2d = {dh:e}");
                     assert_eq!(
                         margin.predicate,
-                        sweep::blend::BlendDecision::CutOffFeet.key(),
+                        sweep::blend::BlendDecision::CutOffFeet.erased(),
                         "{at}"
                     );
                     let want = if dh < -eps {

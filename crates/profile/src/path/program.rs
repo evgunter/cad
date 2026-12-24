@@ -2618,6 +2618,8 @@ pub struct ReplayError<T: Real> {
     /// What the replay was reading the program as: a loop's
     /// ([`Vocabulary::Program`]) or a path's ([`Vocabulary::Path`]).
     vocabulary: Vocabulary,
+    /// The verb of the step before the one being applied.
+    after: Option<Verb>,
     /// The refusal class.
     pub kind: ReplayErrorKind<T>,
 }
@@ -2626,15 +2628,13 @@ pub struct ReplayError<T: Real> {
 /// (PROFILES-V2 §V1).
 #[derive(Clone, Debug)]
 pub enum ReplayErrorKind<T: Real> {
-    /// **Lattice violation** — the step's verb (or its spec MODE, for
-    /// the ArcData-carrying steps: an inadmissible (state, mode) pair
-    /// is unrepresentable at the typed surface, so at the wire it is
-    /// this class) is not well-typed at the tip's state. No authoring
-    /// surface can produce this: it is the corrupt-or-hand-edited-file
-    /// class, refused typed at the door.
+    /// **A step that does not follow** — the step's verb (or its spec
+    /// MODE, for the ArcData-carrying steps) is not well-typed at the
+    /// tip's state. The typed surface cannot write one. A list of steps
+    /// written one at a time can, on its way to being an outline.
     ///
     /// `verb` is `None` when the program simply ENDED in `state`
-    /// without a closing verb.
+    /// without a closing verb ([`ReplayError::is_unfinished`]).
     Transition {
         /// The tip's lattice state.
         state: TipState,
@@ -2656,13 +2656,27 @@ impl<T: Real> ReplayError<T> {
         Self {
             applying,
             vocabulary: Vocabulary::Program,
+            after: None,
             kind,
         }
     }
 
-    /// The same refusal, of a program read in `vocabulary`.
-    fn read_as(self, vocabulary: Vocabulary) -> Self {
-        Self { vocabulary, ..self }
+    /// The same refusal, of the program `steps` read in `vocabulary`.
+    pub(super) fn read_as(self, vocabulary: Vocabulary, steps: &[Step<T>]) -> Self {
+        let after = (self.applying.checked_sub(1)).and_then(|at| steps.get(at));
+        Self {
+            vocabulary,
+            after: after.map(Step::verb),
+            ..self
+        }
+    }
+
+    /// The verb of the step before the one the replay was applying
+    /// ([`Self::raised_at`]), the last step's where the program ended;
+    /// `None` at the first.
+    #[must_use]
+    pub fn after(&self) -> Option<Verb> {
+        self.after
     }
 
     /// **The decision's story** ([`PathError::story`]), where the
@@ -2673,6 +2687,18 @@ impl<T: Real> ReplayError<T> {
             ReplayErrorKind::Path(source) => source.story(),
             ReplayErrorKind::Transition { .. } => None,
         }
+    }
+
+    /// **Whether the program is only unfinished**: every step follows
+    /// the one before it, and it ends before it is the loop, or the
+    /// path, it was read as. A path that closed has gone past its end,
+    /// and is not.
+    #[must_use]
+    pub fn is_unfinished(&self) -> bool {
+        matches!(
+            self.kind,
+            ReplayErrorKind::Transition { state, verb: None } if state != TipState::Closed
+        )
     }
 
     /// What the replay read the program as, which a lattice refusal's
@@ -2712,15 +2738,13 @@ impl<T: Real> ReplayError<T> {
     }
 }
 
-// The lattice arms are [`Refused`]'s sentence, framed by this
-// refusal's class: no authoring surface produces a `Step` program off
-// the lattice, so it is the corrupt-or-hand-edited-file class.
+// The lattice arms are [`Refused`]'s sentence, at the step.
 //
 // A sentence about the STEP an API reader WROTE in the typed surface's
 // vocabulary is the other case and takes the other rendering: `Verb`'s
 // own `Display` gives the authoring spelling (the method name the row
 // declares). A GUI words a verb for a person itself; the viewer's
-// phrases are its own (`viewer::sketch::verb_phrase`).
+// phrases are its own (`profile::Verb::phrase`).
 impl<T: Real> core::fmt::Display for ReplayError<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         geom_core::Tell::tell(self, geom_core::Notation::CANONICAL, f)
@@ -2736,14 +2760,9 @@ impl<T: Real> geom_core::Tell for ReplayError<T> {
         match &self.kind {
             ReplayErrorKind::Transition { state, verb } => {
                 let refused = state.refused(*verb, self.vocabulary);
-                let class = match (verb, self.vocabulary) {
-                    (Some(_), _) => "no authoring surface can produce this program",
-                    (None, Vocabulary::Path) => "a path ends at a leg end",
-                    (None, Vocabulary::Program | Vocabulary::Chain) => "a chain must end at Start",
-                };
                 write!(
                     f,
-                    "step {}: {refused} (lattice violation — {class}). {}",
+                    "step {}: {refused}. {}",
                     self.applying,
                     geom_core::Recourse(refused.recourse())
                 )
@@ -3319,6 +3338,24 @@ pub fn replay_recording<T: ArcCarrierScalar>(
         .map(|closed| (closed.loop_, closed.structure))
 }
 
+/// **[`replay_recording`], reporting what the finished loop emitted**
+/// ([`PrefixEmission`]): each piece's start and carrier, after the close
+/// and any fillet it resolves at the seam. The one walk does all three.
+///
+/// # Errors
+///
+/// [`ReplayError`], exactly as [`replay`].
+pub fn replay_recording_emitting<T: ArcCarrierScalar>(
+    steps: &[Step<T>],
+    tol: Tol,
+) -> Result<(ConstructedLoop<T>, ReplayStructure, PrefixEmission<T>), ReplayError<T>> {
+    let emitting = Emitting::default();
+    let guide = Guide::recording().emitting_into(emitting.clone());
+    let closed = drive::<T, ClosedLoop<T>>(steps, tol, guide)?;
+    let emitted = whole_emission(steps, &emitting, &closed);
+    Ok((closed.loop_, closed.structure, emitted))
+}
+
 /// What a replay answers.
 type Replaying<T> = Result<ConstructedLoop<T>, ReplayError<T>>;
 
@@ -3384,7 +3421,24 @@ pub fn replay_guided<T: ArcCarrierScalar>(
     structure: &ReplayStructure,
     tol: Tol,
 ) -> Result<ConstructedLoop<T>, ReplayError<T>> {
-    guided::<T, ClosedLoop<T>>(steps, structure, tol).map(|closed| closed.loop_)
+    guided::<T, ClosedLoop<T>>(steps, structure, tol, None).map(|closed| closed.loop_)
+}
+
+/// **[`replay_guided`], reporting what the finished loop emitted**, as
+/// [`replay_recording_emitting`] does.
+///
+/// # Errors
+///
+/// [`ReplayError`], exactly as [`replay_guided`].
+pub fn replay_guided_emitting<T: ArcCarrierScalar>(
+    steps: &[Step<T>],
+    structure: &ReplayStructure,
+    tol: Tol,
+) -> Result<(ConstructedLoop<T>, PrefixEmission<T>), ReplayError<T>> {
+    let emitting = Emitting::default();
+    let closed = guided::<T, ClosedLoop<T>>(steps, structure, tol, Some(emitting.clone()))?;
+    let emitted = whole_emission(steps, &emitting, &closed);
+    Ok((closed.loop_, emitted))
 }
 
 /// [`replay_guided`]'s pass, finished as `F`: the drive under the
@@ -3394,9 +3448,15 @@ fn guided<T: ArcCarrierScalar, F: Finish<T>>(
     steps: &[Step<T>],
     structure: &ReplayStructure,
     tol: Tol,
+    emitting: Option<Emitting<T>>,
 ) -> Result<F, ReplayError<T>> {
     let want = structure.fillets.len();
-    let finished = drive::<T, F>(steps, tol, Guide::guided(structure.clone()))?;
+    let guide = Guide::guided(structure.clone());
+    let guide = match emitting {
+        Some(sink) => guide.emitting_into(sink),
+        None => guide,
+    };
+    let finished = drive::<T, F>(steps, tol, guide)?;
     let found = finished.structure();
     // Reaching FEWER resolutions than the record describes is not a
     // per-decision disagreement — no single predicate moved — so it is
@@ -3404,7 +3464,7 @@ fn guided<T: ArcCarrierScalar, F: Finish<T>>(
     let got = found.fillets.len();
     let refuse = |r: StructureRefusal| {
         ReplayError::new(steps.len(), ReplayErrorKind::Path(PathError::Structure(r)))
-            .read_as(F::VOCABULARY)
+            .read_as(F::VOCABULARY, steps)
     };
     if got != want {
         return Err(refuse(StructureRefusal::shape(want, got)));
@@ -3502,7 +3562,7 @@ pub fn replay_open_guided<T: ArcCarrierScalar>(
     structure: &ReplayStructure,
     tol: Tol,
 ) -> Result<PlanarChain<T>, ReplayError<T>> {
-    guided::<T, OpenPath<T>>(steps, structure, tol).map(|open| open.chain)
+    guided::<T, OpenPath<T>>(steps, structure, tol, None).map(|open| open.chain)
 }
 
 /// **Where a chain's prefix leaves the pen**: the tip's position, and
@@ -3691,28 +3751,52 @@ pub fn prefix_emission<T: ArcCarrierScalar>(
         },
         // A chain reports into the sink as it closes; a complete-loop
         // form mints no chain and draws every piece it names.
-        Walked::Closed { at, closed } => match (emitting.take(), steps[at].verb().is_loop_form()) {
-            (Some(pieces), false) => pieces,
-            (None, true) => closed
-                .structure
-                .pieces
-                .iter()
-                .zip(closed.loop_.vertices.iter().zip(&closed.loop_.segments))
-                .map(|(piece, (start, segment))| (*piece, PieceEmission::of(*start, *segment)))
-                .collect(),
-            (reported, form) => unreachable!(
-                "step {at} closed the loop: a chain reports as it closes and a complete-loop \
-                 form does not, yet the sink {} for a step that is {}a complete-loop form",
-                if reported.is_some() {
-                    "holds a report"
-                } else {
-                    "is empty"
-                },
-                if form { "" } else { "not " }
-            ),
-        },
+        Walked::Closed { at, closed } => closed_emission(&emitting, steps[at].verb(), &closed),
     };
     Ok(PrefixEmission { pieces })
+}
+
+/// What the loop `closed`, closed at a step of `verb`, emitted.
+fn closed_emission<T: Real>(
+    emitting: &Emitting<T>,
+    verb: Verb,
+    closed: &ClosedLoop<T>,
+) -> Emitted<T> {
+    match (emitting.take(), verb.is_loop_form()) {
+        (Some(pieces), false) => pieces,
+        (None, true) => closed
+            .structure
+            .pieces
+            .iter()
+            .zip(closed.loop_.vertices.iter().zip(&closed.loop_.segments))
+            .map(|(piece, (start, segment))| (*piece, PieceEmission::of(*start, *segment)))
+            .collect(),
+        (reported, form) => unreachable!(
+            "a step of {verb:?} closed the loop: a chain reports as it closes and a \
+             complete-loop form does not, yet the sink {} for a step that is {}a complete-loop \
+             form",
+            if reported.is_some() {
+                "holds a report"
+            } else {
+                "is empty"
+            },
+            if form { "" } else { "not " }
+        ),
+    }
+}
+
+/// What the whole of `steps`, which closed `closed`, emitted.
+fn whole_emission<T: Real>(
+    steps: &[Step<T>],
+    emitting: &Emitting<T>,
+    closed: &ClosedLoop<T>,
+) -> PrefixEmission<T> {
+    let Some(last) = steps.last() else {
+        unreachable!("an empty program closes no loop")
+    };
+    PrefixEmission {
+        pieces: closed_emission(emitting, last.verb(), closed),
+    }
 }
 
 /// Where a chain closing under an [`prefix_emission`] walk reports the
@@ -4130,7 +4214,7 @@ fn drive<T: ArcCarrierScalar, F: Finish<T>>(
 ) -> Result<F, ReplayError<T>> {
     walk(steps, tol, guide)
         .and_then(|walked| F::finish(walked, steps, tol))
-        .map_err(|refusal| refusal.read_as(F::VOCABULARY))
+        .map_err(|refusal| refusal.read_as(F::VOCABULARY, steps))
 }
 
 /// **What a walk finishes as.** The walk, its guide and the record it

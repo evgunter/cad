@@ -2,10 +2,11 @@
 id: a-cylinder-face-is-re-anchored-before-its-parse-because-the-parse-reads-its-axis-point
 kind: issue
 title: A cylinder face's record is still slid to the face before its parse, because the parse reads its rims against the axis point and refuses at 1e-12 without it
-status: open
+status: dispatched
 opened: 2026-12-18
 priority: P3
 cost: M
+branch: nearpoint/cylinder-axis
 ---
 
 
