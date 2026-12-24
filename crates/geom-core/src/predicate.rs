@@ -4307,9 +4307,9 @@ pub trait Decide: SpanLocate {
     /// decide. **Past its number, a zero the identity test proves is the
     /// one answer**: the number bounds the margin's real and the node is
     /// another real, so no enclosure of the node is met with the number,
-    /// which could leave 0 alone where neither is 0. The value carries
-    /// that it is so, whatever expression the identity is, with the free
-    /// variable in it or not, and so does every value computed from it.
+    /// which could leave 0 alone where neither is 0. That holds of the
+    /// margin as this returns it; a value computed from it is read by its
+    /// number alone, as the node's zero is no zero of it.
     ///
     /// The identity is a claim about the margin, so it is minted only
     /// where both are formed: limb 2's and the touch's bracket

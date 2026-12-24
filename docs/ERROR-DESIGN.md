@@ -382,8 +382,9 @@ apart.
 - **A margin whose number is a bound, and whose expression is another
   real, is read on its number alone.** Past that, only a zero that the
   identity test proves settles it: as an enclosure, the expression says
-  nothing of the number. Today that is the margin of
-  `Decide::free_identity`.
+  nothing of the number. A value computed from such a margin has its
+  number and no more, for the expression's zero is no zero of it. Today
+  that is the margin of `Decide::free_identity`.
 
 ### The identity test
 
@@ -401,7 +402,8 @@ the box excludes 0, the margin is no identity, and the test stops.
 
 **The two channels are checked where an answer is returned.** A symbolic
 zero is a theorem over the reals, so a debug build asserts that the
-certified enclosure contains 0. Whether the algebra would have claimed a
+certified enclosure contains 0. (Not of a margin whose number bounds
+another real than its expression, above.) Whether the algebra would have claimed a
 zero that the numbers decided against is a question about the kernel,
 and a test instrument asks it.
 

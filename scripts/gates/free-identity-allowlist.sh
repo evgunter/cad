@@ -36,7 +36,8 @@
 # `crates/geom-brep/src/contact.rs` — `bound_or_identity`, its one call,
 # whose margin is a bound from above of a form's magnitude over a piece
 # of an edge (the dihedral's sine, its lower orders at an end, a row's
-# height over a plane), and whose identity is that form at a free point.
+# height over a plane), at the lever it is decided at, and whose identity
+# is that form at a free point.
 # A form that is zero there is zero over the piece, and so is the bound.
 # The sine of two analytic faces along a line or a conic is one form over
 # the whole carrier (`AlongFaces::sine_numerator`) and stands for each of

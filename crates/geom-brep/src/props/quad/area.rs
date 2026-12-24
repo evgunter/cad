@@ -8,7 +8,7 @@ use geom_core::interval::{Interval, certified_hi};
 use geom_core::spline::ParamRange;
 
 use super::cells::{block_aligned_cuts, cell_locator, cell_spread, knot_aligned_cuts};
-use super::net::{PatchRect, RVec3, widen};
+use super::net::{PatchRect, RVec3, norm, widen};
 use crate::props::bracket::{lo_or_refuse, pt};
 
 /// Cells per knot span, per axis, of BOTH rectangle lanes' area pass
@@ -127,7 +127,7 @@ pub fn boundary_chord_perimeter_lo(
     for i in 0..pts.len() {
         let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
         let d = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-        p = p + (d[0].sqr() + d[1].sqr() + d[2].sqr()).sqrt();
+        p = p + norm(d);
     }
     lo_or_refuse(p).max(0.0)
 }

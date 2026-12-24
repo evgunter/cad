@@ -61,14 +61,32 @@ pub struct Sym<T> {
     value: T,
     node: SymId,
     rests: Rests,
-    /// Whether the number is not the node's value but a bound the node is
-    /// an identity of ([`crate::Decide::free_identity`]), or was computed
-    /// from one that is: marked by that door alone, whatever node its
-    /// identity has, and carried through every operation. The two are
-    /// then readings of different reals, so nothing meets, checks or
-    /// compares one with the other: past the number, the identity test
-    /// alone reads the node.
-    apart: bool,
+    number_of: NumberOf,
+}
+
+/// **Which real a value's number is a reading of.** Every other value's
+/// number and node are two readings of one real, and what meets, checks or
+/// compares them rests on that. [`crate::Decide::free_identity`] makes the
+/// one pair that is not: its number bounds a real, and its node is an
+/// expression whose vanishing would prove that real zero. As an enclosure
+/// the node then says nothing of the number: a bound `[0, a]` on `|h|`
+/// beside `h` over `[−a, 0]` shares 0 alone with it, and neither is 0.
+///
+/// The state is the door's mark and no reading of the expression, so an
+/// identity that never uses its free variable, or whose variable cancels,
+/// is marked as any other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NumberOf {
+    /// Its node's.
+    ItsNode,
+    /// Another, which is zero where the node is: the margin as
+    /// `free_identity` returned it. Past the number, a zero the identity
+    /// test proves settles it, and nothing else read off the node does.
+    ZeroWithItsNode,
+    /// Another, of which the node says nothing: computed from a margin
+    /// `free_identity` returned. With `m` bounding `|h|` beside `h`,
+    /// `m − h` has the zero form and is `2|h|`. The number alone is read.
+    Unrelated,
 }
 
 /// **Which posed reading a [`SymOp::Reading`] node is**: its payload.
@@ -347,7 +365,8 @@ fn group(ids: &[SymId]) -> SymId {
 }
 
 impl<T: Copy> Sym<T> {
-    /// The number: this value's node evaluated at `T`.
+    /// The number: this value's node evaluated at `T`, or the bound a
+    /// [`crate::Decide::free_identity`] margin carries beside its identity.
     #[must_use]
     pub fn value(self) -> T {
         self.value
@@ -356,7 +375,8 @@ impl<T: Copy> Sym<T> {
     /// **The number, for the symbolic module's own arithmetic**: every
     /// operation makes its number from its operands' ([`number`]), and
     /// every trait the scalar implements (`Real`, `Bounds`, `SpanLocate`,
-    /// `Decide`) reads it, so `sym` reads it everywhere. It is
+    /// `Decide`) reads it, so `sym` reads it everywhere. Which real it is
+    /// a reading of is [`NumberOf`]'s to say. It is
     /// [`Sym::value`] under a module-private name because the lint that
     /// holds `Sym::value` outside the module (`clippy.toml`, a class and a
     /// reason at each use) would otherwise stand on every line of the
@@ -384,10 +404,17 @@ impl<T> Sym<T> {
         self.rests
     }
 
-    /// Whether the number is a bound its node is an identity of, and not
-    /// the node's value ([`crate::Decide::free_identity`]).
-    pub(super) fn apart(self) -> bool {
-        self.apart
+    /// **Whether the number bounds another real than the node's**
+    /// ([`NumberOf`]), so that no enclosure of the node is met with it,
+    /// checked against it or compared to it.
+    pub(super) fn bounds_another_real(self) -> bool {
+        self.number_of != NumberOf::ItsNode
+    }
+
+    /// **Whether the node's vanishing proves the number's real zero**
+    /// ([`NumberOf`]).
+    pub(super) fn zero_with_its_node(self) -> bool {
+        self.number_of != NumberOf::Unrelated
     }
 
     /// **A place** ([`crate::Real::from_place`]): `value` is the place
@@ -404,7 +431,7 @@ impl<T> Sym<T> {
             value,
             node: intern(node),
             rests: Rests::NONE,
-            apart: false,
+            number_of: NumberOf::ItsNode,
         }
     }
 
@@ -418,7 +445,7 @@ impl<T> Sym<T> {
             value,
             node: intern(SymNode::numbered(super::Numbered::Bound, scope, ordinal, x)),
             rests: Rests::NONE,
-            apart: false,
+            number_of: NumberOf::ItsNode,
         }
     }
 
@@ -455,7 +482,7 @@ impl<T> Sym<T> {
             value,
             node: intern(SymNode::opaque(scope, ordinal)),
             rests: Rests::NONE,
-            apart: false,
+            number_of: NumberOf::ItsNode,
         }
     }
 
@@ -484,7 +511,7 @@ impl<T> Sym<T> {
                 kids: [SymId::UNRECORDED; 3],
             }),
             rests: Rests::NONE,
-            apart: false,
+            number_of: NumberOf::ItsNode,
         }
     }
 
@@ -498,7 +525,7 @@ impl<T> Sym<T> {
                 kids: [SymId::UNRECORDED; 3],
             }),
             rests: Rests::NONE,
-            apart: false,
+            number_of: NumberOf::ItsNode,
         }
     }
 }
@@ -512,7 +539,16 @@ impl<T: Real> Sym<T> {
             value: self.value.without_tangent(),
             node: self.node,
             rests: self.rests,
-            apart: self.apart,
+            number_of: self.number_of,
+        }
+    }
+
+    /// [`NumberOf`] a value computed from `operands`.
+    fn computed_from(operands: &[Self]) -> NumberOf {
+        if operands.iter().any(|x| x.bounds_another_real()) {
+            NumberOf::Unrelated
+        } else {
+            NumberOf::ItsNode
         }
     }
 
@@ -524,7 +560,7 @@ impl<T: Real> Sym<T> {
             value,
             node: intern(node),
             rests: operands.iter().fold(Rests::NONE, |all, x| all.and(x.rests)),
-            apart: operands.iter().any(|x| x.apart),
+            number_of: Self::computed_from(operands),
         }
     }
 
@@ -722,7 +758,7 @@ impl<T: Real> Sym<T> {
     /// it is built the number is narrowed by it, so the meet rests on
     /// what either reading does.
     pub(super) fn meeting(first: Self, second: impl FnOnce() -> Self) -> Self {
-        let (mut rests, mut apart) = (first.rests, first.apart);
+        let (mut rests, mut number_of) = (first.rests, first.number_of);
         let value = T::meet_readings(first.value, || {
             let before = mint::place();
             let second = second();
@@ -731,14 +767,14 @@ impl<T: Real> Sym<T> {
                 "meet_readings: the second reading minted a name"
             );
             rests = rests.and(second.rests);
-            apart |= second.apart;
+            number_of = Self::computed_from(&[first, second]);
             second.value
         });
         Self {
             value,
             node: first.node,
             rests,
-            apart,
+            number_of,
         }
     }
 
@@ -747,7 +783,7 @@ impl<T: Real> Sym<T> {
     /// free variable ([`SymOp::Free`]) minted at the value the caller
     /// reads the carrier at; the identity's own number is discarded,
     /// because the margin's reading is the caller's and not the
-    /// identity's evaluation over the box, and the value says so (`apart`)
+    /// identity's evaluation over the box ([`NumberOf`])
     /// (`work/decide/register-equal-and-free-identity-are-answered-by-every-scalar.md`).
     fn identity_over_free(self, identity: impl FnOnce(&dyn Fn(Self) -> Self) -> Self) -> Self {
         let free = |at: Self| Self::free(at.value);
@@ -756,7 +792,11 @@ impl<T: Real> Sym<T> {
             value: self.value,
             node: identity.node,
             rests: self.rests.and(identity.rests),
-            apart: true,
+            number_of: if identity.bounds_another_real() {
+                NumberOf::Unrelated
+            } else {
+                NumberOf::ZeroWithItsNode
+            },
         }
     }
 }
@@ -866,11 +906,10 @@ impl<T: Decide> Sym<T> {
 /// so no reading of it at a point or over the box is met with the number
 /// or refutes anything.
 ///
-/// **A margin whose number is not its node's value**
-/// ([`Decide::free_identity`]) is read by its number and then by the
-/// identity test, whose zero is proven. Its node encloses another real,
-/// so no reading of it at a point or over the box is met with the number
-/// or refutes anything.
+/// **A margin whose number bounds another real than its node's**
+/// ([`NumberOf`]) is read by its number, and past that by the identity
+/// test alone, and only as [`Decide::free_identity`] returned it: a value
+/// computed from one is read by its number and nothing more.
 ///
 /// Everything else is `T::sign_within` verbatim.
 impl<T: Decide> Decide for Sym<T> {

@@ -5093,10 +5093,14 @@ mod rung {
 /// missing one is a defect too. At an inexact witness the number is one
 /// rounded reading and there is nothing to check.
 ///
-/// **The one exception is a margin whose number is not its node's value**
-/// ([`Decide::free_identity`], [`Beside::AnotherReal`]): the number bounds
-/// what the identity is an identity of, and says nothing of the node.
+/// **The one exception is a margin whose number bounds another real**
+/// ([`Beside::ZeroWithIt`]): that real is zero with the node, and its
+/// bound need not reach 0. One computed from such a margin
+/// ([`Beside::Nothing`]) discharges nothing.
 fn discharge_checked(id: SymId, beside: Beside) -> Option<(Rung, u8)> {
+    if matches!(beside, Beside::Nothing) {
+        return None;
+    }
     let (rung, attempt) = discharge_in(id, Path::Decision)?;
     let exact = SESSION.with(|s| {
         s.borrow()
@@ -5563,6 +5567,11 @@ impl<T: Real> Sym<T> {
     #[must_use = "a registration can be REFUSED, and a refusal a caller \
                   drops is a lie nobody sees"]
     pub fn register_equal(self, other: Self, tol: Tol) -> SymRegistration {
+        // The witness is of two numbers and the record of two nodes: where
+        // a number bounds another real, it witnesses nothing of its node.
+        if self.bounds_another_real() || other.bounds_another_real() {
+            return SymRegistration::Unwitnessed;
+        }
         // The witness first: a claim the value channel refused
         // (`Contradicted` or `Disputed`) or could not witness
         // (`Unwitnessed`) never reaches the registry at all. A refusal
@@ -5718,8 +5727,10 @@ impl<T: Real> Real for Sym<T> {
     /// The node, whatever the lane scalar: the tier reads no value.
     type Expression = SymId;
 
+    /// `None` for a value whose number the node says nothing of
+    /// ([`Sym::zero_with_its_node`]).
     fn expression(self) -> Option<SymId> {
-        Some(self.node())
+        self.zero_with_its_node().then(|| self.node())
     }
 
     /// The symbolic scalar over its numeric channel's value: the
@@ -5944,10 +5955,7 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
     const DOOR: bool = true;
 
     fn door_bracket(self) -> Option<(f64, f64)> {
-        if self.apart() {
-            return None;
-        }
-        let over = read::LaneBox::over_a_box(self.own_number())?;
+        let over = self.over_its_box()?;
         read::bracket(self.node(), over)?
             .ends()
             .map(crate::Ends::pair)
@@ -6015,7 +6023,7 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     /// moves the `SymCounts` a digest records, from inside a meter.
     fn plain_constant(self) -> Option<f64> {
         let v = self.own_number().plain_constant()?;
-        (self.node() == SymNode::literal(v).id()).then_some(v)
+        (!self.bounds_another_real() && self.node() == SymNode::literal(v).id()).then_some(v)
     }
 
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
@@ -6023,15 +6031,17 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     }
 }
 
-/// **What a margin's number says of its node**, for the check on a proven
-/// zero ([`discharge_checked`]).
+/// **What a margin's number and its node say of each other**
+/// ([`scalar::NumberOf`]), for a zero of the node ([`discharge_checked`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Beside {
     /// The node's own value, enclosed where the lane reads an enclosure
     /// (`Decide::enclosure_probe`).
     ItsNodes(Option<(f64, f64)>),
-    /// Nothing: it bounds another real ([`Decide::free_identity`]).
-    AnotherReal,
+    /// The number bounds another real, zero where the node is.
+    ZeroWithIt,
+    /// Nothing: the node's zero is none of the number's real.
+    Nothing,
 }
 
 /// **What a margin is, and so when the identity test is asked of it**.
@@ -6044,20 +6054,24 @@ pub enum Asks {
     HullBound,
 }
 
-impl<T: Decide> Sym<T> {
-    fn beside(self) -> Beside {
-        if self.apart() {
-            Beside::AnotherReal
-        } else {
-            Beside::ItsNodes(self.own_number().enclosure_probe())
-        }
-    }
-
+impl<T: LaneBox> Sym<T> {
     /// The value over the box the read door meets with the node's
     /// enclosures ([`read`]); `None` where the lane speaks for no box, or
     /// where the number is not the node's.
     fn over_its_box(self) -> Option<crate::Interval> {
-        (!self.apart()).then(|| self.own_number().over_a_box())?
+        (!self.bounds_another_real()).then(|| self.own_number().over_a_box())?
+    }
+}
+
+impl<T: Decide> Sym<T> {
+    fn beside(self) -> Beside {
+        if !self.zero_with_its_node() {
+            Beside::Nothing
+        } else if self.bounds_another_real() {
+            Beside::ZeroWithIt
+        } else {
+            Beside::ItsNodes(self.own_number().enclosure_probe())
+        }
     }
 
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook
@@ -6106,7 +6120,6 @@ impl<T: Decide> Sym<T> {
         // a climb that proved nothing returns. The read door still reads
         // it over a box.
         let refuted = !domain_violation
-            && !self.apart()
             && matches!(T::WITNESS, crate::Witness::Exact)
             && point::refutes(self.node());
         let answered = if domain_violation || refuted {

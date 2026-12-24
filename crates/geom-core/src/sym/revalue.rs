@@ -43,10 +43,10 @@ pub struct Decision {
     /// from its `Debug` rendering, which at `f64` is round-trip exact
     /// (the scalar's bits are reached through no other door here).
     pub value: Option<f64>,
-    /// Whether the value is a bound the node is an identity of
-    /// ([`crate::Decide::free_identity`]), and not what the node re-values
-    /// to.
-    pub apart: bool,
+    /// Whether the value bounds another real than the node's
+    /// ([`crate::Decide::free_identity`]), and so is not what the node
+    /// re-values to.
+    pub bounds_another_real: bool,
     /// The sign the decision answered; `None` where it answered none
     /// (indeterminate, or refused). Two builds that decided one
     /// predicate with different signs may have branched after it.
@@ -119,7 +119,7 @@ pub(super) fn note<T: Real>(margin: Sym<T>, asks: Asks) -> Option<usize> {
                 predicate: crate::k_stats::current_predicate(),
                 node: margin.node(),
                 value: format!("{:?}", margin.own_number()).parse::<f64>().ok(),
-                apart: margin.apart(),
+                bounds_another_real: margin.bounds_another_real(),
                 sign: None,
                 proven: false,
                 role: crate::k_stats::current_role(),

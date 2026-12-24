@@ -319,24 +319,95 @@ fn bounding(
         .free_identity(identity)
 }
 
-/// **A margin built from a free identity's is exempt from the check too**:
-/// `f − f` beside a planted breach passes under its excluding enclosure.
-/// Red where the exception reads the margin's own door and not what its
-/// number was computed from.
+/// A parameter over `[lo, hi]`.
+fn over(name: &str, (lo, hi): (f64, f64)) -> Sym<Interval> {
+    Sym::param_over(
+        ParamSymbol::new(test_utils::symbol_id(name)),
+        Interval::from_bounds(lo, hi),
+        lo,
+        hi,
+    )
+}
+
+/// **A value computed from a free identity's margin is read by its number
+/// alone**, though its form is zero: the form is of another real. With `m`
+/// bounding `|h|` beside `h`, `m − h` is `2|h|`; `min(m, 0)` and a select
+/// on `m` take the bound's arm for the number and the identity's for the
+/// form; and a breach beside `m − m` stays the breach it is. None is
+/// proven, as a decision or as a question. Red where a computed value keeps
+/// its margin's mark (`Zero`, proven).
 #[test]
-fn a_margin_built_from_a_free_identity_is_exempt_from_the_check() {
-    let (sign, counts, _) = decide(SymRetry::none(), false, || {
-        let f = bounding((5.0e-10, 6.0e-10), |free| {
-            let t = free(Sym::from_f64(0.5));
-            t - t
+fn a_value_computed_from_a_free_identity_is_read_by_its_number_alone() {
+    let zero = || Sym::<Interval>::from_f64(0.0);
+    type Row<'a> = (&'static str, Option<Sign>, &'a dyn Fn() -> Sym<Interval>);
+    let rows: [Row<'_>; 5] = [
+        ("m - h", None, &|| {
+            let h = over("h", (-1.0e-4, 0.0));
+            bounding((0.0, 1.0e-4), |_| h) - h
+        }),
+        ("min(m, 0)", None, &|| {
+            bounding((-0.5, 1.0), |_| over("p", (0.5, 1.0))).min(zero())
+        }),
+        ("select on m", None, &|| {
+            bounding((0.5, 1.0), |_| over("n", (-1.0, -0.5)))
+                .select_le_zero(zero(), over("y", (-1.0, 1.0)))
+        }),
+        ("m levered", None, &|| {
+            bounding((0.0, 1.0e-4), |_| x_at(1.0) - x_at(1.0)) * Sym::from_f64(2.0)
+        }),
+        ("a breach beside m - m", Some(Sign::Zero), &|| {
+            let m = bounding((5.0e-10, 6.0e-10), |_| x_at(1.0) - x_at(1.0));
+            (m - m) + (x_at(1.0) - x_at(1.0 + 5.0e-10))
+        }),
+    ];
+    for (what, by_its_number, margin) in rows {
+        let (sign, counts, _) = decide(SymRetry::none(), false, margin);
+        assert_eq!(
+            (sign, counts.symbolic),
+            (by_its_number, 0),
+            "{what}: {counts:?}"
+        );
+        let _ = with_session_retry(budget(), SymRules::shipped(), SymRetry::none(), || {
+            let asked = margin()
+                .expression()
+                .and_then(geom_core::Expression::proves_zero);
+            assert!(asked.is_none(), "{what}: the structural question");
         });
-        (f - f) + (x_at(1.0) - x_at(1.0 + 5.0e-10))
+    }
+}
+
+/// **A marked number witnesses nothing of its node**: `m` bounds a real in
+/// `[0, 1]` beside `n` over `[−1, −0.5]`, and `p` over `[0.2, 0.3]` meets
+/// the bound and not `n`. Nothing is recorded, so `n − p` stays no zero.
+/// Red where the registration reads the bound as `n`'s number.
+#[test]
+fn a_free_identitys_bound_registers_no_equality_of_its_node() {
+    let _ = with_session_retry(budget(), SymRules::shipped(), SymRetry::none(), || {
+        let (n, p) = (over("n", (-1.0, -0.5)), over("p", (0.2, 0.3)));
+        let m = bounding((0.0, 1.0), |_| n);
+        let tol = geom_core::Tol::witness();
+        for got in [m.register_equal(p, tol), p.register_equal(m, tol)] {
+            assert_eq!(got, geom_core::sym::SymRegistration::Unwitnessed);
+        }
+        let zero = (n - p)
+            .expression()
+            .and_then(geom_core::Expression::proves_zero);
+        assert!(zero.is_none());
     });
-    assert_eq!(
-        (sign, counts.symbolic),
-        (Some(Sign::Zero), 1),
-        "proven over an enclosure clear of 0, unchecked: {counts:?}"
-    );
+}
+
+/// **The certified bracket the read door hands out declines on a free
+/// identity's margin**: `[0, 1e-4]` beside `h` over `[−1e-4, 0]` met is
+/// `[0, 0]`, a bracket of neither real. Red where it is met.
+#[test]
+fn the_doors_bracket_declines_on_a_free_identitys_bound() {
+    use geom_core::CertifiedEnclosure;
+    let _ = with_session_retry(budget(), SymRules::shipped(), SymRetry::none(), || {
+        let h = over("h", (-1.0e-4, 0.0));
+        assert!(h.door_bracket().is_some(), "the control");
+        let margin = bounding((0.0, 1.0e-4), |_| h);
+        assert_eq!(margin.door_bracket(), None);
+    });
 }
 
 /// **An identity that never asks for its variable is a free identity as
@@ -354,32 +425,23 @@ fn an_identity_that_never_mints_its_variable_is_exempt_from_the_check() {
 /// another one: `[0, 1e-4]` beside an identity over `h`'s box `[−1e-4, 0]`
 /// shares 0 alone with it, and one beside `h + 1` is no sign of the bound.
 /// The number leaves each undecided, `h` is no identity, and so is the
-/// margin, whether the identity never names its variable, names one that
-/// cancels in the form, or is levered since. Red where the read door is
+/// margin, whether the identity never names its variable or names one that
+/// cancels in the form. Red where the read door is
 /// asked of it: a `Zero`, or a `Positive`, of nothing.
 #[test]
 fn a_free_identitys_bound_is_met_with_no_enclosure_of_its_expression() {
-    let h = || {
-        Sym::<Interval>::param_over(
-            ParamSymbol::new(test_utils::symbol_id("h")),
-            Interval::from_bounds(-1.0e-4, 0.0),
-            -1.0e-4,
-            0.0,
-        )
-    };
+    let h = || over("h", (-1.0e-4, 0.0));
     let cancelled = |free: &dyn Fn(Sym<Interval>) -> Sym<Interval>| {
         let t = free(Sym::from_f64(0.5));
         t - t
     };
     let bound = (0.0, 1.0e-4);
-    let two = || Sym::from_f64(2.0);
     type Row<'a> = (&'static str, &'a dyn Fn() -> Sym<Interval>);
-    let rows: [Row<'_>; 4] = [
+    let rows: [Row<'_>; 3] = [
         ("no variable", &|| bounding(bound, |_| h())),
         ("one that cancels", &|| {
             bounding(bound, |free| cancelled(free) + h())
         }),
-        ("levered", &|| bounding(bound, |_| h()) * two()),
         ("off zero", &|| {
             bounding((-1.0, 1.0), |_| h() + Sym::from_f64(1.0))
         }),

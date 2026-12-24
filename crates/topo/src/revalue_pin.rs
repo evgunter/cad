@@ -85,7 +85,7 @@ pub(crate) fn revalued_at(
         let mut found = Revalued::default();
         let nodes = decided
             .iter()
-            .map(|d| ((!d.apart).then_some(d.node), value(d)))
+            .map(|d| ((!d.bounds_another_real).then_some(d.node), value(d)))
             .chain(out.iter().map(|x| (Some(x.node()), x.value())));
         let wants = decided1.iter().map(value).chain(values1.iter().copied());
         // A bound beside an identity's node re-values to nothing.
