@@ -72,7 +72,7 @@
 //! way, on `TargetKind::ALL` projected from the same declaration as the
 //! variants, and its census is below the mode one. A verb-keyed check
 //! is blind to it for the verbs' reason and a mode-keyed check is blind
-//! to it for a second: three of the six modes carry a target and three
+//! to it for a second: some modes carry a target and the others
 //! carry none, so a form can go missing from every arc spelling with
 //! every mode still present.
 //!

@@ -1242,7 +1242,7 @@ impl<T: ArcCarrierScalar> DirectedIncoming<T> for Radius<T> {
 }
 
 /// A fused verb's INCOMING spec from a POINT tip (bare anchor): the
-/// endpoint-full modes, whose authored `p` is the incoming side's
+/// self-aiming modes, whose authored `p` is the incoming side's
 /// anchor; the derived start tangent is junction-checked on a leg-end
 /// tip exactly as the sharp arc legs check theirs.
 pub trait PointIncoming<T: ArcCarrierScalar> {
@@ -1425,7 +1425,7 @@ impl<T: ArcCarrierScalar> PointIncoming<T> for Center<T, Point2<T>> {
 }
 
 /// A fused verb's INCOMING spec from a DIRECTED POINT (leg end): the
-/// endpoint-full modes exactly as from any point tip, PLUS
+/// self-aiming modes exactly as from any point tip, PLUS
 /// `Radius { r, side }` — **arc extension**, the arc analog of ray
 /// extension: the carrier is DERIVED from the tip's two binding bits
 /// (centre = at + side·r·n̂(tangent)), so tangency at the tip holds by
@@ -1451,7 +1451,7 @@ pub trait LegEndIncoming<T: ArcCarrierScalar> {
 /// [`LegEndIncoming`]).
 #[doc(hidden)]
 pub enum FusedIncoming<T: Real> {
-    /// An endpoint-full mode's authored side, and the direction it
+    /// A self-aiming mode's authored side, and the direction it
     /// leaves along (junction-checked at the tip).
     Anchored(ArcSideRun<T>, UnitVec2<T>),
     /// Arc extension: the side derived from the tip and its tangent.
@@ -1865,10 +1865,10 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<WithIncoming>, NoAng> {
 
 // ------------------------------------------------------------------
 // The SHARP arc leg from a POINT tip: `arc_to(spec)` over the
-// endpoint-full modes (§2c rounds 5–9; PATHS-DESIGN §2 "Legs").
+// self-aiming modes (§2c rounds 5–9; PATHS-DESIGN §2 "Legs").
 // ------------------------------------------------------------------
 
-/// The sharp arc leg's spec from a POINT tip — the endpoint-full modes
+/// The sharp arc leg's spec from a POINT tip — the self-aiming modes
 /// (`Bulge{p, b}`, `Via{q, p}`, `Center{c, winding, p}`), each carrying
 /// its own target because the endpoint-free modes made `p` non-uniform
 /// (§2c round 8). `Out` is the mode's own completion: a directed point

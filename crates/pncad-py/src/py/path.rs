@@ -129,10 +129,10 @@ impl StartToken {
 /// joint declared tangent.
 ///
 /// A target of every closer: `line_to`, `continue_to`,
-/// `tangent_arc_to`, `arc_onto`, `arc_to` in every endpoint-full mode,
-/// and the closing `Center` and `Via` arrivals. Where the leg's data fix
-/// its end direction the kernel checks it; on `arc_onto` and the `Via`
-/// arrival it supplies `Start`'s direction and the close completes at
+/// `tangent_arc_to`, `arc_onto`, `arc_to` in every mode that names its
+/// endpoint, `End` among them, and the closing `Center` and `Via`
+/// arrivals. Where the leg's data fix its end direction the kernel
+/// checks it; on `arc_onto` and the `Via` arrival it supplies `Start`'s direction and the close completes at
 /// the verb.
 #[pyclass(frozen, module = "pncad", from_py_object, name = "ArrivesTangentToken")]
 #[derive(Clone, Copy)]
@@ -493,8 +493,7 @@ fn out_closed(py: Python<'_>, r: Result<pf::ClosedLoop<f64>, KPathError>) -> PyR
 // `ArcData`: the §2c arc-spec modes as standalone value types
 // ------------------------------------------------------------------
 
-/// An endpoint-full spec's authored endpoint, extracted once at the
-/// boundary.
+/// The endpoint a spec authors, extracted once at the boundary.
 #[derive(Clone, Copy)]
 enum Tgt {
     Point(Point2<f64>),
@@ -768,7 +767,7 @@ enum ArrivalSpec {
 }
 
 /// The modes a DIRECTED-POINT tip (leg end) admits as a fused
-/// incoming: the endpoint-full trio plus `Radius` — ARC EXTENSION, the
+/// incoming: the self-aiming trio plus `Radius` — ARC EXTENSION, the
 /// arc analog of ray extension (the carrier is derived from the tip's
 /// own position and tangent; the incoming side's anchor is the tip).
 #[derive(FromPyObject, Clone, Copy)]
@@ -1098,7 +1097,7 @@ macro_rules! arrival {
     };
 }
 
-/// A fused verb's INCOMING half from a point tip: the endpoint-full
+/// A fused verb's INCOMING half from a point tip: the self-aiming
 /// modes, whose `p` is the incoming side's own anchor.
 macro_rules! point_incoming {
     ($py:expr, $spec:expr, |$s:ident| $call:expr) => {
@@ -1135,7 +1134,7 @@ macro_rules! point_incoming {
 }
 
 /// A fused verb's INCOMING half from a DIRECTED-POINT tip: the
-/// endpoint-full modes plus `Radius` (arc extension).
+/// self-aiming modes plus `Radius` (arc extension).
 macro_rules! leg_end_incoming {
     ($py:expr, $spec:expr, |$s:ident| $call:expr) => {
         match $spec {
@@ -1220,23 +1219,24 @@ macro_rules! directed_incoming {
 macro_rules! directed_leg {
     ($py:expr, $path:expr, $spec:expr) => {{
         let (path, tol) = ($path, Tol::witness());
-        let free = match $spec {
-            DirectedSpec::Sweep(spec) => TangentSpec::Sweep(spec),
-            DirectedSpec::ArcLen(spec) => TangentSpec::ArcLen(spec),
-            DirectedSpec::End(End { p: Tgt::Point(p) }) => {
-                return out_point($py, path.arc_to(pf::End { p }, tol));
-            }
-            DirectedSpec::End(End { p: Tgt::Start }) => {
-                return out_closed($py, path.arc_to(pf::End { p: pf::Start }, tol));
-            }
-            DirectedSpec::End(End {
-                p: Tgt::StartArriving,
-            }) => {
-                let p = pf::Start.arrives_tangent();
-                return out_closed($py, path.arc_to(pf::End { p }, tol));
-            }
+        let free = |spec| {
+            out_point(
+                $py,
+                tangent_incoming!(spec, |s| path.clone().arc_to(s, tol)),
+            )
         };
-        out_point($py, tangent_incoming!(free, |s| path.arc_to(s, tol)))
+        match $spec {
+            DirectedSpec::Sweep(spec) => free(TangentSpec::Sweep(spec)),
+            DirectedSpec::ArcLen(spec) => free(TangentSpec::ArcLen(spec)),
+            DirectedSpec::End(End { p }) => match p {
+                Tgt::Point(p) => out_point($py, path.arc_to(pf::End { p }, tol)),
+                Tgt::Start => out_closed($py, path.arc_to(pf::End { p: pf::Start }, tol)),
+                Tgt::StartArriving => {
+                    let p = pf::Start.arrives_tangent();
+                    out_closed($py, path.arc_to(pf::End { p }, tol))
+                }
+            },
+        }
     }};
 }
 
@@ -1313,7 +1313,7 @@ macro_rules! point_state {
             }
         }
 
-        /// The SHARP arc leg, one verb over the endpoint-full modes:
+        /// The SHARP arc leg, one verb over the self-aiming modes:
         /// `Bulge(p, b)` chord-relative, `Via(q, p)` through a point,
         /// `Center(c, winding, p)` about a centre. `p=Start` closes;
         /// `Bulge(Start.arrives_tangent(), b)` closes declaring the seam.
@@ -1506,7 +1506,7 @@ point_state!(
             arrival!(py, spec, |s| path.clone().fillet_arc(r, s, tol))
         }
 
-        /// The FUSED verb from a leg end: the endpoint-full modes
+        /// The FUSED verb from a leg end: the self-aiming modes
         /// (junction-checked at the tip) plus `Radius` — ARC
         /// EXTENSION: the carrier is derived from this tip's own
         /// position and tangent, so tangency there holds by
