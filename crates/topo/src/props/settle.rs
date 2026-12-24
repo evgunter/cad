@@ -608,9 +608,12 @@ fn relation_step<U: Decide>(
 /// ([`MassPropsError::Undetermined`]), rounded so that the claim restated
 /// with it holds on the enclosure it was read from.
 ///
-/// It is the least there is, to within a sixteenth of what a move of the
-/// boundary's points changes, or to within the volume's bracket where the
-/// budget ended first.
+/// Two allowances stand between it and the least there is, and they add.
+/// It is within an eighth of the change ([`MassPropsError::Undetermined`]'s
+/// `change`) of the least at that change, or within the volume's bracket
+/// where the budget ended first. The change is itself a bound from above,
+/// `ε` times the area and a little: a part in thousands on analytic faces
+/// at ordinary sizes, 9% on an imported spline dome.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum HoldsAt {
     /// The least tolerance [`Settle::AtMost`] or [`Settle::AtLeast`] would

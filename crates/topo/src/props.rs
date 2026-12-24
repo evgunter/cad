@@ -1071,7 +1071,7 @@ fn boundary_change<T: geom_core::Certifies>(
 /// undetermined claim is told what it would hold at ([`claim_walk`]): the
 /// number told is over the least by no more than it. A means, that sets
 /// how close the number is and how far a walk goes on for it.
-const TOLD_WITHIN: f64 = 1.0 / 16.0;
+const TOLD_WITHIN: f64 = 1.0 / 8.0;
 
 /// **A claim read at one round** ([`claim_walk`]).
 #[derive(Debug)]

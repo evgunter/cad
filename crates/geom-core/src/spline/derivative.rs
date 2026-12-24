@@ -786,10 +786,6 @@ pub enum CellAxis<'a, T> {
     /// The window of `span`, over the `held` knot values of the vector
     /// it indexes.
     Span(Span<'a>, &'a [T]),
-    /// The part `[lo, hi]` of `span`, over the same `held` values: the
-    /// Bernstein rows of the span's own piece read on the part. The
-    /// caller owns `lo < hi` and both ends within the span.
-    Part(Span<'a>, &'a [T], (T, T)),
 }
 
 /// A [`CellAxis`] resolved: its degree and how it reads a window.
@@ -805,18 +801,16 @@ enum Axis<'a, T> {
 
 impl<'a, T: Real> Axis<'a, T> {
     fn of(axis: CellAxis<'a, T>) -> Option<Self> {
-        let (span, held, ends) = match axis {
+        Some(match axis {
             CellAxis::Span(span, held) => {
                 let s = span.index();
-                (span, held, (*held.get(s)?, *held.get(s + 1)?))
+                Self::Span {
+                    held,
+                    p: span.degree(),
+                    first: span.first_control(),
+                    ends: (*held.get(s)?, *held.get(s + 1)?),
+                }
             }
-            CellAxis::Part(span, held, ends) => (span, held, ends),
-        };
-        Some(Self::Span {
-            held,
-            p: span.degree(),
-            first: span.first_control(),
-            ends,
         })
     }
 

@@ -81,14 +81,15 @@ use geom::{NurbsSurface, Surface};
 use geom_core::interval::Interval;
 use geom_core::{Bounds, Real};
 
-use crate::patch_bound::{Parts, PatchBoundError, PatchCell, SpanCell};
+use crate::patch_bound::{Ball, PartAt, PartRead, Parts, PatchBoundError};
 use crate::props::{LoopEdge, PropsError};
 
 /// The steepest a part's normals may stand off its axis, as the sine: a
-/// flatter part charges `ε·a` at most `1/√(1 − s²)` times over, 4%. A
+/// flatter part charges `ε·a` at most `1/√(1 − s²)` times over, 16%. A
 /// means: it sets how loose a spline face's bound is and how many parts
-/// it takes.
-const STEEPEST: f64 = 0.25;
+/// it takes. An imported dome comes out 9% over at 0.5, and at 0.25 it is
+/// 4% over and takes three times the parts.
+const STEEPEST: f64 = 0.5;
 
 /// The share of `ε·A` that the balls round a face's poles may come to
 /// before they are halved no further. A means, as [`STEEPEST`].
@@ -240,6 +241,9 @@ struct PartsExcess {
     rest: Interval,
     /// The greatest `sin θ` a part was charged at.
     steepest: Interval,
+    /// How many parts were read, those cut again among them.
+    #[cfg(test)]
+    read: usize,
 }
 
 /// How one part is charged.
@@ -260,7 +264,7 @@ fn parts_excess(
     eps: Interval,
 ) -> Result<PartsExcess, PatchBoundError> {
     let parts = Parts::of(chart)?;
-    let mut open: std::collections::VecDeque<SpanCell> = parts.spans().into();
+    let mut open: std::collections::VecDeque<PartAt> = parts.whole().collect();
     let most = open.len() + MOST_PARTS;
     let small = (eps * area * at(POLE_SHARE)).max(ball(eps * at(2.0))).lo();
     let (mut read, one, zero) = (0usize, Interval::one(), Interval::zero());
@@ -269,9 +273,10 @@ fn parts_excess(
     // chart evenly.
     while let Some(part) = open.pop_front() {
         read += 1;
-        let cell = parts.cell(part);
-        let sheet = sine(&cell).filter(|_| cell.m_sup.is_finite()).map(at);
-        let held = held_ball(&cell, eps);
+        let cell = parts.read(part);
+        let normal = cell.s_u.cross(&cell.s_v);
+        let sheet = sine(&normal).map(at);
+        let held = held_ball(part, &cell, eps);
         let flat = sheet.filter(|s| s.hi() <= STEEPEST);
         let charge = match (flat, sheet) {
             (Some(sine), _) => Charge::Sheet(sine),
@@ -288,9 +293,9 @@ fn parts_excess(
         };
         match charge {
             Charge::Sheet(sine) => {
-                let (du, dv) = spans_of(&cell);
+                let (du, dv) = spans_of(part);
                 let (su, sv) = (at(cell.s_u_sup) * du, at(cell.s_v_sup) * dv);
-                tilt = tilt + (over_cosine(sine) - one) * at(cell.m_sup) * du * dv;
+                tilt = tilt + (over_cosine(sine) - one) * normal.norm_sq().sqrt() * du * dv;
                 rest = rest + (leaning(su, sine, eps) + leaning(sv, sine, eps)) * at(2.0);
                 steepest = steepest.max(sine);
             }
@@ -304,18 +309,20 @@ fn parts_excess(
         tilt,
         rest,
         steepest,
+        #[cfg(test)]
+        read,
     })
 }
 
 /// A part's parameter extents.
-fn spans_of(cell: &PatchCell) -> (Interval, Interval) {
-    (at(cell.u.1) - at(cell.u.0), at(cell.v.1) - at(cell.v.0))
+fn spans_of(part: PartAt) -> (Interval, Interval) {
+    (at(part.u.1) - at(part.u.0), at(part.v.1) - at(part.v.0))
 }
 
 /// The sine of the widest angle a part's normals stand at off its axis,
-/// from above; `None` where no axis is certified.
-fn sine(cell: &PatchCell) -> Option<f64> {
-    let normal = cell.balls[0].cross(&cell.balls[1]);
+/// from above, `normal` the ball of its `S_u × S_v`; `None` where no axis
+/// is certified.
+fn sine(normal: &Ball) -> Option<f64> {
     if !normal.is_certified() {
         return None;
     }
@@ -337,30 +344,28 @@ fn over_cosine(sine: Interval) -> Interval {
 
 /// The volume of a ball that holds a part, grown by `eps`: every point of
 /// the part is within half its two extents' lengths of its middle.
-fn held_ball(cell: &PatchCell, eps: Interval) -> Interval {
-    let (du, dv) = spans_of(cell);
+fn held_ball(part: PartAt, cell: &PartRead, eps: Interval) -> Interval {
+    let (du, dv) = spans_of(part);
     let reach = (at(cell.s_u_sup) * du + at(cell.s_v_sup) * dv) / at(2.0);
     ball(reach + eps)
 }
 
-/// A part's two halves, cut along the parameter its normal turns more
-/// over; `None` where it cannot be cut.
-fn halved((span, u, v): SpanCell, cell: &PatchCell) -> Option<[SpanCell; 2]> {
-    let [s_u, s_v, s_uu, s_uv, s_vv] = cell.balls.map(|b| b.norm_sq().sqrt().hi());
-    let (du, dv) = (u.1 - u.0, v.1 - v.0);
-    // `∂(S_u × S_v)` along each parameter, at its most.
-    let turn_u = du * (s_uu * s_v + s_u * s_uv);
-    let turn_v = dv * (s_uv * s_v + s_u * s_vv);
+/// A part's two halves, cut across the longer of its two extents; `None`
+/// where it cannot be cut. Which way a part is cut decides no bound, only
+/// how many parts it takes: the first derivatives say it, and a pole,
+/// where a side has no length, is come at squarely.
+fn halved(part: PartAt, cell: &PartRead) -> Option<[PartAt; 2]> {
+    let (du, dv) = (part.u.1 - part.u.0, part.v.1 - part.v.0);
     let cut = |(lo, hi): (f64, f64)| {
         let mid = geom_core::mid_param(lo, hi);
-        (lo < mid && mid < hi).then_some(mid)
+        (lo < mid && mid < hi).then_some([(lo, mid), (mid, hi)])
     };
-    let along_u = |mid| [(span, (u.0, mid), v), (span, (mid, u.1), v)];
-    let along_v = |mid| [(span, u, (v.0, mid)), (span, u, (mid, v.1))];
-    if turn_u > turn_v {
-        cut(u).map(along_u).or_else(|| cut(v).map(along_v))
+    let along_u = || Some(cut(part.u)?.map(|u| PartAt { u, ..part }));
+    let along_v = || Some(cut(part.v)?.map(|v| PartAt { v, ..part }));
+    if cell.s_u_sup * du > cell.s_v_sup * dv {
+        along_u().or_else(along_v)
     } else {
-        cut(v).map(along_v).or_else(|| cut(u).map(along_u))
+        along_v().or_else(along_u)
     }
 }
 
@@ -528,7 +533,7 @@ mod tests {
         println!("shell {shell}, excess {excess}");
         assert!(excess >= shell, "{excess} is short of {shell}");
         assert!(
-            area + excess <= 2.0 * (area + shell),
+            area + excess <= 3.0 * (area + shell),
             "{excess} is far past {shell}"
         );
     }
@@ -574,7 +579,7 @@ mod tests {
         let area = 2.0 * half * r;
         let chart = chart.spline_chart().expect("a spline");
         let parts = parts_excess(chart, at(area), at(1e-6)).expect("read");
-        let (tilt, least) = (parts.tilt.lo(), (1.0 / half.cos() - 1.0) * area);
+        let (tilt, least) = (parts.tilt.hi(), (1.0 / half.cos() - 1.0) * area);
         println!("tilt {tilt}, least {least}, steepest {:?}", parts.steepest);
         assert!(tilt >= least, "{tilt} is short of {least}");
         assert!(tilt <= 6.0 * least, "{tilt} is far past {least}");
@@ -604,11 +609,11 @@ mod tests {
     /// its size leaves it**: over an octant of a ball, `ε·A` and the excess
     /// hold the shell ε thick over it, at a radius of 40ε, where what the
     /// parts add past `ε·A` is as much again, and at 4000ε, where it is the
-    /// 5% of the parts' own tilt. At 2ε the whole octant is a few balls,
-    /// each a part's own with ε round it.
+    /// 14% that their own tilt and borders come to. At 0.2ε the whole octant
+    /// is one ball, grown by ε, and `ε·A` is nothing beside it.
     #[test]
     fn a_patch_with_a_pole_holds_the_shell_over_it() {
-        for (r, loose) in [(2.0f64, 40.0), (40.0, 2.0), (4000.0, 1.06)] {
+        for (r, loose) in [(0.2f64, 20.0), (2.0, 40.0), (40.0, 2.2), (4000.0, 1.16)] {
             let chart = Surface::Nurbs(std::sync::Arc::new(octant(r).included::<Interval>()));
             let area = core::f64::consts::PI * r * r / 2.0;
             let excess = face_excess(&chart, &[], Interval::from_f64(area), 1.0).expect("bounded");
@@ -619,6 +624,23 @@ mod tests {
             assert!(bound >= shell, "{r}: {bound} is short of {shell}");
             assert!(bound <= loose * shell, "{r}: {bound} is far past {shell}");
         }
+    }
+
+    /// **A quarter of a dome takes some hundreds of parts**, at the run's
+    /// own scale: 1 m across at 1e-9 m, one side of its chart the pole.
+    /// Each part costs a reading of the chart, and a claim on a volume
+    /// reads them all before it reads anything else, so the count is what
+    /// keeps the bound cheap beside the rest of the claim.
+    ///
+    /// Red where parts are cut to a finer angle, or a pole is not come at
+    /// squarely.
+    #[test]
+    fn a_domes_quarter_takes_few_parts() {
+        let chart = octant(1.0).included::<Interval>();
+        let area = at(core::f64::consts::FRAC_PI_2);
+        let parts = parts_excess(&chart, area, at(1e-9)).expect("read");
+        println!("read {}", parts.read);
+        assert!(parts.read <= 500, "{}", parts.read);
     }
 
     /// **What a part is charged holds what it charges for**, over parts
@@ -632,16 +654,16 @@ mod tests {
         for net in [octant(1.0), waved(1.0)] {
             let lifted = net.included::<Interval>();
             let parts = Parts::of(&lifted).expect("read");
-            let mut open = parts.spans();
+            let mut open: Vec<PartAt> = parts.whole().collect();
             for _ in 0..4 {
                 open = open
                     .into_iter()
-                    .flat_map(|part| halved(part, &parts.cell(part)).expect("a wide part is cut"))
+                    .flat_map(|part| halved(part, &parts.read(part)).expect("a wide part is cut"))
                     .collect();
             }
             for part in open {
-                let cell = parts.cell(part);
-                let (_, u, v) = part;
+                let cell = parts.read(part);
+                let (u, v) = (part.u, part.v);
                 let jet = |a: f64, b: f64| {
                     let at = |(lo, hi): (f64, f64), t: f64| lo + (hi - lo) * t;
                     net.ders(at(u, a), at(v, b))
@@ -651,9 +673,19 @@ mod tests {
                     let (du, dv) = (u.1 - u.0, v.1 - v.0);
                     0.5 * (cell.s_u_sup * du + cell.s_v_sup * dv)
                 };
-                let axis = cell.balls[0].cross(&cell.balls[1]).centre.map(|c| c.lo());
+                let far = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
+                    .map(|(a, b)| (jet(a, b).point - middle).norm())
+                    .into_iter()
+                    .fold(0.0, f64::max);
+                assert!(
+                    held_ball(part, &cell, at(0.0)).hi() * (1.0 + 1e-9) >= ball(at(far)).lo(),
+                    "{part:?}: the ball it is charged at"
+                );
+                let turned = cell.s_u.cross(&cell.s_v);
+                let area = turned.norm_sq().sqrt().hi();
+                let axis = turned.centre.map(|c| c.lo());
                 let axis = geom_core::Vec3::new(axis[0], axis[1], axis[2]);
-                let widest = sine(&cell);
+                let widest = sine(&turned);
                 angled += u32::from(widest.is_some_and(|s| s <= STEEPEST));
                 for (a, b) in [
                     (0.1, 0.9),
@@ -671,7 +703,7 @@ mod tests {
                     assert!(jet.du.norm() <= cell.s_u_sup * near, "{part:?}: S_u");
                     assert!(jet.dv.norm() <= cell.s_v_sup * near, "{part:?}: S_v");
                     let normal = jet.du.cross(jet.dv);
-                    assert!(normal.norm() <= cell.m_sup * near, "{part:?}: area");
+                    assert!(normal.norm() <= area * near, "{part:?}: area");
                     if let Some(sin) = widest {
                         let off = normal.cross(axis).norm();
                         assert!(

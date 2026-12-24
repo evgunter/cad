@@ -1,9 +1,10 @@
 //! **What an undetermined claim on a volume is told it would hold with is
-//! the least that it would** (`docs/DESIGN.md` `[tolerance.measure]`:
-//! "with the least tolerance that the claim would hold at"), on a body
-//! whose volume is read by quadrature: a rational wall at ordinary size.
+//! the least that it would, or close to it** (`docs/DESIGN.md`
+//! `[tolerance.measure]`: "with the least tolerance that the claim would
+//! hold at"), on a body whose volume is read by quadrature: a rod lofted
+//! between two circles, sized by the run's ε.
 //!
-//! Review row for PR 10159. Slow: each ask walks the wall.
+//! Slow: each ask walks the rod's wall.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -12,39 +13,14 @@ use core::f64::consts::PI;
 use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use sweep::test_support::stacked_at;
-use topo::{Body, HoldsAt, MassPropsError, Settle, SettleVerdict, Stop};
+use topo::{Body, Budget, HoldsAt, MassPropsError, Settle, SettleVerdict, Stop};
 
-const NAME: &str = "review_volume_tolerance";
+const HOLDS: Result<Stop, MassPropsError> = Ok(Stop::Settled(SettleVerdict::Holds(true)));
 
-fn at_most(body: &Body<f64>, bound: f64, tolerance: f64) -> Result<Stop, MassPropsError> {
-    let settle = Settle::AtMost {
-        bound,
-        tolerance,
-        name: NAME,
-    };
-    // Raw door: the measurement's own refusal is the subject.
-    topo::test_support::measure_unvalidated(
-        body,
-        Tol::witness(),
-        settle.within(topo::test_support::pinned_budget()),
-    )
-    .map(|measured| measured.stop)
-}
-
-/// **A little under the tolerance it was told, the claim does not hold.**
-/// A lofted rod 0.4 m in radius and 0.6 m long, held to at most its own
-/// volume with no tolerance: the walk gives the claim up as soon as no
-/// narrower bracket could decide it as stated, on a bracket nearly as
-/// wide as what a move changes, and reads the tolerance off that bracket.
-/// Stated again with nine tenths of it, the claim is refined further and
-/// holds, so what was told was not the least.
-///
-/// Red at the PR's head: told 3.705e-9 m³, and the claim holds with
-/// 0.9 and with 0.75 of it.
-#[test]
-fn a_little_under_what_it_was_told_the_claim_does_not_hold() {
+/// A rod `r` in radius and `h` long, in units of ε, and its volume.
+fn rod(r: f64, h: f64) -> (Body<f64>, f64) {
     let tol = Tol::witness();
-    let (r, h) = (0.4, 0.6);
+    let (r, h) = (r * tol.eps(), h * tol.eps());
     let circle = |s: f64| {
         bulge_loop(vec![
             (Point2::new(s, 0.0), 1.0),
@@ -60,31 +36,76 @@ fn a_little_under_what_it_was_told_the_claim_does_not_hold() {
     .expect("the circle lofts")
     .body
     .into_body();
-    // The bracket the walk gives the rod's own volume up on, and then the
-    // claim at that bracket's middle.
-    let bracket = match at_most(&body, PI * r * r * h, 0.0) {
-        Err(MassPropsError::Undetermined { volume, .. }) => volume,
-        other => panic!("a claim at the volume itself is undetermined: {other:?}"),
+    (body, PI * r * r * h)
+}
+
+fn at_most(
+    body: &Body<f64>,
+    bound: f64,
+    tolerance: f64,
+    budget: Budget,
+) -> Result<Stop, MassPropsError> {
+    let settle = Settle::AtMost {
+        bound,
+        tolerance,
+        name: "review_volume_tolerance",
     };
-    let bound = 0.5 * (bracket.0 + bracket.1);
-    let (volume, change, least) = match at_most(&body, bound, 0.0) {
+    // Raw door: the measurement's own refusal is the subject.
+    topo::test_support::measure_unvalidated(body, Tol::witness(), settle.within(budget))
+        .map(|measured| measured.stop)
+}
+
+/// The bracket's width, the change and the tolerance `body` is told when
+/// it is held to at most its own `volume` and no more.
+fn told(body: &Body<f64>, volume: f64, budget: Budget) -> (f64, f64, f64) {
+    match at_most(body, volume, 0.0, budget) {
         Err(MassPropsError::Undetermined {
-            volume,
+            volume: (lo, hi),
             change,
             holds_at: HoldsAt::Tolerance(least),
             ..
-        }) => (volume, change, least),
-        other => panic!("a claim inside the bracket is undetermined: {other:?}"),
-    };
-    println!(
-        "bracket {volume:?}, {:.3} of the change {change:e}; told {least:e}",
-        (volume.1 - volume.0) / change
+        }) => {
+            println!(
+                "bracket {:.4} of the change {change:e}; told {least:e}",
+                (hi - lo) / change
+            );
+            (hi - lo, change, least)
+        }
+        other => panic!("a claim at the volume itself is undetermined: {other:?}"),
+    }
+}
+
+/// **The claim holds at what it is told, and not at a quarter of the
+/// change under it**: the number is over the least by an eighth of the
+/// change at most, so twice that is under it. The verdict itself is
+/// settled on a bracket wider than the change is.
+///
+/// Red where the number is read off the round that settles the verdict.
+#[test]
+fn a_little_under_what_it_was_told_the_claim_does_not_hold() {
+    let (body, volume) = rod(4e8, 6e8);
+    let budget = topo::test_support::pinned_budget();
+    let (_, change, least) = told(&body, volume, budget);
+    assert_eq!(at_most(&body, volume, least, budget), HOLDS, "at it");
+    let under = at_most(&body, volume, least - change / 4.0, budget);
+    assert_ne!(under, HOLDS, "{least:e} is told as the least");
+}
+
+/// **A budget that ends while the number is refined leaves the claim
+/// undetermined**, told off the bracket it reached: a tolerance that the
+/// claim holds with, though not so near the least.
+///
+/// Red where the spent budget makes the settled verdict `Undecided`.
+#[test]
+fn a_budget_that_ends_first_leaves_the_claim_undetermined() {
+    let (body, volume) = rod(1e7, 5e7);
+    let (width, change, least) = told(&body, volume, Budget::readings(128.0));
+    assert!(
+        width > change / 8.0,
+        "the budget ended before the number was close: {width:e} of {change:e}"
     );
-    let holds = Ok(Stop::Settled(SettleVerdict::Holds(true)));
-    assert_eq!(at_most(&body, bound, least), holds, "at what it was told");
-    let under = at_most(&body, bound, 0.9 * least);
-    assert_ne!(
-        under, holds,
-        "told {least:e} m³ as the least tolerance, and the claim holds with nine tenths of it"
-    );
+    let pinned = topo::test_support::pinned_budget();
+    assert_eq!(at_most(&body, volume, least, pinned), HOLDS, "at it");
+    let (_, _, closer) = told(&body, volume, pinned);
+    assert!(closer < least, "a larger budget tells {closer:e}");
 }

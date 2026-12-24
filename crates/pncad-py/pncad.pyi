@@ -5868,11 +5868,13 @@ class Body:
         `(lo, hi)` read outward. An undecided one adds `stop`, `"wall"`
         or `"floor"`; an undetermined one `change`, the most (m^3) that a
         move of the boundary's points by less than the run's tolerance
-        changes the volume by, `tolerance`, the least the claim would hold
-        with (`range`, `(lo, hi)`, for a `Settle.contains`), over the least
-        there is by at most a sixteenth of `change`, or by the width of
-        `volume` where the budget ran out first, and `eps`, a run's tolerance (m) that would decide the claim as it
-        stands, or `None`."""
+        changes the volume by (a bound from above, a few per cent over on
+        a spline face); `tolerance`, the least the claim would hold with
+        (`range`, `(lo, hi)`, for a `Settle.contains`), over the least at
+        that change by at most an eighth of it, or by the width of
+        `volume` where the budget ran out first; and `eps`, a run's
+        tolerance (m) that would decide the claim as it stands, or
+        `None`."""
     def validate_pseudomanifold(self) -> None:
         """Tier 3′, the ladder's fourth rung: tier 3's whole local
         battery PLUS the global coincidence census tier 3 defers,
