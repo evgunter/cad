@@ -87,8 +87,8 @@ use crate::tolerance::Tol;
 /// The seven arms are exactly the reachable combinations, so the
 /// impossible ones cannot be written down, and a call site reads one
 /// answer. The cost, stated: "was this refused?" is a two-arm match
-/// rather than a field read, and every registrant pays it by hand
-/// (`work/sym/sym-registration-flattens-two-axes`).
+/// rather than a field read, and [`SymRegistration::handle`] is the one
+/// place it is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SymRegistration {
     /// Recorded: from here on the two nodes denote one function of the
@@ -661,6 +661,21 @@ pub trait Real:
     /// here would read as a constant of the box.
     fn from_place(x: f64) -> Self;
 
+    /// Embeds **a margin's bound** for the decision that reads it, which
+    /// forms the margin in `T` and drops it
+    /// ([`HeldBound`](crate::predicate::HeldBound), DL5.2). It is one
+    /// number for the whole box. Its value is [`Real::from_f64`]'s; at a
+    /// dual it is a constant, and at [`crate::Sym`] a node of its own
+    /// carrying the number: a read over the box takes it at that number,
+    /// while the identity test keeps it an unknown, so nothing is proved
+    /// over it. It is no place ([`Real::from_place`]): the code did not
+    /// choose where to evaluate, and no other choice was open.
+    ///
+    /// Only a margin's decision holds a [`HeldBound`](crate::predicate::HeldBound),
+    /// so nothing else can call it. Declared, never defaulted, like
+    /// [`Real::from_computed`].
+    fn from_bound(b: crate::predicate::HeldBound) -> Self;
+
     /// **What this scalar reads as in a sentence**: its value, its
     /// enclosure, or nothing ([`crate::told::Reading`]). The one
     /// projection a refusal payload takes of a scalar
@@ -760,7 +775,7 @@ pub trait Real:
     /// A plain enclosure answers (`Interval`, by the squaring's centered
     /// form), and a dual over one answers its base's enclosure on the
     /// value channel with the plain squaring's derivative on the tangent
-    /// (DUAL-DESIGN DL1). `None`, the default, is every other scalar's
+    /// (DUAL-DESIGN's opening). `None`, the default, is every other scalar's
     /// answer, and each squares by the plain formula: a point scalar
     /// (`f64`, a dual or form over it) has no box to enclose, and a form
     /// over an enclosure carries an expression the centered form does
@@ -940,7 +955,9 @@ pub trait Real:
     /// - `Sym<T>`: the value is `T`'s meet of the two values and the
     ///   expression is `first`'s, so the symbolic run's value channel is
     ///   the plain run's; `second` is built only where `T` meets.
-    /// - `Dual<T>`: the default, `first` alone.
+    /// - `Dual<T>`: the value is `T`'s meet of the two values, so the
+    ///   dual's value channel is the plain run's, and the tangent is
+    ///   `first`'s, poisoned where the met value is.
     ///
     /// **Only for two readings of one real**, each a sound enclosure of
     /// it by its own argument: never a general narrowing of an enclosure
@@ -950,8 +967,8 @@ pub trait Real:
     /// assertion and answers poison.
     ///
     /// **An uncertified reading poisons the meet**: at `Interval` (and so
-    /// at `Sym<Interval>`), if either reading is not certified the answer
-    /// is NaI, even where the other reading alone is a sound enclosure.
+    /// at `Sym<Interval>` and `Dual<Interval>`), if either reading is not
+    /// certified the answer is NaI, even where the other reading alone is a sound enclosure.
     /// A caller whose first reading can be uncertified where the second
     /// is not loses both (`work/scalar/a-meet-of-two-readings-poisons-on-one-uncertified-reading-where-the-other-is-sound.md`).
     ///
@@ -3256,6 +3273,10 @@ impl Real for f64 {
 
     fn from_place(x: f64) -> Self {
         x
+    }
+
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        b.get()
     }
 
     fn told_reading(&self) -> crate::told::Reading {

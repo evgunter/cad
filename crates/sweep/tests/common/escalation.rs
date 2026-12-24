@@ -5,7 +5,10 @@
 /// where `got` is anything else: another error or predicate, or a margin
 /// that is no number strictly inside its band (an `Invalid` one, an
 /// enclosure), so a pin on this reading is red on a poisoned charge.
-pub fn in_band_on<T>(got: &Result<T, topo::BooleanError>, predicate: &str) -> Option<String> {
+pub fn in_band_on<T>(
+    got: &Result<T, topo::BooleanError>,
+    predicate: geom_core::Predicate,
+) -> Option<String> {
     let Err(topo::BooleanError::Escalated { diag, .. }) = got else {
         return None;
     };

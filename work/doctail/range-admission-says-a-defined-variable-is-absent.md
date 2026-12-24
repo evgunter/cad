@@ -2,7 +2,8 @@
 id: range-admission-says-a-defined-variable-is-absent
 kind: issue
 title: range admission answers a defined variable and an absent one with the same NotAContinuousParam sentence
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-11-23
 priority: P3
 cost: E
@@ -31,3 +32,8 @@ now pins that both read the same, and turns over when this is fixed.
 The fix is a `RangeRefusal` arm for a defined variable, spoken with
 that recourse, raised by `axis_of`'s `Param` arm before the
 `NotAContinuousParam` fallback.
+
+## Closed
+
+A defined variable gets its own refusal, `RangeRefusal::ParamIsDefined`,
+whose recourse is to certify the variables its formula reads.

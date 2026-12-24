@@ -25,3 +25,14 @@ Nobody is known to need it yet, which is why this ranks below P1.
 
 Each pose has its section in closed form or by the march, or the page
 says why it cannot.
+
+- 2026-12-23 (`sectcone/elsewhere-cone-poses`): the second pose has its
+  section. Two cones of one aperture on parallel axes meet in one
+  plane's conic (`pair_section/cones.rs` `parallel_plane`), which the
+  value reads elsewhere (`ClosedDoor::ConeConeParallel`) and its door
+  lists for the Boolean (`ClosedDoor::on_the_value`): an ellipse or a
+  circle a loop, a parabola or a hyperbola with no carrier. The README
+  line drops it. Two remain here: two cones through one apex, and an apex
+  touching a torus off its axis. The parallel pose's Boolean stops are
+  `a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled` and
+  `two-cones-of-one-aperture-meet-in-an-open-conic-that-carries-nothing`.
