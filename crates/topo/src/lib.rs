@@ -1797,7 +1797,8 @@ pub use census::{census_traces, census_traces_planted};
 pub use contact::{
     CONTACT_RECOURSE, ContactFinding, ContactPair, ContactReach, ContactRefusal, ContactVerdict,
     ContactVerifyRead, ContactVerifyUnraisedRead, GlueClass, RestRow, RestRuling, RestVerdict,
-    TangentRow, TangentRuling, TangentVerdict, UNREAD_CONTACT_RECOURSE, Uncertified,
+    TangentInBand, TangentMargin, TangentRow, TangentRuling, TangentVerdict,
+    UNREAD_CONTACT_RECOURSE, Uncertified,
 };
 pub use entity::{
     Edge, EdgeKey, EntityId, Face, FaceKey, GeomRef, HalfEdge, HalfEdgeKey, Loop, LoopBoundary,
@@ -1918,7 +1919,6 @@ pub use boolean::{
     SplineKnownRead, StretchReadingRead, TouchSheetsRead, TraceRead, VertexFaceRead,
     VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
 };
-pub use boolean::{TangentInBand, TangentMargin};
 pub use bound_side::{BoundSideRead, BoundSideUnraisedRead};
 pub use carve::{CarveError, NotOneSolid};
 pub use cell_region::CellRegionRead;
