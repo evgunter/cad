@@ -1056,7 +1056,7 @@ fn marked(list: &[bool], arrival: Option<u32>) -> bool {
 /// inside one arrival, so neither another copy nor another pass reads
 /// them differently. No gate of the part has read them: a body's finish
 /// confirms the records it is handed and searches for no other meeting
-/// ([`confirm_only`]), so this is the one search.
+/// ([`confirm_only`](fn@confirm_only)), so this is the one search.
 ///
 /// An arrival is **clean** where each of its part's pairs is decided clear
 /// ([`read_candidate`]): none stands or is left unread, and no decision on
@@ -1074,7 +1074,7 @@ fn marked(list: &[bool], arrival: Option<u32>) -> bool {
 /// The search is off the log (ledger row F69), because how many arrivals it
 /// reads is the scalar's ([`crate::finish::Parts`]): each pair's decisions
 /// by [`PairReads::pair`], and the candidates the box queries mark by
-/// [`k_stats::unlogged`](geom_core::k_stats::unlogged) around them all. What
+/// [`geom_core::k_stats::unlogged`] around them all. What
 /// is held off is what [`read_candidate`] leaves off the log at every pair,
 /// a clear pair's; whatever stands, is unread or escalated is logged where
 /// it is read in place.
@@ -7883,9 +7883,8 @@ fn both_enclose<T: Real>([lo_a, hi_a]: [T; 2], [lo_b, hi_b]: [T; 2]) -> [T; 2] {
 
 /// The point of `ea`'s line nearest `eb`'s, for a reader that has two edges
 /// known to cross and no reading of where: the touch analysis of a crossing
-/// named by its edges alone ([`TouchSite::EdgeCross`]), and
-/// [`segment_cross_point`]. A reader that has the crossing
-/// ([`Meeting::Cross`]) takes its point from it.
+/// named by its edges alone ([`TouchSite::EdgeCross`]). A reader that has
+/// the crossing ([`Meeting::Cross`]) takes its point from it.
 fn ee_cross_point<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Point3<T> {
     ee_lines_closest(ea, eb).point
 }
@@ -7980,7 +7979,7 @@ fn enclosure_reading<N: geom_core::Names, T: Decide>(
 /// The magnitude door under the row `name`, as a sign
 /// [`enclosure_reading`] reads: `Zero` at most ε, `Positive` past `Kε`.
 /// Its margins are nonnegative, the door's precondition.
-fn magnitude_door<N: geom_core::decision::Names, T: Decide>(
+pub(crate) fn magnitude_door<N: geom_core::decision::Names, T: Decide>(
     name: N,
     band: Band,
 ) -> impl Fn(T) -> Result<geom_core::Decided, N::Escalation> {
@@ -8201,7 +8200,7 @@ fn collinear_overlap<T: Decide>(
     match read {
         Ok(answered) => Some(answered.value),
         Err(unread) => {
-            errors.extend(unread.refusal);
+            errors.extend(unread);
             None
         }
     }
@@ -10928,13 +10927,15 @@ enum Recorded {
 
 mod confirm_only;
 mod curved;
-pub(crate) use curved::{MeetingAsked, meet_unlogged, meet_unlogged_past, meeting_unread};
+pub(crate) use curved::{
+    MeetingAsked, OffJoints, meet_off_joints, meet_unlogged, meet_unlogged_past, meeting_unread,
+};
 use pair_reads::PairReads;
 mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
 pub(crate) use confirm_only::{Confirmation, RecordedPairs, confirm_only, unbacked};
-pub(crate) use curved::{EdgeSpan, edge_span};
+pub(crate) use curved::{EdgeSpan, edge_span, runs_along_whole};
 pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;
 mod face_pair;
@@ -15665,8 +15666,8 @@ fn edges_meet<T: geom::StoresFoot>(
         None => Err(first_finding(errors)),
         Some((mut all, settled)) => match all.first() {
             None => read(EdgesMeeting::Nowhere),
-            // The run is listed first, by each point read inside both, and
-            // what lies beside it after.
+            // The run is listed first, by its witness, and what lies
+            // beside it after.
             Some(m) if m.overlap => {
                 let alone = settled && all.iter().all(|m| m.overlap);
                 read(EdgesMeeting::Along {
@@ -15862,16 +15863,6 @@ pub fn line_segments_meet<T: geom::StoresFoot>(
         }
     }
     interiors_meet(&ea, &eb, band, &mut errors).ok_or_else(|| escalation_pushed(errors))
-}
-
-/// The point of `a`'s line nearest `b`'s, for two segments whose lines
-/// are not parallel: where they cross, once they are decided to meet
-/// ([`ee_cross_point`]).
-pub(crate) fn segment_cross_point<T: Real>(
-    a: (Point3<T>, Point3<T>),
-    b: (Point3<T>, Point3<T>),
-) -> Point3<T> {
-    ee_cross_point(&segment(a), &segment(b))
 }
 
 /// **Door 1 of a recorded face pair at rest**: carrier identity and
