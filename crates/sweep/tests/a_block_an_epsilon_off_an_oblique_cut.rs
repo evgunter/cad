@@ -10,7 +10,7 @@
 
 use geom_core::{Affine3, Mat3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{brick, finished, revolved_about_y_at};
-use topo::{AtRestBody, Body, BooleanError, BooleanResult};
+use topo::{AtRestBody, Body, BooleanDecision, BooleanError, BooleanResult};
 
 /// `b` turned about `x` by `ax`, then about `y` by `ay`, through `about`.
 fn turned(b: &Body<f64>, about: Point3<f64>, (ax, ay): (f64, f64), tol: Tol) -> Body<f64> {
@@ -69,20 +69,32 @@ fn block_over_the_cut(turn: (f64, f64), r: f64, gap: f64, tol: Tol) -> AtRestBod
     finished("the block", block, tol)
 }
 
-/// **A rim vertex in the band of the face its conic lies in refuses typed**:
-/// radius 1, the cut turned 0.02 about `x`, the block ε over it.
+/// **A rim vertex in the band of the face its conic lies in refuses typed**,
+/// at a crossing beside it: radius 1, the cut turned 0.02 about `x`, the
+/// block `1e-9` over it. The pose is read at ε = 1e-9 alone, where a vertex
+/// lands past the zero band; at any other ε none does, and nothing is
+/// asserted.
 ///
 /// Red (a panic in `topo`'s `Held::check`) where the vertex is held on the
 /// face as constructed there.
 #[test]
 fn a_block_an_epsilon_over_an_oblique_cut_refuses_the_union() {
     let tol = Tol::witness();
-    let (turn, r, gap) = ((0.02, 0.0), 1.0, tol.eps());
+    if tol.eps() != 1e-9 {
+        return;
+    }
+    let (turn, r, gap) = ((0.02, 0.0), 1.0, 1e-9);
     let cut = cut_cylinder(turn, r, tol);
     let block = block_over_the_cut(turn, r, gap, tol);
     let answer = topo::union(&cut, &block, tol);
     assert!(
-        matches!(answer, Err(BooleanError::Escalated { .. })),
-        "the union escalates: {answer:?}"
+        matches!(
+            answer,
+            Err(BooleanError::Escalated {
+                decision: BooleanDecision::Crossing(_),
+                diag,
+            }) if diag.predicate == Some(geom_brep::SpanRead::EndChord.key())
+        ),
+        "the union escalates on the crossing: {answer:?}"
     );
 }

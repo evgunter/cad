@@ -1531,6 +1531,54 @@ mod tests {
     use crate::entity::LoopBoundary;
     use geom_core::Tol;
 
+    /// **The region first, then the plane** ([`placement_region_first`]):
+    /// over a unit square, a point on its plane is inside, one definitely
+    /// off the plane is off the carrier though its projection is inside,
+    /// and one in band of the plane refuses. Beside the square each of
+    /// those offsets reads outside.
+    ///
+    /// Red where the offset is not read (the second and the third are
+    /// inside), or is read first (the last of the points beside refuses).
+    #[test]
+    fn a_planes_offset_is_read_only_of_a_point_its_region_holds() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let unit = (0.0, 1.0);
+        let body = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+        let up = |f| {
+            crate::face_normal::face_outward_normal(&body, f)
+                .unwrap()
+                .vec()
+                .z
+                > 0.5
+        };
+        let top = body.faces().map(|(f, _)| f).find(|&f| up(f)).unwrap();
+        let at = |x: f64, off: f64| {
+            placement_region_first(&body, top, Point3::new(x, 0.5, 1.0 + off), band)
+        };
+        let in_band = 3.0 * band.zero();
+        assert_eq!(
+            at(0.5, 0.0).unwrap(),
+            CurvedPlacement::Trim(Some(FaceContainment::In))
+        );
+        assert_eq!(at(0.5, 0.5).unwrap(), CurvedPlacement::OffCarrier);
+        assert!(matches!(
+            at(0.5, in_band),
+            Err(ContainError::Escalated {
+                decision: Some(ContainDecision::Carrier),
+                ..
+            })
+        ));
+        for off in [0.0, 0.5, in_band] {
+            let beside = at(5.0, off).unwrap();
+            assert_eq!(
+                beside,
+                CurvedPlacement::Trim(Some(FaceContainment::Out)),
+                "{off}"
+            );
+        }
+    }
+
     /// **A sheet's carrier distance is the distance to its arc**
     /// ([`TorusCarrier::elevation`], [`geom::sheet_distance`]): on the
     /// sheet zero; at a point of the axis whose nearest point of the

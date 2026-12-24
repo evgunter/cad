@@ -298,6 +298,8 @@ mod a_sphere_or_spindle_cover_holds_its_face;
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
 mod a_split_and_reminted_loft_holds_its_volume;
+#[path = "a_split_corner_off_a_merged_faces_plane.rs"]
+mod a_split_corner_off_a_merged_faces_plane;
 #[path = "a_split_edge_joins_back_on_its_carrier.rs"]
 mod a_split_edge_joins_back_on_its_carrier;
 #[path = "a_split_operand_does_not_finish.rs"]
