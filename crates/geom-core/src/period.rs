@@ -1975,6 +1975,7 @@ mod turn_rows {
             };
             assert_eq!(undecided.over_at_sup(), over, "{h:e}");
             assert_eq!(undecided.not_over_at_sup(), !over, "{h:e}");
+            let diag = diag.erased();
             assert_eq!(diag.predicate, Some(TurnAsked::TStraddle.erased()), "{h:e}");
             // The headroom the rule read: `τ − (τ − h)`, rounded.
             let read = f64::tau() - (f64::tau() - h);
