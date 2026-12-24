@@ -7567,8 +7567,8 @@ fn vacuous(
 /// decided off the rectangle by more than the touch ([`off_the_touch`], on
 /// either hand), or stops short of it along that line by as much, or it is
 /// on the touched line with the face on the same side. An edge the face uses
-/// twice, a wrap seam up to the apex, is asked so at each use, and is never
-/// the touched line. An edge on no coordinate line, one not placed and one
+/// twice, a wrap seam up to the apex, is asked so at each use: it is no
+/// touched line, as one of its uses has the face on the cell's side. An edge on no coordinate line, one not placed and one
 /// not decided leaves the cell unread, as it is without this. The widened
 /// rectangle is then wholly in the face or wholly out, as a cell is, and is
 /// out beside the touched line along an edge that covers its whole side. The
@@ -7655,10 +7655,7 @@ fn lines_beside(
             } else {
                 (span.0, -1.0)
             };
-            if !seam(e)
-                && faces == side
-                && within_touch(line, at, out, (few_ulps(at), few_ulps(at)))
-            {
+            if faces == side && within_touch(line, at, out, (few_ulps(at), few_ulps(at))) {
                 on.push((side, line, ei));
                 continue;
             }
