@@ -205,3 +205,4 @@ Nothing dispatched.
   needs a spline segment and its extruded wall. I split those two out of
   SPLINEWALL's rows at P0, without the drawing verbs and the ellipse, so
   that they wait on PLANAR's pair reader alone.
+- 2026-12-24 — **From OVOID:** `ovoid/ellipse-segment` adds an ellipse arm to the profile's `Segment` and `SegmentKind`, so it touches the files of PR 10225 (`validate.rs`, the sweeps, `emit_sweep.rs`). It leaves the nesting rule alone and merges 10225 in when that lands. If ours lands first, a loop that holds an ellipse refuses typed where containment is read. (OVOID orchestrator)
