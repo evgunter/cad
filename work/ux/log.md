@@ -4825,3 +4825,6 @@ reviews, and my own read of the fixes).
   reviewer's random comparison of two hosts found two more in the fixes.
 - A guard that no document can be found to decide comes out, and does not stay
   "to be safe".
+**2026-12-24 10:22Z. A test of ours made other programs' kernel jobs red** (PR 10546, my own read; found by EMBEDGATE). A new test in `src` was never timed alone before PR 10309 landed on local evidence. **Before a landing that skips the hosted run, time each new test alone** (`scripts/fast_set_alone.py`): the cost bar is a hosted check that no local step stands in for.
+
+**2026-12-24 10:27Z. And another** (PR 10549, my own read). PR 10309 renamed a slow test and left its old name in `.config/nextest.toml`, so 36 s ran in the fast set and the entry was dead. **A landing on local evidence runs the two hosted checks of the test lists as well**: `scripts/check-fast-set-times.py` on the run's report, and the slow set's names against the source.
