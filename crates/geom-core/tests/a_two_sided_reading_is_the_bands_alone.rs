@@ -210,3 +210,38 @@ fn a_two_sided_sample_is_the_bands_alone() {
         assert_eq!(samples, [(m, z, k, two), (m, z, k, claim)], "{m:e}");
     }
 }
+
+/// **At the symbolic scalar over a point** there is no box for the read
+/// door to read, so the claim is the value's own reading: it holds from
+/// the band's zero past the bound upward, and the same value asked for
+/// its sign is undecided between the band's zero and its escalation.
+#[test]
+fn a_claim_at_a_point_of_the_symbolic_scalar_is_the_values_own() {
+    let band = band();
+    let (z, k) = (band.zero(), band.escalate());
+    let budget = crate::m10_10_r2_probes::shipped_budget();
+    for within in [
+        -4.0 * k,
+        -0.5 * (z + k),
+        -z,
+        0.0,
+        z.next_up(),
+        0.5 * (z + k),
+        k.next_down(),
+        4.0 * k,
+    ] {
+        let ((claim, sign), _) = with_session(budget, || {
+            let w = Sym::param(ParamSymbol::new(test_utils::symbol_id("w")), within);
+            (
+                decide_bound(Asked::Claim, Margin::of(w), band).ok(),
+                decide(Asked::Sign, Margin::of(w), band).ok(),
+            )
+        });
+        assert_eq!(sign, two_sided((within, within), band).0, "{within:e}");
+        assert_eq!(
+            claim,
+            geom_core::test_support::claim_on_a_bound((within, within), band),
+            "{within:e}"
+        );
+    }
+}

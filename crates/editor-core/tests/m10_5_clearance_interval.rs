@@ -1706,3 +1706,86 @@ fn a_band_costs_the_larger_of_its_bounds_not_their_sum() {
         splits(&band)
     );
 }
+
+/// **A band whose upper bound answers at the root splits as its lower
+/// bound alone**: the pose main asked of the tube before the claims' door
+/// (a lower bound in the band past the 0.5 gap, `>= 0.5 + escalate/2`,
+/// and an upper bound the gap keeps, `<= 0.5 + 3*escalate/4`), asked of
+/// this door. The lower bound and the band run out of depth, the upper
+/// bound is proved at the root with no split, and the band splits as
+/// often as its lower bound alone.
+#[test]
+fn a_band_whose_upper_bound_answers_at_the_root_splits_as_its_lower_alone() {
+    let (doc, minted, _) = tube();
+    let (outer, inner) = tube_walls(&doc, minted);
+    let leaf = box_of(&doc, "place");
+    let run = |bound: ClearanceBound| {
+        clearance_at_dials(
+            &doc,
+            &leaf,
+            &outer,
+            &inner,
+            &ClearanceQuery {
+                config: ClearanceConfig {
+                    budgets: Budgets {
+                        max_cell_depth: 6,
+                        ..ClearanceConfig::default().budgets
+                    },
+                    ..ClearanceConfig::default()
+                },
+                ..ClearanceQuery::at_dials(bound, crate::fixture::no_stop(), Tol::witness())
+            },
+        )
+    };
+    let at = |c: f64| geom_core::Interval::from_bounds(c, c);
+    let step = geom_core::Band::linear(Tol::witness())
+        .expect("the witness tolerance forms a band")
+        .escalate();
+    let (lo, hi) = (0.5 + 0.5 * step, 0.5 + 0.75 * step);
+    let lower = run(ClearanceBound::AtLeast(at(lo)));
+    let upper = run(ClearanceBound::AtMost(at(hi)));
+    let band = run(ClearanceBound::Within {
+        lo: at(lo),
+        hi: at(hi),
+    });
+    for (what, report) in [("lower", &lower), ("band", &band)] {
+        assert!(
+            matches!(
+                report.verdict(),
+                ClearanceVerdict::Refused(ClearanceRefusal::Engine {
+                    refusal: EngineRefusal::Budget {
+                        stop: CellBudget::Depth { .. },
+                        ..
+                    },
+                    ..
+                })
+            ),
+            "the {what} bound runs out of depth: {}",
+            report.render()
+        );
+    }
+    assert!(
+        matches!(upper.verdict(), ClearanceVerdict::Within(_)),
+        "the pair at the gap proves the upper bound: {}",
+        upper.render()
+    );
+    let splits = |r: &ClearanceReport| r.receipt().splits;
+    assert!(
+        splits(&lower) > 0,
+        "the fixture's point: the lower bound costs splits ({})",
+        splits(&lower)
+    );
+    assert_eq!(
+        splits(&upper),
+        0,
+        "the upper bound is answered at the root: {}",
+        upper.render()
+    );
+    assert_eq!(
+        splits(&band),
+        splits(&lower),
+        "a band splits as its lower bound alone: lower {}, band {}",
+        splits(&lower),
+        splits(&band)
+    );
+}
