@@ -98,6 +98,10 @@
 //! declines once it has spent [`WORK`], counted in control points read
 //! ([`NurbsBoxes::read_so_far`]) and not in cells: a cell of a fine net of
 //! high degree costs a hundred times one of a bilinear patch.
+//!
+//! A pair that touches, or lies on one surface, would spend most of that to
+//! decline, so a point that no cell about it settles is looked for before
+//! the sweep ([`open`]). It only ever declines sooner.
 
 use core::cell::Cell;
 use core::convert::Infallible;
@@ -119,6 +123,7 @@ use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{ChartAxis, ChartSide};
 
 mod ends;
+mod open;
 mod patch;
 pub use ends::{FaceChart, FaceEnds, ImplicitFace, RingAngles};
 use patch::Patch;
@@ -149,7 +154,8 @@ pub enum FacesDeclined {
     AtEnd,
     /// A critical point a loop may enclose.
     Enclosed,
-    /// A touch or a node of the surfaces, not off the partner's face.
+    /// A touch or a node of the surfaces, not off the partner's face, or a
+    /// point there decided neither off the partner nor of a slope off zero.
     Touch,
     /// A critical point not decided, or a cell not settled at the floor.
     Undecided,
@@ -557,13 +563,13 @@ fn swept(
         let part = part(pose.hull(band))?;
         let pivot = pose.pivot();
         let (reading, band) = pivot.reading(pose, band).map_err(unread)?;
-        return over(pose, &reading, part, &ends, band);
+        return over(pose, &reading, part, (&ends, edged), band);
     }
     let form = ImplicitForm::of(pose.partner()).map_err(|_| FacesDeclined::Unread)?;
     let part = part(curved::hull(&form, pose.net(), band))?;
     let reading = crate::ImplicitSection::of(pose.partner(), pose.net(), pose.domain(), band)
         .map_err(|_| FacesDeclined::Unread)?;
-    over(pose, &reading, part, &ends, band)
+    over(pose, &reading, part, (&ends, edged), band)
 }
 
 /// The sweep over the wall read for the two faces, its cells at an end
@@ -572,7 +578,7 @@ fn over(
     pose: &SplineImplicitPose<f64>,
     reading: &crate::ImplicitSection<'_>,
     part: bool,
-    ends: &Ends,
+    (ends, edged): (&Ends, bool),
     band: Band,
 ) -> Result<FacesRead, FacesDeclined> {
     let (net, pad) = ends.coordinates(pose.net()).ok_or(FacesDeclined::Unread)?;
@@ -584,6 +590,28 @@ fn over(
             .map_or_else(refused_box, |w| coordinates.points_box(w));
         ends.stands(Vec3::new(b.x, b.y, b.z), pad, band)
     };
+    // A point the sweep cannot settle is looked for first: a touch on a
+    // joint of the wall's arcs, or two faces of one surface, would
+    // otherwise be halved to the floor. Not where cells are read at an end,
+    // which settles a cell the point alone would not.
+    if !edged
+        && open::point(pose, |at| {
+            sweep::holds_open(
+                boxes,
+                reading.form(),
+                at,
+                &stands,
+                band,
+                pose.ball().certified_diameter(),
+            )
+        })
+    {
+        return Err(if part {
+            FacesDeclined::Touch
+        } else {
+            FacesDeclined::Coincident
+        });
+    }
     let spent = || boxes.read_so_far() + coordinates.read_so_far() > WORK;
     let mut declined = FacesDeclined::Unread;
     for at_most in AT_MOST {

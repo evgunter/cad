@@ -623,3 +623,90 @@ fn a_gap_is_on_the_record_where_the_answer_rests_on_it() {
         assert_eq!(record.escalations.len(), escalations, "{what}: escalations");
     }
 }
+
+/// **A touch on a joint of the wall's arcs, and two faces of one surface,
+/// decline by name**, and so without the sweep, which halves its cells to
+/// the floor there and can say no more than `Undecided`: a ball and its copy
+/// are read with every op, so what it costs to say so counts.
+#[test]
+fn a_touch_and_a_copy_are_named_without_the_sweep() {
+    let at = |x, z| Frame::new(Point3::new(x, 0.0, z), Vec3::unit_z(), Vec3::unit_x());
+    let ball = |x, z, r, turn| {
+        let ball = Surface::Sphere {
+            frame: at(x, z),
+            radius: radius(r),
+        };
+        face(ball, turn, (-r, r))
+    };
+    let rod = |r| Surface::Cylinder {
+        frame: at(0.0, 0.0),
+        radius: radius(r),
+    };
+    let ring = |tube| face(torus(at(0.0, 0.0), 1.0, 0.3), (-1.0, 1.0), tube);
+    let (whole, half) = ((0.0, TAU), (0.0, PI));
+    let (east, west) = ((-0.5 * PI, 0.5 * PI), (0.5 * PI, 1.5 * PI));
+    let one = |f: Face| [f.clone(), f];
+    for (what, [a, b], why) in [
+        (
+            "a ball and its copy",
+            one(ball(0.0, 0.0, 1.0, whole)),
+            FacesDeclined::Coincident,
+        ),
+        (
+            "half a ball and its copy",
+            one(ball(0.0, 0.0, 1.0, half)),
+            FacesDeclined::Coincident,
+        ),
+        (
+            "a ring and its copy",
+            one(face(torus(at(0.0, 0.0), 1.0, 0.3), whole, whole)),
+            FacesDeclined::Coincident,
+        ),
+        (
+            "a rod and its copy",
+            one(face(rod(0.5), half, (0.0, 1.0))),
+            FacesDeclined::Coincident,
+        ),
+        (
+            "two rods end to end",
+            [
+                face(rod(0.5), half, (0.0, 1.0)),
+                face(rod(0.5), half, (1.0, 2.0)),
+            ],
+            FacesDeclined::Coincident,
+        ),
+        (
+            "a ball in a ball",
+            [ball(0.0, 0.0, 1.0, east), ball(0.5, 0.0, 0.5, east)],
+            FacesDeclined::Touch,
+        ),
+        (
+            "a ball beside a ball",
+            [ball(0.0, 0.0, 1.0, east), ball(1.5, 0.0, 0.5, west)],
+            FacesDeclined::Touch,
+        ),
+        (
+            "a ball in a ball, at the pole",
+            [ball(0.0, 0.0, 1.0, whole), ball(0.0, 0.5, 0.5, whole)],
+            FacesDeclined::Touch,
+        ),
+        (
+            "a ball beside a rod",
+            [face(rod(0.5), east, (-1.0, 1.0)), ball(1.0, 0.0, 0.5, west)],
+            FacesDeclined::Touch,
+        ),
+        (
+            "a ball on a ring",
+            [ring((0.0, PI)), ball(1.0, 0.6, 0.3, half)],
+            FacesDeclined::Touch,
+        ),
+    ] {
+        for (x, y) in [(&a, &b), (&b, &a)] {
+            assert_eq!(
+                read_implicit([(&x.surface, &x.read()), (&y.surface, &y.read())], band()),
+                FacesRead::Declined(why),
+                "{what}"
+            );
+        }
+    }
+}
