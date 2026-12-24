@@ -351,7 +351,7 @@ pub enum Unreplayed {
     /// relative map overflowed, or the kernel refused the mapped body.
     Frame,
     /// The replay ran out of member budget
-    /// ([`crate::EvalOutcome::Exhausted`]) at or before the node the
+    /// ([`crate::Halted::Exhausted`]) at or before the node the
     /// row was decided at.
     Exhausted,
     /// The replay could not read the extent of the two faces that it
@@ -513,6 +513,9 @@ pub enum Map {
     /// A mirror's image (a [`crate::Node::Mirror`]'s), of a cell off
     /// its plane.
     Mirror(RecipeNodeId),
+    /// A draft's (a [`crate::Node::Draft`]'s), of a wall it turned or of
+    /// an edge or vertex, which a wall may have moved.
+    Drafted(RecipeNodeId),
 }
 
 /// **What separates an unproven row's constructions**: each cell's
@@ -1435,7 +1438,7 @@ fn axes<P: crate::program::ProfilePayload>(
             .and_then(|c| {
                 c.maps.iter().find_map(|m| match m {
                     Map::World(p) => Some(*p),
-                    Map::Member(..) | Map::Mirror(_) => None,
+                    Map::Member(..) | Map::Mirror(_) | Map::Drafted(_) => None,
                 })
             })
             .and_then(|p| doc.output(p, 0))
@@ -1974,7 +1977,9 @@ fn plane<P: crate::program::ProfilePayload>(
 /// map: the cell is its source's, read through the mirror, except that
 /// a reflection fixes its plane, so a cell of the plane's own
 /// construction ([`plane`]), or one lying on that face ([`lies_on`]),
-/// is the source's cell read again. A minted role ends the walk,
+/// is the source's cell read again. A draft is a map of the walls it
+/// turned and of every edge and vertex; a face it left alone is the
+/// source's cell read again. A minted role ends the walk,
 /// except a split's section face, which lies on the split's tool
 /// ([`plane`]), and a crossing vertex, read against the split's
 /// `Above` half ([`crossing`]). A carried segment names the entity in the read that
@@ -2018,16 +2023,15 @@ fn walk<P: crate::program::ProfilePayload>(
             name = (**of).clone();
             continue;
         }
-        // A pick is its piece of the copy, placed there.
-        if let Some(pick) = doc.pick(read) {
+        // A pick is its piece of the copy, where the copy holds it.
+        if doc.pick(read).is_some() {
             copied.get_or_insert_with(|| (read, name.clone()));
-            maps.push(Map::World(at));
-            read = *pick.of.last().ok_or(Unwalked::Unread(read))?;
+            read = piece(doc, read, &mut maps)?;
             at = operation(doc, at, read)?;
             continue;
         }
-        while at != name.node {
-            read = match crate::names::verbatim_edge(node(at)?) {
+        if at != name.node {
+            read = match crate::names::verbatim_edge(doc, node(at)?) {
                 // A copy carries its source's names verbatim.
                 Some(VerbatimEdge::Copied {
                     source: Some(source),
@@ -2059,9 +2063,20 @@ fn walk<P: crate::program::ProfilePayload>(
                         maps,
                     });
                 }
+                Some(VerbatimEdge::Drafted { body, walls }) => {
+                    let member = match maps.last() {
+                        Some(Map::Member(family, values)) if *family == at => values.as_slice(),
+                        _ => &[],
+                    };
+                    if !left_alone(doc, walls, &name, member) {
+                        maps.push(Map::Drafted(at));
+                    }
+                    body.ok_or(Unwalked::Unread(walls))?
+                }
                 None => return Err(Unwalked::Through(at)),
             };
             at = operation(doc, at, read)?;
+            continue;
         }
         let seg = name.path.first().ok_or(Unwalked::Unclassified(at))?;
         let of = match origin(seg) {
@@ -2109,6 +2124,86 @@ fn walk<P: crate::program::ProfilePayload>(
         at = operation(doc, at, read)?;
         name = of;
     }
+}
+
+/// **The read of the piece `pick` picks, in the `⊔` that holds it**: the
+/// walk down from the copy, each step of the pick's path one operand of
+/// the `⊔` reached, pushing on `maps` every placement it stands through,
+/// those between two steps among them. So a piece read by its pick and
+/// the same piece read in the whole copy are placed by one chain, and
+/// two pieces a copy holds by two paths are not.
+///
+/// # Errors
+///
+/// [`Unwalked::InAPart`] where the path enters an instance's part, whose
+/// placements this document does not hold. [`Unwalked::Through`] at
+/// anything else that is not the `⊔` holding the next step: the doors
+/// admit no such path (`edit::pick_fault`), and a node that came to keep
+/// its operand's pieces would place them by a map this walk does not
+/// know.
+fn piece<P: crate::program::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    pick: crate::VarId,
+    maps: &mut Vec<Map>,
+) -> Result<crate::VarId, Unwalked> {
+    use crate::names::VerbatimEdge;
+    let (mut read, path) = doc
+        .pick_path(pick)
+        .filter(|&(copy, _)| doc.pick(copy).is_none())
+        .ok_or(Unwalked::Unread(pick))?;
+    for step in path {
+        loop {
+            // What is copied may be a piece itself, by a path of its own.
+            if doc.pick(read).is_some() {
+                read = piece(doc, read, maps)?;
+                continue;
+            }
+            let at = doc.operation_of(read).ok_or(Unwalked::Unread(read))?;
+            let node = doc.node(at).ok_or(Unwalked::Absent(at))?;
+            if let Some(VerbatimEdge::Copied { source }) = crate::names::verbatim_edge(doc, node) {
+                let source = source.ok_or(Unwalked::InAPart(at))?;
+                maps.push(Map::World(at));
+                read = doc.through_sources(source).read;
+                continue;
+            }
+            match node {
+                crate::Node::Assemble { members }
+                    if members.rows().iter().any(|(_, member)| member.read == step) =>
+                {
+                    break;
+                }
+                _ => return Err(Unwalked::Through(at)),
+            }
+        }
+        read = step;
+    }
+    Ok(read)
+}
+
+/// **Whether a draft is shown to have left the entity `name` alone**: a
+/// face that is none of the `walls` it selects, which holds its surface.
+///
+/// `name` is spelled as the drafted body's table spells it, and `walls`
+/// as the table evaluation resolves them in does, which for one member of
+/// a family is the member's own. So each wall is compared in the body's
+/// spelling ([`crate::mate::member::spelled_in_member`]), `member` the
+/// member of the draft's own family the walk reads. A wall with no such
+/// spelling, a selection that is no more, an edge and a vertex show
+/// nothing.
+fn left_alone<P: crate::program::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    walls: crate::VarId,
+    name: &StableName,
+    member: &[(crate::VarId, u32)],
+) -> bool {
+    name.kind == crate::names::EntityKind::Face
+        && doc.selection(walls).is_some_and(|select| {
+            let body = doc.selected_body(select);
+            select.names.iter().all(|wall| {
+                crate::mate::member::spelled_in_member(doc, &body, wall, member)
+                    .is_some_and(|wall| wall != *name)
+            })
+        })
 }
 
 /// **The half of a split the read `read` reads**: the split's output

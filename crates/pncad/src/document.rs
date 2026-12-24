@@ -111,6 +111,9 @@ pub use editor_core::{OperandRead, ReadIndex};
 // What each placement copies (`Doc::copy_index`), for a reader that names
 // a placement by it.
 pub use editor_core::{Copied, CopyIndex, CopyOf};
+// What stands in each space (`Doc::space_index`), for a reader that names
+// a space by it.
+pub use editor_core::{SpaceIndex, SpaceOf};
 // The delete door's companion query: which nodes a delete of one node
 // must take with it, in an order the door accepts. A GUI both states
 // the cost of the button and builds the sequence behind it from this.
@@ -316,7 +319,11 @@ pub use editor_core::{Distribution, DistributionFault, DistributionField};
 pub use editor_core::DocParamField;
 
 // Evaluation: the service, its options, its results, and the payloads
-// a result can carry. `Stand`/`NodeValue`/`EvalOutcome` complete
+// a result can carry. A run that a cancel or its member budget stopped
+// is no `Evaluation`: it is `Underway`, in which a node has its result or
+// is `Owed` it, and `Halted` says what stopped it. `PriorRun` is what
+// `evaluate` takes results over from: either of the two.
+// `Stand`/`NodeValue` complete
 // the result vocabulary: `Evaluation::stand`, `Evaluation::stands` and
 // `Evaluation::node_error` answer in these types, so failed and
 // poisoned nodes are typed data, not a collapsed `None`. The
@@ -378,13 +385,18 @@ pub use editor_core::DocParamField;
 // levers resolved to what they edit, told in the units its author wrote.
 pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DECLARE_A_CUSP,
-    DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
-    Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion,
+    DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, Evaluation, Failure,
+    FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Halted, Held, HeldVersion,
     Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeStanding, NodeValue,
-    PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, Stand, StoodBy, Stop, Stopped,
-    ValuePayload, WrittenUnits, evaluate, failure_notation,
+    NotStanding, Owed, PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, PriorRun, SplitSide,
+    Stand, StoodBy, Stop, Stopped, Underway, ValuePayload, WrittenUnits, evaluate,
+    failure_notation,
 };
+// `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
+// `NodeErrorKind::capped` answers: a run that ran out at one allowance
+// and the one that asks again are both stated with these.
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
+pub use geom_core::{WorkAllowance, descent::Capped};
 // What a failed profile wrote, kept beside its refusal (`Evaluation::written`).
 pub use editor_core::{WrittenLoop, WrittenLoops, WrittenPlace};
 // `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second
@@ -453,7 +465,7 @@ pub use editor_core::ContentBits;
 // copies whose pair the census decided.
 pub use editor_core::{
     AssembleGather, AtRestRow, Product, ProductError, ProductErrorKind, ProductRefusal, Refusal,
-    assemble_gathers, product, product_recorded,
+    assemble_gathers, product, product_recorded, product_underway,
 };
 
 // The gather's own witness, and only where `debug_assertions` are on:
@@ -635,24 +647,6 @@ pub use editor_core::{
 // geometry or constructed, and the faults the doors and the evaluator
 // name. A module, so its arms keep their names (`pose::PoseDef::Plane`).
 pub use editor_core::pose;
-/// The shell door's typed refusal, which two `CheckEvidence` arms
-/// carry — by the payload rule this list states at `NodeRefusal`.
-///
-/// [`CheckEvidence::Escalated`] and [`CheckEvidence::Unsupported`] are
-/// two different findings about the SAME thing: this subject's pieces
-/// cannot be counted, because a shell's orientation read
-/// escalated or because a face of it is outside the flux inventory.
-/// Which shell, and which of the five ways the door refused, is
-/// `source` — and a consumer that could match the arm and not name its
-/// type read that only out of the message prose.
-///
-/// It is `topo`'s rather than the document layer's, like
-/// [`crate::select`]'s `ContactFinding`: the check registry inherits
-/// the props lane's refusal unaltered rather than restating it. Its
-/// own rungs are already reachable — [`crate::prelude`] carries
-/// `BandError` and `Indeterminate`, and the shell key and the mass-
-/// properties refusal are one module hop away at `pncad::topo::…`.
-pub use topo::ShellClassifyError;
 pub use topo::coincidence;
 
 // The profile description node type and its document alias, plus the

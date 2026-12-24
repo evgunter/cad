@@ -21,11 +21,12 @@
 
 use geom::curves::fit::FitError;
 use geom::{BlendDescription, SurfaceKind};
+use geom_core::descent::{Descent, Stop};
 use geom_core::spline::{Built, SplineError};
+use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{BandError, KERNEL_LIMIT_RECOURSE, NOT_YET_ENDING, Point3, Real, Tol, Vec3};
 use std::sync::Arc;
 
-use crate::descent::{Descent, Stop, Work};
 use crate::offset_fit::{BestBound, bisect, mark};
 use crate::ssi::residual::ImplicitForm;
 use certificate::measure;
@@ -286,11 +287,24 @@ impl std::error::Error for BlendFitError {}
 /// How many cells the first round has.
 const SEED_CELLS: usize = 16;
 
-/// The most stations one round may have.
-pub const BLEND_FIT_STATION_CAP: usize = 4096;
+/// The most stations one round may have. No call hands the fit an
+/// allowance, so no factor reaches this or [`BLEND_FIT_WORK`].
+pub const BLEND_FIT_STATION_CAP: Cap = Cap::new(
+    &Counted {
+        name: "blend_fit_station_cap",
+        unit: "stations",
+    },
+    4096,
+);
 
 /// The most stations all the rounds of a fit may have between them.
-pub const BLEND_FIT_WORK: usize = 4 * BLEND_FIT_STATION_CAP;
+pub const BLEND_FIT_WORK: Cap = Cap::new(
+    &Counted {
+        name: "blend_fit_work",
+        unit: "stations over all its rounds",
+    },
+    4 * BLEND_FIT_STATION_CAP.size(),
+);
 
 /// **The fit door**: the spec of the described band over `stretch`,
 /// fitted until its certificate is within the run's ε. Nothing it holds
@@ -383,7 +397,7 @@ fn fit_to(
     let mut params: Vec<f64> = (0..=SEED_CELLS)
         .map(|k| k as f64 / SEED_CELLS as f64)
         .collect();
-    let mut work = Work::new(BLEND_FIT_WORK);
+    let mut work = Counter::new(Allowed::fixed(BLEND_FIT_WORK));
     let mut descent = None;
     loop {
         // question-mark: not-a-search — a round reads its own sections, and no round's
@@ -414,10 +428,10 @@ fn fit_to(
             .filter(|(_, bound)| bound.is_nan() || **bound > 0.5 * tolerance)
             .map(|(cell, _)| *cell);
         let next = bisect(&params, &mark(&params, failing));
-        let wall = if next.len() > BLEND_FIT_STATION_CAP {
-            Some(BLEND_FIT_STATION_CAP)
+        let wall = if next.len() > BLEND_FIT_STATION_CAP.size() {
+            Some(BLEND_FIT_STATION_CAP.size())
         } else if !work.admits(next.len()) {
-            Some(BLEND_FIT_WORK)
+            Some(BLEND_FIT_WORK.size())
         } else {
             None
         };

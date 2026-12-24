@@ -998,6 +998,21 @@ pub fn refused_by_the_session_box<T, E: geom_brep::recourse::Ended + core::fmt::
         e.ended(geom_brep::recourse::Reading::Build.into()),
         format!("{e:?}"),
     );
+    // A body past the session box whose carrier's stored extent also
+    // passes the box the door asks it against (at the least ε, the session
+    // box itself) may be refused by that ask first, at an edge the box
+    // holds: the same door's other refusal, a limit of the kernel.
+    let tol = geom_core::Tol::witness();
+    if debug.contains("PastRoundingReach")
+        && reach > geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k())
+    {
+        assert!(
+            said.contains(geom_brep::session_box::STORED_REACH_RECOURSE)
+                || said.contains(geom_brep::session_box::STORED_POINT_RECOURSE),
+            "{what}: refused by its carrier's stored extent, the recourse names it: {said}"
+        );
+        return;
+    }
     // The finished body's finding names the faces of the box it reaches
     // past; an edge's certification, one margin.
     let margin = farthest_margin(&debug, "OutsideSessionBox")

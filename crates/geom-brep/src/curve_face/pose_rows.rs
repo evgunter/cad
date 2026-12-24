@@ -934,12 +934,11 @@ fn winding(z: [f64; 5], w: [f64; 5]) -> Curve3<f64> {
     ))
 }
 
-/// **A spline whose whole net is in a plane lies in it, and nothing less
-/// says so**: a net within the band's zero, rational or not, is
-/// [`Pose::Lies`] with no meeting. One control point in the band's gap, or
+/// **A spline whose net is in a plane lies in it**: a net within the
+/// band's zero, rational or not, is [`Pose::Lies`] with no meeting. One
+/// control point off the plane that lifts the curve into the band's gap, or
 /// past it, on either side, is not, though every other stands in the plane;
-/// and no
-/// analytic surface but a plane is read by the net.
+/// and no analytic surface but a plane is read so.
 #[test]
 fn a_spline_lies_in_a_plane_where_its_net_does() {
     let (zero, k) = (band().zero(), band().escalate());

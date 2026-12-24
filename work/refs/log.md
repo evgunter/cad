@@ -309,3 +309,5 @@
 P1 on new evidence: with a part whose ids the host shares, deleting the host's own
 feature strands the copy's names, and a fillet on the copy fails once the file is
 opened in a new process. ux works that part of the row, after PR 10107 lands.
+
+**2026-12-24, from ux.** PR 10367 closes `a-part-name-in-the-host-is-spelled-in-the-parts-ids`. Two rows are new on this slate: `a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read` (P2: a cure changes names in saved documents) and `what-is-still-said-or-offered-as-the-hosts-of-a-parts-name` (P3).
