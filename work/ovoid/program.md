@@ -2,7 +2,7 @@
 id: ovoid
 kind: program
 title: OVOID — an ellipse arc in the profile, and the spheroid a revolve mints from it
-status: ready
+status: active
 opened: 2026-11-22
 group: kernel/geom/surfaces
 prefix: ovoid/
