@@ -855,12 +855,17 @@ fn a_full_turn_is_crossed_at_its_seam() {
     );
 }
 
-/// **Two circles about one centre never meet**, and radii that part in the
-/// band's gap escalate.
+/// **Two circles about one centre never meet**, by half their size or by
+/// a few bands; and radii that part in the band's gap escalate.
 #[test]
 fn two_circles_about_one_centre_are_read_by_their_radii() {
     let within = |r| [Flat::Turn(O, 1.0), Flat::Turn(O, r)];
     all_read("half as wide", within(0.5), &meets(false, &[]));
+    all_read(
+        "a few bands wider",
+        within(1.0 + 30.0 * Z),
+        &meets(false, &[]),
+    );
     all_read(
         "in the gap",
         within(1.0 + IN_GAP),
@@ -903,6 +908,34 @@ fn an_end_is_the_point_its_holder_has() {
             panic!("swapped {swapped}: {got:?}")
         };
         assert_eq!((m.point - vertex).norm(), 0.0, "swapped {swapped}: {m:?}");
+    }
+}
+
+/// **Two ends that meet at two vertices are given at the first edge's**: the
+/// vertices stand 0.9 zeros apart, and a caller who swaps the edges gets the
+/// other one.
+#[test]
+fn two_ends_that_meet_are_given_at_the_first_edges_vertex() {
+    let frame = Place::Flat.frame();
+    let record = Charted::record(SurfaceKey::default(), &Surface::Plane { frame });
+    let key = record.key();
+    let corners = [Point3::origin(), Point3::new(0.9 * Z, 0.0, 0.0)];
+    let along = [Point3::new(-1.0, 0.0, 0.0), Point3::new(0.9 * Z, 1.0, 0.0)];
+    let lines = [0, 1].map(|i| {
+        let (line, length) = geom::Line::chord(corners[i], along[i]);
+        (Curve3::Line(line), length)
+    });
+    let edge = |i: usize| (key, Span::new(&lines[i].0, (0.0, lines[i].1)));
+    for (first, second) in [(0, 1), (1, 0)] {
+        let pair = InOnePlane::on_record(&record, [edge(first), edge(second)]).unwrap();
+        let got = pair.meet(band()).unwrap();
+        assert_eq!(got.points.len(), 1, "{got:?}");
+        let m = &got.points[0];
+        assert!(matches!(
+            (m.on_a, m.on_b),
+            (Hit::End(SpanEnd::Start), Hit::End(SpanEnd::Start))
+        ));
+        assert_eq!((m.point - corners[first]).norm(), 0.0, "{m:?}");
     }
 }
 
