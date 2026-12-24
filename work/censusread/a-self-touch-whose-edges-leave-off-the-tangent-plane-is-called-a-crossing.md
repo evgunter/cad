@@ -1,12 +1,16 @@
 ---
 id: a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing
 kind: issue
-title: Tier 3′ calls a solid that only touches itself a crossing where its spline edges leave the node off their faces' tangent plane (cone less rod)
+title: Tier 3′ passes a body that crosses itself, and calls one that only touches itself a crossing, where a spline edge's end slope is off its true direction
 status: open
 opened: 2026-12-24
-priority: P1
+priority: P0
 cost: M
 ---
+
+**P0 (2026-12-24): a whole body that crosses itself passes tier 3′**, on code
+that is main's for this reading. See "A body that passes" below. The false
+`Crossing` that this row was filed for is the same defect the other way round.
 
 Found on the at-rest gate by its speed lane and traced by EMBEDGATE,
 2026-12-24, on plain main `21523eaf21`, default ε. A wrong verdict, not a
@@ -83,16 +87,49 @@ rad off its true one, the size of `cone ∖ rod`'s:
 
 - At 2e-6 rad and an arm of 1 m, the crossing that rests is 2e-6 m deep, 200
   times where the band escalates.
-- These are links, not bodies. **Not known yet:** whether a whole body passes
-  tier 3′ this way. Such a crossing runs on from the point and ends where an
-  edge pierces a face, which another check should read, unless it ends at
-  another tied point.
+- These are links. The next section has the body.
 - Measured on PR 10301's head, whose `first_order` and `sectors_material` are
   main's.
 
+## A body that passes
+
+One solid, one shell: the block [−1, 1]² × [0, 1] with a blind pocket from its
+top. The pocket's floor is a V whose keel is one edge from (−0.25, 0, 0) to
+(0.25, 0, 0). Both ends are tied to the block's bottom face by vertex–face
+records. Between them the keel sags below z = 0, so the pocket breaks out
+through the bottom. The two floors are cylinders of radius 1.8e5 m (at 2e-6
+rad) that cross the bottom at 45°. The keel is a cubic spline whose end slopes
+are off by a stated angle over its first and last 5e-4 m. The kernel certifies
+it, so it lies within ε of both floors.
+
+`validate_pseudomanifold` at the default ε:
+
+| the keel's true angle at its ends | depth outside | end slope off by | the reading at both ends | tier 3′ |
+|---|---|---|---|---|
+| 2e-6, sagging | 2.5e-7 m | nothing, or −4.4e-6 | `Crossing` | refuses |
+| 2e-6, sagging | 2.5e-7 m | +4.4e-6, +1e-5 | rests | **`Ok(())`** |
+| 1e-6, sagging | 1.25e-7 m | +4.4e-6 | rests | **`Ok(())`** |
+| 5e-6, sagging | 6.25e-7 m | +4.4e-6 | `Crossing` | refuses |
+| 5e-6, sagging | 6.25e-7 m | +1e-5 | in band | refuses |
+| 2e-6, arching (a touch) | none | nothing, +4.4e-6, +1e-5 | rests | `Ok(())` |
+| 2e-6, arching (a touch) | none | −4.4e-6 | `Crossing` | **refuses** |
+
+- 2.5e-7 m is 250 ε, and 25 times where the band escalates.
+- With exact slopes the reading is right in every case.
+- **No other check sees it.** Check 10 (which side a shell stands on) is skipped
+  for a solid of one shell, and no edge pierces the bottom: the floors cross it
+  from one tied point to the other. The same crossing between two solids, or
+  with the pocket closed into a cavity, is refused, each by one check that
+  finds a vertex on the wrong side.
+- **No operation is known to make this body.** It was built by hand, with Euler
+  operators and a test door that re-charts the floors. `cone ∖ rod` shows that
+  operations make end slopes this far off.
+- Measured on PR 10301's head. **Not known yet:** what the at-rest gate's
+  embedding question says of it.
+
 ## Done when
 
-- The body above passes tier 3′.
+- `cone ∖ rod` passes tier 3′, and the sagging keel never does.
 - A shared edge is taken as lying on both its faces because it is their edge,
   not because its ray reads there. Changing `first_order` alone is not enough:
   the lens pairing and `sectors_material` read the same rays.
