@@ -18,6 +18,9 @@ and 1e-9 all three moves of `sweep`'s
 gap of 2.5e-11 m. The first is the same on main at `a583df494c`, the merge base of PR
 10502, so it is not that PR's.
 
+At ε 1.37e-12, the least the tests run at now, the first escalates as above and
+the second escalates at certification (`CertifyRead::EndpointStart`).
+
 So the corner found on the moved flat and the end of an edge's section miss
 each other by tens of picometres on a body of centimetres, which is thousands
 of roundings and more than the tightest band.
