@@ -1076,7 +1076,7 @@ fn the_leaning_rims_tangent_at_a_shared_end_meet_once_in_either_order() {
             "{order}: one meeting, at both ends: {met:?}"
         );
     }
-    assert_eq!(agree("lean", (&a, &b), &got, &back, at), None);
+    assert_eq!(agree("lean", ((&a, sa), (&b, sb)), &got, &back, at), None);
 }
 
 /// **Two thin ellipses tangent at a shared vertex meet once, in either
@@ -1159,7 +1159,10 @@ fn thin_ellipses_tangent_at_a_vertex_meet_once_on_the_local_distance() {
             "{order}: one meeting, at both ends: {met:?}"
         );
     }
-    assert_eq!(agree("thin", (&small, &long), &got, &back, at), None);
+    assert_eq!(
+        agree("thin", ((&small, sa), (&long, sb)), &got, &back, at),
+        None
+    );
 }
 
 /// **A height's extreme in the band's gap, beside no meeting, reads
@@ -1332,7 +1335,13 @@ fn a_thin_ellipse_and_a_small_circle_touching_at_its_vertex_meet_once() {
             );
         }
         assert_eq!(
-            agree(&format!("moved {off}"), (&e, &c), &got, &back, at),
+            agree(
+                &format!("moved {off}"),
+                ((&e, se), (&c, sc)),
+                &got,
+                &back,
+                at
+            ),
             None
         );
     }
