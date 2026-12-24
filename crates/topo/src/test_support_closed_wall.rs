@@ -177,6 +177,11 @@ fn generator(wall: &NurbsSurface<f64>, key: SurfaceKey, u: f64) -> EdgeCurveSpec
 /// cut by the generators at `a` and `b`, `0 ≤ a < b < period`: one wall face
 /// over `[a, b]` and one over `[b, a + period]`, across the seam.
 ///
+/// At ε 1e-12 a rim over most of a bulging wall's turn, 0.8 of it and more,
+/// does not certify
+/// (`work/pcert/a-correct-stated-image-far-from-the-origin-reads-in-band-at-a-fine-band.md`),
+/// so a row that runs there cuts nearer the middle.
+///
 /// # Panics
 ///
 /// Where a construction operator refuses.

@@ -324,6 +324,8 @@ mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 mod a_touching_pair_is_asked_no_gap_over_a_box;
 #[path = "a_tube_ending_on_a_ball.rs"]
 mod a_tube_ending_on_a_ball;
+#[path = "a_turned_prism_with_a_flat_bulge_keeps_its_volume.rs"]
+mod a_turned_prism_with_a_flat_bulge_keeps_its_volume;
 #[path = "a_turned_spindle_body_stays_finished.rs"]
 mod a_turned_spindle_body_stays_finished;
 #[path = "a_validated_arcs_turn_is_its_sweeps_sign.rs"]
