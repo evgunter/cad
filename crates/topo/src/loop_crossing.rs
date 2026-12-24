@@ -74,7 +74,7 @@ use crate::validate::{CensusContact, Sector, SectorUnread, TieReads};
 /// rung; the disposition table cites this paragraph), as `TieRefused` is
 /// not: `pncad` re-exports `topo` whole, so a Rust caller can match it,
 /// and the prelude row and the Python word are the façade crate's to
-/// write (`work/bind/self-meeting-unread-is-a-rung-under-loop-self-meeting-undecided.md`).
+/// write (`work/bind/payload-rungs-behind-struct-payloads.md`).
 ///
 /// **The falsifier is a Python caller who must tell apart a meeting in
 /// band from a reading that did not finish**: the first's recourse is the

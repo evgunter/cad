@@ -28,3 +28,6 @@ The walk runs only when a reference fails and a cause is asked for.
 
 Waits on PR 4674 (the narrower path and the `ReadGone` arm).
 
+## Where it stands (2026-12-24, tracker clean-up)
+
+PR 4674 has landed (`ResolveError::ReadGone` is in `crates/editor-core/src/resolve/mod.rs`), so nothing gates this. The path is still the narrower one: `derivation_nodes(name)`, the nodes that the name mentions, with the read's own.

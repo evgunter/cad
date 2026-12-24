@@ -1,10 +1,10 @@
 ---
 id: a-projected-splines-azimuth-bound-reads-the-whole-carrier-speed
 kind: issue
-title: a projected spline's speed bound reads the carrier's whole speed over its lever, several times the image's where the carrier crosses the channel's gradient (1.6x and 7.9x on azimuths, 1.8x on a latitude)
+title: a projected image's speed bound reads the carrier's whole speed over its least lever: several times the image's on splines, and about x/d on a circle past its approach to a pole
 status: open
 opened: 2026-12-02
-priority: P3
+priority: P2
 cost: M
 ---
 
@@ -56,3 +56,17 @@ With the lever no longer following the frame's turn, what is left on 3,000 kerne
 
 The chart-map form per chart kind in `Interval`, taken per axis with the
 lever form, and a row that pins an image where it is the smaller.
+
+## Merged from `a-projected-circles-azimuth-bound-is-loose-away-from-its-pole-approach` (2026-12-24)
+
+On a circle passing a pole at distance `d` the whole-speed bound stands about `x/d` above the true rate a parameter distance `x` away.
+
+- On the tilted pair (`chords::tests::tilted_pair`) the schedule's leaves read count over floor at 20 to 800.
+- The least partition under the bound grows by 64 to 68 chords a decade of `d` at δ 1e-2 (`near_a_pole_the_count_grows_as_the_log_of_the_distance`), where the true turn asks 50 to 60 at any `d`.
+- At δ 1e-4 the schedule carries 3,828 chords (d 1e-5) and 4,557 (d 1e-6) where a tight bound asks about 300.
+
+The cost is chords, not soundness, and nothing refuses for it.
+
+The tight bound: `|u′| = |(C − c)⊥ × C′| / ρ²`, an upper bound on the across-axis moment over a lower bound on `ρ²`. For a circle the moment is a closed-form trigonometric polynomial in `t`, so its sup over a piece reads as a harmonic's does.
+
+2026-12-24 (tracker clean-up): P2, the absorbed row's band.

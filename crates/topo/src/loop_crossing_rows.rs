@@ -1033,7 +1033,7 @@ fn draw(body: &mut Body<f64>, edge: EdgeKey, curve: geom::NurbsCurve3<f64>) {
     let r#loop = body.get_half_edge(he).unwrap().parent_loop;
     let face = body.get_loop(r#loop).unwrap().face;
     let chart = body.get_face(face).unwrap().surface;
-    let Some(geom::Surface::Plane { frame }) = body.get_surface(chart) else {
+    let Ok(&geom::Surface::Plane { frame }) = body.get_surface(chart) else {
         unreachable!("a planar face")
     };
     let image = curve.control().iter().map(|&p| frame.in_plane(p));

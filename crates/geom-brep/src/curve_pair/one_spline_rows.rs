@@ -689,22 +689,25 @@ fn a_part_whose_middle_lies_at_its_cut_is_a_part() {
     }
 }
 
+/// A [`wire`] with a loop at either end of its middle leg: one reaching
+/// the band's edge at the leg's start, one well past it at its stop.
+const LOOPS_EITHER_SIDE: [[f64; 2]; 8] = [
+    [0.0, 0.0],
+    [-9.8, 2.94],
+    [-9.8, -2.94],
+    [0.0, 0.0],
+    [100.0, 0.0],
+    [140.0, 12.0],
+    [140.0, -12.0],
+    [100.0, 0.0],
+];
+
 /// **A part refused keeps the other part's crossing.** One loop reaches the
 /// band's edge at the run's start, and one well past it closes at the run's
 /// stop. Red where the first part's refusal ends the reading.
 #[test]
 fn a_refused_part_keeps_the_other_parts_crossing() {
-    let loops = [
-        [0.0, 0.0],
-        [-9.8, 2.94],
-        [-9.8, -2.94],
-        [0.0, 0.0],
-        [100.0, 0.0],
-        [140.0, 12.0],
-        [140.0, -12.0],
-        [100.0, 0.0],
-    ];
-    let (c, copy) = (wire(&loops), wire(&loops));
+    let (c, copy) = (wire(&LOOPS_EITHER_SIDE), wire(&LOOPS_EITHER_SIDE));
     let (a, b) = (whole(&c), Span::new(&copy, (3.0 / 7.0, 4.0 / 7.0)));
     for met in [meet(&a, &b, band()), meet(&b, &a, band())] {
         let Err(MeetRefusal {
@@ -756,29 +759,204 @@ fn a_loop_near_a_narrow_bands_edge_is_no_contradiction() {
     assert!(faults.is_empty(), "{n} loops abort: {faults:?}");
 }
 
+/// A cubic of six control points on uneven knots, so that neither its net
+/// nor its knots read alike from both ends.
+fn uneven() -> Curve3<f64> {
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.45, 1.0, 1.0, 1.0, 1.0];
+    let control = [
+        [0.0, 0.0, 0.0],
+        [0.2, 0.5, 0.1],
+        [0.6, 0.4, 0.0],
+        [0.9, -0.3, 0.2],
+        [1.4, 0.1, 0.3],
+        [2.0, 0.0, 0.0],
+    ];
+    Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(
+            Knots::from(KnotVector::clamped(knots, 3).unwrap()),
+            control.into_iter().map(at).collect(),
+            vec![1.0; 6],
+        )
+        .unwrap(),
+    ))
+}
+
+/// Holds `got`, read against a copy run back, to `want`, read against the
+/// copy: meeting for meeting, each parameter on the copy negated and each
+/// end of it the other one. Answers how many ends and how many parameters
+/// it compared.
+fn is_the_copys_turned(
+    got: &[super::Meeting<f64>],
+    want: &[super::Meeting<f64>],
+    label: &str,
+) -> (usize, usize) {
+    let turned = |hit: Hit<f64>| match hit {
+        Hit::On { t, margin } => Hit::On { t: -t, margin },
+        Hit::End(SpanEnd::Start) => Hit::End(SpanEnd::Stop),
+        Hit::End(SpanEnd::Stop) => Hit::End(SpanEnd::Start),
+    };
+    let (mut ends, mut places) = (0, 0);
+    assert_eq!(got.len(), want.len(), "{label}: {got:?} for {want:?}");
+    for (m, w) in got.iter().zip(want) {
+        assert!(
+            (m.point - w.point).norm() < 1e-9,
+            "{label}: {m:?} for {w:?}"
+        );
+        for (hit, want) in [(m.on_a, w.on_a), (m.on_b, turned(w.on_b))] {
+            match (hit, want) {
+                (Hit::End(x), Hit::End(y)) => {
+                    assert_eq!(x, y, "{label}: {m:?} for {w:?}");
+                    ends += 1;
+                }
+                (Hit::On { t: x, .. }, Hit::On { t: y, .. }) => {
+                    assert!((x - y).abs() < 1e-8, "{label}: {m:?} for {w:?}");
+                    places += 1;
+                }
+                _ => panic!("{label}: {m:?} for {w:?}"),
+            }
+        }
+    }
+    (ends, places)
+}
+
+/// **A copy run back is read as the copy is, run the other way**: two
+/// halves of a cut hold its edge on one net, each running its own way.
+/// Whatever a spline and its copy read, the spline and that copy run back
+/// read too, meeting for meeting: the run [`Sense::Opposite`], each
+/// parameter on the copy negated, each end of it the other one. Over the
+/// whole edge, over parts that overlap, and, on the cubic that crosses
+/// itself, beside the run and at its ends. Either order.
+#[test]
+fn a_copy_run_back_reads_as_the_copy_does_the_other_way() {
+    let cubic = loop_of(0.0);
+    let r = 0.1875_f64.sqrt();
+    let (e, l) = (0.5 - r, 0.5 + r);
+    let (mut ends, mut places) = (0, 0);
+    for (c, s, t) in [
+        (&uneven(), (0.0, 1.0), (0.0, 1.0)),
+        (&uneven(), (0.0, 0.7), (0.2, 1.0)),
+        (&cubic, (0.0, 0.6), (0.4, 1.0)),
+        (&cubic, (0.0, 1.0), (0.5, 1.0)),
+        (&cubic, (e, 1.0), (l, 1.0)),
+        (&cubic, (0.0, l), (0.0, e)),
+    ] {
+        for (s, t) in [(s, t), (t, s)] {
+            let label = format!("{s:?} against {t:?}");
+            let back = c.reversed();
+            let a = Span::new(c, s);
+            let copy = meet(&a, &Span::new(c, t), band()).unwrap();
+            let met = meet(&a, &Span::new(&back, (-t.1, -t.0)), band())
+                .unwrap_or_else(|r| panic!("{label}: read as the copy is: {r:?}"));
+            assert_eq!(copy.shared, Some(Sense::Same), "{label}: the copy");
+            assert_eq!(met.shared, Some(Sense::Opposite), "{label}: one curve");
+            for (got, want) in [
+                (&met.points[..], &copy.points[..]),
+                (&met.beside[..], &copy.beside[..]),
+            ] {
+                let (n, m) = is_the_copys_turned(got, want, &label);
+                (ends, places) = (ends + n, places + m);
+            }
+        }
+    }
+    assert!(
+        ends > 0 && places > 0,
+        "both kinds: {ends} ends, {places} places"
+    );
+}
+
+/// **A copy run back that refuses keeps what the copy keeps, run the other
+/// way**: the wire of [`a_refused_part_keeps_the_other_parts_crossing`],
+/// one part of it refused at the band's edge. The run's witnesses and the
+/// far loop's crossing are the copy's, meeting for meeting.
+#[test]
+fn a_refused_copy_run_back_keeps_its_meetings_the_other_way() {
+    let c = wire(&LOOPS_EITHER_SIDE);
+    let back = c.reversed();
+    let (whole, part) = ((0.0, 1.0), (3.0 / 7.0, 4.0 / 7.0));
+    for (s, t) in [(whole, part), (part, whole)] {
+        let label = format!("{s:?} against {t:?}");
+        let a = Span::new(&c, s);
+        let Err(copy) = meet(&a, &Span::new(&c, t), band()) else {
+            panic!("{label}: the copy refuses")
+        };
+        let Err(met) = meet(&a, &Span::new(&back, (-t.1, -t.0)), band()) else {
+            panic!("{label}: the copy run back refuses")
+        };
+        let MeetFault::Escalated(diag) = &met.fault else {
+            panic!("{label}: a loop at the band's edge escalates: {met:?}")
+        };
+        assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()), "{label}");
+        assert_eq!(copy.shared, Some(Sense::Same), "{label}: the copy");
+        assert_eq!(met.shared, Some(Sense::Opposite), "{label}: one curve");
+        assert!(
+            !copy.found.is_empty() && !copy.beside.is_empty(),
+            "{label}: both lists hold a meeting: {copy:?}"
+        );
+        is_the_copys_turned(&met.found, &copy.found, &label);
+        is_the_copys_turned(&met.beside, &copy.beside, &label);
+    }
+}
+
+/// **A copy run back with one control point moved off is no run**: past
+/// the escalation it is read piece by piece, and in the band's gap the
+/// pair escalates on the net's own reading.
+#[test]
+fn a_copy_run_back_on_another_net_is_no_run() {
+    let forward = uneven();
+    let moved = |by: f64| {
+        let Curve3::Nurbs(net) = forward.reversed() else {
+            unreachable!("a spline run back")
+        };
+        let mut control = net.control().to_vec();
+        control[2].z += by;
+        Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(net.knot_values().clone(), control, net.weights().to_vec()).unwrap(),
+        ))
+    };
+    let read = |by: f64| {
+        let back = moved(by);
+        let met = meet(
+            &Span::new(&forward, (0.0, 1.0)),
+            &Span::new(&back, (-1.0, 0.0)),
+            band(),
+        );
+        met.map(|m| m.shared).map_err(|r| r.fault)
+    };
+    assert_eq!(
+        read(0.5e-9).unwrap(),
+        Some(Sense::Opposite),
+        "within the zero"
+    );
+    let Err(MeetFault::Escalated(diag)) = read(4e-9) else {
+        panic!("in the gap: {:?}", read(4e-9))
+    };
+    assert_eq!(diag.predicate, Some(PairWalkRead::OneSpline.key()));
+    assert!(
+        !matches!(read(0.3), Ok(Some(_))),
+        "moved clear: {:?}",
+        read(0.3)
+    );
+}
+
 /// **A pair that runs together on two nets is refused before the
 /// bisection**, naming no more than its ends and points between: a straight
-/// spline on a line, one longer than it, and a spline on its copy run
-/// backwards. A wave crossing the line at even steps is no run, and reads
-/// every crossing. Red where [`super::walk`]'s run reading is dropped (the
-/// walk ends at its budget, with a meeting for each piece about the run) and
-/// where its shares are even ones.
+/// spline on a line, on one longer than it, and on itself at another
+/// degree. A wave crossing the line many times is no run, and reads every
+/// crossing. Red where [`super::walk`]'s run reading is dropped (the walk
+/// ends at its budget, with a meeting for each piece about the run).
 #[test]
 fn a_run_on_two_nets_is_refused_before_the_bisection() {
-    let line = Curve3::line(at([0.0; 3]), geom_core::UnitVec3::unit_x());
+    let line = Curve3::line(
+        at([0.0; 3]),
+        geom_core::UnitVec3::checked(at([1.0, 0.0, 0.0]) - at([0.0; 3])),
+    );
     let straight = spline::<f64>(1, vec![at([0.0; 3]), at([1.0, 0.0, 0.0])], &[1.0; 2]);
-    let arch = [[0.0, 0.0], [0.3, 0.4], [0.7, 0.4], [1.0, 0.0]];
-    let bent = |back: bool| {
-        let mut poles = arch.map(|[x, y]| at([x, y, 0.0])).to_vec();
-        if back {
-            poles.reverse();
-        }
-        spline::<f64>(3, poles, &[1.0; 4])
-    };
+    let poles = [0.0, 0.5, 1.0].map(|x| at([x, 0.0, 0.0]));
+    let raised = spline::<f64>(2, poles.to_vec(), &[1.0; 3]);
     for (label, a, (b, stop)) in [
         ("on a line", straight.clone(), (line.clone(), 1.0)),
-        ("on a longer line", straight, (line.clone(), 3.0)),
-        ("run backwards", bent(false), (bent(true), 1.0)),
+        ("on a longer line", straight.clone(), (line.clone(), 3.0)),
+        ("on a net of another degree", straight, (raised, 1.0)),
     ] {
         let spans = [whole(&a), Span::new(&b, (0.0, stop))];
         for (x, y) in [(0, 1), (1, 0)] {
@@ -788,17 +966,17 @@ fn a_run_on_two_nets_is_refused_before_the_bisection() {
             assert!(refused.found.len() < 12, "{label}: {:?}", refused.found);
         }
     }
-    let zigzag = (0..=16_u32)
+    let poles = (0..=16_u32)
         .map(|k| {
-            let height = match k % 4 {
-                1 => 0.05,
-                3 => -0.05,
-                _ => 0.0,
+            let height = match k {
+                0 | 16 => 0.0,
+                _ if k % 2 == 1 => 0.05,
+                _ => -0.05,
             };
             at([f64::from(k) / 16.0, height, 0.0])
         })
         .collect();
-    let wave = spline::<f64>(1, zigzag, &[1.0; 17]);
+    let wave = spline::<f64>(2, poles, &[1.0; 17]);
     let met = meet(&whole(&wave), &Span::new(&line, (0.0, 1.0)), band()).unwrap();
-    assert_eq!(met.points.len(), 9, "{:?}", met.points);
+    assert_eq!(met.points.len(), 16, "{:?}", met.points);
 }
