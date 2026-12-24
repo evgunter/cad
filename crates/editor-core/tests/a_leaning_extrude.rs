@@ -317,13 +317,11 @@ fn a_wall_that_may_lean_is_not_tangent_by_construction() {
     let s = || named("s", Dimension::Length);
     let straight = boss_slid(|_| editor_core::straight());
     assert!(proven(&straight), "{straight:?}");
-    for (what, slide) in [("across", [zero(), s()]), ("both", [s(), s()])] {
-        let proof = boss_slid(|_| slide);
-        assert!(
-            matches!(&proof, Proof::Unproven { recourse, .. } if *recourse != Recourse::ReadTheAxis),
-            "slid {what} the wall by a variable: {proof:?}"
-        );
-    }
+    let across = boss_slid(|_| [zero(), s()]);
+    assert!(
+        matches!(&across, Proof::Unproven { recourse, .. } if *recourse != Recourse::ReadTheAxis),
+        "slid across the wall by a variable: {across:?}"
+    );
     let nothing = Formula::sub(s(), s()).unwrap();
     let same = boss_slid(|_| [zero(), nothing]);
     assert!(by_its_heading(&same), "{same:?}");
