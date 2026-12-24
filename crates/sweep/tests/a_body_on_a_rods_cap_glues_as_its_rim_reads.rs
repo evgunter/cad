@@ -737,6 +737,47 @@ fn a_rims_reading_decides_over_a_box() {
     }
 }
 
+/// **Two walls whose rims are one circle within the zero glue, though their
+/// vertices on it stand in band of each other**: a half ball 0.7 of the zero
+/// wider than the rod, turned 0.8 of the zero along the rim. The gap between
+/// the two seams is 1.06 zeros, and along the rim 0.8. Red where two cuts are
+/// compared as they stand and not where on the rim they are.
+#[test]
+fn a_half_ball_wider_and_turned_within_the_zero_glues_a_junction() {
+    let tol = Tol::witness();
+    let r = 1.0 + 0.7 * tol.eps();
+    let ball = body(
+        "the wider half ball",
+        vec![p(0.0, 0.0, 0.0), p(r, 0.0, q()), p(0.0, r, 0.0)],
+        Revolution::Full,
+    );
+    let turn = geom_core::Affine3::rotation_about_axis(
+        geom_core::Point3::origin(),
+        Vec3::unit_y(),
+        0.8 * tol.eps(),
+    );
+    let turn = geom_core::test_support::rigid(&turn, tol);
+    let ball = finished(
+        "the turned half ball",
+        topo::transform_rigid(&ball, &turn).unwrap(),
+        tol,
+    );
+    door(
+        "rod first",
+        &rod(),
+        &ball,
+        (Cylinder, Sphere),
+        RimDoor::Junction,
+    );
+    door(
+        "ball first",
+        &ball,
+        &rod(),
+        (Sphere, Cylinder),
+        RimDoor::Junction,
+    );
+}
+
 /// **An edge of a face is read against the circle that face ends on**, so a
 /// junction is one in either order. Half a collar with a rounded top, and in
 /// its bore a peg with a half-round nose on the rim and a straight bar behind

@@ -16,6 +16,9 @@ piece's escalation stays live. A box that opens a piece its members decide is sp
 which is honest and settles. **Where the piece is in band at the member itself**, no split
 settles it, so no box round that member certifies, though the answer does not rest on it.
 
+One more case of it: a piece that one face is definitely off is no part of the touch
+whatever the other face reads there, and the other's escalation stays live too.
+
 Superseding the escalation alone is no cure. A witness that decided the piece holds
 verdicts there that the box's record lacks, and the leaf parts from it. The fact would have
 to be the one thing on the record (ERROR-DESIGN E6): where a piece settles the touch alone,

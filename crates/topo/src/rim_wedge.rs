@@ -612,10 +612,7 @@ fn touch_of<T: geom_brep::ScalarLanes>(
 ) -> Result<(Departure, Touch<T>), RimUnread> {
     let mut held = Touch::default();
     // A's cuts, then B's, so B's start past A's.
-    // Each is read at the rim's point nearest it: how far off the rim it
-    // stands, within the zero, is nothing of where along it.
-    let cuts = ra.cuts.iter().chain(&rb.cuts);
-    let cuts: Vec<_> = cuts.map(|&p| rim.nearest(p)).collect();
+    let cuts: Vec<_> = ra.cuts.iter().chain(&rb.cuts).copied().collect();
     let places = CutOrder::over(rim, &cuts, band)?;
     held.round = Some(places.round);
     let ra_cuts = ra.cuts.len();
@@ -1007,7 +1004,9 @@ struct CutOrder<T: Real> {
 
 impl<T: Decide> CutOrder<T> {
     /// The places of `cuts`, points decided on `rim`; one, anywhere on the
-    /// rim, where it is not cut at all.
+    /// rim, where it is not cut at all. Each cut is read at the rim's point
+    /// nearest it ([`Rim::nearest`]): how far off the rim it stands, within
+    /// the zero, is nothing of where along it.
     ///
     /// # Errors
     ///
@@ -1018,6 +1017,7 @@ impl<T: Decide> CutOrder<T> {
         // The places in the order they are first met, and the one each cut is
         // at. Every two cuts are read against each other, so that what is
         // read rests on no order of theirs.
+        let cuts: Vec<_> = cuts.iter().map(|&p| rim.nearest(p)).collect();
         let mut found: Vec<Point3<T>> = Vec::new();
         let mut at_found: Vec<usize> = Vec::with_capacity(cuts.len());
         for (i, &p) in cuts.iter().enumerate() {
@@ -2926,8 +2926,9 @@ mod first_cut_rows {
         for way in [at - Point3::origin(), Vec3::unit_z()] {
             let off = way * (0.9 * band.zero());
             let pair = [at + off, at - off];
-            assert!(CutOrder::over(rim, &pair, band).is_err(), "as points");
-            let places = CutOrder::over(rim, &pair.map(|p| rim.nearest(p)), band).unwrap();
+            let gap = (pair[0] - pair[1]).norm();
+            assert!(gap > band.zero() && gap < band.escalate(), "{gap:e}");
+            let places = CutOrder::over(rim, &pair, band).unwrap();
             assert_eq!(places.of_cut, [0, 0]);
             let touch = Touch::between(rim, &[(0.7, 2.0, geom_core::Sign::Positive)]);
             for p in pair {
