@@ -1,0 +1,57 @@
+=== T0 the frozen head 03:34:38
+     Summary [   0.765s] 19 tests run: 19 passed, 5346 skipped
+     Summary [  48.498s] 1 test run: 1 passed, 4769 skipped
+=== T2 the length bound reads the pair 03:45:33
+ crates/topo/src/props/quad_lane.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+        FAIL [   0.010s] (11/19) topo props::quad_lane::tests::plane_cap_tests::the_faces_of_an_edge_read_one_certified_curve
+      left: 2
+     Summary [   0.763s] 19 tests run: 18 passed, 1 failed, 5346 skipped
+     right: 1
+    test props::quad_lane::tests::plane_cap_tests::the_faces_of_an_edge_read_one_certified_curve ... FAILED
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5364 filtered out; finished in 0.00s
+    thread 'props::quad_lane::tests::plane_cap_tests::the_faces_of_an_edge_read_one_certified_curve' (14520) panicked at crates/topo/src/props/quad_lane.rs:2608:17:
+error: test run failed
+        FAIL [  48.339s] (1/1) sweep::all a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep
+     Summary [  48.347s] 1 test run: 0 passed, 1 failed, 4769 skipped
+    passes over a net for a certified speed bound: 8
+    test a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep ... FAILED
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4769 filtered out; finished in 48.32s
+    thread 'a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep' (15544) panicked at crates/sweep/tests/a_ball_and_rod_boolean_reads_what_its_doors_keep.rs:81:5:
+error: test run failed
+=== T5 a traversed carrier read as the pair, as before 03:48:01
+ crates/topo/src/props/quad_lane.rs | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+     Summary [   0.743s] 19 tests run: 19 passed, 5346 skipped
+     Summary [  49.308s] 1 test run: 1 passed, 4769 skipped
+=== T1 a loop edge's carrier read afresh 03:52:26
+ crates/geom-brep/src/props/mod.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+        FAIL [   0.011s] (11/19) topo props::quad_lane::tests::plane_cap_tests::the_faces_of_an_edge_read_one_certified_curve
+      left: 4
+     Summary [   0.721s] 19 tests run: 18 passed, 1 failed, 5346 skipped
+     right: 1
+    test props::quad_lane::tests::plane_cap_tests::the_faces_of_an_edge_read_one_certified_curve ... FAILED
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5364 filtered out; finished in 0.00s
+    thread 'props::quad_lane::tests::plane_cap_tests::the_faces_of_an_edge_read_one_certified_curve' (18113) panicked at crates/topo/src/props/quad_lane.rs:2608:17:
+error: test run failed
+        FAIL [  50.810s] (1/1) sweep::all a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep
+     Summary [  50.818s] 1 test run: 0 passed, 1 failed, 4769 skipped
+    passes over a net for a certified speed bound: 8
+    test a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep ... FAILED
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4769 filtered out; finished in 50.79s
+    thread 'a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_and_the_rod_read_what_their_doors_keep' (19092) panicked at crates/sweep/tests/a_ball_and_rod_boolean_reads_what_its_doors_keep.rs:81:5:
+error: test run failed
+=== T6 a loop carrier read afresh, a clamped one held 03:56:50
+ crates/geom/src/scalar_lift.rs | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+        FAIL [   0.019s] (11/19) topo props::quad_lane::tests::plane_cap_tests::the_faces_of_an_edge_read_one_certified_curve
+      left: 4
+     Summary [   0.735s] 19 tests run: 18 passed, 1 failed, 5346 skipped
+     right: 1
+    test props::quad_lane::tests::plane_cap_tests::the_faces_of_an_edge_read_one_certified_curve ... FAILED
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5364 filtered out; finished in 0.01s
+    thread 'props::quad_lane::tests::plane_cap_tests::the_faces_of_an_edge_read_one_certified_curve' (20315) panicked at crates/topo/src/props/quad_lane.rs:2608:17:
+error: test run failed
+     Summary [  48.920s] 1 test run: 1 passed, 4769 skipped
+DONE 04:00:44
