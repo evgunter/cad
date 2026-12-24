@@ -142,6 +142,59 @@ fn a_crossing_union_emits_no_vertex_fusion() {
     );
 }
 
+/// `r`'s `VertexFusion` rows.
+fn fusions(r: &BooleanBody<f64>) -> Vec<&Coincidence> {
+    r.coincidences
+        .iter()
+        .filter(|c| c.site == DecisionSite::VertexFusion)
+        .collect()
+}
+
+/// `drum` less `tool`, which must build a body.
+fn drum_less(tool: &AtRestBody<f64>) -> BooleanBody<f64> {
+    let drum = topo::test_support::seamless_drum::<f64>(1.0, 1.0, tol());
+    let drum = finished("drum", drum, tol());
+    built(
+        "the drum less the tool",
+        topo::boolean_op_with(
+            topo::BooleanOp::Subtract,
+            &drum,
+            tool,
+            topo::SweepStrategy::Realized,
+            tol(),
+        ),
+    )
+}
+
+/// **A crossing on a curved edge or a curved face is no vertex identity
+/// either**: the piece past the crossing is read against the same face
+/// again, for the edge's other crossing, and starts at the vertex the
+/// crossing minted. A brick side at `x = 0.6` crosses each rim of the unit
+/// drum twice, at `y = ±0.8`; a brick inside the drum's height sends four
+/// straight edges through its wall. Red where the piece's end is decided
+/// against the face that minted it: one row for each crossing.
+#[test]
+fn a_crossing_read_twice_emits_no_vertex_fusion() {
+    let side = box_of(
+        (0.6, 2.0),
+        (-2.0, 2.0),
+        (-1.0, 2.0),
+        "a side across the rims",
+    );
+    let r = drum_less(&side);
+    assert!(fusions(&r).is_empty(), "{:?}", r.coincidences);
+    for (y, z) in [(-0.8, 0.0), (0.8, 0.0), (-0.8, 1.0), (0.8, 1.0)] {
+        vertex_at(&r.body, [0.6, y, z]);
+    }
+
+    let slot = box_of((0.0, 2.0), (-0.6, 0.6), (0.25, 0.75), "a slot in the wall");
+    let r = drum_less(&slot);
+    assert!(fusions(&r).is_empty(), "{:?}", r.coincidences);
+    for (y, z) in [(-0.6, 0.25), (0.6, 0.25), (-0.6, 0.75), (0.6, 0.75)] {
+        vertex_at(&r.body, [0.8, y, z]);
+    }
+}
+
 /// **A record carried in cites the operand's record**: the kiss's vertex
 /// pair, carried into a union with a far box, comes out citing record 0
 /// of operand A's list, and no decision of the second union's. Red if a

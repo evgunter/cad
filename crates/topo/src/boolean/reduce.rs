@@ -8238,6 +8238,9 @@ pub(super) mod coplanar_conic_rows;
 mod in_plane_rows;
 
 #[cfg(test)]
+#[path = "crossed_end_rows.rs"]
+mod crossed_end_rows;
+#[cfg(test)]
 #[path = "curved_lane_spline_rows.rs"]
 mod curved_lane_spline_rows;
 #[cfg(test)]
