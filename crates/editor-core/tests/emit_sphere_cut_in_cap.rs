@@ -244,17 +244,14 @@ pub(crate) fn circle_vertex_cites(
     );
 }
 
-/// **The cap states its meridian crossings as meetings**: the kernel
-/// cuts the lens's top face along a meridian before the op, and the
-/// cap decides each point where the section circle crosses that
-/// meridian on the brick's near face. Read back to the lens, the point
-/// is the face the meridian runs in, so the row is the lens's face and
-/// the brick's sharing that point (`Relation::Meet`), never the lens's
-/// face lying on the brick's. Every other row names cells of its inputs
-/// that hold the point decided: a vertex on a face lies on that face's
-/// surface. Red if a crossing is published face on face, or dropped.
+/// **The cap states no coincidence of its own cut**: the kernel cuts the
+/// lens's top face along a meridian before the op, and the section circle
+/// crosses that meridian at two points on the brick's near face. The op
+/// mints both, on a line it cut itself, and nothing of the lens and the
+/// brick coincides there or anywhere else, so the cap has no row. Red if
+/// a crossing of the cut is a row.
 #[test]
-fn the_cap_states_its_meridian_crossings_as_meetings() {
+fn the_cap_states_no_coincidence_of_its_own_cut() {
     for lens_first in [true, false] {
         let (doc, [lens, brick, _]) = document("intersect", lens_first);
         let ev = run(&doc);
@@ -266,95 +263,24 @@ fn the_cap_states_its_meridian_crossings_as_meetings() {
             )
         };
         let (lens, brick) = (operand(lens), operand(brick));
-        let (a, b, brick_is) = if lens_first {
-            (&lens, &brick, topo::Operand::B)
+        let (a, b, cut_in) = if lens_first {
+            (&lens, &brick, [1, 0])
         } else {
-            (&brick, &lens, topo::Operand::A)
+            (&brick, &lens, [0, 1])
         };
+        topo::test_support::take_cut_ins();
         let Ok(topo::BooleanResult::Body(cap)) = topo::intersect(a, b, Tol::witness()) else {
             panic!("lens first {lens_first}: the cap builds");
         };
-        let body = |input| if input == topo::Operand::A { a } else { b };
-        let point = |input, v| {
-            body(input)
-                .vertex_points()
-                .find(|&(k, _)| k == v)
-                .map(|(_, p)| p)
-        };
-        // Whether `p` lies on face `f`'s surface, read for the planes and
-        // spheres this fixture holds.
-        let on_face = |input, f, p: geom_core::Point3<f64>| {
-            let b = body(input);
-            match b.face_surface(f) {
-                Ok(topo::Surface::Plane { frame, .. }) => {
-                    let (origin, normal) = (frame.origin(), frame.axis());
-                    (p - origin).dot(normal).abs() < 1e-9
-                }
-                Ok(topo::Surface::Sphere { frame, radius, .. }) => {
-                    let center = frame.origin();
-                    ((p - center).norm() - radius.get()).abs() < 1e-9
-                }
-                _ => false,
-            }
-        };
-        for row in &cap.coincidences {
-            let holds = match row.cells {
-                [
-                    topo::RowCell::Input {
-                        input: x,
-                        cell: topo::Cell::Vertex(v),
-                    },
-                    topo::RowCell::Input {
-                        input: y,
-                        cell: topo::Cell::Face(f),
-                    },
-                ] => point(x, v).is_some_and(|p| on_face(y, f, p)),
-                [
-                    topo::RowCell::Input {
-                        input: x,
-                        cell: topo::Cell::Vertex(v),
-                    },
-                    topo::RowCell::Input {
-                        input: y,
-                        cell: topo::Cell::Vertex(w),
-                    },
-                ] => {
-                    matches!((point(x, v), point(y, w)), (Some(p), Some(q)) if (p - q).norm() < 1e-9)
-                }
-                [
-                    topo::RowCell::Input {
-                        cell: topo::Cell::Face(_),
-                        ..
-                    },
-                    topo::RowCell::Input {
-                        cell: topo::Cell::Face(_),
-                        ..
-                    },
-                ] => row.relation != topo::Relation::OnCarrier,
-                _ => false,
-            };
-            assert!(
-                holds,
-                "lens first {lens_first}: a row whose cells hold its point: {row:?}"
-            );
-        }
-        let met: Vec<&topo::Coincidence> = cap
-            .coincidences
-            .iter()
-            .filter(|r| r.relation == topo::Relation::Meet)
-            .collect();
-        let face_of = |cell: topo::RowCell, brick: bool| {
-            matches!(cell, topo::RowCell::Input { input, cell: topo::Cell::Face(f) }
-                if (input == brick_is) == brick && body(input).faces().any(|(k, _)| k == f))
-        };
-        assert!(
-            met.len() == 2
-                && met
-                    .iter()
-                    .all(|r| r.site == topo::DecisionSite::VertexFusion
-                        && r.cells.iter().any(|&c| face_of(c, false))
-                        && r.cells.iter().any(|&c| face_of(c, true))),
-            "lens first {lens_first}: both crossings, the lens's face meeting the brick's: {met:?}"
+        assert_eq!(
+            topo::test_support::take_cut_ins(),
+            [cut_in],
+            "lens first {lens_first}: the lens's top face is cut in"
+        );
+        assert_eq!(
+            cap.coincidences,
+            [],
+            "lens first {lens_first}: nothing coincides"
         );
     }
 }
