@@ -119,7 +119,8 @@
 //! is the stretch's diagnostics; a cell whose weights are not shown
 //! positive is a refusal of the whole reading, and so is a walk past the
 //! cells it may visit ([`CELL_VISITS`]), whatever stretches it had: the
-//! cells it left unread are why the rest of the line is not read. Every test on the way is one-sided and leaves nothing
+//! cells it left unread are why the rest of the line is not read. Every
+//! test on the way is one-sided and leaves nothing
 //! ([`geom_core::k_stats::one_sided`]); a refusal leaves what sent the walk
 //! to it, so one that leaves nothing undecided holds at every member of a
 //! box.
@@ -1822,31 +1823,69 @@ mod rows {
         );
     }
 
-    /// A square pyramid's flank pinched at its tip, `size` across: one cell,
-    /// its side `u = 1` one point.
+    /// A square pyramid's flank pinched at its tip, the origin, `size`
+    /// across: one cell, its side `u = 1` one point.
     fn pinched(size: f64) -> NurbsSurface<f64> {
-        let control = [
-            [-0.5, -0.5, 0.0],
-            [0.5, -0.5, 0.0],
-            [0.0, 0.0, 0.7],
-            [0.0, 0.0, 0.7],
-        ]
-        .map(|[x, y, z]| Point3::new(x * size, y * size, z * size))
-        .to_vec();
+        let control = [[-0.5, -0.5, -0.7], [0.5, -0.5, -0.7], [0.0; 3], [0.0; 3]]
+            .map(|[x, y, z]| Point3::new(x * size, y * size, z * size))
+            .to_vec();
         NurbsSurface::new(knots(1), knots(1), control, vec![1.0; 4]).unwrap()
     }
 
+    /// **A face says which end its walk met**, on a line `1.2` zeros past the
+    /// flank's tip, with a gap too narrow for a side to fall in. At `1` m the
+    /// cells come to the floor well inside their halvings; at `10¹⁰` m the
+    /// halvings run out above it; at `10⁹` m the last halving reaches it too,
+    /// and the floor is said. Mutants: the halvings asked first (`10⁹` says
+    /// the cap); the cap told as the floor (`10¹⁰` does).
     #[test]
-    fn explore_the_stops() {
-        for size in [1.0, 1e2, 1e4, 1e6] {
-            for off in [0.0, 1e-7, 3e-7] {
-                let o = [off, -size, 0.7 * size];
-                let l = line(o, [0.0, 1.0, 0.0]);
-                let mut m = Measure::default();
-                let got = read_measured(&l, (0.0, 2.0 * size), &pinched(size), band(), &mut m);
-                println!("{size:e} {off:e} {m:?} {got:?}");
-            }
+    fn a_walk_past_a_tip_says_its_floor_or_its_cap() {
+        let tight = Band::new(1e-9, 1.0001e-9).unwrap();
+        let past = line([1.2e-9, -1.0, 0.0], [0.0, 1.0, 0.0]);
+        for (size, last, spent) in [(1.0, false, false), (1e9, true, false), (1e10, true, true)] {
+            let mut m = Measure::default();
+            let got = read_measured(&past, (0.0, 2.0), &pinched(size), tight, &mut m);
+            let Err(PatchRefusal::Stretches { unread, .. }) = got else {
+                panic!("{size:e}: a line within the band of a tip is not read: {got:?}")
+            };
+            assert_eq!(m.depth == CELL_DEPTH, last, "{size:e}: {m:?}");
+            let says = |want: fn(&Unsettled) -> bool| {
+                (unread.iter()).any(|u| matches!(&u.fault, MeetFault::Unsettled(why) if want(why)))
+            };
+            assert_eq!(
+                says(|why| matches!(why, Unsettled::Floor)),
+                !spent,
+                "{size:e}"
+            );
+            assert_eq!(
+                says(|why| matches!(why, Unsettled::Spent(_))),
+                spent,
+                "{size:e}"
+            );
         }
+    }
+
+    /// **A line touching a bowl runs out of the cells a walk may visit**, and
+    /// the whole reading is refused on that cap, not on the stretches read
+    /// before it.
+    #[test]
+    fn a_walk_along_a_touch_that_runs_out_of_cells_says_so() {
+        // `z = x² + y²` over a unit square about the origin.
+        let row = [(-0.5, 0.25), (0.0, -0.25), (0.5, 0.25)];
+        let control = (row.iter())
+            .flat_map(|x| row.map(|y| Point3::new(x.0, y.0, x.1 + y.1)))
+            .collect();
+        let bowl = NurbsSurface::new(knots(2), knots(2), control, vec![1.0; 9]).unwrap();
+        let tight = Band::new(1e-9, 1.0001e-9).unwrap();
+        let touch = line([-1.0, 0.1, 0.01], [1.0, 0.0, 0.0]);
+        let got = read_measured(&touch, (0.0, 2.0), &bowl, tight, &mut Measure::default());
+        let Err(PatchRefusal::Whole(MeetFault::Unsettled(Unsettled::Spent(cap)))) = got else {
+            panic!("a touch is walked past its cells: {got:?}")
+        };
+        assert_eq!(
+            (cap.cap().name(), cap.spent()),
+            ("patch_cells", CELL_VISITS)
+        );
     }
 
     #[test]

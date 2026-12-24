@@ -7708,7 +7708,7 @@ mod wiring {
 #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 mod whole_reading_rows {
     use super::{CarryError, CarryRefusal, SectionError, whole_reading_refused};
-    use crate::{SsiError, WallImageStop};
+    use crate::{ConeTorusRefusal, SsiError, TorusPoseRefusal, WallImageStop};
     use geom_core::work::{Allowed, Cap, Counted};
 
     /// **A cap that ran out under a section's reading or its march is that
@@ -7735,6 +7735,21 @@ mod whole_reading_rows {
             for held in [CarryRefusal::March(e.clone()), CarryRefusal::SideRow(e)] {
                 assert_eq!(CarryError::Refused(held).ran_out(), Some(out));
             }
+        }
+        // A pose's sweep out of its cells is the section's cap and the
+        // march's.
+        let (torus, cone) = (TorusPoseRefusal::Spent(out), ConeTorusRefusal::Spent(out));
+        for said in [torus.into(), cone.into()] {
+            assert!(
+                matches!(&said, SectionError::Spent(got) if *got == out),
+                "{said:?}"
+            );
+        }
+        for said in [
+            SsiError::of_torus_pose(crate::ssi::TorusPair::TorusTorus, torus),
+            SsiError::of_cone_torus_pose(cone),
+        ] {
+            assert_eq!(said.ran_out(), Some(out), "{said:?}");
         }
         // The search's cells are the kernel's to a reader of a section,
         // and a caller's lever to one who names the domain.

@@ -177,6 +177,9 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         face_of: Operand::B,
         why,
     };
+    let out = geom_brep::SpanCap::Halvings.ran_out();
+    let spent = unsettled(geom_brep::roots::Unsettled::Spent(out)).to_string();
+    assert!(spent.contains(&out.to_string()), "the cap is said: {spent}");
     let section = |source| -> BooleanError { crate::JoinError::Section { face, source }.into() };
     let more: [(&str, BooleanError, Result<Refusal, Aborts>); 15] = [
         (
@@ -233,9 +236,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         ),
         (
             "a walk out of a cap",
-            unsettled(geom_brep::roots::Unsettled::Spent(
-                geom_brep::SpanCap::Halvings.ran_out(),
-            )),
+            unsettled(geom_brep::roots::Unsettled::Spent(out)),
             Ok(Refusal::Unsettled),
         ),
         (

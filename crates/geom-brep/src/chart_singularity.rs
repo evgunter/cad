@@ -519,8 +519,8 @@ pub enum Unread<T> {
     },
     /// `loops[r#loop][edge]` rides a carrier read by samples that
     /// neither clear the point past the band nor bring it within reach of
-    /// one of them, for the reason `why` ([`CarrierUnread`]). No other edge places the
-    /// point on the boundary, and none is undecided. UNSETTLED
+    /// one of them, for the reason `why` ([`CarrierUnread`]). No other edge
+    /// places the point on the boundary, and none is undecided. UNSETTLED
     /// ([`Refusal::Unsettled`]): it moves with the band (a coarser one
     /// can settle the edge on the point) and carries no margin to rank
     /// by, so a margin in band, which says how far the point is, is
@@ -2102,11 +2102,57 @@ mod axis_rows {
     use geom_core::predicate::Band;
     use geom_core::{Decide, Point3, Real, Sign, Size, Vec3};
 
-    use super::{FaceLoop, Near, Unread, nearest_on_edge, place_on_boundary};
+    use super::{
+        CarrierUnread, FaceLoop, Near, Unread, nearest_on_edge, place_on_boundary, sampled_near,
+    };
     use crate::props::LoopEdge;
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()
+    }
+
+    /// **A refinement that met its floor and its cap says the floor.** A
+    /// circle's arc read by samples against a point in the band of it: with
+    /// few bisections none of its spans comes to the floor and the cap is
+    /// said; with more, one does before they run out, and the floor is;
+    /// with enough, the nearest sample is decided, in band. Mutant: the cap
+    /// said wherever it ran out.
+    #[test]
+    fn a_sampled_carrier_says_its_floor_before_its_cap() {
+        let circle = Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let edge = LoopEdge::hand_built(circle, -0.5, 0.5, true, 0, 1);
+        let r = 1.0 + 5e-9;
+        let x = Point3::new(r * 0.3_f64.cos(), r * 0.3_f64.sin(), 0.0);
+        let cap = geom_core::work::Cap::new(
+            &geom_core::work::Counted {
+                name: "sampled_carrier_cuts",
+                unit: "bisections of a carrier",
+            },
+            1,
+        );
+        let mut said = Vec::new();
+        for cuts in 1..400 {
+            let allowed = core::num::NonZeroU32::new(cuts).unwrap();
+            let allowed = geom_core::work::WorkAllowance::times(allowed).of(cap);
+            let name = match sampled_near(&edge, x, band(), allowed) {
+                Near::Unsettled(CarrierUnread::Spent(out)) => {
+                    assert_eq!(out.spent(), allowed.limit());
+                    "cap"
+                }
+                Near::Unsettled(CarrierUnread::Floor) => "floor",
+                Near::InBand { .. } => "in band",
+                _ => "settled",
+            };
+            if said.last() != Some(&name) {
+                said.push(name);
+            }
+        }
+        assert_eq!(said, ["cap", "floor", "in band"]);
     }
 
     fn thin(p: Point3<f64>) -> Point3<Interval> {

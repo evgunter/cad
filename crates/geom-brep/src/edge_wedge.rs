@@ -3728,12 +3728,20 @@ mod tests {
         (cylinder, wall, edge)
     }
 
+    /// **A walk that spends a cap holds it, and its verdict is the one it
+    /// gives a span no bound carries**: two walls turning together, whose
+    /// normals turn by far more over a span than the sine they meet at. At
+    /// `0.5` the spans carry; at `0.03` each takes halvings enough that the
+    /// walk's stations run out; at `0.003` the first runs out of its own.
     #[test]
-    fn explore_the_span_caps() {
-        for lean in [
-            0.5, 0.1, 0.05, 0.03, 0.02, 0.015, 0.01, 0.007, 0.005, 0.003, 0.001,
+    fn walls_turning_together_say_which_cap_of_the_walk_ran_out() {
+        for (lean, want) in [
+            (0.5, None),
+            (0.03, Some(SpanCap::Stations)),
+            (0.003, Some(SpanCap::Halvings)),
         ] {
             let (cylinder, wall, edge) = turning_together(lean);
+            let row = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
             let walk = WedgeWalk::along_edge(
                 face(&wall, crate::FaceSense::ALONG),
                 face(&cylinder, crate::FaceSense::ALONG),
@@ -3741,17 +3749,22 @@ mod tests {
                 0.0,
                 1.0,
             )
-            .on_rows(
-                Some(crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0))),
-                None,
-            )
+            .on_rows(Some(row), None)
             .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+            let stations = crease(stations_over(&walk));
+            assert!(stations.is_some(), "{lean}: every station reads one crease");
             let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-            println!(
-                "{lean} {:?} {:?}",
-                crease(stations_over(&walk)),
-                edge_wedge_over(&walk, reach, band())
-            );
+            let read = edge_wedge_over(&walk, reach, band());
+            let Some(want) = want else {
+                assert_eq!(crease(read), stations, "{lean}: the spans carry it");
+                continue;
+            };
+            let WedgeVerdict::InBand(stop) = read else {
+                panic!("{lean}: a walk out of its cap decides nothing: {read:?}")
+            };
+            assert_eq!(stop.rung(), WedgeRung::Span, "{lean}: {stop:?}");
+            assert_eq!(stop.ran_out(), Some(want.ran_out()), "{lean}: {stop:?}");
+            assert!(!stop.diag().margin.is_invalid(), "{lean}: {stop:?}");
         }
     }
 
