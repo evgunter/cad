@@ -19,7 +19,7 @@ use viewer::test_support::{len, two_blocks_apart};
 
 fn badge(session: &DocSession) -> String {
     let count = RequirementCount::of(&session.requirement_rows());
-    frame::checks_badge(session.checks(), None, count)
+    frame::checks_badge(session.checks(), None, count, true)
         .label()
         .to_owned()
 }
