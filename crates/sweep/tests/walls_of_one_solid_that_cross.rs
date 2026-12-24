@@ -12,7 +12,7 @@
 use core::f64::consts::PI;
 
 use geom::{Curve3, Surface};
-use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec};
+use geom_brep::{CurveSelector, EdgeDescriptionSpec};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point2, Point3, Size, Tol, Vec3};
 use profile::test_support::bulge_loop;
