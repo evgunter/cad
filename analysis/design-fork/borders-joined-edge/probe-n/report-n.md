@@ -1,5 +1,7 @@
 # N probe
 
+**Correction (rim probe): "wrong" for shape 6 below was counted against the commonest table, which is the wrong one. Against the table right by hand, main, N and N+ are wrong in 220 of the 320 upright level orders, not 130: 80 of 120 at each of ±30 eps and 60 of the 80 that build at 0. N∪R is right in all 320.**
+
 **N passes everything asked for in shapes 1 to 5, but it is not the final design. Shape 6 exposed a plain, exact shape, with no bands involved, where N names wrongly and silently in 40 of 120 orders (50 of the 80 that build, with the touch exactly on the rim).**
 
 - **N**: main's joined fold; borders from the steps' discards by lineage, confirmed by extent only past a joined edge; links by region.
