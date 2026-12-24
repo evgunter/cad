@@ -3963,14 +3963,13 @@ pub struct CarriedComponent<T: Real> {
     /// Its carrier.
     carrier: Curve3<T>,
     /// The carrier's parameter span over the component: a closed one's
-    /// is one turn from its seat ([`CarriedSection::seat`]).
+    /// is one turn from its seat ([`PairSection::seat`]).
     span: (T, T),
     /// A loop, whose span's ends are one point, or a curve with ends.
     pub shape: ComponentShape,
     /// The certificate of the fitted carrier over its whole span: the
-    /// general rung's, or the
-    /// spline × implicit whole reading's ([`ClassCarrier::Fitted`]);
-    /// `None` for a closed form.
+    /// general rung's, or the spline × implicit whole reading's
+    /// ([`ClassCarrier::Fitted`]); `None` for a closed form.
     certificate: Option<T::Carries<LocusCertificate<T>>>,
     /// Whether it winds about each surface's carrier, in the order the
     /// section was asked of: a closed form's as classified, a fitted
