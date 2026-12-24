@@ -445,7 +445,12 @@ impl MarchTol {
     }
 }
 
-/// Fixed Newton-refinement cap per settle (D9: never data-dependent).
+/// The most Newton corrections one settle takes (D9: never data-dependent).
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a settle that spends it hands back the lowest-residual state it had, and
+/// that state is kept where it is within ε. One that is not kept ends the
+/// branch, takes the step shorter or leaves the seed, by who asked.
 pub const SSI_NEWTON_ITERS: usize = 8;
 
 /// Newton's target residual, as a fraction of ε: a settle stops once

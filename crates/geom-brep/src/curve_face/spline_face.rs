@@ -208,6 +208,9 @@ const GROWTH: [f64; 5] = [4096.0, 512.0, 64.0, 8.0, 1.0];
 /// narrowing at least halves a box the operator contracts, so 64 reach
 /// `f64` resolution from any box; a narrowing that stops sooner leaves a
 /// wider box holding the same one solution.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the crossing's stored parameter is read off the box it reached.
 const NARROWINGS: u32 = 64;
 
 /// How far a box at the floor is grown, in its own sides, for the test
@@ -623,6 +626,11 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// as a foot at `band` ([`crate::stopped_foot::foot`]); what that
     /// reading left undecided then goes on `lacked` for every box, since an
     /// end with no foot has no box of its own to say it of.
+    ///
+    /// A far foot is taken whether or not it was read for the nearest:
+    /// [`Self::sector_at`] gives a sector only where `F` at the state is
+    /// certified within the band, and an end without one is walked as the
+    /// rest of the span is.
     fn end_state(
         &self,
         end: f64,
@@ -643,6 +651,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         let run = geom::SurfaceProjectionRun {
             stop: run.stop,
             iterations: run.iterations,
+            nearest: run.nearest,
             best: run.best.map(|b| geom::SurfaceProjection {
                 u: b.u,
                 v: b.v,
