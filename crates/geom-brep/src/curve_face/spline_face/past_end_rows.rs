@@ -11,6 +11,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom::{Curve3, NurbsSurface};
+use geom_core::k_stats::Wanting;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -219,6 +220,10 @@ fn a_box_past_an_end_settles_only_past_the_band_of_that_ends_point() {
         ("inside the span", cell((a + far, a + far + side)), false),
     ];
     for (what, x, settles) in cases {
-        assert_eq!(pair.past_an_end(x, span, band()), settles, "{what}: {x:?}");
+        assert_eq!(
+            pair.past_an_end(x, span, band(), &mut Wanting::default()),
+            settles,
+            "{what}: {x:?}"
+        );
     }
 }

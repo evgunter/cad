@@ -32,9 +32,9 @@
 use geom_core::NonzeroSign;
 use geom_core::Tol;
 use geom_core::k_stats::{
-    Bracket, Escalation, Magnitude, Recorded, Role, Verdict, checking, decide, decide_flagged,
-    decide_magnitude, decide_negative, decide_nonzero, decide_positive, decide_reported,
-    gate_measured, one_sided, prove_one_sided, step,
+    Bracket, Escalation, Magnitude, OneSided, Recorded, Role, Verdict, Wanting, checking, decide,
+    decide_flagged, decide_magnitude, decide_negative, decide_nonzero, decide_positive,
+    decide_reported, gate_measured, one_sided, prove_one_sided, step,
 };
 use geom_core::{
     Band, Decided, ErrorTextReading, Indeterminate, Interval, Margin, MarginDiag, Sign,
@@ -170,6 +170,52 @@ fn a_reading_that_rests_leaves_what_the_logged_door_leaves() {
         Interval::from_bounds(-1.0, 1.0),
         Interval::from_bounds(mid, mid),
     ]);
+}
+
+/// **What a search went without leaves one escalation, the first read, and
+/// claims no more than all of them do**: final only where every one is a
+/// sliver, so a sliver read first does not end a question that a narrower
+/// box may settle. A decided test adds nothing.
+#[test]
+fn what_a_search_went_without_is_one_escalation_final_only_where_all_are() {
+    let b = band();
+    let mid = f64::midpoint(b.zero(), b.escalate());
+    let read = |lo: f64, hi: f64| {
+        let m = Margin::of(Interval::from_bounds(lo, hi));
+        one_sided(Asked::OneSided, m, b, "a row's own")
+    };
+    let sliver = || read(mid, mid);
+    let straddle = || read(-1.0, 1.0);
+    let run = |reads: &[OneSided]| {
+        let mut wanting = Wanting::default();
+        reads.iter().for_each(|r| wanting.note(r));
+        let bracket = Bracket::open();
+        let (may, _) = (wanting.may_settle(), wanting.rests());
+        let recorded = bracket.finish();
+        assert!(recorded.verdicts.is_empty());
+        let left: Vec<_> = recorded.escalations.iter().map(|e| e.source).collect();
+        (may, left)
+    };
+    assert_eq!(run(&[read(1.0, 2.0)]), (false, Vec::new()));
+    // Alone, or among its like, a reading is left as it was read.
+    let alone = |r: OneSided| r.undecided().unwrap();
+    assert_eq!(run(&[sliver(), sliver()]), (false, vec![alone(sliver())]));
+    assert_eq!(run(&[straddle()]), (true, vec![alone(straddle())]));
+    let (may, left) = run(&[read(1.0, 2.0), sliver(), straddle()]);
+    let [first] = left[..] else {
+        panic!("one escalation: {left:?}")
+    };
+    assert!(may && alone(sliver()).terminal_sliver && !first.terminal_sliver);
+    assert_eq!(first, alone(sliver()).beside_unsettled(), "the first read");
+    // A point is no sliver, and no box narrows it.
+    let mut point = Wanting::default();
+    point.note(&one_sided(
+        Asked::OneSided,
+        Margin::of(mid),
+        b,
+        "a row's own",
+    ));
+    assert!(point.undecided().is_some() && !point.may_settle());
 }
 
 /// **A step the answer does not rest on leaves neither channel**; one it
