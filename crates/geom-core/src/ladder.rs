@@ -174,8 +174,8 @@ pub enum Refusal {
     /// Band-dependent with no margin ([`Rung::Unsettled`]).
     Unsettled,
     /// **A cap was reached**: the allowed work ran out while refining
-    /// still narrowed the question ([`Capped`], which only a loop with a
-    /// stall rule makes). The one standing a caller may answer by raising
+    /// still narrowed the question ([`Capped`], whose doc says who makes
+    /// one). The one standing a caller may answer by raising
     /// its [`crate::WorkAllowance`] and asking again.
     Capped(Capped),
 }
