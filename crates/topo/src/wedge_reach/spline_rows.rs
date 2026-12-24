@@ -245,5 +245,6 @@ fn a_line_along_the_fixed_vector_reads_no_count() {
     let along = world_off::<f64>();
     assert!(granted(along).is_none(), "along it");
     let near = along + Vec3::new(0.0, 0.1, 0.0);
-    assert!(granted(near).is_some_and(|r| r > 0.6), "beside it");
+    let beside = granted(near);
+    assert!(beside.is_some_and(|r| r > 0.6), "beside it: {beside:?}");
 }
