@@ -2,8 +2,9 @@
 id: the-face-whole-excusal-has-no-fixture-on-an-analytic-chart
 kind: issue
 title: tier 3's face-whole excusal has no fixture: no uncovered class is reachable through a public strut on an analytic chart
-status: open
+status: closed
 opened: 2026-10-07
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -98,3 +99,11 @@ chart now: `stated_general_image_mint::at_dual64` reaches it, and those
 two rows were the only excusals a census of the topo, sweep,
 step-import, mesh and editor-core `ci` suites found. It still has no
 fixture on an analytic chart, which is what this item asks for.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The excusal that this row wants a fixture for no longer has a case on an
+analytic chart. `not_owed` (`crates/topo/src/pcurves/mint.rs`) excuses only
+`FittedLaneUnsupported` at a scalar with no fitted door, and an analytic
+chart holds no fitted image (`run_fitted_checks`' docs). The arm has its
+fixture on a spline chart, `stated_general_image_mint::at_dual64`.

@@ -4,6 +4,8 @@ kind: issue
 title: line_conic reads the plane crossing's height above the plane, zero by construction, and over a box counts the box twice in it
 status: open
 opened: 2026-11-24
+priority: P4
+cost: E
 ---
 
 
@@ -23,3 +25,5 @@ lost, so `|h|` reads the box's width and widens the polish window
 `(e + |h|)/|d̂·n̂|`. Loose, not unsound. A spelling that is the rounding
 at `f64` and zero over a box would want the rounding charged rather than
 re-measured.
+
+Banded 2026-12-24 (tracker clean-up): P4, a loose enclosure and no wrong answer.

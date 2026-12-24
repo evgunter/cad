@@ -4,6 +4,8 @@ kind: issue
 title: The offset fit picks u or v for a failing cell from whole-patch speeds, not from the cell's error
 status: open
 opened: 2026-11-22
+priority: P4
+cost: M
 ---
 
 

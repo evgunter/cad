@@ -132,14 +132,15 @@ argued either.
 
 ## Closed
 
-A line and a conic's root that reads in the zero, decided past a span's end, is
-no candidate (`pose.rs` `line_conic`, `an_end_answers`; the module docs, "A
-root past a span's end"). The argument is not on the roots' parts, as above. A
-pair in the zero and on the spans is walked to the root on its own side of `R`'s
-extremes, and the walk leaves the spans at an end. How far apart the two curves
-can be there is bounded, by the escalation, the zero, the conic's bend and the
-line's lean. A root is dropped only where every end is proved within the
-escalation, so found or held, or past that bound, so not on the way.
+A line and a conic's root decided past a span's end, whatever its gap, is no
+candidate where the ends answer for it (`pose.rs` `line_conic`,
+`an_end_answers`; the module docs, "A root past a span's end"). The argument is not
+on the roots' parts, as above. A pair on the spans within the escalation is walked
+to the root on its own side of `R`'s extremes, and the walk leaves the spans at an
+end. How far apart the two curves can be there is bounded, by the escalation, the
+root's own gap, the conic's bend and the line's lean. A root is dropped only where
+every end is proved within the escalation, so found or held, or past that bound, so
+not on the way.
 
 The poses above, with the rows' filters for them taken out: `review_curved` and
 `review_curved_plate` had 10 runs on main at the default ε and 22 at 1e-6 whose

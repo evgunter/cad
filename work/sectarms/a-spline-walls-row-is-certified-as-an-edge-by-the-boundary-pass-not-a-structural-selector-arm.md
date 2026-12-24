@@ -5,6 +5,7 @@ title: A spline wall's row against an implicit partner is certified as the edge 
 status: open
 priority: P3
 opened: 2026-12-15
+cost: M
 design: true
 ---
 
