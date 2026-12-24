@@ -74,7 +74,7 @@ use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::lantern_rims::NECK;
 use sweep::test_support::waisted_rims::{BASE, WAIST};
 use sweep::test_support::{
-    Cap, ROD_FILLET, cube, keyed, prism, realized, rod_creases, rod_with_flat, spool,
+    Cap, ROD_FILLET, crowned_post, cube, keyed, prism, realized, rod_creases, rod_with_flat, spool,
 };
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::boolean::BooleanOp;
@@ -948,15 +948,16 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
     );
 }
 
-/// **`FILLET3_SPINE_KIND_RECOURSE` — four support kinds, then two
+/// **`FILLET3_SPINE_KIND_RECOURSE` — five support kinds, then two
 /// families they may meet in.**
 ///
-/// The spool's outer wall is a TORUS, a kind no arm traces, so it
-/// reaches the refusal that carries the sentence.
+/// The crowned post's shoulder is a SPINDLE sheet, a kind no arm traces,
+/// so it reaches the refusal that carries the sentence.
 ///
 /// **What this row pins is that a representative request of each
 /// family BUILDS**, which is the followability bar: the dome's
-/// plane–sphere rim for the coaxial family, and the rod's
+/// plane–sphere rim and the spool's torus–plane one for the coaxial
+/// family, and the rod's
 /// cylinder–plane crease — the ruled door's own pair, terminating in
 /// transverse caps — for the ruled one. It is deliberately not a
 /// completeness check over the arm table: whether the sentence names a
@@ -967,22 +968,18 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
 /// door the sentence forgets to name is caught there.
 #[test]
 fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
-    let s = spool(Revolution::Full, tol());
-    let torus_edges: Vec<EdgeKey> = query::all_edges(&s)
-        .into_iter()
-        .filter(|k| {
-            matches!(
-                fillet_edges(&sweep::test_support::at_rest(&s, tol()), &[*k], 0.05, tol())
-                    .map_err(|r| r.error),
-                Err(BlendError::SpineUnsupported { .. })
-            )
-        })
-        .collect();
-    assert!(
-        !torus_edges.is_empty(),
-        "the spool's torus wall has no analytic arm"
+    let post = crowned_post(tol());
+    let err = refusal(
+        &post.body,
+        &[post.one_edge_rim(0, 3)],
+        0.05,
+        "an edge on a spindle sheet",
+        false,
     );
-    let err = refusal(&s, &torus_edges[..1], 0.05, "a torus-supported edge", false);
+    assert!(
+        matches!(err, BlendError::SpineUnsupported { .. }),
+        "the spindle sheet has no analytic arm, got {err:?}"
+    );
     carries(&err, FILLET3_SPINE_KIND_RECOURSE, "spine unsupported");
 
     let coaxial = keyed::dome(1.0, tol());
@@ -991,6 +988,19 @@ fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
         &[coaxial.one_edge_rim(0, EQUATOR)],
         0.1,
         "a rim between two coaxial surfaces of revolution",
+    );
+    let s = spool(Revolution::Full, tol());
+    let on_torus = |e: &EdgeKey| {
+        let sides = topo::readback::edge_sides(&s, *e).unwrap();
+        let torus = |f| matches!(s.face_surface(f), Ok(geom::Surface::Torus { .. }));
+        torus(sides.plus.face) != torus(sides.minus.face)
+    };
+    let rim = query::all_edges(&s).into_iter().find(on_torus);
+    builds(
+        &s,
+        &[rim.expect("the spool's torus wall meets a flat")],
+        0.05,
+        "a rim with a torus support",
     );
 
     // The ruled family's own pair, not a cube edge: a caller reading
@@ -1007,20 +1017,21 @@ fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
 }
 
 /// **`CHAMFER_ARM_RECOURSE` — "chamfer edges whose two supports are
-/// both planes, or where a cylinder meets a plane square to its axis,
-/// round a whole rim or between the lines of a rounded outline".**
+/// both planes, or are planes, spheres, cylinders, cones or tori about
+/// one axis that the edge runs round".**
 ///
-/// The dome's equator is plane–sphere: the ruled strip has no arm over
-/// it. The requests the sentence names are the cube, a post's top rim
-/// and a rounded outline's top, and each chamfers.
+/// The rod's crease is cylinder–plane along a ruling, which no arm of the
+/// chamfer takes. The requests the sentence names are the cube, a dome's
+/// equator, a post's top rim and a rounded outline's top, and each
+/// chamfers.
 #[test]
 fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
-    let d = keyed::dome(1.0, tol());
+    let rod = rod_with_flat(tol());
     let err = refusal(
-        &d.body,
-        &[d.one_edge_rim(0, EQUATOR)],
-        0.1,
-        "chamfering a plane–sphere rim",
+        &rod,
+        &rod_creases(&rod)[..1],
+        0.05,
+        "chamfering a crease along a ruling",
         true,
     );
     assert!(
@@ -1035,6 +1046,13 @@ fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
         &query::all_edges(&boxy),
         0.1,
         "a both-planes chamfer request",
+    );
+    let d = keyed::dome(1.0, tol());
+    chamfers(
+        &d.body,
+        &[d.one_edge_rim(0, EQUATOR)],
+        0.1,
+        "a rim between a sphere and a plane",
     );
     let post = sweep::test_support::keyed::cylinder_of_arcs_at(
         2,

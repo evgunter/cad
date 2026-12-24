@@ -8,7 +8,7 @@
 //! circle × sphere roots and the sphere pair's join carry every op to
 //! it. The union's waist is a concave crease between two spheres on
 //! distinct centres, which is the configuration
-//! `BlendArm::SphereSphereTorus` names: the ball rolling in it stays
+//! `BlendArm::CoaxialTorus` names: the ball rolling in it stays
 //! outside both, at `Rᵢ + r` from each centre, so its spine is a level
 //! circle and the band is an exact torus.
 //!
@@ -351,7 +351,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             "R = 0.3 below, 0.2 above, centres 0.4 apart, so they meet in a circle on the \
              radical plane at y = {x:.6}; every volume meets the spherical-cap closed form, \
              and the rolled waist's meets it plus the band's Pappus ΔV = {dv:.4e} m³. The \
-             band is a torus on BlendArm::SphereSphereTorus, its spine at {R1} + r and \
+             band is a torus on BlendArm::CoaxialTorus, its spine at {R1} + r and \
              {R2} + r from the two centres. A head moved off the axis in the seam plane \
              builds too, tilted section and all, and so does one spun about the axis; one \
              moved out of the seam plane still stops at its tilted section's ring",

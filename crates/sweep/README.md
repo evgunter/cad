@@ -209,12 +209,14 @@ how a shared refusal names its verb.
 | Support pair | Band | Trims |
 |---|---|---|
 | plane and plane | a plane strip | two lines |
-| cylinder and plane, square to the axis | a cone frustum | two circles |
+| any two of plane (square to the axis), cylinder, cone, sphere and torus, about the axis of the circle they meet in | the cone through the two foot circles; a plane where the feet stand at one height, a cylinder where at one distance from the axis | two circles |
 
 Both are closed forms of the chamfer's definition ("What a blend means").
 *Not yet*: every other pair, which refuses `ChamferArmUnsupported`
-(`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`).
-Everything after the band is the fillet's own machinery.
+(`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`), and a
+torus whose circle crosses the axis
+(`work/canal/a-blend-against-a-spindle-sheet-refuses.md`). Everything
+after the band is the fillet's own machinery.
 
 ## What a blend means
 
@@ -260,6 +262,11 @@ meets another edge. From the ball that defines a fillet:
   radius the supports' offsets do not cross, and that refuses
   `BallDoesNotFit`. So no arm takes the root of a negative number, and
   no later predicate reads one's poison.
+- **A chamfer is decided to fit before its feet are read**, for the same
+  reason. A foot on a circle in the section stands no further from the
+  edge than the circle's diameter, and the band between the feet stays
+  between the supports. Where either fails the growth has stopped, and
+  that refuses `SetbackDoesNotFit`.
 - **A site is an edge, or a recorded line contact.** A contact has a
   crescent of void on each side, each blended as a slit's. What it does
   not yet take refuses `ContactUnbuilt` (`blend/contact.rs`).
@@ -304,6 +311,16 @@ so a feature there refuses as a bound
 (`work/band/a-mixed-corners-reach-holds-the-air-its-patch-leaves.md`).
 
 ## Fillet arms and the seam vertex (ARMS3-DESIGN A3-1…A3-3)
+
+**Two coaxial supports are one row.** In the half-plane through the edge
+each support is a line (a plane, a cylinder, a cone) or a circle (a
+sphere, a torus). The ball's centre is where the two, each moved off by
+the radius, cross, and the band is the torus that crossing sweeps. Two
+such curves cross twice. The edge's own crossing is the one the arm
+takes, and it stays on its side of the pair until the two crossings
+meet, which is where `BallDoesNotFit` refuses. The row is chosen by the
+axis the supports share, not by the edge: a torus and a plane through
+its axis meet in a circle too, and refuse.
 
 **A3-1 — Two spheres are a row of the coaxial family.** They meet in a
 circle about the line through their centres, so the pair is coaxial by

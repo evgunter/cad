@@ -452,6 +452,8 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::KnifeEnd => "knife_end",
         BlendDecision::KnifeRoom => "knife_room",
         BlendDecision::BallRoom => "ball_room",
+        BlendDecision::SetbackRoom => "setback_room",
+        BlendDecision::ChamferForm => "chamfer_form",
         BlendDecision::RingClearance => "ring_clearance",
         BlendDecision::ContactCapRing => "contact_cap_ring",
         BlendDecision::ContactCapsOnePlane => "contact_caps_one_plane",

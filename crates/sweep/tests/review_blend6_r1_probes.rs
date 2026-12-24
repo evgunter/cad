@@ -82,6 +82,11 @@ fn seeds() -> Vec<BlendError> {
             margin: decided(BlendDecision::BallRoom.key(), -0.2, Sign::Negative),
             radius: 0.6,
         },
+        BlendError::SetbackDoesNotFit {
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
+            margin: decided(BlendDecision::SetbackRoom.key(), -0.2, Sign::Negative),
+            setback: 0.6,
+        },
         BlendError::SpineIrregular {
             margin: decided(BlendDecision::SpineRegularity.key(), -1e-3, Sign::Negative),
             radius: 0.5,

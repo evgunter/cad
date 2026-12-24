@@ -238,7 +238,7 @@ fn a_spine_on_the_axis_reaches_predicate_3() {
 /// mixed corner's `r + r` are its only callers).
 #[test]
 fn a_frustum_trim_on_the_axis_is_no_size() {
-    use sweep::blend::arms::{ArmSize, Meridian, Unminted, chamfer_frustum};
+    use sweep::blend::arms::{ArmSize, Meridian, RevolvedForm, Unminted, coaxial_chamfer};
     let sheet = Meridian::new(
         geom::Line {
             origin: geom_core::Point3::new(0.0, 0.0, 0.0),
@@ -248,15 +248,13 @@ fn a_frustum_trim_on_the_axis_is_no_size() {
         Band::linear(Tol::witness()).unwrap(),
     )
     .expect("the sheet's frame mints");
-    // The plane `z = 0` (outward `+z`) and the cylinder of radius 1
-    // (outward `+x` at the rim), traversed along `+y`.
-    let record = chamfer_frustum(
-        &sheet,
-        Vec3::new(0.0, 1.0, 0.0),
-        Vec3::new(0.0, 0.0, 1.0),
-        Vec3::new(1.0, 0.0, 0.0),
-        1.0,
-    );
+    // The feet on the plane `z = 0` and the cylinder of radius 1, a
+    // setback of 1 off the rim.
+    let feet = [
+        geom_core::Point3::new(0.0, 0.0, 0.0),
+        geom_core::Point3::new(1.0, 0.0, -1.0),
+    ];
+    let record = coaxial_chamfer(&sheet, feet, 1.0, RevolvedForm::Cone);
     let regulated = record
         .ruled()
         .expect("a chamfer's band asks predicate 3 nothing");
@@ -281,15 +279,12 @@ fn a_frustum_trim_on_the_axis_is_no_size() {
 }
 
 /// **A chamfer frustum whose generator runs along the axis, or square
-/// to it, refuses its half-angle at the mint.** On a rim of radius 1,
-/// two supports of one outward normal put the feet a setback either
-/// side of the rim: along the axis where the normal is radial (a
-/// cylinder's, twice), a generator at zero to the axis, a line and no
-/// cone; across it where the normal is axial (a plane's, twice), a
-/// generator at a quarter turn, a plane and no cone. The battery admits
-/// neither (its frustum arm takes a plane and a cylinder it decided
-/// coaxial, feet an eighth turn off the axis); the bare record refuses
-/// at the post-battery mint, typed, as computed.
+/// to it, refuses its half-angle at the mint.** Two feet one above the
+/// other put the generator at zero to the axis, a cylinder and no cone;
+/// two at one height at a quarter turn, a plane and no cone. The battery
+/// asks for a cone at neither (it decides which surface runs through
+/// the feet first, `BlendDecision::ChamferForm`); the bare record
+/// refuses at the post-battery mint, typed, as computed.
 ///
 /// Mutant (M12): the frustum arm of `Regulated::mint` clamping its
 /// angle into the range before the mint holds a cone at both poses, and
@@ -298,7 +293,7 @@ fn a_frustum_trim_on_the_axis_is_no_size() {
 /// holding the type.)
 #[test]
 fn a_frustum_along_or_across_its_axis_is_no_cone() {
-    use sweep::blend::arms::{Meridian, Unminted, chamfer_frustum};
+    use sweep::blend::arms::{Meridian, RevolvedForm, Unminted, coaxial_chamfer};
     let band = Band::linear(Tol::witness()).unwrap();
     let sheet = Meridian::new(
         geom::Line {
@@ -309,19 +304,20 @@ fn a_frustum_along_or_across_its_axis_is_no_cone() {
         band,
     )
     .expect("the sheet's frame mints");
-    let frustum = |normal: Vec3<f64>| {
-        chamfer_frustum(&sheet, Vec3::new(0.0, 1.0, 0.0), normal, normal, 0.25)
+    let frustum = |off: Vec3<f64>| {
+        let feet = [sheet.rim() + off, sheet.rim() - off];
+        coaxial_chamfer(&sheet, feet, 0.25, RevolvedForm::Cone)
             .ruled()
             .expect("a chamfer's band asks predicate 3 nothing")
             .mint()
     };
-    match frustum(Vec3::new(1.0, 0.0, 0.0)) {
+    match frustum(Vec3::new(0.0, 0.0, 0.25)) {
         Err(Unminted::HalfAngle(geom::HalfAngleRefusal::Zero { angle })) => {
             assert_eq!(angle.as_given(), None, "told as computed: {angle:?}");
         }
         other => panic!("feet along the axis are a line: {other:?}"),
     }
-    match frustum(Vec3::new(0.0, 0.0, 1.0)) {
+    match frustum(Vec3::new(0.25, 0.0, 0.0)) {
         Err(Unminted::HalfAngle(geom::HalfAngleRefusal::Right { angle })) => {
             assert_eq!(angle.as_given(), None, "told as computed: {angle:?}");
         }

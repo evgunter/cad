@@ -9,13 +9,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
-use sweep::Revolution;
 use sweep::blend::{
     BlendError, FILLET3_ASSEMBLY_RECOURSE, FILLET3_GEOMETRY_RECOURSE, FILLET3_SPINE_KIND_RECOURSE,
     PairMiss, arm_roster, fillet_edges,
 };
-use sweep::test_support::{ROD_FILLET, rod_creases, rod_with_flat, spool};
-use topo::{Body, EdgeKey, query, validate_geometric};
+use sweep::test_support::{ROD_FILLET, crowned_post, rod_creases, rod_with_flat};
+use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> geom_core::Tol {
     geom_core::Tol::witness()
@@ -31,66 +30,44 @@ fn surfaces_of(body: &Body<f64>, e: EdgeKey) -> (Surface<f64>, Surface<f64>) {
     (surface(ed.he_plus), surface(ed.he_minus))
 }
 
-/// **C2 / Q5 — the coaxial torus rim is refused on KIND, and the
-/// sentence says so.** The spool's torus wall meets its base plane in
-/// a latitude circle: the torus and the plane are two surfaces of
-/// revolution about ONE axis, and the rolling ball's spine there IS a
-/// circle. So the symmetry hypothesis holds and the door still
-/// refuses — on kind, because `Meridian::trace` has no torus row and
-/// `coaxial_arm` no torus pair — with the arm roster as payload.
+/// **C2 / Q5 — a coaxial rim the table does not trace is refused on
+/// KIND, and the sentence says so.** The crowned post's shoulder is one
+/// sheet of a spindle torus, which meets the cone below it and the flat
+/// above it in latitude circles about their one axis. So the symmetry
+/// hypothesis holds and the door still refuses, on kind, because
+/// `Meridian::trace` has no row for the sheet, with the arm roster as
+/// payload.
 ///
-/// That is why the sentence leads with its four KINDS and only then
-/// names the two families: a wording that led with "a rim between two
-/// coaxial surfaces of revolution" endorsed, in so many words, the
-/// configuration this row just had refused. This row holds the fixed
-/// contract from the caller's side — the kind clause admits no torus,
-/// so the refusal and the recourse agree.
+/// That is why the sentence leads with its KINDS and only then names the
+/// two families: a wording that led with "a rim between two coaxial
+/// surfaces of revolution" would endorse the configuration this row just
+/// had refused.
 #[test]
-fn the_spine_kind_sentence_refuses_the_coaxial_torus_rim_on_kind() {
-    let s = sweep::test_support::finished("s", spool(Revolution::Full, tol()), tol());
-    let rims: Vec<EdgeKey> = query::all_edges(&s)
-        .into_iter()
-        .filter(|&e| {
-            let (a, b) = surfaces_of(&s, e);
-            let tp = |x: &Surface<f64>, y: &Surface<f64>| {
-                matches!(x, Surface::Torus { .. }) && matches!(y, Surface::Plane { .. })
-            };
-            tp(&a, &b) || tp(&b, &a)
-        })
-        .collect();
-    assert!(!rims.is_empty(), "the spool has torus–plane rims");
-    for e in rims {
+fn the_spine_kind_sentence_refuses_a_coaxial_spindle_rim_on_kind() {
+    let post = crowned_post(tol());
+    let s = sweep::test_support::finished("the crowned post", post.body.clone(), tol());
+    for corner in [2, 3] {
+        let e = post.one_edge_rim(0, corner);
         let (a, b) = surfaces_of(&s, e);
-        let (t_axis, p_normal) = match (&a, &b) {
-            (
-                Surface::Torus {
-                    frame: torus_frame, ..
-                },
-                Surface::Plane {
-                    frame: plane_frame, ..
-                },
-            )
-            | (
-                Surface::Plane {
-                    frame: plane_frame, ..
-                },
-                Surface::Torus {
-                    frame: torus_frame, ..
-                },
-            ) => {
-                let normal = plane_frame.axis();
-                let axis = torus_frame.axis();
-                (axis, normal)
-            }
-            _ => unreachable!(),
+        let axis = |x: &Surface<f64>| match x {
+            Surface::Spindle { frame, .. }
+            | Surface::Cone { frame, .. }
+            | Surface::Plane { frame } => frame.axis(),
+            other => panic!("corner {corner}: an unexpected support {other:?}"),
         };
         assert!(
-            t_axis.cross(p_normal).norm() < 1e-12,
-            "the torus axis and the plane normal are one axis: coaxial surfaces of revolution"
+            [&a, &b]
+                .iter()
+                .any(|x| matches!(x, Surface::Spindle { .. })),
+            "corner {corner}: the shoulder is a spindle sheet"
+        );
+        assert!(
+            axis(&a).cross(axis(&b)).norm() < 1e-12,
+            "corner {corner}: coaxial surfaces of revolution"
         );
         let err = fillet_edges(&s, &[e], 0.05, tol())
             .map(|_| ())
-            .expect_err("the torus–plane rim refuses");
+            .expect_err("the spindle rim refuses");
         let BlendError::SpineUnsupported { supports, miss, .. } = err.error else {
             panic!("refused as spine-unsupported, got {:?}", err.error)
         };
@@ -102,25 +79,17 @@ fn the_spine_kind_sentence_refuses_the_coaxial_torus_rim_on_kind() {
         );
         let text = err.render(geom_brep::recourse::Reading::Build);
         assert!(text.contains(FILLET3_SPINE_KIND_RECOURSE));
-        // The sentence a caller reads here must not name TORUS among
-        // the support kinds it admits, or it would endorse the pair
-        // this row just watched refuse. The kind clause is the
-        // sentence's first `;`-delimited segment.
+        // The kind clause is the sentence's first `;`-delimited segment.
         let kind_clause = FILLET3_SPINE_KIND_RECOURSE
             .split(';')
             .next()
             .expect("the sentence's kind clause is its first ;-delimited segment");
-        assert!(
-            !kind_clause.contains("torus"),
-            "the refusal is on kind, so the recourse must not admit a torus support:\n{text}"
-        );
-        assert!(
-            kind_clause.contains("plane")
-                && kind_clause.contains("sphere")
-                && kind_clause.contains("cylinder")
-                && kind_clause.contains("cone"),
-            "and it must name the four kinds the arm table does trace:\n{text}"
-        );
+        for kind in ["plane", "sphere", "cylinder", "cone", "torus"] {
+            assert!(
+                kind_clause.contains(kind),
+                "it names the kinds the arm table traces, {kind} among them:\n{text}"
+            );
+        }
     }
 }
 

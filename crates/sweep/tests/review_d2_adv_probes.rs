@@ -395,6 +395,7 @@ fn class(e: &BlendError) -> &'static str {
         BlendError::ObliqueMixedCorner { .. } => "ObliqueMixedCorner",
         BlendError::SpineUnsupported { .. } => "SpineUnsupported",
         BlendError::ChamferArmUnsupported { .. } => "ChamferArmUnsupported",
+        BlendError::SetbackDoesNotFit { .. } => "SetbackDoesNotFit",
         BlendError::WedgeUnsettled { .. } => "WedgeUnsettled",
         BlendError::Escalated { .. } => "Escalated",
         BlendError::Repeated { .. } => "Repeated(row 1)",

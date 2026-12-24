@@ -511,9 +511,9 @@ fn a_spine_whose_ring_half_is_in_band_escalates_at_its_link() {
 // predicate 1.
 // ---------------------------------------------------------------------
 
-/// A barrel with a torus wall under a rod of radius `0.5`:
+/// A barrel with a spindle wall under a rod of radius `0.5`:
 /// `(0,0) (1,0)[wall] (1,1) (0.5,1) (0.5,1.5) (0,1.5)` revolved fully,
-/// with its base rim (torus × plane, a pair no arm of either verb
+/// with its base rim (spindle × plane, a pair no arm of either verb
 /// covers) and the rod's top rim (cylinder × plane, radius `0.5`).
 fn rodded_barrel() -> (
     <f64 as topo::AtRestPolicy>::Finished,
@@ -523,9 +523,9 @@ fn rodded_barrel() -> (
     const BASE: usize = 1;
     const ROD_TOP: usize = 4;
     let t = Tol::witness();
-    // The wall's arc, centred off the axis at `(0.8, 0.5)`, the short
-    // way round from `(1, 0)` to `(1, 1)`.
-    let wall = (2.0 * (0.5f64 / 0.2).atan() / 4.0).tan();
+    // The wall's arc, centred nearer the axis than its own radius, at
+    // `(0.3, 0.5)`, the short way round from `(1, 0)` to `(1, 1)`.
+    let wall = (2.0 * (0.5f64 / 0.7).atan() / 4.0).tan();
     let made = keyed::revolved_about_y(
         vec![
             (Point2::new(0.0, 0.0), 0.0),
@@ -541,8 +541,8 @@ fn rodded_barrel() -> (
     let body = sweep::test_support::finished("the rodded barrel", made.body.clone(), t);
     assert!(
         body.faces()
-            .any(|(f, _)| matches!(body.face_surface(f), Ok(geom::Surface::Torus { .. }))),
-        "the barrel's wall is a torus"
+            .any(|(f, _)| matches!(body.face_surface(f), Ok(geom::Surface::Spindle { .. }))),
+        "the barrel's wall is a sheet of a spindle"
     );
     let (base, rod) = (made.rim_in(&body, 0, BASE), made.rim_in(&body, 0, ROD_TOP));
     (body, base, rod)

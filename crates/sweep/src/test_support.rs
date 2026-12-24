@@ -930,15 +930,8 @@ pub fn ball_poled(r: f64, c: Vec3<f64>, pole: Vec3<f64>, tol: Tol) -> Body<f64> 
 /// **The toroidal spool**: an annular meridian whose outer wall is an
 /// off-axis 60° ARC, revolved about the sketch y-axis by `rev`.
 ///
-/// That wall is a TORUS, and a torus support is outside every analytic
-/// arm's table: the door tests KIND membership before it tests any
-/// symmetry, and no arm traces a torus. The refusal is therefore on
-/// KIND — not on the spine, whose shape the fixture does not settle.
-/// Its torus wall meets the base plane in a LATITUDE circle, so that
-/// rim's rolling ball does have a circular spine and the pair is two
-/// coaxial surfaces of revolution; the canal-surface lane owns it
-/// anyway, because the arm that would mint its torus band does not
-/// exist. It is what `FILLET3_SPINE_KIND_RECOURSE` is refused on.
+/// That wall is a ring TORUS, which meets the base plane in a latitude
+/// circle: two coaxial surfaces of revolution.
 ///
 /// The arc is 60° about `(1.5, 0)` of radius `0.5`, so it meets the base
 /// at a square corner and the top at a 30° one — neither joint tangent,
@@ -956,6 +949,30 @@ pub fn spool(rev: crate::Revolution<f64>, tol: Tol) -> Body<f64> {
             (Point2::new(0.5, ey), 0.0),
         ],
         rev,
+        tol,
+    )
+}
+
+/// **The crowned post**: an annular meridian whose shoulder is a shallow
+/// 50° arc about a centre nearer the axis than its own radius, so the
+/// circle, revolved, crosses the axis and the wall is one sheet of a
+/// SPINDLE torus ([`geom::Surface::Spindle`]).
+///
+/// The wall meets the cone below it and the flat above it in latitude
+/// circles, so both pairs are coaxial; the blend's sheet reduction does
+/// not trace a spindle sheet, so both rims are refused on KIND. The rims
+/// are the profile's corners 2 and 3.
+pub fn crowned_post(tol: Tol) -> RevolvedBody<f64> {
+    let bulge = geom_core::Real::tan(50.0f64.to_radians() / 4.0);
+    keyed::revolved_about_y_at(
+        vec![
+            (Point2::new(0.5, 0.0), 0.0),
+            (Point2::new(2.0, 0.0), 0.0),
+            (Point2::new(1.6, 0.6), bulge),
+            (Point2::new(1.1, 1.1), 0.0),
+            (Point2::new(0.5, 1.1), 0.0),
+        ],
+        crate::Revolution::Full,
         tol,
     )
 }

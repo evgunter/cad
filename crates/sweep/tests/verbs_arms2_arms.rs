@@ -74,6 +74,13 @@ fn signed_dist(s: &Surface<f64>, p: Point3<f64>) -> f64 {
             let rho = (d - axis * v).norm();
             rho * half_angle.cos() - v.abs() * half_angle.sin()
         }
+        Surface::Torus { frame, ring } => {
+            let (center, axis) = (frame.origin(), frame.axis());
+            let d = p - center;
+            let v = d.dot(axis);
+            let rho = (d - axis * v).norm();
+            (rho - ring.major_radius()).hypot(v) - ring.minor_radius()
+        }
         _ => panic!("no closed form for this support kind"),
     }
 }
@@ -81,7 +88,7 @@ fn signed_dist(s: &Surface<f64>, p: Point3<f64>) -> f64 {
 /// One arm fixture: the two supports, the rim point they share, and the
 /// sheet the pair's symmetry gives.
 struct Row {
-    arm: BlendArm,
+    what: &'static str,
     a: Surface<f64>,
     b: Surface<f64>,
     rim: Point3<f64>,
@@ -113,6 +120,16 @@ fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: geom::Frame::new(center, Vec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
         radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+    }
+}
+
+/// A torus about `y`: its tube's circle in the meridian of `+x` is
+/// centred at `(major, level)`.
+fn torus(level: f64, major: f64, minor: f64) -> Surface<f64> {
+    let y = Vec3::new(0.0, 1.0, 0.0);
+    Surface::Torus {
+        frame: geom::Frame::new(Point3::new(0.0, level, 0.0), y, Vec3::new(1.0, 0.0, 0.0)),
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
     }
 }
 
@@ -162,9 +179,12 @@ fn rows() -> Vec<Row> {
         Vec3::new(1.0, 0.0, 0.0),
     );
     let ruled_plane = plane(Point3::new(0.0, 0.6, 0.0), up, tau);
-    vec![
+    // Two tori through the rim, on either side of it.
+    let outer_torus = torus(0.3, 1.2, 0.5);
+    let inner_torus = torus(0.45, 0.6, 0.25);
+    let mut rows = vec![
         Row {
-            arm: BlendArm::SphereConeTorus,
+            what: "a sphere and a cone",
             a: unit_sphere.clone(),
             b: steep.clone(),
             rim,
@@ -172,7 +192,7 @@ fn rows() -> Vec<Row> {
             tau: None,
         },
         Row {
-            arm: BlendArm::ConePlaneTorus,
+            what: "a cone and a plane",
             a: steep.clone(),
             b: flat.clone(),
             rim,
@@ -180,7 +200,7 @@ fn rows() -> Vec<Row> {
             tau: None,
         },
         Row {
-            arm: BlendArm::ConeConeTorus,
+            what: "two cones",
             a: steep.clone(),
             b: shallow,
             rim,
@@ -188,15 +208,15 @@ fn rows() -> Vec<Row> {
             tau: None,
         },
         Row {
-            arm: BlendArm::CylinderConeTorus,
+            what: "a cylinder and a cone",
             a: coaxial_cyl.clone(),
-            b: steep,
+            b: steep.clone(),
             rim,
             axis: sheet,
             tau: None,
         },
         Row {
-            arm: BlendArm::CylinderSphereTorus,
+            what: "a cylinder and a sphere",
             a: coaxial_cyl.clone(),
             b: unit_sphere.clone(),
             rim,
@@ -204,7 +224,7 @@ fn rows() -> Vec<Row> {
             tau: None,
         },
         Row {
-            arm: BlendArm::SphereSphereTorus,
+            what: "two spheres",
             a: unit_sphere.clone(),
             b: mate_sphere,
             rim,
@@ -212,15 +232,15 @@ fn rows() -> Vec<Row> {
             tau: None,
         },
         Row {
-            arm: BlendArm::CylinderPlaneTorus,
-            a: coaxial_cyl,
-            b: flat,
+            what: "a cylinder and a plane",
+            a: coaxial_cyl.clone(),
+            b: flat.clone(),
             rim,
             axis: sheet,
             tau: None,
         },
         Row {
-            arm: BlendArm::CylinderCylinderCylinder,
+            what: "two parallel cylinders",
             a: ruled_a.clone(),
             b: ruled_b,
             rim,
@@ -228,14 +248,32 @@ fn rows() -> Vec<Row> {
             tau: Some(tau),
         },
         Row {
-            arm: BlendArm::CylinderPlaneCylinder,
+            what: "a cylinder and a plane along a ruling",
             a: ruled_a,
             b: ruled_plane,
             rim,
             axis: None,
             tau: Some(tau),
         },
-    ]
+    ];
+    rows.extend(
+        [
+            ("a torus and a plane", flat.clone()),
+            ("a torus and a cylinder", coaxial_cyl.clone()),
+            ("a torus and a cone", steep.clone()),
+            ("a torus and a sphere", unit_sphere.clone()),
+            ("two tori", inner_torus),
+        ]
+        .map(|(what, b)| Row {
+            what,
+            a: outer_torus.clone(),
+            b,
+            rim,
+            axis: sheet,
+            tau: None,
+        }),
+    );
+    rows
 }
 
 impl Row {
@@ -263,7 +301,7 @@ impl Row {
             assert!(
                 da.abs() < EPS && db.abs() < EPS,
                 "{}: the fixture is coaxial, departures {da}/{db}",
-                self.arm.name()
+                self.what
             );
             let b = Ok(sheet.blend(ta, tb, geom_core::Size::fixture(radius), Branch::Rim));
             let center = sweep::blend::arms::sheet_center(
@@ -288,7 +326,7 @@ impl Row {
             assert!(
                 da.abs() < EPS && db.abs() < EPS,
                 "{}: the fixture shares its ruling, departures {da}/{db}",
-                self.arm.name()
+                self.what
             );
             let b = sheet.blend(
                 ta,
@@ -336,7 +374,7 @@ fn every_curved_arm_solves_the_rolling_ball_equations_in_both_configurations() {
                     (d + radius * sigma(sense)).abs() < EPS,
                     "{} {senses:?}: the ball centre is {d} from its {which} support, \
                      wanted {}",
-                    row.arm.name(),
+                    row.what,
                     -radius * sigma(sense)
                 );
             }
@@ -366,19 +404,19 @@ fn every_curved_arm_solves_the_rolling_ball_equations_in_both_configurations() {
                 assert!(
                     signed_dist(s, q).abs() < EPS,
                     "{} {senses:?}: the {which} trimline is {} off its support",
-                    row.arm.name(),
+                    row.what,
                     signed_dist(s, q)
                 );
                 assert!(
                     ((q - center).norm() - radius).abs() < EPS,
                     "{} {senses:?}: the {which} contact is {} from the centre, wanted {radius}",
-                    row.arm.name(),
+                    row.what,
                     (q - center).norm()
                 );
                 assert!(
                     ((q - row.rim).norm() - trim.1).abs() < EPS,
                     "{} {senses:?}: the {which} setback {} is not the displacement {}",
-                    row.arm.name(),
+                    row.what,
                     trim.1,
                     (q - row.rim).norm()
                 );
@@ -393,7 +431,7 @@ fn every_curved_arm_solves_the_rolling_ball_equations_in_both_configurations() {
                     (centers[i] - centers[j]).norm() > 1e-6,
                     "{}: configurations {i} and {j} put the ball centre in one place — \
                      the material-side fold is not being read",
-                    row.arm.name()
+                    row.what
                 );
             }
         }
@@ -428,23 +466,23 @@ fn every_curved_arm_mints_its_spine_from_the_ball_centre() {
                 let (tc, axis) = (torus_frame.origin(), torus_frame.axis());
                 let d = center - o;
                 let along = k * d.dot(k);
-                assert!((tc - (o + along)).norm() < EPS, "{}", row.arm.name());
-                assert!((axis - k).norm() < EPS, "{}", row.arm.name());
+                assert!((tc - (o + along)).norm() < EPS, "{}", row.what);
+                assert!((axis - k).norm() < EPS, "{}", row.what);
                 assert!(
                     (major_radius - (d - along).norm()).abs() < EPS,
                     "{}: major {major_radius} is not the centre's radial coordinate",
-                    row.arm.name()
+                    row.what
                 );
-                assert!((minor_radius - radius).abs() < EPS, "{}", row.arm.name());
+                assert!((minor_radius - radius).abs() < EPS, "{}", row.what);
                 assert!(
                     (blend.record.band.spine().curvature() - 1.0 / major_radius).abs() < EPS,
                     "{}: the spine curvature is 1/s",
-                    row.arm.name()
+                    row.what
                 );
                 assert!(
                     major_radius > minor_radius,
                     "{}: the fixture's spine clears its tube",
-                    row.arm.name()
+                    row.what
                 );
             }
             (
@@ -456,16 +494,16 @@ fn every_curved_arm_mints_its_spine_from_the_ball_centre() {
                 },
             ) => {
                 let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis());
-                assert!((origin - center).norm() < EPS, "{}", row.arm.name());
-                assert!((axis - row.tau.unwrap()).norm() < EPS, "{}", row.arm.name());
-                assert!((cr.get() - radius).abs() < EPS, "{}", row.arm.name());
+                assert!((origin - center).norm() < EPS, "{}", row.what);
+                assert!((axis - row.tau.unwrap()).norm() < EPS, "{}", row.what);
+                assert!((cr.get() - radius).abs() < EPS, "{}", row.what);
                 assert!(
                     blend.record.band.spine().curvature() == 0.0,
                     "{}: a straight spine has no curvature",
-                    row.arm.name()
+                    row.what
                 );
             }
-            (_, other) => panic!("{}: unexpected blend surface {other:?}", row.arm.name()),
+            (_, other) => panic!("{}: unexpected blend surface {other:?}", row.what),
         }
     }
 }
@@ -485,9 +523,9 @@ fn the_ball_centre_returns_the_rim_as_the_radius_vanishes() {
                 gap < 100.0 * radius,
                 "{}: at r = {radius} the ball centre is {gap} from the rim — the far \
                  crossing, not this edge",
-                row.arm.name()
+                row.what
             );
-            assert!(gap < previous, "{}: the gap must shrink", row.arm.name());
+            assert!(gap < previous, "{}: the gap must shrink", row.what);
             previous = gap;
         }
     }
@@ -631,26 +669,16 @@ fn the_refusal_roster_names_every_arm_and_nothing_else() {
 
 /// **The spine-kind recourse names a kind and a family for every arm.**
 /// [`FILLET3_SPINE_KIND_RECOURSE`] states the door's extent in the
-/// order the door itself tests it: the four support KINDS the arm
-/// table traces, and then the two FAMILIES those kinds may meet in.
-/// This row is what makes that one door rather than two spellings of
-/// one — for every fillet arm, both of its
-/// [`BlendArm::kinds`] must appear in the sentence's KIND CLAUSE, and
-/// the family it belongs to (read off the arm's own
-/// [`BlendArm::is_coaxial_torus`] / [`BlendArm::is_ruled`] predicates,
-/// never off a re-split of the display name) must be named after it.
+/// order the door itself tests it: the support KINDS the arm table
+/// traces, and then the two FAMILIES those kinds may meet in. For every
+/// fillet arm, each of its [`BlendArm::kinds`] must appear in the
+/// sentence's KIND CLAUSE, its first `;`-delimited segment, and the
+/// family it belongs to (read off the arm's own
+/// [`BlendArm::is_coaxial_torus`] / [`BlendArm::is_ruled`] predicates)
+/// must be named after it.
 ///
-/// **The kind clause is the sentence's first `;`-delimited segment**,
-/// the same idiom the assembly sentence's open clause is read by. Its
-/// four words are a kind SET, not the eleven-pair roster: the pairs
-/// live in the refusal's payload and are checked by the row above.
-///
-/// Three ways to go red, all of them the defect this row exists for:
-/// an arm whose support kind the sentence does not name; an arm in
-/// neither family, which is a third family owing the sentence a third
-/// clause; and — the negative half — `torus` appearing among the named
-/// kinds, which would endorse the coaxial torus–plane rim the door
-/// refuses on kind (`review_blend3_r3_probes` follows that refusal).
+/// Red on an arm whose support kind the sentence does not name, and on
+/// an arm in neither family, which owes the sentence a third clause.
 #[test]
 fn the_spine_kind_recourse_names_a_family_for_every_arm() {
     // The sentence's KIND CLAUSE: everything before its first
@@ -680,26 +708,12 @@ fn the_spine_kind_recourse_names_a_family_for_every_arm() {
 
     // Collect every failure and report the SET, so one run names all of
     // them rather than the first.
-    let mut missing_kind: Vec<(BlendArm, &'static str)> = Vec::new();
+    let mut missing_kind: Vec<(BlendArm, geom::SurfaceKind)> = Vec::new();
     let mut no_family: Vec<BlendArm> = Vec::new();
     let mut missing_family: Vec<(BlendArm, &'static str)> = Vec::new();
-    let mut kinds_off_name: Vec<(BlendArm, &'static str)> = Vec::new();
 
     for arm in BlendArm::ALL {
-        // `kinds()` is a second spelling of what `name()`'s pair half
-        // says; tie them here so it cannot drift.
-        let pair = arm
-            .name()
-            .split(" \u{2192}")
-            .next()
-            .expect("every arm's name states its pair");
-        for kind in arm.kinds() {
-            if !pair.contains(kind) {
-                kinds_off_name.push((arm, kind));
-            }
-        }
-
-        // The strip and the frustum are the CHAMFER's arms, refused by
+        // The strip and the coaxial chamfer are the CHAMFER's arms, refused by
         // its own early return ([`BlendError::ChamferArmUnsupported`])
         // before any analytic-arm classification, so no caller reads
         // THIS sentence about them.
@@ -708,8 +722,8 @@ fn the_spine_kind_recourse_names_a_family_for_every_arm() {
         }
 
         for kind in arm.kinds() {
-            if !kind_clause.contains(kind) {
-                missing_kind.push((arm, kind));
+            if !kind_clause.contains(kind.name()) {
+                missing_kind.push((arm, *kind));
             }
         }
         match family(arm) {
@@ -722,10 +736,6 @@ fn the_spine_kind_recourse_names_a_family_for_every_arm() {
         }
     }
 
-    assert!(
-        kinds_off_name.is_empty(),
-        "BlendArm::kinds disagrees with the pair half of BlendArm::name: {kinds_off_name:?}"
-    );
     assert!(
         missing_kind.is_empty(),
         "the spine-kind recourse's kind clause does not name a support kind these arms \
@@ -740,16 +750,5 @@ fn the_spine_kind_recourse_names_a_family_for_every_arm() {
         missing_family.is_empty(),
         "the spine-kind recourse does not name the family these arms belong to: \
          {missing_family:?}\n  {FILLET3_SPINE_KIND_RECOURSE}"
-    );
-
-    // **The negative half.** A torus support is refused on KIND — the
-    // meridian reduction has no torus row — so the kind clause must not
-    // name one, whatever the rest of the sentence says about torus
-    // BANDS. Without this, widening the clause to "…or a torus" would
-    // pass every assert above and re-open the defect the item closed.
-    assert!(
-        !kind_clause.contains("torus"),
-        "a torus support is refused on kind; the kind clause must not admit one: \
-         {kind_clause}"
     );
 }

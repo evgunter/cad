@@ -1,11 +1,12 @@
-//! **VERBS-CHAMFER's interchange row**: the chamfered cube survives a
-//! STEP write and read.
+//! **The blends' interchange rows**: the chamfered cube, and the rims of
+//! turned parts blended round their axis, survive a STEP write and read.
 //!
 //! The chamfer's whole claim is that its output is exact analytic
-//! geometry — planes, straight edges, a planar patch per corner —
-//! rather than a fitted band. A STEP round trip is the outside
-//! evidence for that: the AP214 analytic subset can carry a plane and
-//! a line, so a body that survives the trip with its census, its
+//! geometry — planes, straight edges, a planar patch per corner, and
+//! about an axis a cone, a plane or a cylinder — rather than a fitted
+//! band. A STEP round trip is the outside
+//! evidence for that: the AP214 analytic subset can carry each
+//! of those, so a body that survives the trip with its census, its
 //! tiers and its certified volume intact is a body that was made of
 //! the shapes the writer has words for.
 //!
@@ -57,31 +58,100 @@ fn chamfered_cube() -> topo::Body<f64> {
         .into_body()
 }
 
-/// **Write, read, compare.** Census, all three validity tiers and the
-/// certified volume come back unchanged, and the file carries the
-/// analytic entities rather than a fitted surface.
 #[test]
 fn the_chamfered_cube_round_trips_through_step() {
-    let native = chamfered_cube();
+    round_trips(&chamfered_cube(), &["PLANE(", "LINE("]);
+}
+
+/// A part turned round `y` through a profile of `(radius, height, bulge)`
+/// corners, one of its rims blended.
+fn turned(corners: &[(f64, f64, f64)], rim: usize, fillet: bool, size: f64) -> topo::Body<f64> {
+    let part = sweep::test_support::keyed::revolved_about_y(
+        corners
+            .iter()
+            .map(|&(x, y, b)| (Point2::new(x, y), b))
+            .collect(),
+        sweep::Revolution::Full,
+        Tol::witness(),
+    );
+    let body = crate::common::at_rest(&part.body);
+    let rim = part.rim_in(&body, 0, rim);
+    if fillet {
+        sweep::fillet::fillet_edges(&body, &rim, size, Tol::witness())
+    } else {
+        chamfer_edges(&body, &rim, size, Tol::witness())
+    }
+    .expect("the rim blends")
+    .body
+    .into_body()
+}
+
+/// **A groove's rim, filleted and chamfered, and the two chamfers that
+/// are no cone, survive the trip.** The groove is a half circle cut into
+/// a flat, so its rim is a torus meeting a plane. The ridge chamfers to a
+/// flat ring between two circles, and the flange's edge, a V turned on
+/// its side, to a cylinder.
+#[test]
+fn blends_round_a_shared_axis_round_trip_through_step() {
+    let groove = [
+        (1.0, 0.0, 0.0),
+        (3.0, 0.0, 0.0),
+        (3.0, 1.0, 0.0),
+        (2.3, 1.0, 1.0),
+        (1.7, 1.0, 0.0),
+        (1.0, 1.0, 0.0),
+    ];
+    round_trips(&turned(&groove, 3, true, 0.05), &["TOROIDAL_SURFACE("]);
+    round_trips(
+        &turned(&groove, 3, false, 0.05),
+        &["TOROIDAL_SURFACE(", "CONICAL_SURFACE("],
+    );
+    let ridge = [
+        (1.0, 0.0, 0.0),
+        (2.0, 0.0, 0.0),
+        (2.0, 1.0, 0.0),
+        (1.5, 1.5, 0.0),
+        (1.0, 1.0, 0.0),
+    ];
+    round_trips(
+        &turned(&ridge, 3, false, 0.1),
+        &["PLANE(", "CONICAL_SURFACE("],
+    );
+    let flange = [
+        (1.0, 0.0, 0.0),
+        (1.5, 0.0, 0.0),
+        (2.0, 0.5, 0.0),
+        (1.5, 1.0, 0.0),
+        (1.0, 1.0, 0.0),
+    ];
+    round_trips(
+        &turned(&flange, 2, false, 0.1),
+        &["CYLINDRICAL_SURFACE(", "CONICAL_SURFACE("],
+    );
+}
+
+/// **Write, read, compare.** Census, all three validity tiers and the
+/// certified volume come back unchanged, and the file carries the
+/// analytic `entities` rather than a fitted surface.
+fn round_trips(native: &topo::Body<f64>, entities: &[&str]) {
     let text = step_export::step_string(
-        &crate::common::at_rest(&native),
+        &crate::common::at_rest(native),
         &step_export::StepOptions::default(),
         Tol::witness(),
     )
-    .expect("the chamfered cube exports");
-    assert!(
-        text.contains("PLANE(") && text.contains("LINE("),
-        "the file must carry the analytic entities the chamfer mints"
-    );
+    .expect("the blended body exports");
+    for entity in entities {
+        assert!(text.contains(entity), "the file must carry a {entity}");
+    }
 
     let back = match import_step(&text, &ImportOptions::default(), Tol::witness()) {
         Ok(StepImport::Solid { body, .. }) => body,
-        other => panic!("the chamfered cube must re-import as a solid, got {other:?}"),
+        other => panic!("the blended body must re-import as a solid, got {other:?}"),
     };
 
     assert_eq!(
         arena_census(&back),
-        arena_census(&native),
+        arena_census(native),
         "census across the trip"
     );
     assert_eq!(topo::validate(&*back), Ok(()), "tier 1");

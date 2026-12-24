@@ -816,7 +816,7 @@ mod kernel {
         /// `BlendError`'s arms, for the `Blend/` rows.
         pub(super) const BLEND_ERROR: BlendError = [
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
-            FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
+            FaceClearance, KnifeEdge, BallDoesNotFit, SetbackDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
             ChamferArmUnsupported, WedgeUnsettled, Escalated, Repeated, ContactUnbuilt, Size,
         ComputedSize, UnsupportedChain,
@@ -4190,6 +4190,18 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "SetbackDoesNotFit",
+            E::SetbackDoesNotFit {
+                meet: sweep::blend::Meet::Edge(edge),
+                margin: decided(
+                    sweep::blend::BlendDecision::SetbackRoom.key(),
+                    -0.2,
+                    Sign::Negative,
+                ),
+                setback: 0.6,
+            },
+        ),
+        (
             "SpineIrregular",
             E::SpineIrregular {
                 margin: decided(
@@ -4332,7 +4344,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "ChamferArmUnsupported(NotCoaxial)",
             E::ChamferArmUnsupported {
                 meet: sweep::blend::Meet::Edge(edge),
-                supports: "non-(plane–plane / cylinder–plane)",
+                supports: "non-(plane–plane / coaxial surfaces of revolution)",
                 miss: PairMiss::NotCoaxial(decided(
                     sweep::blend::BlendDecision::SupportCoaxiality.key(),
                     1e-3,

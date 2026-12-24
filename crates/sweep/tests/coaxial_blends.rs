@@ -1,0 +1,989 @@
+//! **A closed rim blends whichever two coaxial surfaces of revolution
+//! meet in it**, a torus among them, on both sides of the material.
+//!
+//! Every body here is a turned part: a closed meridian profile of lines
+//! and arcs revolved whole about `y`, so an arc centred off the axis is a
+//! torus, one centred on it a sphere, and each corner of the profile one
+//! closed rim ([`parts`]).
+//!
+//! The oracle ([`oracle`]) knows the profile and the definition of a
+//! blend, and none of the kernel's closed forms: the ball is carried from
+//! radius zero to the asked one in small steps, each a Newton solve
+//! seeded with the last, so its centre is the crossing the edge grows
+//! into; a chamfer's foot is walked along the profile until its straight
+//! distance from the corner is the setback. The volume the blend moves is
+//! `2π∮(x²/2)dy` about the region between the corner, the two feet and
+//! the band, by quadrature.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom::SurfaceKind;
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol, Vec3};
+use sweep::blend::{BlendDecision, BlendError, Blended, PairMiss};
+use sweep::test_support::{RevolvedBody, assert_naming_totality, at_rest, keyed};
+use topo::{Body, EdgeKey, validate_geometric};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// The profile side of a blend, with none of the kernel in it.
+mod oracle {
+    use core::f64::consts::{PI, TAU};
+
+    pub(super) type P = (f64, f64);
+
+    /// The verb.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(super) enum Verb {
+        Fillet,
+        Chamfer,
+    }
+
+    /// One wall's trace: a line by a point and its unit direction, or a
+    /// circle and whether it runs counterclockwise.
+    #[derive(Clone, Copy, Debug)]
+    pub(super) enum Trace {
+        Line(P, P),
+        Arc(P, f64, bool),
+    }
+
+    fn sub(a: P, b: P) -> P {
+        (a.0 - b.0, a.1 - b.1)
+    }
+    fn along(p: P, d: P, t: f64) -> P {
+        (p.0 + d.0 * t, p.1 + d.1 * t)
+    }
+    fn length(a: P) -> f64 {
+        a.0.hypot(a.1)
+    }
+
+    impl Trace {
+        /// The wall from `a` to `b` at `bulge`, the tangent of a quarter of
+        /// the angle it turns through, counterclockwise positive.
+        pub(super) fn between(a: P, b: P, bulge: f64) -> Self {
+            let chord = sub(b, a);
+            let d = (chord.0 / length(chord), chord.1 / length(chord));
+            if bulge == 0.0 {
+                return Self::Line(a, d);
+            }
+            let half = 2.0 * bulge.atan();
+            let r = length(chord) / (2.0 * half.sin());
+            let mid = along(a, chord, 0.5);
+            Self::Arc(
+                along(mid, (-d.1, d.0), r * half.cos()),
+                r.abs(),
+                bulge > 0.0,
+            )
+        }
+
+        /// The signed distance of `q` to the wall's left, and its gradient.
+        fn left(self, q: P) -> (f64, P) {
+            match self {
+                Self::Line(a, d) => {
+                    let n = (-d.1, d.0);
+                    let x = sub(q, a);
+                    (x.0 * n.0 + x.1 * n.1, n)
+                }
+                Self::Arc(c, r, ccw) => {
+                    let x = sub(q, c);
+                    let s = if ccw { -1.0 } else { 1.0 };
+                    let l = length(x);
+                    (s * (l - r), (s * x.0 / l, s * x.1 / l))
+                }
+            }
+        }
+
+        /// The nearest point of the wall's carrier to `q`.
+        fn foot(self, q: P) -> P {
+            let (s, g) = self.left(q);
+            along(q, g, -s)
+        }
+
+        /// The point `d` from `p` in a straight line along the wall, ahead
+        /// of `p` or behind it.
+        fn walked(self, p: P, d: f64, ahead: bool) -> P {
+            let way = if ahead { 1.0 } else { -1.0 };
+            match self {
+                Self::Line(_, u) => along(p, u, way * d),
+                Self::Arc(c, r, ccw) => {
+                    let way = if ccw { way } else { -way };
+                    let (mut lo, mut hi) = (0.0, PI);
+                    let at = |t: f64| {
+                        let (s, k) = (way * t).sin_cos();
+                        let x = sub(p, c);
+                        (c.0 + x.0 * k - x.1 * s, c.1 + x.0 * s + x.1 * k)
+                    };
+                    assert!(d < 2.0 * r, "the setback leaves the circle");
+                    for _ in 0..200 {
+                        let t = 0.5 * (lo + hi);
+                        if length(sub(at(t), p)) < d {
+                            lo = t;
+                        } else {
+                            hi = t;
+                        }
+                    }
+                    at(0.5 * (lo + hi))
+                }
+            }
+        }
+
+        /// `∫(x²/2)dy` along the wall from `a` to `b`, the short way.
+        fn moment(self, a: P, b: P) -> f64 {
+            match self {
+                Self::Line(..) => (b.1 - a.1) * (a.0 * a.0 + a.0 * b.0 + b.0 * b.0) / 6.0,
+                Self::Arc(c, r, _) => arc_moment(c, r, a, b),
+            }
+        }
+    }
+
+    /// `∫(x²/2)dy` along the short arc about `c` from `a` to `b`, by
+    /// Simpson's rule.
+    fn arc_moment(c: P, r: f64, a: P, b: P) -> f64 {
+        let angle = |q: P| (q.1 - c.1).atan2(q.0 - c.0);
+        let (t0, mut t1) = (angle(a), angle(b));
+        if t1 - t0 > PI {
+            t1 -= TAU;
+        } else if t0 - t1 > PI {
+            t1 += TAU;
+        }
+        let n = 2000;
+        let h = (t1 - t0) / f64::from(n);
+        let f = |i: i32| {
+            let k = (t0 + h * f64::from(i)).cos();
+            0.5 * (c.0 + r * k).powi(2) * r * k
+        };
+        let inner: f64 = (1..n)
+            .map(|i| f(i) * if i % 2 == 1 { 4.0 } else { 2.0 })
+            .sum();
+        (f(0) + inner + f(n)) * h / 3.0
+    }
+
+    /// One blend of a profile's corner.
+    pub(super) struct Blend {
+        /// The feet on the wall before the corner and the one after it.
+        pub(super) feet: [P; 2],
+        /// What the blend adds to the revolved volume.
+        pub(super) moves: f64,
+        /// Whether the corner is convex.
+        pub(super) convex: bool,
+    }
+
+    /// The blend of corner `i` of the closed profile `verts`, whose
+    /// interior lies on its left.
+    pub(super) fn blend(verts: &[(f64, f64, f64)], i: usize, verb: Verb, size: f64) -> Blend {
+        let n = verts.len();
+        let at = |k: usize| (verts[k % n].0, verts[k % n].1);
+        let p = at(i);
+        let before = Trace::between(at(i + n - 1), p, verts[(i + n - 1) % n].2);
+        let after = Trace::between(p, at(i + 1), verts[i].2);
+        let ((_, ga), (_, gb)) = (before.left(p), after.left(p));
+        // The left normals turn left at a convex corner.
+        let convex = ga.0 * gb.1 - ga.1 * gb.0 > 0.0;
+        let side = if convex { 1.0 } else { -1.0 };
+        let (feet, centre) = match verb {
+            Verb::Chamfer => (
+                [before.walked(p, size, false), after.walked(p, size, true)],
+                None,
+            ),
+            Verb::Fillet => {
+                let steps = 400;
+                let mut c = p;
+                for k in 1..=steps {
+                    let t = side * size * f64::from(k) / f64::from(steps);
+                    for _ in 0..8 {
+                        let ((sa, ga), (sb, gb)) = (before.left(c), after.left(c));
+                        let (ea, eb) = (t - sa, t - sb);
+                        let det = ga.0 * gb.1 - ga.1 * gb.0;
+                        c = (
+                            c.0 + (ea * gb.1 - eb * ga.1) / det,
+                            c.1 + (ga.0 * eb - gb.0 * ea) / det,
+                        );
+                    }
+                }
+                ([before.foot(c), after.foot(c)], Some(c))
+            }
+        };
+        let band = match centre {
+            Some(c) => arc_moment(c, size, feet[0], feet[1]),
+            None => Trace::Line(p, p).moment(feet[0], feet[1]),
+        };
+        let round = before.moment(p, feet[0]) + band + after.moment(feet[1], p);
+        Blend {
+            feet,
+            moves: -side * (TAU * round).abs(),
+            convex,
+        }
+    }
+}
+
+use oracle::Verb;
+
+/// A turned part: its profile as `(radius, height, bulge)`, walked with
+/// the material on the left, and the corners a row blends.
+struct Part {
+    name: &'static str,
+    profile: Vec<(f64, f64, f64)>,
+    /// `(corner, whether the oracle reads it convex)`.
+    corners: Vec<(usize, bool)>,
+}
+
+/// The bulge of an arc turning through `deg` degrees.
+fn arc(deg: f64) -> f64 {
+    (deg.to_radians() / 4.0).tan()
+}
+
+/// A washer's profile, its outer wall and top `top`: a bore of radius
+/// 0.5 and a base of radius 2 on the flat `y = 0`.
+fn washer(top: Vec<(f64, f64, f64)>) -> Vec<(f64, f64, f64)> {
+    let mut p = vec![(0.5, 0.0, 0.0), (2.0, 0.0, 0.0)];
+    p.extend(top);
+    p
+}
+
+/// The parts: every pair of kinds that meets round an axis, each torus on
+/// the material side of its tube and on the other.
+fn parts() -> Vec<Part> {
+    // The bulge of the arc about `(0, y0)` from `a` to `b`: a sphere's.
+    let zone = |y0: f64, a: (f64, f64), b: (f64, f64)| {
+        let at = |q: (f64, f64)| (q.1 - y0).atan2(q.0);
+        ((at(b) - at(a)) / 4.0).tan()
+    };
+    vec![
+        Part {
+            name: "cylinders joined by a cone",
+            profile: washer(vec![
+                (2.0, 0.4, 0.0),
+                (1.5, 0.8, 0.0),
+                (1.5, 1.2, 0.0),
+                (0.5, 1.2, 0.0),
+            ]),
+            corners: vec![(2, true), (3, false), (4, true)],
+        },
+        Part {
+            name: "a sphere, a cylinder, a sphere and a flat",
+            profile: vec![
+                (0.5, 0.0, 0.0),
+                (2.0, 0.0, zone(0.0, (2.0, 0.0), (1.6, 1.2))),
+                (1.6, 1.2, 0.0),
+                (1.6, 1.6, zone(0.4, (1.6, 1.6), (1.2, 2.0))),
+                (1.2, 2.0, 0.0),
+                (0.5, 2.0, 0.0),
+            ],
+            corners: vec![(1, true), (2, false), (3, true), (4, true)],
+        },
+        Part {
+            name: "two spheres at a waist, and a cone",
+            profile: vec![
+                (0.5, 0.0, 0.0),
+                (2.0, 0.0, zone(0.0, (2.0, 0.0), (1.6, 1.2))),
+                (1.6, 1.2, zone(2.4, (1.6, 1.2), (2.0, 2.4))),
+                (2.0, 2.4, 0.0),
+                (1.4, 2.8, 0.0),
+                (0.5, 2.8, 0.0),
+            ],
+            corners: vec![(2, false), (3, true)],
+        },
+        Part {
+            name: "a washer with an O-ring groove in its top, square to the flat",
+            profile: washer(vec![
+                (2.0, 1.0, 0.0),
+                (1.4, 1.0, arc(-180.0)),
+                (1.0, 1.0, 0.0),
+                (0.5, 1.0, 0.0),
+            ]),
+            corners: vec![(3, true), (4, true)],
+        },
+        Part {
+            name: "a washer with a shallow groove in its top",
+            profile: washer(vec![
+                (2.0, 1.0, 0.0),
+                (1.4, 1.0, arc(-110.0)),
+                (1.0, 1.0, 0.0),
+                (0.5, 1.0, 0.0),
+            ]),
+            corners: vec![(3, true), (4, true)],
+        },
+        Part {
+            name: "a washer with a bead on its top",
+            profile: washer(vec![
+                (2.0, 1.0, 0.0),
+                (1.4, 1.0, arc(130.0)),
+                (1.0, 1.0, 0.0),
+                (0.5, 1.0, 0.0),
+            ]),
+            corners: vec![(3, false), (4, false)],
+        },
+        Part {
+            name: "a washer with an O-ring groove round its rim",
+            profile: washer(vec![
+                (2.0, 0.3, arc(-160.0)),
+                (2.0, 0.7, 0.0),
+                (2.0, 1.0, 0.0),
+                (0.5, 1.0, 0.0),
+            ]),
+            corners: vec![(2, true), (3, true)],
+        },
+        Part {
+            name: "a washer with a bead round its rim",
+            profile: washer(vec![
+                (2.0, 0.3, arc(120.0)),
+                (2.0, 0.7, 0.0),
+                (2.0, 1.0, 0.0),
+                (0.5, 1.0, 0.0),
+            ]),
+            corners: vec![(2, false), (3, false)],
+        },
+        Part {
+            name: "a cone running into a torus shoulder",
+            profile: washer(vec![
+                (1.6, 0.6, arc(-70.0)),
+                (1.1, 1.1, 0.0),
+                (0.5, 1.1, 0.0),
+            ]),
+            corners: vec![(2, true), (3, true)],
+        },
+        Part {
+            name: "a bead at the head of a cone",
+            profile: washer(vec![
+                (1.6, 0.6, arc(120.0)),
+                (1.2, 0.8, 0.0),
+                (0.5, 0.8, 0.0),
+            ]),
+            corners: vec![(2, false), (3, false)],
+        },
+        Part {
+            name: "two tori meeting in a crest",
+            profile: washer(vec![
+                (2.0, 0.6, arc(60.0)),
+                (1.4, 1.0, arc(-60.0)),
+                (0.9, 1.2, 0.0),
+                (0.5, 1.2, 0.0),
+            ]),
+            corners: vec![(2, true), (3, true), (4, true)],
+        },
+        Part {
+            name: "two tori meeting in a valley",
+            profile: washer(vec![
+                (2.0, 0.6, arc(100.0)),
+                (1.4, 1.0, arc(100.0)),
+                (0.9, 1.2, 0.0),
+                (0.5, 1.2, 0.0),
+            ]),
+            corners: vec![(3, false), (4, false)],
+        },
+        Part {
+            name: "a sphere running into a torus",
+            profile: vec![
+                (0.5, 0.0, 0.0),
+                (2.0, 0.0, zone(0.0, (2.0, 0.0), (1.6, 1.2))),
+                (1.6, 1.2, arc(-60.0)),
+                (1.0, 1.5, 0.0),
+                (0.5, 1.5, 0.0),
+            ],
+            corners: vec![(2, true), (3, true)],
+        },
+    ]
+}
+
+fn body<T: Decide + topo::AtRestPolicy>(profile: &[(f64, f64, f64)]) -> RevolvedBody<T> {
+    keyed::revolved_about_y_at(
+        profile
+            .iter()
+            .map(|&(x, y, b)| (Point2::new(T::from_f64(x), T::from_f64(y)), T::from_f64(b)))
+            .collect(),
+        sweep::Revolution::Full,
+        tol(),
+    )
+}
+
+fn blended<T: Decide + Bounds + topo::AtRestPolicy>(
+    body: &Body<T>,
+    edges: &[EdgeKey],
+    verb: Verb,
+    size: f64,
+) -> Result<Blended<T>, BlendError> {
+    let body = at_rest(body, tol());
+    let size = T::from_f64(size);
+    match verb {
+        Verb::Fillet => sweep::fillet::fillet_edges(&body, edges, size, tol()),
+        Verb::Chamfer => sweep::chamfer::chamfer_edges(&body, edges, size, tol()),
+    }
+    .map_err(|r| r.error)
+}
+
+fn volume<T: CertifiedBounds + topo::CertifiedPolicy>(body: &Body<T>) -> T {
+    let p = topo::mass_properties(
+        &topo::test_support::finished("the measured body", Body::clone(body), tol()),
+        tol(),
+        topo::test_support::pinned_resolution(tol()),
+    )
+    .expect("mass properties");
+    assert_eq!(p.enclosure.volume_pad, 0.0, "closed-form faces only");
+    p.enclosure.volume
+}
+
+/// `part`'s `corners` blended in one call: tier-3 valid, its birth
+/// records total, one band per rim, each through the oracle's feet (and
+/// about its ball), and the volume moved by what the oracle says.
+fn builds<T: Decide + CertifiedBounds + topo::CertifiedPolicy>(
+    part: &Part,
+    corners: &[(usize, bool)],
+    verb: Verb,
+    size: f64,
+) -> Blended<T> {
+    let what = format!("{}, {verb:?} {size} at {corners:?}", part.name);
+    let source = body::<T>(&part.profile);
+    let rims: Vec<EdgeKey> = corners
+        .iter()
+        .map(|&(i, _)| source.one_edge_rim(0, i))
+        .collect();
+    let out = blended(&source.body, &rims, verb, size)
+        .unwrap_or_else(|e| panic!("{what}: builds, got {e}\n{e:?}"));
+    validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier-3, {e:?}"));
+    assert_eq!(out.band_faces.len(), rims.len(), "{what}: one band per rim");
+    assert_naming_totality(&source.body, &out, &rims, &what);
+    let mut moves = 0.0;
+    for &(i, convex) in corners {
+        let want = oracle::blend(&part.profile, i, verb, size);
+        assert_eq!(want.convex, convex, "{what}: corner {i}'s side");
+        moves += want.moves;
+        // The band face whose boundary holds the oracle's two feet.
+        let on = |f: &topo::FaceKey| {
+            let circles: Vec<(f64, f64)> = sweep::test_support::face_edges(&out.body, *f)
+                .into_iter()
+                .filter_map(|e| {
+                    let (a, b) = out.body.edge_vertices(e)?;
+                    (a == b).then_some(())?;
+                    let p = out.body.get_point(out.body.get_vertex(a)?.point)?;
+                    let mid = |x: T| 0.5 * (x.lo() + x.hi());
+                    Some((mid(p.x).hypot(mid(p.z)), mid(p.y)))
+                })
+                .collect();
+            want.feet
+                .iter()
+                .all(|w| circles.iter().any(|c| (c.0 - w.0).hypot(c.1 - w.1) < 1e-10))
+        };
+        assert!(
+            out.band_faces.iter().any(on),
+            "{what}: a band runs through the feet {:?} of corner {i}",
+            want.feet
+        );
+    }
+    let (v0, v1) = (volume(&source.body), volume(&out.body));
+    let truth = 0.5 * (v0.lo() + v0.hi()) + moves;
+    assert!(
+        v1.lo() - 1e-11 <= truth && truth <= v1.hi() + 1e-11 && v1.hi() - v1.lo() < 1e-8,
+        "{what}: V1 = [{}, {}] against V0 + dV = {truth} (dV = {moves})",
+        v1.lo(),
+        v1.hi()
+    );
+    out
+}
+
+const VERBS: [Verb; 2] = [Verb::Fillet, Verb::Chamfer];
+
+/// One part, one rim, both verbs: the quick row of the tables below.
+#[test]
+fn an_o_ring_groove_meets_a_flat_in_a_fillet_and_a_chamfer() {
+    let part = Part {
+        name: "a flat with an O-ring groove",
+        profile: washer(vec![
+            (2.0, 1.0, 0.0),
+            (1.4, 1.0, arc(-180.0)),
+            (1.0, 1.0, 0.0),
+            (0.5, 1.0, 0.0),
+        ]),
+        corners: vec![],
+    };
+    for verb in VERBS {
+        builds::<f64>(&part, &[(3, true)], verb, 0.05);
+    }
+}
+
+fn each_rim_alone(verb: Verb) {
+    for part in parts() {
+        for &corner in &part.corners {
+            for size in [0.03, 0.08] {
+                builds::<f64>(&part, &[corner], verb, size);
+            }
+        }
+    }
+}
+
+#[test]
+fn each_rim_of_each_part_fillets_to_its_closed_form() {
+    each_rim_alone(Verb::Fillet);
+}
+
+#[test]
+fn each_rim_of_each_part_chamfers_to_its_closed_form() {
+    each_rim_alone(Verb::Chamfer);
+}
+
+/// All of a part's rims in one call, so a band carves a support an
+/// earlier one has cut already.
+fn each_part_whole<T: Decide + CertifiedBounds + topo::CertifiedPolicy>(verb: Verb) {
+    for part in parts() {
+        builds::<T>(&part, &part.corners, verb, 0.04);
+    }
+}
+
+#[test]
+fn a_parts_rims_fillet_in_one_call() {
+    each_part_whole::<f64>(Verb::Fillet);
+}
+
+#[test]
+fn a_parts_rims_chamfer_in_one_call() {
+    each_part_whole::<f64>(Verb::Chamfer);
+}
+
+#[test]
+fn a_parts_rims_fillet_at_interval() {
+    each_part_whole::<Interval>(Verb::Fillet);
+}
+
+#[test]
+fn a_parts_rims_chamfer_at_interval() {
+    each_part_whole::<Interval>(Verb::Chamfer);
+}
+
+/// The parts whose chamfer is no cone: two faces that leave the edge at
+/// one angle to the horizontal put the two feet at one height, and at one
+/// angle to the axis at one radius.
+fn flattened() -> Vec<(Part, SurfaceKind)> {
+    let top = |name, apex: (f64, f64, f64), bulge: f64, convex| {
+        (
+            Part {
+                name,
+                profile: washer(vec![
+                    (2.0, 1.0, 0.0),
+                    (1.6, 1.0, bulge),
+                    (apex.0, apex.1, apex.2),
+                    (1.0, 1.0, 0.0),
+                    (0.5, 1.0, 0.0),
+                ]),
+                corners: vec![(4, convex)],
+            },
+            SurfaceKind::Plane,
+        )
+    };
+    let side = |name, apex: (f64, f64, f64), bulge: f64, convex| {
+        (
+            Part {
+                name,
+                profile: washer(vec![
+                    (2.0, 0.3, bulge),
+                    (apex.0, apex.1, apex.2),
+                    (2.0, 0.9, 0.0),
+                    (2.0, 1.2, 0.0),
+                    (0.5, 1.2, 0.0),
+                ]),
+                corners: vec![(3, convex)],
+            },
+            SurfaceKind::Cylinder,
+        )
+    };
+    vec![
+        top("a ridge of two cones", (1.3, 1.3, 0.0), 0.0, true),
+        top("a V groove", (1.3, 0.7, 0.0), 0.0, false),
+        top(
+            "a crest of two tori",
+            (1.3, 1.3, arc(40.0)),
+            arc(40.0),
+            true,
+        ),
+        side("a ridge round the rim", (2.3, 0.6, 0.0), 0.0, true),
+        side("a V groove round the rim", (1.7, 0.6, 0.0), 0.0, false),
+        side(
+            "two tori round the rim",
+            (1.7, 0.6, arc(-40.0)),
+            arc(-40.0),
+            false,
+        ),
+    ]
+}
+
+fn flattened_builds<T: Decide + CertifiedBounds + topo::CertifiedPolicy>(
+    inspect: impl Fn(&Body<T>),
+) {
+    for (part, kind) in flattened() {
+        let out = builds::<T>(&part, &part.corners, Verb::Chamfer, 0.07);
+        let band = out.band_faces[0];
+        assert_eq!(
+            out.body.face_surface(band).unwrap().kind(),
+            kind,
+            "{}: the band's surface",
+            part.name
+        );
+        // A plane annulus has its inner edge as a ring and no slit.
+        let rings = out.body.get_face(band).unwrap().rings.len();
+        assert_eq!(
+            rings,
+            usize::from(kind == SurfaceKind::Plane),
+            "{}",
+            part.name
+        );
+        inspect(&out.body);
+    }
+}
+
+#[test]
+fn a_chamfer_whose_feet_are_level_or_plumb_is_a_plane_or_a_cylinder() {
+    flattened_builds::<f64>(|body| {
+        let body = topo::test_support::finished("the chamfered part", body.clone(), tol());
+        let mesh = mesh::tessellate(&body, 5e-3, tol()).expect("meshes");
+        mesh::validate::check_mesh(&mesh).expect("watertight");
+    });
+}
+
+#[test]
+fn a_flattened_chamfer_builds_at_interval() {
+    flattened_builds::<Interval>(|_| ());
+}
+
+/// **A chamfer between flat and cone is not built as either**: a ridge
+/// whose feet stand a few bands apart in height, inside the undecided
+/// range, escalates on the form; clear of it, the cone builds, as thin as
+/// it is.
+#[test]
+fn a_chamfer_in_the_band_between_plane_and_cone_escalates() {
+    let zero = geom_core::Band::linear(tol()).unwrap().zero();
+    // Lifting the inner foot of the ridge by `x` turns its wall by
+    // `x / (2·0.3√2)`, which lifts the foot at setback 0.07 by a
+    // fraction of `x`; the scale sets that fraction to one.
+    let ridge = |rise: f64| Part {
+        name: "a ridge almost level",
+        profile: washer(vec![
+            (2.0, 1.0, 0.0),
+            (1.6, 1.0, 0.0),
+            (1.3, 1.3, 0.0),
+            (1.0, 1.0 + rise * 0.6 / 0.07, 0.0),
+            (0.5, 1.0 + rise * 0.6 / 0.07, 0.0),
+        ]),
+        corners: vec![(4, true)],
+    };
+    let source = body::<f64>(&ridge(4.0 * zero).profile);
+    let refused = blended(
+        &source.body,
+        &[source.one_edge_rim(0, 4)],
+        Verb::Chamfer,
+        0.07,
+    );
+    assert!(
+        matches!(
+            refused,
+            Err(BlendError::Escalated {
+                decision: BlendDecision::ChamferForm,
+                ..
+            })
+        ),
+        "{:?}",
+        refused.map(|_| ())
+    );
+    let thin = ridge(40.0 * zero);
+    let out = builds::<f64>(&thin, &thin.corners, Verb::Chamfer, 0.07);
+    assert_eq!(
+        out.body.face_surface(out.band_faces[0]).unwrap().kind(),
+        SurfaceKind::Cone
+    );
+}
+
+/// **A pip's rim chamfers to a cone**: a ball bitten out of a slab's top
+/// leaves a rim on a flat with an outer edge of its own. The setback runs
+/// `d` along the flat and the chord `d` on the ball, so the cut is the ring
+/// between the cone frustum and the ball's zone.
+#[test]
+fn a_pip_chamfers_to_a_cone() {
+    let (r, depth, d) = (0.5f64, 0.3f64, 0.06f64);
+    let slab = crate::common::operands::slab();
+    let ball = sweep::test_support::ball_poled_y(r, Vec3::new(2.0, 2.0, 1.0 + r - depth), tol());
+    let pipped = sweep::test_support::realized(topo::BooleanOp::Subtract, &slab, &ball, tol());
+    let rim: Vec<EdgeKey> = topo::query::all_edges(&pipped)
+        .into_iter()
+        .filter(|&e| {
+            let sides = topo::readback::edge_sides(&pipped, e).unwrap();
+            let kind = |f| pipped.face_surface(f).unwrap().kind();
+            kind(sides.plus.face) != kind(sides.minus.face)
+                && [kind(sides.plus.face), kind(sides.minus.face)].contains(&SurfaceKind::Sphere)
+        })
+        .collect();
+    assert!(!rim.is_empty(), "the pip has a rim");
+    let out = blended(&pipped, &rim, Verb::Chamfer, d).unwrap_or_else(|e| panic!("{e}"));
+    validate_geometric(&out.body, tol()).expect("tier-3 valid");
+    // The profile of the cut, about the pip's axis: the rim's radius, the
+    // flat's foot, and the ball's at the chord `d` below the rim.
+    let a = (r * r - (r - depth).powi(2)).sqrt();
+    let down = 2.0 * (d / (2.0 * r)).asin();
+    let start = (-(r - depth)).atan2(a);
+    let foot = start - down;
+    let (fx, fy) = (r * foot.cos(), r * foot.sin() + (r - depth));
+    // `π∮x²dy` over flat foot → ball foot → rim along the ball.
+    let cone = -fy * ((a + d).powi(2) + (a + d) * fx + fx * fx) / 3.0;
+    let y = |x: f64| x - (r - depth);
+    let zone = |y: f64| r * r * y - y.powi(3) / 3.0;
+    let ball_part = zone(y(0.0)) - zone(y(fy));
+    let want = core::f64::consts::PI * (cone - ball_part);
+    let moved = volume(&out.body) - volume(&pipped);
+    assert!(
+        (moved + want).abs() < 1e-10,
+        "moved {moved}, closed form -{want}"
+    );
+}
+
+/// The margin a refusal was decided on, by its value.
+fn read(margin: &sweep::blend::ClassifiedMargin) -> f64 {
+    margin
+        .reading
+        .diagnostic_f64_for_error_text()
+        .value()
+        .expect("a value reading")
+}
+
+/// **Growth stops where the supports say it does.** Each body builds at
+/// a size below its stop and refuses above it, on the decision that names
+/// the stop, at the margin its geometry gives.
+#[test]
+fn a_blend_past_where_its_edge_can_grow_refuses_typed() {
+    // A half-round bead of tube radius 1/2 on its own flat: the ball on
+    // the flat inside the tube closes on the tube's centre at half its
+    // radius.
+    let bead = vec![(1.0, 0.0, 0.0), (2.0, 0.0, arc(180.0))];
+    let part = Part {
+        name: "a half-round ring",
+        profile: bead.clone(),
+        corners: vec![(1, true)],
+    };
+    builds::<f64>(&part, &part.corners, Verb::Fillet, 0.2);
+    let refused = |profile: &[(f64, f64, f64)], corner: usize, verb, size| {
+        let source = body::<f64>(profile);
+        let rim = source.one_edge_rim(0, corner);
+        blended(&source.body, &[rim], verb, size).expect_err("past the stop")
+    };
+    match refused(&bead, 1, Verb::Fillet, 0.3) {
+        BlendError::BallDoesNotFit { margin, .. } => {
+            assert!(
+                (read(&margin) - (0.5 - 2.0 * 0.3)).abs() < 1e-12,
+                "{margin}"
+            );
+        }
+        other => panic!("the ball does not fit the half round: {other:?}"),
+    }
+    // The chamfer's foot on the tube runs out of circle at its diameter.
+    match refused(&bead, 1, Verb::Chamfer, 1.1) {
+        BlendError::SetbackDoesNotFit { margin, .. } => {
+            assert!((read(&margin) - (1.0 - 1.1)).abs() < 1e-12, "{margin}");
+        }
+        other => panic!("no point of the tube is so far: {other:?}"),
+    }
+
+    // A half-round groove of radius 1/5: the chamfer between the flat and
+    // the groove touches the groove at its own foot once the setback is
+    // the radius, and past it would cut into the groove.
+    let groove = washer(vec![
+        (2.0, 1.0, 0.0),
+        (1.4, 1.0, arc(-180.0)),
+        (1.0, 1.0, 0.0),
+        (0.5, 1.0, 0.0),
+    ]);
+    let part = Part {
+        name: "a half-round groove",
+        profile: groove.clone(),
+        corners: vec![(3, true)],
+    };
+    builds::<f64>(&part, &part.corners, Verb::Chamfer, 0.15);
+    let d: f64 = 0.25;
+    match refused(&groove, 3, Verb::Chamfer, d) {
+        BlendError::SetbackDoesNotFit { margin, .. } => {
+            let turn = 2.0 * (d / 0.4).asin();
+            let want = (0.2 + d) * turn.cos() - 0.2;
+            assert!(
+                (read(&margin) - want).abs() < 1e-12,
+                "{margin} against {want}"
+            );
+        }
+        other => panic!("the chamfer enters the groove: {other:?}"),
+    }
+
+    // A bead inside a bore of radius 1/2: the ball between them runs
+    // about the axis at `1/2 − r`, which is no ring once that is `r`.
+    let bore = vec![
+        (0.5, 0.0, 0.0),
+        (2.0, 0.0, 0.0),
+        (2.0, 1.5, 0.0),
+        (0.5, 1.5, 0.0),
+        (0.5, 1.0, arc(180.0)),
+        (0.5, 0.6, 0.0),
+    ];
+    let part = Part {
+        name: "a bead in a bore",
+        profile: bore.clone(),
+        corners: vec![(4, false)],
+    };
+    builds::<f64>(&part, &part.corners, Verb::Fillet, 0.1);
+    let r = 0.26;
+    match refused(&bore, 4, Verb::Fillet, r) {
+        BlendError::SpineIrregular { margin, .. } => {
+            let want = (1.0 - r / (0.5 - r)) * r;
+            assert!(
+                (read(&margin) - want).abs() < 1e-12,
+                "{margin} against {want}"
+            );
+        }
+        other => panic!("the band is no ring torus: {other:?}"),
+    }
+
+    // A dome of radius 1 on its flat: a setback of the radius takes the
+    // whole flat, and its foot stands on the axis.
+    let dome = keyed::dome(1.0, tol());
+    let rim = dome.one_edge_rim(0, sweep::test_support::dome_rims::EQUATOR);
+    for d in [1.0, 1.1] {
+        match blended(&dome.body, &[rim], Verb::Chamfer, d) {
+            Err(BlendError::FaceClearanceUncertified { margin, .. }) => {
+                assert!((read(&margin) - (1.0 - d)).abs() < 1e-12, "{margin}");
+            }
+            other => panic!("a chamfer of the dome's flat: {:?}", other.map(|_| ())),
+        }
+    }
+}
+
+/// **The arm is chosen by the supports' pose and not by the edge's
+/// shape.** A partly turned bead ends in flats that hold the axis, and
+/// each meets the torus in its meridian, a circle as good as the rims'.
+/// The offsets do not meet in one there, so neither verb has a closed
+/// form and both refuse: the pair shares no axis.
+#[test]
+fn a_torus_and_a_plane_through_its_axis_refuse_though_they_meet_in_a_circle() {
+    let ring = sweep::test_support::spool(sweep::Revolution::Partial(1.0), tol());
+    let ends: Vec<EdgeKey> = topo::query::all_edges(&ring)
+        .into_iter()
+        .filter(|&e| {
+            let faces = topo::readback::edge_sides(&ring, e).unwrap();
+            let kind = |f| ring.face_surface(f).unwrap().kind();
+            let on_axis = |f| match ring.face_surface(f).unwrap() {
+                geom::Surface::Plane { frame } => frame.axis().y.abs() < 1e-9,
+                _ => false,
+            };
+            let (p, m) = (faces.plus.face, faces.minus.face);
+            (kind(p) == SurfaceKind::Torus && on_axis(m))
+                || (kind(m) == SurfaceKind::Torus && on_axis(p))
+        })
+        .collect();
+    assert_eq!(ends.len(), 2, "one meridian on each end");
+    for e in ends {
+        for verb in VERBS {
+            let miss = match blended(&ring, &[e], verb, 0.05) {
+                Err(
+                    BlendError::SpineUnsupported { miss, .. }
+                    | BlendError::ChamferArmUnsupported { miss, .. },
+                ) => miss,
+                other => panic!("{verb:?}: refuses typed, got {:?}", other.map(|_| ())),
+            };
+            assert!(
+                matches!(miss, PairMiss::NotCoaxial(_)),
+                "{verb:?}: {miss:?}"
+            );
+        }
+    }
+}
+
+/// **A spindle sheet is no torus support.** A shoulder whose arc centre
+/// is nearer the axis than its radius revolves to one sheet of a spindle,
+/// which the arms do not trace: both verbs refuse it on kind.
+#[test]
+fn a_spindle_sheets_rims_refuse_on_kind() {
+    let post = sweep::test_support::crowned_post(tol());
+    for corner in [2, 3] {
+        for verb in VERBS {
+            let rim = post.one_edge_rim(0, corner);
+            let miss = match blended(&post.body, &[rim], verb, 0.05) {
+                Err(
+                    BlendError::SpineUnsupported { miss, .. }
+                    | BlendError::ChamferArmUnsupported { miss, .. },
+                ) => miss,
+                other => panic!("{verb:?}: refuses typed, got {:?}", other.map(|_| ())),
+            };
+            assert_eq!(miss, PairMiss::Kinds, "{verb:?} at corner {corner}");
+        }
+    }
+}
+
+/// **A chamfer's room, once lost, stays lost** as the setback grows, over
+/// every pairing of a line and circles curving into the wedge or away
+/// from it: so a setback with room is one the edge grew to. Both walls
+/// leave the rim at the origin, the first along `+x`, the second at
+/// `wedge` above it.
+#[test]
+fn a_chamfers_room_does_not_come_back_once_it_is_lost() {
+    use geom_brep::SurfaceSide::{Inner, Outer};
+    use sweep::blend::arms::{SupportTrace, setback_room};
+    let p = Point3::new(0.0, 0.0, 0.0);
+    // `into` is the unit normal into the wedge, on the ball's side.
+    let walls = |into: Vec3<f64>| {
+        let mut all = vec![SupportTrace::Straight {
+            normal: -into,
+            side: Inner,
+        }];
+        for radius in [0.2, 1.0, 5.0] {
+            for (side, toward) in [(Inner, 1.0), (Outer, -1.0)] {
+                all.push(SupportTrace::Round {
+                    center: p + into * (toward * radius),
+                    radius,
+                    side,
+                });
+            }
+        }
+        all
+    };
+    let mut lost_somewhere = 0;
+    for step in 1..18 {
+        let wedge = f64::from(step) * core::f64::consts::PI / 18.0;
+        let (s, c) = wedge.sin_cos();
+        let (ta, tb) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(c, s, 0.0));
+        for a in walls(Vec3::new(0.0, 1.0, 0.0)) {
+            for b in walls(Vec3::new(s, -c, 0.0)) {
+                let mut lost = None;
+                for k in 1..=300 {
+                    let d = f64::from(k) * 0.01;
+                    let feet = [a.setback_foot(p, ta, d), b.setback_foot(p, tb, d)];
+                    let room = setback_room(a, b, feet, d);
+                    if room < -1e-12 {
+                        lost.get_or_insert(d);
+                    }
+                    assert!(
+                        lost.is_none() || room < 1e-12,
+                        "{a:?} and {b:?} at {wedge}: lost at {lost:?}, {room} at {d}"
+                    );
+                }
+                lost_somewhere += u32::from(lost.is_some());
+            }
+        }
+    }
+    assert!(lost_somewhere > 100, "the sample reaches the stops");
+}
+
+/// The torus parts mesh, their bands with them.
+#[test]
+fn a_blended_part_meshes_watertight() {
+    for part in parts() {
+        for verb in VERBS {
+            let source = body::<f64>(&part.profile);
+            let rims: Vec<EdgeKey> = part
+                .corners
+                .iter()
+                .map(|&(i, _)| source.one_edge_rim(0, i))
+                .collect();
+            let out = blended(&source.body, &rims, verb, 0.05).expect("the part blends");
+            let mesh = mesh::tessellate(
+                &topo::test_support::finished("the blended part", Body::clone(&out.body), tol()),
+                1e-2,
+                tol(),
+            )
+            .unwrap_or_else(|e| panic!("{} {verb:?}: meshes, {e:?}", part.name));
+            mesh::validate::check_mesh(&mesh)
+                .unwrap_or_else(|e| panic!("{} {verb:?}: {e:?}", part.name));
+        }
+    }
+}

@@ -104,7 +104,7 @@ use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, Ver
 use super::arms::{EdgeBlend, chamfer_corner_patch, corner_ball, line_meet};
 use super::band_end::{MixedVertex, Turn, TurnRunOut};
 use super::battery::{
-    SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, outward,
+    SupportPairs, ball_side, carrier_of, classified, face_clearance_margin, junction_pairs, outward,
 };
 use super::build::corner_missed;
 use super::chain::{Chain, ContactLink, Link, LinkSite, Meet};
@@ -1541,16 +1541,23 @@ fn circular_reach<T: Decide + Bounds>(
     band: Band,
 ) -> Result<Vec<Stretch<T>>, BlendError> {
     // The band's axis, the circle its cross-section revolves about (a
-    // torus's spine, through the ball's centre, or a frustum's rim,
+    // torus's spine, through the ball's centre, or a chamfer's rim,
     // through P), and how far the cross-section reaches from that circle.
     // The arm says which band it is; a torus with no spine point is a
-    // station that disagrees with its own arm.
-    let axis_line = link.blend.surface.axis_line().ok_or_else(|| {
-        disagrees(
-            EntityId::Edge(link.edge()),
-            "a circular link's band is not a surface of revolution",
-        )
-    })?;
+    // station that disagrees with its own arm. The axis is the trims',
+    // which a plane band's surface does not name.
+    let axis_line = link
+        .blend
+        .trim_a
+        .0
+        .as_circle()
+        .map(|trim| trim.frame().axis_line())
+        .ok_or_else(|| {
+            disagrees(
+                EntityId::Edge(link.edge()),
+                "a circular link's trimline is not a circle",
+            )
+        })?;
     let axis = axis_line.dir;
     let ball =
         if link.arm.is_coaxial_torus() {
@@ -1641,19 +1648,38 @@ fn circular_reach<T: Decide + Bounds>(
                 bounds.push((role, in_sheet(circle, T::zero())));
             }
         }
-        // A frustum's cross-section is the triangle of the rim and its two
-        // feet: the supports above, and the generator's line on P's side.
+        // A chamfer's cross-section lies between the supports above and the
+        // generator, on P's side of it. A support that curves away from
+        // the band (its ball side outside a circle) bulges into the
+        // triangle of the rim and the two feet, so the chord from the rim
+        // to its foot bounds the cross-section too: past the foot the
+        // support turns off and bounds nothing.
         None => {
             let (pa, pb) = (sheet(st.fa), sheet(st.fb));
-            let (dr, dz) = (pb.0 - pa.0, pb.1 - pa.1);
-            let len = (dr.powi(2) + dz.powi(2)).sqrt();
-            let line = SheetFn::Line {
-                alpha: -dz / len,
-                beta: dr / len,
-                gamma: (dz * pa.0 - dr * pa.1) / len,
+            let half = |p: (T, T), q: (T, T), on: (T, T)| {
+                let (dr, dz) = (q.0 - p.0, q.1 - p.1);
+                let len = (dr.powi(2) + dz.powi(2)).sqrt();
+                let line = SheetFn::Line {
+                    alpha: -dz / len,
+                    beta: dr / len,
+                    gamma: (dz * p.0 - dr * p.1) / len,
+                };
+                in_sheet(line.scaled(-sign(line.at(on.0, on.1))), T::zero())
             };
-            let at = line.at(ps.0, ps.1);
-            bounds.push((Role::Band, in_sheet(line.scaled(-sign(at)), T::zero())));
+            bounds.push((Role::Band, half(pa, pb, ps)));
+            for (f, foot, other) in [(link.face_a, pa, pb), (link.face_b, pb, pa)] {
+                let round = matches!(
+                    surface_of(body, f)?,
+                    Surface::Sphere { .. } | Surface::Torus { .. }
+                );
+                let sense = body
+                    .get_face(f)
+                    .map(|d| d.sense)
+                    .ok_or_else(|| unresolved(EntityId::Face(f), "a chamfer's support"))?;
+                if round && ball_side(link.convexity, sense) == geom_brep::SurfaceSide::Outer {
+                    bounds.push((Role::Other, half(ps, foot, other)));
+                }
+            }
         }
     }
     // An arc running between two sections of a mixed chain is taken over

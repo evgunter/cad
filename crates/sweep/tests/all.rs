@@ -430,6 +430,8 @@ mod carved_sphere_operand;
 mod cell_region_bodies;
 #[path = "clearance_reads_an_iso_bounded_wall.rs"]
 mod clearance_reads_an_iso_bounded_wall;
+#[path = "coaxial_blends.rs"]
+mod coaxial_blends;
 #[path = "coaxial_cylinders_end_to_end_off_axis.rs"]
 mod coaxial_cylinders_end_to_end_off_axis;
 #[path = "cone_join_lane.rs"]
