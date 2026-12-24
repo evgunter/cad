@@ -641,7 +641,7 @@ fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
 /// both read the one meeting with nothing undecided. A touch
 /// (`EdgePairPose::TouchZero`), two meetings' sides (`EdgePairPose::RootSide`)
 /// and a root past an end (`EdgePairPose::PastEnd`) part the records the same
-/// way, a few boxes in ten thousand, and no answer with them. An answering
+/// way, 22 boxes of 20,000 drawn, and no answer with them. An answering
 /// reading that a box cannot take is
 /// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`'s.
 #[test]
@@ -1184,4 +1184,45 @@ fn three_ends_at_two_roots_leave_none_owed() {
     let gapped = Span::new(&c, (half, TAU - half));
     let ends = Span::new(&l, (-0.2, 2.0 * r * turn.sin() + 0.8 * Z / turn));
     assert_eq!(counts(&gapped, &ends), [Some(3); 2]);
+}
+
+/// **A line in a thin ellipse's own plane, from its tip, that stops short of the
+/// ellipse's side is one meeting.** The tip is `8 ε` round, tighter than the
+/// band, so no bound on the bend holds the way out to the root past the line's
+/// end; in the plane there is no height to turn on it. Red where the bend is
+/// asked for whatever the lean: the root is read through its window, and the
+/// pair refuses.
+#[test]
+fn a_line_from_a_thin_ellipses_tip_in_its_plane_is_one_meeting() {
+    let (a, b) = (2.645e-4, 1.4674e-6);
+    let c = ellipse(a, b);
+    let arc = Span::new(&c, (-0.0455, 0.047));
+    let turn = 0.233_f64;
+    let l = line(Point3::new(a, 0.0, 0.0), [-turn.cos(), turn.sin(), 0.0]);
+    for long in [35e-9, 37.5e-9, 40e-9] {
+        let own = Span::new(&l, (0.0, long));
+        assert_eq!(counts(&arc, &own), [Some(1); 2], "{long:e} long");
+    }
+}
+
+/// **Nor is a near miss short of an arc's end passed over**, the mirror of
+/// `a_near_miss_short_of_a_lines_end_is_not_passed_over`: the line runs on, and
+/// the arc stops `2.37 ε` off. Red where the line's ends alone are asked how
+/// they read.
+#[test]
+fn a_near_miss_short_of_an_arcs_end_is_not_passed_over() {
+    let band = Band::new(Z, 2.335 * Z).unwrap();
+    let (r, sag) = (0.5, 2.42 * Z);
+    let turn = (2.0 * sag / r).sqrt();
+    let chord = 2.0 * r * turn.sin();
+    let c = circle(0.0, 0.0, r);
+    let l = line(
+        Point3::new(r, 0.0, 0.38 * Z),
+        [-turn.sin(), turn.cos(), 1.99 * Z / chord],
+    );
+    let arc = Span::new(&c, (0.0, 2.0 * turn - 6.0 * Z / r));
+    let own = Span::new(&l, (-3e-5, chord + 3e-5));
+    for met in [meet(&arc, &own, band), meet(&own, &arc, band)] {
+        assert!(met.is_err(), "{met:?}");
+    }
 }
