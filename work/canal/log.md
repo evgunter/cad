@@ -130,3 +130,7 @@ Where a lane runs (Ev, in chat, 2026-12-24): cloud sessions are fine for
 avoiding the build slot, if any can be had. One more was tried at 04:12Z
 and refused for the limit on running sessions. So each review or new unit
 is tried in the cloud first, at its dispatch, and runs here if refused.
+EMBEDGATE gave up a place at 04:22Z, so the volume's lane moved to a cloud
+session, by a hand-off on its branch. A session that is refused a machine
+still answers "delivered" to a message: its `env_manager_log` events say
+whether it has one.
