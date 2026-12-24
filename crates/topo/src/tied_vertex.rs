@@ -69,6 +69,7 @@
 //! ([`crate::edge_in_corner`]).
 
 use geom_core::decision::Escalation;
+use geom_core::ladder::{FreeOf, Undecided, argmin_decided};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Sign, Vec3};
 use slotmap::SecondaryMap;
 
@@ -883,10 +884,12 @@ pub(crate) fn ties_across<T: Decide>(
                         let lune = far(x)
                             .zip(far(y))
                             .is_none_or(|(a, b)| a != v && b != w && one(a, b));
-                        if lune || !tied(x, y, band) {
-                            continue;
-                        }
-                        let Ok(tie) = read_tie_off(x, y, Some(gap), None, band) else {
+                        let tie = if lune {
+                            None
+                        } else {
+                            kept_tie(x, y, gap, band)
+                        };
+                        let Some(tie) = tie else {
                             continue;
                         };
                         for at in [v, w] {
@@ -989,7 +992,7 @@ pub(crate) fn ties_at_feet<T: Decide>(
         let (t0, t1) = curve.params();
         curve
             .carrier()
-            .param_near(point(v)?, (t0 + t1) * T::from_f64(0.5))
+            .param_near(point(v)?, geom_core::mid_param(t0, t1))
     };
     // Each edge's cuts, one a class and one a meeting; `None` for an edge one
     // of whose feet does not read.
@@ -1023,28 +1026,30 @@ pub(crate) fn ties_at_feet<T: Decide>(
             None => t1,
         };
         let speed = curve.walk_tangent_at(true, at).norm();
-        // How `t` lies past `from` the way `he` runs, decided.
-        let past = |t: T, from: T| {
+        // How `t` lies past `from` the way `he` runs.
+        let order = |t: T, from: T| {
             let on = if plus { t - from } else { from - t };
-            match crate::validate::decide(TiedVertexRead::Order, Margin::of(on * speed), band) {
-                Ok(Sign::Zero) | Err(_) => None,
-                Ok(sign) => Some(sign == Sign::Positive),
-            }
+            crate::validate::decide(TiedVertexRead::Order, Margin::of(on * speed), band)
+                .map_err(|e| Undecided::of(e.erased()))
         };
         let mate = crate::validate::mate(body, he)?;
         let end = Far::Vertex(body.half_edges.get(mate)?.start);
-        let mut to = (end, if plus { t1 } else { t0 });
-        if !past(to.1, at)? {
-            return None;
-        }
-        for &(cut, t) in &cuts {
-            if from.is_some_and(|from| one(cut, from)) {
+        // The points past this one that way, and the nearest of them. A side
+        // whose cuts are not decided in order is not read: no tie of it is kept,
+        // and the question refuses for want of one.
+        let mut ahead = Vec::new();
+        for (to, t) in core::iter::once((end, if plus { t1 } else { t0 })).chain(cuts) {
+            if from.is_some_and(|from| to != end && one(to, from)) {
                 continue;
             }
-            if past(t, at)? && past(to.1, t)? {
-                to = (cut, t);
+            match order(t, at).ok()? {
+                Sign::Positive => ahead.push((to, t)),
+                Sign::Negative => {}
+                Sign::Zero => return None,
             }
         }
+        let next = argmin_decided(ahead, |a, b| order(a.1, b.1), FreeOf::Nothing).ok()?;
+        let to = next?;
         let inside = from.is_some().then_some(at);
         Some((leaving_from(body, he, inside, Some(to.1))?, to.0))
     };
@@ -1086,19 +1091,16 @@ pub(crate) fn ties_at_feet<T: Decide>(
         for (i, a) in stands.iter().enumerate() {
             // Two vertices' sides are [`ties_across`]'s.
             for b in stands[i + 1..].iter().filter(|b| a.foot || b.foot) {
-                let gap = (b.at - a.at).norm();
-                if crate::validate::decide(TiedVertexRead::Gap, Margin::of(gap), band)
-                    != Ok(Sign::Zero)
-                {
+                let Some(gap) = apart(a.at, b.at, band) else {
                     continue;
-                }
+                };
                 for (x, x_far) in &a.sides {
                     for (y, y_far) in &b.sides {
                         let lune = one(*x_far, *y_far) && !one(*x_far, here);
-                        if lune || !tied(x, y, band) {
+                        if lune {
                             continue;
                         }
-                        if let Ok(tie) = read_tie_off(x, y, Some(gap), None, band) {
+                        if let Some(tie) = kept_tie(x, y, gap, band) {
                             kept.push(FootTie {
                                 at,
                                 tie,
@@ -1120,9 +1122,30 @@ fn one_place<T: Decide>(body: &Body<T>, v: VertexKey, w: VertexKey, band: Band) 
         let record = body.vertices.get(v)?;
         body.points.get(record.point).copied()
     };
-    let gap = (at(w)? - at(v)?).norm();
+    apart(at(v)?, at(w)?, band)
+}
+
+/// The distance between two points a record puts at one place, where it is
+/// decided zero at the band; `None` otherwise.
+fn apart<T: Decide>(p: Point3<T>, q: Point3<T>, band: Band) -> Option<T> {
+    let gap = (q - p).norm();
     let decided = crate::validate::decide(TiedVertexRead::Gap, Margin::of(gap), band);
     (decided == Ok(Sign::Zero)).then_some(gap)
+}
+
+/// **The tie of two sides whose starts stand `gap` apart**, where they leave
+/// along one ray ([`tied`]) and part decidedly ([`read_tie_off`]); `None`
+/// where they do not, or that is not decided.
+fn kept_tie<T: Decide>(
+    x: &Leaving<T>,
+    y: &Leaving<T>,
+    gap: T,
+    band: Band,
+) -> Option<TiedVertex<T>> {
+    if !tied(x, y, band) {
+        return None;
+    }
+    read_tie_off(x, y, Some(gap), None, band).ok()
 }
 
 #[cfg(test)]

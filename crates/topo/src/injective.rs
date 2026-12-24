@@ -41425,6 +41425,43 @@ mod presentation_rows {
         b
     }
 
+    /// **A tie a record brings stands beside tier 3's own at the same vertex**
+    /// ([`Facts::recording`]), and a side the two part two ways is held by
+    /// neither: a face in `y = 0` whose edge 3 is tied above the floor's edge 5.
+    /// A brought tie of another edge leaves that one there, and one of the same
+    /// edge that agrees leaves the side held. One that disagrees takes it,
+    /// whichever of the two was tier 3's. Red if a brought tie replaces tier
+    /// 3's, or is dropped where tier 3 keeps one.
+    #[test]
+    fn a_brought_tie_stands_beside_tier_3s_own() {
+        let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        let wall = plane_through_origin([0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
+        let sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
+        let local = two_edges_and_vertex_1();
+        let sep = about_vertex_1(&floor, &sep_b, &local, 0.5);
+        let on = OnCarrier::of(&sep, band()).unwrap();
+        let extent = geom_core::test_support::fixture_lever(iv0(1.0));
+        let at = (vertex(1), origin());
+        let read = |own: &[Tie], brought: &[Tie]| {
+            let b = corner_at_vertex_1([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [2, 3]);
+            let mut b = tied_at_1(b, own);
+            let brought = BTreeMap::from([(vertex(1), brought.to_vec())]);
+            b.facts = b.facts.map(|f| f.recording(&brought));
+            let of = about_vertex_1(&wall, &b, &local, 0.5);
+            let kept = b.facts.as_ref().map_or(0, |f| f.ties_at(vertex(1)));
+            let held = held_to_facts(&of, &on, at, Sign::Positive, (extent, band()));
+            (kept, held)
+        };
+        let (above, below) = (tie_up([3, 5], -1.0), tie_up([3, 5], 1.0));
+        let other = tie_up([2, 9], -1.0);
+        assert_eq!(read(&[above], &[]), (1, true), "tier 3's alone");
+        assert_eq!(read(&[], &[above]), (1, true), "the record's alone");
+        assert_eq!(read(&[above], &[other]), (2, true), "of another edge");
+        assert_eq!(read(&[above], &[above]), (2, true), "the two agree");
+        assert_eq!(read(&[above], &[below]), (2, false), "tier 3's above");
+        assert_eq!(read(&[below], &[above]), (2, false), "the record's above");
+    }
+
     /// **The angle a kept tie admits is read as depth**, not passed over
     /// ([`held_to_facts`], [`bent`]). Over a unit arm a tie is kept at a sagitta
     /// a tenth past the band's escalation with its rays just under the
