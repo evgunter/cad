@@ -91,8 +91,9 @@ fn halved(net: &[Hom], degrees: [usize; 2], across: usize) -> [Vec<Hom>; 2] {
 }
 
 /// Whether the hull of `points`, a net of `columns` to a row, stands `wanted`
-/// or more from the origin along one of the three ways (module docs):
-/// `square` is the way to the foot found. A way that is no direction says
+/// or more from the origin (module docs), as everything stands no distance
+/// from it, along one of the three ways: `square` is the way to the foot
+/// found. A way that is no direction says
 /// nothing. `None` where a point is no number.
 fn apart(points: &[[Interval; 3]], columns: usize, square: [f64; 3], wanted: f64) -> Option<bool> {
     let middles: Vec<[f64; 3]> = (points.iter())
@@ -101,6 +102,9 @@ fn apart(points: &[[Interval; 3]], columns: usize, square: [f64; 3], wanted: f64
     let middle = (middles.iter()).fold([0.0; 3], |s, q| core::array::from_fn(|c| s[c] + q[c]));
     if !middle.iter().all(|s| s.is_finite()) {
         return None;
+    }
+    if wanted <= 0.0 {
+        return Some(true);
     }
     let last = middles.len() - 1;
     let diagonal = |a: usize, b: usize| -> [f64; 3] {
@@ -118,7 +122,7 @@ fn apart(points: &[[Interval; 3]], columns: usize, square: [f64; 3], wanted: f64
             .map(|q| dot(&way, q).ends().map(Ends::lo))
             .try_fold(f64::INFINITY, |least, at| Some(least.min(at?)))?;
         let bound = Interval::from_bounds(reached, reached) / norm_sq(&way).sqrt();
-        if bound.ends().map_or(0.0, Ends::lo).max(0.0) >= wanted {
+        if bound.ends().is_some_and(|ends| ends.lo() >= wanted) {
             return Some(true);
         }
     }
@@ -146,7 +150,6 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                 [b.foot.x - p.x, b.foot.y - p.y, b.foot.z - p.z].map(mid)
             })
         };
-        let mut square = way(&run);
         let from = [lift(p.x), lift(p.y), lift(p.z)];
         // The net from the point.
         let points: Vec<[Interval; 3]> = (self.control().iter())
@@ -176,6 +179,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         let mut stack = vec![Piece::Block(0..cells[0].len(), 0..cells[1].len())];
         while let Some(piece) = stack.pop() {
             read += 1;
+            let square = way(&run);
             if read > most {
                 return (run, read);
             }
@@ -235,7 +239,6 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                                 let there = self.run_from(p, (u, v));
                                 if let Some(b) = there.best.filter(|b| mid(b.distance) < off) {
                                     (off, run) = (mid(b.distance), there);
-                                    square = way(&run);
                                 }
                             }
                         }
@@ -441,7 +444,7 @@ mod tests {
     }
 
     /// **A point on the wall is answered at its foot**, at once where it is no
-    /// farther off than its distance is resolved: at `0` and `1e-16` off, one
+    /// farther off than its distance is resolved: up to `3e-15` off, one
     /// piece, and at `1e-13` as any point is, on the sphere's equator and
     /// beside its pole, its foot as near as the point.
     ///
@@ -452,7 +455,7 @@ mod tests {
         let sphere = sphere();
         for (u, v) in [(0.3, 0.5), (0.3, 0.7), (0.3, 1.0 - 1e-5)] {
             let on = sphere.eval(u, v);
-            for off in [0.0, 1e-16, 1e-13] {
+            for off in [0.0, 1e-16, 3e-15, 1e-13] {
                 let p = on + (on - Point3::origin()) * off;
                 let first = sphere.project_from_seed(p, u, v);
                 let (run, pieces) = sphere.nearest_from(p, first, NEAREST_MAX_PIECES);
