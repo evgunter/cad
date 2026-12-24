@@ -3091,8 +3091,8 @@ mod tests {
     /// between them leave one record.
     #[test]
     fn an_arc_short_by_its_greatest_speed_alone_reads_alike_at_the_runs_band() {
+        use geom_core::Interval;
         use geom_core::k_stats::Bracket;
-        use geom_core::{Interval, Real};
         let tol = geom_core::Tol::witness();
         let band = Band::linear(tol).expect("the witness band");
         let long = 100.0;
