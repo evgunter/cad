@@ -36,11 +36,15 @@ enum Shape {
 struct Loft {
     shape: Shape,
     radii: &'static [f64],
+    /// How much wider the third station is than `radii` says: a few ε, which
+    /// the integrals leave out and allow for.
+    off: f64,
 }
 
 const BARREL: Loft = Loft {
     shape: Shape::Square,
     radii: &[1.0, 1.4, 1.0],
+    off: 0.0,
 };
 const ROUND: Loft = Loft {
     shape: Shape::Round,
@@ -54,6 +58,7 @@ const HOLLOW: Loft = Loft {
 const KNOTTED: Loft = Loft {
     shape: Shape::Square,
     radii: &[1.0, 1.4, 1.4, 1.0],
+    off: 0.0,
 };
 
 /// The half space `n · (x − p) ≥ 0`.
@@ -122,7 +127,8 @@ impl Loft {
             [(-half, -half), (half, -half), (half, half), (-half, half)]
                 .map(|(x, y)| Point2::new(x, y))
         };
-        let station = |&r: &f64| -> Section {
+        let station = |(i, &r): (usize, &f64)| -> Section {
+            let r = if i == 2 { r + self.off } else { r };
             let outer: ProfileLoop<f64> = match self.shape {
                 Shape::Square | Shape::Hollow => RawLoop::polygon(square(r)),
                 Shape::Round => bulge_loop(vec![
@@ -138,7 +144,7 @@ impl Loft {
             }
             loops
         };
-        let sections: Vec<Section> = self.radii.iter().map(station).collect();
+        let sections: Vec<Section> = self.radii.iter().enumerate().map(station).collect();
         #[allow(clippy::cast_precision_loss)]
         let heights: Vec<f64> = (0..self.radii.len()).map(|i| i as f64).collect();
         let loft = sweep::loft_body::<f64>(&sections, &stacked_at(&heights), 2, tol())
@@ -287,7 +293,7 @@ fn weighed(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
 fn held(what: &str, body: &AtRestBody<f64>, loft: Loft, sides: &[Half]) -> f64 {
     let ((volume, pad), want) = (weighed(what, body), loft.volume(sides));
     assert!(
-        (volume - want).abs() <= pad + MIDPOINT * want,
+        (volume - want).abs() <= pad + MIDPOINT * want + 20.0 * loft.off.abs(),
         "{what}: {volume} ± {pad:e}, and the clipped sections integrate to {want}"
     );
     let mesh = mesh::tessellate(body, 0.05, tol()).expect("the piece tessellates");
@@ -402,6 +408,22 @@ fn a_clipped_belly_holds_a_knot() {
     cut_in_turn(KNOTTED, &[leaning([1.0, 0.0, 0.2], [1.2, 0.0, 1.5])]);
     for c in [1.05, 1.2, 1.36] {
         cut_in_turn(KNOTTED, &[x_past(c)]);
+    }
+}
+
+/// **Every upright cut from the rims to the belly's top**, of the knotted
+/// barrel and of ones a few ε off symmetric.
+///
+/// Red against: a corner edge's crossing refused where its slope at the knot
+/// is rounding, or a few ε.
+#[test]
+fn a_knotted_barrel_is_clipped_at_every_depth() {
+    for c in [1.05, 1.1, 1.15, 1.19, 1.21, 1.3, 1.36] {
+        cut_in_turn(KNOTTED, &[x_past(c)]);
+    }
+    for off in [-3.0, 0.3, 3.0] {
+        let off = off * tol().eps();
+        cut_in_turn(Loft { off, ..KNOTTED }, &[x_past(1.2)]);
     }
 }
 
