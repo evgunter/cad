@@ -8,27 +8,21 @@
 use super::Fact;
 use super::range::{Param, ParamRange, last_at_or_below};
 use crate::exact::two_sum;
+use crate::interval::Interval;
 use crate::readable::Readable;
 use crate::real::Real;
 use core::num::NonZeroUsize;
 
-/// `hi − lo` for two `f64` knots of a bare [`KnotVector`] (one that
-/// holds no values in a scalar; a carrier's held knots are subtracted
-/// in their own scalar), the difference taken in `T`: each knot
-/// lifted, then subtracted at the scalar. At `Interval` that is
-/// an outward enclosure of the exact difference, which
-/// `T::from_f64(hi - lo)` is not when the `f64` subtraction rounds (two
-/// knots more than a factor of two apart, Sterbenz's lemma failing); at
-/// `f64` the two are the same number. The one spelling of a knot
-/// difference at a scalar.
+/// `hi − lo` for two `f64` knots of a bare [`KnotVector`], enclosed: each
+/// knot is its point, and the difference is taken at [`Interval`]. The
+/// point of `hi - lo` misses the exact difference where the `f64`
+/// subtraction rounds (two knots more than a factor of two apart,
+/// Sterbenz's lemma failing). A carrier's held knots are subtracted in
+/// their own scalar instead.
 #[must_use]
-pub fn knot_difference<T: Real>(lo: f64, hi: f64) -> T {
-    // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
-    //   knot_difference: a knot of a bare KnotVector, which holds no value in a scalar (callers:
-    //   the certification ring's hull over the value channel, and Knots::on_domain's caller-given
-    //   ends). KNOWN GAP: the function is pub and generic, so a future caller passing a carrier's
-    //   channel knots at Sym adds no gate site
-    T::from_f64(hi) - T::from_f64(lo)
+pub fn knot_difference(lo: f64, hi: f64) -> Interval {
+    // from_f64: concrete — a bare vector's knots, exact as the f64 structure they are
+    Interval::from_f64(hi) - Interval::from_f64(lo)
 }
 
 /// A typed construction failure for spline structure — fail-loud per
@@ -1718,8 +1712,7 @@ mod tests {
     /// `s` the rounded difference and `e` its TwoSum error, and the
     /// enclosure's ends are floats, so each end is compared with `s` and
     /// `e`'s sign. On these non-dyadic knots the subtraction rounds, and
-    /// the thin `T::from_f64(hi - lo)` the speed meter once took held
-    /// `s` alone, missing `s + e`. At `f64` the difference is `s`.
+    /// the point of `hi - lo` holds `s` alone, missing `s + e`.
     #[test]
     fn a_knot_difference_encloses_the_exact_difference_of_non_dyadic_knots() {
         use crate::test_support::RawEnds as _;
@@ -1729,7 +1722,7 @@ mod tests {
             if e != 0.0 {
                 inexact += 1;
             }
-            let d: crate::Interval = knot_difference(lo, hi);
+            let d = knot_difference(lo, hi);
             let below = d.lo() < s || (d.lo() == s && e >= 0.0);
             let above = d.hi() > s || (d.hi() == s && e <= 0.0);
             assert!(
@@ -1738,7 +1731,6 @@ mod tests {
                 d.lo(),
                 d.hi()
             );
-            assert_eq!(knot_difference::<f64>(lo, hi).to_bits(), s.to_bits());
         }
         assert!(inexact >= 4, "the row's knots must round: {inexact} did");
     }

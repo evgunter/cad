@@ -136,8 +136,30 @@ fn other_side((body, face): &(Body<f64>, FaceKey)) -> (Body<f64>, FaceKey) {
 /// meeting is one at an end. The kiss is then unread for the lobe in band or
 /// the short edge, and never a witness. It is not unread for the middle beside
 /// the vertex: the two carriers say the touch there.
+///
+/// Here at one pose that is red for each of the two, and one far off;
+/// [`a_touch_beside_an_unread_windows_end_is_no_witness_over_the_grid`] is
+/// the rest.
 #[test]
 fn a_touch_beside_an_unread_windows_end_is_no_witness() {
+    no_witness_beside_a_window(&[3.0], &[(None, 0.5), (None, 6.0), (Some(0.9), 0.2)]);
+}
+
+/// [`a_touch_beside_an_unread_windows_end_is_no_witness`], over both lobes
+/// off, five places of the vertex and eight of the touch.
+#[test]
+fn a_touch_beside_an_unread_windows_end_is_no_witness_over_the_grid() {
+    let grid: Vec<_> = [None, Some(-0.9), Some(-0.5), Some(0.5), Some(0.9)]
+        .into_iter()
+        .flat_map(|vertex| [0.2, 0.5, 0.9, 1.5, 1.9, 2.2, 3.0, 6.0].map(|k| (vertex, k)))
+        .collect();
+    no_witness_beside_a_window(&[3.0, 8.0], &grid);
+}
+
+/// The two rows' reading: the lobe off by each of `gaps` in `ε`, and at each
+/// of `poses` the vertex's place on the touching lobe, where it has one, and
+/// how far outside the window the touch stands, both in arcs.
+fn no_witness_beside_a_window(gaps: &[f64], poses: &[(Option<f64>, f64)]) {
     let (c, _, _, v) = frame();
     let eps = Tol::witness().eps();
     let band = Band::linear(Tol::witness()).unwrap();
@@ -170,7 +192,7 @@ fn a_touch_beside_an_unread_windows_end_is_no_witness() {
             let arcs = if outer { [off, near] } else { [near, off] }.concat();
             lobed(&arcs, if outer { c + v * 3.0 } else { c + v * 0.3 })
         };
-        for gap in [3.0 * eps, 8.0 * eps] {
+        for gap in gaps.iter().map(|gap| gap * eps) {
             let read = |(body, face): &(Body<f64>, FaceKey)| {
                 let other = crate::face_boundary::face_boundary(body, *face)
                     .unwrap()
@@ -178,45 +200,43 @@ fn a_touch_beside_an_unread_windows_end_is_no_witness() {
                 other.located(&span, band)
             };
             let window = read(&pose(1.5, gap, None)).undecided()[0].window;
-            for vertex in [None, Some(-0.9), Some(-0.5), Some(0.5), Some(0.9)] {
-                for k in [0.2, 0.5, 0.9, 1.5, 1.9, 2.2, 3.0, 6.0] {
-                    let what = format!("outer {outer}, {gap:e} off, {k} arcs, vertex {vertex:?}");
-                    let touch = window.0 - k * arc;
-                    let (body, fb) = pose(touch, gap, vertex);
-                    let located = read(&(body.clone(), fb));
-                    // The premise: the touch, or the vertex, is a cut beside
-                    // the window's end.
-                    assert_eq!(located.undecided()[0].window, window, "{what}");
-                    let unread = |i: &usize| !located.with_edge(*i).settled;
-                    let edges = body.proven_face(fb).edge_set().len();
-                    assert_eq!((0..edges).filter(unread).count(), 1, "{what}: the lobe off");
-                    if vertex.is_none() {
-                        assert!(
-                            located
-                                .meetings()
-                                .iter()
-                                .any(|m| matches!(m.kind, Some(MeetingKind::Touch { .. }))),
-                            "{what}"
-                        );
-                    }
-                    let (back, fc) = other_side(&(body.clone(), fb));
-                    for read in [
-                        overlap((&disc, fa), (&body, fb), band),
-                        overlap((&body, fb), (&disc, fa), band),
-                        overlap_as((&disc, fa), ((&back, fc), true), band),
-                    ] {
-                        if outer {
-                            let refused = match (&read, vertex) {
-                                (Err(OverlapRefusal::Placement(_)), _) => true,
-                                (Err(OverlapRefusal::Unread(OverlapUnread::TouchUndecided)), _) => {
-                                    false
-                                }
-                                (read, v) => read.is_err() && v.is_some(),
-                            };
-                            assert!(refused, "{what}: {read:?}");
-                        } else {
-                            assert!(matches!(read, Ok(true)), "{what}: {read:?}");
-                        }
+            for &(vertex, k) in poses {
+                let what = format!("outer {outer}, {gap:e} off, {k} arcs, vertex {vertex:?}");
+                let touch = window.0 - k * arc;
+                let (body, fb) = pose(touch, gap, vertex);
+                let located = read(&(body.clone(), fb));
+                // The premise: the touch, or the vertex, is a cut beside
+                // the window's end.
+                assert_eq!(located.undecided()[0].window, window, "{what}");
+                let unread = |i: &usize| !located.with_edge(*i).settled;
+                let edges = body.proven_face(fb).edge_set().len();
+                assert_eq!((0..edges).filter(unread).count(), 1, "{what}: the lobe off");
+                if vertex.is_none() {
+                    assert!(
+                        located
+                            .meetings()
+                            .iter()
+                            .any(|m| matches!(m.kind, Some(MeetingKind::Touch { .. }))),
+                        "{what}"
+                    );
+                }
+                let (back, fc) = other_side(&(body.clone(), fb));
+                for read in [
+                    overlap((&disc, fa), (&body, fb), band),
+                    overlap((&body, fb), (&disc, fa), band),
+                    overlap_as((&disc, fa), ((&back, fc), true), band),
+                ] {
+                    if outer {
+                        let refused = match (&read, vertex) {
+                            (Err(OverlapRefusal::Placement(_)), _) => true,
+                            (Err(OverlapRefusal::Unread(OverlapUnread::TouchUndecided)), _) => {
+                                false
+                            }
+                            (read, v) => read.is_err() && v.is_some(),
+                        };
+                        assert!(refused, "{what}: {read:?}");
+                    } else {
+                        assert!(matches!(read, Ok(true)), "{what}: {read:?}");
                     }
                 }
             }
