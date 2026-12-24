@@ -10,7 +10,7 @@ use geom_core::{Affine3, Point3, RigidMotion, Tol, Vec3};
 use sweep::test_support::{ball_poled, finished, tube_frame};
 use sweep::{TubeWindow, tube_along_arc};
 use topo::boolean::{BooleanResult, intersect, subtract};
-use topo::{AtRestBody, Body, LeafBody};
+use topo::{AtRestBody, Body};
 
 fn body_of(r: Result<BooleanResult<f64>, topo::BooleanError>) -> AtRestBody<f64> {
     match r {
