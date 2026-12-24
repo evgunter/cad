@@ -194,15 +194,6 @@ impl<T: Real> Frame<T> {
         Self::of_motion(&self.motion.reversed())
     }
 
-    /// **The same placement turned a quarter turn, its seam the
-    /// normalized `v_ref`** ([`RigidMotion::quarter_turned_renormalized`]):
-    /// the axis kept bit for bit and `u_ref` set to `v_ref().normalize()`
-    /// as given, nothing decided and nothing re-squared.
-    #[must_use]
-    pub fn quarter_turned_renormalized(&self) -> Self {
-        Self::of_motion(&self.motion.quarter_turned_renormalized())
-    }
-
     /// The same placement turned a quarter turn about its axis: `u_ref`
     /// becomes the old `v_ref`, and `v_ref` the old `−u_ref`.
     #[must_use]
@@ -249,12 +240,12 @@ impl<T: Real> Frame<T> {
         ))
     }
 
-    /// **The image under an improper isometry `map`**, kept right-handed
+    /// **The image under the reflection `map`**, kept right-handed
     /// by reversing its `negated` axis ([`RigidMotion::reflected_by`]):
     /// which one is the carrier kind's rule for its image (module docs),
     /// stated where the map is applied.
     #[must_use]
-    pub fn reflected(&self, map: &geom_core::Affine3<T>, negated: geom_core::Negated) -> Self {
+    pub fn reflected(&self, map: &geom_core::Reflection<T>, negated: geom_core::Negated) -> Self {
         Self::of_motion(&self.motion.reflected_by(map, negated))
     }
 
@@ -320,8 +311,8 @@ impl Frame<f64> {
             linear: geom_core::Mat3::from_cols(u_ref, axis.cross(u_ref), axis),
             translation: origin - Point3::origin(),
         };
-        let motion = RigidMotion::check_rigid(&map).ok()?;
-        Some(Self::of_motion(&motion))
+        geom_core::test_support::admitted_within_its_rounding(&map)
+            .map(|motion| Self::of_motion(&motion))
     }
 }
 
@@ -568,7 +559,7 @@ mod tests {
             .spun_toward(geom_core::Vec2::new(box_(0.3, 0.31), box_(-0.7, -0.7)));
         holds("spun toward a direction", &Frame::of_motion(&toward));
         let read = f.included::<Interval>();
-        let mirror = geom_core::linalg::frame::mirror_across_plane(
+        let mirror = geom_core::Reflection::across(
             Point3::new(0.2, 0.1, -0.3).map(Interval::from_f64),
             lift(Vec3::new(3.0, -6.0, 2.0) / 7.0),
             Tol::witness(),
