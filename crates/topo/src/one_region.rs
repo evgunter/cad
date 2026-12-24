@@ -166,11 +166,31 @@ fn spline_region_error<T: Decide>(
     let unread = |boundary| Some(ValidationError::LoopPlaceUnread { face, boundary });
     let why = crate::spline_trim::loops::loops_bound_a_region(body, face, band).err()?;
     // Check 9's contact arms read a spline face's loops in space, where
-    // their edges are of kinds those arms read: a pair they refused is
+    // their edges are of kinds those arms read. Where one lies is not
+    // asked of a pair they refused, as on a plane, so one closeness is
     // reported once.
-    if let L::Near(pair) | L::InBand(pair, _) = why
-        && contact_found(found, face, pair.map(|i| keys[i]), keys[0])
-    {
+    let pair = match &why {
+        L::Near(pair) | L::InBand(pair, _) | L::Nesting(pair, _) => Some(pair.map(|i| keys[i])),
+        L::Nested(i, j) => Some([keys[*i], keys[*j]]),
+        L::Unplaced(
+            P::NoShift { ring }
+            | P::Undecided { ring, .. }
+            | P::Shifts { ring }
+            | P::Copies { ring },
+        ) => Some([keys[0], *ring]),
+        L::Unplaced(
+            P::Gap(_)
+            | P::OuterOpen { .. }
+            | P::RingOpen { .. }
+            | P::OuterEmpty
+            | P::RingEmpty { .. }
+            | P::SplineTrimUnread { .. },
+        )
+        | L::Chain(_)
+        | L::Way(_)
+        | L::WoundAlike(_) => None,
+    };
+    if pair.is_some_and(|pair| contact_found(found, face, pair, keys[0])) {
         return None;
     }
     match why {

@@ -284,22 +284,25 @@ fn a_window_inside_a_window_refuses_as_nested() {
     );
 }
 
-/// A window whose side stands in the band of the outline's, or of another
-/// window's.
+/// A window whose side stands in the band of the outline's, inside it or
+/// off the face, or of another window's: one finding, though where the
+/// ring lies is then undecided or outside too.
 #[test]
 fn a_gap_in_the_band_refuses_as_undecided() {
     let band = Band::linear(tol()).unwrap();
     let gap = f64::midpoint(band.zero(), band.escalate());
-    let got = planted(&[square((HALF - 0.5 - gap, 0.0), 0.5)]);
-    assert!(
-        matches!(
-            got.found[..],
-            [ValidationError::RingContactEscalated { face, ring, .. }]
-                if face == got.face && ring == got.rings[0]
-        ),
-        "{:?}",
-        got.found
-    );
+    for x in [HALF - 0.5 - gap, HALF + 0.5 + gap] {
+        let got = planted(&[square((x, 0.0), 0.5)]);
+        assert!(
+            matches!(
+                got.found[..],
+                [ValidationError::RingContactEscalated { face, ring, .. }]
+                    if face == got.face && ring == got.rings[0]
+            ),
+            "{x}: {:?}",
+            got.found
+        );
+    }
     let got = planted(&[square((-0.5, 0.0), 0.5), square((0.5 + gap, 0.0), 0.5)]);
     assert!(
         matches!(
