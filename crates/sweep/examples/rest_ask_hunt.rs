@@ -1,9 +1,9 @@
 //! **Hunt for valid bodies the rest ask refuses**: everyday bodies made by
 //! booleans, sweeps, lofts, shells and blends, each asked
-//! `topo::clearance::embedded` whole at `f64`. One body, one size and one
-//! pose a run, so that a caller can cap each and run several at once:
-//! `rest_ask_hunt <family> <size> <pose>`; `rest_ask_hunt list` names the
-//! families. `PROBE_MUT=rest_off` turns the ask off.
+//! `topo::clearance::embedded` whole at `f64`. One body, one size and
+//! some poses a run, each pose capped, `PROBE_MUT=rest_off` without the ask:
+//! `rest_ask_hunt <family> <size> <pose,pose..> [cap s]`; `rest_ask_hunt list`
+//! names the families.
 #![allow(clippy::all, clippy::pedantic)]
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom_core::{Band, Point2, Point3, RigidMotion, Tol, Vec3};
@@ -334,36 +334,24 @@ fn pose(n: usize) -> Option<RigidMotion<f64>> {
     }
 }
 
-fn main() {
-    let arg: Vec<String> = std::env::args().collect();
-    let fams = families();
-    if arg[1] == "list" {
-        fams.iter().for_each(|(n, _)| println!("{n}"));
-        return;
-    }
-    let (size, p): (f64, usize) = (arg[2].parse().unwrap(), arg[3].parse().unwrap());
-    let what = format!("{} z={size} p={p}", arg[1]);
-    let f = &fams.iter().find(|(n, _)| *n == arg[1]).expect("a family of that name").1;
-    let start = std::time::Instant::now();
-    // What refuses here is the building or the finish, not the ask.
-    let w = what.clone();
-    std::panic::set_hook(Box::new(move |i| {
-        let mut m = i.to_string().replace('\n', " ");
-        m.truncate(3000);
-        println!("ROW {w} | NOTBUILT {m}");
-    }));
-    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let body = f(size);
-        fin(match pose(p) {
-            None => body,
-            Some(m) => topo::transform_rigid(&body, &m).unwrap(),
-        })
-    }));
-    let Ok(body) = made else { return };
-    let built = start.elapsed().as_secs_f64();
+/// `body` asked whole. Past `cap` seconds the run says so and gives its later
+/// poses to a process of their own.
+fn asked(what: &str, body: &AtRestBody<f64>, mode: &str, cap: u64, later: Vec<String>) {
     let t = std::time::Instant::now();
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    let said = format!("ROW {what} | {mode} | {cap} | CAPPED");
+    let watch = std::thread::spawn(move || {
+        use std::sync::mpsc::RecvTimeoutError::Timeout;
+        if wait.recv_timeout(std::time::Duration::from_secs(cap)) == Err(Timeout) {
+            println!("{said}");
+            if !later[2].is_empty() {
+                let me = std::env::current_exe().unwrap();
+                let _ = std::process::Command::new(me).args(&later).status();
+            }
+            std::process::exit(0);
+        }
+    });
     let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
-    let n = faces.len();
     let r = embedded(
         &body.geometric(),
         faces,
@@ -375,7 +363,48 @@ fn main() {
         Embedding::Crosses(c) => format!("Crosses {:?}", c.faces()),
         Embedding::Refused(e) => format!("Refused {e:?}"),
     };
-    println!("ROW {what} | {v}");
-    println!("TIME {what} | ask {:.3} build {built:.3} faces {n}", t.elapsed().as_secs_f64());
-    let _ = TAU;
+    println!("ROW {what} | {mode} | {:.3} | {v}", t.elapsed().as_secs_f64());
+    drop(done);
+    watch.join().unwrap();
+}
+
+fn main() {
+    let arg: Vec<String> = std::env::args().collect();
+    let fams = families();
+    if arg[1] == "list" {
+        fams.iter().for_each(|(n, _)| println!("{n}"));
+        return;
+    }
+    let size: f64 = arg[2].parse().unwrap();
+    let cap: u64 = arg.get(4).map_or(180, |c| c.parse().unwrap());
+    let f = &fams.iter().find(|(n, _)| *n == arg[1]).expect("a family of that name").1;
+    // What refuses here is the building or the finish, not the ask.
+    let w = format!("{} z={size}", arg[1]);
+    let said = w.clone();
+    std::panic::set_hook(Box::new(move |i| {
+        let m: String = i.to_string().replace('\n', " ").chars().take(1500).collect();
+        println!("NOTBUILT {said} | {m}");
+    }));
+    let start = std::time::Instant::now();
+    let Ok(body) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(size))) else { return };
+    println!("BUILT {w} | {:.3} faces {}", start.elapsed().as_secs_f64(), body.faces().count());
+    // The switch is the kernel's own; the shell verb asks the same question
+    // as it builds, so a mode is a process and never a part of one.
+    let mode = match std::env::var("PROBE_MUT") {
+        Ok(m) if m.contains("rest_off") => "off",
+        _ => "on",
+    };
+    let poses: Vec<&str> = arg[3].split(',').collect();
+    for (i, p) in poses.iter().enumerate() {
+        let placed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            fin(match pose(p.parse().unwrap()) {
+                None => body.clone(),
+                Some(m) => topo::transform_rigid(&body, &m).unwrap(),
+            })
+        }));
+        if let Ok(placed) = placed {
+            let later = vec![arg[1].clone(), arg[2].clone(), poses[i + 1..].join(","), cap.to_string()];
+            asked(&format!("{w} p={p}"), &placed, mode, cap, later);
+        }
+    }
 }
