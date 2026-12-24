@@ -374,6 +374,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CLEARANCE_SUPPORT_GAP"),
     NameCarrier::Const("CLEARANCE_DEPTH_GAP"),
     NameCarrier::Const("CLEARANCE_RADIAL_GAP"),
+    NameCarrier::Const("SELF_INTERSECTION_CHART_CONCESSION"),
     NameCarrier::Const("SELF_INTERSECTION_COLUMN"),
     NameCarrier::Const("COMPONENT"),
     NameCarrier::Const("CONES_SHARE_APEX"),
@@ -415,7 +416,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("LINK_TIE"),
     NameCarrier::Const("LINK_WEDGE"),
     NameCarrier::Const("SELF_INTERSECTION_MONOTONE"),
-    NameCarrier::Const("SELF_INTERSECTION_POLE_CONCESSION"),
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_SIDE"),
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_MONOTONE"),
     // The opposed pair's depth, read in turn through the reader door
@@ -790,7 +790,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("cell_region.rs: clear_at_band: row", FORWARDS),
     ("cell_region.rs: stop_clear: row", FORWARDS),
     ("cell_region.rs: clear_of_boundary: row", CLOSURE_FORWARDS),
-    ("cell_region.rs: clear_of_arc_as: row", CLOSURE_FORWARDS),
+    ("cell_region.rs: clear_of_edge: row", CLOSURE_FORWARDS),
     ("census.rs: charged_cmp: name", FORWARDS),
     ("census.rs: enclosure_reading: straddle", FORWARDS),
     ("census.rs: face_holds: body", NOT_FIRST),
@@ -1179,7 +1179,7 @@ const INDIRECT: &[(&str, &str)] = &[
         "boolean/plane_torus_carried_rows.rs: the_table_holds_every_pose_through_the_production_path: &sp",
         NOT_A_NAME,
     ),
-    ("cell_region.rs: clear_of_arc_as: ARC_ROWS", ROW_FIELD),
+    ("cell_region.rs: clear_of_edge: ARC_ROWS", ROW_FIELD),
     ("cell_region.rs: clear_of_boundary: ARC_ROWS", ROW_FIELD),
     (
         "census.rs: a_point_inside_a_line_edge_reads_each_half_at_its_own_reach: ",

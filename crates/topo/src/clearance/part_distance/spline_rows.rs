@@ -226,7 +226,7 @@ fn read((chart, face_of): Face<'_>, part: &Part, pose: &RigidMotion<f64>) -> Rea
     let carrier: Curve3<Interval> = geom_core::scalar_map::Reads::read_brackets(&carrier);
     let iv = |x: f64| Interval::from_bounds(x, x);
     on_body(&body, face, None, band(), |w, keyed, regions| {
-        let at = PartAt::Edge(&carrier, (iv(a), iv(b)));
+        let at = PartAt::Edge(&geom_brep::RunEdge::new(carrier.clone(), (iv(a), iv(b))));
         read_to_face(&at, w, keyed, regions, band(), STALL_CUTS)
     })
 }

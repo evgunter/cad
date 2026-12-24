@@ -5,7 +5,8 @@
 //! scalar, under a module that names its `Scalar`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Bounds as _, Point3, Real as _, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Point3, Real as _, Tol, Vec3};
 
 use super::{SCALAR, Scalar as T};
 use crate::clearance::{
@@ -40,7 +41,7 @@ fn at(body: &Body<T>, v: VertexKey) -> Point3<f64> {
     use geom_core::spline::SpanLocate as _;
     let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
     p.map(|x| {
-        let (a, b) = x.structure_bracket().unwrap();
+        let (a, b) = x.unasked_ends().unwrap();
         geom::mid_param(a, b)
     })
 }

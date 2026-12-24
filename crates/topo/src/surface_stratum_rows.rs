@@ -433,7 +433,7 @@ impl Leaving {
 /// `curve` over `[a, b]` as a piece.
 fn span(curve: Curve3<Interval>, a: f64, b: f64) -> NearPiece {
     let at = |x: f64| Interval::from_bounds(x, x);
-    NearPiece::Span(Box::new((curve, (at(a), at(b)))))
+    NearPiece::over(curve, (at(a), at(b)))
 }
 
 const SPHERE: Patch = Patch {
@@ -990,7 +990,9 @@ fn a_pieces_distance_from_a_plane_is_from_below() {
         ),
     ] {
         let off = piece_off_plane((plane.origin(), plane.axis_unit()), &piece).unwrap();
-        let (low, _) = geom_core::CertifiedEnclosure::certified_bracket(off).unwrap();
+        let low = geom_core::CertifiedEnclosure::certified_bracket(off)
+            .unwrap()
+            .lo();
         assert!(
             0.0 < low && low <= least,
             "{what}: {low:e} from below, {least:e} sampled"

@@ -42,6 +42,9 @@ use test_utils::source::{NameCarrier, crate_dir, predicate_census, roster_violat
 /// An entry that matches nothing in `src` now is not a red: it reads
 /// nothing and excuses nothing, and it goes stale silently.
 const CARRIERS: &[NameCarrier] = &[
+    // Which surface a torus's parallel leg reads an edge across
+    // (`curve_pair/on_surface.rs`, `SurfaceCurve::square`).
+    NameCarrier::Const("SQUARE_ARM"),
     NameCarrier::Const("WEIGHT"),
     // Where two outlines' edges stand to each other (`outline_apart.rs`).
     NameCarrier::Const("OUTLINE_SIDE"),
@@ -240,6 +243,9 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("extremes_residual_as"),
     NameCarrier::Call("torus_lift_as"),
     NameCarrier::Call("within_as"),
+    // `SurfaceCurve::section_of` and `OnSurface::meet` hand on the row a
+    // region door names.
+    NameCarrier::Call("section_side_as"),
     // The composite walk's and the line × patch reader's names.
     NameCarrier::Const("AT_CREASE"),
     NameCarrier::Const("ROOT_ON"),

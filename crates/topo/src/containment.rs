@@ -1423,33 +1423,28 @@ pub(crate) fn arc_distance_floor<T: Decide>(
     Some(arc_floor(carrier, (t0, t1), q, near))
 }
 
-/// **[`arc_distance_floor`] for an arc asked from many points**: the same
-/// reading, off the cover the carrier keeps where it keeps what it reads
-/// ([`geom::Curve3::with_span_memo`]).
+/// **[`arc_distance_floor`] for an edge asked from many points**: the same
+/// reading, off a cover that is kept ([`crate::cover::run_edge_nearest`]).
 pub(crate) fn held_arc_floor(
-    carrier: &geom::Curve3<Interval>,
-    span: (Interval, Interval),
+    edge: &geom_brep::RunEdge<Interval>,
     q: Point3<Interval>,
 ) -> Option<ArcFloor<'_, Interval>> {
+    let (carrier, &span) = edge.parts();
     // cover-reader: refuses — the arc's cover's nearest distance is the floor the cell door clears on: a looser cover lowers the floor and clears less, never a wrong clear
-    let near = carrier.nearest_over(geom::cover::ParamWindow::new(span.0, span.1), q)?;
+    let near = crate::cover::run_edge_nearest(edge, q)?;
     Some(arc_floor(carrier, span, q, near))
 }
 
 /// The floor whose cover's nearest distance is `near`.
 fn arc_floor<T: Decide>(
     carrier: &geom::Curve3<T>,
-    (t0, t1): (T, T),
+    span: (T, T),
     q: Point3<T>,
     near: T,
 ) -> ArcFloor<'_, T> {
     let pieces =
         (!geom_brep::extent::cover_is_exact(carrier, geom_brep::extent::CoverRead::Distance))
-            .then_some(ArcPieces {
-                carrier,
-                span: (t0, t1),
-                q,
-            });
+            .then_some(ArcPieces { carrier, span, q });
     let reading = match carrier {
         geom::Curve3::Line(_) => FloorReading::Segment,
         geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) => FloorReading::Conic,
@@ -2299,9 +2294,11 @@ mod tests {
             Point3::new(qi.x + Interval::from_f64(r), qi.y, qi.z),
         );
         assert!(
-            !ball.clear_of_arc_as(
-                &ei,
-                (Interval::from_f64(span.0), Interval::from_f64(span.1)),
+            !ball.clear_of_edge(
+                &geom_brep::RunEdge::new(
+                    ei,
+                    (Interval::from_f64(span.0), Interval::from_f64(span.1)),
+                ),
                 band
             ),
             "the cell's ball is cleared of an arc that enters it"

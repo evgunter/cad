@@ -19,10 +19,10 @@
 //! over a `Body`.
 
 use geom::Surface;
-use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Uncovered};
+use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Site, Uncovered};
 use geom_brep::chart_singularity::Singularity;
 use geom_core::spline::SpanLocate;
-use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Interval, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{Edge, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -553,6 +553,21 @@ pub(crate) fn face_cover_unproven<T: Decide>(
             Err(why)
         }
     })
+}
+
+/// **The ball of a face's region bounded by its carrier and its boundary
+/// alone** ([`face_cover_unproven`], [`Cover::ball`]), a sphere face's
+/// its whole ball. It reads no decision. `None` where that region has no
+/// cover or its ball does not read.
+pub(crate) fn face_ball_unproven<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Option<geom_brep::ExtentBall<T>> {
+    let f = body.proven_face(face);
+    let boundary = || boundary_cover(body, f);
+    let cover =
+        face_cover_unproven(f.surface().ok()?, outer_bounds(f), Apex::MayHold, boundary).ok()?;
+    geom_brep::ExtentBall::of_cover(&cover).readable()
 }
 
 /// **Points known to lie on `face` where its extremes along the world
@@ -1650,8 +1665,10 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             return;
         }
         for (lines, (lo, hi)) in self.lines.iter_mut().zip([u, v]) {
-            if let (Some(a), Some(b)) = (lo.structure_bracket(), hi.structure_bracket())
-                && a == b
+            if let (Some(a), Some(b)) = (
+                lo.structure_ends().map(geom_core::Ends::pair),
+                hi.structure_ends().map(geom_core::Ends::pair),
+            ) && a == b
             {
                 lines.push(geom::mid_param(a.0, a.1));
             }
@@ -1711,7 +1728,8 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             Some(radius) => {
                 let (lo, hi) = widened(span?, chord_slack(allowance, radius)?)?;
                 let turn = (hi - lo)
-                    .structure_bracket()
+                    .structure_ends()
+                    .map(geom_core::Ends::pair)
                     .is_none_or(|(_, width)| width >= crate::injective::TURN);
                 Some(Some(if turn {
                     whole(lines)
@@ -1770,7 +1788,8 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
         }
         let (u_lo, u_hi) = widened(self.u?, chord_slack(a, floor)?)?;
         let turn = (u_hi - u_lo)
-            .structure_bracket()
+            .structure_ends()
+            .map(geom_core::Ends::pair)
             .is_none_or(|(_, width)| width >= crate::injective::TURN);
         if turn {
             return Some(ChartWindow {
@@ -2082,7 +2101,7 @@ fn step_corners<T: Decide>(
     let straight = image.iso_line_form().is_some() || image.iso_arc_segment().is_some();
     let rates = image.harmonic_rates();
     let curved = rates.filter(|(a, b, _)| {
-        let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
+        let zero = |x: T| x.point_value() == Some(0.0);
         !(zero(a.x) && zero(a.y) && zero(b.x) && zero(b.y))
     });
     match (straight, rates, curved) {
@@ -2530,6 +2549,29 @@ pub(crate) fn arc_cover<T: SpanLocate>(
         .map_err(EdgeUncovered::Carrier)
 }
 
+/// [`arc_cover`] of an edge that keeps its own
+/// ([`geom_brep::RunEdge::kept_cover`]).
+pub(crate) fn run_edge_cover<T: SpanLocate>(edge: &geom_brep::RunEdge<T>) -> Option<&Cover<T>> {
+    edge.kept_cover()
+}
+
+/// **How near the edge comes to `q`, from below, for a reader that asks it
+/// of many points**: the near end of its cover's distance range, off the
+/// cover the edge keeps ([`run_edge_cover`]), or, on a spline, off the one
+/// its carrier keeps where it keeps what it reads
+/// ([`geom::Curve3::with_span_memo`]), in the form whose nearest reads the
+/// same value and costs less ([`geom::Curve3::nearest_over`]).
+pub(crate) fn run_edge_nearest(
+    edge: &geom_brep::RunEdge<Interval>,
+    q: Point3<Interval>,
+) -> Option<Interval> {
+    let (carrier, &(t0, t1)) = edge.parts();
+    if matches!(carrier, geom::Curve3::Nurbs(_)) {
+        return carrier.nearest_over(ParamWindow::new(t0, t1), q);
+    }
+    Some(run_edge_cover(edge)?.distance_range(&Site::Point(q)).0)
+}
+
 /// **How far `e` reaches from `pivot`, bounded from both sides**
 /// ([`geom_brep::edge_reach_bounds`]), its bound from above the far
 /// distance of the edge's cover ([`edge_cover_linked`]) from `pivot`,
@@ -2938,7 +2980,11 @@ mod chart_window_slack_rows {
                     .expect("inside the guard");
                 assert!(w.v.is_none(), "{}: a cylinder reads no v", $lane);
                 let u = w.u.expect("a cylinder reads its u");
-                let bracket = |x: $T| CertifiedEnclosure::certified_bracket(x).expect("certified");
+                let bracket = |x: $T| {
+                    CertifiedEnclosure::certified_bracket(x)
+                        .expect("certified")
+                        .pair()
+                };
                 let (inner_lo, inner_hi) = (bracket(u.lo).1, bracket(u.hi).0);
                 for k in 0..=64 {
                     let d = reach * f64::from(k) / 64.0;

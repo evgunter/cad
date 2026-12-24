@@ -90,13 +90,13 @@ use core::num::NonZeroUsize;
 use geom::curves::boxes::ArcWindow;
 use geom::{Conic, ConicPoly, Curve3, NurbsSurface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
-use geom_core::interval::dot;
+use geom_core::interval::{certified_hi, certified_lo, dot, max_bound};
 use geom_core::k_stats::decide;
 use geom_core::solved::{Admitted, Checked, Reach, Unadmitted, decide_admit, decide_reaching};
 use geom_core::spline::Knots;
 use geom_core::{
-    Band, Bounds, CertifiedBounds, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign,
-    Vec3,
+    Band, Bounds, CertifiedBounds, Decide, Ends, Indeterminate, Interval, Margin, Point3, Real,
+    Sign, Vec3,
 };
 
 use crate::krawczyk::{
@@ -269,10 +269,7 @@ fn window(u: (f64, f64), v: (f64, f64)) -> Option<UvWindow> {
 /// certify: a NURBS carrier is read off boxes over the window, which
 /// carry no decoration of `t`'s, so the refusal is asked here.
 fn certified_window(t: Interval) -> Option<UvWindow> {
-    if !t.is_certified() {
-        return None;
-    }
-    window((t.lo(), t.hi()), (0.0, 0.0))
+    window(t.ends()?.pair(), (0.0, 0.0))
 }
 
 /// The enclosure of a vector that does not certify, which fails every
@@ -301,19 +298,17 @@ fn window_harmonics(
     t: Interval,
     read: impl Fn(&ConicPoly<Interval>, &ArcWindow<Interval>) -> (Interval, Interval),
 ) -> [Interval; 3] {
-    let Some(window) =
-        (t.is_certified() && t.lo() < t.hi()).then(|| ArcWindow::new(exact(t.lo()), exact(t.hi())))
+    let Some(window) = t
+        .ends()
+        .filter(|t| t.lo() < t.hi())
+        .map(|t| ArcWindow::new(exact(t.lo()), exact(t.hi())))
     else {
         return poison();
     };
     [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(|n| {
         let (lo, hi) = read(&c.height_along(Point3::origin(), n), &window);
         // Each end certified, so the rebuild carries no refusal away.
-        if lo.is_certified() && hi.is_certified() {
-            Interval::from_bounds(lo.lo(), hi.hi())
-        } else {
-            poison()[0]
-        }
+        Interval::from_bounds(certified_lo(lo), certified_hi(hi))
     })
 }
 
@@ -421,7 +416,7 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
                 let fast =
                     window(domain, (0.0, 0.0)).map_or(f64::NAN, |w| boxes.speed_sup(w, true));
                 let slow = Interval::from_certified(boxes.surface().stretch_floor(true));
-                let slow = if slow.is_certified() { slow.lo() } else { 0.0 };
+                let slow = slow.ends().map_or(0.0, Ends::lo);
                 return if fast.is_finite() {
                     (fast, slow)
                 } else {
@@ -429,9 +424,9 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
                 };
             }
         };
-        if !(a.is_certified() && b.is_certified()) {
+        let Some((a, b)) = a.ends().zip(b.ends()) else {
             return (f64::NAN, f64::NAN);
-        }
+        };
         (a.hi().max(b.hi()), a.lo().min(b.lo()))
     }
 }
@@ -539,7 +534,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// of `F` at its middle.
     fn krawczyk_with(&self, x: Cell, jac: &[[Interval; 3]; 3], fm: [Interval; 3]) -> Option<Cell> {
         let det = det3(*jac);
-        if !(det.is_certified() && (det.lo() > 0.0 || det.hi() < 0.0)) {
+        if !det.ends().is_some_and(|det| det.mig() > 0.0) {
             return None;
         }
         let k = Cell(image(x.0, fm, jac)?);
@@ -617,7 +612,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         // The run is read at its brackets' middles, as the point is: a
         // seed is structure.
         let run = chart.project_at(Point3::new(x, y, z));
-        let mid = |v: T| geom_core::bracket_mid((v.lo(), v.hi()));
+        let mid = |v: T| v.middle().unwrap_or(f64::NAN);
         let middle = |a: geom::Along<T>| match a {
             geom::Along::Free(r) => geom::Along::Free(mid(r)),
             geom::Along::Edge(r) => geom::Along::Edge(mid(r)),
@@ -732,7 +727,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         let g = self.at(base);
         // An end off its rim reads no sector: `|g|` past the band, or
         // not certified.
-        if !(norm(g).lo() <= band.escalate()) {
+        if !(certified_lo(norm(g)) <= band.escalate()) {
             return None;
         }
         let pt = |v: Vec3<f64>| [exact(v.x), exact(v.y), exact(v.z)];
@@ -789,36 +784,38 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             // the rim runs, each from below; `γ`: the face's lean along
             // `w` as it runs along the rim, from above.
             let (alpha, beta, mu, gamma) = (
-                exact(-wc.hi()),
-                exact(wq.lo()),
-                exact(zr.lo()),
+                exact(-certified_hi(wc)),
+                exact(certified_lo(wq)),
+                exact(certified_lo(zr)),
                 exact(mag(wr)),
             );
-            if !(mu.lo() > 0.0) {
+            if !(certified_lo(mu) > 0.0) {
                 continue;
             }
             let lean = gamma / mu;
             let alpha = alpha - lean * exact(mag(zc));
             let beta = beta - lean * exact(mag(zq));
-            if !(alpha.lo() > 0.0 && beta.lo() > 0.0) {
+            if !(certified_lo(alpha) > 0.0 && certified_lo(beta) > 0.0) {
                 continue;
             }
             let reach_g = exact(mag(wg)) + lean * exact(mag(zg));
-            let t_far = reach_g / exact(alpha.lo());
-            let q_far = reach_g / exact(beta.lo());
+            let t_far = reach_g / exact(certified_lo(alpha));
+            let q_far = reach_g / exact(certified_lo(beta));
             let r_far = (exact(mag(zg))
-                + exact(mag(zc)) * exact(t_far.hi())
-                + exact(mag(zq)) * exact(q_far.hi()))
-                / exact(mu.lo());
+                + exact(mag(zc)) * exact(certified_hi(t_far))
+                + exact(mag(zq)) * exact(certified_hi(q_far)))
+                / exact(certified_lo(mu));
             let metres = [
-                exact(norm(c).hi()) * exact(t_far.hi()),
-                exact(norm(rr).hi()) * exact(r_far.hi()),
-                exact(norm(q).hi()) * exact(q_far.hi()),
+                exact(certified_hi(norm(c))) * exact(certified_hi(t_far)),
+                exact(certified_hi(norm(rr))) * exact(certified_hi(r_far)),
+                exact(certified_hi(norm(q))) * exact(certified_hi(q_far)),
             ];
-            if !metres.iter().all(|m| m.is_certified()) {
+            let far = metres
+                .iter()
+                .fold(0.0, |a, &m| max_bound(a, certified_hi(m)));
+            if far.is_nan() {
                 continue;
             }
-            let far = metres.iter().fold(0.0f64, |a, m| a.max(m.hi()));
             if matches!(
                 decide(
                     AT_THE_END,
@@ -901,9 +898,9 @@ pub fn isolate<T: CertifiedBounds>(
         Interval::from_certified(params.0),
         Interval::from_certified(params.1),
     );
-    if !(start.is_certified() && end.is_certified()) {
+    let Some((start, end)) = start.ends().zip(end.ends()) else {
         return Err(unread("an end of the span does not certify"));
-    }
+    };
     let (a, b) = (start.lo(), end.hi());
     if !(a < b) {
         return Err(unread("the span's ends do not certify forward"));
@@ -924,11 +921,9 @@ pub fn isolate<T: CertifiedBounds>(
     // length. It sizes only the reach and the floor below.
     let (ca, cb) = (path.at(exact(a)), path.at(exact(b)));
     let chord = norm(core::array::from_fn(|k| cb[k] - ca[k]));
-    let mean = if chord.is_certified() {
-        (exact(chord.lo()) / (exact(b) - exact(a))).lo()
-    } else {
-        0.0
-    };
+    let mean = chord.ends().map_or(0.0, |chord| {
+        certified_lo(exact(chord.lo()) / (exact(b) - exact(a)))
+    });
     let pace = least.max(mean);
     if !(fast.is_finite() && pace > 0.0) {
         return Err(unread("the carrier's speed does not certify"));
@@ -1157,11 +1152,12 @@ fn cuts<T: CertifiedBounds>(
         .into_iter()
         .map(Interval::from_certified)
         .collect();
-    if !(lo.is_certified() && hi.is_certified() && creases.iter().all(|k| k.is_certified())) {
+    let creases: Option<Vec<_>> = creases.iter().map(|k| k.ends()).collect();
+    let (Some(lo), Some(hi), Some(creases)) = (lo.ends(), hi.ends(), creases) else {
         return Err(SplineFaceRefusal::Unread(
             "a knot of the chart does not certify",
         ));
-    }
+    };
     let (lo, hi) = (lo.lo(), hi.hi());
     let mut out = vec![lo];
     out.extend(creases.iter().map(|k| k.lo()).filter(|&k| lo < k && k < hi));
@@ -1244,7 +1240,7 @@ impl geom_core::solved::Encloses for MeetingBox {
     /// The span's length over the box: its speed times its width, rounded
     /// outward.
     fn length(&self) -> f64 {
-        (exact(self.speed) * (exact(self.within.1) - exact(self.within.0))).hi()
+        certified_hi(exact(self.speed) * (exact(self.within.1) - exact(self.within.0)))
     }
 }
 

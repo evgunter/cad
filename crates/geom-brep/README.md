@@ -381,11 +381,16 @@ it, and answers where they meet.
 
 **Two curves on one surface are a different question.** Their distance
 in space is zero wherever they cross on the surface, so measuring it
-would read only rounding. There, one curve is met with the *plane* of
-the other (`curve_pair::on_surface`). A fixed table says which plane,
-choosing one that crosses the surface all along its curve where there is
-one, and escalating in the band where there is none. In a plane surface
-no such plane exists, so its curves are met by formulas of the plane. So
+would read only rounding. There, one curve is met with a surface that
+holds the other and crosses the carrier all along it
+(`curve_pair::on_surface`). That surface is the other's *plane* where the
+plane does so, and else one square to the carrier along the curve: a
+torus's parallel beside a spline takes a sphere or a cone, since by the
+torus's top and bottom circles its plane is tangent to the torus. A fixed
+table says which curve is met with which one's surface, and a pair with
+no such choice is fixed all the same and escalates in the band. In a
+plane surface no such plane exists, so its curves are met by formulas of
+the plane. So
 that a curve is really on its surface, a curve on a surface is built
 from chart coordinates on a surface record, and a pair on two records
 refuses.
@@ -652,9 +657,11 @@ So certification arithmetic itself never relies on a library's sine.
 
 - **It runs on `geom_core::Interval`**, the same type as the evaluation
   scalar. It is always compiled, and no build has a copyleft dependency.
-- **A bracket that may not certify still has ordinary endpoints.** So a
-  consumer asks for the refusal by name (`is_certified`), and the
-  certification doors refuse the bracket whatever its endpoints say.
+- **A bracket that may not certify still has ordinary endpoints.** So the
+  read of its ends answers the refusal: `Bounds::ends` gives the ends of
+  a value that certifies and nothing otherwise, and the certification
+  doors refuse the bracket whatever its endpoints say. The one read that
+  does not ask (`unasked_ends`) carries its reason at each use.
 - **Certification code cannot reach evaluation's operations by
   mistake.** The doors are the `Certification` trait's, sealed to
   `Interval`. A file that imports it has no `Real` in its production
@@ -664,7 +671,7 @@ So certification arithmetic itself never relies on a library's sine.
   lane's scalar is evaluation, and still can. A value crosses from an
   evaluation lane through one function, `Interval::from_certified`,
   which carries its verdict along.
-- Such code reads brackets through `Bounds`, and asks for admission
+- Such code reads ends through `Bounds::ends`, and asks for admission
   through `CertifiedEnclosure`.
 
 **C10 — The box tree may only drop pairs that cannot meet.** Then every
