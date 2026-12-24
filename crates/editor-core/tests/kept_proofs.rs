@@ -882,6 +882,34 @@ fn sequence(seed: u64, steps: usize, keep: impl Fn(&mut Rows)) {
     );
 }
 
+/// The fast one: one stack's first row, whose variables and another's a
+/// few random edits move and move back.
+#[test]
+fn a_few_random_edits_keep_only_the_answer_the_door_would_give() {
+    let opts = EvalOptions::default();
+    let (mut doc, one, _) = stacks();
+    let mut history = vec![doc.clone()];
+    let rows = Asked::firsts(&doc, &[one.union], &opts).rows;
+    let kept = KeptProofs::default();
+    let (mut asked, mut again) = (0, 0);
+    let mut rng = Rng(0x5EED);
+    for step in 0..3 {
+        let now = Asked::rows(&doc, rows.clone(), &opts);
+        asked += now.all().len();
+        again += now.unkept(&kept).len();
+        let fresh = now.proved(&KeptProofs::default());
+        assert_eq!(now.proved(&kept), fresh, "step {step}");
+        doc = match rng.below(4) {
+            0 => rng.pick(&history).clone(),
+            1 => set(&doc, "off", *rng.pick(&[0.0, -0.0, 0.125])),
+            2 => set(&doc, "h", *rng.pick(&[1.0, 1.5])),
+            _ => set(&doc, "k", *rng.pick(&[1.0, 1.5])),
+        };
+        history.push(doc.clone());
+    }
+    assert!(0 < again && again < asked, "{again} of {asked}");
+}
+
 /// The short one: the rests alone, for a few steps.
 #[test]
 fn random_edits_keep_only_the_answer_the_door_would_give() {
