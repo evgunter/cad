@@ -36,3 +36,8 @@ curve; before it nothing would have read the pair.
 
 A level cut at a station is another pose and splits: z = 1 and 2, square and
 round, degrees 1 and 2, three to five stations, at the three eps.
+
+2026-12-24: a loft's flat wall is a plane now, so the loft above cuts into the
+two solids that this row asks for (`a_plane_splits_a_loft`,
+`a_plane_holding_a_ring_edge_cuts_the_narrowing_and_only_touches_the_belly`).
+The same row holds the refusal on nets. It is what a loft of bent walls meets.
