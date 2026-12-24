@@ -2,7 +2,8 @@
 id: a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box
 kind: issue
 title: A circle's closed foot goes through atan2 and back, so over a box a point on the circle reads its gap a second-order remainder off zero
-status: open
+status: parked
+blocked_on: [a-turned-discs-record-parts-where-a-splice-derives-its-chart-rows-at-one-scalar]
 opened: 2026-12-23
 priority: P1
 cost: M
@@ -74,3 +75,24 @@ fold does not reach that one was not read.
 variables each boxed alone at ±1e-3: the same nodes, verdicts and signs, and times
 within a tenth. `geom-core`'s fast set passes but for two rows that hold that an
 `atan2` never folds; 297 `m10_*` and symbolic rows of `editor-core` pass.
+
+**The prototype** is commit `e103d440241`, reverted by the one after it, so it is in the
+history and in no build.
+
+**Where it would act** (call sites sorted by reading, not each opened). About 17
+store the angle as an edge's parameter: in `boolean/fate.rs`, `overlap.rs`,
+`reduce.rs`'s split, `replace_face.rs`, `shell.rs`, `offset_axial.rs`,
+`offset_derive.rs`, `splitting/section.rs` and `sweep`'s `blend/surgery.rs`. Tier 3
+certifies such an edge again from its stored angle (`EndpointEnd`), so a point kept
+beside the angle does not remove the comparison: these need the rule. About 7
+are feet (`curves/on_carrier.rs`, `curve_pair/on_surface.rs`, `edge_wedge.rs`,
+`curve_pair/walk.rs`, `spiric_plane.rs`), which could take the point straight from
+the direction. The rest are chart phases and the crests and roots of harmonics.
+
+**What it owes before it lands**: the premise, `Form`'s lowest-terms argument with
+`√(X² + Y²)` as a fifth source of denominators, and the two rows that say no
+`atan2` folds (`rule_d_folds_nothing_at_any_other_argument`,
+`r2_rule_d_folds_nothing_past_its_caps_or_at_other_shapes`).
+
+**Parked** until it finishes a document, behind
+`work/boxfinish/a-turned-discs-record-parts-where-a-splice-derives-its-chart-rows-at-one-scalar`.
