@@ -1967,7 +1967,7 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move.
 
 - **F40** (added by ONECOPY's roster-reach unit) `replay_one_cylinder`,
-  `replay_one_cylinder_axis` — `editor-core/src/coincide/replay.rs`
+  `replay_one_cylinder_radius`, `replay_one_cylinder_axis` — `editor-core/src/coincide/replay.rs`
   `one_cylinder`: whether two faces on cylinders are one cylinder, read
   as one axis, one radius and one sense. Each component is decided Zero
   or not; Zero discharges it, anything else keeps the row deferred
@@ -1978,10 +1978,10 @@ Flagged, NOT fixed here (dispositions):
   computation with `geom_brep::carrier_eq`'s `cylinder_data`, over the
   pair's extent), decided under the replay's names. Where the mates
   state the axis, the radius difference is read as it stands, with no
-  extent. `replay_one_cylinder` takes the metre data: the second axis's
-  distance from the first at the foot of the extent (`Margin::norm3`),
-  the radius difference, and each rim's radius less its cylinder's (the
-  replay's own reading). `replay_one_cylinder_axis` takes the axes' tilt
+  extent. Two names take the metre data: `replay_one_cylinder` the second
+  axis's distance from the first at the foot of the extent
+  (`Margin::norm3`), and `replay_one_cylinder_radius` the radius
+  difference. `replay_one_cylinder_axis` takes the axes' tilt
   `|da × db|`, a sine of two unit directions, **dimensionless**, through
   `Margin::levered` at the arm the ladder levers the same datum at (the
   reach of the ball enclosing both faces from the foot of its centre on
