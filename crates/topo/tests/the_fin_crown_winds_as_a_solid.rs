@@ -359,10 +359,10 @@ fn gate_budgets() -> Budgets {
 /// **The fin crown is embedded at the at-rest gate's budgets, at every
 /// pose, in a few hundred splits.** Its top fan's face at the slit's
 /// mouth corner `c0` and its bottom fan's face at the other mouth corner
-/// `c2` share nothing, and the two corners stand about 7e-7 apart. A
+/// `c2` share nothing, and the two corners stand about 6e-6 apart. A
 /// cell holding either corner holds its plane beyond the face too, where
 /// the two carriers cross, so no cell the depth budget reaches parts the
-/// two cells; the faces' parts of them stand 5.5e-7 apart across the
+/// two cells; the faces' parts of them stand 4.4e-6 apart across the
 /// bottom face's plane. Read on the faces' parts, each pose takes about
 /// sixty splits; a walk that reached the parts only past the floor's
 /// depth would take thousands.

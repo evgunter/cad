@@ -18,35 +18,18 @@
 //!
 //! # The run
 //!
-//! **A face's run is how far the face gets from the edge, wherever along
-//! the edge it does**, and `R` is the lesser of the two faces'. The angle
-//! and the bend are read at a station; the run is the face's, and one
-//! number for the whole edge.
+//! **A face's run, as read, is how far the face gets from the edge's line
+//! anywhere, or straight across the edge at the station, whichever is
+//! more** ([`crate::ReadRun`]), and `R` is the lesser of the two faces'.
+//! Straight distances, no longer than the face's section to the point.
+//! From above it is bounded by the face's cover.
 //!
-//! *Why a face counts whole.* What the parting is compared with is a
-//! move: the two faces part unless one within the band could take the
-//! edge off a face or turn the two surfaces tangent beside it. A face is
-//! one surface, and moves whole. A tilt about the edge that turned it
-//! into its neighbour's plane would carry its farthest part by `sin θ·R`,
-//! so where that is past the band no such move is within it, however
-//! narrow the face is beside the edge. A strip that is a face of its own
-//! has nothing farther off, and is what the reading refuses. That a
-//! face narrow beside its edge stands within the band of its neighbour
-//! there says nothing against the edge: any two faces that meet do, near
-//! enough to it, whatever their angle.
-//!
-//! *What it leans on.* A plane or a quadric has no shape but its own
-//! to move in, so it moves rigidly or changes size whole. A spline
-//! surface can bend beside the edge and stay where it is elsewhere, so
-//! there a far part shows less than it does here
-//! (`work/restfront/a-spline-face-wide-elsewhere-counts-whole-though-it-can-bend-beside-its-edge.md`).
-//!
-//! *How it is known.* From below by a point the face reaches: the
-//! farthest of its boundary from the edge's carrier, or how far it goes
-//! straight across the edge at a station, whichever is more
-//! ([`crate::ReadRun`]). A straight distance is no longer than the
-//! face's section to the point, so either is a run from below. From above
-//! by the face's cover.
+//! *What it does not see.* A face that is a strip beside the edge and wide
+//! elsewhere answers with its wide part, so a crease that a move within
+//! the band slides off the strip passes. That is short of the principle
+//! the reading serves, that no such move takes the edge off either face
+//! (`crates/topo/README.md`, tier 3;
+//! `work/restfront/a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end.md`).
 //!
 //! A crease is read from below, the run from below and the curvature
 //! from above, and a tangency from above, the other way round; a parting
@@ -179,12 +162,12 @@ impl<T: Decide> AcrossBend<T> {
         // An enclosure too wide to read a face's bend from its gradient:
         // the greatest it bends any way, off its stored sizes, is less.
         // A bend held as one number asks for no second reading.
-        if !past_twice(read.above, 0.0) {
+        if !past_twice(read.above, Some(0.0)) {
             return read;
         }
         let any = Self::any_way([f1, f2], p);
         match any.above.structure_ends() {
-            Some(most) if past_twice(read.above, most.hi()) => any,
+            Some(most) if past_twice(read.above, Some(most.hi())) => any,
             _ => read,
         }
     }
@@ -248,7 +231,7 @@ pub(crate) fn sine<T: Decide>(n1: Vec3<T>, n2: Vec3<T>) -> T {
     let magnitudes = n1.norm() * n2.norm();
     let sin = n1.cross(n2).norm() / magnitudes;
     // No sine is past one.
-    if !past_twice(sin, 1.0) {
+    if !past_twice(sin, Some(1.0)) {
         return sin;
     }
     let one = T::one();
@@ -418,7 +401,7 @@ pub(crate) fn sliver_at<T: Decide>(
 mod rows {
     use super::*;
     use geom::Surface;
-    use geom_core::test_support::fixture_lever;
+    use geom_core::test_support::{RawEnds as _, fixture_lever};
     use geom_core::{Interval, Tol};
 
     fn band() -> Band {
@@ -538,6 +521,141 @@ mod rows {
         assert!(short > 5, "|k₁ − k₂| alone is short at {short}");
     }
 
+    /// The shorter run of two faces as a pose states it, one number from
+    /// below and one from above.
+    struct Stated {
+        below: f64,
+        above: f64,
+    }
+
+    impl crate::ReadRun<f64> for Stated {
+        fn run(&self) -> Lever<f64> {
+            fixture_lever(self.below)
+        }
+        fn run_at(&self, _: &Station<f64>) -> Lever<f64> {
+            fixture_lever(self.below)
+        }
+        fn above(&self) -> Option<Lever<f64>> {
+            Some(fixture_lever(self.above))
+        }
+    }
+
+    /// Whether the parting straddles over the runs and the bends stated.
+    fn straddles(sin: f64, runs: &Stated, bend: AcrossBend<f64>) -> bool {
+        let line = geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_y());
+        let station = Station::on(&line, 0.0);
+        let reach = ReachBounds::exact(fixture_lever(1.0)).with_run(runs);
+        let read = decide_parting(sin, bend, reach, Over::Runs(&station), band());
+        matches!(
+            read,
+            Err(e) if e.source().predicate == Some(DIHEDRAL_WEDGE_ROWS.straddle.key())
+        )
+    }
+
+    /// **A tangency is read from above, run and bend alike.** Faces that
+    /// may run a metre and are known to run nothing, or that may bend a
+    /// little and are not known to bend less than `1e12`, part by nothing
+    /// that is proved and by more than the band for all that is known:
+    /// neither a crease nor a tangency. Red where a tangency is accepted
+    /// off the reading from below, off the run from below, or off the bend
+    /// from above.
+    #[test]
+    fn faces_not_shown_to_part_are_not_shown_to_be_tangent() {
+        let flat = AcrossBend {
+            below: 0.0,
+            above: 0.0,
+        };
+        let short = Stated {
+            below: 0.0,
+            above: 1.0,
+        };
+        assert!(straddles(0.1, &short, flat), "the run");
+        let metre = Stated {
+            below: 1.0,
+            above: 1.0,
+        };
+        let bent = AcrossBend {
+            below: 1.0,
+            above: 1e12,
+        };
+        assert!(straddles(0.1, &metre, bent), "the bend");
+    }
+
+    /// **A lever that is no number is no class**: an unbounded run at no
+    /// bend, and an unbounded bend over no run, are `∞·0`, and each is
+    /// refused as poison.
+    #[test]
+    fn a_bend_and_a_run_with_no_product_refuse() {
+        for (bend, run) in [(0.0, f64::INFINITY), (f64::INFINITY, 0.0)] {
+            for sin in [0.0, 1e-3, 1.0] {
+                assert!(lever_over(sin, bend, fixture_lever(run)).is_none());
+                let read = at_run(sin, bend, fixture_lever(run), band());
+                assert!(
+                    matches!(&read, Err(e) if e.source().margin.is_invalid()),
+                    "sin {sin}, bend {bend}, run {run}: {read:?}"
+                );
+            }
+        }
+    }
+
+    /// **Two sections part no faster than the two bend**: the bound from
+    /// above is never past `|k₁| + |k₂|`, where the turn between them
+    /// would carry it.
+    #[test]
+    fn the_bend_from_above_is_no_more_than_the_two_faces() {
+        for (k1, k2) in [(1.0, -1.0), (1.0, 1.0), (0.0, -0.7), (2.0, -0.1)] {
+            for sin in [0.0, 0.3, 1.0] {
+                let AcrossBend { above, .. } = AcrossBend::of(k1, k2, sin);
+                assert!(
+                    above <= f64::abs(k1) + f64::abs(k2),
+                    "{k1}, {k2}, {sin}: {above}"
+                );
+            }
+        }
+    }
+
+    /// **The sine at `Interval` is read off the cosine too**: of a normal
+    /// and one all but square to it, whose length is known to a factor of
+    /// ten, the cross product over the lengths says no more than a tenth.
+    #[test]
+    fn two_normals_all_but_square_read_a_sine_near_one_however_wide() {
+        let read = sine(
+            Vec3::new(Interval::one(), Interval::zero(), Interval::zero()),
+            Vec3::new(
+                Interval::from_bounds(-0.1, 0.1),
+                Interval::from_bounds(0.3, 3.0),
+                Interval::zero(),
+            ),
+        );
+        assert!(read.lo() > 0.9 && read.hi() <= 1.0, "{read:?}");
+    }
+
+    /// **A bend read over a wide box is no more than twice the faces' own
+    /// greatest**: a plane on a unit cylinder, at a point known to a third
+    /// of its radius, where the gradient's quotient alone reads far past
+    /// the cylinder's `1`.
+    #[test]
+    fn a_bend_over_a_wide_box_is_the_faces_greatest() {
+        let at = Interval::from_f64;
+        let around = |x: f64| Interval::from_bounds(x - 0.33, x + 0.33);
+        let origin = Point3::<Interval>::origin();
+        let (x, z) = (
+            Vec3::new(at(1.0), at(0.0), at(0.0)),
+            Vec3::new(at(0.0), at(0.0), at(1.0)),
+        );
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(origin, x, z),
+            radius: geom::Radius::fixture(at(1.0), Tol::witness()),
+        };
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(origin + z, z, x),
+        };
+        let faces = [FaceJet::Implicit(&cylinder), FaceJet::Implicit(&plane)];
+        let p = Point3::new(at(0.0), around(0.0), around(1.0));
+        let read = AcrossBend::along(faces, p, x, Interval::zero());
+        assert!(read.above.hi() <= 2.0, "{read:?}");
+    }
+
     /// **A cusp's curvatures are read on one side**: a cylinder resting on
     /// a plane, and one resting in a cylinder of a larger radius, read the
     /// same bend whichever way the second face's normal points, `1/r` and
@@ -572,6 +690,16 @@ mod rows {
         }
         assert!((bend(&small, &cylinder(2.0, 1.0)) - 1.5).abs() < 1e-12);
         assert!((bend(&small, &cylinder(2.0, -1.0)) - 2.5).abs() < 1e-12);
+        // With no direction in hand, no less than either pairing's: the
+        // two bends' sum, and not the greater.
+        let any = AcrossBend::any_way(
+            [
+                FaceJet::Implicit(&small),
+                FaceJet::Implicit(&cylinder(2.0, -1.0)),
+            ],
+            at,
+        );
+        assert!(any.above >= 2.5 - 1e-12 && any.below == 0.0, "{any:?}");
     }
 
     /// **Two faces at a zero angle over a box read a tangency**: two

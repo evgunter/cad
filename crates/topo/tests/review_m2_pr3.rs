@@ -584,7 +584,7 @@ fn describe_every_edge_in(body: &mut Body<f64>, chart: topo::SurfaceKey) {
 /// is tier-3 clean (the legal π wedge). A tilt over faces with width is
 /// `tier3_tests::sliver_dihedral_at_rest_is_rejected`.
 #[test]
-fn survives_sliver_dihedral_isolated_at_rest() {
+fn a_tilt_between_two_faces_of_no_width_is_no_wedge_at_rest() {
     let theta = 3.0 * eps();
     let (mut body, seed, split) = lamina();
     let flat = Surface::Plane {
@@ -877,7 +877,7 @@ fn fixed_aliased_interval_refused_at_public_setter() {
 /// and the planar-boundary pass reports the boundary circle lying off
 /// the claimed plane.
 #[test]
-fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
+fn a_self_loop_off_its_faces_plane_refuses_its_sign_and_its_containment() {
     let mut body = Body::<f64>::new();
     let seed = body
         .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)

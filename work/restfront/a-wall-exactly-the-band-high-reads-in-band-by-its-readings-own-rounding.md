@@ -14,7 +14,7 @@ cost: M
 A wall `Kε` high parts from its neighbour by `Kε`, which decides (`>=`).
 The meter reads that height as `sin θ·R`, with `R` a distance between
 points at the body's own coordinates and the sine off normalized normals
-(`crates/geom-brep/src/parting.rs`, `at_run`). For the slab `2 × f·Kε` of
+(`crates/geom-brep/src/face_parting.rs`, `at_run`). For the slab `2 × f·Kε` of
 `crates/sweep/tests/a_thin_slabs_end_face_is_read_whole.rs`:
 
 | ε | scalar | read | short of `Kε` by |

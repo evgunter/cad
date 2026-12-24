@@ -16,9 +16,10 @@
 //! at it is a sign, a pairing and the second order. **The edge's class
 //! is not**: the faces part only as far as the shorter one goes, so the
 //! class reads the shorter run of the two ([`geom_brep::ReadRun`],
-//! [`EdgeReach`]). A face's run is how far the face gets from the edge,
-//! wherever along the edge it does: a face counts whole, and `geom_brep`'s
-//! parting meter says why. It is known from below by the farthest its
+//! [`EdgeReach`]). A face's run is how far the face gets from the edge's
+//! line anywhere, so a strip beside the edge answers with a wide part
+//! elsewhere (`work/restfront/a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end.md`).
+//! It is known from below by the farthest its
 //! boundary stands from the edge's carrier ([`WedgeReach::runs_from_edge`]),
 //! and where that does not settle a crease by how far it goes straight
 //! across the edge at a station ([`crate::section_run`]) if that is more.
@@ -1198,9 +1199,9 @@ mod wedge_reach_rows {
         );
     }
 
-    /// **A wedge in band at its vertices' reach and past it at its faces'
-    /// is refused**, through the public door (`crate::edge_wedge`). A cylinder sheet
-    /// 0.01 high spans the whole turn but 0.01, so its vertices stand
+    /// **A wedge that parts by nothing and turns past the band at its
+    /// faces' reach is refused by the contact's reader**, through the
+    /// public door (`crate::edge_wedge`). A cylinder sheet 0.01 high spans the whole turn but 0.01, so its vertices stand
     /// within about 0.011 of its ruling at `u = 0`, while its arcs bulge a
     /// diameter away, its curvature arm 1. Its other side is described as
     /// the plane through that ruling turned `θ` off the cylinder's
@@ -1217,7 +1218,7 @@ mod wedge_reach_rows {
     /// boolean's D-flat reads the flat tangent, and a conical cap is capped
     /// by its curvature arm.
     #[test]
-    fn a_wedge_in_band_at_its_vertices_and_past_it_at_its_faces_straddles() {
+    fn a_plane_turned_off_a_thin_sheets_ruling_is_refused_by_the_contacts_reader() {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
         let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
@@ -1275,7 +1276,7 @@ mod wedge_reach_rows {
                 Some(geom_brep::ContactRead::Crossing.key()),
                 "refused by the contact's reader"
             ),
-            other => panic!("a straddle of the band, got {other:?}"),
+            other => panic!("the contact's reader refuses, got {other:?}"),
         }
     }
 

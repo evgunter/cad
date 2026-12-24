@@ -1500,7 +1500,8 @@ impl<T: AtRestPolicy> ToolMaterial<T> {
 /// is not one of two planar faces: of curved faces, which may be an area
 /// or a line tangency, or of lower cells.
 /// [`BooleanError::ResultInvalid`] where a solid carved out of the
-/// finished tool does not finish, a kernel defect.
+/// finished tool does not finish: its faces are the tool's own, whole,
+/// so it reads as the tool did, and a finding is a kernel defect.
 fn tool_parts<T: Decide + AtRestPolicy>(
     tool: &T::Finished,
     records: &OperandRecords,

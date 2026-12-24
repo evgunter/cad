@@ -566,8 +566,9 @@ pub(super) fn apply_rule_b<T: geom_brep::ScalarLanes>(
 ///
 /// Smooth or not is the dihedral classifier's own question, read
 /// through [`geom_brep::classify_dihedral`] levered at the faces' extent
-/// ([`crate::edge_wedge_reach`]), the lever tier 3's check 4 reads it
-/// at. That classifier is unsigned, and which side of 180° a corner is
+/// ([`crate::edge_wedge_reach`]). Tier 3's check 4 reads the edge at its
+/// stations over the shorter of its faces' runs, which a vertex, where
+/// each face's other edges leave it too, is no station of. That classifier is unsigned, and which side of 180° a corner is
 /// on is not its question: that sign is whether the direction into the
 /// mate's face, across the edge, enters the own face's material against
 /// its outward normal, decided at the same extent's reach

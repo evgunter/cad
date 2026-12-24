@@ -521,9 +521,10 @@ promises. Here is how each is checked.
   the shorter face's run `R` across the edge, by angle and curvature
   together: `max over 0 ≤ s ≤ R of (sin θ·s − ½|κ_rel|·s²)`. A crease is
   clear of the band by that length, and a tangency within it. *Not yet*:
-  check 4 reads the farther face's run, and the angle alone
-  (`work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`,
-  `work/restfront/check-4s-fold-reads-a-crease-where-a-face-curves-back-inside-the-band.md`).
+  `R` is read as the farthest that each face gets from the edge's line
+  anywhere, so a face that is a strip beside the edge and wide elsewhere
+  answers with its wide part
+  (`work/restfront/a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end.md`).
 - **A wedge of zero or of a whole turn is legal** where curvature parts
   the two sheets: a cusp, and the slit that it is seen from inside. It
   is legal only if `κ_rel` is clear of zero, and is then stored as the

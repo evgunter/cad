@@ -1,9 +1,10 @@
 //! **An edge is a crease where its faces part past the band over the
-//! narrower one's run** (`crates/topo/README.md`, tier 3), read on whole
-//! bodies through `validate_geometric`.
+//! shorter one's run** (`crates/topo/README.md`, tier 3), read on whole
+//! bodies through `validate_geometric`. A face's run is read as how far the
+//! face gets from the edge's line anywhere.
 //!
 //! The parting is the greatest of `sin θ·s − ½|κ_rel|·s²` over the
-//! narrower face's run `R`: `sin θ·R` where nothing bends, `sin²θ/2|κ_rel|`
+//! shorter run `R`: `sin θ·R` where nothing bends, `sin²θ/2|κ_rel|`
 //! where a bend turns the faces back inside it. Each row states its own.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -14,7 +15,7 @@ use geom_core::{Point2, Point3, Size, Tol, Vec3};
 use profile::{Profile, SketchPlane};
 use sweep::{ExtrudeError, ExtrudeSide, Extrusion, extrude};
 use topo::construction::{Construct as _, Rechart};
-use topo::{Body, EdgeKey, ValidationError};
+use topo::{AtRestBody, Body, EdgeKey, ValidationError};
 
 /// A unit-high prism over straight walls, each edge stored as its faces'
 /// intersection.
@@ -47,15 +48,44 @@ fn upright(body: &Body<f64>, (x, y): (f64, f64)) -> EdgeKey {
         .expect("an upright edge over the point")
 }
 
-/// The edges a verdict's findings name.
-fn named(verdict: Result<(), Vec<ValidationError>>, edge: EdgeKey) -> bool {
-    verdict
-        .expect_err("a finding")
-        .iter()
-        .any(|finding| format!("{finding:?}").contains(&format!("{edge:?}")))
+/// Whether a verdict refuses `edge` because its two faces are not shown to
+/// part past the band: the wedge's own reading, asked by check 4 of an
+/// edge whatever it states, or by check 2 of one stated as a crossing.
+fn parts_in_band(verdict: &Result<(), Vec<ValidationError>>, edge: EdgeKey) -> bool {
+    use geom_brep::{CertCheck, CertifyError, DIHEDRAL_WEDGE_ROWS, recourse::Refused};
+    let wedge = |cause: &geom_core::Indeterminate| {
+        [DIHEDRAL_WEDGE_ROWS.name, DIHEDRAL_WEDGE_ROWS.straddle]
+            .iter()
+            .any(|row| cause.predicate == Some(row.key()))
+    };
+    let findings = verdict.as_ref().expect_err("a finding");
+    findings.iter().any(|finding| match finding {
+        ValidationError::SliverDihedral {
+            edge: at,
+            check: topo::WedgeCheck::Dihedral,
+            cause,
+        } => *at == edge && wedge(cause),
+        ValidationError::EdgeCertification { edge: at, error } => {
+            *at == edge
+                && match error {
+                    CertifyError::NotTransverse {
+                        verdict: Refused::Zero(_),
+                        ..
+                    } => true,
+                    CertifyError::Escalated {
+                        check: CertCheck::Transversality,
+                        cause,
+                        ..
+                    } => wedge(cause),
+                    _ => false,
+                }
+        }
+        _ => false,
+    })
 }
 
-/// **A strip inside the band is no crease.** A wall `100ε` wide beside a
+/// **A strip inside the band is no crease**, where the strip is all there
+/// is of the face. A wall `100ε` wide beside a
 /// unit one, at `sin θ = 5e-5`: they part by `ε/200` over the strip.
 /// Over the unit wall they would part by `5e-5`.
 #[test]
@@ -73,7 +103,8 @@ fn a_strip_within_the_band_of_its_neighbours_plane_is_no_crease() {
         tol,
     );
     let edge = upright(&body, (0.0, 0.0));
-    assert!(named(topo::validate_geometric(&body, tol), edge));
+    let verdict = topo::validate_geometric(&body, tol);
+    assert!(parts_in_band(&verdict, edge), "{verdict:?}");
 }
 
 /// The strip at an angle its width shows, a slope of `0.5`, and one a
@@ -96,6 +127,84 @@ fn a_strip_that_parts_past_the_band_is_a_crease() {
         );
         assert_eq!(topo::validate_geometric(&body, tol), Ok(()));
     }
+}
+
+/// The box between two corners.
+fn brick(from: [f64; 3], to: [f64; 3], tol: Tol) -> AtRestBody<f64> {
+    let body = topo::test_support::mapped_cube::<f64>(
+        move |x, y, z| {
+            let at = |k: usize, s: f64| from[k] + (to[k] - from[k]) * s;
+            Point3::new(at(0, x), at(1, y), at(2, z))
+        },
+        tol,
+    );
+    topo::finish(topo::Built::of(body), tol).expect("a box")
+}
+
+/// `body` less the box between two corners.
+fn less(body: &AtRestBody<f64>, from: [f64; 3], to: [f64; 3], tol: Tol) -> AtRestBody<f64> {
+    match topo::subtract(body, &brick(from, to, tol), tol) {
+        Ok(topo::BooleanResult::Body(cut)) => cut.body,
+        other => panic!("the cut leaves a body: {other:?}"),
+    }
+}
+
+/// **The gap, pinned as it reads today**
+/// (`work/restfront/a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end.md`):
+/// a body the principle refuses, and check 4 passes. Whoever closes the
+/// gap turns the second reading round.
+///
+/// Two unit walls lean `5e-5` off one plane, so
+/// they part by `5e-5`. One is cut back to a strip `100ε` wide beside the
+/// edge over all but a tenth of its length, where it parts from the
+/// other's plane by `ε/200`; and then the other is cut away beside that
+/// tenth, so that the edge left has the strip beside it all along, and a
+/// wall lowered by `ε` slides the edge `ε/5e-5 = 2e4·ε` along, off the
+/// strip. The strip's face is a metre wide past the edge's end, and answers
+/// with that. The first body keeps a tenth of its edge under any such move,
+/// and is rightly passed.
+#[test]
+fn a_crease_a_slide_takes_off_its_strip_passes_today() {
+    let tol = Tol::witness();
+    let (width, slope) = (100.0 * tol.eps(), 5e-5);
+    let wedge = swept(
+        &[
+            (-1.0, 0.0),
+            (0.0, 0.0),
+            (1.0, slope),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+        ],
+        None,
+        tol,
+    )
+    .expect("two unit walls part");
+    let one = less(&wedge, [width, -1.0, 0.1], [2.0, 2.0, 2.0], tol);
+    assert_eq!(topo::validate_geometric(&one, tol), Ok(()));
+    let both = less(&one, [-2.0, -1.0, -1.0], [0.0, 2.0, 0.1], tol);
+    assert_eq!(topo::validate_geometric(&both, tol), Ok(()));
+}
+
+/// **A millimetre's edge between two long leaning faces is a crease**: the
+/// needle whose long edges run ten metres and fall `500ε` over them, its
+/// short edges leaning on them. The long faces lean together, so a slide
+/// within the band moves the short edge along both and leaves it on them.
+#[test]
+fn a_short_edge_between_long_leaning_faces_is_a_crease() {
+    let tol = Tol::witness();
+    let edges = [
+        [10.0, 1.0, -500.0 * tol.eps()],
+        [0.2e-3, 1e-3, 0.0],
+        [0.0, 0.0, 1e-3],
+    ];
+    let needle = topo::test_support::mapped_cube::<f64>(
+        move |u, v, w| {
+            let at = |k: usize| u * edges[0][k] + v * edges[1][k] + w * edges[2][k];
+            Point3::new(at(0), at(1), at(2))
+        },
+        tol,
+    );
+    assert_eq!(topo::validate_geometric(&needle, tol), Ok(()));
 }
 
 /// The angle the rows' round wall leaves the flat at, and its radius, a
@@ -224,7 +333,7 @@ fn a_joint_just_off_tangent_on_a_small_radius_refuses_at_every_description() {
     for width in [1.0, 100.0 * tol.eps()] {
         let (body, edge) = rounded(width, tol);
         let verdict = topo::validate_geometric(&body, tol);
-        assert!(named(verdict.clone(), edge), "{width:e}: {verdict:?}");
+        assert!(parts_in_band(&verdict, edge), "{width:e}: {verdict:?}");
         let stated = body
             .get_curve_geom(body.get_edge(edge).unwrap().curve)
             .unwrap()
@@ -254,11 +363,11 @@ fn a_joint_just_off_tangent_on_a_small_radius_refuses_at_every_description() {
     }
 }
 
-/// The loop over [`outline`] or its like, `bulged` its one arc's side
-/// and bulge, extruded to a unit.
+/// The loop over [`outline`] or its like, `bulged` the side and bulge of
+/// its one arc where it has one, extruded to a unit.
 fn swept(
     outline: &[(f64, f64)],
-    bulged: (usize, f64),
+    bulged: Option<(usize, f64)>,
     tol: Tol,
 ) -> Result<topo::AtRestBody<f64>, ExtrudeError> {
     let ring = profile::test_support::bulge_loop(
@@ -266,7 +375,9 @@ fn swept(
             .iter()
             .enumerate()
             .map(|(i, &(x, y))| {
-                let bulge = if i == bulged.0 { bulged.1 } else { 0.0 };
+                let bulge = bulged
+                    .filter(|&(side, _)| side == i)
+                    .map_or(0.0, |(_, b)| b);
                 (Point2::new(x, y), bulge)
             })
             .collect(),
@@ -286,16 +397,25 @@ fn swept(
 fn an_extrude_refuses_a_joint_just_off_tangent_on_a_small_radius() {
     let tol = Tol::witness();
     let bulge = ((FRAC_PI_2 - OFF) / 4.0).tan();
-    let refused = swept(&outline(1.0), (1, bulge), tol);
+    let refused = swept(&outline(1.0), Some((1, bulge)), tol);
     let Err(ExtrudeError::SliverJoin {
         loop_index: 0,
         escalation,
         ..
-    }) = refused
+    }) = &refused
     else {
         panic!("the joint refuses: {refused:?}")
     };
     assert_eq!(escalation.rung(), geom_brep::WedgeRung::Wedge);
+    let text = refused
+        .expect_err("matched above")
+        .render(geom_brep::recourse::Reading::Build);
+    assert!(
+        text.contains("shown to part by only")
+            && text.contains(".fillet(r)")
+            && !text.contains("parameter box"),
+        "it says how far the faces part and what cures it: {text}"
+    );
 }
 
 /// **A right angle beside a small radius is a crease**: a round wall of
@@ -313,7 +433,7 @@ fn a_right_angle_beside_a_small_radius_is_a_crease() {
             (-r, r + 1.0),
             (-r - 1.0, r + 1.0),
         ],
-        (1, (PI / 8.0).tan()),
+        Some((1, (PI / 8.0).tan())),
         tol,
     )
     .expect("the joint is a corner");

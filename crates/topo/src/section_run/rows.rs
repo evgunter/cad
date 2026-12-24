@@ -58,6 +58,40 @@ fn circle<T: Decide>(radius: f64) -> Edge<T> {
     )
 }
 
+/// The arc of `radius` about `centre`, `sweep` round from the angle `from`.
+fn arc(centre: [f64; 2], radius: f64, from: f64, sweep: f64) -> Edge<f64> {
+    let (u, v) = (
+        direction([from.cos(), from.sin()]),
+        direction([-from.sin(), from.cos()]),
+    );
+    let radius = Size::new(radius).unwrap();
+    (
+        Curve3::circle(placed(centre), u.cross(v), radius, u),
+        (0.0, sweep),
+    )
+}
+
+/// A closed cubic spline whose ends meet in a corner of about 37°.
+fn spline_tongue() -> Edge<f64> {
+    let corners: Vec<Point3<f64>> = [
+        [0.0, 0.0],
+        [1.0, 0.0],
+        [2.0, 0.5],
+        [2.0, 1.8],
+        [1.2, 1.6],
+        [0.8, 0.6],
+        [0.0, 0.0],
+    ]
+    .into_iter()
+    .map(placed)
+    .collect();
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0, 4.0, 4.0];
+    let weights = vec![1.0; corners.len()];
+    let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+    let curve = NurbsCurve3::new(knots, corners, weights).unwrap();
+    (Curve3::Nurbs(std::sync::Arc::new(curve)), (0.0, 4.0))
+}
+
 /// A closed cubic spline with no crease, its ends one point.
 fn spline_loop() -> Edge<f64> {
     let corners: Vec<Point3<f64>> = [
@@ -215,22 +249,86 @@ fn a_closed_splines_face_runs_across_it() {
     }
 }
 
+/// **Beside a corner where an edge meets itself the run is the corner's**:
+/// the edge comes back past its own end within the length it is clear of
+/// the plane over going on. Red where only the way on is read.
+#[test]
+fn a_closed_edges_corner_ends_the_run_beside_it() {
+    let edges = [spline_tongue()];
+    for part in [0.003, 0.01, 0.03, 0.97, 0.99, 0.997] {
+        let (read, truth) = (run(&edges, 0, part), sampled(&edges, 0, part));
+        assert!(
+            read <= truth * (1.0 + 1e-9) && read >= 0.5 * truth,
+            "{part}: {read:e} against {truth:e}"
+        );
+    }
+}
+
+/// **A side lying in the plane across the edge ends the run**, whichever
+/// way its rounding, and its neighbours', falls: a notch whose one wall
+/// stands over the station, its foot 0.3 off, at many places.
+#[test]
+fn a_wall_in_the_plane_across_the_edge_ends_the_run() {
+    for k in 0..200 {
+        let x = 0.5 + 0.005 * f64::from(k);
+        let edges = polygon::<f64>(&[
+            [0.0, 0.0],
+            [2.0, 0.0],
+            [2.0, 1.0],
+            [x, 1.0],
+            [x, 0.3],
+            [0.2, 0.3],
+            [0.2, 1.0],
+            [0.0, 1.0],
+        ]);
+        let read = run(&edges, 0, x / 2.0);
+        assert!((0.299..=0.3 + 1e-9).contains(&read), "at {x}: {read:e}");
+    }
+}
+
+/// **A boundary that ends no section reads a run of nothing**: one side
+/// alone bounds no face, and a run no crossing ends is one that was missed.
+#[test]
+fn a_run_no_crossing_ends_is_nothing() {
+    assert_eq!(run(&[segment::<f64>([0.0, 0.0], [1.0, 0.0])], 0, 0.5), 0.0);
+}
+
 /// The run is never past the nearest crossing of any of the boundaries,
-/// from any of their edges.
+/// from any of their edges. The truth is sampled from above, at the
+/// farther end of the chord the plane is crossed on, so the reading is
+/// held to it to its rounding.
 #[test]
 fn no_run_is_past_the_boundarys_nearest_crossing() {
-    let boundaries: [Vec<Edge<f64>>; 4] = [
+    let half = core::f64::consts::PI;
+    let boundaries: [Vec<Edge<f64>>; 7] = [
         polygon(&[[0.0, 0.0], [1.0, 0.0], [1.3, 0.7], [0.4, 0.2], [0.1, 0.9]]),
         polygon(&[[0.0, 0.0], [2.0, 0.0], [2.0, 0.01], [0.0, 0.02]]),
         vec![circle(1.0), circle(0.3)],
         vec![spline_loop(), circle(0.25)],
+        // A half disc, a sector of a ring, and a ring its rims in arcs.
+        vec![
+            arc([0.0, 0.0], 1.0, 0.0, half),
+            segment([-1.0, 0.0], [1.0, 0.0]),
+        ],
+        vec![
+            segment([0.5, 0.0], [1.0, 0.0]),
+            arc([0.0, 0.0], 1.0, 0.0, half / 2.0),
+            segment([0.0, 1.0], [0.0, 0.5]),
+            arc([0.0, 0.0], 0.5, 0.0, half / 2.0),
+        ],
+        vec![
+            arc([0.0, 0.0], 1.0, 0.0, half),
+            arc([0.0, 0.0], 1.0, half, half),
+            arc([0.1, 0.0], 0.4, 0.0, 2.0),
+            arc([0.1, 0.0], 0.4, 2.0, 2.0 * half - 2.0),
+        ],
     ];
     for (b, edges) in boundaries.iter().enumerate() {
         for own in 0..edges.len() {
             for part in [0.03, 0.21, 0.5, 0.77, 0.94] {
                 let (read, truth) = (run(edges, own, part), sampled(edges, own, part));
                 assert!(
-                    read > 0.0 && read <= truth * (1.0 + 1e-3),
+                    read > 0.0 && read <= truth * (1.0 + 1e-9),
                     "boundary {b}, edge {own} at {part}: {read:e} against {truth:e}"
                 );
             }

@@ -336,6 +336,19 @@ mod tests {
             None,
             "no seam by identity"
         );
+        // An edge the wall uses twice bounds no section of it.
+        let rim = crate::section_run::Rim::of(&body, sides.plus.face).expect("a certified rim");
+        let station = geom_brep::Station::on(
+            body.proven_edge(edge)
+                .certified()
+                .expect("certified")
+                .carrier(),
+            0.5,
+        );
+        assert!(
+            rim.run_across(edge, &station).is_none(),
+            "a doubled edge is no side of its face"
+        );
         let verdict = super::edge_wedge(&body, edge, band).expect("the edge is read");
         assert!(
             matches!(

@@ -122,6 +122,7 @@ DEFINITION_HOMES=(
 # `path count why` — one entry per file that may call the door, with the
 # number of calls it makes.
 DOOR_ALLOWLIST=(
+  'crates/sweep/src/swept.rs 1 a sliver join sentence: the lower end of a straddle of two readings is printed as how far the faces are shown to part, in the refusal and nothing else'
   'crates/pncad-py/src/escalation.rs 1 the Python escalation payload: the numbers become the exception fields margin, margin_low and margin_high'
   'crates/step-import/src/interpret.rs 1 the import door ambiguity sentence: the number becomes the distance and the ε_in that would decide it, printed in the refusal, and chooses only which levers the ending names (its text), never what the import does'
 )

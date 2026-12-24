@@ -31,7 +31,7 @@ crates/geom-brep/src/pair_section.rs 1
 crates/geom-brep/src/pair_section/gap.rs 3
 crates/geom-brep/src/pair_section/spline_implicit/sides.rs 1
 crates/geom-brep/src/pair_section/winds.rs 2
-crates/geom-brep/src/parting.rs 2
+crates/geom-brep/src/face_parting.rs 2
 crates/geom-brep/src/pcurve_cache.rs 7
 crates/geom-brep/src/pcurve_cache/closed_bound.rs 2
 crates/geom-brep/src/pcurve_cache/envelope_lemma_fuzz.rs 1

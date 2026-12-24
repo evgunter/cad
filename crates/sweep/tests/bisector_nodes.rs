@@ -1081,7 +1081,7 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
                             // refuses it at tier 3, its width in the zero.
                             Want::PastThePierce if capped && keeps_the_lune(what, order, op) => {
                                 assert!(
-                                    narrow(&r, true),
+                                    narrow(&r, delta, true),
                                     "{cut}: the cap's lune, narrower than the zero, got {r:?}"
                                 );
                             }
@@ -1167,12 +1167,27 @@ fn keeps_the_lune(what: &str, order: &str, op: &str) -> bool {
     op == "∪" || (op == "∖" && (what == "A's cap") == (order == "A, B"))
 }
 
-/// Whether `r` refuses at the result's gate with every finding the lune's
-/// own width, `δ²/2`: a tie at its tip read narrow (`TieRefused::Narrow`),
-/// in the zero where `zero`, else in band; or an edge of it whose two
-/// faces part by no more than that width, so that check 4 reads no crease
-/// there and check 2 no crossing.
-fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> bool {
+/// The lune's width where its cap stands `delta` off the node, `δ²/2`: the
+/// sagitta of a unit rod's circle over the half chord `δ`.
+fn lune(delta: f64) -> f64 {
+    delta * delta / 2.0
+}
+
+/// Whether `r` refuses at the result's gate with every finding the width
+/// of the lune the cap stands `delta` off its node to leave: a tie at its
+/// tip read narrow (`TieRefused::Narrow`), in the zero where `zero`, else in
+/// band; or an edge of it whose two faces are shown to part by no more
+/// than that width ([`lune`]), so that check 4 reads no crease there and
+/// check 2 no crossing.
+fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, delta: f64, zero: bool) -> bool {
+    // The least the faces are shown to part by, off the finding's margin.
+    let within = |margin: geom_core::MarginDiag| {
+        use geom_core::ErrorTextReading::{Enclosure, Value};
+        match margin.diagnostic_f64_for_error_text() {
+            Value(least) | Enclosure { lo: least, .. } => least <= lune(delta) * (1.0 + 1e-6),
+            geom_core::ErrorTextReading::Invalid => false,
+        }
+    };
     let Err(topo::BooleanError::ResultInvalid { findings }) = r else {
         return false;
     };
@@ -1185,16 +1200,24 @@ fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> boo
                     matches!(cause, topo::TieRefused::Narrow(topo::TieGap::InBand(_)))
                 }
             }
-            topo::ValidationError::SliverDihedral { .. }
+            topo::ValidationError::SliverDihedral { cause, .. }
             | topo::ValidationError::EdgeCertification {
                 error:
-                    geom_brep::CertifyError::NotTransverse { .. }
-                    | geom_brep::CertifyError::Escalated {
+                    geom_brep::CertifyError::Escalated {
                         check: geom_brep::CertCheck::Transversality,
+                        cause,
                         ..
                     },
                 ..
-            } => true,
+            } => within(cause.margin),
+            topo::ValidationError::EdgeCertification {
+                error:
+                    geom_brep::CertifyError::NotTransverse {
+                        verdict: geom_brep::recourse::Refused::Zero(read),
+                        ..
+                    },
+                ..
+            } => within(read.margin),
             _ => false,
         })
 }
@@ -1543,7 +1566,7 @@ fn a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it() {
                         let cut = format!("{what} δ = {d:e}, {pose} ({order}), {op}");
                         if d == 1e-4 && at_witness && keeps_the_lune(what, order, op) {
                             let zero = d * d / 2.0 <= band.zero();
-                            assert!(narrow(&r, zero), "{cut}: the cap's lune, got {r:?}");
+                            assert!(narrow(&r, d, zero), "{cut}: the cap's lune, got {r:?}");
                             continue;
                         }
                         let out = match r {

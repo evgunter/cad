@@ -1,10 +1,9 @@
 //! **How far a face runs straight across one of its own edges**, from
-//! below, at a station: a point the face reaches, and so a reading of its
-//! run from below ([`geom_brep::ReadRun::run_at`]). It serves where the
-//! face's boundary keeps to the edge's own carrier, so that the farthest
-//! of it from there says nothing: a face bounded by one closed spline, a
-//! sliver between two arcs near one circle. How wide the face is beside
-//! the edge it does not say, and nothing reads it for that.
+//! below, at a station: the second of the two readings of its run
+//! ([`geom_brep::ReadRun::run_at`]). It serves where the face's boundary
+//! keeps to the edge's own carrier, so that the farthest of it from there
+//! says nothing: a face bounded by one closed spline, a sliver between
+//! two arcs near one circle.
 //!
 //! # The bound
 //!
@@ -171,14 +170,7 @@ impl<T: Decide> Rim<T> {
             .edges
             .iter()
             .filter(|edge| edge.key != own.key)
-            .map(|edge| match (own.carrier.conic(), edge.carrier.conic()) {
-                // On the edge's own conic, which meets the plane at the
-                // station and at one point more.
-                (Some(conic), Some(other)) if one_conic(conic, other) => {
-                    RimEdge::conic_meeting(conic, station).0
-                }
-                _ => nearest(&edge.pieces),
-            })
+            .map(|edge| nearest(&edge.pieces))
             .fold(far, T::min);
         let again = match own.carrier.conic() {
             Some(conic) => own.conic_again(conic, station),
@@ -210,19 +202,6 @@ fn counted<T: Decide>(gap: T, at: T) -> T {
     }
 }
 
-/// Whether two conics are stored as one, each number the same expression:
-/// two arcs of one circle drawn over a box, whose pieces, each a box of its
-/// own, cannot be told apart near where the arcs meet. No answer at a
-/// scalar that carries no expression, where pieces are read.
-fn one_conic<T: Decide>(a: &dyn Conic<T>, b: &dyn Conic<T>) -> bool {
-    a.same_content_by(b, &|x, y| {
-        (x - y)
-            .expression()
-            .and_then(geom_core::Expression::proves_zero)
-            .is_some()
-    })
-}
-
 /// What a range along a direction is padded by, relative to its own
 /// size, before a piece is read clear of the plane: well over the
 /// rounding of the reading at `f64`, and nothing at a certified scalar.
@@ -240,18 +219,6 @@ impl<T: Decide> RimEdge<T> {
     /// whose product is the constant `|r × c′|`. A crossing a rounding
     /// past the edge's end counts as the edge's.
     fn conic_again(&self, conic: &dyn Conic<T>, station: &Station<T>) -> T {
-        let (again, u) = Self::conic_meeting(conic, station);
-        let (start, end) = self.span;
-        let t = station.param();
-        // Past the edge's end going on, and short of its start coming back.
-        let past = (u - (end - t)).min((start - t) + T::tau() - u);
-        counted(past - T::tau() * T::from_f64(ROUNDING), again)
-    }
-
-    /// The conic's other meeting with the plane across it at `station`
-    /// ([`Self::conic_again`]): how far off, and the parameter gone round
-    /// to it.
-    fn conic_meeting(conic: &dyn Conic<T>, station: &Station<T>) -> (T, T) {
         let two = T::integer(2);
         let t = station.param();
         let c1 = station.tangent();
@@ -261,7 +228,13 @@ impl<T: Decide> RimEdge<T> {
         let again = two * v * a * b / (v.powi(2) + k.powi(2));
         // atan2: harmonic — the harmonic's other zero, read once
         let u = two * v.atan2(k);
-        (again * (T::one() - T::from_f64(ROUNDING)), u)
+        let (start, end) = self.span;
+        // Past the edge's end going on, and short of its start coming back.
+        let past = (u - (end - t)).min((start - t) + T::tau() - u);
+        counted(
+            past - T::tau() * T::from_f64(ROUNDING),
+            again * (T::one() - T::from_f64(ROUNDING)),
+        )
     }
 
     /// The edge's own parameters past the window about `station` in which

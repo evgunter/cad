@@ -5441,7 +5441,11 @@ pub enum BooleanError {
     /// finished bodies, so no finding is carried in from an operand:
     /// each is a defect in what the door built, a wrong verdict of the
     /// validator's own, a reading in band its family's lever reaches, or
-    /// a reading the kernel has not built an act for. A refusal every
+    /// a reading the kernel has not built an act for. A thin operand comes
+    /// here by the third: the cut leaves a face that gets no farther from
+    /// one of its edges than the band, so the two faces there part in band
+    /// ([`crate::ValidationError::SliverDihedral`], which says so in its
+    /// own words), where each operand's whole face had a run to spare. A refusal every
     /// finding of which is the census reading a recorded pair in band is
     /// not this but [`Self::Escalated`] with [`BooleanDecision::Census`]
     /// ([`crate::NotFinished::census_escalation`]).
@@ -5626,8 +5630,9 @@ pub enum BooleanError {
     /// re-pairing is not built.
     ///
     /// A definite finding at the finished-body gate is otherwise a kernel
-    /// defect (`ResultInvalid`, DESIGN.md `[coincidence.booleans]`). This
-    /// one is not: the operands are valid and their answer is defined,
+    /// defect (`ResultInvalid`, DESIGN.md `[coincidence.booleans]`), where
+    /// a finding in band is the input's own (a thin operand's sliver of a
+    /// result). This definite one is not a defect: the operands are valid and their answer is defined,
     /// and the kernel has not built it, so it is the typed refusal naming
     /// its blocker that DESIGN.md `[loud-failure]` gives valid input the
     /// kernel has not built yet.

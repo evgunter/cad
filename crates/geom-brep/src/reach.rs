@@ -58,18 +58,18 @@ pub trait ReadAbove<T: Real> {
 }
 
 /// **Reads the shorter run of an edge's two faces**, what the edge's
-/// class is metered over ([`mod@crate::face_parting`], "The run"). A
-/// face's run is how far the face gets from the edge, wherever along the
-/// edge it does. Each length here is the lesser of the two faces'.
+/// class is metered over ([`mod@crate::face_parting`], "The run", which
+/// says what it does not see). A face's run is how far the face gets from
+/// the edge's line anywhere, or straight across the edge at a station.
+/// Each length here is the lesser of the two faces'.
 pub trait ReadRun<T: Real> {
     /// The run from below, each face's by the farthest a point of its
     /// boundary stands from the edge's carrier, whole.
     fn run(&self) -> Lever<T>;
     /// The run from below, each face's the greater of [`Self::run`]'s
     /// reading and how far the face goes straight across the edge at
-    /// `station`. The second is one more point the face reaches, for a
-    /// face whose boundary keeps to the edge's own carrier, and no claim
-    /// about the face's width there. Asked only where [`Self::run`] does
+    /// `station`, which serves a face whose boundary keeps to the edge's
+    /// own carrier. Asked only where [`Self::run`] does
     /// not settle a crease.
     fn run_at(&self, station: &crate::Station<T>) -> Lever<T>;
     /// The run from above, or `None` where nothing bounds it.

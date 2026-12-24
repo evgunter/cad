@@ -94,6 +94,69 @@ fn a_spheres_cap_and_the_rest_of_it_run_the_rims_radius() {
     }
 }
 
+/// **The run from above is no less than the face goes straight across
+/// it**: a cap's whole diameter from its rim, and a cut rod's from the tip
+/// of the ellipse that ends it, past the radius either is known to run
+/// from below; and a brick's own width from each of its edges.
+#[test]
+fn a_run_from_above_holds_the_chord_across_the_face() {
+    let band = Band::linear(Tol::witness()).expect("a band");
+    let above = |body: &Body<f64>, key| {
+        let reach = topo::edge_wedge_reach(body, key, band)?;
+        ReadRun::above(&reach).map(geom_core::Lever::length)
+    };
+    let tol = Tol::witness();
+    let rod = extruded(
+        SketchPlane::xy(),
+        vec![bulge_loop(
+            arc_polygon(2, 1.0, Point2::new(0.0, 0.0))
+                .into_iter()
+                .collect(),
+        )],
+        9.0,
+        tol,
+    );
+    let slant = topo::test_support::split_plane(
+        geom_core::Point3::new(0.0, 0.0, 4.5),
+        geom_core::Vec3::new(1.0, 0.0, 1.0),
+        tol,
+    );
+    let rod = topo::finish(topo::Built::of(rod), tol).expect("a rod");
+    let cut = topo::split(&rod, &slant, tol).expect("the rod is cut");
+    let mut seen = [false; 2];
+    for half in [cut.above.body(), cut.below.body()] {
+        let half = half.expect("a half of the rod");
+        for (key, _) in half.edges() {
+            let edge = half.edge(key).expect("live");
+            let (kind, chord) = match edge.certified().expect("certified").carrier() {
+                Curve3::Circle(_) => (0, 2.0),
+                Curve3::Ellipse(_) => (1, 2.0 * 2.0_f64.sqrt()),
+                _ => continue,
+            };
+            seen[kind] = true;
+            let read = above(half, key).expect("a cover bounds the faces");
+            assert!(read >= chord - 1e-12, "{key:?}: {read:e} under {chord}");
+        }
+    }
+    assert_eq!(seen, [true; 2], "a circle's rim and an ellipse's");
+    let size = [0.3, 0.7, 1.1];
+    let brick = topo::test_support::mapped_cube::<f64>(
+        move |x, y, z| geom_core::Point3::new(size[0] * x, size[1] * y, size[2] * z),
+        tol,
+    );
+    for (key, _) in brick.edges() {
+        let edge = brick.edge(key).expect("live");
+        let along = edge.certified().expect("certified").carrier().tangent(0.0);
+        let along = [along.x, along.y, along.z];
+        let width = (0..3)
+            .filter(|&k| along[k].abs() < 0.5)
+            .map(|k| size[k])
+            .fold(f64::MAX, f64::min);
+        let read = above(&brick, key).expect("a cover bounds the faces");
+        assert!(read >= width - 1e-12, "{key:?}: {read:e} under {width}");
+    }
+}
+
 /// **A face with a hole is not raised, however near its rim the hole is**:
 /// a thin annulus runs its width, and a disc with a small hole beside its
 /// rim no further than the hole's far side, or its width from the hole.

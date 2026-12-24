@@ -1097,9 +1097,12 @@ pub fn apex_pyramid_kept(
 }
 
 /// The ring of a [`posed_crown`] with a thin fin: two faces folded at
-/// a short edge 1 mm long, risen 2° between corners 1e-4° apart, so a
-/// reference halfway along one fin face lies on the other's plane
-/// within the band and inside its sector. With its bottom
+/// a short edge 1 mm long, risen 2° between corners 8e-4° apart. The
+/// ridge's end parts from either face's plane by 1.4e-8, clear of the
+/// band at ε `1e-9`, so what an operation leaves of the fin's faces above
+/// the crown's top is still a crease; a reference halfway up one fin face
+/// lies half as far off the other's plane, within the band, and inside
+/// its sector. With its bottom
 /// [`FIN_BOTTOM`] it lies inside the block `[1, 2] × [0.5, 1.5] ×
 /// [0.3, 1.5]`.
 #[must_use]
@@ -1111,8 +1114,8 @@ pub fn fin() -> Vec<[f64; 3]> {
     };
     vec![
         sph(0.0, 0.0, 0.4),
-        sph(5e-5, 2.0, 1e-3),
-        sph(1e-4, 0.0, 0.4),
+        sph(4e-4, 2.0, 1e-3),
+        sph(8e-4, 0.0, 0.4),
         sph(120.0, -15.0, 0.4),
         sph(240.0, 10.0, 0.4),
     ]
@@ -1123,7 +1126,7 @@ pub fn fin() -> Vec<[f64; 3]> {
 /// and back out, so it is a slit polygon. No single-apex bottom fan over
 /// it is a solid at the band. From off the slit's bearing, the fan's face
 /// on a long fin edge leans across the slit and cuts through the faces
-/// beyond. From on it, that face holds `MEET` within about `9e-10` of its
+/// beyond. From on it, that face holds `MEET` within about `7e-9` of its
 /// plane, so the census reads the fin's edges in band of it at ε `1e-9`.
 /// So the lid closes the slit, and the bottom fans to the ring without
 /// the slit's inner corner. That ring is star-shaped about this point, and
@@ -1158,7 +1161,7 @@ pub fn fin_crown_body(pose: &Pose, tol: Tol) -> Body<f64> {
     let off = |q: [f64; 3]| pose.at([0, 1, 2].map(|k| MEET[k] + q[k]));
     let outer: Vec<_> = [0, 2, 3, 4].iter().map(|&k| ring[k]).collect();
     let (c0, c2) = (off(ring[0]), off(ring[2]));
-    // A face that holds both mouth corners is pinned by that 7e-7 edge,
+    // A face that holds both mouth corners is pinned by that 6e-6 edge,
     // where Newell's centroid sum cancels to about 1e-11: it takes the
     // plane through its corner at `c0`, where its two edges meet square.
     let plane_of = |corners: &[Point3<f64>]| {

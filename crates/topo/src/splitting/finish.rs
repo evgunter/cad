@@ -3527,7 +3527,8 @@ mod smooth_arm_rows {
     }
 
     /// **A refused material pairing ends as the pairing, offering a
-    /// tolerance that decides it.** The neighbour is a unit cylinder
+    /// tolerance that decides the pairing**, and not every question after
+    /// it. The neighbour is a unit cylinder
     /// along the edge, tilted about it so its normal leans `tilt` off the
     /// section's: arm 1, pairing margin `m = cos tilt`, and a wedge of no
     /// more than `sin tilt` over the half unit the neighbour runs. Each row

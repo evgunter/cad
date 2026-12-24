@@ -3534,7 +3534,8 @@ mod tests {
 /// tangency band is the same angle at a point and over a stretch). The
 /// cone has half-angle 0.5 and its apex at the origin; a plane through
 /// the apex is turned by `θ` about the ruling `(sin α, 0, cos α)`, at
-/// reach 1 in the witness band. D1 meters `sin θ · r(t)`, `r` the
+/// reach 1 in the witness band. Over a reach that reads no face's run D1
+/// meters `sin θ · r(t)`, `r` the
 /// parallel radius, `0.479·t` along the ruling; the reader decides the
 /// same margin over each piece of its cover. The angles are review
 /// delta2's at `ε = 1e-9`, scaled with the run's ε ([`tilt`]).

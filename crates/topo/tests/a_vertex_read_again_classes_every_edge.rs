@@ -847,7 +847,7 @@ fn every_edge_a_vertex_read_again_reads_is_classed_against_the_germ() {
         // The fin, bare and as a void buried in the block, each against
         // pyramids standing and hanging at three bearings. A pyramid
         // hanging at 10° refuses `CrossingInsertion` in every op, as on
-        // main, so it is left out. The fin's fold is 1e-4° wide, and the
+        // main, so it is left out. The fin's fold is 8e-4° wide, and the
         // dented crown below is dented 3e-7, both in band at ε = 1e-6,
         // where neither crown builds; each is read where it builds.
         let fin_builds = Band::linear(t()).unwrap().zero() < 1e-8;

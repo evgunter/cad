@@ -308,14 +308,33 @@ pub(crate) fn centre_on_material_side(canonical_turn: ArcSweep) -> bool {
     matches!(canonical_turn, ArcSweep::Ccw)
 }
 
-/// A sliver join's or rim's sentence, `what` naming the edge, by the
-/// rung of its wedge that escalated: the class could call it neither a
-/// corner nor smooth; the rest leave a question of its corner or of its
-/// smooth faces undecided, in the coincidence levers its payload's own
-/// sentence ends in.
+/// What cures a join of two walls whose class is in band: the profile's
+/// tangency made exact, by the door that computes one, or a move.
+pub(crate) const JOIN_LEVERS: &str = concat!(
+    "make the tangency exact (the PATHS .fillet(r) door computes it), or ",
+    geom_core::move_lever!(@words "so the walls clearly part")
+);
+
+/// What cures a rim whose class is in band: the wall and the cap are not
+/// the profile's to make tangent, so a move.
+pub(crate) const RIM_LEVERS: &str =
+    geom_core::move_lever!("so the wall and the cap meet either clearly creased or clearly smooth");
+
+/// A sliver join's or rim's sentence, `what` naming the edge and `levers`
+/// what cures it, by the rung of its wedge that escalated: the class could
+/// call it neither a corner nor smooth; the rest leave a question of its
+/// corner or of its smooth faces undecided, in the coincidence levers its
+/// payload's own sentence ends in.
+///
+/// The class is read by how far the two faces part over the shorter one,
+/// and says that. Where a reading from below and one from above disagree
+/// (the class's straddle) their hull is no enclosure of one number, and no
+/// smaller parameter box brings them together: the sentence gives how far
+/// the faces are shown to part, and the levers alone.
 pub(crate) fn sliver_text(
     f: &mut core::fmt::Formatter<'_>,
     what: &str,
+    levers: &str,
     escalation: geom_brep::WedgeEscalation,
 ) -> core::fmt::Result {
     use geom_brep::WedgeRung;
@@ -324,10 +343,38 @@ pub(crate) fn sliver_text(
         .station()
         .map_or_else(String::new, |i| format!(" at sample {i}"));
     let question = match escalation.rung() {
-        WedgeRung::Arm | WedgeRung::Wedge => {
+        WedgeRung::Arm => {
             return write!(
                 f,
                 "{what} is neither a definite corner nor definitely smooth{at}: {source}"
+            );
+        }
+        WedgeRung::Wedge => {
+            use geom_core::ErrorTextReading;
+            write!(
+                f,
+                "{what} is neither a definite corner nor definitely smooth{at}: "
+            )?;
+            let straddle = source.predicate == Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle.key());
+            if let (true, ErrorTextReading::Enclosure { lo, .. }) =
+                (straddle, source.margin.diagnostic_f64_for_error_text())
+            {
+                return write!(
+                    f,
+                    "over the shorter of its two faces they are shown to part by only {:e} m, \
+                     less than the {:e} m a corner needs, and they do not meet tangent. {}",
+                    lo.max(0.0),
+                    source.band.escalate(),
+                    source.lever_ending(levers)
+                );
+            }
+            return write!(
+                f,
+                "{}",
+                source.undecided(
+                    "how far its two faces part over the shorter one",
+                    source.ending(levers)
+                )
             );
         }
         WedgeRung::Normal => format!("whether the spline face at {what} has one normal{at}"),

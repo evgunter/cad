@@ -2756,8 +2756,9 @@ fn one_turn<T: Real>() -> (T, T) {
 }
 
 /// **Whether an enclosure has lost the size of what it reads**: its high
-/// end stands more than twice past `size`, the most the value can be (or
-/// its own low end), and a second reading of the same value is taken.
+/// end stands more than twice past `most`, the most the value can be, or
+/// past its own low end where nothing bounds the value, and a second
+/// reading of the same value is taken.
 ///
 /// Every reader that holds two readings of one value switches here. The
 /// first is the one whose digits are kept where the box is narrow, and
@@ -2765,10 +2766,17 @@ fn one_turn<T: Real>() -> (T, T) {
 /// is kept until it says nothing useful. Within a factor of two of the
 /// size it still does: the band's own `K` is wider. A value held as one
 /// number is no enclosure and never switches.
-pub(crate) fn past_twice<T: SpanLocate>(read: T, size: f64) -> bool {
-    read.structure_ends()
-        .map(Ends::pair)
-        .is_some_and(|(lo, hi)| hi > lo && hi > 2.0 * size)
+///
+/// It chooses between two readings that each hold the value, and grants
+/// nothing: so an enclosure that does not certify answers by its ends too,
+/// and a wide one is left for the reading that may certify.
+pub(crate) fn past_twice<T: SpanLocate>(read: T, most: Option<f64>) -> bool {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a choice between two sound readings, right at any ends"
+    )]
+    let ends = read.unasked_ends();
+    ends.is_some_and(|(lo, hi)| hi > lo && hi > 2.0 * most.unwrap_or(lo))
 }
 
 /// `p`'s distance about `around`, from below.
@@ -2840,9 +2848,10 @@ impl<T: SpanLocate> Locus<T> {
             Self::About(around) => about(around, p),
             Self::Circle(around, circle) => {
                 let read = about(around, p);
-                match read.structure_ends() {
-                    Some(ends) if past_twice(read, ends.lo()) => off_circle(circle, p),
-                    _ => read,
+                if past_twice(read, None) {
+                    off_circle(circle, p)
+                } else {
+                    read
                 }
             }
             Self::Ellipse(ellipse) => ellipse.distance_below(p),

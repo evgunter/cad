@@ -438,7 +438,7 @@ impl PathSweepError {
                 let rim = format!(
                     "the rim where loop {loop_index} segment {segment_index}'s wall meets a cap"
                 );
-                swept::sliver_text(f, &rim, *escalation)
+                swept::sliver_text(f, &rim, swept::RIM_LEVERS, *escalation)
             }
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,

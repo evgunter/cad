@@ -69691,10 +69691,9 @@ mod margin_reach_rows {
     /// pair splits (to its budget, in a walk). Levered at the plate's
     /// metre the same sine is five thousand times the band.
     ///
-    /// Tier 3's check 4 levers at the farther face's run and reads this
-    /// edge a crease, so the question refuses a body check 4 passed
-    /// (`work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`).
-    /// Red if the extent is the plate's.
+    /// Tier 3's check 4 reads the edge over the same run and refuses it
+    /// too, before this question is asked of a body. Red if the extent is
+    /// the plate's.
     ///
     /// The reading pinned is the one this unit was built to: each face's
     /// run the farthest it stands from what the pair shares, the two

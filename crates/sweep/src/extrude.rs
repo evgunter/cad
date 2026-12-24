@@ -43,7 +43,7 @@
 //!    rests as an image in that one chart
 //!    ([`topo::Body::describe_at_rest`]). Across two surfaces the strut's
 //!    whole wedge decides ([`topo::edge_wedge_description`], the fold
-//!    tier 3 reads at every station, levered at the walls' extent; the
+//!    tier 3 reads at every station, over the shorter wall's run; the
 //!    code is `swept::rest_by_wedge`, which the cap rims and the loft's
 //!    hinges share): a crease is the pair's `Intersection`, restated
 //!    through [`topo::Body::restate_stored_edge`]; a smooth join stores
@@ -419,12 +419,15 @@ pub enum ExtrudeError {
     /// [`ExtrudeError::SliverJoin`].
     ///
     /// Defense in depth: no admitted input is known to reach it. The
-    /// wedge is levered at the faces' extent (`topo::wedge_reach`), at
-    /// least the wall's distance to its far rim, and that distance
-    /// times the cap–wall dihedral's sine is the extrusion's height,
-    /// which the direction gate decides past `K·ε`
+    /// wedge is read over the shorter run of the two faces
+    /// (`topo::wedge_reach`). The wall's is at least its distance to its
+    /// far rim, and that distance times the cap–wall dihedral's sine is
+    /// the extrusion's height, which the direction gate decides past `K·ε`
     /// (`review_fillet_h6_r1_probes` and `review_blend_k_rk_probes`
-    /// pin the worst admitted tilt on the shortest admitted rim). Kept
+    /// pin the worst admitted tilt on the shortest admitted rim). The
+    /// cap's is how far the profile's region gets from the segment, so
+    /// what would reach it is a region that keeps in band of one of its
+    /// segments, times the same sine. Kept
     /// or retired by `work/hone/the-arms-the-faces-lever-left-without-a-row.md`.
     SliverRim {
         /// Canonical index of the loop.
@@ -540,7 +543,7 @@ impl ExtrudeError {
                 escalation,
             } => {
                 let join = format!("the wall join at loop {loop_index} vertex {vertex_index}");
-                swept::sliver_text(f, &join, *escalation)
+                swept::sliver_text(f, &join, swept::JOIN_LEVERS, *escalation)
             }
             Self::SliverRim {
                 loop_index,
@@ -550,7 +553,7 @@ impl ExtrudeError {
                 let rim = format!(
                     "the rim where loop {loop_index} segment {segment_index}'s wall meets a cap"
                 );
-                swept::sliver_text(f, &rim, *escalation)
+                swept::sliver_text(f, &rim, swept::RIM_LEVERS, *escalation)
             }
             Self::WallInvariant {
                 loop_index,
@@ -1017,9 +1020,10 @@ fn mint_loop<T: Decide + topo::AtRestPolicy>(
 // direction gates admit a tilt of `w` off the sketch normal of up to
 // `1/K`; a LINE leg's wall is the plane through the quad swept along
 // `w`, so it leans against the cap's `±n` by that tilt, and the wedge is
-// levered at the faces' extent, at least the wall's distance to its far
-// rim, whose product with the dihedral's sine is the extrusion's height,
-// past `K·ε`. An ARC leg's wall is a cylinder whose axis is `±n` on both
+// read over the shorter run of the two: the wall's, at least its distance
+// to its far rim, whose product with the dihedral's sine is the
+// extrusion's height, past `K·ε`, or the cap's, how far the profile's
+// region gets from the segment. An ARC leg's wall is a cylinder whose axis is `±n` on both
 // doors ([`side_surface`];
 // `work/lathe/extrude-arc-walls-are-ruled-in-n-not-w.md` would move
 // it), so it is perpendicular to the cap at every rim point and never

@@ -11,14 +11,14 @@ cost: H
 ## Finding
 
 At its stations an edge's class is the faces' greatest parting,
-max over 0 ≤ s ≤ R of (sin θ·s − ½|κ_rel|·s²), R the narrower face's run
-across the edge (`crates/geom-brep/src/parting.rs`, `crates/topo/README.md`
+max over 0 ≤ s ≤ R of (sin θ·s − ½|κ_rel|·s²), R the shorter of the
+two faces' runs from it (`crates/geom-brep/src/face_parting.rs`, `crates/topo/README.md`
 tier 3). Between the stations the contact reader
 (`crates/geom-brep/src/contact.rs`) carries the class over the edge, and
 its two answers are levered otherwise:
 
-- a **touch** at the narrower face's run (`ContactArms::touching`,
-  `ReachBounds::narrower`), which is the parting's first order from above;
+- a **touch** at the shorter face's run (`ContactArms::touching`,
+  `ReachBounds::shorter_run`), which is the parting's first order from above;
 - a **crossing** at the farther face's reach folded with the faces'
   curvature arms (`ContactArms::crossing`).
 
@@ -32,6 +32,15 @@ schedule's step.
 The other way round is refused, not missed: where every station's parting
 is within the band and the reader proves a crossing, the edge is a sliver
 (`edge_wedge.rs`'s `sliver_of`).
+
+**There the crossing's arm is the longer, and the refusal is not the
+wedge's own** (LEVER, read from the code, on `lever/line-hinge-wip`; no
+row). A wall `0.05` wide on a cylinder of radius 20, its joint turned `19ε`
+off tangent, revolved a full turn, at ε `1e-9`: the faces part by about
+`0.95ε` over the `0.05`. The touch just misses its proof over the shorter
+run, the reader asserts a crossing at the longer arm, and the sweep refuses
+`SmoothJoinRefuted`, "the contact crosses", where `SliverJoin` is what the
+stations read.
 
 ## What it needs
 
