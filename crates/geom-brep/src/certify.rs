@@ -7389,7 +7389,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     refusal: RowRefusal::NotTheSupport,
                 });
             }
-            stated_analytic_bound(spec, across, band, |c, w, s, b| {
+            let bound = analytic_chart_bound(spec, across, band, |c, w, s, b| {
                 crate::pcurve_cache::limb2_offset_sup(
                     c,
                     w,
@@ -7398,6 +7398,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     b,
                 )
             })?;
+            if let Some(bound) = bound {
+                record_limb(bound);
+            }
             let face = |surface| crate::SideFace {
                 surface,
                 sense: crate::FaceSense::ALONG,
