@@ -239,3 +239,22 @@ Nothing dispatched.
   one was told of it, and a missed place is slow and still right, so
   something has to notice a fall back to searching. Still to come: start
   angles, 40 turns, many holes, a die. PR 10203's question waits for them.
+- 2026-12-24 — **The scale measurement, part 1** (its lane's interim
+  report; to 300 copies, release build, a lofted spring standing in for a
+  bolt, and so with today's spline walls). Each stage that dominates grows
+  in step with the number of copies, and what costs is work repeated for
+  identical copies of one part:
+
+  | stage | for each copy |
+  |---|---|
+  | whether each part is one piece (`editor-core`'s `checks/pieces.rs`), which the viewer asks after each evaluation | 8.0 s |
+  | the assemble node, nearly all of it the census; repeated whole when one copy moves | 0.24 s |
+  | the picture at 300: tolerance fit, mesh and index | about 0.09 s |
+
+  A plain bolt at 300 takes 0.1 s to evaluate and 7 ms for the first
+  check. To hold a million triangles the viewer coarsens its tolerance to
+  10.4 mm at 300 springs, more than the wire. The lane infers that the 8 s
+  is the volume integral over spline walls, which a screw has in closed
+  form. **What this says:** besides knowing a screw, the checks want to be
+  asked once for each part and carried to its copies. Rows are filed from
+  the final report.
