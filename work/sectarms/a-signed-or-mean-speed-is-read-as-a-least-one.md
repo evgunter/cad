@@ -5,7 +5,7 @@ title: Three readers take a speed that is not a least one for one
 status: open
 opened: 2026-12-24
 priority: P1
-cost: S
+cost: E
 ---
 
 Found by the reviewer of PR 10377, whose fault these share: a length is
