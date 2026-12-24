@@ -355,40 +355,41 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     /// **Whether every shell of the body it holds reads a role**
     /// ([`topo::classify_shells`]), so that its solids are its pieces:
     /// asked of the body the first time, and kept with it. It reads the
-    /// body and `tol`, the run's one committed tolerance.
+    /// body and `tol`, the run's one committed tolerance. Under a symbolic
+    /// session or a shape report, which are written as a decision is
+    /// taken, it is asked each time.
     ///
     /// # Errors
     ///
     /// Why they cannot be counted.
     // bounds: checks — 2026-08-29, the advisory-check registry: connectedness, the check the
     // registry's doors run
-    pub(crate) fn countable(&self, tol: Tol) -> Result<(), &Uncountable>
+    pub(crate) fn countable(&self, tol: Tol) -> Result<(), Uncountable>
     where
         T: topo::CertifiedPolicy + geom_core::CertifiedBounds,
     {
-        self.countable
-            .0
-            .get_or_init(|| {
-                // The shell door takes a finished body: a box scalar's
-                // leaf is taken here ([`Held::finished`]).
-                let finished = self
-                    .holding()
-                    .finished(tol)
-                    .map_err(Uncountable::NotFinished)?;
-                let classes =
-                    topo::classify_shells(&*finished, tol).map_err(Uncountable::Shells)?;
-                debug_assert_eq!(
-                    classes
-                        .iter()
-                        .filter(|c| c.role == topo::ShellRole::Outer)
-                        .count(),
-                    self.body().solids().count(),
-                    "a solid is one piece, bounded by one outer shell"
-                );
-                Ok(())
-            })
-            .as_ref()
-            .copied()
+        let ask = || {
+            // The shell door takes a finished body: a box scalar's leaf is
+            // taken here ([`Held::finished`]).
+            let finished = self
+                .holding()
+                .finished(tol)
+                .map_err(Uncountable::NotFinished)?;
+            let classes = topo::classify_shells(&*finished, tol).map_err(Uncountable::Shells)?;
+            debug_assert_eq!(
+                classes
+                    .iter()
+                    .filter(|c| c.role == topo::ShellRole::Outer)
+                    .count(),
+                self.body().solids().count(),
+                "a solid is one piece, bounded by one outer shell"
+            );
+            Ok(())
+        };
+        if !geom_core::sym::decisions_are_thread_portable() {
+            return ask();
+        }
+        self.countable.0.get_or_init(ask).clone()
     }
 
     /// Whether the two are one body in one frame, each by its `Arc`.
@@ -408,18 +409,6 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     #[must_use]
     pub fn holding(&self) -> &Held<T> {
         &self.body
-    }
-
-    /// **Another body in this one's frame** (`test-support`): for rows
-    /// that write a value by hand where an evaluation put one.
-    #[cfg(any(test, feature = "test-support"))]
-    #[must_use]
-    pub fn with_body(&self, body: Arc<T::Finished>) -> Self {
-        Self {
-            body: Held::Finished(body),
-            frame: self.frame.clone(),
-            countable: Countable::default(),
-        }
     }
 
     /// The frame it is in.

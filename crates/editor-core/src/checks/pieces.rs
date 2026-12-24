@@ -858,7 +858,7 @@ fn uncountable<
                 errors: findings.as_slice().to_vec(),
             }));
         }
-        Err(Uncountable::Shells(source)) => source.clone(),
+        Err(Uncountable::Shells(source)) => source,
     };
     match source {
         ShellClassifyError::Band { error } => Err(ChecksError::Band { error }),

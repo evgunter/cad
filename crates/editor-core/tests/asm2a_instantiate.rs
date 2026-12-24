@@ -589,6 +589,80 @@ fn an_unmoved_instance_is_not_a_memo_hit_where_its_part_row_was_rebuilt() {
     );
 }
 
+/// **A stopped run does not join its part rows to a prior's that hold
+/// another build of the part** (`parts::Carried::beside`): a dual run
+/// under a record of other content rebuilds the part, and runs out of
+/// its budget at a row of copies before it reaches the instance. The run
+/// after it, under the same record, reads that rebuilt part, and not the
+/// instance the first run built over the other. Red if the rows are
+/// joined whatever they hold: the instance's keys name its part by pin
+/// alone, so the first run's body would answer for it.
+#[test]
+fn a_stopped_run_joins_no_rows_of_another_build_of_a_part() {
+    let label = "asm2a-dual-stopped-other-content";
+    let mut store = StubStore::default();
+    let doc_ref = store.insert(part(label, 0.0, 1.0), Tol::witness());
+    let opts = with_resolver(store);
+    let host = ProfileDoc::empty(
+        DocumentId::derive("asm2a-dual-stopped-other-content-asm"),
+        Tol::witness(),
+    );
+    let (host, i) = fixture::index(host, "i", 5);
+    let (host, tile) = crate::blocks::block(host, (9.0, 9.5), (9.0, 9.5), 0.5);
+    let along = editor_core::Formula::mul(fixture::scalar_of(i), fixture::len(1.0)).unwrap();
+    let (host, row) = fixture::family_of(
+        host,
+        tile,
+        vec![(editor_core::Coord::slide(editor_core::TargetAxis::X), along)],
+    );
+    let (host, instance) = insert(host, fixture::mated_instance(doc_ref));
+    let doc = fixture::pinned(host, instance, &opts);
+    let cancel = CancelToken::new();
+    let dual = |prior: Option<&Evaluation<geom_core::Dual64>>,
+                record: &Evaluation<f64>,
+                opts: &EvalOptions| {
+        editor_core::evaluate_recorded::<geom_core::Dual64>(
+            &doc,
+            prior,
+            record,
+            &cancel,
+            opts,
+            Tol::witness(),
+        )
+    };
+    let honest = evaluate::<f64>(&doc, None, &cancel, &opts.of_record(), Tol::witness());
+    let first = dual(None, &honest, &opts);
+    assert!(first.usable(instance).is_ok(), "the first builds the part");
+    let other = part(label, 0.0, 2.0);
+    let blind = EvalOptions {
+        resolver: Some(Arc::new(PinBlind(BTreeMap::from([(other.id(), other)])))),
+        ..EvalOptions::default()
+    };
+    let other_record = evaluate::<f64>(&doc, None, &cancel, &blind.of_record(), Tol::witness());
+    let short = EvalOptions {
+        member_budget: 1,
+        ..blind.clone()
+    };
+    let stopped = dual(Some(&first), &other_record, &short);
+    assert!(
+        matches!(stopped.outcome, editor_core::EvalOutcome::Exhausted { at, .. } if at == row),
+        "{:?}",
+        stopped.outcome
+    );
+    assert_eq!(stopped.part_evaluations, 1, "the part is rebuilt");
+    assert!(stopped.value(instance).is_none(), "and not yet placed");
+
+    let next = dual(Some(&stopped), &other_record, &blind);
+    assert_eq!(next.part_evaluations, 0, "the rebuilt part is carried");
+    let fresh = dual(None, &other_record, &blind);
+    assert!(fresh.usable(instance).is_ok());
+    assert_eq!(
+        format!("{:?}", next.stand(instance)),
+        format!("{:?}", fresh.stand(instance)),
+        "the instance reads the content the record and the run read"
+    );
+}
+
 // ---- Row 1: two instances at different frames ----
 
 /// Row 1 (kernel half) — an assembly of TWO instances of one part at
