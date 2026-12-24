@@ -506,8 +506,8 @@ enclosure scalar. No axis is truer than another. So two frames that
 stored one direction bit for bit need not after a move, and that they
 share it is held by their construction, or decided at the band. A frame
 read from two stated directions, as a file's, is corrected only while that
-brings it nearer square, so what the kernel wrote reads back as it was
-stored.
+brings it nearer square. So its first reading can move it by rounding, and
+written and read again it does not move.
 
 **No door takes twelve numbers.** A motion is made by a construction, as
 an axis and an angle, so a mirror, a scale and a shear cannot be

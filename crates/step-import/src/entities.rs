@@ -648,10 +648,10 @@ impl<'a> Resolver<'a> {
     /// ([`geom_core::RigidMotion::from_stated_directions`]): the axis
     /// normalized, the reference direction projected perpendicular to it
     /// and normalized. That is what the fields mean, not a heal, so every
-    /// placement is read so; one that it brings no nearer square, as a frame
-    /// that an export of ours wrote, keeps its fields' bits, so importing
-    /// and exporting over and over moves nothing. An unset axis is `(0, 0, 1)` and an
-    /// unset reference the first coordinate axis not parallel to the
+    /// placement is read so; one that it brings no nearer square keeps its
+    /// fields' bits. So the first import can move a frame by rounding, and
+    /// exporting and importing it again moves nothing. An unset axis is
+    /// `(0, 0, 1)` and an unset reference the first coordinate axis not parallel to the
     /// axis (`first_proj_axis`). Only a degenerate pair refuses: a
     /// reference parallel to its axis states no frame. Where the stated
     /// fields are no rigid frame within their own rounding, the move the
