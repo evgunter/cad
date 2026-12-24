@@ -1,0 +1,9 @@
+On the tree with PRs 10102 and 10176 merged, `cell_halves` (part_distance.rs)
+read, first thing, under PROBE_MUT=metric_cut:
+
+    if crate::probe_mut("metric_cut") && w.surface.spline_chart().is_none() {
+        return across_its_longer_side(w.surface, cell.u, cell.v)
+            .map(|halves| halves.map(|(u, v)| (w.cell_on)(u, v)));
+    }
+
+On ea09d8b2a5 the same choice is `u.1 - u.0 >= v.1 - v.0` in `read_to_face`.
