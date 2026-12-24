@@ -2,7 +2,8 @@
 id: main-red-a-lofted-cylinder-and-a-ball-on-its-axis-refuse-section-loop-mixed
 kind: issue
 title: main red: a lofted cylinder and a ball on its axis refuse every boolean, SectionLoopMixed, since PR 10392
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-12-24
 priority: P1
 cost: M
@@ -50,3 +51,9 @@ wall passed over once it is proved far off.
 cargo nextest run --profile ci --ignore-default-filter -p sweep --test all \
   -E 'test(a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form)'
 ```
+
+## Closed (2026-12-24)
+
+Main mended it before this row landed: the row passes on PR 10717's branch
+with main at `8a9c9927d6` merged in, and refused with `411d03e633`. Which merge
+between the two did it is not bisected.
