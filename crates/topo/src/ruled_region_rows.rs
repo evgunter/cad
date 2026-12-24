@@ -2593,8 +2593,8 @@ fn a_spline_edge_is_clear_of_a_leg_only_past_twice_the_band() {
 }
 
 /// **What a cover clears of a leg, the crossing reading meets nothing of,
-/// and the door answers what it does with every edge crossed**: a cylinder wall
-/// and a cone face, each with four holes bounded by splines, two of them
+/// and the door answers what it does with every edge crossed**: a cylinder
+/// wall and a cone face, each with four holes bounded by splines, two of them
 /// across the chart's seam and its antipode. Asked at a lattice, and at `k`
 /// tops of the band from the height where a hole starts.
 ///
@@ -2603,6 +2603,8 @@ fn a_spline_edge_is_clear_of_a_leg_only_past_twice_the_band() {
 /// leg's plane off the leg: that sets a path aside for nothing on it, and
 /// where it sets every path aside the door answers only with the covers.
 ///
+/// Mutant: the edge's nearest place along a ruling read for its farthest
+/// (an edge the leg's start stands among is cleared).
 #[test]
 fn an_edge_cleared_by_its_cover_is_one_the_leg_does_not_meet() {
     let band = b();
