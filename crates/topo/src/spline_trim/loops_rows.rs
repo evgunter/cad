@@ -8,8 +8,8 @@ use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol};
 
-use super::super::{Chain, Piece, TrimChart, bezier_cells};
-use super::{LoopsUnread, bound_one_region};
+use super::super::{Chain, Patch, Piece, Rect, Trim, TrimChart, bezier_cells};
+use super::{LoopsApart, LoopsUnread, Meter, PIECE_VISITS, Tree, bound_one_region};
 
 type P = [f64; 2];
 
@@ -36,8 +36,12 @@ fn eps() -> f64 {
     Tol::witness().get().eps
 }
 
+fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
+
 fn read(x: [f64; 3], loops: &[Vec<Piece<f64>>]) -> Result<(), LoopsUnread> {
-    let band = Band::linear(Tol::witness()).unwrap();
+    let band = band();
     let chart = chart(x);
     let cells = bezier_cells(&chart).unwrap();
     let surface = Surface::Nurbs(Arc::new(chart.clone()));
@@ -73,16 +77,6 @@ fn square([u, v]: P, r: f64) -> Vec<P> {
 fn hole(mut points: Vec<P>) -> Vec<Piece<f64>> {
     points.reverse();
     polygon(&points)
-}
-
-/// Whether the loops `pair` were refused for their gap: none shown, or one
-/// in band, by where the halving that found them close stopped.
-fn not_apart(read: Result<(), LoopsUnread>, pair: [usize; 2]) -> bool {
-    match read {
-        Err(LoopsUnread::Near(of)) => of == pair,
-        Err(LoopsUnread::InBand(_)) => true,
-        _ => false,
-    }
 }
 
 fn outline() -> Vec<Piece<f64>> {
@@ -143,8 +137,7 @@ fn a_ring_inside_a_ring_refuses() {
 #[test]
 fn loops_that_meet_refuse() {
     let near = |loops: &[Vec<Piece<f64>>], pair, what: &str| {
-        let got = read(METRE, loops);
-        assert!(not_apart(got, pair), "{what}: {got:?}");
+        assert_eq!(read(METRE, loops), Err(LoopsUnread::Near(pair)), "{what}");
     };
     near(
         &[outline(), hole(square([0.8, 0.5], 0.15))],
@@ -170,6 +163,12 @@ fn loops_that_meet_refuse() {
         [0, 1],
         "along the outer loop",
     );
+    let far = [[0.6, 0.4], [0.95, 0.4], [0.95, 0.6], [0.6, 0.6]];
+    near(
+        &[polygon(&square([0.5, 0.5], 0.3)), hole(far.to_vec())],
+        [0, 1],
+        "a side out, two corners in",
+    );
 }
 
 /// **The gap is read in metres.** A slanted side runs beside a slanted
@@ -188,14 +187,17 @@ fn a_side_by_side_gap_is_read_in_metres() {
         read([0.0, 0.5 * width, width], &[outer, ring])
     };
     assert_eq!(slant(30.0, 1.0), Ok(()), "clear by 30 ε");
-    let refused = |read| not_apart(read, [0, 1]);
-    for gap in [5.0, 0.5, 0.0, -5.0] {
-        assert!(refused(slant(gap, 1.0)), "{gap} ε: {:?}", slant(gap, 1.0));
+    let near = Err(LoopsUnread::Near([0, 1]));
+    let in_band = |read| matches!(read, Err(LoopsUnread::InBand(_)));
+    assert!(in_band(slant(5.0, 1.0)), "5 ε: {:?}", slant(5.0, 1.0));
+    for gap in [0.5, 0.0, -5.0] {
+        assert_eq!(slant(gap, 1.0), near, "{gap} ε");
     }
     // Across a narrow chart the way is the short leg's: `off` metres over
     // `√2`, by a side a hundred times as steep.
     assert_eq!(slant(30.0, 0.01), Ok(()), "narrow, clear by 30 ε");
-    assert!(refused(slant(2.0, 0.01)), "narrow, 2 ε");
+    assert!(in_band(slant(5.0, 0.01)), "narrow, 5 ε");
+    assert_eq!(slant(0.5, 0.01), near, "narrow, half an ε");
 }
 
 /// Two arcs a hundred-thousandth apart over their whole length: bowed the
@@ -225,7 +227,10 @@ fn arcs_that_run_side_by_side_clear() {
         ring.into_iter().rev().map(Piece::reversed).collect()
     };
     assert_eq!(read(METRE, &[outer.clone(), inner(gap)]), Ok(()));
-    assert!(not_apart(read(METRE, &[outer, inner(0.0)]), [0, 1]));
+    assert_eq!(
+        read(METRE, &[outer, inner(0.0)]),
+        Err(LoopsUnread::Near([0, 1]))
+    );
 }
 
 /// **A chart that stands still along one side** has no arms over its
@@ -235,6 +240,136 @@ fn a_chart_with_a_stalled_side_is_read_on_windows() {
     let x = [0.0, 0.0, 1.0];
     let loops = |ring| [outline(), hole(square([0.6, 0.5], ring))];
     assert_eq!(read(x, &loops(0.2)), Ok(()));
-    let across = read(x, &loops(0.31));
-    assert!(not_apart(across, [0, 1]), "{across:?}");
+    assert_eq!(read(x, &loops(0.31)), Err(LoopsUnread::Near([0, 1])));
+}
+
+/// **A pair of loops that touch at a corner is halved to the end of its
+/// coordinates**, a thousand deep at the chart's origin, on any stack.
+///
+/// Red against: a walk that takes a frame for each halving, and one that
+/// calls a pair it can halve no more clear.
+#[test]
+fn loops_touching_at_a_corner_refuse_on_a_small_stack() {
+    let run = || {
+        let square = polygon(&[[0.0, 0.0], [0.8, 0.0], [0.8, 0.8], [0.0, 0.8]]);
+        let near = |rings: &[[P; 3]], pair| {
+            let mut loops = vec![square.clone()];
+            loops.extend(rings.iter().map(|r| hole(r.to_vec())));
+            assert_eq!(
+                read(METRE, &loops),
+                Err(LoopsUnread::Near(pair)),
+                "{rings:?}"
+            );
+        };
+        near(&[[[0.3, 0.2], [0.2, 0.3], [0.0, 0.0]]], [0, 1]);
+        near(
+            &[
+                [[0.25, 0.4], [0.1, 0.5], [0.1, 0.3]],
+                [[0.25, 0.4], [0.4, 0.3], [0.4, 0.5]],
+            ],
+            [1, 2],
+        );
+    };
+    std::thread::Builder::new()
+        .stack_size(1 << 19)
+        .spawn(run)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+/// A ring's corner diagonally off a corner that turns into the face: the
+/// way between is the root of the squares, 9 ε, and not the 12.7 ε of its
+/// two legs; at 11 ε it clears.
+#[test]
+fn a_diagonal_gap_is_read_as_the_crow_flies() {
+    let read = |gap: f64| {
+        let c = 0.4 + gap * eps() * core::f64::consts::FRAC_1_SQRT_2;
+        let outer = polygon(&[
+            [0.4, 0.1],
+            [0.9, 0.1],
+            [0.9, 0.9],
+            [0.1, 0.9],
+            [0.1, 0.4],
+            [0.4, 0.4],
+        ]);
+        read(
+            METRE,
+            &[outer, hole(vec![[c, c], [0.7, c], [0.7, 0.7], [c, 0.7]])],
+        )
+    };
+    assert!(matches!(read(9.0), Err(LoopsUnread::InBand(_))), "9 ε");
+    assert_eq!(read(11.0), Ok(()), "11 ε");
+    let box_at = |u: f64, v: f64| Rect {
+        u: (u, u + 1.0),
+        v: (v, v + 1.0),
+    };
+    let metre = Meter {
+        arms: [1.0; 2],
+        exit: f64::INFINITY,
+    };
+    let way = metre.between(box_at(0.0, 0.0), box_at(4.0, 5.0));
+    assert!((4.999..=5.0).contains(&way), "3 by 4: {way}");
+}
+
+/// The chart's trim of `loops`' first, its cells and each loop's tree.
+fn trimmed(x: [f64; 3], loops: &[Vec<Piece<f64>>]) -> (Trim<f64>, Vec<Patch<f64>>, Vec<Tree>) {
+    let chart = chart(x);
+    let cells = bezier_cells(&chart).unwrap();
+    let surface = Surface::Nurbs(Arc::new(chart.clone()));
+    let sheet = TrimChart::of(&surface, &chart, band()).unwrap();
+    let trees = loops.iter().map(|l| Tree::of(l).unwrap()).collect();
+    let trim = sheet
+        .trim(Chain::stated(loops[0].clone()), PIECE_VISITS)
+        .unwrap();
+    (trim, cells, trees)
+}
+
+/// **A window's meter reads no way longer than the one out of it**, past
+/// which its arms say nothing.
+#[test]
+fn a_windows_meter_stops_at_its_edge() {
+    let (trim, cells, _) = trimmed(METRE, &[outline()]);
+    let at = Rect {
+        u: (0.5, 0.5),
+        v: (0.5, 0.5),
+    };
+    let meter = trim.meter_about(&cells, at, band()).unwrap();
+    assert!(
+        meter.exit > 0.0 && meter.exit < 0.5,
+        "the window is inside the chart: {}",
+        meter.exit
+    );
+    let far = Rect {
+        u: (0.0, 0.0),
+        v: (0.0, 0.0),
+    };
+    assert!(meter.between(at, far) <= meter.exit);
+    let (at, far) = (segment([0.5, 0.5]), segment([0.0, 0.0]));
+    assert!(meter.strip(&at, &far) <= meter.exit);
+}
+
+/// A segment a thousandth long from `[u, v]`, as a tree holds it.
+fn segment([u, v]: P) -> Piece<geom_core::interval::Interval> {
+    super::lifted(&[curve(&[[u, v], [u + 1e-3, v]])])
+        .unwrap()
+        .remove(0)
+}
+
+/// **Loops not read to the end are not clear.**
+#[test]
+fn a_walk_that_runs_out_answers_nothing() {
+    let loops = [outline(), hole(square([0.5, 0.5], 0.39))];
+    let (trim, cells, trees) = trimmed(METRE, &loops);
+    let apart = LoopsApart {
+        trim: &trim,
+        cells: &cells,
+        band: band(),
+        whole: trim.domain_arms(&cells, band()),
+    };
+    let clear = |visits| apart.clear(band().escalate(), &trees[1], &trees[0], visits);
+    assert!(clear(1 << 12).is_some_and(|way| way > 0.009));
+    for visits in [0, 1, 2, 5] {
+        assert_eq!(clear(visits), None, "{visits}");
+    }
 }
