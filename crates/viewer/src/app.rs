@@ -273,16 +273,16 @@ impl Standing {
 }
 
 /// **`next` kept as the batch's refusal** where it outranks the one kept
-/// ([`Refusal::preferred`]), with `over`, the document it was raised
-/// over, kept beside it.
+/// ([`Refusal::preferred`]), with `raised` kept beside it: the document it
+/// was raised over, and what it is about.
 fn keep_refusal(
     kept: &mut Option<Refusal>,
-    kept_over: &mut Option<DocumentKey>,
+    kept_raised: &mut Option<(DocumentKey, frame::Subject)>,
     next: Refusal,
-    over: DocumentKey,
+    raised: (DocumentKey, frame::Subject),
 ) {
     if kept.as_ref().is_none_or(|shown| shown.rank() > next.rank()) {
-        *kept_over = Some(over);
+        *kept_raised = Some(raised);
     }
     *kept = Refusal::preferred(kept.take(), next);
 }
@@ -2219,6 +2219,14 @@ impl ViewerApp {
         }
     }
 
+    /// **A count's refused text goes with what it counts**, said
+    /// ([`Drafts::retain_counts`]).
+    fn follow_the_counts(&mut self, notices: &mut Vec<frame::Message>) {
+        let doc = self.session.committed_doc();
+        let gone = self.drafts.retain_counts(&self.tools, doc);
+        notices.extend(gone.iter().map(crate::offer::TextGone::notice));
+    }
+
     /// Perform one frame's whole batch of operations, keeping the
     /// refusal worth showing.
     ///
@@ -2263,6 +2271,7 @@ impl ViewerApp {
             ops.push(SessionOp::Select(body));
         }
         self.follow_the_placement_editor(&mut notices);
+        self.follow_the_counts(&mut notices);
         // A tool opened, closed or swapped since the last batch — a
         // Cancel in its panel, the previous batch's commit — retires
         // what the line says about the tool that was open. Before the
@@ -2335,8 +2344,9 @@ impl ViewerApp {
         // module docs).
         let mut performed: Vec<SessionOp> = Vec::with_capacity(ops.len());
         let mut answered_save_choice = false;
-        // The document the kept refusal was raised over.
-        let mut refused_over = None;
+        // The document the kept refusal was raised over, and what it is
+        // about.
+        let mut raised = None;
         for (i, op) in ops.into_iter().enumerate() {
             if i >= first_offer && self.document_key() != drawn_over {
                 notices.push(frame::Message::new(
@@ -2376,6 +2386,12 @@ impl ViewerApp {
                     tools: &mut self.tools,
                 },
             );
+            // **The rest of a drag whose press was refused is no news**:
+            // the press said why, and the line keeps it.
+            if (outcome.refusal.as_ref()).is_some_and(crate::session::Refusal::is_of_no_drag) {
+                performed.pop();
+                continue;
+            }
             answered_save_choice |= answers && outcome.refusal.is_none();
             // **Where an outcome's news reaches the user**: what this
             // operation's document transition took out of the display
@@ -2471,8 +2487,8 @@ impl ViewerApp {
             }
             match outcome.refusal {
                 Some(next) => {
-                    let over = self.document_key();
-                    keep_refusal(&mut refusal, &mut refused_over, next, over);
+                    let at = (self.document_key(), frame::refusal_subject(&accepted_op));
+                    keep_refusal(&mut refusal, &mut raised, next, at);
                 }
                 None if replaced => {
                     self.document_replaced();
@@ -2539,8 +2555,8 @@ impl ViewerApp {
                 let selected = self.session.select_as_asked(selection);
                 notices.extend(frame::outcome_notices(&selected));
                 if let Some(next) = selected.refusal {
-                    let over = self.document_key();
-                    keep_refusal(&mut refusal, &mut refused_over, next, over);
+                    let at = (self.document_key(), frame::Subject::Document);
+                    keep_refusal(&mut refusal, &mut raised, next, at);
                 }
             }
             // After the match, so a replaced document's held picks are
@@ -2552,6 +2568,7 @@ impl ViewerApp {
         // closed) or in it (an undo, a replaced document) — is said, here
         // and only here.
         self.follow_the_placement_editor(&mut notices);
+        self.follow_the_counts(&mut notices);
         let left = self.tools.take_dropped(self.session.landed_pair());
         let mut drafted = self.drafts.take_dropped();
         // One editor left is said once, whatever of it went.
@@ -2565,10 +2582,18 @@ impl ViewerApp {
         // later op of the batch took that field away, what went is said.
         let in_field =
             (refusal.as_ref()).is_some_and(|said| said_in_field.contains(&crate::shown(said)));
+        let about = raised.map_or(frame::Subject::Document, |(_, about)| about);
+        frame::deliver(
+            &mut Vec::new(),
+            &mut self.status,
+            frame::drag_status(&performed),
+        );
         let verdict = frame::frame_status(
             &notices,
             &performed,
-            refusal.as_ref().filter(|_| !in_field),
+            (refusal.as_ref())
+                .filter(|_| !in_field)
+                .map(|refusal| (refusal, about)),
             frame::refusal_speaker(&performed, self.session.committed_doc()),
         );
         // A refusal that offers a save stands it up; a save, fork or
@@ -2586,7 +2611,7 @@ impl ViewerApp {
                 *slot = None;
             }
         }
-        let refusal = refusal.filter(|_| refused_over == Some(now));
+        let refusal = refusal.filter(|_| raised.is_some_and(|(over, _)| over == now));
         if matches!(
             &refusal,
             Some(Refusal::Workspace(error))
@@ -5454,6 +5479,48 @@ mod tests {
             app.controls_shown,
             "the folded control's click opened the guide"
         );
+    }
+
+    /// **A move of a drag that lands clears what an earlier move was
+    /// refused for**, and nothing refused since the drag began. Red where
+    /// the batch does not deliver [`frame::drag_status`], and where
+    /// [`frame::refusal_subject`] calls a move's refusal the document's.
+    #[test]
+    fn a_move_that_lands_clears_what_an_earlier_one_was_refused_for() {
+        use pncad::document::Frame;
+        let tol = pncad::tolerance::witness();
+        let (doc, profile) = crate::test_support::inserted(
+            &pncad::document::Doc::empty_derived("moved-alone", tol),
+            crate::test_support::rectangle([0.0, 0.0], 0.01, 0.01),
+            tol,
+        );
+        let (doc, block) = crate::test_support::inserted(
+            &doc,
+            pncad::document::Node::Extrude {
+                profile: profile.into(),
+                distance: crate::test_support::len(0.01),
+            },
+            tol,
+        );
+        let mut app = ViewerApp::assemble_on_plate(&egui::Context::default(), tol)
+            .expect("startup that needs no graphics device");
+        app.session = crate::session::DocSession::inline(doc, tol);
+        app.session.pump();
+        let moved = |by| SessionOp::PreviewFreeMove {
+            node: block,
+            frame: Frame::translation([by, 0.0, 0.0]),
+        };
+        app.perform_batch(vec![SessionOp::BeginFreeMove { node: block }]);
+        assert!(app.status.is_none(), "it began: {:?}", app.status);
+        app.perform_batch(vec![moved(pncad::tolerance::SESSION_BOX_EXTENT)]);
+        assert!(app.status.is_some(), "the premise: a move is refused");
+        app.perform_batch(vec![moved(0.01)]);
+        assert!(app.status.is_none(), "{:?}", app.status);
+        app.perform_batch(vec![SessionOp::Undo]);
+        let said = format!("{:?}", app.status);
+        assert!(app.status.is_some(), "the premise: an undo is refused");
+        app.perform_batch(vec![moved(0.02)]);
+        assert_eq!(format!("{:?}", app.status), said);
     }
 
     /// **Every painted part of the toolbar lies inside its row, at every
@@ -12444,8 +12511,9 @@ mod properties_pane_tests {
         );
     }
 
-    /// **Text refused in an offset goes with its row**: it is on no field
-    /// a person could look at, and is not counted as typed and unsaved.
+    /// **Text refused in an offset goes with its row**, and the line says
+    /// so: it is on no field a person could look at, and is not counted as
+    /// typed and unsaved.
     #[test]
     fn rv_an_offsets_refused_text_goes_with_its_row() {
         let (dir, mut driven, _) = two_copies("rv offset");
@@ -12458,8 +12526,10 @@ mod properties_pane_tests {
         driven.click(crate::pane::properties::REMOVE_CONSTRAINT);
         driven.settle();
         driven.quiet();
-        assert!(!rv_shows(&mut driven, "5 deg"), "the row left");
+        assert!(!rv_shows(&mut driven, "offset = "), "the row left");
         assert!(driven.app.drafts.placement_fields.refused.is_empty());
+        let said = status(&driven).unwrap_or_default();
+        assert!(said.contains("“5 deg”, typed in a field"), "{said}");
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 
@@ -15888,6 +15958,36 @@ mod properties_pane_tests {
         }
         driven.perform(SessionOp::Undo);
         assert_eq!(kinds(&driven), [VarKind::Axis], "one undo gives it back");
+    }
+
+    /// **The refusal of a door's target change names the button that the
+    /// editor it opens draws**, and the button takes the marked rows. Red
+    /// where the two have other words.
+    #[test]
+    fn a_held_target_change_names_the_button_drawn_beside_it() {
+        let (mut driven, copy) = rv_refused_tubes(false);
+        let space = |driven: &Driven| driven.app.session.committed_doc().node_space(copy);
+        let before = space(&driven);
+        driven.click(crate::widgets::CLOSE);
+        driven.settle();
+        driven
+            .app
+            .perform_batch(vec![SessionOp::IntoOwnSpace { placement: copy }]);
+        driven.settle();
+        let said = status(&driven).unwrap_or_default();
+        let named = (said.split("press \"").nth(1))
+            .and_then(|rest| rest.split('"').next())
+            .unwrap_or_else(|| panic!("the refusal names a button: {said}"))
+            .to_owned();
+        assert!(named.starts_with("remove the 1 that reads "), "{said}");
+        driven.click(&named);
+        driven.settle();
+        assert!(driven.each(&named).is_empty(), "the button is spent");
+        assert_ne!(
+            space(&driven),
+            before,
+            "and the copy goes where it was sent"
+        );
     }
 
     /// **What a tool lets go of leaves the one body it was on selected**: a
