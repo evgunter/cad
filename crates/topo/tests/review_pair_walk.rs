@@ -60,12 +60,11 @@ fn united<T: AtRestPolicy + Decide + Bounds>(d: T) -> (Compared, usize, Vec<Surf
 
 /// **Every member of a leaf that certifies lays its faces on the plane
 /// records the witness lays them on.** The leaf is `d` in
-/// `[-0.001, 0.003]`, its witness at `0.001`. Red: the leaf leaves its
-/// witness's record, and a member at `d < 0`, whose boxes miss, is never
-/// asked for the glue that puts the second prism's two caps on the
-/// first's planes. The glued pair stands in the leaf and in the witness, so
-/// no name tells them from that member
-/// (`work/oneround/a-face-the-other-operand-never-touches-is-moved-onto-its-plane-where-their-boxes-meet.md`).
+/// `[-0.001, 0.003]`, its witness at `0.001`, and it certifies. Red with a
+/// glue door that puts the second prism's two caps on the first's planes
+/// wherever the boxes meet: the glued pair stands in the leaf and in the
+/// witness, and a member at `d < 0`, whose boxes miss, is never asked for it,
+/// so no name tells them from that member.
 #[test]
 fn a_leaf_that_certifies_holds_no_member_on_other_plane_records() {
     let (mid, half) = (1e-3, 2e-3);
@@ -89,10 +88,8 @@ fn a_leaf_that_certifies_holds_no_member_on_other_plane_records() {
             ))
         },
     );
-    let certifies = undecided == 0 && leaf == witness;
-    if !certifies {
-        return;
-    }
+    assert_eq!(undecided, 0, "the leaf decides everything");
+    assert_eq!(leaf, witness, "the leaf certifies on its witness's record");
     for d in [-1e-3, -2e-4, 5e-4, 3e-3] {
         let (member, _, member_on) = united(d);
         assert_eq!(member_on, on, "the member at {d} lays its faces elsewhere");
