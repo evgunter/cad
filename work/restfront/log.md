@@ -682,3 +682,16 @@ and that row is the meter lane's next unit.
   - LEVER's hold sat unread for four hours: a PR's comments by other orchestrators do not wake this session, so read the open PRs' threads at every check-in.
 - 2026-12-24 16:30Z — **The spline unit is in review**: PR 10556 at `b9e0261d0fd`, one full review, no draw. SECTARMS' nets are in it. The claim to break first is `curve_pair/apart/parts.rs`, new that day, which says which parts of a spline need not be read against themselves.
 - 2026-12-24 16:30Z — **The fork's first reports agree**: a joint near π builds, since `[edges]` (PR 5216) already says that a known curve owes no transversality margin and stores no class. My statement of the problem had missed PR 5216, PR 7903 and SELECT; search DESIGN for the *thing refused*, and not only for the meter, before you call a question open. Round 2 is out.
+
+## 2026-12-24, 17:40Z: two of three second rounds are in, and a new P1 row
+
+- **The fork.** B and C agree after round 2: the body builds, an edge
+  stores which curve it is and no class, and a body is refused at an edge
+  only where its two faces fail to part past the band. They differ on what
+  lands first and on whether a sketch's own joint is asked at the same time.
+  A's second round is owed; it had waited 80 minutes for the build slot, for
+  a run that C had made, and was told to report without it.
+- **`the-tie-check-calls-two-edges-apart-on-a-splines-fitted-slope`** came
+  from EMBEDGATE (P1). It starts from fixtures that land with their
+  self-touch fix, and the build slot is this session's bottleneck, so it is
+  dispatched once 10556 has merged and not now.
