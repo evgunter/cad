@@ -292,13 +292,13 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
     );
     for table in [&off, &on] {
         assert!(
-            !table.contains_key(profile::Gate::LineSpan.erased()),
+            !table.contains_key(&profile::Gate::LineSpan.erased()),
             "the plate's only `profile::Gate::LineSpan` decisions were its rectangle's four corners, two \
              a corner; validation takes an adjacent line pair's shared vertex by construction \
              (`profile::seg`'s `line_line`), so none is asked: {table:?}"
         );
     }
-    for (p, before) in &off {
+    for (&p, before) in &off {
         let after = row(&on, p);
         assert!(
             after[0] >= before[0],
@@ -466,7 +466,6 @@ fn m10_10_the_walked_rows_envelope_is_a_theorem_over_the_box() {
     );
     // The walk's branches are definite sign decisions read off the
     // value, deciding each loop's closure joint as it does every other.
-    assert_eq!(split.get("pcurve_fidelity_branch"), None);
     assert_eq!(
         split.get(&topo::PcurveJointRead::Branch.erased()),
         Some(&[0, 34])

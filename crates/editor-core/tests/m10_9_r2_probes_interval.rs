@@ -762,7 +762,7 @@ fn r2_evidence_the_refusal_tail() {
             }
             let (s1, q) = &tables[0];
             let (s2, h) = &tables[1];
-            let mut rows: Vec<(&&str, f64, &Envelope)> = h
+            let mut rows: Vec<(&geom_core::Predicate, f64, &Envelope)> = h
                 .iter()
                 .map(|(p, e)| {
                     let at = q.get(p).map_or(f64::NAN, |e1| {
@@ -839,7 +839,7 @@ fn r2_evidence_plate_ceiling_with_identities_passed() {
         &at,
         &[
             "",
-            geom_brep::CertifyRead::MappedSource.erased(),
+            geom_brep::CertifyRead::MappedSource.key(),
             "geom_brep::CertifyRead::MappedSource,geom_brep::CertifyRead::OnSurface2",
             "geom_brep::CertifyRead::MappedSource,geom_brep::CertifyRead::OnSurface2,geom_brep::EnvelopeRead::MapResidual",
             "geom_brep::CertifyRead::MappedSource,geom_brep::CertifyRead::OnSurface2,geom_brep::EnvelopeRead::MapResidual,geom_brep::CertifyRead::WitnessOnSurface2",
@@ -862,8 +862,8 @@ fn r2_evidence_pad_ceiling_with_the_tangency_passed() {
         &at,
         &[
             "",
-            profile::Gate::CarrierLineCircle.erased(),
-            profile::Gate::LineSpan.erased(),
+            profile::Gate::CarrierLineCircle.key(),
+            profile::Gate::LineSpan.key(),
             "profile::Gate::LineSpan,profile::Gate::CarrierLineCircle",
         ],
         2.0,

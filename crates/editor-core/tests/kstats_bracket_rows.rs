@@ -344,7 +344,7 @@ fn the_profile_nodes_log_at_f64_opens_with_the_pre_pass() {
         *histogram.entry(v.predicate).or_default() += 1;
     }
     assert!(
-        !histogram.contains_key(topo::PoseQueryRead::UnitNorm.erased()),
+        !histogram.contains_key(&topo::PoseQueryRead::UnitNorm.erased()),
         "the plane's axes are the FRAME's decision, not the profile's: {histogram:?}"
     );
     // Seven from the replay's junctions (each read at its arriving
@@ -352,12 +352,12 @@ fn the_profile_nodes_log_at_f64_opens_with_the_pre_pass() {
     // shorter arm once it is stored), four from validation's joint
     // pass, which reads the same turn.
     assert_eq!(
-        histogram[profile::Gate::PathJunctionTurn.erased()],
+        histogram[&profile::Gate::PathJunctionTurn.erased()],
         11,
         "{histogram:?}"
     );
     assert_eq!(
-        histogram[profile::Gate::ChordSide.erased()],
+        histogram[&profile::Gate::ChordSide.erased()],
         20,
         "{histogram:?}"
     );
@@ -368,7 +368,7 @@ fn the_profile_nodes_log_at_f64_opens_with_the_pre_pass() {
         profile::Gate::LineSpan.erased(),
         profile::Gate::ContactAtSharedVertex.erased(),
     ] {
-        assert!(!histogram.contains_key(unread), "{unread}: {histogram:?}");
+        assert!(!histogram.contains_key(&unread), "{unread}: {histogram:?}");
     }
     assert_eq!(
         log[0].predicate,

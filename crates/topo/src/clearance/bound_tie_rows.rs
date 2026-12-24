@@ -37,7 +37,12 @@ fn a_wall_at_its_required_clearance_holds() {
     for turned in [false, true] {
         let mut b = brick::<f64>((0.0, 0.06), (0.0, 0.04), (0.0, 0.03), tol);
         if turned {
-            let axis = UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "a skew axis", band).unwrap();
+            let axis = UnitVec3::new(
+                Vec3::new(1.0, -2.0, 0.5),
+                geom_core::test_support::StandIn::Reading,
+                band,
+            )
+            .unwrap();
             b = crate::transform_rigid(&b, &RigidMotion::rotation(axis, 0.9).unwrap()).unwrap();
         }
         let operand = finished("the box", b, tol);

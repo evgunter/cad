@@ -11,6 +11,11 @@ use geom_core::k_stats::{Mark, MarkItem, QuerySite, Role, Verdict};
 
 const QUERY: QuerySite = QuerySite::new("hand_query", "the faces whose boxes meet a face's");
 
+geom_core::decisions! {
+    /// The decisions these records hold.
+    enum Asked { A, B, J, K }
+}
+
 /// One run's record of a node: its verdicts and its marks.
 type Record = (Vec<Verdict>, Vec<Mark>);
 
@@ -24,13 +29,13 @@ fn decided(predicate: geom_core::Predicate, sign: Sign, role: Role) -> Verdict {
 }
 
 /// A choice of `predicate`, positive where `plus`.
-fn choice(predicate: geom_core::Predicate, plus: bool) -> Verdict {
-    decided(predicate, sign(plus), Role::Choice)
+fn choice(predicate: Asked, plus: bool) -> Verdict {
+    decided(predicate.erased(), sign(plus), Role::Choice)
 }
 
 /// A check of `predicate`, positive where `plus`.
-fn check(predicate: geom_core::Predicate, plus: bool) -> Verdict {
-    decided(predicate, sign(plus), Role::Check)
+fn check(predicate: Asked, plus: bool) -> Verdict {
+    decided(predicate.erased(), sign(plus), Role::Check)
 }
 
 /// Positive where `plus`, negative otherwise.
@@ -63,9 +68,9 @@ fn compared(old: &Record, new: &Record) -> Comparison {
 }
 
 /// `predicate` answered plus, then minus.
-fn turned(predicate: geom_core::Predicate) -> FirstTurn {
+fn turned(predicate: Asked) -> FirstTurn {
     FirstTurn::Turned(VerdictFlip {
-        predicate,
+        predicate: predicate.erased(),
         from: Sign::Positive,
         to: Sign::Negative,
     })
@@ -81,10 +86,13 @@ fn turned(predicate: geom_core::Predicate) -> FirstTurn {
 #[test]
 fn a_check_is_read_only_before_the_branch_parts() {
     let after_a_turn = compared(
-        &(vec![choice("a", true), check("k", true)], vec![]),
-        &(vec![choice("a", false), check("k", false)], vec![]),
+        &(vec![choice(Asked::A, true), check(Asked::K, true)], vec![]),
+        &(
+            vec![choice(Asked::A, false), check(Asked::K, false)],
+            vec![],
+        ),
     );
-    assert_eq!(after_a_turn.branch, turned("a"));
+    assert_eq!(after_a_turn.branch, turned(Asked::A));
     assert_eq!(
         after_a_turn.checks,
         FirstTurn::Agree,
@@ -93,24 +101,32 @@ fn a_check_is_read_only_before_the_branch_parts() {
 
     let before_a_turn = compared(
         &(
-            vec![check("k", true), choice("a", true), check("j", true)],
+            vec![
+                check(Asked::K, true),
+                choice(Asked::A, true),
+                check(Asked::J, true),
+            ],
             vec![],
         ),
         &(
-            vec![check("k", false), choice("a", false), check("j", false)],
+            vec![
+                check(Asked::K, false),
+                choice(Asked::A, false),
+                check(Asked::J, false),
+            ],
             vec![],
         ),
     );
-    assert_eq!(before_a_turn.branch, turned("a"));
+    assert_eq!(before_a_turn.branch, turned(Asked::A));
     assert_eq!(
         before_a_turn.checks,
-        turned("k"),
+        turned(Asked::K),
         "the check before, not the one after"
     );
 
     let after_a_parting = compared(
-        &(vec![choice("a", true), check("k", true)], vec![]),
-        &(vec![choice("b", true), check("k", false)], vec![]),
+        &(vec![choice(Asked::A, true), check(Asked::K, true)], vec![]),
+        &(vec![choice(Asked::B, true), check(Asked::K, false)], vec![]),
     );
     assert_eq!(
         after_a_parting.branch,
@@ -123,17 +139,17 @@ fn a_check_is_read_only_before_the_branch_parts() {
     let ended = compared(
         &(
             vec![
-                choice("a", true),
-                check("k", true),
-                choice("b", true),
-                check("j", true),
+                choice(Asked::A, true),
+                check(Asked::K, true),
+                choice(Asked::B, true),
+                check(Asked::J, true),
             ],
             vec![],
         ),
-        &(vec![choice("a", true), check("k", false)], vec![]),
+        &(vec![choice(Asked::A, true), check(Asked::K, false)], vec![]),
     );
     assert_eq!(ended.branch, FirstTurn::Parted(Parting::Ended { step: 1 }));
-    assert_eq!(ended.checks, turned("k"));
+    assert_eq!(ended.checks, turned(Asked::K));
 }
 
 /// **Nothing past the checks' first difference is named**: of two
@@ -146,19 +162,19 @@ fn a_check_is_read_only_before_the_branch_parts() {
 #[test]
 fn the_checks_are_read_to_their_first_difference() {
     let two = compared(
-        &(vec![check("k", true), check("j", true)], vec![]),
-        &(vec![check("k", false), check("j", false)], vec![]),
+        &(vec![check(Asked::K, true), check(Asked::J, true)], vec![]),
+        &(vec![check(Asked::K, false), check(Asked::J, false)], vec![]),
     );
     assert_eq!(two.branch, FirstTurn::Agree);
-    assert_eq!(two.checks, turned("k"));
+    assert_eq!(two.checks, turned(Asked::K));
 
     let a_candidate_first = compared(
         &(
-            vec![check("k", true)],
+            vec![check(Asked::K, true)],
             vec![candidate(0, MarkItem::Candidate(0), Role::Check)],
         ),
         &(
-            vec![check("k", false)],
+            vec![check(Asked::K, false)],
             vec![candidate(0, MarkItem::End, Role::Check)],
         ),
     );
@@ -183,7 +199,7 @@ fn the_checks_are_read_to_their_first_difference() {
 fn a_candidate_parts_the_part_its_role_feeds() {
     let record = |item, role| -> Record {
         (
-            vec![choice("a", true), check("k", true)],
+            vec![choice(Asked::A, true), check(Asked::K, true)],
             vec![candidate(0, item, role)],
         )
     };
@@ -216,7 +232,7 @@ fn a_candidate_parts_the_part_its_role_feeds() {
 #[test]
 fn the_first_difference_holds_each_runs_entry_at_its_step() {
     let old: Record = (
-        vec![choice("a", true), check("k", true)],
+        vec![choice(Asked::A, true), check(Asked::K, true)],
         vec![candidate(1, MarkItem::End, Role::Check)],
     );
     let equal = compared(&old, &old);
@@ -230,18 +246,21 @@ fn the_first_difference_holds_each_runs_entry_at_its_step() {
         (FirstTurn::Agree, FirstTurn::Agree, None)
     );
 
-    let new: Record = (vec![choice("a", true), check("k", false)], old.1.clone());
+    let new: Record = (
+        vec![choice(Asked::A, true), check(Asked::K, false)],
+        old.1.clone(),
+    );
     assert_eq!(
         compared(&old, &new).first,
         Some(FirstDifference {
             step: 2,
             checks: 1,
-            old: Some(RecordStep::Decision(check("k", true))),
-            new: Some(RecordStep::Decision(check("k", false))),
+            old: Some(RecordStep::Decision(check(Asked::K, true))),
+            new: Some(RecordStep::Decision(check(Asked::K, false))),
         })
     );
 
-    let stopped: Record = (vec![choice("a", true)], vec![]);
+    let stopped: Record = (vec![choice(Asked::A, true)], vec![]);
     let c = compared(&old, &stopped);
     assert_eq!(
         c.first,
@@ -300,8 +319,8 @@ fn a_candidate_handed_to_another_role_is_two_entries() {
 #[test]
 fn a_check_that_changed_sides_of_a_choice_parts() {
     let c = compared(
-        &(vec![check("k", true), choice("a", true)], vec![]),
-        &(vec![choice("a", true), check("k", false)], vec![]),
+        &(vec![check(Asked::K, true), choice(Asked::A, true)], vec![]),
+        &(vec![choice(Asked::A, true), check(Asked::K, false)], vec![]),
     );
     assert_eq!(c.branch, FirstTurn::Agree);
     assert_eq!(c.first.map(|f| f.step), Some(0));
@@ -321,8 +340,8 @@ fn a_check_that_changed_sides_of_a_choice_parts() {
 #[test]
 fn a_check_that_moved_against_the_choices_parts_the_checks() {
     let c = compared(
-        &(vec![check("k", true), choice("a", true)], vec![]),
-        &(vec![choice("a", true), check("k", true)], vec![]),
+        &(vec![check(Asked::K, true), choice(Asked::A, true)], vec![]),
+        &(vec![choice(Asked::A, true), check(Asked::K, true)], vec![]),
     );
     assert_eq!(c.branch, FirstTurn::Agree);
     assert_eq!(c.first.map(|f| f.step), Some(0));
@@ -347,19 +366,19 @@ fn a_check_that_moved_parts_at_the_checks_it_follows_not_the_record_step() {
     let c = compared(
         &(
             vec![
-                check("j", true),
-                choice("a", true),
-                check("k", true),
-                choice("b", true),
+                check(Asked::J, true),
+                choice(Asked::A, true),
+                check(Asked::K, true),
+                choice(Asked::B, true),
             ],
             vec![],
         ),
         &(
             vec![
-                check("j", true),
-                choice("a", true),
-                choice("b", true),
-                check("k", true),
+                check(Asked::J, true),
+                choice(Asked::A, true),
+                choice(Asked::B, true),
+                check(Asked::K, true),
             ],
             vec![],
         ),
