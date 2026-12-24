@@ -41,10 +41,22 @@ PR 10323, "A revolve's axis is a line of its profile" (merge
 `40ab61d245`), which is after the nightly's commit. It changes the recipe
 of a document that revolves (`corpus/die_pips.rs`, `die_tool.rs`,
 `revolves_on_one_axis.rs`, the saved `die_composed_tour.pncad`), and the
-digest spells a node by its place in the evaluation order. The row was
-not run on main itself, or on that merge.
+digest spells a node by its place in the evaluation order. That merge itself was not run.
+
+## Run on main itself
+
+Probe 51588229113, main `51e4a234fb`, default eps, reads the same eight
+values, and two more slow-set rows red that passed on the same nightly:
+
+- `perf2_name_keying_differential::every_corpus_documents_names_read_back_and_its_persisted_text_is_pinned`:
+  the persisted text of documents that revolve moved. Its log holds the
+  fresh table.
+- `name_words_corpus::every_corpus_name_reads_apart_and_forwards_within_the_refusal_budget`:
+  the words digest reads `0x0c8a91b60e8481ce` against the pin
+  `0xe293d043f0cf4bfd`.
 
 ## What would settle it
 
 Compare one document's names before and after the merge. If they differ
-only in the places of nodes, re-take the eight pins.
+only in the places of nodes, re-take the eight pins, and the other two
+rows with them.
