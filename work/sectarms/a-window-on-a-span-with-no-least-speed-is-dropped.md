@@ -2,12 +2,13 @@
 id: a-window-on-a-span-with-no-least-speed-is-dropped
 kind: issue
 title: geom-brep: a curve meeting a surface reads as missing it: a window on a span whose least speed is not positive is dropped
-status: review
+status: closed
 opened: 2026-12-24
 priority: P0
 cost: M
 pr: 10377
 branch: sectarms/a-spline-end-on-a-plane-is-met
+closed: 2026-12-24
 ---
 
 Found by the reviewer of PR 10300, on a clamped cubic lying in a plane;
@@ -119,6 +120,14 @@ No boolean was made to finish wrong by a dropped window, so that fault
 alone would be P1. The second row
 is what was driven and no proof: both refusals are other gates' and
 neither reads the dropped window.
+
+## Closed
+
+By PR 10377 (`e45f81a1e0`). A window on a span with no positive least
+speed is the whole span, and a gap or a cut is metred at the span's
+greatest speed. What is left: three readers of the same kind
+(`a-signed-or-mean-speed-is-read-as-a-least-one`), and the refusal's
+width (`a-touch-on-a-span-with-no-least-speed-costs-its-crossings`).
 
 ## A second witness, by degree
 

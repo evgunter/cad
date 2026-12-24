@@ -54,6 +54,7 @@
 //! never a runtime fallback.
 
 mod beside;
+mod kind;
 pub mod on_surface;
 mod polish;
 pub mod pose;
@@ -62,6 +63,7 @@ mod tangent;
 mod walk;
 
 pub use beside::{BesideRead, apart_past_ends};
+pub use kind::{Flank, MeetingKind, Parting};
 pub use on_surface::OnSurfaceRead;
 pub use polish::PolishRead;
 pub use pose::EdgePairPose;
@@ -191,6 +193,24 @@ pub struct Meeting<T: geom_core::Real> {
     pub on_a: Hit<T>,
     /// Where it sits on the second span.
     pub on_b: Hit<T>,
+    /// Whether the curves cross there or touch, decided with the meeting.
+    /// A touch's point is one of its arc and arbitrary within it, so a
+    /// reader that asks for a side reads this and never the tangents at
+    /// [`Self::point`].
+    pub kind: MeetingKind<T>,
+}
+
+impl<T: geom_core::Real> Meeting<T> {
+    /// The meeting with the two spans' roles swapped.
+    #[must_use]
+    pub fn swapped(self) -> Self {
+        Self {
+            point: self.point,
+            on_a: self.on_b,
+            on_b: self.on_a,
+            kind: self.kind.swapped(),
+        }
+    }
 }
 
 /// What [`meet`] found (C5's stretch rule, `crates/geom-brep/README.md`).
@@ -563,7 +583,7 @@ fn closed<T: geom::StoresFoot>(
             }
             found.finish(a, b, None, band)
         }
-        Pose::Concentric | Pose::Parallel | Pose::Apart => found.finish(a, b, None, band),
+        Pose::Concentric | Pose::Apart => found.finish(a, b, None, band),
     }
 }
 
@@ -618,9 +638,10 @@ fn candidate<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, m: &Meeting<T>) -> Can
 enum Ring {
     /// Decided past the band of every one.
     Out,
-    /// Within the escalation width of one, at every member of a box. A
-    /// point reading in the band's gap is within it.
-    In,
+    /// Within the escalation width of one, at every member of a box: the
+    /// first such, by its place in the list. A point reading in the band's
+    /// gap is within it.
+    In(usize),
     /// Neither: some member may stand past the band and another within it.
     /// A decided or in-band point reading is never open, since the gap
     /// itself is within the escalation. A poisoned reading is, the side that
@@ -670,6 +691,39 @@ impl OpenDistance {
     }
 }
 
+/// **An edge of the band, asked which side of it a reading stands on**: the
+/// one reading of it, for a distance ([`far_edge`]) and for the pose's
+/// questions (`pose::stands`). The two record differently: a distance keeps
+/// its verdict on the log, and a question's readings leave none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BandEdge {
+    /// The zero's: past it is off the zero, on either side.
+    Zero,
+    /// The escalation: past it is definitely positive.
+    Far,
+}
+
+impl BandEdge {
+    /// **Whether the reading stands past the edge**, at every member of a box
+    /// or at none.
+    ///
+    /// # Errors
+    ///
+    /// The reading, where some member may stand on each side, a poisoned one
+    /// among them.
+    fn parts(self, read: Result<geom_core::Sign, Indeterminate>) -> Result<bool, Indeterminate> {
+        use geom_core::Sign;
+        match (self, read) {
+            (Self::Zero, Ok(sign)) => Ok(sign != Sign::Zero),
+            (Self::Far, Ok(sign)) => Ok(sign == Sign::Positive),
+            (Self::Zero, Err(open)) if open.may_be_zero() => Err(open),
+            (Self::Zero, Err(_)) => Ok(true),
+            (Self::Far, Err(open)) if open.edge_reach().above => Err(open),
+            (Self::Far, Err(_)) => Ok(false),
+        }
+    }
+}
+
 /// **Where a distance stands to the band's far edge**, on `row`. One in the
 /// gap answers [`FarEdge::Short`] and stays on the log as undecided
 /// (`work/cpair/a-ring-answered-from-the-gap-leaves-its-escalation-on-the-log.md`).
@@ -685,13 +739,13 @@ fn far_edge<N: geom_core::Names, T: Decide>(
     let (read, record) = geom_core::k_stats::detached(|| {
         geom_core::k_stats::decide_reported(row, distance, band).map_err(N::erase)
     });
-    let edge = match read {
-        Err(first) if first.edge_reach().above => {
+    let edge = match (BandEdge::Far.parts(read.map(|read| read.sign)), read) {
+        (Err(first), _) => {
             let records = vec![record];
             return FarEdge::Open(OpenDistance { first, records });
         }
-        Ok(past) if past.sign == geom_core::Sign::Positive => FarEdge::Past(past),
-        near => FarEdge::Short(near),
+        (Ok(true), Ok(past)) => FarEdge::Past(past),
+        (Ok(_), near) => FarEdge::Short(near),
     };
     geom_core::k_stats::splice(record);
     edge
@@ -707,7 +761,7 @@ fn ring<T: Decide>(
     band: Band,
 ) -> Ring {
     let mut open: Option<OpenDistance> = None;
-    for m in found {
+    for (at, m) in found.into_iter().enumerate() {
         let distance = geom_core::Margin::norm3(m - point);
         match (far_edge(MeetRead::Same, distance, band), &mut open) {
             (FarEdge::Past(_), _) => {}
@@ -717,7 +771,7 @@ fn ring<T: Decide>(
                 if let Some(open) = open {
                     open.passed();
                 }
-                return Ring::In;
+                return Ring::In(at);
             }
         }
     }
@@ -734,7 +788,7 @@ pub(crate) fn ringed_by<T: Decide>(
 ) -> bool {
     match ring(found, point, band) {
         Ring::Out => false,
-        Ring::In => true,
+        Ring::In(_) => true,
         Ring::Open(open) => {
             let _ = open.stands();
             true
@@ -1009,8 +1063,9 @@ impl<T: Decide> Found<T> {
         let open = match self.ring(c.point, band) {
             Ring::Out => None,
             Ring::Open(open) => Some(open),
-            Ring::In => {
+            Ring::In(at) => {
                 how.supersede();
+                self.stands_for(at, c.root);
                 return;
             }
         };
@@ -1052,6 +1107,18 @@ impl<T: Decide> Found<T> {
         ring(points_of(&self.points), point, band)
     }
 
+    /// **The found meeting `at` stands for a candidate of `root` in its
+    /// ring too.** Where both are crossings the curves pass each other
+    /// twice within the band, which one meeting cannot say: it is no
+    /// crossing and no touch ([`MeetingKind::Undecided`]).
+    fn stands_for(&mut self, at: usize, root: Root<T>) {
+        if let (Root::Crossing, Some(found)) = (root, self.points.get_mut(at))
+            && matches!(found.kind, MeetingKind::Crossing)
+        {
+            found.kind = MeetingKind::Undecided;
+        }
+    }
+
     /// **`point` read on both spans by `read`**, unless it is a meeting
     /// already found ([`Self::ring`]): a meeting with the tangents of what
     /// `root` says it solves ([`tangent`]).
@@ -1065,7 +1132,7 @@ impl<T: Decide> Found<T> {
         T: geom::StoresFoot,
     {
         match self.ring(point, band) {
-            Ring::In => {}
+            Ring::In(at) => self.stands_for(at, root),
             Ring::Out => {
                 let read = read().map_err(Into::into);
                 self.keep((a, b), (point, root), (None, read), band);
@@ -1165,7 +1232,7 @@ impl<T: Decide> Found<T> {
         let held = held
             .iter()
             .find(|(q, _)| match ring(points_of(&points), *q, band) {
-                Ring::In => false,
+                Ring::In(_) => false,
                 Ring::Out => true,
                 Ring::Open(open) => {
                     open.stands();
@@ -1180,14 +1247,7 @@ impl<T: Decide> Found<T> {
                 .map_or(Ok(()), |_| one_meeting_holds_one_end(a, b, &points, band))
                 .and_then(|()| stretches(a, b, (&all, &of), band))
                 .and_then(|()| {
-                    let swapped: Vec<_> = all
-                        .iter()
-                        .map(|m| Meeting {
-                            point: m.point,
-                            on_a: m.on_b,
-                            on_b: m.on_a,
-                        })
-                        .collect();
+                    let swapped: Vec<_> = all.iter().map(|m| m.swapped()).collect();
                     stretches(b, a, (&swapped, &of), band)
                 })
                 .err(),
@@ -1596,6 +1656,8 @@ pub(crate) mod far_graze_rows;
 #[cfg(test)]
 mod found_meeting_rows;
 #[cfg(test)]
+mod kind_rows;
+#[cfg(test)]
 mod ladder_rows;
 #[cfg(test)]
 mod leaning_pair_rows;
@@ -1619,6 +1681,8 @@ mod order_rows;
 mod parallel_margin_rows;
 #[cfg(test)]
 mod plane_rows;
+#[cfg(test)]
+mod router_question_rows;
 #[cfg(test)]
 mod section_side_oracle_rows;
 #[cfg(test)]

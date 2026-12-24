@@ -1173,6 +1173,12 @@ impl Halved {
 /// on 2026-10-11, with a temporary probe in `net_offset_sup` over the
 /// same four ci profiles: 94 calls, all deciding on their first hull (89
 /// cleared, 5 on a break's value), the largest costing 4080 parts.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a limb refused on a bound that spent it is refitted on more samples
+/// ([`super::refine`]), and an open branch's cubic is marched in its place
+/// ([`super::ends`]). So the bound picks which carrier is certified, and a
+/// certificate at rest is asked under the same one.
 pub const SSI_HULL_WORK: usize = 4096;
 
 /// The most breaks limb 2's rounds add to its composite in all. A
@@ -1182,8 +1188,13 @@ pub const SSI_HULL_WORK: usize = 4096;
 /// adversarial wall clears at 38 (42) cuts for m = 64, 254 (324) for
 /// m = 256 and 1432 (2444) for m = 1024 at the default ε, and at 218
 /// (342), 986 (1494) and 4058 (6102) at ε 1e-6 (the same probe as
-/// [`SSI_HULL_WORK`]'s figures): this cap clears every m = 64 row and
-/// spends itself on m = 1024, and on the steepest m = 256 rows at 1e-6.
+/// [`SSI_HULL_WORK`]'s figures): this many clear every m = 64 row and
+/// are spent on m = 1024, and on the steepest m = 256 rows at 1e-6.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a limb refused with these spent is refitted, or its branch marched, as
+/// one that spent [`SSI_HULL_WORK`] is, so the number picks which carrier
+/// is certified.
 pub const SSI_HULL_CUTS: usize = 1024;
 
 /// Where a hull limb's subdivision stopped.
@@ -1214,7 +1225,7 @@ pub(crate) enum Subdivided<P = ()> {
 /// past it, or it stops on the kernel's stop rule ([`geom_core::descent`]):
 /// its rounds stall against the lowest bound over the whole carrier, or
 /// the next round would pass [`SSI_HULL_WORK`] (the cumulative budget),
-/// or no span is left to halve under [`SSI_HULL_CUTS`] (the cap); or
+/// or no span is left to halve under [`SSI_HULL_CUTS`]; or
 /// the bound over the whole carrier is refused. An idle round takes no
 /// action of its own here: the next round halves the worst spans as any
 /// round does. Every round's bound is certified, so the limb is read on
@@ -1859,10 +1870,19 @@ impl SpanRows {
 /// graph is halved `1 + 2 + 4 + 8 = 15` times before its parts are a
 /// sixteenth of it, so sixteen a box lets every box of a chain be cut
 /// that far, and the bound grows with the chain.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a rung whose cover spends it is not proved, and the climb goes on to a
+/// narrower tube, so it picks the tube that a certificate records.
 const COVER_PER_BOX: usize = 16;
 
 /// The least the cover's work bound is, in boxes halved: a short chain
 /// follows one near-tangent box down as far as a long one does.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a short chain that spends it leaves its rung unproved, and the climb
+/// goes on to a narrower tube, so it picks the tube that a certificate
+/// records.
 const COVER_FLOOR: usize = 1 << 11;
 
 /// **Why limb 3 stopped halving a rung's cover short of a graph**
@@ -1884,7 +1904,8 @@ pub enum CoverStop {
     /// loop's end does not rest on that argument.
     Stall,
     /// The next round would pass the work bound: sixteen halvings a box
-    /// of the carrier's first cover, 2048 at least.
+    /// of the carrier's first cover, 2048 at least. The climb goes on to
+    /// a narrower rung, so the bound is part of the construction.
     Work,
 }
 
@@ -5510,7 +5531,7 @@ mod tests {
     /// the run builds 12 hulls and recomputes 3072 spans, under
     /// [`super::SSI_HULL_WORK`].
     #[test]
-    fn a_run_of_unbounded_hulls_halves_to_the_cut_cap() {
+    fn a_run_of_unbounded_hulls_halves_until_the_cuts_are_spent() {
         assert_eq!(
             subdivided(|_| f64::INFINITY),
             (f64::INFINITY, 12, crate::HullStop::Work)
