@@ -180,21 +180,12 @@ fn both_blends_evaluate_in_one_document() {
 /// judgment: the pin holds it still so the next move reds, and says
 /// nothing about the body being right.
 ///
-/// **Pinned, unjudged** in
+/// Each document of
 /// [`the_blend_documents_evaluate_to_their_committed_digests`]:
-/// `die_fillet`, whose body moved when a blend band came to read its
-/// directions off its stored geometry. It waits on
-/// `work/onecopy/the-filleted-dies-body-moved-at-6533-and-is-pinned-unjudged.md`,
-/// and again when conic radii became minted sizes, on
-/// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`.
-/// Its move at PR 9108 is judged right: it renamed the type of an
-/// edge's `turn` from `CertifiedTurn` to `SpanTurn`, a type name
-/// `fixture::digest::canonical` keeps, and no stored value or cell
-/// moved, on
-/// `work/boxfinish/the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged.md`.
-/// `die_chamfer`, judged until PR 9006 moved the last bits of every
-/// squared frame, on
-/// `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
+/// - `die_fillet`: judged, but for its move at PR 8072, pinned unjudged on
+///   `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
+/// - `die_chamfer`: judged, but for its move at PR 9006, pinned unjudged on
+///   `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
 #[test]
 fn the_blend_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();

@@ -1004,9 +1004,7 @@ impl NearPiece {
         let far = match self {
             Self::Span(edge) => {
                 // cover-reader: refuses — the piece's cover's far distance is taken off what the ball's stops stand from its middle: a looser cover widens the ball and clears less, never a wrong clear
-                crate::cover::run_edge_cover(edge)?
-                    .distance_range(&geom::cover::Site::Point(centre))
-                    .1
+                crate::cover::run_edge_cover(edge)?.farthest_from(&geom::cover::Site::Point(centre))
             }
             Self::Point(_) => Interval::from_bounds(0.0, 0.0),
         };
@@ -2905,11 +2903,12 @@ pub(crate) mod margin_rows {
     ///
     /// At `1e17 ε` out the coordinates stand further apart than ε, and the
     /// move leaves each edge at a height of its own over the plane: some
-    /// within ε, most not. So every vertex reads the band, since each has an
-    /// edge that is off. An edge that reads certified is within ε as it is
-    /// stored, and carries beside that its vertices' true distances from the
-    /// line's ends. That part holds only where an edge reads certified there:
-    /// one does at ε 1e-9 and at 1e-12, and none at 1e-6.
+    /// within ε, most not. So a vertex reads the band where either of its
+    /// edges does, and certified where neither does; some vertex reads the
+    /// band. An edge that reads certified is within ε as it is stored, and
+    /// carries beside that its vertices' true distances from the line's
+    /// ends. That part holds only where an edge reads certified there: one
+    /// does at ε 1e-9, two at the least, and none at 1e-6.
     ///
     /// Red where a moved edge's stops read the band, where either vertex's
     /// distance from its end is dropped, and, farthest out, where the
@@ -2967,13 +2966,28 @@ pub(crate) mod margin_rows {
             }
         }
         let far = lift_boundary(&turned(&still, 1e17 * eps), face, band());
-        let mut points = Vec::new();
+        // The walk holds each vertex before the edge that starts there.
+        let (mut points, mut at, mut along) = (Vec::new(), Vec::new(), Vec::new());
         for stop in &far {
-            if let BoundaryStop::Vertex(p, error) = stop {
-                assert_eq!(*error, StopError::Band, "a vertex far out: {far:?}");
-                points.push(*p);
+            match stop {
+                BoundaryStop::Vertex(p, error) => {
+                    points.push(*p);
+                    at.push(*error);
+                }
+                BoundaryStop::Arc(_, error) => along.push(*error),
+                BoundaryStop::Unreadable => panic!("the face resolves: {far:?}"),
             }
         }
+        let band_at = |errors: &[StopError], i: usize| errors[i] == StopError::Band;
+        assert_eq!((at.len(), along.len()), (4, 4), "a square: {far:?}");
+        for i in 0..4 {
+            assert_eq!(
+                band_at(&at, i),
+                band_at(&along, i) || band_at(&along, (i + 3) % 4),
+                "vertex {i} far out: {far:?}"
+            );
+        }
+        assert!(at.contains(&StopError::Band), "an edge is off: {far:?}");
         for stop in &far {
             let BoundaryStop::Arc(arc, StopError::Certified(error)) = stop else {
                 continue;
