@@ -16,7 +16,7 @@ designer traced whether the case is reachable.
 ## What
 
 `boolean::join::run_spline_edge` (`crates/topo/src/boolean/join.rs:4985`)
-finds the first spline (NURBS) edge on a ring run. `ring_run_ccw`
+finds the first spline (NURBS) edge on a ring run. `ring_run_turn`
 refuses on it for every closing except a carried chord's. A curved
 face (sphere, cone or torus) can already hold a carried chord's spline
 edge and later be ringed by a conic chord, which is the `Quadric`
