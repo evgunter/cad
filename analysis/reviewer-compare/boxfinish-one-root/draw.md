@@ -6,3 +6,7 @@
 - Date: 2026-12-24. Protocol: a1a39cc344c.
 - **Byte 30: R1 is Opus, R2 is Fable.** Dispatched at once, with one brief; the branches for their rows are `review/one-root-1` and `review/one-root-2`.
 - Exposure: none known (no trailer in the unit's commits).
+
+## Coding
+
+Byte 167 (2026-12-24T02:23:05Z), odd: A = R2, B = R1. The coder is claude-opus-5-6, a fresh agent given the two stripped reports, the instrument and the frozen code.
