@@ -36,7 +36,11 @@
 //! its components, so its classification is marched
 //! ([`Components::Marched`]): its components are the march's, listed
 //! when it is carried. Over a tangent gap the components are one tangent
-//! component, a point where the pose is a touch.
+//! component, a point where the pose is a touch. A coaxial sphere's or
+//! wall's tangent parallel is listed, and its tangency stands among the
+//! verdicts, only where the operation's region is not decided clear of it
+//! (`super::locus_listed`); the poses' rows are read over the torus's
+//! ball whatever the region.
 
 use geom::cover::Cover;
 use geom::{Curve3, Surface};
