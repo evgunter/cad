@@ -2931,7 +2931,7 @@ failure-output = "immediate-final"
 #   20.5 s   editor-core::all intent_s5_c_quietable::a_seam_crossed_on_any_wall_leaves_the_fit_quietable
 #    1.4 s   editor-core::all intent_s5_c_quietable::a_seam_crossing_a_real_edge_leaves_the_fit_quietable
 #    3.3 s   editor-core::all intent_s5_c_quietable::a_seam_lying_in_a_face_leaves_the_fit_quietable
-#   CROSSING   editor-core::all intent_s5_c_quietable::a_crossing_is_spoken_for_only_on_an_overlap
+#   50.1 s   editor-core::all intent_s5_c_quietable::a_crossing_is_spoken_for_only_on_an_overlap
 # A spline wall against a cone: the section's rows and the fuzz (this box,
 # opt 1, ε 1e-9, beside other rows), and the booleans (this box, opt 1,
 # ε 1e-9):
