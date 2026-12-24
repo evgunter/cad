@@ -104,12 +104,14 @@ the flat wall (`sweep` `a_rod_through_a_lofted_wall`,
 | tilted by 5 to 50 ε | `Escalated` over `VertexOnCurvedFace`: the ball's vertex at the pole is between ε and 10 ε off the wall |
 | the loft, r 0.3 | stops at the sector side at `y = 0` at every ε, and at `y = 0.03` at 1e-9; builds there at 1e-6 and 1e-12 ([[a-ball-tangent-edge-at-a-lofted-wall-reads-its-side-off-a-chart-point-good-to-eps]]) |
 
-Every operation and order answers alike there, and each ε. Past 50 ε the
+Every operation and order answers alike there, and each ε
+([[a-ball-whose-pole-is-2-to-50-eps-off-a-wall-is-undecided]]). Past 50 ε the
 vertex is off the wall and the arc runs by the pole, and what answers is by
 ε. At 1e-6 tilts of 51 to 1000 ε build and mesh, and 1e4 ε (a tilt of 1e-2)
-stops at `SectorPairRead::FaceDeparture`. At 1e-9, 51 to 130 ε stop at the
+stops at `SectorPairRead::FaceDeparture`
+([[a-ball-tilted-by-1e-2-on-a-wall-refuses-its-departure-at-1e-6]]). At 1e-9, 51 to 130 ε stop at the
 azimuth's period gate
-(`work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`)
+([[an-arc-running-close-by-a-balls-pole-refuses-its-azimuth-period]])
 with the post first, and from 55 ε build with the ball first, some of them
 with no mesh
 (`work/tesslane/a-sliver-between-an-arc-and-a-balls-pole-does-not-mesh.md`);

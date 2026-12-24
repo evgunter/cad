@@ -4,7 +4,7 @@ kind: issue
 title: a ball whose pole lies 1e-8 off its section arc builds, and its mesh refuses UnresolvedWinding on a triangle 4e-8 wide beside the pole
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -31,7 +31,7 @@ points so close, are not looked into.
 
 With the post first these tilts refuse before a mesh, at the azimuth's
 period gate
-(`work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`).
+(`work/sectarms/an-arc-running-close-by-a-balls-pole-refuses-its-azimuth-period.md`).
 At 1e-6 tilts of 51 to 1000 ε all mesh.
 
 Near kin: [[a-cap-whose-pole-is-a-micron-inside-its-rim-chords-the-rim-too-finely-to-wind]].

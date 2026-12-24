@@ -2,26 +2,26 @@
 id: ball-poled-rounds-a-small-tilt-away
 kind: issue
 title: sweep's test helper ball_poled takes its turn as an acos, so a pole tilted by under about 1.5e-8 is not tilted
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
 
-`sweep::test_support::ball_poled` (`crates/sweep/src/test_support.rs`) turns
-its ball by `acos(y · pole)`. A tilt `t` under about `1.5e-8` has a cosine
-that rounds to 1, so the ball is not turned at all, and one a little over is
-turned by the wrong angle (`2e-8` comes out `2.107e-8`). It also leaves the
-ball as it is where `|y × pole|` is under `1e-12`.
+`sweep::test_support::ball_poled` (`crates/sweep/src/test_support.rs`) turned
+its ball by `acos(y · pole)`. A tilt under about `1.5e-8` has a cosine that
+rounds to 1, so the ball was not turned at all, and one a little over was
+turned by the wrong angle (`2e-8` came out `2.107e-8`). It also left the ball
+as it was where `|y × pole|` was under `1e-12`, and took a pole that is not of
+unit length to be one: `(0.3, 1, 0.2)` turned nothing.
 
-A row that tilts a ball by a few ε through it therefore reads the ball
-upright at 1e-9 and finer and passes on a pose that it does not have. That
-happened in `a_rod_through_a_lofted_wall`'s first tilted rows, which now turn
-the ball by the angle itself (`ball_turned_off_y`).
+A row that tilted a ball by a few ε through it therefore passed on a pose that
+it did not have. That happened in `a_rod_through_a_lofted_wall`'s first tilted
+rows.
 
-## Done when
+## What closed it
 
-The helper turns by `atan2(|y × pole|, y · pole)`, with no floor on the axis
-but zero, and the suites that call it are run: every pose it turns moves by
-rounding. The callers that tilt by less than `1.5e-8` are listed, and what
-their rows then say is read again. None is searched for yet.
+The helper turns by `atan2(|y × pole|, y · pole)` and leaves the ball alone
+only where the cross product is zero. The row is
+`a_poled_ball_is_turned_by_the_tilt_it_is_given`.
