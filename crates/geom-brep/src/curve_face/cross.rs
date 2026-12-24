@@ -1482,7 +1482,8 @@ pub fn cross<T: crate::ScalarLanes>(
                 span,
                 (surface, &on),
                 door,
-                (&meetings, None),
+                &meetings,
+                None,
                 &mut windows,
                 band,
             );
@@ -1551,7 +1552,8 @@ pub fn cross<T: crate::ScalarLanes>(
         span,
         (surface, &on),
         door,
-        (&meetings, apex),
+        &meetings,
+        apex,
         &mut windows,
         band,
     );
@@ -1604,7 +1606,8 @@ fn owed_ends<T: Decide>(
     span: &Span<'_, T>,
     (surface, on): (&geom::Surface<T>, &RunReader<'_, T>),
     door: Door,
-    (meetings, apex): (&[(Meeting<T>, T)], Option<super::pose::Singular<T>>),
+    meetings: &[(Meeting<T>, T)],
+    apex: Option<super::pose::Singular<T>>,
     windows: &mut Vec<Undecided<T, CrossWhy>>,
     band: Band,
 ) {
@@ -2777,7 +2780,8 @@ mod owed_ends_rows {
             &span_,
             (&plane(), on),
             Door::PlaneCrossing,
-            (meetings, None),
+            meetings,
+            None,
             &mut windows,
             band(),
         );
