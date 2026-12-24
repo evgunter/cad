@@ -371,3 +371,23 @@ fn a_margin_under_a_bound_keeps_its_readings_marks_and_marks_as_open() {
     });
     assert_eq!(got, [true, false, true, false]);
 }
+
+#[test]
+fn zz_false_zero_at_the_origin() {
+    use geom_core::{Band, Decide, ParamSymbol, Real, Sym, SymBudget, SymRules};
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+    let k = Sym::<f64>::from_f64;
+    for (what, at, y0) in [("the origin", 0.0, 0.0), ("off it", 2.0, 0.0), ("the origin, held off", 0.0, 1.0)] {
+        let (said, _) = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+            let l = Sym::param(ParamSymbol::new(1), at);
+            let (a, b) = (k(1.0), k(1e-4));
+            let s = l * l + k(y0);
+            let c = (s * b).atan2(s * a).sin_cos().0;
+            let c2 = (s * b).atan2(s * a).sin_cos().1;
+            let r = (a * a + b * b).sqrt();
+            ((c2 - a / r).sign_within(band), (c - b / r).sign_within(band), (c2 - a / r).value())
+        });
+        println!("ZF {what}: cos {:?} sin {:?} value {:e}", said.0, said.1, said.2);
+    }
+}
