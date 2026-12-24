@@ -2,11 +2,13 @@
 id: a-booleans-own-searches-ask-pairs-over-a-box-that-the-nominal-prunes-so-the-leaf-is-refused
 kind: issue
 title: A boolean's own searches ask pairs over a box that the nominal's bounding boxes prune, so the records part and the leaf is refused at once, though both answer rightly
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
 refs: [10267, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door]
+parent: the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts
+branch: attempts/pair-walk
 ---
 
 Found by the certification draws (`probe/leaf-draws` on
@@ -53,3 +55,5 @@ that parts at a search's candidates, and does not refuse it.
 
 **Done** when 1 #246, 3 #147 and 1 #131 certify, or their leaves are divided
 and the parts certify.
+
+- 2026-12-24 — claimed from BOXFINISH: it is the ground of `the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts`, whose lane closes both. (ATTEMPTS orchestrator)
