@@ -47,6 +47,17 @@ fn apexes<T: Real>() -> [Point3<T>; 2] {
     [Point3::origin(), Point3::origin() + v(500.0, -250.0, 125.0)]
 }
 
+/// [`apexes`] of the rows of [`hang`], the far one brought in to 50 m at an ε
+/// of 1e-12. Half a kilometre off and turned, a ray read there in `Interval` is
+/// half that ε wide, and the ray square to it that a whole plane is wedged at
+/// ([`FaceSector::cut_whole_at`]) wider: laid against the wall's own, it reads
+/// in band, and the link refuses undecided.
+fn hung_apexes<T: Real>() -> [Point3<T>; 2] {
+    let nearer = (Tol::witness().eps() * 1e11).min(1.0);
+    let off = v(500.0 * nearer, -250.0 * nearer, 125.0 * nearer);
+    [Point3::origin(), Point3::origin() + off]
+}
+
 /// `N` distinct keys.
 fn keys<K: slotmap::Key, const N: usize>() -> [K; N] {
     let mut minted = slotmap::SlotMap::<K, ()>::with_key();
@@ -428,7 +439,7 @@ fn an_open_end_off_the_record_refuses<T: Decide>() {
 /// the record names first, and refuses with no record. Red where a whole
 /// plane is cut nowhere, or its two parts are not joined again.
 fn an_end_inside_the_plates_face_rests<T: Decide>() {
-    for p in apexes::<T>() {
+    for p in hung_apexes::<T>() {
         for touch in [[0, 1], [1, 0]] {
             let got = read(p, hang(p, round(p)), Some(touch));
             assert!(rests(&got), "{touch:?}: {got:?}");
@@ -443,7 +454,7 @@ fn an_end_inside_the_plates_face_rests<T: Decide>() {
 /// the wall that passes through the plate. Red where a verdict rests on that
 /// ray.
 fn the_ray_behind_the_line_changes_nothing<T: Decide>() {
-    for p in apexes::<T>() {
+    for p in hung_apexes::<T>() {
         for degrees in [0.0, 5.0, -5.0, 20.0, -20.0, 40.0, -40.0] {
             let got = read_parted(p, hang(p, round(p)), degrees);
             assert!(rests(&got), "{degrees}: {got:?}");
@@ -464,7 +475,7 @@ const TOUCH_INSIDE: Option<[usize; 2]> = Some([0, 1]);
 /// that stands off it on the other. Red where one side's pair answers for
 /// both, or the join behind the line hides that one side did not read.
 fn a_wall_through_the_plate_on_one_side_refuses<T: Decide>() {
-    for p in apexes::<T>() {
+    for p in hung_apexes::<T>() {
         let got = read(p, hang(p, saddle(p)), TOUCH_INSIDE);
         assert!(!rests(&got), "{got:?}");
     }
@@ -475,7 +486,7 @@ fn a_wall_through_the_plate_on_one_side_refuses<T: Decide>() {
 /// clear of the rod, and of the plate's side but along that edge. Red where a
 /// whole plane is parted at a ray another sector holds.
 fn a_hollows_edge_behind_the_line_refuses<T: Decide>() {
-    for p in apexes::<T>() {
+    for p in hung_apexes::<T>() {
         let ([z, a, b], on) = (added::<EdgeKey, 3>(), added::<SurfaceKey, 3>());
         let down = v(0.0, 0.0, -1.0);
         let (left, right) = (v::<T>(-1.0, -1.0, -1.0), v::<T>(1.0, -1.0, -1.0));

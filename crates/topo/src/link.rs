@@ -1187,7 +1187,7 @@ pub(crate) enum Along {
     /// The ray a whole plane cut at a touch line is parted at behind it
     /// ([`FaceSector::cut_whole_at`]). **It says nothing of the body**: the
     /// two parts are joined there again before anything is judged
-    /// ([`rest::lensed`]), and a link that still holds one refuses.
+    /// (`rest::lensed`), and a link that still holds one refuses.
     Seam,
 }
 
