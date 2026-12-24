@@ -203,7 +203,11 @@ const AREA_MISS: f64 = 64.0 * f64::EPSILON;
 
 /// [`FACES`]' readings, at home and placed. A face all but along a
 /// generator is a sliver of a metre-long ellipse, some 1e-3 to 1e-6 m², and
-/// its misses and widths are the ellipse's rounding over that.
+/// a placed one's misses are the ellipse's rounding over that. Its widths
+/// are not: they are the floor of the closed form's bound, some 1e-14 of
+/// the ellipse's size squared, four to five orders over what a home one's
+/// `f64` reading misses by
+/// (`work/nearpoint/a-sliver-cut-along-a-generator-is-enclosed-to-its-ellipses-size.md`).
 #[rustfmt::skip]
 // A whole turn of a unit slant has an area a rounding off τ.
 #[allow(clippy::approx_constant)]
@@ -257,7 +261,7 @@ const READINGS: [[Reading; 2]; 33] = [
     [reading([0.039575000169785796, 0.9789458313392401, 0.15445767433067958], [3e-16, 3e-16, AREA_MISS], [6e-14, 2e-13]),
      reading([179.9027051059973, 0.9789458313392777, 0.15445767433070082], [2e-15, 4e-13, AREA_MISS], [5e-11, 3e-11])],
     [reading([0.4584302094318991, 2.019309111489092, 1.0230384892387654], [5e-16, 4e-16, AREA_MISS], [3e-13, 2e-13]),
-     reading([-343.06396484178396, 2.0193091114893877, 1.0230384892389597], [3e-13, 7e-13, 6e-13], [4e-11, 6e-12])],
+     reading([-343.06396484178396, 2.0193091114893877, 1.0230384892389597], [3e-13, 7e-13, 6e-13], [3e-11, 6e-12])],
     [reading([1228.6099111705146, 732.3683268689914, 1889.349899151665], [3e-14, 4e-14, AREA_MISS], [4e-10, 1e-12]),
      reading([-252772.01038502558, 732.3683268689904, 1889.3498991516396], [8e-14, 6e-13, AREA_MISS], [2e-9, 3e-12])],
     [reading([5377.764281321285, 3115.0346337983706, 6043.8673238554475], [4e-14, 6e-14, AREA_MISS], [2e-9, 2e-12]),
