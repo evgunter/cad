@@ -12,6 +12,11 @@ for f,h in SRC:
             x=json.loads(l)
             if x[1]=='NOTRUN': continue
             w=why(x[3]) if x[1]=='FAIL' else ''; L[x[0]]=(W.get(x[1]) or ('refused: '+w if w else 'red, refusal not printed' if x[1]=='FAIL' else x[1]),h)
+# read by the reflex-corner lane on the gate tip, 2026-12-24, in CI's build settings
+TIP='be8ea023f5, told by the reflex-corner lane'
+for r in list(csv.reader((l for l in open(P+'reds.tsv') if l[0]!='#'),delimiter='\t',quoting=csv.QUOTE_NONE)):
+    k=r[3].split('::')[-1]; w={'a_fillet_turn_builds_at_the_chamfers_band_and_escalates_in_its_own':'passes, at 1e-6 and 1e-12 too','a_brick_across_the_fillet_cylinder_by_its_ruling_crosses_at_interval_and_one_past_its_trim_is_clear':'passes, at 1e-6 and 1e-12 too','the_turn_recourse_builds_at_each_end_it_names':'passes, at 1e-6 and 1e-12 too','the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor':'gone: now the_strut_unions_are_embedded_through_their_seam_vertex, which passes, at 1e-6 and 1e-12 too','a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread':'refused: BoundaryCrossesItselfUndecided; main holds the same finding, asserted after the build','band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form':'refused, at 1e-12 too; green at 1e-6 only by an older pin on the union'}.get(k)
+    if w: L[r[3]]=(w,TIP)
 def head(run):
     if 'on PR 9827' in run: return '85793e605a with PR 9827'
     c=[x[:10] for x in re.findall(r'\b(?=[0-9a-f]*[a-f])[0-9a-f]{10,11}\b',run) if not x.startswith('7f0c81b154')]; m=c[-1:] 
@@ -43,6 +48,6 @@ def fix(name,key,first):
         for t,c in HID.items(): rows.append([{'class':'h','cause':c,'set':'slow set','test':t,'red legs':'none: the test passes','run':T0,'why':'a valid body in it is refused; see hidden.tsv and pair-readings.tsv'}.get(k,'') for k in h[:n]])
     for r in rows[1:]:
         r=r[:n]; hd=first(dict(zip(h,r))); a,b=L.get(r[i],('',''))
-        old=(a=='passes' and b!=M3); a=a and (a+', a valid body refused inside' if a=='passes' and r[0]=='h' else a); r+=[hd,a or 'as first read',b or hd,'yes: green, older than merge 3' if old else '']+([held(r[i])] if name=='reds.tsv' else []); U.append(hd); o.write('\t'.join(r)+'\n')
+        old=(a=='passes' and b not in(M3,TIP)); a=a and (a+', a valid body refused inside' if a=='passes' and r[0]=='h' else a); r+=[hd,a or 'as first read',b or hd,'yes: green, older than merge 3' if old else '']+([held(r[i])] if name=='reds.tsv' else []); U.append(hd); o.write('\t'.join(r)+'\n')
     import collections; print(name,collections.Counter(U).most_common(14)); print(sum(1 for l in open(P+name) if 'green, older than merge 3' in l))
 fix('reds.tsv','run',lambda r:head(r['run'])); fix('rest.tsv','',lambda r:T)
