@@ -290,3 +290,5 @@ at `Skin` because of this row. Its three `arc_loft` siblings in the
 same file lean on the same failure. When the door lifts, those rows go
 red together; they then need another node that fails at `Interval`,
 not a re-baseline to a pass.
+
+**2026-12-24 (tracker clean-up):** Of the rows this one cites, `a-stand-in-plan-refusal-is-unreachable` is now in `the-f64-appliers-poison-where-the-projective-arm-refuses-typed`, `a-miss-in-clip-to-answers-its-input-rather-than-poison` in `sym-interval-takes-clip-to-as-the-identity`, and `the-three-span-row-is-blind-to-an-unsound-end-clip` in `the-fit-rows-check-an-f64-chain-inside-an-enclosure-with-slack`.

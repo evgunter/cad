@@ -54,39 +54,14 @@ fn a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past
     );
 }
 
-/// Where the bulb ∪ the loft stops. At 1e-6 and 1e-9 it is joined and
+/// Where the bulb ∪ the loft stops, at every ε. It is joined and
 /// described, and stops at the guard that no section loop went unseen: the
 /// section of the neck's outer cylinder and a spline wall of the loft is
 /// not listed, since a side of the wall touches the cylinder past the
 /// neck's end
 /// (`work/sectarms/a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section.md`).
-/// At 1e-12 one edge is not described: a quarter of the neck's inner rim,
-/// whose certificate cannot decide one arc beside the tangent end, where
-/// `f64`'s rounding over the sine there is wider than ε
-/// (`work/sectarms/a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12.md`).
-fn union_stop(e: &BooleanError, tol: Tol) -> bool {
-    use pncad::geom_brep::{CertifyError, PlaneNurbsRefusal};
-    use pncad::topo::EulerOpError;
-    if tol.eps() > 1e-12 {
-        return guard_stop(e, BooleanOp::Union);
-    }
-    let BooleanError::EdgeUndescribed {
-        edge,
-        cause: Some(cause),
-        fitted: false,
-        ..
-    } = e
-    else {
-        return false;
-    };
-    format!("{edge:?}") == "EdgeKey(59v3)"
-        && matches!(
-            **cause,
-            EulerOpError::DescriptionUncertified {
-                error: CertifyError::PlaneNurbs(PlaneNurbsRefusal::TubeNotOneArc { .. }),
-                ..
-            }
-        )
+fn union_stop(e: &BooleanError) -> bool {
+    guard_stop(e, BooleanOp::Union)
 }
 
 /// The interior-loop guard's stop, on the neck's cylinder and a spline wall
@@ -122,7 +97,7 @@ fn the_bulb_and_the_loft_stop_at_the_tangent_rim() {
     let bulb = demo_tour::klein::bottle::<f64>(tol).bulb;
     let loft = rim_tangent_loft::<f64>(tol);
     let joined = pncad::topo::union(&bulb, &loft, tol).expect_err("the union stops");
-    assert!(union_stop(&joined, tol), "the union's stop: {joined:?}");
+    assert!(union_stop(&joined), "the union's stop: {joined:?}");
 }
 
 /// The other join of the pair above.

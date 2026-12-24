@@ -114,9 +114,8 @@
 //! - `curve_face_pose_*` and `curve_face_cross_*`: the roots, the
 //!   plane door's class and their places (the curve × face pose's and
 //!   crossing's rows).
-//! - `bool_torus_region_arc_*`, `bool_torus_region_spiric_*` and
-//!   `bool_torus_region_spline_{end,clear,on,leaf}`: the boundary
-//!   readings' rows.
+//! - `TorusRegionRead`'s `Arc*`, `Spiric*` and `Spline*` rows: the
+//!   boundary readings' rows.
 //! - Where a spline edge crosses what it is read across along a leg, and
 //!   where its ends lie against it, is the ring composite's (`spline_composite_*`,
 //!   [`region::meetings`]).
