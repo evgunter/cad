@@ -1130,8 +1130,7 @@ pub struct AssembleGather<T: topo::AtRestPolicy + Decide> {
 /// The census is the door's, but it does not run at the door: the
 /// wire only sets it on the value, and it runs lazily, once, the first
 /// time a reader asks, so an evaluation that no reader asks pays
-/// nothing for it. What it decided is on the log of every reader that
-/// asks, and on no other's ([`Self::verdict`]).
+/// nothing for it.
 ///
 /// The verdict reads the document only inside the `⊔`'s cone: what
 /// each member read resolves to, an instance's reference through it,
@@ -1152,21 +1151,25 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
     /// hold different values (the door's, or a copy's through
     /// [`crate::eval::Carry::kept`]). Written once when the door's scope
     /// closes ([`Self::door_closed`]); a draft census of another type
-    /// would need a second carry type for a value inside its op. The
-    /// record the verdict's gather LEAVES (its roots) still follows the
-    /// scope of its first asker, *Not yet* the door's
-    /// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+    /// would need a second carry type for a value inside its op.
     record: std::sync::OnceLock<Arc<geom_core::sym::NodeRecord>>,
+    /// The scope its gather mints in: the door's own, whoever asks.
+    mints: geom_core::sym::MintScope,
+    /// The scope its door's gate mints in, where a box scalar's leaf runs
+    /// it at its first reader ([`Decided::AtItsGate`]).
+    gates: geom_core::sym::MintScope,
     verdict: std::sync::OnceLock<Counted<T>>,
 }
 
-/// **A census's verdict, with what deciding it left on the log**: every
-/// reader of the verdict logs that, the first as the rest
+/// **A census's verdict, with what deciding it left**: every reader of
+/// the verdict logs and counts that, the first as the rest
 /// ([`Census::verdict`]).
 struct Counted<T: topo::AtRestPolicy + Decide> {
     product: Product<T>,
     /// What the gather decided, for the reader's log.
     decided: geom_core::k_stats::Replayable,
+    /// What it left in the symbolic session, for the reader's record.
+    left: Arc<geom_core::sym::NodeRecord>,
 }
 
 /// **What decides a `⊔` door's census**: the door's own finish, or,
@@ -1298,6 +1301,8 @@ impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for Census<T> {
             pieces: _,
             decided: _,
             record: _,
+            mints: _,
+            gates: _,
             verdict,
         } = self;
         f.debug_struct("Census")
@@ -1324,6 +1329,8 @@ impl<T: Decide + AtRestPolicy> Census<T> {
             pieces,
             decided,
             record: std::sync::OnceLock::new(),
+            mints: geom_core::sym::MintScope::owed(),
+            gates: geom_core::sym::MintScope::owed(),
             verdict: std::sync::OnceLock::new(),
         }
     }
@@ -1345,6 +1352,11 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     /// op builds: each member's door builds its own census, and a node
     /// reads no member of its own family.
     pub(crate) fn door_closed(&self, record: &Arc<geom_core::sym::NodeRecord>) {
+        // The `⊔`'s own gate, where a box scalar's leaf runs it later, runs
+        // in the door's scope as this census does.
+        if let Some(Decided::AtItsGate { leaf, .. }) = &self.decided {
+            T::leaf_door_closed(leaf, record, self.gates);
+        }
         let held = self.record.get_or_init(|| Arc::clone(record));
         if **held != **record {
             unreachable!(
@@ -1368,11 +1380,12 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     }
 
     /// **The door's verdict**: run the first time it is asked for and
-    /// kept, with what running it decided. Every reader logs those
-    /// decisions as if it had run it, so a reader's log does not say who
-    /// read first. Where the kept log is not what running it here would
-    /// leave ([`geom_core::k_stats::Replayable::replay`]), it is run
-    /// again here.
+    /// kept, with what running it decided. Every reader holds those
+    /// decisions as if it had run it: they are relogged into its log and
+    /// its symbolic scope rests on their record, so what a reader leaves
+    /// does not say who read first. Where the kept log is not what running
+    /// it here would leave ([`geom_core::k_stats::Replayable::here`]), it
+    /// is run again here.
     ///
     /// A refusal is not kept: where it is asked for again it is read
     /// again, and refuses and logs again (a `⊔` leaf's gate refusal is
@@ -1393,6 +1406,7 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     ) -> Result<&Product<T>, ProductError> {
         let kept = self.verdict.get();
         if let Some(kept) = kept.filter(|kept| kept.decided.replay()) {
+            geom_core::sym::rest_on(&kept.left);
             return Ok(&kept.product);
         }
         let Some(record) = self.record.get() else {
@@ -1401,17 +1415,27 @@ impl<T: Decide + AtRestPolicy> Census<T> {
                 self.node
             )
         };
-        let decided = self
-            .decided
-            .as_ref()
-            .map(|decided| decided.censused(tol))
-            .transpose()?;
-        let (product, decided) = geom_core::k_stats::run_replayable(|| {
-            census_of(doc, (self.node, record), &self.pieces, decided, tol)
+        // The gate is asked inside the census's own scope: its record
+        // is then part of the one every reader rests on, and not of the
+        // reader's that happened to ask first. It logs nothing here at any
+        // scalar (each taker logs the gate), so it stands outside what is
+        // replayed.
+        let (counted, left) = self.mints.node([], || {
+            let decided = self
+                .decided
+                .as_ref()
+                .map(|decided| decided.censused(tol))
+                .transpose()?;
+            let (product, decided) = geom_core::k_stats::run_replayable(|| {
+                census_of(doc, (self.node, record), &self.pieces, decided, tol)
+            });
+            Ok::<_, ProductError>((product?, decided))
         });
+        let (product, decided) = counted?;
         let counted = Counted {
-            product: product?,
+            product,
             decided,
+            left: Arc::new(left),
         };
         // Two first readers at once each run it, to one answer and one
         // log, so whichever is kept is the other's.

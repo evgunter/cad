@@ -1068,6 +1068,19 @@ pub struct Replay<T: AtRestPolicy> {
     /// **A `⊔`'s one gate run** ([`Self::gate`]): what its gate decided
     /// and the record it left, kept for every reader of this value.
     gate: std::sync::OnceLock<GateRun<T>>,
+    /// **The `⊔`'s door, closed** ([`Self::door_closed`]): the scope its
+    /// gate runs in, whoever reads it first.
+    door: std::sync::OnceLock<DoorScope>,
+}
+
+/// **The scope a `⊔`'s gate runs in at the symbolic scalar**: the door's,
+/// so that what the gate reads and mints does not follow its first reader.
+#[derive(Clone, Debug)]
+struct DoorScope {
+    /// The record of the door's node, whose registrations the gate reads.
+    record: Arc<geom_core::sym::NodeRecord>,
+    /// The scope the gate mints in.
+    mints: geom_core::sym::MintScope,
 }
 
 /// **A `⊔`'s leaf at the box scalars**: the graft's replay
@@ -1108,6 +1121,15 @@ pub(crate) mod box_leaf {
             }
             None => T::finish(leaf.built(), tol).map(Arc::new),
         }
+    }
+
+    /// [`AtRestPolicy::leaf_door_closed`]: the scope its gate runs in.
+    pub(crate) fn door_closed<T: AtRestPolicy>(
+        leaf: &Replay<T>,
+        record: &Arc<geom_core::sym::NodeRecord>,
+        mints: geom_core::sym::MintScope,
+    ) {
+        leaf.door_closed(record, mints);
     }
 
     /// [`AtRestPolicy::leaf_census`]: a `⊔`'s gate run, read and not
@@ -1212,6 +1234,9 @@ impl<T: AtRestPolicy> Clone for LeafCensus<T> {
 /// ([`Replay::gate`]).
 pub(crate) struct GateRun<T: AtRestPolicy> {
     pub(crate) record: Arc<geom_core::k_stats::Recorded>,
+    /// What it left in the symbolic session, which each reader's scope
+    /// rests on, a taker's and a census's alike.
+    left: Arc<geom_core::sym::NodeRecord>,
     pub(crate) outcome: Result<LeafCensus<T>, NotFinished>,
 }
 
@@ -1219,6 +1244,7 @@ impl<T: AtRestPolicy> Clone for GateRun<T> {
     fn clone(&self) -> Self {
         Self {
             record: Arc::clone(&self.record),
+            left: Arc::clone(&self.left),
             outcome: self.outcome.clone(),
         }
     }
@@ -1231,6 +1257,7 @@ impl<T: AtRestPolicy> fmt::Debug for Replay<T> {
             records,
             assembled,
             gate,
+            door: _,
         } = self;
         f.debug_struct("Replay")
             .field("body", body)
@@ -1258,6 +1285,7 @@ impl<T: AtRestPolicy> Replay<T> {
             records,
             assembled: None,
             gate: std::sync::OnceLock::new(),
+            door: std::sync::OnceLock::new(),
         })
     }
 
@@ -1304,6 +1332,7 @@ impl<T: AtRestPolicy> Replay<T> {
             records: carried,
             assembled: Some(arrivals),
             gate: std::sync::OnceLock::new(),
+            door: std::sync::OnceLock::new(),
         })
     }
 
@@ -1327,6 +1356,11 @@ impl<T: AtRestPolicy> Replay<T> {
     /// and a reader of the census's verdict logs none
     /// ([`AtRestPolicy::leaf_census`]). `None` for any other leaf.
     ///
+    /// In the symbolic session it runs in a scope of its own, the door's
+    /// once the door has closed ([`Self::door_closed`]), and every reader's
+    /// scope rests on the record it left
+    /// ([`geom_core::sym::rest_on`]), the first's as any later one's.
+    ///
     /// The run is keyed by the value alone. The gate reads the replay, its
     /// scalar's lanes (`CertifiedLanes::held`, a function of the scalar),
     /// the run's tolerance ([`Tol`] has one inhabitant in a process, so no
@@ -1348,20 +1382,52 @@ impl<T: AtRestPolicy> Replay<T> {
         gate: impl FnOnce(Assembled<T>) -> Result<Censused<T>, NotFinished>,
     ) -> Option<&GateRun<T>> {
         let assembled = self.assembled()?;
-        Some(self.gate.get_or_init(|| {
+        let mut ran_here = false;
+        let run = self.gate.get_or_init(|| {
+            ran_here = true;
             #[cfg(debug_assertions)]
             GATES.with(|n| n.set(n.get().saturating_add(1)));
             let scope = geom_core::k_stats::Bracket::open();
-            let outcome = gate(assembled).map(|censused| LeafCensus {
-                body: Arc::new(censused.body),
-                rows: censused.rows,
-                findings: censused.findings,
-            });
+            let run = || {
+                gate(assembled).map(|censused| LeafCensus {
+                    body: Arc::new(censused.body),
+                    rows: censused.rows,
+                    findings: censused.findings,
+                })
+            };
+            let (outcome, left) = match self.door.get() {
+                Some(door) => door.mints.node([], || {
+                    geom_core::sym::reads([&door.record]);
+                    run()
+                }),
+                None => geom_core::sym::apart(run),
+            };
             GateRun {
                 record: Arc::new(scope.finish()),
+                left: Arc::new(left),
                 outcome,
             }
-        }))
+        });
+        // The run's own scope has fed its reader's; a later reader's rests
+        // on what that scope left.
+        if !ran_here {
+            geom_core::sym::rest_on(&run.left);
+        }
+        Some(run)
+    }
+
+    /// **The door that made this `⊔` has closed with `record`**, and its
+    /// gate mints in `mints` ([`DoorScope`]). Told once: a value served to
+    /// a later run holds the record its door closed with.
+    pub(crate) fn door_closed(
+        &self,
+        record: &Arc<geom_core::sym::NodeRecord>,
+        mints: geom_core::sym::MintScope,
+    ) {
+        self.door.get_or_init(|| DoorScope {
+            record: Arc::clone(record),
+            mints,
+        });
     }
 }
 
@@ -1411,6 +1477,7 @@ impl<T: AtRestPolicy> Replay<T> {
             records,
             assembled,
             gate: _,
+            door: _,
         } = self;
         let body = moved_and_asked(source, iso, !T::TAKE_FINISHES, tol)?;
         // What a `⊔`'s replay keeps for its taker is about this body in
@@ -1426,6 +1493,7 @@ impl<T: AtRestPolicy> Replay<T> {
             records: records.clone(),
             assembled,
             gate: std::sync::OnceLock::new(),
+            door: std::sync::OnceLock::new(),
         })
     }
 }

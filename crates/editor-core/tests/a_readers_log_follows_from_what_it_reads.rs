@@ -15,7 +15,7 @@ use editor_core::eval::evaluate_reads;
 use editor_core::test_support::evaluate;
 use editor_core::{Bodies, CancelToken, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId};
 use geom_core::k_stats::{Escalation, Mark, Verdict};
-use geom_core::sym::DriveMemo;
+use geom_core::sym::{DriveMemo, NodeRecord};
 use geom_core::{Interval, Sym, Tol};
 
 use crate::blocks::{block, block_on};
@@ -34,22 +34,24 @@ enum Door {
 
 const DOORS: [Door; 3] = [Door::Join, Door::Cut, Door::Meet];
 
-/// What a node logged.
+/// What a node left: its log, and its record in the symbolic session.
 #[derive(Clone, Debug, PartialEq)]
 struct Left {
     verdicts: Vec<Verdict>,
     escalations: Vec<Escalation>,
     marks: Vec<Mark>,
+    sym: Arc<NodeRecord>,
 }
 
 impl Left {
-    /// How much it holds, for a failure's words.
+    /// How much it holds, and which record, for a failure's words.
     fn said(&self) -> String {
         format!(
-            "{} verdicts, {} escalations and {} marks",
+            "{} verdicts, {} escalations, {} marks and {:?}",
             self.verdicts.len(),
             self.escalations.len(),
-            self.marks.len()
+            self.marks.len(),
+            self.sym
         )
     }
 
@@ -135,6 +137,7 @@ fn left<T: topo::AtRestPolicy + geom_core::Decide>(ev: &Evaluation<T>, node: Rec
         verdicts: stand.verdicts().to_vec(),
         escalations: stand.escalations().to_vec(),
         marks: stand.marks().to_vec(),
+        sym: Arc::clone(stand.sym()),
     }
 }
 
