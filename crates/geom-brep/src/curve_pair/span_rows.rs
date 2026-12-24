@@ -11,7 +11,7 @@ use geom_core::{Band, Point3, Vec3};
 
 use crate::curve_face::carrier_distance::Run;
 
-use super::{Hit, Place, Span, SpanEnd};
+use super::{Hit, Place, Span, SpanEnd, SpanRead};
 
 const ZERO: f64 = 1e-9;
 
@@ -345,7 +345,7 @@ fn a_foot_held_at_an_end_reads_past_by_its_chord_and_walk() {
 /// parameter straddles zero, and reads past the span by its chord and
 /// walk. Red where only an order decided zero names the end held: the
 /// side is read at `m` within a few ulps of zero, and straddles
-/// (`curve_pair_span_end_straddle`; `sweep`'s cylinder tee refused its
+/// (`SpanRead::EndStraddle`; `sweep`'s cylinder tee refused its
 /// union on that).
 #[test]
 fn a_foot_held_at_an_enclosing_end_reads_past_by_its_chord_and_walk() {
@@ -575,7 +575,10 @@ fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
                 .collect();
             let placed: Vec<&&str> = names
                 .iter()
-                .filter(|n| n.starts_with("curve_pair_span_") && **n != "curve_pair_span_end_chord")
+                .filter(|n| {
+                    <super::SpanRead as geom_core::decision::Decision>::of_key(n)
+                        .is_some_and(|read| read != super::SpanRead::EndChord)
+                })
                 .collect();
             let label = format!("span ({t0}, {t1}), seed {seed}");
             assert!(matches!(got, Ok(None)), "{label}: {got:?}");
@@ -1179,7 +1182,7 @@ fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses()
         geom_core::UnitVec3::squared(Vec3::unit_x()),
     );
     let span = Span::new(&c, (0.0, 1.0));
-    const CHORD: &str = "refused: curve_pair_span_end_chord";
+    const CHORD: &str = "refused: geom_brep::SpanRead::EndChord";
     // The plane through the `x` axis's point at `at`, its unit normal
     // tilted `sin` out of the axis's direction.
     let read = |t: f64, at: f64, sin: f64| {
@@ -1294,7 +1297,7 @@ fn a_foot_held_at_an_end_reads_the_end_rules_chords() {
     let span = Span::new(&c, (0.0, 1.0));
     let speed = c.deriv(1.0).norm();
     for (arc, want) in [
-        (0.3 * k, "refused: curve_pair_span_end_chord"),
+        (0.3 * k, "refused: geom_brep::SpanRead::EndChord"),
         (0.5, "End(Stop)"),
     ] {
         let t = 1.0 + arc * z / speed;
@@ -1427,7 +1430,7 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
     let got = span.place_root(t1 + 2.5 * z, held, band());
     assert_eq!(
         root_read(got, |x| x),
-        "refused: curve_pair_span_end_side",
+        "refused: geom_brep::SpanRead::EndSide",
         "parting readings escalate on the side"
     );
 }
@@ -1615,7 +1618,7 @@ fn a_foot_at_an_end_gives_the_same_witnesses_in_both_lanes() {
 /// gap `5ζ` in arc, between the band's zero and its escalation, a root
 /// `5ε` in arc (`2.5ζ` in parameter) along from the start with its side
 /// undecided asks whether the span leaves a gap, and the rule escalates
-/// (`curve_pair_span_whole_turn`). The place escalates on it, and the
+/// (`SpanRead::WholeTurn`). The place escalates on it, and the
 /// side's own undecided reading reaches the log beside it. Red where that
 /// return drops the side's record.
 #[test]
@@ -1632,12 +1635,14 @@ fn an_undecided_whole_turn_escalates_with_the_sides_record() {
     });
     assert_eq!(
         root_read(got, |x| x),
-        "refused: curve_pair_span_whole_turn",
+        "refused: geom_brep::SpanRead::WholeTurn",
         "the whole turn undecided: {log:?}"
     );
     assert!(
-        log.iter().any(|l| l == "ESC curve_pair_span_end_side")
-            || log.iter().any(|l| l == "ESC curve_pair_span_end_straddle"),
+        log.iter().any(|l| l == "ESC geom_brep::SpanRead::EndSide")
+            || log
+                .iter()
+                .any(|l| l == "ESC geom_brep::SpanRead::EndStraddle"),
         "the undecided side's record is on the log: {log:?}"
     );
 }
@@ -1840,18 +1845,24 @@ fn a_point_that_crosses_a_spans_end_turns_its_record() {
     let witness = read(1.5);
     assert_eq!(
         witness,
-        (Some(false), vec!["curve_pair_span_on:Positive".to_owned()])
+        (
+            Some(false),
+            vec![format!("{}:Positive", SpanRead::On.key())]
+        )
     );
     let (on, log) = over(0.5, 0.1);
     assert_eq!(on, Some(true));
     assert_eq!(
         log,
-        ["curve_pair_span_on:Zero", "curve_pair_span_at:Zero"],
+        [
+            format!("{}:Zero", SpanRead::On.key()),
+            format!("{}:Zero", SpanRead::At.key())
+        ],
         "the same question, turned"
     );
     let (on, log) = over(1.0, 20.0);
     assert_eq!(on, None, "a box over the end is not answered");
-    assert_eq!(log, ["ESC curve_pair_span_on"]);
+    assert_eq!(log, [format!("ESC {}", SpanRead::On.key())]);
 }
 
 /// **A place that turns over a box is not recorded as its witness's**
@@ -1938,13 +1949,17 @@ fn a_restarts_point_is_placed_by_its_own_parameter() {
         panic!("on the whole hairpin: {got:?}");
     };
     assert!((t - at).abs() < 1e-6, "at the point's own branch: {t}");
-    let verdicts: Vec<_> = log.iter().filter(|l| !l.starts_with("ESC")).collect();
+    let verdicts: Vec<_> = log
+        .iter()
+        .filter(|l| !l.starts_with("ESC"))
+        .map(String::as_str)
+        .collect();
     assert_eq!(
         verdicts,
         [
-            "curve_pair_span_on:Zero",
-            "curve_pair_span_at:Zero",
-            "curve_pair_span_restarted:Positive"
+            format!("{}:Zero", SpanRead::On.key()),
+            format!("{}:Zero", SpanRead::At.key()),
+            format!("{}:Positive", SpanRead::Restarted.key())
         ]
     );
     let short = Span::new(&c, (0.0, 0.2));
@@ -2110,9 +2125,9 @@ fn a_box_read_as_its_witness_holds_no_member_placed_otherwise() {
 fn a_place_and_an_end_are_recorded_whole() {
     let c = line();
     let span = Span::new(&c, (0.0, 1.0));
-    let within = |s: &str| format!("curve_pair_span_within:{s}");
-    let on = |s: &str| format!("curve_pair_span_on:{s}");
-    let at = |s: &str| format!("curve_pair_span_at:{s}");
+    let within = |s: &str| format!("{}:{s}", SpanRead::Within.key());
+    let on = |s: &str| format!("{}:{s}", SpanRead::On.key());
+    let at = |s: &str| format!("{}:{s}", SpanRead::At.key());
     for (t, place, read) in [
         (
             0.0,
@@ -2153,7 +2168,7 @@ fn a_place_and_an_end_are_recorded_whole() {
         [
             on("Zero"),
             at("Positive"),
-            "ESC curve_pair_span_end_chord".to_owned()
+            format!("ESC {}", SpanRead::EndChord.key())
         ]
     );
 }
@@ -2180,7 +2195,7 @@ fn a_spans_restarted_parameter_is_on_its_record() {
         "{got:?}"
     );
     assert!(
-        log.contains(&"curve_pair_span_restarted:Positive".to_owned()),
+        log.contains(&format!("{}:Positive", SpanRead::Restarted.key())),
         "{log:?}"
     );
 }
@@ -2230,7 +2245,7 @@ fn a_span_no_walk_can_read_says_so_on_the_record() {
     let span = Span::new(&c, (0.0, 1.0)).endless();
     let (got, log) = lane_log(|| span.read(Point3::new(2.0, 0.0, 0.0), 0.5, band()));
     assert!(got.is_err(), "{got:?}");
-    assert_eq!(log, ["curve_pair_span_unwalked:Zero"]);
+    assert_eq!(log, [format!("{}:Zero", SpanRead::Unwalked.key())]);
 }
 
 /// **A piece the walk only keeps puts no point inside** ([`Span::place`]):

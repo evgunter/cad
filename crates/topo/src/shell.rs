@@ -367,15 +367,18 @@
 //! build ([`ShellError::Escalated`]) — the glue is a write, and
 //! building on a gap the predicate layer could not certify is the
 //! guess D4 forbids. Through THIS verb that arm is door-shielded:
-//! `shell_thickness` has already decided the wall certifiably
+//! `ShellRead::Thickness` has already decided the wall certifiably
 //! positive and every rim the arm below builds is that wall wide, so
 //! no fixture of this verb reaches it. It is there for the at-rest
 //! bodies OTHER producers hand the same predicate, which is where
 //! check 9 does its work.
 
 use geom_core::UnitVec3;
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, gate_measured};
-use geom_core::ladder::{Answering, Climb, FreeOf, Rung, Undecided, argmin_decided, climb};
+use geom_core::ladder::{
+    Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb,
+};
 use geom_core::{
     Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, NOT_YET_ENDING, Real,
     Sign, Tol,
@@ -395,6 +398,54 @@ use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, proven};
 use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 
+geom_core::decisions! {
+    /// What a shelling reads of its opened faces.
+    pub enum ShellRead {
+        /// A chart has a lever.
+        ChartLever,
+        /// A boundary winds once round the chart.
+        ChartWinds,
+        /// A band's two boundaries are in order.
+        BandCornersOrdered,
+        /// A seam has a length.
+        SeamStretch,
+        /// The wall has a thickness.
+        Thickness,
+        /// One rim is inside the other.
+        RimNesting,
+        /// Two walls' footprints are apart.
+        FootprintSeparation,
+        /// Two splits of a moved wall's arc are in order.
+        WallArcSplit,
+        /// A piece's ball reaches the line.
+        WallBallReach,
+        /// A piece's ball is wide.
+        WallBallRadius,
+        /// Two moved walls' boxes are apart.
+        MovedWallsApart,
+        /// Two walls have an extent.
+        WallsExtent,
+        /// Two walls drift apart by less than the thickness.
+        WallsAntiparallel,
+        /// Two walls' normals are opposed.
+        WallsAntiparallelCosine,
+        /// Two walls leave room between their offsets.
+        WallClearance,
+        /// Two moved walls have an extent.
+        MovedWallsExtent,
+        /// Two moved walls' planes cross.
+        MovedWallsTransversal,
+        /// A piece is left beside a joint.
+        MovedWallsBesideJoint,
+        /// Two moved walls overlap along their line.
+        MovedWallsOverlap,
+        /// Which side of the line a point is on.
+        MovedWallSide,
+        /// Which of two crossings comes first along the line.
+        MovedWallOrder,
+    }
+}
+
 /// **Why a wall thickness builds no thin solid**: the one mint's refusal,
 /// or the band's verdict on a size.
 #[derive(Clone, Debug, PartialEq)]
@@ -403,12 +454,12 @@ pub enum ThicknessRefusal {
     /// a negative, NaN or an unbounded value, told as given.
     Size(geom_core::SizeRefusal),
     /// The thickness is a size the band does not decide positive
-    /// (`shell_thickness`).
+    /// (`ShellRead::Thickness`).
     Band(ThicknessVerdict),
 }
 
 /// **The band's verdict on a minted thickness, when not positive.** A
-/// minted size is above zero somewhere, so `shell_thickness` never
+/// minted size is above zero somewhere, so `ShellRead::Thickness` never
 /// decides it negative: what is left is zero or no decision.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ThicknessVerdict {
@@ -430,7 +481,7 @@ pub enum ShellError<T: Real> {
         error: BandError,
     },
     /// The wall thickness is no size, or a size the band does not
-    /// certify positive (`shell_thickness`): a zero or negative wall is
+    /// certify positive (`ShellRead::Thickness`): a zero or negative wall is
     /// not a thin solid, an unbounded one moves no face, and the
     /// ambiguity band escalates rather than guessing.
     Thickness {
@@ -1680,12 +1731,12 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         thickness,
         refusal: ThicknessRefusal::Size(refusal),
     })?;
-    let verdict = match decide("shell_thickness", Margin::of(size.get()), band) {
+    let verdict = match decide(ShellRead::Thickness, Margin::of(size.get()), band) {
         Ok(Sign::Positive) => None,
         Ok(Sign::Zero) => Some(ThicknessVerdict::Zero),
-        Err(why) => Some(ThicknessVerdict::Undecided(why)),
+        Err(why) => Some(ThicknessVerdict::Undecided(why.erased())),
         Ok(Sign::Negative) => unreachable!(
-            "shell_thickness decided a minted size negative: the mint admits only a size \
+            "topo::ShellRead::Thickness decided a minted size negative: the mint admits only a size \
              above zero somewhere"
         ),
     };
@@ -2382,7 +2433,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         // the glue is a write, and building on a gap the predicate
         // layer could not certify is exactly the guess D4 forbids.
         // **On the way in through this verb the band is door-shielded**
-        // — `shell_thickness` has already decided the wall certifiably
+        // — `ShellRead::Thickness` has already decided the wall certifiably
         // positive and every rim it builds is that wall wide — so the
         // escalation arm is not reachable from `shell_open`'s own
         // fixtures. It is here for the bodies OTHER producers hand the
@@ -2399,6 +2450,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             }
             crate::validate::RingOuterVerdict::Escalated(source) => {
                 return Err(ShellError::Escalated { source });
+            }
+            crate::validate::RingOuterVerdict::Unread(_) => {
+                return Err(ShellError::OpenFaceRimNotExpressible {
+                    face: designated,
+                    what: "whether the cavity counterpart's boundary meets the designated \
+                           face's own boundary could not be read",
+                });
             }
         }
 
@@ -2420,6 +2478,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 }
                 crate::validate::RingOuterVerdict::Escalated(source) => {
                     return Err(ShellError::Escalated { source });
+                }
+                crate::validate::RingOuterVerdict::Unread(_) => {
+                    return Err(ShellError::OpenFaceRimNotExpressible {
+                        face: designated,
+                        what: "whether a promoted rim face's own boundary meets the hole it \
+                               would carry could not be read",
+                    });
                 }
             }
         }
@@ -2884,14 +2949,23 @@ fn canonicalize_chart<T: Decide>(
                 true
             } else if is_inner_of_concentric_pair(&chart, &p2, &p1, band).map_err(escalated)? {
                 false
-            } else if wraps && band_seam(&chart, body, [&side1, &side2], band)? {
+            } else if wraps
+                && match sides_turn(&chart, body, [&side1, &side2], band)? {
+                    Turn::Once => true,
+                    Turn::Back => false,
+                    Turn::MeetsAxis => {
+                        return Err(not_expressible(
+                            "a side of the wrapping chart's slit passes through the chart's \
+                             pole, so whether the slit is a band's seam is not read",
+                        ));
+                    }
+                }
+            {
                 // Neither side is a hole, and each winds the period once: the
                 // slit is a band's seam, joining the band's two boundaries,
                 // and the band's surgery cuts it. A wrapping chart whose sides
                 // do not both wind (a hole whose nesting misreads) is no band
-                // and refuses below as the slit it is; `Chart` reads to
-                // just short of the period, so no verb path reaches that
-                // misread today and no row pins it.
+                // and refuses below as the slit it is.
                 band_seams.push(proven(&body.half_edges, he1, EntityId::HalfEdge).edge);
                 continue;
             } else {
@@ -2929,95 +3003,209 @@ fn canonicalize_chart<T: Decide>(
     Ok(anchor)
 }
 
-/// Whether a slit's two `sides` each wind `chart`'s period once — the
-/// two boundaries of a band, joined by its seam — read as
-/// [`wraps_its_period`] reads a boundary cycle. A chart with no
-/// closed-form read winds nothing.
-fn band_seam<T: Decide>(
+/// The turn a slit's two `sides` share about `chart`'s axis
+/// ([`turn_of`]): [`Turn::Once`] where each winds, the two boundaries of
+/// a band joined by its seam; [`Turn::Back`] where either comes back; and
+/// [`Turn::MeetsAxis`] where neither comes back and one has no turn. A
+/// chart with no closed-form read winds nothing.
+fn sides_turn<T: Decide>(
     chart: &geom::Surface<T>,
     body: &Body<T>,
     sides: [&[HeKey]; 2],
     band: Band,
-) -> Result<bool, ShellError<T>> {
+) -> Result<Turn, ShellError<T>> {
     let Some(read) = crate::chart::Chart::of(chart) else {
-        return Ok(false);
+        return Ok(Turn::Back);
     };
-    // Both sides wind once, an identity: any side not winding answers
-    // `false`, whatever the other read ([`climb`], [`Answering::Any`]); a
-    // side read in band is kept, refusing only where the other winds.
+    let read = (chart, &read);
+    // Both sides wind once, an identity: any side that comes back answers,
+    // whatever the other read ([`climb`], [`Answering::Any`]); a side read
+    // in band is kept, refusing only where the other does not come back.
+    let mut meets = false;
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let unwound = climb(Answering::Any, sides, |side| {
-        let mut points = oriented_points(body, side);
-        let Some(&first) = points.first() else {
-            return Rung::Answers(());
-        };
-        points.push(first);
-        match winds_once(&read, &points, band) {
-            Ok(true) => Rung::Passes,
-            Ok(false) => Rung::Answers(()),
-            Err(diag) => Rung::kept(diag),
-        }
+    let back = climb(Answering::Any, sides, |side| {
+        let turn = turn_of(body, read, side, band);
+        meets |= matches!(turn, Ok(Turn::MeetsAxis));
+        let back = turn.map(|turn| turn == Turn::Back);
+        Rung::holds(back, (), |unread: &TurnUnread| Ok(unread.refusal()))
     });
-    match unwound {
-        Climb::Answered { .. } => Ok(false),
-        Climb::Passed => Ok(true),
-        Climb::Undecided(source) => Err(ShellError::Escalated { source }),
+    match back {
+        Climb::Answered { answer, .. } => answer.map(|()| Turn::Back),
+        Climb::Passed if meets => Ok(Turn::MeetsAxis),
+        Climb::Passed => Ok(Turn::Once),
+        Climb::Undecided(unread) => Err(unread),
     }
+    .map_err(ShellError::from)
 }
 
-/// The points a run of half-edges passes through, each edge's samples in
-/// its half-edge's direction.
-fn oriented_points<T: Decide>(body: &Body<T>, run: &[HeKey]) -> Vec<geom_core::Point3<T>> {
-    let mut points = Vec::new();
-    for &he in run {
-        let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-        let mut samples = half_edge_points(body, &[he]);
-        if proven(&body.edges, edge, EntityId::Edge).he_plus != he {
-            samples.reverse();
+/// How a closed cycle turns about its chart's axis ([`turn_of`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Turn {
+    /// Once round, either way.
+    Once,
+    /// It comes back to where it started.
+    Back,
+    /// A vertex of it is on the axis, so it has no turn: it passes
+    /// through a pole of a sphere, an apex, and either side of it may be
+    /// the one it goes round.
+    MeetsAxis,
+}
+
+/// Why a cycle's turn about its chart's axis was not read
+/// ([`turn_of`]).
+enum TurnUnread {
+    /// The lever, the turn or an edge's image, in band.
+    Undecided(Indeterminate),
+    /// An edge of the cycle has no image in the chart: the refusal the
+    /// finish would report of its row.
+    NoImage(crate::pcurves::PcurveMintError),
+}
+
+impl TurnUnread {
+    /// What the image of `half_edge` refused as. A reading in band
+    /// escalates; a class reading or the general lane's own is a lane
+    /// not built for the pose, whose finding ends "not yet"
+    /// ([`geom_brep::PcurveCheck::GeneralLane`]).
+    fn of(half_edge: HeKey, error: geom_brep::PcurveCertifyError) -> Self {
+        use geom_brep::{PcurveCertifyError, PcurveCheck};
+        match error {
+            PcurveCertifyError::Escalated { check, cause, .. }
+                if !matches!(check, PcurveCheck::ChartClass | PcurveCheck::GeneralLane) =>
+            {
+                Self::Undecided(cause)
+            }
+            error => Self::NoImage(crate::pcurves::PcurveMintError::Certify { half_edge, error }),
         }
-        points.extend(samples);
     }
-    points
+
+    /// What the reading is to a ladder: a margin by its own standing, an
+    /// edge with no image a limit.
+    fn refusal(&self) -> Refusal {
+        match self {
+            Self::Undecided(diag) => Refusal::Margin(*diag),
+            Self::NoImage(_) => Refusal::Limit,
+        }
+    }
 }
 
-/// Whether the closed polyline `points` winds `chart`'s `u` once, its
-/// angle unwrapped step by step. A cycle through the axis (no lever to
-/// read the angle by) does not.
+impl<T: Real> From<TurnUnread> for ShellError<T> {
+    fn from(unread: TurnUnread) -> Self {
+        match unread {
+            TurnUnread::Undecided(source) => Self::Escalated { source },
+            TurnUnread::NoImage(finding) => Self::NotValid {
+                findings: crate::NotFinished::new(vec![crate::validate::ValidationError::Pcurve {
+                    finding,
+                }]),
+            },
+        }
+    }
+}
+
+/// The angle `carrier` turns about `surface`'s axis over `[t0, t1]`, the
+/// way its parameter runs. Its image in the chart
+/// ([`geom_brep::chart_pcurve_over`]) is one continuous branch of the
+/// azimuth over the whole interval, so its two ends' `u` differ by that
+/// angle, however many turns it is and however near the axis it passes.
 ///
 /// # Errors
 ///
-/// The lever's or the winding's reading, in band.
-fn winds_once<T: Decide>(
-    chart: &crate::chart::Chart<T>,
-    points: &[geom_core::Point3<T>],
+/// The image's refusal: a carrier off the chart, or one whose branch
+/// passes too near the axis to follow.
+fn edge_turn<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    surface: &geom::Surface<T>,
     band: Band,
-) -> Result<bool, Indeterminate> {
-    let Some(&first) = points.first() else {
-        return Ok(false);
-    };
-    let lever = chart.radial(first);
-    if decide("shell_chart_lever", Margin::of(lever), band)? != Sign::Positive {
-        return Ok(false);
+) -> Result<T, geom_brep::PcurveCertifyError> {
+    let image = geom_brep::chart_pcurve_over(carrier, t0, t1, surface, band)?;
+    Ok(image.eval(t1).x - image.eval(t0).x)
+}
+
+/// Whether one of `levers`, vertices' distances from a chart's axis, is
+/// none: a vertex on the axis.
+///
+/// # Errors
+///
+/// A lever in band, where no other is on the axis.
+fn meets_axis<T: Decide>(levers: &[T], band: Band) -> Result<bool, Indeterminate> {
+    // Any vertex on the axis answers, whatever another read.
+    // any-climb: pin — a_vertex_on_the_axis_answers_past_one_in_band_of_it
+    let on_axis = climb(Answering::Any, levers, |&lever| {
+        let sign =
+            decide(ShellRead::ChartLever, Margin::of(lever), band).map_err(Escalation::erased);
+        Rung::of_reading(sign.map(|sign| (sign != Sign::Positive).then_some(())))
+    });
+    Ok(on_axis.into_reading()?.is_some())
+}
+
+/// How the closed run of half-edges `cycle` turns about `chart`'s axis.
+///
+/// **The turn is the sum of what each edge turns** ([`edge_turn`]).
+/// Consecutive edges meet at a point off the axis, where their branches
+/// differ by whole periods, so round a closed cycle the turns alone add
+/// up to a whole number of periods.
+///
+/// # Errors
+///
+/// The lever's or the turn's reading, in band, or an edge's want of an
+/// image.
+fn turn_of<T: Decide>(
+    body: &Body<T>,
+    (surface, chart): (&geom::Surface<T>, &crate::chart::Chart<T>),
+    cycle: &[HeKey],
+    band: Band,
+) -> Result<Turn, TurnUnread> {
+    // The levers first: an edge ending on the axis may have no image, and
+    // the cycle has no turn whatever its edges do.
+    let levers: Vec<T> = cycle
+        .iter()
+        .map(|&he| {
+            let start = proven(&body.half_edges, he, EntityId::HalfEdge).start;
+            chart.radial(body.linked_vertex_point(start, EntityId::HalfEdge(he), "start"))
+        })
+        .collect();
+    if meets_axis(&levers, band).map_err(TurnUnread::Undecided)? {
+        return Ok(Turn::MeetsAxis);
     }
-    let mut winding = T::zero();
-    for pair in points.windows(2) {
-        let (sin, cos) = (chart.u_of(pair[1]) - chart.u_of(pair[0])).sin_cos();
-        // atan2: turn — the angle between two directions, atan2(cross, dot)
-        winding = winding + sin.atan2(cos);
+    let Some(lever) = levers.into_iter().reduce(T::min) else {
+        unreachable!("a cycle has a half-edge, and that a start")
+    };
+    let mut turn = T::zero();
+    for &he in cycle {
+        let half = proven(&body.half_edges, he, EntityId::HalfEdge);
+        let edge = body.linked_edge(half.edge, EntityId::HalfEdge(he), "edge");
+        // A null edge has no carrier, and turns nothing.
+        let Some(geom) = edge.certified() else {
+            continue;
+        };
+        let along = edge_turn(geom.carrier(), geom.params(), surface, band)
+            .map_err(|error| TurnUnread::of(he, error))?;
+        turn = if proven(&body.edges, half.edge, EntityId::Edge).he_plus == he {
+            turn + along
+        } else {
+            turn - along
+        };
     }
     // Once round is `±τ` and a cycle that comes back is `0`: the
     // margin is the distance from half a turn, in metres.
-    let past_half = (winding.abs() - T::pi()) * lever;
-    Ok(decide("shell_chart_winds", Margin::of(past_half), band)? == Sign::Positive)
+    let past_half = (turn.abs() - T::pi()) * lever;
+    decide(ShellRead::ChartWinds, Margin::of(past_half), band)
+        .map(|sign| match sign {
+            Sign::Positive => Turn::Once,
+            Sign::Zero | Sign::Negative => Turn::Back,
+        })
+        .map_err(|unread| TurnUnread::Undecided(unread.erased()))
 }
 
 /// Whether the chart `faces` wear WRAPS its period: some cycle of their
 /// common boundary — their loops' half-edges along edges not interior to
-/// them, chained end to start — winds the chart's `u` once, read through
-/// [`crate::chart::Chart`] and unwrapped step by step along the
-/// cycle. A pole cap's rim winds; a window, however wide, comes back to
-/// where it started. A plane has no period, and a spline chart no
-/// closed-form read, so neither wraps here.
+/// them, chained end to start — winds the chart's `u` once, read edge by
+/// edge ([`turn_of`]). A pole cap's rim winds; a window, however wide,
+/// comes back to where it started. A plane has no period, and a spline
+/// chart no closed-form read, so neither wraps here.
+///
+/// A boundary through a pole has no turn, and [`cycles_wrap`] says what
+/// decides there.
 fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     faces: &[FaceKey],
@@ -3045,15 +3233,14 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
         })
         .filter(|&he| !interior.contains(&proven(&body.half_edges, he, EntityId::HalfEdge).edge))
         .collect();
-    // The boundary's cycles, each as the points its half-edges run
-    // through (topology only: nothing is decided here).
+    // The boundary's cycles, each as its half-edges in order (topology
+    // only: nothing is decided here).
     let mut cycles = Vec::new();
     while let Some(start) = boundary.pop() {
-        // One boundary cycle, as the points its half-edges run through.
-        let mut points = Vec::new();
+        let mut cycle = Vec::new();
         let mut he = start;
         loop {
-            points.extend(oriented_points(body, &[he]));
+            cycle.push(he);
             let end = body.proven_half_edge_end(he);
             let Some(at) = boundary
                 .iter()
@@ -3063,22 +3250,87 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
             };
             he = boundary.swap_remove(at);
         }
-        let Some(&first) = points.first() else {
-            continue;
-        };
-        points.push(first);
-        cycles.push(points);
+        cycles.push(cycle);
     }
+    cycles_wrap(body, (surface, &chart), &interior, &cycles, band)
+}
+
+/// Whether a group of faces on one chart wraps its period, off the
+/// `cycles` of their common boundary and the edges `interior` to them.
+/// It wraps where a closed curve inside the faces parts the chart's two
+/// poles, and a cycle that winds is such a curve moved to the boundary.
+///
+/// **Where no cycle winds, one through a pole leaves two ways to wrap.**
+/// A pole inside the faces is parted from the one on the boundary: a cap
+/// whose rim passes through the far pole ([`holds_a_pole`]). And two
+/// cycles, each through a pole, are through different ones, a vertex
+/// being on one cycle, and the faces between them part the two. Otherwise
+/// the faces are a window with its corners on the axis (a ball's wedge, a
+/// cone's sector).
+///
+/// # Errors
+///
+/// A reading in band where nothing decided wraps, or an edge's want of an
+/// image ([`turn_of`]).
+fn cycles_wrap<T: Decide>(
+    body: &Body<T>,
+    (surface, chart): (&geom::Surface<T>, &crate::chart::Chart<T>),
+    interior: &[EdgeKey],
+    cycles: &[Vec<HeKey>],
+    band: Band,
+) -> Result<bool, ShellError<T>> {
+    let mut meets = 0_usize;
     // Any cycle winding once wraps the period, whatever another read
     // ([`climb`], [`Answering::Any`]); a cycle read in band is kept,
     // refusing only where no cycle winds.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    climb(Answering::Any, &cycles, |points| {
-        Rung::of_reading(winds_once(&chart, points, band).map(|winds| winds.then_some(())))
-    })
-    .into_reading()
-    .map(|wraps| wraps.is_some())
-    .map_err(|source| ShellError::Escalated { source })
+    let wound = climb(Answering::Any, cycles, |cycle| {
+        let turn = turn_of(body, (surface, chart), cycle, band);
+        meets += usize::from(matches!(turn, Ok(Turn::MeetsAxis)));
+        let winds = turn.map(|turn| turn == Turn::Once);
+        Rung::holds(winds, (), |unread: &TurnUnread| Ok(unread.refusal()))
+    });
+    match wound {
+        Climb::Answered { answer, .. } => answer.map(|()| true),
+        Climb::Passed => match meets {
+            0 => Ok(false),
+            1 => holds_a_pole(body, chart, interior, cycles, band).map_err(TurnUnread::Undecided),
+            _ => Ok(true),
+        },
+        Climb::Undecided(unread) => Err(unread),
+    }
+    .map_err(ShellError::from)
+}
+
+/// Whether some vertex of the edges `interior` to a group of faces, off
+/// the group's boundary `cycles`, is on `chart`'s axis. A pole inside a
+/// face's region is a vertex of it (tier 3's rule), so on a finished body
+/// this is whether the faces hold a pole inside them.
+///
+/// # Errors
+///
+/// A vertex's distance from the axis in band, where none is on it.
+fn holds_a_pole<T: Decide>(
+    body: &Body<T>,
+    chart: &crate::chart::Chart<T>,
+    interior: &[EdgeKey],
+    cycles: &[Vec<HeKey>],
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let start = |he: HeKey| proven(&body.half_edges, he, EntityId::HalfEdge).start;
+    let rim: Vec<VertexKey> = cycles.iter().flatten().map(|&he| start(he)).collect();
+    let inside: Vec<T> = interior
+        .iter()
+        .flat_map(|&edge| {
+            let data = proven(&body.edges, edge, EntityId::Edge);
+            [data.he_plus, data.he_minus]
+        })
+        .filter(|&he| !rim.contains(&start(he)))
+        .map(|he| {
+            chart.radial(body.linked_vertex_point(start(he), EntityId::HalfEdge(he), "start"))
+        })
+        .collect();
+    meets_axis(&inside, band)
 }
 
 /// The edges both of whose sides bound faces of `faces` — the seams a
@@ -3505,11 +3757,13 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
         // Each corner inside, the order is one more gap, metered alike.
         let scale = (q_end - q_start).norm() / (reach.param_end - reach.param_start);
         let sign = decide(
-            "shell_band_corners_ordered",
+            ShellRead::BandCornersOrdered,
             Margin::of((s_end - s_start) * scale),
             band,
         )
-        .map_err(|source| ShellError::Escalated { source })?;
+        .map_err(|source| ShellError::Escalated {
+            source: source.erased(),
+        })?;
         if sign != Sign::Positive {
             return Err(not_expressible(
                 "the cavity counterpart's corners lie on the designated chart's seam in the \
@@ -3686,7 +3940,7 @@ fn guest_corner<T: Real>(
 /// span reading ([`geom_brep::curve_pair::Span::place_param`]), inside
 /// and at no end. Both band surgeries place a counterpart corner on a
 /// seam through it; the two-boundary band then asks one more question of
-/// its two corners, their order (`shell_band_corners_ordered`), which a
+/// its two corners, their order (`ShellRead::BandCornersOrdered`), which a
 /// pole's seam, holding one corner, has no use for.
 fn strictly_inside<T: Decide>(
     stretch: &geom_brep::EdgeCurveSpec<T>,
@@ -3734,8 +3988,11 @@ fn along<T: Decide>(
             return Ok(None);
         };
         let speed = geom_core::InfSpeed::new((to - from).norm() / (b - a).abs());
-        let sign = decide("shell_seam_stretch", Margin::metered(b - a, speed), band)
-            .map_err(|source| ShellError::Escalated { source })?;
+        let sign = decide(ShellRead::SeamStretch, Margin::metered(b - a, speed), band).map_err(
+            |source| ShellError::Escalated {
+                source: source.erased(),
+            },
+        )?;
         Ok((sign == Sign::Positive).then_some((a, b)))
     };
     let forward = curve.carrier().clone();
@@ -3968,6 +4225,10 @@ mod rim_seam_rows {
 }
 
 #[cfg(test)]
+#[path = "shell_edge_turn_rows.rs"]
+mod edge_turn_rows;
+
+#[cfg(test)]
 mod pcurve_finding_endings {
     #![allow(clippy::unwrap_used)]
     use super::ShellError;
@@ -4019,7 +4280,7 @@ mod pcurve_finding_endings {
         let cause = geom_core::Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("pcurve_loop_v_stretch"),
+            predicate: Some(crate::pcurves::PcurveJointRead::VStretch.key()),
             terminal_sliver: false,
         };
         for (finding, defect) in [
@@ -4275,7 +4536,9 @@ fn is_inner_of_concentric_pair<T: Decide>(
     let (inner, outer) = read.split_at(inner.len());
     let centre = centroid_of(&[inner, outer]);
     let gap = mean_radius(outer, centre) - mean_radius(inner, centre);
-    Ok(decide("shell_rim_nesting", Margin::of(gap), band)? == Sign::Positive)
+    Ok(decide(ShellRead::RimNesting, Margin::of(gap), band)
+        .map_err(geom_core::decision::Escalation::erased)?
+        == Sign::Positive)
 }
 
 /// Point runs read into `surface`'s chart, laid flat in metres: a
@@ -4310,7 +4573,10 @@ fn chart_read<T: Decide>(
         return Ok(Some(Vec::new()));
     };
     let lever = chart.radial(first);
-    if decide("shell_chart_lever", Margin::of(lever), band)? != Sign::Positive {
+    if decide(ShellRead::ChartLever, Margin::of(lever), band)
+        .map_err(geom_core::decision::Escalation::erased)?
+        != Sign::Positive
+    {
         return Ok(None);
     }
     let (tau, v_lever) = (T::tau(), chart.v_lever());
@@ -4353,7 +4619,7 @@ fn chart_read<T: Decide>(
             // whichever branch the floor rounds to, a whole period across
             // the flat picture (moving the centroid with it), and the
             // nesting decision reads that placement. Only
-            // `shell_rim_nesting`'s radii read the shift, numerically at
+            // `ShellRead::RimNesting`'s radii read the shift, numerically at
             // `Sym`, never as an identity.
             Some(at) => tau * ((at - mean) / tau + T::from_f64(0.5)).floor(),
         };
@@ -4667,7 +4933,7 @@ fn wall_clearance<T: Decide>(
             // below `√(2ε)`. A pair outside both is read on the cavity
             // by `moved_walls_cross`.
             let lever = gate_measured(
-                "shell_walls_extent",
+                ShellRead::WallsExtent,
                 a.reach + b.reach + (b.origin - a.origin).norm(),
                 band,
             )
@@ -4675,7 +4941,7 @@ fn wall_clearance<T: Decide>(
             let drift = (a.normal + b.normal).norm() * lever;
             let within_a_wall = !matches!(
                 decide(
-                    "shell_walls_antiparallel",
+                    ShellRead::WallsAntiparallel,
                     Margin::of(drift - thickness),
                     band,
                 ),
@@ -4684,7 +4950,7 @@ fn wall_clearance<T: Decide>(
             let antiparallel_cosine = || {
                 matches!(
                     decide(
-                        "shell_walls_antiparallel_cosine",
+                        ShellRead::WallsAntiparallelCosine,
                         Margin::of(-(a.normal.dot(b.normal)) - T::one()),
                         band,
                     ),
@@ -4708,12 +4974,13 @@ fn wall_clearance<T: Decide>(
             // admits is not measured as parallel.
             let gap = geom::plane_offset(a.origin, a.normal, b.origin).abs();
             match decide(
-                "shell_wall_clearance",
+                ShellRead::WallClearance,
                 Margin::of(gap - drift - two_t),
                 band,
             )
-            .map_err(|source| ShellError::Escalated { source })?
-            {
+            .map_err(|source| ShellError::Escalated {
+                source: source.erased(),
+            })? {
                 Sign::Positive => {}
                 Sign::Zero | Sign::Negative => {
                     return Err(ShellError::WallClearance {
@@ -5038,10 +5305,10 @@ fn footprints_may_overlap<T: Decide>(
     // Disjoint iff definitely separated on either axis.
     let separated = |(alo, ahi): (T, T), (blo, bhi): (T, T)| {
         matches!(
-            decide("shell_footprint_separation", Margin::of(blo - ahi), band),
+            decide(ShellRead::FootprintSeparation, Margin::of(blo - ahi), band),
             Ok(Sign::Positive)
         ) || matches!(
-            decide("shell_footprint_separation", Margin::of(alo - bhi), band),
+            decide(ShellRead::FootprintSeparation, Margin::of(alo - bhi), band),
             Ok(Sign::Positive)
         )
     };
@@ -5140,15 +5407,17 @@ fn walls_cross<T: Decide>(
 ) -> Result<Option<T>, Indeterminate> {
     let cross = a.normal.cross(b.normal);
     let lever = gate_measured(
-        "shell_moved_walls_extent",
+        ShellRead::MovedWallsExtent,
         (a.hi - a.lo).norm() + (b.hi - b.lo).norm() + (b.lo - a.lo).norm(),
         band,
     )?;
     match decide(
-        "shell_moved_walls_transversal",
+        ShellRead::MovedWallsTransversal,
         Margin::of(cross.norm() * lever),
         band,
-    )? {
+    )
+    .map_err(geom_core::decision::Escalation::erased)?
+    {
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Ok(None),
     }
@@ -5204,7 +5473,7 @@ fn walls_cross<T: Decide>(
                     for piece in [(lo, hi.min(e_lo)), (lo.max(e_hi), hi)] {
                         if !matches!(
                             decide(
-                                "shell_moved_walls_beside_joint",
+                                ShellRead::MovedWallsBesideJoint,
                                 Margin::of(piece.1 - piece.0),
                                 band
                             ),
@@ -5227,7 +5496,7 @@ fn walls_cross<T: Decide>(
     climb(Answering::Any, pieces, |(lo, hi)| {
         let overlap = hi - lo;
         Rung::decide(
-            "shell_moved_walls_overlap",
+            ShellRead::MovedWallsOverlap,
             Margin::of(overlap),
             band,
             |d| (d.sign != Sign::Negative).then(|| overlap.max(T::zero())),
@@ -5392,14 +5661,14 @@ impl<T: Decide> MovedWall<T> {
                 return Ok(s);
             }
             let read = decide(
-                "shell_moved_wall_side",
+                ShellRead::MovedWallSide,
                 Margin::of((p - line.origin).dot(m)),
                 band,
             );
             let Some(v) = v else {
                 return Ok(read.map_or(zero_up, up));
             };
-            let s = up(read?);
+            let s = up(read.map_err(geom_core::decision::Escalation::erased)?);
             sides.push((v, s));
             Ok::<bool, Indeterminate>(s)
         };
@@ -5446,7 +5715,7 @@ impl<T: Decide> MovedWall<T> {
                 let r = conic.speed_hi();
                 let before = |x: T, y: T| {
                     matches!(
-                        decide("shell_moved_wall_arc_split", Margin::of((y - x) * r), band),
+                        decide(ShellRead::WallArcSplit, Margin::of((y - x) * r), band),
                         Ok(Sign::Positive)
                     )
                 };
@@ -5455,10 +5724,11 @@ impl<T: Decide> MovedWall<T> {
                     if before(from.0, split) {
                         let p = at(split);
                         let s = up(decide(
-                            "shell_moved_wall_side",
+                            ShellRead::MovedWallSide,
                             Margin::of((p - line.origin).dot(m)),
                             band,
-                        )?);
+                        )
+                        .map_err(geom_core::decision::Escalation::erased)?);
                         ends.push((split, s));
                     }
                     split = split + T::pi();
@@ -5500,12 +5770,12 @@ impl<T: Decide> MovedWall<T> {
                     let (along, perp) = line.height_and_distance(c);
                     // Undecided reaches: the read only grows the set.
                     if !matches!(
-                        decide("shell_moved_wall_ball_reach", Margin::of(rho - perp), band),
+                        decide(ShellRead::WallBallReach, Margin::of(rho - perp), band),
                         Ok(Sign::Negative)
                     ) {
                         let half = ((rho - perp) * (rho + perp)).max(T::zero()).sqrt();
                         let wide = matches!(
-                            decide("shell_moved_wall_ball_radius", Margin::of(rho), band),
+                            decide(ShellRead::WallBallRadius, Margin::of(rho), band),
                             Ok(Sign::Positive)
                         );
                         if wide && splits < ARC_SPLIT_BUDGET {
@@ -5541,11 +5811,11 @@ impl<T: Decide> MovedWall<T> {
         for i in 0..crossings.len() {
             let cmp = |&a: &usize, &b: &usize| {
                 decide(
-                    "shell_moved_wall_order",
+                    ShellRead::MovedWallOrder,
                     Margin::of(crossings[a] - crossings[b]),
                     band,
                 )
-                .map_err(Undecided::of)
+                .map_err(|e| Undecided::of(e.erased()))
             };
             let least = argmin_decided(i..crossings.len(), cmp, FreeOf::Band)
                 .map_err(|unpicked| {
@@ -5704,7 +5974,7 @@ const ARC_SPLIT_BUDGET: usize = 1024;
 fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> bool {
     let apart = |gap: T| {
         matches!(
-            decide("shell_moved_walls_apart", Margin::of(gap), band),
+            decide(ShellRead::MovedWallsApart, Margin::of(gap), band),
             Ok(Sign::Positive)
         )
     };
