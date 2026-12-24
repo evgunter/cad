@@ -2,8 +2,10 @@
 id: a-taper-that-runs-into-a-bend-refuses-to-re-import
 kind: issue
 title: A tapered pipe that runs into a bend, exported and imported again, refuses at the circle where they meet: the cone and the torus cross there, and import marches a spline for it
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
+pr: 10476
 priority: P0
 cost: M
 ---
@@ -50,3 +52,15 @@ not project was not looked into.
 
 The body above re-imports with its volume and its faces' kinds unchanged, on
 the circle.
+
+## Closed by PR 10476 (2026-12-24)
+
+`geom_brep::crossing_section_circles` builds the circle from the cone and the
+torus, and import takes it where the printed edge lies on it, before it asks
+the pair's section. The body above re-imports in 0.11 s (debug) with its
+volume, faces and edge descriptions at ε 1e-9, 1e-6 and 1e-12. A ball on a
+bend's end, which refused alike, imports the same way.
+
+The spline's end did not project because its foot was sought from one end of
+the marched loop; PR 10265 seeks it over the whole curve, and with that alone
+the body imports on a marched spline.

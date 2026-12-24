@@ -3482,6 +3482,12 @@ mod recourse_tests {
     #[test]
     fn a_contact_escalation_ends_as_the_decision_its_reading_asks() {
         use crate::swept::must_carry_fixtures::{arm, second_order, span, wedge};
+        // At the least ε the second-order separation's tolerance stands
+        // down; the decisions, levers and subjects still run.
+        let tightens = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_contact_escalation_ends_as_the_decision_its_reading_asks",
+        );
         for (escalation, want, offers) in [
             (arm(), BlendDecision::ContactArm, false),
             (wedge(), BlendDecision::ContactWedge, false),
@@ -3513,7 +3519,7 @@ mod recourse_tests {
             );
             assert_eq!(
                 text.contains("tighten the tolerance below "),
-                offers,
+                offers && tightens,
                 "{want:?}: {text}"
             );
         }
