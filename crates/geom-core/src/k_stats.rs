@@ -2932,12 +2932,31 @@ struct Want {
 impl Wanting {
     /// Adds `read` after those held, where it is undecided.
     pub fn note(&mut self, read: &OneSided) {
-        *self = self.then(Self(read.undecided().map(|first| Want {
-            first,
-            terminal: first.terminal_sliver,
-            in_band: first.in_band(),
-            may_settle: !first.terminal_sliver && first.margin.kind() != crate::MarginKind::Value,
-        })));
+        *self = self.then(Self::over(read.undecided()));
+    }
+
+    /// **A one-sided test of several readings, off the record**: what `work`
+    /// answers, and what it left undecided. Its verdicts are the test's
+    /// route, and leave nothing. `why` is [`one_sided`]'s.
+    pub fn reading<R>(why: &'static str, work: impl FnOnce() -> R) -> (R, Self) {
+        let _ = why;
+        let frame = Bracket::open();
+        let out = work();
+        let undecided = frame.finish().escalations;
+        (out, Self::over(undecided.into_iter().map(|e| e.source)))
+    }
+
+    /// These readings, in order.
+    fn over(undecided: impl IntoIterator<Item = Indeterminate>) -> Self {
+        undecided.into_iter().fold(Self::default(), |held, first| {
+            held.then(Self(Some(Want {
+                first,
+                terminal: first.terminal_sliver,
+                in_band: first.in_band(),
+                may_settle: !first.terminal_sliver
+                    && first.margin.kind() != crate::MarginKind::Value,
+            })))
+        })
     }
 
     /// These readings, and `later`'s after them.
@@ -3669,6 +3688,22 @@ impl Real for Probe {
         }
     }
 
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        let f = |p: [Self; 3]| p.map(|x| x.0);
+        let foot = f64::cone_foot(f(at), f(by), f(apex), f(k), half_angle.0);
+        crate::ConeFoot {
+            radial: foot.radial.map(Self),
+            height: Self(foot.height),
+            offset: Self(foot.offset),
+        }
+    }
+
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
         Self(f64::harmonic_belly(
             curve.map(|x| x.0),
@@ -3700,6 +3735,10 @@ impl Real for Probe {
     fn sin_cos(self) -> (Self, Self) {
         let (s, c) = Real::sin_cos(self.0);
         (Self(s), Self(c))
+    }
+
+    fn left_out(self) -> Self {
+        Self(Real::left_out(self.0))
     }
 
     fn less_sin(self) -> Self {

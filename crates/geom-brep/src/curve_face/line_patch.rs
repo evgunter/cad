@@ -345,11 +345,19 @@ struct Pending {
     /// Its coefficients' sides against the line and the span's ends in the
     /// band's gap: the refusal is one of these.
     sides: Wanting,
-    /// What sent the walk to this region and not to an answer: the cone and
-    /// the winding not shown, the narrowing's cuts, and all of that of every
-    /// region this one was cut from. A member that shows one of them may
-    /// have found the crossing there.
+    /// What else kept the walk from an answer here: the cone and the winding
+    /// not shown, the narrowing's cuts.
     route: Wanting,
+    /// Both, of every region this one was cut from: a member that shows one
+    /// of them may have found the crossing there.
+    before: Wanting,
+}
+
+impl Pending {
+    /// All of it, in the order it was read.
+    fn all(self) -> Wanting {
+        self.before.then(self.sides).then(self.route)
+    }
 }
 
 /// Every value read on one side ([`Read::side_as`], under `name` past
@@ -919,7 +927,7 @@ impl<T: Decide> Walk<T> {
                     .then(|| parts.into_iter().nth(holding))
                     .flatten()
             });
-            *wanting = wanting.then(pending.sides).then(pending.route);
+            *wanting = wanting.then(pending.all());
             match next {
                 Some(part) => region = part,
                 None => return (region, Closing::Unread(pending.sides.undecided())),
@@ -1222,7 +1230,7 @@ pub fn read_measured<T: Decide>(
     let mut claims: Vec<[f64; 4]> = Vec::new();
     let (mut found, mut unread) = (Vec::new(), Vec::new());
     let mut visits = 0usize;
-    while let Some((cell, route)) = stack.pop() {
+    while let Some((cell, before)) = stack.pop() {
         visits += 1;
         measure.visits += 1;
         measure.depth = measure.depth.max(cell.depth);
@@ -1237,8 +1245,8 @@ pub fn read_measured<T: Decide>(
             continue;
         }
         let mut pending = Pending {
-            sides: Wanting::default(),
-            route,
+            before,
+            ..Pending::default()
         };
         let region = Region::of(cell);
         let (region, incidence) = match walk.verdict(&region, true, None, &mut pending) {
@@ -1252,14 +1260,14 @@ pub fn read_measured<T: Decide>(
                     Grown::Clear => continue,
                     Grown::Unhulled => return Err(unhulled(pending)),
                     Grown::Open => {
-                        cut_for = cut_for.then(pending.sides).then(pending.route);
+                        cut_for = cut_for.then(pending.all());
                         undecided(&walk, &mut stack, &mut unread, region, pending);
                         continue;
                     }
                 }
             }
             Verdict::Open => {
-                cut_for = cut_for.then(pending.sides).then(pending.route);
+                cut_for = cut_for.then(pending.all());
                 undecided(&walk, &mut stack, &mut unread, region, pending);
                 continue;
             }
@@ -1336,7 +1344,7 @@ pub fn read_measured<T: Decide>(
 /// on what the walk was not shown before it, if anything. The weights'
 /// own test is structure and no decision, so it has no reading to leave.
 fn unhulled<T>(pending: Pending) -> PatchRefusal<T> {
-    let _ = pending.sides.then(pending.route).rests();
+    let _ = pending.all().rests();
     PatchRefusal::Whole(MeetFault::Unsupported {
         pose: "a spline chart cell whose weights are not shown positive",
     })
@@ -1353,6 +1361,13 @@ fn undecided<T: Decide>(
     mut pending: Pending,
 ) {
     if walk.within(&region, &mut pending) {
+        if pending.sides.undecided().is_none() {
+            // One residual is decided within the zero all over the region,
+            // so at every member no boundary of it, nor of its growth to
+            // twice its size, winds past the escalation: its own cone and
+            // winding could have shown nothing.
+            pending.route = Wanting::default();
+        }
         unread.push(stretch(walk, &region, pending, Unsettled::Tangency));
         return;
     }
@@ -1370,9 +1385,9 @@ fn undecided<T: Decide>(
         return;
     }
     let (a, b) = walk.halves(&cell, Fraction::Half, false);
-    let route = pending.route.then(pending.sides);
-    stack.push((b, route));
-    stack.push((a, route));
+    let before = pending.all();
+    stack.push((b, before));
+    stack.push((a, before));
 }
 
 /// The rectangle cut at `fraction` along `u` (`along_u`) or `v`: the
@@ -1409,9 +1424,9 @@ fn overlap(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
 
 /// An unread region's stretch, and what it rests on, on the record: its
 /// diagnostics where one of its sides fell in the gap, else the limit `why`.
-/// What sent the walk here ([`Pending::route`]) goes with either where a
-/// narrower box may decide it, so a stretch that leaves nothing undecided is
-/// one at every member.
+/// What sent the walk here ([`Pending::before`], [`Pending::route`]) goes
+/// with either where a narrower box may decide it, so a stretch that leaves
+/// nothing undecided is one at every member.
 ///
 /// The window is the region's whole reach along the line, not a band
 /// about an end, so a reader may not take it as one: `topo`'s region
@@ -1422,16 +1437,19 @@ fn overlap(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
 fn stretch<T: Decide>(
     walk: &Walk<T>,
     region: &Region<T>,
-    Pending { sides, route }: Pending,
+    pending: Pending,
     why: Unsettled,
 ) -> Unread<T> {
-    let route = if route.may_settle() {
-        route
+    let sides = pending.sides;
+    let sent = pending.before.then(pending.route);
+    let sent = if sent.may_settle() {
+        sent
     } else {
         Wanting::default()
     };
     let sided = sides.undecided().is_some();
-    let undecided = sides.then(route).rests().filter(|_| sided);
+    // The region's own side speaks: it is what the refusal is.
+    let undecided = sides.then(sent).rests().filter(|_| sided);
     Unread {
         window: walk.advance(region),
         fault: undecided.map_or(MeetFault::Unsettled(why), MeetFault::Escalated),

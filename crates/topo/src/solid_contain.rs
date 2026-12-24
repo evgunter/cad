@@ -3979,24 +3979,59 @@ fn reach_margin<T: Decide>(
 ) -> Result<T, RayFault<PointInSolidError>> {
     let geom::Line { origin: q, dir: d } = ray.line();
     let surface = body.proven_face(face).expect_described();
-    let (at, passage) = (q + d.get() * root, q + d.get() * m.at);
-    let off = (m.span.0 - root).max(root - m.span.1).max(T::zero());
+    let at = q + d.get() * root;
     let n = chart_normal(body, face, at)?;
-    let tilt = geom_brep::implicit_residual(surface, at).abs()
-        / geom_brep::min_radius_of_curvature(surface, at);
+    let reach = reach_reading(surface, (q, d.get()), n, (root, m.at, m.span));
+    // Lengths all.
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let incidence = d.get().dot(n).abs() / n.norm() + tilt + geom_core::rounding_charge(T::one());
+    Ok(reach.rise - reach.clearance + geom_core::rounding_charge(reach.terms))
+}
+
+/// **What [`reach_margin`] reads off the ray and the carrier**, the chart
+/// normal `n` at the root given: the ray's incidence on the carrier there
+/// (`|d·n| / |n|`, a pure number, with the carrier's tilt), the rise over
+/// the root's distance `off` past the met span at that incidence, the
+/// passage's clearance off the carrier, and the lengths the margin's
+/// arithmetic is read at.
+pub(crate) struct ReachReading<T> {
+    /// Read by the admission floor's family rows; the margin reads the
+    /// rise it sets.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) incidence: T,
+    pub(crate) rise: T,
+    pub(crate) clearance: T,
+    pub(crate) terms: T,
+}
+
+/// [`ReachReading`] of the ray `q + t·d` against `surface`, for a root at
+/// advance `root` past a met edge read at advance `at` over `span`. The
+/// admission floor's family rows read it at `f64` and at `Interval`.
+pub(crate) fn reach_reading<T: Decide>(
+    surface: &geom::Surface<T>,
+    (q, d): (Point3<T>, geom_core::Vec3<T>),
+    n: geom_core::Vec3<T>,
+    (root, at, span): (T, T, (T, T)),
+) -> ReachReading<T> {
+    let (root_at, passage) = (q + d * root, q + d * at);
+    let off = (span.0 - root).max(root - span.1).max(T::zero());
+    let tilt = geom_brep::implicit_residual(surface, root_at).abs()
+        / geom_brep::min_radius_of_curvature(surface, root_at);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let incidence = d.dot(n).abs() / n.norm() + tilt + geom_core::rounding_charge(T::one());
     let rise = Margin::metered_sup(off, geom_core::SupSpeed::new(incidence)).value();
     let clearance = geom_brep::implicit_residual(surface, passage).abs();
     let origin = Point3::origin();
-    let terms = m.at.abs()
+    let terms = at.abs()
         + off
         + (passage - origin).norm()
-        + (at - origin).norm()
+        + (root_at - origin).norm()
         + geom_brep::curvature_lever_arm(surface, passage).length();
-    // Lengths all.
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    Ok(rise - clearance + geom_core::rounding_charge(terms))
+    ReachReading {
+        incidence,
+        rise,
+        clearance,
+        terms,
+    }
 }
 
 /// **Whether the ray reaches a root of `face`'s carrier at advance
@@ -4901,7 +4936,11 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
                 }
             }
             let fault = match kept.ranked() {
-                geom_core::ladder::Ranked::Blocked(e) => RayFault::Blocked(e),
+                // A fault has no kind for a reached cap, and `Blocked` is
+                // the one that keeps it ahead of a reading in band.
+                geom_core::ladder::Ranked::Capped(e) | geom_core::ladder::Ranked::Blocked(e) => {
+                    RayFault::Blocked(e)
+                }
                 geom_core::ladder::Ranked::InBand(e) | geom_core::ladder::Ranked::Unsettled(e) => {
                     // reader_door: refusal — the ranked fault is returned
                     RayFault::InBand(e)
@@ -6821,6 +6860,44 @@ mod spline_crossing_rows {
         );
     }
 
+    /// The plane `x = 1.375` as a spline face, one cell.
+    fn flat() -> Surface<f64> {
+        let k = geom_core::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let k = geom_core::spline::Knots::from(k);
+        let mut control = Vec::new();
+        for y in [-1.0, 1.0] {
+            for z in [0.0, 2.0] {
+                control.push(Point3::new(1.375, y, z));
+            }
+        }
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(k.clone(), k, control, vec![1.0; 4]).unwrap(),
+        ))
+    }
+
+    /// **A touch decided at every member is a graze that leaves nothing
+    /// undecided**, at a point and over a box, so the leaf is refused at
+    /// once: a ray in the face's own plane is no search that stopped short.
+    #[test]
+    fn a_ray_in_a_flat_spline_face_grazes_at_every_member() {
+        fn row<T: geom_brep::ScalarLanes>(x: T) {
+            let band = Band::new(1e-6, 1.01e-6).unwrap();
+            let at = |v: f64| T::from_f64(v);
+            let ray = geom::Ray::new(
+                Point3::new(x, at(0.3), at(-1.0)),
+                geom_core::UnitVec3::exact_z(),
+            );
+            let wall = flat().fixture_at(geom_core::lift::Embed);
+            let (got, left) = geom_core::k_stats::detached(|| {
+                spline_crossings(&ray, &wall, at(4.0), band, FaceKey::default()).map(|c| c.len())
+            });
+            assert!(matches!(got, Err(RayFault::Graze)), "{got:?}");
+            assert!(left.recorded().escalations.is_empty(), "{left:?}");
+        }
+        row::<f64>(1.375);
+        row(geom_core::Interval::from_bounds(1.375 - 1e-9, 1.375 + 1e-9));
+    }
+
     /// **A spline face's crossing reads at a dual as its base build's.**
     /// The arm's crossing is a proposal: the walk takes its candidate and
     /// bracket on the value channel, so a ray across [`wall`] at `Dual64`,
@@ -6930,6 +7007,15 @@ mod spline_crossing_rows {
         };
         let kept = |open| unread_crossing(open, |()| face).unwrap_err();
         assert!(terminal(kept(vec![((), sliver()), ((), None)])));
+        // A graze claims nothing at every member no more beside one either.
+        let graze = || ((), Some(RayFault::Graze));
+        assert!(matches!(kept(vec![graze(), ((), None)]), RayFault::Graze));
+        for open in [
+            vec![graze(), ((), Some(RayFault::Unsettled))],
+            vec![((), Some(RayFault::Unsettled)), graze()],
+        ] {
+            assert!(matches!(kept(open), RayFault::Unsettled));
+        }
         for open in [
             vec![((), sliver()), ((), Some(RayFault::Unsettled))],
             vec![((), Some(RayFault::Unsettled)), ((), sliver())],
@@ -7040,6 +7126,7 @@ mod spline_crossing_rows {
 /// counts are the same with every one-sided test logged, so this holds the
 /// answers and does not tell the two doors apart.
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod boxed_query_rows {
     use super::{SolidContainment, point_in_solid};
     use crate::Body;
@@ -7052,7 +7139,8 @@ mod boxed_query_rows {
     ) -> (Option<SolidContainment>, Recorded) {
         let tol = Tol::witness();
         let frame = Bracket::open();
-        let got = point_in_solid(body, q, Band::linear(tol).unwrap(), tol).ok();
+        let band = Band::linear(tol).unwrap();
+        let got = point_in_solid(body, q, band, tol).ok();
         (got, frame.finish())
     }
 

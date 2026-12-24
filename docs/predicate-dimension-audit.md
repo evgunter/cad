@@ -524,8 +524,8 @@ which is what actually moves the number.
 | props/curved.rs (`cone_loop_winding`, an outer loop's) | props_cone_loop_off_apex | the radial distance from the axis of each edge end, bare | m | OK (an end not decided off the axis is on the apex: a generator's azimuth there is read off its other end, any other edge refuses) |
 | props/curved.rs (`cone_loop_winding`) | props_cone_arc_sense / props_cone_arc_turn | `n·axis` (a cosine), levered by the arc's smallest radial distance; and, on an ELLIPSE only, each third of its principal turn (rad) times its sense, levered by the smallest radial distance of its ends and third-points | m | OK (a rim's parameter is its azimuth, so it turns through its stored span with no turn decided — no margin read off an arc's length, which escalated rims a few `K·ε` long. An ellipse's thirds: a whole turn closed by one edge is no principal angle of zero, and the long-way arm is reachable, a third of a tilted section's parameter near the vertex the axis pierces closest to subtending more than half a turn) |
 | props/curved.rs (`require_cone_ring_contractible`) | props_cone_ring_contractible | — | m | RETIRED — a ring's winding is the periodic-chart closure's (`props_chart_loop_turns`); a ring that winds is a band's rim, which measures beside the other, and the face's windings are held to a boundary's, the apex winding back the balance of a face that holds it |
-| props/curved.rs (`cone_face_closed_form`) | props_cone_loop_winding | — | m | RETIRED — an outer loop off the apex winds as the periodic charts' do (`props_chart_loop_turns`, `props_chart_loop_whole`); one that winds twice is `LoopsWindChart` |
-| props/curved.rs (`cone_face_closed_form`) | props_cone_apex_loop_net / props_cone_apex_loop_sweep | the loop's net sweep, decided nonzero at its widest radius (`Extent::decide_signed`; none refuses `ConeLoop`), then against one turn through the turn rule (`Period::turn`'s row) at `Exact(widest radius)` — a loop through the apex sums its edges' turn, the sector it sweeps | m | OK (a whole turn ADMITS: the slit cap sweeps exactly a turn. Past a turn the loop covers part of the nappe twice; no whole-turn quantisation here, so the bound is the turn itself and not a half-turn margin) |
+| props/curved.rs (`cone_face_contribution`) | props_cone_loop_winding | — | m | RETIRED — an outer loop off the apex winds as the periodic charts' do (`props_chart_loop_turns`, `props_chart_loop_whole`); one that winds twice is `LoopsWindChart` |
+| props/curved.rs (`cone_face_contribution`) | props_cone_apex_loop_net / props_cone_apex_loop_sweep | the loop's net sweep, decided nonzero at its widest radius (`Extent::decide_signed`; none refuses `ConeLoop`), then against one turn through the turn rule (`Period::turn`'s row) at `Exact(widest radius)` — a loop through the apex sums its edges' turn, the sector it sweeps | m | OK (a whole turn ADMITS: the slit cap sweeps exactly a turn. Past a turn the loop covers part of the nappe twice; no whole-turn quantisation here, so the bound is the turn itself and not a half-turn margin) |
 | props/curved.rs (`require_cone_loop_vertices_distinct`) | props_cone_loop_vertex | `‖v_i − v_j‖` over a loop's non-adjacent traversal starts, bare | m | OK (Positive = distinct; a coincidence is a pinch or a restatement unless the sheet decide says the loop went round between them) |
 | props/curved.rs (`require_cone_loop_vertices_distinct`) | props_cone_loop_vertex_sheet | `\|Δθ\| − π` (rad), the azimuth the loop turns between two coincident vertices, levered by their radius | m | OK (a whole number of turns: a seam's two copies of one vertex are a turn apart, a pinch none) |
 | props/curved.rs (`require_cone_holes`) | props_cone_outer_side | `2·A / P` of the outer loop alone, the cone's area meter | m | OK (`over_lever`; the side holes are wound against, and the face's side must keep it — else `HolesExceedFace`) |
@@ -657,7 +657,7 @@ which is what actually moves the number.
 | boolean/fan.rs (`plane_fan`) | bool_fan_plane_normal | the partner plane's normal, normalised levered by the fan's arm (`UnitVec3::levered`) | m | OK |
 | boolean/fan.rs (`fans_overlap`) | bool_fan_bounds_along | the fan's turn `u × v · â` between two bound directions (dimensionless), levered by the bound's reach | m | OK |
 | boolean/sectors.rs (`extreme_directions`) | bool_sector_partner_tilt | `‖v‖`, the part of the partner face's normal or axis square to the fan's axis or in the sector's plane (dimensionless), levered by the sector's arm | m | OK |
-| boolean/fan.rs (`cones_share_apex`: the section certificate's cone pair, the join's `pair_section_straight_at` and `segment_arm`) | bool_cones_share_apex | `‖p₁ − p₂‖`, the two cones' apexes' gap (m, `Margin::of`) | m | OK |
+| boolean/fan.rs (`cones_share_apex`: the section certificate's cone pair, the join's `pair_section_straight_at` and `segment_arm`, and its `two_rulings` as `topo::GermJoinRead::ShareApex`) | bool_cones_share_apex | `‖p₁ − p₂‖`, the two cones' apexes' gap (m, `Margin::of`) | m | OK |
 | boolean/join.rs (`partners`, two cones through one apex) | bool_join_on_ruling | `‖d̂ × (p₂ − p₁)‖`: the partner site's distance from the germ's own ruling (unit direction × metres, `Margin::of`) | m | OK |
 | boolean/join.rs (`on_one_line`, a held-off plane × cone pair's straight partners) | bool_join_on_ruling | `‖l̂ × (p − o)‖`: a site's distance from a line of the line pair the cone face's reach read (unit direction × metres, `Margin::of`) | m | OK |
 | boolean/join.rs (`cone_apex_plane`) | bool_join_cone_apex_plane | `base × across` of `geom_brep::cone_cone_apex_meeting`, normalised levered by the germ's reach from the apex (`UnitVec3::levered`) | m | OK |
@@ -675,7 +675,7 @@ which is what actually moves the number.
 | bound_side.rs (`read`, through `boolean::sectors::bound_read` / `given_side` — the edge-sector site, the pierce, recl's line cone (`sheet_side`), `vtxfac::cone_classes` and `partner_side` — and `splitting`'s `read_plane_side`) | bool_chord_side / enters_material / bool_pierce_sector_side_curved | a LINE bound: its far vertex's signed distance from the plane through the base vertex (`link::metric::Distance::of`); a curved bound: cos × its own extent; a bisector: cos × its sector's arm (`Distance::departure`'s rise, `geom_brep::rise`); both decided through `link::metric::settle` on the caller's `Reading` — the band alone, or over the distance between two vertices (`link::metric::Reading::apart`: `link::Cone::given_reading` for a cone's sector, a vertex pair's for `partner_side`), where a definite sign also clears the slack and one that does not is a tie; the curvature charge: the bound's tangent RAY's least separation from the face past the sagitta, `slope·l − l²/lever` at `l = min(slope·lever/2, reach)`, where it peaks within the bound's own reach (a statement about the ray for every reach kind, not a point of a curved edge or a bisector) | m | FIXED (CONTACT-9; every bound was cos × the shorter sector arm, so a long line edge read On while its far end stood hundreds of bands off) |
 | bound_side.rs (`Tie::descend`) | tangent_sector_order2 / tangent_sector_order2_arm | a first-order tie's parting: the bound's bend past the face's normal section along it, × arm²/2 at the shortest of the bound's reach, the face's lever and its least radius (`geom_brep::parting`, through `link::metric::Distance::departure`), decided through `link::metric::settle` on the first order's `Reading`, the arm gated by `geom_brep::parting_arm`; over that distance a parting that does not clear the slack is unresolved, and a tie the slack made reads the rise at the arm and the parting together (`Departure::Jet`), its point's displacement to second order | m | OK |
 | geom-brep/src/conic_bend.rs (`conic_bend_side`; the one bound-side reading's descent, `topo::bound_side::Tie::descend`, reads it for the boolean's vertex-on-face pass and the splitting lane's `neighborhood` alike) | conic_flat / conic_bend / conic_bend_side | a conic bound tied with a plane at first order: the whole edge's height bound `|t̂·n̂|·reach + |N̂·n̂|·rise` (sines × the carrier's point-set radius from the vertex and its rise off the tangent line there); the bend's certified lift less the first-order residue, `|N̂·n̂|·2·sin²(κ_min·l/2)/κ_min − |t̂·n̂|·l` at `l = min(max(extent, arc), lifts_to)` (`arc` a lower bound on the edge's arc length; `lifts_to` a half turn on a circle, a quarter turn at `κ_max` on an ellipse); and its side, that signed lift | m | OK |
-| geom-brep/src/curve_pair/span.rs (`Span::window_near`, off a line, `pieces_near`) | curve_pair_window_clear | a span piece's least distance from a refused member's cover ball's centre (`Cover::distance_range` over the piece's `Curve3::cover_over`) less the ball's radius and the escalation: the gap between the two covers past the escalation, decided on an exact order (`Band::least`) to clear the piece from the member's window | m | OK |
+| geom-brep/src/curve_pair/span.rs (`Span::window_near`, off a line, `pieces_near`) | curve_pair_window_clear | a span piece's least distance from a refused member's cover ball's centre (`Cover::nearest_from` over the piece's `Curve3::cover_over`) less the ball's radius and the escalation: the gap between the two covers past the escalation, decided on an exact order (`Band::least`) to clear the piece from the member's window | m | OK |
 | solid_contain.rs (`FaceGeo::PartialWall`, `FaceGeo::PartialCone`) | bool_wall_outline_reach / bool_cone_partial_reach | distance to the ball's centre − its radius | m | OK |
 | ruled_region.rs (`RuledFaceRegion::contains`'s boundary pass, through `splitting::containment::ConicArc::hit` on a circle or ellipse edge and `ray_walk::on_segment` on a line edge) | bool_ruled_region_arc_span / bool_ruled_region_edge_length / bool_ruled_region_edge | `(τ − w)` through the turn rule (`Period::turn`), as `ConicArc::of` reads it (`point_in_arc_loop_conic_span`'s row); a segment's length; a point's distance from a closed segment | m | OK |
 | ruled_region.rs (the paths) | bool_ruled_region_frame / bool_ruled_region_nappe / bool_ruled_region_spline_nappe / bool_ruled_region_component / bool_ruled_region_at / bool_ruled_region_end / bool_ruled_region_corner / bool_ruled_region_order / bool_ruled_region_cross | the point's distance from a cylinder's axis or a cone's apex; a point's height over the apex along the axis; a spline edge's control point's height over the apex on the query's nappe less the band's zero and escalation; which curve of a leg's plane a root lies on, by its separation from the plane's other curves through the chart's channels (`SurfaceCurve::section_of`: a cone root's height for its nappe, then its azimuth direction along the leg's, `ρ·cos Δu`), and an edge's offset from that plane: anywhere on an edge parallel to it, and beside a ruling leg a line edge's at its two ends and at the two ends of its stretch along the leg; a crossing's place along its leg (arc length on a parallel, metres on a ruling) against the leg's start, its end, or another crossing; an aimed ruling's run to its corner; the heading's sine against the face side × the face's scale (the radius, or a bound on the cone face's reach from its apex, never under it) | m | OK |
@@ -945,6 +945,14 @@ which is what actually moves the number.
 | shell.rs (`moved_walls_cross`) | shell_moved_walls_beside_joint | the length of one piece of an overlap as a joint (a moved common edge or a widened shared vertex) is taken out of it, metres. Negative drops the piece; anything else keeps it for `shell_moved_walls_overlap` to decide | m | OK (new in SHELL tilted-read-gaps) |
 | shell.rs (`MovedWall::cut`) | shell_moved_wall_order | the difference of two crossing positions along `L`'s unit direction, metres: orders a face's crossings before they pair into intervals (a selection, so a tie never breaks an ordering invariant). Only Positive reorders; Zero and an escalation are a tie that keeps walk order, moving an interval end by less than the escalation width, which the overlap row then decides with the same band | m | OK |
 | shell.rs (`MovedWall::cut`) | shell_moved_wall_arc_split | a conic edge's parameter gap (radians) between a side extreme and an end of the edge, levered at the larger semi-axis — an arc length in metres at least. Positive makes the extreme an interior split of the edge; anything else leaves it out, so a split within the band of an end is that end | m | OK |
+| draft.rs (`turned`) | DraftRead::WallRise | the spread of the wall's vertices' heights over the neutral plane (metre vectors on its unit normal). Positive goes on; anything else is a wall parallel to the plane | m | OK |
+| draft.rs (`turned`) | DraftRead::PivotGap | the wall's lowest height over the neutral plane, and its highest negated. Positive is the gap the plane misses the wall by; zero is a plane through the wall's end, which serves | m | OK |
+| draft.rs (`turned`) | DraftRead::AngleRange | `π/2 − \|α\|`, radians, levered at how far the wall reaches from its pivot line: the largest distance of a corner of its faces from that line (`cover::point_reach` to the corner's foot on it), so its length along the line is no part of it | rad·m → m | OK |
+| draft.rs (`turned`) | DraftRead::AngleReach | `ρ − \|sin α\|`, `ρ` the sine of the pivot line's angle with the pull, levered as above | sine·m → m | OK |
+| draft.rs (`turned`) | DraftRead::WallFacing | the wall normal's part square to the pull and the pivot line, a sine, levered as above | sine·m → m | OK |
+| draft.rs (`turned`) | DraftRead::WallClearOfNeutral | the sine from the drafted wall to the neutral plane, signed about the pivot line, levered as above | sine·m → m | OK |
+| draft.rs (`runs_forward`) | DraftRead::EdgeForward | the edge's chord after the draft (a metre vector) on one unit direction: its chord before, with the climb from the neutral plane weighed up by `CLIMB_WEIGHT`. That is the climb for an edge that climbs by more than about a part in a million, and the old chord for a level one. Only Positive keeps the edge | m | OK |
+| draft.rs (`Wall::turned_over`) | DraftRead::FeatureSide | a point's offset from a wall's plane before and after, or from the plane between its two directions out from the pivot line (metre vectors on unit normals, or on a sum of two of them, whose sign alone is read). Asked only after a pass is decided, to find the wall that did it, and recorded nowhere: whatever it cannot decide names no wall, and it changes no verdict | m | OK |
 | stands.rs (`across_edges`) | stands_across_meeting | `s`, where the inward line `m + s·w` from an edge's midpoint meets a line or conic carrier of the face's loops; `w` is a unit vector, so `s` is the distance along the line | m | OK (JOIN, `join/annular-tube-roles`) |
 
 Funnel bypasses found: **boolean/ops.rs:634/649** (`sign_within`
@@ -1926,14 +1934,13 @@ Flagged, NOT fixed here (dispositions):
   the caller's construction or decision already holds, and decides
   nothing a reading rests on: a build with debug assertions off does not
   run it, and one with them on (the workspace's release profile is one)
-  panics where it finds the premise false. A probe of every
-  trusting site over topo, sweep and editor-core at both ε read no point
-  off its carrier in about 51,000 calls
-  (`work/onecopy/carrier-held-points-are-trusted-not-decided.md`); the
+  panics where it finds the premise false. The
   enclosure arm is measured in
   `work/charttail/a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics.md`.
-  Logged, it would add a sample per placement for no information, and
-  the K counts would turn on whether debug assertions are on.
+  Logged, the K counts would turn on whether debug assertions are on.
+  Deciding the premise in every build moves outcomes, and is
+  `work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`'s
+  question.
 
   **Carried as `k_stats::check_unlogged(.., "F38")`**, skipped where the
   residual is poison (a spline or approximated carrier, which has no
@@ -2803,6 +2810,27 @@ Flagged, NOT fixed here (dispositions):
   `k_stats::unlogged("F63", ..)`**. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
   `props::settle::tests::what_steers_the_walk_leaves_nothing_on_the_log`.
+
+- **F64** (added by the reading of two spline faces)
+  `geom_brep::OneNetRead::Support` — `geom-brep/src/one_net.rs`
+  `hull_clearance`: which control point of a patch bounds the direction a
+  point is parted from it along, and which few of them bear the next
+  direction (`nearest`), and whether a span is halved to read it closer
+  (`Piece::clearance`). A length, or a product of up to four, so no one
+  dimension fits it.
+  - What keeps it off the logged doors is that **every direction gives a
+    true lower bound** of the point's distance from the patch, read over
+    every control point whichever was named. So the choice moves only how
+    close the bound comes, and a poor one leaves a pair undecided. It never
+    parts one.
+  - The clearance itself is decided on the log
+    (`OneNetRead::OffPatch`).
+  - Logged, an undecided order of two control points would leave an
+    escalation where the clearance it led to was decided.
+
+  **Carried as `k_stats::choose(.., "F64")`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
+  `one_net::rows::a_points_clearance_is_under_its_distance`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

@@ -207,6 +207,20 @@ fn what_a_search_went_without_is_one_escalation_final_only_where_all_are() {
     };
     assert!(may && alone(sliver()).terminal_sliver && !first.terminal_sliver);
     assert_eq!(first, alone(sliver()).beside_unsettled(), "the first read");
+    // A test of several readings holds what they left undecided.
+    let bracket = Bracket::open();
+    let (sign, held) = Wanting::reading("a row's own", || {
+        let _ = decide(Asked::DoorA, Margin::of(mid), b);
+        decide(Asked::DoorB, Margin::of(1.0), b)
+    });
+    assert_eq!(
+        (sign, bracket.finish()),
+        (Ok(Sign::Positive), Recorded::default())
+    );
+    assert_eq!(
+        held.undecided().unwrap().predicate,
+        Some(Asked::DoorA.erased())
+    );
     // A point is no sliver, and no box narrows it.
     let mut point = Wanting::default();
     point.note(&one_sided(

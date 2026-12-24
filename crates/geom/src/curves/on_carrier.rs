@@ -1477,7 +1477,7 @@ impl<T: Decide> Curve3<T> {
         band: Band,
         kept: impl FnOnce(PieceRead<T>) -> R,
     ) -> Result<(Clearance, Option<R>), CarrierRefusal> {
-        let hi = crate::carrier_speed::speed_range(self).1;
+        let hi = crate::carrier_speed::speed_sup(self);
         if !geom_core::is_finite_length(hi.get()) {
             return Err(PieceWalkRefusal::Unbounded.into());
         }
