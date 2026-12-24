@@ -631,7 +631,7 @@ pub fn iso_rectangle_sides<T: Decide>(
                 .map_err(|_| empty_boundary())?
                 .lever;
             let record = CylinderRecord::stored(origin, axis, radius.get());
-            let b = cylinder_boundary(record, level_from, outer, &record.ends(outer), band)?;
+            let b = cylinder_boundary(record, level_from, outer, &record.edges(outer), band)?;
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
         }
@@ -786,17 +786,29 @@ impl<T: Real> CylinderRecord<T> {
         across(&self.foot(p))
     }
 
-    /// Each edge's traversal ends read against the axis, once for the
-    /// parse and the windings both.
-    fn ends(self, edges: &[LoopEdge<T>]) -> Vec<EdgeEnds<T>>
+    /// Each edge read against the axis, once for the parse and the
+    /// windings both, at the fewest points that say where it stands: a
+    /// circle's centre, and any other edge's two ends.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    )]
+    fn edges(self, edges: &[LoopEdge<T>]) -> Vec<AxisEdge<T>>
     where
         T: Decide,
     {
         edges
             .iter()
             .map(|e| {
-                let (a, b) = e.traversal_ends();
-                ((a, b), (self.foot(a), self.foot(b)))
+                let at = e.traversal_ends();
+                let read = match e.carrier {
+                    Curve3::Circle(circle) => {
+                        let centre = circle.frame().origin();
+                        AxisRead::Rim(centre, self.arm(centre))
+                    }
+                    _ => AxisRead::Ends(self.foot(at.0), self.foot(at.1)),
+                };
+                AxisEdge { at, read }
             })
             .collect()
     }
@@ -1470,8 +1482,7 @@ fn require_extent<T: Decide>(margin: Margin<T>, band: Band) -> Result<(), PropsE
 ///   (`RimRead::AxisParallel`): `‖n_c × â‖·r_c`, the tilt levered over
 ///   the rim circle (`rim`);
 /// - rim centre **on the axis line** (`RimRead::CenterOnAxis`):
-///   its distance across the axis ([`across_axis`]; `off_axis`, for a
-///   caller that reads it otherwise, [`require_rim_incidence_at`]).
+///   its distance across the axis ([`across_axis`]).
 ///
 /// These are the circle's deviation from the iso rim, not its distance
 /// from the surface, so a miss is the inventory's: every caller has
@@ -1485,13 +1496,18 @@ fn require_rim_incidence<T: Decide>(
     axis: Vec3<T>,
     band: Band,
 ) -> Result<(), PropsError> {
-    require_rim_incidence_at(across_axis(w, axis), n_c, rim, axis, band)
+    require_rim_parallel(n_c, rim, axis, band)?;
+    require_zero(
+        RimRead::CenterOnAxis,
+        Margin::of(across_axis(w, axis)),
+        band,
+        Premise::Inventory,
+    )
 }
 
-/// [`require_rim_incidence`] of a rim whose centre stands `off_axis` off
-/// the axis.
-fn require_rim_incidence_at<T: Decide>(
-    off_axis: T,
+/// [`require_rim_incidence`]'s first premise: the rim circle's axis
+/// parallel to the surface's.
+fn require_rim_parallel<T: Decide>(
     n_c: Vec3<T>,
     rim: Lever<T>,
     axis: Vec3<T>,
@@ -1500,12 +1516,6 @@ fn require_rim_incidence_at<T: Decide>(
     require_zero(
         RimRead::AxisParallel,
         Margin::levered(n_c.cross(axis).norm(), rim),
-        band,
-        Premise::Inventory,
-    )?;
-    require_zero(
-        RimRead::CenterOnAxis,
-        Margin::of(off_axis),
         band,
         Premise::Inventory,
     )
@@ -1956,14 +1966,14 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
 /// offsets of the face's own points from the axis, read error-free
 /// ([`CylinderRecord::foot`]; the anchor's, `foot`,
 /// [`cylinder_anchor_foot`]), so a face's reading is its own wherever its
-/// record is anchored.
+/// record is anchored. `anchor` is `loops`' own ([`cylinder_anchor`]).
 fn cylinder_face<T: Decide>(
     record: CylinderRecord<T>,
     foot: &AxisFoot<T>,
     loops: &[&[LoopEdge<T>]],
+    anchor: FaceAnchor<T>,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
-    let anchor = cylinder_anchor(loops)?;
     let chart = cylinder_chart(record, loops, anchor, band)?;
     let va = cylinder_vector_area(loops, anchor.lever)?;
     let shape = cylinder_shape(record.axis.get(), record.radius, foot, &chart.rims, va);
@@ -1994,11 +2004,11 @@ fn cylinder_anchor_foot<T: Real>(
 }
 
 /// **A cylinder face's flux about the point `about`, and its area**, from
-/// its record as stored and its `loops` as stored, `carried` those same
-/// loops moved by `−about`. Everything the closed form sums is read off
-/// the carried loops, so its width is the face's own size's wherever the
-/// body sits; the record is not carried, since its axis origin may stand
-/// far from the face and would round at that distance
+/// its record and its `loops` as stored. Everything the closed form sums
+/// is read off the loops carried by `−about` ([`LoopEdge::carried`]), so
+/// its width is the face's own size's wherever the body sits; the record
+/// is not carried, since its axis origin may stand far from the face and
+/// would round at that distance
 /// (`[geom-brep.face-anchored.shape]`). The same reading a plane's record
 /// takes ([`super::planar_face_at_offset`]).
 ///
@@ -2009,7 +2019,6 @@ fn cylinder_anchor_foot<T: Real>(
 pub fn cylinder_face_about<T: Decide>(
     surface: &Surface<T>,
     loops: &[Vec<LoopEdge<T>>],
-    carried: &[Vec<LoopEdge<T>>],
     about: Point3<T>,
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
@@ -2024,12 +2033,16 @@ pub fn cylinder_face_about<T: Decide>(
     let (origin, axis, radius) = (frame.origin(), frame.axis_unit(), radius.get());
     let anchor = super::loops_anchor(loops).ok_or(PropsError::DegenerateFace)?;
     let foot = cylinder_anchor_foot(origin, axis.get(), radius, &anchor);
+    let carried: Vec<Vec<LoopEdge<T>>> = loops
+        .iter()
+        .map(|edges| edges.iter().map(|e| e.carried(about)).collect())
+        .collect();
     let carried: Vec<&[LoopEdge<T>]> = carried.iter().map(Vec::as_slice).collect();
     let record = CylinderRecord {
         carry: about - Point3::origin(),
         ..CylinderRecord::stored(origin, axis, radius)
     };
-    cylinder_face(record, &foot, &carried, band)
+    cylinder_face(record, &foot, &carried, cylinder_anchor(&carried)?, band)
 }
 
 /// **A cylinder face's boundary vector area**, `Σ_loops (1/2)∮(p − l)×dp`
@@ -2193,9 +2206,32 @@ fn cylinder_shape<T: Decide>(
 /// give them.
 type RimCircle<T> = (Point3<T>, (Point3<T>, Point3<T>));
 
-/// An edge's traversal ends, and each one read against the axis
-/// ([`CylinderRecord::ends`]).
-type EdgeEnds<T> = ((Point3<T>, Point3<T>), (AxisFoot<T>, AxisFoot<T>));
+/// A cylinder face's edge read against the axis ([`CylinderRecord::edges`]):
+/// its traversal ends, and where it stands.
+struct AxisEdge<T: Real> {
+    at: (Point3<T>, Point3<T>),
+    read: AxisRead<T>,
+}
+
+/// Where a cylinder face's edge stands against the axis.
+enum AxisRead<T: Real> {
+    /// A circle, by its centre and the centre's offset from the axis.
+    Rim(Point3<T>, Vec3<T>),
+    /// Any other edge, by its traversal ends' feet.
+    Ends(AxisFoot<T>, AxisFoot<T>),
+}
+
+impl<T: Real> AxisEdge<T> {
+    /// Its traversal end's offset from a point of the axis. A rim's is
+    /// its offset from the rim's centre and the centre's from the axis,
+    /// each at the face's own scale.
+    fn end_arm(&self) -> Vec3<T> {
+        match &self.read {
+            AxisRead::Rim(centre, off) => (self.at.1 - *centre) + *off,
+            AxisRead::Ends(_, foot) => across(foot),
+        }
+    }
+}
 
 /// One rim of a cylinder face as its chart reads it ([`cylinder_chart`]).
 #[derive(Clone, Copy)]
@@ -2275,13 +2311,13 @@ fn cylinder_chart<T: Decide>(
     let mut length = T::zero();
     // Per loop: its first rim's index in `rims`, and its line length.
     let mut spans: Vec<(usize, T)> = Vec::with_capacity(loops.len());
-    let ends: Vec<Vec<EdgeEnds<T>>> = loops.iter().map(|l| record.ends(l)).collect();
-    for (edges, ends) in loops.iter().zip(&ends) {
+    let reads: Vec<Vec<AxisEdge<T>>> = loops.iter().map(|l| record.edges(l)).collect();
+    for (edges, reads) in loops.iter().zip(&reads) {
         let first_rim = rims.len();
         let length_before = length;
         // The carriers first: an edge off the surface, or one this
         // closed form has no arm for, refuses as itself.
-        let b = cylinder_boundary(record, anchor.lever, edges, ends, band)?;
+        let b = cylinder_boundary(record, anchor.lever, edges, reads, band)?;
         for e in edges.iter() {
             if !e.carrier.is_curved() {
                 length = length + (e.p1() - e.p0()).norm();
@@ -2315,7 +2351,7 @@ fn cylinder_chart<T: Decide>(
         spans.push((first_rim, length - length_before));
     }
     let turns: Vec<(T, T)> = rims.iter().map(|r| (r.rise, r.du)).collect();
-    let windings = cylinder_windings(record, loops, &ends, &turns, &spans, band)?;
+    let windings = cylinder_windings(record, loops, &reads, &turns, &spans, band)?;
     let (lo, hi) = min_max(levels.iter().copied())?;
     require_extent(Margin::of(hi - lo), band)?;
     if rims.is_empty() {
@@ -2356,14 +2392,10 @@ pub fn strip_area<T: Real>(runs: impl IntoIterator<Item = (T, T)>, anchor: T) ->
 /// azimuth each edge turns between its own ends, and at each junction the turn about the axis
 /// from the edge before's end to the edge after's start, metered at the
 /// radius, beside the gap in level. Returns each loop's turns.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn cylinder_windings<T: Decide>(
     record: CylinderRecord<T>,
     loops: &[&[LoopEdge<T>]],
-    ends: &[Vec<EdgeEnds<T>>],
+    reads: &[Vec<AxisEdge<T>>],
     rims: &[(T, T)],
     spans: &[(usize, T)],
     band: Band,
@@ -2387,57 +2419,54 @@ fn cylinder_windings<T: Decide>(
     if let Some(r) = least_rim {
         closure::require_axis_inside(r, band)?;
     }
-    let chart_loops: Vec<ChartLoop<T, 1>> = loops
+    let chart_loops: Vec<ChartLoop<T, 1>> = reads
         .iter()
-        .zip(ends)
         .enumerate()
-        .map(
-            |(i, (edges, ends))| -> Result<ChartLoop<T, 1>, PropsError> {
-                let start = spans[i].0;
-                let end = spans.get(i + 1).map_or(rims.len(), |&(next, _)| next);
-                // Every edge's turn about the axis between its own ends: a
-                // ruling's short turn, which a ruling certified axial may still
-                // make by `ε/R`; a rim's stored turn carried to the axis. The
-                // parse mints one rim per circle in loop order, so the loop's
-                // circles and its parsed rims pair one to one, and a count that
-                // disagrees either way refuses.
-                let mismatch = PropsError::NotIsoRectangle {
-                    what: "a cylinder loop whose circles and parsed rims differ in number",
-                };
-                let mut rim_turns = rims[start..end].iter().map(|&(_, du)| du);
-                let pieces = edges
-                    .iter()
-                    .zip(ends)
-                    .map(|(e, (at, feet))| {
-                        let arms = (across(&feet.0), across(&feet.1));
-                        Ok([match e.carrier {
-                            Curve3::Circle(the_circle @ geom::Circle { .. }) => {
-                                let frame = the_circle.frame();
-                                let center = frame.origin();
-                                let du = rim_turns.next().ok_or(mismatch.clone())?;
-                                EdgeTurn::carried_to(axis, center, du, *at, arms, radius)
-                            }
-                            _ => EdgeTurn::short(axis, arms.0, arms.1, radius),
-                        }])
-                    })
-                    .collect::<Result<Vec<_>, PropsError>>()?;
-                if rim_turns.next().is_some() {
-                    return Err(mismatch);
-                }
-                let joints = ends
-                    .iter()
-                    .zip(ends.iter().cycle().skip(1))
-                    .map(|(((_, a), (_, from)), ((b, _), _))| Joint {
-                        turn: [(turn_over(axis, across(from), *b - *a), radius)],
-                        flat: record.rise(*b, *a),
-                    })
-                    .collect();
-                Ok(ChartLoop {
-                    edges: pieces,
-                    joints,
+        .map(|(i, reads)| -> Result<ChartLoop<T, 1>, PropsError> {
+            let start = spans[i].0;
+            let end = spans.get(i + 1).map_or(rims.len(), |&(next, _)| next);
+            // Every edge's turn about the axis between its own ends: a
+            // ruling's short turn, which a ruling certified axial may still
+            // make by `ε/R`; a rim's stored turn carried to the axis. The
+            // parse mints one rim per circle in loop order, so the loop's
+            // circles and its parsed rims pair one to one, and a count that
+            // disagrees either way refuses.
+            let mismatch = PropsError::NotIsoRectangle {
+                what: "a cylinder loop whose circles and parsed rims differ in number",
+            };
+            let mut rim_turns = rims[start..end].iter().map(|&(_, du)| du);
+            let pieces = reads
+                .iter()
+                .map(|AxisEdge { at, read }| {
+                    Ok([match read {
+                        AxisRead::Rim(centre, off) => {
+                            let du = rim_turns.next().ok_or(mismatch.clone())?;
+                            let from = (at.0 - *centre, at.1 - *centre);
+                            EdgeTurn::carried_over(axis, du, from, *off, radius)
+                        }
+                        AxisRead::Ends(a, b) => EdgeTurn::short(axis, across(a), across(b), radius),
+                    }])
                 })
-            },
-        )
+                .collect::<Result<Vec<_>, PropsError>>()?;
+            if rim_turns.next().is_some() {
+                return Err(mismatch);
+            }
+            let joints = reads
+                .iter()
+                .zip(reads.iter().cycle().skip(1))
+                .map(|(before, after)| {
+                    let (a, b) = (before.at.1, after.at.0);
+                    Joint {
+                        turn: [(turn_over(axis, before.end_arm(), b - a), radius)],
+                        flat: record.rise(b, a),
+                    }
+                })
+                .collect();
+            Ok(ChartLoop {
+                edges: pieces,
+                joints,
+            })
+        })
         .collect::<Result<_, _>>()?;
     closure::closed_form_windings(&chart_loops, band)
 }
@@ -2606,13 +2635,10 @@ pub fn curved_face_holding<T: Decide>(
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             let radius = radius.get();
-            let foot = cylinder_anchor_foot(origin, axis.get(), radius, &cylinder_anchor(loops)?);
-            cylinder_face(
-                CylinderRecord::stored(origin, axis, radius),
-                &foot,
-                loops,
-                band,
-            )
+            let anchor = cylinder_anchor(loops)?;
+            let foot = cylinder_anchor_foot(origin, axis.get(), radius, &anchor);
+            let record = CylinderRecord::stored(origin, axis, radius);
+            cylinder_face(record, &foot, loops, anchor, band)
         }
         Surface::Cone {
             frame, half_angle, ..
@@ -2831,17 +2857,13 @@ fn segment_off_cylinder<T: Real>(foot0: &AxisFoot<T>, foot1: &AxisFoot<T>) -> T 
 /// [`boundary_material_sign`]. Its levels are counted from `level_from`,
 /// a point of the face ([`CylinderRecord::rise`]), so a short face's
 /// height keeps its own digits wherever its record's origin stands.
-/// `ends` are the edges' ends read against the record
-/// ([`CylinderRecord::ends`]).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
+/// `reads` are the edges read against the record
+/// ([`CylinderRecord::edges`]).
 fn cylinder_boundary<T: Decide>(
     record: CylinderRecord<T>,
     level_from: Point3<T>,
     edges: &[LoopEdge<T>],
-    ends: &[EdgeEnds<T>],
+    reads: &[AxisEdge<T>],
     band: Band,
 ) -> Result<LinearBoundary<T, LengthLevel<T>>, PropsError> {
     let mut rims = Vec::new();
@@ -2849,16 +2871,16 @@ fn cylinder_boundary<T: Decide>(
     let mut sides = Vec::with_capacity(edges.len());
     let CylinderRecord { axis, radius, .. } = record;
     let chart = RuledChart::Cylinder(record);
-    for (e, (_, feet)) in edges.iter().zip(ends) {
-        match chart.read(e, band)? {
-            Ruled::Line(line) => {
+    for (e, AxisEdge { read, .. }) in edges.iter().zip(reads) {
+        match (chart.read(e, band)?, read) {
+            (Ruled::Line(line), AxisRead::Ends(foot0, foot1)) => {
                 // Incidence at the true distance from the cylinder over
                 // the span: the ends' radial residuals, and how far the
                 // segment sags inside between them ([`radial_sag`]).
                 let (p0, p1) = (e.p0(), e.p1());
                 require_zero(
                     MeridianRead::OnSurface,
-                    Margin::of(segment_off_cylinder(&feet.0, &feet.1)),
+                    Margin::of(segment_off_cylinder(foot0, foot1)),
                     band,
                     Premise::OnSurface,
                 )?;
@@ -2880,9 +2902,8 @@ fn cylinder_boundary<T: Decide>(
                 levels.push(LengthLevel(record.rise(p1, level_from)));
                 sides.push(IsoFamily::U);
             }
-            Ruled::Circle(conic_k) => {
-                let (center, n_c, u_c) =
-                    (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
+            (Ruled::Circle(conic_k), &AxisRead::Rim(center, off)) => {
+                let (n_c, u_c) = (conic_k.axis(), conic_k.u_ref());
                 let r_c = conic_k.radius();
                 let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
                 let s = classify_as(
@@ -2927,14 +2948,15 @@ fn cylinder_boundary<T: Decide>(
                     band,
                     Premise::OnSurface,
                 )?;
-                let off_axis = record.arm(center).norm();
+                // The centre on the axis is the rim's second premise too
+                // ([`require_rim_incidence`]), decided here once.
                 require_zero(
                     CylinderFaceRead::CircleOffAxis,
-                    Margin::of(off_axis),
+                    Margin::of(off.norm()),
                     band,
                     Premise::OnSurface,
                 )?;
-                require_rim_incidence_at(off_axis, n_c, rim, axis.get(), band)?;
+                require_rim_parallel(n_c, rim, axis.get(), band)?;
                 let v = record.rise(center, level_from);
                 // The axial arc length itself — meters.
                 rims.push(Rim::decided(
@@ -2946,6 +2968,11 @@ fn cylinder_boundary<T: Decide>(
                 )?);
                 levels.push(LengthLevel(v));
                 sides.push(IsoFamily::V);
+            }
+            (Ruled::Line(_), AxisRead::Rim(..)) | (Ruled::Circle(_), AxisRead::Ends(..)) => {
+                return Err(PropsError::Defect {
+                    what: "a cylinder edge read against the axis as another carrier's kind",
+                });
             }
         }
     }
@@ -4222,7 +4249,7 @@ struct ConeWinding<T: Real> {
 ///   its own centre, in the sense its axis makes with the cone's
 ///   (`ConeFaceRead::ArcSense`): it turns through its stored span, a whole
 ///   turn or more included, carried to the axis at each end
-///   ([`closure::about_axis`]: its centre is within the band of the axis and its
+///   ([`closure::EdgeTurn::carried`]: its centre is within the band of the axis and its
 ///   ends are decided off it, so the axis passes inside it);
 /// - an ellipse on a cone is a plane section that meets every generator
 ///   of its nappe once, so its azimuth is monotone along it, in that

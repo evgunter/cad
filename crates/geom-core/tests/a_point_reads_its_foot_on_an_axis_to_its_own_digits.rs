@@ -247,6 +247,61 @@ fn an_interval_foot_holds_the_foot_of_every_corner() {
     }
 }
 
+/// **A box nearer zero than `2^-100` holds its foot too**, where the
+/// expansions keep no middle of it: boxes wholly inside `(0, 2^-100)`,
+/// each input in turn, beside others of their own size, sampled at their
+/// ends and inside. A middle taken at zero, which such a box does not
+/// hold, reads the direction off the axis from outside the box: one of
+/// these offsets is then certified clear of the exact one, and another's
+/// two readings are disjoint.
+#[test]
+fn an_interval_foot_holds_a_box_nearer_zero_than_the_expansions_reach() {
+    let a = 2f64.powi(-99);
+    let one = [1.0, 0.0, 0.0];
+    let check = |at: [(f64, f64); 3], by, o, k, r: (f64, f64)| {
+        let point = |v: [f64; 3]| v.map(|x| (x, x));
+        let boxes = [at, point(by), point(o), point(k)];
+        let read = |v: [(f64, f64); 3]| v.map(|(lo, hi)| Interval::from_bounds(lo, hi));
+        let [ia, ib, io, ik] = boxes.map(read);
+        let foot = Interval::axis_foot(ia, ib, io, ik, Interval::from_bounds(r.0, r.1));
+        for step in 0..=4 {
+            let t = f64::from(step) / 4.0;
+            let along = |(lo, hi): (f64, f64)| (lo + t * (hi - lo)).clamp(lo, hi);
+            let exact = Exact::of((at.map(along), by, o, k, along(r)));
+            for (i, x) in foot.radial.iter().enumerate() {
+                assert!(
+                    exact.holds_radial(i, x.lo(), x.hi()),
+                    "{at:?}, {k:?}, r {r:?}, {t} across: radial {i}"
+                );
+            }
+            assert!(
+                exact.holds_offset(foot.offset.lo(), foot.offset.hi()),
+                "{at:?}, {k:?}, r {r:?}, {t} across: offset"
+            );
+        }
+    };
+    let aside = |y| [(1.0, 1.0), y, (0.0, 0.0)];
+    let by = [a, 0.0, 0.0];
+    check(
+        aside((4.0e-32, 5.5e-32)),
+        by,
+        one,
+        [0.0, 0.0, 2.0],
+        (0.0, 0.0),
+    );
+    check(aside((1.0e-31, 1.25e-31)), by, one, [0.0, 0.0, 1.0], (a, a));
+    for lo in [1e-32, 3e-32, 1e-31, 3e-31] {
+        for part in [0.01, 0.2, 0.9] {
+            let small = (lo, lo * (1.0 + part));
+            for r in [(0.0, 0.0), (a, a), small] {
+                check(aside(small), by, one, [0.0, 0.0, 1.0], r);
+                check(aside(small), by, one, [1.0, 2.0, 3.0], r);
+                check([small; 3], [0.0; 3], [0.0; 3], [1.0, 2.0, 3.0], r);
+            }
+        }
+    }
+}
+
 /// **An enclosure's foot is as wide as its inputs, and charges the axis
 /// origin's distance for the axis's direction alone.** An axis along
 /// `(1, 2, 3)` whose origin stands 1 km down it, each component of its

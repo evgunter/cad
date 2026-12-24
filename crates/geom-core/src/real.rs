@@ -264,7 +264,7 @@ pub fn plain_difference_dot<T: Real>(q: [T; 3], o: [T; 3], n: [T; 3]) -> T {
 }
 
 /// Whether every nonzero input to [`Real::axis_foot`] is within
-/// `2^±100` and finite: [`crate::exact::axis_foot`]'s products of six
+/// `2^±100` and finite: [`crate::exact::axis_foot`]'s products of four
 /// inputs then neither overflow nor lose a residual below the normal
 /// range.
 #[must_use]
@@ -881,9 +881,11 @@ pub trait Real:
     /// of itself, relative to itself and not to the datum's distance,
     /// where every nonzero input is within `2^±100`; outside that range,
     /// or where an expansion is not finite, the plain formulas
-    /// ([`plain_axis_foot`]). **At an enclosure** stated at points the
-    /// same expansions are enclosed and divided in interval arithmetic;
-    /// anywhere else, the plain enclosure, which is sound. A scalar that
+    /// ([`plain_axis_foot`]). **At an enclosure** the same expansions are
+    /// enclosed at the inputs' middles and divided in interval
+    /// arithmetic, and each input's distance from its middle is added
+    /// through the foot's derivatives; the plain enclosure, which is
+    /// sound, where an input has no such middle. A scalar that
     /// carries `T`'s value channel computes it through `T`'s own. There
     /// is no default, as for [`Real::difference_dot`].
     #[must_use]
@@ -3239,7 +3241,7 @@ impl Real for f64 {
         let big_k = big_k.estimate();
         let radial = radial.map(|e| e.estimate() / big_k);
         let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
-        let offset = stand.estimate() / (big_k * big_k * (rho + r));
+        let offset = stand.estimate() / (big_k * (rho + r));
         if offset.is_finite() && radial.iter().all(|x| x.is_finite()) {
             AxisFoot { radial, offset }
         } else {

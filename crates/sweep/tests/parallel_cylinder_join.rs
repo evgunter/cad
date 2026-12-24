@@ -769,7 +769,8 @@ fn a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures() {
             let m = topo::mass_properties(&rod, tol, topo::test_support::pinned_resolution(tol))
                 .unwrap_or_else(|e| panic!("the rod {name}, {place}, measures, got {e:?}"));
             assert!(
-                (m.enclosure.volume - want).abs() <= m.enclosure.volume_pad + 1e-12,
+                m.enclosure.volume_pad <= 1e-12
+                    && (m.enclosure.volume - want).abs() <= m.enclosure.volume_pad + 1e-12,
                 "the rod {name}, {place}: volume {} ± {} vs {want}",
                 m.enclosure.volume,
                 m.enclosure.volume_pad

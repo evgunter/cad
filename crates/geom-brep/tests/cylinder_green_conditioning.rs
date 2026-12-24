@@ -193,15 +193,6 @@ fn framed(
     (surface, build)
 }
 
-/// A circle's stored centre.
-#[allow(clippy::disallowed_methods)]
-fn stored_centre(carrier: &geom::Curve3<f64>) -> Option<geom_core::Point3<f64>> {
-    match carrier {
-        geom::Curve3::Circle(c) => Some(c.frame().origin()),
-        _ => None,
-    }
-}
-
 /// **A tilted axis off the world origin keeps the conditioning.** The
 /// axis `(1, 2, 2)/3` through `(3, −2, 5)`; a 4 mm face 40 m along it.
 /// The rim levels are recovered from the carriers' centres against the
@@ -221,19 +212,9 @@ fn a_tilted_axis_off_the_origin_keeps_the_conditioning() {
     let edges = build(u, v, true, 0);
     let fc = curved_face(&surface, &edges, geom_brep::FaceSense::ALONG, band())
         .unwrap_or_else(|e| panic!("the tilted rectangle was refused: {e:?}"));
-    let centres: Vec<geom_core::Point3<f64>> = edges
-        .iter()
-        .filter_map(|e| stored_centre(&e.carrier))
-        .collect();
-    let [lo, hi] = centres[..] else {
-        panic!("a rectangle has two rims");
-    };
-    let height = geom_core::exact::Expansion::difference_dot(
-        [hi.x, hi.y, hi.z],
-        [lo.x, lo.y, lo.z],
-        [s, 2.0 * s, 2.0 * s],
-    )
-    .estimate();
+    // `(hi − lo)·â` over the two rims' stored centres, `o + â·v` as `f64`
+    // rounds it, in exact rationals (Python's `fractions`) and rounded once.
+    let height = 0.003999999999998967;
     let area = 0.7 * (u.1 - u.0) * height;
     assert!(
         ((fc.area - area) / area).abs() <= 1e-14,

@@ -53,4 +53,6 @@ It found no reader that compares the dual's value against the `Interval` build, 
 
 Once 9047 lands, re-point this half to `anchor_place`. The question becomes whether DL1 governs that door. The seam note is on PR 9047's thread.
 
+Since `nearpoint/cylinder-axis`, that door has no reader (PR 10382, 2026-12-24): a cylinder face, its last one, reads its stored axis origin and slides nothing. Its removal is filed as `work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`, and this half goes with it.
+
 The `meet_readings` half is untouched by 9047. `real.rs` states the dual's `first` as a written choice ("`Dual<T>`: the default, `first` alone").

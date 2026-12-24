@@ -923,10 +923,15 @@ impl Real for Interval {
     /// offset = offset₀ + n·e − δr,    n = radial/|radial|
     /// ```
     ///
-    /// each met with the plain enclosure. So the foot is as wide as the
-    /// point, the radius, and the axis's direction levered by the
-    /// distance `s` along it, and rounds nothing at that distance. An
-    /// input unbounded, or past `2^±100`, reads the plain enclosure.
+    /// each met with the plain enclosure. The derivatives are read over
+    /// the inputs' boxes, so each middle stands in its box. So the foot is
+    /// as wide as the point, the radius, and the axis's direction levered
+    /// by the distance `s` along it, and rounds nothing at that distance.
+    ///
+    /// The plain enclosure is read alone where an input has no middle the
+    /// expansions keep: one unbounded, one whose middle is past `2^100`,
+    /// and one whose middle is nearer zero than `2^-100` while its box
+    /// holds no zero (a box that holds zero takes zero for its middle).
     fn axis_foot(
         at: [Self; 3],
         by: [Self; 3],
@@ -935,15 +940,18 @@ impl Real for Interval {
         r: Self,
     ) -> crate::AxisFoot<Self> {
         let plain = crate::real::plain_axis_foot(at, by, o, k, r);
-        // A box's middle, zero where that is too near zero for the
-        // expansions; a stated point's is itself.
+        // A point of the box the expansions keep; a stated point's is
+        // itself.
         let mid = |x: Self| -> Option<f64> {
             if !x.is_finite_enclosure() {
                 return None;
             }
             stated_point(x).or_else(|| {
                 let m = crate::mid_param(x.0.lo(), x.0.hi());
-                Some(if m.abs() < 2f64.powi(-100) { 0.0 } else { m })
+                if m.abs() >= 2f64.powi(-100) {
+                    return Some(m);
+                }
+                (x.0.lo() <= 0.0 && x.0.hi() >= 0.0).then_some(0.0)
             })
         };
         let mids = |v: [Self; 3]| Some([mid(v[0])?, mid(v[1])?, mid(v[2])?]);
@@ -958,31 +966,25 @@ impl Real for Interval {
         if [at, by, o, k].iter().flatten().all(stated) && stated(&r) {
             return centre;
         }
-        // The derivatives are read over each box and its middle, which a
-        // middle taken at zero may stand outside.
-        let hull = |x: Self, m: f64| Self::from_bounds(x.0.lo().min(m), x.0.hi().max(m));
         let off = |x: Self, m: f64| x - Self::from_bounds(m, m);
         let [at_m, by_m, o_m, k_m] = pts;
-        let k_h: [Self; 3] = core::array::from_fn(|i| hull(k[i], k_m[i]));
-        let w: [Self; 3] = core::array::from_fn(|i| {
-            (hull(at[i], at_m[i]) - hull(o[i], o_m[i])) + hull(by[i], by_m[i])
-        });
+        let w: [Self; 3] = core::array::from_fn(|i| (at[i] - o[i]) + by[i]);
         let dot = |a: [Self; 3], b: [Self; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-        let big_k = k_h[0].powi(2) + k_h[1].powi(2) + k_h[2].powi(2);
-        let s = dot(w, k_h) / big_k;
+        let big_k = k[0].powi(2) + k[1].powi(2) + k[2].powi(2);
+        let s = dot(w, k) / big_k;
         let dk: [Self; 3] = core::array::from_fn(|i| off(k[i], k_m[i]));
         let e: [Self; 3] = core::array::from_fn(|i| {
             off(at[i], at_m[i]) + off(by[i], by_m[i]) - off(o[i], o_m[i]) - s * dk[i]
         });
-        let across: [Self; 3] = core::array::from_fn(|i| w[i] - s * k_h[i]);
+        let across: [Self; 3] = core::array::from_fn(|i| w[i] - s * k[i]);
         let turned = dot(across, dk);
         let radial: [Self; 3] = core::array::from_fn(|i| {
             let (j, l) = ((i + 1) % 3, (i + 2) % 3);
             // `P`'s row: `1 − kᵢ²/|k|²` on the diagonal, read as the other
             // two squares over `|k|²`.
-            let kept = (k_h[j].powi(2) + k_h[l].powi(2)) / big_k * e[i]
-                - k_h[i] / big_k * (k_h[j] * e[j] + k_h[l] * e[l]);
-            centre.radial[i] + (kept - k_h[i] / big_k * turned)
+            let kept = (k[j].powi(2) + k[l].powi(2)) / big_k * e[i]
+                - k[i] / big_k * (k[j] * e[j] + k[l] * e[l]);
+            centre.radial[i] + (kept - k[i] / big_k * turned)
         });
         let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
         let unit = Self::from_bounds(-1.0, 1.0);
@@ -1964,7 +1966,7 @@ fn stated_axis_foot([at, by, o, k]: [[f64; 3]; 4], r: f64) -> Option<crate::Axis
     let r = <Interval as Real>::from_f64(r);
     Some(crate::AxisFoot {
         radial,
-        offset: enclose_expansion(&stand, 0.0) / (big_k.powi(2) * (rho + r)),
+        offset: enclose_expansion(&stand, 0.0) / (big_k * (rho + r)),
     })
 }
 

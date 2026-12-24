@@ -538,13 +538,15 @@ pub fn triple_product(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> Expansion {
 /// **The exact offset of `at + by` from the line through `o` along `k`,
 /// and its exact standing off the cylinder of radius `r` about that
 /// line**, each scaled to stay polynomial in the inputs. With
-/// `w = at − o + by` and `K = |k|²`, the parts are `K·w⊥ = K·w − (w·k)·k`
-/// per component (`w⊥` the offset of `at + by` from its foot on the
-/// line), `K`, and `K²·(|w⊥|² − r²)`. Nothing is rounded, so `o` may
-/// stand anywhere along the line and `k` need not be unit
-/// ([`crate::Real::axis_foot`] reads them). `None` where an expansion is
-/// not finite; a caller keeps every nonzero input within `2^±100`, so no
-/// product of six of them leaves the normal range.
+/// `w = at − o + by`, `K = |k|²` and `c = w × k`, the parts are
+/// `K·w⊥ = k × c` per component (`w⊥` the offset of `at + by` from its
+/// foot on the line), `K`, and `K·(|w⊥|² − r²) = |c|² − K·r²`. Nothing is
+/// rounded, so `o` may stand anywhere along the line and `k` need not be
+/// unit ([`crate::Real::axis_foot`] reads them). Read through `c`, whose
+/// components are three or four `f64`s, since the products of longer
+/// expansions are what this costs. `None` where an expansion is not
+/// finite; a caller keeps every nonzero input within `2^±100`, so no
+/// product of four of them leaves the normal range.
 #[must_use]
 pub fn axis_foot(
     at: [f64; 3],
@@ -560,24 +562,25 @@ pub fn axis_foot(
         wi.add(by[i]);
         wi
     });
-    let mut big_k = Expansion::default();
-    let mut along = Expansion::default();
-    for i in 0..3 {
-        big_k.add_expansion(&Expansion::product(k[i], k[i]));
-        along.add_expansion(&w[i].scaled(k[i]));
-    }
-    let (big_k, along) = (big_k.compressed(), along.compressed());
+    let big_k = Expansion::dot(k, k).compressed();
+    // `(a × b)ᵢ` with one factor's components expansions.
+    let cross: [Expansion; 3] = core::array::from_fn(|i| {
+        let (j, l) = ((i + 1) % 3, (i + 2) % 3);
+        let mut ci = w[j].scaled(k[l]);
+        ci.add_expansion(&w[l].scaled(-k[j]));
+        ci.compressed()
+    });
     let radial: [Expansion; 3] = core::array::from_fn(|i| {
-        let mut ri = w[i].times(&big_k);
-        ri.add_expansion(&along.scaled(k[i]).negated());
+        let (j, l) = ((i + 1) % 3, (i + 2) % 3);
+        let mut ri = cross[l].scaled(k[j]);
+        ri.add_expansion(&cross[j].scaled(-k[l]));
         ri.compressed()
     });
     let mut stand = Expansion::default();
-    for ri in &radial {
-        stand.add_expansion(&ri.times(ri));
+    for ci in &cross {
+        stand.add_expansion(&ci.times(ci).compressed());
     }
-    let k2 = big_k.times(&big_k).compressed();
-    stand.add_expansion(&k2.times(&Expansion::product(r, r)).negated());
+    stand.add_expansion(&big_k.times(&Expansion::product(r, r)).negated());
     let stand = stand.compressed();
     let finite = radial.iter().all(Expansion::is_finite) && big_k.is_finite() && stand.is_finite();
     finite.then_some((radial, big_k, stand))

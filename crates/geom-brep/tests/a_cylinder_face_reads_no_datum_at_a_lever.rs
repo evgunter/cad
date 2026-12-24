@@ -17,7 +17,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::shared::point::{p3, v3};
-use crate::shared::topo::edge;
+use crate::shared::topo::{edge, stored_centre};
 use core::f64::consts::PI;
 use geom::{Curve3, Surface};
 use geom_brep::FaceSense;
@@ -737,22 +737,6 @@ fn rod(tilt: Tilt, pose: Pose, lift: f64) -> (Surface<f64>, Vec<LoopEdge<f64>>) 
     (surface, edges)
 }
 
-/// A face's loop carried by `−by`, as a body's shell carries it to the
-/// point it is read about.
-#[allow(clippy::disallowed_methods)]
-fn carried<T: geom_core::Real>(edges: &[LoopEdge<T>], by: Point3<T>) -> Vec<LoopEdge<T>> {
-    let back = Point3::origin() - by;
-    let moved = |e: &LoopEdge<T>| LoopEdge {
-        carrier: match e.carrier.clone() {
-            Curve3::Circle(c) => Curve3::Circle(c.placed(|f| f.translated(back))),
-            Curve3::Line(geom::Line { origin, dir }) => Curve3::line(origin + back, dir),
-            other => unreachable!("a cylinder wall's carrier: {other:?}"),
-        },
-        ..e.clone()
-    };
-    edges.iter().map(moved).collect()
-}
-
 /// A rod's half wall read about its first rim's start, at `f64` and at
 /// the interval scalar.
 fn read_rod(
@@ -761,8 +745,7 @@ fn read_rod(
     band: Band,
 ) -> Result<(FaceContribution<f64>, FaceContribution<Interval>), PropsError> {
     let about = edges[0].traversal_start();
-    let loops = [edges.to_vec()];
-    let at_f64 = cylinder_face_about(surface, &loops, &[carried(edges, about)], about, band)?;
+    let at_f64 = cylinder_face_about(surface, &[edges.to_vec()], about, band)?;
     let lifted: Vec<LoopEdge<Interval>> = edges
         .iter()
         .map(geom_core::scalar_map::Reads::read_brackets)
@@ -771,7 +754,6 @@ fn read_rod(
     let at_interval = cylinder_face_about(
         &surface.fixture_at(geom_core::lift::Embed),
         core::slice::from_ref(&lifted),
-        &[carried(&lifted, about)],
         about,
         band,
     )?;
@@ -891,7 +873,7 @@ fn a_tilted_rods_far_origin_reads_as_one_at_its_rim() {
         let want = read(&near).unwrap();
         for (far, steps) in [(1e4, 4_000), (-1e4, 4_000), (2e5, 400_000), (-2e5, 400_000)] {
             let what = format!("{tilt:?} {pose:?}, its axis origin about {far:e} off");
-            let c = rim_centre(&edges[0]);
+            let c = stored_centre(&edges[0]);
             let record = (0..steps)
                 .map(|j| rod(tilt, pose, far + f64::from(j) * 0.125).0)
                 .find(|s| off_axis(s, c) < 1e-13)
@@ -905,15 +887,6 @@ fn a_tilted_rods_far_origin_reads_as_one_at_its_rim() {
             }
         }
     }
-}
-
-/// A rim's stored centre.
-#[allow(clippy::disallowed_methods)]
-fn rim_centre(e: &LoopEdge<f64>) -> Point3<f64> {
-    let Curve3::Circle(c) = &e.carrier else {
-        unreachable!("a rim")
-    };
-    c.frame().origin()
 }
 
 /// How far `c` stands off a cylinder's stored axis, each difference and

@@ -3448,6 +3448,97 @@ mod fold_order_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod cylinder_record_tests {
+    use super::*;
+    use geom_core::Vec3;
+
+    /// **A tilted cylinder's face reads its axis origin as stored, however
+    /// far off**, about a point of the face, at `f64`: half the wall of a
+    /// 0.2 m rod 1 m long, its record's origin beside it and again `2^17` m
+    /// (131 km) up or down the same axis. A power of two times a stored
+    /// direction is exact, and the near origin is a short dyadic, so the
+    /// three records are one line, bit for bit, and any difference between
+    /// their readings is the reading's own. An origin slid back to the
+    /// face lands off its axis by the rounding of the 131 km, about `1e-11`.
+    #[test]
+    fn a_tilted_cylinder_reads_its_stored_origin_a_hundred_kilometres_off() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let o = Point3::new(0.5, -0.25, 0.125);
+        let (r, height) = (0.2, 1.0);
+        for (tilt, across) in [
+            (
+                Vec3::new(0.0, -0.5, 0.75f64.sqrt()),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            (Vec3::new(1.0, 2.0, 3.0), Vec3::new(3.0, 0.0, -1.0)),
+        ] {
+            let frame = geom::Frame::new(o, tilt.normalize(), across.normalize());
+            let (k, x) = (frame.axis(), frame.u_ref());
+            let y = k.cross(x);
+            let rim = |v: f64, forward: bool, tags: (u32, u32)| {
+                LoopEdge::hand_built(
+                    geom::Curve3::circle(o + k * v, k, geom_core::Size::fixture(r), x),
+                    0.0,
+                    core::f64::consts::PI,
+                    forward,
+                    tags.0,
+                    tags.1,
+                )
+            };
+            let ruling = |side: f64, forward: bool, tags: (u32, u32)| {
+                LoopEdge::hand_built(
+                    geom::Curve3::line(o + x * (side * r), geom::stated_direction(k)),
+                    0.0,
+                    height,
+                    forward,
+                    tags.0,
+                    tags.1,
+                )
+            };
+            let loops = [vec![
+                rim(0.0, true, (0, 1)),
+                ruling(-1.0, true, (1, 2)),
+                rim(height, false, (2, 3)),
+                ruling(1.0, false, (3, 0)),
+            ]];
+            let read = |far: f64| {
+                let origin = o + k * far;
+                assert!(
+                    (origin + k * -far).equals_exactly(o),
+                    "the far origin is on the axis exactly"
+                );
+                let surface = Surface::Cylinder {
+                    frame: frame.with_origin(origin),
+                    radius: geom::Radius::fixture(r, tol),
+                };
+                let about = o + y * r;
+                closed_form_about(
+                    &surface,
+                    &loops,
+                    &[],
+                    geom_brep::FaceSense::ALONG,
+                    band,
+                    about,
+                )
+                .unwrap_or_else(|e| panic!("the rod's half wall, {far:e} off: {e:?}"))
+            };
+            let near = read(0.0);
+            for far in [131_072.0, -131_072.0] {
+                let got = read(far);
+                for (name, g, w) in [("flux", got.flux, near.flux), ("area", got.area, near.area)] {
+                    assert!(
+                        (g - w).abs() <= 1e-15 * near.area,
+                        "axis {k:?}, origin {far:e} up it: the {name} {g:e} against {w:e}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod region_carry_tests {
     #![allow(clippy::expect_used)]
     use geom_core::test_support::RawEnds as _;
@@ -5353,12 +5444,12 @@ fn closed_form_about<U: Decide>(
         let (_, loops) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
         return geom_brep::props::planar_face_at_offset(offset, frame.axis(), &loops);
     }
-    let (moved, carried) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
     // A cylinder's record is read as stored for the same reason: its axis
     // origin may stand far along the axis.
     if let Surface::Cylinder { .. } = surface {
-        return geom_brep::props::cylinder_face_about(surface, loops, &carried, about, band);
+        return geom_brep::props::cylinder_face_about(surface, loops, about, band);
     }
+    let (moved, carried) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
     let held: Vec<Point3<U>> = held
         .iter()
         .map(|&p| quad_lane::moved_point(p, about))

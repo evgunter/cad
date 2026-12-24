@@ -286,7 +286,11 @@ impl<T: Real> EdgeTurn<T> {
     /// A circle's turn about the unit `axis` (through `origin`) between
     /// its traversal ends `(a, b)`: `own`, its stored turn about its own
     /// `centre` in the traversal's sense, carried to the axis at each
-    /// end ([`about_axis`]). Its miss is `own`'s against the ends about
+    /// end by the turn from the end's offset from the centre to its
+    /// offset from the axis. That turn is read clear of the branch cut
+    /// while the axis passes inside the circle, less than a quarter turn
+    /// from any point of it: decided for the face by
+    /// [`require_axis_inside`]. Its miss is `own`'s against the ends about
     /// the centre, since the carry adds to the sweep exactly what it adds
     /// to the ends' turn and cancels. Read about the axis instead, the
     /// miss carries the width of the ends' place against the axis's
@@ -300,36 +304,30 @@ impl<T: Real> EdgeTurn<T> {
         (a, b): (Point3<T>, Point3<T>),
         lever: T,
     ) -> Self {
-        Self::carried_to(axis, centre, own, (a, b), (a - origin, b - origin), lever)
-    }
-
-    /// [`Self::carried`] to an axis read by its offsets alone: `arms` are
-    /// the ends' offsets from any points of it, each its own.
-    pub(super) fn carried_to(
-        axis: Vec3<T>,
-        centre: Point3<T>,
-        own: T,
-        (a, b): (Point3<T>, Point3<T>),
-        arms: (Vec3<T>, Vec3<T>),
-        lever: T,
-    ) -> Self {
         let from = (a - centre, b - centre);
+        let carry = |from, p: Point3<T>| turn_about(axis, from, p - origin);
         Self {
-            sweep: own + about_axis(axis, from.1, arms.1) - about_axis(axis, from.0, arms.0),
+            sweep: own + carry(from.1, b) - carry(from.0, a),
             ..Self::new(own, turn_arms(axis, from.0, from.1), lever)
         }
     }
-}
 
-/// How much farther round the unit `axis` a point sits than round a
-/// circle's own centre: the turn from its offset from the centre,
-/// `from_centre`, to its offset from a point of the axis, `from_axis`. A
-/// stored turn about the circle's centre plus its value at the end less
-/// its value at the start is the turn about the axis. It is read clear of the branch cut while the axis
-/// passes inside the circle, less than a quarter turn from any point of
-/// it: decided for the face by [`require_axis_inside`].
-pub(super) fn about_axis<T: Real>(axis: Vec3<T>, from_centre: Vec3<T>, from_axis: Vec3<T>) -> T {
-    turn_about(axis, from_centre, from_axis)
+    /// [`Self::carried`] of a circle whose centre stands `off` the axis,
+    /// `from` its ends' offsets from the centre: each end is carried over
+    /// that one step ([`turn_over`]), so the axis is read at the centre
+    /// alone.
+    pub(super) fn carried_over(
+        axis: Vec3<T>,
+        own: T,
+        from: (Vec3<T>, Vec3<T>),
+        off: Vec3<T>,
+        lever: T,
+    ) -> Self {
+        Self {
+            sweep: own + turn_over(axis, from.1, off) - turn_over(axis, from.0, off),
+            ..Self::new(own, turn_arms(axis, from.0, from.1), lever)
+        }
+    }
 }
 
 /// The signed angle about the unit `axis` from the offset `a` to the
@@ -340,15 +338,16 @@ pub(super) fn turn_about<T: Real>(axis: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
     cross.atan2(dot)
 }
 
-/// The signed angle about the unit `axis` from the offset `a`, square to
-/// the axis, to `a + step`: [`turn_about`] of the two, with its sine arm
-/// read as `(axis × a)·step`. So a short step's turn is as wide as the
-/// step, and neither end's own reading against the axis enters it.
+/// The signed angle about the unit `axis` from the offset `a` to
+/// `a + step`: [`turn_about`] of the two, with its sine arm read as
+/// `(axis × a)·step`. So a short step's turn is as wide as the step, and
+/// neither end's own reading against the axis enters it.
 pub(super) fn turn_over<T: Real>(axis: Vec3<T>, a: Vec3<T>, step: Vec3<T>) -> T {
+    let across = a - axis * a.dot(axis);
     // atan2: turn — the angle between two directions, atan2(cross, dot)
-    axis.cross(a)
+    axis.cross(across)
         .dot(step)
-        .atan2(a.norm_squared() + a.dot(step))
+        .atan2(across.norm_squared() + across.dot(step))
 }
 
 /// [`turn_about`]'s cosine and sine arms: the dot and cross products about
@@ -399,7 +398,7 @@ pub(super) struct ChartLoop<T, const N: usize> {
 /// circle), so the axis then passes inside the circle: seen from any
 /// point of it, the circle's centre and the axis are less than a quarter
 /// turn apart, and the turn carrying the circle's stored turn to the
-/// axis ([`about_axis`] and the tube's analogue) is read clear of
+/// axis ([`EdgeTurn::carried`] and the tube's analogue) is read clear of
 /// its branch cut. `Kε` is also the least radius the parse's axis class
 /// admits a rim at (`FaceRead::CircleAxisClass`, `r_c·|n_c·â|` definite),
 /// so a call at a circle's own radius refuses nothing the parse admits:
@@ -456,7 +455,7 @@ pub(super) fn closed_form_windings<T: Decide, const N: usize>(
 ///   then sit up to `≈ 2ε/R` farther or less far round the axis than
 ///   that turn says, arc by arc, and that does not cancel across
 ///   carriers. So the caller carries the stored turn to the axis at each
-///   end ([`about_axis`], and the tube's analogue);
+///   end ([`EdgeTurn::carried`], and the tube's analogue);
 /// - an edge that nominally turns nothing in a coordinate (a ruling, a
 ///   meridian's azimuth, a parallel's tube angle) is read as the short
 ///   turn between its ends: a ruling certified axial may still turn by
@@ -699,8 +698,9 @@ mod tests {
     /// `1.2`, carried to the axis, sweeps the ends' turn about the axis
     /// and misses nothing; an own turn `1e-3` long sweeps `1e-3` past it
     /// and misses by `−1e-3`, each within the ends' own rounding
-    /// (`u·|p|`, a kilometre out). At the interval scalar each enclosure
-    /// is under `1e-12` wide.
+    /// (`u·|p|`, a kilometre out). Carried over the centre's one offset
+    /// ([`EdgeTurn::carried_over`]) it reads the same. At the interval
+    /// scalar each enclosure is under `1e-12` wide.
     #[test]
     fn a_short_turn_misses_nothing_and_a_carried_turn_misses_by_its_own() {
         fn rows<T: Decide>(read: impl Fn(T) -> (f64, f64), scalar: &str) {
@@ -724,16 +724,44 @@ mod tests {
             let ends = (at(0.2), at(1.4));
             let about = turn_about(axis, ends.0 - origin, ends.1 - origin);
             for (off, what) in [(0.0, "its ends' turn"), (1e-3, "a turn 1e-3 long")] {
-                let turn = EdgeTurn::carried(axis, origin, centre, lit(1.2 + off), ends, T::one());
-                let (lo, hi) = read(turn.miss);
+                let own = lit(1.2 + off);
+                let from = (ends.0 - centre, ends.1 - centre);
+                for turn in [
+                    EdgeTurn::carried(axis, origin, centre, own, ends, T::one()),
+                    EdgeTurn::carried_over(axis, own, from, centre - origin, T::one()),
+                ] {
+                    let (lo, hi) = read(turn.miss);
+                    assert!(
+                        lo <= -off + 1e-13 && -off - 1e-13 <= hi && hi - lo < 1e-12,
+                        "the carried miss of {what} at {scalar}: [{lo}, {hi}]"
+                    );
+                    let (lo, hi) = read(turn.sweep - about);
+                    assert!(
+                        lo <= off + 1e-13 && off - 1e-13 <= hi && hi - lo < 1e-12,
+                        "the carried sweep of {what} at {scalar}: [{lo}, {hi}]"
+                    );
+                }
+            }
+        }
+        rows::<f64>(|x| (x, x), "f64");
+        rows::<Interval>(|x| (x.lo(), x.hi()), "the interval scalar");
+    }
+
+    /// **A step's turn is the angle it goes round, with its sign**, for
+    /// steps to either side, short and past a quarter turn, from an offset
+    /// with a part along the axis, at `f64` and at the interval scalar.
+    #[test]
+    fn a_step_turns_by_the_angle_it_goes_round() {
+        fn rows<T: Decide>(read: impl Fn(T) -> (f64, f64), scalar: &str) {
+            let lit = T::from_f64;
+            let z = Vec3::new(T::zero(), T::zero(), T::one());
+            let at = |r: f64, u: f64, h: f64| Vec3::new(lit(r * u.cos()), lit(r * u.sin()), lit(h));
+            for by in [-2.5, -0.5, -1e-6, 1e-6, 0.5, 2.5] {
+                let from = at(2.0, 0.3, 5.0);
+                let (lo, hi) = read(turn_over(z, from, at(0.7, 0.3 + by, -1.0) - from));
                 assert!(
-                    lo <= -off + 1e-13 && -off - 1e-13 <= hi && hi - lo < 1e-12,
-                    "the carried miss of {what} at {scalar}: [{lo}, {hi}]"
-                );
-                let (lo, hi) = read(turn.sweep - about);
-                assert!(
-                    lo <= off + 1e-13 && off - 1e-13 <= hi && hi - lo < 1e-12,
-                    "the carried sweep of {what} at {scalar}: [{lo}, {hi}]"
+                    lo <= by + 2e-15 && by - 2e-15 <= hi && hi - lo < 1e-13,
+                    "a step of {by} at {scalar}: [{lo}, {hi}]"
                 );
             }
         }
