@@ -164,6 +164,9 @@ one region. A void has to lie in material and a sliver outside it, so
 that each moves the winding toward the other value. A lens of the wrong
 kind refuses. With nothing else in the link, all lenses have to be of
 one kind.
+*Not yet*: a horn's ray on the `W` of a void is reported as a crossing,
+and not refused
+(`work/censusread/a-thorn-inside-a-voids-gap-is-called-a-crossing.md`).
 
 **A mouth on each sheet** (`second_order::overlap`). Each of the two
 sheets runs on past the other's edge, so neither holds the other, and `W`

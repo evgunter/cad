@@ -2531,6 +2531,55 @@ fn a_mouth_on_each_sheet_is_a_lune_interval() {
     a_mouth_on_each_sheet_is_a_lune::<Interval>();
 }
 
+/// **A thorn in a wedge with a mouth on each sheet never rests**
+/// ([`two_corners`]), the wedge the last part of both fans or the first: in
+/// a sliver it refuses in band, since nothing reads whether it fits between
+/// the two sheets. In the open beside the two solids it rests. Red where
+/// the wedge is read the wrong way round.
+fn a_thorn_between_a_mouth_on_each_sheet_never_rests<T: Decide>() {
+    let p = apexes::<T>()[0];
+    let k = edges(10);
+    for (rod, bore) in [
+        ([-20.0, 100.0], [60.0, 205.0]),
+        ([80.0, 220.0], [0.0, 120.0]),
+    ] {
+        for (hollow, swapped) in [(false, false), (false, true), (true, false), (true, true)] {
+            let at = Corners {
+                rod,
+                seam: None,
+                bore,
+                hollow,
+                swapped,
+            };
+            let with = |along: fn(f64, f64, f64) -> Vec3<T>| {
+                let mut link = two_corners(p, at);
+                link.extend(thorn(p, [k[7], k[8], k[9]], along));
+                read(p, link)
+            };
+            // Along `+z`, at 90 degrees, inside the wedge.
+            let inside = with(|a, b, c| v::<T>(b, c, a));
+            assert!(!matches!(inside, TouchVerdict::Rest(_)), "{at:?}");
+            if hollow {
+                assert_eq!(inside, TouchVerdict::Unread(TouchUnread::InBand), "{at:?}");
+            } else {
+                // Along `−z`, off both solids.
+                let open = with(|a, b, c| v::<T>(b, -c, -a));
+                assert!(matches!(open, TouchVerdict::Rest(_)), "{at:?}: {open:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_thorn_between_a_mouth_on_each_sheet_never_rests_f64() {
+    a_thorn_between_a_mouth_on_each_sheet_never_rests::<f64>();
+}
+
+#[test]
+fn a_thorn_between_a_mouth_on_each_sheet_never_rests_interval() {
+    a_thorn_between_a_mouth_on_each_sheet_never_rests::<Interval>();
+}
+
 /// **Random corners rest only where their solids share no point**
 /// ([`two_corners`]), decided from the angles alone. Where neither wall
 /// holds the other whole, a clear pair rests, over one wedge or two.
