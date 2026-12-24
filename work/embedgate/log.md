@@ -1995,3 +1995,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 09:40Z **PR 10512 (the barrel's row) merged into main. Merge 5 is up as draft PR 10524** (97aab2747d; compiles, not yet tested; 10151 follows as a second merge).
 
 2026-12-24 09:41Z **PR 10294 (two edges held in one face) read and accepted at 57f7ee0668**; all nine points done, `to_far` kept with its reason. Marked ready. Merges into main when its hosted kernel tests are green and the slow rows pinning the old refusal have run. **Cap circle:** a prototype builds one bridge at 1e-9; three tests hand the bridge a short set of records, my leaning is that the tests change.
+
+2026-12-24 09:42Z **Cap circle, ruled:** with every record carried, all four waiting tests build on the prototype (the link's read at the cap's touch still owed). The tests hand over every record of the first union; the short set is asserted to refuse at (0, 2, 0.6), since the gate never infers an unrecorded end. Condition: no caller outside the tests hands the short set.
