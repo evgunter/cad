@@ -415,7 +415,8 @@ fn support_slab<T: geom_brep::ScalarLanes>(
 /// of `cover`'s support, the face's own ([`face_cover`]), and its support
 /// read off its boundary and its carrier's crests
 /// ([`face_support_along`]). Each holds the face, so the lesser does; a
-/// support not read leaves the cover's.
+/// support not read leaves the cover's. The boundary's is the stored edges'
+/// own reach, with no allowance for how far their rows may sit off.
 ///
 /// # Panics
 ///
@@ -2459,8 +2460,12 @@ fn poles_held<T: Decide>(
 /// how far they may sit off, and the whole of both angles where the face
 /// has none; any other's by its reach each way along the frame
 /// ([`face_reach_along`]), whose boundary's own reading ends a face at its
-/// rim where a cover widened by the rows' allowance runs on past it. `None`
-/// where the face has no cover and on a surface with no implicit form.
+/// rim where a cover widened by the rows' allowance runs on past it. That
+/// end carries no allowance: where an edge sits up to ε inside the face's
+/// true rim, the face runs on past it by as much, and all of that is within
+/// ε of the edge, which the edge's own reading answers for (S′ in
+/// `boolean::section_cert`). `None` where the face has no cover and on a
+/// surface with no implicit form.
 pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
@@ -3458,8 +3463,9 @@ pub(crate) mod face_support_rows {
     /// what the rows may sit off, runs on to past it; at the axis's crest
     /// where the crest lies inside the face, off the rim; and at the crest
     /// where it lies on the rim. The unit sphere's caps below `z = 0` and
-    /// `z = 0.6`, charted about `z` and about `x`. Red at the equator's
-    /// rim with the ends read off the cover alone.
+    /// `z = 0.6`, charted about `z`, about `−z`, whose low end is the rim,
+    /// and about `x`. Red at the equator's rim with either end read off the
+    /// cover alone.
     #[test]
     fn a_sphere_face_ends_where_it_reaches_and_not_where_its_cover_does() {
         let eps = Tol::witness().eps();
@@ -3477,6 +3483,8 @@ pub(crate) mod face_support_rows {
         for (z, axis, (lo, hi), at) in [
             (0.0, Vec3::unit_z(), (-1.0, 0.0), "the rim"),
             (0.6, Vec3::unit_z(), (-1.0, 0.6), "the rim"),
+            (0.0, -Vec3::unit_z(), (0.0, 1.0), "the rim, its low end"),
+            (0.6, -Vec3::unit_z(), (-0.6, 1.0), "the rim, its low end"),
             (0.0, Vec3::unit_x(), (-1.0, 1.0), "a crest on the rim"),
             (0.6, Vec3::unit_x(), (-1.0, 1.0), "a crest in the face"),
         ] {
