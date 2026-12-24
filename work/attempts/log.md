@@ -198,3 +198,9 @@ PR 10503: one review says approve with fixes and one says not mergeable, for the
 - PR 10503's fix pass goes on beside it (eleven items). It lands after the glue unit.
 - **The class for every search of the Boolean**: "clear" was argued at each site and "stands" nowhere. A pair that stands at the witness and over the leaf must be asked at every member.
 - About 40 of 360 drawn documents still part, mostly at `topo::LinkRead`: a row comes at P1, and it is the next unit after these.
+
+## 2026-12-24 16:30 UTC — PR 10613 accepted, and the link's readings are dispatched
+
+- **PR 10613** (readers in turn): the fix pass read and accepted at `d7fdbc2c6c`. Its gate is running; it was only ever run locally, and 10499 taught that a local run at one ε is not enough here. It merges on green. A refusal of the whole question now ends it, in either frame order.
+- **Next for that lane:** `attempts/link-readings` from main (P1, M, single full review: it changes what a leaf may certify on). The pair walk's second reviewer found about 40 of 360 drawn documents parting mostly at `topo::LinkRead`. The unit measures first how many are real turns, which must go on parting. `link.rs` is CENSUSREAD's ground, and the lane leaves them a note.
+- Blind coding of PR 10503's reviews is on the analysis branch.
