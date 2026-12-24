@@ -52,6 +52,7 @@ const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[
     of::<topo::VertexFaceRead>,
     of::<topo::VertexGlueRead>,
     of::<topo::VertexGlueUnraisedRead>,
+    of::<topo::WithinSectorRead>,
     of::<topo::ZipRead>,
 ];
 
@@ -61,10 +62,6 @@ const SHARED: &[geom_core::Predicate] = &[
     topo::FaceNormalRead::OnCone.erased(),
     topo::FaceNormalRead::OnSpline.erased(),
     topo::LoopWindingRead::RingRun.erased(),
-    topo::WithinSectorRead::PartnerTilt.erased(),
-    topo::WithinSectorRead::PartnerTiltStraddle.erased(),
-    topo::WithinSectorRead::Within.erased(),
-    topo::WithinSectorRead::WithinStraddle.erased(),
     topo::BoundSideRead::ChordSide.erased(),
     topo::BoundSideRead::SectorSideCurved.erased(),
     topo::ReduceRead::InPlaneCornerSide.erased(),
