@@ -3324,6 +3324,41 @@ fn an_overtaken_index_is_handed_out_once_and_answers_no_pick() {
     );
 }
 
+/// **The cache says that an index of a run may still come only while one
+/// may** (second look at PR 10425): what waits for one holds the run, and
+/// with it its evaluation. A δ moved away and back while its build runs is
+/// one answer to two requests.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn review_no_index_is_expected_once_the_seam_is_at_rest() {
+    let tol = Tol::witness();
+    let (session, _extrude) = plate_session(tol);
+    let run = session.landed_generation().expect("a generation");
+    let (one, other) = (
+        common::plate_delta(),
+        common::plate_delta().scaled(2.0).expect("a positive delta"),
+    );
+    // Whether the worker is still at the first build when the third request
+    // comes is a race, so it is run until it was.
+    for _ in 0..50 {
+        let seam = viewer::evalseam::ThreadIndexer::spawn().expect("the worker starts");
+        let mut cache = PickCache::new(Box::new(seam));
+        for delta in [one, other, one] {
+            cache.sync(session.index_inputs(), Some(delta));
+        }
+        let begun = std::time::Instant::now();
+        while cache.index().is_none() || cache.indexing() {
+            cache.pump();
+            assert!(begun.elapsed().as_secs() < 60, "the index comes");
+            std::thread::yield_now();
+        }
+        // Whatever else the seam still has is in by now, or is not coming.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        cache.pump();
+        assert!(!cache.builds(run), "nothing is being built");
+    }
+}
+
 /// The same refusal on the sharper half of the key: the document is
 /// RIGHT and only the δ is wrong, so a check that compared generations
 /// alone would install this one without complaint.

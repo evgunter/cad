@@ -15611,6 +15611,118 @@ mod properties_pane_tests {
         assert!(driven.app.tools.assertion().is_some(), "it is taken now");
     }
 
+    /// The coincidence door, held from here on.
+    #[derive(Clone, Default)]
+    struct HeldDoor(std::sync::Arc<std::sync::Mutex<(crate::evalseam::InlineProver, bool)>>);
+
+    impl crate::evalseam::DoorService for HeldDoor {
+        fn submit(&mut self, request: crate::evalseam::DoorRequest) {
+            self.0.lock().expect("a lock").0.submit(request);
+        }
+        fn cancel(&mut self) {
+            self.0.lock().expect("a lock").0.cancel();
+        }
+        fn poll(&mut self) -> Option<crate::evalseam::DoorDone> {
+            let mut held = self.0.lock().expect("a lock");
+            if held.1 { None } else { held.0.poll() }
+        }
+        fn busy(&self) -> bool {
+            self.0.lock().expect("a lock").0.busy()
+        }
+    }
+
+    /// **The badge and the window it opens speak of one run** (second look
+    /// at PR 10425): the block that overlaps goes, the checks are in and
+    /// list no such finding, and the door of the run is still out.
+    #[test]
+    fn review_the_badge_goes_with_the_rows_while_the_door_is_out() {
+        let door = HeldDoor::default();
+        let mut over = None;
+        let mut driven = Driven::with_seams(Vec::new(), |app| {
+            let tol = pncad::tolerance::witness();
+            // A boss whose wall is tangent to a cylinder by a value typed
+            // twice, which the door is asked about.
+            let doc = pncad::document::Doc::<pncad::document::ProfileProgram>::empty_derived(
+                "review-door",
+                tol,
+            );
+            let disc = Node::Profile(pncad::document::ProfileProgram {
+                loops: vec![
+                    pncad::document::LoopProgram::circle(0.0, 0.0, 0.5).expect("a finite circle"),
+                ],
+                ids: Vec::new(),
+                on: None,
+            });
+            let raised = |doc: &_, section, height| {
+                let (doc, profile) = crate::test_support::inserted(doc, section, tol);
+                let block = Node::Extrude {
+                    profile: profile.into(),
+                    distance: crate::test_support::len(height),
+                };
+                crate::test_support::inserted(&doc, block, tol)
+            };
+            let (doc, cylinder) = raised(&doc, disc, 1.0);
+            let boss = crate::test_support::rectangle([0.0, -0.25], 1.0, 0.75);
+            let (doc, boss) = raised(&doc, boss, 0.5);
+            let (doc, boss) = crate::test_support::against_in(
+                &doc,
+                cylinder.into(),
+                boss.into(),
+                &pncad::document::Frame::IDENTITY,
+                &app.session.eval_options(),
+                tol,
+            );
+            let union = Node::Union {
+                members: pncad::document::Bodies::spelled(vec![cylinder.into(), boss.into()]),
+            };
+            let (doc, whole) = crate::test_support::inserted(&doc, union, tol);
+            let mut doc = crate::test_support::placed(&doc, whole, tol).0;
+            for x in [3.0, 3.018] {
+                let section = crate::test_support::rectangle([x, 0.0], 0.02, 0.02);
+                let (with, profile) = crate::test_support::inserted(&doc, section, tol);
+                let (with, block) = crate::test_support::inserted(
+                    &with,
+                    Node::Extrude {
+                        profile: profile.into(),
+                        distance: crate::test_support::len(0.01),
+                    },
+                    tol,
+                );
+                over = Some(block);
+                doc = crate::test_support::placed(&with, block, tol).0;
+            }
+            app.session =
+                crate::session::DocSession::inline(doc, tol).with_door(Box::new(door.clone()));
+        });
+        driven.app.checks_shown = true;
+        driven.quiet();
+        let read = |driven: &Driven, painted: &[(String, egui::Rect)]| {
+            let badge = (painted.iter())
+                .find(|(run, _)| run.starts_with("checks:"))
+                .map(|(run, _)| run.clone())
+                .expect("the badge");
+            let rows = &driven.app.drawn.said.rows;
+            let warned = rows.iter().filter(|row| row.severity.word() == "warning");
+            (badge.contains("1 warning"), warned.count(), badge)
+        };
+        let at_rest = driven.quiet();
+        let was = read(&driven, &at_rest);
+        assert_eq!((was.0, was.1), (true, 1), "the premise: {was:?}");
+        door.0.lock().expect("a lock").1 = true;
+        driven.app.perform_batch(vec![SessionOp::DeleteNode {
+            node: over.expect("two blocks"),
+        }]);
+        for frame in 0..4 {
+            let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+            let (counted, rows, badge) = read(&driven, &painted);
+            assert_eq!(
+                counted,
+                rows == 1,
+                "frame {frame}: {badge:?} over {rows} warnings"
+            );
+        }
+    }
+
     /// **A quick check never reads pending over a drag**, whether a run
     /// lands on every frame or on every second one: the badge says what the
     /// checks said of the picture drawn, until the next picture and its own
