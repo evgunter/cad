@@ -57,3 +57,25 @@ budget. Two ways to ask it:
   or the search should come back to it with the cuts it has left;
 - whether the search should keep the best point seen so far and spend its
   cuts there, rather than on new points that stall alike.
+
+## At ε = 1e-6 it is another refusal (2026-12-23)
+
+There the profile door refuses the lemon `(-0.99999, 1)`, and the row reads
+the lune of `(-9.9999, 10)` turned through 2. That one refuses at the
+finish on the walk's 65,536 cell pairs, not on the search for a clear point.
+Asked directly (f64, opt 1): the budget ends on a cap against the wall
+(`1v1`, a plane, and `3v1`, the spindle), after 222 s and 65,530 splits, of
+which 7,910 cell pairs certified. At 4,096 pairs it ends on the two caps
+(`1v1`, `2v1`) after 43 s. It was red at 1e-6 before the stall stop too.
+`work/embedgate/a-thin-lemon-at-bulge-0-002-spends-the-pair-budget-at-1e-6.md`
+is a sibling: another thin lemon that spends the pair budget at 1e-6.
+
+Not traced: whether the budget goes on the long side of a strip. The lemon
+is 0.089 m from tip to tip and 1e-4 m in greatest radius.
+
+## mesh reads the same refusal on another lemon (2026-12-23)
+
+PR 10076's mesh job is red on the thin lemon at bulge 0.002
+(`crates/mesh/tests/a_thin_lemons_poles_are_its_rows.rs`), which stops at
+its finish on `CellBudget::WitnessCells`, faces `2v1` and `3v1`: this row's
+search and its pair.

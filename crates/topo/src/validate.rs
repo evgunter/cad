@@ -13980,6 +13980,33 @@ fn census_verdict<T: geom_core::Decide + crate::props::AtRestPolicy + geom_core:
     }
 }
 
+/// **A finish that does not ask the embedding question**, for a row that
+/// asks it itself of a body the at-rest gate refuses
+/// ([`crate::test_support::built_unasked`], the one door that turns it on).
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) mod unasked {
+    std::thread_local! {
+        static ON: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    }
+
+    /// Whether this thread's finishes leave the question out.
+    pub(super) fn now() -> bool {
+        ON.get()
+    }
+
+    /// `f` with it left out, and asked again after, unwinding included.
+    pub(crate) fn during<R>(f: impl FnOnce() -> R) -> R {
+        struct Restore(bool);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                ON.set(self.0);
+            }
+        }
+        let _restore = Restore(ON.replace(true));
+        f()
+    }
+}
+
 /// [`AtRestBody::embedded`] of one solid's `faces`: its finding, `None`
 /// where it certifies.
 ///
@@ -14012,6 +14039,10 @@ where
         blocking_width, embedded_at_rest,
     };
     if faces.is_empty() {
+        return None;
+    }
+    #[cfg(any(test, feature = "test-support"))]
+    if unasked::now() {
         return None;
     }
     let body = of.body();
