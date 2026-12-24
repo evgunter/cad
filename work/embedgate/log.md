@@ -1711,3 +1711,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 05:53Z **PR 10210: the crowns agree**, 46 asks on 10 crowns, 987,894 splits on both sides. Topo's slow set closed (172 of 173 run, 4 red, main's). Sweep 177 of 451, 2 red, main's; the rows with a pole or apex and those asking the question go first, then it merges, then 10151.
 
 2026-12-24 05:54Z **PR 10414 merged into main** (tracker: `revalue_declared_tangency` red on main, EMBEDSMOOTH, P2). **Spline cause 3's proper build:** both plane faces beside the spline wall hold at 1e-9 and 1e-6 (136 to 923 splits), and refuse on the walk's budget of 4,096 at 1e-12, to be asked with 65,536 and traced. The prototype kept two readings of the unturned chart; both closed, a row each. Its body on the gate still refuses at 4v1/9v1, JUNCTION C's.
+
+2026-12-24 05:59Z **PR 10383 frozen at 98a5465674** (a section row's box ends where the row does; M, single; brief written): next review to start when a place frees here. Its lane diagnoses the drum's three kinds of pair meanwhile.
