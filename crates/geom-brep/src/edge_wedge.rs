@@ -1903,7 +1903,7 @@ mod tests {
             ),
             (
                 WedgeRung::End,
-                Some(WedgeRead::CuspSide.key()),
+                Some(WedgeRead::CuspSide.erased()),
                 Some(Sign::Zero),
                 false
             )
@@ -2010,7 +2010,7 @@ mod tests {
         match edge_wedge_over(&walk, reach, band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Span);
-                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Span.key()));
+                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Span.erased()));
                 assert!(stop.diag().margin.is_invalid(), "unread: {stop:?}");
             }
             other => panic!("a spline face's crease certified unbounded: {other:?}"),
@@ -2111,7 +2111,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Image);
-                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Image.key()));
+                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Image.erased()));
                 assert_eq!(stop.station(), Some(1));
             }
             other => panic!("no image: {other:?}"),
@@ -2151,7 +2151,7 @@ mod tests {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
                 assert_eq!(
                     stop.diag().predicate,
-                    Some(WedgeChartRead::Conditioning.key())
+                    Some(WedgeChartRead::Conditioning.erased())
                 );
             }
             other => panic!("sheared: {other:?}"),
@@ -2184,7 +2184,10 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
-                assert_eq!(stop.diag().predicate, Some(crate::SideRead::Regular.key()));
+                assert_eq!(
+                    stop.diag().predicate,
+                    Some(crate::SideRead::Regular.erased())
+                );
             }
             other => panic!("irregular: {other:?}"),
         }
@@ -3392,7 +3395,7 @@ mod tests {
                 lazy,
                 WedgeVerdict::InBand(e)
                     if e.rung() == WedgeRung::Span
-                        && e.diag().predicate == Some(ContactRead::TouchStraddle.key())
+                        && e.diag().predicate == Some(ContactRead::TouchStraddle.erased())
             ),
             "{lazy:?}"
         );
@@ -3734,15 +3737,16 @@ mod a_crease_within_a_bracketed_reach {
     /// **A crease between the reach's two ends is logged alike.** A
     /// rational wall creased 1 above the edge it stands on: the witness's
     /// reach is past the crease, so it reads no arm, and the box's reach
-    /// straddles it. Red where the box's arm is read over the reach's lower
-    /// end alone: the witness logs `ContactRead::Touch`, the box
-    /// `ContactRead::Crossing`, and neither escalates.
+    /// straddles it. Either lane decides no touch, leaves the crossing
+    /// unread, and escalates on it. Red where the box's arm is read over the
+    /// reach's lower end alone: the box decides the crossing the witness
+    /// leaves unread. Red too where the unread crossing is not logged.
     #[test]
     fn a_crease_between_the_reachs_ends_is_logged_alike() {
         fn over<T: Decide>(
             reach: T,
             lane: impl crate::NurbsLaneOf<T>,
-        ) -> (String, Vec<String>, usize) {
+        ) -> (String, Vec<String>, Vec<Option<&'static str>>) {
             let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
             let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
             let prof = [(0.0, 0.0), (0.0, 0.5), (0.0, 1.0), (0.5, 1.5), (1.0, 2.0)];
@@ -3803,7 +3807,7 @@ mod a_crease_within_a_bracketed_reach {
                     .iter()
                     .map(|v| format!("{} {:?}", v.predicate, v.sign))
                     .collect(),
-                log.escalations.len(),
+                log.escalations.iter().map(|e| e.source.predicate).collect(),
             )
         }
         let witness = over::<f64>(1.2, crate::NurbsLane::certified());
@@ -3811,7 +3815,12 @@ mod a_crease_within_a_bracketed_reach {
             Interval::from_bounds(0.5, 1.5),
             crate::NurbsLane::certified(),
         );
-        assert_eq!((witness.2, boxed.2), (0, 0), "neither lane escalates");
+        let unread = vec![Some(crate::contact::ContactRead::Crossing.key())];
+        assert_eq!(
+            (witness.2, boxed.2),
+            (unread.clone(), unread),
+            "each lane escalates on the crossing it leaves unread"
+        );
         assert_eq!(witness.1, boxed.1, "one record in both lanes");
     }
 }

@@ -69,6 +69,7 @@ pub mod islands;
 pub mod kiss_carry;
 pub mod loft_prism;
 pub mod measured_web;
+pub mod octant_turned_about_its_corner;
 pub mod part_select;
 pub mod path_sweeps;
 pub mod pin_in_bore;

@@ -3292,12 +3292,11 @@ fn junction_side<T: Decide>(
 /// tangent coordinate `x` is at most `R − √(R² − x²)`, rising in `x`:
 /// [`junction_side`]'s rim term.
 fn junction_side_premises<T: Decide>(spread: T, rim_radius: T, reach: T) -> bool {
-    let proven =
-        |name, m: T| geom_core::k_stats::prove(name, Margin::sign_of(m)) == Ok(Sign::Positive);
-    proven(
-        ReduceRead::JunctionReach.key(),
-        reach * T::from_f64(0.5) - spread,
-    ) && proven(ReduceRead::JunctionRimReach.key(), rim_radius - spread)
+    let proven = |name: ReduceRead, m: T| {
+        geom_core::k_stats::prove(name, Margin::sign_of(m)) == Ok(Sign::Positive)
+    };
+    proven(ReduceRead::JunctionReach, reach * T::from_f64(0.5) - spread)
+        && proven(ReduceRead::JunctionRimReach, rim_radius - spread)
 }
 
 /// The rest of `[t0, t1]` past the window at `end`, which ends at `at`.
@@ -4402,9 +4401,8 @@ fn on_declared_shared_carrier<T: crate::props::AtRestPolicy>(
 /// - A meeting strictly inside the edge is a meeting on the face's
 ///   boundary: a [`CurvedEvent::Pierce`] the sweep splits both edges at,
 ///   placed on the boundary entity it lands on by the boundary pre-pass,
-///   each parameter with the tangent of the equation it solves
-///   ([`super::carrier_cross::stored_meeting`]), or refused where the two
-///   curves are parallel there at a dual.
+///   each parameter as the meeting hands it out, with its tangent, where
+///   the two curves touch as well ([`geom_brep::curve_pair::Meeting`]).
 /// - An edge along a boundary edge is a coincidence the curve-pair
 ///   reading decided: its ends are placed on the boundary and recorded
 ///   against the vertices there (a boundary edge an end lands inside is
@@ -4431,7 +4429,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<CurvedEvent<T>, BooleanError> {
-    use super::carrier_cross::{HeldBoundary, boundary_refusal, read_boundary, stored_meeting};
+    use super::carrier_cross::{HeldBoundary, boundary_refusal, held_on, read_boundary};
     use geom_brep::curve_pair::Span;
     let unbuilt = || BooleanError::CurvedBooleanUnsupported {
         operand: x_is.other(),
@@ -4445,20 +4443,15 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
             match crate::contain::curved_boundary_containment(y, face, p, band)
                 .map_err(|e| esc(e, x_is.other(), face))?
             {
-                Some((at, margin)) => match stored_meeting(y, &swept, (t, at), met)? {
-                    Ok((t, on_edge)) => Ok(CurvedEvent::Pierce {
-                        t,
-                        p: curve.carrier().eval(t),
-                        at: Stands::on_boundary(at, margin)?,
-                        plane: None,
-                        chart: None,
-                        on_edge,
-                        node: None,
-                    }),
-                    Err(why) => crossing_unstored(why, (x_is.other(), face), &|decision, diag| {
-                        Err(BooleanError::Escalated { decision, diag })
-                    }),
-                },
+                Some((at, margin)) => Ok(CurvedEvent::Pierce {
+                    t,
+                    p: curve.carrier().eval(t),
+                    at: Stands::on_boundary(at, margin)?,
+                    plane: None,
+                    chart: None,
+                    on_edge: held_on(at, met),
+                    node: None,
+                }),
                 None => Err(disagree()),
             }
         }
@@ -4601,8 +4594,12 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                 node: None,
             });
         }
+        let bands = crate::spline_trim::ChartBands {
+            chart: band,
+            clear: None,
+        };
         // question-mark: which — spline_interior: which crossing is the event.
-        match crate::spline_region::spline_chart_placement(y, face, m.uv, band).map_err(esc_y)? {
+        match crate::spline_region::spline_chart_placement(y, face, m.uv, bands).map_err(esc_y)? {
             Some(FaceContainment::In) => {
                 return Ok(CurvedEvent::Pierce {
                     t: m.t,
@@ -5455,7 +5452,7 @@ fn spline_off_carrier<T: Decide>(
                 .map(|&(fu, fv)| sheet.eval(at(u[0], u[1], fu), at(v[0], v[1], fv)))
                 .collect();
             matches!(
-                variety.read_piece(&points, ReduceRead::SplineSheetOffCarrier.key(), band),
+                variety.read_piece(&points, ReduceRead::SplineSheetOffCarrier, band),
                 Ok(Piece::Off)
             )
         })
@@ -8368,6 +8365,9 @@ mod planar_lane_carrier_rows;
 #[cfg(test)]
 #[path = "planar_lane_rows.rs"]
 mod planar_lane_rows;
+#[cfg(test)]
+#[path = "stored_meeting_rows.rs"]
+mod stored_meeting_rows;
 
 /// **A curved face's escalations read no declaration ahead of them, and
 /// offer none**, on the review's executed raises (its
@@ -8939,7 +8939,7 @@ mod declaration_order_rows {
         );
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::EdgeFacePose::TorusPlaneHeight.key())
+            Some(geom_brep::EdgeFacePose::TorusPlaneHeight.erased())
         );
         let text = got.render(geom_brep::recourse::Reading::Build);
         assert!(
@@ -9081,7 +9081,7 @@ mod wall_root_tests {
             panic!("the lane escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::WallRoots(WallRung::Discriminant));
-        assert_eq!(diag.predicate, Some(geom_brep::EdgeFacePose::Disc.key()));
+        assert_eq!(diag.predicate, Some(geom_brep::EdgeFacePose::Disc.erased()));
         let text =
             BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
         assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
@@ -11154,7 +11154,7 @@ mod conic_root_lane_tests {
         radius: f64,
         z: f64,
         surface: &geom::Surface<f64>,
-    ) -> (BooleanDecision, Option<&'static str>) {
+    ) -> (BooleanDecision, Option<geom_core::Predicate>) {
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("{e:?}"));
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, z),
@@ -11193,7 +11193,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &sphere),
             (
                 BooleanDecision::ArcSphereRoots,
-                Some(geom_brep::EdgeFacePose::Constant.key())
+                Some(geom_brep::EdgeFacePose::Constant.erased())
             )
         );
     }
@@ -11214,7 +11214,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &wall),
             (
                 BooleanDecision::ArcCylinderRoots,
-                Some(geom_brep::EdgeFacePose::Constant.key())
+                Some(geom_brep::EdgeFacePose::Constant.erased())
             )
         );
     }
@@ -11237,7 +11237,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &cone),
             (
                 BooleanDecision::ArcConeRoots,
-                Some(geom_brep::EdgeFacePose::Constant.key())
+                Some(geom_brep::EdgeFacePose::Constant.erased())
             )
         );
     }
@@ -11939,7 +11939,7 @@ mod touch_sheets_part_rows {
         );
         assert_eq!(
             read(-small).unwrap_err().source().predicate,
-            Some(super::TOUCH_SHEETS_PART.straddle.key()),
+            Some(super::TOUCH_SHEETS_PART.straddle.erased()),
             "a Zero over a Negative straddles"
         );
     }
@@ -11963,7 +11963,9 @@ mod end_rule_rows {
     /// [`wall_crossing`] of the span of the line that enters the unit
     /// ball at `at`, a point of the cap below `z = 0.5`, `along` zero
     /// bands along from its start, heading along `d`; the span stops
-    /// short of the line's other root.
+    /// short of the line's other root and decided off the sphere at every
+    /// `ε` the rows run at (about `50ε` inside the ball at `ε = 1e-6` and
+    /// the rows' shallowest slope, `0.01`).
     fn read(at: Point3<f64>, d: Vec3<f64>, along: f64) -> Result<SpanVerdict<f64>, BooleanError> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
@@ -11983,7 +11985,7 @@ mod end_rule_rows {
             &sphere,
             &line,
             0.0,
-            1e-3,
+            1e-2,
             band,
             &super::door_escalates,
         )
@@ -12019,19 +12021,25 @@ mod end_rule_rows {
     /// outside the sphere, the root `9.5ε` or `3ε` along. An exact root
     /// keeps an end within its own chord of the surface, so `9.5ε` is the
     /// farthest off this reader can meet a root `9.5ε` along; the end
-    /// `10.5ε` off is `cross`'s placement's row.
+    /// `10.5ε` off is `cross`'s placement's row. The end stands in the
+    /// gap too, so the root's place turns on its run as well as its
+    /// chord, and each refusal quotes the reading that binds first: the
+    /// run's question whether its end is off (`EndRunRead::Off`),
+    /// which the sphere brings in under the chord (C5's end rule).
     #[test]
     fn a_root_near_an_end_no_run_joins_it_to_escalates() {
         let pole = Point3::new(0.0, 0.0, -1.0);
-        for (along, sin) in [(9.5, 1.0), (3.0, 1.0), (3.0, 0.5)] {
-            let got = read(pole, into(sin), along);
-            assert!(
-                matches!(&got, Err(BooleanError::Escalated { diag, .. })
-                    if diag.predicate == Some(geom_brep::SpanRead::EndChord.key())),
-                "a root {along}ε along from a start {}ε off: {got:?}",
-                along * sin
-            );
-        }
+        let quoted: Vec<_> = [(9.5, 1.0), (3.0, 1.0), (3.0, 0.5)]
+            .into_iter()
+            .map(|(along, sin)| match read(pole, into(sin), along) {
+                Err(BooleanError::Escalated { diag, .. }) => diag.predicate,
+                got => panic!(
+                    "a root {along}ε along from a start {}ε off: {got:?}",
+                    along * sin
+                ),
+            })
+            .collect();
+        assert_eq!(quoted, [Some(geom_brep::EndRunRead::Off.erased()); 3]);
     }
 
     /// **A joined run the face's boundary cuts between a root on the face

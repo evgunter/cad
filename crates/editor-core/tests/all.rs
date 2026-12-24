@@ -507,6 +507,10 @@ mod onb_seam_class_interval;
 mod onb_wall_normal_census;
 #[path = "onehome_switch_parity_interval.rs"]
 mod onehome_switch_parity_interval;
+#[path = "outline_held.rs"]
+mod outline_held;
+#[path = "outline_held_random.rs"]
+mod outline_held_random;
 #[path = "rv_payloadrefs_probes.rs"]
 mod rv_payloadrefs_probes;
 
@@ -759,6 +763,10 @@ mod review_m5_pr1_e2e_interval;
 mod review_m5_pr9_doc_probe;
 #[path = "review_m6_5_pr2_probes.rs"]
 mod review_m6_5_pr2_probes;
+#[path = "review_outline_held.rs"]
+mod review_outline_held;
+#[path = "review_outline_held_2.rs"]
+mod review_outline_held_2;
 #[path = "ring_r1_names_probe.rs"]
 mod ring_r1_names_probe;
 #[path = "rv_onepred3_probes.rs"]
@@ -910,6 +918,8 @@ mod wire_selection_kind_doors;
 #[path = "witness_premises_rows.rs"]
 mod witness_premises_rows;
 
+#[path = "a_copys_entity_is_said_as_its_parts.rs"]
+mod a_copys_entity_is_said_as_its_parts;
 #[path = "a_cut_is_no_coincidence_with_itself.rs"]
 mod a_cut_is_no_coincidence_with_itself;
 #[path = "a_cut_of_an_instances_copy_runs_its_checks.rs"]
@@ -1105,6 +1115,10 @@ mod vessel_cavity_interval;
 
 #[path = "a_read_through_a_pick_reaches_its_copy_however_spelled.rs"]
 mod a_read_through_a_pick_reaches_its_copy_however_spelled;
+#[path = "range_over_a_boolean_stack.rs"]
+mod range_over_a_boolean_stack;
+#[path = "review_10254_unread.rs"]
+mod review_10254_unread;
 #[path = "review_binders_delta.rs"]
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]
