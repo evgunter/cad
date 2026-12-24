@@ -24,6 +24,10 @@ ResultInvalid { NotFinished { Pcurve { Certify { error: Escalated {
 (`EnvelopeRead`'s map residual, `geom-brep/src/pcurve_cache`.) It is a
 loud refusal of a cap that is `1e7` ε high.
 
+That is a reading from when the rows still ran at `1e-12`. The least ε is
+now `1.37e-12` (`.config/least-eps`), and the margin is inside its band as
+well.
+
 | `h` on the 50 m ball | rim | poled along the slab's normal | poled across it |
 |---|---|---|---|
 | 1e-2 to 1e-4 | 1 m to 10 cm | builds | builds |
@@ -43,10 +47,10 @@ is `3e10` ε from it.
 ## Where it is pinned
 
 `sweep/tests/a_thin_cap_keeps_its_digits.rs` leaves that one pose out at
-`ε = 1e-12` (`each_height`) and reads the cap everywhere else.
+the least ε (`each_height`) and reads the cap everywhere else.
 
 ## Done when
 
-The cap builds at `ε = 1e-12` and `each_height` no longer leaves it out.
+The cap builds at the least ε and `each_height` no longer leaves it out.
 
 Found by NEARPOINT's sphere lane, PR 10193.
