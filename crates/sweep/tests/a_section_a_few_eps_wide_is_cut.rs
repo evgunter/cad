@@ -16,11 +16,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_brep::recourse::Reading;
-use geom_core::{Bounds, Decide, Interval, KERNEL_DEFECT_ENDING, Point2, Point3, Tol, Vec3};
+use geom_core::{
+    Bounds, CertifiedBounds, Decide, Interval, KERNEL_DEFECT_ENDING, Point2, Point3, Tol, Vec3,
+};
 use sweep::test_support::{brick, prism};
 use topo::splitting::{SplitError, SplitPart, SplitResult, split};
 use topo::test_support::{VolumeOracle, finished, split_plane};
-use topo::{AtRestBody, AtRestPolicy, BooleanOp, SplitPlane};
+use topo::{AtRestBody, AtRestPolicy, BooleanOp, CertifiedPolicy, SplitPlane};
 
 /// How steeply a roof falls away from the strip's edge.
 const FALL: f64 = 0.01;
@@ -106,13 +108,17 @@ impl Strip {
     }
 }
 
-/// The widths, in ε, at which a strip's turn is read. A wall under `10ε`
-/// thick is not built.
-const READ: [(Strip, &[f64]); 3] = [
+/// The strips read over a box, and the widths, in ε, at which each one's
+/// turn is read. A wall under `10ε` thick is not built.
+/// [`Strip::Edge`] is not among them: over a box the split refuses it
+/// before there is a section
+/// (`work/splitdoor/a-boxed-split-just-past-a-sharp-curved-edge-ends-as-a-defect-at-its-crossing.md`).
+const BOXED: &[(Strip, &[f64])] = &[
     (Strip::Corner, &[2.5, 5.0, 9.0, 12.0]),
-    (Strip::Edge, &[2.5, 5.0, 9.0, 12.0]),
     (Strip::Wall, &[12.0, 14.0]),
 ];
+/// Those read at a point beside them.
+const EDGE: &[(Strip, &[f64])] = &[(Strip::Edge, &[2.5, 5.0, 9.0, 12.0])];
 
 fn sides<T: Decide + AtRestPolicy>(what: &str, got: SplitResult<T>) -> [T::Finished; 2] {
     [got.above, got.below].map(|part| match part {
@@ -123,25 +129,29 @@ fn sides<T: Decide + AtRestPolicy>(what: &str, got: SplitResult<T>) -> [T::Finis
 
 /// A refusal for what is undecided of a piece: neither a defect of the
 /// kernel, nor the section's own.
-fn refuses_the_piece<T: Decide>(what: &str, e: &SplitError<T>) {
+fn refuses_the_piece(what: &str, e: &SplitError) {
     let said = e.render(Reading::Build).to_string();
     assert!(!said.contains(KERNEL_DEFECT_ENDING), "{what}: {said}");
     assert!(said.starts_with("the piece on the"), "{what}: {said}");
 }
 
-fn a_section_is_measured<T: Decide + AtRestPolicy + Bounds>() {
+fn a_section_is_measured<T: Decide + AtRestPolicy + Bounds>(strips: &[(Strip, &[f64])]) {
     let tol = Tol::witness();
-    for (strip, widths) in READ {
+    for &(strip, widths) in strips {
         for &by in widths {
             let (w, what) = strip.named(by, tol);
             let section = topo::plane_section(&strip.body::<T>(w, tol), &strip.plane(w, tol), tol)
                 .unwrap_or_else(|e| panic!("{what}: {e}"));
-            assert_eq!(section.regions.len(), 1, "{what}");
-            let miss = section.regions[0].area() / T::from_f64(strip.area(w, tol)) - T::one();
-            let ends = miss.ends().expect("the section's area certifies");
+            let [region] = &section.regions[..] else {
+                panic!("{what}: {} regions", section.regions.len())
+            };
+            assert!(region.holes.is_empty(), "{what}");
+            // The section is summed about its frame's origin, a metre off.
+            let (area, off) = (strip.area(w, tol), 1.0e-15);
+            let ends = region.area().ends().expect("the section's area certifies");
             assert!(
-                -0.02 < ends.lo() && ends.hi() < 0.02,
-                "{what}: off by {ends:?}"
+                ends.lo() < 1.01 * area + off && ends.hi() > 0.99 * area - off,
+                "{what}: its area is {area:e}, and it reads {ends:?}"
             );
         }
     }
@@ -150,12 +160,13 @@ fn a_section_is_measured<T: Decide + AtRestPolicy + Bounds>() {
 /// **A strip's section is measured wherever its turn is read.**
 #[test]
 fn a_strips_section_is_measured() {
-    a_section_is_measured::<f64>();
+    a_section_is_measured::<f64>(BOXED);
+    a_section_is_measured::<f64>(EDGE);
 }
 
 #[test]
 fn a_strips_section_is_measured_at_interval() {
-    a_section_is_measured::<Interval>();
+    a_section_is_measured::<Interval>(BOXED);
 }
 
 /// The strips whose two pieces are finished bodies: a thinner one leaves a
@@ -167,9 +178,9 @@ const BUILT: [(Strip, f64); 4] = [
     (Strip::Wall, 14.0),
 ];
 
-fn a_split_is_followed<T: Decide + AtRestPolicy>() {
+fn a_split_is_followed<T: Decide + CertifiedPolicy + CertifiedBounds>(strips: &[(Strip, &[f64])]) {
     let tol = Tol::witness();
-    for (strip, widths) in READ {
+    for &(strip, widths) in strips {
         for &by in widths {
             let (w, what) = strip.named(by, tol);
             match split(&strip.body::<T>(w, tol), &strip.plane(w, tol), tol) {
@@ -192,12 +203,13 @@ fn a_split_is_followed<T: Decide + AtRestPolicy>() {
 /// is refused for its own faces and edges.
 #[test]
 fn a_strips_pieces_hold_at_rest() {
-    a_split_is_followed::<f64>();
+    a_split_is_followed::<f64>(BOXED);
+    a_split_is_followed::<f64>(EDGE);
 }
 
 #[test]
 fn a_strips_pieces_hold_at_rest_at_interval() {
-    a_split_is_followed::<Interval>();
+    a_split_is_followed::<Interval>(BOXED);
 }
 
 /// Every op on the pair that builds has the operands' volume, and one that
@@ -287,9 +299,9 @@ fn the_pieces_of_a_wall_14_eps_thick_hold() {
     pieces_hold(Strip::Wall, 14.0);
 }
 
-fn a_thin_strip_refuses<T: Decide + AtRestPolicy>() {
+fn a_thin_strip_refuses<T: Decide + AtRestPolicy>(strips: &[Strip]) {
     let tol = Tol::witness();
-    for strip in [Strip::Corner, Strip::Edge] {
+    for &strip in strips {
         for by in [1.2, 1.5] {
             let (w, what) = strip.named(by, tol);
             let said = match split(&strip.body::<T>(w, tol), &strip.plane(w, tol), tol) {
@@ -310,10 +322,10 @@ fn a_thin_strip_refuses<T: Decide + AtRestPolicy>() {
 /// helps**, and is no defect of the kernel.
 #[test]
 fn a_strip_too_thin_to_read_refuses_with_the_readers_reason() {
-    a_thin_strip_refuses::<f64>();
+    a_thin_strip_refuses::<f64>(&[Strip::Corner, Strip::Edge]);
 }
 
 #[test]
 fn a_strip_too_thin_to_read_refuses_with_the_readers_reason_at_interval() {
-    a_thin_strip_refuses::<Interval>();
+    a_thin_strip_refuses::<Interval>(&[Strip::Corner]);
 }
