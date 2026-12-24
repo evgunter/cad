@@ -4976,6 +4976,14 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
 /// it answers on the enclosure it has ([`touch_enclosure`]).
 const TOUCH_ROUNDS: u32 = 12;
 
+/// The most parts the touch's reader cuts a net into before it answers on
+/// the enclosure it has ([`touch_enclosure`]): a cap (`docs/DESIGN.md`
+/// `[failure]`), since more of them can only narrow that enclosure. So it
+/// is a number of its own, and limb 2's work
+/// ([`crate::ssi::certify::SSI_HULL_WORK`]), which is part of the
+/// construction, is not scaled with it.
+const TOUCH_WORK: usize = 4096;
+
 /// **The touch between samples: the pair's signed separation along a
 /// tangent carrier** (C7), `s = c₁·d₁ + c₂·d₂` with `dᵢ` the carrier's
 /// signed distance from operand `i` and `cᵢ = ±1` the side each is read
@@ -4988,7 +4996,7 @@ const TOUCH_ROUNDS: u32 = 12;
 /// halved, both operands' alike, for up to [`TOUCH_ROUNDS`] rounds; the
 /// rounds stop early once a part's `|s|` lies wholly past the band's zero
 /// (a measured separation no halving clears), a round takes the bound no
-/// lower, or the net would pass limb 2's work (`SSI_HULL_WORK` parts).
+/// lower, or the net would pass [`TOUCH_WORK`] parts.
 /// The reading
 /// is the hull of every overlapped part's `s`: a certified enclosure of
 /// the separation over the window, for its caller to decide at ε.
@@ -5085,7 +5093,7 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
         // A round that took the bound no lower, or a net past the
         // rounds' work, ends them.
         let stalled = last.is_some_and(|before| sup >= before);
-        let spent = h1.spans.len() + halve.len() > crate::ssi::certify::SSI_HULL_WORK;
+        let spent = h1.spans.len() + halve.len() > TOUCH_WORK;
         if halve.is_empty() || measured || round == TOUCH_ROUNDS || stalled || spent {
             return Ok(hull);
         }
@@ -13475,7 +13483,8 @@ fn net_sampled_incidence<T: Decide>(
 /// engine, which holds the scalar's bracket bound; it is read over
 /// `window` only where the sampled read showed no miss.
 ///
-/// - The bound within the band: on.
+/// - The bound within the band: on, and the bound is the answer, in
+///   metres.
 /// - A measured miss past the band at a break: off
 ///   ([`IncidenceRead::Off`]).
 /// - Anything else (a floor or a bound in the band, an enclosure that
@@ -13497,7 +13506,7 @@ pub(crate) fn read_net_bound<T: Decide>(
         &Surface<T>,
         Band,
     ) -> Result<projected::OffsetRead, PcurveCertifyError>,
-) -> Result<(), PcurveCertifyError> {
+) -> Result<f64, PcurveCertifyError> {
     debug_assert!(
         surface.spline_chart().is_none() && carrier.kind() == geom::CurveKind::Nurbs,
         "read_net_bound reads a spline net on an analytic chart"
@@ -13505,7 +13514,7 @@ pub(crate) fn read_net_bound<T: Decide>(
     let sampled = read_incidence(carrier, window.0, window.1, surface, band);
     #[cfg(test)]
     if mutants::net_bound_sampled() {
-        return sampled;
+        return sampled.map(|()| 0.0);
     }
     if let Err(sampled) = sampled
         && !matches!(&sampled, PcurveCertifyError::Incidence(r) if !r.read().is_definite())
@@ -13513,8 +13522,9 @@ pub(crate) fn read_net_bound<T: Decide>(
         return Err(sampled);
     }
     let read = offset(carrier, window, surface, band);
+    let bound = read.as_ref().map_or(f64::NAN, projected::OffsetRead::upper);
     crate::edge_nurbs::limb2(carrier, window, surface, read, band)
-        .map(drop)
+        .map(|_| bound)
         .map_err(|refusal| net_bound_refusal::<T>(refusal, surface, carrier, band))
 }
 

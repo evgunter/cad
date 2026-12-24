@@ -6639,7 +6639,7 @@ fn boundary_crossings<T: geom::StoresFoot>(
             NAMES_ONLY_LIVE,
         )
     };
-    // A lone ring holds no edge to cross: an edge through its vertex is
+    // A point ring holds no edge to cross: an edge through its vertex is
     // a vertex-edge contact, which pass 2 reads over every vertex
     // ([`sweep_vertex_edge`]). A face with no outline has no boundary
     // edge to read.
@@ -6738,9 +6738,9 @@ struct BoundarySide<T: Real> {
 /// any other its certified carrier's — each meeting on both interiors a
 /// cut there. A meeting at a boundary edge's end is a boundary vertex,
 /// which the vertex cuts take; one at an end of `e` is that end's own
-/// cut; a shared run is a collinear boundary rest, the edge-edge overlap
-/// pass's finding. `None` where the reading refused (pushed, about
-/// `face`).
+/// cut; a shared run, over which the two stand within the zero of each
+/// other, is a rest on the boundary, the edge-edge pass's finding. `None`
+/// where the reading refused (pushed, about `face`).
 fn edge_crossings<T: geom::StoresFoot>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
@@ -7287,7 +7287,8 @@ fn settle_in_band<T: Decide>(
 /// extent is its chord, both bounds one value). On a short partial
 /// overlap of two near-collinear spans, the definite sign sends to the
 /// crossing reading a pair that stands within the band over that
-/// overlap; that reading then meets them at a point
+/// overlap; that reading then meets them at a point, where the curve-pair
+/// table reads the run they share ([`geom_brep::curve_pair::Pose::Run`])
 /// (`parallel_reading_rows`).
 fn parallel_reading<T: Decide>(
     a: &impl Spans<T>,
@@ -10202,8 +10203,8 @@ impl Undecided {
             }
             Self::CorruptInstance => "one part's topology could not be walked",
             Self::LoneLoop => {
-                "one part has a face with a loop that is a lone vertex, which the check does \
-                 not read"
+                "one part has a face with a loop that is a single point or not drawn yet, \
+                 which the check does not read"
             }
             Self::OffPlane => {
                 "the check could not read a flat face of one in that face's own plane"
@@ -12139,7 +12140,7 @@ impl<T: Decide> Germ<T> {
 
 impl<T: Decide> Link<T, crate::link::Dir<T>> {
     /// **The faces holding `p` as `holds` say ([`gather`]), as their
-    /// tangent cones** ([`FaceSector::tangent`]), over any carrier. A
+    /// tangent cones** ([`FaceSector::tangent_on`]), over any carrier. A
     /// face is read at every pass of its loops through the point, a
     /// corner before an edge before its inside, and every face of the
     /// link is read so, planar or curved, so that each bound of the cone
@@ -12181,7 +12182,7 @@ impl<T: Decide> Link<T, crate::link::Dir<T>> {
 /// **Face `f`'s tangent sectors at `p`**, held as `holds` say
 /// ([`Link::tangent_of`]): one per pass of its loops through a corner it
 /// is held at (a horn where a cusp corner is one,
-/// [`crate::link::FaceSector::tangent`], and a lobe where the corner is
+/// [`crate::link::FaceSector::tangent_on`], and a lobe where the corner is
 /// its cone's apex, [`crate::link::ApexLobe`]), then one per pass along
 /// an edge it is held inside whose ends are no such corner, and where
 /// neither holds it, its whole tangent plane. A pass along an edge gives the
@@ -12207,6 +12208,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
         Err(crate::SurfaceMiss::Stale) => return Err(TouchUnread::Corrupt),
         Err(crate::SurfaceMiss::Pending) => return Err(TouchUnread::PendingFace),
     };
+    let carrier = || (Some(face.surface), surface.clone());
     let corner = |v: VertexKey| holds.contains(&Held::Corner(v));
     // A lone-vertex loop has no sector to give but at a corner held.
     let mut cycles = Vec::new();
@@ -12271,8 +12273,8 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                 ],
                 spur: back == he,
             };
-            out.push(FaceSector::tangent(
-                surface.clone(),
+            out.push(FaceSector::tangent_on(
+                carrier(),
                 face.sense,
                 normal,
                 apex,
@@ -12328,8 +12330,8 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                     bounds: [own, next],
                     spur: false,
                 };
-                out.push(FaceSector::tangent(
-                    surface.clone(),
+                out.push(FaceSector::tangent_on(
+                    carrier(),
                     face.sense,
                     normal,
                     p,
@@ -12349,8 +12351,8 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                 .then(|| line_ends(body, geo, he))
                 .transpose()?,
         };
-        out.push(FaceSector::tangent(
-            surface.clone(),
+        out.push(FaceSector::tangent_on(
+            carrier(),
             face.sense,
             foot_normal(body, f, p, band)?,
             p,
@@ -12364,8 +12366,13 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             reach: reach()?,
             frame: carrier_frame(&surface).ok_or(TouchUnread::Curved(CurvedUnread::Unreadable))?,
         };
-        out.push(FaceSector::tangent(
-            surface, face.sense, normal, p, fan, band,
+        out.push(FaceSector::tangent_on(
+            carrier(),
+            face.sense,
+            normal,
+            p,
+            fan,
+            band,
         )?);
     }
     if out.is_empty() {
@@ -18359,14 +18366,13 @@ mod tests {
             // band, which a band this narrow reads either way as the
             // rounding falls: the finding with every end at a corner, or
             // the end reading's escalation. Never an end off its corner.
-            // At ε 1e-12 and 1e-6 the carrier's frame, squared at f64 from
-            // the stated directions (a rigid-motion claim, fork 274), puts
-            // the point decided on the arc's end vertex (1e-12) or on the
-            // arc (1e-6): a decided reading, sound, with no defect.
+            // At the least ε and at 1e-6 the carrier's frame, squared at
+            // f64 from the stated directions (a rigid-motion claim, fork
+            // 274), puts the point decided on the arc (at 1e-12, before the
+            // floor withheld that ε, on its end vertex): a decided
+            // reading, sound, with no defect.
             let eps = tol.eps();
-            let pinned = if eps <= 1e-12 {
-                matches!(&read, Ok(crate::contain::FaceContainment::OnVertex(_)))
-            } else if eps >= 1e-6 {
+            let pinned = if eps <= test_utils::least_eps() || eps >= 1e-6 {
                 // On the arc: neither side and no vertex (the variant is
                 // read by exclusion, its name being a splitting item's).
                 matches!(
@@ -18385,8 +18391,8 @@ mod tests {
             assert!(
                 pinned,
                 "K {k} at ε {eps:e}: the end lies at its corner, and only the band parts the \
-                 passes (frame and eval part by {parting:e}); on the vertex at 1e-12, on the \
-                 arc at 1e-6: {read:?}"
+                 passes (frame and eval part by {parting:e}); on the arc at the least ε and \
+                 at 1e-6: {read:?}"
             );
             let mut errors = Vec::new();
             read_containment(cap, read, &mut errors);
@@ -25118,6 +25124,17 @@ mod point_touch {
                 Err(ValidationError::CensusEscalated { .. }) => "escalated",
                 Err(ValidationError::CensusUnsupported { .. }) => "unsupported",
                 Err(e) => panic!("{what}: {e:?}"),
+            };
+            // At the least ε (1.37e-12) the circle through the centre
+            // reads its separation undecided before its curve touch, as
+            // main does at that ε (measured); at 1e-12 it reached the
+            // touch. Conservative, and typed.
+            let want = if what == "sagitta 0.5ε, through the centre"
+                && Tol::witness().eps() <= test_utils::least_eps()
+            {
+                "escalated"
+            } else {
+                want
             };
             assert_eq!(got, want, "{what}");
         }

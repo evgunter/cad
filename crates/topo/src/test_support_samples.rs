@@ -44,7 +44,9 @@ use geom_brep::offset_fit::{OFFSET_FIT_SAMPLE_CAP, OFFSET_FIT_WORK, OffsetFitErr
 use geom_brep::pcurve_cache::{FittedEnding, FittedMagnitude, PcurveCertifyError, PcurveCheck};
 use geom_brep::props::PropsError;
 use geom_brep::recourse::{Classified, Refused};
+use geom_core::descent::Capped;
 use geom_core::k_stats::Magnitude;
+use geom_core::work::Cap;
 use geom_core::{Band, BandError, BandField, Indeterminate, MarginDiag, Sign};
 use strum::IntoEnumIterator as _;
 
@@ -255,6 +257,7 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             face: FaceKey::default(),
             r#loop: crate::entity::LoopKey::default(),
             vertex: crate::entity::VertexKey::default(),
+            undescribed: None,
         }),
     ];
     v.push(ChartRegionError::ChartDivergence {
@@ -715,6 +718,7 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::SessionBoxUnshown {
             margin: geom_core::MarginDiag::value(-75.0),
         },
+        CertifyError::PastRoundingReach { past: past_reach() },
         // An edge with no cover, one per cause class: a limit (an
         // unbounded locus), a stored-data fault, and an end that is not
         // a finite point.
@@ -1270,6 +1274,7 @@ fn mass_props_errors() -> Vec<MassPropsError> {
             face,
             r#loop: crate::entity::LoopKey::default(),
             vertex: crate::entity::VertexKey::default(),
+            undescribed: None,
         }),
         MassPropsError::ResolutionFinerThanEps {
             resolution: 1e-10,
@@ -1307,6 +1312,11 @@ fn mass_props_errors() -> Vec<MassPropsError> {
             .map(|source| MassPropsError::Face { face, source }),
     );
     v
+}
+
+/// `cap` reached at a factor of 1, all but a thousand of it spent.
+fn cap_met(cap: Cap) -> Capped {
+    geom_core::test_support::sample_capped_for_a_refusals_text(cap, 1, cap.size() - 1000)
 }
 
 fn offset_fit_errors() -> Vec<OffsetFitError> {
@@ -1353,14 +1363,27 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
             tolerance: 0.0,
         },
         OffsetFitError::NonFiniteSample { uv: (0.5, 0.25) },
+        OffsetFitError::IdleAtWall {
+            out: cap_met(OFFSET_FIT_SAMPLE_CAP).ran_out(),
+            rounds: 6,
+            grid: (48, 48),
+            achieved: 3e-6,
+            tolerance: 1e-6,
+            best: geom_brep::BestBound {
+                bound: 2e-6,
+                grid: (36, 48),
+            },
+        },
         OffsetFitError::SeedOverCap {
-            cap: OFFSET_FIT_SAMPLE_CAP,
+            capped: geom_core::test_support::sample_capped_for_a_refusals_text(
+                OFFSET_FIT_SAMPLE_CAP,
+                1,
+                0,
+            ),
             grid: (49, 48),
         },
         OffsetFitError::WallReached {
-            wall: geom_brep::OffsetFitWall::SampleCap {
-                cap: OFFSET_FIT_SAMPLE_CAP,
-            },
+            capped: cap_met(OFFSET_FIT_SAMPLE_CAP),
             rounds: 6,
             grid: (48, 48),
             achieved: 3e-6,
@@ -1371,10 +1394,7 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
             },
         },
         OffsetFitError::WallReached {
-            wall: geom_brep::OffsetFitWall::Work {
-                budget: OFFSET_FIT_WORK,
-                spent: OFFSET_FIT_WORK - 1000,
-            },
+            capped: cap_met(OFFSET_FIT_WORK),
             rounds: 9,
             grid: (40, 32),
             achieved: 3e-6,
@@ -1384,7 +1404,17 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
                 grid: (36, 32),
             },
         },
+        OffsetFitError::OpenAtWall {
+            capped: cap_met(OFFSET_FIT_SAMPLE_CAP),
+            open: (728, 1196),
+            rounds: 5,
+            grid: (49, 29),
+            d: 1e-8,
+            tolerance: 1e-6,
+        },
         OffsetFitError::BoundNotFinite {
+            out: Some(cap_met(OFFSET_FIT_SAMPLE_CAP).ran_out()),
+            open: (12, 2000),
             rounds: 6,
             grid: (48, 48),
             d: 0.1,
@@ -1395,9 +1425,11 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
             }),
         },
         OffsetFitError::BoundNotFinite {
+            out: Some(cap_met(OFFSET_FIT_SAMPLE_CAP).ran_out()),
+            open: (1196, 1196),
             rounds: 6,
             grid: (48, 48),
-            d: 1e-8,
+            d: 1e-9,
             tolerance: 1e-6,
             best: None,
         },
@@ -1973,6 +2005,14 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         "OutsideSessionBox".into(),
         ValidationError::OutsideSessionBox {
             walls: past_walls(&[(0, -2.5e3)]),
+        },
+    ));
+    s.push((
+        "PastRoundingReach".into(),
+        ValidationError::PastRoundingReach {
+            face: crate::entity::FaceKey::default(),
+            edge: None,
+            past: past_reach(),
         },
     ));
     s.push((
@@ -2880,6 +2920,22 @@ fn session_box_uncovered_causes() -> Vec<(
             C::NoLoop(K::Plane),
         ),
     ]
+}
+
+/// A stored extent past the scaled box: a sphere's centre 1e7 m out
+/// against the default run's bound.
+fn past_reach() -> geom_brep::session_box::PastReach {
+    let (eps, k) = (
+        geom_core::tolerance::DEFAULT_EPS,
+        geom_core::tolerance::DEFAULT_K,
+    );
+    let bound = geom_core::tolerance::stored_extent_bound(eps, k);
+    geom_brep::session_box::PastReach {
+        what: geom::StoredPoint::Centre,
+        margin: geom_core::MarginDiag::value(bound - 1e7),
+        bound,
+        admitted_from: geom_core::tolerance::eps_admitting_extent(1e7, k),
+    }
 }
 
 /// The refusals the at-rest gate can hold, read at each door.

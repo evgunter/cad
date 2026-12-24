@@ -1236,7 +1236,8 @@ pub enum HullStop {
     Stall,
     /// The rounds' work ran out before they stalled: the next round
     /// would pass `SSI_HULL_WORK` spans recomputed, or `SSI_HULL_CUTS`
-    /// breaks added.
+    /// breaks added. Both are part of the construction, and no caps: a
+    /// section's fit is refined, or its branch marched, on this refusal.
     Work,
     /// No round was asked: the curve is a line read against a plane at its
     /// ends ([`crate::within_band`]), and an end's own enclosure is as wide
