@@ -313,7 +313,9 @@ fn read_wall<T: Decide + crate::props::AtRestPolicy>(
             geom_brep::Components::Counted(listed) => listed,
             // Every component is open, its ends on the chart's sides.
             geom_brep::Components::Reaching(_) => return Ok(()),
-            // Closed branches no list names yet: none is placed.
+            // Closed branches no list names yet: none is placed. No row
+            // reaches this: no pose of a plane and a spline wall is known
+            // to be classified so.
             geom_brep::Components::Marched => return Err(whole(WallSectionFault::LoopUnplaced)),
         };
         for &face in faces {

@@ -627,13 +627,19 @@ fn the_shell_dispatch_is_the_shell_door() {
 
     for open in [Vec::new(), designated] {
         let door = if open.is_empty() {
-            topo::shell(&finished("the operand", cube.clone(), tol()), 0.1, tol())
+            topo::shell(
+                &finished("the operand", cube.clone(), tol()),
+                0.1,
+                tol(),
+                geom_core::WorkAllowance::ONE,
+            )
         } else {
             topo::shell_open(
                 &finished("the operand", cube.clone(), tol()),
                 0.1,
                 &open,
                 tol(),
+                geom_core::WorkAllowance::ONE,
             )
         }
         .unwrap_or_else(|e| {
@@ -649,6 +655,7 @@ fn the_shell_dispatch_is_the_shell_door() {
         .run_shell(
             &finished("the operand", cube.clone(), tol()),
             tol(),
+            geom_core::WorkAllowance::ONE,
             shell_door(),
         )
         .unwrap_or_else(|e| {
@@ -693,6 +700,7 @@ fn a_shell_refusal_crosses_the_dispatch_unaltered() {
         &finished("the operand", cube.clone(), tol()),
         0.0_f64,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_err();
     let via = Shell {
@@ -702,6 +710,7 @@ fn a_shell_refusal_crosses_the_dispatch_unaltered() {
     .run_shell(
         &finished("the operand", cube.clone(), tol()),
         tol(),
+        geom_core::WorkAllowance::ONE,
         shell_door(),
     )
     .unwrap_err();

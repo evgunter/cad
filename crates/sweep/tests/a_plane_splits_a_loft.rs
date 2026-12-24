@@ -217,6 +217,12 @@ fn halves(loft: Loft, plane: Plane) -> [AtRestBody<f64>; 2] {
     held(&got, want, &format!("{loft:?} {plane:?}"))
 }
 
+/// The widest error bar a volume here may state, over the 1e-7 its integral
+/// is held to: a round wall's grows with the run's ε.
+fn widest_pad() -> f64 {
+    1e-6 + 3e4 * tol().eps()
+}
+
 /// Holds the two halves of a split to their volumes and to closed meshes:
 /// `[above, below]`.
 fn held(got: &SplitResult<f64>, want: [f64; 2], told: &str) -> [AtRestBody<f64>; 2] {
@@ -228,7 +234,8 @@ fn held(got: &SplitResult<f64>, want: [f64; 2], told: &str) -> [AtRestBody<f64>;
                 .expect("the half has a volume")
                 .enclosure;
         assert!(
-            (volume.volume - want).abs() <= volume.volume_pad + 1e-7,
+            (volume.volume - want).abs() <= volume.volume_pad + 1e-7
+                && volume.volume_pad <= widest_pad(),
             "{told}: {} ± {:e}, and the clipped sections integrate to {want}",
             volume.volume,
             volume.volume_pad
@@ -405,7 +412,8 @@ fn past_the_knot(d: f64) -> Plane {
 /// crossing at the edge's end, or of the wall's row it is a part of.
 ///
 /// *Not yet*: the halves' meshes. Where the cut leaves a strip of wall a
-/// float step tall, the mesher asks more rows than it can hold.
+/// float step tall, the mesher asks more rows than it can hold (the SECTARMS
+/// row named `how-near-a-bound-cell-a-wall-is-cut-sets-its-whole-lattice`).
 #[test]
 fn a_barrel_cut_beside_its_knot_is_two_halves() {
     let loft = knotted();
@@ -447,7 +455,8 @@ fn a_barrel_cut_beside_its_knot_is_two_halves() {
                     .expect("the half has a volume")
                     .enclosure;
             assert!(
-                (read.volume - want).abs() <= read.volume_pad + 1e-9,
+                (read.volume - want).abs() <= read.volume_pad + 1e-9
+                    && read.volume_pad <= widest_pad(),
                 "{d:e} past the knot, {name}: {} ± {:e}, and the closed form is {want}",
                 read.volume,
                 read.volume_pad

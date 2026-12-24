@@ -3605,7 +3605,8 @@ mod tests {
     /// faces cross with. Two unit cylinders at right angles, along their
     /// ellipse from `5e-9` short of a node: the sine at that end is in band.
     /// Swapping the faces turns the crossing's sign and nothing else, and
-    /// either way the cause offers a tolerance. Red where the cause quotes the first
+    /// either way the cause offers a tolerance, but at the least ε, which
+    /// has none finer to offer. Red where the cause quotes the first
     /// attempt whatever it ended on: with the crossing negative that is the
     /// positive sign's rejection, about -1.7e-4, which offers none.
     #[test]
@@ -3627,10 +3628,12 @@ mod tests {
             let cause = got.expect_err("the end's sine is in band");
             assert_eq!(format!("{log:?}"), format!("{:?}", [cause]));
             assert_eq!(cause.margin.rejected_sign(), None, "{cause:?}");
-            assert!(
+            let finer = geom_core::Tol::witness().eps() > test_utils::least_eps();
+            assert_eq!(
                 cause
                     .ending("shorten the edge")
                     .contains("tighten the tolerance"),
+                finer,
                 "{cause:?}"
             );
         }
@@ -4681,6 +4684,41 @@ mod tests {
         }
         case::<f64>();
         case::<Interval>();
+    }
+
+    /// **A spline carrier's tangent on an end piece a few ε long is the
+    /// carrier's**: the piece is cut from its knot span's derivative row, whose
+    /// digits do not go with its length. Red where the point's row is cut
+    /// first: its derivative is then the difference of points a few ε apart,
+    /// a metre and more from the origin.
+    #[test]
+    fn a_carriers_tangent_on_a_few_eps_long_end_piece_keeps_its_digits() {
+        let curve = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0], 2)
+                .unwrap(),
+            [
+                [3.0, 1.0, 7.0],
+                [3.5, 1.2, 7.1],
+                [4.1, 0.7, 7.9],
+                [4.3, 1.9, 8.3],
+            ]
+            .map(|[x, y, z]| Point3::new(x, y, z))
+            .to_vec(),
+            vec![1.0; 4],
+        )
+        .unwrap();
+        for k in [3.0, 30.0] {
+            let end = 1.0 + k * band().zero();
+            let pieces = nurbs_pieces(&curve, (0.0, end), band()).unwrap().unwrap();
+            assert_eq!(pieces.len(), 2, "{k} ε past the knot");
+            let d = pieces[1].0.d.clone().map(|c| c.0[0]);
+            let got = Vec3::new(d[0], d[1], d[2]).normalize();
+            let off = (got - curve.deriv(1.0).normalize()).norm();
+            assert!(
+                off < 1e-13,
+                "{k} ε past the knot, the tangent is off by {off:e}"
+            );
+        }
     }
 
     /// **A wall that leans over a span short in the parameter touches
