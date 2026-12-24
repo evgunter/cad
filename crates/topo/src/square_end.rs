@@ -12,7 +12,6 @@
 //! normal points at the axis, a cylinder where it runs along the axis, and
 //! a cone between. Along any other edge the end is a ruled surface that no
 //! [`Surface`] kind states, and the edge is refused by its kind.
-#![expect(dead_code, reason = "read by its own rows until the shell calls it")]
 
 use geom::{Circle, Curve3, Frame, HalfAngle, Radius, RadiusMint, Surface, SurfaceKind};
 use geom_brep::{FaceSense, implicit_outward_normal};
@@ -142,7 +141,7 @@ pub(crate) fn square_end<T: Decide>(
 
 /// The plane through `q` whose outward normal is `outward`; `within` is a
 /// direction in it.
-fn flat<T: Real>(q: Point3<T>, outward: Vec3<T>, within: Vec3<T>) -> SquareEnd<T> {
+pub(crate) fn flat<T: Real>(q: Point3<T>, outward: Vec3<T>, within: Vec3<T>) -> SquareEnd<T> {
     SquareEnd {
         surface: Surface::Plane {
             frame: framed(q, UnitVec3::squared(outward), within),

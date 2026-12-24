@@ -254,13 +254,20 @@ pub(crate) fn carrier_desc_on<T: Decide>(
     // points away from the centre/axis. Read as a BIT, never as a
     // comparison on `T` — the scalar backends order intervals, not
     // signs (S10's exact-bit discipline).
-    let outward = record.sense;
+    carrier_desc_facing(record.sense, surface)
+}
+
+/// The description of a face whose material side against `surface`'s chart
+/// normal is `outward`.
+pub(crate) fn carrier_desc_facing<T: Decide>(
+    outward: geom_brep::FaceSense,
+    surface: &geom::Surface<T>,
+) -> Option<CarrierDesc<T>> {
     match surface {
-        geom::Surface::Plane { frame, .. } => Some(CarrierDesc::Plane(plane_desc_of(
-            record,
-            frame.origin(),
-            frame.axis(),
-        ))),
+        geom::Surface::Plane { frame, .. } => Some(CarrierDesc::Plane(PlaneDesc {
+            origin: frame.origin(),
+            normal: OutwardNormal::from_chart(frame.axis(), outward).vec(),
+        })),
         geom::Surface::Sphere { frame, radius, .. } => Some(CarrierDesc::Sphere {
             center: frame.origin(),
             radius: radius.get(),
