@@ -2860,7 +2860,7 @@ Flagged, NOT fixed here (dispositions):
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
   `topo` `loop_winding::turn_rows::the_record_holds_the_turn_once`.
 
-- **F66** (added by PERF's near-faces unit) the boundary pass of
+- **F67** (added by PERF's near-faces unit) the boundary pass of
   `topo/src/solid_contain.rs` `point_in_solid_faces`, over a selection
   that holds its body's face boxes: whether the point is on a face near
   it. Every row keeps its own dimension.
@@ -2876,7 +2876,7 @@ Flagged, NOT fixed here (dispositions):
     every face it read off the point: an elevation in band whose foot is
     decided outside the face is such a decision.
 
-  **Carried as `k_stats::unlogged_but_escalations("F66", ..)`**. Not a
+  **Carried as `k_stats::unlogged_but_escalations("F67", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
   `topo` `solid_contain::near_rows::a_box_that_reaches_a_faces_box_records_as_its_point`.
 

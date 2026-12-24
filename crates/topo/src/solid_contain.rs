@@ -2124,7 +2124,7 @@ impl<'g, T: geom_core::Real> RayFaces<'g, T> {
 /// an empty selection.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F66): which faces the boundary pass reads turns on the point's width, so its verdicts and marks would part the lanes' vectors; where it refuses its escalations are the node's cue, where it answers the answer is recorded, and where it passes every face it read was decided off"
+    reason = "reader door, dropped (ledger row F67): which faces the boundary pass reads turns on the point's width, so its verdicts and marks would part the lanes' vectors; where it refuses its escalations are the node's cue, where it answers the answer is recorded, and where it passes every face it read was decided off"
 )]
 pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
     sel: &SolidFaces<'_, T>,
@@ -2159,11 +2159,11 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
     // Which faces a selection with boxes hands the pass turns on how wide
     // `q` is, so there the pass keeps its readings off the record and the
     // answer is recorded under the question's name, as a ray's side is
-    // (ledger row F66). A pass that passed decided every face it read off
+    // (ledger row F67). A pass that passed decided every face it read off
     // the point, so it leaves nothing.
     let mut query = QueryFaces::of(sel, band);
-    // any-climb: pin — a_face_holding_the_point_answers_past_a_face_in_band
     let mut pass = || {
+        // any-climb: pin — a_face_holding_the_point_answers_past_a_face_in_band
         climb(Answering::Any, query.holding(q).iter(), |&face| {
             let geo = match query.geo(face) {
                 Ok(geo) => geo,
@@ -2202,7 +2202,7 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
         })
     };
     let climbed = if sel.reads_near() {
-        geom_core::k_stats::unlogged_but_escalations("F66", pass, |climbed| {
+        geom_core::k_stats::unlogged_but_escalations("F67", pass, |climbed| {
             !matches!(
                 climbed,
                 Climb::Passed | Climb::Answered { answer: Ok(_), .. }
