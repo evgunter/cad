@@ -89,8 +89,8 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   smooth-contact reader's two margins, and main's PR 10178 ends it.
 - `known-losses.tsv`: valid bodies main builds that the gate will refuse on landing, by
   decision, whose tests pin the refusal. They are in no count of reds: count them from here.
-  Empty: its one entry, the shared arc of 64 eps (ARC-RETURN), builds on merge 5
-  (`139efb1dead`) at 1e-9, 1e-6 and 1e-12.
+  ARC-RETURN's shared arc of 64 eps was one: it builds on merge 5 (`139efb1dead`) at
+  1e-9, 1e-6 and 1e-12.
 - `landing-table.tsv`: a line a cause over the 295 reds and 23 no-verdicts of the slow set.
   A red with no refused body in it that main's nightly has too is MAIN; one with a refused
   body stays at its cause.
