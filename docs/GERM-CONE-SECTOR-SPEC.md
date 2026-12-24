@@ -83,7 +83,7 @@ its own arm back off with the rest left on.
 | **plane × cone, hyperbola or parabola** | B1, C2, C3, C4 | **D1/D2** → D3, where the section value carries each branch's arc | **bodies** (the open conic, below) |
 | **cone × cylinder, general pose** | R3, R4, B3 | **D1/D2** → D3, `(Cone, Cylinder)` has no frame | `GermFrameUnsupported`: `cone-pairs-in-general-pose-have-no-section-arm` |
 | **coaxial, events on the caps only** | R5, B2 | **D6** first: no germ lands on the cone face | **bodies**, all correct, once D6 lets the cone pairs through |
-| **the apex** | R8; R9; X1, X2; R6 | R8 `CrossingAtConeApex`, R9 `CurvedPierceUnsupported`, both in the sweep, by design. **X1, X2:** past D1, `Escalated { Corner(Straight) }` at `sector_straight`, the apex vertex's cone sector read with a poisoned normal. **R6:** past D1–D5, `Join(Escalated { chord_arc_leave_germ, MarginDiag::Invalid })` | typed refusals; X1, X2 and R6 refuse under the wrong name (§1.2, §1.6) |
+| **the apex** | R8; R9; X1, X2; R6 | R8 `CrossingAtConeApex`, R9 `CurvedPierceUnsupported`, both in the sweep, by design. **X1, X2:** past D1, `Escalated { Corner(Straight) }` at `sector_straight`, the apex vertex's cone sector read with a poisoned normal. **R6:** past D1–D5, `Join(Escalated { chord_arc_leave_germ, MarginDiag::Invalid })` | typed refusals for X1 and X2, which refuse under the wrong name (§1.2); **bodies** for R6 (§1.6) |
 
 **Corrections to the item's chain.** The item lists four sites:
 `sector_face`, then `face_outward_normal_at`, then `bool_connect`'s
@@ -284,8 +284,8 @@ The sine is now levered at `max(|δ/c|·tan α, extent)`. Here `δ` is the
 apex's distance off the plane and `c = â·n̂`. The first term is the
 would-be circle's radius; the second is the reach that `pn_conic_type`
 is metered at. The circle is built where the axis meets the plane.
-Neither term reads the stored origin. R6 now refuses with the
-hyperbola's typed refusal.
+Neither term reads the stored origin. R6 builds in every op, on the
+hyperbola's arcs (§1.3, the open conic).
 
 ### 1.7 D6 and D7: not this spec's arms
 
@@ -323,7 +323,7 @@ what its verdicts decide Zero where an arm exists for the carrier pair
 | D3 plane × cone frame | **not held** | the C5 table's own classification. The touching outcomes keep today's desync/refusal shapes and offer no declaration |
 | D4 dispatch | **not held** | pure geometry: a germ plane and a wall |
 | D5 planar chord | **not held** | the conic arm. Its `SectionCase::Tangent` branch is the touching frontier, unchanged |
-| the near-apex join poison (R6) | **not held** | a typed refusal at the apex |
+| the near-apex join poison (R6) | **not held** | the section's lever (§1.6) |
 | D6 certificate rows (VERBS-CONE U4) | **not held** | the guard exempts DECLARED pairs, and a cone pair never is one |
 | D7 ring volume | **not held** | mass properties |
 | **the second-order reading at a TANGENCY** | **HELD** | `sectors::tangent_lump` (:641) and `insert::record_germ_dir` (:2065) run only for a declared-`Tangent` pair (`BooleanCoincidence::TANGENT`, `vtxfac.rs` :621), through `geom_brep::tangent_locus`. A cone arm there is the declared-tangency seat D10 retires; tangency becomes a construction (D10 stage 6) and a contact an `unproven-coincidence` finding (stage 4) |
@@ -477,7 +477,7 @@ production pipeline after the join (`sweep/tests/cone_join_lane.rs`):
 - **Measure first:** which input to `arc_leaving` is `NaN` on R6. It
   is the section conic (§1.6).
 - **Red first:** a plane along the axis is a hyperbola wherever its
-  stored origin sits; R6 refuses typed, never with an `Invalid` margin.
+  stored origin sits; R6 never answers with an `Invalid` margin.
 
 ## 4. Open questions (⚑ = design fork)
 
