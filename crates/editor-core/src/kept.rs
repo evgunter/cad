@@ -4,27 +4,34 @@
 //! reaches), each table built in one walk the first time any of them is
 //! asked. A reader that asks of every node pays for the walk once.
 //!
-//! A table is derived from the nodes, the variables and the variables'
-//! names alone, so it can be stale only once one of those is written.
-//! [`Table`] is written in place only through [`Doc::nodes_mut`],
-//! [`Doc::vars_mut`] and [`Doc::var_names_mut`], and each drops every
-//! table before it hands the map out. A `Table` put whole in place of
+//! What only a reader of the document can word is kept too, for the
+//! reader that says how it is read ([`KeptReading`]).
+//!
+//! A table is derived from the nodes, the variables, the variables'
+//! names and the nodes' labels alone, so it can be stale only once one of
+//! those is written. [`Table`] is written in place only through
+//! [`Doc::nodes_mut`], [`Doc::vars_mut`], [`Doc::var_names_mut`] and
+//! [`Doc::labels_mut`], and each drops every table before it hands the
+//! map out. A `Table` put whole in place of
 //! another drops none: a document is given its maps when it is made, and
 //! this crate, which alone could, assigns none after.
 
+use std::any::Any;
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use crate::copies::CopyIndex;
 use crate::doc::{Doc, ReadIndex, VarName};
 use crate::expr::VarEnv;
+use crate::label::Label;
 use crate::node::{Node, RecipeNodeId};
 use crate::repetition::{Binders, KeptMember, Reaches};
 use crate::var::{Var, VarId};
 
-/// **A document's nodes, its variables, or their names**: the map they
-/// are to every reader, written in place only through
-/// [`Doc::nodes_mut`], [`Doc::vars_mut`] and [`Doc::var_names_mut`].
+/// **A document's nodes, its variables, or the names of either**: the map
+/// they are to every reader, written in place only through
+/// [`Doc::nodes_mut`], [`Doc::vars_mut`], [`Doc::var_names_mut`] and
+/// [`Doc::labels_mut`].
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Table<K, V>(BTreeMap<K, V>);
 
@@ -62,6 +69,15 @@ pub(crate) fn derivations() -> usize {
     DERIVED.with(core::cell::Cell::get)
 }
 
+/// **What a reader makes of a whole document**, kept with the document
+/// ([`Doc::reading`]): an answer in the reader's own words, which this
+/// crate cannot derive. It reads the nodes, the variables, their names
+/// and the labels; it would go stale over anything else.
+pub trait KeptReading<P>: Any + Send + Sync {
+    /// The reading of `doc`.
+    fn of(doc: &Doc<P>) -> Self;
+}
+
 /// A chain's members, or `None` where a count does not evaluate.
 type Listed = Option<Vec<KeptMember>>;
 
@@ -93,6 +109,8 @@ pub(crate) struct Kept {
     /// ([`Doc::members`]), each chain's listed the first time it is asked
     /// for.
     pub(crate) members: OnceLock<BTreeMap<Vec<VarId>, OnceLock<Listed>>>,
+    /// One of each type of reading asked for ([`Doc::reading`]).
+    readings: Mutex<Vec<Arc<dyn Any + Send + Sync>>>,
 }
 
 impl Clone for Kept {
@@ -131,6 +149,25 @@ impl<P> Doc<P> {
     pub(crate) fn var_names_mut(&mut self) -> &mut BTreeMap<VarId, VarName> {
         self.kept = Kept::default();
         &mut self.var_names.0
+    }
+
+    /// The nodes' labels, to write: every table kept of the document goes.
+    pub(crate) fn labels_mut(&mut self) -> &mut BTreeMap<RecipeNodeId, Label> {
+        self.kept = Kept::default();
+        &mut self.labels.0
+    }
+
+    /// **This document's `R`**, made the first time it is asked for.
+    pub fn reading<R: KeptReading<P>>(&self) -> Arc<R> {
+        let readings = || (self.kept.readings.lock()).unwrap_or_else(PoisonError::into_inner);
+        let kept = (readings().iter()).find_map(|kept| Arc::clone(kept).downcast().ok());
+        kept.unwrap_or_else(|| {
+            derived();
+            // Made with the lock let go: a reading may ask for another.
+            let made = Arc::new(R::of(self));
+            readings().push(Arc::clone(&made) as _);
+            made
+        })
     }
 
     /// The variables `node` defines, each with its port, in port order.
@@ -217,9 +254,19 @@ mod tests {
         edited(doc, &DocEdit::DeclareVar { name, def })
     }
 
+    /// The labels and the names, as a reader keeps them.
+    struct Labelled(String);
+
+    impl super::KeptReading<ProfileProgram> for Labelled {
+        fn of(doc: &Doc<ProfileProgram>) -> Self {
+            Self(format!("{:?} {:?}", doc.labels(), doc.ids()))
+        }
+    }
+
     /// Every question a kept table answers, asked of the whole of `doc`.
     fn answers(doc: &Doc<ProfileProgram>) -> Vec<String> {
         let mut said = vec![format!("{:?}", doc.nominal_env())];
+        said.push(doc.reading::<Labelled>().0.clone());
         for id in doc.ids() {
             said.push(format!(
                 "{id:?} {:?} {:?} {:?} {:?} {:?}",
@@ -241,13 +288,13 @@ mod tests {
     }
 
     /// **A document written in place answers for what it now holds**: by
-    /// each of the three doors a table is written through, every answer
+    /// each of the four doors a table is written through, every answer
     /// is the one a document never asked before gives. Red for a door
     /// that leaves the tables standing.
     #[test]
     fn a_write_renews_every_answer() {
         type Write = fn(&mut Doc<ProfileProgram>);
-        let writes: [(&str, Write); 3] = [
+        let writes: [(&str, Write); 4] = [
             ("nodes", |doc| {
                 let last = *doc.ids().last().expect("a node");
                 doc.nodes_mut().remove(&last);
@@ -261,6 +308,11 @@ mod tests {
             ("names", |doc| {
                 let read = doc.var_named("read").expect("declared");
                 doc.var_names_mut().remove(&read);
+            }),
+            ("labels", |doc| {
+                let first = *doc.ids().first().expect("a node");
+                let label = crate::Label::new("inlet").expect("a label");
+                doc.labels_mut().insert(first, label);
             }),
         ];
         for (table, write) in writes {
@@ -281,7 +333,7 @@ mod tests {
     #[test]
     fn a_question_of_every_node_builds_its_tables_once() {
         type Ask = fn(&Doc<ProfileProgram>, RecipeNodeId);
-        let of_nodes: [(&str, Ask); 5] = [
+        let of_nodes: [(&str, Ask); 6] = [
             ("outputs", |doc, id| drop(doc.outputs(id))),
             ("node_space", |doc, id| {
                 doc.node_space(id);
@@ -293,6 +345,7 @@ mod tests {
             ("read_index", |doc, id| {
                 let _ = doc.read_index().read_by(id);
             }),
+            ("reading", |doc, _| drop(doc.reading::<Labelled>())),
         ];
         type AskVar = fn(&Doc<ProfileProgram>, VarId);
         let of_vars: [(&str, AskVar); 3] = [

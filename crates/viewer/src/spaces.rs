@@ -10,7 +10,9 @@
 
 use std::collections::BTreeMap;
 
-use pncad::document::{Doc, Node, ProfileProgram, RecipeNodeId, Said, Sentence, Speaker, VarId};
+use pncad::document::{
+    Doc, KeptReading, Node, ProfileProgram, RecipeNodeId, Said, Sentence, Speaker, VarId,
+};
 
 use crate::display::SpaceToggles;
 
@@ -33,7 +35,7 @@ pub struct Stands {
 }
 
 /// **A space's name, in its one home**: a space with neither name nor
-/// label is said by what stands in it ([`unnamed`]), `the space of
+/// label is said by what stands in it, `the space of
 /// Extrude 1`, and an empty one by its kind, `Space`. Two that would read
 /// alike are numbered in the document's order, `space 2 of pin` and
 /// `Space 2`, as two copies of one body are ([`crate::nodes::called`]).
@@ -41,66 +43,72 @@ pub struct Stands {
 /// document is at hand. Any other space reads as its document says it.
 pub(crate) fn name_of(doc: &Doc<ProfileProgram>, space: VarId) -> Sentence {
     let by = Speaker::of(doc);
-    let spoken = || Said(&doc.spoken_space(space), by).sentence();
-    if space == VarId::WORLD || doc.var_name(space).is_some() {
-        return spoken();
-    }
-    let unnamed = unnamed(doc);
-    let Some(&(_, of)) = unnamed.iter().find(|(at, _)| *at == space) else {
-        return spoken();
-    };
-    let said = |of: Option<RecipeNodeId>| of.map(|node| crate::nodes::name_of(doc, node));
-    let own = said(of);
-    let alike: Vec<VarId> = (unnamed.iter())
-        .filter(|(_, of)| said(*of) == own)
-        .map(|&(at, _)| at)
-        .collect();
-    let nth = (alike.iter().position(|&at| at == space))
-        .filter(|_| alike.len() > 1)
-        .map(|at| at + 1);
-    match (of, nth) {
-        (Some(of), None) => pncad::document::sentence!("the space of ", by.node(of)),
-        (Some(of), Some(nth)) => {
-            pncad::document::sentence!(format!("space {nth} of "), by.node(of))
+    match doc.reading::<Spaces>().unnamed.get(&space) {
+        None => Said(&doc.spoken_space(space), by).sentence(),
+        Some((Some(of), None)) => pncad::document::sentence!("the space of ", by.node(*of)),
+        Some((Some(of), Some(nth))) => {
+            pncad::document::sentence!(format!("space {nth} of "), by.node(*of))
         }
-        (None, None) => EMPTY.into(),
-        (None, Some(nth)) => format!("{EMPTY} {nth}").into(),
+        Some((None, None)) => EMPTY.into(),
+        Some((None, Some(nth))) => format!("{EMPTY} {nth}").into(),
     }
 }
 
 /// An empty space's kind, said.
 const EMPTY: &str = "Space";
 
-/// **The spaces with neither name nor label, in the document's order**,
-/// each with what stands in it: a construction's its construction, and a
-/// `new_space()` the first body placed into it, `None` for one that is
-/// empty.
-fn unnamed(doc: &Doc<ProfileProgram>) -> Vec<(VarId, Option<RecipeNodeId>)> {
-    let standing = doc.spaces();
-    doc.ids()
-        .into_iter()
-        .filter_map(|node| {
-            if !matches!(doc.node(node), Some(Node::Space)) {
-                let own = *standing.get(&node)?;
-                return (doc.operation_of(own) == Some(node)).then_some((own, Some(node)));
-            }
-            let space = doc.outputs(node).first().copied()?;
-            (doc.label(node).is_none()).then(|| (space, first_placed(doc, &standing, space)))
-        })
-        .filter(|&(space, _)| doc.var_name(space).is_none())
-        .collect()
+/// **Every space by what stands in it**, once for a document
+/// ([`Doc::reading`]): which of the spaces that read alike one is, is a
+/// question about them all.
+struct Spaces {
+    /// The first body placed into each space, in the document's order.
+    first: BTreeMap<VarId, RecipeNodeId>,
+    /// The spaces with neither name nor label, each with what stands in
+    /// it (a construction's its construction, a `new_space()`'s the first
+    /// body placed into it, `None` for one that is empty) and, where
+    /// others read alike, its 1-based position among them in the
+    /// document's order.
+    unnamed: BTreeMap<VarId, (Option<RecipeNodeId>, Option<usize>)>,
 }
 
-/// **The first body placed into `space`**, in the document's order, each
-/// standing as `standing` says ([`Doc::spaces`]); `None` where none is.
-fn first_placed(
-    doc: &Doc<ProfileProgram>,
-    standing: &BTreeMap<RecipeNodeId, VarId>,
-    space: VarId,
-) -> Option<RecipeNodeId> {
-    doc.copies()
-        .into_iter()
-        .find(|copy| standing.get(copy) == Some(&space))
+impl KeptReading<ProfileProgram> for Spaces {
+    fn of(doc: &Doc<ProfileProgram>) -> Self {
+        let mut first = BTreeMap::new();
+        for copy in doc.copies() {
+            if let Some(space) = doc.node_space(copy) {
+                first.entry(space).or_insert(copy);
+            }
+        }
+        let mut alike: BTreeMap<_, Vec<(VarId, Option<RecipeNodeId>)>> = BTreeMap::new();
+        for node in doc.ids() {
+            let made = matches!(doc.node(node), Some(Node::Space));
+            let space = if made {
+                doc.outputs(node).first().copied()
+            } else {
+                (doc.node_space(node)).filter(|&own| doc.operation_of(own) == Some(node))
+            };
+            let named =
+                |space| doc.var_name(space).is_some() || (made && doc.label(node).is_some());
+            let Some(space) = space.filter(|&space| !named(space)) else {
+                continue;
+            };
+            let of = if made {
+                first.get(&space).copied()
+            } else {
+                Some(node)
+            };
+            let read = of.map(|node| crate::nodes::name_of(doc, node));
+            alike.entry(read).or_default().push((space, of));
+        }
+        let unnamed = (alike.into_values())
+            .flat_map(|alike| {
+                let several = alike.len() > 1;
+                (alike.into_iter().enumerate())
+                    .map(move |(at, (space, of))| (space, (of, several.then_some(at + 1))))
+            })
+            .collect();
+        Self { first, unnamed }
+    }
 }
 
 impl Stands {
@@ -169,9 +177,8 @@ impl Stands {
         }
         let owner = doc.operation_of(self.space).map(|node| {
             let made = matches!(doc.node(node), Some(Node::Space));
-            made.then(|| first_placed(doc, &doc.spaces(), self.space))
-                .flatten()
-                .unwrap_or(node)
+            let first = (doc.reading::<Spaces>().first.get(&self.space)).copied();
+            first.filter(|_| made).unwrap_or(node)
         });
         let mut said = if owner == Some(node) {
             let mut said = Sentence::from("in its own space");

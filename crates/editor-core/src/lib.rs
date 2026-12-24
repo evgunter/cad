@@ -39,6 +39,7 @@ mod finding;
 pub mod formula;
 pub mod ident;
 mod kept;
+pub use kept::KeptReading;
 pub mod label;
 pub mod mate;
 /// The E11.1 Monte-Carlo ADVISORY estimator lane (ruling Q3): pure f64
