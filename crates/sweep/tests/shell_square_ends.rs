@@ -12,7 +12,8 @@ use core::f64::consts::PI;
 use geom_core::{Point2, Tol};
 use sweep::Revolution;
 use sweep::test_support::{finished, prism, revolved_about_y};
-use topo::{AtRestBody, FaceKey, ShellError};
+use topo::test_support::meeting::{Pose, posed_box};
+use topo::{AtRestBody, Body, FaceKey, ShellError};
 
 type Flat = [(f64, f64)];
 
@@ -369,4 +370,236 @@ fn a_wedge_with_a_leaning_round_wall_opens_with_an_upright_stretch() {
             opens(&what, &body, &top(&body, h + up), t, whole - hollow);
         }
     }
+}
+
+/// The prism of `outline` (metres, with bulges) from the floor up to the
+/// plane `z = up + k·x` where `along_x`, else `z = up + k·y`.
+fn slanted(outline: Vec<(Point2<f64>, f64)>, up: f64, k: f64, along_x: bool) -> AtRestBody<f64> {
+    let (axis, turn) = if along_x {
+        ([0.0, 1.0, 0.0], -k.atan())
+    } else {
+        ([1.0, 0.0, 0.0], k.atan())
+    };
+    let bar = prism(outline, 4.0 * up, Tol::witness());
+    cut_below(bar, &Pose::turn("slanted", axis, turn, [0.0, 0.0, up]))
+}
+
+/// `outline` (metres) turned about `y` and cut by `y = up + k·(−z)`.
+fn turned(outline: &Flat, up: f64, k: f64) -> AtRestBody<f64> {
+    let outline = outline
+        .iter()
+        .map(|&(x, y)| (Point2::new(x, y), 0.0))
+        .collect();
+    let bar = revolved_about_y(outline, Revolution::Full, Tol::witness());
+    let slant = Pose::turn(
+        "slanted",
+        [1.0, 0.0, 0.0],
+        k.atan() - PI / 2.0,
+        [0.0, up, 0.0],
+    );
+    cut_below(bar, &slant)
+}
+
+/// What is left of `bar` below the plane `z = 0` posed by `pose`.
+fn cut_below(bar: Body<f64>, pose: &Pose) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let below = [(-0.2, 0.2), (-0.2, 0.2), (-0.2, 0.0)];
+    let below = posed_box("below the cut", below, pose, tol);
+    let cut = topo::intersect(&finished("the bar", bar, tol), &below, tol).expect("the cut");
+    let cut = cut.body().expect("one body").body.clone();
+    finished("the slanted bar", Body::clone(&cut), tol)
+}
+
+/// The mouth of [`slanted`]: its one plane square to no axis.
+fn slanted_mouth(body: &AtRestBody<f64>) -> Vec<FaceKey> {
+    body.faces()
+        .map(|(face, _)| face)
+        .filter(|&face| match body.face_surface(face) {
+            Ok(geom::Surface::Plane { frame }) => {
+                let axis = frame.axis();
+                let level = [axis.x, axis.y, axis.z].map(f64::abs);
+                level.into_iter().all(|c| c < 0.999)
+            }
+            _ => false,
+        })
+        .collect()
+}
+
+/// `outline` in millimetres.
+fn drawn(outline: &[(f64, f64, f64)]) -> Vec<(Point2<f64>, f64)> {
+    outline
+        .iter()
+        .map(|&(x, y, bulge)| (Point2::new(x * 1e-3, y * 1e-3), bulge))
+        .collect()
+}
+
+/// The bulge of an arc that turns by `angle`.
+fn turning(angle: f64) -> f64 {
+    (angle / 4.0).tan()
+}
+
+/// The area of the polygon `ring` and its centroid.
+fn moments(ring: &Flat) -> (f64, (f64, f64)) {
+    let (mut area, mut x, mut y) = (0.0, 0.0, 0.0);
+    for (i, a) in ring.iter().enumerate() {
+        let b = ring[(i + 1) % ring.len()];
+        let cross = a.0 * b.1 - b.0 * a.1;
+        area += cross / 2.0;
+        x += (a.0 + b.0) * cross / 6.0;
+        y += (a.1 + b.1) * cross / 6.0;
+    }
+    (area, (x / area, y / area))
+}
+
+/// **A round bar with a slanted mouth**: the wall's lean passes through
+/// square twice on the way round. Each point of the end stands as high as
+/// the mouth's edge outside it, so round the bar the slant cancels.
+#[test]
+fn a_round_bar_with_a_slanted_mouth_opens() {
+    let (r, up, t, k) = (0.01_f64, 0.03, 0.002, 10_f64.to_radians().tan());
+    let body = turned(
+        &[(0.0, 0.0), (r, 0.0), (r, 4.0 * up), (0.0, 4.0 * up)],
+        up,
+        k,
+    );
+    let inner = r - t;
+    let want = PI * ((r * r - inner * inner) * up + inner * inner * t);
+    opens("round bar", &body, &slanted_mouth(&body), t, want);
+}
+
+/// **A half-round bar with a slanted mouth.** The flat wall's end is level
+/// across the wall and the round one's rises along its own normals, so they
+/// part inside the crease, and an upright step stands between them.
+#[test]
+fn a_half_round_bar_with_a_slanted_mouth_opens() {
+    let (r, up, t, k) = (0.02_f64, 0.03, 0.002, 20_f64.to_radians().tan());
+    let outline = drawn(&[(0., -20., turning(PI)), (0., 20., 0.)]);
+    let inner = r - t;
+    // The inner walls meet at `(t, reach)`, at `at` from the `x` axis.
+    let reach = (inner * inner - t * t).sqrt();
+    let at = reach.atan2(t);
+    // The step, from the crease `(0, r)` to there, at `angle`.
+    let step = |angle: f64| {
+        let m = (r - reach, t);
+        m.1 * r / (m.0 * angle.cos() + m.1 * angle.sin())
+    };
+    let floor = (inner * inner * at - t * reach) * t;
+    // The round wall's end over the ground, `rise` its height's part that
+    // turns with the angle.
+    let round = |rise: &dyn Fn(f64) -> f64| {
+        let over = |inside: &dyn Fn(f64) -> f64, a: f64, b: f64| {
+            integral(|q| (up + rise(q)) * (r * r - inside(q).powi(2)) / 2.0, a, b)
+        };
+        2.0 * (over(&|_| inner, 0.0, at) + over(&step, at, PI / 2.0))
+    };
+    let flat = t * (r + reach) * up;
+    for (along_x, rise) in [(true, k), (false, 0.0)] {
+        let body = slanted(outline.clone(), up, k, along_x);
+        // Along `y` the slant cancels between the halves.
+        let want = flat + floor + round(&|q| rise * r * q.cos());
+        let what = format!("half-round bar, slanted along x: {along_x}");
+        opens(&what, &body, &slanted_mouth(&body), t, want);
+    }
+}
+
+/// **A bar with a round rib and a slanted mouth.** Where the rib leaves the
+/// flat side the wall turns into the opening, so the rib's inner side runs
+/// on past its outer one, and its end with it.
+#[test]
+fn a_ribbed_bar_with_a_slanted_mouth_opens() {
+    let (r, c, t, up, k) = (8.0_f64, 3.0, 2.0, 30.0, 20_f64.to_radians().tan());
+    let (inner, foot) = (r - t, (r * r - c * c).sqrt());
+    let root = (inner * inner - (c - t).powi(2)).sqrt();
+    let body = slanted(
+        drawn(&[
+            (-20., 0., 0.),
+            (-foot, 0., turning(2.0 * (c / r).acos())),
+            (foot, 0., 0.),
+            (20., 0., 0.),
+            (20., 20., 0.),
+            (-20., 20., 0.),
+        ]),
+        up * 1e-3,
+        k,
+        false,
+    );
+    // Each flat side's end stands as high as the mouth's edge outside it.
+    let side = |ring: &Flat, y: Option<f64>| {
+        let (area, centre) = moments(ring);
+        area * (up + k * y.unwrap_or(centre.1))
+    };
+    let flats = 2.0 * side(&[(-20., 0.), (-foot, 0.), (-root, t), (-18., t)], Some(0.0))
+        + 2.0 * side(&[(18., t), (20., 0.), (20., 20.), (18., 18.)], None)
+        + side(
+            &[(-18., 18.), (18., 18.), (20., 20.), (-20., 20.)],
+            Some(20.0),
+        );
+    // The rib, by the angle from straight down.
+    let (leaves, ends) = ((c / r).acos(), ((c - t) / inner).acos());
+    let high = |q: f64| up + k * (c - r * q.cos());
+    // The step from the rib's foot to its root, at the angle `q`.
+    let step = |q: f64| {
+        let (dx, dy) = (root - foot, t);
+        (foot * dy + c * dx) / (q.sin() * dy + q.cos() * dx)
+    };
+    let rib = 2.0
+        * (integral(|q| high(q) * (r * r - inner * inner) / 2.0, 0.0, leaves)
+            + integral(
+                |q| high(q) * (step(q).powi(2) - inner * inner) / 2.0,
+                leaves,
+                ends,
+            ));
+    let floor = t * (36.0 * 16.0 + inner * inner * ends - (c - t) * root);
+    let want = (flats + rib + floor) * 1e-9;
+    opens("ribbed bar", &body, &slanted_mouth(&body), t * 1e-3, want);
+}
+
+/// **A tapered cup with a slanted mouth**, which its cone's cut ends along:
+/// the wall widens toward the mouth, or narrows.
+///
+/// The wall is measured by its own normals: at the distance `s` from the
+/// apex along a ruling and `d` in from the face it is `s·sin β − d·cos β`
+/// from the axis, which is also what a small box there measures.
+fn tapered(widens: bool) {
+    let (foot, up, t, k) = (0.016_f64, 0.03, 0.002, 10_f64.to_radians().tan());
+    let slope = 0.2_f64;
+    let (sin, cos) = slope.atan().sin_cos();
+    let way = if widens { 1.0 } else { -1.0 };
+    let high = 2.0 * up;
+    let body = turned(
+        &[
+            (0.0, 0.0),
+            (foot, 0.0),
+            (foot + way * slope * high, high),
+            (0.0, high),
+        ],
+        up,
+        k,
+    );
+    // The apex is this far from the floor, below it or above.
+    let apex = foot / slope;
+    let end = |turn: f64| (apex + way * up) / (cos - way * k * sin * turn.cos());
+    let wall = |turn: f64| {
+        let along = |d: f64| {
+            let floor = (apex + way * t - d * sin) / cos;
+            let (e, f) = (end(turn), floor);
+            way * (sin * (e * e - f * f) / 2.0 - d * cos * (e - f))
+        };
+        integral(along, 0.0, t)
+    };
+    let mean = foot + way * slope * t / 2.0;
+    let floor = PI * t * (mean * mean + (slope * t).powi(2) / 12.0);
+    let want = floor + integral(wall, 0.0, 2.0 * PI);
+    let what = format!("tapered cup, widens: {widens}");
+    opens(&what, &body, &slanted_mouth(&body), t, want);
+}
+
+#[test]
+fn a_cup_that_widens_to_a_slanted_mouth_opens() {
+    tapered(true);
+}
+
+#[test]
+fn a_cup_that_narrows_to_a_slanted_mouth_opens() {
+    tapered(false);
 }

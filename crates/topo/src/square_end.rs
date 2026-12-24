@@ -10,8 +10,8 @@
 //! an axis of the face's surface, the normal keeps one angle to that axis
 //! as it goes round, so the end turns about it too: a plane where the
 //! normal points at the axis, a cylinder where it runs along the axis, and
-//! a cone between. Along a slanted plane's cut of a cylinder it is a
-//! rational patch ([`patch`]). Along any other edge the end is a ruled
+//! a cone between. Along a slanted plane's cut of a cylinder or a cone it is a
+//! rational patch ([`Swept`]). Along any other edge the end is a ruled
 //! surface that no [`Surface`] kind states, and the edge is refused by its
 //! kind.
 
@@ -37,6 +37,12 @@ geom_core::decisions! {
         OutwardSide,
         /// An arc turns by less than a third of a full turn.
         ShortArc,
+        /// Which side of a cone's apex an edge or a plane is on.
+        Nappe,
+        /// Which way round a cone's axis an edge runs.
+        WaysRound,
+        /// An edge comes back to where it starts.
+        Closes,
     }
 }
 
@@ -49,9 +55,8 @@ pub(crate) struct SquareEnd<T: Real> {
     /// The end face's material side: its outward normal points across the
     /// edge, away from the face.
     pub(crate) sense: FaceSense,
-    /// The edge's curve carried to the wall's inner side, at its own
-    /// parameters, where the end is a patch ([`patch`]).
-    pub(crate) inner: Option<Curve3<T>>,
+    /// What the end is a patch of, where it is one.
+    pub(crate) swept: Option<Swept<T>>,
 }
 
 /// Why an edge has no square end that a [`Surface`] kind states.
@@ -114,6 +119,12 @@ pub(crate) fn square_end<T: Decide>(
         return patch(ellipse, (frame, radius.get()), sense, edge, thickness, band)
             .ok_or_else(no_kind);
     }
+    if let (Curve3::Ellipse(ellipse), Surface::Cone { frame, half_angle }) = (edge.carrier, surface)
+    {
+        let leans = half_angle.get().sin_cos();
+        return cone_patch(ellipse, (frame, leans), sense, edge, thickness, band)
+            .ok_or_else(no_kind);
+    }
     let circle = edge.carrier.as_circle().ok_or_else(no_kind)?;
     let turn = Turn {
         circle,
@@ -158,15 +169,51 @@ pub(crate) fn flat<T: Real>(q: Point3<T>, outward: Vec3<T>, within: Vec3<T>) -> 
             frame: framed(q, UnitVec3::squared(outward), within),
         },
         sense: FaceSense::ALONG,
-        inner: None,
+        swept: None,
     }
 }
 
-/// **The end along a slanted cut of a cylinder**: the points of the ellipse
-/// each carried square to the cylinder's axis, toward it or away. That is
-/// one affine map of the ellipse, so the end between the ellipse and its
-/// image is a rational patch with the ellipse's own arcs for one row and
-/// their images for the other, and it is exact.
+/// What a patch end was made of.
+#[derive(Clone, Debug)]
+pub(crate) enum Swept<T: Real> {
+    /// Along a cylinder's cut.
+    Cylinder(SweptCylinder<T>),
+    /// Along a cone's cut, with the edge's curve carried to the wall's inner
+    /// side, over the edge's own interval but not at its parameters.
+    Cone(Curve3<T>),
+}
+
+impl<T: Decide> Swept<T> {
+    /// The edge's curve carried to the wall's inner side.
+    pub(crate) fn inner(&self) -> &Curve3<T> {
+        match self {
+            Self::Cylinder(of) => &of.inner,
+            Self::Cone(inner) => inner,
+        }
+    }
+}
+
+/// **The end along a slanted plane's cut of a cylinder**: the points of the
+/// ellipse each carried square to the cylinder's axis, toward it or away.
+/// That is one affine map of the ellipse, so the end between the ellipse
+/// and its image is a rational patch with the ellipse's own arcs for one
+/// row and their images for the other, and it is exact.
+#[derive(Clone, Debug)]
+pub(crate) struct SweptCylinder<T: Real> {
+    /// The ellipse, as the edge carries it.
+    outer: Curve3<T>,
+    /// The ellipse's centre and its plane's normal.
+    cut: (Point3<T>, Vec3<T>),
+    /// The cylinder's frame and radius.
+    frame: Frame<T>,
+    radius: T,
+    /// How much of a point's distance from the axis is left on the wall's
+    /// inner side.
+    kept: T,
+    /// `outer` carried to that side, at its own parameters.
+    inner: Curve3<T>,
+}
+
 fn patch<T: Decide>(
     ellipse: &geom::Ellipse<T>,
     (frame, radius): (&Frame<T>, T),
@@ -176,40 +223,7 @@ fn patch<T: Decide>(
     band: Band,
 ) -> Option<SquareEnd<T>> {
     let (centre, axis) = (ellipse.frame().origin(), frame.axis());
-    // How much of a point's distance from the axis is left inside.
     let kept = (radius - sense.signed(thickness)) / radius;
-    let inward = |p: Point3<T>| {
-        let from = p - frame.origin();
-        let along = axis * from.dot(axis);
-        frame.origin() + along + (from - along) * kept
-    };
-    let (from, to) = edge.span;
-    let turn = to - from;
-    let first = edge.carrier.eval(from) - centre;
-    // A quarter turn on, the way the edge runs.
-    let second = edge.carrier.eval(from + T::pi() * T::from_f64(0.5)) - centre;
-    let third = T::pi() * T::from_f64(2.0 / 3.0);
-    let short = decide(
-        SquareEndRead::ShortArc,
-        Margin::of((third - turn) * radius),
-        band,
-    );
-    let row = if matches!(short, Ok(Sign::Positive)) {
-        short_arc_row(centre, first, second, turn)
-    } else {
-        arc_row(centre, first, second, turn)
-    };
-    let one = |n: usize| core::num::NonZeroUsize::MIN.saturating_add(n - 1);
-    let bezier = |degree: usize| {
-        let ends = vec![(T::zero(), one(degree + 1)), (T::one(), one(degree + 1))];
-        geom_core::spline::Knots::new(ends, degree).ok()
-    };
-    let (along, across) = (bezier(row.len() - 1)?, bezier(1)?);
-    let (control, weights) = row
-        .into_iter()
-        .flat_map(|(p, w)| [(p, w), (inward(p), w)])
-        .unzip();
-    let net = geom::NurbsSurface::new(along, across, control, weights).ok()?;
     // The ellipse's principal directions stay square under the map, so
     // their images are the image's.
     let inner = {
@@ -225,55 +239,284 @@ fn patch<T: Decide>(
             geom_core::Size::new(u.norm()).ok()?,
             geom_core::Size::new(v.norm()).ok()?,
         );
-        let at = framed(inward(start), UnitVec3::squared(u.cross(v)), u);
+        let at = framed(
+            frame.origin() + carry(start - frame.origin()),
+            UnitVec3::squared(u.cross(v)),
+            u,
+        );
         Curve3::Ellipse(geom::Ellipse::anchored_at(at, sizes, phase))
     };
+    let swept = SweptCylinder {
+        outer: edge.carrier.clone(),
+        cut: (centre, ellipse.frame().axis()),
+        frame: frame.clone(),
+        radius,
+        kept,
+        inner,
+    };
     Some(SquareEnd {
-        surface: Surface::Nurbs(std::sync::Arc::new(net)),
+        surface: swept.surface(edge.span, band)?,
         // The chart's normal is `forward × −normal`.
         sense: FaceSense::of_same_sense(!edge.along),
-        inner: Some(inner),
+        swept: Some(Swept::Cylinder(swept)),
     })
 }
 
-/// **An arc of an ellipse under a third of a turn, as one rational
-/// quadratic**, as [`arc_row`]: its middle point is where the tangents at
-/// its ends meet, and its weight is the cosine of half the turn, at least a
-/// half here. What reads the patch costs more with each degree.
-fn short_arc_row<T: Real>(
-    centre: Point3<T>,
-    first: Vec3<T>,
-    second: Vec3<T>,
-    turn: T,
-) -> Vec<(Point3<T>, T)> {
-    let at = |angle: T| {
-        let (sin, cos) = angle.sin_cos();
-        first * cos + second * sin
-    };
-    let half = turn * T::from_f64(0.5);
-    let weight = half.cos();
-    vec![
-        (centre + first, T::one()),
-        (centre + at(half) / weight, weight),
-        (centre + at(turn), T::one()),
-    ]
+impl<T: Decide> SweptCylinder<T> {
+    /// `p`, a point of the wall's face, on the wall's inner side.
+    pub(crate) fn inward(&self, p: Point3<T>) -> Point3<T> {
+        let axis = self.frame.axis();
+        let from = p - self.frame.origin();
+        let along = axis * from.dot(axis);
+        self.frame.origin() + along + (from - along) * self.kept
+    }
+
+    /// The plane the inner side of the end is in.
+    pub(crate) fn inner_plane(&self) -> Surface<T> {
+        let Curve3::Ellipse(inner) = &self.inner else {
+            unreachable!("an ellipse's affine image is one")
+        };
+        Surface::Plane {
+            frame: inner.frame().clone(),
+        }
+    }
+
+    /// The patch over the ellipse's `span`. `None` where the arc has no
+    /// patch of one span.
+    pub(crate) fn surface(&self, (from, to): (T, T), band: Band) -> Option<Surface<T>> {
+        let centre = self.cut.0;
+        let turn = to - from;
+        let first = self.outer.eval(from) - centre;
+        // A quarter turn on, the way the edge runs.
+        let second = self.outer.eval(from + T::pi() * T::from_f64(0.5)) - centre;
+        let row = unit_arc(turn, self.radius, band)
+            .into_iter()
+            .map(|(x, y, w)| (centre + (first * x + second * y) / w, w));
+        let (along, across) = (bezier(row.len() - 1)?, bezier(1)?);
+        let (control, weights) = row.flat_map(|(p, w)| [(p, w), (self.inward(p), w)]).unzip();
+        let net = geom::NurbsSurface::new(along, across, control, weights).ok()?;
+        Some(Surface::Nurbs(std::sync::Arc::new(net)))
+    }
+
+    /// **The patch cut along the cylinder's axis** by the plane through
+    /// `from` and `to`, two points of it, from the one to the other.
+    ///
+    /// Where the outward normal is `n`, the end stands at the height `h(n)`,
+    /// affine in `n`, and the plane `m·p = e` meets the end's ruling at the
+    /// distance `e / m·n` from the axis. With `n` on its arc's rational
+    /// quadratic the curve is a rational quartic, and exact.
+    pub(crate) fn cut_upright(&self, from: Point3<T>, to: Point3<T>) -> Option<Curve3<T>> {
+        let f = T::from_f64;
+        let (o, axis) = (self.frame.origin(), self.frame.axis());
+        let radial = |p: Point3<T>| {
+            let d = p - o;
+            d - axis * d.dot(axis)
+        };
+        let (a, b) = (radial(from), radial(to));
+        let across = axis.cross(b - a).normalize();
+        let reach = across.dot(a);
+        let (m, e) = (across * reach, reach * reach);
+        let (n0, n1) = (a.normalize(), b.normalize());
+        let half = (n0 + n1) * f(0.5);
+        let cos = half.norm();
+        let normals = [n0, half / cos, n1];
+        let sizes = [T::one(), cos, T::one()];
+        // `m·N`, and the height over the axis's origin, `W·h`.
+        let lean = normals.map(|n| m.dot(n));
+        let (centre, square) = self.cut;
+        let rise = square.dot(axis);
+        let heights: [T; 3] = core::array::from_fn(|i| {
+            (square.dot(centre - o) * sizes[i] - self.radius * square.dot(normals[i])) / rise
+        });
+        let two = [T::one(), f(2.0), T::one()];
+        let four = [1.0, 4.0, 6.0, 4.0, 1.0].map(f);
+        let (control, weights) = (0..5_usize)
+            .map(|k| {
+                let mut at = Vec3::new(T::zero(), T::zero(), T::zero());
+                let mut weight = T::zero();
+                for i in k.saturating_sub(2)..=k.min(2) {
+                    let j = k - i;
+                    let share = two[i] * two[j] / four[k];
+                    at = at + (normals[i] * (e * sizes[j]) + axis * (lean[i] * heights[j])) * share;
+                    weight = weight + lean[i] * sizes[j] * share;
+                }
+                (o + at / weight, weight)
+            })
+            .unzip();
+        let curve = geom::NurbsCurve3::new(bezier(4)?, control, weights).ok()?;
+        Some(Curve3::Nurbs(std::sync::Arc::new(curve)))
+    }
 }
 
-/// **An arc of an ellipse as one rational quintic**, `turn` of it from the
-/// end `first` of a semi-diameter from `centre`, `second` the conjugate one:
-/// its control points and their weights.
+/// **Where a cylinder or a cone leans farthest toward `up`** along its cut
+/// by the plane through `on` square to `up`: the point of the cut whose
+/// outward normal is nearest `up`. `None` for any other surface.
+pub(crate) fn steepest<T: Real>(
+    (surface, sense): (&Surface<T>, FaceSense),
+    on: Point3<T>,
+    up: Vec3<T>,
+) -> Option<Point3<T>> {
+    let level = |frame: &Frame<T>| {
+        let axis = frame.axis();
+        let toward = (up - axis * up.dot(axis)).normalize();
+        (axis, sense.signed(toward))
+    };
+    let (from, along) = match surface {
+        Surface::Cylinder { frame, radius } => {
+            let (axis, n) = level(frame);
+            (frame.origin() + n * radius.get(), axis)
+        }
+        Surface::Cone { frame, half_angle } => {
+            let (axis, n) = level(frame);
+            let nappe = axis * (on - frame.origin()).dot(axis);
+            let (sin, cos) = half_angle.get().sin_cos();
+            (frame.origin(), nappe.normalize() * cos + n * sin)
+        }
+        _ => return None,
+    };
+    Some(from + along * ((on - from).dot(up) / along.dot(up)))
+}
+
+/// The knots of one polynomial piece over the unit interval.
+fn bezier<T: Decide>(degree: usize) -> Option<geom_core::spline::Knots<T>> {
+    let all = core::num::NonZeroUsize::MIN.saturating_add(degree);
+    let ends = vec![(T::zero(), all), (T::one(), all)];
+    geom_core::spline::Knots::new(ends, degree).ok()
+}
+
+/// **The end along a slanted plane's cut of a cone**, closed or not.
 ///
-/// The unit circle's point at the angle `2·arg q` is `q² / |q|²`, and here
-/// `q` is the quadratic with the control points `1`, `e^{iα/4}`, `e^{iα/2}`
-/// for the turn `α`, so the point runs over the whole turn at once and the
-/// weights, `|q|²`'s raised one degree, are positive up to a full one. One
-/// span has no joint, and a face's surface may not have a crease.
-fn arc_row<T: Real>(
-    centre: Point3<T>,
-    first: Vec3<T>,
-    second: Vec3<T>,
-    turn: T,
-) -> Vec<(Point3<T>, T)> {
+/// At the azimuth whose level direction is `n`, the cone's ruling runs from
+/// the apex `a` along `d = w·cos β + n·sin β`, and its outward normal is
+/// `n·cos β − w·sin β`. The plane `m·(p − c) = 0` meets the ruling at
+/// `d·k / m·d` from the apex, `k = m·(c − a)`. With `n` rational of degree
+/// `q` along its arc, the edge and its image are both rational of degree
+/// `2q` over one weight, and the patch between them is exact.
+fn cone_patch<T: Decide>(
+    ellipse: &geom::Ellipse<T>,
+    (frame, (sin, cos)): (&Frame<T>, (T, T)),
+    sense: FaceSense,
+    edge: &EndEdge<'_, T>,
+    thickness: T,
+    band: Band,
+) -> Option<SquareEnd<T>> {
+    let (apex, axis) = (frame.origin(), frame.axis());
+    let (from, to) = edge.span;
+    // The nappe the edge is on, as the side of the apex its axis points to.
+    let height = (edge.carrier.eval(from) - apex).dot(axis);
+    let axis = match decide(SquareEndRead::Nappe, Margin::of(height), band) {
+        Ok(Sign::Positive) => axis,
+        Ok(Sign::Negative) => -axis,
+        _ => return None,
+    };
+    let level = |t: T| {
+        let d = edge.carrier.eval(t) - apex;
+        let d = d - axis * d.dot(axis);
+        (d.normalize(), d.norm())
+    };
+    let ((first, radius), (last, _)) = (level(from), level(to));
+    // The way round the axis the edge runs, and the quarter turn that way.
+    let runs = axis.cross(first).dot(edge.carrier.deriv(from));
+    let second = match decide(SquareEndRead::WaysRound, Margin::of(runs), band) {
+        Ok(Sign::Positive) => axis.cross(first),
+        Ok(Sign::Negative) => first.cross(axis),
+        _ => return None,
+    };
+    let full = T::pi() * T::from_f64(2.0);
+    let closes = (edge.carrier.eval(to) - edge.carrier.eval(from)).norm();
+    let turn = if matches!(
+        decide(SquareEndRead::Closes, Margin::of(closes), band),
+        Ok(Sign::Zero)
+    ) {
+        full
+    } else {
+        // Half a turn from the arc's far side, so the cut is off the arc.
+        let (x, y) = (-last.dot(first), -last.dot(second));
+        T::pi() + y.atan2(x)
+    };
+    let (centre, square) = (ellipse.frame().origin(), ellipse.frame().axis());
+    let k = square.dot(centre - apex);
+    // The plane's normal turned so that it meets the edge's own rulings.
+    let (square, k) = match decide(SquareEndRead::Nappe, Margin::of(k), band) {
+        Ok(Sign::Positive) => (square, k),
+        Ok(Sign::Negative) => (-square, -k),
+        _ => return None,
+    };
+    let carry = sense.signed(thickness);
+    let rows: Vec<_> = unit_arc(turn, radius, band)
+        .into_iter()
+        .map(|(x, y, w)| {
+            let n = first * x + second * y;
+            let ruling = axis * (cos * w) + n * sin;
+            let normal = n * cos - axis * (sin * w);
+            (w, ruling, normal, square.dot(ruling))
+        })
+        .collect();
+    let q = rows.len() - 1;
+    // The binomial coefficients of each degree.
+    let choose = |n: usize| {
+        let mut row = vec![1.0_f64];
+        for _ in 0..n {
+            let inside = row.windows(2).map(|pair| pair[0] + pair[1]);
+            row = [1.0].into_iter().chain(inside).chain([1.0]).collect();
+        }
+        row
+    };
+    let (each, both) = (choose(q), choose(2 * q));
+    let (mut outer, mut inner, mut weights) = (Vec::new(), Vec::new(), Vec::new());
+    for at in 0..=2 * q {
+        let zero = Vec3::new(T::zero(), T::zero(), T::zero());
+        let (mut weight, mut out, mut back) = (T::zero(), zero, zero);
+        for i in at.saturating_sub(q)..=at.min(q) {
+            let j = at - i;
+            let share = T::from_f64(each[i] * each[j] / both[at]);
+            weight = weight + rows[i].0 * rows[j].3 * share;
+            out = out + rows[i].1 * (rows[j].0 * k * share);
+            back = back + rows[i].2 * (rows[j].3 * carry * share);
+        }
+        outer.push(apex + out / weight);
+        inner.push(apex + (out - back) / weight);
+        weights.push(weight);
+    }
+    let control = outer
+        .into_iter()
+        .zip(&inner)
+        .flat_map(|(p, &back)| [p, back])
+        .collect();
+    let twice = weights.iter().flat_map(|&w| [w, w]).collect();
+    let net = geom::NurbsSurface::new(bezier(2 * q)?, bezier(1)?, control, twice).ok()?;
+    let all = core::num::NonZeroUsize::MIN.saturating_add(2 * q);
+    let knots = geom_core::spline::Knots::new(vec![(from, all), (to, all)], 2 * q).ok()?;
+    let inner = geom::NurbsCurve3::new(knots, inner, weights).ok()?;
+    Some(SquareEnd {
+        surface: Surface::Nurbs(std::sync::Arc::new(net)),
+        sense: FaceSense::of_same_sense(!edge.along),
+        swept: Some(Swept::Cone(Curve3::Nurbs(std::sync::Arc::new(inner)))),
+    })
+}
+
+/// **The unit circle's arc from `(1, 0)` through `turn`, as one rational
+/// piece**: its homogeneous control points `(x, y, w)`, every weight
+/// positive. A quadratic under a third of a turn, whose middle point is
+/// where the tangents at its ends meet, with a weight of at least a half;
+/// a quintic to a full turn. What reads a patch costs more with each
+/// degree. `radius` is the arc's size, which the third is decided at.
+fn unit_arc<T: Decide>(turn: T, radius: T, band: Band) -> Vec<(T, T, T)> {
+    let third = T::pi() * T::from_f64(2.0 / 3.0);
+    let short = decide(
+        SquareEndRead::ShortArc,
+        Margin::of((third - turn) * radius),
+        band,
+    );
+    if matches!(short, Ok(Sign::Positive)) {
+        let (sin, cos) = turn.sin_cos();
+        let (half_sin, half_cos) = (turn * T::from_f64(0.5)).sin_cos();
+        return vec![
+            (T::one(), T::zero(), T::one()),
+            (half_cos, half_sin, half_cos),
+            (cos, sin, T::one()),
+        ];
+    }
     let f = T::from_f64;
     let (sin, cos) = (turn * f(0.25)).sin_cos();
     let q = (cos, sin);
@@ -300,7 +543,7 @@ fn arc_row<T: Real>(
             };
             let weight = blend(&|j| size[j]);
             let (x, y) = (blend(&|j| square[j].0), blend(&|j| square[j].1));
-            (centre + (first * x + second * y) / weight, weight)
+            (x, y, weight)
         })
         .collect()
 }
@@ -374,7 +617,7 @@ impl<T: Decide> Turn<'_, T> {
                     radius: held,
                 },
                 sense: self.sense(radial)?,
-                inner: None,
+                swept: None,
             });
         }
         // The normal through `q` meets the axis at the apex, and the cone
@@ -393,7 +636,7 @@ impl<T: Decide> Turn<'_, T> {
                 half_angle,
             },
             sense: self.sense(radial * s.abs() - opens.get() * c.abs())?,
-            inner: None,
+            swept: None,
         })
     }
 }

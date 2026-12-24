@@ -219,159 +219,59 @@
 //!
 //! **The rows are HISTORICAL.** A result key a row names may have died
 //! in a LATER step: a designated face's inner twin is recorded when the
-//! cavity is grafted and is then killed by the rim surgery's `kfmrh`.
+//! cavity is grafted, and is killed when the rim is cut.
 //! Every such death is listed in [`ShellRetired`] — in every arena the
 //! record names and in the two it only implies, so its faces, edges,
 //! vertices, loops, surfaces and shells together are exactly what the
 //! construction retired — and a consumer reads `live = recorded − dead`
 //! rather than assuming every row resolves.
 //!
-//! **Loops are handles, not emitter targets.** [`RimNaming::ring`] and
-//! [`HoleRim::ring`] are RESULT loop keys, and the document layer mints
-//! no `StableName` for a loop; a rim's anchor is its `ring_edges` /
-//! `ring_vertices`, whose source columns are operand edges and vertices.
-//! A hole's loop in particular is a result key on every operand and an
-//! operand key on only some — an extruded holed slab's mouth or a
-//! revolve's annular cap carries its ring already, while a cap whose
-//! hole is joined to its outer cycle by a slit has none until `kemr`
-//! mints one during the chart reduction.
-//!
 //! # The opened arm
 //!
-//! `shell_open(body, t, open_faces)` is the sealed construction plus
-//! rim surgery, and it composes rather than inventing:
+//! `shell_open(body, t, open_faces)` is the wall of the faces that stay
+//! (`crates/geom-brep/README.md`, O4, *Opened*). It is the sealed
+//! construction, whose rims are then cut:
 //!
-//! 1. the sealed shell as above, each designated CHART staying where it
-//!    is: it is no wall. The doors find every edge and corner of the cavity
-//!    where the moved walls meet it, so the walls run up to the designated
-//!    face and the cavity's counterpart of it lies on it;
+//! 1. the sealed shell as above. A designated chart is no wall, so it goes
+//!    in only as far as the finished cavity does there
+//!    ([`opening_depths`]): the deepest inner edge of the ends beside it,
+//!    and not at all beside walls that are upright or lean out;
 //! 2. the clearance and crossing gates, which therefore read the walls as
 //!    the result has them;
-//! 3. both charts reduced to ONE face carrying disjoint cycles
-//!    ([`canonicalize_chart`]) — except the surviving side of a
-//!    periodic chart, which keeps its faces (below, "A curved
-//!    designated face");
-//! 4. `kfmrh` on the pair: the cavity counterpart dies, its outer loop
-//!    becomes a RING of the designated face, and the cavity shell fuses
-//!    into the outer one. A counterpart HOLE is promoted to its own rim
-//!    face first (`mfkrh`) and collects the designated face's matching
-//!    hole after (`ring_move`).
+//! 3. each opened region, and its twin on the cavity, made one bare face,
+//!    the cavity's rim moved to where each wall's end meets it, and the
+//!    band between the two sides cut into one face for each end (the module
+//!    `rim`). No surface of an opened face is read there, so it does not
+//!    matter whether the faces beside the opening meet it smoothly or at a
+//!    crease, or on what surface it lay;
+//! 4. each end is square to its own wall and may stand outside the operand,
+//!    so once the body is finished every end is asked whether it passes
+//!    through another face ([`rims_clear`]).
 //!
-//! The result is CLOSED, and the thin solid that carries the
-//! designation has one shell: the designated face is now annular — the
-//! rim, where the wall thickness shows. (Every other thin solid, of
-//! this operand solid or of any other, keeps its two.)
+//! Opened faces that share an edge are one region with one rim, named for
+//! the first of them; that edge bounds no wall and dies.
 //!
-//! A designation names a face on ANY solid, and each opens the thin
-//! solid that face's wall became. Which solid the surgery runs in is
-//! read off the RESULT — the thin solids are partitioned before it —
-//! so a void designation's face and its counterpart are found in the
-//! minted solid they moved to.
+//! The result is CLOSED, and the thin solid that carries the designation
+//! has one shell. (Every other thin solid, of this operand solid or of any
+//! other, keeps its two.) **Nothing opens** — that is the load-bearing
+//! half, and D1's manifold-first stance is untouched. Genus does not
+//! necessarily rise: one opening gives a cup, which is genus 0 (the cavity
+//! shell fuses into the boundary and the two Euler contributions cancel); a
+//! second opening gives a tube, genus 1. The invariant is closure, not
+//! genus.
 //!
-//! **A designation on a VOID face** of a hollow operand runs the same
-//! four steps one solid over — the sealed construction has already put
-//! the void and its dilated twin in a solid of their own — with the
-//! glue's ROLES swapped: the counterpart's boundary ENCLOSES the
-//! designated face's (its walls were dilated), so
-//! the counterpart survives as the rim, facing the gap between the
-//! eroded outer wall and itself, and the designated face dies with its
-//! outer loop becoming the ring. The wall around that void becomes a
-//! cup opening into the gap; every other solid is untouched. Which
-//! shell a designation is on is read off the roles the sealed arm
-//! decided, never off the result's geometry.
-//! **Nothing opens** — that is the load-bearing half, and D1's
-//! manifold-first stance is untouched. Genus does not necessarily rise:
-//! one opening gives a cup, which is genus 0 (the cavity shell fuses
-//! into the boundary and the two Euler contributions cancel); a second
-//! opening gives a tube, genus 1. The invariant is closure, not genus.
-//! The surgery is the ring-topology
-//! band precedent verbatim; no new machinery, and in particular no
-//! ladder of quads (which would chamfer the opening rather than rim
-//! it).
+//! A designation names a face on ANY solid, and each opens the thin solid
+//! that face's wall became. Which solid the surgery runs in is read off
+//! the RESULT — the thin solids are partitioned before it — so a void
+//! designation's face and its twin are found in the minted solid they moved
+//! to, and the wall around that void becomes a cup opening into the gap.
 //!
-//! # A curved designated face
-//!
-//! No surface kind is refused: the rim takes its chart's own form.
-//! On a PERIODIC chart:
-//!
-//! - **A chart that wraps its period** — a cycle of its surviving
-//!   side's boundary winds the chart's `u` once ([`wraps_its_period`])
-//!   — becomes a SEAMED BAND, the shape the full revolve mints.
-//!   The surviving side is not reduced: the glue makes the dying side's
-//!   boundary a ring of its first face, and each seam's pole end is then
-//!   re-anchored on the ring corner that stands for its boundary end
-//!   ([`seamed_band`]), so every face and seam of the operand's chart
-//!   survives under its key and no face carries a ring. Built through a
-//!   POLE: one face whose seam ends there, its wrap tip (the cap a full
-//!   revolve mints), or two branches whose seams meet there (a cap cut
-//!   along a meridian). Built between two boundaries (one face
-//!   walking one seam, the band a full revolve mints): that chart's rim
-//!   is TWO bands, one at each boundary, the second a face of its own
-//!   recorded as the rim's [`HoleRim`] row ([`band_between_boundaries`]).
-//!   A band of several branches between two boundaries refuses
-//!   [`ShellError::OpenFaceRimNotExpressible`].
-//! - **A window that does not wrap** is a ring, exactly as on a plane.
-//!   What its readers cannot yet read is theirs and refuses where they
-//!   read it: a ringed sphere face at tier 3's check 7
-//!   ([`ValidationError::VolumeUncomputable`](crate::ValidationError::VolumeUncomputable)), through
-//!   [`ShellError::NotValid`] as the boolean's does, and a ringed cone
-//!   or cylinder wall — which props reads — at the mesh.
-//!
-//! Every concentric pair the rim stage orders is read in the chart
-//! ([`is_inner_of_concentric_pair`]); check 9's contact arm reads only planes, so a curved
-//! ring's contact with its outer loop is not decided here.
-//!
-//! # Why step 3 exists, and what the arm is expressible over
-//!
-//! The glue's only output shape is "one region per face, an outer loop
-//! plus rings", so a designated face is safe exactly when its cavity
-//! counterpart's boundary can become an INTERIOR-DISJOINT ring of it.
-//! A chart need not arrive that way: it may be several faces meeting
-//! along edges only they share — two half-discs meeting at an apex —
-//! or one face SLIT, its loop walking one edge both ways to join a hole
-//! to its outer cycle. A full revolve's plane walls are neither (each is
-//! one face, a disc or an annulus carrying its hole as a ring), but the
-//! glue's hypothesis does not name where the operand came from. Gluing
-//! onto either the apex or the slit puts the counterpart's boundary ON
-//! the designated face's own — sharing the apex, running back along the
-//! slit — and the result is a body every structural tier blesses and no
-//! triangulator accepts.
-//!
-//! Both are facts about how the operand was built rather than about
-//! the region, and step 3 removes them through the Euler doors alone
-//! (`kef`, `kev`, `kemr`). A full revolve's curved cap walks its seam
-//! out to the pole and back: on the side that dies in the glue that seam
-//! is a spur, which step 3 kills like the apex; on the side that
-//! survives it is the band's seam, kept, and [`seamed_band`] collapses
-//! its tip onto the ring. What survives step 3 is genuinely about the
-//! region and is refused typed
-//! ([`ShellError::OpenFaceRimNotExpressible`]): a chart whose faces are
-//! not one region, a counterpart boundary that still meets the
-//! designated face's, a promoted rim face whose own boundary meets the
-//! hole it would carry, or more than one hole to pair. The invariant is
-//! stated once more at rest by tier 3's check 9
-//! ([`ValidationError::RingMeetsOuter`](crate::ValidationError::RingMeetsOuter)), so a ring standing on its own
-//! outer loop is loud wherever it is minted and not only here.
-//!
-//! **Check 9 has a second half now, and it states the other half of
-//! the same sentence**: a ring must lie strictly INSIDE its face's
-//! outer loop, not merely stand clear of it
-//! ([`ValidationError::RingOutsideOuter`](crate::ValidationError::RingOutsideOuter), with
-//! [`ValidationError::RingNestingUndecided`](crate::ValidationError::RingNestingUndecided) for the pair it cannot
-//! certify). That is the statement an inverted host/guest pick at the
-//! rim glue below falsifies, and it reaches every planar face whose
-//! outer loop carries lines, circle arcs or ellipse arcs; check 9's own
-//! banner enumerates what it leaves out.
-//!
-//! **An UNDECIDABLE separation refuses too** and never proceeds to
-//! build ([`ShellError::Escalated`]) — the glue is a write, and
-//! building on a gap the predicate layer could not certify is the
-//! guess D4 forbids. Through THIS verb that arm is door-shielded:
-//! `ShellRead::Thickness` has already decided the wall certifiably
-//! positive and every rim the arm below builds is that wall wide, so
-//! no fixture of this verb reaches it. It is there for the at-rest
-//! bodies OTHER producers hand the same predicate, which is where
-//! check 9 does its work.
+//! **What refuses** is an end or a corner that no surface kind states, and
+//! an end that meets something, each typed
+//! ([`ShellError::OpenFaceRimNotExpressible`]) and, where the operand can be
+//! changed to open, with how. A verdict in the band refuses too
+//! ([`ShellError::Escalated`]): the cut is a write, and building on a gap
+//! the predicate layer could not certify is the guess D4 forbids.
 
 use std::collections::BTreeSet;
 
@@ -402,14 +302,6 @@ mod rim;
 geom_core::decisions! {
     /// What a shelling reads of its opened faces.
     pub enum ShellRead {
-        /// A chart has a lever.
-        ChartLever,
-        /// A boundary winds once round the chart.
-        ChartWinds,
-        /// A band's two boundaries are in order.
-        BandCornersOrdered,
-        /// A seam has a length.
-        SeamStretch,
         /// The wall has a thickness.
         Thickness,
         /// One rim is inside the other.
@@ -423,6 +315,8 @@ geom_core::decisions! {
         RimRuns,
         /// Two walls' ends meet the cavity's edge between them at one place.
         EndsMeet,
+        /// A round's steepest place is inside its edge with an opened face.
+        SteepestInside,
         /// Which of two walls' ends stands deeper in the body.
         DeeperEnd,
         /// Two walls' footprints are apart.
@@ -1257,21 +1151,16 @@ pub struct Shelled<T: crate::props::AtRestPolicy> {
 impl<T: crate::props::AtRestPolicy> Shelled<T> {
     /// **What the shell made of each operand cell** (D1), read through
     /// the closing join. The outer walls keep their operand keys and
-    /// their places. The rim surgery opens each designated chart: on the
-    /// outer shell, every designated face is divided into the rim, the
-    /// region at each further boundary ([`RimNaming::holes`]) and the
-    /// face itself where it is a branch of a seamed band, the rings'
-    /// edges and vertices minted in it; a divided seam
-    /// ([`RimNaming::seam_pieces`]) into its pieces and the ring corners
-    /// its pieces end on; and an operand seam, slit or apex the chart
-    /// reduction retired ([`ShellNaming::dead`]) into the outer rims,
-    /// one of which holds what is left of it. The opening is named as
-    /// no removed member: a record on a designated face or seam is read
-    /// against those cells and lands on them or refuses stale.
-    /// On a void, the designated faces are removed, the rim being their
-    /// cavity twin's. The cavity twins are new cells and no operand
-    /// record names one, so a twin the reduction or the glue retired has
-    /// no fate here. Any other operand cell whose geometry the shell
+    /// their places. An opened face is divided into the ends of the walls
+    /// round its rim, with the rim's inner edges, its struts and its steps
+    /// and their corners; an edge or a vertex inside an opened region, which
+    /// the cut retired ([`ShellNaming::dead`]), into the ends of every rim,
+    /// one of which holds what is left of it. The opening is named as no
+    /// removed member: a record on an opened face is read against those
+    /// cells and lands on them or refuses stale. On a void, the opened faces
+    /// are removed, the rim being their cavity twins'. The cavity twins are
+    /// new cells and no operand record names one, so a twin the cut retired
+    /// has no fate here. Any other operand cell whose geometry the shell
     /// changed under its key is read, not kept: the lineage carries the
     /// operand's geometry ([`crate::Lineage::from_source`]).
     #[must_use]
@@ -1535,32 +1424,28 @@ pub struct RimStrut {
 }
 
 /// The result keys the construction retired, in every arena the
-/// record names. Scaffolding a rim's surgery mints and kills within
-/// itself (a seamed band's struts, its pole's copy, a divided seam's cut
-/// points and middle piece) was never in a row and is not listed. Nor
-/// are the closing join's kills: each join's `vertex` and `gone` edge
-/// are its row in [`ShellNaming::edge_joins`], read there.
+/// record names. Scaffolding that a rim's surgery mints and kills within
+/// itself was never in a row and is not listed. Nor are the closing join's
+/// kills: each join's `vertex` and `gone` edge are its row in
+/// [`ShellNaming::edge_joins`], read there.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ShellRetired {
-    /// Faces that no longer resolve: a designated chart's merged-away
-    /// members on both sides, and the face the glue kills — the cavity
-    /// counterpart on an outer-shell designation, the designated face
-    /// itself on a void's.
+    /// Faces that no longer resolve: an opened region's merged-away faces
+    /// on both sides, and of the two left, the one the glue kills.
     pub faces: Vec<FaceKey>,
-    /// Edges that no longer resolve: the seam and slit edges the chart
-    /// reduction kills (the closing join's are `edge_joins`' `gone`).
+    /// Edges that no longer resolve: those inside an opened region, on both
+    /// sides (the closing join's are `edge_joins`' `gone`).
     pub edges: Vec<EdgeKey>,
-    /// Vertices that no longer resolve: the apex vertices a spur dies
-    /// with (the closing join's are `edge_joins`' `vertex`).
+    /// Vertices that no longer resolve: those inside an opened region (the
+    /// closing join's are `edge_joins`' `vertex`).
     pub vertices: Vec<VertexKey>,
-    /// Loops that no longer resolve: the outer loop of each face a
-    /// chart merge kills.
+    /// Loops that no longer resolve: one for each face merged away, and the
+    /// rings the band was cut from.
     pub loops: Vec<LoopKey>,
-    /// Surfaces reaped when killing their last face orphaned them.
+    /// Surfaces that died with the last face on them.
     pub surfaces: Vec<crate::geometry::SurfaceKey>,
-    /// The shell the glue fused away: the cavity shell on an
-    /// outer-shell designation, the operand's own void shell on a
-    /// void's (its dilated twin is the survivor there).
+    /// The shell the glue fused away: the cavity's, or on a void's
+    /// designation the void's own or its twin's.
     pub shells: Vec<ShellKey>,
 }
 
@@ -3905,7 +3790,8 @@ fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> boo
 /// **How far each designated chart goes in with the cavity**: as far as the
 /// inner edge of a wall ended square would lie behind it,
 /// `t·(n_wall · n_opened)`, at the deepest place read on its boundary with
-/// the faces that stay (each edge's ends and middle), and never outward.
+/// the faces that stay (each edge's ends and middle, and a round's steepest
+/// place on it), and never outward.
 ///
 /// The designated face is no wall, and the cavity ends at the inner edges of
 /// the ends once the rims are cut. So the gates read the walls as the
@@ -3929,6 +3815,10 @@ fn opening_depths<T: Decide>(
         geom_brep::is_analytic(surface)
             .then(|| geom_brep::implicit_outward_normal(surface, view.record().sense, at).vec())
     };
+    let opened_flat = |face: FaceKey| {
+        let surface = body.proven_face(face).expect_described();
+        matches!(surface, geom::Surface::Plane { .. })
+    };
     let mut depths = Vec::new();
     for (_, charts) in solid_charts {
         for (_, group) in charts.iter() {
@@ -3949,8 +3839,33 @@ fn opening_depths<T: Decide>(
                         continue;
                     };
                     let (t0, t1) = curve.params();
-                    for at in
-                        [t0, geom_core::mid_param(t0, t1), t1].map(|t| curve.carrier().eval(t))
+                    let mid = geom_core::mid_param(t0, t1);
+                    // A round's steepest place, where its edge comes by it.
+                    let wall = body.proven_face(kept);
+                    let steepest = outward(face, curve.carrier().eval(mid))
+                        .filter(|_| opened_flat(face))
+                        .and_then(|up| {
+                            let wall = (wall.expect_described(), wall.record().sense);
+                            crate::square_end::steepest(wall, curve.carrier().eval(mid), up)
+                        })
+                        .and_then(|at| curve.carrier().param_near(at, mid))
+                        .filter(|&t| {
+                            let speed = curve.carrier().deriv(t).norm();
+                            [t - t0, t1 - t].into_iter().all(|past| {
+                                matches!(
+                                    decide(
+                                        ShellRead::SteepestInside,
+                                        Margin::of(past * speed),
+                                        band
+                                    ),
+                                    Ok(Sign::Positive)
+                                )
+                            })
+                        });
+                    for at in [Some(t0), Some(mid), Some(t1), steepest]
+                        .into_iter()
+                        .flatten()
+                        .map(|t| curve.carrier().eval(t))
                     {
                         if let (Some(wall), Some(opened)) = (outward(kept, at), outward(face, at)) {
                             lean = lean.max(wall.dot(opened));

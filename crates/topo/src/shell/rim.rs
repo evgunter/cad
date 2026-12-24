@@ -34,7 +34,7 @@ use crate::attach::Rechart;
 use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
 use crate::geometry::SurfaceKey;
-use crate::square_end::{EndEdge, NoSquareEnd, SquareEnd, square_end};
+use crate::square_end::{EndEdge, NoSquareEnd, SquareEnd, Swept, square_end};
 
 /// A wall that ends at the rim, on the operand's edge `edge`.
 struct Rim<T: Real> {
@@ -93,6 +93,8 @@ fn cannot<T: Real>(face: FaceKey, what: &'static str) -> ShellError<T> {
 enum Barred {
     /// Two walls end at different heights on a curved edge.
     UnevenOnACurve,
+    /// A cone's slanted end stands off its neighbour's.
+    UnevenOnACone,
     /// The walls' ends meet before the opening's middle.
     EndsMeet,
     /// A wall's face has the opened one's corner inside it.
@@ -111,6 +113,11 @@ impl Barred {
                 "two walls beside it end at different heights, and the edge they share inside is \
                  curved, so no flat step closes the difference",
                 "give the wall that leans there a stretch square to the opened face",
+            ),
+            Self::UnevenOnACone => (
+                "a cone beside it is cut on a slant and ends beside a wall that ends at another \
+                 height",
+                "cut the opening square to the cone's axis",
             ),
             Self::EndsMeet => (
                 "the ends of the walls beside it meet across the opening",
@@ -388,8 +395,9 @@ fn rims<T: Decide + crate::props::AtRestPolicy>(
         })?;
         let normal = implicit_outward_normal(surface, sense, curve.carrier().eval(at)).vec();
         let carried = end
-            .inner
-            .clone()
+            .swept
+            .as_ref()
+            .map(|swept| swept.inner().clone())
             .or_else(|| carried(curve.carrier(), at, normal, site.thickness))
             .ok_or_else(|| Barred::EndsMeet.at(site.named))?;
         // The way out of the wall at each end of the edge.
@@ -490,7 +498,16 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
     };
     let near = carrier.param_near(reached, here).unwrap_or(here);
     let root = |end: &SquareEnd<T>| {
-        crate::offset_derive::analytic_root(&end.surface, carrier, near, (carrier, span), site.band)
+        // A cylinder's patch is as good as a flat end here: its inner side is
+        // in one plane, and the edge is on the wall's inner cylinder, along
+        // it.
+        let inner = match &end.swept {
+            Some(Swept::Cylinder(swept)) => Some(swept.inner_plane()),
+            Some(Swept::Cone(_)) => return Err(Barred::UnevenOnACone.at(site.named)),
+            None => None,
+        };
+        let surface = inner.as_ref().unwrap_or(&end.surface);
+        crate::offset_derive::analytic_root(surface, carrier, near, (carrier, span), site.band)
             .map_err(|source| ShellError::Escalated { source })?
             .map(|t| carrier.eval(t))
             .map_err(|_| {
@@ -536,8 +553,7 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
         ),
         Ok(Sign::Zero)
     );
-    let patches = [before, after].map(|rim| rim.end.inner.is_some());
-    let (p, q) = if agree || patches.contains(&true) {
+    let (p, q) = if agree {
         (reached, starts)
     } else {
         (root(&before.end)?, root(&after.end)?)
@@ -585,7 +601,7 @@ fn one_surface<T: Decide>(
     if core::ptr::eq(a, b) {
         return Ok(true);
     }
-    if a.end.inner.is_some() || b.end.inner.is_some() {
+    if a.end.swept.is_some() || b.end.swept.is_some() {
         return Ok(false);
     }
     let desc = |end: &SquareEnd<T>| {
@@ -744,13 +760,13 @@ fn place<T: Decide + crate::props::AtRestPolicy>(
         let data = proven(&body.edges, edge, EntityId::Edge);
         [data.he_plus, data.he_minus].map(|he| point(body, start(body, he)))
     };
-    for component in &*components {
-        for r in &component.rims {
+    for component in components.iter_mut() {
+        for r in &mut component.rims {
             let [a, b] = ends(body, r.twin);
             let at = |p, near| {
-                r.carried
-                    .param_near(p, near)
-                    .unwrap_or_else(|| unreachable!("a carried rim edge is a line or a circle"))
+                // A cone's patch ends where its own edge does, and its spline
+                // has no parameter to read a point at.
+                r.carried.param_near(p, near).unwrap_or(near)
             };
             let (from, to) = (at(a, r.span.0), at(b, r.span.1));
             let length = (to - from) * r.carried.deriv(from).norm();
@@ -770,6 +786,27 @@ fn place<T: Decide + crate::props::AtRestPolicy>(
                 param_end: to,
             };
             body.set_edge_curve(r.twin, spec, site.tol).map_err(&rim)?;
+            // At a corner that turns into the opening a patch runs on past
+            // its edge, to where the inner walls meet.
+            if let Some(Swept::Cylinder(swept)) = &r.end.swept {
+                let past = |over: T| {
+                    let over = Margin::of(over * r.carried.deriv(from).norm());
+                    matches!(
+                        decide(ShellRead::RimRuns, over, site.band),
+                        Ok(Sign::Positive)
+                    )
+                };
+                let (before, after) = (past(r.span.0 - from), past(to - r.span.1));
+                if before || after {
+                    let span = (
+                        if before { from } else { r.span.0 },
+                        if after { to } else { r.span.1 },
+                    );
+                    r.end.surface = swept
+                        .surface(span, site.band)
+                        .ok_or_else(|| cannot(site.named, NO_KIND))?;
+                }
+            }
         }
     }
     for (edge, inner) in risers {
@@ -1022,25 +1059,46 @@ fn encloses<T: Decide>(
         })
 }
 
-/// **The curve two faces of the rim share**, from the source corner to the
-/// cavity, `chord` the line between the two places, of length `length`: that
+/// **The curve two faces of the rim share**, between the source corner and
+/// the cavity, `chord` the line between the two places, of length `length`: that
 /// line between two planes, and else their section, an arc where a round
-/// end meets a step or another end. Two ends that only touch have no
+/// end meets a step or another end. A patch, `swept`, has it for a ruling,
+/// or is cut by the step's plane, which stands along its cylinder's axis. Two ends that only touch have no
 /// section to read, and share the line where both hold it.
 fn across<T: Decide + crate::props::AtRestPolicy>(
     faces: [&Surface<T>; 2],
+    swept: Option<&Swept<T>>,
     chord: &Curve3<T>,
     length: T,
     site: &Site<'_, T>,
 ) -> Result<(Curve3<T>, T, T), ShellError<T>> {
     let zero = T::zero();
     let straight = (chord.clone(), zero, length);
-    if faces.iter().all(|f| matches!(f, Surface::Plane { .. }))
-        || faces.iter().any(|f| matches!(f, Surface::Nurbs(_)))
-    {
+    if faces.iter().all(|f| matches!(f, Surface::Plane { .. })) {
         return Ok(straight);
     }
     let places = (chord.eval(zero), chord.eval(length));
+    if let Some(Swept::Cone(_)) = swept {
+        // A cone's patch ends at a corner only by one of its rulings.
+        return Ok(straight);
+    }
+    if let Some(Swept::Cylinder(swept)) = swept {
+        // It is a ruling where either place is the other's, carried in.
+        let rules = |outer: Point3<T>, inner: Point3<T>| {
+            let off = (swept.inward(outer) - inner).norm();
+            matches!(
+                decide(ShellRead::ChordOnEnd, Margin::of(off), site.band),
+                Ok(Sign::Zero)
+            )
+        };
+        if rules(places.0, places.1) || rules(places.1, places.0) {
+            return Ok(straight);
+        }
+        return swept
+            .cut_upright(places.0, places.1)
+            .map(|curve| (curve, zero, T::one()))
+            .ok_or_else(|| cannot(site.named, NO_KIND));
+    }
     section_arc(faces, (chord, length), places, site).or_else(|refusal| {
         // A chord of a surface of these kinds stands farthest off it about
         // its middle.
@@ -1174,8 +1232,17 @@ fn finish<T: Decide + crate::props::AtRestPolicy>(
                     .and_then(|r| r.declared);
                 // The edges the rim made are chords so far.
                 if faces.iter().filter(|(f, _)| sides.contains(f)).count() == 2 {
-                    (spec.carrier, spec.param_start, spec.param_end) =
-                        across([worn(0), worn(1)], &spec.carrier, spec.param_end, site)?;
+                    let swept = faces
+                        .iter()
+                        .filter(|(f, _)| sides.contains(f))
+                        .find_map(|(_, end)| end.swept.as_ref());
+                    (spec.carrier, spec.param_start, spec.param_end) = across(
+                        [worn(0), worn(1)],
+                        swept,
+                        &spec.carrier,
+                        spec.param_end,
+                        site,
+                    )?;
                 }
                 let span = (spec.param_start, spec.param_end);
                 if !geom_brep::must_carry_reads(worn(0), worn(1)) {

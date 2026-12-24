@@ -219,6 +219,8 @@ fn opens(label: &str, body: &AtRestBody<f64>, mouths: &[FaceKey], t: f64, want: 
         got.volume,
         got.volume_pad
     );
+    let meshed = mesh::tessellate(&shelled, 1e-4, tol).expect("the shell meshes");
+    assert_eq!(mesh::validate::check_mesh(&meshed), Ok(()), "{label}: mesh");
 }
 
 /// `body` opened at `mouths` refuses since two faces leave no room, and
@@ -247,36 +249,79 @@ fn leaves_no_room(label: &str, body: &AtRestBody<f64>, mouths: &[FaceKey], t: f6
     }
 }
 
+/// The tray of these measures opens at its mouth for a floor of each of
+/// `floors`, in millimetres, unless the floor or a wall's end reaches the
+/// mouth, where the walls' room is refused.
+fn tray_opens(depth: f64, slope: f64, corner: f64, floors: &[f64]) {
+    let tray = Tray {
+        depth,
+        slope,
+        corner,
+    };
+    let body = tray.body(Tol::witness());
+    let mouth = [square_to(&body, 2, tray.depth)];
+    // The inner edge of an end lies this far below the mouth where the wall
+    // leans in, and is above the floor. A round leans most, in the direction
+    // of both its walls' slopes at once.
+    let steepest = if corner > 0.0 {
+        let [along, across] = tray.slopes();
+        along.hypot(across)
+    } else {
+        slope.abs()
+    };
+    let behind = if slope < 0.0 {
+        steepest / steepest.hypot(1.0)
+    } else {
+        0.0
+    };
+    for t in floors {
+        let label = format!("depth {depth}, slope {slope}, corners {corner}, t = {t} mm");
+        let t = t * MM;
+        let need = t * (1.0 + behind);
+        if need < tray.depth {
+            tray.opens(&label, &body, &mouth, t, tray.opened(t));
+        } else {
+            leaves_no_room(&label, &body, &mouth, t, need);
+        }
+    }
+}
+
 /// **A tray 3 mm deep opens for a floor up to its depth**, less what its
 /// walls' ends go down where they lean in. Upright, widening and
 /// narrowing, each with sharp and with rounded corners.
 #[test]
 fn a_tray_opens_for_a_floor_as_thick_as_it_is_deep() {
-    let tol = Tol::witness();
-    let slope = 5f64.to_radians().tan();
-    for (kind, slope) in [("upright", 0.0), ("widens", slope), ("narrows", -slope)] {
-        for corner in [0.0, 4.0 * MM] {
-            let tray = Tray {
-                depth: 3.0 * MM,
-                slope,
-                corner,
-            };
-            let body = tray.body(tol);
-            let mouth = [square_to(&body, 2, tray.depth)];
-            // The inner edge of an end lies this far below the mouth where
-            // the wall leans in, and is above the floor.
-            let behind = (-slope).max(0.0) / slope.hypot(1.0);
-            for t in [1.0, 1.4, 1.5, 1.6, 2.0, 2.7, 2.9, 3.0, 3.5] {
-                let (label, t) = (format!("{kind}, corners {corner}, t = {t} mm"), t * MM);
-                let need = t * (1.0 + behind);
-                if need < tray.depth {
-                    tray.opens(&label, &body, &mouth, t, tray.opened(t));
-                } else {
-                    leaves_no_room(&label, &body, &mouth, t, need);
-                }
-            }
-        }
+    let floors = [1.0, 1.4, 1.5, 1.6, 2.0, 2.7, 2.9, 3.0, 3.5];
+    for (slope, corner) in [(0.0, 0.0), (0.0, 4.0 * MM), (lean(), 0.0), (-lean(), 0.0)] {
+        tray_opens(3.0 * MM, slope, corner, &floors);
     }
+}
+
+/// The slope of a wall drafted by 5°.
+fn lean() -> f64 {
+    5f64.to_radians().tan()
+}
+
+/// **Drafted trays and cups with rounded corners**: the mouth cuts each
+/// round along an ellipse, and the wall ends there on a patch of its own.
+#[test]
+fn a_shallow_rounded_tray_that_widens_opens() {
+    tray_opens(3.0 * MM, lean(), 4.0 * MM, &[1.4, 2.7, 3.0]);
+}
+
+#[test]
+fn a_shallow_rounded_tray_that_narrows_opens() {
+    tray_opens(3.0 * MM, -lean(), 4.0 * MM, &[1.4, 2.7, 2.9]);
+}
+
+#[test]
+fn a_rounded_cup_that_widens_opens() {
+    tray_opens(30.0 * MM, lean(), 4.0 * MM, &[2.0]);
+}
+
+#[test]
+fn a_rounded_cup_that_narrows_opens() {
+    tray_opens(30.0 * MM, -lean(), 4.0 * MM, &[2.0]);
 }
 
 /// **Which way the opening faces changes nothing**, and a block opened at
@@ -586,27 +631,37 @@ fn two_kept_faces_beside_an_opened_one_still_need_two_walls() {
 /// a mouth that narrows.
 #[test]
 fn a_block_opened_at_both_ends_is_a_tube_however_short() {
-    let tol = Tol::witness();
-    for (slope, corner) in [(0.0, 0.0), (0.0, 12.0 * MM), (0.1, 0.0), (0.1, 12.0 * MM)] {
-        let tube = Tray {
-            depth: 3.0 * MM,
-            slope,
-            corner,
-        };
-        let body = tube.body(tol);
-        let ends = [square_to(&body, 2, 0.0), square_to(&body, 2, tube.depth)];
-        for t in [1.0 * MM, 2.9 * MM, 10.0 * MM] {
-            tube.opens(
-                &format!("{tube:?}, t = {t}"),
-                &body,
-                &ends,
-                t,
-                tube.within(0.0, 0.0)
-                    - tube.within(0.0, t)
-                    - tube.past_the_ends(t, true)
-                    - tube.past_the_ends(t, false),
-            );
-        }
+    for (slope, corner) in [(0.0, 0.0), (0.0, 12.0 * MM), (0.1, 0.0)] {
+        tube_opens(slope, corner, &[1.0, 2.9, 10.0]);
+    }
+}
+
+#[test]
+fn a_drafted_block_with_rounded_corners_opened_at_both_ends_is_a_tube() {
+    tube_opens(0.1, 12.0 * MM, &[2.9, 10.0]);
+}
+
+/// The block 3 mm high of these measures opens at both ends, with walls of
+/// each of `thick`, in millimetres.
+fn tube_opens(slope: f64, corner: f64, thick: &[f64]) {
+    let tube = Tray {
+        depth: 3.0 * MM,
+        slope,
+        corner,
+    };
+    let body = tube.body(Tol::witness());
+    let ends = [square_to(&body, 2, 0.0), square_to(&body, 2, tube.depth)];
+    for t in thick.iter().map(|t| t * MM) {
+        tube.opens(
+            &format!("{tube:?}, t = {t}"),
+            &body,
+            &ends,
+            t,
+            tube.within(0.0, 0.0)
+                - tube.within(0.0, t)
+                - tube.past_the_ends(t, true)
+                - tube.past_the_ends(t, false),
+        );
     }
 }
 

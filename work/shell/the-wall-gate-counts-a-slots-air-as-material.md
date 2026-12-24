@@ -4,6 +4,8 @@ kind: issue
 title: a body with a slot narrower than two walls refuses to shell, the gate reading the slot's air as material
 status: open
 opened: 2026-12-24
+priority: P2
+cost: E
 ---
 
 ## Finding
