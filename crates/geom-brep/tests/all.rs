@@ -260,6 +260,8 @@ mod cert5_r2_probes;
 mod chart_incidence;
 #[path = "cone_incidence_fuzz.rs"]
 mod cone_incidence_fuzz;
+#[path = "corner_side_2_review_b.rs"]
+mod corner_side_2_review_b;
 #[path = "far_walls_of_many_arcs.rs"]
 mod far_walls_of_many_arcs;
 #[path = "iso_parse_incidence.rs"]
