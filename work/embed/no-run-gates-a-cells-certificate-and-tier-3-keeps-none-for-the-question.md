@@ -133,10 +133,12 @@ two faces' runs, held past the band.
 
 | valid body | on main `e0bf0052da` | with 8537 and 8634 | a neighbour that still refuses |
 |---|---|---|---|
-| **the lid**, a plane body shallow at both ends of a shared edge, clear by 2.2 bands (`near_run_bodies` `no_lever::the_lid`, five bands open) | `Budget(Pairs)` on `S`, `P` at 65,536 pairs, `f64` and `Interval`: the length is 0.87 of a band at both ends of the edge, and no split moves it | `Embedded`, every pose, both scalars | the same lid two bands open: its near corner is 0.87 of a band off, and the part ask names it |
+| **the lid**, a plane body shallow at both ends of a shared edge, clear by 2.2 bands (`near_run_bodies` `no_lever::the_lid`, five bands open) | `Budget(Pairs)` on `S`, `P` at 65,536 pairs, `f64` and `Interval`: the length is 0.87 of a band at both ends of the edge, and no split moves it | `Embedded`, every pose, both scalars | the same lid two bands open: its near corner is 0.87 of a band off, and tier 3's check 9 names it in the two outer walls' loops (main `54d6d501f9a`; the part ask named it before) |
 | the control tongue (`tongue_rows`) | the length at `A`, `F` and at `B`, `G`: `OpensWithinBand`, which names it early, and `Budget(Pairs)` on `A`, `F` at `f64` | `Embedded` | the tongue half a band over `A`: the part ask names it (`a_part_within_the_band_of_the_other_face_refuses_by_name`) |
 | the cone cut `10⁻⁶` past a graze (`sweep`, `f64`) | `Budget(Pairs)` on the cone and the plane | `Embedded`, every pose | none pinned |
 | the 100° sector of the rod of radius `10⁻⁶`, a hundred units out (`sweep`) | `Budget(Pairs)` on a cap and the wall | `Embedded`, both scalars | none pinned |
+| a cone frustum whose top disc has a radius of 1.6 bands, turned (`rev-tip w=1.6` of the review's probe on `embed/rest-ask-review-ebeaf1`; main `54d6d501f9a`) | `Budget(Pairs)` on the cone and the disc: the sines sum to 0.7 and more, and the run is `6e-17` m, a rounding | `Embedded`, as main reads it as built, where the run is the disc's radius | the same frustum cut to a wedge of 2 rad, as built: `Uncertified { Departure }`, on main as well; a narrower whole disc is refused at the profile door |
+| two bosses, or two holes, their rims tangent at a vertex and both leaning along the tangent (`sweep`, `two_rods_leaning_along_the_rims_tangent_are_embedded`) | `Uncertified`: the lean along the tie's ray, times the tie's arm, is past the band | `Embedded` | the bosses whose walls cross from the vertex (`two_bosses_crossing_from_a_common_vertex_are_not_embedded`) |
 
 Both the lid and the control tongue go red with the length back at both
 arms, with main's own receipts: the lid's pair, and the tongue's `A`, `F`

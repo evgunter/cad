@@ -3320,7 +3320,6 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        crate::eval::counters::seats_read();
         let Some(held) = self.nodes.get(&node) else {
             return Vec::new();
         };
@@ -3399,10 +3398,12 @@ impl<P> Doc<P> {
     /// **What reads `node`**, for one question: each node with an operand
     /// seat whose read reaches it ([`Self::operand_reads`]), with that
     /// seat — what [`ReadIndex::read_by`] answers for every node at once.
+    /// It walks the document, so a caller asking of many nodes asks that.
     pub fn read_by(&self, node: RecipeNodeId) -> Vec<(RecipeNodeId, crate::OperandSlot)>
     where
         P: crate::program::ProfilePayload,
     {
+        crate::kept::derived();
         self.nodes
             .keys()
             .flat_map(|&reader| {
