@@ -3055,6 +3055,57 @@ mod branches {
         }
     }
 
+    /// **A branch found at the nominal and not over a box ranks nothing over
+    /// the box.** An ellipse beside a farther circle, about a middle
+    /// that a box moves: at `f64` and over a box of no width the ellipse is
+    /// the nearer, and the record is one verdict; over a wide one no foot of
+    /// it is found, and the pick refuses. Red where the seed's gap is ranked:
+    /// the wide box answers, or escalates on a rank it could not read.
+    #[test]
+    fn a_branch_found_at_the_nominal_and_not_over_a_box_ranks_nothing_there() {
+        use geom_core::{Interval, Real};
+        fn at<T: geom::StoresFoot>(wide: T) -> (Result<bool, SectionVerdict>, usize) {
+            let f = T::from_f64;
+            let band = Band::linear(Tol::witness()).expect("the witness band");
+            let ellipse: Curve3<T> = Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom_core::Size::fixture(f(2.0)),
+                geom_core::Size::fixture(f(1.0)),
+            ));
+            let circle: Curve3<T> = Curve3::circle(
+                Point3::new(f(0.0), f(0.0), f(3.0)),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(f(1.0)),
+                Vec3::unit_x(),
+            );
+            let old: Curve3<T> = Curve3::circle(
+                Point3::new(wide, f(0.0), f(0.0)),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(f(1.2)),
+                Vec3::unit_x(),
+            );
+            let bracket = geom_core::k_stats::Bracket::open();
+            let got = nearest(
+                vec![(circle, None), (ellipse, None)],
+                &old,
+                (f(0.6), f(0.8)),
+                band,
+            )
+            .expect("no rank escalates");
+            let verdicts = bracket.finish().verdicts.len();
+            (got.map(|c| matches!(c, Curve3::Ellipse(_))), verdicts)
+        }
+        let nominal = at(0.0);
+        assert!(matches!(nominal, (Ok(true), 1)), "{nominal:?}");
+        let point = at(Interval::from_f64(0.0));
+        assert!(matches!(point, (Ok(true), 1)), "{point:?}");
+        let wide = at(Interval::from_bounds(-0.3, 0.3));
+        assert!(
+            matches!(wide, (Err(SectionVerdict::BranchUnfound), 0)),
+            "{wide:?}"
+        );
+    }
+
     /// **Which of two branches is nearer is recorded once**, and none of the
     /// feet it is read at: a circle beside an ellipse whose foot is searched.
     /// Red where the ellipse's admission, or a bound of the ranking, is on

@@ -1731,6 +1731,50 @@ fn carried_far<T: Decide>(
     matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
 }
 
+/// **The far parameter of a join that is not closed, short of a whole
+/// turn**: `read`, with how far along another candidate for it could lie,
+/// run on from the kept edge's interval `(t0, t1)`, past `t0` where
+/// `backward`. Such a join spans less than a turn of a loop, so on a carrier
+/// with a period one read past a turn is held to the turn, and only where
+/// `far` is the kept edge's own far end, the rounding of a walk that came
+/// round to it; `None` on anything else read past a turn.
+fn short_of_a_turn<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    backward: bool,
+    (read, reach): (T, Option<f64>),
+    far: geom_core::Point3<T>,
+    band: Band,
+) -> Option<T> {
+    let Some((period, floor)) = carrier
+        .period()
+        .zip(geom::carrier_speed::speed_floor(carrier))
+    else {
+        return Some(read);
+    };
+    let (start, turn, room) = if backward {
+        let turn = t1 - period.length();
+        (t1, turn, read - turn)
+    } else {
+        let turn = t0 + period.length();
+        (t0, turn, turn - read)
+    };
+    // The arc left to the turn, in metres, short at every candidate the
+    // parameter stands for.
+    let room = Margin::metered(room, floor);
+    let row = EdgeJoinRead::FarShortOfATurn;
+    let short = match reach {
+        Some(reach) => geom_core::k_stats::decide(row, room.less(reach), band),
+        None => geom_core::k_stats::decide(row, room, band),
+    };
+    if matches!(short, Ok(Sign::Positive)) {
+        return Some(read);
+    }
+    let gap = Margin::of((far - carrier.eval(start)).norm());
+    let back = geom_core::k_stats::decide(EdgeJoinRead::FarATurnOn, gap, band);
+    matches!(back, Ok(Sign::Zero)).then_some(turn)
+}
+
 /// The joined edge's spec: `kept`'s carrier over its interval run on
 /// through `w` to `gone`'s far end, its description restated over the
 /// new interval. The far end's parameter is a whole period on where the
@@ -1812,51 +1856,8 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                 let Some(StationOn { t: read, reach, .. }) = on else {
                     return Err(unsupported);
                 };
-                // A join that is not closed spans less than a turn of a loop. A
-                // far end read past a turn is held to the turn only where it is
-                // the kept edge's own far end, the rounding of a walk that came
-                // round to it; anything else read past a turn refuses.
-                match carrier
-                    .period()
-                    .zip(geom::carrier_speed::speed_floor(carrier))
-                {
-                    Some((period, floor)) => {
-                        let (turn, room) = if backward {
-                            let turn = t1 - period.length();
-                            (turn, read - turn)
-                        } else {
-                            let turn = t0 + period.length();
-                            (turn, turn - read)
-                        };
-                        let back_at_start = || {
-                            let start = carrier.eval(if backward { t1 } else { t0 });
-                            matches!(
-                                geom_core::k_stats::decide(
-                                    EdgeJoinRead::FarATurnOn,
-                                    Margin::of((far - start).norm()),
-                                    band
-                                ),
-                                Ok(geom_core::Sign::Zero)
-                            )
-                        };
-                        // The arc left to the turn, in metres, short at every
-                        // candidate the parameter stands for.
-                        let room = Margin::metered(room, floor);
-                        let row = EdgeJoinRead::FarShortOfATurn;
-                        let short = match reach {
-                            Some(reach) => geom_core::k_stats::decide(row, room.less(reach), band),
-                            None => geom_core::k_stats::decide(row, room, band),
-                        };
-                        if matches!(short, Ok(Sign::Positive)) {
-                            read
-                        } else if back_at_start() {
-                            turn
-                        } else {
-                            return Err(unsupported);
-                        }
-                    }
-                    None => read,
-                }
+                short_of_a_turn(carrier, (t0, t1), backward, (read, reach), far, band)
+                    .ok_or(unsupported)?
             }
         },
     };
@@ -2344,6 +2345,49 @@ mod carry {
                 };
                 assert!(past(None) && past(Some(0.9e-3)), "{kind}, up {up}");
                 assert!(!past(Some(1.1e-3)), "{kind}, up {up}");
+            }
+        }
+    }
+
+    /// **A far parameter is short of a turn by its arc, at every candidate**:
+    /// ten and a half zeros of arc short of a turn of an ellipse, from either
+    /// side, one with no other candidate is short, and one whose foot could
+    /// lie a zero on is not. The arc is metered at the least speed: a tenth of
+    /// that axis is ten times the parameter for the same arc, and reads alike.
+    /// One that came round to the kept edge's own far end is held to the turn.
+    /// Red where the reach is not read, and where the parameter is read as
+    /// metres: on the small ellipse the parameter alone is past the band.
+    #[test]
+    fn a_far_parameter_is_short_of_a_turn_at_every_candidate() {
+        use core::f64::consts::TAU;
+        const ZERO: f64 = 1e-9;
+        let band = geom_core::Band::new(ZERO, 10.0 * ZERO).unwrap();
+        for least in [1.0, 0.1] {
+            let c = Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom_core::Size::fixture(2.0),
+                geom_core::Size::fixture(least),
+            ));
+            // The kept edge starts, or ends, at the major vertex, where the
+            // ellipse runs at its least speed.
+            for (kept, backward) in [((0.0, 1.0), false), ((-1.0, 0.0), true)] {
+                let far = |arc: f64| {
+                    let short = TAU - arc / least;
+                    if backward { -short } else { short }
+                };
+                let held = |arc: f64, reach| {
+                    let read = far(arc);
+                    super::short_of_a_turn(&c, kept, backward, (read, reach), c.eval(read), band)
+                };
+                let label = format!("least {least}, backward {backward}");
+                assert_eq!(held(10.5 * ZERO, None), Some(far(10.5 * ZERO)), "{label}");
+                assert_eq!(held(10.5 * ZERO, Some(ZERO)), None, "{label}");
+                assert_eq!(held(5.0 * ZERO, None), None, "{label}: in the band");
+                assert_eq!(
+                    held(0.1 * ZERO, None),
+                    Some(far(0.0)),
+                    "{label}: come round"
+                );
             }
         }
     }
@@ -4057,6 +4101,166 @@ mod pair_carrier {
             .unwrap();
         plane_and_describe(&mut body, &[strut.edge, chord.edge]);
         body
+    }
+
+    /// The top's chord from the corner `(0, 0)` to `(1, 1)` through a point
+    /// off it: an arc of the ellipse whose major axis leaves the first corner
+    /// along the chord and stops `past` metres beyond the second, then a line
+    /// from the arc's end to the second corner, both the pair two records of
+    /// the top's plane under-determine. Returns the vertex between them, the
+    /// arc's edge and the line's.
+    fn arc_and_line(past: f64) -> (Body<f64>, VertexKey, EdgeKey, EdgeKey) {
+        let tol = tol();
+        let along = Vec3::new(1.0, 1.0, 0.0) * core::f64::consts::FRAC_1_SQRT_2;
+        let half = 0.5 * (core::f64::consts::SQRT_2 + past);
+        let (near, far) = ([0.0, 0.0, 1.0], [1.0, 1.0, 1.0]);
+        let p = |[x, y, z]: [f64; 3]| Point3::new(x, y, z);
+        let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(p(near) + along * half, Vec3::unit_z(), along),
+            geom_core::Size::fixture(half),
+            geom_core::Size::fixture(0.3),
+        ));
+        // From the first corner, at half a turn, on to the arc's end.
+        let (t0, t1) = (core::f64::consts::PI, 4.2);
+        let w = ellipse.eval(t1);
+        let (mut body, top) = cube_top::<f64>();
+        let he = leaving(&body, top, near);
+        let strut = body
+            .mev(
+                MevSite::Fan { he1: he, he2: he },
+                w,
+                crate::test_support::line(p(near), w),
+                tol,
+            )
+            .unwrap();
+        let chord = body
+            .mef(
+                MefSite::Chords {
+                    he1: leaving(&body, top, [w.x, w.y, w.z]),
+                    he2: leaving(&body, top, far),
+                },
+                crate::test_support::line(w, p(far)),
+                FaceSurface::Inherit,
+                tol,
+            )
+            .unwrap();
+        plane_and_describe(&mut body, &[strut.edge, chord.edge]);
+        let geom_brep::EdgeDescription::OnPair { pair } = description(&body, strut.edge) else {
+            panic!("the strut is the pair");
+        };
+        let spec = geom_brep::EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::OnPair {
+                pair,
+                declared: None,
+            },
+            carrier: ellipse,
+            param_start: t0,
+            param_end: t1,
+        };
+        body.set_edge_curve(strut.edge, spec, tol).unwrap();
+        (body, strut.vertex, strut.edge, chord.edge)
+    }
+
+    /// **The joined edge's far parameter is stored only where the kept
+    /// carrier's reading certifies it** ([`super::joined_spec`], of a join
+    /// that no reading of the carrier walked to). An ellipse's arc and a line
+    /// to a corner the ellipse passes through, passes by within the band, or
+    /// passes well clear of: the parameter is the corner's on the ellipse, the
+    /// join refuses undecided on the carrier, and it refuses. Red where the
+    /// last foot's place is stored unread.
+    #[test]
+    fn a_joined_edges_far_parameter_is_one_the_carrier_reads() {
+        let spec = |past: f64| {
+            let (body, w, kept, gone) = arc_and_line(past);
+            let far = body.edge_vertices(gone).unwrap();
+            let join = super::Join {
+                he: body.get_edge(gone).unwrap().he_minus,
+                gone,
+                kept,
+                far: if far.0 == w { far.1 } else { far.0 },
+                closed: false,
+                planar: false,
+                class: None,
+                run_on: None,
+            };
+            super::joined_spec(&body, w, &join, band())
+        };
+        let on = spec(0.0).unwrap();
+        assert!((on.param_end - TAU).abs() < 1e-9, "{}", on.param_end);
+        let zero = band().zero();
+        let undecided = spec(5.0 * zero);
+        assert!(
+            matches!(
+                undecided,
+                Err(super::BooleanError::JoinUndecided(super::JoinUndecided {
+                    reading: super::JoinReading::Carrier(_),
+                    ..
+                }))
+            ),
+            "{:?}",
+            undecided.map(|s| s.param_end)
+        );
+        let off = spec(1e-3);
+        assert!(
+            matches!(
+                off,
+                Err(super::BooleanError::JoinCarrierUnsupported { closed: false, .. })
+            ),
+            "{:?}",
+            off.map(|s| s.param_end)
+        );
+    }
+
+    /// **A station the carrier's reading leaves undecided places nothing past
+    /// the vertex** ([`super::one_carrier`]). A wire's two edges at `w`, the
+    /// second running back over most of the first or on past it, its far end on
+    /// the first's line or five zeros off it. On the line, back is off and on is
+    /// one carrier; undecided, both refuse. Red where an undecided station's
+    /// foot still says which side of `w` it stands: running back reads off.
+    #[test]
+    fn an_undecided_station_does_not_place_the_far_end() {
+        let zero = band().zero();
+        let read = |x: f64, off: f64| {
+            let (a, w) = (Point3::origin(), Point3::new(1.0, 0.0, 0.0));
+            let far = Point3::new(x, off, 0.0);
+            let mut body = Body::<f64>::new();
+            let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
+            let first = body
+                .mev(
+                    MevSite::Lone {
+                        r#loop: seed.r#loop,
+                    },
+                    w,
+                    crate::test_support::line(a, w),
+                    tol(),
+                )
+                .unwrap();
+            let he = first.he_minus;
+            let second = body
+                .mev(
+                    MevSite::Fan { he1: he, he2: he },
+                    far,
+                    crate::test_support::line(w, far),
+                    tol(),
+                )
+                .unwrap();
+            let piece = |e| super::Piece::of(&body, e, first.vertex).unwrap();
+            super::one_carrier(&piece(first.edge), &piece(second.edge), band())
+        };
+        use super::OneCarrier::{Off, On};
+        assert!(matches!(read(0.01, 0.0), Ok(Off)), "{:?}", read(0.01, 0.0));
+        assert!(
+            matches!(read(1.5, 0.0), Ok(On { .. })),
+            "{:?}",
+            read(1.5, 0.0)
+        );
+        for x in [0.01, 1.5] {
+            let got = read(x, 5.0 * zero);
+            assert!(
+                matches!(got, Err(geom::CarrierRefusal::Escalated(_))),
+                "to {x}: {got:?}"
+            );
+        }
     }
 
     #[test]
