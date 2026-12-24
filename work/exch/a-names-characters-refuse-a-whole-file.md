@@ -38,3 +38,29 @@ For raw bytes there is no right decoding: carry the string as undecoded
 bytes and report it, or refuse only where a caller asks for the name. The
 importer takes `&str`, so a file that is not UTF-8 also needs a door that
 takes bytes.
+
+## Findings (`exch/undecoded-strings`)
+
+**No reader reads a string's text.** `Value::Str` is matched nowhere outside
+the parser. The places that could have been keys are not:
+
+- **A unit's name** (`CONVERSION_BASED_UNIT('INCH', #f)`): unread. The scale
+  is the file's own conversion expression.
+- **The schema's name** (`FILE_SCHEMA(('AUTOMOTIVE_DESIGN …'))`): only the
+  record's keyword is asked for (`entities::resolve`).
+- **An uncertainty's name** (`'distance_accuracy_value'`): unread. The
+  measure's typed keyword says that it is a length.
+- **Names of parts, faces and representations**: unread, in the result and
+  in every refusal, which name an entity by its id.
+
+So no geometry follows from a string, and there is nothing that could fail to
+decode one. The importer has no decoder.
+
+**Where a string ends does depend on one directive.** `\S\` takes the next
+character, which may be an apostrophe: `'\S\''` is the whole string `§`. The
+parser steps over directives for that reason, and reads them no further.
+
+**`io1-cm-214.stp`'s next obstacle** is a representation that holds a face:
+`a-shape-aspects-own-representation-refuses-the-solids`.
+
+The five swept files are not in the tree, and were not run again.

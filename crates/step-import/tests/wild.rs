@@ -220,7 +220,7 @@ fn oracle(name: &str) -> Oracle {
 }
 
 fn solid(name: &str) -> (topo::Body<f64>, f64) {
-    match import_step(&wild(name), &ImportOptions::default(), Tol::witness()) {
+    match import_step(wild(name), &ImportOptions::default(), Tol::witness()) {
         Ok(StepImport::Solid { body, eps_in, .. }) => (body.into_body(), eps_in),
         Ok(StepImport::Wireframe { .. }) => panic!("{name}: a solid was expected"),
         Err(e) => panic!("{name}: {e_at}", e_at = e.render()),
@@ -316,7 +316,7 @@ fn assert_sub_tolerance_obligation(row: &str) {
         .iter()
         .chain(WILD_REFUSALS.iter().map(|(n, _)| n))
     {
-        match import_step(&wild(name), &ImportOptions::default(), Tol::witness()) {
+        match import_step(wild(name), &ImportOptions::default(), Tol::witness()) {
             Ok(StepImport::Solid { body, .. }) => {
                 assert_eq!(
                     topo::validate(&*body),
@@ -631,7 +631,7 @@ fn wild_refusals_are_typed_and_name_their_class() {
         match refuses_at_this_eps(name) {
             Some(true) => {}
             Some(false) => {
-                match import_step(&wild(name), &ImportOptions::default(), Tol::witness()) {
+                match import_step(wild(name), &ImportOptions::default(), Tol::witness()) {
                     Ok(StepImport::Solid { body, .. }) => assert_eq!(
                         topo::validate_geometric(&body, Tol::witness()),
                         Ok(()),
@@ -649,7 +649,7 @@ fn wild_refusals_are_typed_and_name_their_class() {
                 continue;
             }
         }
-        let err = import_step(&wild(name), &ImportOptions::default(), Tol::witness())
+        let err = import_step(wild(name), &ImportOptions::default(), Tol::witness())
             .err()
             .unwrap_or_else(|| panic!("{name}: this fixture must refuse"));
         let message = err.render();
@@ -753,7 +753,7 @@ fn the_band_re_mint_reports_its_normalizations() {
     ];
     for (name, expected, joined) in rows {
         let Ok(StepImport::Solid { normalizations, .. }) =
-            import_step(&wild(name), &ImportOptions::default(), Tol::witness())
+            import_step(wild(name), &ImportOptions::default(), Tol::witness())
         else {
             panic!("{name}: the band fixture imports first-class since M7-5");
         };

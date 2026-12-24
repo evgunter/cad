@@ -352,7 +352,7 @@ fn main() {
     // The pinned refusal row: still refusing, still the same class.
     println!();
     for (fixture, class) in WILD_REFUSALS {
-        match import_step(&fixture_file(fixture), &ImportOptions::default(), tol) {
+        match import_step(fixture_file(fixture), &ImportOptions::default(), tol) {
             Err(e) => {
                 let msg = e.render();
                 assert!(

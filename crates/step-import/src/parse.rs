@@ -472,7 +472,7 @@ mod tests {
             for nesting in [MAX_NESTING + 1, 100_000] {
                 let refused = on_the_smallest_stack(move || {
                     import_step(
-                        &nested(shape, nesting),
+                        nested(shape, nesting),
                         &ImportOptions::default(),
                         geom_core::Tol::witness(),
                     )
