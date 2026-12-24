@@ -541,3 +541,4 @@ Both new programs are `ready`, with nobody on them.
 - 2026-12-24 — `one-composite`, PR 1, reviewed: approve with fixes, no wrong bound. A **class** that its sweep shows: a formula's copies are found by its data and not by its name. Three more stood in `injective.rs`, `conic_distance.rs` and `ssi/enclose.rs`, each with a product kit of its own.
 - 2026-12-24 — `moved-bodies` judges its three bodies right, and is in review.
 - 2026-12-24 — **`nearest-tie` merged (PR 10356).** The union at ε 1e-6 is right: the tie was between pairs that share no germ, so no matching rested on it. No public pose is known that reaches a tie on which one does.
+- 2026-12-24 — `walk-touch-spread`: settled and in its dual review, the draw recorded on its `analysis/opus-first/` branch. A crossing exactly at a spline's crease now refuses where it was answered: filed P2, and the reviewers are asked how common it is on real bodies.
