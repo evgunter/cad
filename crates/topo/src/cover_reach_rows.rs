@@ -19,12 +19,12 @@ fn boundary_far(body: &crate::Body<f64>, face: crate::entity::FaceKey, at: Point
 }
 
 /// **A sphere cap past a hemisphere reaches its rim point's antipode**
-/// (GERM's worked case). The unit sphere's cap above latitude −30°,
+/// (GERM's worked case). The unit sphere's cap below latitude 30°,
 /// read from a rim point: its rim levers `2ρ ≈ 1.73`, and the cap holds
 /// the rim point's antipode, 2 away. The face's cover reads 2.
 #[test]
 fn a_sphere_cap_past_a_hemisphere_reaches_its_rims_antipode() {
-    let z = -0.5_f64;
+    let z = 0.5_f64;
     let (body, face) = crate::test_support_fixtures::sphere_cap(z, Tol::witness());
     let rim = Point3::new((1.0 - z.powi(2)).sqrt(), 0.0, z);
     let far = super::face_reach_from(&body, face, rim, band())
@@ -50,7 +50,7 @@ fn a_sphere_cap_past_a_hemisphere_reaches_its_rims_antipode() {
 /// (about 1.73, which leaves the antipode out).
 #[test]
 fn the_ball_holding_a_face_is_read_about_the_point_asked() {
-    let z = -0.5_f64;
+    let z = 0.5_f64;
     let (body, face) = crate::test_support_fixtures::sphere_cap(z, Tol::witness());
     let rim = Point3::new((1.0 - z.powi(2)).sqrt(), 0.0, z);
     let ball = super::face_ball_about(&body, face, rim, band()).unwrap();
@@ -72,20 +72,23 @@ fn the_ball_holding_a_face_is_read_about_the_point_asked() {
     );
 }
 
-/// **A sphere cap's axial range reaches its pole**: the cap above
-/// `z = −0.5` reaches the north pole, 1.5 up the axis from its rim,
-/// where its boundary reaches nothing. (How far below the rim the cover
-/// reaches is its looseness, which this row does not pin.)
+/// **A sphere cap's axial range runs from its rim to its pole**: the cap
+/// below `z` holds the south pole, `z + 1` down the axis from its rim,
+/// where its boundary reaches nothing, and ends at its rim the other way,
+/// for a cap short of a hemisphere and one past it.
 #[test]
-fn a_sphere_caps_axial_range_reaches_its_pole() {
-    let z = -0.5_f64;
-    let (body, face) = crate::test_support_fixtures::sphere_cap(z, Tol::witness());
-    let rim = Point3::new((1.0 - z.powi(2)).sqrt(), 0.0, z);
-    let (below, above) = super::face_axial_range(&body, face, rim, Vec3::unit_z(), band()).unwrap();
-    assert!(
-        above >= 1.5 - 1e-12,
-        "the cap reaches {above} above its rim (and {below} below), short of its pole's 1.5"
-    );
+fn a_sphere_caps_axial_range_runs_from_its_rim_to_its_pole() {
+    for z in [-0.5_f64, 0.5] {
+        let (body, face) = crate::test_support_fixtures::sphere_cap(z, Tol::witness());
+        let rim = Point3::new((1.0 - z.powi(2)).sqrt(), 0.0, z);
+        let (below, above) =
+            super::face_axial_range(&body, face, rim, Vec3::unit_z(), band()).unwrap();
+        let slack = 1e-12 + 8.0 * Tol::witness().eps();
+        assert!(
+            (below - (z + 1.0)).abs() <= 1e-12 && (0.0..=slack).contains(&above),
+            "the cap below z = {z} reaches {below} below its rim and {above} above it"
+        );
+    }
 }
 
 /// **A cone cap holding its apex reaches it along the axis**: the cap

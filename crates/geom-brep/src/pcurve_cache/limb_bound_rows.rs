@@ -8,7 +8,8 @@
 
 use super::*;
 use crate::pcurve_cache::Limb2Locus;
-use geom_core::{Bounds, Interval};
+use geom_core::Interval;
+use geom_core::test_support::RawEnds as _;
 
 /// A pose: what it is, the operand, the carrier, its window, and the
 /// distance of a point `(ρ, z)` of the operand's frame from the locus.

@@ -81,7 +81,7 @@ fn certified(doc: &ProfileDoc) -> usize {
 /// **The reviewer's probe**: a slab of depth `1 ± half` under a
 /// one-member union, so its leaf feeds a taker. It certifies in one
 /// leaf at both half-widths; a lane that logged tier 3 at the taker on
-/// one side only would refuse `FlipCrossing` (`bool_ring_run_winding`
+/// one side only would refuse `FlipCrossing` (`topo::LoopWindingRead::RingRun`
 /// and the battery's rows diverging).
 #[test]
 fn a_slab_under_a_union_certifies_in_one_leaf() {
@@ -222,7 +222,7 @@ fn placements_body(
 /// The probe's third case, the slab unioned with a fixed cube, is not a
 /// row here. Unioning the two now asks the cube to join the slab's space,
 /// and with that join main refuses it too: `FlipCrossing` at the union, on
-/// `bool_point_in_solid_beside`, 0 certified, measured at `origin/main`.
+/// `topo::SolidPointRead::Beside`, 0 certified, measured at `origin/main`.
 /// That is a genuine verdict flip, the same on both trees, not the two
 /// lanes' logs.
 #[test]

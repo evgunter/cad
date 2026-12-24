@@ -1,7 +1,7 @@
 ---
 id: a-routed-pairs-cell-is-presented-against-its-shared-edges-afresh-at-every-pair
 kind: issue
-title: A routed pair's cell is presented against its faces' shared edges afresh at every cell pair, so the drum row runs 1.39× base with or without the strip
+title: A routed pair's strip is presented against its faces' shared edges afresh at every cell pair; the ask on its own cells is kept
 status: open
 opened: 2026-12-06
 priority: P4
@@ -26,6 +26,10 @@ Each ask presents both cells afresh against that near set. Gate profile
 The branch's times are the same with the strip turned off, so the cost
 is the routed certificate, not the strip.
 
-**Untried cut (a reviewer's):** a routed pair's near set is the same
-for every cell pair of a face pair, so a cell's presentation against it
-could be kept per cell, as `Local` is.
+**The ask on its own cells is kept since** (2026-12-23,
+`a-cells-presentation-is-read-again-for-every-pair-it-joins`): a cell's
+presentation is held for the walk's last level and this one, told by the
+cell and what it is near, and a routed pair's near set is the same for
+every cell pair of a face pair. What is left is the ask on the strip,
+whose pieces are grown to a shared edge and presented afresh each time.
+The times above are from before; nobody has taken them again.

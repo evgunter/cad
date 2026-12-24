@@ -25,7 +25,10 @@ impl Over for Interval {
         Interval::from_bounds(lo, hi)
     }
     fn bracket(self) -> (f64, f64) {
-        (geom_core::Bounds::lo(self), geom_core::Bounds::hi(self))
+        (
+            geom_core::test_support::RawEnds::lo(self),
+            geom_core::test_support::RawEnds::hi(self),
+        )
     }
 }
 
@@ -36,7 +39,10 @@ impl Over for Boxed {
         Boxed::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi)
     }
     fn bracket(self) -> (f64, f64) {
-        (geom_core::Bounds::lo(self), geom_core::Bounds::hi(self))
+        (
+            geom_core::test_support::RawEnds::lo(self),
+            geom_core::test_support::RawEnds::hi(self),
+        )
     }
 }
 

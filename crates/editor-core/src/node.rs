@@ -299,12 +299,11 @@ pub enum StepArg {
     /// programs.** No recording surface can put a `Sweep`, `ArcLen` or
     /// `Bulge` in a fused step's arrival position — `profile`'s
     /// `family::ArrivalSpec` is implemented for `Center`, `Via` and
-    /// `Radius` alone — and the replay lattice refuses the shape, so
-    /// both document doors (`InsertNode`'s lattice check and the
-    /// persistence snapshot walk) reject a program carrying one.
+    /// `Radius` alone — and the replay refuses the shape, so a program
+    /// carrying one has no value. A document holds it all the same:
     /// [`crate::ProgramStep`]'s fields are public data by design (the
-    /// node-slot pattern), so such a program is nonetheless
-    /// REPRESENTABLE and is a supported construction; slot addressing
+    /// node-slot pattern), and the document doors judge no step's
+    /// order. Slot addressing
     /// is total over the data type, so the arrival spec's argument
     /// gets its own role rather than sharing the incoming spec's.
     SweepVal2,
@@ -3262,7 +3261,17 @@ impl<P, S: Slot> Node<P, S> {
     /// The read at body seat `seat`, `None` where the node has no such
     /// body seat.
     pub fn body_read(&self, seat: crate::OperandSlot) -> Option<&crate::BodyRead<S>> {
-        find_row(self.body_reads(), seat)
+        use crate::operand::Seats;
+        match self {
+            Node::Union { members, .. }
+            | Node::Intersect { members, .. }
+            | Node::Assemble { members, .. } => members.row_in(Seats::MEMBERS, seat),
+            Node::Subtract { from, tool, .. } => match seat {
+                crate::OperandSlot::From => Some(from),
+                _ => tool.row_in(Seats::CUTS, seat),
+            },
+            _ => find_row(self.body_reads(), seat),
+        }
     }
 
     /// [`Self::body_read`], exclusive.
@@ -3719,6 +3728,13 @@ impl<P, S: Slot> Node<P, S> {
     #[must_use]
     pub fn is_space(&self) -> bool {
         matches!(self, Node::World | Node::Space)
+    }
+
+    /// **Whether this node is a `new_space()`**: the one space a person
+    /// authors. Not [`Self::is_space`], which holds of the world too.
+    #[must_use]
+    pub fn is_new_space(&self) -> bool {
+        matches!(self, Node::Space)
     }
 
     /// Builds a [`Node::InstantiatePart`] with the EMPTY interface

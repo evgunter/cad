@@ -129,9 +129,11 @@ fn face_on(body: &Body<f64>, shell: ShellKey, n: (f64, f64, f64), c: f64) -> Fac
     hits[0]
 }
 
-fn roles(body: &Body<f64>) -> (ShellKey, Vec<ShellKey>) {
+fn roles(
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+) -> (ShellKey, Vec<ShellKey>) {
     let rows = topo::classify_shells(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
     )
     .expect("classifies");
@@ -516,7 +518,7 @@ fn r1_e2e_hollow_twice_then_open_the_inner_wall() {
         roles_by_solid(&twice.body)
     );
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&twice.body), tol()),
+        &twice.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -538,7 +540,7 @@ fn r1_e2e_hollow_twice_then_open_the_inner_wall() {
     )
     .expect("hollow, hollow, open is three verbs");
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&three.body), tol()),
+        &three.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

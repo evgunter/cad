@@ -29,6 +29,9 @@ mod driven {
         for press in ["Add", "New profile"].iter().chain(adds) {
             click(&mut d, press);
         }
+        // Off the pane, which gives back the room it holds while pointed at.
+        d.move_to(Pos2::ZERO);
+        d.settle().expect("settles");
         d
     }
 
@@ -358,17 +361,20 @@ mod driven {
     }
 
     /// **A loop that is not closed names `Add step` only while it can be
-    /// pressed**: not under a row that has no verb yet.
+    /// pressed**: not under a row that has no verb yet. What stands beside
+    /// it says once how far the loop has got: no steps, then not closed.
     ///
     /// Red where the sentence names a greyed button.
     #[test]
     fn the_sentence_names_add_step_only_where_it_can_be_pressed() {
         let mut d = profile("steps-named", Vec2::new(1400.0, 1000.0), &["Add path loop"]);
-        const NAMED: &str = "\"Add step\", under its rows, writes the next one";
-        assert!(d.dump().contains("loop 0 is not closed"), "{}", d.dump());
+        const NAMED: &str = "\"Add step\" writes the next one";
+        let said = |d: &Driver, words: &str| d.dump().matches(words).count();
+        assert_eq!(said(&d, "loop 0 has no steps yet"), 1, "{}", d.dump());
         assert!(!d.dump().contains(NAMED), "{}", d.dump());
         click(&mut d, "pick a verb");
         click(&mut d, "start at");
+        assert_eq!(said(&d, "loop 0 is not closed yet"), 1, "{}", d.dump());
         assert!(d.dump().contains(NAMED), "{}", d.dump());
     }
 
@@ -389,5 +395,20 @@ mod driven {
             .filter(|landed| landed.visible().is_some_and(|at| at.left() > 900.0))
             .count();
         assert_eq!(metres, 0, "{}", d.dump());
+    }
+
+    /// **A row in two units says each beside its number**, with nothing
+    /// hovered.
+    ///
+    /// Red where a field's unit is not in it, or is one word for the row.
+    #[test]
+    fn a_row_in_two_units_says_each_beside_its_number() {
+        let mut d = profile("steps-two", Vec2::new(1400.0, 1000.0), &[ADD_CIRCLE]);
+        click(&mut d, "0 m");
+        typed(&mut d, "15 mm");
+        let (x, y) = (d.find("15 mm", 0), d.find("0 m", 0));
+        let (x, y) = (x.expect("the centre's x"), y.expect("its y"));
+        assert!((x.y - y.y).abs() < 1.0, "one row: {}", d.dump());
+        assert!(!d.dump().contains("mixed"), "{}", d.dump());
     }
 }

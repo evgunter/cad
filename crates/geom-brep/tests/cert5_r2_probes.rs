@@ -42,10 +42,10 @@ test_utils::gated_to![
 use crate::shared::patch::{QUAD_TARGET_LEN_FACTOR, Unmet, at_target, patch_net, to_target};
 
 use geom_brep::props::quad::{mean_boundary_displacement, nurbs_patch_face};
-use geom_core::Bounds;
 use geom_core::Interval;
 use geom_core::Tol;
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 
 use crate::shared::patch::{dbasis_over, dense_over};
 use crate::shared::ring::p3 as p;

@@ -18,7 +18,8 @@
 
 use crate::common;
 
-use geom_core::{Bounds, Interval, ParamSymbol, RigidMotion, Sym, SymBudget, Tol, UnitVec3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, ParamSymbol, RigidMotion, Sym, SymBudget, Tol, UnitVec3, Vec3};
 use topo::{AtRestBody, AtRestPolicy, Body, BooleanResult, Built};
 
 /// A brick a few centimetres off the `z` axis.
@@ -95,7 +96,7 @@ fn a_gather_under_a_boxed_turn_finishes_at_interval_where_a_finish_from_values_r
         .expect_err("the same graft finished from values refuses at plain Interval");
     let text = format!("{derived:?}");
     assert!(
-        text.contains("carrier_endpoint_start"),
+        text.contains(geom_brep::CertifyRead::EndpointStart.key()),
         "the finish from values refuses on the moved endpoints: {text}"
     );
 }

@@ -207,11 +207,7 @@ fn oracle_volume() -> f64 {
     )
     .expect("extrude");
     let want = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&oracle.body),
-            Tol::witness(),
-        ),
+        &oracle.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -319,7 +315,7 @@ fn row(
     let near = topo::Settle::Contains {
         lo: want - within,
         hi: want + within,
-        name: "cert5_blade_volume_near",
+        name: geom_core::test_support::StandIn::Reading.erased(),
     };
     let asked = topo::mass_properties(
         &body,

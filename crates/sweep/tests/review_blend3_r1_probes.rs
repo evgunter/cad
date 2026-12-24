@@ -546,16 +546,8 @@ fn r1_one_request_carries_both_convexity_signs() {
     // it from the shared home; what it checks is the SIGN each side
     // carries, which no closed form can supply.
     let chamfer_of = |a: f64| chamfered_cube_removed(a, D);
-    let after = topo::test_support::pinned_volume(
-        "closed-form props",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&out.body),
-            Tol::witness(),
-        ),
-        Tol::witness(),
-    )
-    .volume;
+    let after =
+        topo::test_support::pinned_volume("closed-form props", &out.body, Tol::witness()).volume;
     let want = before + chamfer_of(2.0) - chamfer_of(4.0);
     assert!(
         (after - want).abs() <= 1e-12 * want,
@@ -626,16 +618,8 @@ fn r1_one_fillet_request_carries_both_convexity_signs() {
     // scale. The form is `common::oracles`'; what this row checks is
     // the two signs in one carve.
     let fillet_of = |a: f64| a.powi(3) - rounded_box_volume(a - 2.0 * D, D);
-    let after = topo::test_support::pinned_volume(
-        "closed-form props",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&out.body),
-            Tol::witness(),
-        ),
-        Tol::witness(),
-    )
-    .volume;
+    let after =
+        topo::test_support::pinned_volume("closed-form props", &out.body, Tol::witness()).volume;
     let want = before + fillet_of(2.0) - fillet_of(4.0);
     assert!(
         (after - want).abs() <= 1e-12 * want,

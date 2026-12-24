@@ -75,7 +75,7 @@ fn stations(degree: usize) -> Vec<f64> {
 
 /// The ring's `(x, y)` control points as rows of a net closed in both
 /// channels: a tube of the ring's section swept round the ring at radius 3.
-fn doughnut() -> NurbsSurface<f64> {
+pub(crate) fn doughnut() -> NurbsSurface<f64> {
     let tube = tube();
     let ring: Vec<_> = tube.control().iter().step_by(2).copied().collect();
     let control = ring
@@ -90,7 +90,7 @@ fn doughnut() -> NurbsSurface<f64> {
 }
 
 /// The tube with its last column `gap` metres off its first, along `y`.
-fn tube_apart(gap: f64) -> NurbsSurface<f64> {
+pub(crate) fn tube_apart(gap: f64) -> NurbsSurface<f64> {
     let tube = tube();
     let mut control = tube.control().to_vec();
     for p in &mut control[16..] {
@@ -194,7 +194,7 @@ fn certify_enclosed(
 }
 
 /// The channels of a chart exchanged, and of a point in it.
-fn exchanged(
+pub(crate) fn exchanged(
     wall: &NurbsSurface<f64>,
     image: &NurbsCurve2<f64>,
 ) -> (NurbsSurface<f64>, NurbsCurve2<f64>) {
@@ -515,17 +515,17 @@ fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
     }
 }
 
-/// **The trimmed quadrature lane holds an image to a closed channel's
-/// domain, and to nothing past an open one's end**, which check 4 holds.
-/// *Breaks if* a run past the seam is read clamped (the first arm answers),
-/// a rounding past it is dropped and not answered for the pad, or an iso
-/// row's chord is not asked.
+/// **A trim past a closed channel's seam is read on the net repeated past
+/// it**, and one past an open channel's end, which check 4 holds, on the
+/// chart's own.
+/// *Breaks if* a run past the seam is read clamped (no net is laid), a
+/// rounding past it lays a lap or is dropped and not charged to the chord, or
+/// an iso row's chord is not asked.
 #[test]
-fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
-    use crate::props::PropsError;
-    use crate::props::quad::{TrimChord, TrimPiece, trim_past_seam};
-    use geom_core::Bounds as _;
+fn a_trim_past_its_seam_lays_the_net_past_it_and_a_rounding_is_charged() {
+    use crate::props::quad::{TrimChord, TrimPiece, trim_in_cover};
     use geom_core::interval::certification::Certification as _;
+    use geom_core::test_support::RawEnds as _;
     let wall = tube();
     let pt = |(u, v): (f64, f64)| (Interval::point(u), Interval::point(v));
     let read = |a, b, general: bool| {
@@ -540,25 +540,27 @@ fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
             forward: true,
             env: pt((0.0, 0.0)).0,
         };
-        trim_past_seam(chord, &wall, band()).map(|chord| chord.env.hi())
+        let (chords, net) = trim_in_cover(vec![chord], &wall, band()).unwrap();
+        (
+            chords[0].env.hi(),
+            net.control().len() > wall.control().len(),
+        )
     };
     for general in [true, false] {
-        assert_eq!(read((0.0, 0.2), (1.0, 0.8), general), Ok(0.0));
+        assert_eq!(read((0.0, 0.2), (1.0, 0.8), general), (0.0, false));
         for (a, b) in [((0.9, 0.2), (1.1, 0.8)), ((-0.1, 0.2), (0.1, 0.2))] {
-            assert!(
-                matches!(
-                    read(a, b, general),
-                    Err(PropsError::QuadratureUnsupported { what }) if what.contains("past the seam")
-                ),
-                "{a:?} to {b:?}"
-            );
+            let (_, laid) = read(a, b, general);
+            assert!(laid, "{a:?} to {b:?}");
         }
         // The seam's speed is 8, and its sup no more than twice that; the
         // chord is widened by twice the run.
         let hair = 64.0 * f64::EPSILON;
-        let past = read((0.9, 0.2), (1.0 + hair, 0.8), general).unwrap();
-        assert!((16.0 * hair..32.0 * hair).contains(&past), "{past:e}");
-        assert_eq!(read((0.9, 0.2), (0.9, 1.1), general), Ok(0.0));
+        let (past, laid) = read((0.9, 0.2), (1.0 + hair, 0.8), general);
+        assert!(
+            !laid && (16.0 * hair..32.0 * hair).contains(&past),
+            "{past:e}"
+        );
+        assert_eq!(read((0.9, 0.2), (0.9, 1.1), general), (0.0, false));
     }
 }
 
@@ -640,7 +642,7 @@ fn a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused() {
 }
 
 /// The tube with its `u` over `[lo, hi]`, its bends at the quarters of it.
-fn tube_over((lo, hi): (f64, f64)) -> NurbsSurface<f64> {
+pub(crate) fn tube_over((lo, hi): (f64, f64)) -> NurbsSurface<f64> {
     let tube = tube();
     let at = |&x: &f64| if x == 1.0 { hi } else { lo + x * (hi - lo) };
     NurbsSurface::new(
@@ -731,7 +733,7 @@ fn a_midpoint_a_rounding_off_a_seam_is_left_where_it_is() {
 /// both sides of a seam the box is astride.
 #[test]
 fn a_point_in_the_cover_is_the_walls_a_whole_number_of_lengths_back() {
-    use geom_core::Bounds as _;
+    use geom_core::test_support::RawEnds as _;
     let unit = tube();
     let c = Interval::from_f64;
     for domain in [(0.0, 1.0)].into_iter().chain(INEXACT) {

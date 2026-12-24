@@ -2,10 +2,13 @@
 id: a-pattern-members-edges-cannot-be-re-picked-since-the-old-index-is-left-unread
 kind: issue
 title: a re-pick of a fillet's edges on one member of a pattern is refused, as an unnamed variable that nothing reads
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
+branch: ux/easy-picks
+closed: 2026-12-24
+pr: 10254
 ---
 
 
@@ -38,3 +41,7 @@ at an index by the seat itself, is re-picked without this
 `the_all_edges_door_loads_a_pattern_members_edges`
 (`crates/viewer/tests/blend_authoring.rs`) opens the tool on a member's edges
 and stops short of the commit.
+
+## Closed (2026-12-24)
+
+PR 10254. The sweep of unnamed variables counts and releases from one census, so an index that only a removed selection read goes with it.

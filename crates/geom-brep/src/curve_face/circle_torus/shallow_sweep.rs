@@ -29,10 +29,11 @@ test_utils::gated_to![
 ];
 
 use core::f64::consts::{PI, TAU};
+use geom_core::test_support::RawEnds as _;
 
 use super::*;
 use crate::curve_face::conic_oracle::exact;
-use geom_core::{Bounds, Interval, Real};
+use geom_core::{Interval, Real};
 use test_utils::fuzz::{self, Rng};
 
 /// A circle, its arc and a torus, as stored.

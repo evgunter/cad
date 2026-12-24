@@ -541,13 +541,14 @@ impl<T: crate::SpanLocate> Arc2<T> {
     pub fn debug_assert_turn(self, turn: ArcSweep) {
         debug_assert!(
             self.sweep
-                .structure_bracket()
+                .structure_ends()
+                .map(crate::Ends::pair)
                 .is_none_or(|(lo, hi)| match turn {
                     ArcSweep::Ccw => hi >= 0.0,
                     ArcSweep::Cw => lo <= 0.0,
                 }),
             "an arc's turn {turn:?} is against its sweep's bracket {:?}",
-            self.sweep.structure_bracket()
+            self.sweep.structure_ends().map(crate::Ends::pair)
         );
     }
 }
@@ -556,7 +557,8 @@ impl<T: crate::SpanLocate> Arc2<T> {
 #[allow(clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::{Bounds, Interval};
+    use crate::Interval;
+    use crate::test_support::RawEnds as _;
 
     fn quarter() -> Arc2<f64> {
         Arc2 {

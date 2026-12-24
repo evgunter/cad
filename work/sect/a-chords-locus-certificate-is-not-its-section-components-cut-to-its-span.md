@@ -2,11 +2,12 @@
 id: a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span
 kind: issue
 title: A chord's locus certificate is derived again at its join door: the carried component's SsiCertificate is taken on another net than the one the chord reads
-status: open
+status: dispatched
 opened: 2026-11-20
 priority: P1
 cost: H
 refs: [a-certificate-is-read-by-its-support]
+branch: sect/certificate-over-a-span
 ---
 
 
@@ -33,7 +34,7 @@ carrier. It does not, so that item was left out of the unit.
   opening's end, where only a shifted copy covers it.
 - An open component's chord is `chord_join::cut_arc` → `split_at`, a
   re-cut net; a chord leaving backward is that net reversed
-  (`reversed_column`) on the negated interval, and the partner
+  (`NurbsCurve3::reversed`) on the negated interval, and the partner
   operand's copy of a chord can run the other way, which is why ball ∪
   rod still takes 12 rung-3 calls on 8 chords, not 8.
 - `edge_nurbs::analytic_rung3` cuts the carrier again for the tube

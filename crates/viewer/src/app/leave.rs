@@ -47,10 +47,7 @@ impl Chosen {
     /// The file's name.
     fn name(&self) -> String {
         match self {
-            Self::Path(path) => {
-                let name = path.file_name().unwrap_or(path.as_os_str());
-                name.to_string_lossy().into_owned()
-            }
+            Self::Path(path) => super::dropped::said_name(path),
             Self::Handed(file) => file.name.clone(),
         }
     }

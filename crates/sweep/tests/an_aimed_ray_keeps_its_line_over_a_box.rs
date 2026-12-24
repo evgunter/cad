@@ -14,7 +14,8 @@
 
 use std::sync::Arc;
 
-use geom_core::{Band, Bounds, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, Tol};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 
@@ -103,7 +104,7 @@ fn a_boxed_slab_reads_its_side_by_its_rays_and_is_taken() {
 /// box is set aside**: over depths that hold `1.469` the bottom cap's
 /// ray leaves through the top cap for some members and through the wall
 /// for others, and for one it runs through the edge between them. How
-/// far it passes that edge is then no one reading (`side_at_infinity_edge`,
+/// far it passes that edge is then no one reading (`topo::SideAtInfinityRead::Edge`,
 /// an enclosure from zero up), and an edge met on such a gap would stand
 /// for crossings only some members make. Over a box a hundredth as wide,
 /// wholly below, every member leaves through the top cap clear of the
@@ -121,7 +122,7 @@ fn a_ray_whose_exit_moves_across_an_edge_over_the_box_is_set_aside() {
     let straddling = bottom_cap_ray(1.44, 1.50);
     assert!(
         straddling.starts_with("Ok(SetAside(Crossing(")
-            && straddling.contains("side_at_infinity_edge"),
+            && straddling.contains(topo::SideAtInfinityRead::Edge.key()),
         "depth in [1.44, 1.50], leaving through either: {straddling}"
     );
 }
