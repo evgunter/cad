@@ -1113,20 +1113,6 @@ fn factors<'r, T: Decide>(
     arms: ContactArms<'r, T>,
     faces: Option<AlongFaces<'_, T>>,
 ) -> Vec<Factor<'r, T>> {
-    let (crossing, touching) = match faces.map(|faces| faces.over(p)) {
-        None => (CrossingArm::Folded(arms.crossing, None), arms.touching),
-        Some(None) => (CrossingArm::Unread, arms.touching),
-        Some(Some((lo, hi))) => (
-            CrossingArm::Folded(arms.crossing, lo),
-            hi.map_or(arms.touching, |hi| arms.touching.folded(hi)),
-        ),
-    };
-    let base = Factor {
-        form: p.sine.clone(),
-        crossing,
-        touching,
-        closes: Closes::EitherEnd,
-    };
     let rulings = p.rulings.iter().map(|r| match p.sine.times(&r.scale) {
         Some(form) => Factor {
             form,
@@ -1143,7 +1129,31 @@ fn factors<'r, T: Decide>(
             closes: Closes::Apex(None),
         },
     });
-    core::iter::once(base).chain(rulings).collect()
+    core::iter::once(sine_factor(p, arms, faces))
+        .chain(rulings)
+        .collect()
+}
+
+/// The piece's sine, at the edge's arms: the factor every piece has.
+fn sine_factor<'r, T: Decide>(
+    p: &Piece<T>,
+    arms: ContactArms<'r, T>,
+    faces: Option<AlongFaces<'_, T>>,
+) -> Factor<'r, T> {
+    let (crossing, touching) = match faces.map(|faces| faces.over(p)) {
+        None => (CrossingArm::Folded(arms.crossing, None), arms.touching),
+        Some(None) => (CrossingArm::Unread, arms.touching),
+        Some(Some((lo, hi))) => (
+            CrossingArm::Folded(arms.crossing, lo),
+            hi.map_or(arms.touching, |hi| arms.touching.folded(hi)),
+        ),
+    };
+    Factor {
+        form: p.sine.clone(),
+        crossing,
+        touching,
+        closes: Closes::EitherEnd,
+    }
 }
 
 /// **A sine's magnitude decided within the band at the touch's reach**:
@@ -1501,12 +1511,13 @@ fn end_read<T: Decide>(
 /// rounding alone, so a pick names another piece at other parameters.
 /// `false` where it is not decided so.
 fn all_cross<T: Decide>(
-    pieces: &[(&Piece<T>, NonzeroSign)],
+    pieces: &[(Piece<T>, PieceRead)],
     arms: ContactArms<'_, T>,
     faces: Option<AlongFaces<'_, T>>,
     band: Band,
 ) -> bool {
-    let margins = |&(p, sign): &(&Piece<T>, NonzeroSign)| -> Option<Vec<T>> {
+    let margins = |(p, got): &(Piece<T>, PieceRead)| -> Option<Vec<T>> {
+        let sign = got.crossing()?;
         let norms = norm_bounds(p).ok()?;
         factors(p, arms, faces)
             .iter()
@@ -1532,17 +1543,17 @@ fn all_cross<T: Decide>(
 /// touch is: a cone's arm can differ from piece to piece, and a ruling's
 /// factor can be the one that decides.
 fn all_touch<T: Decide>(
-    pieces: &[&Piece<T>],
+    pieces: &[(Piece<T>, PieceRead)],
     arms: ContactArms<'_, T>,
     faces: Option<AlongFaces<'_, T>>,
     band: Band,
 ) -> bool {
-    let sine = |p: &Piece<T>| {
+    let sine = |(p, _): &(Piece<T>, PieceRead)| {
         let norms = norm_bounds(p).ok()?;
-        let sine = factors(p, arms, faces).into_iter().next()?;
+        let sine = sine_factor(p, arms, faces);
         Some((form_bounds(&sine.form, norms).2, sine.touching))
     };
-    let greatest = pieces.iter().map(|p| sine(p)).reduce(|a, b| {
+    let greatest = pieces.iter().map(sine).reduce(|a, b| {
         let ((x, a), (y, b)) = (a?, b?);
         Some((x.max(y), a.greatest(b)))
     });
@@ -1610,9 +1621,15 @@ fn record<T: Decide>(
 /// touch's as one ([`all_touch`]); the two pieces that disagree; or the
 /// whole reading of the first piece left undecided. So a crossing's record
 /// does not turn on how far its cover halved, which a box and its member
-/// may differ in. Which pieces are recorded, and by what margin, no value
-/// tells: the record is one expression at every parameter where the pieces
-/// decide alike.
+/// may differ in.
+///
+/// No comparison of two margins' values picks a piece, but two choices of
+/// what to record rest on what is decided at this run's parameters: whether
+/// the one decision of all the pieces is reached, or the first piece's is
+/// recorded in its place; and which of a touch's factors decides it first.
+/// So the record is one expression at every parameter where those two come
+/// out alike, and two builds they come out differently for record different
+/// margins.
 ///
 /// # Errors
 ///
@@ -1680,14 +1697,16 @@ pub(crate) fn decide_cover<T: Decide>(
         });
         record(p, got, touched.flatten(), arms, faces, band);
     };
-    // Pieces read one way, `first` the first of them, recorded by `one`
-    // decision of them all where that is decided, and else by the first's:
-    // each piece's is decided, but not always by means that decide the one.
-    let take_all = |first: Option<&(Piece<T>, PieceRead)>, one: &dyn Fn() -> bool| {
+    // Pieces read one way, recorded by `one` decision of them all where that
+    // is decided, and else by the first's: each piece's is decided, but not
+    // always by means that decide the one. The first's margin is then a
+    // decided one and not the verdict's tightest, which may be another
+    // piece's.
+    let take_all = |one: &dyn Fn() -> bool| {
         let (decided, recording) = geom_core::k_stats::detached(one);
         if decided {
             geom_core::k_stats::splice(recording);
-        } else if let Some((p, got)) = first {
+        } else if let Some((p, got)) = read.first() {
             take(p, *got);
         }
     };
@@ -1738,15 +1757,8 @@ pub(crate) fn decide_cover<T: Decide>(
                 take(p, *got);
             }
         } else {
-            let crossings: Vec<_> = read
-                .iter()
-                .filter_map(|(p, got)| match got {
-                    PieceRead::Crossing(sign) => Some((p, *sign)),
-                    _ => None,
-                })
-                .collect();
-            let first = (read.iter()).find(|(_, got)| matches!(got, PieceRead::Crossing(_)));
-            take_all(first, &|| all_cross(&crossings, arms, faces, band));
+            // Every piece is a crossing here.
+            take_all(&|| all_cross(&read, arms, faces, band));
         }
         let first_jump = (1..read.len()).find(|&k| !read[k - 1].1.same(read[k].1));
         return Ok(match first_jump {
@@ -1771,8 +1783,7 @@ pub(crate) fn decide_cover<T: Decide>(
     }
     match *verdict {
         PieceRead::Touching => {
-            let touches: Vec<_> = read.iter().map(|(p, _)| p).collect();
-            take_all(read.first(), &|| all_touch(&touches, arms, faces, band));
+            take_all(&|| all_touch(&read, arms, faces, band));
             Ok(Contact::Touching)
         }
         PieceRead::Undecided(cause) => Err(cause),
@@ -4623,15 +4634,16 @@ mod tests {
         });
     }
 
-    /// **A cover records its closest call**: two walls over a row of two
-    /// knot spans, one leaning more than the other, decided last at the
-    /// least crossing of the two, and at the greatest touch where both
-    /// leans are within the band. Red where the two ends are swapped.
+    /// **A cover's one decision is of its least crossing margin, or of its
+    /// greatest touch**: two walls over a row of two knot spans, one
+    /// leaning more than the other, decided last at the lesser margin of
+    /// the two, and at the greater where both leans are within the band.
+    /// Red where the least and the greatest are swapped.
     #[test]
-    fn a_cover_records_the_piece_closest_to_the_band() {
+    fn a_covers_one_decision_is_its_least_crossing_or_greatest_touch() {
         let within = 0.1 * band().zero();
         for (lean, name) in [(1.0, ContactRead::Crossing), (within, ContactRead::Touch)] {
-            // The closest call on the first span, and on the second. The
+            // The margin recorded on the first span, and on the second. The
             // verdict's record is the last decision: nothing follows it.
             // The two spans share the middle control point, and a touch
             // reads a span's greatest lean, so the middle point leans as
