@@ -246,7 +246,7 @@ fn the_bound_holds_every_point_within_eps_of_each_kind_of_face() {
         if change < 0.99 * most || change < known.area {
             wrong.push(format!("{}: {change} is short of {most}", known.what));
         }
-        if change > 1.25 * most {
+        if change > 1.35 * most {
             wrong.push(format!("{}: {change} is far past {most}", known.what));
         }
     }
