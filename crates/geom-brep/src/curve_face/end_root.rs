@@ -196,12 +196,19 @@ fn pow<T: Real>(s: T, j: usize) -> T {
 }
 
 /// The carrier from the end: its homogeneous point `X/W` as polynomials
-/// in the local parameter, the local length the window starts from, and
-/// the map back to the carrier's parameter.
+/// in the local parameter, the local length the window starts from, the
+/// carrier's parameter there and what the span holds past it, and the map
+/// back to the carrier's parameter.
 pub(super) struct Local<T: Real> {
     x: [Powers<T>; 3],
     w: Powers<T>,
     run: T,
+    /// The carrier's parameter at `run`: the span's other end, or a circle's
+    /// quarter turn where that is nearer.
+    ran_to: T,
+    /// The parameter length of the span past `ran_to`: zero where the span
+    /// is no longer than the run, which its own length says.
+    beyond: T,
     kind: LocalKind,
     t_end: T,
     toward: T,
@@ -238,9 +245,9 @@ pub(super) fn local<T: Decide>(
     (t0, t1): (T, T),
     end: SpanEnd,
 ) -> Option<Local<T>> {
-    let (t_end, toward) = match end {
-        SpanEnd::Start => (t0, T::one()),
-        SpanEnd::End => (t1, -T::one()),
+    let (t_end, t_other, toward) = match end {
+        SpanEnd::Start => (t0, t1, T::one()),
+        SpanEnd::End => (t1, t0, -T::one()),
     };
     let span = (t1 - t0).abs();
     match carrier {
@@ -251,6 +258,8 @@ pub(super) fn local<T: Decide>(
                 x: [(p.x, d.x), (p.y, d.y), (p.z, d.z)].map(|(p, d)| Powers(vec![p, d])),
                 w: Powers(vec![T::one()]),
                 run: span,
+                ran_to: t_other,
+                beyond: T::zero(),
                 kind: LocalKind::Line,
                 t_end,
                 toward,
@@ -267,7 +276,13 @@ pub(super) fn local<T: Decide>(
             // A quarter turn at most: the window lives near the end, and
             // the half angle stays at most one. The rest of a longer span
             // is the root doors'.
-            let turned = span.min(T::from_f64(core::f64::consts::FRAC_PI_2));
+            let quarter = T::from_f64(core::f64::consts::FRAC_PI_2);
+            let turned = span.min(quarter);
+            // The nearer of the two ends, each read off the end alone.
+            let ran_to = match end {
+                SpanEnd::Start => t_other.min(t_end + quarter),
+                SpanEnd::End => t_other.max(t_end - quarter),
+            };
             let two = T::from_f64(2.0);
             let w = Powers(vec![T::one(), T::zero(), T::one()]);
             let coord = |ci: T, ui: T, vi: T| Powers(vec![ci + r * ui, two * r * vi, ci - r * ui]);
@@ -279,6 +294,8 @@ pub(super) fn local<T: Decide>(
                 ],
                 w,
                 run: (turned / two).tan(),
+                ran_to,
+                beyond: (span - quarter).max(T::zero()),
                 kind: LocalKind::HalfAngle,
                 t_end,
                 toward,
@@ -384,13 +401,12 @@ pub fn end_window<T: Decide>(
         SpanEnd::Start => (crate::curve_pair::SpanEnd::Stop, span.1),
         SpanEnd::End => (crate::curve_pair::SpanEnd::Start, span.0),
     };
-    // Zero, and past the span's end by the parameter's own rounding, is
-    // the whole span.
-    let left = crate::curve_pair::Span::new(carrier, span).end_gap(
-        found.at,
-        far,
-        crate::curve_pair::GapMeter::Within,
-    );
+    let whole_span = crate::curve_pair::Span::new(carrier, span);
+    let left = if found.halved {
+        whole_span.end_gap(found.at, far, crate::curve_pair::GapMeter::Within)
+    } else {
+        Margin::metered_sup(local.beyond, whole_span.speed_sup())
+    };
     let whole = match decide(EndRootRead::Whole, left, band) {
         Ok(sign) => sign != Sign::Positive,
         Err(diag) => return Err(EndRootRefusal::Window(Some(diag.erased()))),
@@ -408,6 +424,8 @@ pub fn end_window<T: Decide>(
 struct Found<T> {
     /// The window's far end, a carrier parameter.
     at: T,
+    /// It is short of the run the search started from.
+    halved: bool,
     /// The spread, in the local parameter.
     spread: T,
     /// The reading that put `at` off the surface.
@@ -435,6 +453,7 @@ impl<T: Decide> Pivot<'_, T> {
         let lead = n[p].abs() * T::from_f64(0.5);
         // The window: the terms past `p` at most half the `p`-th.
         let mut s_w = local.run;
+        let mut halved = false;
         let mut wanting = Wanting::default();
         let mut held = false;
         for _ in 0..HALVINGS {
@@ -447,6 +466,7 @@ impl<T: Decide> Pivot<'_, T> {
             }
             wanting.note(&read);
             s_w = s_w * T::from_f64(0.5);
+            halved = true;
         }
         if !held {
             return Err(Unfound::Window(wanting));
@@ -467,7 +487,11 @@ impl<T: Decide> Pivot<'_, T> {
             if !inside.shows_positive() {
                 return Err(Unfound::Spread(inside));
             }
-            let at = local.param(s_w);
+            let at = if halved {
+                local.param(s_w)
+            } else {
+                local.ran_to
+            };
             let far: Point3<T> = carrier.eval(at);
             let clear = one_sided(
                 EndRootRead::WindowClear,
@@ -489,6 +513,7 @@ impl<T: Decide> Pivot<'_, T> {
                 }
                 return Ok(Found {
                     at,
+                    halved,
                     spread: hi,
                     clear,
                 });
@@ -496,6 +521,7 @@ impl<T: Decide> Pivot<'_, T> {
             // A nearer window may clear.
             wanting.note(&clear);
             s_w = s_w * T::from_f64(0.5);
+            halved = true;
         }
         Err(Unfound::Window(wanting))
     }
@@ -705,24 +731,24 @@ mod rows {
         );
     }
 
-    /// A quarter arc of tube radius `rho` leaving a wall of radius `r` along
-    /// it and flaring outward, with the wall.
-    fn flare<T: Decide>(r: T, rho: T) -> (Curve3<T>, Surface<T>) {
+    /// A unit ball's meridian leaving the unit wall about its axis, from the
+    /// circle the two touch along, with the wall.
+    fn meridian<T: Decide>() -> (Curve3<T>, Surface<T>) {
         let arc = Curve3::circle(
-            Point3::new(r + rho, T::zero(), T::zero()),
-            Vec3::new(T::zero(), T::one(), T::zero()),
-            geom_core::Size::fixture(rho),
-            Vec3::new(-T::one(), T::zero(), T::zero()),
+            Point3::origin(),
+            Vec3::new(T::zero(), -T::one(), T::zero()),
+            geom_core::Size::fixture(T::one()),
+            Vec3::unit_x(),
         );
         let wall = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+            radius: geom::Radius::fixture(T::one(), geom_core::Tol::witness()),
         };
         (arc, wall)
     }
 
     /// **The searches leave nothing, and a quarter turn is whole over a box
-    /// as at its value**: a flare's quarter arc on its wall, read past its
+    /// as at its value**: a ball's quarter meridian on its wall, read past its
     /// start at `f64` and at `Interval`. One order, one far end and one
     /// answer on the span, the same verdicts in both lanes and nothing open.
     /// Red where a halving is recorded, or where whether the window is the
@@ -731,7 +757,7 @@ mod rows {
     fn a_quarter_arcs_window_is_whole_by_one_record_in_both_lanes() {
         use geom_core::{Interval, k_stats::Bracket};
         fn read<T: Decide>(quarter: T, end: SpanEnd) -> (bool, geom_core::k_stats::Recorded) {
-            let (arc, wall) = flare(T::one(), T::from_f64(0.5));
+            let (arc, wall) = meridian();
             let log = Bracket::open();
             let window = end_window(&arc, (T::zero(), quarter), end, &wall, band());
             (window.expect("a window").whole, log.finish())
@@ -764,16 +790,15 @@ mod rows {
     }
 
     /// **What is left of a span past its window is read against the band**:
-    /// the flare's arc run past a quarter turn by a length under the band's
+    /// the meridian run past a quarter turn by a length under the band's
     /// zero, between the two, and past the escalation. Whole, refused in
     /// band, and not whole.
     #[test]
     fn what_is_left_past_a_window_is_read_against_the_band() {
         let b = band();
-        let rho = 0.5;
-        let (arc, wall) = flare(1.0, rho);
+        let (arc, wall) = meridian();
         let read = |past: f64| {
-            let span = (0.0, core::f64::consts::FRAC_PI_2 + past / rho);
+            let span = (0.0, core::f64::consts::FRAC_PI_2 + past);
             end_window(&arc, span, SpanEnd::Start, &wall, b)
         };
         let under = read(0.5 * b.zero()).expect("a window");
