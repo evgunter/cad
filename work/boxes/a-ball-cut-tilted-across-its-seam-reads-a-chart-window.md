@@ -2,11 +2,12 @@
 id: a-ball-cut-tilted-across-its-seam-reads-a-chart-window
 kind: unit
 title: A sphere face whose loop runs a circle tilted to the chart, across the ball's seam, reads a chart window and not the whole ball
-status: open
+status: review
 opened: 2026-12-23
 priority: P1
 cost: H
 branch: boxes/tilted-circle
+pr: 10437
 ---
 
 
