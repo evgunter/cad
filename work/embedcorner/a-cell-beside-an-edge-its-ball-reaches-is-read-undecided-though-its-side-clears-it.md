@@ -45,7 +45,9 @@ The slow rows ran three at a time, so their seconds are loose.
 
 Most of the slow rows' fall is one row,
 `a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval`,
-from 131,034 splits to none and 10.3 s to 6.6: still a slow row. The re-posed cap
+from 131,034 splits to none and 10.3 s to 6.6: still a slow row. **No body of it is
+freed**: two of its 37 questions spend the budget of 65,536 and refuse without the
+slab, and refuse at once with it. Twelve refuse either way, as the row expects. The re-posed cap
 is refused with the slab alone, and passes with the pencil through two arcs
 (`strip_pencil`) with the slab or without it.
 

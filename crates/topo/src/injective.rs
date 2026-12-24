@@ -25809,8 +25809,13 @@ fn present_on_arc<'a>(
 ///
 /// **Tier 3's turn is held along an arc the cell holds**, and no other. A wall
 /// may run on past an arc's end, where a cap cut it, and over the arc's plane:
-/// the signs there are as true and part the walls as well, and are not the turn
-/// at the arc.
+/// the signs there part the walls as well, and are not the turn at the arc. What
+/// makes them hold is that they are read on the cell itself and used with
+/// `sep`'s quadric there, `μ·P_e·P_f + R`, which is an identity over all of space
+/// and says nothing of where the arcs end. The turn is a fact of the crease, so it
+/// is the walls' only where the cell lies along it.
+///
+/// **Two cylinders alone are read** ([`wall_quadrics`]).
 ///
 /// **Toward a node** the cut narrows to nothing, and past where it is within the
 /// band this reads no cell. A cell that holds the node is the node's own
@@ -53511,6 +53516,265 @@ mod presentation_rows {
                 matches!(past, Outcome::Split { .. }),
                 "reaching the crossing, {h}: {past:?}"
             );
+        }
+    }
+
+    /// The two walls of [`NodeWalls::tied`] near both arcs they share, which
+    /// leave the node at `±π/4`, over cells that hold no node: centred
+    /// `off` from it along `phi`, `h` each way.
+    #[derive(Clone, Copy, Debug)]
+    struct StripWalls {
+        b: NodeWall,
+        phi: f64,
+        off: f64,
+        h: f64,
+        /// Whether both cells hold the first arc.
+        held: bool,
+        turns: [geom_brep::Convexity; 2],
+        /// Whether the node is a vertex near the pair.
+        node: bool,
+    }
+
+    impl StripWalls {
+        fn over(phi: f64, off: f64, h: f64) -> Self {
+            Self {
+                b: NodeWall::unit(0.0),
+                phi,
+                off,
+                h,
+                held: false,
+                turns: [geom_brep::Convexity::Concave; 2],
+                node: false,
+            }
+        }
+
+        /// What [`strip_pencil`] alone answers, no other reading of the pair
+        /// asked, nor tier 3; alike one way round and the other.
+        fn ask(self) -> Option<Outcome> {
+            let a = NodeWall::unit(core::f64::consts::FRAC_PI_2);
+            let quarter = core::f64::consts::FRAC_PI_4;
+            // The material lies between the walls: inside the second, outside
+            // the first.
+            let face = |w: NodeWall, along| {
+                let sense = geom_brep::FaceSense::of_same_sense(along);
+                let mut b = w.face(11, quarter, (-quarter, 0.0), sense);
+                for (n, turn) in [10, 11].into_iter().zip(self.turns) {
+                    b = b.with_class(edge(n), crate::EdgeClass::Crease(turn));
+                }
+                b
+            };
+            let (fa, fb) = (face(a, false), face(self.b, true));
+            let (sa, sb) = (a.surface(), self.b.surface());
+            let local = Local {
+                edges: if self.held { vec![0] } else { Vec::new() },
+                vertices: Vec::new(),
+            };
+            let near = Near {
+                edges: vec![(0, 0), (1, 1)],
+                vertices: if self.node {
+                    vec![vertex(1)]
+                } else {
+                    Vec::new()
+                },
+            };
+            let cell = |w: NodeWall| {
+                let (axis, turn) = w.frame();
+                let d = at_angle(self.phi);
+                let at = [
+                    1.0 + self.off * dot3(d, turn),
+                    0.5 + self.off * dot3(d, axis),
+                ];
+                at.map(|c| (c - self.h, c + self.h))
+            };
+            let piece = |s, b, n, [u, v]: [(f64, f64); 2]| {
+                let mut p = quadrant_piece(s, b, &local, n, (u, v));
+                p.ball = Ball::holding(
+                    s.point_eval(geom::mid_param(u.0, u.1), geom::mid_param(v.0, v.1)),
+                    s.eval(iv(u), iv(v)),
+                );
+                p
+            };
+            let (x, y) = (
+                piece(&sa, &fa, 1, cell(a)),
+                piece(&sb, &fb, 2, cell(self.b)),
+            );
+            let unposed = FacePoses::default();
+            let unposed = Poses::none(&unposed);
+            let classes = [10, 11].map(|n| (edge(n), class_of(&x, edge(n))));
+            let ask = |x, y| strip_pencil(x, y, &near, band(), &classes, (&unposed, &unposed));
+            let (got, other_way) = (ask(&x, &y), ask(&y, &x));
+            assert_eq!(
+                got.as_ref().map(core::mem::discriminant),
+                other_way.as_ref().map(core::mem::discriminant),
+                "{self:?}: either way round: {got:?}, {other_way:?}"
+            );
+            got
+        }
+
+        fn parted(self) -> bool {
+            matches!(self.ask(), Some(Outcome::Certified { .. }))
+        }
+    }
+
+    /// How far from the node the unit walls stand `c` bands apart midway
+    /// between their arcs: `s²/2` at `s`.
+    fn opening(c: f64) -> f64 {
+        (2.0 * c * band().escalate()).sqrt()
+    }
+
+    /// **Two walls between two arcs they share, their node cut off, are parted
+    /// where they stand past the band apart there, and nowhere else**
+    /// ([`strip_pencil`]): 1.05, 1.1 and 1.3 bands apart at the cell, the cut
+    /// caps' own, a hundred bands, and a tenth of a metre from the node. A
+    /// twentieth of a band apart (half of ε at the default), 0.3 and 0.9 of
+    /// one, they are not, though the strip opens far past the band further on;
+    /// nor where the cell's near corner alone is that close. Tier 3 and every
+    /// other reading are set aside. Red where the opening is not asked, is
+    /// levered at the pair's run, or is asked at the cell's middle alone.
+    #[test]
+    fn walls_between_two_arcs_are_parted_by_how_far_they_stand_apart_there() {
+        for c in [1.05, 1.1, 1.3, 100.0] {
+            let off = opening(c);
+            let got = StripWalls::over(0.0, off, 1e-3 * off).ask();
+            assert!(
+                matches!(got, Some(Outcome::Certified { .. })),
+                "{c}: {got:?}"
+            );
+        }
+        assert!(StripWalls::over(0.0, 0.1, 0.01).parted(), "a tenth off");
+        for c in [0.05, 0.3, 0.9] {
+            let off = opening(c);
+            let got = StripWalls::over(0.0, off, 1e-3 * off).ask();
+            assert!(got.is_none(), "{c} bands apart: {got:?}");
+        }
+        let (near, far) = (opening(0.8), opening(2.0));
+        let wide = StripWalls::over(0.0, 0.5 * (near + far), 0.5 * (far - near));
+        assert!(wide.ask().is_none(), "from 0.8 to 2 bands apart");
+    }
+
+    /// **The turn is held along an arc the cell holds**: a cell on the first
+    /// arc is parted under the turn its walls make there and refused, naming
+    /// the arc, under the other, whatever the second arc's says. Red where the
+    /// turn is not asked, or is asked of an arc the cell does not hold.
+    #[test]
+    fn a_strips_turn_is_asked_along_the_arc_its_cell_holds() {
+        use geom_brep::Convexity::{Concave, Convex};
+        let on_arc = |turns| StripWalls {
+            held: true,
+            turns,
+            ..StripWalls::over(core::f64::consts::FRAC_PI_4, 0.1, 1e-3)
+        };
+        let mut told = Vec::new();
+        for first in [Concave, Convex] {
+            let got = [Concave, Convex].map(|second| on_arc([first, second]).ask());
+            let parted = matches!(got[0], Some(Outcome::Certified { .. }));
+            for got in got {
+                match got {
+                    Some(Outcome::Certified { .. }) if parted => {}
+                    Some(Outcome::Refuse(EngineRefusal::TurnContradicted { edge: e, .. }))
+                        if !parted && e == edge(10) => {}
+                    got => panic!("{first:?} along the arc: {got:?}"),
+                }
+            }
+            told.push(parted);
+        }
+        assert_ne!(told[0], told[1], "one turn is the walls'");
+    }
+
+    /// **A wall that runs on past the end of an arc a cap cut, and over the
+    /// arc's plane, is parted there, whatever the arc's turn**: a cell in the
+    /// next sector round the node, past the plane of one arc, holding neither.
+    /// The signs of the two planes are each read on the cell itself, so what
+    /// they prove holds there as between the arcs; the turn is the walls' along
+    /// the arc, where the first plane's sign is the other one. Red where the
+    /// turn is asked of an arc the cell does not lie along, as it was at first:
+    /// a valid cap was refused as contradicting itself.
+    #[test]
+    fn a_wall_running_on_past_an_arcs_cut_end_is_not_held_to_its_turn() {
+        use geom_brep::Convexity::{Concave, Convex};
+        for turns in [[Concave; 2], [Convex; 2], [Concave, Convex]] {
+            for phi in [0.0, 0.5, 1.0, 2.0, 3.0].map(|q| q * core::f64::consts::FRAC_PI_2) {
+                let past = StripWalls {
+                    turns,
+                    ..StripWalls::over(phi, 0.1, 1e-3)
+                };
+                // At an odd quarter the cell is on an arc's plane.
+                let between = (phi / core::f64::consts::FRAC_PI_2).fract() == 0.0;
+                assert_eq!(past.parted(), between, "{turns:?}, along {phi}");
+            }
+        }
+    }
+
+    /// **What the pencil through two arcs does not read**: walls off one pencil,
+    /// the second's radius or axis three bands off, over a cell where the
+    /// misfit is past ε; walls that cross between the arcs, the second lifted
+    /// through the first by more than they stand apart; a cell across an arc's
+    /// plane that does not hold the arc; and a pair near the node itself. The
+    /// same walls a quarter of ε off are read. Red where the residual is not
+    /// decided, a plane's side is taken at the cell's middle, or a node's cell
+    /// is read here.
+    #[test]
+    fn what_the_pencil_through_two_arcs_does_not_read() {
+        let walls = StripWalls::over(0.0, 0.1, 1e-3);
+        assert!(walls.parted());
+        let off = |r: f64, moved: [f64; 3]| StripWalls {
+            b: NodeWall {
+                axis: 0.0,
+                r,
+                moved,
+            },
+            ..walls
+        };
+        let (within, past) = (band().zero() / 4.0, 3.0 * band().escalate());
+        for way in [1.0, -1.0] {
+            assert!(off(1.0 + way * within, [0.0; 3]).parted(), "{way}, within");
+            assert!(off(1.0, [way * within, 0.0, 0.0]).parted(), "{way}, within");
+            // Half as far again as they stand apart: `0.1²/2`.
+            for by in [past, 0.0075] {
+                for (r, moved) in [(1.0 + way * by, [0.0; 3]), (1.0, [way * by, 0.0, 0.0])] {
+                    let got = off(r, moved).ask();
+                    assert!(got.is_none(), "radius {r}, moved {moved:?}: {got:?}");
+                }
+            }
+        }
+        let across = StripWalls::over(core::f64::consts::FRAC_PI_4, 0.1, 1e-3);
+        assert!(across.ask().is_none(), "across an arc's plane, unheld");
+        let node = StripWalls {
+            node: true,
+            ..walls
+        };
+        assert!(node.ask().is_none(), "near the node");
+    }
+
+    /// **The opening straight across a strip rises once and falls once from
+    /// node to node**, so over a cell it is least at an end ([`strip_pencil`]):
+    /// two unit walls, their axes from 0.2 to a right angle apart, read at 200
+    /// places along the ellipse midway between their arcs. The argument is at
+    /// the reading; this only looks at it.
+    #[test]
+    fn the_opening_between_two_arcs_is_least_at_a_cells_ends() {
+        for between in [0.2, 0.7, 1.2, core::f64::consts::FRAC_PI_2] {
+            // Axes `(cos, ±sin)` of half the angle in `x = 0`, the arcs' planes
+            // `y = 0` and `z = 0`; the first wall over the bisector `y = z`.
+            let (s, c) = (0.5_f64 * between).sin_cos();
+            let axis = |way: f64| [0.0, c, way * s];
+            let gap = |t: f64| {
+                // On `y = z`: `p = (x, y, y)` a unit from the first axis.
+                let along = dot3([0.0, 1.0, 1.0], axis(1.0));
+                let y = t.sin() / (2.0 - along.powi(2)).sqrt();
+                let p = [t.cos(), y, y];
+                let off = dot3(p, p) - dot3(p, axis(-1.0)).powi(2);
+                (off.sqrt() - 1.0).abs()
+            };
+            let read: Vec<f64> = (0..=200)
+                .map(|k| gap(core::f64::consts::PI * f64::from(k) / 200.0))
+                .collect();
+            let turns = read
+                .windows(3)
+                .filter(|w| (w[1] - w[0]) * (w[2] - w[1]) < -1e-30)
+                .count();
+            assert_eq!(turns, 1, "axes {between} apart");
+            assert!(read[0] < 1e-12 && read[200] < 1e-12, "zero at each node");
         }
     }
 
