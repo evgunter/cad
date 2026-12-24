@@ -278,16 +278,16 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **Link readings, corrected** (PR 10855, draft): the first pass had stopped short, at 321 documents. Over 352 of 360, 28 hold a parted leaf, 21 of them at the link's reading, 5 at the face boundary pass. None of the 21 parts with the cure, and certified leaves on the 28 go from 10 to 38. Every member sampled of 433 certified leaves builds its witness's body.
 - **PR 10859 has a defect that its lane confirms**: at an extreme, an `f64` member whose product of sides is negative by rounding says "all found", and its box says no, so the leaf parts. Cure: the rounding charge is asked first, at every scalar. It goes in with the review's fixes.
 
-2026-12-24, 22:35Z
+2026-12-24, 22:24Z
 
 - **PR 10725 merged** (644bbd8364): a Boolean glues two faces only where they meet. All 6,632 of its hosted kernel rows passed at three ε. `attempts/pair-walk` (PR 10503) is unblocked, and re-pins the tilted-cut rows that are red on main; PR 10859's lane found a fifth, `review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided`.
 - PR 10859's cure at an extreme, measured over 1.7 million poses: no pose that builds is refused, and only the wording of a refusal changes, within 1e-14 of the extreme. Its lane is on `attempts/spans-apart` (`SpanClear`), stacked on it. The end's run is priced M and waits, since four open PRs are in `carrier_distance.rs`.
 
-2026-12-24, 22:45Z
+2026-12-24, 22:28Z
 
 - **PR 10503's fix pass is in** (d31a1668f0 pushed): all eleven items answered, 1,600 draws with none parted, and 45 leaves of the pocket cut certify with every member checked on its witness's record. The pass is large and brings a mechanism of its own (`k_stats::leave_once`: a frame holds a shared reading once), so it gets one more review, of the pass alone, on the head with PR 10725 merged.
 
-2026-12-24, 23:00Z
+2026-12-24, 22:31Z
 
 - **PR 10859 is to be replaced by a smaller change**, found by its own lane: `curve_pair::meet` keeps its route off the record and records its answer, as topo's census does already (ledger row F54). On the review's draw it leaves 0 parted boxes at four seeds, where main leaves 28, 17 and 36 at three of them and PR 10859 leaves 2, 1 and 1; as many boxes answer. PR 10859's review is stopped, and the PR closes once topo, sweep and editor-core pass on the new change.
 - What it gives up is a guard: an undecided reading that `meet` passes over in silence shows today as a parted leaf, and would then certify. So the unit owes a list of every such place, and a check of the answers, not the records, at the members of boxes that answer. Branch: `attempts/meet-records-its-answer`, off main.
