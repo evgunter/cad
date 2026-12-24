@@ -26,11 +26,17 @@ type Lane = Sym<Interval>;
 const KNOWN: plane::Known = &[
     (
         "a_cornered_rectangle_with_a_boxed_width_validates_at_interval",
-        plane::Shows::These(&["InstanceRefuses geom::CarrierRead::Gap", "InstanceRefuses geom_brep::MeetRead::PairGap"]),
+        plane::Shows::These(&[
+            "InstanceRefuses geom::CarrierRead::Gap",
+            "InstanceRefuses geom_brep::MeetRead::PairGap",
+        ]),
     ),
     (
         "a_square_with_a_boxed_corner_validates_at_interval",
-        plane::Shows::These(&["InstanceRefuses geom::CarrierRead::Gap", "InstanceRefuses geom_brep::MeetRead::PairGap"]),
+        plane::Shows::These(&[
+            "InstanceRefuses geom::CarrierRead::Gap",
+            "InstanceRefuses geom_brep::MeetRead::PairGap",
+        ]),
     ),
 ];
 
@@ -231,7 +237,8 @@ fn far_from_the_origin_an_adjacent_pairs_shared_vertex_decides_at_f64() {
 /// row lists still there: one that is mended comes off the list.
 #[test]
 fn every_row_shows_the_differences_it_lists() {
-    super::common::every_plane_row!(KNOWN,
+    super::common::every_plane_row!(
+        KNOWN,
         a_rectangle_with_a_boxed_width_validates_at_sym_interval,
         a_cornered_rectangle_with_a_boxed_width_validates_at_interval,
         a_pen_rectangle_turned_by_a_rounded_quarter_cannot_order_its_start,

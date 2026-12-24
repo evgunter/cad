@@ -5,7 +5,8 @@
 use crate::common;
 
 use common::{
-    plane_differential as plane, arc_kisses_line, bowtie, chain, circle_h, near_tangent_hole, profile, rect, tangent_hole, tol,
+    arc_kisses_line, bowtie, chain, circle_h, near_tangent_hole, plane_differential as plane,
+    profile, rect, tangent_hole, tol,
 };
 use geom_core::Point2;
 use geom_core::Tol;

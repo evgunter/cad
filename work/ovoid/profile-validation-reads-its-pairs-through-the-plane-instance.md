@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P0
 cost: H
-blocked_on: [the-seg-differential-agrees-with-the-plane-instance]
+blocked_on: [the-seg-differential-agrees-with-the-plane-instance, two-ends-that-are-one-vertex-are-read-against-each-other, a-found-joint-of-two-lines-certainly-not-parallel-is-solved-again, two-halves-of-one-boxed-circle-refuse-as-one-curve, a-meeting-does-not-say-how-far-its-stretch-runs]
 ---
 
 
@@ -28,7 +28,10 @@ turn at an authored vertex) and the fillet constructions.
 - `crates/profile/src/validate.rs` `judge_pair` reads each pair through
   the instance (the sketch-plane constructor, the lowering unit 5
   wrote) and decides only from the answer: a meeting at the shared end
-  of both adjacent spans is excused; a shared run is
+  of both adjacent spans is excused only where it is a point, or a run in
+  which the two do not change sides, and where the spans do not run on along
+  each other (a folded leg)
+  (`a-meeting-does-not-say-how-far-its-stretch-runs`); a shared run is
   `NonSimple { Overlap }`; a point meeting is `NonSimple { Crossing |
   Touch }` or `TangentialContact` by the meeting's kind; a refusal is
   the escalation at `SegmentPair`.
@@ -54,6 +57,9 @@ turn at an authored vertex) and the fillet constructions.
 
 ## Done when
 
+- The eight cusps of `a_cusp_on_near_concentric_carriers_refuses_its_crossing`
+  (`crates/profile/tests/rejections.rs`) still refuse. The pair pass alone
+  refuses them: the joint pass and the opposite-side pass accept all eight.
 - `profile`'s suite, `sweep`'s and `editor-core`'s profile corpora are
   green; every moved golden or pin (`m4_pr6_eps_diff`, the `m10_*`
   interval pins, `revalue_corpus`, `sym11_exact_channel_rows`,

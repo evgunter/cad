@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom::StoresFoot;
 use geom_brep::SketchLine;
 use geom_brep::curve_pair::{InOnePlane, MeetFault, SketchSpan};
-use geom_core::{Arc2, Band, Decide, Interval, Point2, Sym, Tol, UnitVec2, Vec2};
+use geom_core::{Arc2, Band, Decide, Interval, Point2, Sym, Tol, UnitVec2};
 use profile::test_support::{
     CarrierAsRead, PairAsRead, RayAsRead, SegmentAsRead, pairs_and_rays_as_read,
 };
@@ -179,7 +179,12 @@ fn by_the_instance<T: Lane>([a, b]: [SketchSpan<T>; 2], band: Band) -> Said {
 #[derive(Clone, Copy)]
 enum Shape {
     Line(P, P),
-    Arc { c: P, r: f64, ends: [P; 2], sweep: f64 },
+    Arc {
+        c: P,
+        r: f64,
+        ends: [P; 2],
+        sweep: f64,
+    },
 }
 
 fn less(p: P, q: P) -> P {
@@ -320,7 +325,11 @@ fn stations(s: Shape, o: Shape) -> Vec<P> {
         (Shape::Arc { c, r, .. }, Shape::Arc { c: d, r: q, .. }) => {
             // From the smaller circle's centre, where nothing of the
             // larger one's size is squared.
-            let ((c, r), (d, q)) = if r <= q { ((c, r), (d, q)) } else { ((d, q), (c, r)) };
+            let ((c, r), (d, q)) = if r <= q {
+                ((c, r), (d, q))
+            } else {
+                ((d, q), (c, r))
+            };
             let between = far(c, d);
             if between > 0.0 {
                 let u = less(d, c);
@@ -360,11 +369,21 @@ fn stays_within(s: Shape, o: Shape, [p, q]: [P; 2], reach: f64) -> bool {
 /// Whether two of the segments' ends, each within `zero` of the other
 /// segment, stand beside one of the meetings `m`, some way from each other.
 fn two_ends_at_one(s: Shape, o: Shape, m: &[P], zero: f64) -> bool {
-    let found = |s: Shape, o: Shape| s.ends().into_iter().filter(move |&e| far(e, o.foot(e)) <= zero);
+    let found = |s: Shape, o: Shape| {
+        s.ends()
+            .into_iter()
+            .filter(move |&e| far(e, o.foot(e)) <= zero)
+    };
     let ends: Vec<P> = found(s, o).chain(found(o, s)).collect();
     m.iter().any(|&m| {
-        let beside: Vec<P> = ends.iter().copied().filter(|&e| far(e, m) <= 2e3 * zero).collect();
-        beside.iter().any(|&p| beside.iter().any(|&q| far(p, q) > zero))
+        let beside: Vec<P> = ends
+            .iter()
+            .copied()
+            .filter(|&e| far(e, m) <= 2e3 * zero)
+            .collect();
+        beside
+            .iter()
+            .any(|&p| beside.iter().any(|&q| far(p, q) > zero))
     })
 }
 
@@ -375,10 +394,7 @@ fn two_ends_at_one(s: Shape, o: Shape, m: &[P], zero: f64) -> bool {
 ///
 /// What is wrong, where a difference is none of [`Difference`]'s, or where
 /// the referee contradicts what the two agree on.
-pub fn judge_pair<T: Lane>(
-    p: &PairAsRead<T>,
-    band: Band,
-) -> Result<Option<Difference>, String> {
+pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Difference>, String> {
     let origin = at(p.pair[0].ends[0]);
     let [s, o] = [0, 1].map(|k| Shape::of(&p.pair[k], origin));
     let (apart, slack) = apart_by(s, o);
@@ -392,9 +408,13 @@ pub fn judge_pair<T: Lane>(
         Ok(Some(contacts)) => Said::Points(contacts.iter().map(|&(c, _)| at(c)).collect()),
     };
     // About how finely the points are stored where they stand.
-    let stored_to = p.pair.iter().flat_map(|s| s.ends).map(at).fold(0.0, |size: f64, p| {
-        size.max(p.0.abs()).max(p.1.abs())
-    }) * 16.0
+    let stored_to = p
+        .pair
+        .iter()
+        .flat_map(|s| s.ends)
+        .map(at)
+        .fold(0.0, |size: f64, p| size.max(p.0.abs()).max(p.1.abs()))
+        * 16.0
         * f64::EPSILON;
     let wrong = |what: &str| {
         Err(format!(
@@ -408,7 +428,11 @@ pub fn judge_pair<T: Lane>(
         Shape::Arc { sweep, .. } => (sweep / 4.0).cos().abs(),
     };
     let kept = kept(s).min(kept(o));
-    let points = |list: Vec<P>| list.into_iter().map(|p| less(p, origin)).collect::<Vec<_>>();
+    let points = |list: Vec<P>| {
+        list.into_iter()
+            .map(|p| less(p, origin))
+            .collect::<Vec<_>>()
+    };
     match (seg, met) {
         (Said::Undecided(_), Said::Undecided(_)) => Ok(None),
         (_, Said::Undecided(why)) => Ok(Some(Difference::InstanceRefuses(why))),
@@ -439,9 +463,7 @@ pub fn judge_pair<T: Lane>(
         (Said::Points(c), Said::Points(m)) => match (c.is_empty(), m.is_empty()) {
             (true, true) if clear => Ok(None),
             (true, true) => wrong("both read two that meet apart"),
-            (true, false) if stored_to > zero => {
-                Ok(Some(Difference::MeetsPastAFineBand))
-            },
+            (true, false) if stored_to > zero => Ok(Some(Difference::MeetsPastAFineBand)),
             (true, false) => wrong("seg reads two that meet apart"),
             (false, true) => {
                 // Past the other's end too, by the band's zero.
@@ -508,7 +530,7 @@ pub enum RayDifference {
 /// What is wrong, where both answer and their counts differ.
 pub fn judge_ray<T: Lane>(r: &RayAsRead<T>, band: Band) -> Result<Option<RayDifference>, String> {
     let shape = Shape::of(&r.segment, at(r.origin));
-    let along = UnitVec2::chord(Vec2::new(T::from_f64(r.dir.0), T::from_f64(r.dir.1))).0;
+    let along = UnitVec2::chord(r.dir).0;
     let length = T::from_f64(4.0 * shape.size() + 1.0);
     let ray = SketchSpan::line(
         &SketchLine::along(r.origin, along, length),

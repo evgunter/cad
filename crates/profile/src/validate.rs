@@ -1637,7 +1637,7 @@ const RAY_STEP: f64 = geom_core::GOLDEN_ANGLE;
 /// to agree with, so each is a number the source fixes and enters as a
 /// point at every scalar. `every_ray_of_the_table_is_its_schedule_angles`
 /// holds the table to the angles.
-const RAYS: [(geom_core::Lit, geom_core::Lit); N_RAYS] = {
+pub(crate) const RAYS: [(geom_core::Lit, geom_core::Lit); N_RAYS] = {
     use geom_core::lit;
     [
         (lit!(0.8775825618903728), lit!(0.479425538604203)),

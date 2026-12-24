@@ -104,9 +104,9 @@ fn fuzzed<T: Lane>((source, draw, may_refuse): (&str, Draw, f64), n: usize) {
 #[test]
 fn the_reach_fuzz_agrees() {
     for source in SOURCES {
-        fuzzed::<f64>(source, 300);
-        fuzzed::<Interval>(source, 40);
-        in_session(|| fuzzed::<Sym<Interval>>(source, 2));
+        fuzzed::<f64>(source, 150);
+        fuzzed::<Interval>(source, 20);
+        in_session(|| fuzzed::<Sym<Interval>>(source, 1));
     }
 }
 

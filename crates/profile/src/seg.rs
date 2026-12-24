@@ -3068,7 +3068,11 @@ pub(crate) mod pair_contact_tests {
         Point2::new(T::from_f64(x), T::from_f64(y))
     }
 
-    fn line<T: crate::plane_differential::Lane>(a: (f64, f64), b: (f64, f64), band: Band) -> Seg<T> {
+    fn line<T: crate::plane_differential::Lane>(
+        a: (f64, f64),
+        b: (f64, f64),
+        band: Band,
+    ) -> Seg<T> {
         build_seg(pt(a), pt(b), Segment::Line, Consistency::Decide, band)
             .unwrap_or_else(|e| panic!("line {a:?} → {b:?}: {}", e.gate().erased()))
     }

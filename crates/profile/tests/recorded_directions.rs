@@ -16,7 +16,8 @@ use super::common::plane_differential as plane;
 use geom_core::sym::with_session_rules;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{
-    Arc2, Band, Bounds, Decide, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol, Vec2,
+    Arc2, Band, Bounds, Decide, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol,
+    Vec2,
 };
 use profile::test_support::arc_verb_loop;
 use profile::{
@@ -26,12 +27,10 @@ use profile::{
 
 /// Where the plane instance and `profile::seg` differ on this suite's pairs
 /// today ([`plane::Difference`], which says who is right).
-const KNOWN: plane::Known = &[
-    (
-        "a_circles_radials_are_exactly_plus_and_minus_x_over_a_box",
-        plane::Shows::These(&["InstanceRefuses geom_brep::EdgePairPose::OneCurve"]),
-    ),
-];
+const KNOWN: plane::Known = &[(
+    "a_circles_radials_are_exactly_plus_and_minus_x_over_a_box",
+    plane::Shows::These(&["InstanceRefuses geom_brep::EdgePairPose::OneCurve"]),
+)];
 
 fn tol() -> Tol {
     Tol::witness()
@@ -2334,7 +2333,8 @@ fn an_endpoint_free_legs_radials_are_its_tangents_turned() {
 /// row lists still there: one that is mended comes off the list.
 #[test]
 fn every_row_shows_the_differences_it_lists() {
-    super::common::every_plane_row!(KNOWN,
+    super::common::every_plane_row!(
+        KNOWN,
         a_circles_radials_are_exactly_plus_and_minus_x_over_a_box,
         a_reversed_loop_swaps_its_radials_and_negates_its_directors,
         a_rectangles_directors_are_the_axes_over_a_box,

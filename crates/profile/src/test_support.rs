@@ -438,6 +438,9 @@ pub enum ContactAsRead {
     Tangency,
 }
 
+/// The contacts of one pair, each its point and its kind.
+pub type ContactsAsRead<T> = Vec<(Point2<T>, ContactAsRead)>;
+
 /// **One pair of segments and what `profile::seg` reads of it**, as plain
 /// values: the reader and its types are the crate's own, and a suite that
 /// compares another reader with it names this.
@@ -450,7 +453,7 @@ pub struct PairAsRead<T: Real> {
     pub neighbours: bool,
     /// Its contacts, `None` for an overlap of positive length, or the
     /// predicate that it escalated on.
-    pub read: Result<Option<Vec<(Point2<T>, ContactAsRead)>>, Option<geom_core::Predicate>>,
+    pub read: Result<Option<ContactsAsRead<T>>, Option<geom_core::Predicate>>,
 }
 
 impl<T: geom_core::Decide> SegmentAsRead<T> {
@@ -510,7 +513,7 @@ pub struct RayAsRead<T: Real> {
     /// Where the ray starts.
     pub origin: Point2<T>,
     /// Its direction, a unit as the containment pass holds it.
-    pub dir: (f64, f64),
+    pub dir: Vec2<T>,
     /// The segment.
     pub segment: SegmentAsRead<T>,
     /// The count.
@@ -518,18 +521,12 @@ pub struct RayAsRead<T: Real> {
 }
 
 impl<T: geom_core::Decide> RayAsRead<T> {
-    pub(crate) fn of(
-        origin: Point2<T>,
-        dir: (f64, f64),
-        s: &seg::Seg<T>,
-        band: Band,
-    ) -> Option<Self> {
-        let along = Vec2::new(T::from_f64(dir.0), T::from_f64(dir.1));
+    pub(crate) fn of(origin: Point2<T>, dir: Vec2<T>, s: &seg::Seg<T>, band: Band) -> Option<Self> {
         Some(Self {
             origin,
             dir,
             segment: SegmentAsRead::of(s)?,
-            count: seg::ray_crossings(origin, along, s, band).ok(),
+            count: seg::ray_crossings(origin, dir, s, band).ok(),
         })
     }
 }
@@ -572,7 +569,8 @@ pub fn pairs_and_rays_as_read<T: geom_core::Decide>(
             continue;
         };
         for other in loops.iter().enumerate().filter(|&(lj, _)| lj != li) {
-            for dir in crate::validate::ray_directions() {
+            for (c, s) in crate::validate::RAYS {
+                let dir = Vec2::new(T::lit(c), T::lit(s));
                 let read: Vec<_> = other
                     .1
                     .iter()
