@@ -799,40 +799,30 @@ fn the_index_seam_answers_with_the_key_it_was_asked_with() {
     assert!(seam.poll().is_none(), "and there is nothing else to take");
 }
 
-/// **Two submits, one answer, and it is the newer one.**
-///
-/// Named for what it measures. The row does NOT measure that the
-/// superseded build ran to completion — a seam that cancelled the
-/// first build would satisfy every assertion here identically — and
-/// nothing needs to: "restart without cancel" is structural rather
-/// than behavioural, because [`IndexService`] offers no cancel door
-/// for anything to call. What is left to check is that the caller
-/// sees one answer for its latest ask, which is the part a queue or a
-/// lost `waiting` slot would break.
+/// **Three submits, two answers: the build that was running and the
+/// newest.** The first is handed up under its own key though a newer
+/// request waits, since it may be drawn until that one is in; the one that
+/// only waited was replaced, and is never built.
 #[cfg(not(target_family = "wasm"))]
 #[test]
-fn the_threaded_index_seam_answers_only_the_newest_of_two_submits() {
+fn the_threaded_index_seam_hands_up_the_overtaken_build_and_the_newest() {
     let tol = Tol::witness();
     let (doc, _profile, _extrude) = common::parametric_plate(tol);
     let mut session = DocSession::inline(doc, tol);
     session.pump();
     let first = session.landed_generation().expect("a landed generation");
-    let second = first.next();
+    let newest = first.next().next();
 
     let mut seam = viewer::evalseam::ThreadIndexer::spawn().expect("the worker starts");
-    seam.submit(index_request(&session, first));
-    seam.submit(index_request(&session, second));
+    for generation in [first, first.next(), newest] {
+        seam.submit(index_request(&session, generation));
+    }
 
-    let results = drained(&mut seam, 1);
+    let results = drained(&mut seam, 2);
     assert!(!seam.busy());
-    assert_eq!(
-        results.len(),
-        1,
-        "the superseded build dies inside the seam rather than travelling \
-         up to be discarded by key",
-    );
-    assert_eq!(results[0].key.generation(), second);
-    assert!(results[0].index.is_ok());
+    let answered: Vec<_> = results.iter().map(|done| done.key.generation()).collect();
+    assert_eq!(answered, [first, newest]);
+    assert!(results.iter().all(|done| done.index.is_ok()));
 }
 
 /// **A δ moved away and back does not pay for a second build of an

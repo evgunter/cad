@@ -220,11 +220,7 @@ fn every_run_of_a_drag_lands_while_its_checks_are_held() {
 #[test]
 fn the_coincidence_door_starts_when_the_checks_are_in() {
     let tol = Tol::witness();
-    let doc = crate::corpus::documents()
-        .into_iter()
-        .find(|c| c.name == "die_composed")
-        .expect("a corpus document")
-        .doc;
+    let doc = crate::corpus::boss_tangent_by_value::document().doc;
     let (checks, door) = (HeldChecks::new(), HeldDoor::new());
     let mut session = DocSession::new(doc, tol, Box::new(InlineEvaluator::new()))
         .with_checker(checks.shared())

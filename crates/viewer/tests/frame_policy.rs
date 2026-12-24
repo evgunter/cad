@@ -3285,6 +3285,52 @@ fn an_answer_for_a_superseded_generation_is_discarded_not_installed() {
     );
 }
 
+/// **An index overtaken by a later run is handed out once, to be drawn,
+/// and never where the picture is as new**: it answers no pick, and one
+/// from before a document was replaced is handed out nowhere.
+#[test]
+fn an_overtaken_index_is_handed_out_once_and_answers_no_pick() {
+    let tol = Tol::witness();
+    let (mut session, extrude) = plate_session(tol);
+    let delta = Some(common::plate_delta());
+    let mut cache = PickCache::inline();
+    let mut overtaken = |cache: &mut PickCache, thickness: f64| {
+        let first = session.landed_generation().expect("a generation");
+        cache.sync(session.index_inputs(), delta);
+        assert_eq!(cache.pump(), vec![IndexLanding::Built]);
+        session.perform(SessionOp::SetSlot {
+            node: extrude,
+            slot: SlotId::Distance,
+            value: SlotValue::Continuous(PLATE_EXTENT[2] * thickness),
+        });
+        session.pump();
+        assert_eq!(
+            cache.sync(session.index_inputs(), delta),
+            CacheStep::Submitted
+        );
+        assert!(cache.index().is_none(), "no pick reads it");
+        first
+    };
+
+    let first = overtaken(&mut cache, 1.5);
+    let handed = cache.take_superseded(None).expect("nothing is drawn yet");
+    assert_eq!(handed.generation(), first);
+    assert!(cache.take_superseded(None).is_none(), "once");
+
+    let second = overtaken(&mut cache, 1.6);
+    assert!(
+        cache.take_superseded(Some(second)).is_none(),
+        "the picture is as new"
+    );
+
+    overtaken(&mut cache, 1.7);
+    cache.sync(None, delta);
+    assert!(
+        cache.take_superseded(None).is_none(),
+        "the document it is of is gone"
+    );
+}
+
 /// The same refusal on the sharper half of the key: the document is
 /// RIGHT and only the δ is wrong, so a check that compared generations
 /// alone would install this one without complaint.
