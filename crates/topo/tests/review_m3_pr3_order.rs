@@ -73,12 +73,11 @@ fn tilted_plane_f64_and_replay() {
     assert_eq!(format!("{below:?}"), format!("{:?}", body_of(&again.below)));
 }
 
-/// The same tilted split on the interval lane: either it lands with
-/// the SAME census as f64 (lane agreement) or it refuses typed (the
-/// documented posture for enclosure-order escalation). Silent
-/// divergence is the only failure.
+/// The same tilted split at `Interval` answers with the census `f64`
+/// gives. Red if the join orders crossings by their computed
+/// coordinates: the box's top and bottom crossings tie there.
 #[test]
-fn tilted_plane_interval_agrees_or_refuses_typed() {
+fn tilted_plane_interval_agrees() {
     use geom_core::Interval;
     let fx64 = brick::<f64>(
         (0.0, 4.0),
@@ -99,27 +98,21 @@ fn tilted_plane_interval_agrees_or_refuses_typed() {
         geom_core::Tol::witness(),
     );
     let fx = topo::test_support::finished("the fx", fx, Tol::witness());
-    match split(&fx, &tilted::<Interval>(), Tol::witness()) {
-        Ok(r) => {
-            let census =
-                |b: &Body<Interval>| (b.faces().count(), b.edges().count(), b.vertices().count());
-            assert_eq!(census(body_of(&r.above)), c_above, "above census agrees");
-            assert_eq!(census(body_of(&r.below)), c_below, "below census agrees");
-            assert_eq!(validate_closed(body_of(&r.above)), Ok(()));
-            assert_eq!(validate_closed(body_of(&r.below)), Ok(()));
-        }
-        Err(e) => eprintln!(
-            "tilted interval split refused typed: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        ),
-    }
+    let r = split(&fx, &tilted::<Interval>(), Tol::witness()).unwrap_or_else(|e| {
+        panic!(
+            "the interval split refused: {}",
+            e.render(geom_brep::recourse::Reading::Build)
+        )
+    });
+    let census = |b: &Body<Interval>| (b.faces().count(), b.edges().count(), b.vertices().count());
+    assert_eq!(census(body_of(&r.above)), c_above, "above census agrees");
+    assert_eq!(census(body_of(&r.below)), c_below, "below census agrees");
+    assert_eq!(validate_closed(body_of(&r.above)), Ok(()));
+    assert_eq!(validate_closed(body_of(&r.below)), Ok(()));
 }
 
-/// An oblique normal whose first schedule members all have big
-/// projections (frame arm exercises the schedule) AND a plane
-/// orientation flip: the two orders (u from schedule[0] projected)
-/// differ between n and −n, but the RESULT bodies must be the same
-/// material either way (only above/below swap).
+/// A plane and its flip give the same material either way: only above and
+/// below swap.
 #[test]
 fn orientation_flip_swaps_sides_only() {
     let fx = prism::<f64>(
