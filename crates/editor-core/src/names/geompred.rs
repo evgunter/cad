@@ -748,17 +748,13 @@ fn leans_as<T: topo::AtRestPolicy + Decide>(
         .into_iter()
         .enumerate()
         .find_map(|(way, decided)| decided.err().filter(|_| turned_on == Some(way)));
-    let Some(source) = undecided else {
+    let Some(undecided) = undecided else {
         unreachable!("a face not known to be in the set or out of it is so by a way undecided")
     };
     Err(SelectRefusal::InBand {
         name: Box::new(name.clone()),
-        read: if source.predicate == Some(SelectionRead::FaceLeanStraddle.erased()) {
-            SelectionRead::FaceLeanStraddle
-        } else {
-            SelectionRead::FaceLean
-        },
-        source,
+        read: undecided.decision(),
+        source: undecided.erased(),
     })
 }
 
