@@ -375,6 +375,8 @@ mod revalue_corpus;
 mod review_10171;
 #[path = "review_10194.rs"]
 mod review_10194;
+#[path = "review_10277_b_scenes.rs"]
+mod review_10277_b_scenes;
 #[path = "review_9816.rs"]
 mod review_9816;
 #[path = "review_9816_delta.rs"]
@@ -922,6 +924,8 @@ mod witness_premises_rows;
 
 #[path = "a_copys_entity_is_said_as_its_parts.rs"]
 mod a_copys_entity_is_said_as_its_parts;
+#[path = "a_cut_is_no_coincidence_with_itself.rs"]
+mod a_cut_is_no_coincidence_with_itself;
 #[path = "a_cut_of_an_instances_copy_runs_its_checks.rs"]
 mod a_cut_of_an_instances_copy_runs_its_checks;
 #[path = "a_cut_through_a_conventional_vertex_reads_its_edge.rs"]
@@ -1133,3 +1137,6 @@ mod review_binders_delta;
 mod review_delta_dump;
 #[path = "review_gather_records.rs"]
 mod review_gather_records;
+
+#[path = "crossing_review_a.rs"]
+mod crossing_review_a;

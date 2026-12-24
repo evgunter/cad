@@ -92,6 +92,8 @@ mod a_claim_on_a_volume_states_its_tolerance;
 mod a_closed_cut_leaves_each_ball_one_face;
 #[path = "a_closed_rider_lying_in_a_face.rs"]
 mod a_closed_rider_lying_in_a_face;
+#[path = "a_closed_spline_wall_cut_across_its_seam.rs"]
+mod a_closed_spline_wall_cut_across_its_seam;
 #[path = "a_coaxial_kiss_along_a_circle.rs"]
 mod a_coaxial_kiss_along_a_circle;
 #[path = "a_cone_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
@@ -614,6 +616,8 @@ mod spheres_crossing_off_every_edge;
 mod spiric_faces_fuzz;
 #[path = "sym11_far_placement_rows.rs"]
 mod sym11_far_placement_rows;
+#[path = "the_cone_poses_read_elsewhere_build_through_their_door.rs"]
+mod the_cone_poses_read_elsewhere_build_through_their_door;
 #[path = "the_door_reads_seam_regions_as_tier_3_does.rs"]
 mod the_door_reads_seam_regions_as_tier_3_does;
 #[path = "the_lift_reads_one_held_line.rs"]
@@ -1619,6 +1623,8 @@ mod a_boxed_motion_moves_a_finished_body;
 mod a_closed_conic_in_the_partners_face;
 #[path = "a_cone_with_a_tilted_seam.rs"]
 mod a_cone_with_a_tilted_seam;
+#[path = "a_cut_loft_unites_again.rs"]
+mod a_cut_loft_unites_again;
 #[path = "a_cylinder_and_an_annulus_pinched_along_one_circle.rs"]
 mod a_cylinder_and_an_annulus_pinched_along_one_circle;
 #[path = "a_cylinder_through_a_hole_tangent_to_its_wall.rs"]

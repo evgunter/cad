@@ -435,7 +435,7 @@ fn a_new_nodes_size_has_the_keyboard() {
     for at in ["Add", "New profile", "m", "mm", "Add rectangle loop"] {
         click(&mut d, at);
     }
-    click(&mut d, "Revolve");
+    common::revolve_about_a_side(&mut d);
     assert_eq!(d.focused().as_deref(), Some("2 pi rad"), "{}", d.dump());
     for tube in ["New ring tube", "New hollow elbow tube"] {
         let mut d = empty("keyboard-tubes");
