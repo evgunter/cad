@@ -4,7 +4,6 @@ kind: issue
 title: probe_scale's NoSuchSlot covers a value-less slot that guard_driven and the dimension doors both pre-empt
 status: closed
 opened: 2026-09-20
-refs: [the-range-button-re-mints-the-ratified-affordance]
 priority: P3
 cost: E
 closed: 2026-11-23

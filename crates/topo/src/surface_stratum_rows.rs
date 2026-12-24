@@ -32,7 +32,10 @@ use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
 use crate::cell_region::margin_rows::set_side;
 use crate::cell_region::{CellRegion, Near, NearPiece, Reach, cell_region, lift_boundary};
-use crate::clearance::{Within, head_level, head_on, piece_farthest_from_carrier, piece_off_plane};
+use crate::clearance::{
+    Within, head_least, head_level, head_on, head_pieces_of, piece_farthest_from_carrier,
+    piece_off_plane,
+};
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::{Body, FaceKey};
 
@@ -430,7 +433,7 @@ impl Leaving {
 /// `curve` over `[a, b]` as a piece.
 fn span(curve: Curve3<Interval>, a: f64, b: f64) -> NearPiece {
     let at = |x: f64| Interval::from_bounds(x, x);
-    NearPiece::Span(Box::new((curve, (at(a), at(b)))))
+    NearPiece::over(curve, (at(a), at(b)))
 }
 
 const SPHERE: Patch = Patch {
@@ -461,6 +464,11 @@ fn posed(patch: Patch, pose: Pose) -> Patch {
     Patch { pose, ..patch }
 }
 
+/// **The pieces a head may read**: one for each stratum it is held by, and
+/// on a curved face the halves of the path's, which turns with the face.
+/// Halving down to the leave reads a hundred.
+const HEAD_PIECES: u64 = 24;
+
 /// **A head ends where its edge leaves the level, or past the band**: an
 /// edge that leaves the rectangle's corner over its interior (a sphere's
 /// pole and a cone's apex among them), a line as built and a circle of
@@ -475,6 +483,9 @@ fn posed(patch: Patch, pose: Pose) -> Patch {
 /// set about a piece there clears the side by its error, `ε`, where
 /// `(K + 1)(1 − x) > 1`. Here `x` is 0.916, so it does not, and the head
 /// ends at `x` of its leave: past the band, as `x ≥ K/(K + 1)`.
+///
+/// A head ends within the share of the slack it may give up of its leave
+/// ([`head_least`]), in no more than [`HEAD_PIECES`].
 ///
 /// Red where a face on any of the three carriers is not read (the head
 /// ends at the corner's reach, inside the band at a half), its station is
@@ -540,7 +551,9 @@ fn heads_reach<
             for sine in [1e-6, 1e-4, 1e-2, 0.1, 0.5, 0.8, 0.85] {
                 let edge = patch.leaving(corner, phi, sine, r);
                 let (curve, per) = edge.curve();
-                let head: Within = head_on(&body, face, &curve, (0.0, 0.05 * per), band()).unwrap();
+                let (head, pieces) =
+                    head_pieces_of(|| head_on(&body, face, &curve, (0.0, 0.05 * per), band()));
+                let head: Within = head.unwrap();
                 // The leave: the first length where the edge stands the
                 // level off the carrier, its feet in the face.
                 let (mut a, mut b) = (0.0, level);
@@ -558,7 +571,7 @@ fn heads_reach<
                 // At a wide ε the shallowest edge ends before it leaves.
                 let a = a.min(0.05);
                 let got = head.reached / per;
-                // The share of its leave the head reaches: `x` from a
+                // The share of its leave the edge holds: `x` from a
                 // square corner at the steepest, else the whole of it.
                 let square = phi.abs() != FRAC_PI_2;
                 let share = if sine > 0.8 && square {
@@ -569,10 +582,19 @@ fn heads_reach<
                 // A hundred roundings of a coordinate: at ε 1e-12 the
                 // turned circle's head ends 2.7e-14 short.
                 let rounding = 5e-14;
-                let past = share == 1.0 || patch.off(edge.at(got)) >= band().escalate();
-                if !(past && got >= 0.999 * share * a - rounding && got <= a * 1.000_01) {
+                let stands = patch.off(edge.at(got));
+                // What a head may give up of its level ([`head_least`]); past
+                // the band where the sides hold it short.
+                let least = if share == 1.0 {
+                    head_least(band())
+                } else {
+                    band().escalate().max(0.98 * share * level)
+                };
+                let whole = a >= 0.05 && got >= 0.05 - rounding;
+                let there = whole || stands >= 0.999_9 * least - rounding;
+                if !(there && got <= a * 1.000_01 && pieces <= HEAD_PIECES) {
                     short.push(format!(
-                        "{what} {r:?} sine {sine}: {got:e} of {a:e} {:?}",
+                        "{what} {r:?} sine {sine}: {got:e} of {a:e} in {pieces} {:?}",
                         head.stop
                     ));
                 }
@@ -619,7 +641,7 @@ fn a_head_reaches_its_leave_on_a_spindles_sheet() {
                 let head = head_on(&body, face, &curve, (0.0, len * per), band()).unwrap();
                 let got = head.reached / per;
                 let off = patch.off(edge.at(got));
-                let leaves = off >= 0.999 * level || got >= len;
+                let leaves = off >= 0.999 * head_least(band()) || got >= len;
                 assert!(
                     off <= 1.000_01 * level
                         && if sine < 0.5 {
@@ -968,7 +990,9 @@ fn a_pieces_distance_from_a_plane_is_from_below() {
         ),
     ] {
         let off = piece_off_plane((plane.origin(), plane.axis_unit()), &piece).unwrap();
-        let (low, _) = geom_core::CertifiedEnclosure::certified_bracket(off).unwrap();
+        let low = geom_core::CertifiedEnclosure::certified_bracket(off)
+            .unwrap()
+            .lo();
         assert!(
             0.0 < low && low <= least,
             "{what}: {low:e} from below, {least:e} sampled"

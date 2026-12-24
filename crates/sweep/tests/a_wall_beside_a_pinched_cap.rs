@@ -145,5 +145,5 @@ fn the_cap_between_two_tangent_rims_and_its_wall_are_embedded() {
             );
         }
     }
-    assert!(asked > 0, "the cap and a wall share a rim at the touch");
+    assert_eq!(asked, 2, "the cap shares a rim at the touch with each wall");
 }

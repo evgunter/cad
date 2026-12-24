@@ -38,8 +38,9 @@ read off the refusal's name and margin, not traced.
 
 - `tang/a-cylinder-through-a-hole-tangent-along-a-ruling-with-no-vertex-there-refuses-curved-pierce`
   (closed): the walls there are tangent along a whole ruling, here at a point.
-- `embedchart/a-hole-cut-tangent-to-its-rim-at-a-vertex-pinches-its-cap-and-wall-there-and-neither-is-read`:
-  a built body, refused by the at-rest gate. Here nothing is built.
+- A hole cut by a plane tangent to its rim at a vertex (EMBEDGATE's landing
+  census, shape C; its row is on `embedgate/landing-census`) is a built body
+  that the at-rest gate refuses. Here nothing is built.
 
 Two rods *outside* one another, tangent at one point of a plate and leaning
 apart, do unite

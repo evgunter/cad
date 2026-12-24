@@ -36,6 +36,10 @@ as an offset of a spline surface already is. `docs/DRAFT-DESIGN.md` and
 the shell's `Offset` fits are precedents for the certificate, and
 `docs/KERNEL-VERBS.md` frontier (f) is the register's entry.
 
+The same band serves an edge between any two supports whose ball rides
+neither a line nor a circle. C8 and O2 (`crates/geom-brep/README.md`)
+mark that gap *Not yet* and link here.
+
 ## To decide
 
 What the band is at rest (a new fitted description beside `Offset`, or
