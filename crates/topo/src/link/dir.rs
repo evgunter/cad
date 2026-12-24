@@ -347,7 +347,7 @@ impl<T: Decide> Dir<T> {
     /// **A line from the cone's point `base` to `far`**, over its own
     /// length, `far` held: one way along a line edge the point lies inside.
     /// `None` where the line has no reach.
-    pub(crate) fn chord(base: Point3<T>, far: Point3<T>) -> Option<Self> {
+    pub(crate) fn to_far(base: Point3<T>, far: Point3<T>) -> Option<Self> {
         let support = crate::bound_side::BoundSupport::Chord { base, far };
         Self::of_bound(far - base, support).ok()
     }

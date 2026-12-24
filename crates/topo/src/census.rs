@@ -11820,7 +11820,7 @@ fn held_ways<T: geom::StoresFoot>(
             // The chord from the point to each end, over its own length.
             let to = |v| {
                 let far = *geo.vmap.get(&v).ok_or(TouchUnread::Corrupt)?;
-                crate::link::Dir::chord(p, far).ok_or(TouchUnread::Corrupt)
+                crate::link::Dir::to_far(p, far).ok_or(TouchUnread::Corrupt)
             };
             [to(end)?, to(start)?]
         }
