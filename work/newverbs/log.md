@@ -513,3 +513,9 @@ Nothing dispatched.
   the thread's own radius still refuses, so the coaxial cylinder is P0 and
   next. The line that meets a screw in its section is dispatched
   (`newverbs/screw-line`).
+- 2026-12-24 — **The viewer's draft tool is reviewed** (PR 10712,
+  APPROVE-WITH-FIXES) and in its fix pass. It inserts at a default angle and
+  previews nothing before that, as the viewer's page rules; my brief had
+  asked otherwise and was wrong. The review found by reading that the pull's
+  re-pick shows the opposite of what is stored when the neutral plane is on
+  another body.
