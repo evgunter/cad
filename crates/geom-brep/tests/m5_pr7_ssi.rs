@@ -5215,11 +5215,11 @@ fn rounds_at_the_wall(
 /// **A loop past the step budget refuses typed at the wall.** At ε 8.2e-15
 /// the dome's level loop takes about 19 230 marched samples, inside the
 /// branch's 20 000 steps, and limb 2 reads it in band at about 8.6e-15 m.
-/// Three refinement rounds fit the budget, to about 19 910 samples, and
-/// the refused residual stops falling (8.555e-15, 8.425e-15, 8.495e-15
-/// and 8.476e-15 m), so the wall refuses before the next round, naming
-/// the last two refused rounds and the stall. At 8.5e-15 the loop certifies, so 8.2e-15 is
-/// where this row's subject is. A branch never grows past the wall, and
+/// Three refinement rounds fit the budget, to about 19 910 samples. The
+/// refused residual falls once and then wanders at the rounding of the
+/// wall's point (8.555e-15, 8.425e-15, 8.495e-15 and 8.476e-15 m), so the
+/// wall refuses before the next round, naming the last two refused rounds
+/// and the stall. A branch never grows past the wall, and
 /// the refusal is the resource limit, not a verdict on the carrier. (The
 /// plane's ℝ⁴ trace, read at 8e-15 when the wall's boxes were
 /// first-order alone, marched about 19 350 samples, but its first round

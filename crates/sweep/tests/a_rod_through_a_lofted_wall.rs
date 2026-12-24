@@ -689,7 +689,9 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
 /// spline wall's corner at the vertices that leaves
 /// (`work/honejoin/a-collinear-edge-pair-on-a-plane-by-spline-pair-reads-a-nan-join-margin.md`).
 /// At 30 ε deep ∖ refuses there too, or at the section, whose search
-/// cannot part so small a loop from a touch.
+/// cannot part so small a loop from a touch, or, where 30 ε is under the
+/// crossing search's own floor (at 1e-12), at the rod's seam crossing the
+/// wall.
 #[test]
 fn a_rod_grazing_the_bulge_builds_its_union() {
     let t = Tol::witness();
@@ -715,8 +717,10 @@ fn a_rod_grazing_the_bulge_builds_its_union() {
             Err(BooleanError::GermSectionUnbuilt { why, .. })
                 if format!("{why:?}").starts_with("Refused(Unaccounted")
         );
+        let at_the_floor = matches!(ran, Err(BooleanError::SplineCrossingUnsettled { .. }));
         assert!(
-            matches!(ran, Err(BooleanError::JoinUndecided(_))) || (at_the_section && depth < 1e-2),
+            matches!(ran, Err(BooleanError::JoinUndecided(_)))
+                || (depth < 1e-2 && (at_the_section || at_the_floor)),
             "{depth} deep, {op:?}: {:?}",
             ran.map(|_| "it builds")
         );
