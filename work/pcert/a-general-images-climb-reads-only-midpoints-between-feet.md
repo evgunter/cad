@@ -1,7 +1,7 @@
 ---
 id: a-general-images-climb-reads-only-midpoints-between-feet
 kind: issue
-title: A General image's climb reads its miss only midway between feet, so a path that wanders between a foot and a midpoint keeps a degree-1 image its certificate refuses
+title: carrier_image reads its miss only midway between feet, so a path that wanders between a foot and a midpoint keeps a chain its certificate refuses
 status: open
 opened: 2026-11-11
 priority: P3
@@ -54,3 +54,7 @@ taken midway between each pair of feet and nowhere else, so a path that
 wanders between a foot and that midpoint still keeps a chain its
 certificate refuses. The second blind spot above is narrower than it
 was, since a spline carrier's knots are now the chain's.
+
+## Clean-up (2026-12-24)
+
+Retitled to the current code, `geom_brep::carrier_image::miss`.

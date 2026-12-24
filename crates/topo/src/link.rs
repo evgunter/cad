@@ -463,8 +463,9 @@ pub(crate) mod metric {
         /// band's gap: a sign is decided past the escalation threshold
         /// `K·zero`, so with `K ≥ 3` and a tie within the zero band, a
         /// decided sign stands more than `zero` off at the apex too. `K`
-        /// is the run's own (any `K > 1`), so the slack is what holds a
-        /// decided sign where the gap is narrower
+        /// is the run's own, and its floor
+        /// ([`geom_core::tolerance::K_FLOOR`]) is under 3, so the slack is
+        /// what holds a decided sign where the gap is narrower
         /// (`link::tests::a_corner_off_the_point_by_its_tie_reads_nothing_in_band`).
         pub(crate) fn tied(band: Band, tie: T) -> Reading<T> {
             Reading {
@@ -2775,8 +2776,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // (`work/honeone/a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie.md`
         // shows it failing), so the ladder climbs under
         // [`Answering::First`]: a reference refused ahead of the answer
-        // stays live on the record, pending 6592's `Alike`
-        // (`work/onecopy/side-at-infinity-aimed-rays-disagree.md`). Every reference is read at
+        // stays live on the record. Every reference is read at
         // `q`'s distance first; only where none answers there is each read
         // again out at its wedge's reach ([`ArcReach::Out`]). A reference
         // refused at `q`'s distance is kept by its standing
