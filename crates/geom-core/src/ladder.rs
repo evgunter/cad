@@ -1876,7 +1876,8 @@ mod tests {
     fn a_ladder_asked_as_one_question_records_its_answer_and_no_rung() {
         use super::{Refusal, climb_any, climb_every};
         use crate::Interval;
-        let over = |lo: f64, hi: f64| Interval::hull(Interval::point(lo), Interval::point(hi));
+        use crate::test_support::RawEnds as _;
+        let over = Interval::from_bounds;
         let run = |every: bool, items: [Interval; 2]| {
             let bracket = Bracket::open();
             let holds = |m: Interval| {

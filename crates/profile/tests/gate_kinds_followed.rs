@@ -478,6 +478,11 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathRectangleSide, NO_FIXTURE),
     (Gate::PathSeamArrivalLever, NO_FIXTURE),
     (Gate::PathSeamArrivalSide, NO_FIXTURE),
+    (
+        Gate::PointInLoop,
+        "the question the containment rays answer: where none does the refusal is \
+         `RayCastingExhausted`, which carries no gate",
+    ),
     (Gate::RayAdvance, NO_FIXTURE),
     (Gate::RaySide, NO_FIXTURE),
     (
