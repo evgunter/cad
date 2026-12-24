@@ -71,7 +71,7 @@ mod rows {
 
     use super::depth_within;
 
-    const SITE: &str = "order_two_rows";
+    const SITE: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("a band")

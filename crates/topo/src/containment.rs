@@ -1884,13 +1884,9 @@ fn certify_plane<T: Decide>(
             margins.extend([Margin::of(lo - base), Margin::of(hi - base)]);
         }
         let cause = OffPlaneCause::Loop { edge: step.edge };
-        data.extend(
-            margins
-                .into_iter()
-                .map(|m| (LoopRead::Plane.key(), m, cause)),
-        );
+        data.extend(margins.into_iter().map(|m| (LoopRead::Plane, m, cause)));
     }
-    data.push((LoopRead::Query.key(), off(q), OffPlaneCause::Query));
+    data.push((LoopRead::Query, off(q), OffPlaneCause::Query));
     match read_identity(data.iter().map(|&(name, m, _)| (name, m)), band) {
         IdentityLadder::Zero(_) => Ok(()),
         IdentityLadder::Apart { at, .. } => Err(off_plane(data[at].2)),
@@ -2359,7 +2355,11 @@ mod tests {
         );
         let lever = |gap: f64| {
             matches!(
-                decide("containment_test_gap", Margin::of(gap - r), band),
+                decide(
+                    geom_core::test_support::StandIn::Reading,
+                    Margin::of(gap - r),
+                    band
+                ),
                 Ok(Sign::Positive)
             )
         };
@@ -2399,7 +2399,7 @@ mod tests {
         band: Band,
     ) -> Result<Option<ConicArc<T>>, ConicArcError> {
         let extent = Extent::forward(
-            "test_conic_extent",
+            geom_core::test_support::StandIn::Reading,
             t0,
             t1,
             geom_core::InfSpeed::new(T::one()),
@@ -2417,7 +2417,7 @@ mod tests {
         band: Band,
     ) -> Result<Option<TurnedArc<T>>, ConicArcError> {
         let extent = Extent::forward(
-            "test_conic_extent",
+            geom_core::test_support::StandIn::Reading,
             t0,
             t1,
             geom_core::InfSpeed::new(T::one()),
@@ -2495,7 +2495,9 @@ mod tests {
     #[test]
     fn a_point_off_an_arc_is_recorded_once_and_alike_over_a_box() {
         use geom_core::Interval;
-        fn hit<T: geom_brep::ScalarLanes>(q: Point3<T>) -> (ConicHit, Vec<(&'static str, Sign)>) {
+        fn hit<T: geom_brep::ScalarLanes>(
+            q: Point3<T>,
+        ) -> (ConicHit, Vec<(geom_core::Predicate, Sign)>) {
             let band = Band::linear(Tol::witness()).unwrap();
             let (o, x) = (T::zero(), T::one());
             let carrier = geom::Curve3::Circle(geom::Circle::new(
@@ -2516,7 +2518,7 @@ mod tests {
         }
         let off = (
             ConicHit::Off,
-            vec![(geom_brep::SpanRead::On.key(), Sign::Positive)],
+            vec![(geom_brep::SpanRead::On.erased(), Sign::Positive)],
         );
         let over = 1.1 * Band::linear(Tol::witness()).unwrap().zero();
         for (x, y) in [(0.2, 0.1), (1.5, 0.3), (-1.0, 0.0)] {
@@ -2972,8 +2974,8 @@ mod tests {
                 &recorded,
                 (
                     LoopDecision::ArcSpan,
-                    WALK_ROWS.conic().rows().straddle().key(),
-                    WALK_ROWS.conic().rows().straddle().key(),
+                    WALK_ROWS.conic().rows().straddle().erased(),
+                    WALK_ROWS.conic().rows().straddle().erased(),
                 ),
                 (gap * sup, gap * inf),
                 &format!("overlap √({k}ε)"),
@@ -2993,7 +2995,7 @@ mod tests {
     fn assert_straddle(
         got: ReadEscalation,
         recorded: &geom_core::k_stats::Recorded,
-        (decision, row, on_frame): (LoopDecision, &str, &'static str),
+        (decision, row, on_frame): (LoopDecision, geom_core::Predicate, geom_core::Predicate),
         bounds: (f64, f64),
         label: &str,
     ) {
@@ -3111,8 +3113,8 @@ mod tests {
                 recorded,
                 (
                     LoopDecision::Boundary,
-                    geom::CarrierRead::Straddle.key(),
-                    geom_brep::SpanRead::On.key(),
+                    geom::CarrierRead::Straddle.erased(),
+                    geom_brep::SpanRead::On.erased(),
                 ),
                 bounds,
                 label,
@@ -3488,7 +3490,7 @@ mod tests {
         assert!(
             matches!(
                 Extent::forward(
-                    "t_reversed",
+                    geom_core::test_support::StandIn::Reading,
                     reversed.0,
                     reversed.1,
                     geom_core::InfSpeed::new(1.0),

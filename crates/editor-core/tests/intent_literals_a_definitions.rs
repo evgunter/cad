@@ -1226,7 +1226,7 @@ fn the_symbolic_tier_reads_a_definition_through_its_inputs_symbols() {
                 };
                 decide_it.then(|| {
                     geom_core::k_stats::decide(
-                        "intent_literals_a",
+                        geom_core::test_support::StandIn::Reading,
                         Margin::of(bound(h) - Sym::<f64>::from_f64(2.0) * bound(w)),
                         Band::new(1.0e-9, 1.0e-8).unwrap(),
                     )
