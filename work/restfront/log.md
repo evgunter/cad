@@ -759,3 +759,14 @@ which rests on the class and may have nothing left to ask.
   - `classify_faces` and `classify_seam` take the edge's direction as an argument here, where 10099 hands them a station.
   - The branch `boxfinish/a-wall-is-compared-with-its-edge` (`cb69f0cc21`) holds both together and shows how, with the test `a_ripple_is_no_sliver`.
   - The meter cures `a-curved-wall-whose-first-row-strays-by-less-than-eps-reads-a-crease`, filed on this slate with the row that turns.
+
+## 2026-12-24, 21:10Z: what follows 10556
+
+SHELL's note on
+`check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges`
+gives it its first body from an ordinary verb: a shelled rod whose cavity
+seam runs straight across the cavity's hole validates `Ok`. So that row is
+the next unit once 10556 is in, before the tie row and the region row. It
+builds on the readers that 10556 rewrites, so it is not started beside it.
+LEVER has a fork of its own out, on faces that are not decided to be one
+surface or two (check 12); nothing of ours waits on it.
