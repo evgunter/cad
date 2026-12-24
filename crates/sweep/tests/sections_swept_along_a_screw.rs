@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use geom::surfaces::screw::general_routes_of;
 use geom_core::{Decide, Interval, Point2, Point3, Sym, Tol, Vec2, Vec3};
-use profile::{Bulge, ConstructedProfile, Open, PlanarChain, SketchPlane, Start, ValidatedProfile};
+use profile::{ConstructedProfile, Open, PlanarChain, SketchPlane, Start, ValidatedProfile};
 use sweep::{RevolveAxis, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
 
 /// M6 x 1: the major radius, the climb and the depth of the thread.
@@ -378,17 +378,11 @@ fn rounded_root() -> PlanarChain<f64> {
         .unwrap()
         .line_to(p2(foot, mid - end), tol())
         .unwrap()
-        .arc_to(
-            Bulge {
-                p: p2(foot, mid + end),
-                // The arc turns through 120 degrees, about a centre
-                // farther out.
-                b: -(PI / 6.0).tan(),
-            },
-            tol(),
-        )
+        .tangent()
+        .tangent_arc_to(p2(foot, mid + end), tol())
         .unwrap()
-        .line_to(p2(R, mid + end + run), tol())
+        .tangent()
+        .line(up / half.cos(), tol())
         .unwrap()
         .line_to(p2(R, P), tol())
         .unwrap()

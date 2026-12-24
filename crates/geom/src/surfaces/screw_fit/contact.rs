@@ -173,8 +173,8 @@ impl ScrewNet {
         let apart = up(size(along(sub(p, q))))
             + up(self.screw_slack(along(q)))
             + up(other.screw_slack(along(p)));
-        let sine =
-            s.norm_squared() * product / (n.norm() * m.norm()) + (sb + gb) * apart / m.norm();
+        let (n, m, s) = (n.norm(), m.norm(), s.norm());
+        let sine = own * s / (n * m) + s * (ga / n + gb / m) + (up(size(b)) + gb) * apart / m;
         certified_hi(sine)
     }
 
