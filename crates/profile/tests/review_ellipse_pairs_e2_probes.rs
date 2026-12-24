@@ -686,3 +686,479 @@ fn e2_fold_population() {
     println!("{count:#?}");
     for (k, (_, s)) in far { println!("FURTHEST {k}: {s}"); }
 }
+
+/// What the reader itself says of a fold: its meetings, whole.
+#[test]
+fn e2_what_the_reader_says() {
+    use geom_brep::SketchLine;
+    use geom_brep::curve_pair::{InOnePlane, SketchSpan};
+    use geom_core::Band;
+    let band = Band::linear(Tol::witness()).unwrap();
+    let (u, v) = (2.0, 1.0);
+    let phi = 0.7f64;
+    let e = Ellipse2 { centre: p(0.0, 0.0), principal: UnitVec2::exact_x(), semi_u: u, semi_v: v, sweep: 0.8 };
+    let on = |t: f64| p(u * t.cos(), v * t.sin());
+    let sp = (u * phi.sin()).hypot(v * phi.cos());
+    let rho = sp.powi(3) / (u * v);
+    for k in [0.5, 50.0] {
+        let t = (8.0 * rho * k * eps()).sqrt() / sp;
+        let (a, vtx, q) = (on(phi - 0.8), on(phi), on(phi - t));
+        let l = 0.8 / (q.x - vtx.x).hypot(q.y - vtx.y);
+        let w = p(vtx.x + l * (q.x - vtx.x), vtx.y + l * (q.y - vtx.y));
+        let (d, len) = UnitVec2::chord(w - vtx);
+        let line = SketchSpan::line(&SketchLine::along(vtx, d, len), w);
+        let arc = SketchSpan::ellipse(a, vtx, e).unwrap();
+        let met = InOnePlane::in_sketch(arc, line).meet(band);
+        println!("hollow {k}ε, crossing {:.2e} m out: {}", (q.x - vtx.x).hypot(q.y - vtx.y), format!("{met:?}").chars().take(900).collect::<String>());
+    }
+}
+
+/// Claim 3, 6, 7, 8: named sound shapes, either way round, at sizes, places.
+#[test]
+fn e2_named_shapes() {
+    let mut count: std::collections::BTreeMap<String, usize> = Default::default();
+    let pi = 2.0 * FRAC_PI_2;
+    let turn = |cs: &[C]| -> Vec<C> {
+        cs.iter().rev().map(|c| match *c {
+            C::L(a, b) => C::L(b, a),
+            C::A(c, r, f, w) => C::A(c, r, f + w, -w),
+            C::E(c, th, u, v, f, w) => C::E(c, th, u, v, f + w, -w),
+        }).collect()
+    };
+    let mv = |cs: &[C], k: f64, off: (f64, f64), th0: f64| -> Vec<C> {
+        let (s, c) = th0.sin_cos();
+        let q = |x: f64, y: f64| (off.0 + k * (x * c - y * s), off.1 + k * (x * s + y * c));
+        cs.iter().map(|x| match *x {
+            C::L(a, b) => { let (a, b) = (q(a.x, a.y), q(b.x, b.y)); C::L(p(a.0, a.1), p(b.0, b.1)) }
+            C::A(c, r, f, w) => C::A(q(c.0, c.1), r * k, f + th0, w),
+            C::E(c, th, u, v, f, w) => C::E(q(c.0, c.1), th + th0, u * k, v * k, f, w),
+        }).collect()
+    };
+    let l = |a: (f64, f64), b: (f64, f64)| C::L(p(a.0, a.1), p(b.0, b.1));
+    // meridian as the PR's
+    let meridian = |[globe, top, mouth, lip, drop]: [f64; 5], neck: Option<(f64, f64)>, factor: f64| {
+        let rt = f64::sqrt(globe * globe - top * top);
+        let rm = f64::sqrt(globe * globe - mouth * mouth);
+        let sh = neck.map_or(0.0, |(r, d): (f64, f64)| (rt - r) / d.to_radians().tan());
+        let c = sh + factor * top;
+        let brim = c + factor * mouth;
+        let f0 = (-top).atan2(rt);
+        let w = mouth.atan2(rm) - f0;
+        let e = C::E((0.0, c), 0.0, globe, factor * globe, f0, w);
+        let mut v = vec![];
+        let base = e.at(0.0);
+        match neck {
+            Some((r, _)) => { v.push(l((0.0, 0.0), (r, 0.0))); v.push(C::L(p(r, 0.0), base)); }
+            None => v.push(C::L(p(0.0, 0.0), base)),
+        }
+        v.push(e);
+        v.push(C::L(e.at(1.0), p(lip, brim + drop)));
+        v.push(l((lip, brim + drop), (0.0, brim + drop)));
+        v.push(l((0.0, brim + drop), (0.0, 0.0)));
+        v
+    };
+    let shapes: Vec<(&str, Vec<C>)> = vec![
+        ("bud", meridian([0.125, 0.113, 0.095, 0.014, 0.22], None, 1.6)),
+        ("lantern", meridian([0.44, 0.40, 0.36, 0.09, 0.16], Some((0.052, 70.0)), 1.6)),
+        ("slot, elliptic ends", vec![l((-1.0, -0.5), (1.0, -0.5)), C::E((1.0, 0.0), 0.0, 0.9, 0.5, -pi / 2.0, pi), l((1.0, 0.5), (-1.0, 0.5)), C::E((-1.0, 0.0), 0.0, 0.9, 0.5, pi / 2.0, pi)]),
+        ("vessel, 2:1 heads", vec![l((0.0, -1.5), (0.0, 1.5)), C::E((0.0, 1.0), 0.0, 1.0, 0.5, pi / 2.0, -pi / 2.0), l((1.0, 1.0), (1.0, -1.0)), C::E((0.0, -1.0), 0.0, 1.0, 0.5, 0.0, -pi / 2.0)]),
+        ("half and chord", vec![C::E((0.0, 0.0), 0.0, 2.0, 1.0, 0.0, pi), l((-2.0, 0.0), (2.0, 0.0))]),
+        ("two halves", vec![C::E((0.0, 0.0), 0.0, 2.0, 1.0, 0.0, pi), C::E((0.0, 0.0), 0.0, 2.0, 1.0, pi, pi)]),
+        ("two halves off the axes", vec![C::E((0.0, 0.0), 0.0, 2.0, 1.0, 0.4, pi), C::E((0.0, 0.0), 0.0, 2.0, 1.0, 0.4 + pi, pi)]),
+        ("ovoid of two ellipses", vec![C::E((0.0, 0.0), 0.0, 1.0, 1.5, 0.0, pi), C::E((0.0, 0.0), 0.0, 1.0, 0.8, pi, pi)]),
+        ("half ellipse on half circle", vec![C::E((0.0, 0.0), 0.0, 1.0, 1.5, 0.0, pi), C::A((0.0, 0.0), 1.0, pi, pi)]),
+        ("quarter, square corner", vec![C::E((0.0, 0.0), 0.0, 2.0, 1.0, 0.0, pi / 2.0), l((0.0, 1.0), (0.0, 0.0)), l((0.0, 0.0), (2.0, 0.0))]),
+        ("slender 20:1 half", vec![C::E((0.0, 0.0), 0.0, 2.0, 0.1, 0.0, pi), l((-2.0, 0.0), (2.0, 0.0))]),
+        ("sharp end cap", vec![C::E((0.0, 0.0), 0.0, 2.0, 0.1, -0.4, 0.8), C::L(C::E((0.0, 0.0), 0.0, 2.0, 0.1, 0.4, 0.0).at(0.0), C::E((0.0, 0.0), 0.0, 2.0, 0.1, -0.4, 0.0).at(0.0))]),
+        ("nearly whole", vec![C::E((0.0, 0.0), 0.0, 2.0, 1.0, 0.3, 4.0 * pi / 2.0 - 0.01), C::L(C::E((0.0, 0.0), 0.0, 2.0, 1.0, 0.29, 0.0).at(0.0), C::E((0.0, 0.0), 0.0, 2.0, 1.0, 0.3, 0.0).at(0.0))]),
+        ("whole", vec![C::E((0.0, 0.0), 0.0, 2.0, 1.0, 0.3, 2.0 * pi)]),
+    ];
+    let lanes = std::env::var("E2_INT").is_ok();
+    for (name, cs) in &shapes {
+        for (size, k) in [("1mm", 1e-3), ("1m", 1.0), ("100m", 100.0)] {
+            for (place, off) in [("origin", (0.0, 0.0)), ("1km", (1000.0, -700.0))] {
+                for th in [0.0, 0.37] {
+                    let one = mv(cs, k, off, th);
+                    for (way, cs) in [("ccw", one.clone()), ("cw", turn(&one))] {
+                        // the vertices as stored: each segment's start; carriers' own starts
+                        let lp = [cs];
+                        let mut lanes_got = vec![("f64", door::<f64>(&lp))];
+                        if lanes { lanes_got.push(("int", door::<Interval>(&lp))); }
+                        for (lane, got) in lanes_got {
+                            let s = says(&got);
+                            *count.entry(format!("{lane} {size} {place}: {s}")).or_default() += 1;
+                            if s != "ok" {
+                                println!("REFUSED {name} {size} {place} turned {th} {way} {lane}: {}", short(&got).chars().take(330).collect::<String>());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("{count:#?}");
+}
+
+/// Claim 2: a leg folded back along the arc for a while, its far end within
+/// a band or so of the arc, then away: the overlap that is read as a point.
+/// And loops of two segments whose arcs cross near one of their vertices.
+#[test]
+fn e2_folded_legs_and_two_segment_loops() {
+    let mut count: std::collections::BTreeMap<String, usize> = Default::default();
+    let e = eps();
+    for (u, v) in [(2.0, 1.0), (1.0, 2.0), (50.0, 30.0)] {
+        for phi in [0.0, FRAC_PI_2, 0.7, 2.5] {
+            for hollow in [0.1, 0.5, 0.9] {
+                for m in [0.3, 0.5, 0.9, 1.0, 1.05, 1.2, 1.5, 2.0, 3.0, 5.0] {
+                    let on = |t: f64| p(u * f64::cos(t), v * f64::sin(t));
+                    let sp = (u * f64::sin(phi)).hypot(v * f64::cos(phi));
+                    let rho = sp.powi(3) / (u * v);
+                    let t = (8.0 * rho * hollow * e).sqrt() / sp;
+                    let arc = C::E((0.0, 0.0), 0.0, u, v, phi - 0.7, 0.7);
+                    let (a, vtx, q) = (arc.at(0.0), arc.at(1.0), on(phi - t));
+                    let c = p(vtx.x + m * (q.x - vtx.x), vtx.y + m * (q.y - vtx.y));
+                    for (way, via) in [("in", p(0.0, 0.0)), ("out", p(3.0 * on(phi - 0.3).x, 3.0 * on(phi - 0.3).y))] {
+                        let four = vec![arc, C::L(vtx, c), C::L(c, via), C::L(via, a)];
+                        let three = vec![arc, C::L(vtx, c), C::L(c, a)];
+                        for (n, lp) in [("four", four), ("three", three)] {
+                            let off = arc.dist(c).0 / e;
+                            let got = door::<f64>(&[lp.clone()]);
+                            let gi = door::<Interval>(&[lp.clone()]);
+                            // a loop whose third leg meets the arc, or whose second crosses it
+                            let bad = crossings(&lp[2], &arc).iter().any(|x| (x.1.x - a.x).hypot(x.1.y - a.y) > 1e-9) || m > 1.0;
+                            *count.entry(format!("{n} {way} far end {}: f64 {} int {}", if off < 1.0 { "within ε" } else if off < 10.0 { "in the gap" } else { "clear" }, says(&got), says(&gi))).or_default() += 1;
+                            if (got.is_ok() || gi.is_ok()) && bad {
+                                println!("OK-BAD {n} {way} ({u},{v}) {phi} hollow {hollow} m {m} far end {off:.2}ε off");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // two arcs between two vertices, one an ellipse's, crossing near one
+    for (u, v) in [(2.0, 1.0), (1.0, 2.0)] {
+        for phi in [0.0, 0.7, FRAC_PI_2] {
+            for hollow in [0.1, 0.5, 0.9] {
+                let on = |t: f64| p(u * f64::cos(t), v * f64::sin(t));
+                let sp = (u * f64::sin(phi)).hypot(v * f64::cos(phi));
+                let rho = sp.powi(3) / (u * v);
+                let t = (12.0 * rho * hollow * e).sqrt() / sp;
+                // the circle through vtx, q and the arc's start
+                let (a, b, c) = (on(phi - 2.0), on(phi), on(phi - t));
+                let d = 2.0 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
+                let s = |q: P2| q.x * q.x + q.y * q.y;
+                let o = ((s(a) * (b.y - c.y) + s(b) * (c.y - a.y) + s(c) * (a.y - b.y)) / d, (s(a) * (c.x - b.x) + s(b) * (a.x - c.x) + s(c) * (b.x - a.x)) / d);
+                let r = (b.x - o.0).hypot(b.y - o.1);
+                let (f0, f1) = ((b.y - o.1).atan2(b.x - o.0), (a.y - o.1).atan2(a.x - o.0));
+                let mut w = f1 - f0;
+                while w > 0.0 { w -= 4.0 * FRAC_PI_2; }
+                let arc = C::E((0.0, 0.0), 0.0, u, v, phi - 2.0, 2.0);
+                let back = C::A(o, r, f0, w);
+                let lp = vec![arc, back];
+                let (got, gi) = (door::<f64>(&[lp.clone()]), door::<Interval>(&[lp.clone()]));
+                println!("two arcs ({u},{v}) {phi:.2} hollow {hollow}: {} / {}; {:?}", says(&got), says(&gi), worst(&lp));
+            }
+        }
+    }
+    println!("{count:#?}");
+}
+
+fn valid<T: StoresFoot>(cs: &[C]) -> Result<profile::ValidatedProfile<T>, ProfileError> {
+    Profile::new(SketchPlane::<T>::xy(), vec![stated(cs)]).validate(Tol::witness())
+}
+
+/// Claim 8: what a joint into an ellipse arc is found to be, smooth or a
+/// cusp, onto a line, a circle and an ellipse, beside the same on a circle.
+#[test]
+fn e2_joints() {
+    let mut count: std::collections::BTreeMap<String, usize> = Default::default();
+    for (u, v) in [(2.0, 1.0), (1.0, 2.0), (1.0, 0.05), (1.0, 1.0)] {
+        for phi in [0.0, FRAC_PI_2, 0.7, 2.5, 0.02] {
+            for (kind, back) in [("smooth", 1.0), ("cusp", -1.0)] {
+                for off in [0.0, 1e-15, 1e-10, 1e-8, 1e-6, 1e-3] {
+                    for next in ["line", "circle in", "circle out", "ellipse in"] {
+                        let host = |f: f64, w: f64| if u == v { C::A((0.0, 0.0), u, f, w) } else { C::E((0.0, 0.0), 0.0, u, v, f, w) };
+                        let arc = host(phi - 0.7, 0.7);
+                        let vtx = arc.at(1.0);
+                        let (tx, ty) = (-u * f64::sin(phi), v * f64::cos(phi));
+                        let sp = f64::hypot(tx, ty);
+                        let rho = sp.powi(3) / (u * v);
+                        // travel after the joint, turned outward by `off` (right of a ccw heading)
+                        let out = if back > 0.0 { -off } else { off };
+                        let h = ty.atan2(tx) + if back > 0.0 { 0.0 } else { 2.0 * FRAC_PI_2 } + out;
+                        let (hx, hy) = (h.cos(), h.sin());
+                        // the ellipse's inside is left of ccw travel, right of cw
+                        let (ix, iy) = (-hy * back, hx * back);
+                        let len = 0.4 * rho.min(0.5);
+                        let two = match next {
+                            "line" => C::L(vtx, p(vtx.x + len * hx, vtx.y + len * hy)),
+                            "circle in" => {
+                                // tighter than the ellipse: inside it
+                                if off != 0.0 { continue; }
+                                let r = 0.4 * rho;
+                                let c = (vtx.x + r * ix, vtx.y + r * iy);
+                                C::A(c, r, (vtx.y - c.1).atan2(vtx.x - c.0), back * 1.0)
+                            }
+                            "circle out" => {
+                                let r = 0.8 * rho;
+                                let c = (vtx.x - r * ix, vtx.y - r * iy);
+                                C::A(c, r, (vtx.y - c.1).atan2(vtx.x - c.0), -back * 0.5)
+                            }
+                            _ => {
+                                if off != 0.0 { continue; }
+                                // semi-axes (r, 1.5 r) at its flat... its phase-0 curvature radius is vv²/uu
+                                let (uu, vv) = (0.3 * rho, 0.3 * rho * 1.2);
+                                let c = (vtx.x + uu * ix, vtx.y + uu * iy);
+                                C::E(c, (vtx.y - c.1).atan2(vtx.x - c.0), uu, vv, 0.0, back * 0.8)
+                            }
+                        };
+                        let Some(cs) = closed(vec![arc, two]) else { *count.entry("no way home".into()).or_default() += 1; continue };
+                        // stored vertices: the second's own start may round off vtx, so keep vtx
+                        let t = truth(&[cs.clone()], 30.0);
+                        let who = if u == v { "ON SEG" } else { "ellipse" };
+                        let said = match valid::<f64>(&cs) {
+                            Ok(vp) => {
+                                let l = &vp.loops()[0];
+                                let k = l.vertices().iter().position(|q| (q.x - vtx.x).hypot(q.y - vtx.y) < 1e-12).unwrap();
+                                format!("ok, tangent {}, cusp {}", l.tangent_joints().contains(&k), l.cusp_joints().contains(&k))
+                            }
+                            Err(e) => says(&Err(e)).to_string(),
+                        };
+                        *count.entry(format!("{kind} {next} off {off:e} {who}: {said}")).or_default() += 1;
+                        if t == Truth::Clear && !said.starts_with("ok") { println!("CLEAR-REFUSED {kind} {next} ({u},{v}) {phi} {off}: {said}"); }
+                    }
+                }
+            }
+        }
+    }
+    println!("{count:#?}");
+}
+
+/// Claim 7: an arc a sliver short of a turn, at each place, closed by a
+/// line, by two, and by two that cut through it.
+#[test]
+fn e2_nearly_whole() {
+    let mut count: std::collections::BTreeMap<String, usize> = Default::default();
+    let tau = 4.0 * FRAC_PI_2;
+    for (u, v) in [(2.0, 1.0), (1.0, 0.05), (1.0, 100.0)] {
+        for f in [0.0, 1e-4, 0.3, FRAC_PI_2, 2.0] {
+            for k in [2.0, 11.0, 15.0, 100.0, 1e4, 1e6] {
+                let gap = k * eps();
+                let sp = (u * f64::sin(f)).hypot(v * f64::cos(f));
+                for s in [1.0, -1.0] {
+                    let arc = C::E((0.0, 0.0), 0.0, u, v, f, s * (tau - gap / sp));
+                    let (a, b) = (arc.at(0.0), arc.at(1.0));
+                    let out = p(a.x * 2.0 + 0.01, a.y * 2.0);
+                    // through: from the far side of the start, across the arc
+                    let past = C::E((0.0, 0.0), 0.0, u, v, f + s * 0.3, 0.0).at(0.0);
+                    let past = p(past.x * 1.3, past.y * 1.3);
+                    for (name, cs) in [
+                        ("line", vec![arc, C::L(b, a)]),
+                        ("by the centre", vec![arc, C::L(b, p(0.0, 0.0)), C::L(p(0.0, 0.0), a)]),
+                        ("from outside", vec![arc, C::L(b, out), C::L(out, a)]),
+                        ("out past the start then through", vec![arc, C::L(b, past), C::L(past, p(0.0, 0.0)), C::L(p(0.0, 0.0), a)]),
+                    ] {
+                        let lp = [cs];
+                        let (g, i) = (door::<f64>(&lp), door::<Interval>(&lp));
+                        *count.entry(format!("{name} gap {k}ε: {} / {}", says(&g), says(&i))).or_default() += 1;
+                    }
+                }
+            }
+        }
+    }
+    println!("{count:#?}");
+}
+
+/// Claim 6: a joint whose vertex is a box, of each width.
+#[test]
+fn e2_boxed_vertices() {
+    fn go(width: f64, what: &str) -> [Result<(), ProfileError>; 3] {
+        let b = |x: f64| Interval::from_bounds(x, x + width);
+        let i = Interval::from_f64;
+        let pi = 2.0 * FRAC_PI_2;
+        let e = |c: Point2<Interval>, u: Interval, v: Interval, w: f64| Segment::Ellipse(Ellipse2 { centre: c, principal: UnitVec2::exact_x(), semi_u: u, semi_v: v, sweep: i(w) });
+        let q = |x: Interval, y: Interval| Point2::new(x, y);
+        // three closings: a chord, a corner, and a smooth pair of lines
+        let (l, r, c, u, v) = match what {
+            // all of it slides along y
+            "slide" => (q(i(-2.0), b(0.0)), q(i(2.0), b(0.0)), q(i(0.0), b(0.0)), i(2.0), i(1.0)),
+            // the height alone
+            "height" => (q(i(-2.0), i(0.0)), q(i(2.0), i(0.0)), q(i(0.0), i(0.0)), i(2.0), b(1.0)),
+            // the width alone, its vertices with it
+            _ => (q(-b(2.0), i(0.0)), q(b(2.0), i(0.0)), q(i(0.0), i(0.0)), b(2.0), i(1.0)),
+        };
+        let run = |rest: Vec<(Point2<Interval>, Segment<Interval>)>| {
+            let mut lp = vec![(r, e(c, u, v, pi))];
+            lp.extend(rest);
+            Profile::new(SketchPlane::<Interval>::xy(), vec![RawLoop::new(lp)]).validate(Tol::witness()).map(|_| ())
+        };
+        [
+            run(vec![(l, Segment::Line)]),
+            run(vec![(l, Segment::Line), (q(i(0.0), i(-2.0)), Segment::Line)]),
+            run(vec![(l, Segment::Line), (q(i(-2.0), i(-2.0)), Segment::Line), (q(i(2.0), i(-2.0)), Segment::Line)]),
+        ]
+    }
+    use geom_core::Real as _;
+    for what in ["slide", "height", "width"] {
+        for w in [0.0, 1e-13, 1e-11, 1e-10, 1e-9, 3e-9, 1e-8, 1e-6, 1e-3, 0.1] {
+            let g = go(w, what);
+            println!("{what} {w:e}: chord {} | corner {} | smooth {}", short(&g[0]).chars().take(130).collect::<String>(), says(&g[1]), says(&g[2]));
+        }
+    }
+}
+
+/// The table that `an_arc_round_a_sharp_end_is_no_line` held at the base,
+/// its third vertex at `(-2, 0)`.
+#[test]
+fn e2_the_sharp_end_row_as_it_was() {
+    for h in [f64::sqrt(1000.0 * eps()), 0.05] {
+        for (u, v) in [(2.0, 0.01), (2.0, 0.1), (2.0, 1.0), (1.0, 1e-3)] {
+            for back in [(-2.0, 0.0), (0.0, -2.0), (-20.0, 0.0)] {
+                let arc = C::E((0.0, 0.0), 0.0, u, v, -h, 2.0 * h);
+                let c = p(back.0, back.1);
+                let cs = vec![arc, C::L(arc.at(1.0), c), C::L(c, arc.at(0.0))];
+                let got = door::<f64>(&[cs.clone()]);
+                let t = truth(&[cs.clone()], 30.0);
+                if !got.is_ok() { println!("h {h} ({u},{v}) back {back:?}: judge {t:?}, said {}", short(&got).chars().take(300).collect::<String>()); }
+            }
+        }
+    }
+}
+
+/// Claim 12: one ellipse stored four ways (by either axis, either end of
+/// it), and the loop run backwards, answer alike.
+#[test]
+fn e2_the_same_ellipse_stored_otherwise() {
+    let mut g = Rng(seed());
+    let mut count: std::collections::BTreeMap<String, usize> = Default::default();
+    for _ in 0..effort(3000) {
+        let (u, v) = (g.r(0.3, 2.0), g.r(0.3, 2.0));
+        let (f, w) = (g.of(&[0.0, 0.7, FRAC_PI_2, 3.0]), g.r(0.5, 5.0));
+        let q = FRAC_PI_2;
+        let ways = [(0.0, u, v, f), (q, v, u, f - q), (2.0 * q, u, v, f - 2.0 * q), (-q, v, u, f + q)];
+        // the other: a line through or by the arc, near it by a few ε or not at all
+        let s = g.of(&[0.0, 1.0, 0.5, 0.2]);
+        let t = f + s * w;
+        let at = p(u * t.cos(), v * t.sin());
+        let (nx, ny) = (t.cos() / u, t.sin() / v);
+        let n = f64::hypot(nx, ny);
+        let gap = eps() * g.of(&[-1e4, -100.0, 0.0, 5.0, 100.0, 1e6]);
+        let hit = p(at.x + nx / n * gap, at.y + ny / n * gap);
+        let turn = g.of(&[0.0, 0.0, 0.4, 1.2]);
+        let (dx, dy) = ((-ny * f64::cos(turn) + nx * f64::sin(turn)) / n, (nx * f64::cos(turn) + ny * f64::sin(turn)) / n);
+        let far = p(at.x + 30.0 * nx / n, at.y + 30.0 * ny / n);
+        let (b0, b1) = (p(hit.x - dx, hit.y - dy), p(hit.x + dx * 1.3, hit.y + dy * 1.3));
+        let said: Vec<String> = ways.iter().map(|&(th, uu, vv, f)| {
+            let a = C::E((0.0, 0.0), th, uu, vv, f, w);
+            let o = p(0.0, 0.0);
+            let lp = [vec![a, C::L(a.at(1.0), o), C::L(o, a.at(0.0))], vec![C::L(b0, b1), C::L(b1, far), C::L(far, b0)]];
+            let r = C::E((0.0, 0.0), th, uu, vv, f + w, -w);
+            let back = [vec![r, C::L(r.at(1.0), o), C::L(o, r.at(0.0))], vec![C::L(b0, b1), C::L(b1, far), C::L(far, b0)]];
+            format!("{} {}", says(&door::<f64>(&lp)), says(&door::<f64>(&back)))
+        }).collect();
+        let first = said[0].split(' ').next().unwrap().to_string();
+        let same = said.iter().all(|s| s.split(' ').all(|k| k == first));
+        *count.entry(if same { format!("alike: {first}") } else { format!("NOT ALIKE {said:?}") }).or_default() += 1;
+    }
+    println!("{count:#?}");
+}
+
+/// Claim 13: drawings for the mutants that stay green: a loop pinched at two
+/// vertices that are not neighbours', and a pair whose kind is undecided.
+#[test]
+fn e2_drawings_for_green_mutants() {
+    // two lobes that meet at one point: an ellipse arc ends where a later leg starts
+    let lobe = C::E((1.0, 0.0), 0.0, 1.0, 0.5, 2.0 * FRAC_PI_2, 3.0 * FRAC_PI_2);
+    let o = lobe.at(0.0);
+    let up = lobe.at(1.0);
+    let cs = vec![
+        lobe,
+        C::L(up, o),
+        C::L(o, p(-1.0, 1.0)),
+        C::L(p(-1.0, 1.0), p(-1.0, -1.0)),
+        C::L(p(-1.0, -1.0), o),
+    ];
+    println!("pinch, arc's start at a later joint: {}", short(&door::<f64>(&[cs])));
+    let arc = C::E((1.0, 0.0), 0.0, 1.0, 0.5, FRAC_PI_2, FRAC_PI_2);
+    let cs = vec![
+        arc, // ends at o
+        C::L(arc.at(1.0), p(-1.0, 1.0)),
+        C::L(p(-1.0, 1.0), p(-1.0, -1.0)),
+        C::L(p(-1.0, -1.0), arc.at(1.0)),
+        C::L(arc.at(1.0), p(1.0, -1.0)), // starts at o
+        C::L(p(1.0, -1.0), arc.at(0.0)),
+    ];
+    println!("pinch, arc's stop at a later start: {}", short(&door::<f64>(&[cs])));
+    for hollow in [12.0, 20.0, 50.0, 200.0] {
+        let (u, v, phi) = (2.0f64, 1.0f64, 0.7f64);
+        let sp = (u * phi.sin()).hypot(v * phi.cos());
+        let rho = sp.powi(3) / (u * v);
+        let t = (8.0 * rho * hollow * eps()).sqrt() / sp;
+        let arc = C::E((0.0, 0.0), 0.0, u, v, phi - 0.8, 0.8);
+        let (a, vtx, q) = (arc.at(0.0), arc.at(1.0), C::E((0.0, 0.0), 0.0, u, v, phi - t, 0.0).at(0.0));
+        let l = 0.8 / (q.x - vtx.x).hypot(q.y - vtx.y);
+        let w = p(vtx.x + l * (q.x - vtx.x), vtx.y + l * (q.y - vtx.y));
+        let got = door::<f64>(&[vec![arc, C::L(vtx, w), C::L(w, a)]]);
+        println!("fold, hollow {hollow}ε: {}\n    says: {}", short(&got), got.err().map_or(String::new(), |e| e.to_string()));
+    }
+    let far = vec![C::E((0.0, 0.0), 0.0, 2.0, 1.0, 0.0, 4.0 * FRAC_PI_2)];
+    let half = vec![C::E((9.0, 0.0), 0.0, 2.0, 1.0, 0.0, 2.0 * FRAC_PI_2), C::L(C::E((9.0, 0.0), 0.0, 2.0, 1.0, 2.0 * FRAC_PI_2, 0.0).at(0.0), p(11.0, 0.0))];
+    println!("two loops: {}", door::<f64>(&[half.clone(), far]).unwrap_err());
+    println!("the half alone: {}", short(&door::<f64>(&[half])));
+    let tri = vec![C::L(p(-5.0, 1.0 + 5.5 * eps()), p(5.0, 1.0 + 5.5 * eps())), C::L(p(5.0, 1.0 + 5.5 * eps()), p(0.0, 9.0)), C::L(p(0.0, 9.0), p(-5.0, 1.0 + 5.5 * eps()))];
+    println!("in band: {}", door::<f64>(&[tri, vec![C::E((0.0, 0.0), 0.0, 2.0, 1.0, 0.0, 4.0 * FRAC_PI_2)]]).unwrap_err());
+}
+
+/// Claim 6: the same slide and width on a circle's half, for comparison.
+#[test]
+fn e2_boxed_vertices_on_a_circle() {
+    use geom_core::Real as _;
+    let i = Interval::from_f64;
+    for w in [1e-10, 1e-9, 3e-9, 1e-8, 1e-6, 1e-3, 0.1] {
+        let b = Interval::from_bounds(0.0, w);
+        let go = |c: Point2<Interval>, r: Interval, l: Point2<Interval>, a: Point2<Interval>| {
+            let arc = Segment::Arc(Arc2 { centre: c, radius: r, sweep: i(2.0 * FRAC_PI_2) });
+            Profile::new(SketchPlane::<Interval>::xy(), vec![RawLoop::new([(a, arc), (l, Segment::Line)])]).validate(Tol::witness()).map(|_| ())
+        };
+        let slide = go(Point2::new(i(0.0), b), i(1.0), Point2::new(i(-1.0), b), Point2::new(i(1.0), b));
+        let r = Interval::from_bounds(1.0, 1.0 + w);
+        let width = go(Point2::new(i(0.0), i(0.0)), r, Point2::new(-r, i(0.0)), Point2::new(r, i(0.0)));
+        println!("circle {w:e}: slide {} | width {}", short(&slide).chars().take(110).collect::<String>(), short(&width).chars().take(110).collect::<String>());
+    }
+}
+
+/// Claim 11: one validation's cost, and a drive's worth of them.
+#[test]
+fn e2_costs() {
+    use geom_core::sym::{self, Sym, SymBudget};
+    let bud = |round: bool| -> Vec<C> {
+        let (globe, top, mouth, lip, drop) = (0.125f64, 0.113f64, 0.095f64, 0.014, 0.22);
+        let k = if round { 1.0 } else { 1.6 };
+        let (rt, rm) = ((globe * globe - top * top).sqrt(), (globe * globe - mouth * mouth).sqrt());
+        let f0 = (-top).atan2(rt);
+        let w = mouth.atan2(rm) - f0;
+        let c = (0.0, k * top);
+        let e = if round { C::A(c, globe, f0, w) } else { C::E(c, 0.0, globe, k * globe, f0, w) };
+        let brim = e.at(1.0);
+        vec![C::L(p(0.0, 0.0), e.at(0.0)), e, C::L(brim, p(lip, brim.y + drop)), C::L(p(lip, brim.y + drop), p(0.0, brim.y + drop)), C::L(p(0.0, brim.y + drop), p(0.0, 0.0))]
+    };
+    let budget = || SymBudget { max_terms: 512, max_degree: 16 };
+    for round in [true, false] {
+        let lp = [bud(round)];
+        let time = |n: u32, f: &dyn Fn() -> Result<(), ProfileError>| {
+            let t = std::time::Instant::now();
+            for _ in 0..n { f().unwrap(); }
+            t.elapsed().as_secs_f64() * 1e3 / n as f64
+        };
+        println!(
+            "round {round}: f64 {:.3} ms, Interval {:.3} ms, Sym<Interval> {:.1} ms",
+            time(20, &|| door::<f64>(&lp)),
+            time(20, &|| door::<Interval>(&lp)),
+            time(3, &|| sym::with_session(budget(), || door::<Sym<Interval>>(&lp)).0),
+        );
+        // the second of two in one session
+        let (a, b) = sym::with_session(budget(), || (time(1, &|| door::<Sym<Interval>>(&lp)), time(1, &|| door::<Sym<Interval>>(&lp)))).0;
+        println!("   in one session: first {a:.1} ms, second {b:.1} ms");
+    }
+}

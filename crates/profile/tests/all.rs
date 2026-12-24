@@ -269,3 +269,5 @@ mod a_recorded_radial_points_at_its_own_vertex;
 mod circle_disc_containment_review;
 #[path = "review_ellipse_pairs_e2_probes.rs"]
 mod review_ellipse_pairs_e2_probes;
+#[path = "review_ellipse_pairs_e2_dump.rs"]
+mod review_ellipse_pairs_e2_dump;
