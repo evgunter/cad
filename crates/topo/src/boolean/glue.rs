@@ -256,9 +256,9 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                         )
                 })
             });
-            let rides = edge.certified().map(|curve| {
-                crate::rim_wedge::rides(curve, rim, band)
-            });
+            let rides = edge
+                .certified()
+                .map(|curve| crate::rim_wedge::rides(curve, rim, band));
             match rides {
                 // A rim the circle runs along is the faces' own, save a
                 // seam of the glued carrier lying on the circle: it

@@ -11100,15 +11100,8 @@ fn route_rim<T: geom_brep::ScalarLanes>(
     let in_band = |diag| Refused(BooleanError::coincidence(Coincide::Rim, read, diag));
     match routing.map_err(in_band)? {
         crate::rim_wedge::RimRouting::Seam => {
-            match crate::rim_wedge::departures(
-                a,
-                fa,
-                b,
-                fb,
-                rim,
-                band,
-            )
-            .map_err(|e| rim_unread(e, read, [(Operand::A, fa, sa), (Operand::B, fb, sb)]))?
+            match crate::rim_wedge::departures(a, fa, b, fb, rim, band)
+                .map_err(|e| rim_unread(e, read, [(Operand::A, fa, sa), (Operand::B, fb, sb)]))?
             {
                 crate::rim_wedge::Departure::Opposite => Ok(()),
                 crate::rim_wedge::Departure::Same

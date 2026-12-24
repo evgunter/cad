@@ -1026,6 +1026,8 @@ fn reach_as<T: geom::StoresFoot>(
             out.rides.push((span.0, span.1, sign));
             continue;
         }
+        // A non-riding edge: where its interior meets the rim.
+        // question-mark: not-a-search — reach reads every arc's traversal.
         let Some(points) = crossings(curve, rim, band)? else {
             return Ok(None);
         };
