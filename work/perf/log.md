@@ -174,3 +174,10 @@ measured regression, the ruling it forced, and the shell grain).
   - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
 
 - 2026-12-23 — (survey session, on request in chat) Filed `a-chain-of-cuts-re-checks-the-whole-body-at-every-cut` (P0, X, `design`): 100 holes cut one by one take 47 s.
+
+- 2026-12-24 — **A sitting opens** (PERF orchestrator). The slate is the P0 and the two P1s. What the first read found, and what it decided:
+  - **Day two's two branches land first**, as one PR from `perf/cut-cost`. They were reviewed and corrected on 2026-12-23 and had waited for no question of Ev's: agents merge their own PRs. Work on the chain stacks on it.
+  - **The carry is no fork for Ev.** `docs/DESIGN.md` `[one-way.places]` ("A body is finished once") already says that what a finish has shown is carried wherever its support is unchanged. Tier 3's per-entity checks and check 12's face-pair compare are more of that. What has to be worked out is what each check's support is. The comparison exists only on EMBEDGATE's unmerged `embedgate/gate` (`crates/topo/src/carry.rs`), so the unit puts that comparison on main with tier 3 as its first reader, and the gate branch then takes it from there.
+  - **The grouping may be a fork** (names, and which operation refuses). It waits for what the carry leaves.
+  - **`a-parts-verdicts-are-worked-out-again-for-every-copy-in-an-assembly`** has two halves. The connectedness half is `connectedness-counts-outer-shells-where-it-could-count-solids`, taken from COINCIDE today. The census half goes with the carry.
+  - Dispatched: `perf/one-table-of-facts` (the memory row; letter **M**; tier **single review, FULL**: a fact filed at the wrong key is a wrong verdict), `perf/count-solids` (the connectedness row; letter **M**; tier **single review, FULL**: it retires a refusal, so whether anything still needs it is worth trying to break), and a read-only lane that specifies the carry.
