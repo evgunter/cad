@@ -182,11 +182,13 @@ fn both_blends_evaluate_in_one_document() {
 ///
 /// **Pinned, unjudged** in
 /// [`the_blend_documents_evaluate_to_their_committed_digests`]:
-/// `die_fillet`, whose body moved when a blend band came to read its
-/// directions off its stored geometry. It waits on
-/// `work/onecopy/the-filleted-dies-body-moved-at-6533-and-is-pinned-unjudged.md`,
-/// and again when conic radii became minted sizes, on
+/// `die_fillet`, which moved when conic radii became minted sizes, on
 /// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`.
+/// Its move when a blend band came to read its directions off its stored
+/// geometry is judged right: each of the 24 foot lines is now the band
+/// arm's own trimline, the same line with its origin at the edge's
+/// middle, run over `[-0.375, 0.375]` in place of `[0, 0.75]`, and no
+/// vertex, surface or arc moved.
 /// Its move at PR 9108 is judged right: it renamed the type of an
 /// edge's `turn` from `CertifiedTurn` to `SpanTurn`, a type name
 /// `fixture::digest::canonical` keeps, and no stored value or cell

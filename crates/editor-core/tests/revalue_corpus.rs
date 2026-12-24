@@ -797,7 +797,7 @@ fn revalue_boss_union() {
         &[],
         &[],
         &[(
-            geom_core::PeriodRow::NearMark.key(),
+            geom_core::period::PeriodRow::NearMark.key(),
             "docs/predicate-dimension-audit.md",
         )],
     );

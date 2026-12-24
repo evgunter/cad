@@ -220,8 +220,12 @@ fn both_sweeps_evaluate_in_one_document() {
 ///
 /// **Pinned, unjudged** in
 /// [`the_sweep_documents_evaluate_to_their_committed_digests`]:
-/// `boss_union`, on
-/// `work/onecopy/boss-unions-body-moved-at-6710-and-is-pinned-unjudged.md`.
+/// `boss_union`, `cut_cylinder` and `kitchen_sink`, on the rows below.
+///
+/// `boss_union`'s move at PR 6710 is judged right: one arc's end
+/// parameter went up an ulp to the double nearest its vertex's angle,
+/// and that arc's witness and residual with it; no point, surface or
+/// attachment moved.
 /// PR 7354's move of it is judged: only the boss rim's arcs on the top
 /// plane moved. One is re-seated a whole turn lower (`[2π/3, 4π/3]`
 /// reads `[-4π/3, -2π/3]`, the same points), so the rim's three arcs
@@ -255,7 +259,8 @@ fn both_sweeps_evaluate_in_one_document() {
 /// vertex's normalized offset in the last bits, so every frame entry
 /// that reads it moves by rounding. The other four documents' arcs are
 /// circles, whose recorded radial is the axis the normalized offset
-/// already was, bit for bit. Pinned unjudged with its row above.
+/// already was, bit for bit. It is judged right: every edge's carrier
+/// still meets its two vertices to `2.9e-16`, and no vertex moved.
 #[test]
 fn the_sweep_documents_evaluate_to_their_committed_digests() {
     let rows: [(&str, u64); 5] = [

@@ -2,10 +2,11 @@
 id: the-composed-dies-step-bytes-moved-at-6482-and-are-pinned-unjudged
 kind: issue
 title: The composed die's STEP bytes moved at PR 6482 and nobody has judged it: composed_die.step is pinned at main's bytes
-status: open
+status: closed
 opened: 2026-11-14
 priority: P2
 cost: E
+closed: 2026-12-24
 ---
 
 
@@ -26,3 +27,11 @@ Reproduce: `cargo run -p step-export --example export_fixtures -- /tmp/out` at `
 - PR 6533's, the filleted die's 24 `LINE` origins and direction spellings (`work/onecopy/the-filleted-dies-body-moved-at-6533-and-is-pinned-unjudged.md`);
 - PR 6908's (`clear/seam-meridians`, merge `b9f0193e7`), re-blessed in the same PR: a full revolve's seam meridians share one frame, so a meridian's direction reads `(0.0, 0.0, 1.0)` where a half turn's rounding left `(-1.2246467991473532E-16, 0.0, 1.0)`;
 - the remainder: among the points, one, a vertex's, by one ulp (`0.35543263646876` became `0.35543263646876005`), which fits the `7.2e-16` bounds PR 6482's note records; among the directions, whatever the two moves above do not account for. Which of these is PR 6482's was not measured at that merge by this lane.
+
+## Judged: the new bytes are only that rounding (2026-12-24)
+
+Exporting every fixture at `a6f0b5e99c^1` and at `a6f0b5e99c`, one line of one file differs: a vertex of the composed die, `y` from `0.35543263646876` to `0.35543263646876005`. The 33 directions are the other two moves' and not PR 6482's.
+
+The vertex is where the dimple's seam meridian meets the filleted rim, at `y = 0.28 + (0.09/0.11)·√0.0085` = 0.35543263646875998708. The old double is 1.2e-17 from that and the new one 6.8e-17, one place further off. Both lie on the rim circle, the dimple's sphere and the fillet's torus to 7e-17. The cause is the split parameter, which came to be read by `Azimuth::near`.
+
+Main no longer has the vertex: the rim became one closed edge at PR 7414, with its one vertex on the other side.
