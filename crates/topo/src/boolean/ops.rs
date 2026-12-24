@@ -2595,6 +2595,14 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone)
             | (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane)
     );
+    // A cone pair the value reads elsewhere and the table holds through
+    // its door (`geom_brep::ClosedDoor::on_the_value`) is read on that
+    // section, the one the join carries: its circles, or the parallel
+    // cones' plane conic with the plane's rounding charged
+    // (`geom_brep` `cones::parallel_plane`), so the guard derives no pose
+    // of its own. A pair no door lists (an unheld one, a sweep-only
+    // door's) keeps the certificate's own classifier
+    // (`section_cert::classify_known`).
     let held = sections
         .held((a, fa.face), (b, fb.face))
         .filter(|_| !plane_cone);
@@ -6119,7 +6127,8 @@ type Carried = (ContactRecords, Vec<crate::Coincidence>);
 /// [`crate::Relation::Meet`] of the cells read, of the cells whose
 /// crossings minted them, and of `through` (the face a ring tie's two
 /// pierces pierced, which it was decided against, or a meeting's cells
-/// read again), each once and sorted.
+/// read again), each once and sorted. A vertex a crossing alone put on a
+/// face was decided on it by no margin, and has no row to spell.
 ///
 /// # Errors
 ///
@@ -6930,6 +6939,7 @@ fn met_at_the_door(
                 cells,
                 relation: crate::Relation::Meet,
                 margin: Some(margin),
+                minted: None,
                 site,
             });
             pending.len() - 1
