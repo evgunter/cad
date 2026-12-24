@@ -182,7 +182,7 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::canonical_form::CanonicalSurface;
-use geom_core::k_stats::{Replayable, decide, run_replayable};
+use geom_core::k_stats::{AttemptEnd, Ended, Replayable, decide, read_in_turn, run_replayable};
 use geom_core::predicate::{Band, BandError};
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -340,12 +340,18 @@ geom_core::decisions! {
 }
 
 geom_core::decisions! {
-    /// Whether a spline chart's net closes on itself.
+    /// Whether a spline chart's net closes on itself, or stands open.
     pub enum ChartClosure {
         /// The two `u` boundary columns are one.
         UClosed,
         /// The two `v` boundary rows are one.
         VClosed,
+        /// Some matched pair of the two `u` boundary columns' control
+        /// points stands apart.
+        UOpen,
+        /// Some matched pair of the two `v` boundary rows' control points
+        /// stands apart.
+        VOpen,
     }
 }
 
@@ -10543,28 +10549,75 @@ pub fn spline_net_closes<T: Decide>(
     channel: crate::ChartAxis,
     band: Band,
 ) -> bool {
-    let (nu, nv) = payload.control_counts();
-    let control = payload.control();
-    let (name, pairs): (_, Vec<(usize, usize)>) = match channel {
-        crate::ChartAxis::U if nu >= 2 && nv > 0 => (
-            ChartClosure::UClosed,
-            (0..nv).map(|iv| (iv, (nu - 1) * nv + iv)).collect(),
-        ),
-        crate::ChartAxis::V if nv >= 2 && nu > 0 => (
-            ChartClosure::VClosed,
-            (0..nu).map(|iu| (iu * nv, iu * nv + nv - 1)).collect(),
-        ),
-        crate::ChartAxis::U | crate::ChartAxis::V => return false,
+    let Some(mut gaps) = side_gaps(payload, channel) else {
+        return false;
     };
-    pairs.into_iter().all(|(i, j)| {
-        let (Some(a), Some(b)) = (control.get(i), control.get(j)) else {
-            return false;
-        };
-        matches!(
-            decide(name, Margin::of(a.distance(*b)), band),
-            Ok(Sign::Zero)
+    let name = match channel {
+        crate::ChartAxis::U => ChartClosure::UClosed,
+        crate::ChartAxis::V => ChartClosure::VClosed,
+    };
+    gaps.all(|gap| matches!(decide(name, gap, band), Ok(Sign::Zero)))
+}
+
+/// **Whether a spline net is decided open in `channel`**: some control
+/// point of its first boundary row (column) stands decided apart from the
+/// matching one of its last, at `band` (`ChartClosure::UOpen`,
+/// `ChartClosure::VOpen`). Each pair is an attempt at the one question.
+///
+/// **It reads the net, not the curves its ends draw.** Where the two ends'
+/// weights are proportional, points apart are curves apart, and the chart
+/// has no period. Under other weights one curve has other control points,
+/// and a tube closed that way is called open
+/// (`work/parting/a-tube-whose-ends-are-one-curve-on-two-nets-reads-as-open.md`).
+///
+/// It is not [`spline_net_closes`] denied: a net whose two sides stand in
+/// the band of each other is decided neither way. A reader for whom taking
+/// a closed channel as open would be wrong asks this one.
+pub fn spline_net_opens<T: Decide>(
+    payload: &geom::NurbsSurface<T>,
+    channel: crate::ChartAxis,
+    band: Band,
+) -> bool {
+    let Some(gaps) = side_gaps(payload, channel) else {
+        return false;
+    };
+    let (name, pair) = match channel {
+        crate::ChartAxis::U => (ChartClosure::UOpen, ChartClosure::UClosed),
+        crate::ChartAxis::V => (ChartClosure::VOpen, ChartClosure::VClosed),
+    };
+    let ended = |ending| Ended { ending, report: () };
+    let Ok(read) = read_in_turn(name, gaps, |gap| {
+        Ok::<_, core::convert::Infallible>(
+            decide(pair, gap, band)
+                .map_err(|diag| ended(diag.into()))
+                .and_then(|sign| match sign {
+                    Sign::Positive => Ok(sign),
+                    Sign::Zero | Sign::Negative => Err(ended(AttemptEnd::Unread)),
+                }),
         )
-    })
+    });
+    read == Ok(Sign::Positive)
+}
+
+/// The distance between each control point of a net's first boundary row
+/// (column) and the matching one of its last, in `channel`; `None` where
+/// the net has one row there.
+fn side_gaps<T: Decide>(
+    payload: &geom::NurbsSurface<T>,
+    channel: crate::ChartAxis,
+) -> Option<impl Iterator<Item = Margin<T>> + '_> {
+    let (nu, nv) = payload.control_counts();
+    // Rows are stored `u` first: `(iu, iv)` at `iu · nv + iv`.
+    let (count, step, across) = match channel {
+        crate::ChartAxis::U if nu >= 2 => (nv, 1, (nu - 1) * nv),
+        crate::ChartAxis::V if nv >= 2 => (nu, nv, nv - 1),
+        crate::ChartAxis::U | crate::ChartAxis::V => return None,
+    };
+    let control = payload.control();
+    Some((0..count).map(move |i| {
+        let first = i * step;
+        Margin::of(control[first].distance(control[first + across]))
+    }))
 }
 
 /// The SECOND component of [`chart_stretch_sup`] alone — `sup |S_v|`,

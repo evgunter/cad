@@ -95,6 +95,9 @@ geom_core::decisions! {
         Vertex,
         /// The ray meets an edge.
         Edge,
+        /// The two ends of a ray's enclosed distance from a line edge
+        /// disagree.
+        EdgeStraddle,
         /// The ray meets an edge within its span.
         EdgeSpan,
         /// Which way the boundary winds about the ray.

@@ -28,6 +28,13 @@ Measured (debug, the sweep row
 four reads on the row's rational loft walls (15 control points each) took
 0.80 to 0.92 s apiece, about 3.4 s of the row's 100 s.
 
+A second reach (PR 10489): a merge restates the edges the merged face
+keeps by the same `describe_edges`. On a wall of 18 by 3 control points
+with six kept edges (`merge_faces::spline_rows::cut_wall`) that merge takes
+16 to 18 s (debug), and everything else in the row under half a second. Two
+of three stack samples stood in this arm, the third in
+`ssi::certify::nurbs_limbs`.
+
 ## The likely shape
 
 Cell only the spans whose control hull comes within the reach of the
