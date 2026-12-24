@@ -217,7 +217,7 @@ fn two_rods_leaning_straight_apart_from_a_common_vertex_are_embedded() {
 /// **Two rods that also lean along the rims' common tangent are refused
 /// without a split.** The bodies are valid. The arm reads a pair on one side
 /// of the plate only where neither wall leans along the tangent over the
-/// cell's reach, which no cell above the walk's floor meets here, so asking
+/// cell's reach, which no cell the walk reaches meets here, so asking
 /// it would spend thousands of splits on the same refusal. Red (the pair
 /// budget runs out) if the pair is admitted for its tie alone.
 #[test]

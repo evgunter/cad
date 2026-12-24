@@ -221,7 +221,7 @@ fn a_shared_rim_handed_in_clears_and_one_not_refuses() {
     let bare = read(&f, &g, KnownPair::default());
     assert_eq!(
         certify_section_pair(&bare, false, band(), |_| Sheet::Not, at(IN, IN)),
-        Err(Refusal::Tangent("ssi_pair_boundary")),
+        Err(Refusal::Tangent(geom_brep::PairTangency::Boundary.erased())),
         "not handed in: {bare:?}"
     );
 }
@@ -280,7 +280,7 @@ fn a_shared_corner_the_section_leaves_is_a_region_and_one_it_enters_refuses() {
     let bare = read(&flat(), &leaves, KnownPair::default());
     assert_eq!(
         certify_section_pair(&bare, false, band(), |_| Sheet::Not, at(IN, IN)),
-        Err(Refusal::Tangent("ssi_pair_boundary")),
+        Err(Refusal::Tangent(geom_brep::PairTangency::Boundary.erased())),
         "not handed in: {bare:?}"
     );
     let enters = sheet(UNIT, (0.0, 1.5), &|i, j| {

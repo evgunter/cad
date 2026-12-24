@@ -137,7 +137,7 @@ fn revolve_refuses_an_in_band_second_order_at_the_door() {
     match revolve(&profile, axis, Revolution::Full, tol) {
         Err(sweep::RevolveError::SliverJoin { escalation, .. }) => assert_eq!(
             escalation.diag().predicate,
-            Some(geom_brep::WedgeRead::SecondOrder.key()),
+            Some(geom_brep::WedgeRead::SecondOrder.erased()),
             "the refusal must name the must-carry rule's metered predicate",
         ),
         Err(other) => panic!("the in-band latitude join must refuse as a sliver JOIN: {other:?}"),

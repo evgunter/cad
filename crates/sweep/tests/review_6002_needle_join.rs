@@ -108,7 +108,8 @@ fn review_6002_boolean_germ_hunt() {
                     let turned = topo::transform_rigid(
                         &bx,
                         &RigidMotion::rotation_then_translation(
-                            UnitVec3::new(axis, "axis", band).unwrap(),
+                            UnitVec3::new(axis, geom_core::test_support::StandIn::Reading, band)
+                                .unwrap(),
                             tilt,
                             foot - Point3::origin(),
                         )

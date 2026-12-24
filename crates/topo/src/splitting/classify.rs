@@ -1100,7 +1100,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::EdgeFacePose::BellyGraze.key()),
+                    Some(geom_brep::EdgeFacePose::BellyGraze.erased()),
                     "{label}"
                 );
                 let geom_core::ErrorTextReading::Value(belly) =
