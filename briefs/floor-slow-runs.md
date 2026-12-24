@@ -13,3 +13,5 @@ Check first with `cargo nextest list` that this selects the slow rows and not ze
 - **the floor's**, or not known. Run that row on main (`05e52453b8`) to tell. At the least ε compare on main at the same number, which main admits.
 
 Fix nothing, push nothing, file nothing. If five or more are the floor's, or one looks like a wrong body, tell me then and go on. Report at the end in at most 50 lines, and at the halfway mark in two. End your turn while the run goes on.
+
+**Build at opt 1**, with no debug info: `CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0 RUST_MIN_STACK=8388608`. The nightly's opt 2 pays only over its three runs from one build: opt 1 executes within 3% of it for 58% of the build (`docs/perf-data/opt-level/README.md`), and you run once.
