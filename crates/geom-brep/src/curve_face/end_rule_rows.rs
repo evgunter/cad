@@ -96,7 +96,7 @@ fn read(along: f64, sin: f64, from: f64) -> Option<Vec<(OnSpan<f64>, f64)>> {
                 refusal.windows.iter().all(|w| w
                     .why
                     .diag()
-                    .is_some_and(|d| d.predicate == Some(SpanRead::EndChord.key()))),
+                    .is_some_and(|d| d.predicate == Some(SpanRead::EndChord.erased()))),
                 "along {along}, sin {sin}: refused otherwise than on the end's chord: {refusal:?}"
             );
             assert!(refusal.found.is_empty(), "{refusal:?}");
@@ -192,7 +192,7 @@ fn an_end_the_object_stands_off_owns_no_root_in_its_chords_gap() {
     assert!(placed.meetings.is_empty(), "{:?}", placed.meetings);
     assert!(
         matches!(placed.refused[..], [(_, PlaceWhy::End(d))]
-            if d.predicate == Some(SpanRead::EndChord.key())),
+            if d.predicate == Some(SpanRead::EndChord.erased())),
         "{:?}",
         placed.refused
     );
@@ -694,7 +694,10 @@ fn a_runs_end_in_the_gap_escalates_once() {
         .iter()
         .map(|e| e.predicate())
         .collect();
-    assert_eq!(undecided, [super::carrier_distance::EndRunRead::Off.key()]);
+    assert_eq!(
+        undecided,
+        [super::carrier_distance::EndRunRead::Off.erased()]
+    );
 }
 
 /// **Two open ends are one question**: a line `3ε` off a plane from end to
@@ -721,7 +724,7 @@ fn two_open_ends_escalate_once() {
             .collect();
         assert_eq!(
             open,
-            [super::carrier_distance::EndRunRead::Off.key()],
+            [super::carrier_distance::EndRunRead::Off.erased()],
             "root {root}"
         );
     }

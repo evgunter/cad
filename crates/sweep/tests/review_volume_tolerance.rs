@@ -48,7 +48,7 @@ fn at_most(bound: f64, tolerance: f64) -> Settle<f64> {
     Settle::AtMost {
         bound,
         tolerance,
-        name: "review_volume_tolerance",
+        name: geom_core::test_support::StandIn::Reading.erased(),
     }
 }
 
@@ -56,7 +56,7 @@ fn contains(lo: f64, hi: f64) -> Settle<f64> {
     Settle::Contains {
         lo,
         hi,
-        name: "review_volume_tolerance",
+        name: geom_core::test_support::StandIn::Reading.erased(),
     }
 }
 

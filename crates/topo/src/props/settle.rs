@@ -32,7 +32,7 @@ pub enum Settle<T: Real> {
     /// positive is [`ShellRole::Outer`], negative [`ShellRole::Void`].
     Sign {
         /// The funnel predicate the decision is recorded under.
-        name: &'static str,
+        name: geom_core::Predicate,
     },
     /// The volume at most a bound, within a tolerance the claim states:
     /// no body that a move of the boundary's points by less than ε would
@@ -48,7 +48,7 @@ pub enum Settle<T: Real> {
         /// so there is no default.
         tolerance: T,
         /// The funnel predicate the decision is recorded under.
-        name: &'static str,
+        name: geom_core::Predicate,
     },
     /// The volume at least a bound, within a tolerance the claim states:
     /// the mirror of [`Settle::AtMost`].
@@ -58,7 +58,7 @@ pub enum Settle<T: Real> {
         /// As [`Settle::AtMost`]'s.
         tolerance: T,
         /// The funnel predicate the decision is recorded under.
-        name: &'static str,
+        name: geom_core::Predicate,
     },
     /// The volume within `[lo, hi]`: both ends of the claim at once, a
     /// [`Settle::AtLeast`] of `lo` and a [`Settle::AtMost`] of `hi` under
@@ -70,7 +70,7 @@ pub enum Settle<T: Real> {
         /// The greatest volume claimed.
         hi: T,
         /// The funnel predicate the decisions are recorded under.
-        name: &'static str,
+        name: geom_core::Predicate,
     },
     /// The mean boundary displacement the enclosure may span over the
     /// measured surface as a whole: the measurement refines until the
@@ -379,7 +379,7 @@ pub(crate) struct ClaimReading<U> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Claim<U> {
     kind: ClaimKind<U>,
-    name: &'static str,
+    name: geom_core::Predicate,
 }
 
 /// What a [`Claim`] claims.
@@ -393,10 +393,10 @@ enum ClaimKind<U> {
 
 /// `margin`'s sign, recorded under `name`, against no tolerance.
 fn claim_sign<U: Decide, A: geom_core::MarginTerms>(
-    name: &'static str,
+    name: geom_core::Predicate,
     margin: Margin<U, A>,
 ) -> Result<geom_core::Decided, Indeterminate> {
-    geom_core::k_stats::decide_reported(name, margin, Band::enclosure_sign())
+    geom_core::k_stats::decide_reported(geom_core::Handed(name), margin, Band::enclosure_sign())
 }
 
 impl<U: Real> Claim<U> {
@@ -554,7 +554,7 @@ fn reads(read: &Result<geom_core::Decided, Indeterminate>, sign: Sign) -> bool {
     reason = "reader door, dropped (ledger row F63): whether a narrower enclosure could decide a claim, which settles no claim"
 )]
 fn probe_reads<U: Decide, A: geom_core::MarginTerms>(
-    name: &'static str,
+    name: geom_core::Predicate,
     margin: Margin<U, A>,
     signs: &[Sign],
 ) -> bool {
@@ -578,7 +578,7 @@ fn relation_step<U: Decide>(
     op: RelOp,
     bound: U,
     tolerance: U,
-    name: &'static str,
+    name: geom_core::Predicate,
 ) -> Step {
     // How far a volume is on the claim's side of what it may reach.
     let room = |volume: U| {
@@ -750,7 +750,7 @@ mod tests {
         Claim::of(Settle::AtMost {
             bound,
             tolerance,
-            name: "t",
+            name: geom_core::test_support::StandIn::Reading.erased(),
         })
         .unwrap()
     }
@@ -759,13 +759,18 @@ mod tests {
         Claim::of(Settle::AtLeast {
             bound,
             tolerance,
-            name: "t",
+            name: geom_core::test_support::StandIn::Reading.erased(),
         })
         .unwrap()
     }
 
     fn contains(lo: f64, hi: f64) -> Claim<f64> {
-        Claim::of(Settle::Contains { lo, hi, name: "t" }).unwrap()
+        Claim::of(Settle::Contains {
+            lo,
+            hi,
+            name: geom_core::test_support::StandIn::Reading.erased(),
+        })
+        .unwrap()
     }
 
     const fn open(may_hold: bool, may_fail: bool) -> Step {

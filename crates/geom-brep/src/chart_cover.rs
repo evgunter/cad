@@ -21,6 +21,10 @@
 //!   a reader of the chart's partials or lines there.
 //! - [`windows_in_domain`]: a window in the cover as windows of the
 //!   domain, and the normal's turn across the seams between them.
+//! - [`laps`]: a closed channel's laps numbered, for a reader that follows
+//!   an image across its seams or cuts it there.
+//! - [`repeated`]: the net repeated over the laps a face touches, for a
+//!   reader of one net over one domain.
 //! - [`placed_on_net`] and [`off_placement`]: the placed copy of an image,
 //!   and how far a stored one is from it, which refuses a lifted copy as a
 //!   row.
@@ -34,6 +38,9 @@
 //! meet so as to miss none, and moves the net's cells, not the coordinate.
 //! [`search_start`] is a number to start a search from, which decides
 //! nothing.
+
+pub(crate) mod laps;
+pub(crate) mod repeated;
 
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_core::period::{BranchMiss, Period, WalkStop};

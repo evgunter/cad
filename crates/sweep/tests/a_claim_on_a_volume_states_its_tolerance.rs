@@ -19,7 +19,7 @@ use sweep::Revolution;
 use sweep::test_support::{ball_poled_z_at, brick, revolved_about_y, stacked_at};
 use topo::{Body, HoldsAt, MassPropsError, Settle, SettleVerdict, Stop};
 
-const NAME: &str = "a_claim_on_a_volume";
+const NAME: geom_core::Predicate = geom_core::test_support::StandIn::Reading.erased();
 
 /// The stop a claim of `V ≤ bound` within `tolerance` answers with.
 fn at_most(body: &Body<f64>, bound: f64, tolerance: f64) -> Result<Stop, MassPropsError> {

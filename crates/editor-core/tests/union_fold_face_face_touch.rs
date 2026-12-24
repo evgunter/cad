@@ -481,7 +481,7 @@ fn volume_holds(doc: &ProfileDoc, what: &str, members: &[RecipeNodeId], closed: 
     let near = topo::Settle::Contains {
         lo: closed - within,
         hi: closed + within,
-        name: "union_fold_slab_volume_near",
+        name: geom_core::test_support::StandIn::Reading.erased(),
     };
     let asked = topo::mass_properties(
         &body,

@@ -2134,7 +2134,7 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
     ///
     /// At a dual, whose roles [`role_walk_set`] reads at the base before
     /// it walks any round.
-    pub(crate) fn certify(&self, name: &'static str) -> Certified {
+    pub(crate) fn certify(&self, name: geom_core::Predicate) -> Certified {
         match volume_sign::<T>() {
             VolumeSignRead::OwnSum => {
                 let (volume, limit) = self.own_sum();
@@ -2223,9 +2223,16 @@ impl RoleUnread {
 /// ([`ShellRole::decided_at`]). No length is held against a tolerance:
 /// a certified enclosure on one side of zero is that role however thin
 /// the body. The margins it records are the volume's own.
-pub(crate) fn read_sign<U: Decide>(reading: SignReading<U>, name: &'static str) -> RoleRead {
+pub(crate) fn read_sign<U: Decide>(
+    reading: SignReading<U>,
+    name: geom_core::Predicate,
+) -> RoleRead {
     let signed = |volume| {
-        crate::validate::decide_reported(name, Margin::sign_of(volume), Band::enclosure_sign())
+        crate::validate::decide_reported(
+            geom_core::Handed(name),
+            Margin::sign_of(volume),
+            Band::enclosure_sign(),
+        )
     };
     let role_at = |end, decided: Result<Decided, Indeterminate>| {
         decided
@@ -2375,7 +2382,7 @@ impl SignLimit {
 /// which measures those faces again about the vertex.
 pub(crate) fn certify_role(
     interval: impl Fn(bool) -> IntervalRead,
-    name: &'static str,
+    name: geom_core::Predicate,
 ) -> Certified {
     let read = |tight| match interval(tight) {
         Err(source) => Certified::Refused(source),
@@ -3553,7 +3560,7 @@ mod face_walk_composition_tests {
 
     /// The slots, with a hard refusal at `refuse_at` when one is asked
     /// for; every slot carries a recording naming itself.
-    fn slots_as(names: &[&'static str], refuse_at: Option<usize>) -> Vec<FaceDecision<f64>> {
+    fn slots_as(names: &[WalkSlot], refuse_at: Option<usize>) -> Vec<FaceDecision<f64>> {
         names
             .iter()
             .enumerate()
@@ -3571,7 +3578,19 @@ mod face_walk_composition_tests {
             .collect()
     }
 
-    const NAMES: [&str; 4] = ["walk_slot_a", "walk_slot_b", "walk_slot_c", "walk_slot_d"];
+    geom_core::decisions! {
+        /// What each slot of a walk's fold decides under.
+        enum WalkSlot {
+            /// The first slot's.
+            First,
+            /// The second's.
+            Second,
+            /// The third's.
+            Third,
+            /// The fourth's.
+            Fourth,
+        }
+    }
 
     /// A face's round `round` with flux enclosure `[-w/2, w/2] + 10`
     /// and a unit-ish area, its lane's stop `stop`.
@@ -3689,14 +3708,14 @@ mod face_walk_composition_tests {
 
     #[test]
     fn every_recording_splices_in_arena_order_when_no_face_refuses() {
-        let decided = slots_as(&NAMES, None);
+        let decided = slots_as(WalkSlot::ALL, None);
         let bracket = Bracket::open();
         let runs = splice_in_arena_order(decided).expect("no face refused");
         let log = bracket.finish();
-        assert_eq!(runs.len(), NAMES.len());
+        assert_eq!(runs.len(), WalkSlot::ALL.len());
         assert_eq!(
             log.verdicts.iter().map(|v| v.predicate).collect::<Vec<_>>(),
-            NAMES,
+            WalkSlot::ALL.iter().map(|s| s.erased()).collect::<Vec<_>>(),
             "the fold did not splice the slots in arena order"
         );
     }
@@ -3764,7 +3783,7 @@ mod face_walk_composition_tests {
 
     #[test]
     fn the_refusing_faces_recording_splices_and_every_later_one_is_dropped() {
-        let decided = slots_as(&NAMES, Some(2));
+        let decided = slots_as(WalkSlot::ALL, Some(2));
         let bracket = Bracket::open();
         let err = match splice_in_arena_order(decided) {
             Err(err) => err,
@@ -3778,7 +3797,10 @@ mod face_walk_composition_tests {
         );
         assert_eq!(
             log.verdicts.iter().map(|v| v.predicate).collect::<Vec<_>>(),
-            &NAMES[..3],
+            WalkSlot::ALL[..3]
+                .iter()
+                .map(|s| s.erased())
+                .collect::<Vec<_>>(),
             "the log is not the serial walk's: it stops at the first refusing face, \
              which had already decided what it decided before it refused"
         );
@@ -4434,7 +4456,7 @@ mod measure_door_rows {
         Settle::AtMost {
             bound,
             tolerance,
-            name: "measure_door_row",
+            name: geom_core::test_support::StandIn::Reading.erased(),
         }
     }
 
@@ -4442,7 +4464,7 @@ mod measure_door_rows {
         Settle::AtLeast {
             bound,
             tolerance,
-            name: "measure_door_row",
+            name: geom_core::test_support::StandIn::Reading.erased(),
         }
     }
 
@@ -4499,7 +4521,7 @@ mod measure_door_rows {
                 Settle::Contains {
                     lo: 0.5,
                     hi: 1.5,
-                    name: "measure_door_row"
+                    name: geom_core::test_support::StandIn::Reading.erased()
                 }
             ),
             Stop::Settled(SettleVerdict::Holds(true)),
@@ -4840,7 +4862,7 @@ mod measure_door_rows {
         let settle = Settle::Contains {
             lo: 1.5,
             hi: 0.5,
-            name: "measure_door_row",
+            name: geom_core::test_support::StandIn::Reading.erased(),
         };
         let question = settle.within(crate::test_support::pinned_budget());
         let refusal = measure_to(&cube, &faces, band, tol, question)
@@ -4849,7 +4871,7 @@ mod measure_door_rows {
         let settle = |lo, hi| Settle::Contains {
             lo,
             hi,
-            name: "measure_door_row",
+            name: geom_core::test_support::StandIn::Reading.erased(),
         };
         assert_eq!(
             asked(&cube, &faces, settle(1.0 + 1e-15, 1.0)),
@@ -8541,7 +8563,7 @@ pub(crate) fn role_walk<'b, T: AtRestPolicy>(
     band: Band,
     tol: Tol,
     measure: Option<T::QuadLane>,
-    name: &'static str,
+    name: geom_core::Predicate,
 ) -> Result<(Result<ShellRole, RoleWalkRefusal>, SignCertificate<'b, T>), MassPropsError> {
     let mut certificate = SignCertificate::at_round_zero(
         body,
@@ -8576,7 +8598,7 @@ pub(crate) fn role_walk<'b, T: AtRestPolicy>(
 /// ([`AtRestPolicy::roles_at_base`]).
 pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
     members: &mut [&mut SignCertificate<'b, T>],
-    name: &'static str,
+    name: geom_core::Predicate,
 ) -> Vec<Result<ShellRole, RoleWalkRefusal>> {
     if let Some(read) = members_at_base(members, name) {
         return read;
@@ -8668,7 +8690,7 @@ fn base_roles<T>(
     selections: &[&[FaceKey]],
     band: Band,
     tol: Tol,
-    name: &'static str,
+    name: geom_core::Predicate,
 ) -> Vec<Result<ShellRole, RoleWalkRefusal>>
 where
     T: AtRestPolicy,
@@ -8728,7 +8750,7 @@ where
 /// body's face keys need not name faces of it.
 fn members_at_base<T: AtRestPolicy>(
     members: &[&mut SignCertificate<'_, T>],
-    name: &'static str,
+    name: geom_core::Predicate,
 ) -> Option<Vec<Result<ShellRole, RoleWalkRefusal>>> {
     if !matches!(volume_sign::<T>(), VolumeSignRead::AtBase) {
         return None;
@@ -8772,7 +8794,7 @@ pub(crate) fn role_at_base<T: AtRestPolicy>(
     faces: &[FaceKey],
     band: Band,
     tol: Tol,
-    name: &'static str,
+    name: geom_core::Predicate,
 ) -> Option<Result<ShellRole, RoleWalkRefusal>> {
     let crate::lane_seal::BaseRoles(mut read) =
         T::roles_at_base(crate::lane_seal::Token(()), body, &[faces], band, tol, name)?;
@@ -9848,7 +9870,7 @@ pub trait AtRestPolicy:
         selections: &[&[FaceKey]],
         band: Band,
         tol: Tol,
-        name: &'static str,
+        name: geom_core::Predicate,
     ) -> Option<crate::lane_seal::BaseRoles> {
         let _ = (seal, body, selections, band, tol, name);
         None
@@ -11003,7 +11025,7 @@ where
         selections: &[&[FaceKey]],
         band: Band,
         tol: Tol,
-        name: &'static str,
+        name: geom_core::Predicate,
     ) -> Option<crate::lane_seal::BaseRoles> {
         Some(crate::lane_seal::BaseRoles(base_roles(
             body, selections, band, tol, name,
@@ -11156,7 +11178,7 @@ pub(crate) mod role_unread_rows {
 
     /// `off` read as a role: a read that decides none.
     pub(crate) fn unread(off: Off) -> RoleUnread {
-        let name = "role_unread_rows";
+        let name = geom_core::test_support::StandIn::Reading.erased();
         match off {
             Off::Sum(sum) => match read_sign(sum, name) {
                 RoleRead::Unread(unread) => unread,
@@ -11284,7 +11306,7 @@ pub(crate) mod role_unread_rows {
                     };
                     certificate(lo, hi).map(|(volume, _)| (volume, Some(limit)))
                 },
-                "role_unread_rows",
+                geom_core::test_support::StandIn::Reading.erased(),
             );
             (certified, asked.get())
         };
@@ -11326,7 +11348,7 @@ pub(crate) mod role_unread_rows {
                 asked.set(asked.get() + 1);
                 Err(MassPropsError::Corrupt { what: "planted" })
             },
-            "role_unread_rows",
+            geom_core::test_support::StandIn::Reading.erased(),
         );
         assert!(
             matches!(
@@ -11342,7 +11364,10 @@ pub(crate) mod role_unread_rows {
             Some(SignLimit::Quadrature),
         ] {
             let nan = Interval::from_bounds(f64::NAN, f64::NAN);
-            let read = certify_role(|_| Ok((SignReading::Exact(nan), limit)), "role_unread_rows");
+            let read = certify_role(
+                |_| Ok((SignReading::Exact(nan), limit)),
+                geom_core::test_support::StandIn::Reading.erased(),
+            );
             assert!(
                 matches!(read, Certified::Poisoned(_)),
                 "{limit:?}: {read:?}"
@@ -11356,7 +11381,10 @@ pub(crate) mod role_unread_rows {
     fn a_certificate_inside_the_sliver_range_decides_its_role() {
         let (lo, hi) = sliver();
         assert!(matches!(
-            certify_role(|_| certificate(lo, hi), "role_unread_rows"),
+            certify_role(
+                |_| certificate(lo, hi),
+                geom_core::test_support::StandIn::Reading.erased()
+            ),
             Certified::Role(super::ShellRole::Outer)
         ));
     }
@@ -12033,8 +12061,7 @@ mod shell_role_refusal_tests {
         let diag = |margin| Indeterminate {
             margin,
             band,
-            // UNDECIDED-NAME: the bracket's cause read at each decided end
-            predicate: Some("chk_shell_volume_sign"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let esc = |margin| Err(diag(margin));
