@@ -5,23 +5,32 @@
 //!
 //! A branch and bound over the chart. A piece of the surface lies in the hull
 //! of its control points, so along any direction `n` it is no nearer to the
-//! point than the least of `n·(q − p)` over them; `n` is taken toward the
-//! middle of the piece. A piece no nearer so than [`NEARER_SHARE`] of the
-//! distance found is dropped, and any other is cut across the way it runs
-//! farther in space. Where a corner of one is nearer than that share, Newton
-//! is run from there and what is found kept, so the bound only falls.
+//! point than the least of `n·(q − p)` over them. Any direction gives a
+//! bound that holds, and three are read: the way to the piece's middle, which
+//! tells a piece that stands to one side; the way to the foot found, which
+//! tells what lies behind a corner or a tip; and the piece's own normal,
+//! which tells one that lies flat under the point, and owes nothing to where
+//! the foot was rounded to. A piece that one of them reads no nearer than
+//! [`NEARER_SHARE`] of the distance found is dropped, and any other is cut
+//! across the way it runs farther in space. Where a corner of one is nearer
+//! than that share, Newton is run from there and what is found kept, so the
+//! distance asked for only falls.
 //!
 //! With every piece dropped, no point of the surface is nearer than that
-//! share of the distance, less [`RESOLVED`] of the coordinates. A piece's
+//! share of the distance, less [`RESOLVED`] of the coordinates; of a point
+//! held as a box, no point of the surface is nearer than that to any point
+//! of the box, the distance being the middle of what it reads. A piece's
 //! bound is read downward on enclosures, so it holds whatever it rounds; the
 //! distance found is an `f64` some rounding steps out, far inside
 //! [`RESOLVED`]. A foot within [`RESOLVED`] of the point asks for a place
 //! nearer than zero, which no distance is, so the whole net is dropped in one
 //! piece: a point on the surface has its foot at itself to that, and no
-//! better is said. Pieces need be no smaller than
-//! the distance itself, whatever the chart does there: round a side collapsed
-//! to a point, along a seam, and for a point about as far from all of the
-//! surface.
+//! better is said.
+//!
+//! What it costs: a flat surface is dropped whole, and a curved one in pieces
+//! about as large as the geometric mean of the distance and the radius of
+//! curvature. Where the point is about as far from much of the surface, or
+//! held as a box that is wide beside its distance, they are smaller.
 //!
 //! Which pieces are cut and where Newton starts is `f64` structure (C6). What
 //! is dropped is decided on enclosures.
@@ -81,26 +90,39 @@ fn halved(net: &[Hom], degrees: [usize; 2], across: usize) -> [Vec<Hom>; 2] {
     [low, high]
 }
 
-/// A lower bound on the distance from the origin to the hull of `points`
-/// (module docs), zero where the hull may hold it. `None` where a point is
-/// no number.
-fn clear(points: &[[Interval; 3]]) -> Option<f64> {
-    let mut sum = [0.0; 3];
-    for q in points {
-        for (s, x) in sum.iter_mut().zip(q) {
-            *s += x.middle().unwrap_or(f64::NAN);
-        }
-    }
-    if !sum.iter().all(|s| s.is_finite()) {
+/// Whether the hull of `points`, a net of `columns` to a row, stands `wanted`
+/// or more from the origin along one of the three ways (module docs):
+/// `square` is the way to the foot found. A way that is no direction says
+/// nothing. `None` where a point is no number.
+fn apart(points: &[[Interval; 3]], columns: usize, square: [f64; 3], wanted: f64) -> Option<bool> {
+    let middles: Vec<[f64; 3]> = (points.iter())
+        .map(|q| q.map(|x| x.middle().unwrap_or(f64::NAN)))
+        .collect();
+    let middle = (middles.iter()).fold([0.0; 3], |s, q| core::array::from_fn(|c| s[c] + q[c]));
+    if !middle.iter().all(|s| s.is_finite()) {
         return None;
     }
-    let toward = sum.map(|s| Interval::from_bounds(s, s));
-    let reached = points
-        .iter()
-        .map(|q| dot(&toward, q).ends().map(Ends::lo))
-        .try_fold(f64::INFINITY, |least, at| Some(least.min(at?)))?;
-    let bound = Interval::from_bounds(reached, reached) / norm_sq(&toward).sqrt();
-    Some(bound.ends().map_or(0.0, Ends::lo).max(0.0))
+    let last = middles.len() - 1;
+    let diagonal = |a: usize, b: usize| -> [f64; 3] {
+        core::array::from_fn(|c| middles[b][c] - middles[a][c])
+    };
+    let (d, e) = (diagonal(0, last), diagonal(columns - 1, last + 1 - columns));
+    let normal: [f64; 3] =
+        core::array::from_fn(|c| d[(c + 1) % 3] * e[(c + 2) % 3] - d[(c + 2) % 3] * e[(c + 1) % 3]);
+    let toward: f64 = normal.iter().zip(&middle).map(|(n, m)| n * m).sum();
+    let normal = normal.map(|n| if toward < 0.0 { -n } else { n });
+    for way in [middle, square, normal] {
+        let way = way.map(|s| Interval::from_bounds(s, s));
+        let reached = points
+            .iter()
+            .map(|q| dot(&way, q).ends().map(Ends::lo))
+            .try_fold(f64::INFINITY, |least, at| Some(least.min(at?)))?;
+        let bound = Interval::from_bounds(reached, reached) / norm_sq(&way).sqrt();
+        if bound.ends().map_or(0.0, Ends::lo).max(0.0) >= wanted {
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 impl<T: CertifiedBounds> NurbsSurface<T> {
@@ -119,6 +141,12 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             return (run, read);
         };
         let lift = |x: T| Interval::from_certified(x);
+        let way = |run: &SurfaceProjectionRun<T>| {
+            run.best.map_or([0.0; 3], |b| {
+                [b.foot.x - p.x, b.foot.y - p.y, b.foot.z - p.z].map(mid)
+            })
+        };
+        let mut square = way(&run);
         let from = [lift(p.x), lift(p.y), lift(p.z)];
         // The net from the point.
         let points: Vec<[Interval; 3]> = (self.control().iter())
@@ -159,10 +187,12 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                         .flat_map(|i| columns.clone().map(move |j| i * nv + j))
                         .map(|at| points[at])
                         .collect();
-                    let Some(bound) = clear(&hull) else {
+                    let across =
+                        cells[1][iv.end - 1].span - cells[1][iv.start].span + degrees[1] + 1;
+                    let Some(apart) = apart(&hull, across, square, wanted(off)) else {
                         return (run, read);
                     };
-                    if bound >= wanted(off) {
+                    if apart {
                         continue;
                     }
                     if iu.len() == 1 && iv.len() == 1 {
@@ -189,10 +219,10 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                     let hull: Vec<[Interval; 3]> = (net.iter())
                         .map(|h| [h[0] / h[3], h[1] / h[3], h[2] / h[3]])
                         .collect();
-                    let Some(bound) = clear(&hull) else {
+                    let Some(apart) = apart(&hull, degrees[1] + 1, square, wanted(off)) else {
                         return (run, read);
                     };
-                    if bound >= wanted(off) {
+                    if apart {
                         continue;
                     }
                     let place = |k: usize, l: usize| {
@@ -205,6 +235,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                                 let there = self.run_from(p, (u, v));
                                 if let Some(b) = there.best.filter(|b| mid(b.distance) < off) {
                                     (off, run) = (mid(b.distance), there);
+                                    square = way(&run);
                                 }
                             }
                         }
@@ -260,6 +291,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
 mod tests {
     use super::*;
     use geom_core::KnotVector;
+    use geom_core::scalar_map::Included as _;
 
     /// `n` quarters of a circle, or a straight leg.
     fn knots(quarters: usize) -> KnotVector {
@@ -363,7 +395,7 @@ mod tests {
             beside = beside.max(nearest(&cone, cone.eval(0.3, 1.0 - d), 0.0));
         }
         assert!(
-            beside <= 3 * regular && regular < 500,
+            beside <= 2 * regular && regular < 250,
             "{beside} pieces, and {regular} at a regular point"
         );
     }
@@ -395,15 +427,16 @@ mod tests {
             ("sphere", sphere(), 1.0),
         ];
         for (what, wall, out) in &walls {
+            let mut most = 0;
             for past in [0.0, 1e-16, 1e-12, 1e-9, 1e-5, 1e-2] {
                 for (y, x) in [f64::sin_cos(past), f64::sin_cos(-past)] {
                     for lift in [1e-10, 1e-6, 1e-3, 2e-2] {
                         let p = Point3::new((out + lift) * x, (out + lift) * y, 0.0);
-                        let pieces = nearest(wall, p, lift);
-                        assert!(pieces < 1000, "{what} at {past:e}: {pieces}");
+                        most = most.max(nearest(wall, p, lift));
                     }
                 }
             }
+            assert!(most < 250, "{what}: {most} pieces");
         }
     }
 
@@ -431,6 +464,68 @@ mod tests {
                 assert_eq!(pieces == 1, off < 1e-14, "{off:e}: {pieces} pieces");
                 nearest(&sphere, p, least);
             }
+        }
+    }
+
+    /// A plate ten metres by a millimetre, its weights by turns 1 and
+    /// `heavy`, so that no row of them is a multiple of another.
+    fn plate(degree: usize, heavy: f64) -> NurbsSurface<f64> {
+        let inner = (1..5 - degree).map(|k| k as f64 / (5 - degree) as f64);
+        let ends = |x: f64| core::iter::repeat_n(x, degree + 1);
+        let all: Vec<f64> = ends(0.0).chain(inner).chain(ends(1.0)).collect();
+        let knots = || KnotVector::clamped(all.clone(), degree).unwrap();
+        let at = |k: usize| k as f64 / 4.0;
+        NurbsSurface::new(
+            knots(),
+            knots(),
+            (0..25)
+                .map(|k| Point3::new(10.0 * at(k / 5), 1e-3 * at(k % 5), 0.0))
+                .collect(),
+            (0..25)
+                .map(|k| if (k / 5 + k % 5) % 2 == 0 { 1.0 } else { heavy })
+                .collect(),
+        )
+        .unwrap()
+    }
+
+    /// **A flat wall is dropped whole**, however long, however thin and
+    /// however uneven its weights, from a picometre to a millimetre off it.
+    ///
+    /// *Breaks if* the piece's own normal is not read: the way to a foot a
+    /// rounding step out of place leans, and over ten metres the lean is
+    /// more than a picometre.
+    #[test]
+    fn a_flat_wall_is_dropped_whole() {
+        for (degree, heavy) in [(2, 3.0), (3, 10.0)] {
+            let plate = plate(degree, heavy);
+            for off in [1e-12, 1e-9, 1e-6, 1e-3] {
+                for side in [off, -off] {
+                    let on = plate.eval(0.37, 0.41);
+                    let pieces = nearest(&plate, Point3::new(on.x, on.y, side), off);
+                    assert_eq!(pieces, 1, "degree {degree}, {side:e} off");
+                }
+            }
+        }
+    }
+
+    /// **A point held as a box is answered for each point in it**: a box a
+    /// thousandth of its distance across is, and one whose near face is a
+    /// twentieth of it nearer is not, nor one that reaches the wall.
+    ///
+    /// *Breaks if* the box is read at its middle.
+    #[test]
+    fn a_point_held_as_a_box_is_answered_for_all_of_it() {
+        let sphere = sphere().included::<Interval>();
+        for (half, answered) in [(1e-6, true), (5e-5, false), (1e-3, false)] {
+            let wide = Interval::from_bounds(1.0 + 1e-3 - half, 1.0 + 1e-3 + half);
+            let zero = Interval::zero();
+            let p = Point3::new(zero, wide, zero);
+            let first = sphere
+                .project_across(p, sphere.project_seed(p), [true; 2])
+                .0;
+            let (run, pieces) = sphere.nearest_from(p, first, 2000);
+            assert_eq!(run.nearest, answered, "{half:e}");
+            assert!(pieces < 400, "{half:e}: {pieces} pieces");
         }
     }
 

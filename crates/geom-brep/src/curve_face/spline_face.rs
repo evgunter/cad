@@ -617,6 +617,11 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// `F` at that state. The point's enclosure only seeds the foot, so its
     /// middle is taken. `None` where the run's best iterate does not read
     /// as a foot at `band` ([`crate::stopped_foot::foot`]).
+    ///
+    /// A far foot is taken whether or not it was read for the nearest:
+    /// [`Self::sector_at`] gives a sector only where `F` at the state is
+    /// certified within the band, and an end without one is walked as the
+    /// rest of the span is.
     fn end_state(&self, end: f64, chart: &NurbsSurface<T>, band: Band) -> Option<End> {
         let c = self.path.at(exact(end));
         let [x, y, z] = midpoint(&c);
