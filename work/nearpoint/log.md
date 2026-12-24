@@ -66,3 +66,4 @@
   - `an-interval-cylinder-reads-its-anchors-offset-at-the-axis-origins-distance`.
 
   It went through a concurrent pair, no MAJOR. One finding was an unsound corner of the narrowed `Interval::axis_foot` below 2^-100, fixed. Then a fix pass and a confirming read, CONFIRMED-WITH-NITS: 49,000 adversarial boxes against exact rationals, all three mutants red, and the 990 m margins reproduced. Its cost is 1.3–1.8× on whole bodies (row P3).
+- 2026-12-24 — **Ev approved `[geom-brep.face-anchored.strip]`** on `[ev]` PR 10638, with one condition: the uniform reading is worth having only if it is not much harder to compute than more ad hoc definitions. Rows filed for the plane, cylinder, cone and torus. Each asks the lane to measure the strip's cost first and to bring it back if it is clearly harder. The sphere's existing row (`a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings`, on PR 10193's branch) becomes its row when that PR lands.
