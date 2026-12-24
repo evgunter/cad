@@ -1,0 +1,114 @@
+
+running 2 tests
+test census::self_touch_curved::scratch_body_oracle ...     17 Arc clear lean=-n1e-3 tan=false Crossing
+    12 Arc clear lean=0 tan=false Crossing
+   109 Arc clear lean=0 tan=false Rest
+     2 Arc clear lean=n1e-12 tan=false Crossing
+    14 Arc clear lean=n1e-12 tan=false Rest
+     2 Arc clear lean=n1e-3 tan=false Crossing
+    11 Arc clear lean=n1e-3 tan=false Rest
+    15 Arc clear lean=n3e-9 tan=false Unread(InBand)
+    13 Arc clear lean=t1e-3 tan=false Rest
+    27 Arc near lean=-n1e-3 tan=false Crossing
+     9 Arc near lean=-n1e-3 tan=true Crossing
+    27 Arc near lean=0 tan=false Crossing
+   192 Arc near lean=0 tan=false Rest
+     3 Arc near lean=0 tan=true Crossing
+    64 Arc near lean=0 tan=true Unread(Curved(Unreadable))
+     3 Arc near lean=n1e-12 tan=false Crossing
+    25 Arc near lean=n1e-12 tan=false Rest
+     1 Arc near lean=n1e-12 tan=true Crossing
+     9 Arc near lean=n1e-12 tan=true Unread(Curved(Unreadable))
+     2 Arc near lean=n1e-3 tan=false Crossing
+    28 Arc near lean=n1e-3 tan=false Rest
+     6 Arc near lean=n1e-3 tan=true Crossing
+     5 Arc near lean=n1e-3 tan=true Rest
+     1 Arc near lean=n3e-9 tan=false Crossing
+    28 Arc near lean=n3e-9 tan=false Unread(InBand)
+     8 Arc near lean=n3e-9 tan=true Unread(InBand)
+     6 Arc near lean=t1e-3 tan=false Crossing
+    26 Arc near lean=t1e-3 tan=false Rest
+     7 Arc near lean=t1e-3 tan=true Unread(Curved(Unreadable))
+    42 Arc overlap lean=-n1e-3 tan=false Crossing
+     2 Arc overlap lean=-n1e-3 tan=true Crossing
+   343 Arc overlap lean=0 tan=false Crossing
+    15 Arc overlap lean=0 tan=true Crossing
+     3 Arc overlap lean=0 tan=true Unread(Curved(Unreadable))
+    41 Arc overlap lean=n1e-12 tan=false Crossing
+     1 Arc overlap lean=n1e-12 tan=true Crossing
+    43 Arc overlap lean=n1e-3 tan=false Crossing
+     3 Arc overlap lean=n3e-9 tan=false Crossing
+    39 Arc overlap lean=n3e-9 tan=false Unread(InBand)
+     2 Arc overlap lean=n3e-9 tan=true Unread(InBand)
+    22 Arc overlap lean=t1e-3 tan=false Crossing
+    18 Arc overlap lean=t1e-3 tan=false Unread(Curved(Unreadable))
+     3 Arc overlap lean=t1e-3 tan=true Crossing
+     1 Arc overlap lean=t1e-3 tan=true Unread(Curved(Unreadable))
+    10 Wall clear lean=-n1e-3 tan=false Crossing
+     1 Wall clear lean=0 tan=false Crossing
+    75 Wall clear lean=0 tan=false Rest
+     2 Wall clear lean=n1e-12 tan=false Crossing
+     9 Wall clear lean=n1e-12 tan=false Rest
+    13 Wall clear lean=n1e-3 tan=false Crossing
+    12 Wall clear lean=n3e-9 tan=false Unread(InBand)
+     1 Wall clear lean=t1e-3 tan=false Crossing
+    10 Wall clear lean=t1e-3 tan=false Rest
+    24 Wall near lean=-n1e-3 tan=false Crossing
+    34 Wall near lean=0 tan=false Crossing
+   197 Wall near lean=0 tan=false Rest
+     4 Wall near lean=n1e-12 tan=false Crossing
+    33 Wall near lean=n1e-12 tan=false Rest
+    23 Wall near lean=n1e-3 tan=false Crossing
+    20 Wall near lean=n3e-9 tan=false Unread(InBand)
+     3 Wall near lean=t1e-3 tan=false Crossing
+    23 Wall near lean=t1e-3 tan=false Rest
+    52 Wall overlap lean=-n1e-3 tan=false Crossing
+    10 Wall overlap lean=-n1e-3 tan=true Crossing
+   375 Wall overlap lean=0 tan=false Crossing
+    14 Wall overlap lean=0 tan=true Crossing
+    72 Wall overlap lean=0 tan=true Unread(Curved(Unreadable))
+    38 Wall overlap lean=n1e-12 tan=false Crossing
+    10 Wall overlap lean=n1e-12 tan=true Unread(Curved(Unreadable))
+    49 Wall overlap lean=n1e-3 tan=false Crossing
+    11 Wall overlap lean=n1e-3 tan=true Crossing
+     1 Wall overlap lean=n3e-9 tan=false Crossing
+    53 Wall overlap lean=n3e-9 tan=false Unread(InBand)
+    11 Wall overlap lean=n3e-9 tan=true Unread(InBand)
+    24 Wall overlap lean=t1e-3 tan=false Crossing
+    25 Wall overlap lean=t1e-3 tan=false Unread(Curved(Unreadable))
+    11 Wall overlap lean=t1e-3 tan=true Unread(Curved(Unreadable))
+WRONGFAR 0 BAD 0 []
+ok
+test link::on_carrier_rows::scratch_link_oracle ...     60 bore=false rim=false over=false tangentface=false Crossing
+   605 bore=false rim=false over=false tangentface=false Rest
+   115 bore=false rim=false over=false tangentface=true Unread(Curved(Unreadable))
+  3800 bore=false rim=false over=true tangentface=false Crossing
+   605 bore=false rim=false over=true tangentface=false Rest
+   335 bore=false rim=false over=true tangentface=true Unread(Curved(Unreadable))
+    60 bore=false rim=true over=false tangentface=false Crossing
+   605 bore=false rim=true over=false tangentface=false Rest
+   115 bore=false rim=true over=false tangentface=true Unread(Curved(Unreadable))
+  4405 bore=false rim=true over=true tangentface=false Crossing
+   160 bore=false rim=true over=true tangentface=true Crossing
+   175 bore=false rim=true over=true tangentface=true Unread(Curved(Unreadable))
+   605 bore=true rim=false over=false tangentface=false Rest
+  3860 bore=true rim=false over=true tangentface=false Crossing
+   605 bore=true rim=false over=true tangentface=false Rest
+   450 bore=true rim=false over=true tangentface=true Unread(Curved(Unreadable))
+   605 bore=true rim=true over=false tangentface=false Rest
+  4465 bore=true rim=true over=true tangentface=false Crossing
+   450 bore=true rim=true over=true tangentface=true Unread(Curved(Unreadable))
+BAD 1210 ["bore=false rim=false 1.862595714594046 7.883981633974482 2 1", "bore=false rim=false 1.862595714594046 7.883981633974482 0.001 1", "bore=false rim=false 1.862595714594046 7.883981633974482 1 0.001", "bore=false rim=false 1.862595714594046 7.883981633974482 50 0.5", "bore=false rim=false 1.862595714594046 7.883981633974482 0.00000001 1", "bore=false rim=false 2.124395102393195 7.883981633974482 2 1", "bore=false rim=false 2.124395102393195 7.883981633974482 0.001 1", "bore=false rim=false 2.124395102393195 7.883981633974482 1 0.001", "bore=false rim=false 2.124395102393195 7.883981633974482 50 0.5", "bore=false rim=false 2.124395102393195 7.883981633974482 0.00000001 1", "bore=false rim=false 2.0943951023931953 8.115781021773632 2 1", "bore=false rim=false 2.0943951023931953 8.115781021773632 0.001 1", "bore=false rim=false 2.0943951023931953 8.115781021773632 1 0.001", "bore=false rim=false 2.0943951023931953 8.115781021773632 50 0.5", "bore=false rim=false 2.0943951023931953 8.115781021773632 0.00000001 1", "bore=false rim=false 2.124395102393195 8.145781021773631 2 1", "bore=false rim=false 2.124395102393195 8.145781021773631 0.001 1", "bore=false rim=false 2.124395102393195 8.145781021773631 1 0.001", "bore=false rim=false 2.124395102393195 8.145781021773631 50 0.5", "bore=false rim=false 2.124395102393195 8.145781021773631 0.00000001 1"]
+
+thread 'link::on_carrier_rows::scratch_link_oracle' (14536) panicked at crates/topo/src/link/on_carrier_rows.rs:190:5:
+assertion failed: bad.is_empty()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    link::on_carrier_rows::scratch_link_oracle
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 5353 filtered out; finished in 22.76s
+
