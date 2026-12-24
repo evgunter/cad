@@ -178,7 +178,8 @@ geom_core::decisions! {
         Forward,
         /// A germ starts at a cone's apex.
         GermApex,
-        /// A carried branch is at the chord's seat.
+        /// A carried branch's site is at the chord's seat, or at the end of
+        /// a screw's wall's row.
         CarriedAtSeat,
         /// A carried branch leaves along its germ.
         CarriedLeave,
@@ -3314,7 +3315,8 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 /// **On a screw's wall cut square to its axis** the chord is a row of the
 /// wall's chart, and is stated as that row on its carrier's own parameter
 /// ([`geom_brep::screw_stand`]), so its certificate reads the row and no
-/// turn of the wall.
+/// turn of the wall. Its carrier is that whole row, uncut: the row's own
+/// knots are what the certificate compares.
 ///
 /// *But for a net on a spline wall*, whose chord holds the net cut to its
 /// span ([`cut_arc`]): an edge's own proof there and its image on the
@@ -3459,6 +3461,35 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             geom_brep::ArcPlace::AtEnd { t, .. } | geom_brep::ArcPlace::At(t) => t,
         }
     };
+    let undescribed = |_| invariant("a carried chord's surface is not described");
+    let mine = body.get_surface(own).map_err(undescribed)?;
+    let theirs = ctx.partner.described().map_err(undescribed)?;
+    // The row of a screw's wall that its section by a square plane is, and
+    // whether the wall is the divided face's.
+    let mut row = None;
+    for (wall, plane, on_own) in [(mine, theirs, true), (theirs, mine, false)] {
+        use geom_brep::screw_stand::{ScrewStand, screw_stand};
+        match screw_stand(wall, plane, band) {
+            Some(Ok(ScrewStand::Row { v, .. })) => row = Some((on_own, v)),
+            Some(Err(diag)) => return Err(escalated(diag)),
+            Some(Ok(ScrewStand::Clear | ScrewStand::Crosses)) | None => {}
+        }
+    }
+    // A site that stands on the end of the row that its chord runs from,
+    // or to, is that end: a foot is read to rounding, and the wall's
+    // boundary is met at its own parameter.
+    let row_end = |p: Point3<T>, t: T, end: T| -> Result<T, JoinError> {
+        if row.is_none() {
+            return Ok(t);
+        }
+        let off = Margin::norm3(p - carrier.eval(end));
+        let on = decide(ChordJoinRead::CarriedAtSeat, off, band);
+        Ok(match on.map_err(|e| escalated(e.erased()))? {
+            Sign::Zero => end,
+            Sign::Positive | Sign::Negative => t,
+        })
+    };
+    let (t1, t2) = (row_end(p1, t1, start)?, row_end(p2, t2, stop)?);
     // The travel in parameter, metered by the carrier's speed at the
     // chord's start. Only its sign is consumed, and the margin's sign is
     // the travel's own (the speed is positive): the point speed sets only
@@ -3494,25 +3525,11 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         | geom::Curve3::Ellipse(_)
         | geom::Curve3::Spiric { .. } => None,
     };
-    let undescribed = |_| invariant("a carried chord's surface is not described");
-    let mine = body.get_surface(own).map_err(undescribed)?;
-    let theirs = ctx.partner.described().map_err(undescribed)?;
     let spline_wall = [mine, theirs]
         .into_iter()
         .any(|s| matches!(s, geom::Surface::Nurbs(_) | geom::Surface::Approx(_)));
-    // The row of a screw's wall that its section by a square plane is, and
-    // whether the wall is the divided face's.
-    let mut row = None;
-    for (wall, plane, on_own) in [(mine, theirs, true), (theirs, mine, false)] {
-        use geom_brep::screw_stand::{ScrewStand, screw_stand};
-        match screw_stand(wall, plane, band) {
-            Some(Ok(ScrewStand::Row { v, .. })) => row = Some((on_own, v)),
-            Some(Err(diag)) => return Err(escalated(diag)),
-            Some(Ok(ScrewStand::Clear | ScrewStand::Crosses)) | None => {}
-        }
-    }
     let carrier = match carrier {
-        geom::Curve3::Nurbs(net) if spline_wall => {
+        geom::Curve3::Nurbs(net) if spline_wall && row.is_none() => {
             geom::Curve3::Nurbs(std::sync::Arc::new(cut_arc(net, span).ok_or(invariant(
                 "a carried chord's arc could not be cut from its component's carrier",
             ))?))
