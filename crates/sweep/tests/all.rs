@@ -302,6 +302,8 @@ mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
 mod a_split_and_reminted_loft_holds_its_volume;
 #[path = "a_split_edge_joins_back_on_its_carrier.rs"]
 mod a_split_edge_joins_back_on_its_carrier;
+#[path = "a_split_links_a_ring_before_it_divides_it.rs"]
+mod a_split_links_a_ring_before_it_divides_it;
 #[path = "a_split_operand_does_not_finish.rs"]
 mod a_split_operand_does_not_finish;
 #[path = "a_split_through_a_wrap_edges_vertex.rs"]

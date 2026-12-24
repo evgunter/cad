@@ -22,17 +22,31 @@
 //! refuses there. The sweep then joins the pairs, and retires a null
 //! edge once both its halves are joined.
 //!
-//! **A ring is connected before it is divided**: the sweep joins the
-//! pairs whose two crossings lie on two loops first. A chord across a
-//! loop walls a run of it off to a new face, and either of the two
-//! pieces may be the new one where the loop is its face's outer; where
-//! it is a ring, one piece holds the outer loop, and must not be. A
-//! planar face's first crossing along its section line is on the outer
-//! loop and each ring's first pairs with another loop's, so once those
-//! pairs are joined every ring the plane crosses is part of the outer
-//! loop. Past that the order decides only which cells keep their keys
-//! and which way a chord's curve is stored: the first pair in the
-//! reduction's record order is joined next.
+//! **No chord divides a ring.** A chord between two crossings of one
+//! loop walls a run of it off to a new face. Where the loop is the face's
+//! outer, either of the two pieces may be the new face; where it is a
+//! ring, one of them holds the outer loop. So the sweep takes each pair
+//! whose crossings lie on two loops at that moment, which merges the two,
+//! and only when none is left the pairs on one loop ([`next_pair`]). By
+//! then every ring the plane crosses is part of the outer loop, wherever
+//! the section meets the outer loop at all: a section that leaves the
+//! face into a hole comes out of it on the same loop, so its runs in the
+//! face link every loop it crosses.
+//!
+//! - **A planar face**: its section line starts and ends outside the
+//!   outer loop.
+//! - **A cylinder's or a cone's wall cut along rulings**: each ruling
+//!   does too.
+//! - **A wall cut in a closed conic**: the conic goes round the axis, and
+//!   meets the outer loop where the wall stops short of a turn or is cut
+//!   along a seam, as every wall a constructor writes is. A band with no
+//!   seam may be crossed at a hole alone.
+//!
+//! A pair left on a ring refuses ([`JoinError::DividedRing`]).
+//!
+//! Past that the order decides only which cells keep their keys and which
+//! way a chord's curve is stored: the first pair in the reduction's
+//! record order is joined next.
 //!
 //! # What this lane adds to the core's `cut`
 //!
