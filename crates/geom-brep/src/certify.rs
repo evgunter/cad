@@ -2666,8 +2666,8 @@ impl<T: Real> EdgeCurveSpec<T> {
 
 /// The certification record stored with a certified carrier: the
 /// schedule that ran, the worst distance residual it observed and the
-/// worst bound its limbs left (meters), and check 6's locus certificate
-/// where it ran. Byte-identical across
+/// worst bound its limbs left (meters), and an `Intersection`'s locus
+/// certificate. Byte-identical across
 /// replays of the same construction (D9) — under test via its `Debug`
 /// form, which prints the schedule, the residual and a bound that is
 /// not zero. The locus is left out: it is the proof of a curve the edge
@@ -2720,8 +2720,8 @@ pub struct Certificate<T: Real> {
     /// folded into [`Self::max_residual`].
     ends: [crate::Recorded<T>; 2],
     /// The locus part of the certificate with its support
-    /// ([`LocusCertificate`]), where check 6 ran: `None` on every other
-    /// description.
+    /// ([`LocusCertificate`]), where C2's limbs certify the edge (an
+    /// `Intersection` with no shared row): `None` on every other.
     locus: Option<LocusCertificate<T>>,
 }
 
@@ -2746,7 +2746,8 @@ impl<T: Real> core::fmt::Debug for Certificate<T> {
 
 impl<T: Real> Certificate<T> {
     /// The locus part of the certificate with the support it was
-    /// proved over ([`LocusCertificate`]), where check 6 ran: the edge's
+    /// proved over ([`LocusCertificate`]), of an `Intersection` with no
+    /// shared row: the edge's
     /// own curve, and a span that holds the edge's interval. A door that
     /// keeps an edge's curve and surfaces hands the edge's certificate to
     /// [`EdgeCurve::attach`] ([`Kept::of_edge`]), whose check 6 reads it.
@@ -7085,9 +7086,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         tube_separated(tangent_kappa_min, drift, arm, band)?;
     }
 
-    // The spline lanes lever their transversality and size their
-    // uniqueness tube at the edge's own extent, beside the analytic
-    // arms' faces' `reach`.
+    // The spline lanes lever their transversality at the edge's own
+    // extent, beside the analytic arms' faces' `reach`.
     let extent = crate::edge_extent_inf(&spec.carrier, t0, t1);
     // ---- Intersection, a residual × NURBS pair (a plane, sphere,
     // cylinder, cone or torus beside a spline chart), over a carrier of
@@ -7098,7 +7098,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // sup bound, the per-sample transversality and the uniqueness
     // tube. The lane refuses typed WITH its measured bound; a
     // transversality failure lands in this module's existing
-    // vocabulary, exactly as the analytic arm's does. ----
+    // vocabulary, exactly as the analytic arm's does.
     //
     // Two spline charts are the same lane's, its tube the two-chart one.
     // The limbs are read where a held certificate covers the edge, and the

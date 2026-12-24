@@ -864,12 +864,14 @@ pub(crate) fn read_or_derive<'a, R: 'a, E>(
 mod tests {
     use std::sync::Arc;
 
-    use geom::{Curve3, NurbsCurve3, PeriodicNurbs3, Surface};
+    use geom::{Curve3, NurbsCurve3, NurbsSurface, PeriodicNurbs3, Surface};
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Interval, Point3, Real, Sym, Vec3};
 
-    use super::{Box3, Lane, LocusCertificate, Prover};
-    use crate::ssi::{SsiCertificate, SsiTube};
+    use super::{Box3, Certified, Lane, LocusCertificate, Prover, counts, sides};
+    use crate::certify::NurbsLane;
+    use crate::edge_nurbs::{PlaneNurbsRefusal, Run};
+    use crate::ssi::{SsiCertificate, SsiOperand, SsiTube};
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()
@@ -1285,6 +1287,233 @@ mod tests {
             format!("{limbs:?}"),
             "the proof run again over the held region"
         );
+    }
+
+    /// The bilinear sheet on `corners`, `u` first.
+    fn sheet(corners: [Point3<f64>; 4]) -> Surface<f64> {
+        let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let [a, b, c, d] = corners;
+        let net = NurbsSurface::new(kv(), kv(), vec![a, b, c, d], vec![1.0; 4]).unwrap();
+        Surface::Nurbs(Arc::new(net))
+    }
+
+    /// The saddle `(u, v, 2uv)` with its far corner lifted by `off`.
+    fn saddle(off: f64) -> Surface<f64> {
+        sheet([
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(0.0, 1.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(1.0, 1.0, 2.0 + off),
+        ])
+    }
+
+    /// The plane `y = 1/2`, which cuts [`saddle`]`(0)` in [`cut`].
+    fn upright() -> Surface<f64> {
+        Surface::Plane {
+            frame: geom::Frame::new(Point3::new(0.0, 0.5, 0.0), Vec3::unit_y(), Vec3::unit_x()),
+        }
+    }
+
+    fn segment(a: Point3<f64>, b: Point3<f64>) -> Curve3<f64> {
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(kv, vec![a, b], vec![1.0, 1.0]).unwrap(),
+        ))
+    }
+
+    /// The segment `(t, 1/2, t)`.
+    fn cut() -> Curve3<f64> {
+        segment(Point3::new(0.0, 0.5, 0.0), Point3::new(1.0, 0.5, 1.0))
+    }
+
+    /// An edge's certificate at the door, as `certify::run_checks` asks it.
+    fn at_the_door(
+        held: &[&LocusCertificate<f64>],
+        carrier: &Curve3<f64>,
+        params: (f64, f64),
+        pair: [&Surface<f64>; 2],
+        band: Band,
+    ) -> Result<LocusCertificate<f64>, PlaneNurbsRefusal> {
+        let extent = crate::edge_extent_inf(carrier, params.0, params.1);
+        let lane = NurbsLane::certified();
+        LocusCertificate::of_spline_edge(held, (carrier, carrier), params, pair, extent, band, lane)
+    }
+
+    /// `(reads, derivations)` of the locus certificates `ask` made.
+    fn asked<R>(ask: impl FnOnce() -> R) -> (R, (u64, u64)) {
+        let (r0, d0) = counts::of(Certified::Locus);
+        let out = ask();
+        let (r1, d1) = counts::of(Certified::Locus);
+        (out, (r1 - r0, d1 - d0))
+    }
+
+    /// **One proof on a spline wall serves every piece of its net, and no
+    /// changed input**: the door proves the whole net from a quarter of it,
+    /// and an edge on another quarter, on the net run back, on twin
+    /// allocations of the net and the wall and with its pair in the other
+    /// order reads that proof; the wall's control, the partner, the net or
+    /// the band changed derives its own. Red under a proof of the piece
+    /// alone, a comparison by address, and one that leaves out an input
+    /// the limbs read.
+    #[test]
+    fn one_proof_on_a_spline_wall_serves_every_piece_of_its_net() {
+        let (wall, plane) = (saddle(0.0), upright());
+        let (first, count) =
+            asked(|| at_the_door(&[], &cut(), (0.25, 0.5), [&plane, &wall], band()));
+        let first = first.unwrap();
+        assert_eq!((first.span(), count), ((0.0, 1.0), (0, 1)));
+        let read = |curve: &Curve3<f64>, params, pair, band| {
+            let (got, count) = asked(|| at_the_door(&[&first], curve, params, pair, band));
+            got.unwrap_or_else(|e| panic!("{params:?}: {e:?}"));
+            count
+        };
+        let (fwd, back) = (cut(), cut().reversed());
+        let (twin, bent) = (saddle(0.0), saddle(1e-12));
+        for (curve, params, pair) in [
+            (&fwd, (0.5, 0.75), [&plane, &wall]),
+            (&back, (-0.9, -0.6), [&plane, &wall]),
+            (&fwd, (0.0, 1.0), [&twin, &plane]),
+        ] {
+            assert_eq!(read(curve, params, pair, band()), (1, 0), "{params:?}");
+        }
+        // Each moved by less than the band, so the edge still certifies.
+        let near = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.5 + 1e-12, 0.0),
+                Vec3::unit_y(),
+                Vec3::unit_x(),
+            ),
+        };
+        let other = segment(Point3::new(0.0, 0.5, 1e-12), Point3::new(1.0, 0.5, 1.0));
+        let wider = Band::new(1e-9, 2e-8).unwrap();
+        for (what, curve, pair, band) in [
+            ("the wall", &fwd, [&plane, &bent], band()),
+            ("the partner", &fwd, [&near, &wall], band()),
+            ("the net", &other, [&plane, &wall], band()),
+            ("the band", &fwd, [&plane, &wall], wider),
+        ] {
+            assert_eq!(read(curve, (0.5, 0.75), pair, band), (0, 1), "{what}");
+        }
+    }
+
+    /// **What is read for the piece does not answer for its own angle**:
+    /// an edge a fraction of the band long, on a net whose whole proof
+    /// covers it, is asked whether its surfaces cross at its own extent,
+    /// where they do not, whether its proof is read or made. Red where a
+    /// read answers the crossing, and where the crossing levers at the
+    /// proof's extent.
+    #[test]
+    fn an_edge_too_short_to_cross_is_refused_beside_a_proof_that_covers_it() {
+        let (wall, plane) = (saddle(0.0), upright());
+        let whole = at_the_door(&[], &cut(), (0.0, 1.0), [&plane, &wall], band()).unwrap();
+        let short = (0.5, 0.5 + 1e-10);
+        assert!(whole.covers(&cut(), short, [&plane, &wall], band()));
+        for held in [&[&whole][..], &[]] {
+            let got = at_the_door(held, &cut(), short, [&plane, &wall], band());
+            assert!(
+                matches!(got, Err(PlaneNurbsRefusal::NotTransverse { .. })),
+                "{} held: {got:?}",
+                held.len()
+            );
+        }
+    }
+
+    /// **The crossing angle is the edge's own, read where the edge runs**:
+    /// the saddle and the plane cross at `sin θ = √(2/(2 + 4x²))` at the
+    /// section's `(x, 1/2, x)`, least at the edge's far end, so the least
+    /// sine over an edge is the closed form at its last interior station.
+    /// Over the net's first half, its last quarter, and that quarter run
+    /// back. Red under a schedule over the whole net, and under a run back
+    /// read as forward.
+    #[test]
+    fn the_crossing_angle_is_read_over_the_edges_own_params() {
+        let (wall, plane) = (saddle(0.0), upright());
+        let whole = at_the_door(&[], &cut(), (0.0, 1.0), [&plane, &wall], band()).unwrap();
+        let sine = |x: f64| (2.0 / (2.0 + 4.0 * x * x)).sqrt();
+        for (params, run, last) in [
+            ((0.0, 0.5), Run::Forward, 0.5 * 31.0 / 32.0),
+            ((0.75, 1.0), Run::Forward, 0.75 + 0.25 * 31.0 / 32.0),
+            ((-1.0, -0.75), Run::Back, 0.75 + 0.25 * 31.0 / 32.0),
+        ] {
+            let extent = crate::edge_extent_inf(&cut(), 0.0, 1.0);
+            let images = whole.images().unwrap();
+            let pair = sides(&whole.0.pair);
+            let got = NurbsLane::certified()
+                .spline_crossing((params, run), pair, images, extent, band())
+                .unwrap();
+            assert!((got - sine(last)).abs() < 1e-9, "{params:?} {run:?}: {got}");
+        }
+    }
+
+    /// **A chart search's certificate is read by the edge it covers, a
+    /// cone beside the wall included**, since both prove the double cone
+    /// there: the ruling of a cone on a flat sheet through its axis,
+    /// certified in the search's lane, read at the door with nothing
+    /// proved but what the pin proves again. Red under a march's exception
+    /// for a cone applied to a chart search, and where the certificate
+    /// keeps other images than its limbs read.
+    #[test]
+    fn a_chart_searchs_certificate_beside_a_cone_is_read() {
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        };
+        let at = |x: f64, z: f64| Point3::new(x, 0.0, z);
+        let wall = sheet([at(0.0, 0.0), at(0.0, 1.0), at(1.0, 0.0), at(1.0, 1.0)]);
+        let ruling = segment(at(0.25, 0.25), at(0.75, 0.75));
+        let chart = wall.spline_chart().unwrap();
+        let image = crate::carrier_image::carrier_image(&ruling, (0.0, 1.0), chart, band());
+        let image = image.map_err(|_| "no image").unwrap();
+        let SsiOperand::Nurbs(charted) = SsiOperand::nurbs(chart).unwrap() else {
+            panic!("a chart operand");
+        };
+        let lane = Lane::Chart {
+            partner: &cone,
+            wall: charted,
+            pcurve: &image,
+        };
+        let searched = LocusCertificate::searched(ruling.clone(), lane, 0.5, band())
+            .map_err(|refused| refused.error)
+            .unwrap();
+        let (got, count) =
+            asked(|| at_the_door(&[&searched], &ruling, (0.25, 0.5), [&cone, &wall], band()));
+        got.unwrap();
+        assert_eq!(count, (1, 0));
+    }
+
+    /// **A proof read through chart images covers no interval past its
+    /// loop's base turn**, where it holds no image, and one that reads the
+    /// curve alone covers it. Red under one rule for both.
+    #[test]
+    fn a_proof_through_images_stops_at_the_base_turn() {
+        let ring = Curve3::Periodic(Arc::new(a_loop()));
+        let (b0, b1) = a_loop().base_span();
+        let period = a_loop().period();
+        let limbs = SsiCertificate {
+            samples: 0,
+            on_locus_max: 0.0,
+            hull_sup: 0.0,
+            tube: SsiTube::Spatial {
+                radius: 0.1,
+                narrow: None,
+                nodes: [None; 2],
+            },
+            tube_transversality: 1.0,
+            tube_boxes: 1,
+        };
+        let charts = Prover::Charts {
+            limbs,
+            images: Vec::new(),
+            extent: 1.0,
+        };
+        for (by, past) in [(Prover::Door, true), (charts, false)] {
+            let pair = [plane(0.0), cylinder(1.0)];
+            let held =
+                LocusCertificate::of(ring.clone(), (b0, b1), pair, band(), by, Default::default());
+            let at = |share: f64| b0 + share * period;
+            assert!(held.covers_curve(&ring, (at(0.25), at(0.75))));
+            assert_eq!(held.covers_curve(&ring, (at(0.5), at(1.25))), past);
+        }
     }
 
     /// **Nothing is read at `Sym`**: the same support, the same `Arc`

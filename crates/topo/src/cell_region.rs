@@ -740,8 +740,8 @@ fn magnitude(x: Interval) -> Option<f64> {
 /// (`Certificate::limb_sup`). `None` where either is not finite, which
 /// bounds nothing.
 ///
-/// [`EdgeErrors::of`] reads it on an edge with a locus certificate, an
-/// `Intersection` of two analytic surfaces, on which no limb that records
+/// [`EdgeErrors::of`] reads it on an edge whose certificate took its
+/// reading, an `Intersection` of two analytic surfaces, on which no limb that records
 /// a bound runs today; it reads both numbers, so an edge kind that comes
 /// to carry both is not read at the smaller.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reads the bracket of an
@@ -797,12 +797,15 @@ impl EdgeErrors {
         let lifted = geom_core::scalar_map::Reads::read_brackets(surface);
         // Whether the edge's certificate took this reading: it covers this
         // edge, its carrier as stored (a periodic spline's whole loop), on
-        // this face, value for value, at this band.
+        // this face, value for value, at this band. One proved beside a
+        // spline wall reads a cone as its double cone, and not the nappe
+        // `reads_within` does, so it did not.
         let own = certificate.locus().is_some_and(|locus| {
             let [s1, s2] = locus.pair();
-            [[surface, s2], [s1, surface]]
-                .into_iter()
-                .any(|pair| locus.covers(curve.stored_carrier(), curve.params(), pair, band))
+            locus.pair().iter().all(|s| s.spline_chart().is_none())
+                && [[surface, s2], [s1, surface]]
+                    .into_iter()
+                    .any(|pair| locus.covers(curve.stored_carrier(), curve.params(), pair, band))
         });
         let within = own || Self::reads_within(arc, &lifted, band);
         let Some(miss) = within

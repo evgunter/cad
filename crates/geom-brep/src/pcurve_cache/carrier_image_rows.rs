@@ -2017,8 +2017,7 @@ fn every_lane_carries_where_an_image_stopped() {
             panic!("case {case}, the mint: {minted:?}")
         };
         assert!(holds(stop, case), "case {case}, the mint: {stop:?}");
-        let rest =
-            crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band());
+        let rest = crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band());
         let Err(PlaneNurbsRefusal::WallImage(at_rest)) = rest else {
             panic!("case {case}, rest: {rest:?}")
         };
