@@ -143,11 +143,13 @@ within the certified bound of the sections' curves.
   form may be the one that refuses. Today's means is a set of lofts at and
   about the limit, each built, cut and measured in both forms: where the
   form that the rule picks runs out, the other must not end well inside its
-  budget. *Not yet*: neither the limit nor the set is built.
+  budget.
 
 *Not yet*: the kernel interpolates weighted control points, so a wide arc
 creases between its sections and the loft refuses
 (`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`).
+And there is no fit, nor the set of lofts that holds the limit to its rule
+(`work/lathe/the-fitted-wall-of-a-loft-past-the-readers-degree.md`).
 
 ### Where a loft's walls are cut
 

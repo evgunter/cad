@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-14
 priority: P1
 cost: H
-design: true
 ---
 
 
@@ -235,3 +234,20 @@ the cut one misses at 3.8e-5; with six (degree 13) the uncut one meets it at
 1.2e-5. So on bodies that are cut, the exact wall's limit stands at about
 degree 7 today. It depends on the body: circ2 raised to degree 7 missed after
 its cut.
+
+## Decided (Ev, 2026-12-24, PR 10406)
+
+`crates/sweep/README.md`, "What a loft's wall is", holds the rule. The four
+answers under "The design question" are superseded. In order of building:
+
+1. **This row**: the points decide the wall, an arc is one wall however wide,
+   and the wall is held exactly up to the limit of degree. Until the fit
+   lands, a loft past the limit keeps today's wall, so that no body that
+   builds today is lost.
+2. `work/lathe/the-fitted-wall-of-a-loft-past-the-readers-degree.md`: the fit
+   past the limit, and the set of lofts that holds the limit to its rule.
+3. `work/lathe/a-computed-arcs-angle-differs-by-rounding-between-scaled-copies-of-one-outline.md`.
+
+An ordinary loft's Boolean takes about twice as long on the exact wall as on
+today's (circ2, 9.7 s against 4.9) without the savings in the readers, so
+those land first (PR of `lathe/spline-repeats`, and SECT's PR 10717).
