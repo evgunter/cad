@@ -1350,7 +1350,13 @@ impl<T: Decide> Found<T> {
             .filter(|&(k, (_, &of))| k == of)
             .map(|(_, (m, _))| *m)
             .collect();
-        let nth = |one: usize| of[..one].iter().zip(0..).filter(|&(&of, k)| k == of).count();
+        let nth = |one: usize| {
+            of[..one]
+                .iter()
+                .zip(0..)
+                .filter(|&(&of, k)| k == of)
+                .count()
+        };
         let joined = all.iter().zip(&of).enumerate();
         let joined = joined
             .filter(|&(k, (_, &of))| k != of)

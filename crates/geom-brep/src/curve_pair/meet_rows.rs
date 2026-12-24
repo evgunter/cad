@@ -1660,7 +1660,7 @@ fn two_meetings_in_one_stretch_escalate() {
                     shared: None,
                     points: points.clone(),
                     beside: Box::default(),
-                joined: Box::default(),
+                    joined: Box::default(),
                     undecided: None,
                 },
                 &arc.0,

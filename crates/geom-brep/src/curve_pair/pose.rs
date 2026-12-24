@@ -2612,7 +2612,9 @@ fn line_beside_conic<T: geom::StoresFoot>(
     }
     let (harmonic, crossed) = match owed(&range, known, |c| c.tb, touches) {
         Owed::Across => return Ok(Pose::Generic(Vec::new())),
-        Owed::Touch(_) if planes == Coplanarity::Read || range.rootless() => return Ok(Pose::Generic(Vec::new())),
+        Owed::Touch(_) if planes == Coplanarity::Read || range.rootless() => {
+            return Ok(Pose::Generic(Vec::new()));
+        }
         Owed::Touch(at) => (Harmonic::Cross(vec![at]), Root::Unread),
         Owed::Both => (all_roots(k, &range, band)?, Root::Crossing),
         Owed::Other(j) if reflected(k, &range, j, e, band) => {
@@ -3164,7 +3166,14 @@ fn conic_conic<T: geom::StoresFoot>(
         }
         return transverse((a, &ka, &kb, b), &ha, arm, known, band);
     };
-    conics_in_one_plane((a, b), (&ka, &kb), (coplanar, planes, slant, arm), one, known, band)
+    conics_in_one_plane(
+        (a, b),
+        (&ka, &kb),
+        (coplanar, planes, slant, arm),
+        one,
+        known,
+        band,
+    )
 }
 
 /// The one-curve reading ([`one_curve`]), its record held apart.
@@ -3494,7 +3503,9 @@ fn coplanar_circles<T: Decide>(
         roots.filter(|&root| at(root).is_none()).collect()
     };
     let (harmonic, crossed) = match owed(&range, known, |c| c.ta, touches) {
-        Owed::Touch(_) if planes == Coplanarity::Read || range.rootless() => return Ok(Pose::Generic(Vec::new())),
+        Owed::Touch(_) if planes == Coplanarity::Read || range.rootless() => {
+            return Ok(Pose::Generic(Vec::new()));
+        }
         Owed::Touch(at) => (Harmonic::Cross(vec![at]), Root::Unread),
         Owed::Both => (all_roots(ka, &range, band)?, Root::Crossing),
         Owed::Other(_) => {
@@ -3582,16 +3593,20 @@ fn subdivided<T: Decide>(
     };
     Ok(match (roots, &found.touches[..]) {
         ([], []) => Pose::Apart,
-        ([], [one]) => {
-            cut(one).map_or_else(|| Pose::Tangent(touch(one)), |two| Pose::Generic(two.into()))
-        }
+        ([], [one]) => cut(one).map_or_else(
+            || Pose::Tangent(touch(one)),
+            |two| Pose::Generic(two.into()),
+        ),
         _ => Pose::Generic(
             roots
                 .iter()
                 .map(|&t| place(t, Root::Crossing))
-                .chain(found.touches.iter().flat_map(|t| {
-                    cut(t).map_or_else(|| vec![touch(t)], |two| two.into())
-                }))
+                .chain(
+                    found
+                        .touches
+                        .iter()
+                        .flat_map(|t| cut(t).map_or_else(|| vec![touch(t)], |two| two.into())),
+                )
                 .collect(),
         ),
     })
