@@ -360,14 +360,15 @@ fn placed(p: [f64; 3]) -> geom_core::Point3<f64> {
 /// wall points and just either side of them, and a wall point is placed on
 /// the half of the wall it is on, off the other, by its azimuth and
 /// height.
-///
-/// Mutants: the region's edges left unmapped, or its query; the ray's
-/// roots read on the round image; the boundary read on the image.
 #[test]
 fn a_point_is_told_by_the_walls_own_form() {
     told_by_the_walls_own_form(POST);
 }
 
+/// The same on a section far from round, where the wall and the round
+/// image that its region is walked on stand far apart.
+///
+/// Mutant: the region's query left off the round image.
 #[test]
 fn a_point_is_told_by_a_flat_walls_own_form() {
     told_by_the_walls_own_form(Post {
