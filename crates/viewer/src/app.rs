@@ -716,6 +716,10 @@ pub struct ViewerApp {
     /// comes from [`scene::scene_of`], whose corners all carry
     /// [`crate::pickindex::IdMap::NOTHING`].
     scene_key: Option<PictureKey>,
+    /// **What the checks said of the picture drawn**, by the run it is
+    /// of: kept while a newer run's picture is on its way
+    /// ([`ViewerApp::checks_of_the_picture`]).
+    scene_checks: Option<(crate::generation::Generation, ChecksSaid)>,
     /// The display-state revision `scene` was built under — hide and
     /// free-move are scene inputs too, so a display change owes a
     /// rebuild exactly as a new evaluation does.
@@ -1326,6 +1330,16 @@ impl DocumentDerived {
     }
 }
 
+/// **What the toolbar says of one run's product and checks**: words, and
+/// nothing to act on.
+#[derive(Clone, Debug, PartialEq)]
+struct ChecksSaid {
+    /// The at-rest badge, where one is taken.
+    at_rest: Option<frame::Badge>,
+    /// The checks badge.
+    checks: frame::Badge,
+}
+
 /// **What the scene drawn shows of the copy whose placement is edited**,
 /// for the camera to follow it ([`ViewerApp::follow_the_edited`]).
 #[derive(Debug, Default)]
@@ -1550,6 +1564,7 @@ impl ViewerApp {
             id_log: IdQueryLog::new(),
             revision: 1,
             scene_key: None,
+            scene_checks: None,
             scene_display: None,
             scene_focus: BTreeSet::new(),
             scene_site: BTreeSet::new(),
@@ -1663,6 +1678,47 @@ impl ViewerApp {
         )
     }
 
+    /// The run the picture drawn is of.
+    fn drawn_generation(&self) -> Option<crate::generation::Generation> {
+        self.scene_key.as_ref().map(PictureKey::generation)
+    }
+
+    /// What the landed run's product and checks say.
+    fn checks_said(&self) -> ChecksSaid {
+        let refused = self
+            .session
+            .checks_refusal()
+            .zip(self.session.landed_pair())
+            .map(|(refusal, (doc, _))| crate::nodes::said_in(doc, &refusal.spoken(doc)));
+        ChecksSaid {
+            at_rest: frame::at_rest_badge(self.session.at_rest()),
+            checks: frame::checks_badge(
+                self.session.checks(),
+                refused.as_deref(),
+                frame::RequirementCount::of(&self.requirements),
+            ),
+        }
+    }
+
+    /// **What the checks said of the picture drawn, while the landed run's
+    /// picture is on its way**: a run lands a frame or more before it is
+    /// drawn, and a check of a millisecond would otherwise read pending in
+    /// between, at every edit. `None` once the picture is the landed run's
+    /// or none is coming (refused, nothing to draw, everything replaced),
+    /// where the badges say the landed run's own.
+    ///
+    /// Words alone: whatever acts on a finding reads the landed run
+    /// ([`DocSession`]).
+    fn checks_of_the_picture(&self) -> Option<&ChecksSaid> {
+        let (of, said) = self.scene_checks.as_ref()?;
+        let landed = self.session.landed_generation()?;
+        let coming = matches!(
+            self.picks.index_seam(self.fit.as_ref()),
+            pickcache::IndexSeam::Building
+        );
+        (coming && landed != *of && self.drawn_generation() == Some(*of)).then_some(said)
+    }
+
     /// Take whatever the seam finished and, if the picture is behind
     /// the document, rebuild it.
     ///
@@ -1673,6 +1729,18 @@ impl ViewerApp {
         // Found again below wherever a focus is built: a frame that
         // builds none over a current index has nothing to say about it.
         self.step_note = None;
+        // **What finished of the landed run is taken before a newer one
+        // lands in its place**: its picture, which a drag that lands on
+        // every frame would otherwise never draw, and its checks.
+        self.session.settle_checks();
+        if self.picks.indexing() {
+            self.draw_the_landed();
+        }
+        if let Some(drawn) = self.drawn_generation()
+            && Some(drawn) == self.session.landed_generation()
+        {
+            self.scene_checks = Some((drawn, self.checks_said()));
+        }
         self.session.pump();
         self.requirements = std::rc::Rc::new(self.session.requirement_rows());
         // What the landings' prunes withdrew (DI5: a placement that pins
@@ -1715,6 +1783,12 @@ impl ViewerApp {
             self.derived.fit_asked = Some(request.generation);
             self.fit.submit(request);
         }
+        self.draw_the_landed();
+    }
+
+    /// Take the index where it is in, ask for one where the landed run has
+    /// none, and make the picture of the one there is.
+    fn draw_the_landed(&mut self) {
         // **The index seam answers here.** A build that finished is
         // installed or refused now, before the currency check below
         // reads the cache — so an index that landed for the picture on
@@ -2092,6 +2166,7 @@ impl ViewerApp {
         }
         self.scene = Arc::new(SceneMesh::nothing(self.delta));
         self.scene_key = None;
+        self.scene_checks = None;
         self.scene_display = None;
         self.scene_focus = BTreeSet::new();
         self.scene_site = BTreeSet::new();
@@ -2205,6 +2280,7 @@ impl ViewerApp {
     fn document_replaced(&mut self) {
         self.derived = DocumentDerived::owed();
         self.scene_stands = SceneStands::default();
+        self.scene_checks = None;
         self.pending_added.clear();
         // Another document's graph is fitted afresh, as its picture is.
         self.graph = crate::pane::graph::GraphView::default();
@@ -3656,12 +3732,20 @@ impl ViewerApp {
         // The at-rest badge, when the session took one
         // (`DocSession::at_rest`): the verification verdict
         // living past the commit.
-        // Until the landing's checks are in, the checks badge alone says
+        //
+        // **Both badges speak of the picture drawn**: while a newer run's
+        // is on its way, in the words of the run it is of
+        // (`checks_of_the_picture`).
+        let said = self
+            .checks_of_the_picture()
+            .cloned()
+            .unwrap_or_else(|| self.checks_said());
+        // Until the landed run's checks are in, the checks badge alone says
         // that they run, and this one's room stands empty.
         let checking = self.session.checking();
         let from = ui.cursor().left();
-        if let Some(badge) = frame::at_rest_badge(self.session.at_rest()) {
-            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+        if let Some(badge) = &said.at_rest {
+            draw_badge(ui, &self.theme, badge, self.session.doc(), ops);
         }
         self.derived.checks_room[0] =
             keep_room(ui, from, 0.0, self.derived.checks_room[0], checking);
@@ -3672,14 +3756,9 @@ impl ViewerApp {
         // otherwise. The badge OPENS the window the findings'
         // own sentences live in, and what a click means is
         // this call site's — which is why the draw hands the
-        // response back rather than naming a window.
-        let refused = self
-            .session
-            .checks_refusal()
-            .zip(self.session.landed_pair())
-            .map(|(refusal, (doc, _))| crate::nodes::said_in(doc, &refusal.spoken(doc)));
-        let requirements = frame::RequirementCount::of(&self.requirements);
-        let checks = frame::checks_badge(self.session.checks(), refused.as_deref(), requirements);
+        // response back rather than naming a window. The window
+        // reads the landed run, whatever the badge speaks of.
+        let checks = said.checks;
         let from = ui.cursor().left();
         if draw_badge(ui, &self.theme, &checks, self.session.doc(), ops).clicked() {
             self.checks_shown = !self.checks_shown;
@@ -15221,11 +15300,130 @@ mod properties_pane_tests {
         (driven, withheld, first.expect("two blocks"))
     }
 
-    /// The generation of the picture drawn.
-    fn drawn_generation(app: &ViewerApp) -> Option<crate::generation::Generation> {
-        app.scene_key
-            .as_ref()
-            .map(crate::pickindex::PictureKey::generation)
+    impl crate::evalseam::CheckService for Late<crate::evalseam::InlineChecker> {
+        fn submit(&mut self, request: crate::evalseam::CheckRequest) {
+            self.polls = 0;
+            self.inner.submit(request);
+        }
+        fn poll(&mut self) -> Option<crate::evalseam::CheckDone> {
+            if self.holds() {
+                None
+            } else {
+                self.inner.poll()
+            }
+        }
+        fn busy(&self) -> bool {
+            self.inner.busy()
+        }
+    }
+
+    /// A check seam whose answer is in a frame after it was asked for, as
+    /// a quick check on its own thread has it: the poll of the frame that
+    /// asks finds nothing.
+    fn quick_checker() -> Late<crate::evalseam::InlineChecker> {
+        Late::new(crate::evalseam::InlineChecker::new(), 1)
+    }
+
+    /// **The badges speak of the picture drawn, for as long as it is
+    /// drawn.** The checks are held back, so a new run's are pending: while
+    /// its picture is on its way, however many frames that takes, the
+    /// badges say what the checks said of the one there, and from the
+    /// frame that has the new picture, or none because the index was
+    /// refused, they say pending, and never the old counts.
+    #[test]
+    fn the_checks_badges_speak_of_the_picture_drawn() {
+        for refused in [false, true] {
+            let (mut driven, _withheld, node) = overlapping_and_withheld();
+            let said = |painted: &[(String, egui::Rect)]| -> Vec<String> {
+                painted
+                    .iter()
+                    .map(|(run, _)| run.clone())
+                    .filter(|run| run.starts_with("checks:") || run.starts_with("at rest:"))
+                    .collect()
+            };
+            let old = said(&driven.quiet());
+            assert_eq!(old.len(), 2, "the premise, both badges: {old:?}");
+            let before = driven.app.drawn_generation();
+            // The index that is held goes with the cache, so the picture
+            // is built again: its own first, then the edit's.
+            let late = Late::new(crate::evalseam::InlineIndexer::new(), 3);
+            driven.app.picks = if refused {
+                let inline = crate::evalseam::InlineIndexer::new();
+                crate::pickcache::PickCache::new(Box::new(
+                    crate::test_support::RefusingIndexer::new(inline).0,
+                ))
+            } else {
+                crate::pickcache::PickCache::new(Box::new(late))
+            };
+            driven.app.perform_batch(vec![SessionOp::SetSlot {
+                node,
+                slot: SlotId::Distance,
+                value: crate::props::SlotValue::Continuous(0.011),
+            }]);
+            let (mut waited, mut pending) = (0, 0);
+            for frame in 0..8 {
+                let now = said(&driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]));
+                if driven.app.drawn_generation() == before {
+                    waited += 1;
+                    assert_eq!(now, old, "refused {refused}, frame {frame}");
+                } else {
+                    pending += 1;
+                    assert_eq!(
+                        now,
+                        [crate::frame::CHECKS_PENDING],
+                        "refused {refused}, frame {frame}"
+                    );
+                }
+            }
+            assert!(waited > 0 && pending > 0, "{refused}: {waited}, {pending}");
+        }
+    }
+
+    /// **A quick check never reads pending over a drag**, whether a run
+    /// lands on every frame or on every second one: the badge says what the
+    /// checks said of the picture drawn, until the next picture and its own
+    /// answer are up together.
+    #[test]
+    fn a_quick_check_never_reads_pending_over_a_drag() {
+        for every in [1, 2] {
+            let mut extrude = None;
+            let mut driven = Driven::with_seams(Vec::new(), |app| {
+                let tol = pncad::tolerance::witness();
+                let (doc, blocks, _) = crate::test_support::two_blocks_apart(tol);
+                extrude = Some(blocks[0]);
+                app.session = crate::session::DocSession::inline(doc, tol)
+                    .with_checker(Box::new(quick_checker()));
+                app.picks = crate::pickcache::PickCache::inline();
+            });
+            driven.quiet();
+            let (node, slot) = (extrude.expect("a block"), SlotId::Distance);
+            driven
+                .app
+                .perform_batch(vec![SessionOp::BeginGesture { node, slot }]);
+            let mut pictures = std::collections::BTreeSet::new();
+            let moves: u16 = 12;
+            for step in 0..moves {
+                driven.app.perform_batch(vec![SessionOp::PreviewGesture {
+                    node,
+                    slot,
+                    value: 0.01 + 0.0005 * f64::from(step),
+                }]);
+                for _ in 0..every {
+                    let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+                    let badge = painted
+                        .iter()
+                        .find(|(run, _)| run.starts_with("checks:"))
+                        .expect("the checks badge");
+                    assert_ne!(badge.0, crate::frame::CHECKS_PENDING, "{every}: {step}");
+                    pictures.extend(driven.app.drawn_generation());
+                }
+            }
+            assert!(
+                pictures.len() >= usize::from(moves) - 1,
+                "a move every {every} frames: {} pictures",
+                pictures.len()
+            );
+        }
     }
 
     /// **Every run of a drag is drawn while the checks are held back**: as
@@ -15248,7 +15446,7 @@ mod properties_pane_tests {
             }]);
             let wanted = driven.app.session.generation();
             let painted = driven.settled(
-                |app| drawn_generation(app) == Some(wanted),
+                |app| app.drawn_generation() == Some(wanted),
                 Some(Driven::ELSEWHERE),
             );
             assert!(driven.app.session.checking(), "step {step}");
@@ -15311,7 +15509,7 @@ mod properties_pane_tests {
             value: crate::props::SlotValue::Continuous(0.011),
         }]);
         let wanted = driven.app.session.generation();
-        driven.settled(|app| drawn_generation(app) == Some(wanted), Some(at));
+        driven.settled(|app| app.drawn_generation() == Some(wanted), Some(at));
         let during = driven.hovered(at);
         assert!(driven.app.session.checking(), "the premise");
         let (_, now) = during

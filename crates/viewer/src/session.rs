@@ -2852,6 +2852,15 @@ impl DocSession {
         }
     }
 
+    /// Settle the landed run's product and checks, where they are in.
+    /// [`DocSession::pump`] does it for the run it lands; a reader that
+    /// wants the run before that one's calls this first.
+    pub fn settle_checks(&mut self) {
+        while let Some(done) = self.checker.poll() {
+            self.settle(Owed::Checks(done));
+        }
+    }
+
     /// Take whatever the seam has finished, discarding results for
     /// documents the session has moved past.
     ///
@@ -2864,9 +2873,7 @@ impl DocSession {
         }
         self.judge_selection();
         // The checks before the door, whose job they hand on.
-        while let Some(done) = self.checker.poll() {
-            self.settle(Owed::Checks(done));
-        }
+        self.settle_checks();
         while let Some(done) = self.door.poll() {
             self.settle(Owed::Door(done));
         }
