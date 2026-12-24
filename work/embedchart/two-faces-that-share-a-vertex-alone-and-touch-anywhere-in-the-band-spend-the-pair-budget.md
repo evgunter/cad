@@ -85,7 +85,7 @@ Measured locally on main `289bf39827` (test profile at opt-level 1), each crown 
 
 ## 2026-12-23: the fin crown's row again (EMBED orchestrator)
 
-`every_poked_crowns_crossing_faces_are_never_read_embedded` passes in 4,908 s on main `cf43dad81f` and in 4,925 s with PR 9857's search merged in (one loaded box, opt level 1, run beside other work, so no figure to compare with the ones above). `.config/nextest.toml` still lists it at 20 s. PR 9857 ends the crossing proof's search over a family of bodies; it does not touch what this row spends.
+`every_poked_crowns_crossing_faces_are_never_read_embedded` passes in 4,908 s on main `cf43dad81f` and in 4,925 s with PR 9857's search merged in (one loaded box, opt level 1, run beside other work, so no figure to compare with the ones above). `.config/nextest.toml` listed it at 20 s until PR 10399, which lists it at 4,908 s. PR 9857 ends the crossing proof's search over a family of bodies; it does not touch what this row spends.
 
 ## 2026-12-23: the slanted rims row spends the pair budget at ε 1e-6 (GREEN lane C)
 

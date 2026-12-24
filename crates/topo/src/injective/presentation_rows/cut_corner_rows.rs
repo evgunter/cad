@@ -1,11 +1,14 @@
-//! **A plane's corner cut into two pieces at a vertex the pair shares
-//! alone** ([`present_cut_corner`]): two plane faces that meet at vertex 1,
-//! the origin, and nowhere else near it, though a rim of each runs on
-//! through it or turns past a straight angle. Every certificate here is
-//! also held to [`Pair::common`], the points the two stored faces share,
-//! read in closed form off the planes' common line and the arcs and nothing
-//! of the question's: none where neither face is moved, and else none
-//! outside what [`Pair::held_to_the_grant`] states.
+//! **A plane's corner cut into two pieces** ([`present_cut`]), at a vertex
+//! the pair shares alone ([`present_cut_corner`]) and at the end of the one
+//! line it shares ([`on_an_edge`], [`present_cut_on_an_edge`]): two plane
+//! faces that meet at vertex 1, the origin, or along the line to it, and
+//! nowhere else near it, though a rim of each runs on through it or turns
+//! past a straight angle. Every certificate here is also held to
+//! [`Pair::common`], the points the two stored faces share, read in closed
+//! form off the planes' common line and the arcs and nothing of the
+//! question's: none but the shared line's where neither face is moved, and
+//! else none outside what [`Pair::held_to_the_grant`] states, or
+//! [`on_an_edge::held_to_the_grant`].
 
 use core::f64::consts::{FRAC_PI_2, PI, SQRT_2};
 
@@ -168,6 +171,13 @@ impl Face {
                 );
                 (circle, (iv0(0.0), iv0(0.5 * k.abs())))
             };
+            // A line along the chart's own axis is told to be, as a body's is:
+            // the corner it ends at is then read with the arc as one run.
+            let iso = (k == 0.0 && a.sin().abs() < 1e-12).then(|| Iso {
+                held: Axis::V,
+                at: iv0(dot(along(end, self.shift, -1.0), self.w)),
+                full: false,
+            });
             Rim {
                 stated: None,
                 key: edge(key),
@@ -176,7 +186,7 @@ impl Face {
                 uses: vec![Use {
                     plus,
                     image: None,
-                    iso: None,
+                    iso,
                     curve: None,
                 }],
                 ..Rim::bare()
@@ -311,18 +321,6 @@ impl Pair<'_> {
         if common.is_empty() {
             return 0.0;
         }
-        let v3 = |p: V| Vec3::new(at(p[0]), at(p[1]), at(p[2]));
-        // Whether a piece's cone holds a point, to a rounding.
-        let inside = |q: &Presented<'_>, p: V| {
-            let (Surface::Plane { frame }, Map::Affine { o, a, b }) = (q.surface, q.map) else {
-                panic!("a plane's quadrant");
-            };
-            let off = origin() + v3(p) - frame.origin();
-            let d = [off.dot(frame.u_ref()) - o[0], off.dot(frame.v_ref()) - o[1]];
-            let cross = |x: [Interval; 2], y: [Interval; 2]| mid(x[0] * y[1] - x[1] * y[0]);
-            let slack = 1e-9 * dot(p, p).sqrt() + 1e-15;
-            cross(d, b) / cross(a, b) > -slack && cross(a, d) / cross(a, b) > -slack
-        };
         self.asked(|x, y, near| {
             let none = FacePoses::default();
             let poses = Poses::of(&none);
@@ -334,19 +332,6 @@ impl Pair<'_> {
             };
             let (px, py) = (pieces(0), pieces(1));
             let extent = extent_of(x, y, near);
-            // How far past the separator the piece's corner lets a point at
-            // the depth `past` on its wrong side be.
-            let reaches = |q: &Presented<'_>, read: Departs, past: f64, p: V| {
-                let Departs::At(_, sine) = read else {
-                    panic!("a corner on the separator: {self:?}");
-                };
-                let reach = mid((origin() + v3(p) - q.corner(Side::XLo, Side::YLo)).norm());
-                assert!(past <= 1.000_001 * eps, "{past:e} deep: {self:?}");
-                assert!(
-                    past < 0.0 || reach <= 1.000_001 * eps / sine.lo(),
-                    "{reach:e} from the corner, at the sine {sine:?}: {self:?}"
-                );
-            };
             let mut farthest = 0.0_f64;
             for p in common.iter().flat_map(|r| [r.from, r.to]) {
                 let mut read = 0;
@@ -356,9 +341,9 @@ impl Pair<'_> {
                     let signed = |q: &Presented<'_>| sign_on(&psi, None, q, None, band());
                     if let Some(reads) = each_piece(others, signed) {
                         for (q, got) in others.iter().zip(reads) {
-                            if inside(q, p) {
+                            if in_cone(q, p) {
                                 read += 1;
-                                reaches(q, got, 0.0, p);
+                                granted(q, got, 0.0, p, &self);
                             }
                         }
                     }
@@ -366,21 +351,9 @@ impl Pair<'_> {
                 for (qx, qy) in px
                     .iter()
                     .flat_map(|qx| py.iter().map(move |qy| (*qx, *qy)))
-                    .filter(|(qx, qy)| inside(qx, p) && inside(qy, p))
+                    .filter(|(qx, qy)| in_cone(qx, p) && in_cone(qy, p))
                 {
-                    let parting = planes_through(x, y, near, qx, qy)
-                        .into_iter()
-                        .filter(|sep| read_apart(qx, qy, sep.clone(), extent, band()));
-                    for (psi, on) in parting {
-                        read += 1;
-                        let at_p = psi.value(origin() + v3(p)).unwrap() / psi.gradient_norm();
-                        for (q, other) in [(qx, qy), (qy, qx)] {
-                            let got = sign_on(&psi, Some(&on), q, Some(other), band()).unwrap();
-                            let past = mid(at_p) * -f64::from(got.side() == Sign::Positive)
-                                + mid(at_p) * f64::from(got.side() == Sign::Negative);
-                            reaches(q, got, past, p);
-                        }
-                    }
+                    read += parting_grants((x, y), near, (qx, qy), extent, p, &self);
                 }
                 assert!(
                     read > 0 || dot(p, p).sqrt() <= 1.000_001 * SQRT_2 * eps,
@@ -391,6 +364,69 @@ impl Pair<'_> {
             farthest
         })
     }
+}
+
+/// A point as the engine's vector.
+fn v3(p: V) -> Vec3<Interval> {
+    Vec3::new(at(p[0]), at(p[1]), at(p[2]))
+}
+
+/// Whether a plane's quadrant holds the point `p` in its cone, to a
+/// rounding.
+fn in_cone(q: &Presented<'_>, p: V) -> bool {
+    let (Surface::Plane { frame }, Map::Affine { o, a, b }) = (q.surface, q.map) else {
+        panic!("a plane's quadrant");
+    };
+    let off = origin() + v3(p) - frame.origin();
+    let d = [off.dot(frame.u_ref()) - o[0], off.dot(frame.v_ref()) - o[1]];
+    let cross = |x: [Interval; 2], y: [Interval; 2]| mid(x[0] * y[1] - x[1] * y[0]);
+    let slack = 1e-9 * dot(p, p).sqrt() + 1e-15;
+    cross(d, b) / cross(a, b) > -slack && cross(a, d) / cross(a, b) > -slack
+}
+
+/// Holds the common point `p`, at the depth `past` on the wrong side of a
+/// separator the piece `q` was `read` under, to what `q`'s corner lets it
+/// be: no deeper than ε, and where it is on the wrong side, no farther from
+/// the corner than ε over the lesser departure sine.
+fn granted(q: &Presented<'_>, read: Departs, past: f64, p: V, what: &dyn core::fmt::Debug) {
+    let eps = Tol::witness().eps();
+    let Departs::At(_, sine) = read else {
+        panic!("a corner on the separator: {what:?}");
+    };
+    let reach = mid((origin() + v3(p) - q.corner(Side::XLo, Side::YLo)).norm());
+    assert!(past <= 1.000_001 * eps, "{past:e} deep: {what:?}");
+    assert!(
+        past < 0.0 || reach <= 1.000_001 * eps / sine.lo(),
+        "{reach:e} from the corner, at the sine {sine:?}: {what:?}"
+    );
+}
+
+/// [`granted`] of the common point `p` of two pieces under each plane that
+/// parts them, `near` what they share: how many do.
+fn parting_grants(
+    (x, y): (&Piece<'_>, &Piece<'_>),
+    near: &Near,
+    (qx, qy): (&Presented<'_>, &Presented<'_>),
+    extent: Option<Lever<Interval>>,
+    p: V,
+    what: &dyn core::fmt::Debug,
+) -> usize {
+    planes_through(x, y, near, qx, qy)
+        .into_iter()
+        .filter(|sep| read_apart(qx, qy, sep.clone(), extent, band()))
+        .map(|(psi, on)| {
+            let at_p = mid(psi.value(origin() + v3(p)).unwrap() / psi.gradient_norm());
+            for (q, other) in [(qx, qy), (qy, qx)] {
+                let got = sign_on(&psi, Some(&on), q, Some(other), band()).unwrap();
+                let past = if got.side() == Sign::Positive {
+                    -at_p
+                } else {
+                    at_p
+                };
+                granted(q, got, past, p, what);
+            }
+        })
+        .count()
 }
 
 impl core::fmt::Debug for Pair<'_> {
@@ -979,6 +1015,18 @@ mod on_an_edge {
         ]
     }
 
+    /// The same face on a chart turned by `by`.
+    fn on_a_chart_turned(f: Face, by: f64) -> Face {
+        let (u, w) = f.heading(by);
+        Face {
+            u,
+            w,
+            out: (f.out.0 - by, f.out.1),
+            into: (f.into.0 - by, f.into.1),
+            ..f
+        }
+    }
+
     /// `read` of the cells about the vertex, `half` across each way, and the
     /// shared edge's index in each face.
     fn asked<R>(
@@ -1016,8 +1064,14 @@ mod on_an_edge {
 
     /// Whether the cut alone parts the pair ([`cut_apart`]), each face
     /// first: [`departure`] asks it only of a pair no reading before it
-    /// parted, which most of these are.
+    /// parted, and one parts every pair here that the cut does but the azimuth
+    /// split's own.
     fn cut(faces: &[Face; 2], half: f64) -> [bool; 2] {
+        cut_told(faces, half).map(|told| told == Cut::Parted)
+    }
+
+    /// What the cut alone says ([`cut_apart`]), each face first.
+    fn cut_told(faces: &[Face; 2], half: f64) -> [Cut; 2] {
         let none = FacePoses::default();
         let poses = Poses::of(&none);
         asked(faces, half, |x, y, (i, j)| {
@@ -1025,7 +1079,7 @@ mod on_an_edge {
                 let near = near(e);
                 let read = |p, e| present(p, &[e], &near.vertices, band(), &poses);
                 let read = (&read(x, e.0), &read(y, e.1));
-                cut_apart(x, y, &near, read, extent_of(x, y, &near), band()) == Cut::Parted
+                cut_apart(x, y, &near, read, extent_of(x, y, &near), band())
             })
         })
     }
@@ -1048,7 +1102,10 @@ mod on_an_edge {
     /// runs straight on into the arc, at a reflex corner and at a convex one.
     /// One reading of the whole corner
     /// carries its zero on along the arc, which no plane through the line
-    /// holds. Red where the corner is read in one piece.
+    /// holds. Red where the corner is read in one piece, by the cut's own
+    /// answer: [`departure`] certifies every one of these from the line
+    /// without it, and `the_refused_pair_of_the_azimuth_split_is_certified`
+    /// is the pair it does not.
     #[test]
     fn a_shared_line_running_on_into_the_faces_own_arc_is_parted() {
         for angle in [FRAC_PI_2, 2.0, PI, PI - 1e-9, PI + 1e-9, 1.2 * PI, 1.5 * PI] {
@@ -1186,19 +1243,149 @@ mod on_an_edge {
     /// **Two arcs that start past the shared line's end are read within ε of
     /// it**: each starts on the line's continuation, both faces holding the
     /// stretch between, which is all they share past the vertex. Half of ε is
-    /// certified, and 1.2 and 3 ε are not. Red where the curve's piece takes
-    /// its corner unread: a plane through the line sees nothing of the slide.
+    /// certified, and 1.2 and 3 ε are not. A plane through the line sees
+    /// nothing of the slide, so it is the pieces that refuse it, twice over:
+    /// the corner's distance from the line's end is decided, and an arc that
+    /// starts past ε from the corner it was moved back to has no quadrant
+    /// ([`leaves_line`]). Red where both are left out; the first alone is
+    /// `an_arc_starting_off_the_shared_lines_end_is_read_within_the_band`'s.
     #[test]
     fn arcs_starting_past_the_shared_lines_end_are_read_within_the_band() {
         let eps = Tol::witness().eps();
         for (slide, reads) in [(0.0, true), (0.5, true), (1.2, false), (3.0, false)] {
-            let [mut f, mut g] = hinged((0.7 * PI, 0.5), FRAC_PI_2, (0.7 * PI, 0.5));
-            f.apart = [-slide * eps, 0.0];
-            // The second face's arc is its `out` arm, which ends at `shift`,
-            // and its line ends `apart` from there.
-            g.shift = [-slide * eps, 0.0, 0.0];
-            g.apart = [slide * eps, 0.0];
-            assert_eq!(cut(&[f, g], 1e-3), [reads; 2], "started {slide} ε past");
+            let faces = hinged((0.7 * PI, 0.5), FRAC_PI_2, (0.7 * PI, 0.5));
+            let faces = slipped(faces, [[-slide * eps, 0.0]; 2]);
+            assert_eq!(cut(&faces, 1e-3), [reads; 2], "started {slide} ε past");
+        }
+    }
+
+    /// Moves the arcs' ends `slides` off the shared line's end, each in its
+    /// own face's chart.
+    fn slipped([mut f, mut g]: [Face; 2], [a, b]: [[f64; 2]; 2]) -> [Face; 2] {
+        f.apart = a;
+        // The second face's arc is its `out` arm, which ends at `shift`, and
+        // its line ends `apart` from there.
+        g.shift = along(along([0.0; 3], g.u, b[0]), g.w, b[1]);
+        g.apart = b.map(|c| -c);
+        [f, g]
+    }
+
+    /// **Holds every point a certified pair shares past the line's end to
+    /// what the corners along its curves grant** ([`present_cut_on_an_edge`]):
+    /// it is in both faces' curve pieces, and under each plane that parts the
+    /// two, through the line or through the vertex, as [`granted`] says; one
+    /// no plane reads is in the triangles at the vertex, so within 2ε of it.
+    /// How far past the end the farthest is, over ε.
+    pub(super) fn held_to_the_grant(faces: &[Face; 2], half: f64) -> f64 {
+        let eps = Tol::witness().eps();
+        let [f, g] = faces;
+        let shared: Vec<V> = Pair { f, g, half }
+            .common()
+            .iter()
+            .flat_map(|r| [r.from, r.to])
+            .filter(|p| p[0] < -1e-14)
+            .collect();
+        asked(faces, half, |x, y, e| {
+            let v = vertex(1);
+            let (near, alone) = (near(e), Near::alone(v));
+            let extent = extent_of(x, y, &near);
+            let [cx, cy] =
+                [(x, e.0), (y, e.1)].map(|(p, i)| present_cut_on_an_edge(p, i, v, band()).unwrap());
+            let mut farthest = 0.0_f64;
+            for p in shared {
+                let mut read = 0;
+                for (qx, qy) in cx
+                    .pieces()
+                    .iter()
+                    .flat_map(|qx| cy.pieces().into_iter().map(move |qy| (*qx, qy)))
+                    .filter(|(qx, qy)| in_cone(qx, p) && in_cone(qy, p))
+                {
+                    assert!(
+                        matches!((&qx.zero, &qy.zero), (Zero::Point(..), Zero::Point(..))),
+                        "past the line's end, in a piece along it: {faces:?}"
+                    );
+                    for near in [&near, &alone] {
+                        read += parting_grants((x, y), near, (qx, qy), extent, p, faces);
+                    }
+                }
+                let past = dot(p, p).sqrt() / eps;
+                assert!(
+                    read > 0 || past <= 2.0,
+                    "{past} ε, read by nothing: {faces:?}"
+                );
+                farthest = farthest.max(past);
+            }
+            farthest
+        })
+    }
+
+    /// **Slipped arcs share, past the shared line's end, only what is
+    /// granted**: drawn pairs, both faces' arcs starting up to 1.3ε off the
+    /// line's end, half of them straight on, on planes at any angle. The
+    /// counts keep it from passing on pairs that share nothing past the end,
+    /// or none past 5ε. Red where a piece is left out: a point past 2ε is then
+    /// in none. It does not guard the corner's own distance from the line's
+    /// end, without which no more is shared here
+    /// (`an_arc_starting_off_the_shared_lines_end_is_read_within_the_band`
+    /// does).
+    #[test]
+    fn slipped_arcs_share_past_the_shared_lines_end_only_what_is_granted() {
+        let eps = Tol::witness().eps();
+        let mut draw = Drawn(0x51ed_270b_9f3a_c46d);
+        let (mut sharing, mut far) = (0, 0.0_f64);
+        for k in 0..300 {
+            let mut arm = || {
+                let angle = if k % 2 == 0 {
+                    PI
+                } else {
+                    draw.of(0.6 * PI, 1.4 * PI)
+                };
+                (angle, draw.of(-10.0, 10.0))
+            };
+            let arms = (arm(), arm());
+            let faces = hinged(arms.0, draw.of(0.05, 2.0 * PI - 0.05), arms.1);
+            let slides = [draw.slide(1.3 * eps), draw.slide(1.3 * eps)];
+            let faces = slipped(faces, slides);
+            if cut(&faces, 1e-3) == [true; 2] {
+                let from = held_to_the_grant(&faces, 1e-3);
+                sharing += usize::from(from > 0.0);
+                far = far.max(from);
+            }
+        }
+        assert!(sharing >= 20 && far > 5.0, "{sharing} share, to {far} ε");
+    }
+
+    /// **A corner this cell does not cut asks for a smaller one only where
+    /// one cuts it** ([`cut_in_a_smaller`]): in a cell a half metre wide an arc
+    /// bending at 4/m leaves its quadrant, and a smaller cell cuts it; a corner
+    /// a hair short of a full turn, and an arc so wide that its end's
+    /// enclosure is past ε, no cell cuts. Red where a smaller cell is always
+    /// asked for, or never. This is the cut's own answer: [`departure`] heeds
+    /// it only for a pair both of whose faces are stuck at the vertex, which
+    /// is none of these.
+    #[test]
+    fn an_uncut_corner_at_a_shared_lines_end_asks_for_a_smaller_cell_where_one_cuts_it() {
+        let eps = Tol::witness().eps();
+        for (what, first, half, says) in [
+            ("a wide cell", (PI, 4.0), 0.25, Cut::Smaller),
+            ("a wide cell, reflex", (1.3 * PI, 4.0), 0.25, Cut::Smaller),
+            (
+                "1e-5 rad short of a turn",
+                (2.0 * PI - 1e-5, 0.5),
+                0.01,
+                Cut::Unread,
+            ),
+            (
+                "1e14·ε m in radius",
+                (1.5 * PI, 1e-14 / eps),
+                0.01,
+                Cut::Unread,
+            ),
+        ] {
+            for second in [(FRAC_PI_2, 0.5), (PI, 0.5), (1.2 * PI, 0.5)] {
+                let faces = hinged(first, FRAC_PI_2, second);
+                assert_eq!(cut_told(&faces, half), [says; 2], "{what}, {second:?}");
+            }
         }
     }
 
@@ -1257,6 +1444,148 @@ mod on_an_edge {
                     }
                 });
             }
+        }
+    }
+
+    /// **The azimuth split's two flat faces, as the body stores them** at
+    /// their shared line's one end, the numbers copied off it: a cap of the
+    /// ball cut a radian round, and the ball's flat end, on a line 2.2 cm
+    /// long between arcs 437.5 and 350 m in radius, their corners 127° and
+    /// 90°. The cells are the last the question asked before it gave up.
+    fn as_the_body_stores_them() -> [(Surface<Interval>, Boundary); 2] {
+        let v3 = |[x, y, z]: V| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let point = |p: V| origin() + v3(p);
+        let frame = |o: V, axis: V, u: V| geom::Frame::new(point(o), v3(axis), v3(u));
+        let (s, c) = 1.0_f64.sin_cos();
+        let (v, far) = (
+            [189.105_807_053_848_9, -175.0, -294.514_844_682_763_8],
+            [189.093_963_532_621_5, -175.0, -294.496_399_491_317_1],
+        );
+        let arc = |o: V, axis: V, r: f64, u: V, end: f64| {
+            let circle =
+                Curve3::circle(point(o), v3(axis), geom_core::Size::fixture(iv0(r)), v3(u));
+            (circle, (iv0(0.0), iv0(end)))
+        };
+        let face = |frame, arc: (Curve3<Interval>, _), key, up: bool, held, near: V| {
+            let line = Rim {
+                stated: None,
+                key: edge(50),
+                arc: Some(run_edge(chord_segment(point(v), point(far)))),
+                ends: [vertex(1), vertex(150)],
+                uses: vec![Use {
+                    plus: up,
+                    image: None,
+                    iso: held,
+                    curve: None,
+                }],
+                ..Rim::bare()
+            };
+            let start = arc.0.eval(iv0(0.0));
+            let own = Rim {
+                stated: None,
+                key: edge(key),
+                arc: Some(run_edge(arc)),
+                ends: [vertex(key + 100), vertex(1)],
+                uses: vec![Use {
+                    plus: up,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                }],
+                ..Rim::bare()
+            };
+            let edges = if up { vec![own, line] } else { vec![line, own] };
+            (
+                Surface::Plane { frame },
+                Boundary {
+                    sense: geom_brep::FaceSense::of_same_sense(up),
+                    edges,
+                    vertices: BTreeMap::from([
+                        (vertex(1), point(v)),
+                        (vertex(150), point(far)),
+                        (vertex(key + 100), start),
+                        (vertex(key + 200), point(near)),
+                    ]),
+                    ..Boundary::default()
+                }
+                .with_runs()
+                .with_vertex_runs(&[vertex(1)])
+                .with_class(
+                    edge(50),
+                    crate::EdgeClass::Crease(geom_brep::Convexity::Convex),
+                ),
+            )
+        };
+        let along_u = Iso {
+            held: Axis::V,
+            at: iv0(175.0),
+            full: false,
+        };
+        let cap = arc(
+            [0.0, 87.5, 0.0],
+            [-s, 0.0, -c],
+            437.5,
+            [0.8 * c, 0.6, -0.8 * s],
+            1.287_002_217_586_568_7,
+        );
+        let end = arc([0.0, -175.0, 0.0], [0.0, 1.0, 0.0], 350.0, X, 1.0);
+        [
+            face(
+                frame([0.0; 3], [-s, 0.0, -c], [c, 0.0, -s]),
+                cap,
+                10,
+                true,
+                Some(along_u),
+                [0.0, -116.506_382_497, 0.0],
+            ),
+            face(
+                frame([350.0, -175.0, 0.0], [0.0, 1.0, 0.0], X),
+                end,
+                21,
+                false,
+                None,
+                [189.093_963_532_621_5, -175.0, 0.0],
+            ),
+        ]
+    }
+
+    /// **The pair the question refused is certified, and is not without the
+    /// cut**: the two faces of [`as_the_body_stores_them`], each corner of
+    /// which is otherwise read whole, its zero run on past the vertex along
+    /// its own arc. This is the row that holds [`departure`] to the cut: the
+    /// smaller faces of the rows above are read from their line, and it
+    /// certifies them without. At ε = 1e-6 it certifies this pair without too,
+    /// and below 1e-11 the numbers stand off each other by their own rounding
+    /// at 350 m and the body is refused where it is built, so it is not asked.
+    #[test]
+    fn the_refused_pair_of_the_azimuth_split_is_certified() {
+        if Tol::witness().eps() < 1e-11 {
+            test_utils::vacuity::stood_down(
+                "the azimuth split's refused pair",
+                "its numbers round past this ε, so the pair is not asked",
+            );
+            return;
+        }
+        let [f, g] = as_the_body_stores_them();
+        let local = both_rims_and_vertex_1();
+        let none = FacePoses::default();
+        let x = cell_keyed(
+            1,
+            &f,
+            &local,
+            (349.999_666_213_989_94, 350.000_083_446_503_37),
+            (174.999_499_320_985_14, 175.000_000_000_001_28),
+        );
+        let y = cell_keyed(
+            2,
+            &g,
+            &local,
+            (-160.894_374_118_849_16, -160.894_067_214_940_5),
+            (294.514_282_940_277_6, 294.514_844_682_763_96),
+        );
+        for (x, y, e) in [(&x, &y, (1, 0)), (&y, &x, (0, 1))] {
+            let told = departure(x, y, &near(e), band(), true, (&none, &none));
+            assert!(matches!(told, Outcome::Certified { .. }), "{told:?}");
         }
     }
 }

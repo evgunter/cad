@@ -748,9 +748,9 @@ fn flat_faces_on_a_line_that_ends_at_two_arcs_are_embedded() {
         Err(sweep::RevolveError::NotFinished { findings })
             if tol.eps() < 1e-11 && radius_in_band(findings.clone()) =>
         {
-            eprintln!(
-                "nothing asked at ε = {:e}: the revolve refuses the ball's radius",
-                tol.eps()
+            test_utils::vacuity::stood_down(
+                "flat faces on a line that ends at two arcs",
+                "the revolve refuses the ball's radius at this ε, so no pair is asked",
             );
             return;
         }
@@ -790,16 +790,16 @@ fn flat_faces_on_a_line_that_ends_at_two_arcs_are_embedded() {
             })
             .map(|(f, _)| f)
             .collect();
-        let mut not = Vec::new();
+        let mut unread = Vec::new();
         for (i, &f) in flat.iter().enumerate() {
             for &g in &flat[i + 1..] {
                 let got = embedded(&half.geometric(), vec![f, g], band(), budgets).verdict;
                 if got != Embedding::Embedded {
-                    not.push(format!("{f:?} and {g:?}: {got:?}"));
+                    unread.push(format!("{f:?} and {g:?}: {got:?}"));
                 }
             }
         }
-        assert!(not.is_empty(), "{not:#?}");
+        assert!(unread.is_empty(), "{unread:#?}");
     }
     assert!(short > 0, "the short shared edge is there");
 }
