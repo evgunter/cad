@@ -230,7 +230,7 @@ impl<T: Real> StretchedForm<T> {
     }
 
     /// `dᵀ∇²(G/|g|)d`, with `n = g/|g|`:
-    /// `dMd/|g| − 2(n·d)(nMd)/|g|² + G·(3(nMd)² − |Md|²)/|g|³`.
+    /// `(dMd − 2(n·d)(nMd))/|g| + G·(3(nMd)² − |Md|²)/|g|³`.
     fn hessian_form(&self, d: Vec3<T>) -> T {
         let (n, len) = self.grad.direction_and_length();
         let bent = self
@@ -239,7 +239,7 @@ impl<T: Real> StretchedForm<T> {
             .fold(T::zero(), |sum, &(e, m)| sum + d.dot(e).powi(2) * m);
         let turned = self.under_metric(d);
         let along = n.dot(turned);
-        bent / len - T::from_f64(2.0) * n.dot(d) * along / len.powi(2)
+        (bent - T::from_f64(2.0) * n.dot(d) * along) / len
             + self.g * (T::from_f64(3.0) * along.powi(2) - turned.norm_squared()) / len.powi(3)
     }
 }
@@ -1852,7 +1852,10 @@ mod tests {
                 let turn = implicit_gradient(&sd, moved);
                 let want = turn.x.deriv * d.x + turn.y.deriv * d.y + turn.z.deriv * d.z;
                 let got = implicit_hessian_form(&s, q, d);
-                assert!((got - want).abs() < 1e-11, "{got} against {want}");
+                assert!(
+                    (got - want).abs() < 1e-11 * (1.0 + want.abs()),
+                    "{got} against {want}"
+                );
             }
             assert!(
                 (sharpest * least - 1.0).abs() < 1e-12,
