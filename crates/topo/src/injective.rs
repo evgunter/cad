@@ -267,13 +267,17 @@
 //!    extent. The cell the other side of that side holds the rest of the
 //!    face there, and is presented out past its own side to the line
 //!    ([`present_chart`]): a line past the side by no more than a strip
-//!    bounds it or, where the line's edge reaches the cell's span only by
-//!    what the reach concedes, widens it, so that no cut along the line
-//!    beside its end leaves the strip to neither. To a curve it is
-//!    presented over its columns ([`present_curved`]), which no row of a
-//!    strip asks. So its presentation holds the strip. At a convex corner
-//!    a cell may drop a strip on each axis, and the cells beside it one
-//!    each; the cell diagonally across holds both.
+//!    bounds it, and the cell is run on along that line to the end of the
+//!    line's edge where that is a strip or less past it, so that no cut
+//!    beside that end leaves the strip to neither. The cell past that end,
+//!    which the edge reaches only by what the reach concedes, is not taken
+//!    out to the line: at a reflex corner it would stand past the corner by
+//!    the same rounding at every depth, and no split would part it from a
+//!    face across the corner. To a curve it is presented over its columns
+//!    ([`present_curved`]), which no row of a strip asks. So its
+//!    presentation holds the strip. At a convex corner a cell may drop a
+//!    strip on each axis, and the cells beside it one each; the cell
+//!    diagonally across holds both.
 //! 2. That cell's pair is asked. The walk clears two cells by their
 //!    distance, read before any widening, and only where it is
 //!    [`Band::escalate`] or more. A meeting inside the strips lies within
@@ -5840,8 +5844,6 @@ impl Strips {
     /// No bound but the reader's own slack: a reader whose strip is no
     /// other cell's to read, or is decided elsewhere.
     const ANY: Self = Self([f64::INFINITY; 2]);
-    /// Nothing may be dropped.
-    const NONE: Self = Self([0.0; 2]);
 
     /// The strips a cell `u × v` of `surface` may drop, for a question at
     /// `band`: together less than [`Band::escalate`], past which the walk
@@ -5958,6 +5960,24 @@ fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool, drops: (Axis, St
         .flat_map(|&r| turned_copies(r, near, periodic))
         // One that does not certify may reach it.
         .any(|r| !(certified_hi(r) <= want.0 || want.1 <= certified_lo(r)))
+}
+
+/// **`span` run on to each end of `ranges` that stands past it by no more than
+/// a strip** ([`chart_slack`], the widest a strip is): what a cell beside a line
+/// holds of the strip beside it, out to the end of the line's edge.
+fn run_to(span: (f64, f64), ranges: &[Interval], periodic: bool) -> (f64, f64) {
+    let middle = geom::mid_param(span.0, span.1);
+    let strip = chart_slack(&[span.0, span.1]);
+    ranges
+        .iter()
+        .flat_map(|&r| turned_copies(r, middle, periodic))
+        .filter_map(|r| Some(r.ends()?.pair()))
+        .fold(span, |(lo, hi), (a, z)| {
+            (
+                if span.0 - a <= strip { lo.min(a) } else { lo },
+                if z - span.1 <= strip { hi.max(z) } else { hi },
+            )
+        })
 }
 
 /// How far past a cell's side a line that has the cell on its face side
@@ -8848,9 +8868,10 @@ fn present_chart_in<'a>(
     // corner with a line the cell is outside of, reach the cell's span
     // along the line at most at an end bounds none of it.
     let lines = Lines::of(piece.surface);
-    // The lines a strip or less past the cell's side whose edges reach the
-    // cell's span by no more than the reach concedes.
-    let mut brushed: Vec<(Side, Interval)> = Vec::new();
+    // For each line the cell's own side runs along: the axis it runs on, the
+    // span run on to the ends of its edges a strip or less past the cell, and
+    // the lines on its side.
+    let mut run_ons: Vec<(Axis, (f64, f64), Vec<usize>)> = Vec::new();
     for &(side, line, ei, gap) in &beside {
         let held = side.axis();
         let along = held.other();
@@ -8858,25 +8879,16 @@ fn present_chart_in<'a>(
         let Some(ranges) = reaching_ranges(b, lines, &same, held, Some(ei), &outside) else {
             return Err(Unpresented::Local(None));
         };
-        let reaches = |strips: Strips| {
-            let periodic = lines.periodic[along.index()];
-            meets(along.of((x, y)), &ranges, periodic, (along, strips))
-        };
-        if !reaches(strips) {
-            let (lo, hi) = held.of(cell);
-            let beyond = if side.low() {
-                certified_lo(line) < lo
-            } else {
-                hi < certified_hi(line)
-            };
-            if beyond && matches!(gap, Gap::Strip) && reaches(Strips::NONE) {
-                brushed.push((side, line));
-            }
+        let turns = lines.periodic[along.index()];
+        if !meets(along.of((x, y)), &ranges, turns, (along, strips)) {
             continue;
         }
         inside = true;
         if !matches!(gap, Gap::Past) {
             clips.push(Clip::line(side, line, vec![ei]));
+        }
+        if matches!(gap, Gap::Strip) {
+            run_ons.push((along, run_to(along.of(cell), &ranges, turns), same));
         }
     }
     if !inside && !outside.is_empty() {
@@ -8886,17 +8898,16 @@ fn present_chart_in<'a>(
             Err(Unpresented::Local(None))
         };
     }
-    // A line the reach lets go bounds nothing here, but the cell across it
-    // may have dropped the strip up to it, beside this cell's own share of
-    // the line: the rectangle is widened over that strip whatever the reach
-    // says, a superset still, and no side of it is said to lie on the line.
-    for &(side, line) in &brushed {
-        match side {
-            Side::XLo => x.0 = x.0.min(certified_lo(line)),
-            Side::XHi => x.1 = x.1.max(certified_hi(line)),
-            Side::YLo => y.0 = y.0.min(certified_lo(line)),
-            Side::YHi => y.1 = y.1.max(certified_hi(line)),
-        }
+    // The cell across a line may have dropped the strip up to it, and the cell
+    // beside this one, past the end of the line's edge, reaches that edge by no
+    // more than the reach concedes: what of the strip lies between that end and
+    // this cell is this cell's, a superset of its own part still.
+    for (axis, (lo, hi), _) in &run_ons {
+        let r = match axis {
+            Axis::U => &mut x,
+            Axis::V => &mut y,
+        };
+        *r = (r.0.min(*lo), r.1.max(*hi));
     }
     // Lines on one side are one line where they hold one common value,
     // or where their edges are joined end to end by key ([`joints`]),
@@ -8948,17 +8959,24 @@ fn present_chart_in<'a>(
         }
         move_side(&mut x, &mut y, c.side, c.at);
     }
-    // A clip short of a line the cell was widened to cuts the strip off
-    // again: two lines on one side, which a smaller cell may part.
-    let holds = |&(side, line): &(Side, Interval)| {
-        let (lo, hi) = side.axis().of((x, y));
-        if side.low() {
-            lo <= certified_lo(line)
-        } else {
-            certified_hi(line) <= hi
-        }
+    // A clip that ends the rectangle short of where it was run on to cuts that
+    // part off again. Where the clip's edge ends at a vertex of the line's, the
+    // two readings of that vertex differ by the joint's concession;
+    // elsewhere it is another line of the face, which a smaller cell may part.
+    let ends = |i: &usize| b.edges.get(*i).map(|e| e.ends).into_iter().flatten();
+    let cut_off = |(axis, (lo, hi), line): &(Axis, (f64, f64), Vec<usize>)| {
+        let r = axis.of((x, y));
+        merged.iter().any(|c| {
+            c.side.axis() == *axis
+                && if c.side.low() { r.0 > *lo } else { r.1 < *hi }
+                && !c
+                    .edges
+                    .iter()
+                    .flat_map(ends)
+                    .any(|v| line.iter().flat_map(ends).any(|w| v == w))
+        })
     };
-    if !brushed.iter().all(holds) {
+    if run_ons.iter().any(cut_off) {
         return Err(Unpresented::Local(None));
     }
     // A sphere's pole, a cone's apex and a spline chart's collapsed side
@@ -29967,45 +29985,45 @@ mod presentation_rows {
         }
     }
 
-    /// **A strip beside a reflex corner is read whatever cuts lie a
-    /// rounding either side of it.** About the L-shape's corner `(1, 1/2)`
-    /// four cells meet, cut a few ulps inside `u = 1`, and in `v` a few
-    /// ulps below the corner on one side of that cut and above it on the
-    /// other. The face's points in `u < 1` just above `v = 1/2` are dropped
-    /// by the cell they lie in, by the touch; the cell beside it above the
-    /// corner starts past them, and the one below reaches the line `u = 1`
-    /// by no more than the reach concedes. That last cell holds them.
+    /// **A strip beside a reflex corner is read by the cell along its line,
+    /// whatever cuts lie a rounding either side of the corner.** About the
+    /// L-shape's corner `(1, 1/2)` four cells meet, cut a few ulps inside
+    /// `u = 1`, and in `v` a few ulps below the corner on one side of that cut
+    /// and above it on the other. The face's points in `u < 1` just above
+    /// `v = 1/2` are dropped by the cell they lie in, by the touch. The cell
+    /// beside it above the corner starts past them, and is run on down to the
+    /// corner, where its line ends: it holds them. The one below, which the
+    /// line reaches by no more than the reach concedes, is presented as the
+    /// walk cut it.
     ///
-    /// *Breaks if* a cell is widened to a line only where the line's edge
-    /// reaches it past the reach's concession.
+    /// *Breaks if* a cell beside a line is not run on to the end of the line's
+    /// edge, or the cell past that end is taken out to the line.
     #[test]
-    fn a_strip_beside_a_reflex_corner_is_read_by_the_cell_below_it() {
+    fn a_strip_beside_a_reflex_corner_is_read_by_the_cell_along_its_line() {
         let (s, b) = (cylinder(), l_shape());
         let t = 1.5e-15;
         let read = |u, v| chart_near(&s, &b, &[2, 3], &[], (u, v));
         assert_eq!(read((1.0 - t, 1.5), (0.5 - t, 0.9)), Read::Vacuous);
+        let above = read((0.7, 1.0 - t), (0.5 + t, 0.9));
         assert!(
-            matches!(read((0.7, 1.0 - t), (0.5 + t, 0.9)), Read::Of((_, hi), (lo, _)) if hi >= 1.0 && lo > 0.5),
-            "above the corner: {:?}",
-            read((0.7, 1.0 - t), (0.5 + t, 0.9))
+            matches!(above, Read::Of((_, hi), (lo, _)) if hi >= 1.0 && lo <= 0.5),
+            "above the corner, over the strip: {above:?}"
         );
-        let below = read((0.7, 1.0 - t), (0.2, 0.5 + t));
-        assert!(
-            matches!(below, Read::Of((_, hi), (_, top)) if hi >= 1.0 && top >= 0.5 + t),
-            "below it, over the strip: {below:?}"
+        assert_eq!(
+            read((0.7, 1.0 - t), (0.2, 0.5 + t)),
+            Read::Of((0.7, 1.0 - t), (0.2, 0.5 + t)),
+            "below it, the cell as cut"
         );
     }
 
-    /// **A cell another line cuts short of the strip is not read.** A
-    /// face with a step: `u < 19/20` below `v = 1/2`, and `u < 1` above.
-    /// The cell a few ulps inside `u = 1`, that the upper line reaches by
-    /// no more than the reach concedes, is widened over the strip up to it,
-    /// and the lower line clips the rectangle short of that again: it
-    /// splits. Cut off at `v = 1/2`, it is presented to the lower line.
-    ///
-    /// *Breaks if* the clip is let cut the strip off.
+    /// **A cell that a farther line's strip touches is clipped by its own**, and
+    /// the cell along the farther line holds the strip. A face with a step:
+    /// `u < 19/20` below `v = 1/2`, and `u < 1` above. The cell a few ulps
+    /// inside `u = 1`, that the upper line reaches by no more than the reach
+    /// concedes, is presented to the lower line; the one above it is run on down
+    /// to the step.
     #[test]
-    fn a_cell_a_clip_cuts_short_of_a_strip_splits() {
+    fn a_step_a_rounding_past_a_cells_end_is_read_by_the_cell_along_it() {
         let b = Boundary {
             edges: vec![
                 rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (0.95, 0.0)),
@@ -30020,12 +30038,70 @@ mod presentation_rows {
         }
         .with_runs();
         let t = 1.5e-15;
-        let read = |top| chart_near(&cylinder(), &b, &[1, 3], &[], ((0.7, 1.0 - t), (0.2, top)));
-        assert_eq!(read(0.5 + t), Read::Local);
-        let below = read(0.5);
+        let read = |v| chart_near(&cylinder(), &b, &[1, 2, 3], &[], ((0.96, 1.0 - t), v));
+        let above = read((0.5 + t, 0.9));
         assert!(
-            matches!(below, Read::Of((_, hi), (_, top)) if hi == 0.95 && top == 0.5),
+            matches!(above, Read::Of((_, hi), (lo, _)) if hi >= 1.0 && lo <= 0.5),
+            "{above:?}"
+        );
+        // The step's own line, read a rounding over the end of the one it
+        // meets: two readings of their vertex, and no other line of the face.
+        let mut apart = b.clone();
+        let step = 0.5 + 2.0 * f64::EPSILON;
+        apart.edges[2] = rim(3, [3, 4], Axis::V, step, (0.95, step), (1.0, step));
+        let cell = ((0.96, 1.0 - t), (0.5 + t, 0.9));
+        let above = chart_near(&cylinder(), &apart, &[1, 2, 3], &[], cell);
+        assert!(
+            matches!(above, Read::Of((_, hi), (lo, _)) if hi >= 1.0 && lo == step),
+            "the corner's two rows a rounding apart: {above:?}"
+        );
+        let below = chart_near(
+            &cylinder(),
+            &b,
+            &[1, 3],
+            &[],
+            ((0.7, 1.0 - t), (0.2, 0.5 + t)),
+        );
+        assert!(
+            matches!(below, Read::Of((_, hi), (_, top)) if hi == 0.95 && top == 0.5 + t),
             "{below:?}"
+        );
+    }
+
+    /// **A cell another line cuts short of where it is run on to splits.** The
+    /// face lies left of `u = 1` above `v = 1/2`, and on past it below; and
+    /// left of `u = 4/5` it lies above a line two roundings over `v = 1/2`. The
+    /// cell above both, beside `u = 1`, is run on down to that line's end, and
+    /// the other line clips it a rounding short.
+    ///
+    /// *Breaks if* the clip is let cut the strip off.
+    #[test]
+    fn a_cell_a_clip_cuts_short_of_a_strip_splits() {
+        let (over, start) = (0.5 + 4.0 * f64::EPSILON, 0.5 + 8.0 * f64::EPSILON);
+        let b = Boundary {
+            edges: vec![
+                rim(1, [1, 2], Axis::V, over, (0.2, over), (0.8, over)),
+                rim(2, [2, 3], Axis::U, 0.8, (0.8, over), (0.8, 0.0)),
+                rim(3, [3, 4], Axis::V, 0.0, (0.8, 0.0), (2.0, 0.0)),
+                rim(4, [4, 5], Axis::U, 2.0, (2.0, 0.0), (2.0, 0.5)),
+                rim(5, [5, 6], Axis::V, 0.5, (2.0, 0.5), (1.0, 0.5)),
+                rim(6, [6, 7], Axis::U, 1.0, (1.0, 0.5), (1.0, 1.0)),
+                rim(7, [7, 8], Axis::V, 1.0, (1.0, 1.0), (0.2, 1.0)),
+                rim(8, [8, 1], Axis::U, 0.2, (0.2, 1.0), (0.2, over)),
+            ],
+            extent: Some([(0.2, 2.0), (0.0, 1.0)]),
+            ..l_shape()
+        }
+        .with_runs();
+        let read = |lo| {
+            let cell = ((lo, 1.0 - 1.5e-15), (start, 0.9));
+            chart_near(&cylinder(), &b, &[0, 1, 4, 5], &[], cell)
+        };
+        assert_eq!(read(0.7), Read::Local);
+        let parted = read(0.85);
+        assert!(
+            matches!(parted, Read::Of((_, hi), (lo, _)) if hi >= 1.0 && lo <= 0.5),
+            "{parted:?}"
         );
     }
 
