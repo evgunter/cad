@@ -5,12 +5,14 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use geom_brep::ScalarLanes;
+use geom_brep::{CertifyError, ScalarLanes};
 use geom_core::{Band, Dual64, Interval, Point2, Point3, RigidMotion, Sym, Tol, UnitVec3, Vec3};
 use profile::{ProfileLoop, RawLoop as _, SketchPlane};
 use sweep::test_support::{finished, stacked_at};
 use topo::boolean::{PairUnread, PairVerdict, carrier_pair_decided};
-use topo::{AtRestBody, Body, BooleanError, BooleanResult, FaceKey, Reflection};
+use topo::{
+    AtRestBody, Body, BooleanError, BooleanResult, EulerOpError, FaceKey, JoinError, Reflection,
+};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -270,9 +272,10 @@ fn volume(body: &AtRestBody<f64>) -> f64 {
 
 /// **Two lofts that share a wall, by the glue's record.** The difference is
 /// the first loft whole and the intersection nothing, in either order. The
-/// union refuses at the wall's own edges, which run together in both
-/// solids and are splines. Red where the union builds: hold it to the sum of
-/// the two volumes then.
+/// union refuses in the join, at an edge it makes that has no certified row
+/// on a wall
+/// (`work/sectarms/two-lofts-side-by-side-refuse-an-edge-their-join-makes.md`).
+/// Red where the union builds: hold it to the sum of the two volumes then.
 #[test]
 fn lofts_sharing_a_wall_subtract_and_do_not_overlap() {
     let a = finished("the barrel", barrel(), tol());
@@ -291,9 +294,19 @@ fn lofts_sharing_a_wall_subtract_and_do_not_overlap() {
             "nothing is in both: {both:?}"
         );
         let united = topo::union(x, y, tol());
+        let Err(BooleanError::Join(join)) = &united else {
+            panic!("the union refuses in the join: {united:?}");
+        };
         assert!(
-            matches!(united, Err(BooleanError::GermEdgeCarrierUnsupported { .. })),
-            "{united:?}"
+            matches!(
+                join.error(),
+                JoinError::Euler(EulerOpError::DescriptionUncertified {
+                    error: CertifyError::Row { .. },
+                    ..
+                })
+            ),
+            "{:?}",
+            join.error()
         );
     }
 }
