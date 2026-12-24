@@ -4726,6 +4726,9 @@ review, and my own read of the fixes and of the one conflict with PR 10160).
 - Next: `ux/checks-off-the-window` (the checks leave the window's thread). The
   two other P1 rows that this PR opens want a design first.
 
+- 2026-12-24, from EMBEDGATE: PR 10305's row `two_halves_of_one_split_land_again_deciding_nothing`
+  costs 1.3 s alone and reddens the closure job on other branches; filed as
+  `a-split-landed-again-row-is-over-the-fast-sets-bar`.
 **2026-12-24 05:48Z. A revolve's axis is a line of its profile** (PR 10323, U7 of selfref's
 chain; one full review, and my own read of the fixes and of the merge with
 PR 10160).
