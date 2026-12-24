@@ -696,46 +696,30 @@ impl<'a, T: Real> Sides<'a, T> {
         lineage = copied(lineage, cells(naming.vertex_copies.rows()), &|_| false);
         lineage = copied(lineage, edge_rows.clone(), &pieced);
         for root in roots(naming.edge_pieces.rows()) {
+            let (pieces, cuts) = crate::lineage::split_pieces(root, naming.edge_pieces.splits());
             // Each piece and the copies the cut made of it.
-            let pieces: Vec<EdgeKey> = Descent::of(root, naming.edge_pieces.rows())
-                .cells()
+            let pieces: Vec<EdgeKey> = pieces
+                .into_iter()
                 .flat_map(|p| {
                     Descent::of(p, naming.edge_copies.rows())
                         .cells()
                         .collect::<Vec<_>>()
                 })
                 .collect();
-            let mut minted = Vec::new();
-            for body in &bodies {
-                let on_section = |v: crate::entity::VertexKey| {
-                    body.faces_of_vertex(v)
-                        .is_some_and(|fs| fs.into_iter().any(section))
-                };
-                for &e in &pieces {
-                    let Some(ends) = body.edge_vertices(e).map(<[_; 2]>::from) else {
-                        continue;
-                    };
-                    for v in ends
-                        .into_iter()
-                        .filter(|&v| on_section(v) || naming.on_vertices.contains(&v))
-                    {
-                        if !minted.contains(&Cell::Vertex(v)) {
-                            minted.push(Cell::Vertex(v));
-                        }
-                    }
-                }
-            }
-            // And each vertex the cut decided on its plane between two
-            // pieces that a side's join made one edge again.
-            for (_, j) in &naming.edge_joins {
-                let between = pieces.contains(&j.gone) || pieces.contains(&j.kept);
-                if between
-                    && naming.on_vertices.contains(&j.vertex)
-                    && !minted.contains(&Cell::Vertex(j.vertex))
-                {
-                    minted.push(Cell::Vertex(j.vertex));
-                }
-            }
+            // Each vertex the cut minted between two pieces and the copies
+            // it made of it, as the side holding it has it now: the section
+            // edge it is inside of, where the merge took away the pieces
+            // that it stood between.
+            let minted = cuts
+                .into_iter()
+                .flat_map(|v| {
+                    Descent::of(v, naming.vertex_copies.rows())
+                        .cells()
+                        .collect::<Vec<_>>()
+                })
+                .map(Cell::Vertex)
+                .collect();
+            let minted = held(&lineage, minted);
             lineage = stated(
                 lineage,
                 Cell::Edge(root),
@@ -802,12 +786,14 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
     /// the join logged dividing it (`SplitNaming::section_chords`); a copy
     /// is stated by its copy row alone, never as a division's mint, and a
     /// fragment the join killed again (`SplitNaming::face_absorbed`) is no
-    /// piece. An edge's minted cells are its pieces' vertices on a section
-    /// face, and each vertex the cut decided on its plane between two
-    /// pieces that a side's join made one edge again, a graze's tangency,
-    /// which lies on no section face. One plane made every cell the cut
-    /// minted, so two it minted on a record's two cells meet where the
-    /// record puts them.
+    /// piece. An edge's minted cells are the vertices the cut minted
+    /// between its pieces (`SplitNaming::edge_pieces`) and their copies, as
+    /// recorded where each was minted. They do not depend on what became
+    /// of the pieces: a side's merge can take away a seam that the cut
+    /// crossed, and its joins then take the cut's vertex into the section's
+    /// edge, which is the cell the touch there is on. One plane made every
+    /// cell the cut minted, so two it minted on a record's two cells meet
+    /// where the record puts them.
     #[must_use]
     pub fn lineage(&self) -> crate::Lineage {
         Sides::of(
@@ -851,11 +837,11 @@ pub struct SplitNaming {
     /// edge lying in the plane ([`Self::edge_copies`]). A chord is one or
     /// the other where it is minted, never both.
     pub section_chords: crate::lineage::SectionChords,
-    /// Crossing-split piece rows: `(new edge, divided-from edge)` in
-    /// mint order, call-time keys ([`crate::Body::split_edge`](crate::construction::Construct::split_edge) keeps the
+    /// The crossing splits, `(split edge, vertex, new edge)` in mint
+    /// order, call-time keys ([`crate::Body::split_edge`](crate::construction::Construct::split_edge) keeps the
     /// divided edge's key on the piece from its start), each checked as
     /// it was minted.
-    pub edge_pieces: crate::lineage::SplitEdgeDivisions,
+    pub edge_pieces: crate::lineage::EdgeSplits,
     /// Null-edge vertex copies `(copy, vertex it copies)` from the
     /// reduction's F9 records, in mint order, each checked as it was
     /// added: each coincident copy with the vertex it was minted at (the
@@ -1161,7 +1147,7 @@ impl Default for SplitNaming {
                 crate::lineage::LineageRows::Substitutions,
             ),
             section_chords: crate::lineage::SectionChords::new(),
-            edge_pieces: crate::lineage::SplitEdgeDivisions::new(
+            edge_pieces: crate::lineage::EdgeSplits::new(
                 crate::lineage::LineageRows::EdgeDivisions(None),
             ),
             vertex_copies: crate::lineage::VertexCopies::new(
@@ -2636,7 +2622,7 @@ pub(crate) fn section_plane_restatements<T: Decide>(
 /// section face as the transverse `Intersection` of its two faces'
 /// surfaces (read through [`geom_brep::IntersectionDraft`]: witness ON
 /// the edge, at its carrier's mid-parameter), through the certified
-/// [`crate::Body::describe_intersection`] lane. A smooth neighbor stores
+/// [`crate::wedge_reach::Describing::describe_intersection`] lane. A smooth neighbor stores
 /// what its whole wedge, the fold tier 3 reads, demands
 /// ([`crate::edge_wedge()`]): the intrinsic
 /// `TangentIntersection` where the two surfaces determine the locus (a
@@ -2683,7 +2669,10 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
     let s_self = proven(&body.faces, face, EntityId::Face).surface;
-    for face_edge in body.proven_face(face).edges() {
+    let edges = body.proven_face(face).edges();
+    let mut pass = crate::wedge_reach::Describing::of(body);
+    for face_edge in edges {
+        let body = &*pass;
         let (he, edge, mate) = (face_edge.half, face_edge.edge, face_edge.mate);
         let other_face = face_edge.across;
         let edge_data = proven(&body.edges, edge, EntityId::Edge).clone();
@@ -2702,7 +2691,9 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
         let existing = body.proven_edge(edge).certified().cloned();
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
-        let reach_read = crate::wedge_reach(body, [face, other_face], carrier, interval, band);
+        let reach_read = pass
+            .points()
+            .wedge_reach([face, other_face], carrier, interval, band);
         let reach = reach_read.bounds();
         let witness = draft.witness;
         let undescribed = |failure| SplitFinishError::Undescribed { edge, failure };
@@ -2720,7 +2711,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                     [(he, s_self, surf_self), (mate, s_other, surf_other)],
                     band,
                 );
-                body.describe_intersection(
+                pass.describe_intersection(
                     crate::policy_lane::KernelSite::SectionIntersection,
                     edge,
                     drafted,
@@ -2741,10 +2732,10 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                              chord fails the dihedral's arm gate before this arm"
                     )
                 });
-                let (verdict, demanded) = crate::edge_wedge::edge_wedge_read(body, edge, band)
-                    .unwrap_or_else(|| {
-                        unreachable!("{edge:?} has a certified carrier and two live faces")
-                    });
+                let (verdict, demanded) =
+                    crate::edge_wedge::edge_wedge_read(&pass.points(), edge, band).unwrap_or_else(
+                        || unreachable!("{edge:?} has a certified carrier and two live faces"),
+                    );
                 match verdict {
                     geom_brep::WedgeClass::InBand(escalation) => {
                         return Err(SplitFinishError::WedgeEscalated { edge, escalation });
@@ -2817,7 +2808,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                     // (D4 ¶3).
                     let description = demanded.restated(curve, rest);
                     let carrier = curve.carrier().kind();
-                    body.restate_edge(
+                    pass.restate_edge(
                         crate::policy_lane::KernelSite::SectionSmooth,
                         edge,
                         description,
@@ -3296,7 +3287,7 @@ fn classify_shell<T: Decide>(
 /// split cube's lower half, a torn curve on the section face's first
 /// boundary edge panics naming the link, with the body unchanged. Two
 /// reads name that link: the description's own, and
-/// the plan of the door that writes it ([`crate::Body::restate_edge`]
+/// the plan of the door that writes it ([`crate::wedge_reach::Describing::restate_edge`]
 /// or [`crate::Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)), which every arm that describes
 /// the edge reaches before its write. The row holds whichever
 /// panics first, so it cannot tell the two apart.
@@ -3356,6 +3347,39 @@ mod torn_hop_rows {
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
             |b| super::describe_section_boundary(b, face, band, tol),
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod walk_rows {
+    use crate::wedge_reach::POINTS_WALKED;
+
+    /// **A section face's boundary is one pass**: describing an `n`-gon
+    /// cap's `n` edges, as the split does a face it promoted, visits the
+    /// cap's `n` vertices and its `n` walls' four, once each. A holed
+    /// plate's cap is the same to it: one face, of many edges.
+    #[test]
+    fn a_section_face_is_walked_once() {
+        let tol = geom_core::Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        for n in [12_u32, 24] {
+            let corner = |k| {
+                let (s, c) = (core::f64::consts::TAU * f64::from(k) / f64::from(n)).sin_cos();
+                (c, s)
+            };
+            let profile: Vec<_> = (0..n).map(corner).collect();
+            let mut body = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol).body;
+            let cap = body
+                .face_views()
+                .find(|f| f.edges().len() == n as usize)
+                .unwrap()
+                .key();
+            let before = POINTS_WALKED.get();
+            super::describe_section_boundary(&mut body, cap, band, tol).unwrap();
+            let walked = POINTS_WALKED.get() - before;
+            assert_eq!(walked, 5 * n as usize, "a cap of {n} edges");
+        }
     }
 }
 
