@@ -178,6 +178,8 @@ fn pierces_refused(
 #[cfg(test)]
 mod cone_fuzz;
 pub mod contact_verify;
+#[cfg(test)]
+mod describing_rows;
 mod discard;
 #[cfg(feature = "door-tier3-meter")]
 mod door_meter;
@@ -205,6 +207,8 @@ pub(crate) mod section_cert;
 mod section_table;
 #[cfg(test)]
 mod section_unbuilt_rows;
+#[cfg(any(test, feature = "test-support"))]
+mod spline_join_fixtures;
 mod spline_known;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use ops::{ChartCache, section_report};
@@ -649,7 +653,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Run | R::Off | R::At | R::Nearest | R::OffAxis | R::Plane => {
                 CrossingDecision::OnEdge.subject()
             }
-            R::Budget => return None,
+            // A run refused by its budget, and the choice of a cone's reading,
+            // which refuses nothing.
+            R::Budget | R::Apex => return None,
         });
     }
     if <geom_brep::EdgePairPose as geom_core::decision::Decision>::of(predicate).is_some()
@@ -1198,6 +1204,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::spline_region::SplineRegionRead as R;
         return Some(match read {
             R::Carrier => "how far a point lies off a spline face's carrier",
+            R::Ball => "how far a point lies from every point of a spline face",
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1485,23 +1492,16 @@ pub(crate) struct EdgeSplit {
 /// **Where a Boolean reduction minted each vertex off its operands'
 /// cells**, each operand's: on an edge it split ([`EdgeSplit`]), or
 /// inside a face where a held pierce stands
-/// (`vtxfac::faces_holding_pierce`). The splits are in split order, their
-/// `(child, parent)` rows checked where each is recorded
-/// ([`crate::lineage::EdgeDivisions`]), and beside each row the vertex
-/// the split minted between them. A split mints its child, so the rows
-/// cannot cycle, and the walk from a piece back to the operand edge it
-/// lies on ([`Self::root`]) ends.
+/// (`vtxfac::faces_holding_pierce`). The splits are in split order, checked
+/// where each is recorded ([`crate::lineage::EdgeSplits`]). A split mints
+/// its child, so the rows cannot cycle, and the walk from a piece back to
+/// the operand edge it lies on ([`Self::root`]) ends.
 #[derive(Clone, Debug)]
 pub(crate) struct Mints {
-    divisions: [crate::lineage::EdgeDivisions; 2],
-    /// Each operand's vertices minted on edges, one per row of its
-    /// divisions and in the same order, each beside the cell of the other
-    /// operand whose crossing minted it ([`EdgeSplit::by`]):
-    /// [`Self::push`] is the one writer of both, and pushes the vertex
-    /// only once the division's row is in, so the `i`-th vertex is the
-    /// one minted between the `i`-th row's two edges (asserted where
-    /// they are read together, [`Self::of`]).
-    vertices: [Vec<(VertexKey, Cell)>; 2],
+    splits: [crate::lineage::EdgeSplits; 2],
+    /// The cell of the other operand whose crossing minted each vertex a
+    /// split minted on an operand's edge ([`EdgeSplit::by`]).
+    by: [std::collections::BTreeMap<VertexKey, Cell>; 2],
     /// Each operand's vertices minted inside faces, each with its face.
     in_faces: [Vec<(VertexKey, FaceKey)>; 2],
 }
@@ -1514,13 +1514,13 @@ pub(crate) struct SplitMark(usize);
 impl Default for Mints {
     fn default() -> Self {
         let of = |operand| {
-            crate::lineage::EdgeDivisions::new(crate::lineage::LineageRows::EdgeDivisions(Some(
+            crate::lineage::EdgeSplits::new(crate::lineage::LineageRows::EdgeDivisions(Some(
                 operand,
             )))
         };
         Self {
-            divisions: [of(Operand::A), of(Operand::B)],
-            vertices: [Vec::new(), Vec::new()],
+            splits: [of(Operand::A), of(Operand::B)],
+            by: Default::default(),
             in_faces: [Vec::new(), Vec::new()],
         }
     }
@@ -1535,8 +1535,8 @@ impl Mints {
     /// split minted: an earlier split names it.
     pub(crate) fn push(&mut self, split: EdgeSplit) -> Result<(), crate::lineage::RowRefusal> {
         let side = split.operand.index();
-        self.divisions[side].push((split.child, split.parent))?;
-        self.vertices[side].push((split.vertex, split.by));
+        self.splits[side].push((split.parent, split.vertex, split.child))?;
+        self.by[side].insert(split.vertex, split.by);
         Ok(())
     }
 
@@ -1546,17 +1546,7 @@ impl Mints {
         operand: Operand,
     ) -> impl Iterator<Item = (crate::entity::EdgeKey, VertexKey, crate::entity::EdgeKey)> + '_
     {
-        let side = operand.index();
-        debug_assert_eq!(
-            self.divisions[side].rows().len(),
-            self.vertices[side].len(),
-            "one minted vertex per edge division row"
-        );
-        self.divisions[side]
-            .rows()
-            .iter()
-            .zip(&self.vertices[side])
-            .map(|(&(child, parent), &(vertex, _))| (parent, vertex, child))
+        self.splits[operand.index()].splits()
     }
 
     /// The edge of `operand`'s input the piece `edge` of its clone lies
@@ -1567,7 +1557,7 @@ impl Mints {
         operand: Operand,
         edge: crate::entity::EdgeKey,
     ) -> crate::entity::EdgeKey {
-        self.divisions[operand.index()].root(edge)
+        self.splits[operand.index()].root(edge)
     }
 
     /// The edge of `operand`'s clone the piece `edge` was split from,
@@ -1577,7 +1567,7 @@ impl Mints {
         operand: Operand,
         edge: crate::entity::EdgeKey,
     ) -> Option<crate::entity::EdgeKey> {
-        self.divisions[operand.index()].from(edge)
+        self.splits[operand.index()].from(edge)
     }
 
     /// Records `v`, minted inside face `face` of `operand`'s clone.
@@ -1607,49 +1597,26 @@ impl Mints {
     /// The cell of the other operand's clone whose crossing minted `v`
     /// on an edge of `operand`'s, where a split minted it.
     pub(crate) fn minted_by(&self, operand: Operand, v: VertexKey) -> Option<Cell> {
-        self.vertices[operand.index()]
-            .iter()
-            .find(|&&(w, _)| w == v)
-            .map(|&(_, by)| by)
+        self.by[operand.index()].get(&v).copied()
     }
 
     /// Where `operand`'s splits stand now: [`Self::pieces_since`] reads
     /// the splits made after it.
     pub(crate) fn mark(&self, operand: Operand) -> SplitMark {
-        SplitMark(self.vertices[operand.index()].len())
+        SplitMark(self.splits[operand.index()].rows().len())
     }
 
     /// The pieces of `edge` as it stood at `mark`, in order along it: the
     /// pieces `operand`'s splits made since cut it into, and the vertices
-    /// they minted on it ([`split_pieces`]).
+    /// they minted on it ([`crate::lineage::split_pieces`]).
     pub(crate) fn pieces_since(
         &self,
         operand: Operand,
         edge: crate::entity::EdgeKey,
         SplitMark(mark): SplitMark,
     ) -> (Vec<crate::entity::EdgeKey>, Vec<VertexKey>) {
-        split_pieces(edge, self.of(operand).skip(mark))
+        crate::lineage::split_pieces(edge, self.of(operand).skip(mark))
     }
-}
-
-/// **`edge`'s pieces after `splits`**, `(parent, vertex, child)` in the
-/// order made, in order along it, and every vertex a split minted on it.
-/// A split keeps the parent's leading span under the parent's key, so
-/// its child is the piece right after the parent. No reader relies on
-/// the order beyond an unsplit edge's one piece, so no test pins it.
-pub(crate) fn split_pieces(
-    edge: crate::entity::EdgeKey,
-    splits: impl IntoIterator<Item = (crate::entity::EdgeKey, VertexKey, crate::entity::EdgeKey)>,
-) -> (Vec<crate::entity::EdgeKey>, Vec<VertexKey>) {
-    let mut keys = vec![edge];
-    let mut minted = Vec::new();
-    for (parent, vertex, child) in splits {
-        if let Some(i) = keys.iter().position(|&k| k == parent) {
-            keys.insert(i + 1, child);
-            minted.push(vertex);
-        }
-    }
-    (keys, minted)
 }
 
 pub use crate::cell::Cell;
@@ -3766,7 +3733,7 @@ pub enum EdgeCarrierSite {
     /// operand.
     CurvedCrossing,
     /// The join's section frame for a germ that runs along an edge of
-    /// either solid.
+    /// one solid alone. An edge of both has its two ends, on any carrier.
     GermFrame,
     /// The join's ring lane, winding the run of a face's loop that a new
     /// face is walled off along.
@@ -4607,12 +4574,13 @@ pub enum BooleanError {
     /// **Two edges along one germ whose identity no rule decides.**
     /// Where both operands' edges leave a vertex pair along the germ and
     /// the reduction paired their far ends, the join reads them as one
-    /// segment only for lines and circles, which meet a line or circle
-    /// tangent to them at the site nowhere else, and for two sections of
-    /// one plane and one cylinder or cone, the faces either side of each
-    /// edge on carriers the glue door verified one with the other's. Any
+    /// segment for lines and circles, which meet a line or circle tangent
+    /// to them at the site nowhere else, for two sections of one plane and
+    /// one cylinder or cone, the faces either side of each edge on
+    /// carriers the glue door verified one with the other's, and for two
+    /// curves that read as one from end to end (`sectors::one_run`). Any
     /// other conic or spline can meet such a partner again, so the paired
-    /// ends do not make the two edges one, and nothing here reads whether
+    /// ends do not make the two edges one, and nothing here says that
     /// they are (`closed` false). And a closed edge along the germ, whose
     /// far end is the site itself, where nothing reads whether its
     /// carrier lies on the partner's faces around the site
@@ -4624,8 +4592,7 @@ pub enum BooleanError {
     /// A limit: a rule for the identity not built (row 2).
     GermEdgeCarrierUnsupported {
         /// The operand whose edge is not read: for two edges, the first,
-        /// A before B, that is neither a line nor a circle, where the two
-        /// are not sections of one plane and one cylinder or cone; for a
+        /// A before B, that is neither a line nor a circle; for a
         /// closed edge, its own.
         operand: Operand,
         /// The edge: the operand's own, its split pieces' root.
@@ -6970,9 +6937,9 @@ impl BooleanError {
             } => write!(
                 f,
                 "an edge of each solid runs between the same two points, and the Boolean \
-                 reads two such edges as one curve only when both are lines or circles, or \
-                 both lie where one plane meets one cylinder or cone; the {} operand's edge \
-                 is neither. Recourse: move the parts so those edges do not run together",
+                 cannot tell that the two are one curve: the {} operand's edge is neither a \
+                 line nor a circle, and it does not read as the other's from end to end. \
+                 Recourse: move the parts so those edges do not run together",
                 operand_word(*operand),
             ),
             Self::GermEdgeCarrierUnsupported {

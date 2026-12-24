@@ -192,9 +192,6 @@ of touch it is follows from the two cells.
   unless it closes. An end with none is `UnrecordedContact`. *Not yet*:
   the gate does not ask it of two faces that touch along a line
   (`work/censusread/a-two-carrier-curve-touch-has-no-bounded-locus.md`).
-  A subtract or an intersection that cuts across such a touch writes no
-  record at the end it makes
-  (`work/reachhold/a-subtract-through-a-line-touch-records-no-touch-at-the-end-it-cuts.md`).
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside
@@ -727,7 +724,9 @@ how a touch is kept.
   both are on, and nothing is compared. Where the pair does not fix the
   curve, the two carriers are compared. A boolean records the decision
   where it rested on reading a carrier, unless both edges are pieces of
-  one input edge. A pole, an apex or a crossing is never joinable.
+  one input edge. A pole, an apex or a crossing is never joinable, and
+  neither is a vertex where the way the two faces meet changes
+  (DESIGN [topology.conventions]).
 - **A closed edge keeps one vertex, its *conventional vertex***,
   wherever it falls. That place is the kernel's choice, so it has no
   identity of its own: it is named for its edge, and a reference or a
