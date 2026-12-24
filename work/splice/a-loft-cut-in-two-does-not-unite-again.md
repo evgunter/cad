@@ -144,15 +144,15 @@ face. 1 and 8 rest on one reading of two spline faces as one surface, by the
 distance between their nets (`crates/topo/README.md`;
 `work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). The
 crossing stage's use of it, 1, reads the glue's record
-(`crates/sweep/tests/a_cut_loft_unites_again.rs`). PR
-10428 makes that reading and answers 8 by it at the glue; at the merge the
+(`crates/sweep/tests/a_cut_loft_unites_again.rs`). It answers 8 at the
+glue too, and that test's union now stops at 10; at the merge the
 cut edge is read by the certificate that names the kept record
-(`one_record::spline_cells_hold`). 10 looks answerable by showing that the merge
-dissolves the edge. 12 is answered by reading the wall's period off its
+(`one_record::spline_cells_hold`). 10 is what
+PR 10732 answers: the merge dissolves the edge. 12 is answered by reading the wall's period off its
 net's two sides (`topo::merge_faces`, `simply_connected`), and had not been
 met on a cut loft outside the prototype before the measurement below, which
-has it in. 13 is answered by PR 10458. 14, 15 and 16 have no answer yet. The
-answers to 1, 6, 7, 9 and 12 are on main.
+has it in. 14, 15 and 16 have no answer yet. The
+answers to 1, 6, 7, 9, 12 and 13 are on main.
 
 Measured 2026-12-24 on PRs 10392, 10706, 10489, 10732, 10458 and 10531
 together with the reading of 8 at the merge, no stop stepped past: three
