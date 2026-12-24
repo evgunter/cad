@@ -6324,16 +6324,15 @@ mod tests {
     #[test]
     fn a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it() {
         // Pinned red: the pcurve pass reports the split circle's image,
-        // which the wall misses at the cap of its chain at this ε, ahead
-        // of the pillow's unminted face
+        // whose refinement on the wall runs out at this ε, ahead of the
+        // pillow's unminted face
         // (`work/pcert/main-red-a-fan-mev-plane-x-nurbs-row-escalates-its-general-lane-at-1e-12`).
         test_utils::pinned_red::row(
             Tol::witness().eps(),
             &[test_utils::least_eps()],
             "the fan mev split",
             &[
-                "FittedCertificate { limb: Some(ImageMiss)",
-                "at the cap of the chain",
+                "WallImage(Spent(",
                 "Pcurve { finding: Unminted",
             ],
             a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it_row,

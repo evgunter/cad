@@ -1756,7 +1756,7 @@ fn a_carrier_off_a_folded_wall_is_refused_at_its_nearest_sheets_distance() {
 /// above, the carrier is within the band's zero of the ridge, which the
 /// reading door reads as a foot on that alone
 /// ([`crate::stopped_foot::foot`]): the path follows the ridge, and the
-/// image still misses it at its cap. At the least ε that carrier is
+/// image still misses it when its knots run out. At the least ε that carrier is
 /// `7e-13` m up and is imaged, as it is owed, within the band's zero of
 /// itself all along. On [`apex_wall`], a line from the
 /// apex up the triangle's middle is refused beside the apex, where every
@@ -1806,7 +1806,7 @@ fn a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read() {
         }
     } else {
         assert!(
-            matches!(within, Err(ImageRefusal::Miss(_))),
+            matches!(within, Err(ImageRefusal::Spent(_))),
             "a twentieth of the band's far edge above the ridge: {within:?}"
         );
     }
@@ -1890,9 +1890,12 @@ fn a_periodic_carrier_is_entered_at_the_middle_of_its_period() {
 /// miss of half the band's zero, inside the band and past the image's
 /// share of it, is refused in limb 2's words.
 ///
-/// These are the functions that decide the ends; the carriers that reach
-/// them are [`a_path_with_more_corners_than_the_image_holds_knots_is_out_of_knots`]'s
-/// and [`an_image_that_misses_at_its_finest_is_no_cap`]'s.
+/// These are the functions that decide the ends. The carrier that spends
+/// the knots is [`a_path_with_more_corners_than_the_image_holds_knots_is_out_of_knots`]'s.
+/// No carrier here reaches the floor: a chain starts from spans of an
+/// eighth or the carrier's own, 24 halvings leave them far wider than two
+/// adjacent `f64`s, and breaks nearer than `CREASE_SNAP` are one. It takes
+/// a span that starts near that width and still misses.
 #[test]
 fn a_build_that_still_misses_ends_at_the_floor_before_its_caps() {
     use crate::carrier_image::{IMAGE_KNOTS, IMAGE_ROUNDS, ImageRefusal, Stuck, Work, at_floor};
