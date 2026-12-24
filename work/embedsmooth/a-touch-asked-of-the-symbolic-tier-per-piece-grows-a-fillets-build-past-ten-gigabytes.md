@@ -2,10 +2,12 @@
 id: a-touch-asked-of-the-symbolic-tier-per-piece-grows-a-fillets-build-past-ten-gigabytes
 kind: issue
 title: The whole-edge contact reader asks a touch of the symbolic tier piece by piece, so a fillet at Sym<Interval> that built in 1 GB passes 5 GB unfinished, and the composed tour's rows take the nightly's runners
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
+closed: 2026-12-24
+pr: 10178
 branch: embedsmooth/contact-asks-the-tier-once
 ---
 
@@ -53,7 +55,9 @@ Done when `spine` and `box` are back near 1 GB, and `lanes` and `zero-width` nea
 
 Reproduce, with an eye on the process's memory: `cargo nextest run -p editor-core --ignore-default-filter -E 'test(=a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair)'` at `48ce8e0285` and at `cee484d9fd` (default ε; the quickest of the four).
 
-## Repaired at these rows' widths by PR 10178
+## Closed
+
+Closed by PR 10178, at these rows' widths.
 
 Timed per decision on `box`, the numbers read every touch Zero, and the tier was then asked whether the Zero is an identity, which only marks it proven. It answered no, at about 110 s and 690 MB for each of the eight first-cut pieces; none was halved. The form is the hull bound's nested maximum over a piece's coefficients. A contact margin is now decided as a bound (`Margin::hull_bound`): on its number, then on its expression's first-order enclosure, and by the identity test only where neither decides.
 
@@ -64,6 +68,13 @@ CPU time and peak resident memory on one box, at `48ce8e0285` and at the PR's he
 | `box` | 676 s, 1.25 GB | 713 s, 1.26 GB |
 | `spine` | 1577 s, 1.35 GB | 1729 s, 1.22 GB |
 
-On hosted runners `zero-width` passes in 697 s (probe 51407662455) and `lanes` in 356 s (probe 51413736242, on a main that has PR 10097, whose absence had left `lanes` red).
+Hosted, each row metered in its own process (probe 51455521069, on `f2cb455816`'s code), wall time and peak resident memory:
 
-**Left before this closes:** the peak memory of `lanes` and `zero-width`. `lanes`, run alone under a 5 GB limit on its address space, ran out at 1,089 s of CPU with 4.3 GB resident, so its peak is above that; it was 5.4 GB before PR 9514. Probe 51455521069 (branch `embedsmooth/contact-asks-the-tier-once-peak-probe`) reads both peaks: each row panics on purpose with "ROW GREEN" and its peak. A wider parameter than these rows hold is `a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes`.
+| row | before | after |
+|---|---|---|
+| `lanes` | 485 s, 5.4 GB | 261 s, 5.42 GB (5,420,588 kB) |
+| `zero-width` | 707 s, 5.4 GB | 519 s, 5.65 GB (5,645,448 kB) |
+
+The "before" figures are this row's own, from another machine. `lanes` had been red at `curve_face_stretch_order` in an earlier probe, main's red that PR 10097 repairs.
+
+A wider parameter than these rows hold is `a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes`.
