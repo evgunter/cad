@@ -71,7 +71,18 @@ fn cross_solve(rows: [Vec3<f64>; 3], rhs: [f64; 3]) -> Vec3<f64> {
 /// the longest length that the solve reads. The second is needed near a
 /// coordinate plane, where that one coordinate goes on closing in, by
 /// steps that each still shrink, after the lengths of the solve have
-/// stopped changing. `None` where neither happens while the steps are
+/// stopped changing.
+///
+/// `reach` is taken where the solve starts, since `x` moves by no more
+/// than some `length` from there. A lost step is under half the spacing
+/// of the numbers at `reach`, which is as closely as a point so far out,
+/// or its offset from a support so far off, is held at all: far from the
+/// origin the solve ends no coarser than the points it is given, and
+/// [`SETTLED`] still holds the step to `length` for a small feature
+/// there. The certificate takes neither on trust: it bounds how far the
+/// fit is from the spine itself.
+///
+/// `None` where neither happens while the steps are
 /// shorter than [`SETTLED`] of `length`, the size of what is solved.
 fn newton(
     mut x: Point3<f64>,
