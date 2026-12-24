@@ -1350,6 +1350,8 @@ suits the slot. How variables are stored is
     along the profile's +z, and its left along the direction `heading`
     names in the profile's plane.
 - *Spaces:* `Space`, a coordinate system ([placement.spaces]).
+- *Text:* `Text`, a string; and `Font`, the font file that it is drawn
+  with ([variables.text]).
 - *Selections* of a shape: one cell of a body (`Face`, `Edge`,
   `Vertex`), or the set of them a slot reads (`Faces`, `Edges`).
 
@@ -1357,7 +1359,41 @@ suits the slot. How variables are stored is
 ([units]) and optionally a distribution) or **defined**: by an `Expr`
 over other variables, by a selection of a `Body` variable, as a read of
 a body (a source, a pick), or as an output of an operation. Poses are
-only defined, and spaces only minted.
+only defined, spaces only minted, and a `Text` only free. A
+`Font` is free, or is read from another document ([variables.elsewhere]).
+
+**A value from another document.** `[variables.elsewhere]` What many
+documents share is stated once, in a document of its own, and the others
+refer to it: a variable may be defined as a read of a named value of
+another document, by a `DocRef` and under its pin ([assemblies.pins]). So
+an edit there changes nothing here until the pin is moved, which is a
+recorded edit. The value read is one that means the same wherever it is
+read, so a pose or a selection is not one, and a body comes through an
+instance. *Today's kinds* are a `Font` and a row of a table of threads.
+The program ships some such documents, the standard tables among them,
+and a document that reads one builds without a folder. *Not yet*
+(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`,
+`work/newverbs/a-thread-cannot-be-authored.md`).
+
+**Text.** `[variables.text]` A string means what its font says it means,
+and it goes on meaning that until someone edits the font. So a `Font` is
+a real font file together with the exact version of the library that
+reads it, and the kernel states no rule of its own for spacing, joined
+letters or a script. A document holds its font, cut down to the
+characters that its author asks for, or reads one from another document.
+Nothing looks for a font on the machine. A character that the font does
+not have refuses, by name.
+
+*Today's means* is a font reader: a font library built as a WebAssembly
+file that is handed the font and the string and can reach nothing else.
+It is named by its hash and run by an interpreter, so its version is not
+the kernel's, and its answer is the same on every machine. The program
+runs only readers that this project has published, since anything
+Turing-complete stays out of a document ([recipe]).
+
+A letter's outline is built as the font states it and never fitted
+([surfaces]). *Not yet*
+(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`).
 
 **No dimensioned literal.** `[variables.literals]` A dimensioned literal
 stands nowhere, neither in a slot nor inside a formula, because a

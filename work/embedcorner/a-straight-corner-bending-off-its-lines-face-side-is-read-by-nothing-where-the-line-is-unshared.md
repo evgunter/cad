@@ -33,3 +33,7 @@ A design decision, then a unit, in one of two forms:
 - the one-run reading at an unshared share, its zero the vertex.
 
 Either way, `corner_of` would then read the wall the other bends onto, rather than the straight one, at `Alone` and `Nothing`. No measured ask is known to need it: the fix pass of PR 9076 breaks down that unit's refused line reads by cause.
+
+## 2026-12-23: read at a vertex shared alone, by the pieces
+
+At a vertex shared alone the corner is now read in two pieces, cut by a ray into the face (`present_cut_corner`, `cut_apart`), whichever way the arc bends, so a partner that leaves the vertex along no ray of the face is parted there. What is left: a partner tied to the rim's own ray, and the case with nothing shared.
