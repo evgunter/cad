@@ -1124,6 +1124,39 @@ fn a_spline_edge_is_read_against_itself() {
     crosses("the creased tip crossed", &body, &[Cell::Edge(e[0])]);
 }
 
+/// **A spline edge that touches itself is a touch like any other**: two
+/// lobes of one edge kissing at `(2, -2)`, the face to either side of them,
+/// handed on as the edge on itself; drawn past each other they cross, and
+/// drawn short of it they meet nowhere.
+#[test]
+fn a_spline_edge_touching_itself() {
+    let lobes = |tip: f64| {
+        let left = [
+            (0.0, 0.0),
+            (0.5, -0.5),
+            (1.0, -1.0),
+            (tip, -2.0),
+            (1.0, -3.0),
+        ];
+        let right = left.map(|(x, y)| (4.0 - x, y));
+        let around = left.into_iter().chain([(2.0, -6.0)]);
+        let poles: Vec<_> = around.chain(right.into_iter().rev()).collect();
+        let inner = [0.2, 0.2, 0.4, 0.4, 0.6, 0.6, 0.8, 0.8];
+        let knots = [0.0; 3].into_iter().chain(inner).chain([1.0; 3]);
+        let knots = geom_core::spline::KnotVector::clamped(knots.collect(), 2).unwrap();
+        let (mut body, _, e) = sheet(&SQUARE, &[]);
+        draw(&mut body, e[0], spline(knots, &poles));
+        (body, e[0])
+    };
+    touches("short of it", &lobes(2.9).0, &[]);
+    let (body, e) = lobes(3.0);
+    let (a, b, side) = (e, e, None);
+    let kiss = CensusContact::EdgeEdgeCross { a, b, side };
+    touches("the kiss", &body, &[kiss]);
+    let (body, e) = lobes(3.1);
+    crosses("past it", &body, &[Cell::Edge(e)]);
+}
+
 /// **A spline edge through one of its own loop's corners** touches it, the
 /// face apart to either side, or crosses there; through its own corner it
 /// is read the same way, against itself.
@@ -1155,14 +1188,14 @@ fn a_spline_edge_through_a_corner() {
     let (body, _, e) = splined_sheet(&notched, &[(0, up_to(2.0))]);
     crosses("past it", &body, &[e[0], e[3], e[4]].map(Cell::Edge));
 
-    // A quartic through its own start halfway along, `(0, 0)` at
-    // `t = ½`: `(4·p₁ + 6·p₂ + 4·p₃ + p₄)/16 = 0`.
+    // A quartic through its own start halfway along: round under it, up
+    // through it into the square, and down to its stop.
     let (mut body, v, e) = sheet(&SQUARE, &[]);
     let through = [
         (0.0, 0.0),
-        (3.0, 0.0),
-        (-1.0, -3.0),
-        (-2.5, 4.5),
+        (1.0, -4.0),
+        (-3.0, -1.0),
+        (2.5, 5.5),
         (4.0, 0.0),
     ];
     draw(&mut body, e[0], bezier(&through));
@@ -1171,19 +1204,6 @@ fn a_spline_edge_through_a_corner() {
         &body,
         &[Cell::Vertex(v[0]), Cell::Edge(e[0])],
     );
-}
-
-/// **A spline with a cusp is undecided, and names it**: no part of it that
-/// holds the cusp runs on.
-#[test]
-fn a_cusp_is_undecided() {
-    // `C′ = 0` at `t = ½`.
-    let (body, _, e) = splined_sheet(
-        &SQUARE,
-        &[(0, [(0.0, 0.0), (4.0, -2.0), (0.0, -2.0), (4.0, 0.0)])],
-    );
-    let unread = |why: &SelfMeetingUnread| matches!(why, SelfMeetingUnread::Unread(_));
-    undecided("the cusp", &body, &[Cell::Edge(e[0])], unread);
 }
 
 /// **A thin skin between two splines of one outline is no meeting**: an

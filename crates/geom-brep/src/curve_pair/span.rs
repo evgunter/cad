@@ -1164,7 +1164,7 @@ impl<'a, T: Decide> Span<'a, T> {
         ts
     }
 
-    /// The parameter of the span nearest `t`, `t` named on the span's own turn.
+    /// The parameter of the span nearest `t`, named on the span's own turn.
     pub(super) fn held_param(&self, t: T) -> T {
         self.hold(self.branch(t))
     }

@@ -941,8 +941,8 @@ fn a_copy_run_back_on_another_net_is_no_run() {
 /// **A pair that runs together on two nets is refused before the
 /// bisection**, naming no more than its ends and points between: a straight
 /// spline on a line, on one longer than it, and on itself at another
-/// degree. A wave crossing the line many times is no run, and reads every
-/// crossing. Red where [`super::walk`]'s run reading is dropped (the walk
+/// degree.
+/// Red where [`super::walk`]'s run reading is dropped (the walk
 /// ends at its budget, with a meeting for each piece about the run).
 #[test]
 fn a_run_on_two_nets_is_refused_before_the_bisection() {
@@ -966,17 +966,73 @@ fn a_run_on_two_nets_is_refused_before_the_bisection() {
             assert!(refused.found.len() < 12, "{label}: {:?}", refused.found);
         }
     }
-    let poles = (0..=16_u32)
-        .map(|k| {
-            let height = match k {
-                0 | 16 => 0.0,
-                _ if k % 2 == 1 => 0.05,
-                _ => -0.05,
-            };
-            at([f64::from(k) / 16.0, height, 0.0])
-        })
-        .collect();
-    let wave = spline::<f64>(2, poles, &[1.0; 17]);
-    let met = meet(&whole(&wave), &Span::new(&line, (0.0, 1.0)), band()).unwrap();
-    assert_eq!(met.points.len(), 16, "{:?}", met.points);
+}
+
+/// **A pair near all along is read by the walk** where a point of it stands
+/// off the zero band: a wave through a line, whether it leaves the band by
+/// far or by a hundred escalations; two straight spans end to end, one's
+/// carrier running on along the other's; and a crossing of two spans a few
+/// bands long. Each reads its meetings, near everywhere else as it may be.
+/// Red where [`super::walk`]'s run reading reads the points about a run and
+/// not all of it, or a foot off its span.
+#[test]
+fn a_pair_near_all_along_is_read_by_the_walk() {
+    let straight = |from: [f64; 2], to: [f64; 2]| {
+        let ends = [from, to].map(|[x, y]| at([x, y, 0.0]));
+        spline::<f64>(1, ends.to_vec(), &[1.0; 2])
+    };
+    let line = straight([0.0, 0.0], [1.0, 0.0]);
+    let count = |a: &Curve3<f64>, b: &Curve3<f64>| {
+        meet(&whole(a), &whole(b), band()).map_or_else(|r| Err(r.fault), |met| Ok(met.points.len()))
+    };
+    for height in [0.05, 2e-6] {
+        let poles = (0..=16_u32)
+            .map(|k| {
+                let y = match k {
+                    0 | 16 => 0.0,
+                    _ if k % 2 == 1 => height,
+                    _ => -height,
+                };
+                at([f64::from(k) / 16.0, y, 0.0])
+            })
+            .collect();
+        let wave = spline::<f64>(2, poles, &[1.0; 17]);
+        assert_eq!(count(&wave, &line), Ok(16), "a wave {height} high");
+    }
+    let on = straight([1.0, 0.0], [2.0, 0.0]);
+    assert_eq!(count(&line, &on), Ok(1), "end to end");
+    let short = straight([-3e-8, -3e-8], [3e-8, 3e-8]);
+    let over = straight([-3e-8, 3e-8], [3e-8, -3e-8]);
+    assert_eq!(count(&short, &over), Ok(1), "a few bands long");
+}
+
+/// **A spline is cut into parts that each run on**: an arch is one, a
+/// spline that loops over itself several, end to end over its whole span,
+/// and one with a crease is cut there. A cusp is in no part, and the cutting
+/// says so. Red where the parts skip a stretch, or a part turns back.
+#[test]
+fn a_spline_is_cut_into_parts_that_run_on() {
+    let parts = |c: &Curve3<f64>| super::parts_that_run_on(&whole(c), band()).ok();
+    let drawn = |poles: [[f64; 2]; 4]| {
+        let poles = poles.map(|[x, y]| at([x, y, 0.0]));
+        spline::<f64>(3, poles.to_vec(), &[1.0; 4])
+    };
+    let arch = drawn([[0.0, 0.0], [1.0, 0.5], [3.0, 0.5], [4.0, 0.0]]);
+    assert_eq!(parts(&arch), Some(vec![(0.0, 1.0)]));
+    let looped = drawn([[0.0, 0.0], [6.0, -3.0], [-2.0, -3.0], [4.0, 0.0]]);
+    let cut = parts(&looped).unwrap();
+    assert!(cut.len() > 2, "{cut:?}");
+    assert_eq!((cut[0].0, cut[cut.len() - 1].1), (0.0, 1.0));
+    assert!(cut.windows(2).all(|w| w[0].1 == w[1].0), "{cut:?}");
+    for &(l, r) in &cut {
+        let way = looped.deriv(0.5 * (l + r));
+        let on = |k: u32| looped.deriv(l + (r - l) * f64::from(k) / 16.0).dot(way) > 0.0;
+        assert!((0..=16).all(on), "({l}, {r}) turns back");
+    }
+    let corners = [[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [2.0, 0.0, 0.0]].map(at);
+    let creased = spline::<f64>(1, corners.to_vec(), &[1.0; 3]);
+    assert_eq!(parts(&creased), Some(vec![(0.0, 0.5), (0.5, 1.0)]));
+    // `C′ = 0` at the middle.
+    let cusped = drawn([[0.0, 0.0], [4.0, -2.0], [0.0, -2.0], [4.0, 0.0]]);
+    assert_eq!(parts(&cusped), None);
 }

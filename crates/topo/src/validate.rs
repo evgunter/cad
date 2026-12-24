@@ -11100,10 +11100,13 @@ impl<T: Real> Sector<T> {
         }
     }
 
-    /// Whether `d` is one of this sector's own two sides: it lies on its
-    /// bound, where a seam's two uses of one edge put it.
+    /// Whether `d` is one of this corner's own two sides: it lies on its
+    /// bound, where a seam's two uses of one edge put it. A half-edge
+    /// leaves its vertex once, and a pass through its inside is another
+    /// place on it.
     fn bounded_by(&self, d: &SectorSide<T>) -> bool {
-        self.sides.iter().any(|own| own.he == d.he)
+        let leaves = |side: &SectorSide<T>| matches!(side.from, SideFrom::Vertex(_));
+        leaves(d) && (self.sides.iter()).any(|own| leaves(own) && own.he == d.he)
     }
 
     /// The rest of the plane about the place: what the pass leaves out.
@@ -11330,16 +11333,19 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
         let vertex = match (x.from, y.from) {
             (SideFrom::Vertex(vx), SideFrom::Vertex(vy)) if vx == vy => vx,
             _ if self.one_point_key(x, y) => return Ok(RayPair::Unread),
-            _ if tie::both_straight(&lx, &ly) => {
+            _ if x.edge != y.edge && tie::both_straight(&lx, &ly) => {
                 let run = crate::census::line_overlap(self.body, x.edge, y.edge, band);
                 return Ok(run.map_or(RayPair::Unread, |_| RayPair::Along));
             }
             _ => {
                 return match tie::read_tie(&lx, &ly, None, band) {
                     Ok(found) => turned(&found),
+                    // Two places on one edge: its overlap with itself says
+                    // nothing of how the two part.
                     Err(crate::TieRefused::CurveAlike)
-                        if crate::census::curved_overlap(self.body, x.edge, y.edge, band)
-                            .is_some() =>
+                        if x.edge != y.edge
+                            && crate::census::curved_overlap(self.body, x.edge, y.edge, band)
+                                .is_some() =>
                     {
                         Ok(RayPair::Along)
                     }

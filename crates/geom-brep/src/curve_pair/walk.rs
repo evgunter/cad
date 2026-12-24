@@ -12,10 +12,10 @@
 //! parameters in common are walked whole. Copies of one curve on two nets
 //! (reversed, or with a knot inserted), two copies of one periodic cubic, a
 //! closed spline read from two starts, and a closed spline with no ends
-//! against a span of it with ends are not read so: where the ends and points
-//! between them show the one along the other within the band, the walk stops
-//! before the bisection with the refusal its budget would give
-//! ([`runs_in_band`]).
+//! against a span of it with ends are not read so. Where a few pieces show
+//! the one on the other all along a run, the walk stops before the bisection
+//! with the refusal its budget would give ([`runs_on`]); a run whose two
+//! parameters do not keep step spends the budget.
 //!
 //! **Ends first, then candidates.** Each span's ends are read against the
 //! other span at each of their feet there. Then each span's middle, and the
@@ -112,7 +112,7 @@
 
 use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
-use geom_core::bisect::{Step, bisect};
+use geom_core::bisect::{Budget, Step, bisect, bisect_within};
 use geom_core::k_stats::{Pick, choose, decide, decide_reported, straddle};
 use geom_core::{Band, Decide, Margin, Point3, Sign, SupSpeed, Vec3};
 
@@ -145,8 +145,10 @@ geom_core::decisions! {
         SpanOrder,
         /// Two pieces stand apart.
         Clear,
-        /// A point is farther along a run than a touch reaches.
+        /// A run of one span lies on the other.
         Run,
+        /// A run is longer than the meetings at its ends are wide.
+        RunLength,
         /// Two splines are one over an interval.
         OneSpline,
         /// A basis function's support meets the interval.
@@ -1307,60 +1309,59 @@ fn one_spline_run_back<T: geom::StoresFoot>(
     }
 }
 
-/// The shares of a stretch [`runs_in_band`] reads: the multiples of the
-/// golden ratio's fraction, which no evenly spaced crossings fall on.
-const RUN_SHARES: [f64; 16] = {
-    let mut shares = [0.0; 16];
-    let (mut k, mut at) = (0, 0.0);
-    while k < 16 {
-        at += 0.618_033_988_749_894_9;
-        if at >= 1.0 {
-            at -= 1.0;
-        }
-        shares[k] = at;
-        k += 1;
-    }
-    shares
-};
+/// The pieces [`runs_on`] reads of a run: enough for two spans whose
+/// parameters keep step, which one piece shows, and for a run some tens of
+/// touches long.
+const RUN_PIECES: usize = 64;
 
-/// **Whether `a` looks to run along `b` within the band for a length**,
-/// where the bisection has no answer to give: every piece there reads in
-/// band down to the floor, and the walk ends at its budget. A run starts and
-/// stops at an end of one span or the other, so it is a stretch of `a`
-/// between two of `ends`, the parameters on it of its own ends and of the
-/// feet of `b`'s. It is one where none of [`RUN_SHARES`] of it is clear of
-/// `b`, one of them farther from its start than two curves that touch once
-/// stay within the band (`√(2ρ·escalate)` to each side, some twenty-three
-/// `floor`s in all).
+/// **Whether `a` runs on `b` for a length**, every point of the run shown
+/// within the band's zero of `b`, between two of `ends`: a parameter on each
+/// span for each end of either and its feet on the other, held to it, since a
+/// run starts and stops at an end.
 ///
-/// It is a reading of points, so a pair that weaves within the band at all
-/// of them is taken for a run: that refuses a pair the walk might have
-/// read, and passes none.
-fn runs_in_band<T: Decide>(
+/// **Such a pair is refused, whatever else its spans do**, so the bisection
+/// has nothing to add. The run's two ends are meetings, farther apart than a
+/// ring joins. However many more are found between them, some two next along
+/// `a` have the point halfway between them within the zero band of `b`, and
+/// two meetings that no point parts are one stretch's (`stretches`).
+///
+/// **What shows it.** `u ∈ [0, 1]` runs both spans' parameters in step from
+/// one end of the run to the other. `D(u)`, the way from the one point to
+/// the other, falls off its chord over a piece by at most the two
+/// accelerations' `|C″|·h²/8`, so it is no longer than at the piece's ends
+/// and that. A middle off the zero band answers `false`, as does a run past
+/// [`RUN_PIECES`]: `false` claims nothing, and the walk reads the pair.
+fn runs_on<T: Decide>(
     a: &Read<'_, '_, T>,
     b: &Read<'_, '_, T>,
-    ends: &[T],
-    floor: T,
+    ends: &[(T, T)],
     band: Band,
 ) -> bool {
-    let mut touch = band.escalate_width().at::<T>();
-    if geom_core::is_finite_length(floor) {
-        touch = touch.max(floor);
-    }
-    let touch = touch * T::from_f64(32.0);
-    let at = |t: T| a.curve().eval(t);
-    let run = |(x, y): (T, T)| {
-        let samples = RUN_SHARES.map(|share| x + (y - x) * T::from_f64(share));
-        let long = |&t: &T| {
-            let past = (at(t) - at(x)).norm() - touch;
-            surely(PairWalkRead::Run, past, band, Sign::Positive)
-        };
-        let beside =
-            |&t: &T| !matches!(near_runs(b.span, at(t), band), Ok(runs) if runs.is_empty());
-        samples.iter().any(long) && samples.iter().all(beside)
+    let zero = |gap: T| surely(PairWalkRead::Run, gap, band, Sign::Zero);
+    let runs = |(s0, t0): (T, T), (s1, t1): (T, T)| {
+        let (ds, dt) = (s1 - s0, t1 - t0);
+        let on_a = |u: T| a.curve().eval(s0 + ds * u);
+        let long = (on_a(T::one()) - on_a(T::zero())).norm()
+            - band.escalate_width().at::<T>() * T::from_f64(4.0);
+        if !surely(PairWalkRead::RunLength, long, band, Sign::Positive) {
+            return false;
+        }
+        let gap = |u: T| (on_a(u) - b.curve().eval(t0 + dt * u)).norm();
+        let bend = (a.accel * ds.powi(2) + b.accel * dt.powi(2)) * T::from_f64(0.125);
+        let mut budget = Budget::new(RUN_PIECES);
+        let walk = bisect_within([(T::zero(), T::one())], &mut budget, |(l, r)| {
+            let m = geom::mid_param(l, r);
+            if zero(gap(l).max(gap(r)) + bend * (r - l).powi(2)) {
+                Step::Settled
+            } else if zero(gap(m)) {
+                Step::Halve([(l, m), (m, r)])
+            } else {
+                Step::Stop(())
+            }
+        });
+        matches!(walk, Ok(None))
     };
-    let ends: Vec<T> = ends.iter().map(|&t| a.span.held_param(t)).collect();
-    (ends.iter().enumerate()).any(|(k, &x)| ends[k + 1..].iter().any(|&y| run((x, y))))
+    (ends.iter().enumerate()).any(|(k, &x)| ends[k + 1..].iter().any(|&y| runs(x, y)))
 }
 
 /// [`meet`] for two spans that share no run of one spline: the ends, the
@@ -1382,18 +1383,17 @@ fn walked<T: geom::StoresFoot>(
         shared: None,
         beside: Box::default(),
     };
-    let mut ends_on_a = Vec::new();
+    let mut ends = Vec::new();
     // Each span's ends against the other, first: none of an endless one.
     for (r, other, first) in [(&ra, &rb, true), (&rb, &ra, false)] {
         for (t, q) in r.span.ends() {
             let Ok(feet) = polished_feet(other, q, band) else {
                 return Err(exhausted(found));
             };
-            if first {
-                ends_on_a.push(t);
-            } else {
-                ends_on_a.extend(&feet);
-            }
+            ends.extend((feet.iter()).map(|&foot| {
+                let foot = other.span.held_param(foot);
+                if first { (t, foot) } else { (foot, t) }
+            }));
             found.offer(
                 (a, b),
                 (q, super::Root::Own),
@@ -1425,11 +1425,10 @@ fn walked<T: geom::StoresFoot>(
             band,
         );
     }
-    let floor = floor(&ra, &rb, band);
-    if runs_in_band(&ra, &rb, &ends_on_a, floor, band) {
+    if runs_on(&ra, &rb, &ends, band) {
         return Err(exhausted(found));
     }
-    let floor = Some(floor);
+    let floor = Some(floor(&ra, &rb, band));
     let walk = bisect(
         [(Piece::whole(a.params()), Piece::whole(b.params()))],
         |(pa, pb)| -> Step<(Piece<T>, Piece<T>), core::convert::Infallible> {
