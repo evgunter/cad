@@ -60,7 +60,7 @@ fn a_face_across_its_walls_seam_has_its_volume() {
                 == 2,
         "every row is the placed copy: {middles:?}"
     );
-    for cuts in [(0.3, 0.95), (0.05, 0.95), (0.25, 0.5), (0.0, 0.5)] {
+    for cuts in [(0.3, 0.95), (0.05, 0.6), (0.25, 0.5), (0.0, 0.5)] {
         measures(&barrel(1.0, 0.0), cuts, 1e-12);
     }
 }
