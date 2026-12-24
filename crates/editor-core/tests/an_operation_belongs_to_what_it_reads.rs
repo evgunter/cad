@@ -328,8 +328,8 @@ fn a_part_that_is_being_built_holds_only_its_instances() {
             assert!(run.stand(instance).is_ok());
         }
     });
-    // Priced by each run, and built by one.
-    assert_eq!(held.asked.load(Ordering::SeqCst), 3);
+    // Priced once and built once, for both runs.
+    assert_eq!(held.asked.load(Ordering::SeqCst), 2);
 }
 
 /// **A run that is given up places what it had running, and begins nothing
