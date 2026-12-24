@@ -25,5 +25,13 @@ which the cap's corner makes, and not of the crease. So a crease that closes
 at a vertex where the rims leave along different rays, or where one face's
 rim is no edge of a corner tier 3 ties, is not read, and spends its budget.
 
-No body is known to reach that. With the closing end kept for these creases
+Three more cells beside such a vertex are not read, whatever tier 3 keeps,
+and split:
+
+- the crease is a curve of either face's chart, and no side of its
+  rectangle;
+- the cell's zero is the vertex alone, or a corner there;
+- the cell is near a second edge that the two faces share.
+
+No body is known to reach any of these. With the closing end kept for these creases
 the arm would ask for it in place of the tie.

@@ -1092,18 +1092,25 @@ fn a_closing_cell_across_a_crease_of_the_net_is_not_read() {
 
 /// **Walls the quadric does not part at the crease's end refuse at once, where
 /// they are tangent there**: two of one curvature, over any cell, as no
-/// smaller one reads the point otherwise. Where they open at the end by an
-/// angle, a smaller cell may be read at first order, and the pair is left to
-/// it. Red if the end is not asked alone, or their tangency is not.
+/// smaller one reads the point otherwise. Walls that open there by an angle,
+/// against their bends, are left to a smaller cell, which may read them at
+/// first order: they cross four tenths out, and not before. Red if the end is
+/// not asked alone, or their tangency is not.
 #[test]
 fn a_pair_the_creases_end_does_not_part_refuses_at_once_where_it_is_tangent() {
-    for (opens, want) in [(0.0, EndRead::Never), (0.1, EndRead::Undecided)] {
-        let b = with(bent(1.0), (1, 0), -opens);
+    for (what, b, want) in [
+        ("of one curvature", bent(1.0), EndRead::Never),
+        (
+            "open by an angle",
+            with(bent(0.5), (1, 0), 0.1),
+            EndRead::Undecided,
+        ),
+    ] {
         for cell in [1.0, 1e-2, 1e-4] {
             assert_eq!(
                 read_closed(&bent(1.0), &b, cell, cell),
                 [want; 2],
-                "open by {opens}, over a cell {cell} wide"
+                "{what}, over a cell {cell} wide"
             );
         }
     }
