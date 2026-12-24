@@ -133,21 +133,21 @@ mod driven {
             .expect("a number")
     }
 
-    /// Every face the picture shows on a coarse grid, once each.
-    fn faces(d: &mut Driver) -> Vec<(RecipeNodeId, String, Pos2)> {
-        let mut found: Vec<(RecipeNodeId, String, Pos2)> = Vec::new();
+    /// Where the picture shows a face of `node`, a cap where `cap`, first
+    /// on a coarse grid.
+    fn face_at(d: &mut Driver, node: RecipeNodeId, cap: bool) -> Pos2 {
         for (x, y) in (1..24).flat_map(|x| (3..22).map(move |y| (x, y))) {
             let at = (d.in_viewport(x as f32 / 24.0, y as f32 / 24.0)).expect("the viewport");
             d.move_to(at);
             d.step(Vec::new());
-            if let Some(viewer::session::Hovered::Face(face)) = d.session().hover() {
-                let name = format!("{:?}", face.name.path);
-                if !found.iter().any(|(n, f, _)| *n == face.node && *f == name) {
-                    found.push((face.node, name, at));
-                }
+            if let Some(viewer::session::Hovered::Face(face)) = d.session().hover()
+                && face.node == node
+                && format!("{:?}", face.name.path).contains("Cap") == cap
+            {
+                return at;
             }
         }
-        found
+        panic!("a face: {}", d.dump())
     }
 
     /// `(document, copy)`: the left block's copy with two mates to the
@@ -156,15 +156,7 @@ mod driven {
         let tol = pncad::tolerance::witness();
         let (doc, _, copies) = viewer::test_support::two_blocks_apart(tol);
         let mut d = on(label, Some(doc));
-        let on_copy = |d: &mut Driver, copy, cap: bool| {
-            let shown = faces(d);
-            (shown
-                .iter()
-                .find(|(n, f, _)| *n == copy && f.contains("Cap") == cap))
-            .unwrap_or_else(|| panic!("a face: {shown:?}"))
-            .2
-        };
-        let tops = copies.map(|copy| on_copy(&mut d, copy, true));
+        let tops = copies.map(|copy| face_at(&mut d, copy, true));
         click(&mut d, "the copy of left");
         presses(&mut d, &["Assemble", "Place…"]);
         for at in tops {
@@ -172,7 +164,7 @@ mod driven {
         }
         click(&mut d, "add a mate");
         for copy in copies {
-            let at = on_copy(&mut d, copy, false);
+            let at = face_at(&mut d, copy, false);
             pick(&mut d, at);
         }
         (d, copies[0])
@@ -229,6 +221,8 @@ mod driven {
         if d.click("Commit projection", 0).is_ok() {
             d.settle().expect("settles");
         }
+        let waits = "“2.5” is not entered at instance: type a count it takes";
+        assert!(said(&d).contains(waits), "{}", d.dump());
         let made = d.session().history().len() - steps;
         assert!(
             made == 0 || said(&d).contains("2.5"),
