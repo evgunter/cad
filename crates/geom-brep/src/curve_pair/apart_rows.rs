@@ -367,8 +367,13 @@ fn a_hair_between_two_knots_is_no_part() {
         one(&over(&[0.5], 3, &net[..5], vec![1.0; 5]), (0.5 - hair, 1.0));
         one(&over(&[0.5], 3, &net[..5], vec![1.0; 5]), (0.0, 0.5 + hair));
     }
-    let back = [[0.0, 0.0], [-0.1 * band().zero(), 0.0], [1.0, 0.0]];
-    one(&over(&[0.5], 1, &back, vec![1.0; 3]), (0.0, 1.0));
+    let back = [
+        [0.0, 0.0],
+        [-0.1 * band().zero(), 0.0],
+        [1.0, 0.0],
+        [2.0, 0.0],
+    ];
+    one(&over(&[0.3, 0.6], 1, &back, vec![1.0; 4]), (0.0, 1.0));
 }
 
 /// **A spline is cut in time its spans set**, and is read however many it
