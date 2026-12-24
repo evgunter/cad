@@ -253,7 +253,9 @@ fn the_edit_door_refuses_a_read_loop_through_every_spelling_of_a_pick() {
 /// **A file holding a read loop through a pick of a pick is refused at
 /// load**: the snapshot the tree before the fix wrote (its door admitted
 /// the loop the row above refuses) answers `ReadCycle`, and the sentence
-/// it prints is true: no edit on this tree writes one.
+/// it prints is true: no edit on this tree writes one. Each extrude's
+/// `slide` was added to the file by hand when the field arrived, reading
+/// a constant zero that the file held.
 #[test]
 fn a_read_loop_through_a_pick_of_a_pick_is_refused_at_load() {
     let text = include_str!("golden/a_read_loop_through_a_pick_of_a_pick.cad");

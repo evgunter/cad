@@ -426,7 +426,11 @@ id: 9cbadef3e1168f5eee5dfd3d95641497
       "17:ff2efcb465a2805e": {
         "Extrude": {
           "profile": "16:b29aed2c103464c1",
-          "distance": "1:e2382e0f27e19466"
+          "distance": "1:e2382e0f27e19466",
+          "slide": [
+            "45:8014da890bcb4519",
+            "45:8014da890bcb4519"
+          ]
         }
       },
       "28:cfd47d4a42cba14e": {
@@ -484,7 +488,11 @@ id: 9cbadef3e1168f5eee5dfd3d95641497
       "36:4081d2611ba99515": {
         "Extrude": {
           "profile": "34:76b8b326cb06355a",
-          "distance": "35:4becfb455222cffc"
+          "distance": "35:4becfb455222cffc",
+          "slide": [
+            "45:8014da890bcb4519",
+            "45:8014da890bcb4519"
+          ]
         }
       },
       "47:9275d8363b15e1ff": {
@@ -609,7 +617,11 @@ id: 9cbadef3e1168f5eee5dfd3d95641497
       "71:1ff52fad3491fae9": {
         "Extrude": {
           "profile": "69:e6e492b46cedc1ec",
-          "distance": "70:0756c71a1cef6c44"
+          "distance": "70:0756c71a1cef6c44",
+          "slide": [
+            "45:8014da890bcb4519",
+            "45:8014da890bcb4519"
+          ]
         }
       },
       "82:eee9c173f3bc8273": {
