@@ -110,8 +110,12 @@ mod a_cone_with_a_ball_or_a_cone_in_every_order;
 mod a_conical_ended_football_revolves;
 #[path = "a_continuation_spends_its_budget_past_the_gates_rounds.rs"]
 mod a_continuation_spends_its_budget_past_the_gates_rounds;
+#[path = "a_corner_between_ellipse_arcs_is_held.rs"]
+mod a_corner_between_ellipse_arcs_is_held;
 #[path = "a_corner_cut_on_a_far_wall_reads_its_sections_width.rs"]
 mod a_corner_cut_on_a_far_wall_reads_its_sections_width;
+#[path = "a_covered_curve_touching_twice.rs"]
+mod a_covered_curve_touching_twice;
 #[path = "a_crossings_path_cut_in_is_made_only_where_its_closing_is_total.rs"]
 mod a_crossings_path_cut_in_is_made_only_where_its_closing_is_total;
 #[path = "a_curve_off_its_face_at_a_build_is_the_kernels.rs"]
@@ -618,6 +622,8 @@ mod spheres_crossing_off_every_edge;
 mod spiric_faces_fuzz;
 #[path = "sym11_far_placement_rows.rs"]
 mod sym11_far_placement_rows;
+#[path = "the_cone_poses_read_elsewhere_build_through_their_door.rs"]
+mod the_cone_poses_read_elsewhere_build_through_their_door;
 #[path = "the_door_reads_seam_regions_as_tier_3_does.rs"]
 mod the_door_reads_seam_regions_as_tier_3_does;
 #[path = "the_lift_reads_one_held_line.rs"]
@@ -644,6 +650,8 @@ mod transform_nurbs_walls;
 mod trimmed_sphere_aims;
 #[path = "tube_rim_touch_rows.rs"]
 mod tube_rim_touch_rows;
+#[path = "two_loft_walls_on_one_net_read_as_one.rs"]
+mod two_loft_walls_on_one_net_read_as_one;
 #[path = "two_rims_review_probes.rs"]
 mod two_rims_review_probes;
 #[path = "two_rods_one_tilted_union.rs"]
@@ -1623,6 +1631,8 @@ mod a_boxed_motion_moves_a_finished_body;
 mod a_closed_conic_in_the_partners_face;
 #[path = "a_cone_with_a_tilted_seam.rs"]
 mod a_cone_with_a_tilted_seam;
+#[path = "a_cut_loft_unites_again.rs"]
+mod a_cut_loft_unites_again;
 #[path = "a_cylinder_and_an_annulus_pinched_along_one_circle.rs"]
 mod a_cylinder_and_an_annulus_pinched_along_one_circle;
 #[path = "a_cylinder_through_a_hole_tangent_to_its_wall.rs"]
@@ -1669,6 +1679,8 @@ mod volume_premises_over_a_box;
 #[path = "fallback_rows_review.rs"]
 mod fallback_rows_review;
 
+#[path = "a_body_with_a_ringed_spline_face_is_usable.rs"]
+mod a_body_with_a_ringed_spline_face_is_usable;
 #[path = "a_box_along_a_fillets_line_arc_junction.rs"]
 mod a_box_along_a_fillets_line_arc_junction;
 #[path = "a_cone_apex_meets_a_vertex.rs"]
