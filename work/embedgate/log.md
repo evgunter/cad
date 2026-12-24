@@ -2065,3 +2065,8 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 10:35Z **Cones: the closed form for a shared ruling isn't opened.** PR 10438 alone frees 12 of the 14 bodies that refused at a shared edge, and both taller cones; the extension of its fact frees the last two. P3 row with the branch (`embedgate/line-closed-form`, 33d6f242cc). **`Crosses(Coincidence)` on near-coaxial cone differences sharing an apex** is to be traced on the gate's tip alone, first: is it there without any open PR, and is the apex one vertex or two? PRs 10264 and 10438 are held for the first answer.
 
 2026-12-24 10:38Z **The `arc_pencil` call on PR 10175's new head: 19 of 26 node tests**, two more than without it (the 60° tee, an arc beside a far node), none lost. The seam tee and the rim near a node still stop; the lens-node lane has them.
+
+2026-12-24 10:40Z **A rod across a cone, tangent at one point: two pieces, both ruled local (H, dual, main), lens-node lane.**
+- **Two pieces of one surface at the node:** the reader of a corner between two curves takes only edges whose chart image is harmonic, and no cone. A spline edge, then the cone's chart, by 10243's argument. Same separator and order.
+- **The rod's wall against the cone's whole carrier,** read at second order about the node, where the carrier's gradient vanishes too. The README's own form (a surface as separator, the depth conceded within ε). The argument has to say how an error in the carrier's value becomes a distance where its gradient is zero.
+Order: plane against cylinder at a node, traced; the two-curve corner; walls tangent along a ruling; the rod against the cone.
