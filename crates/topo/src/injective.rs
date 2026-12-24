@@ -24746,7 +24746,7 @@ impl<'p, 'b> OnCarrier<'p, 'b> {
 /// (`the_angle_a_kept_tie_admits_is_read_as_depth`).
 ///
 /// **The vertex may be two**, up to ε apart. `of`'s edge then starts up to
-/// that far on the wrong side of `psi`, and rises across it. The depth of that
+/// that far on the wrong side of the surface, and rises across it. The depth of that
 /// is at most the distance, which is the shared point's own error and is held
 /// within ε beside the depth above, not summed with it (DESIGN
 /// `[topology.tiers]`; `crates/topo/README.md`, "The embedding question").
