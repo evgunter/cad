@@ -172,41 +172,59 @@ fn pivot_at(body: RecipeNodeId, face: &StableName, vertex: &StableName) -> Opera
     })
 }
 
-/// `def` evaluated, where a split of `body` reads it: a slide of the
-/// body's own `xy` runs along what its `role` gives.
+/// Each of `defs` evaluated, where a split of `body` reads it: a slide
+/// of the body's own `xy` runs along what its role gives.
+fn values(
+    doc: &ProfileDoc,
+    body: RecipeNodeId,
+    defs: &[(Operand, PoseRole)],
+) -> Vec<Result<PoseValue<f64>, NodeErrorKind>> {
+    let target = Operand::output(body, 0);
+    let own = editor_core::test_support::frame_on(
+        doc,
+        &target,
+        &editor_core::Frame::IDENTITY,
+        Tol::witness(),
+    );
+    let mut doc = doc.clone();
+    let mut reads = Vec::new();
+    for (def, role) in defs {
+        let tool = pose(PoseDef::Slide {
+            pose: RoleRead::through(own.clone(), PoseRole::Xy),
+            along: RoleRead::through(def.clone(), *role),
+            by: len(0.25),
+        });
+        let (next, split) = fixture::insert(
+            doc,
+            Node::Split {
+                target: target.clone().into(),
+                tool: tool.into(),
+            },
+        );
+        doc = next;
+        let Some(Node::Split { tool, .. }) = doc.node(split) else {
+            panic!("a split")
+        };
+        let Some(PoseDef::Slide { along, .. }) = doc.var(tool.read).unwrap().def().pose() else {
+            panic!("a slide")
+        };
+        reads.push(RoleRead::<VarId>::plain(along.read));
+    }
+    let ev = fixture::run(&doc, &EvalOptions::default());
+    reads
+        .into_iter()
+        .map(|read| bound_pose(&doc, &ev, OperandSlot::Tool, read, Tol::witness()))
+        .collect()
+}
+
+/// [`values`] of one definition.
 fn value(
     doc: &ProfileDoc,
     body: RecipeNodeId,
     def: &Operand,
     role: PoseRole,
 ) -> Result<PoseValue<f64>, NodeErrorKind> {
-    let own = editor_core::test_support::frame_on(
-        doc,
-        &Operand::from(body),
-        &editor_core::Frame::IDENTITY,
-        Tol::witness(),
-    );
-    let tool = pose(PoseDef::Slide {
-        pose: RoleRead::through(own, PoseRole::Xy),
-        along: RoleRead::through(def.clone(), role),
-        by: len(0.25),
-    });
-    let (doc, split) = fixture::insert(
-        doc.clone(),
-        Node::Split {
-            target: Operand::output(body, 0).into(),
-            tool: tool.into(),
-        },
-    );
-    let Some(Node::Split { tool, .. }) = doc.node(split) else {
-        panic!("a split")
-    };
-    let Some(PoseDef::Slide { along, .. }) = doc.var(tool.read).unwrap().def().pose() else {
-        panic!("a slide")
-    };
-    let read = RoleRead::<VarId>::plain(along.read);
-    let ev = fixture::run(&doc, &EvalOptions::default());
-    bound_pose(&doc, &ev, OperandSlot::Tool, read, Tol::witness())
+    values(doc, body, &[(def.clone(), role)]).remove(0)
 }
 
 /// A flag's line, side and normal, and a point of the line.
@@ -335,41 +353,48 @@ fn a_flag_lies_on_its_faces_side_of_the_edge() {
     let wall = |k: usize| cells.face(at(k, 0.0), array(run(k).cross(up)));
     let top = cells.face([0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
     let bottom = cells.face([0.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
-    let check =
-        |face: &StableName, edge: &StableName, across: &StableName, convex, want: [_; 4]| {
-            let read = flag_parts(value(&doc, body, &flag(body, face, edge), PoseRole::Line));
-            let [line, side, normal, foot] = read;
-            let [on_line, w_side, w_normal, w_line] = want;
-            assert!(close(normal, w_normal), "{face:?} looks out: {normal:?}");
-            assert!(close(side, w_side), "{edge:?}'s side: {side:?}");
-            assert!(close(line, w_line), "{edge:?} keeps the face on its left");
-            assert!(
-                (on_line - foot).cross(line).norm() < 1e-9,
-                "the flag stands on the edge: {foot:?}"
-            );
-            let made = cut(plane(body, face), plane(body, across));
-            let [c_line, c_side, c_normal, c_foot] =
-                flag_parts(value(&doc, body, &made, PoseRole::Line));
-            let s = if convex { 1.0 } else { -1.0 };
-            assert!(close(c_normal, normal) && close(c_foot, foot), "{edge:?}");
-            assert!(
-                close(c_side, side * s) && close(c_line, line * s),
-                "{edge:?}, convex {convex}: {c_side:?} beside {side:?}"
-            );
-        };
+    let mut asked = Vec::new();
     for k in 0..n {
         let (d, left) = (run(k), up.cross(run(k)));
-        let here = wall(k);
+        let here = || wall(k);
         let above = cells.edge(at(k, 1.0), array(d));
         let below = cells.edge(at(k, 0.0), array(d));
-        check(&top, &above, &here, true, [v(at(k, 1.0)), left, up, d]);
-        check(&bottom, &below, &here, true, [v(at(k, 0.0)), left, -up, -d]);
-        check(&here, &above, &top, true, [v(at(k, 1.0)), -up, -left, -d]);
         // The vertical edge at the wall's end, the next wall across it.
         let end = cells.edge(at(k + 1, 0.0), [0.0, 0.0, 1.0]);
         let convex = d.cross(run(k + 1)).z > 0.0;
-        let want = [v(at(k + 1, 0.0)), -d, -left, up];
-        check(&here, &end, &wall(k + 1), convex, want);
+        let next = [v(at(k + 1, 0.0)), -d, -left, up];
+        let on_top = [v(at(k, 1.0)), left, up, d];
+        let on_bottom = [v(at(k, 0.0)), left, -up, -d];
+        let on_wall = [v(at(k, 1.0)), -up, -left, -d];
+        asked.push((top.clone(), above.clone(), here(), true, on_top));
+        asked.push((bottom.clone(), below, here(), true, on_bottom));
+        asked.push((here(), above, top.clone(), true, on_wall));
+        asked.push((here(), end, wall(k + 1), convex, next));
+    }
+    let defs: Vec<_> = asked
+        .iter()
+        .flat_map(|(face, edge, across, ..)| {
+            let made = cut(plane(body, face), plane(body, across));
+            [flag(body, face, edge), made].map(|def| (def, PoseRole::Line))
+        })
+        .collect();
+    let mut read = values(&doc, body, &defs).into_iter().map(flag_parts);
+    for (face, edge, _, convex, [on_line, w_side, w_normal, w_line]) in asked {
+        let [line, side, normal, foot] = read.next().expect("the flag");
+        assert!(close(normal, w_normal), "{face:?} looks out: {normal:?}");
+        assert!(close(side, w_side), "{edge:?}'s side: {side:?}");
+        assert!(close(line, w_line), "{edge:?} keeps the face on its left");
+        assert!(
+            (on_line - foot).cross(line).norm() < 1e-9,
+            "the flag stands on the edge: {foot:?}"
+        );
+        let [c_line, c_side, c_normal, c_foot] = read.next().expect("the cut");
+        let s = if convex { 1.0 } else { -1.0 };
+        assert!(close(c_normal, normal) && close(c_foot, foot), "{edge:?}");
+        assert!(
+            close(c_side, side * s) && close(c_line, line * s),
+            "{edge:?}, convex {convex}: {c_side:?} beside {side:?}"
+        );
     }
 }
 
@@ -474,62 +499,85 @@ fn a_flag_or_a_pivot_its_cells_do_not_give_refuses() {
     let top = flat.face([0.0, 0.0, 0.5], [0.0, 0.0, 1.0]);
     let low = flat.edge([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
     let corner = flat.vertex([0.0, 0.0, 0.0]);
-    let fault = |on, def: Operand, role| match value(&doc, on, &def, role) {
-        Err(NodeErrorKind::PoseRead { fault, .. }) => fault,
-        other => panic!("a refused read, not {other:?}"),
-    };
     let (line, axis) = (PoseRole::Line, PoseRole::Axis);
-    let faults = [
-        fault(rod, flag(rod, &wall, &rim), line),
-        fault(rod, flag(rod, &cap, &rim), line),
-        fault(body, flag(body, &top, &low), line),
-        // The same edge's name, read out of another copy of the body.
-        fault(
-            copy,
-            pose(PoseDef::Flag {
-                face: cell(copy, &bottom),
-                edge: cell(other, &low),
-            }),
-            line,
-        ),
-        fault(body, pivot_at(body, &top, &corner), axis),
-        fault(body, pivot(body, &low), axis),
-        fault(body, pivot(body, &top), axis),
-    ];
+    let round = values(
+        &doc,
+        rod,
+        &[
+            (flag(rod, &wall, &rim), line),
+            (flag(rod, &cap, &rim), line),
+        ],
+    );
+    let flat = values(
+        &doc,
+        body,
+        &[
+            (flag(body, &top, &low), line),
+            (pivot_at(body, &top, &corner), axis),
+            (pivot(body, &low), axis),
+            (pivot(body, &top), axis),
+            (cut(plane(body, &top), plane(body, &bottom)), line),
+        ],
+    );
+    // The same edge's name, read out of another copy of the body.
+    let elsewhere = pose(PoseDef::Flag {
+        face: cell(copy, &bottom),
+        edge: cell(other, &low),
+    });
+    let elsewhere = value(&doc, copy, &elsewhere, line);
+    let faults: Vec<_> = round
+        .into_iter()
+        .chain([elsewhere])
+        .chain(flat)
+        .map(|read| read.expect_err("a refused read"))
+        .collect();
+    use NodeErrorKind::{PoseDegenerate, PoseRead as Refused};
     assert!(
         matches!(
-            &faults,
+            &faults[..],
             [
-                PoseReadFault::NotPlanar { .. },
-                PoseReadFault::NotStraight {
-                    carrier: geom::CurveKind::Circle
+                Refused {
+                    fault: PoseReadFault::NotPlanar { .. },
+                    ..
                 },
-                PoseReadFault::NotOfTheFace {
-                    read: PoseRead::Edge
+                Refused {
+                    fault: PoseReadFault::NotStraight {
+                        carrier: geom::CurveKind::Circle
+                    },
+                    ..
                 },
-                PoseReadFault::NotOfTheFace {
-                    read: PoseRead::Edge
+                Refused {
+                    fault: PoseReadFault::NotOfTheFace {
+                        read: PoseRead::Edge
+                    },
+                    ..
                 },
-                PoseReadFault::NotOfTheFace {
-                    read: PoseRead::Vertex
+                Refused {
+                    fault: PoseReadFault::NotOfTheFace {
+                        read: PoseRead::Edge
+                    },
+                    ..
                 },
-                PoseReadFault::NoPivot { .. },
-                PoseReadFault::NoPivot { .. },
+                Refused {
+                    fault: PoseReadFault::NotOfTheFace {
+                        read: PoseRead::Vertex
+                    },
+                    ..
+                },
+                Refused {
+                    fault: PoseReadFault::NoPivot { .. },
+                    ..
+                },
+                Refused {
+                    fault: PoseReadFault::NoPivot { .. },
+                    ..
+                },
+                PoseDegenerate {
+                    construction: PoseConstruction::Cut
+                },
             ]
         ),
         "{faults:?}"
-    );
-
-    let parallel = cut(plane(body, &top), plane(body, &bottom));
-    let read = value(&doc, body, &parallel, line);
-    assert!(
-        matches!(
-            read,
-            Err(NodeErrorKind::PoseDegenerate {
-                construction: PoseConstruction::Cut
-            })
-        ),
-        "{read:?}"
     );
 }
 
