@@ -804,6 +804,9 @@ pub enum WallBendError {
     /// The surface's principal curvatures can disagree in sign (a
     /// torus's inner half is a saddle), so their sum certifies no side.
     Indefinite(geom::SurfaceKind),
+    /// The surface's curvature has no reading yet, so no bend is read of
+    /// it: a spheroid's.
+    Unread(geom::SurfaceKind),
     /// The arm or the metered reading escalated.
     Lever(LeverEscalation),
 }
@@ -832,7 +835,9 @@ pub enum WallBendError {
 /// - `Cylinder`, `Cone`: developable — the curvature along the ruling
 ///   is structurally zero, so the sum IS the one bend.
 /// - `Sphere`: umbilic, both curvatures equal.
-/// - `Torus`, `Nurbs`, `Approx`: [`WallBendError::Indefinite`].
+/// - `Torus`, `Spindle`, `Nurbs`, `Approx`: [`WallBendError::Indefinite`].
+/// - `Spheroid`: both curvatures turn inward, and neither is read yet,
+///   [`WallBendError::Unread`].
 ///
 /// The margin is the displacement half the sum induces at `arm`
 /// (`Margin::sagitta` of the mean curvature, D4 ¶1): the mean is never
@@ -844,7 +849,8 @@ pub enum WallBendError {
 /// # Errors
 ///
 /// [`WallBendError::Indefinite`] for a kind whose curvature sum
-/// certifies nothing; [`WallBendError::Lever`] with predicate
+/// certifies nothing; [`WallBendError::Unread`] for one whose curvature
+/// is not read yet; [`WallBendError::Lever`] with predicate
 /// `geom_brep::EntersRead::WallBendArm` (the collapsed-arm gate) or
 /// `geom_brep::EntersRead::WallBend` (in-band or poisoned margin, e.g. on a cone's
 /// axis).
@@ -863,6 +869,9 @@ pub fn bends_into_material<T: Decide>(
         | geom::SurfaceKind::Nurbs
         | geom::SurfaceKind::Approx) => {
             return Err(WallBendError::Indefinite(kind));
+        }
+        kind @ geom::SurfaceKind::Spheroid => {
+            return Err(WallBendError::Unread(kind));
         }
     }
     crate::dihedral::decide_positive(EntersRead::WallBendArm, Margin::of(arm.length()), band)

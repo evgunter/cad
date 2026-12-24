@@ -39,8 +39,8 @@ pub(crate) struct Chart<S: Real> {
 ///
 /// # Errors
 ///
-/// [`CompositeRefusal::Unread`] off an analytic chart (a spline face, a
-/// spindle sheet); [`CompositeRefusal::FaceDegenerate`] where an axis
+/// [`CompositeRefusal::Unread`] off an analytic chart (a spline face), on
+/// a spheroid and on a spindle sheet; [`CompositeRefusal::FaceDegenerate`] where an axis
 /// does not read.
 pub(crate) fn chart<U: Real, S: Real>(
     surface: &Surface<U>,
@@ -48,6 +48,9 @@ pub(crate) fn chart<U: Real, S: Real>(
     reads: impl Fn(S) -> bool,
 ) -> Result<Chart<S>, CompositeRefusal> {
     let unread = CompositeRefusal::Unread;
+    if let Surface::Spheroid { .. } = surface {
+        return Err(unread("a spheroid's face has no composite lane yet"));
+    }
     let (origin, frame) = crate::pcurve_cache::projected::chart_frame(surface)
         .ok_or(unread("a spline face has no canonical form"))?;
     let vector = |v: Vec3<U>| Vec3::new(cross(v.x), cross(v.y), cross(v.z));

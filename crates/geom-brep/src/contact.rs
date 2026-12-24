@@ -1424,7 +1424,8 @@ fn conic_piece<T: Decide>(
 /// apex along the axis `a`), `ρ·cos α` times its unit normal; and on a
 /// torus or a spindle `∇F = 4(|p − c|² + R² − r²)(p − c) − 8R²·w`, `8ρRr`
 /// times its unit normal, `R` signed (negative on a lemon). `None` for a
-/// face with no implicit form. [`Field`] says which multiple a face reads.
+/// spheroid, whose field is not built, and for a face with no implicit
+/// form. [`Field`] says which multiple a face reads.
 fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<T>> {
     let rel = |o: geom_core::Point3<T>| {
         let o = Vec3::new(o.x, o.y, o.z);
@@ -1461,7 +1462,8 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
                 &bvec_times(&w, &qq.scaled(T::integer(8_u32) * major.powi(2)))?,
             )
         }
-        Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        // A spheroid's identity means are not built.
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
     })
 }
 

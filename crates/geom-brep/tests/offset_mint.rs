@@ -169,8 +169,11 @@ fn signed_dist(s: &Surface<f64>, q: Point3<f64>) -> f64 {
             let (center, axis) = (frame.origin(), frame.axis());
             torus_dist(center, axis, major_radius, minor_radius, q)
         }
-        // No closed-form distance for a spline or its offset.
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => f64::NAN,
+        // No closed-form distance for a spheroid, a spline or its offset.
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => f64::NAN,
     }
 }
 
@@ -239,7 +242,10 @@ fn bits(s: &Surface<f64>) -> Vec<u64> {
             out.push(minor_radius.to_bits());
             v(&mut out, u_ref);
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => {
             panic!("no bit flattening for the kinds the offset door does not mint")
         }
     }

@@ -25,7 +25,7 @@ use geom_core::{Lever, Point3, Real, poison};
 /// The local curvature lever arm of `s` at `p` (`implicit`'s module
 /// docs): the chart's own length scale, `f64::MAX` for a plane (the practical
 /// `min` identity — see those docs for why not `+∞`), poison for
-/// [`Surface::Nurbs`].
+/// [`Surface::Nurbs`] and for a spheroid, whose is not read yet.
 ///
 /// Per kind: sphere/cylinder — the radius; cone — the radial distance
 /// ρ of `p` from the axis; torus — the tube radius `r`. It is the scale
@@ -79,7 +79,7 @@ pub(crate) fn principal_radius<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
 /// every point ([`uniform_curvature_arm`]); a cone's parallel radius, the
 /// carrier's distance from its axis
 /// ([`crate::contact::parallel_radii_along`]), on any carrier.
-/// `None` for a spline face, or a cone along a carrier that is neither a
+/// `None` for a spline or a spheroid face, or a cone along a carrier that is neither a
 /// line nor a conic.
 #[must_use]
 pub(crate) fn arms_along<T: geom_core::Decide>(
@@ -88,7 +88,7 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
     span: (T, T),
 ) -> Option<(Lever<T>, Lever<T>)> {
     match *s {
-        Surface::Nurbs(_) | Surface::Approx(_) => None,
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
         Surface::Cone { frame, .. } => {
             let (lo, hi) = crate::contact::parallel_radii_along(
                 (frame.origin(), frame.axis()),
@@ -157,7 +157,8 @@ pub fn within_carrier_bend<T: SpanLocate>(arm: Lever<T>, carrier: &Curve3<T>, t:
 /// ([`curvature_lever_arm`] with no point to read at): a sphere's or a
 /// cylinder's radius, a torus's or a spindle's tube radius, `f64::MAX`
 /// for a plane. Poison for a cone, whose arm is its parallel's radius
-/// through the point read, and for a spline.
+/// through the point read, for a spheroid, whose curvature varies along
+/// its meridian and is not read yet, and for a spline.
 #[must_use]
 pub fn uniform_curvature_arm<T: Real>(s: &Surface<T>) -> Lever<T> {
     Lever::curvature_radius(uniform_radius(s))
@@ -175,7 +176,10 @@ fn uniform_radius<T: Real>(s: &Surface<T>) -> T {
         }
         // A spline has no implicit form, and its stand-in no closed arm
         // to lend.
-        Surface::Cone { .. } | Surface::Nurbs(_) | Surface::Approx(_) => poison(),
+        Surface::Cone { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => poison(),
     }
 }
 

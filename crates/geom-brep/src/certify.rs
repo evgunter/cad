@@ -3673,7 +3673,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 | Door::LineRoots
                 | Door::SpiricPlane
                 | Door::Spiric
-                | Door::Sheet,
+                | Door::Sheet
+                | Door::Spheroid,
                 _,
             ) => Err(StoreRefusal::Desync),
         }
