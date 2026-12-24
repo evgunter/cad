@@ -87,3 +87,12 @@ unchanged. No row is dispatchable; the track opens `blocked`.
   row moves here from CENSUSREAD at P1 and is dispatched beside the fix
   pass. The reviewer comparison concluded on 2026-12-24, so single reviews
   run without a draw.
+- 2026-12-24 (orchestrator): what confirms an edge–face record that ends a
+  glued line touch: the face–face record beside it, with the tangent line
+  derived from the two carriers on this body. The lane found that such a
+  record does not cite the glue's decision, and asked for a ruling. C3
+  already gives it (the curve comes from the two surfaces, and a record at
+  each end bounds it), so it did not go to Ev. Not taken: deriving the
+  tangency with no recorded touch beside it, which decides from the band
+  alone; and giving the census the decision rows, which is the open
+  question of `a-touch-along-a-glued-tangency-cites-no-tangency-decision`.
