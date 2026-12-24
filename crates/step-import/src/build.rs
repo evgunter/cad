@@ -1087,7 +1087,9 @@ fn served_pair(
                 Err(geom_brep::SectionError::Escalated(source)) if at_file => {
                     Err(ambiguous(id, &source, file))
                 }
-                Err(geom_brep::SectionError::Escalated(source)) => Err(escalated(file, id, source)),
+                Err(geom_brep::SectionError::Escalated(margin)) => {
+                    Err(escalated(file, id, margin.reading()))
+                }
                 Err(geom_brep::SectionError::CoincidentSurfaces) => Err(unbuilt(
                     file,
                     id,
@@ -1272,7 +1274,7 @@ fn tangent(
             Ok(None) => geom_brep::shared_section_circle(sa, sb, band)
                 .map(|circle| circle.map(|circle| (Description::SharedRow, circle)))
                 .map_err(Err),
-            Err(geom_brep::SectionError::Escalated(source)) => Err(Err(source)),
+            Err(geom_brep::SectionError::Escalated(margin)) => Err(Err(margin.reading())),
             Err(e) => Err(Ok(e)),
         };
         match circle_at(eps_band) {

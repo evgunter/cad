@@ -190,7 +190,7 @@ with no section is read by the side reading charged for the face's bend.
 **3. The reading is a lower home's and arrives as a bare
 `Indeterminate`.** These errors are retyped first, each to carry the
 escalation of the family that decided it.
-- geom-brep: `SectionError::Escalated`, `TangentLocusError::Escalated`,
+- geom-brep: `TangentLocusError::Escalated`,
   `SiteRefusal::Escalated`, `MeetKind::{Escalated, Touch}`,
   `PoseRefusal::InBand`,
   `Span::place_root`,
@@ -203,9 +203,8 @@ escalation of the family that decided it.
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
   and `DescribeRefusal::OffFace`.
 
-Three sites choose by comparing the key today: `join.rs`
-(`CcDecision::Parallel` raises `CylinderAxes`, and `SITE_GAP` a stood-in
-circle's own refusal) and `ops::collinear_escalated`
+Two sites choose by comparing the key today: `join.rs`
+(`SITE_GAP` raises a stood-in circle's own refusal) and `ops::collinear_escalated`
 (`census::is_span_precision`).
 
 **3a. A door that answers one thing from readings of several families**
@@ -241,11 +240,15 @@ a split.
   the Boolean asks another question of, and `Lower` the margin of the
   faces' run or of the witness between samples. Two sites that compared a
   key to tell these apart match the variant.
-- `SectionError` last. Its variant is built in many modules of geom-brep, so
-  its constructor is `pub(crate)` there and not one module's. The Boolean
-  asks two questions of it (`join.rs`: `CcDecision::Parallel` is
-  `CylinderAxes`, any other the section's), so the parallel reading has a
-  variant of its own.
+- `SectionError::Escalated` is done. It holds a `SectionMargin`, whose
+  fields are private and whose constructors are `pub(crate)`, since many
+  modules of geom-brep build it. The join asks two questions of it, so the
+  margin says which it is about (`SectionQuestion`: the axes' parallelism,
+  or the pose), and the join matches that. It reads as its `Indeterminate`,
+  so a reader that asks one question is unchanged. What stays open: the
+  public `From<PoseRefusal>` and its kin still take a refusal whose
+  `Indeterminate` any crate can fill, and `SectionError::ApexStandOff`
+  holds a bare one that no Boolean site raises.
 
 **4. Already typed, with a total map**: `NormalAtError`
 (`BooleanDecision::of_normal`), `LeverEscalation` (`of_lever`),
@@ -286,9 +289,8 @@ Under way: steps 1 to 3.
    `ReadFault` are done: `Bend` holds the bend's own escalation, and
    `Departure` and `Parting` a `LeverEscalation`, which has its map. Then the ones read
    in ten files or more: `TangentLocusError`, `JoinError`,
-   `MeetKind`, `PoseRefusal`, and `SectionError` last (40
-   files name it, tests included, so its tests move in a PR before it).
-   With them go the three sites that choose a question by comparing a key.
+   `MeetKind`, `PoseRefusal`; `SectionError` is done.
+   With them go the two sites that choose a question by comparing a key.
 5. *`DeclarationRead`* (item 4 of the design), in `recl.rs`, `vtxfac.rs`,
    `insert.rs` and `sectors.rs`. 2a's maps already take the typed read as
    an argument, so this step narrows that argument's type and which
