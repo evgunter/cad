@@ -7843,8 +7843,9 @@ mod spline_corner {
     /// **A corner whose root reads in the band**: the three shapes of PR
     /// 9200's delta review, against the plane `z = 0`, a quadratic touching
     /// it, one 10ε below a touch (two real roots the band does not part),
-    /// and one 5ε off it along its length. The crossing table reads each in
-    /// the band (`geom_brep::CompositeRead::PastTheBand`): on a derived section it
+    /// and one 5ε off it along its length. The touch is one meeting and no
+    /// crossing (`CornerVerdict::Unsupported`), and the crossing table reads
+    /// the others in the band: on a derived section each
     /// contributes no root; elsewhere the corner refuses naming its vertex
     /// (`CornerSection`, so the shell door names its face), and the
     /// refusal reads as a margin question.
@@ -7863,19 +7864,23 @@ mod spline_corner {
                     tol,
                 )
             };
-            let in_band = |d: &geom_core::Indeterminate| {
-                d.predicate == Some(geom_brep::CompositeRead::PastTheBand.erased())
+            let reads = |verdict: &CornerVerdict<f64>| match verdict {
+                CornerVerdict::Undecided { source } => {
+                    name != "touch"
+                        && source.predicate == Some(geom_brep::CompositeRead::PastTheBand.erased())
+                }
+                CornerVerdict::Unsupported { .. } => name == "touch",
+                _ => false,
             };
             assert!(
-                matches!(corner(true), Ok(Err(CornerVerdict::Undecided { source })) if in_band(&source)),
+                matches!(corner(true), Ok(Err(verdict)) if reads(&verdict)),
                 "{name}: a derived section passes it over: {:?}",
                 corner(true)
             );
             let refused = corner(false);
             assert!(
-                matches!(&refused, Err(ReplaceFaceError::CornerSection {
-                    verdict: CornerVerdict::Undecided { source }, ..
-                }) if in_band(source)),
+                matches!(&refused, Err(ReplaceFaceError::CornerSection { verdict, .. })
+                    if reads(verdict)),
                 "{name}: any other section refuses the corner, naming its vertex: {refused:?}"
             );
             let Err(refused) = refused else {
