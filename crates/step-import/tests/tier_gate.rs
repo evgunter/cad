@@ -687,6 +687,26 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/retimed-rim/side_column.step",
         Pass(1, 1, 6, 12, 8),
     ),
+    // -- tests/fixtures/doubling/ ------------------------------------
+    // Prisms on a spline wall that comes near itself, or whose printed rim
+    // runs back along it (`a_printed_rim_is_read_on_its_own_stretch`).
+    ("tests/fixtures/doubling/wave.step", Pass(1, 1, 6, 12, 8)),
+    (
+        "tests/fixtures/doubling/neck_whole.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/doubling/neck_cut.step",
+        Refused("(step_import::Reading::EdgeOnDescription)"),
+    ),
+    (
+        "tests/fixtures/doubling/doubled_along.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/doubling/doubled_back.step",
+        Refused("whose printed curve runs back along it at its middle"),
+    ),
     // -- tests/fixtures/retimed-seam/ --------------------------------
     // The nonuniform loft with one seam straight on a re-timed column
     // (`a_straight_seam_on_a_retimed_column_imports`).

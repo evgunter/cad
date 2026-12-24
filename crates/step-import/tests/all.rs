@@ -67,6 +67,8 @@ mod a_foreign_carrier_splits_at_each_c0_knot;
 mod a_line_beside_a_straight_spline_joins;
 #[path = "a_printed_curve_that_bulges_between_samples_is_measured.rs"]
 mod a_printed_curve_that_bulges_between_samples_is_measured;
+#[path = "a_printed_rim_is_read_on_its_own_stretch.rs"]
+mod a_printed_rim_is_read_on_its_own_stretch;
 #[path = "a_promoted_kind_is_the_same_whichever_way_the_net_runs.rs"]
 mod a_promoted_kind_is_the_same_whichever_way_the_net_runs;
 #[path = "a_promotion_no_edge_carries_is_not_reported.rs"]

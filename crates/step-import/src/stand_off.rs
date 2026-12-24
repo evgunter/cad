@@ -48,11 +48,10 @@
 
 use std::collections::BinaryHeap;
 
-use geom::{Curve3, NearestOn, RatesOver};
+use geom::{Curve3, NearestOn, RatedCurve, RatesOver};
 use geom_core::Interval;
 use geom_core::interval::certification::Certification as _;
 use geom_core::interval::{add_up, certified_hi, max_bound, norm_sup};
-use geom_core::scalar_map::Included as _;
 
 /// The share of the band's zero that a bound inside the band settles
 /// within: what `CarrierBuilt.moved_by` overstates by at most. The pieces
@@ -64,14 +63,14 @@ const INSIDE: f64 = 1.0 / 8.0;
 /// as neither inside nor past.
 const PAST: f64 = 1.0 / 64.0;
 
-/// The work one reading may spend, in tubes read ([`NearestOn::work`]) with
-/// each piece charged [`PIECE`]: a second or two, far past what any curve of
-/// the corpora asks.
-const WORK: usize = 1_000_000;
+/// The tubes one reading may spend on proofs ([`NearestOn::work`]): far past
+/// what any curve of the corpora asks, and a second or so. Past it a foot is
+/// the guess's own, and only the proofs are poorer.
+const TUBES: usize = 500_000;
 
-/// What a piece costs beside reading one tube: the enclosures of both
-/// carriers' derivatives over it.
-const PIECE: usize = 100;
+/// The pieces one reading may cut its trim into: as [`TUBES`], a second or
+/// so.
+const PIECES: usize = 10_000;
 
 /// **What [`stand_off`] read**: the greatest distance of the printed trim
 /// from the built curve, from both sides (metres).
@@ -109,7 +108,7 @@ pub(crate) fn stand_off(
     }
     let mut pair = Pair {
         printed,
-        printed_in: printed.included::<Interval>(),
+        printed_in: RatedCurve::of(printed),
         built: match window {
             Some(window) => NearestOn::over(built, window),
             None => NearestOn::whole(built),
@@ -145,7 +144,12 @@ pub(crate) fn stand_off(
             proved: pair.proved,
         };
         let [a, m, b] = top.at;
-        if settled(read, zero) || pair.proved > zero || pair.spent() || !(a.t < m.t && m.t < b.t) {
+        if settled(read, zero)
+            || pair.proved > zero
+            || pair.pieces > PIECES
+            || (pair.built.work() > TUBES && read.sup <= zero)
+            || !(a.t < m.t && m.t < b.t)
+        {
             return read;
         }
         heap.pop();
@@ -197,7 +201,7 @@ impl Ord for Piece {
 /// The two carriers and what has been read of them.
 struct Pair<'a> {
     printed: &'a Curve3<f64>,
-    printed_in: Curve3<Interval>,
+    printed_in: RatedCurve,
     built: NearestOn,
     zero: f64,
     pieces: usize,
@@ -206,20 +210,15 @@ struct Pair<'a> {
 }
 
 impl Pair<'_> {
-    /// Whether the work allowed is spent.
-    fn spent(&self) -> bool {
-        self.pieces * PIECE + self.built.work() > WORK
-    }
-
     /// The printed point at `t`, read against the built curve from the guess
     /// `near`.
     fn station(&mut self, t: f64, near: Option<f64>) -> Station {
-        let p = self.printed_in.eval(Interval::point(t));
-        let mut found = self.built.nearest(p, near, self.within(), WORK);
+        let p = self.printed_in.curve().eval(Interval::point(t));
+        let mut found = self.built.nearest(p, near, self.within(), TUBES);
         // A miss is proved by the finer reading alone.
         if found.upper > self.zero && found.lower <= self.zero {
             let within = self.zero * PAST / 2.0;
-            found = self.built.nearest(p, Some(found.t), within, WORK);
+            found = self.built.nearest(p, Some(found.t), within, TUBES);
         }
         self.proved = self.proved.max(found.lower);
         Station {
@@ -245,7 +244,10 @@ impl Pair<'_> {
         // near as the nearest.
         let (from, to) = (self.beside(a, m.foot), self.beside(b, m.foot));
         let half = farther(a.t, t, b.t);
-        let run = RatesOver::of(&self.printed_in, (a.t, b.t)).filter(|_| !self.spent());
+        let run = match self.pieces > PIECES {
+            true => None,
+            false => self.printed_in.over((a.t, b.t)),
+        };
         let first = run.as_ref().map_or(f64::INFINITY, |run| {
             let reach = half * Interval::point(norm_sup(&run.first.to_array()));
             add_up(m.off, certified_hi(reach))
@@ -270,7 +272,7 @@ impl Pair<'_> {
     /// own Newton foot, or the other end of a closed spline whose end its
     /// foot is.
     fn beside(&self, station: Station, near: f64) -> Station {
-        let p = self.printed_in.eval(Interval::point(station.t));
+        let p = self.printed_in.curve().eval(Interval::point(station.t));
         let (foot, _) = self.built.foot_from(self.printed.eval(station.t), near);
         let other = match self.built.curve() {
             Curve3::Nurbs(n) => {
@@ -302,13 +304,14 @@ impl Pair<'_> {
     /// carrier's derivatives `run` there and the feet of its ends; `None`
     /// where the built carrier has a crease inside `φ`'s range or no
     /// enclosure over it.
-    fn bend(&self, run: &RatesOver, (a, b): (f64, f64), (sa, sb): (f64, f64)) -> Option<f64> {
+    fn bend(&mut self, run: &RatesOver, (a, b): (f64, f64), (sa, sb): (f64, f64)) -> Option<f64> {
         let (lo, hi) = (sa.min(sb), sa.max(sb));
         let inside = |k: f64| lo < k && k < hi;
         let spline = match self.built.curve() {
             Curve3::Nurbs(n) => Some(n.knot_values()),
             _ => None,
         };
+        let smooth = !spline.is_some_and(|k| k.breakpoints().any(inside));
         let creased = spline.is_some_and(|k| k.crease_values().into_iter().any(inside));
         if creased || !(lo.is_finite() && hi.is_finite()) {
             return None;
@@ -316,12 +319,11 @@ impl Pair<'_> {
         if lo == hi {
             return Some(norm_sup(&run.second.to_array()));
         }
-        let held = self.built.held();
         let phi = Cubic::through([(a, sa), (b, sb)], [self.rate(a, sa), self.rate(b, sb)]);
-        let built = RatesOver::of(held, (lo, hi))?;
+        let built = self.built.held().over((lo, hi))?;
         let off = run.second - built.second * phi.first.sqr() - built.first * phi.second;
         let direct = norm_sup(&off.to_array());
-        let smooth = !spline.is_some_and(|k| k.breakpoints().any(inside));
+
         let (Some(p3), Some(b3), true) = (run.third, built.third, smooth) else {
             return Some(direct);
         };
@@ -331,8 +333,10 @@ impl Pair<'_> {
             - built.first * phi.third;
         let m = Interval::point(phi.mid);
         let [at, rate, bend] = phi.at_mid;
-        let middle =
-            self.printed_in.deriv2(m) - held.deriv2(at) * rate.sqr() - held.deriv(at) * bend;
+        let held = self.built.held().curve();
+        let middle = self.printed_in.curve().deriv2(m)
+            - held.deriv2(at) * rate.sqr()
+            - held.deriv(at) * bend;
         let reach = farther(a, phi.mid, b) * Interval::point(norm_sup(&turn.to_array()));
         let centred = add_up(norm_sup(&middle.to_array()), certified_hi(reach));
         // Each holds alone, so a refused one leaves the other.

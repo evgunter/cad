@@ -35,7 +35,7 @@ use geom_core::interval::{add_up, certified_hi, certified_lo, middle_of, norm_su
 use geom_core::scalar_map::Included as _;
 use geom_core::{Interval, Point3, Vec3};
 
-use crate::curves::Curve3;
+use crate::curves::{Curve3, SpanDers};
 
 /// How many equal stretches a conic's or a spiric's turn starts as: enough
 /// that no chord of one spans its own centre, few enough to read all.
@@ -66,17 +66,42 @@ pub struct RatesOver {
     pub third: Option<Vec3<Interval>>,
 }
 
-impl RatesOver {
-    /// The derivatives of `curve` over `lo..hi`. `None` where a spline reads
-    /// no enclosure there ([`crate::NurbsCurve3::span_ders3`]), and on a
-    /// periodic loop, which is read on its base turn.
+/// **A curve at the certified scalar, read for its derivatives over
+/// ranges.**
+pub struct RatedCurve {
+    curve: Curve3<Interval>,
+    /// A spline's own reader.
+    spans: Option<SpanDers>,
+}
+
+impl RatedCurve {
+    /// `curve`, included.
     #[must_use]
-    pub fn of(curve: &Curve3<Interval>, (lo, hi): (f64, f64)) -> Option<Self> {
+    pub fn of(curve: &Curve3<f64>) -> Self {
+        let curve = curve.included::<Interval>();
+        let spans = match &curve {
+            Curve3::Nurbs(n) => Some(SpanDers::of(n.as_ref().clone())),
+            _ => None,
+        };
+        Self { curve, spans }
+    }
+
+    /// The curve.
+    #[must_use]
+    pub fn curve(&self) -> &Curve3<Interval> {
+        &self.curve
+    }
+
+    /// Its derivatives over `lo..hi`. `None` where a spline reads no
+    /// enclosure there ([`SpanDers::over`]), and on a periodic loop, which is
+    /// read on its base turn.
+    pub fn over(&mut self, (lo, hi): (f64, f64)) -> Option<RatesOver> {
+        let curve = &self.curve;
         let t = Interval::from_bounds(lo, hi);
         let third = match curve {
-            Curve3::Nurbs(n) => {
-                let [first, second, third] = n.span_ders3(lo, hi)?;
-                return Some(Self {
+            Curve3::Nurbs(_) => {
+                let [first, second, third] = self.spans.as_mut()?.over(lo, hi)?;
+                return Some(RatesOver {
                     first,
                     second,
                     third: Some(third),
@@ -88,7 +113,7 @@ impl RatesOver {
             Curve3::Circle(_) | Curve3::Ellipse(_) => Some(-curve.deriv(t)),
             Curve3::Spiric { .. } => None,
         };
-        Some(Self {
+        Some(RatesOver {
             first: curve.deriv(t),
             second: curve.deriv2(t),
             third,
@@ -120,7 +145,7 @@ struct Stretch {
 /// **A curve read for its nearest points** (module docs).
 pub struct NearestOn {
     curve: Curve3<f64>,
-    held: Curve3<Interval>,
+    held: RatedCurve,
     /// The parameters read; `None` for a whole line.
     window: Option<(f64, f64)>,
     /// Whether the window is a closed curve's whole turn, whose parameters
@@ -164,7 +189,7 @@ impl NearestOn {
 
     fn read(curve: Curve3<f64>, window: Option<(f64, f64)>, turn: Option<f64>) -> Self {
         let mut read = Self {
-            held: curve.included::<Interval>(),
+            held: RatedCurve::of(&curve),
             curve,
             window,
             turn,
@@ -216,10 +241,9 @@ impl NearestOn {
         &self.curve
     }
 
-    /// The curve at the certified scalar.
-    #[must_use]
-    pub fn held(&self) -> &Curve3<Interval> {
-        &self.held
+    /// The curve at the certified scalar, and its derivatives over ranges.
+    pub fn held(&mut self) -> &mut RatedCurve {
+        &mut self.held
     }
 
     /// What the readings have cost so far, in tubes read: the caller's to
@@ -301,7 +325,7 @@ impl NearestOn {
     /// The distance of `p` from the curve's point at `t`, from above.
     #[must_use]
     pub fn apart(&self, p: Point3<Interval>, t: f64) -> f64 {
-        norm_sup(&(p - self.held.eval(point(t))).to_array())
+        norm_sup(&(p - self.held.curve().eval(point(t))).to_array())
     }
 
     /// `p`'s foot by Newton from `seed`, held to the window, and its
@@ -335,7 +359,7 @@ impl NearestOn {
 
     /// The whole line's: its one foot, and the distance's two ends.
     fn on_line(&self, p: Point3<Interval>, at: Point3<f64>) -> NearestFound {
-        let (Curve3::Line(line), Curve3::Line(held)) = (&self.curve, &self.held) else {
+        let (Curve3::Line(line), Curve3::Line(held)) = (&self.curve, self.held.curve()) else {
             unreachable!("a line alone has no window");
         };
         let off = held.distance(p);
@@ -348,8 +372,8 @@ impl NearestOn {
 
     /// A first stretch: part of one knot span, or a piece of a turn.
     fn first(&mut self, over: (f64, f64)) -> usize {
-        let ends = [over.0, over.1].map(|t| self.held.eval(point(t)));
-        let radius = match (&self.curve, &self.held) {
+        let ends = [over.0, over.1].map(|t| self.held.curve().eval(point(t)));
+        let radius = match (&self.curve, self.held.curve()) {
             (Curve3::Line(_), _) => 0.0,
             (Curve3::Nurbs(n), Curve3::Nurbs(held)) => {
                 match n.span_at(crate::mid_param(over.0, over.1)) {
@@ -382,7 +406,7 @@ impl NearestOn {
             return None;
         }
         let [from, to] = self.stretches[k].ends;
-        let mid = self.held.eval(point(m));
+        let mid = self.held.curve().eval(point(m));
         self.work += HALVING;
         let halves = [((a, m), [from, mid]), ((m, b), [mid, to])].map(|(over, ends)| {
             let radius = match self.curve {
@@ -396,8 +420,8 @@ impl NearestOn {
     }
 
     /// `(b − a)²/8 · sup |C″|` over a stretch inside one knot span.
-    fn bulge(&self, (a, b): (f64, f64)) -> f64 {
-        let Some(rates) = RatesOver::of(&self.held, (a, b)) else {
+    fn bulge(&mut self, (a, b): (f64, f64)) -> f64 {
+        let Some(rates) = self.held.over((a, b)) else {
             return f64::INFINITY;
         };
         let span = point(b) - point(a);

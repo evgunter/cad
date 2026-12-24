@@ -2859,15 +2859,22 @@ fn params(
     let at = |p: Point3<f64>, seed: f64| spline_end_param(id, n, p, seed, band);
     let (t0, t1) = (at(p_start, lo)?, at(p_end, hi)?);
     if t1 <= t0 {
-        return Err(unbuilt(
-            file,
-            id,
-            "a built spline carrier on which the edge's end reads at or before its start: the \
-             edge crosses a closed carrier's start, or its printed curve runs back along the \
-             carrier at its middle, where its sense is read"
-                .to_owned(),
-            MARCHED_LANE,
-        ));
+        // A wall's whole iso runs with the edge as its middle does; a
+        // section is cut from a marched loop.
+        let (what, lane) = if whole {
+            (
+                "an edge on a wall's own curve whose printed curve runs back along it at its \
+                 middle, where its sense is read",
+                "an edge's sense read from its ends",
+            )
+        } else {
+            (
+                "a built spline carrier whose end reads at or before its start (an edge across \
+                 a marched loop's start)",
+                MARCHED_LANE,
+            )
+        };
+        return Err(unbuilt(file, id, what.to_owned(), lane));
     }
     if whole {
         return Ok((carrier, t0, t1));

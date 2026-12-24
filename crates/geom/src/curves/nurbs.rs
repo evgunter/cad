@@ -180,6 +180,7 @@ use geom_core::spline::{
     derivative_net,
 };
 use geom_core::{Interval, Point2, Point3, Real, Vec2, Vec3};
+use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 use crate::cover::{ParamWindow, Pieced};
@@ -2354,7 +2355,7 @@ impl NurbsCurve3<Interval> {
 
     fn read_span_enclosure(&self, lo: f64, hi: f64) -> Option<Point3<Interval>> {
         let mut acc: Option<Point3<Interval>> = None;
-        for Piece { net, .. } in self.restricted(lo, hi, 0, &|_, _| Some(Point3::origin()))? {
+        for (net, _) in self.restricted(lo, hi, &|_, _| Some(Point3::origin()))? {
             for [x, y, z, w] in net {
                 let p = Point3::new(x / w, y / w, z / w);
                 acc = Some(acc.map_or(p, |a| {
@@ -2402,7 +2403,7 @@ impl NurbsCurve3<Interval> {
             net::cell_origin(self.eval(Interval::from_bounds(m, m)))
         };
         let mut acc: Option<Vec3<Interval>> = None;
-        for Piece { net, slope, .. } in self.restricted(lo, hi, 0, &about)? {
+        for (net, slope) in self.restricted(lo, hi, &about)? {
             let fold = |it: &mut dyn Iterator<Item = [Interval; 4]>| {
                 it.reduce(|x, y| [0, 1, 2, 3].map(|c| x[c].enclosure_hull(y[c])))
             };
@@ -2421,66 +2422,21 @@ impl NurbsCurve3<Interval> {
         acc
     }
 
-    /// **The first three derivatives over the parameter range `lo..hi`**,
-    /// each enclosed: `C′(t)`, `C″(t)` and `C‴(t)` at every `t` in it, and
-    /// at a knot each one-sided value the range holds.
-    ///
-    /// [`Self::span_deriv`]'s reading at the higher orders, on the same
-    /// pieces. A piece's row of each order past the first is the row below
-    /// it differenced over the whole span and then restricted, so it is as
-    /// tight on a cut a few ulps wide as on the span, and the derivatives
-    /// follow from the rows' hulls by the evaluators' own quotient
-    /// recursion (`rational_corrections`).
-    ///
-    /// `None` as [`Self::span_deriv`].
-    pub fn span_ders3(&self, lo: f64, hi: f64) -> Option<[Vec3<Interval>; 3]> {
-        let about = |a: f64, b: f64| {
-            let m = geom_core::mid_param(a, b);
-            net::cell_origin(self.eval(Interval::from_bounds(m, m)))
-        };
-        let hull = |row: &[[Interval; 4]]| {
-            row.iter()
-                .copied()
-                .reduce(|x, y| [0, 1, 2, 3].map(|c| x[c].enclosure_hull(y[c])))
-                .unwrap_or([Interval::zero(); 4])
-        };
-        let mut acc: Option<[Vec3<Interval>; 3]> = None;
-        for Piece { net, slope, higher } in self.restricted(lo, hi, 2, &about)? {
-            let [second, third] = <[_; 2]>::try_from(higher).ok()?;
-            let rows = [hull(&net), hull(&slope), hull(&second), hull(&third)];
-            let weight = rows.map(|row| row[3]);
-            let channel = |c: usize| rational_corrections(rows.map(|row| row[c]), weight);
-            let (x, y, z) = (channel(0), channel(1), channel(2));
-            let piece = [1, 2, 3].map(|k| Vec3::new(x[k], y[k], z[k]));
-            acc = Some(acc.map_or(piece, |held| {
-                core::array::from_fn(|k| {
-                    Vec3::new(
-                        held[k].x.enclosure_hull(piece[k].x),
-                        held[k].y.enclosure_hull(piece[k].y),
-                        held[k].z.enclosure_hull(piece[k].z),
-                    )
-                })
-            }));
-        }
-        acc
-    }
-
     /// Each knot span's piece over `lo..hi`: its homogeneous Bernstein
     /// net about the point `origin` names for the piece's own parameter
     /// range ([`net::homogeneous_about`]), every weight certified
     /// positive, and its derivative's
-    /// ([`geom_core::spline::SpanRow::restrict_derivative`]), and those of
-    /// the `orders` derivatives past it.
+    /// ([`geom_core::spline::SpanRow::restrict_derivative`]).
     /// `None` for a range with no extent or past the domain, a
     /// restriction the blossom door refuses, an uncertified weight, and a
     /// piece `origin` names no point for.
+    #[allow(clippy::type_complexity)]
     fn restricted(
         &self,
         lo: f64,
         hi: f64,
-        orders: usize,
         origin: &dyn Fn(f64, f64) -> Option<Point3<f64>>,
-    ) -> Option<Vec<Piece>> {
+    ) -> Option<Vec<(Vec<[Interval; 4]>, Vec<[Interval; 4]>)>> {
         use geom_core::Bounds as _;
         let (start, end) = self.domain();
         if !(lo < hi && start <= lo && hi <= end) {
@@ -2498,9 +2454,8 @@ impl NurbsCurve3<Interval> {
             // The knot ends only clip: the restriction re-admits `a` and
             // `b` to the span's own knots (`blossom`'s `admit`) and
             // refuses one outside it.
-            let (from, to) = (*values.get(index)?, *values.get(index + 1)?);
-            let a = lo.max(from.ends()?.lo());
-            let b = hi.min(to.ends()?.hi());
+            let a = lo.max(values.get(index)?.ends()?.lo());
+            let b = hi.min(values.get(index + 1)?.ends()?.hi());
             if a.total_cmp(&b).is_ge() {
                 continue;
             }
@@ -2512,9 +2467,6 @@ impl NurbsCurve3<Interval> {
             };
             let mut net = vec![[Interval::zero(); 4]; p + 1];
             let mut slope = vec![[Interval::zero(); 4]; p.max(1)];
-            let mut higher: Vec<Vec<[Interval; 4]>> = (2..orders + 2)
-                .map(|k| vec![[Interval::zero(); 4]; (p + 1).saturating_sub(k)])
-                .collect();
             for c in 0..4 {
                 let row: Vec<Interval> = (0..=p).map(|k| homogeneous(k)[c]).collect();
                 let row = win.span().with_window(&row)?;
@@ -2526,58 +2478,189 @@ impl NurbsCurve3<Interval> {
                 for (slot, x) in slope.iter_mut().zip(derived) {
                     slot[c] = x;
                 }
-                if orders > 0 {
-                    let mut whole = row.restrict_derivative((from, to)).ok()?;
-                    for held in &mut higher {
-                        whole = differenced(&whole, (from, to));
-                        for (slot, x) in held.iter_mut().zip(cut(&whole, (from, to), (a, b))?) {
-                            slot[c] = x;
-                        }
-                    }
-                }
             }
             if !net.iter().all(|h| certainly_positive(&[h[3]])) {
                 return None;
             }
-            out.push(Piece { net, slope, higher });
+            out.push((net, slope));
         }
         (!out.is_empty()).then_some(out)
     }
 }
 
-/// One knot span's part of a parameter range
-/// ([`NurbsCurve3::restricted`]): its homogeneous Bernstein net, that of
-/// its derivative, and those of the derivatives past it that were asked,
-/// a net with no controls where the derivative is zero.
-struct Piece {
-    net: Vec<[Interval; 4]>,
-    slope: Vec<[Interval; 4]>,
-    higher: Vec<Vec<[Interval; 4]>>,
+/// **A curve's first three derivatives over any parameter range**, each
+/// enclosed, read from rows derived once a span ([`Self::over`]).
+///
+/// [`NurbsCurve3::span_deriv`] reads one range at the first order; a reader
+/// of many ranges at three orders reads them here. A span's homogeneous
+/// Bernstein net, about a point of the span, and the nets of its first three
+/// derivatives are formed on the span whole, each past the first by
+/// differencing the one below over the span, so a range a few ulps wide is
+/// as tight as the span. A range's nets are cut from them by de Casteljau,
+/// and `C′`, `C″` and `C‴` follow from the hulls by the evaluators' own
+/// quotient recursion.
+#[derive(Debug)]
+pub struct SpanDers {
+    curve: NurbsCurve3<Interval>,
+    /// Each nonempty knot span's rows, by its index, formed when first read.
+    spans: BTreeMap<usize, SpanNets>,
 }
 
-/// The Bernstein row on the span `(from, to)` of the derivative of the
-/// polynomial whose row there is `row`; empty for a constant's.
-fn differenced(row: &[Interval], (from, to): (Interval, Interval)) -> Vec<Interval> {
-    let rate = Interval::integer(row.len().saturating_sub(1)) / (to - from);
-    row.windows(2).map(|w| (w[1] - w[0]) * rate).collect()
+/// The nets of a span's piece and its first three derivatives, `[x, y, z, w]`
+/// homogeneous, on the whole span; a net with no controls is zero.
+#[derive(Clone, Debug)]
+struct SpanNets {
+    over: (f64, f64),
+    nets: [Vec<[Interval; 4]>; 4],
 }
 
-/// `row`, a polynomial's Bernstein row on the span `(from, to)`, restricted
-/// to `[a, b]` by the blossom.
-fn cut(
-    row: &[Interval],
-    (from, to): (Interval, Interval),
-    (a, b): (f64, f64),
-) -> Option<Vec<Interval>> {
-    if row.len() < 2 {
-        return Some(row.to_vec());
+impl SpanDers {
+    /// The reader of `curve`.
+    #[must_use]
+    pub fn of(curve: NurbsCurve3<Interval>) -> Self {
+        Self {
+            curve,
+            spans: BTreeMap::new(),
+        }
     }
-    let knots: Vec<Interval> = [from, to]
-        .into_iter()
-        .flat_map(|k| std::iter::repeat_n(k, row.len()))
-        .collect();
-    let at = |x: f64| Interval::from_bounds(x, x);
-    spline::pieces::span_row(row, &knots, 0, (at(a), at(b)))
+
+    /// `C′(t)`, `C″(t)` and `C‴(t)` at every `t` of `lo..hi`, and at a knot
+    /// each one-sided value the range holds.
+    ///
+    /// `None` for a range with no extent or past the domain, a span the
+    /// blossom door refuses, and a weight not certified positive.
+    pub fn over(&mut self, lo: f64, hi: f64) -> Option<[Vec3<Interval>; 3]> {
+        let (start, end) = self.curve.domain();
+        if !(lo < hi && start <= lo && hi <= end) {
+            return None;
+        }
+        let range = Interval::from_bounds(lo, hi);
+        let (first, last) = self.curve.knot_values().locate(range)?;
+        let (first, last) = (first.span().index(), last.span().index());
+        let mut acc: Option<[Vec3<Interval>; 3]> = None;
+        for index in first..=last {
+            if self.curve.span(index).is_none() {
+                continue;
+            }
+            if !self.spans.contains_key(&index) {
+                let nets = SpanNets::of(&self.curve, index)?;
+                self.spans.insert(index, nets);
+            }
+            let nets = self.spans.get(&index)?;
+            let (a, b) = (lo.max(nets.over.0), hi.min(nets.over.1));
+            if a.total_cmp(&b).is_ge() {
+                continue;
+            }
+            let piece = nets.ders((a, b))?;
+            acc = Some(acc.map_or(piece, |held| {
+                core::array::from_fn(|k| {
+                    Vec3::new(
+                        held[k].x.enclosure_hull(piece[k].x),
+                        held[k].y.enclosure_hull(piece[k].y),
+                        held[k].z.enclosure_hull(piece[k].z),
+                    )
+                })
+            }));
+        }
+        acc
+    }
+}
+
+impl SpanNets {
+    fn of(curve: &NurbsCurve3<Interval>, index: usize) -> Option<Self> {
+        use geom_core::Bounds as _;
+        let win = curve.span(index)?;
+        let values = curve.knot_values().values();
+        let (from, to) = (*values.get(index)?, *values.get(index + 1)?);
+        let over = (from.ends()?.lo(), to.ends()?.hi());
+        let m = geom_core::mid_param(over.0, over.1);
+        let origin = net::cell_origin(curve.eval(Interval::from_bounds(m, m)))?;
+        let p = win.degree();
+        let mut nets: [Vec<[Interval; 4]>; 4] =
+            core::array::from_fn(|k| vec![[Interval::zero(); 4]; (p + 1).saturating_sub(k)]);
+        for c in 0..4 {
+            let row: Vec<Interval> = win
+                .window()
+                .map(|i| net::homogeneous_about(curve.weights()[i], curve.control()[i], origin)[c])
+                .collect();
+            let row = win.span().with_window(&row)?;
+            let mut derived = row.restrict((from, to)).ok()?;
+            for (k, net) in nets.iter_mut().enumerate() {
+                derived = match k {
+                    0 => derived,
+                    1 => row.restrict_derivative((from, to)).ok()?,
+                    _ => {
+                        let rate = Interval::integer(derived.len().saturating_sub(1)) / (to - from);
+                        derived.windows(2).map(|w| (w[1] - w[0]) * rate).collect()
+                    }
+                };
+                for (slot, &x) in net.iter_mut().zip(&derived) {
+                    slot[c] = x;
+                }
+            }
+        }
+        Some(Self { over, nets })
+    }
+
+    /// The three derivatives over `[a, b]`, a part of the span.
+    fn ders(&self, (a, b): (f64, f64)) -> Option<[Vec3<Interval>; 3]> {
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let (from, to) = (at(self.over.0), at(self.over.1));
+        let upto = (at(b) - from) / (to - from);
+        let past = (at(a) - from) / (at(b) - from);
+        let mut nets = self.nets.clone();
+        for net in &mut nets {
+            // The part below `b`, then the part of that past `a`.
+            if b < self.over.1 {
+                keep_below(net, upto);
+            }
+            if a > self.over.0 {
+                net.reverse();
+                keep_below(net, Interval::one() - past);
+                net.reverse();
+            }
+        }
+        // About a point of the part, so the hulls are the part's own size.
+        let [first, .., last] = nets[0][..] else {
+            return self.constant();
+        };
+        let mid = |c: usize| {
+            let end = |h: [Interval; 4]| geom_core::interval::middle_of(h[c] / h[3]);
+            geom_core::mid_param(end(first), end(last))
+        };
+        let about = [mid(0), mid(1), mid(2)].map(at);
+        let rows = nets.map(|net| {
+            net.into_iter()
+                .map(|h| {
+                    let on = |c: usize| h[c] - about[c] * h[3];
+                    [on(0), on(1), on(2), h[3]]
+                })
+                .reduce(|x, y| [0, 1, 2, 3].map(|c| x[c].enclosure_hull(y[c])))
+                .unwrap_or([Interval::zero(); 4])
+        });
+        let weight = rows.map(|row| row[3]);
+        if !certainly_positive(&weight[..1]) {
+            return None;
+        }
+        let channel = |c: usize| rational_corrections(rows.map(|row| row[c]), weight);
+        let (x, y, z) = (channel(0), channel(1), channel(2));
+        Some([1, 2, 3].map(|k| Vec3::new(x[k], y[k], z[k])))
+    }
+
+    /// A degree-zero piece's: it stands still.
+    fn constant(&self) -> Option<[Vec3<Interval>; 3]> {
+        certainly_positive(&[self.nets[0].first()?[3]]).then_some([Vec3::zero(); 3])
+    }
+}
+
+/// The Bernstein net of the part below the share `at` of the stretch `net`
+/// is on, by de Casteljau.
+fn keep_below(net: &mut [[Interval; 4]], at: Interval) {
+    for level in 1..net.len() {
+        for k in (level..net.len()).rev() {
+            net[k] = [0, 1, 2, 3].map(|c| net[k - 1][c] + (net[k][c] - net[k - 1][c]) * at);
+        }
+    }
 }
 
 impl<T: geom_core::CertifiedBounds> NurbsCurve2<T> {

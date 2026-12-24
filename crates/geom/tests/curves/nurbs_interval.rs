@@ -15,6 +15,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use geom::NurbsCurve3;
+use geom::curves::SpanDers;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::test_support::RawEnds as _;
@@ -169,7 +170,7 @@ fn meets(x: Interval, b: Interval) -> bool {
     b.lo() <= x.hi() && x.lo() <= b.hi()
 }
 
-/// **`span_enclosure`, `span_deriv` and `span_ders3` enclose the curve and
+/// **`span_enclosure`, `span_deriv` and `SpanDers` enclose the curve and
 /// its derivatives over a parameter range**: ranges inside one span, ranges
 /// straddling the circle's double knots, and the whole domain, each
 /// sampled densely; every `C(t)`, `C′(t)` and `C″(t)` evaluated at `Interval`
@@ -193,7 +194,9 @@ fn span_enclosure_and_span_deriv_contain_every_sampled_value() {
             .span_enclosure(lo, hi)
             .expect("a range inside the domain");
         let der = ni.span_deriv(lo, hi).expect("a range inside the domain");
-        let [first, second, _] = ni.span_ders3(lo, hi).expect("a range inside the domain");
+        let [first, second, _] = SpanDers::of(ni.clone())
+            .over(lo, hi)
+            .expect("a range inside the domain");
         for k in 0..=64 {
             let t = (lo + (hi - lo) * f64::from(k) / 64.0).min(hi);
             let p = ni.eval(Interval::from_f64(t));
@@ -208,14 +211,14 @@ fn span_enclosure_and_span_deriv_contain_every_sampled_value() {
             );
             assert!(
                 meets(d.x, first.x) && meets(d.y, first.y) && meets(d.z, first.z),
-                "C′({t}) = {d:?} misses span_ders3({lo}, {hi}) = {first:?}"
+                "C′({t}) = {d:?} misses SpanDers over {lo}..{hi} = {first:?}"
             );
             // At a knot the evaluator reads the span above, which a range
             // that ends there does not hold.
             let d2 = ni.deriv2(Interval::from_f64(t));
             assert!(
                 t == hi || meets(d2.x, second.x) && meets(d2.y, second.y) && meets(d2.z, second.z),
-                "C″({t}) = {d2:?} misses span_ders3({lo}, {hi}) = {second:?}"
+                "C″({t}) = {d2:?} misses SpanDers over {lo}..{hi} = {second:?}"
             );
         }
     }
@@ -223,7 +226,7 @@ fn span_enclosure_and_span_deriv_contain_every_sampled_value() {
         assert!(
             ni.span_enclosure(lo, hi).is_none()
                 && ni.span_deriv(lo, hi).is_none()
-                && ni.span_ders3(lo, hi).is_none(),
+                && SpanDers::of(ni.clone()).over(lo, hi).is_none(),
             "{lo}..{hi} is declined"
         );
     }
@@ -317,7 +320,9 @@ fn span_deriv_narrows_on_a_few_ulp_meet_past_a_knot() {
     }
     // The second derivative too: a cubic's is affine on each span, so over
     // the two ulps it is its value at the knot.
-    let [_, bend, turn] = ni.span_ders3(k, hi).expect("the meet alone");
+    let [_, bend, turn] = SpanDers::of(ni.clone())
+        .over(k, hi)
+        .expect("the meet alone");
     let at_end = ni.deriv2(Interval::from_f64(hi));
     for (c, at) in [(bend.x, at_end.x), (bend.y, at_end.y), (bend.z, at_end.z)] {
         assert!(meets(c, at), "C″({hi}) = {at_end:?} misses {bend:?}");
