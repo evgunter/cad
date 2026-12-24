@@ -473,7 +473,7 @@ fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey, secant: bool) -> Option<L
 /// ([`crate::validate::decide_levered`]).
 fn sign_at<T: Decide>(x: T, arm: LeverBounds<T>, band: Band) -> Result<Sign, BooleanError> {
     crate::validate::decide_levered((FateRead::Corner, FateRead::CornerStraddle), x, arm, band)
-        .map_err(corner_refused)
+        .map_err(|raised| corner_refused(raised.erased()))
 }
 
 /// A corner's sign that did not decide: the sectors' coincidence, the
@@ -540,7 +540,7 @@ pub(super) fn corner_holds<T: Decide>(
         d,
         bounds,
         wraps,
-        corner_refused,
+        |raised| corner_refused(raised.erased()),
         n,
         band,
     )

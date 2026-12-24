@@ -322,7 +322,7 @@ impl<T: Decide> CornerArm<T> {
         names: (N, N),
         margin: impl Fn(Lever<T>) -> Margin<T>,
         band: Band,
-    ) -> Result<Decided, Indeterminate> {
+    ) -> Result<Decided, N::Escalation> {
         crate::decide_at_lever_off(names, self.bounds, self.gap, margin, band)
     }
 
@@ -337,7 +337,7 @@ impl<T: Decide> CornerArm<T> {
         names: (N, N),
         x: T,
         band: Band,
-    ) -> Result<Decided, Indeterminate> {
+    ) -> Result<Decided, N::Escalation> {
         self.decide(names, |arm| Margin::levered(x, arm), band)
     }
 
@@ -352,7 +352,7 @@ impl<T: Decide> CornerArm<T> {
         names: (N, N),
         x: T,
         band: Band,
-    ) -> Result<Sign, Indeterminate> {
+    ) -> Result<Sign, N::Escalation> {
         self.decide_levered_reading(names, x, band).map(|d| d.sign)
     }
 
@@ -368,7 +368,7 @@ impl<T: Decide> CornerArm<T> {
         names: (N, N),
         (bend, u): (Vec3<T>, Vec3<T>),
         band: Band,
-    ) -> Result<Sign, Indeterminate> {
+    ) -> Result<Sign, N::Escalation> {
         self.decide(names, |l| crate::parting(bend, u, l), band)
             .map(|d| d.sign)
     }
@@ -522,10 +522,12 @@ pub fn sector_shape<T: Decide>(
             // two distinct edges only θ ≈ π (a negative `cos θ`) is a
             // corner; a spike has no interior direction to guess.
             if !full_circle && straight.sign != Sign::Negative {
-                return Err(refused(rung)(
-                    gate_rejection(SectorRead::Straight, straight, band, SizedPass::Negative)
-                        .erased(),
-                ));
+                return Err(refused(rung)(gate_rejection(
+                    SectorRead::Straight,
+                    straight,
+                    band,
+                    SizedPass::Negative,
+                )));
             }
             // 90° into the interior, valid throughout the band.
             Some(UnitVec3::squared(n.cross(b)))
@@ -594,8 +596,13 @@ pub fn edge_wedge_shape<T: Decide>(
 /// A rung's escalation, as the fault naming that rung. The escalation
 /// is the funnel's (an in-band margin, a straddle, or a definite verdict
 /// the rung's gate does not admit), so it is on the frame's log already.
-fn refused(rung: SectorRung) -> impl FnOnce(Indeterminate) -> SectorFault {
-    move |diag| SectorFault::Rung { rung, diag }
+fn refused<D: geom_core::Decision>(
+    rung: SectorRung,
+) -> impl FnOnce(geom_core::Escalation<D>) -> SectorFault {
+    move |raised| SectorFault::Rung {
+        rung,
+        diag: raised.erased(),
+    }
 }
 
 /// What the caller's structure says about a corner's two bounds, which
@@ -1031,8 +1038,8 @@ mod tests {
         assert_eq!(
             arm.decide_levered((SectorRead::Reflex, SectorRead::ReflexStraddle), t, band)
                 .expect_err("Zero at 1, Positive at 10")
-                .predicate,
-            Some(SectorRead::ReflexStraddle.erased())
+                .decision(),
+            SectorRead::ReflexStraddle
         );
     }
 
@@ -1182,11 +1189,7 @@ mod tests {
         .placed_at(o);
         for sine in [5e-10, -5e-10] {
             let got = CornerArm::of(side, side).decide_levered(names, sine, band);
-            assert_eq!(
-                got.unwrap_err().predicate,
-                Some(StandIn::Another.erased()),
-                "{sine:e}"
-            );
+            assert_eq!(got.unwrap_err().decision(), StandIn::Another, "{sine:e}");
         }
     }
 

@@ -103,9 +103,10 @@ enum to the question, with no lower change: `factored_crossing.rs`
 (`InteriorCutRead`).
 
 In four of these the escalation is erased below the site, so the helper is
-retyped with the module: `fate.rs` (`decide_levered`, `BranchMiss`,
-`star::corner::corner_holds`), `slit.rs` (`corner_holds`,
-`Variety::read_piece`), `ops/interior_cuts.rs` (its helpers, which `ops.rs`
+retyped with the module (the doors that read at a lever's two bounds,
+`geom_brep::decide_at_lever` and its kin, `decide_levered` and
+`star::corner::corner_holds` now return the typed escalation): `fate.rs`
+(`BranchMiss`), `slit.rs` (`Variety::read_piece`), `ops/interior_cuts.rs` (its helpers, which `ops.rs`
 shares) and `join.rs` (`FootRefusal::Heading`).
 
 **2. One variant, two questions**: each is split before its enum can map.

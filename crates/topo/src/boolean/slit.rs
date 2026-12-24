@@ -4289,9 +4289,9 @@ fn pass_into<T: Decide>(
             aim.placed_at(p),
             bounds,
             || Err(unread()),
-            |diag| BooleanError::Escalated {
+            |raised| BooleanError::Escalated {
                 decision: BooleanDecision::RiderPass,
-                diag,
+                diag: raised.erased(),
             },
             n,
             band,
