@@ -224,7 +224,7 @@ PY
 )
   if [ -n "$problems" ]; then
     printf '%s\n' "$problems"
-    gate_error "a reader-door site's marker is missing, stale, malformed or of an unknown class, or a named item's call carries no reason (above): a site carries '// reader_door: CLASS — WHY' on its line or above it in the same statement, CLASS door, refusal, assertion or an open work/ row's id; a call of check_unlogged, unlogged, unlogged_but_escalations, detached or map_detached sits in a fn carrying #[expect(clippy::disallowed_methods, reason = \"reader door, <class>: <why>\")]; or try the readings in turn through geom_core::k_stats::read_in_turn"
+    gate_error "a reader-door site's marker is missing, stale, malformed or of an unknown class, or a named item's call carries no reason (above): a site carries '// reader_door: CLASS — WHY' on its line or above it in the same statement, CLASS door, refusal, assertion or an open work/ row's id; a call of check_unlogged, unlogged, unlogged_but_escalations, detached or map_detached sits in a fn carrying #[expect(clippy::disallowed_methods, reason = \"reader door, <class>: <why>\")]; or try the readings in turn through geom_core::k_stats::read_in_turn, or read a search's one-sided test through geom_core::k_stats::one_sided"
     failed=1
   fi
   [ "$failed" -eq 0 ] || exit 1

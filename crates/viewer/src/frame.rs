@@ -4339,7 +4339,7 @@ mod tests {
 
     /// A run of `doc`.
     fn evaluated(doc: &Doc<ProfileProgram>) -> Evaluation<f64> {
-        pncad::document::evaluate::<f64>(
+        editor_core::test_support::evaluate::<f64>(
             doc,
             None,
             &pncad::document::CancelToken::new(),
@@ -4854,10 +4854,6 @@ mod tests {
                 }),
                 BadgeSite::NodeStatus,
             ),
-            (
-                ProductError::Read(NodeStanding::NotEvaluated { node }),
-                BadgeSite::NodeStatus,
-            ),
         ] {
             assert_eq!(
                 badge_site(quiet.kind()),
@@ -5154,7 +5150,7 @@ mod tests {
         let space = Withdrawn {
             held: Held::Space(id),
             cause: AdmissionFault::NotASpace {
-                space: Box::new(doc.spoken_space(id)),
+                space: Box::new(crate::spaces::Stands::at(&doc, id)),
             },
         };
         let two = [gone_body(3), space];

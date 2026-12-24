@@ -566,10 +566,12 @@ pub(crate) mod metric {
 
     /// **Why a distance read nothing** ([`settle_as`]): the two of a cone's
     /// reasons ([`Unsettled`](super::Unsettled)) a distance alone can give.
+    /// `E` is the escalation as the reading's own family carries it
+    /// ([`geom_core::Names::Escalation`]).
     #[derive(Clone, Copy, Debug)]
-    pub(crate) enum Refusal {
+    pub(crate) enum Refusal<E = Indeterminate> {
         /// In band: the gate's escalation, on the log.
-        InBand(Indeterminate),
+        InBand(E),
         /// Decided by the band, as `decided`, and read another way over
         /// the slack: no escalation. `lower` and `upper` are the distance
         /// moved down and up by the slack, each read, which straddle the
@@ -581,10 +583,30 @@ pub(crate) mod metric {
         },
         /// Decided by the band, as `decided`, and in band once the slack
         /// moved it: the moved reading's escalation.
-        Moved {
-            decided: Decided,
-            why: Indeterminate,
-        },
+        Moved { decided: Decided, why: E },
+    }
+
+    impl<E> Refusal<E> {
+        /// The refusal with its escalation out of its family, for a
+        /// reader that names no question from it.
+        fn erased<N: geom_core::decision::Names<Escalation = E>>(self) -> Refusal {
+            match self {
+                Self::InBand(why) => Refusal::InBand(N::erase(why)),
+                Self::Slack {
+                    decided,
+                    lower,
+                    upper,
+                } => Refusal::Slack {
+                    decided,
+                    lower,
+                    upper,
+                },
+                Self::Moved { decided, why } => Refusal::Moved {
+                    decided,
+                    why: N::erase(why),
+                },
+            }
+        }
     }
 
     /// [`sign_over`], keeping why it read nothing ([`Refusal`]): the
@@ -596,16 +618,19 @@ pub(crate) mod metric {
         d: Distance<T>,
         r: Reading<T>,
     ) -> Result<Sign, Refusal> {
-        settle_reported(name, d, r).map(|decided| decided.sign)
+        settle_reported(name, d, r)
+            .map(|decided| decided.sign)
+            .map_err(Refusal::erased::<N>)
     }
 
-    /// [`settle_as`], keeping the margin the band decided the sign on.
+    /// [`settle_as`], keeping the margin the band decided the sign on and
+    /// the escalation's family.
     pub(crate) fn settle_reported<N: geom_core::decision::Names, T: Decide>(
         name: N,
         d: Distance<T>,
         r: Reading<T>,
-    ) -> Result<Decided, Refusal> {
-        let got = decided_as(name, d.0, r.band).map_err(|e| Refusal::InBand(N::erase(e)))?;
+    ) -> Result<Decided, Refusal<N::Escalation>> {
+        let got = decided_as(name, d.0, r.band).map_err(Refusal::InBand)?;
         let Some(slack) = r.slack else {
             return Ok(got);
         };
@@ -641,10 +666,7 @@ pub(crate) mod metric {
                     upper,
                 })
             }
-            Err(why) => Err(Refusal::Moved {
-                decided: got,
-                why: N::erase(why),
-            }),
+            Err(why) => Err(Refusal::Moved { decided: got, why }),
         }
     }
 
@@ -709,7 +731,7 @@ pub(crate) mod metric {
             of,
             |side| {
                 let (d, r) = read(side);
-                settle_reported(names.0, d, r)
+                settle_reported(names.0, d, r).map_err(Refusal::erased::<N>)
             },
             band,
         )
@@ -730,7 +752,7 @@ pub(crate) mod metric {
             arm,
             |l| {
                 let (d, r) = read(l);
-                settle_reported(names.0, d, r)
+                settle_reported(names.0, d, r).map_err(Refusal::erased::<N>)
             },
             band,
         )

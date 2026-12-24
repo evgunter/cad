@@ -198,8 +198,9 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
 #[cfg(not(target_family = "wasm"))]
 #[test]
 fn the_threaded_door_seam_answers_the_newest_landing() {
+    use editor_core::test_support::evaluate;
     use pncad::document::{
-        ChecksConfig, EvalOptions, Subject, evaluate, product_recorded, run_checks_at_rest_on,
+        ChecksConfig, EvalOptions, Subject, product_recorded, run_checks_at_rest_on,
     };
     use viewer::evalseam::ThreadProver;
     use viewer::generation::Generation;

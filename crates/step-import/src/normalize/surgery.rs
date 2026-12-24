@@ -478,10 +478,9 @@ mod tests {
             record: 900,
             sense: true,
             loops: vec![LoopSpec {
-                outer: true,
+                role: crate::entities::BoundRole::Outer,
                 uses: vec![EdgeUse { edge: 7, forward }],
             }],
-            band: false,
         };
         let mut solid = SolidSpec {
             id: 1,

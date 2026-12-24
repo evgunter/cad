@@ -1865,7 +1865,7 @@ impl crate::Say for SnapshotError {
             Self::OperandUnminted { node, slot, var } => say!(
                 f,
                 by.mention(node),
-                format_args!("'s {slot} reads "),
+                format_args!("'s {slot} {} ", slot.agree("reads", "read")),
                 by.var(var),
                 format_args!(
                     ", which the document's mint log does not hold as a \
@@ -2196,7 +2196,14 @@ impl crate::Say for SnapshotError {
                 ", and a name is unique within a document"
             ),
             Self::PickPath { var, at } => {
-                say!(f, crate::edit::PicksNoPiece(by.var(var), *at))
+                say!(
+                    f,
+                    crate::edit::PicksNoPiece {
+                        read: by.var(var),
+                        picks: "picks",
+                        at: *at
+                    }
+                )
             }
             Self::ProductRead { read, fault } => {
                 say!(
@@ -2259,7 +2266,7 @@ impl crate::Say for SnapshotError {
                 _ => say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} reads "),
+                    format_args!("'s {slot} {} ", slot.agree("reads", "read")),
                     by.var(var),
                     format_args!(
                         ", which is {} {found}, where it takes {expected}",

@@ -2,12 +2,14 @@
 id: ellipse-to-draws-the-stretched-circle-from-a-point-tip
 kind: unit
 title: ellipse_to(Stretched { c, along, factor, winding, p }) draws the stretched circle from a Point tip, lowers to the ellipse segment and lifts back
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
 branch: ovoid/ellipse-to
+closed: 2026-12-24
+pr: 10480
 ---
 
 
@@ -43,7 +45,8 @@ fits as written, beside `arc_to`'s `Center { c, winding, p }`.
 - No `factor` refuses for being near 1: the leg is stored as an arc of
   a circle where one stands in for it to within ε, and as an ellipse arc
   everywhere else, in band included (DESIGN `[verdicts.consumers]`).
-  `factor ≤ 0` and a non-unit or zero `along` refuse typed. The refusals
+  `factor ≤ 0` and a zero `along` refuse typed. `along` may have any
+  other length, as `.toward`'s may. The refusals
   carry recourse sentences in the shape `crates/profile/README.md` "The
   refusal envelope" requires.
 - `p` takes the targets `Center`'s `p` takes (a point, or `Start` to
@@ -74,19 +77,31 @@ fits as written, beside `arc_to`'s `Center { c, winding, p }`.
 - Every lane scalar replays the leg (`f64`, `Interval`, `Sym`): a
   `Sym` replay reads the authored data through the stored fields.
 
-## Check first
+## The tangent joint into an ellipse arc
 
-That a self-aiming leg from a directed point whose turn is zero
-refuses (`JunctionTurnWithinTolerance`) means **a tangent joint INTO an
-ellipse arc cannot be authored**: the lattice's smooth joint is
-`.tangent()` followed by a heading-taking leg, and `ellipse_to` has no
-heading-taking mode. A tangent joint OUT of one can (`.tangent()` off
-its end). Confirm on the bud's meridian and on a 2:1 vessel head (the
-cylinder wall then the head, which joins tangent INTO the ellipse when
-traversed from the wall) which way each must be traversed. If a
-target family the designers named cannot be written at all, **stop and
-report**: a heading-taking ellipse mode is a design question, not this
-unit's.
+This row asked first whether one could be written, since the lattice of
+PR 7251 gave `ellipse_to` no direction to take. PATHS section 2, "Legs",
+has settled it since (Ev, PR 8631): a self-aiming leg from a directed tip
+is checked against the direction bound there. So
+`.tangent().ellipse_to(…)` is that joint, and the unit builds it, after
+`.cusp()`, `.turn`, `.angle` and `.toward` too. A vessel's 2:1 head draws
+from its pole and from its wall, and the bud from the disk and from its
+tip.
+
+What the unit's review then settled:
+
+- **After `.tangent()` and `.cusp()` the departure is read over the lesser
+  of the two legs' arms**, as every joint in the walk is today, and as
+  validation reads it. A direction that the author wrote is read over the
+  leg's own. PATHS gives the leg's own arm in every case, and the code
+  does not do that yet for this verb or any other: whether it should is
+  `the-pages-walk-reads-a-joint-over-one-arm-and-validation-over-the-lesser-of-two`.
+- **The factor is asked for its sign, and the size by the two semi-axes**,
+  in metres, so an ellipse draws or refuses the same from every point of
+  it and named along either axis.
+- **A stretch near 1 still refuses here** (`StretchNearCircle`). Ev ruled
+  that it is stored as an arc (PR 10422), which is
+  `a-nearly-round-ellipse-leg-is-stored-as-an-arc-where-one-stands-in`'s.
 
 ## Leaves for later
 
@@ -94,8 +109,8 @@ unit's.
   `profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader`.
   Until it lands, a loop drawn with `ellipse_to` and any other leg
   refuses typed at validation.
-- A heading-taking ellipse mode (`.tangent().ellipse_to(..)`), if Ev
-  wants one: not ruled.
+- One step for a whole ellipse, `ellipse(c, along, a, b)`:
+  `a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one`.
 
 ## Rows and ground
 
@@ -112,3 +127,16 @@ unit's.
   lowering's read-back is a correctness argument. Difficulty **M**.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
+
+## Closed (2026-12-24)
+
+PR 10480. The verb is on `docs/PATHS-DESIGN.md` section 2 ("Legs"), and
+the PR says where it departs from this row. What it leaves, each on its
+own row:
+
+- a stretch near 1 still refuses `StretchNearCircle`:
+  `a-nearly-round-ellipse-leg-is-stored-as-an-arc-where-one-stands-in`;
+- a loop with an ellipse arc and another leg refuses at validation:
+  `profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader`;
+- which arm a joint is read over, for every verb:
+  `the-pages-walk-reads-a-joint-over-one-arm-and-validation-over-the-lesser-of-two`.

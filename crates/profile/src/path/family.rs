@@ -139,7 +139,7 @@ use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
 use super::program::{ArcData, ClosedLoop, PieceEmission, Step, Target};
 use super::verbs::{self, ArcLen, Center, DirectedPoint, PendingArc, Radius, Sweep, Via};
 use super::{
-    Core, Drawn, Emitted, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED,
+    Core, Curve, Drawn, Emitted, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED,
     PartialPath, PathError, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
     leg_end_tip, linear_band, seam_joint,
 };
@@ -270,7 +270,11 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
             crate::Held::ByConstruction,
         )
         .through(through);
-        core.push(anchor, Emitted::ArcLeg(Drawn::Arc(arc)), PieceRole::RunOut)?;
+        core.push(
+            anchor,
+            Emitted::ArcLeg(Drawn::Curve(Curve::Arc(arc))),
+            PieceRole::RunOut,
+        )?;
         let chord = (anchor - head).norm_squared().sqrt();
         leg_end_tip(anchor, dir, radius.min(chord))
     } else {
@@ -312,9 +316,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
         winding,
         through,
     } = circle;
-    let start_pos = core.start_pos.ok_or(PathError::UnderdeterminedLeg {
-        site: "close before the entry position is bound",
-    })?;
+    let start_pos = core.entry_target()?;
     core.bound_arrival(arc_fillet::FilletSide {
         anchor: start_pos,
         carrier: arc_fillet::SideCarrier::Circle { centre, winding },
@@ -361,7 +363,10 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
             crate::Held::ByConstruction,
         )
         .through(through);
-        core.close_leaving(Emitted::ArcLeg(Drawn::Arc(arc)), PieceRole::RunOut)?;
+        core.close_leaving(
+            Emitted::ArcLeg(Drawn::Curve(Curve::Arc(arc))),
+            PieceRole::RunOut,
+        )?;
         let chord = (start_pos - head).norm_squared().sqrt();
         seam_joint(
             core,
@@ -380,7 +385,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
         let leaving = core.resolving(bound_at, true, |core| {
             let leaving = core.record_fillet_arc(trims.arc.radius, bound_at)?;
             core.close_leaving(
-                Emitted::ArcLeg(Drawn::Arc(trims.fillet().decided())),
+                Emitted::ArcLeg(Drawn::Curve(Curve::Arc(trims.fillet().decided()))),
                 PieceRole::Arc,
             )?;
             core.not_drawn(
@@ -1008,9 +1013,7 @@ fn via_close<T: geom_core::Decide>(
     seam: SeamArrival,
     tol: Tol,
 ) -> Result<ClosedLoop<T>, PathError<T>> {
-    let start_pos = core.start_pos.ok_or(PathError::UnderdeterminedLeg {
-        site: "close before the entry position is bound",
-    })?;
+    let start_pos = core.entry_target()?;
     let band = linear_band(tol)?;
     let (centre, winding) = verbs::via_carrier(DirectedPoint { at: start_pos, dir }, q, band)?;
     resolve_arc_close(
@@ -1521,7 +1524,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         // ([`crate::radial_from_tangent`]).
         self.core.push(
             leg.end,
-            Emitted::ArcLeg(Drawn::Arc(
+            Emitted::ArcLeg(Drawn::Curve(Curve::Arc(
                 crate::BuiltArc::new(
                     leg.arc,
                     crate::Facts::Registered {
@@ -1530,7 +1533,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
                     },
                 )
                 .sensed(leg.winding),
-            )),
+            ))),
             PieceRole::Leg,
         )?;
         let arm = leg.arc.radius.min(leg.chord);
@@ -1812,7 +1815,7 @@ impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for verbs::Bulge<T, Start> 
             b: spec.b,
         }));
         path.arc_leg_from_the_tip(super::order::site::ARC_TO_START)?;
-        let leg = path.arc_bulge(path.start_target()?, spec.b)?;
+        let leg = path.arc_bulge(path.core.start_target(super::order::Closer::Arc)?, spec.b)?;
         path.arc_to_start(leg, SeamArrival::Undeclared, tol)
     }
 }
@@ -1828,7 +1831,7 @@ impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for verbs::Bulge<T, super::
             b: spec.b,
         }));
         path.arc_leg_from_the_tip(super::order::site::ARC_TO_START)?;
-        let leg = path.arc_bulge(path.start_target()?, spec.b)?;
+        let leg = path.arc_bulge(path.core.start_target(super::order::Closer::Arc)?, spec.b)?;
         path.arc_to_start(leg, SeamArrival::Checked, tol)
     }
 }
@@ -1854,7 +1857,11 @@ impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for Via<T, Start> {
             target: Target::Start,
         }));
         path.arc_leg_from_the_tip(super::order::site::ARC_TO_START)?;
-        let leg = path.arc_via(spec.q, path.start_target()?, tol)?;
+        let leg = path.arc_via(
+            spec.q,
+            path.core.start_target(super::order::Closer::Arc)?,
+            tol,
+        )?;
         path.arc_to_start(leg, SeamArrival::Undeclared, tol)
     }
 }
@@ -1869,7 +1876,11 @@ impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for Via<T, super::ArrivesTa
             target: Target::StartArriving,
         }));
         path.arc_leg_from_the_tip(super::order::site::ARC_TO_START)?;
-        let leg = path.arc_via(spec.q, path.start_target()?, tol)?;
+        let leg = path.arc_via(
+            spec.q,
+            path.core.start_target(super::order::Closer::Arc)?,
+            tol,
+        )?;
         path.arc_to_start(leg, SeamArrival::Checked, tol)
     }
 }
@@ -1897,7 +1908,12 @@ impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for Center<T, Start> {
             target: Target::Start,
         }));
         path.arc_leg_from_the_tip(super::order::site::ARC_TO_START)?;
-        let leg = path.arc_center(spec.c, path.start_target()?, spec.winding, tol)?;
+        let leg = path.arc_center(
+            spec.c,
+            path.core.start_target(super::order::Closer::Arc)?,
+            spec.winding,
+            tol,
+        )?;
         path.arc_to_start(leg, SeamArrival::Undeclared, tol)
     }
 }
@@ -1913,7 +1929,12 @@ impl<T: geom_core::Decide, F: Flavor> PointLeg<T, F> for Center<T, super::Arrive
             target: Target::StartArriving,
         }));
         path.arc_leg_from_the_tip(super::order::site::ARC_TO_START)?;
-        let leg = path.arc_center(spec.c, path.start_target()?, spec.winding, tol)?;
+        let leg = path.arc_center(
+            spec.c,
+            path.core.start_target(super::order::Closer::Arc)?,
+            spec.winding,
+            tol,
+        )?;
         path.arc_to_start(leg, SeamArrival::Checked, tol)
     }
 }

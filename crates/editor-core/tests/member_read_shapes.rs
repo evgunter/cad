@@ -98,7 +98,7 @@ fn next(k: VarId) -> Formula {
 }
 
 fn evaluate<T: OwnRecord>(doc: &ProfileDoc, prior: Option<&Evaluation<T>>) -> Evaluation<T> {
-    editor_core::evaluate(
+    editor_core::test_support::evaluate(
         doc,
         prior,
         &CancelToken::new(),
@@ -494,7 +494,7 @@ fn keys_are_the_same_on_both_schedules() {
     let (doc, _) = union(doc, vec![BodyRead::indexed(tall, vec![Formula::count(1)])]);
     let (doc, _) = union(doc, vec![BodyRead::indexed(other, vec![next(k)])]);
     let run = |doc: &ProfileDoc, parallel: bool, prior: Option<&Evaluation<f64>>| {
-        editor_core::evaluate::<f64>(
+        editor_core::test_support::evaluate::<f64>(
             doc,
             prior,
             &CancelToken::new(),

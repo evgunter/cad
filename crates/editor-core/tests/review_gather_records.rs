@@ -7,9 +7,10 @@
 use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
+use editor_core::test_support::evaluate;
 use editor_core::{
     Bodies, BodyRead, CancelToken, DocEdit, EvalOptions, Evaluation, Node, Operand, ProfileDoc,
-    RecipeNodeId, evaluate,
+    RecipeNodeId,
 };
 use geom_core::sym::{DriveMemo, NodeRecord, with_session_memo_retry};
 use geom_core::{Interval, Sym, SymRetry, SymRules, Tol};

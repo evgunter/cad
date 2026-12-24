@@ -192,7 +192,8 @@ fn replay_counts(
 ) -> (Option<String>, geom_core::SymCounts) {
     use std::sync::Arc;
 
-    use editor_core::{CancelToken, EvalOptions, evaluate};
+    use editor_core::test_support::evaluate;
+    use editor_core::{CancelToken, EvalOptions};
 
     let opts = EvalOptions {
         param_box: Some(Arc::new(box_.clone())),
