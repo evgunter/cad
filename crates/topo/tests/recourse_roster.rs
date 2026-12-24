@@ -402,6 +402,11 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("GAP"),
     NameCarrier::Const("KAPPA"),
     NameCarrier::Const("SIDE"),
+    // The split's knife edge (`splitting::knife_edge`), beside its `SIDE`.
+    NameCarrier::Const("LEAN_ALONG"),
+    NameCarrier::Const("LEAN_KNOWN"),
+    NameCarrier::Const("POINT"),
+    NameCarrier::Const("STRADDLE"),
     NameCarrier::Const("FRAME_ARM"),
     NameCarrier::Const("FRAME_AXIS"),
     NameCarrier::Const("GAP_WITHIN_EPS"),
