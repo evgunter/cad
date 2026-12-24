@@ -77,7 +77,7 @@
 //!
 //! **The run.** The *run* is the pairs of the window within `e` of each
 //! other. Where the polished pair is itself one of them (its gap `|w|`
-//! in the zero band, `PairWalkRead::PairGap`), an end of a span the
+//! in the zero band, `MeetRead::PairGap`), an end of a span the
 //! run would cross can be read off the other carrier:
 //!
 //! - Every pair of the run lies within `m₋` of `(p, q)` along both
@@ -114,14 +114,12 @@ use geom_core::k_stats::{Pick, choose, decide, decide_reported, straddle};
 use geom_core::{Band, Decide, Margin, Point3, Sign, SupSpeed, Vec3};
 
 use super::span::Span;
-use super::{Both, Found, MeetFault, MeetRefusal, Meeting, Meetings};
+use super::{Both, Found, MeetFault, MeetRead, MeetRefusal, Meeting, Meetings};
 use crate::roots::Unsettled;
 
 geom_core::decisions! {
     /// What the walk of two edges reads, piece against piece.
     pub enum PairWalkRead {
-        /// A pair of points stands apart.
-        PairGap,
         /// A polishing step brings the two closer.
         PolishStep,
         /// A piece stands off the point.
@@ -1229,7 +1227,7 @@ fn return_in<T: geom::StoresFoot>(
         }
     }
     let foot = carrier.foot_within(q, run.ends, run.first, band);
-    let gap = decide_reported(PairWalkRead::PairGap, Margin::of(foot.gap()), band)
+    let gap = decide_reported(MeetRead::PairGap, Margin::of(foot.gap()), band)
         .map_err(geom_core::decision::Escalation::erased)?;
     if gap.sign == Sign::Zero {
         // The carrier's own certificate names the parameter: this foot where
@@ -1798,17 +1796,11 @@ mod tests {
         for (lift, carried) in [(0.0, true), (1e-6, false)] {
             let (x, cross) = axis_and_cross(ta, lift);
             let (a, b) = (Span::new(&x, (0.0, 1.0)), Span::new(&cross, (-1.0, 1.0)));
-            let candidate = crate::curve_pair::Candidate {
-                point: x.eval(ta),
-                ta,
-                tb: 0.0,
-                bound: None,
-                root: crate::curve_pair::Root::Own,
-            };
+            let pair = crate::curve_pair::Pair::of(&a, &b, (ta, 0.0));
             let mut read = None;
             let left = escalated(|| {
                 let places = (at_end(&a, ta, band).1, at_end(&b, 0.0, band).1);
-                read = Some(super::super::pair_both(&a, &b, candidate, places, band).0);
+                read = Some(super::super::pair_both(&a, &b, &pair, places, band).0);
             });
             assert_eq!(
                 left.contains(&chord),
@@ -1925,15 +1917,9 @@ mod tests {
             geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
         );
         let (a, b) = (Span::new(&x, (0.0, 1.0)), Span::new(&up, (-1.0, 1.0)));
-        let candidate = crate::curve_pair::Candidate {
-            point: x.eval(1.5),
-            ta: 1.5,
-            tb: 0.0,
-            bound: None,
-            root: crate::curve_pair::Root::Own,
-        };
+        let pair = crate::curve_pair::Pair::of(&a, &b, (1.5, 0.0));
         let places = (at_end(&a, 1.5, band).1, at_end(&b, 0.0, band).1);
-        let (read, _) = crate::curve_pair::pair_both(&a, &b, candidate, places, band);
+        let (read, _) = crate::curve_pair::pair_both(&a, &b, &pair, places, band);
         assert!(matches!(read, Ok(None)), "off the first span: {read:?}");
     }
 

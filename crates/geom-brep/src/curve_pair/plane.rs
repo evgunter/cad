@@ -2,11 +2,21 @@
 //! curves"; [`InOnePlane`]): where two edges of one plane record, or two
 //! segments of one sketch plane, meet.
 //!
-//! **The type gives the plane.** A pair is held in one plane by how it is
-//! made: from two edges on one record's key ([`InOnePlane::on_record`]), or
-//! from two sketch segments ([`InOnePlane::in_sketch`]). Its fields are
-//! private and there is no other door, so no reading decides coplanarity
-//! and no caller asserts it.
+//! **The type gives the plane, and each door rests on something its caller
+//! holds.** A pair is made from two edges on one record's key
+//! ([`InOnePlane::on_record`]) or from two sketch segments
+//! ([`InOnePlane::in_sketch`]). Its fields are private and there is no
+//! other door, so no reading decides coplanarity. What a door is told and
+//! does not check:
+//!
+//! - **that a span is an edge of the face whose key comes with it**, and
+//!   that the keys are of one body: a span names no edge, and two bodies'
+//!   arenas can give out equal keys;
+//! - **that the plane is the record's**, where the caller builds it
+//!   ([`Charted::held`]) and does not read it ([`Charted::record`]);
+//! - **that two sketch segments are of one sketch**: a segment is stated in
+//!   its sketch's coordinates and holds no name of the sketch, and there is
+//!   no key for one that it could hold.
 //!
 //! **Both spans are held in the plane's own coordinates**, `(x, y, 0)`. A
 //! sketch segment is so already. An edge of a plane record is charted: its
@@ -40,14 +50,20 @@
 //! stand off its own vertices, by the lean's effect that far away.
 //!
 //! **An edge off its face is not caught here**, since nothing here reads
-//! its height. It is a broken body, and its check at rest says so
-//! (`topo`'s `ValidationError::PlanarBoundaryResidual`, by
-//! [`crate::read_incidence`]).
+//! its height: a line a metre over the plane meets what it crosses in the
+//! plane's coordinates, where [`super::meet`] finds nothing. It is a broken
+//! body, and its check at rest says so (`topo`'s
+//! `ValidationError::PlanarBoundaryResidual`, by
+//! [`crate::read_edge_incidence_held`]). So a reader that takes its pairs
+//! from here owes that check first.
 //!
 //! **An end is the point its holder has**, a vertex's position or a
 //! sketch's stored vertex, charted. It is read as a point against the
 //! other span: its distance there is a length in the plane, and no zero of
-//! the model that a measurement could contradict.
+//! the model that a measurement could contradict. **It has to be its
+//! carrier's end too.** One proved past the band of it refuses
+//! (`MeetRead::EndOff`): a sketch's segment can be read before anything has
+//! checked it, and a large carrier's end can round past a fine band.
 //!
 //! **Lines, circles and ellipses only.** A plane record can also bound a
 //! spline or a spiric, for which the table has no in-plane arm. Such a pair
@@ -56,35 +72,42 @@
 
 use geom::{Curve3, CurveKind, Frame, StoresFoot, Surface};
 use geom_core::{
-    Arc2, ArcSweep, Band, Decide, Point2, Point3, Real, RigidMotion, Size, SizeRefusal, UnitVec2,
-    Vec2, Vec3,
+    Arc2, ArcSweep, Band, Decide, Margin, Point2, Point3, Real, RigidMotion, Sign, Size,
+    SizeRefusal, UnitVec2, Vec2, Vec3,
 };
 
 use super::on_surface::Charted;
-use super::pose::Coplanarity;
-use super::{Hit, MeetFault, MeetRefusal, Meeting, Meetings, Method, Span, SpanEnd};
-use crate::SketchSegment;
+use super::pose::{Coplanarity, first_road};
+use super::{Hit, MeetFault, MeetRead, MeetRefusal, Meeting, Meetings, Method, Span, SpanEnd};
+use crate::SketchLine;
 use crate::keys::SurfaceKey;
+use crate::roots::Unsettled;
 
 /// **Two spans in one plane** (module docs), held in the plane's
 /// coordinates.
 #[derive(Clone)]
 pub struct InOnePlane<'a, T: Real> {
-    a: InPlane<'a, T>,
-    b: InPlane<'a, T>,
+    spans: [InPlane<T>; 2],
+    holder: Holder<'a, T>,
+}
+
+/// Whose spans the two are, and so whose points an answer is given in.
+#[derive(Clone)]
+enum Holder<'a, T: Real> {
+    /// A sketch's, whose own coordinates the plane's are.
+    Sketch,
+    /// A body's edges, which the two chart.
+    Edges([Span<'a, T>; 2]),
 }
 
 /// A span in the plane's coordinates.
-#[derive(Clone)]
-struct InPlane<'a, T: Real> {
+#[derive(Clone, Debug)]
+struct InPlane<T: Real> {
     carrier: Curve3<T>,
     params: (T, T),
     /// Its two ends as their holder has them; `None` for a span with no
     /// ends.
     ends: Option<[Point3<T>; 2]>,
-    /// The edge it charts, whose points the answer is given in; `None` for
-    /// a sketch segment, whose own coordinates these are.
-    edge: Option<Span<'a, T>>,
 }
 
 /// Why two edges are not held in one plane ([`InOnePlane::on_record`]).
@@ -111,14 +134,10 @@ pub enum PlanePairRefusal {
 
 /// **A sketch segment as a span of its plane** ([`InOnePlane::in_sketch`]).
 #[derive(Clone, Debug)]
-pub struct SketchSpan<T: Real> {
-    carrier: Curve3<T>,
-    params: (T, T),
-    ends: Option<[Point3<T>; 2]>,
-}
+pub struct SketchSpan<T: Real>(InPlane<T>);
 
-/// Why a sketch segment is no span ([`SketchSpan::of`]). A validated
-/// profile's segment never refuses.
+/// Why a sketch's arc is no span ([`SketchSpan::arc`]). A validated
+/// profile's arc never refuses.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SketchSpanRefusal {
     /// An arc's sweep has no decided sign, so it names no way round.
@@ -128,51 +147,52 @@ pub enum SketchSpanRefusal {
 }
 
 impl<T: Decide> SketchSpan<T> {
-    /// **`segment` as a span**, its far vertex `end` as its holder stores it
-    /// (a [`crate::SketchLine`] holds its stride and not that vertex); its
-    /// near one is the segment's own start.
-    ///
-    /// A line runs `(0, length)` along its stored director. An arc is its
-    /// circle, seamed at the start and run the way it sweeps, over
-    /// `(0, |Δθ|)`: no angle is read off a point. A full turn has a seam and
-    /// no ends ([`Self::endless`]).
+    /// **A line as a span**, over `(0, length)` along its stored director,
+    /// from its own start to `end`, its far vertex as its holder stores it:
+    /// a [`SketchLine`] holds its stride and not that vertex.
+    #[must_use]
+    pub fn line(line: &SketchLine<T>, end: Point2<T>) -> Self {
+        let along = RigidMotion::world().spun_onto(line.director()).u();
+        let start = lifted(line.start());
+        Self(InPlane {
+            carrier: Curve3::line(start, along),
+            params: (T::zero(), line.length()),
+            ends: Some([start, lifted(end)]),
+        })
+    }
+
+    /// **The arc from `a` to `b` as a span**, the three as a
+    /// [`crate::SketchSegment::Arc`] holds them: `arc`'s circle, seamed at
+    /// `a` and run the way it sweeps, over `(0, |Δθ|)`. No angle is read off
+    /// a point. A full turn has a seam and no ends ([`Self::endless`]).
     ///
     /// # Errors
     ///
     /// [`SketchSpanRefusal`].
-    pub fn of(segment: &SketchSegment<T>, end: Point2<T>) -> Result<Self, SketchSpanRefusal> {
-        let world = RigidMotion::world();
-        let (start, carrier, stop) = match *segment {
-            SketchSegment::Line(line) => {
-                let along = world.spun_onto(line.director()).u();
-                let start = line.start();
-                (start, Curve3::line(lifted(start), along), line.length())
-            }
-            SketchSegment::Arc { a, arc, .. } => {
-                let turn = turn_of(arc)?;
-                let radius = Size::new(arc.radius).map_err(SketchSpanRefusal::Radius)?;
-                let seamed = world.spun_toward(a - arc.centre);
-                let run = match turn {
-                    ArcSweep::Ccw => seamed,
-                    ArcSweep::Cw => seamed.reversed_as_difference(),
-                };
-                let frame = Frame::of_motion(&run.with_origin(lifted(arc.centre)));
-                let circle = Curve3::Circle(geom::Circle::new(frame, radius));
-                (a, circle, arc.angle_swept(turn))
-            }
+    pub fn arc(a: Point2<T>, b: Point2<T>, arc: Arc2<T>) -> Result<Self, SketchSpanRefusal> {
+        let turn = turn_of(arc)?;
+        let radius = Size::new(arc.radius).map_err(SketchSpanRefusal::Radius)?;
+        let seamed = RigidMotion::world().spun_toward(a - arc.centre);
+        let run = match turn {
+            ArcSweep::Ccw => seamed,
+            ArcSweep::Cw => seamed.reversed_as_difference(),
         };
-        Ok(Self {
-            carrier,
-            params: (T::zero(), stop),
-            ends: Some([lifted(start), lifted(end)]),
-        })
+        let frame = Frame::of_motion(&run.with_origin(lifted(arc.centre)));
+        Ok(Self(InPlane {
+            carrier: Curve3::Circle(geom::Circle::new(frame, radius)),
+            params: (T::zero(), arc.angle_swept(turn)),
+            ends: Some([lifted(a), lifted(b)]),
+        }))
     }
 
     /// The same span with no ends ([`Span::endless`]): a full turn whose
     /// start is no vertex.
     #[must_use]
     pub fn endless(self) -> Self {
-        Self { ends: None, ..self }
+        Self(InPlane {
+            ends: None,
+            ..self.0
+        })
     }
 }
 
@@ -219,23 +239,19 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         let start = a.1.carrier().eval(a.1.params().0);
         let chart = Chart(frame.with_origin(stood(start)));
         Ok(Self {
-            a: chart.span(a.1)?,
-            b: chart.span(b.1)?,
+            spans: [chart.span(&a.1)?, chart.span(&b.1)?],
+            holder: Holder::Edges([a.1, b.1]),
         })
     }
 
-    /// Two segments of one sketch plane.
+    /// **Two segments of one sketch plane.** That they are of one sketch is
+    /// the caller's to hold (module docs): two sketches' segments are read as
+    /// if they lay in one.
     #[must_use]
     pub fn in_sketch(a: SketchSpan<T>, b: SketchSpan<T>) -> Self {
-        let own = |s: SketchSpan<T>| InPlane {
-            carrier: s.carrier,
-            params: s.params,
-            ends: s.ends,
-            edge: None,
-        };
         Self {
-            a: own(a),
-            b: own(b),
+            spans: [a.0, b.0],
+            holder: Holder::Sketch,
         }
     }
 
@@ -250,12 +266,15 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     ///
     /// # Errors
     ///
-    /// [`MeetRefusal`], as [`super::meet`].
+    /// [`MeetRefusal`], as [`super::meet`]; and [`Unsettled::Meter`] under
+    /// `MeetRead::EndOff` for a span whose end, as its holder has it, is
+    /// not its carrier's (module docs).
     pub fn meet(&self, band: Band) -> Result<Meetings<T>, MeetRefusal<T>>
     where
         T: StoresFoot,
     {
-        let (a, b) = (self.a.span(band), self.b.span(band));
+        let [a, b] = &self.spans;
+        let (a, b) = (a.span(band)?, b.span(band)?);
         let Method::Closed(arm) = super::method(a.carrier().kind(), b.carrier().kind()) else {
             // Neither door holds a carrier with no closed form.
             return Err(MeetFault::Desync.into());
@@ -276,11 +295,11 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     /// `m` at its holder's point: the first edge's end where it is at one,
     /// else the second's, else the first's own point there.
     fn given(&self, m: Meeting<T>) -> Meeting<T> {
-        let point = match (&self.a.edge, &self.b.edge) {
-            (Some(a), Some(b)) => end_of(a, m.on_a)
+        let point = match &self.holder {
+            Holder::Sketch => m.point,
+            Holder::Edges([a, b]) => end_of(a, m.on_a)
                 .or_else(|| end_of(b, m.on_b))
                 .unwrap_or_else(|| a.carrier().eval(a.at(m.on_a))),
-            _ => m.point,
         };
         Meeting { point, ..m }
     }
@@ -307,18 +326,36 @@ fn end_of<T: Decide>(span: &Span<'_, T>, hit: Hit<T>) -> Option<Point3<T>> {
     span.ends().nth(nth).map(|(_, q)| q)
 }
 
-impl<T: Decide> InPlane<'_, T> {
-    /// The span the arms read.
-    fn span(&self, band: Band) -> Span<'_, T> {
+impl<T: Decide> InPlane<T> {
+    /// The span the arms read, its ends named as their holder has them
+    /// ([`Span::joined`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Unsettled::Meter`] under `MeetRead::EndOff` where one is proved past
+    /// the band of its carrier's own end. A box that is not past it at every
+    /// member stands, and its width is in every reading of it.
+    fn span(&self, band: Band) -> Result<Span<'_, T>, MeetFault> {
         let whole = Span::new(&self.carrier, self.params);
-        match self.ends {
-            None => whole.endless(),
-            Some([start, stop]) => {
-                whole
-                    .joined(SpanEnd::Start, start, band)
-                    .joined(SpanEnd::Stop, stop, band)
+        let Some(ends) = self.ends else {
+            return Ok(whole.endless());
+        };
+        let past = band.escalate_width().at::<T>();
+        for ((_, own), held) in whole.ends().zip(ends) {
+            let off = (held - own).norm() - past;
+            if first_road(Sign::Positive, || {
+                geom_core::k_stats::prove(MeetRead::EndOff, Margin::of(off))
+                    .map_err(geom_core::Escalation::erased)
+            }) {
+                return Err(MeetFault::Unsettled(Unsettled::Meter {
+                    row: MeetRead::EndOff.erased(),
+                }));
             }
         }
+        let [start, stop] = ends;
+        Ok(whole
+            .joined(SpanEnd::Start, start, band)
+            .joined(SpanEnd::Stop, stop, band))
     }
 }
 
@@ -362,7 +399,7 @@ impl<T: Decide> Chart<T> {
     /// The edge's image: a line for a line and a conic for a conic of its
     /// own radii, on the edge's own parameter (module docs, "What the
     /// chart moves").
-    fn span<'a>(&self, edge: Span<'a, T>) -> Result<InPlane<'a, T>, PlanePairRefusal> {
+    fn span(&self, edge: &Span<'_, T>) -> Result<InPlane<T>, PlanePairRefusal> {
         let (t0, t1) = edge.params();
         let mid = geom::mid_param(t0, t1);
         let world = Frame::of_motion(&RigidMotion::world());
@@ -392,7 +429,6 @@ impl<T: Decide> Chart<T> {
             carrier,
             params: edge.params(),
             ends: ends.next().zip(ends.next()).map(|(p, q)| [p, q]),
-            edge: Some(edge),
         })
     }
 }

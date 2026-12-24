@@ -51,7 +51,7 @@ fn moved(carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> f64 {
     let start = carrier.eval(t0);
     along(t0, t1)
         .map(|t| {
-            let (p, q) = (carrier.eval(t), held.a.carrier.eval(t));
+            let (p, q) = (carrier.eval(t), held.spans[0].carrier.eval(t));
             (p.x - start.x - q.x).hypot(p.y - start.y - q.y)
         })
         .fold(0.0, f64::max)
@@ -177,4 +177,98 @@ fn a_short_tilted_arc_meets_at_its_joint() {
         ),
         "{m:?}"
     );
+}
+
+/// **A line's reach is read against the arc's shadow, not its circle's**:
+/// arcs tilted about their chord until their crown stands 0.9 zeros over the
+/// face, and a line down their middle that stops just past the crown's shadow
+/// or just short of it. The circles stand off their own shadows by 30 to
+/// 3,000 zeros there, and `past` is half of that.
+#[test]
+fn a_line_that_stops_by_a_short_tilted_arc_reads_its_shadow() {
+    for (r, chord, zero) in [(1.0, 0.005, 1e-9), (0.5, 0.01, 1e-7), (1.0, 0.0003, 1e-12)] {
+        let band = Band::new(zero, 10.0 * zero).unwrap();
+        let half = f64::asin(chord / (2.0 * r));
+        let rise = r * (1.0 - half.cos());
+        let (sin, cos) = (0.9 * zero / rise).asin().sin_cos();
+        let bulge = Vec3::new(0.0, cos, sin);
+        let axis = Vec3::new(1.0, 0.0, 0.0).cross(bulge);
+        let centre = Point3::origin() - bulge * (r * half.cos());
+        let arc = Curve3::Circle(Circle::new(
+            Frame::new(centre, axis, bulge),
+            Size::fixture(r),
+        ));
+        let past = 0.5 * r * (1.0 - cos);
+        assert!(past > 11.0 * zero, "r {r}: past {past:e}");
+        let crown = arc.eval(0.0).y;
+        for (from, meetings) in [(-0.1, 1), (0.1, 0)] {
+            let stop = Point3::new(0.0, crown + past, 0.0);
+            let (line, length) = Line::chord(Point3::new(0.0, crown + from, 0.0), stop);
+            let line = Curve3::Line(line);
+            let (a, b) = (
+                Span::new(&arc, (-half, half)),
+                Span::new(&line, (0.0, length)),
+            );
+            for held in [pair(a, b), pair(b, a)] {
+                let got = held.meet(band).unwrap();
+                assert_eq!(got.points.len(), meetings, "r {r}, from {from}: {got:?}");
+            }
+        }
+    }
+}
+
+/// **A meeting's two places are one point, whichever span comes first.** On a
+/// circle ten kilometres in radius rounding is the size of a picometre's
+/// band, so an arm's root can miss one of the two curves; no pair then
+/// answers with the two apart, and the two orders refuse about alike. Red in
+/// one order of the line and circle, and of the ellipse and circle, where the
+/// gap is read from the arm's own point.
+#[test]
+fn a_meetings_places_are_one_point_in_either_order() {
+    const R: f64 = 1e4;
+    const FINE: f64 = 1e-12;
+    let band = Band::new(FINE, 10.0 * FINE).unwrap();
+    let flat = |centre: Point3<f64>, toward: f64| {
+        let seam = Vec3::new(toward.cos(), toward.sin(), 0.0);
+        Frame::new(centre, Vec3::new(0.0, 0.0, 1.0), seam)
+    };
+    // Refused with the circle first, and second.
+    let mut refused = [[0; 2]; 2];
+    for i in 0..100 {
+        let (t, lean) = (0.0613 * f64::from(i), 0.7 * f64::from(i));
+        let round = Circle::new(flat(Point3::origin(), 0.0), Size::fixture(R));
+        let round = Curve3::Circle(round);
+        let q = round.eval(t);
+        let along = Vec3::new(lean.cos(), lean.sin(), 0.0);
+        let (line, length) = Line::chord(q - along, q + along);
+        // An ellipse whose point at 0.8 is on the circle.
+        let sizes = (Size::fixture(2.0), Size::fixture(1.0));
+        let at = |centre| Curve3::Ellipse(Ellipse::new(flat(centre, lean), sizes.0, sizes.1));
+        let oval = at(Point3::origin() + (q - at(Point3::origin()).eval(0.8)));
+        let others = [(Curve3::Line(line), (0.0, length)), (oval, (0.2, 1.4))];
+        for ((other, params), refused) in others.iter().zip(&mut refused) {
+            let (a, b) = (
+                Span::new(&round, (t - 0.3, t + 0.4)),
+                Span::new(other, *params),
+            );
+            for (held, refused) in [pair(a, b), pair(b, a)].into_iter().zip(refused) {
+                let Ok(got) = held.meet(band) else {
+                    *refused += 1;
+                    continue;
+                };
+                assert!(!got.points.is_empty(), "{i}");
+                let [a, b] = &held.spans;
+                let on = |s: &super::InPlane<f64>, hit| {
+                    s.carrier.eval(Span::new(&s.carrier, s.params).at(hit))
+                };
+                for m in &got.points {
+                    let apart = (on(a, m.on_a) - on(b, m.on_b)).norm();
+                    assert!(apart <= FINE, "{i}: {apart:e} apart, {m:?}");
+                }
+            }
+        }
+    }
+    for [first, second] in refused {
+        assert!(first > 10 && second > 10, "refused {first}, and {second}");
+    }
 }
