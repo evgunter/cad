@@ -1068,6 +1068,10 @@ _report: ImportReport = import_step(
     evaluate(doc).step_string(lightened, product_name="plate")
 )
 imported_body: Body = _report.body
+# A file read from disk is bytes.
+_from_bytes: ImportReport = import_step(
+    evaluate(doc).step_string(lightened, product_name="plate").encode()
+)
 # The gate's own certificate, measured — continuing its rounds rather
 # than running the quadrature a second time.
 enclosure: MassProperties = _report.measure(Settle.resolution(1.024e-6 * m).within(65536.0)).enclosure
