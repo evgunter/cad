@@ -217,4 +217,7 @@ mod wild;
 #[path = "wrap_tip_review_witnesses.rs"]
 mod wrap_tip_review_witnesses;
 
+#[path = "r2_probe_readback.rs"]
+mod r2_probe_readback;
+
 test_utils::every_suite_file_is_aggregated!();

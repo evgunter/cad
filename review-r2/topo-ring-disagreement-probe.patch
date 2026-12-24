@@ -1,0 +1,54 @@
+commit cf0365180cf773282b96c0b74c86535f6fe3884d
+Author: probe <probe@localhost>
+Date:   Thu Dec 24 07:05:34 2026 +0000
+
+    r2 probe (local worktree only)
+
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index efe8da29c..648794212 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -8095,6 +8095,43 @@ mod pending_ring_tests {
+         }
+     }
+ 
++    /// r2 probe: a ring whose two vertices are decided on opposite sides of
++    /// the new face. What does `ring_in_run` answer, and does the order matter?
++    #[test]
++    fn r2_probe_a_ring_whose_vertices_disagree() {
++        let band = Band::linear(tol()).unwrap();
++        let mut body = Body::<f64>::new();
++        let [sheet, holder] = [(0.2, 1.4), (3.0, 4.0)].map(|azimuths| {
++            crate::test_support_fixtures::cyl_wall_sheet(
++                &mut body,
++                crate::test_support_fixtures::CylFrame::canonical(1.0),
++                azimuths,
++                (0.0, 1.0),
++                tol(),
++            )
++        });
++        crate::test_support_fixtures::set_sheet_sense(
++            &mut body,
++            sheet,
++            geom_brep::FaceSense::ALONG,
++            tol(),
++        );
++        let at = |u: f64, z: f64| Point3::new(u.cos(), u.sin(), z);
++        let (inside, outside) = (at(0.8, 0.5), at(0.8, 1.5));
++        for (p, q) in [(inside, outside), (outside, inside)] {
++            let ring = empty_ring(&mut body, holder, p);
++            body.mev(
++                MevSite::Lone { r#loop: ring },
++                q,
++                EdgeCurveSpec::line_between(p, q),
++                tol(),
++            )
++            .unwrap();
++            let got = super::ring_in_run(&body, ring, sheet, band);
++            println!("[r2] disagreeing ring first vertex {p:?}: {got:?}");
++        }
++    }
++
+     /// **A pending ring is moved only by its own join**: a later
+     /// division that reads it strictly inside its run is a kernel defect
+     /// and refuses as one ([`ChordJoiner::rehome_rings`]), rather than

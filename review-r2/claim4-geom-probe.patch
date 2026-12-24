@@ -1,0 +1,380 @@
+diff --git a/crates/geom/src/curves/nurbs.rs b/crates/geom/src/curves/nurbs.rs
+index 2a32963dc..643404a37 100644
+--- a/crates/geom/src/curves/nurbs.rs
++++ b/crates/geom/src/curves/nurbs.rs
+@@ -2995,3 +2995,375 @@ mod stretch_speed {
+         assert_eq!(before.to_bits(), within.to_bits(), "a run past the start");
+     }
+ }
++
++/// r2 review probe: claim 4, speed and curvature bounds over a stretch
++/// against dense sampling of random splines. Prints, asserts nothing.
++#[cfg(test)]
++#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++mod r2_probe {
++    use super::{KnotVector, NurbsCurve3};
++    use crate::Curve3;
++    use crate::carrier_speed::{curvature_hi_over, speed_between, speed_range, window_speed};
++    use geom_core::{Interval, Point3, Real, SpanLocate, spline::Knots};
++    use std::sync::Arc;
++
++    struct Lcg(u64);
++    impl Lcg {
++        fn next(&mut self) -> f64 {
++            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
++            ((self.0 >> 11) as f64) / ((1u64 << 53) as f64)
++        }
++        fn pick(&mut self, n: usize) -> usize {
++            ((self.next() * n as f64) as usize).min(n - 1)
++        }
++    }
++
++    #[derive(Debug, Clone)]
++    struct Spec {
++        degree: usize,
++        breaks: Vec<f64>,
++        mults: Vec<usize>,
++        control: Vec<[f64; 3]>,
++        weights: Vec<f64>,
++    }
++
++    fn flat(spec: &Spec) -> Vec<f64> {
++        let mut out = vec![];
++        let last = spec.breaks.len() - 1;
++        for (i, b) in spec.breaks.iter().enumerate() {
++            let m = if i == 0 || i == last { spec.degree + 1 } else { spec.mults[i] };
++            out.extend(std::iter::repeat(*b).take(m));
++        }
++        out
++    }
++
++    fn random(rng: &mut Lcg, wmode: usize, kmode: usize) -> Spec {
++        let degree = [1, 2, 3, 5][rng.pick(4)];
++        let spans = 1 + rng.pick(6);
++        let mut breaks = vec![0.0];
++        for _ in 0..spans {
++            let step = match kmode {
++                3 => 4.0_f64.powi(breaks.len() as i32 - 1),
++                _ => 0.1 + rng.next(),
++            };
++            breaks.push(breaks.last().unwrap() + step);
++        }
++        let total = *breaks.last().unwrap();
++        let breaks: Vec<f64> = match kmode {
++            1 => breaks.iter().map(|b| b - total).collect(), // negative
++            2 => breaks.iter().map(|b| 1e6 + b / total).collect(), // large offset
++            4 => breaks.iter().map(|b| b / total * 1e-9).collect(), // tiny
++            _ => breaks,
++        };
++        let mults: Vec<usize> = (0..breaks.len()).map(|_| 1 + rng.pick(degree)).collect();
++        let n = flat(&Spec { degree, breaks: breaks.clone(), mults: mults.clone(), control: vec![], weights: vec![] }).len() - degree - 1;
++        let control = (0..n).map(|_| [rng.next() * 2.0 - 1.0, rng.next() * 2.0 - 1.0, rng.next() * 2.0 - 1.0]).collect();
++        let weights = (0..n)
++            .map(|i| match wmode {
++                0 => 1.0,
++                1 => 10f64.powf(rng.next() * 12.0 - 6.0),
++                2 => 4.0_f64.powi(i as i32),
++                _ => 0.5 + rng.next(),
++            })
++            .collect();
++        Spec { degree, breaks, mults, control, weights }
++    }
++
++    fn build(spec: &Spec) -> Option<Curve3<f64>> {
++        let kv = KnotVector::clamped(flat(spec), spec.degree).ok()?;
++        let knots = Knots::from(kv);
++        let control = spec.control.iter().map(|c| Point3::new(c[0], c[1], c[2])).collect();
++        Some(Curve3::Nurbs(Arc::new(NurbsCurve3::new(knots, control, spec.weights.clone()).ok()?)))
++    }
++
++    fn build_iv(spec: &Spec) -> Option<Curve3<Interval>> {
++        let kv = KnotVector::clamped(flat(spec), spec.degree).ok()?;
++        let knots = Knots::from(kv).fixture_at(Interval::from_f64);
++        let control = spec.control.iter().map(|c| Point3::new(Interval::from_f64(c[0]), Interval::from_f64(c[1]), Interval::from_f64(c[2]))).collect();
++        let weights = spec.weights.iter().map(|w| Interval::from_f64(*w)).collect();
++        Some(Curve3::Nurbs(Arc::new(NurbsCurve3::new(knots, control, weights).ok()?)))
++    }
++
++    /// Sampled min/max speed and max curvature over [lo, hi], at
++    /// `interior` (open) samples, and the speeds at the two ends.
++    fn sampled(c: &Curve3<f64>, lo: f64, hi: f64) -> (f64, f64, f64, [f64; 2]) {
++        let (mut mn, mut mx, mut k) = (f64::INFINITY, 0.0_f64, 0.0_f64);
++        let n = 100;
++        for i in 1..n {
++            let t = lo + (hi - lo) * (i as f64) / (n as f64);
++            if !(t > lo && t < hi) {
++                continue;
++            }
++            let d = c.deriv(t);
++            let s = d.norm();
++            if !s.is_finite() {
++                continue;
++            }
++            mn = mn.min(s);
++            mx = mx.max(s);
++            let dd = c.deriv2(t);
++            let kap = d.cross(dd).norm() / (s * s * s);
++            if kap.is_finite() {
++                k = k.max(kap);
++            }
++        }
++        (mn, mx, k, [c.deriv(lo).norm(), c.deriv(hi).norm()])
++    }
++
++    #[derive(Default, Debug)]
++    struct Tally {
++        cases: usize,
++        inf_fell: usize,
++        sup_fell: usize,
++        end_inf_fell: usize,
++        end_sup_fell: usize,
++        kappa_fell: usize,
++        looser_inf: usize,
++        looser_sup: usize,
++        inf_nonpos_or_nan: usize,
++        worst_inf: f64,
++        worst_sup: f64,
++        worst_kappa: f64,
++    }
++
++    const REL: f64 = 1e-7;
++
++    fn check(c: &Curve3<f64>, spec: &Spec, a: f64, b: f64, t: &mut Tally, what: &str, shown: &mut usize) {
++        let (lo, hi) = (a.min(b), a.max(b));
++        let (dlo, dhi) = (spec.breaks[0], *spec.breaks.last().unwrap());
++        // sample only inside the domain
++        let (slo, shi) = (lo.max(dlo), hi.min(dhi));
++        if !(slo < shi) {
++            return;
++        }
++        let (mn, mx, kap, ends) = sampled(c, slo, shi);
++        if !mn.is_finite() {
++            return;
++        }
++        let (inf, sup) = speed_between(c, a, b);
++        let (inf, sup) = (inf.get(), sup.get());
++        let (winf, wsup) = speed_range(c);
++        let (winf, wsup) = (winf.get(), wsup.get());
++        t.cases += 1;
++        if !(inf > 0.0) {
++            t.inf_nonpos_or_nan += 1;
++        }
++        let mut bad = vec![];
++        if inf > mn * (1.0 + REL) {
++            t.inf_fell += 1;
++            t.worst_inf = t.worst_inf.max(inf / mn);
++            bad.push(format!("INF {inf:e} > sampled min {mn:e}"));
++        }
++        if sup < mx * (1.0 - REL) {
++            t.sup_fell += 1;
++            t.worst_sup = t.worst_sup.max(mx / sup);
++            bad.push(format!("SUP {sup:e} < sampled max {mx:e}"));
++        }
++        for (j, e) in ends.into_iter().enumerate() {
++            let at = [slo, shi][j];
++            let mult = spec.breaks.iter().position(|b| *b == at).map(|i| spec.mults[i]);
++            if e.is_finite() && inf > e * (1.0 + REL) {
++                t.end_inf_fell += 1;
++                bad.push(format!("END-INF at {at:e} (knot mult {mult:?}, degree {}) inf {inf:e} > speed {e:e}", spec.degree));
++            }
++            if e.is_finite() && sup < e * (1.0 - REL) {
++                t.end_sup_fell += 1;
++                bad.push(format!("END-SUP at {at:e} (knot mult {mult:?}, degree {}, domain end {}) sup {sup:e} < speed {e:e}", spec.degree, at == dhi || at == dlo));
++            }
++        }
++        if winf.is_finite() && inf < winf - 1e-12 * winf.abs() {
++            t.looser_inf += 1;
++            bad.push(format!("inf {inf:e} looser than whole {winf:e}"));
++        }
++        if wsup.is_finite() && sup > wsup + 1e-12 * wsup.abs() {
++            t.looser_sup += 1;
++            bad.push(format!("sup {sup:e} looser than whole {wsup:e}"));
++        }
++        let kb = curvature_hi_over(c, (a, b));
++        if kb.is_finite() && kb < kap * (1.0 - REL) {
++            t.kappa_fell += 1;
++            t.worst_kappa = t.worst_kappa.max(kap / kb);
++            bad.push(format!("KAPPA bound {kb:e} < sampled {kap:e}"));
++        }
++        if !bad.is_empty() && *shown < 4 {
++            *shown += 1;
++            println!("[r2 {what}] stretch ({a:e}, {b:e}) {bad:?}\n    SPEC deg {} breaks {:?} mults {:?} w {:?}", spec.degree, spec.breaks, spec.mults, spec.weights);
++        }
++    }
++
++    fn stretches(rng: &mut Lcg, spec: &Spec) -> Vec<(&'static str, f64, f64)> {
++        let (dlo, dhi) = (spec.breaks[0], *spec.breaks.last().unwrap());
++        let w = dhi - dlo;
++        let mut out = vec![];
++        let nb = spec.breaks.len();
++        for _ in 0..6 {
++            let (x, y) = (dlo + w * rng.next(), dlo + w * rng.next());
++            out.push(("inside", x.min(y), x.max(y)));
++            out.push(("reversed", x.max(y), x.min(y)));
++            let i = rng.pick(nb - 1);
++            let (k0, k1) = (spec.breaks[i], spec.breaks[i + 1]);
++            out.push(("knot-to-knot", k0, k1));
++            out.push(("from-knot", k0, k0 + (k1 - k0) * rng.next()));
++            out.push(("to-knot", k0 + (k1 - k0) * rng.next(), k1));
++            out.push(("tiny-at-knot-right", k0, k0 + (k1 - k0) * 1e-9));
++            out.push(("tiny-at-knot-left", k1 - (k1 - k0) * 1e-9, k1));
++            out.push(("in-one-span", k0 + (k1 - k0) * 0.3 * rng.next(), k1 - (k1 - k0) * 0.3 * rng.next()));
++            out.push(("partly-outside-lo", dlo - w * rng.next(), dlo + w * rng.next() * 0.5));
++            out.push(("partly-outside-hi", dhi - w * rng.next() * 0.5, dhi + w * rng.next()));
++        }
++        out
++    }
++
++    #[test]
++    fn r2_speed_bounds_against_dense_sampling() {
++        let wnames = ["w=1", "w 1e-6..1e6", "w geometric 4^i", "w 0.5..1.5"];
++        let knames = ["plain", "negative", "offset 1e6", "steps 4^i", "tiny 1e-9"];
++        for (wmode, wn) in wnames.iter().enumerate() {
++            for (kmode, kn) in knames.iter().enumerate() {
++                let mut by: std::collections::BTreeMap<&'static str, Tally> = Default::default();
++                let mut shown = 0;
++                for seed in 0..40u64 {
++                    let mut rng = Lcg(seed * 7919 + (wmode * 10 + kmode) as u64 + 1);
++                    let spec = random(&mut rng, wmode, kmode);
++                    let Some(c) = build(&spec) else { continue };
++                    for (what, a, b) in stretches(&mut rng, &spec) {
++                        check(&c, &spec, a, b, by.entry(what).or_default(), what, &mut shown);
++                    }
++                }
++                println!("== {wn} / knots {kn}");
++                for (k, t) in &by {
++                    println!("   {k:22} cases {:5} inf_fell {:4} sup_fell {:4} end_inf {:4} end_sup {:4} kappa_fell {:4} looser(inf,sup) ({},{}) inf<=0|nan {:5} worst(inf,sup,k) ({:.3e},{:.3e},{:.3e})",
++                        t.cases, t.inf_fell, t.sup_fell, t.end_inf_fell, t.end_sup_fell, t.kappa_fell, t.looser_inf, t.looser_sup, t.inf_nonpos_or_nan, t.worst_inf, t.worst_sup, t.worst_kappa);
++                }
++            }
++        }
++    }
++
++    /// Outside the domain: what does eval do, and what do the bounds say.
++    #[test]
++    fn r2_outside_the_domain() {
++        let mut rng = Lcg(42);
++        let spec = random(&mut rng, 3, 0);
++        let c = build(&spec).unwrap();
++        let (dlo, dhi) = (spec.breaks[0], *spec.breaks.last().unwrap());
++        for t in [dlo - 1.0, dlo - 1e-3, dhi + 1e-3, dhi + 1.0, dhi + 10.0] {
++            println!("[r2 outside] t {t}: eval {:?} speed {:e}", c.eval(t), c.deriv(t).norm());
++        }
++        for (a, b) in [(dhi + 0.5, dhi + 1.0), (dhi - 0.01, dhi + 10.0), (dlo - 5.0, dlo - 1.0)] {
++            let (inf, sup) = speed_between(&c, a, b);
++            let (wi, ws) = speed_range(&c);
++            let mx = (0..=100).map(|i| c.deriv(a + (b - a) * i as f64 / 100.0).norm()).fold(0.0, f64::max);
++            let mn = (0..=100).map(|i| c.deriv(a + (b - a) * i as f64 / 100.0).norm()).fold(f64::INFINITY, f64::min);
++            println!("[r2 outside] ({a}, {b}): bound ({:e}, {:e}) whole ({:e}, {:e}) sampled ({mn:e}, {mx:e})", inf.get(), sup.get(), wi.get(), ws.get());
++        }
++    }
++
++    /// Interval: enclosure ends astride a knot must count both spans.
++    #[test]
++    fn r2_interval_arguments() {
++        let (mut fell, mut cases, mut uncert) = (0, 0, 0);
++        for wmode in 0..4 {
++            for seed in 0..25u64 {
++                let mut rng = Lcg(seed * 104729 + wmode as u64 + 5);
++                let spec = random(&mut rng, wmode, 0);
++                let (Some(c), Some(ci)) = (build(&spec), build_iv(&spec)) else { continue };
++                let nb = spec.breaks.len();
++                for _ in 0..6 {
++                    let i = rng.pick(nb - 1);
++                    let (k0, k1) = (spec.breaks[i], spec.breaks[i + 1]);
++                    let d = (k1 - k0) * 0.2 * rng.next();
++                    // a astride k0, b astride k1; and thin points
++                    for (a, b) in [
++                        (Interval::from_bounds(k0 - d, k0 + d), Interval::from_bounds(k1 - d, k1 + d)),
++                        (Interval::from_f64(k0), Interval::from_f64(k1)),
++                        (Interval::from_bounds(k0, k0 + d), Interval::from_bounds(k1 - d, k1)),
++                        (Interval::from_bounds(k1 - d, k1 + d), Interval::from_bounds(k0 - d, k0 + d)),
++                    ] {
++                        let Some((alo, _)) = a.unasked_ends() else { continue };
++                        let Some((_, bhi)) = b.unasked_ends() else { continue };
++                        let (blo, ahi) = (b.unasked_ends().unwrap().0, a.unasked_ends().unwrap().1);
++                        let (lo, hi) = (alo.min(blo), ahi.max(bhi));
++                        let (dlo, dhi) = (spec.breaks[0], *spec.breaks.last().unwrap());
++                        let (slo, shi) = (lo.max(dlo), hi.min(dhi));
++                        let (mn, mx, _, _) = sampled(&c, slo, shi);
++                        if !mn.is_finite() { continue; }
++                        let m = (a + b) * Interval::from_f64(0.5);
++                        let reach = (b - a).abs() * Interval::from_f64(0.5);
++                        let (inf, sup) = window_speed(&ci, m, reach);
++                        let (Some((_, inf_hi)), Some((sup_lo, _))) = (inf.get().unasked_ends(), sup.get().unasked_ends()) else { uncert += 1; continue };
++                        cases += 1;
++                        // sound if the certified ends bracket: inf's upper end must be <= mn? No:
++                        // the bound value is an enclosure of a number that is <= true inf; use lo end of inf, hi end of sup.
++                        let inf_lo = inf.get().unasked_ends().unwrap().0;
++                        let sup_hi = sup.get().unasked_ends().unwrap().1;
++                        let _ = (inf_hi, sup_lo);
++                        if inf_lo > mn * (1.0 + REL) || sup_hi < mx * (1.0 - REL) {
++                            fell += 1;
++                            if fell <= 3 {
++                                println!("[r2 interval] FELL a {a:?} b {b:?}: bound ({inf_lo:e},{sup_hi:e}) sampled ({mn:e},{mx:e}) spec {spec:?}");
++                            }
++                        }
++                    }
++                }
++            }
++        }
++        println!("[r2 interval] cases {cases} fell {fell} uncertified {uncert}");
++    }
++
++    /// The raw table read at a stretch ending exactly on a crease: the
++    /// neighbouring span is proved clear, and the evaluator's derivative
++    /// at the knot is the neighbour's.
++    #[test]
++    fn r2_raw_over_at_a_crease() {
++        let spec = Spec {
++            degree: 1,
++            breaks: vec![0.0, 1.0, 2.0],
++            mults: vec![1, 1, 1],
++            control: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [101.0, 0.0, 0.0]],
++            weights: vec![1.0; 3],
++        };
++        let c = build(&spec).unwrap();
++        let Curve3::Nurbs(n) = &c else { panic!() };
++        let raw = n.speed_spans().over((0.5, 1.0));
++        let win = window_speed(&c, 0.75, 0.25);
++        let between = speed_between(&c, 0.5, 1.0);
++        println!("[r2 crease] raw over(0.5,1.0) = {raw:?}; window_speed(0.75,0.25) = ({:e},{:e}); speed_between = ({:e},{:e}); deriv(1.0) = {:e}; deriv(1-1e-12) = {:e}",
++            win.0.get(), win.1.get(), between.0.get(), between.1.get(), c.deriv(1.0).norm(), c.deriv(1.0 - 1e-12).norm());
++        let raw = n.speed_spans().over((1.0, 1.5));
++        println!("[r2 crease] raw over(1.0,1.5) = {raw:?} (left span speed 1 excluded)");
++        // Interval point args on the knot, and astride
++        let ci = build_iv(&spec).unwrap();
++        let Curve3::Nurbs(ni) = &ci else { panic!() };
++        println!("[r2 crease] Interval over([0.5],[1.0]) = {:?}", ni.speed_spans().over((Interval::from_f64(0.5), Interval::from_f64(1.0))));
++        println!("[r2 crease] Interval over([0.5],[1-1e-9,1+1e-9]) = {:?}", ni.speed_spans().over((Interval::from_f64(0.5), Interval::from_bounds(1.0 - 1e-9, 1.0 + 1e-9))));
++        // reversed raw
++        println!("[r2 crease] raw over(1.5,0.5) = {:?} whole = {:?}", n.speed_spans().over((1.5, 0.5)), speed_range(&c));
++        println!("[r2 crease] curvature_hi_over (0.2,0.8) {:e}, (0.5,1.5) {:e}, reversed (1.5,0.5) {:e}", curvature_hi_over(&c, (0.2, 0.8)), curvature_hi_over(&c, (0.5, 1.5)), curvature_hi_over(&c, (1.5, 0.5)));
++    }
++
++    /// How often the curvature bound over a stretch is finite, so the
++    /// kappa column is not vacuous.
++    #[test]
++    fn r2_kappa_is_not_vacuous() {
++        for wmode in 0..4 {
++            let (mut finite, mut all, mut fell) = (0, 0, 0);
++            for seed in 0..60u64 {
++                let mut rng = Lcg(seed * 31 + wmode as u64 + 9);
++                let spec = random(&mut rng, wmode, 0);
++                let Some(c) = build(&spec) else { continue };
++                for (_, a, b) in stretches(&mut rng, &spec) {
++                    let (lo, hi) = (a.min(b).max(spec.breaks[0]), a.max(b).min(*spec.breaks.last().unwrap()));
++                    if !(lo < hi) { continue; }
++                    all += 1;
++                    let kb = curvature_hi_over(&c, (a, b));
++                    if kb.is_finite() {
++                        finite += 1;
++                        let (_, _, kap, _) = sampled(&c, lo, hi);
++                        if kb < kap * (1.0 - REL) { fell += 1; }
++                    }
++                }
++            }
++            println!("[r2 kappa] wmode {wmode}: finite {finite} of {all}, fell {fell}");
++        }
++    }
++}
