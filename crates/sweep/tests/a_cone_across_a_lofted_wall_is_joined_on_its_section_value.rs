@@ -1,5 +1,6 @@
 //! **A cone across a lofted wall is joined on the pair's section
-//! value.** The loft prism's walls are splines; a cone standing through
+//! value.** The loft prism's walls are held as splines, its two flat ones
+//! too (`loft_prism_on_nets`); a cone standing through
 //! the prism's floor beside a wall meets the wall in an arc from the
 //! floor's rim back to it, which the join reads as the carried component
 //! the section value lists. Every operation builds, at the volume an
@@ -7,7 +8,8 @@
 //! nappe of its frame. The section is of carriers, and a cone's carrier
 //! has a second nappe its face does not hold: a cone wholly inside the
 //! prism, whose far nappe alone meets a wall, joins as the nested bodies
-//! it is.
+//! it is. The prism as the loft stores it has planes for its flat walls,
+//! and there the join has no carrier for the hyperbola and refuses typed.
 //!
 //! Each run is at the witness tolerance. Red against main before the
 //! arm took a cone, where a germ on a cone and a spline has no frame
@@ -15,7 +17,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
-use sweep::test_support::{finished, loft_prism, revolved_about_y};
+use sweep::test_support::{finished, loft_prism_on_nets, revolved_about_y};
 use topo::{AtRestBody, BooleanError, BooleanResult};
 
 /// The loft prism's volume in closed form: `4 + 3v(1 − v)` square metres
@@ -102,7 +104,7 @@ fn every_operation_builds(
     (cone_volume, common): (f64, f64),
     t: Tol,
 ) {
-    let prism = finished("the loft prism", loft_prism(t), t);
+    let prism = finished("the loft prism", loft_prism_on_nets(t), t);
     type Run = Result<BooleanResult<f64>, BooleanError>;
     type Row<'a> = (&'a str, &'a dyn Fn() -> Run, f64);
     let rows: [Row<'_>; 5] = [
@@ -204,6 +206,39 @@ fn a_cone_on_its_mirror_nappe_across_a_flat_wall_builds_every_operation() {
         (STANDING, cone_inside_the_prism(|_| 0.1)),
         t,
     );
+}
+
+/// **On the plane that the loft stores for its flat wall, the same cuts
+/// refuse by name**: a plane and a cone meet in a hyperbola, which the
+/// section carries no edge for, as an extrusion's wall and a cone do.
+#[test]
+fn a_cone_across_a_lofts_plane_wall_refuses_its_hyperbola() {
+    let t = Tol::witness();
+    let prism = finished("the loft prism", sweep::test_support::loft_prism(t), t);
+    for (what, cone) in [
+        ("the mirror nappe", standing(0.1, 0.9, t)),
+        ("the opening nappe", hanging(0.1, 0.9, t)),
+    ] {
+        for (op, ran) in [
+            ("∪", topo::union(&prism, &cone, t)),
+            ("∩", topo::intersect(&prism, &cone, t)),
+            ("∖", topo::subtract(&prism, &cone, t)),
+        ] {
+            assert!(
+                matches!(
+                    ran,
+                    Err(BooleanError::GermSectionOpenConic {
+                        a_kind: geom::SurfaceKind::Plane,
+                        b_kind: geom::SurfaceKind::Cone,
+                        conic: geom_brep::OpenConic::Hyperbola,
+                        ..
+                    })
+                ),
+                "{what}: prism {op} cone: {:?}",
+                ran.err()
+            );
+        }
+    }
 }
 
 /// **A cone across the prism's ruled wall and its floor**: at height `z`

@@ -336,12 +336,13 @@ fn lift(z: f64) -> Affine3<f64> {
 /// **A hinge in one slab, first, middle or last, at v-degree 1**: the
 /// slab that turns the square about its edge y = +1 holds that segment
 /// flat, so its walls beside it are triangles and it has none on the
-/// segment. Each case loses the two corners' struts there, one rim, and
-/// one wall, against the census of the same stack with no hinge: through
-/// three sections (12, 20, 10) becomes (10, 17, 9), through four (16, 28,
-/// 14) becomes (14, 25, 13). In the last slab the hinge's rim is the top
-/// cap's; in the first, the bottom cap's; in the middle, an interior
-/// section's rim, the far rim of the slab below.
+/// segment. Every wall is flat, so the slabs' walls in one plane are one
+/// face: the two sides `x = ±1` run the whole stack, and slabs that only
+/// lift are one box. A hinge in an end slab leaves that box and a wedge,
+/// (10, 15, 7); in the middle slab, the two walls on `y = 1` meet at the
+/// hinge's axis and are one face too, (12, 18, 8). In the last slab the
+/// hinge's rim is the top cap's; in the first, the bottom cap's; in the
+/// middle it is glued away.
 #[test]
 fn a_hinge_in_its_first_middle_or_last_slab_builds() {
     let top = lift(2.0) * about_its_far_edge();
@@ -350,13 +351,13 @@ fn a_hinge_in_its_first_middle_or_last_slab_builds() {
             "first of two slabs",
             vec![Affine3::identity(), about_its_far_edge(), lift(2.0)],
             0,
-            (10, 17, 9),
+            (10, 15, 7),
         ),
         (
             "last of two slabs",
             vec![lift(-2.0), Affine3::identity(), about_its_far_edge()],
             1,
-            (10, 17, 9),
+            (10, 15, 7),
         ),
         (
             "last of three slabs",
@@ -367,13 +368,13 @@ fn a_hinge_in_its_first_middle_or_last_slab_builds() {
                 about_its_far_edge(),
             ],
             2,
-            (14, 25, 13),
+            (10, 15, 7),
         ),
         (
             "middle of three slabs",
             vec![lift(-2.0), Affine3::identity(), about_its_far_edge(), top],
             1,
-            (14, 25, 13),
+            (12, 18, 8),
         ),
     ] {
         let l = build(what, &vec![square(); ms.len()], &ms, 1);

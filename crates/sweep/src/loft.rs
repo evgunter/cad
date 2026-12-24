@@ -2682,6 +2682,47 @@ pub(crate) fn sweep_body_construction<T: Decide + topo::AtRestPolicy>(
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
+    sweep_in_form(
+        profile,
+        plane,
+        path,
+        (stations, v_degree),
+        WallForm::Kind,
+        tol,
+    )
+}
+
+/// [`sweep_body_construction`] with every wall stored as its net, a flat
+/// one too ([`WallForm::Net`]).
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn sweep_body_on_nets<T: Decide + topo::AtRestPolicy>(
+    profile: &[impl SectionLoop<T>],
+    plane: SketchPlane<T>,
+    path: &geom::NurbsCurve3<f64>,
+    stations: usize,
+    v_degree: usize,
+    tol: Tol,
+) -> Result<Lofted<T, Body<T>>, LoftError> {
+    sweep_in_form(
+        profile,
+        plane,
+        path,
+        (stations, v_degree),
+        WallForm::Net,
+        tol,
+    )
+}
+
+/// The path sweep's body in construction state, its walls stored in
+/// `form`.
+fn sweep_in_form<T: Decide + topo::AtRestPolicy>(
+    profile: &[impl SectionLoop<T>],
+    plane: SketchPlane<T>,
+    path: &geom::NurbsCurve3<f64>,
+    (stations, v_degree): (usize, usize),
+    form: WallForm,
+    tol: Tol,
+) -> Result<Lofted<T, Body<T>>, LoftError> {
     if profile.is_empty() {
         return Err(LoftError::Skin(SkinError::Profile(ProfileRefusal::Empty)));
     }
@@ -2692,7 +2733,7 @@ pub(crate) fn sweep_body_construction<T: Decide + topo::AtRestPolicy>(
         &places,
         Some(carry.params()),
         v_degree,
-        WallForm::Kind,
+        form,
         tol,
     )
 }

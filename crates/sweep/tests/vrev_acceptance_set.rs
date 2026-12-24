@@ -77,7 +77,8 @@ fn lofted_wall(k: usize) -> NurbsSurface<f64> {
         .map(|j| SketchPlane::xy_at(Point3::new(0.0, 0.0, j as f64)))
         .collect();
     let lofted =
-        sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("the loft builds");
+        sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, 2, Tol::witness())
+            .expect("the loft builds");
     let fk = lofted.side_faces[0][0][0][0].unwrap();
     let sk = lofted.body.get_face(fk).unwrap().surface;
     match lofted.body.get_surface(sk) {

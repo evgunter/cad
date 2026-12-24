@@ -1354,6 +1354,7 @@ fn a_placement_in_t_stays_a_function_of_its_parameter() {
     // The height moves the poles and nothing of the weights: a weight
     // that carried any derivative at all would make the walls rational
     // in the height.
+    let mut nets = 0;
     for face in swept
         .side_faces
         .iter()
@@ -1363,13 +1364,15 @@ fn a_placement_in_t_stays_a_function_of_its_parameter() {
         .flatten()
     {
         let Surface::Nurbs(n) = swept.body.face_surface(*face).expect("a described face") else {
-            panic!("a swept wall is a NURBS surface");
+            continue;
         };
+        nets += 1;
         assert!(
             n.weights().iter().all(|w| w.deriv == 0.0),
             "no swept weight moves with the start frame's height"
         );
     }
+    assert!(nets > 0, "a swept wall is a NURBS surface");
     let step: Vec<f64> = wall_values(&swept_at(h0 + 1.0), |x: f64| x)
         .iter()
         .zip(wall_values(&swept_at(h0), |x: f64| x))

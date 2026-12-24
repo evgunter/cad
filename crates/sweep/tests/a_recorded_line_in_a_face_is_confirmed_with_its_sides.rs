@@ -27,7 +27,7 @@ use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
 use sweep::Revolution;
 use sweep::test_support::{
-    corners, extruded, loft_prism, prism_on, revolved_about_y, sketch_from_axes,
+    corners, extruded, loft_prism_on_nets, prism_on, revolved_about_y, sketch_from_axes,
 };
 use topo::{
     AtRestBody, Bar, Body, Built, Cell, CensusContact, ContactRecords, CurvedUnread, EdgeKey,
@@ -550,7 +550,7 @@ fn a_round_wall_back_through_a_plate_is_not_clear() {
 /// spline, whose side nothing reads.
 #[test]
 fn a_spline_wall_refuses_undecided() {
-    let loft = loft_prism(tol());
+    let loft = loft_prism_on_nets(tol());
     let line = [-1.0, 1.0].map(|x| Point3::new(x, -1.0, 0.0));
     let plane = sketch_from_axes(
         Point3::new(-2.0, 0.0, 0.0),

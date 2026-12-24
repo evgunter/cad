@@ -1,6 +1,7 @@
 //! **Two copies of a boxed loft in one place are censused as at the
-//! nominal.** A loft whose lower section is `p = 0.5 ± 0.01` m wide,
-//! placed twice at the identity: each rail of one copy lies along its
+//! nominal.** A loft whose lower section is `p = 0.5 ± 0.01` m wide and
+//! whose walls all twist, so that each is a net, placed twice at the
+//! identity: each rail of one copy lies along its
 //! rail in the other, two of them moving with `p`. The product's census
 //! reads those rails as runs on their nets
 //! (`geom_brep::curve_pair`'s walk, "One spline, first"), so it answers
@@ -43,7 +44,7 @@ fn census<T: Decide + topo::AtRestPolicy>(
 /// point, and over the box two of them are not read.
 #[test]
 fn a_boxed_lofts_copies_census_as_at_the_nominal() {
-    let (doc, loft) = crate::eval10_section_reads_the_nominal::square_loft_doc(0.5);
+    let (doc, loft) = crate::eval10_section_reads_the_nominal::twisted_loft_doc(0.5);
     let (doc, _) = crate::fixture::place(doc, loft);
     let (doc, _) = crate::fixture::place(doc, loft);
     let nominal: Evaluation<f64> = evaluate(
@@ -54,6 +55,22 @@ fn a_boxed_lofts_copies_census_as_at_the_nominal() {
         Tol::witness(),
     );
     let (kinds, runs) = census(&doc, &nominal);
+    if true {
+        let (d, l) = crate::eval10_section_reads_the_nominal::square_loft_doc(0.5);
+        let (d, _) = crate::fixture::place(d, l);
+        let (d, _) = crate::fixture::place(d, l);
+        let e: Evaluation<f64> = evaluate(
+            &d,
+            None,
+            &CancelToken::new(),
+            &EvalOptions::default(),
+            Tol::witness(),
+        );
+        let pr = product_recorded(&d, &e, Tol::witness()).unwrap();
+        for c in &pr.census {
+            println!("TEMPCENSUS {c:?}");
+        }
+    } // TEMP
     assert_eq!(runs.len(), 4, "each rail lies along its copy: {runs:?}");
 
     let half = 0.01;

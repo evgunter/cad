@@ -365,7 +365,7 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         // The square is turned from section to section, so no wall of it
         // is flat.
         let lofted = match shape {
-            Shape::Square => turned_squares(&zs, |_| 1.0),
+            Shape::Square => turned_squares(&zs, |i| [1.0, 1.3, 0.9, 1.2][i]),
             Shape::Circle | Shape::FullTurn => loft(shape, &zs, |_| 1.0),
         };
         let body = &lofted.body;

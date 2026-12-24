@@ -66,7 +66,7 @@ use geom_core::Tol;
 use geom_core::{Point2, Point3, RigidMotion, Vec3};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use revolve_common::{assert_all_tiers, axis_y, validated};
-use sweep::test_support::{finished, swept_elbow_lofted};
+use sweep::test_support::{finished, swept_elbow_on_nets};
 use sweep::{Extrusion, Lofted, Revolution, Section, extrude, loft_body, revolve};
 use topo::boolean::{SolidContainment, point_in_solid};
 use topo::{Body, FaceKey};
@@ -564,7 +564,8 @@ fn notched_ring_torus_band_mints_sense_false() {
 // material.
 // =====================================================================
 
-/// The loft of `loops` stacked to height `h`: a section pair, `v`
+/// The loft of `loops` stacked to height `h`, every wall held as its net,
+/// since the rows read each wall's chart: a section pair, `v`
 /// linear, hence the extruded twin's solid.
 fn loft_pair(loops: &[ProfileLoop<f64>], h: f64) -> Lofted<f64> {
     let sections: Vec<Section> = vec![loops.to_vec(), loops.to_vec()];
@@ -572,7 +573,8 @@ fn loft_pair(loops: &[ProfileLoop<f64>], h: f64) -> Lofted<f64> {
         SketchPlane::xy(),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, h)),
     ];
-    loft_body::<f64>(&sections, &places, 1, Tol::witness()).expect("the section pair lofts")
+    sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, 1, Tol::witness())
+        .expect("the section pair lofts")
 }
 
 fn extruded_twin(loops: &[ProfileLoop<f64>], h: f64) -> Body<f64> {
@@ -1092,7 +1094,7 @@ fn a_curved_path_swept_body_faces_out_along_the_whole_turn() {
     // this row's subject is the chart normal along the turn, and the
     // solid it turns is the same one the STEP fixture and the
     // tessellation rows meter.
-    let swept = swept_elbow_lofted(Tol::witness());
+    let swept = swept_elbow_on_nets(Tol::witness());
     assert_eq!(topo::validate(&swept.body), Ok(()), "tier 1");
     assert_eq!(topo::validate_closed(&swept.body), Ok(()), "tier 2");
 

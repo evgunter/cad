@@ -40,10 +40,15 @@ fn arc_prism(bulge: f64) -> Body<f64> {
             v(0.0, 2.0, 0.0),
         ])]
     };
-    sweep::loft_body::<f64>(&[profile(), profile()], &stacked_at(&[0.0, 1.0]), 1, tol())
-        .expect("the prism builds")
-        .body
-        .into_body()
+    sweep::test_support::loft_body_on_nets::<f64>(
+        &[profile(), profile()],
+        &stacked_at(&[0.0, 1.0]),
+        1,
+        tol(),
+    )
+    .expect("the prism builds")
+    .body
+    .into_body()
 }
 
 /// The three-sub-arc fixture: its arc is three walls, one per sub-arc.

@@ -91,7 +91,7 @@ fn a_loft_over_a_box_finishes_at_its_taker() {
 /// The point loft's body at `T`, in construction state.
 fn point_loft<T: Decide + Bounds + topo::AtRestPolicy>() -> Body<T> {
     let h = T::from_f64(1.2);
-    sweep::test_support::loft_body_construction::<T>(
+    sweep::test_support::loft_body_on_nets_construction::<T>(
         &[quad(h), quad(h), quad(h)],
         &places(),
         2,
