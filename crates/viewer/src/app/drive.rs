@@ -2902,14 +2902,14 @@ mod axis_pick_review {
         let square = polygon(&[[0.0, 0.0], [0.02, 0.0], [0.02, 0.02], [0.0, 0.02]]);
         let (mut driver, _) = started(&[square]);
         let (body, on_face) = drawn_on_a_body(&mut driver);
-        let edit = driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
+        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
             node: body,
             slot: SlotId::Distance,
             text: "0 mm".to_owned(),
         }]);
         driver.settle().expect("settles");
         let run = driver.session().evaluation().expect("a run");
-        assert!(run.value(on_face).is_none(), "the premise: {edit:?}");
+        assert!(run.value(on_face).is_none(), "the premise");
         let at = driver.find("Extrude", 0).expect("the button");
         press_held(&mut driver, at);
         assert_eq!(extrudes(&driver), [body], "nothing is made");
@@ -2952,7 +2952,7 @@ mod axis_pick_review {
         let mut open = square.clone();
         open.pop();
         let depth = |bad: &[Step<f64>], held: bool| {
-            let (mut driver, gate) = started(&[square.clone()]);
+            let (mut driver, gate) = started(core::slice::from_ref(&square));
             let node = profile(&driver);
             driver.select(node).expect("selected");
             driver.settle().expect("settles");
