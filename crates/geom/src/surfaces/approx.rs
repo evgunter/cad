@@ -48,7 +48,7 @@
 //! surgery is the face-replacement problem, and it lives with the
 //! consumer that performs it.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use geom_core::Real;
 
@@ -119,7 +119,7 @@ pub struct OffsetCertificate {
 /// The fit is a flat section turned: one spline in the plane square to the
 /// axis, carried by one spline that stands for the turn. So the claim is
 /// proved in three parts, and only the last reads the whole net. The
-/// derivation is `geom_brep::screw_fit`'s.
+/// derivation is [`super::screw_fit`]'s.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrewCertificate {
     /// The knot spans along the screw that the one proved stands for.
@@ -247,6 +247,9 @@ pub struct ApproxSurface<T: Real> {
     description: SurfaceDescription<T>,
     fit: NurbsSurface<T>,
     window: ApproxWindow,
+    /// [`Self::screw_net`]'s answer, once it is asked: a function of the
+    /// three above.
+    screw_net: OnceLock<Option<Arc<super::screw_fit::ScrewNet>>>,
 }
 
 impl<T: Real> ApproxSurface<T> {
@@ -262,6 +265,7 @@ impl<T: Real> ApproxSurface<T> {
             description,
             fit,
             window,
+            screw_net: OnceLock::new(),
         }
     }
 
@@ -329,11 +333,30 @@ impl<T: Real> ApproxSurface<T> {
             description,
             fit,
             window,
+            // Read again at the other scalar, off what this makes.
+            screw_net: _,
         } = self;
         SurfaceSpec {
             description: description.walk_by(walk),
             fit: fit.walk_by(walk),
             window: *window,
         }
+    }
+}
+
+impl<T: geom_core::SpanLocate> ApproxSurface<T> {
+    /// **A screw's wall read as one curve turned**
+    /// ([`super::screw_fit::ScrewNet`]), read once for each surface. `None`
+    /// on another description's, and where the net is not one section
+    /// turned, which a certified wall's is. At a dual it is the value's.
+    pub fn screw_net(&self) -> Option<Arc<super::screw_fit::ScrewNet>> {
+        self.screw_net
+            .get_or_init(|| {
+                let stated = self.screw()?;
+                super::screw_fit::ScrewNet::read(stated, &self.fit)
+                    .ok()
+                    .map(Arc::new)
+            })
+            .clone()
     }
 }

@@ -202,30 +202,110 @@ pub fn nurbs_patch_face_rounds<T: Decide>(
         band,
         |lane| match lane {
             PatchLane::Cells(lane) => drive_rounds(lane, window, accept),
-            PatchLane::Exact { bounds, gate } => {
-                // The exact rule leaves no remainder for a round to remove:
-                // its one pass is at its floor.
-                let accepted = accept(&bounds, LaneStop::Floor)?;
-                if accepted {
-                    gate()?;
-                }
-                Ok(LaneRun {
-                    bounds,
-                    round: 0,
-                    rounds: 0,
-                    end: if accepted {
-                        LaneEnd::Accepted(LaneStop::Floor)
-                    } else {
-                        LaneEnd::Floor
-                    },
-                    spent: 0,
-                    next_cost: 0,
-                    removable: 0.0,
-                    held: None,
-                })
-            }
+            PatchLane::Exact { bounds, gate } => exact_face_rounds(bounds, gate, accept),
         },
     )
+}
+
+/// **A face whose one enclosure is all its lane has**, as a lane's
+/// answer: the rule left no remainder for a round to remove, so its one
+/// pass is at its floor. `gate` is asked where the caller accepts it.
+fn exact_face_rounds(
+    bounds: FaceCutBounds,
+    gate: impl FnOnce() -> Result<(), PropsError>,
+    accept: &mut Accept<'_>,
+) -> Result<LaneRun, PropsError> {
+    let accepted = accept(&bounds, LaneStop::Floor)?;
+    if accepted {
+        gate()?;
+    }
+    Ok(LaneRun {
+        bounds,
+        round: 0,
+        rounds: 0,
+        end: if accepted {
+            LaneEnd::Accepted(LaneStop::Floor)
+        } else {
+            LaneEnd::Floor
+        },
+        spent: 0,
+        next_cost: 0,
+        removable: 0.0,
+        held: None,
+    })
+}
+
+/// The same answer as one cell at its floor.
+fn exact_face_cells(bounds: FaceCutBounds, perimeter: f64) -> CellsRun {
+    CellsRun {
+        cells: vec![Some(CellRead {
+            round: 0,
+            flux: bounds.flux,
+            removable: 0.0,
+            spent: 0,
+            next_cost: 0,
+        })],
+        rest: Interval::zero(),
+        area: Some(bounds.area),
+        perimeter,
+    }
+}
+
+/// **A rectangle of a screw's wall, measured from its flat section**
+/// ([`crate::ScrewNet::measure`]): the numbers that
+/// [`nurbs_patch_face_rounds`] would read off the net, under the same pads
+/// for the boundary, at a cost that the turns do not set.
+#[derive(Clone, Copy, Debug)]
+pub struct ScrewPatch {
+    bounds: FaceCutBounds,
+    perimeter: f64,
+}
+
+impl ScrewPatch {
+    /// The rectangle `(u0, u1, v0, v1)` of `net`'s chart, with its
+    /// boundary's length and the area between it and the true trim, about
+    /// `centre`. `None` where [`crate::ScrewNet::measure`]
+    /// answers none.
+    #[must_use]
+    pub fn new(
+        net: &crate::ScrewNet,
+        (u0, u1, v0, v1): (f64, f64, f64, f64),
+        perimeter: f64,
+        boundary_defect: f64,
+        centre: Option<geom_core::Point3<Interval>>,
+    ) -> Option<Self> {
+        let read = net.measure((u0, u1), (v0, v1), centre)?;
+        Some(Self {
+            bounds: FaceCutBounds {
+                flux: widen(read.flux, boundary_defect * read.reach),
+                area: widen(read.area, boundary_defect),
+            },
+            perimeter,
+        })
+    }
+
+    /// The face as a lane answers it.
+    ///
+    /// # Errors
+    ///
+    /// [`PropsError`]: `accept`'s own refusal, or a degenerate face.
+    pub fn rounds<T: Decide>(
+        &self,
+        band: Band,
+        accept: &mut Accept<'_>,
+    ) -> Result<LaneRun, PropsError> {
+        exact_face_rounds(
+            self.bounds,
+            || face_extent::<T>(self.bounds.area, self.perimeter, band),
+            accept,
+        )
+    }
+
+    /// The face as one cell at its floor.
+    #[must_use]
+    pub fn cells(&self) -> CellsRun {
+        exact_face_cells(self.bounds, self.perimeter)
+    }
 }
 
 /// [`nurbs_patch_face_rounds`]'s knot-span cells, each at the round
@@ -259,18 +339,7 @@ pub fn nurbs_patch_face_cells<T: Decide>(
                 count_cell_rounds(read.cells.iter().flatten().count());
                 Ok(read)
             }
-            PatchLane::Exact { bounds, .. } => Ok(CellsRun {
-                cells: vec![Some(CellRead {
-                    round: 0,
-                    flux: bounds.flux,
-                    removable: 0.0,
-                    spent: 0,
-                    next_cost: 0,
-                })],
-                rest: Interval::zero(),
-                area: Some(bounds.area),
-                perimeter,
-            }),
+            PatchLane::Exact { bounds, .. } => Ok(exact_face_cells(bounds, perimeter)),
         },
     )
 }

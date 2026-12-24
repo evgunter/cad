@@ -76,6 +76,7 @@
 //! cells at the value's), and the places they are evaluated at (a cell
 //! centre, the point a cell is split at) need no tangent.
 
+use geom::surfaces::screw::screw_took_general_route;
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
 use geom_core::interval::{certified_hi, certified_lo, max_bound};
@@ -1161,10 +1162,17 @@ pub(crate) fn chart_side<T: Decide>(
         ov.structure_ends().map(geom_core::Ends::pair).ok_or(gap)?,
     ];
     let window = moved_out(reach, origin);
-    let cells =
-        bezier_cells(&chart.value_view()).ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
     let periods = sheet.periods.map(|p| p.map(T::value_channel));
-    let tiling = Tiling::of(&cells, window, periods)?.held_about(origin);
+    let tiling = match Tiling::<T::Value>::of_screw(surface, window, periods) {
+        Some(one) => one,
+        None => {
+            screw_took_general_route(surface, "the side of a face's chart");
+            let cells = bezier_cells(&chart.value_view())
+                .ok_or(ChartSideUnread::Chain(SplineTrimGap::NoCells))?;
+            Tiling::of(&cells, window, periods)?
+        }
+    }
+    .held_about(origin);
     // The strip form's anchor: the middle of the levels the chains reach.
     let form = match strip {
         None => AreaForm::Green,
@@ -1487,6 +1495,56 @@ impl<T: Decide<Value = T>> Tiling<T> {
         };
         tiling.uncovered = max_bound(certified_hi(rect_area(window) - rect_area(inside)), 0.0);
         Ok(tiling)
+    }
+
+    /// **A screw's wall as one tile**: its element and its speeds are
+    /// bounded alike over every turn ([`geom_brep::chart_stretch_inf`]), so
+    /// its chart is not cut. `None` on every other surface, on a chart
+    /// closed in a channel, and where the element is not shown positive,
+    /// which cutting could show.
+    fn of_screw<S: Decide<Value = T>>(
+        surface: &Surface<S>,
+        window: Rect,
+        periods: [Option<f64>; 2],
+    ) -> Option<Self> {
+        let chart = surface.screw().and_then(|_| surface.spline_chart())?;
+        if periods.iter().any(Option::is_some) {
+            return None;
+        }
+        let ends = |x: S| x.structure_ends().map(geom_core::Ends::pair);
+        let across = |(a, b): (S, S)| Some((ends(a)?.0, ends(b)?.1));
+        let domain = Rect {
+            u: across(chart.knot_values_u().domain())?,
+            v: across(chart.knot_values_v().domain())?,
+        };
+        let read = geom_brep::chart_stretch_inf(surface);
+        let element = ends(read.area_inf)?.0;
+        let sup = [ends(read.sup_u)?.1, ends(read.sup_v)?.1];
+        let inside = domain.overlap(window)?;
+        if !(element > 0.0 && sup.iter().all(|x| x.is_finite())) {
+            return None;
+        }
+        Some(Self {
+            domain,
+            periods,
+            origin: [(0.0, 0.0); 2],
+            held_domain: domain,
+            uncovered: max_bound(certified_hi(rect_area(window) - rect_area(inside)), 0.0),
+            leaves: vec![Leaf {
+                tile: Tile {
+                    rect: inside,
+                    area: rect_area(inside),
+                    element,
+                    sup,
+                    depth: 0,
+                    normal: None,
+                },
+                held: inside,
+                cell: None,
+            }],
+            spent: 0,
+            exhausted: false,
+        })
     }
 
     /// The tiling held about `origin`: the chains it meters are read at

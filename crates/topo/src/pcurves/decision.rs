@@ -1325,7 +1325,7 @@ pub(crate) fn has_singular_set<T: geom_core::Real>(surface: &Surface<T>) -> bool
 /// vertex: on an azimuth chart, the vertex's distance from the chart's
 /// axis ([`axis_distance`]), exact at the vertex and so a sup there; on
 /// a plane or a spline chart, [`chart_u_arm`]'s rate.
-pub(crate) fn joint_arm<T: Real>(
+pub(crate) fn joint_arm<T: geom_core::SpanLocate>(
     chart: DescribedChart<'_, T>,
     vertex: geom_core::Point3<T>,
 ) -> SupSpeed<T> {

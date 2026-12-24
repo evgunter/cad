@@ -127,3 +127,32 @@ impl<T: geom_core::SpanLocate> SweptByScrew<T> {
         self.screw.carry(p, h - self.screw.frame.height(p))
     }
 }
+/// **Reports a stage that read a screw's wall as any other net**, whose
+/// cost its turns set, where `surface` is one. A reader of a surface that
+/// has a way of its own for a screw's wall calls this on the way that it
+/// takes for the rest, so that a wall that falls to it is seen
+/// ([`general_routes_of`]) and not only slow.
+pub fn screw_took_general_route<T: Real>(surface: &crate::Surface<T>, stage: &'static str) {
+    #[cfg(any(test, feature = "test-support"))]
+    if surface.screw().is_some() {
+        GENERAL_ROUTES.with_borrow_mut(|seen| seen.push(stage));
+    }
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = (surface, stage);
+}
+
+#[cfg(any(test, feature = "test-support"))]
+std::thread_local! {
+    /// The stages reported on this thread ([`screw_took_general_route`]).
+    static GENERAL_ROUTES: core::cell::RefCell<Vec<&'static str>> =
+        const { core::cell::RefCell::new(Vec::new()) };
+}
+
+/// `run`'s answer, and the stages that read a screw's wall by the general
+/// route under it, on this thread.
+#[cfg(any(test, feature = "test-support"))]
+pub fn general_routes_of<R>(run: impl FnOnce() -> R) -> (R, Vec<&'static str>) {
+    let before = GENERAL_ROUTES.take();
+    let out = run();
+    (out, GENERAL_ROUTES.replace(before))
+}

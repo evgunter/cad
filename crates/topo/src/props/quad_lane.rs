@@ -19,6 +19,7 @@ use geom_core::interval::{Interval, certified_hi, certified_lo};
 // same bound. So the module stays uninstantiable at a dual.
 use geom::Curve3;
 use geom::Surface;
+use geom::surfaces::screw::screw_took_general_route;
 use geom_core::{Band, Bounds, CertifiedEnclosure, Decide, Ends, Point2, Point3};
 
 use crate::body::Body;
@@ -636,7 +637,7 @@ pub(super) fn cut_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
             what: "a ring on a described spline face — the patch lanes read one loop",
         });
     };
-    nurbs_face_cells(body, payload, (outer, hes), band, rounds, centre)
+    nurbs_face_cells(body, (surface, payload), (outer, hes), band, rounds, centre)
 }
 
 /// [`cut_face_rounds`]' lanes, asking `accept` of every round.
@@ -672,7 +673,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
         };
         return nurbs_face(
             body,
-            payload,
+            (surface, payload),
             outer,
             hes,
             band,
@@ -1239,7 +1240,7 @@ fn cap_about(
 #[allow(clippy::too_many_arguments)]
 fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
-    payload: &geom::NurbsSurface<T>,
+    (surface, payload): (&Surface<T>, &geom::NurbsSurface<T>),
     outer: &[LoopEdge<T>],
     hes: &[HalfEdgeKey],
     band: Band,
@@ -1255,6 +1256,7 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     // straight segment of the chart) and charge a net's row its envelope
     // ([`chord_envelope`]).
     let Some(patch) = rectangle_patch(body, payload, outer, hes, centre)? else {
+        screw_took_general_route(surface, "the measure of a trimmed face");
         return trimmed_face(
             body,
             payload,
@@ -1266,16 +1268,20 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
             accept,
         );
     };
-    let net = patch.net(payload)?;
-    let out = quad::nurbs_patch_face_rounds::<T>(
-        &net,
-        patch.rect.corners(),
-        patch.perimeter,
-        patch.boundary_defect,
-        band,
-        window,
-        accept,
-    )?;
+    let out = if let Some(screw) = patch.screw(surface, centre) {
+        screw.rounds::<T>(band, accept)?
+    } else {
+        screw_took_general_route(surface, "the measure of a face");
+        quad::nurbs_patch_face_rounds::<T>(
+            &patch.net(payload)?,
+            patch.rect.corners(),
+            patch.perimeter,
+            patch.boundary_defect,
+            band,
+            window,
+            accept,
+        )?
+    };
     // The winding carries the S10 orientation into the flux; the area
     // is unsigned. It applies at whichever round the window ended: the
     // turn is a property of the traversal, not of the refinement.
@@ -1292,7 +1298,7 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
 // only through QuadLane::certified and never formed at a dual
 fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
-    payload: &geom::NurbsSurface<T>,
+    (surface, payload): (&Surface<T>, &geom::NurbsSurface<T>),
     (outer, hes): (&[LoopEdge<T>], &[HalfEdgeKey]),
     band: Band,
     rounds: quad::CellRounds<'_>,
@@ -1301,15 +1307,19 @@ fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     let Some(patch) = rectangle_patch(body, payload, outer, hes, centre)? else {
         return Ok(None);
     };
-    let net = patch.net(payload)?;
-    let mut out = quad::nurbs_patch_face_cells::<T>(
-        &net,
-        patch.rect.corners(),
-        patch.perimeter,
-        patch.boundary_defect,
-        band,
-        rounds,
-    )?;
+    let mut out = if let Some(screw) = patch.screw(surface, centre) {
+        screw.cells()
+    } else {
+        screw_took_general_route(surface, "the measure of a face's cells");
+        quad::nurbs_patch_face_cells::<T>(
+            &patch.net(payload)?,
+            patch.rect.corners(),
+            patch.perimeter,
+            patch.boundary_defect,
+            band,
+            rounds,
+        )?
+    };
     // The winding carries the S10 orientation into every cell's flux and
     // the face's rest, as into the whole face's ([`nurbs_face`]).
     for cell in out.cells.iter_mut().flatten() {
@@ -1343,6 +1353,28 @@ impl RectanglePatch {
             payload.knots_v_f64_interim(),
             &self.control,
             payload.weights_f64_interim(),
+        )
+    }
+}
+
+impl RectanglePatch {
+    /// The rectangle measured from a flat section, on a wall that a screw
+    /// sweeps; `None` on every other surface, and where the wall's net does
+    /// not read as its screw's.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+    // only through QuadLane::certified and never formed at a dual
+    fn screw<T: Decide + Bounds + CertifiedEnclosure>(
+        &self,
+        surface: &Surface<T>,
+        centre: Option<Point3<Interval>>,
+    ) -> Option<quad::ScrewPatch> {
+        let net = surface.approx()?.screw_net()?;
+        quad::ScrewPatch::new(
+            &net,
+            self.rect.corners(),
+            self.perimeter,
+            self.boundary_defect,
+            centre,
         )
     }
 }
@@ -2260,6 +2292,7 @@ mod tests {
         use geom_core::{Interval, Point3, Vec3};
 
         use super::super::spiric_wall_edge;
+        use geom::surfaces::screw::screw_took_general_route;
 
         fn iv(x: f64) -> Interval {
             Interval::point(x)

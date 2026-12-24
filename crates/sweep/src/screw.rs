@@ -29,7 +29,7 @@
 //! Every plane square to the axis cuts the sweep in one shape turned, the
 //! *flat section* (`geom::SweptByScrew`). Each segment of the section is
 //! one wall, or two where its loop has no other, fitted and certified in
-//! `geom_brep::screw_fit`. Two walls that meet hold the end of their flat
+//! `geom::surfaces::screw_fit`. Two walls that meet hold the end of their flat
 //! sections as one point and the turn in one count of spans, so their
 //! shared strut is one column of both nets, stated as the row of both
 //! charts that it is (`loft`'s junction rule). A rim is its wall's first
@@ -727,8 +727,8 @@ pub fn screw_sweep<T: Decide + topo::AtRestPolicy>(
         .flatten()
         .map(FlatFit::reach)
         .fold(0.0, f64::max);
-    let spans =
-        geom_brep::screw_fit::turn_spans(&screw, rise, far, tol).map_err(ScrewSweepError::Turn)?;
+    let spans = geom::surfaces::screw_fit::turn_spans(&screw, rise, far, tol)
+        .map_err(ScrewSweepError::Turn)?;
     let walls = loops
         .iter()
         .zip(&fits)
@@ -737,7 +737,7 @@ pub fn screw_sweep<T: Decide + topo::AtRestPolicy>(
                 .iter()
                 .zip(fits)
                 .map(|(p, fit)| {
-                    let spec = geom_brep::screw_fit::wall(&described(p), fit, spans)
+                    let spec = geom::surfaces::screw_fit::wall(&described(p), fit, spans)
                         .map_err(refused(p))?;
                     let net = spec.fit.clone();
                     let slot = SurfaceSlot::certify_screw(spec, lane, tol).map_err(refused(p))?;

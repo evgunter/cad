@@ -498,12 +498,38 @@ pub(crate) fn nurbs_cell_bounds(
 ) -> Result<Vec<CellBound>, TessellateError> {
     Ok(patch_bound::patch_cells_across_creases(n)
         .map_err(|e| face_err(fk, e))?
-        .into_iter()
-        .map(|c| CellBound {
+        .iter()
+        .map(CellBound::of)
+        .collect())
+}
+
+/// [`nurbs_cell_bounds`] of a wall that a screw sweeps, from its one span
+/// ([`patch_bound::screw_cells`]); `None` on every other surface, and where
+/// the wall has no such span.
+///
+/// # Errors
+///
+/// As [`nurbs_cell_bounds`].
+fn screw_cell_bounds(
+    surface: &geom::Surface<f64>,
+    fk: FaceKey,
+) -> Result<Option<Vec<CellBound>>, TessellateError> {
+    let net = surface.approx().and_then(|a| a.screw_net());
+    let Some(cells) = net.and_then(|net| patch_bound::screw_cells(&net)) else {
+        return Ok(None);
+    };
+    let cells = cells.map_err(|e| face_err(fk, e))?;
+    Ok(Some(cells.iter().map(CellBound::of).collect()))
+}
+
+impl CellBound {
+    /// The bound that a cell's enclosures collapse to.
+    fn of(c: &patch_bound::PatchCell) -> Self {
+        Self {
             u: c.u,
             v: c.v,
             bound: {
-                let r = cell_readings(&c);
+                let r = cell_readings(c);
                 NurbsFaceBound {
                     muu: cell_component(r[0]),
                     muv: cell_component(r[1]),
@@ -512,8 +538,8 @@ pub(crate) fn nurbs_cell_bounds(
                     mv1: cell_component(r[4]),
                 }
             },
-        })
-        .collect())
+        }
+    }
 }
 
 /// One tessellation's memo of certified NURBS cell tables, **one entry
@@ -703,7 +729,7 @@ pub(crate) fn face_cells(
 /// [`face_cells`] never has to answer for one.
 pub(crate) fn face_bound(
     memo: &mut FaceBounds,
-    payload: &NurbsSurface<f64>,
+    (surface, payload): (&geom::Surface<f64>, &NurbsSurface<f64>),
     fk: FaceKey,
 ) -> Result<NurbsFaceBound, TessellateError> {
     // The Entry API, not `contains_key` + `insert` (clippy::map_entry),
@@ -718,7 +744,20 @@ pub(crate) fn face_bound(
             // A face past a seam is bounded lap by lap by its chart's own
             // cells: no bound reads a net across the crease at the seam.
             let laid = memo.covers.get(&fk).map(|l| (&l.chart, &l.over));
-            e.insert(nurbs_cell_grid(payload, laid, fk)?)
+            let one = match laid {
+                None => screw_cell_bounds(surface, fk)?,
+                Some(_) => None,
+            };
+            e.insert(match one {
+                Some(cells) => {
+                    crate::budget::note_assembly();
+                    cell_grid(payload, &cells, fk)?
+                }
+                None => {
+                    geom::surfaces::screw::screw_took_general_route(surface, "the cells of a mesh");
+                    nurbs_cell_grid(payload, laid, fk)?
+                }
+            })
         }
     };
     Ok(grid.patch())
@@ -954,7 +993,16 @@ pub(crate) fn nurbs_cell_grid(
             })
             .collect(),
     };
-    for c in &cells {
+    cell_grid(n, &cells, fk)
+}
+
+/// The grid of `cells`, which tile the chart of `n`, each checked finite.
+fn cell_grid(
+    n: &NurbsSurface<f64>,
+    cells: &[CellBound],
+    fk: FaceKey,
+) -> Result<NurbsCellGrid, TessellateError> {
+    for c in cells {
         let b = c.bound;
         if !(b.muu.is_finite()
             && b.muv.is_finite()
@@ -970,7 +1018,7 @@ pub(crate) fn nurbs_cell_grid(
         }
     }
     Ok(NurbsCellGrid::from_cells(
-        &cells,
+        cells,
         (creases(n.knot_values_u()), creases(n.knot_values_v())),
     ))
 }

@@ -525,6 +525,38 @@ pub fn patch_cells_across_creases(
     cells_across_creases(&n.included())
 }
 
+/// **[`patch_cells`] of a wall that a screw sweeps**: the cells of the one
+/// span that every span is, moved ([`geom::surfaces::screw_fit::ScrewNet::span`]), each once for
+/// every span of the chart along the screw, in ascending `(u, v)`. The
+/// vectors of a cell are its own span's turned into the first's, so only
+/// what a rigid motion keeps is to be read of them. `None` where the wall
+/// has no such span.
+///
+/// # Errors
+///
+/// As [`patch_cells`].
+pub fn screw_cells(
+    net: &geom::surfaces::screw_fit::ScrewNet,
+) -> Option<Result<Vec<PatchCell>, PatchBoundError>> {
+    let one = net.span()?;
+    let (spans, width) = net.spans();
+    Some(cells(&one).map(|cells| {
+        cells
+            .iter()
+            .flat_map(|c| {
+                (0..spans).map(move |k| {
+                    #[allow(clippy::cast_precision_loss)] // a count of spans, far below 2^53
+                    let at = |k: usize| k as f64 * width;
+                    PatchCell {
+                        v: (at(k), at(k + 1)),
+                        ..*c
+                    }
+                })
+            })
+            .collect()
+    }))
+}
+
 /// [`patch_cells_across_creases`] of a patch over a box ([`cells`]).
 pub(crate) fn cells_across_creases(
     n: &NurbsSurface<Interval>,

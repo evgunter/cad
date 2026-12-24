@@ -64,6 +64,7 @@ pub mod projection;
 pub mod radius;
 pub mod ring;
 pub mod screw;
+pub mod screw_fit;
 pub mod sheet;
 
 use std::sync::Arc;

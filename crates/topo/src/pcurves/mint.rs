@@ -1562,7 +1562,7 @@ pub(crate) fn is_plus<T: Decide>(body: &Body<T>, half_edge: HalfEdgeKey) -> bool
 ///
 /// [`joint_arm`]: super::joint_arm
 /// [`singular_at`]: super::singular_at
-pub(super) fn chart_u_arm<T: Real>(chart: DescribedChart<'_, T>) -> SupSpeed<T> {
+pub(super) fn chart_u_arm<T: geom_core::SpanLocate>(chart: DescribedChart<'_, T>) -> SupSpeed<T> {
     // `chart_stretch_sup` refuses only the cone, whose arm grows with
     // `v` and which no caller asks here.
     let Ok((sup_u, _)) = geom_brep::chart_stretch_sup(chart.surface()) else {
@@ -1723,7 +1723,7 @@ fn net_closes_as<T: Decide>(
 ///
 /// [`decide_joint`]: super::decide_joint
 /// [`singular_at`]: super::singular_at
-pub(super) fn net_reach<T: Real>(
+pub(super) fn net_reach<T: geom_core::SpanLocate>(
     chart: DescribedChart<'_, T>,
     payload: &geom::NurbsSurface<T>,
     channel: NetChannel,
@@ -1895,7 +1895,7 @@ pub(super) fn polar_arm<T: Real>(surface: &Surface<T>) -> Option<T> {
 /// angle, so the crossing IS a rate per parameter unit and the bound
 /// direction rides out as a [`SupSpeed`]: the exact polar radius is a
 /// sup by being exact, and the spline stretch is one by derivation.
-pub(super) fn v_meter<T: Real>(chart: DescribedChart<'_, T>) -> SupSpeed<T> {
+pub(super) fn v_meter<T: geom_core::SpanLocate>(chart: DescribedChart<'_, T>) -> SupSpeed<T> {
     match polar_arm(chart.surface()) {
         Some(radius) => SupSpeed::new(radius),
         // Every described kind has a second-channel sup, the cone
