@@ -21,7 +21,7 @@
 //! toward the far wall and picks the wrong one.
 //! The section table carries the plane × cylinder ellipse, so the join
 //! orders the partners by their feet's travel along it
-//! (`bool_join_foot_travel`), metered at the carrier's speed floor over
+//! (`topo::GermJoinRead::FootTravel`), metered at the carrier's speed floor over
 //! the window between the two feet: `2g` of arc, 48 bands at `k = 10`
 //! and 24 at `k = 60`, clear of the band at both. A foot is orthogonal,
 //! so a site moved across the conic keeps its foot and the order reads
@@ -31,7 +31,7 @@
 //! there (`geom::carrier_speed::speed_between`), so the `24ε` arc at
 //! `k = 10` and the `12ε` arc at `k = 60` read forward and every op
 //! builds at its closed form. The tier-3′ census reads the arc's length
-//! at the same speed (`pm_census_curved_speed_floor`), and two arcs of
+//! at the same speed (`topo::CensusSpeedRead::Floor`), and two arcs of
 //! the ellipse either side of a notch, `12ε` apart at `k = 60`, are read
 //! apart by their ends (`geom_brep::curve_pair`), never by a point halfway
 //! across the notch, `6ε` from both: at both `k` every result is `SOUND` at
@@ -204,7 +204,7 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
                 &[
                     "k = 60, A ∪ B: tier 3′ passes",
                     "hi: 1.099209804842071e-11",
-                    "predicate: Some(\"pm_census_ef_pierce_span_straddle\")",
+                    "predicate: Some(\"topo::CensusRead::PierceSpanStraddle\")",
                 ],
                 build_at_the_closed_form,
             );

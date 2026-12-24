@@ -49,6 +49,25 @@ use super::span::{Span, SpanEnd, halves};
 use crate::dihedral::decide_positive;
 use crate::half_angle::SPLITS;
 
+geom_core::decisions! {
+    /// How the pieces of two spans stand to each other past an end.
+    pub enum BesideRead {
+        /// The balls about two pieces stand apart.
+        Balls,
+        /// A slab stands between two pieces.
+        Slab,
+        /// Two pieces stand apart, whichever reading answers.
+        Clear,
+        /// Two pieces stand farther apart than a side is asked of them.
+        Far,
+        /// A piece keeps to one side of the other.
+        Side,
+        /// A piece keeps to its side or stands far, whichever reading
+        /// answers.
+        Kept,
+    }
+}
+
 /// How far past the escalation a cut reads clear, in escalations: what the
 /// pieces beside it have to be read clear in (module docs).
 const SPARE: geom_core::Lit = geom_core::lit!(0.0625);
@@ -214,11 +233,11 @@ impl<T: geom::StoresFoot> Piece<T> {
             self.over(other, up).max(self.over(other, -up))
         };
         let gaps: [(_, &dyn Fn() -> T); 3] = [
-            ("curve_pair_beside_balls", &balls),
-            ("curve_pair_beside_slab", &|| slab(self)),
-            ("curve_pair_beside_slab", &|| slab(other)),
+            (BesideRead::Balls, &balls),
+            (BesideRead::Slab, &|| slab(self)),
+            (BesideRead::Slab, &|| slab(other)),
         ];
-        any_past("curve_pair_beside_clear", gaps, band)
+        any_past(BesideRead::Clear, gaps, band)
     }
 }
 
@@ -279,11 +298,9 @@ fn keeps_a_side<T: geom::StoresFoot>(
         all_along(piece, b, |part| {
             let far = || (piece.middle - part.middle).norm() - piece.reach - part.reach - e;
             let side = || piece.over(part, part.left(up)) + e + e;
-            let gaps: [(_, &dyn Fn() -> T); 2] = [
-                ("curve_pair_beside_far", &far),
-                ("curve_pair_beside_side", &side),
-            ];
-            any_past("curve_pair_beside_kept", gaps, band)
+            let gaps: [(_, &dyn Fn() -> T); 2] =
+                [(BesideRead::Far, &far), (BesideRead::Side, &side)];
+            any_past(BesideRead::Kept, gaps, band)
         })
     };
     let walk = bisect([run], |on_a| {
@@ -302,14 +319,14 @@ fn keeps_a_side<T: geom::StoresFoot>(
 /// Whether some of `gaps` reads past the band, asked in turn as the one
 /// question `name`.
 fn any_past<T: geom::StoresFoot, const N: usize>(
-    name: &'static str,
-    gaps: [(&'static str, &dyn Fn() -> T); N],
+    name: BesideRead,
+    gaps: [(BesideRead, &dyn Fn() -> T); N],
     band: Band,
 ) -> bool {
     let read = read_in_turn(name, gaps, |(name, gap)| {
         let read = decide_positive(name, Margin::of(gap()), band);
         Ok::<_, core::convert::Infallible>(read.map(|()| Sign::Positive).map_err(|cause| {
-            let ending = cause.into();
+            let ending = cause.erased().into();
             Ended { ending, report: () }
         }))
     });

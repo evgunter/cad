@@ -648,7 +648,7 @@ fn a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish() {
 fn a_refusal_is_admitted_only_at_the_bands_edge() {
     let gap = |[a, b]: [FaceKey; 2]| {
         Embedding::Refused(EngineRefusal::BandGap {
-            predicate: "self_intersection_gap",
+            predicate: topo::ClearanceRead::SelfGap.key(),
             a,
             b,
             separation: (0.0, 1.0),
