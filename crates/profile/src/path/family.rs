@@ -1085,7 +1085,7 @@ impl<T: ArcCarrierScalar> TangentIncoming<T> for ArcLen<T> {
 }
 
 /// A fused verb's INCOMING spec from a POINT tip (bare anchor): the
-/// endpoint-full modes, whose authored `p` is the incoming side's
+/// self-aiming modes, whose authored `p` is the incoming side's
 /// anchor; the derived start tangent is junction-checked on a leg-end
 /// tip exactly as the sharp arc legs check theirs.
 pub trait PointIncoming<T: ArcCarrierScalar> {
@@ -1274,7 +1274,7 @@ impl<T: ArcCarrierScalar> PointIncoming<T> for Center<T, Point2<T>> {
 }
 
 /// A fused verb's INCOMING spec from a DIRECTED POINT (leg end): the
-/// endpoint-full modes exactly as from any point tip, PLUS
+/// self-aiming modes exactly as from any point tip, PLUS
 /// `Radius { r, side }` — **arc extension**, the arc analog of ray
 /// extension: the carrier is DERIVED from the tip's two binding bits
 /// (centre = at + side·r·n̂(tangent)), so tangency at the tip holds by
@@ -1300,7 +1300,7 @@ pub trait LegEndIncoming<T: ArcCarrierScalar> {
 /// [`LegEndIncoming`]).
 #[doc(hidden)]
 pub enum FusedIncoming<T: Real> {
-    /// An endpoint-full mode's authored side: carrier + derived start
+    /// A self-aiming mode's authored side: carrier + derived start
     /// tangent + authored anchor (junction-checked at the tip).
     Anchored(PointCarrier<T>),
     /// Arc extension: the carrier derived at the tip (centre, winding,

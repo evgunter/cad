@@ -545,8 +545,8 @@ impl Start {
     /// 2026-09-02; D1), so there is nothing else to construct and no
     /// sibling token. Every closing verb takes it — `line_to`,
     /// `continue_to`, `tangent_arc_to`, `arc_onto`, `arc_to` in every
-    /// mode that names its endpoint, and the closing `Center` and `Via` arrivals —
-    /// because what it classifies is the JOINT, not the shape of the
+    /// mode that names its endpoint, and the closing `Center` and `Via`
+    /// arrivals — because what it classifies is the JOINT, not the shape of the
     /// leg reaching it. The lowered loop constructs joint 0, which
     /// validation verifies.
     ///
