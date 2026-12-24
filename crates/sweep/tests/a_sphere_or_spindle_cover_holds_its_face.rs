@@ -319,7 +319,7 @@ fn holds<T: geom_brep::ScalarLanes>(
     // face's carrier by what the edge certifies.
     let whole = body.face_surface(face).unwrap().cover().unwrap();
     let off = |cover: &geom::cover::Cover<T>, p| {
-        let near = cover.distance_range(&Site::Point(lift(p))).0;
+        let near = cover.nearest_from(&Site::Point(lift(p)));
         near.structure_ends().unwrap().lo()
     };
     let round = 1e-12 + points.iter().map(|&p| off(&whole, p)).fold(0.0, f64::max);
@@ -815,7 +815,7 @@ fn a_wedge_reaches_past_its_axis_by_its_caps_alone() {
                 pole * (1.0 - rho * rho).sqrt(),
                 rho * u.sin(),
             );
-            let off = cover.distance_range(&Site::Point(p)).0;
+            let off = cover.nearest_from(&Site::Point(p));
             assert!(
                 off <= 1e-15,
                 "{p:?}, by the pole, stands {off:e} off the cover"

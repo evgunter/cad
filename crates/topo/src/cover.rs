@@ -196,7 +196,7 @@ fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
 /// **The nearest a face stands from `site`**: a lower bound on the
 /// distance of any of its points, topo's reading of it.
 ///
-/// The cover's ([`Cover::distance_range`]) holds on every face. On a
+/// The cover's ([`Cover::nearest_from`]) holds on every face. On a
 /// plane face the reading proves one more constraint: the distance from
 /// a point or a line, restricted to a plane, is strictly convex with its
 /// least at one point (the point's foot, the line's pierce), so where
@@ -214,7 +214,7 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
     site: &geom::cover::Site<T>,
     band: Band,
 ) -> T {
-    let near = cover.distance_range(site).0;
+    let near = cover.nearest_from(site);
     let f = body.proven_face(face);
     let Ok(&Surface::Plane { frame, .. }) = f.surface() else {
         return near;
@@ -241,7 +241,7 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
         })
         .is_some();
     match boundary_cover(body, f) {
-        Ok(boundary) if out => near.max(boundary.distance_range(site).0),
+        Ok(boundary) if out => near.max(boundary.nearest_from(site)),
         _ => near,
     }
 }
@@ -891,7 +891,7 @@ pub(crate) fn boundary_support_below<T: Decide>(
 }
 
 /// **The farthest `face` stands from `at`**: its cover's far distance
-/// ([`face_cover`], [`Cover::distance_range`]), as a lever. It holds what
+/// ([`face_cover`], [`Cover::farthest_from`]), as a lever. It holds what
 /// bulges past the boundary (a sphere's far side, a cone's apex), and
 /// reads no null scaffolding as a bound.
 ///
@@ -908,7 +908,7 @@ pub(crate) fn face_reach_from<T: geom_brep::ScalarLanes>(
 }
 
 /// **The ball about `at` holding `face`**: out to its cover's far
-/// distance from `at` ([`face_cover`], [`Cover::distance_range`]), the
+/// distance from `at` ([`face_cover`], [`Cover::farthest_from`]), the
 /// region [`face_reach_from`] levers at.
 ///
 /// # Errors
@@ -2492,7 +2492,7 @@ pub(crate) fn run_edge_cover<T: SpanLocate>(edge: &geom_brep::RunEdge<T>) -> Opt
 }
 
 /// **How near the edge comes to `q`, from below, for a reader that asks it
-/// of many points**: the near end of its cover's distance range, off the
+/// of many points**: its cover's nearest from the point, off the
 /// cover the edge keeps ([`run_edge_cover`]), or, on a spline, off the one
 /// its carrier keeps where it keeps what it reads
 /// ([`geom::Curve3::with_span_memo`]), in the form whose nearest reads the
@@ -2505,7 +2505,7 @@ pub(crate) fn run_edge_nearest(
     if matches!(carrier, geom::Curve3::Nurbs(_)) {
         return carrier.nearest_over(ParamWindow::new(t0, t1), q);
     }
-    Some(run_edge_cover(edge)?.distance_range(&Site::Point(q)).0)
+    Some(run_edge_cover(edge)?.nearest_from(&Site::Point(q)))
 }
 
 /// **How far `e` reaches from `pivot`, bounded from both sides**

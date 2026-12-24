@@ -182,7 +182,7 @@ fn a_torus_triangle_with_a_villarceau_side_lies_in_its_cover() {
             let (u, v) = place(end * f64::from(i) / 40.0);
             for k in 0..=10 {
                 let p = surface.eval(u, v * f64::from(k) / 10.0);
-                let off = cover.distance_range(&geom::cover::Site::Point(p)).0;
+                let off = cover.nearest_from(&geom::cover::Site::Point(p));
                 assert!(
                     off <= 1e-12,
                     "family {family}: {p:?} stands {off:e} off the cover"
