@@ -460,7 +460,8 @@ else:
 
 **A profile carried along a path is a sweep.** A path is a chain that
 ends open: `.end()` gives the chain, and `Node.path` makes it a node.
-`Node.sweep(profile, path, heading)` carries the profile along it
+`Node.sweep(section, motion)` moves a section by one motion, and
+`SweepMotion.path(path, heading)` carries a profile along the path
 rigidly. The path starts at the profile's origin, along the profile's
 +z. `heading` is an angle in the profile's plane, from its x axis. It
 says which way the path's left points, the side that a counterclockwise
@@ -473,7 +474,7 @@ the path's length:
 ```python
 import math
 
-from pncad import Doc, EvaluationError, Node, Open, Settle, deg, evaluate, m
+from pncad import Doc, EvaluationError, Node, Open, Settle, SweepMotion, deg, evaluate, m
 
 doc = Doc()
 h, r = 0.25, 2.0
@@ -486,14 +487,14 @@ s = (
     .tangent_arc_to((2 * r * m, 2 * r * m))  # and a quarter turn right
     .end()
 )
-duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
+duct = doc.insert(Node.sweep(square, SweepMotion.path(doc.insert(Node.path(s)), 0 * deg)))
 props = evaluate(doc).value(duct).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met()
 assert abs(props.volume - (2 * h) ** 2 * math.pi * r) <= props.volume_pad + 1e-9
 
 # A section centred on a sharp corner reaches across the axis the corner
 # turns it about, and the refusal names the corner and the fix.
 corner = Open.at((0 * m, 0 * m)).angle(0 * deg).line(2 * m).turn(90 * deg).line(2 * m).end()
-bent = doc.insert(Node.sweep(square, doc.insert(Node.path(corner)), 0 * deg))
+bent = doc.insert(Node.sweep(square, SweepMotion.path(doc.insert(Node.path(corner)), 0 * deg)))
 try:
     evaluate(doc).value(bent)
 except EvaluationError as refused:
@@ -504,10 +505,10 @@ else:
 ```
 
 **A section carried along a screw is a spring or a threaded rod.**
-`Node.screw_sweep(section, stance, climb, turns)` turns the section about
-an axis as it rises along it, `climb` for each turn. A positive climb is
-a right-handed screw, and a negative one is left-handed. The stance is
-the axis and how the section stands to it:
+`SweepMotion.screw(stance, climb, turns)` turns the section about an axis
+as it rises along it, `climb` for each turn. A positive climb is a
+right-handed screw, and a negative one is left-handed. The stance is the
+axis and how the section stands to it:
 
 - `ScrewStance.beside(axis)` is a closed profile beside the axis, a
   spring's wire. The same side of the wire faces the axis all the way up.
@@ -522,7 +523,8 @@ revolve's is.
 ```python
 import math
 
-from pncad import Doc, DocEdit, EvaluationError, Node, Open, Pose2Def, ScrewStance, Settle, evaluate, mm
+from pncad import Doc, DocEdit, EvaluationError, Node, Open, Pose2Def
+from pncad import ScrewStance, Settle, SweepMotion, evaluate, mm
 
 doc = Doc()
 axis = Pose2Def.moved("y")
@@ -538,7 +540,7 @@ def volume(node):
 # the wire's middle goes round.
 square = [(4.5, -0.5), (5.5, -0.5), (5.5, 0.5), (4.5, 0.5)]
 wire = doc.insert(Node.polygon([(x * mm, y * mm) for x, y in square]))
-spring = doc.insert(Node.screw_sweep(wire, ScrewStance.beside(axis), 2 * mm, 3))
+spring = doc.insert(Node.sweep(wire, SweepMotion.screw(ScrewStance.beside(axis), 2 * mm, 3)))
 assert abs(volume(spring) - 3 * math.tau * 5) < 1e-3
 
 # An M6 x 1 threaded rod: one climb of its outline, from crest to root
@@ -552,7 +554,7 @@ climb = (
     .end()
 )
 thread = doc.insert(Node.path(climb))
-rod = doc.insert(Node.screw_sweep(thread, ScrewStance.around(axis), 1 * mm, 5))
+rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(axis), 1 * mm, 5)))
 assert math.pi * 2.459**2 * 5 < volume(rod) < math.pi * 3**2 * 5
 
 # Climbing no more than the wire is tall, one turn runs into the next.

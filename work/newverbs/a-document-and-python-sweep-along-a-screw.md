@@ -16,8 +16,9 @@ The document's sweep gains the screw as a form of its motion
 (`docs/DESIGN.md` `[variables.kinds]`, `Profile`): an axis, a climb whose
 sign is the hand, turns, and the stance. The form is kept as written, edits
 replay, and the refusals are typed. It writes a thread by hand, and a
-square-wire spring whose wire keeps a face to the axis, which closes
-LOFTMATCH's `a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written`.
+square-wire spring whose wire keeps a face to the axis, which is
+LOFTMATCH's `a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written`;
+that row keeps its comparison cell.
 
 **Review: single, full; letter M.**
 
@@ -25,6 +26,6 @@ LOFTMATCH's `a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-
 
 Built in PR 10708. The document's `Node::Sweep` holds a `SweepMotion`, a
 path and a heading or a screw, and Python writes the screw as
-`Node.screw_sweep`. Left: the sweep defines no axis
+`Node.sweep` with `SweepMotion.screw`. Left: the sweep defines no axis
 (`a-screw-sweep-defines-no-axis`), and a derivative of a screw waits for
 the kernel (`a-screw-sweep-refuses-a-dual`).

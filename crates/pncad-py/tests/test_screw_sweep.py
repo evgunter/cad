@@ -1,5 +1,5 @@
-"""A section swept along a screw, from Python: `Node.screw_sweep`, its
-`ScrewStance`s, and where its refusals cross.
+"""A section swept along a screw, from Python: `Node.sweep` with
+`SweepMotion.screw`, its `ScrewStance`s, and where its refusals cross.
 
 The volumes are Pappus's: a section beside the axis sweeps its area
 times the way its centroid goes round, and one across it sweeps its area
@@ -18,6 +18,7 @@ from pncad import (
     Open,
     Pose2Def,
     ScrewStance,
+    SweepMotion,
     circle,
     evaluate,
     load,
@@ -37,7 +38,7 @@ def rectangle(doc, x, y):
 def spring(doc, climb=2.0, turns=1.25):
     """Square wire of a millimetre, its middle five from the axis."""
     wire = rectangle(doc, (4.5, 5.5), (-0.5, 0.5))
-    return doc.insert(Node.screw_sweep(wire, ScrewStance.beside(UPRIGHT), climb * mm, turns))
+    return doc.insert(Node.sweep(wire, SweepMotion.screw(ScrewStance.beside(UPRIGHT), climb * mm, turns)))
 
 
 def m6():
@@ -77,14 +78,14 @@ class TestScrewSweep(unittest.TestCase):
     def test_a_threaded_rod(self):
         doc = Doc()
         thread = doc.insert(Node.path(m6()))
-        rod = doc.insert(Node.screw_sweep(thread, ScrewStance.around(UPRIGHT), 1 * mm, 1.5))
+        rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(UPRIGHT), 1 * mm, 1.5)))
         self.assertHolds(doc, rod, 1.5 * m6_climb())
 
     def test_a_twisted_bar(self):
         doc = Doc()
         section = rectangle(doc, (-4, 4), (-4, 4))
         stance = ScrewStance.across((1 * mm, 0.5 * mm))
-        bar = doc.insert(Node.screw_sweep(section, stance, 80 * mm, 0.25))
+        bar = doc.insert(Node.sweep(section, SweepMotion.screw(stance, 80 * mm, 0.25)))
         self.assertHolds(doc, bar, 64 * 20)
         doc.apply(DocEdit.set_param(bar, "across_x", 0 * mm))
         doc.apply(DocEdit.set_param(bar, "across_y", 0 * mm))
@@ -93,7 +94,7 @@ class TestScrewSweep(unittest.TestCase):
     def test_a_round_wire(self):
         doc = Doc()
         wire = doc.insert(Node.profile([circle((5 * mm, 0 * mm), 0.5 * mm)]))
-        body = doc.insert(Node.screw_sweep(wire, ScrewStance.beside(UPRIGHT), 2 * mm, 0.25))
+        body = doc.insert(Node.sweep(wire, SweepMotion.screw(ScrewStance.beside(UPRIGHT), 2 * mm, 0.25)))
         self.assertHolds(doc, body, math.pi / 4 * math.tau * 5 * 0.25)
 
     def test_the_climb_and_the_turns_are_edited_by_name(self):
@@ -109,7 +110,8 @@ class TestScrewSweep(unittest.TestCase):
     def test_each_refusal_is_told_apart(self):
         for slot, value, kind in (
             ("climb", 0 * mm, "no_climb"),
-            ("turns", 0.0, "no_rise"),
+            ("turns", 0, "no_rise"),
+            ("turns", -3, "no_rise"),
             ("climb", 1 * mm, "turns_meet"),
             ("axis_slide_x", 5 * mm, "meets_axis"),
         ):
@@ -122,7 +124,7 @@ class TestScrewSweep(unittest.TestCase):
 
         doc = Doc()
         thread = doc.insert(Node.path(m6()))
-        rod = doc.insert(Node.screw_sweep(thread, ScrewStance.around(UPRIGHT), 1.1 * mm, 1))
+        rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(UPRIGHT), 1.1 * mm, 1)))
         self.assertEqual(self.refusal(doc, rod).inner_kind, "outline_open")
 
     def test_a_section_of_the_other_kind_is_refused_at_the_insert(self):
@@ -135,7 +137,7 @@ class TestScrewSweep(unittest.TestCase):
             (wire, ScrewStance.around(UPRIGHT)),
         ):
             with self.assertRaises(EditError) as refused:
-                doc.insert(Node.screw_sweep(section, stance, 1 * mm, 1))
+                doc.insert(Node.sweep(section, SweepMotion.screw(stance, 1 * mm, 1)))
             self.assertEqual(refused.exception.variant, "slot_var_kind")
 
     def test_climb_is_a_length_and_turns_a_number(self):
@@ -143,7 +145,7 @@ class TestScrewSweep(unittest.TestCase):
             doc = Doc()
             wire = rectangle(doc, (4.5, 5.5), (-0.5, 0.5))
             with self.assertRaises((TypeError, EditError)):
-                doc.insert(Node.screw_sweep(wire, ScrewStance.beside(UPRIGHT), climb, turns))
+                doc.insert(Node.sweep(wire, SweepMotion.screw(ScrewStance.beside(UPRIGHT), climb, turns)))
 
 
 if __name__ == "__main__":

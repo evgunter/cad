@@ -51,6 +51,7 @@ from pncad import (
     Start,
     StationMove,
     SurfaceKind,
+    SweepMotion,
     TubeWindow,
     Via,
     circle,
@@ -2290,7 +2291,7 @@ class TestSDuct(unittest.TestCase):
             .tangent_arc_to((2 * r * m, 2 * r * m))
             .end()
         )
-        duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
+        duct = doc.insert(Node.sweep(square, SweepMotion.path(doc.insert(Node.path(s)), 0 * deg)))
         ev = evaluate(doc)
         body = ev.value(duct).body()
         body.validate()
@@ -2416,7 +2417,7 @@ class TestKlein(unittest.TestCase):
         path's left along the profile's +x, so the loop rises along the
         profile's +z and bends over toward +x."""
         path = doc.insert(Node.path(self.spine(legs)))
-        return doc.insert(Node.sweep(self.annulus(doc), path, 0 * deg))
+        return doc.insert(Node.sweep(self.annulus(doc), SweepMotion.path(path, 0 * deg)))
 
     def test_the_loop_sweeps_its_two_arcs_and_lands_on_the_bulbs_axis(self):
         md = self.meridian()
@@ -4084,7 +4085,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "fillet", "grid",
                 "hollow_tube", "instantiate_part", "intersect",
                 "linear_pattern", "loft", "measure", "mirror", "path", "place",
-                "polygon", "profile", "revolve", "screw_sweep", "shell",
+                "polygon", "profile", "revolve", "shell",
                 "space", "split", "subtract", "sweep", "tube", "union",
             ],
         )

@@ -446,34 +446,46 @@ fn the_stance_is_in_the_key() {
 }
 
 /// **No name holds a turn or the hand**: an edit of the climb, of its sign
-/// or of the turns keeps every name, on the part of the section it named.
+/// or of the turns, from three to twenty, keeps every name, and each face's
+/// name on the part of the section it named: a wall's corners at the
+/// distances from the axis that its side is drawn at, and a cap at its end.
 #[test]
 fn the_names_survive_the_climb_the_hand_and_the_turns() {
-    let s = spring(2.0 * P, 0.25);
+    let s = spring(2.0 * P, 3.0);
     let was = eval(&s.doc);
     let held = names(&was, s.screw);
     // Four walls and two caps, and each corner's edge and rims.
     let of = |kind| held.iter().filter(|n| n.kind == kind).count();
     use editor_core::EntityKind as K;
     assert_eq!((of(K::Face), of(K::Edge), of(K::Vertex)), (6, 12, 8));
-    let outer = fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, 2).into()));
-    let far = fixture::fname(s.screw, RoleSeg::Cap(CapEnd::End));
-    for (slot, value, end) in [
-        (SlotId::Climb, len(3.0 * P), 750),
-        (SlotId::Climb, len(-2.0 * P), 500),
-        (SlotId::Turns, scl(1.5), 3_000),
+    let wall = |at| fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, at).into()));
+    let cap = |end| fixture::fname(s.screw, RoleSeg::Cap(end));
+    let (a, b) = (4_500, 5_500);
+    for (slot, value, top) in [
+        (None, len(0.0), 6_000),
+        (Some(SlotId::Climb), len(3.0 * P), 9_000),
+        (Some(SlotId::Climb), len(-2.0 * P), 6_000),
+        (Some(SlotId::Turns), scl(20.0), 40_000),
     ] {
-        let doc = set(&s.doc, s.screw, slot, value);
+        let doc = slot.map_or_else(|| s.doc.clone(), |slot| set(&s.doc, s.screw, slot, value));
         let ev = eval(&doc);
         assert_eq!(names(&ev, s.screw), held, "{slot:?}");
-        assert!(
-            stands(&ev, s.screw, &outer)
-                .iter()
-                .all(|&(r, _)| r == 5_500),
-            "{slot:?}: the outer wall is the outer wall"
-        );
-        let high = stands(&ev, s.screw, &far);
-        assert!(high.iter().all(|&(_, y)| y == end), "{slot:?}: {high:?}");
+        // Steps 1 to 4 draw the bottom, the outer side, the top and the
+        // inner side of the wire.
+        for (at, radii) in [(1, vec![a, b]), (2, vec![b]), (3, vec![a, b]), (4, vec![a])] {
+            let found: BTreeSet<i64> = stands(&ev, s.screw, &wall(at))
+                .into_iter()
+                .map(|(r, _)| r)
+                .collect();
+            assert_eq!(found, BTreeSet::from_iter(radii), "{slot:?}: wall {at}");
+        }
+        for (end, height) in [(CapEnd::Start, 0), (CapEnd::End, top)] {
+            let found: BTreeSet<i64> = stands(&ev, s.screw, &cap(end))
+                .into_iter()
+                .map(|(_, y)| y)
+                .collect();
+            assert_eq!(found, BTreeSet::from([height]), "{slot:?}: {end:?}");
+        }
     }
 }
 
@@ -564,14 +576,18 @@ fn a_refusal_says_what_was_wrong_in_the_documents_words() {
     let s = spring(2.0 * P, 0.25);
     let ask = |slot, value| refused(&set(&s.doc, s.screw, slot, value), s.screw);
     let zero = Formula::zero(editor_core::Dimension::Length);
-    assert!(matches!(
-        ask(SlotId::Climb, zero).0,
-        ScrewSweepError::NoClimb
-    ));
-    assert!(matches!(
-        ask(SlotId::Turns, scl(-1.0)).0,
-        ScrewSweepError::NoRise
-    ));
+    let (e, said) = ask(SlotId::Climb, zero);
+    assert!(matches!(e, ScrewSweepError::NoClimb), "{e:?}");
+    assert!(said.contains("the screw's climb is zero"), "{said}");
+    // The hand is written one way, by the climb's sign.
+    for turns in [0.0, -3.0] {
+        let (e, said) = ask(SlotId::Turns, scl(turns));
+        assert!(matches!(e, ScrewSweepError::NoRise), "{turns}: {e:?}");
+        assert!(
+            said.contains("not a positive number") && said.contains("the climb's sign is the hand"),
+            "{turns}: {said}"
+        );
+    }
     let (e, said) = ask(SlotId::AxisLine(LineMove::SlideX), len(5.0e-3));
     assert!(matches!(e, ScrewSweepError::MeetsAxis), "{e:?}");
     assert!(
