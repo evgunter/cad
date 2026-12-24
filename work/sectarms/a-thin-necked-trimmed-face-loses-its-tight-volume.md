@@ -63,8 +63,8 @@ Degree (2, 2), weights 1, 22 × 4 control points, flux −2.4273606088578.
 A bulging closed wall cut 1 and 5 mm beside its seam read its volume 30 to
 460 times wider since PR 10039, at ε 1e-9 (2026-12-24). It was the question
 and not a loss: the driver asked for 1024 ε (1e-6 m of mean displacement), and
-round 0 meets that and stops. The older, narrower figures came from cuts at
-every stored knot, more than was asked. Asked for 1e-8 m, main reads each of
+one to three rounds meet that and stop. The older, narrower figures came from
+cuts at every stored knot, which weren't charged to the budget. Asked for 1e-8 m, main reads each of
 the six in 2 to 8 s:
 
 | `d` | subtract | common | unite |
