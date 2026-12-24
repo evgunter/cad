@@ -8,6 +8,7 @@
 //! Only such blocks are passed over, so the answer is the one a read of
 //! every point gives.
 
+use super::near_run::{key_hi, key_lo};
 use super::*;
 
 /// The points a block holds.
@@ -72,7 +73,7 @@ impl<T: SpanLocate> FarPoints<T> {
     ) -> T {
         let over =
             |far: T, points: &[Point3<T>]| points.iter().fold(far, |far, &p| far.max(reading(p)));
-        let bound = |ball: &ExtentBall<T>| bound(ball).map_or(f64::INFINITY, high_end);
+        let bound = |ball: &ExtentBall<T>| bound(ball).map_or(f64::INFINITY, |b| key_hi(b) * ROOM);
         let Some(top) = self.levels.len().checked_sub(1) else {
             return over(T::zero(), &self.points);
         };
@@ -88,7 +89,7 @@ impl<T: SpanLocate> FarPoints<T> {
                 at += 1;
             }
         }
-        let reached = low_end(over(T::zero(), self.block(at)));
+        let reached = key_lo(over(T::zero(), self.block(at)));
         // Every block in order that may hold one as far, so that equal
         // points are met in the order a read of all meets them.
         let mut far = T::zero();
@@ -127,26 +128,6 @@ fn hull<T: Real>(boxes: impl Iterator<Item = (Point3<T>, Point3<T>)>) -> (Point3
 fn balls<T: Real>(boxes: &[(Point3<T>, Point3<T>)]) -> Vec<ExtentBall<T>> {
     let ball = |&(lo, hi): &(Point3<T>, Point3<T>)| ExtentBall::of_box(lo, hi);
     boxes.iter().map(ball).collect()
-}
-
-/// The high end of the bound `x`, [`ROOM`] added, `+∞` where it is poison.
-fn high_end<T: SpanLocate>(x: T) -> f64 {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "domain: a distance, whose true value every defined value brackets"
-    )]
-    let ends = x.unasked_ends();
-    ends.map_or(f64::INFINITY, |(_, hi)| hi * ROOM)
-}
-
-/// The low end of the distance `x`, `−∞` where it is poison.
-fn low_end<T: SpanLocate>(x: T) -> f64 {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "domain: a distance, whose true value every defined value brackets"
-    )]
-    let ends = x.unasked_ends();
-    ends.map_or(f64::NEG_INFINITY, |(lo, _)| lo)
 }
 
 #[cfg(test)]
