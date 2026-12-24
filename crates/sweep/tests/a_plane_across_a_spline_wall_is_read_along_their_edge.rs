@@ -10,7 +10,8 @@ use std::collections::BTreeSet;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 use profile::{ProfileLoop, RawLoop as _, SketchPlane};
 use topo::clearance::{
-    BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
+    BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, EngineRefusal, SharedCell, Side,
+    StrangerPart, Sweep, Which,
 };
 use topo::{AtRestBody, Body, EdgeKey, FaceKey, FinishedBody as _, LoopBoundary};
 
@@ -40,6 +41,41 @@ fn edges_of(body: &Body<f64>, f: FaceKey) -> BTreeSet<EdgeKey> {
         .collect()
 }
 
+/// **Refused for the rest of an edge that leaves the shared cut at its corner**,
+/// the bracket of its distance from the wall astride the band's edge.
+///
+/// The edge itself leaves the wall at 45°: measured on the stored curves its
+/// distance is 0.707 of its length, so it is past the band `2·10⁻¹¹` along and
+/// goes on. Its rest is asked from where its head was last shown within `11 ε`,
+/// and is owed `10 ε`. The edge is a spline of some 1,650 control points, whose
+/// distance is bracketed `4.4·10⁻¹²` wide there, three times the ε between the
+/// two
+/// (`work/embed/a-rests-head-on-a-finely-fitted-spline-stops-inside-the-band.md`).
+fn by_an_edges_rest<W>(verdict: &BoundVerdict<W>, band: Band) -> bool {
+    let BoundVerdict::Refused(
+        EngineRefusal::BracketBudget {
+            predicate,
+            near: Some(near),
+            ..
+        }
+        | EngineRefusal::BandGap {
+            predicate,
+            near: Some(near),
+            ..
+        },
+    ) = verdict
+    else {
+        return false;
+    };
+    let (lo, hi) = near.length;
+    predicate.name() == "topo::ClearanceRead::SelfGap"
+        && matches!(near.shared, SharedCell::Edge(_))
+        && matches!(near.stranger, StrangerPart::Rest(_))
+        && band.zero() < lo
+        && lo < band.escalate()
+        && band.escalate() < hi
+}
+
 /// **A spline wall that sways through a plane holds with it at their cut's
 /// corners**: the loft united with a block whose face lies in `x = 1`, and
 /// each of the two walls across `x` asked against that face, as built and
@@ -48,6 +84,12 @@ fn edges_of(body: &Body<f64>, f: FaceKey) -> BTreeSet<EdgeKey> {
 /// corner of two spline edges, which is not presented. So nothing but the
 /// plane itself is left to sign the wall there, and it has to be read as
 /// holding the cut. Red, refused `Departure` at the cut, if it is not.
+///
+/// **The least ε.** The cells of every ask clear there too, in as many splits.
+/// What is asked beside what the two faces share may still refuse, naming the
+/// rest of an edge of the plane that leaves their cut at a corner
+/// ([`by_an_edges_rest`]). On 2026-12-24 all four asks did: the first as built by
+/// `BracketBudget`, the second as built and both turned by `BandGap`.
 ///
 /// The two walls along `x` are not asked: they refuse where the cut reaches
 /// the loft's end.
@@ -103,11 +145,23 @@ fn a_plane_cutting_a_swaying_wall_holds_with_it() {
                 true,
                 |_| Err::<(), _>("no witness confirmed".to_owned()),
             );
+            let asked = format!("{pose}: {wall:?} and {plane:?}");
+            // This row's own reading: every cell clears, in 55 to 157 splits.
+            // Refused `Departure`, a cell does not.
+            let cells = &r.receipt;
+            assert_eq!(
+                (cells.violated, cells.refused),
+                (0, 0),
+                "{asked}: {cells:?}"
+            );
+            assert_eq!(cells.discharged, cells.splits + 1, "{asked}: {cells:?}");
+            assert!(cells.splits < 200, "{asked}: {cells:?}");
+            let least = test_utils::kernel_limit::at_row(tol.eps(), &[test_utils::least_eps()]);
             assert!(
-                matches!(r.verdict, BoundVerdict::Holds),
-                "{pose}: {wall:?} and {plane:?} hold: {:?} {:?}",
-                r.verdict,
-                r.receipt
+                matches!(r.verdict, BoundVerdict::Holds)
+                    || (least && by_an_edges_rest(&r.verdict, sweep.band)),
+                "{asked} hold: {:?}",
+                r.verdict
             );
         }
     }
