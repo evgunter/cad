@@ -150,7 +150,7 @@ fn place(doc: &mut ProfileDoc, body: RecipeNodeId, by: [f64; 3], tol: Tol) -> Re
     };
     insert(
         doc,
-        Node::place(BodyRead::plain(body), Operand::Var(VarId::WORLD), bundle),
+        Node::place(BodyRead::plain(Operand::output(body, 0)), Operand::Var(VarId::WORLD), bundle),
         tol,
     )
 }
@@ -382,7 +382,7 @@ fn part(kind: &str, tol: Tol) -> (ProfileDoc, f64) {
             spring_doc("probe-spring-c", Coil { per_turn: 16, ..TOUR.scaled(BOLT_SCALE) }, tol),
             0.03,
         ),
-        "plain" => (plain_doc("probe-plain", tol), 0.03),
+        "plain" => (plain_doc("probe-plain", tol), 0.04),
         k => panic!("no part {k}"),
     }
 }
@@ -485,11 +485,16 @@ fn body_split(log: &Log, body: &Body<f64>) {
     };
     let whole = held(&|| Box::new(body.clone()));
     let surf = held(&|| Box::new(body.surface_slots().map(|(_, s)| s.clone()).collect::<Vec<_>>()));
+    // A net is behind an `Arc` a body clone shares and a moved copy does not.
+    let nets = held(&|| Box::new(body.described_surfaces().filter_map(|(_, s)| match s {
+        pncad::geom::Surface::Nurbs(n) => Some((**n).clone()),
+        _ => None,
+    }).collect::<Vec<_>>()));
     let curves = held(&|| Box::new(body.curves().map(|(_, s)| s.clone()).collect::<Vec<_>>()));
     let pcurves = held(&|| Box::new(body.pcurves().map(|(_, s)| s.clone()).collect::<Vec<_>>()));
     let points = held(&|| Box::new(body.points().map(|(_, s)| *s).collect::<Vec<_>>()));
     log.line("bytes.body_clone", &format!(
-        "\"whole\":{whole},\"surfaces\":{surf},\"curves\":{curves},\"pcurves\":{pcurves},\"points\":{points},\"topology_and_provenance\":{},\"faces\":{},\"edges\":{},\"vertices\":{},\"control_points\":{}",
+        "\"whole_without_nets\":{whole},\"nets\":{nets},\"surfaces\":{surf},\"curves\":{curves},\"pcurves\":{pcurves},\"points\":{points},\"topology_and_provenance\":{},\"faces\":{},\"edges\":{},\"vertices\":{},\"control_points\":{}",
         whole - surf - curves - pcurves - points,
         body.faces().count(), body.edges().count(), body.vertices().count(),
         body.faces().map(|(f, _)| match body.face_surface(f) { Ok(pncad::geom::Surface::Nurbs(n)) => n.control().len(), _ => 0 }).sum::<usize>()));
@@ -542,8 +547,10 @@ fn asm(kind: &str, n: usize, family: bool) {
     log.line("census.says", &format!("\"findings\":{},\"rows\":{},\"solids\":{},\"first\":{:?}",
         product.census.len(), product.coincidences.len(), product.solid_copies.len(),
         product.census.first().map(|f| format!("{f:?}").chars().take(600).collect::<String>()).unwrap_or_default()));
-    let cfg = ChecksConfig::default();
-    let checked = log.time("checks.at_rest_on", || run_checks_at_rest_on(&doc, &ev, Subject::Product(&product), &cfg, tol));
+    // All but connectedness here; that one runs last, on its own.
+    use pncad::document::{Advisory, Severity};
+    let cfg = ChecksConfig { connectedness: Advisory::Off, ..ChecksConfig::default() };
+    let checked = log.time("checks.all_but_connectedness", || run_checks_at_rest_on(&doc, &ev, Subject::Product(&product), &cfg, tol));
     match checked {
         Ok((report, door)) => {
             log.line("checks.says", &format!("\"findings\":{},\"door\":{}", report.findings.len(), door.is_some()));
@@ -575,6 +582,18 @@ fn asm(kind: &str, n: usize, family: bool) {
         let ev2 = log.time("edit.evaluate_from_prior", || run(&moved, Some(&ev), &o, tol));
         let p2 = log.time("edit.gather", || product_recorded(&moved, &ev2, tol).is_ok());
         black_box(p2);
+    }
+    // One classification an instance: the caller's `connect` cap on N.
+    if n <= std::env::var("CONNECT_MAX").ok().and_then(|v| v.parse().ok()).unwrap_or(usize::MAX) {
+        let product = product_recorded(&doc, &ev, tol).unwrap();
+        let cfg = ChecksConfig {
+            connectedness: Advisory::Warn,
+            unproven_coincidence: Advisory::Off,
+            at_rest: Severity::Off,
+            unused: Advisory::Off,
+        };
+        let r = log.time("checks.connectedness", || run_checks_at_rest_on(&doc, &ev, Subject::Product(&product), &cfg, tol));
+        log.line("checks.connectedness.says", &format!("\"findings\":\"{:?}\"", r.map(|r| r.0.findings.len()).map_err(|e| format!("{e:?}"))));
     }
     let _ = std::fs::remove_dir_all(ws.root());
 }
@@ -682,7 +701,9 @@ fn near(n: usize, gap: f64, turns: u32) {
     let tol = Tol::witness();
     let log = Log::new("near", &format!("gap{gap:e}-turns{turns}"), n);
     let inner = Coil { turns, ..TOUR.scaled(BOLT_SCALE) };
-    let outer = Coil { r: inner.r + 2.0 * inner.wire_h + gap, ..inner };
+    // The minimizing frame rolls the wire about the path, so the square's
+    // corners sweep out its circumscribed circle: `gap` is between those.
+    let outer = Coil { r: inner.r + 2.0 * 2.0f64.sqrt() * inner.wire_h + gap, ..inner };
     let (a, b) = (spring_doc("probe-in", inner, tol), spring_doc("probe-out", outer, tol));
     let (ws, refs) = workspace(&[&a, &b], tol);
     let o = opts(&ws);
@@ -706,8 +727,8 @@ fn near(n: usize, gap: f64, turns: u32) {
                 p.census.len(), p.coincidences.len(),
                 p.census.first().map(|f| format!("{f:?} || {f}").chars().take(1500).collect::<String>()).unwrap_or_default(),
                 kinds.iter().take(6).cloned().collect::<Vec<_>>().join(" ;; ")));
-            let cfg = ChecksConfig::default();
-            match log.time("checks.at_rest_on", || run_checks_at_rest_on(&doc, &ev, Subject::Product(&p), &cfg, tol)) {
+            let cfg = ChecksConfig { connectedness: pncad::document::Advisory::Off, ..ChecksConfig::default() };
+            match log.time("checks.all_but_connectedness", || run_checks_at_rest_on(&doc, &ev, Subject::Product(&p), &cfg, tol)) {
                 Ok((r, _)) => log.line("checks.says", &format!("\"findings\":{},\"first\":{:?}", r.findings.len(),
                     r.findings.first().map(|f| format!("{f:?}").chars().take(1200).collect::<String>()).unwrap_or_default())),
                 Err(e) => log.line("checks.refused", &format!("\"why\":{:?}", format!("{e:?}").chars().take(800).collect::<String>())),
