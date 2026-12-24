@@ -743,17 +743,37 @@ fn seams(name: &str, a: &S, b: &S, (lo, hi): (f64, f64)) {
                 continue;
             }
             for (i, part) in parts.iter().enumerate() {
-                let s = if i == 0 { 0.5 * (s + hi) } else { 0.5 * (s + lo) };
+                let s = if i == 0 {
+                    0.5 * (s + hi)
+                } else {
+                    0.5 * (s + lo)
+                };
                 split(&format!("{what} #{i} again m"), part, l, s, d - m * 0.6);
                 split(&format!("{what} #{i} again level"), part, l, s, d);
                 let t = half(l, s, d - m * 0.6);
-                say(&format!("{what} #{i} less"), topo::subtract(part, &t, tol()), l);
-                say(&format!("{what} #{i} meet"), topo::intersect(part, &t, tol()), l);
+                say(
+                    &format!("{what} #{i} less"),
+                    topo::subtract(part, &t, tol()),
+                    l,
+                );
+                say(
+                    &format!("{what} #{i} meet"),
+                    topo::intersect(part, &t, tol()),
+                    l,
+                );
             }
         }
-        for (w, k) in [("level", d), ("m", d + m), ("n", d + n * 0.5), ("steep", d * 0.1 + m)] {
+        for (w, k) in [
+            ("level", d),
+            ("m", d + m),
+            ("n", d + n * 0.5),
+            ("steep", d * 0.1 + m),
+        ] {
             let t = half(l, 0.65, k);
-            for (op, got) in [("less", topo::subtract(&u, &t, tol())), ("meet", topo::intersect(&u, &t, tol()))] {
+            for (op, got) in [
+                ("less", topo::subtract(&u, &t, tol())),
+                ("meet", topo::intersect(&u, &t, tol())),
+            ] {
                 let what = format!("{name} {op} {w}");
                 if let Some(r) = say(&what, got, l) {
                     let s = if op == "less" { 0.4 } else { 0.7 };
@@ -762,9 +782,17 @@ fn seams(name: &str, a: &S, b: &S, (lo, hi): (f64, f64)) {
             }
         }
         // A tool that takes no more than one wall's side of the cut.
-        for (w, x) in [("left", (-3.0, 1.0)), ("right", (1.0, 4.0)), ("left short", (-3.0, 0.5))] {
+        for (w, x) in [
+            ("left", (-3.0, 1.0)),
+            ("right", (1.0, 4.0)),
+            ("left short", (-3.0, 0.5)),
+        ] {
             let t = prism(vec![rect(x.0, -4.0, x.1, 4.0)], 0.55, 2.0);
-            say(&format!("{name} less {w}"), topo::subtract(&u, &t, tol()), l);
+            say(
+                &format!("{name} less {w}"),
+                topo::subtract(&u, &t, tol()),
+                l,
+            );
         }
     }
 }
@@ -778,14 +806,28 @@ fn seamed(s: f64) -> S {
 }
 #[test]
 fn r4_rods() {
-    for (w, s, t) in [("wall", ON, OFF), ("rod", OFF, ON), ("both", ON, ON), ("none", OFF, OFF)] {
-        seams(&format!("rod {w}"), &seamed(s), &rod(1.5, 0.5, t), (0.2, 0.8));
+    for (w, s, t) in [
+        ("wall", ON, OFF),
+        ("rod", OFF, ON),
+        ("both", ON, ON),
+        ("none", OFF, OFF),
+    ] {
+        seams(
+            &format!("rod {w}"),
+            &seamed(s),
+            &rod(1.5, 0.5, t),
+            (0.2, 0.8),
+        );
     }
 }
 #[test]
 fn r4_bore() {
     for (w, s, t) in [("bore", ON, OFF), ("rod", OFF, ON), ("both", ON, ON)] {
-        let ring = prism(vec![rect(-3.0, -3.0, 3.0, 3.0), circle((0.0, 0.0), 1.0, s)], 0.0, 1.0);
+        let ring = prism(
+            vec![rect(-3.0, -3.0, 3.0, 3.0), circle((0.0, 0.0), 1.0, s)],
+            0.0,
+            1.0,
+        );
         seams(&format!("inside {w}"), &ring, &rod(0.7, 0.3, t), (0.2, 0.8));
     }
 }
@@ -798,7 +840,12 @@ fn r4_block() {
 }
 #[test]
 fn r4_boss() {
-    for (w, s, t) in [("wall", ON, 0.0), ("both", ON, PI / 2.0), ("rim", OFF, PI / 2.0), ("none", OFF, 0.0)] {
+    for (w, s, t) in [
+        ("wall", ON, 0.0),
+        ("both", ON, PI / 2.0),
+        ("rim", OFF, PI / 2.0),
+        ("none", OFF, 0.0),
+    ] {
         let b = along_x(vec![circle((0.0, 0.0), 0.3, t)], 1.0, 0.5, 1.0);
         seams(&format!("boss {w}"), &seamed(s), &b, (0.2, 0.8));
     }
