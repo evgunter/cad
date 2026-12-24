@@ -472,7 +472,8 @@ pub(crate) enum BoundaryMember<'a, T: Real> {
 /// does at rest. The one home of the standing:
 /// [`TouchUnread::LoneLoop`](crate::TouchUnread::LoneLoop),
 /// [`PointInLoopError::LoneLoop`](crate::PointInLoopError::LoneLoop),
-/// [`ChartRegionError::NoOutline`](crate::ChartRegionError::NoOutline)
+/// [`ChartRegionError::NoOutline`](crate::ChartRegionError::NoOutline),
+/// [`FaceUncovered`](crate::FaceUncovered) for a face with no outline,
 /// and the boolean's `ContainError::EmptyLoop` answer it.
 pub(crate) const LONE_LOOP_REFUSAL: geom_core::ladder::Refusal = geom_core::ladder::Refusal::Limit;
 
