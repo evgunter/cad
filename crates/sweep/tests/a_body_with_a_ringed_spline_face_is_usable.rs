@@ -284,11 +284,11 @@ fn rings_that_bound_no_region_have_no_volume() {
     // Its first corner stands clear of the side it runs beside, so the ring
     // is placed, and the way between the loops is what is read.
     let beside = |gap: f64| rim((1.2, 1.6 - gap), (0.8, 1.2));
-    let caps: [(&str, fn() -> topo::SurfaceSlot<f64>); 2] = [
-        ("stated", stated),
-        ("fitted", || approx_cap(0.05, tol().eps())),
-    ];
-    for (cap_is, cap) in caps {
+    for cap_is in ["stated", "fitted"] {
+        let cap = || match cap_is {
+            "stated" => stated(),
+            _ => approx_cap(0.05, eps),
+        };
         let source = |what: &str, rims: &[Vec<Point3<f64>>]| {
             let refusal = measured(&planted(cap(), rims)).expect_err(what);
             let MassPropsError::Face { source, .. } = refusal else {
