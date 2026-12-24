@@ -429,8 +429,9 @@ enum Piece {
     Side(ChartSide),
     /// A node's box at an end of the chain (C2's node end), whose claim
     /// is the node's own reading, read before the chain is
-    /// ([`super::node::node_box`]): `∇φ`'s one zero in the box is a node
-    /// within the band of the carrier's end, and the box is at most
+    /// ([`super::node::node_box`]): the part of the box on the wall holds
+    /// no critical point of `φ` but a node within ε of the
+    /// carrier's end, and the box is at most
     /// [`super::certify::NODE_BOX_REACH`]² of the node's settle reach
     /// across. What it waives there is bounded by that box: the
     /// transverse enclosure and the count of the piece in it are not
@@ -803,6 +804,9 @@ fn end_far<T: CertifiedBounds>(
 ///   solution of the side's window is).
 /// - Two stretches of one side: they overlap along it, and the boundary
 ///   pass reads the overlap within ε ([`read_stretch_by`]).
+/// - A stretch of a side and a node's box the side cuts: the same, the
+///   box's part on the wall having an edge on the side. `φ` changes sign
+///   across no slice there, the side being the arc.
 fn link<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
@@ -812,16 +816,24 @@ fn link<'p, T: CertifiedBounds>(
     (p, e): ((f64, f64), (f64, f64)),
 ) -> Result<(), Shortfall> {
     let partner = partner.into();
+    let along = |s: ChartSide| {
+        let reader = reader_of(readers, s).ok_or(Shortfall::Undecided)?;
+        match read_stretch_by(reader, (s, overlap), eps) {
+            Reading::Within(_) => Ok(()),
+            Reading::Unread => Err(Shortfall::Undecided),
+        }
+    };
     match (a, b) {
         (Piece::Side(s), Piece::Side(t)) => {
             if s != t || !on_side(overlap, domain, s) {
                 return Err(Shortfall::Unlinked);
             }
-            let reader = reader_of(readers, s).ok_or(Shortfall::Undecided)?;
-            match read_stretch_by(reader, (s, overlap), eps) {
-                Reading::Within(_) => Ok(()),
-                Reading::Unread => Err(Shortfall::Undecided),
-            }
+            along(s)
+        }
+        (Piece::Side(s), Piece::Node) | (Piece::Node, Piece::Side(s))
+            if on_side(overlap, domain, s) =>
+        {
+            along(s)
         }
         _ => found(
             holds_zero(boxes, partner, p, e, overlap),

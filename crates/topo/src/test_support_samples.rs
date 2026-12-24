@@ -91,8 +91,7 @@ fn diags() -> [Indeterminate; 3] {
     let with = |margin| Indeterminate {
         margin,
         band: band(),
-        // UNDECIDED-NAME: the in-band cause diags() hands every ValidationError sample
-        predicate: Some("side_of_plane"),
+        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
         terminal_sliver: false,
     };
     [
@@ -117,9 +116,13 @@ fn zero_verdict(margin: f64) -> Refused {
 
 /// A positive-passing gate's rejection of a reading past the band on
 /// the refused side.
-fn rejected_negative_as(predicate: &'static str) -> Indeterminate {
-    geom_core::k_stats::decide_positive(predicate, geom_core::Margin::of(-1e-3), band())
-        .expect_err("a definitely negative reading is the gate's rejection")
+fn rejected_negative_as(predicate: geom_core::Predicate) -> Indeterminate {
+    geom_core::k_stats::decide_positive(
+        geom_core::Handed(predicate),
+        geom_core::Margin::of(-1e-3),
+        band(),
+    )
+    .expect_err("a definitely negative reading is the gate's rejection")
 }
 
 /// A sign-certain negative verdict on `margin`.
@@ -471,7 +474,7 @@ fn carrier_domain_collapsed() -> geom_brep::CarrierDomainRefusal {
 }
 
 /// A wall image's three stops ([`geom_brep::WallImageStop`]).
-fn wall_image_stops() -> [geom_brep::WallImageStop; 3] {
+fn wall_image_stops() -> [geom_brep::WallImageStop; 2] {
     [
         geom_brep::WallImageStop::OffWall {
             t: 0.25,
@@ -483,7 +486,6 @@ fn wall_image_stops() -> [geom_brep::WallImageStop; 3] {
             t: 0.25,
             apart: 1e-8,
         },
-        geom_brep::WallImageStop::ClosedSide { t: 0.25 },
     ]
 }
 
@@ -508,7 +510,6 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         },
         PlaneNurbsRefusal::WallImage(wall_image_stops()[0]),
         PlaneNurbsRefusal::WallImage(wall_image_stops()[1]),
-        PlaneNurbsRefusal::WallImage(wall_image_stops()[2]),
         PlaneNurbsRefusal::TubeStraddles {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
@@ -859,12 +860,12 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::Escalated {
             check: CertCheck::TransversalityArm,
             sample: 4,
-            cause: rejected_negative_as(geom_brep::WedgeRead::Arm.key()),
+            cause: rejected_negative_as(geom_brep::WedgeRead::Arm.erased()),
         },
         CertifyError::Escalated {
             check: CertCheck::ParamSpanMeter,
             sample: geom_brep::certify::NOT_A_SAMPLE,
-            cause: rejected_negative_as("param_span_meter"),
+            cause: rejected_negative_as(geom_core::test_support::StandIn::Reading.erased()),
         },
     ];
     v.extend(band_errors().into_iter().map(CertifyError::Band));
@@ -1069,7 +1070,6 @@ fn pcurve_certify_errors() -> Vec<PcurveCertifyError> {
         },
         PcurveCertifyError::WallImage(wall_image_stops()[0]),
         PcurveCertifyError::WallImage(wall_image_stops()[1]),
-        PcurveCertifyError::WallImage(wall_image_stops()[2]),
         PcurveCertifyError::CarrierDomain(carrier_domain_collapsed()),
         PcurveCertifyError::CarrierEnclosure(carrier_enclosure()),
         PcurveCertifyError::FittedEscalated {
@@ -1330,7 +1330,7 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
         }),
         OffsetFitError::Meter(MeterError::Escalated {
             meter: Meter::NormalFloor,
-            source: diag().with_predicate(Meter::NormalFloor.key()),
+            source: diag().with_predicate(Meter::NormalFloor.erased()),
         }),
         OffsetFitError::Fit(geom::curves::fit::FitError::TooFewPoints { have: 2, need: 4 }),
         OffsetFitError::Structure(geom_core::spline::Built::new(
@@ -2292,7 +2292,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         "CensusEscalated/SpanRounding".to_owned(),
         ValidationError::CensusEscalated {
             cause: Indeterminate {
-                predicate: Some(CensusRead::SpanRounding.key()),
+                predicate: Some(CensusRead::SpanRounding.erased()),
                 ..diag()
             },
         },
@@ -2417,6 +2417,23 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         causes.push((
             format!("CensusUnsupported/Meeting/{why:?}"),
             CensusUnsupportedCause::Meeting(why),
+        ));
+        s.push((
+            format!("RingContactUnread/{why:?}"),
+            ValidationError::RingContactUnread {
+                face,
+                ring: crate::LoopKey::default(),
+                why,
+            },
+        ));
+        s.push((
+            format!("RingPairContactUnread/{why:?}"),
+            ValidationError::RingPairContactUnread {
+                face,
+                ring: crate::LoopKey::default(),
+                other: crate::LoopKey::default(),
+                why,
+            },
         ));
     }
     for (l, cause) in causes {

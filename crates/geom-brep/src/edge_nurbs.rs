@@ -1597,7 +1597,7 @@ pub fn pick_arc_rim<T: Decide>(
     };
     let pick = |candidates| {
         probe_pick(
-            IsoImageRead::ArcRowDirection.key(),
+            IsoImageRead::ArcRowDirection,
             carrier,
             (t0, span),
             wall,
@@ -1644,7 +1644,7 @@ pub fn pick_arc_rim<T: Decide>(
 /// not rob the rest of their turn; the first is answered only when no
 /// candidate holds.
 pub fn probe_pick<T: Decide>(
-    what: &'static str,
+    what: impl geom_core::Names,
     carrier: &Curve3<T>,
     (t0, span): (T, T),
     surface: &Surface<T>,
@@ -1943,8 +1943,8 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     let (pcurve_a, pcurve_b) = crate::carrier_image::carrier_images(carrier, params, (a, b), band)
         .map_err(crate::carrier_image::ImageRefusal::into_lane)?;
     let (feet_a, feet_b) = (
-        schedule_feet(carrier, params, &pcurve_a),
-        schedule_feet(carrier, params, &pcurve_b),
+        schedule_feet(carrier, params, (a, &pcurve_a), band),
+        schedule_feet(carrier, params, (b, &pcurve_b), band),
     );
     let mut min_sin = T::from_f64(f64::MAX);
     // Interior samples only, as the plane lane reads them.
@@ -2617,9 +2617,9 @@ fn limb2_enclosure_as<T: Decide>(
     identity: impl FnOnce(&dyn Fn(T) -> T) -> T,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
     let (predicate, limb) = if floor > 0.0 {
-        (SectionLimbRead::HullValue.key(), Rung3Limb::HullValue)
+        (SectionLimbRead::HullValue, Rung3Limb::HullValue)
     } else {
-        (SectionLimbRead::HullSup.key(), Rung3Limb::HullSup)
+        (SectionLimbRead::HullSup, Rung3Limb::HullSup)
     };
     let enclosure = identity_bracket(floor, upper, identity);
     match crate::dihedral::decide_reported(predicate, geom_core::Margin::of(enclosure), band) {
@@ -2631,9 +2631,12 @@ fn limb2_enclosure_as<T: Decide>(
         Err(cause) if floor > 0.0 => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
             limb,
-            cause,
+            cause: cause.erased(),
         }),
-        Err(cause) => Err(AnalyticRung3Refusal::Stalled { operand, cause }),
+        Err(cause) => Err(AnalyticRung3Refusal::Stalled {
+            operand,
+            cause: cause.erased(),
+        }),
     }
 }
 
@@ -3479,9 +3482,8 @@ impl core::fmt::Display for AnalyticRung3Refusal {
 /// where the image still missed the foot path past its cap, carrying the
 /// miss; [`PlaneNurbsRefusal::WallImage`] where the image stopped, with
 /// the carrier's parameter and the length it turned on: the carrier off
-/// the wall past the band, several sheets of the wall within the band
-/// of it, or a seam it crosses ([`crate::WallImageStop`]); or whatever
-/// `per_sample` returns. Beside a `partner`, what the partner's limbs
+/// the wall past the band, or several sheets of the wall within the band
+/// of it ([`crate::WallImageStop`]); or whatever `per_sample` returns. Beside a `partner`, what the partner's limbs
 /// refuse of the carrier stands before a miss or a carrier off the wall.
 // bounds: edge-lane — M7-8, the declare-and-check edge lane; necessity in geom-core real.rs
 pub(crate) fn chart_image<T, F>(
@@ -3515,33 +3517,35 @@ where
             (e, _) => e.into_lane(),
         }
     })?;
-    for (i, foot) in (0..).zip(schedule_feet(carrier, params, &image)) {
+    for (i, foot) in (0..).zip(schedule_feet(carrier, params, (wall, &image), band)) {
         per_sample(i, foot)?;
     }
     Ok(image)
 }
 
 /// An image's chart points at the [`PXN_FIT_SAMPLES`] schedule over the
-/// carrier's span, the ends read where the carrier holds them.
+/// carrier's span, the ends read where the carrier holds them, each named
+/// in the wall's knot domain where the image runs past a seam
+/// ([`crate::chart_cover::laps`]).
 // bounds: edge-lane — M7-8, the declare-and-check edge lane: the image's chart points at the fixed
 // schedule, at chart_image's bound; reads each held station's middle and decides nothing
 fn schedule_feet<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
-    image: &NurbsCurve2<f64>,
+    (wall, image): (&NurbsSurface<T>, &NurbsCurve2<f64>),
+    band: Band,
 ) -> Vec<Point2<f64>> {
     let (domain, ends) = crate::carrier_net::carrier_span(carrier, params);
     let at = |x: T| x.middle().unwrap_or(f64::NAN);
-    (0..PXN_FIT_SAMPLES)
-        .map(|i| {
-            image.eval(at(crate::certify::held_station(
-                domain,
-                ends,
-                i,
-                PXN_FIT_SAMPLES,
-            )))
-        })
-        .collect()
+    let feet = (0..PXN_FIT_SAMPLES).map(|i| {
+        image.eval(at(crate::certify::held_station(
+            domain,
+            ends,
+            i,
+            PXN_FIT_SAMPLES,
+        )))
+    });
+    crate::chart_cover::laps::named(wall, feet.collect(), band)
 }
 
 /// The image's refusal, in this lane's vocabulary
@@ -3958,7 +3962,7 @@ mod tests {
                     free_residual(&line, (k(0.0), k(1.0)), &[&y0, &z0], free)
                 });
                 let bare = crate::dihedral::decide_reported(
-                    "touch_row_bare",
+                    geom_core::test_support::StandIn::Reading,
                     geom_core::Margin::of(bare),
                     band,
                 )
@@ -3970,7 +3974,7 @@ mod tests {
                 tangent_touch_limb(&line, (k(0.0), k(1.0)), [(&y0, true), (&z0, true)], band).map(
                     |touch| match touch {
                         TouchMargin::Scalar(margin) => crate::dihedral::decide_reported(
-                            "touch_row",
+                            geom_core::test_support::StandIn::Reading,
                             geom_core::Margin::of(margin),
                             band,
                         )
@@ -4117,7 +4121,7 @@ mod tests {
             cause: OneArcRefusal::Undecided(Indeterminate {
                 margin: geom_core::MarginDiag::value(m),
                 band,
-                predicate: Some(SectionLimbRead::TubeOneArc.key()),
+                predicate: Some(SectionLimbRead::TubeOneArc.erased()),
                 terminal_sliver: false,
             }),
         };
@@ -4694,7 +4698,7 @@ mod tests {
         let verdicts = read
             .verdicts
             .iter()
-            .filter(|v| v.predicate == SectionLimbRead::HullValue.key())
+            .filter(|v| v.predicate == SectionLimbRead::HullValue.erased())
             .count();
         assert_eq!(verdicts, 1, "only the answering end is on the log");
     }
@@ -4902,8 +4906,8 @@ mod tests {
             .into_iter()
             .filter(|d| {
                 [
-                    SectionLimbRead::HullSup.key(),
-                    SectionLimbRead::HullValue.key(),
+                    SectionLimbRead::HullSup.erased(),
+                    SectionLimbRead::HullValue.erased(),
                 ]
                 .contains(&d.predicate)
             })
@@ -4972,8 +4976,8 @@ mod tests {
                 .map(|d| (d.predicate, d.sign, d.proven))
                 .collect::<Vec<_>>(),
             vec![
-                (SectionLimbRead::HullSup.key(), Some(Sign::Zero), true),
-                (SectionLimbRead::HullSup.key(), Some(Sign::Zero), true),
+                (SectionLimbRead::HullSup.erased(), Some(Sign::Zero), true),
+                (SectionLimbRead::HullSup.erased(), Some(Sign::Zero), true),
             ],
             "one decision per operand, each a theorem"
         );
@@ -5014,7 +5018,7 @@ mod tests {
         assert!(
             limb2
                 .iter()
-                .any(|d| d.predicate == SectionLimbRead::HullSup.key() && d.proven),
+                .any(|d| d.predicate == SectionLimbRead::HullSup.erased() && d.proven),
             "the cylinder's decision is a theorem: {limb2:?}"
         );
     }

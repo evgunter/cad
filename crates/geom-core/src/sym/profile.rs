@@ -1722,13 +1722,20 @@ mod tests {
     use crate::sym::{ParamSymbol, Sym, SymRules, with_session_rules};
     use crate::tolerance::Tol;
 
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum ProfileAsked {
+            SymProfileTest,
+        }
+    }
+
     fn p(name: &str, v: f64) -> Sym<f64> {
         Sym::param(ParamSymbol::new(test_utils::symbol_id(name)), v)
     }
 
     fn ask(m: Sym<f64>) {
         let band = crate::predicate::Band::linear(Tol::witness()).unwrap();
-        let _ = decide("sym_profile_test", Margin::of(m), band);
+        let _ = decide(ProfileAsked::SymProfileTest, Margin::of(m), band);
     }
 
     fn budget(max_terms: usize, max_degree: u32) -> SymBudget {
@@ -1923,7 +1930,11 @@ mod tests {
             };
             let (x, y) = (at("x", 1.0), at("y", 2.0));
             let band = crate::predicate::Band::linear(Tol::witness()).unwrap();
-            let _ = decide("sym_profile_test", Margin::of(x * y + y * x), band);
+            let _ = decide(
+                ProfileAsked::SymProfileTest,
+                Margin::of(x * y + y * x),
+                band,
+            );
         });
         assert!(out.walks.is_empty(), "{}", out.render());
     }

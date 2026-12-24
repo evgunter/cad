@@ -168,7 +168,7 @@ pub use pair::{PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, Sec
 pub use refine::{RefineStop, RefusedRound, ResidualTrend, RoundMargin};
 pub use section::{BandVerdict, BoundarySection, SectionRoot, boundary_section};
 
-use enclose::{Box3, NurbsBoxes};
+use enclose::{Box3, JetOrder, NurbsBoxes, UvWindow};
 use exhaust::{RateClause, SweepFloor, UvRect};
 use march::{MarchContext, MarchTol, Readout, SlabEnd, Trace, march_both, trace_points};
 use system::ImplicitPairR3;
@@ -305,7 +305,7 @@ impl BranchBound {
 /// **Why the NURBS × NURBS boundary pass refused**
 /// ([`SsiError::PairBoundaryUnresolved`]). Only [`Self::Unresolved`] is a
 /// reading of the section (a tangency to a side, by its name
-/// `ssi_pair_boundary`); the others are the pass's incapacity.
+/// [`PairTangency::Boundary`]); the others are the pass's incapacity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairBoundaryCause {
     /// A face piece no cut resolved: the section touches or runs along a
@@ -1488,24 +1488,24 @@ impl SsiError {
     /// escalation's own where it carries one, else the decision's row.
     /// `None` for every other refusal.
     #[must_use]
-    pub fn tangency(&self) -> Option<&'static str> {
-        let named = |verdict: &BandVerdict, row: &'static str| match verdict {
+    pub fn tangency(&self) -> Option<geom_core::Predicate> {
+        let named = |verdict: &BandVerdict, row: geom_core::Predicate| match verdict {
             BandVerdict::Undecided(cause) => cause.predicate.unwrap_or(row),
             BandVerdict::Refused(_) => row,
         };
         match self {
-            Self::TransversalityBand { .. } => Some(MarchRead::Transversality.key()),
+            Self::TransversalityBand { .. } => Some(MarchRead::Transversality.erased()),
             Self::BoundaryGraze { verdict, .. } => {
-                Some(named(verdict, BoundaryRead::Crossing.key()))
+                Some(named(verdict, BoundaryRead::Crossing.erased()))
             }
             Self::BoundaryTangent { verdict, .. } => {
-                Some(named(verdict, BoundaryRead::Strip.key()))
+                Some(named(verdict, BoundaryRead::Strip.erased()))
             }
-            Self::PairRowTangent => Some("ssi_pair_row"),
+            Self::PairRowTangent => Some(PairTangency::Row.erased()),
             Self::PairBoundaryUnresolved {
                 cause: PairBoundaryCause::Unresolved,
                 ..
-            } => Some("ssi_pair_boundary"),
+            } => Some(PairTangency::Boundary.erased()),
             _ => None,
         }
     }
@@ -1565,9 +1565,9 @@ impl SsiError {
         use crate::SectionError as E;
         use crate::pair_section::ConeDecision;
         let tangency = [
-            ConeDecision::SphereTangency.key(),
-            ConeDecision::SphereTangency.floor().key(),
-            crate::pair_section::ruling::RulingRead::Tangency.key(),
+            ConeDecision::SphereTangency.erased(),
+            ConeDecision::SphereTangency.floor().erased(),
+            crate::pair_section::ruling::RulingRead::Tangency.erased(),
         ];
         match refusal {
             E::Escalated(diag) if diag.predicate.is_some_and(|p| tangency.contains(&p)) => {
@@ -1653,16 +1653,12 @@ impl SsiError {
             Self::CertificateEscalated { limb, cause } => SsiDecision::Limb(*limb).end(cause),
             Self::CertificateLimb { limb, .. } => limb.check().end(RefusedArm::SignCertain(None)),
             // A carrier off its wall ends as limb 1's refusal of it does;
-            // an ambiguous branch in the tolerance's own lever; a seam in
-            // "not yet".
+            // an ambiguous branch in the tolerance's own lever.
             Self::WallImage(crate::WallImageStop::OffWall { .. }) => {
                 SsiLimb::OnLocus.check().end(RefusedArm::SignCertain(None))
             }
             Self::WallImage(crate::WallImageStop::AmbiguousBranch { .. }) => {
                 End::lever(crate::AMBIGUOUS_BRANCH_ENDING)
-            }
-            Self::WallImage(crate::WallImageStop::ClosedSide { .. }) => {
-                End::NotYet(RefusedArm::SignCertain(None))
             }
             // The search's one lever ([`OneArcRefusal::ending`]).
             Self::TubeNotOneArc { cause, .. } => cause.end(OneArcDoor::Search),
@@ -3025,6 +3021,20 @@ impl TraceDecision {
             // since both operands are refused at the door unless finite.
             Self::BoundarySection => End::Defect,
         }
+    }
+}
+
+geom_core::decisions! {
+    /// **What two spline walls' boundary pass finds tangent**, which no
+    /// single margin decided: the tangency [`SsiError::tangency`] reports
+    /// for it, beside those a decision of the trace reports.
+    pub enum PairTangency {
+        /// The walls' tangent planes turn through one another along a row
+        /// handed in ([`SsiError::PairRowTangent`]).
+        Row,
+        /// A section touches a side that nothing handed in covers
+        /// ([`SsiError::PairBoundaryUnresolved`]).
+        Boundary,
     }
 }
 
@@ -4814,6 +4824,225 @@ pub fn idealized_trace_r3(
     Ok((pts, trace.end))
 }
 
+/// **A frame a spline wall's jets are written in** ([`spline_jet`]):
+/// orthonormal, about a pivot, enclosed. A quantity read along its axes is
+/// a component of the jet, so it costs no width for how the wall sits in
+/// the world.
+#[derive(Clone, Copy, Debug)]
+pub struct JetFrame(enclose::Seat);
+
+impl JetFrame {
+    /// The frame about `pivot` whose third axis is along `normal`, nonzero,
+    /// its first along `first`'s part square to that, and its second the
+    /// third across the first.
+    pub fn about(
+        pivot: Point3<f64>,
+        normal: geom_core::Vec3<f64>,
+        first: geom_core::Vec3<f64>,
+    ) -> Self {
+        Self(enclose::Seat::along(pivot, normal, first))
+    }
+}
+
+/// A closed rectangle of a spline wall's chart, `(u, v)`, either of no
+/// width: a coordinate line, and both a point.
+pub type SplineRect = ((f64, f64), (f64, f64));
+
+fn window_of((u, v): SplineRect) -> Option<UvWindow> {
+    UvWindow::new(u.0, u.1, v.0, v.1)
+}
+
+/// **A spline wall's point and first and second partials over `at`, in
+/// `frame`, read from inside `cell`**, enclosed
+/// ([`NurbsBoxes::jet_within`]). A partial with a jump at a knot inside
+/// `cell` is enclosed on both its sides; at a knot on a side of `cell`, on
+/// `cell`'s side alone. So a face that ends on a knot line is read there by
+/// its own partials, and not by the next span's.
+///
+/// Each channel's width follows the rectangle, where
+/// [`geom::NurbsSurface::ders`] at a wide interval grows with the basis'
+/// recurrence, and [`geom::NurbsSurface::rect_jet`] reads neither a
+/// rectangle of no width nor the second partials.
+///
+/// `None` for an `at` not inside `cell`, a `cell` not inside the knot
+/// domain, or a cell the net door refuses.
+pub fn spline_jet(
+    surface: &NurbsSurface<geom_core::Interval>,
+    frame: &JetFrame,
+    at: SplineRect,
+    cell: SplineRect,
+) -> Option<geom::SurfaceJet<geom_core::Interval>> {
+    NurbsBoxes::written_in(surface, frame.0).jet_within(
+        window_of(at)?,
+        window_of(cell)?,
+        JetOrder::Second,
+    )
+}
+
+/// **Whether a spline wall's first partials are continuous inside `cell`**:
+/// no crease strictly inside it, on either axis. A crease on a side of it
+/// is no crease of what [`spline_jet`] reads from inside.
+pub fn spline_is_c1_in(surface: &NurbsSurface<geom_core::Interval>, cell: SplineRect) -> bool {
+    window_of(cell).is_some_and(|w| NurbsBoxes::new(surface).first_order_continuous_in(w))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod spline_jet_rows {
+    //! The spline jet door at a knot: which side's partials it reads.
+
+    use geom_core::spline::{KnotVector, Knots};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Real as _, Vec3};
+
+    use super::{JetFrame, NurbsSurface, SplineRect, spline_is_c1_in, spline_jet};
+
+    fn knots(values: Vec<f64>, degree: usize) -> Knots<Interval> {
+        Knots::from(KnotVector::clamped(values, degree).unwrap()).fixture_at(Interval::from_f64)
+    }
+
+    /// `(u, v, z(u))`, quadratic in `u` with the `z` controls `z` over the
+    /// knots `inner` between 0 and 1, linear in `v`; `turned` exchanges the
+    /// two parameters.
+    fn sheet(inner: &[f64], z: &[f64], turned: bool) -> NurbsSurface<Interval> {
+        let mut u = vec![0.0; 3];
+        u.extend(inner);
+        u.extend([1.0; 3]);
+        let x: Vec<f64> = (0..z.len()).map(|i| (u[i + 1] + u[i + 2]) / 2.0).collect();
+        let v = [0.0, 1.0];
+        let point = |i: usize, y: f64| Point3::new(x[i], y, z[i]).map(Interval::from_f64);
+        let line = knots(vec![0.0, 0.0, 1.0, 1.0], 1);
+        let (ku, kv, points): (_, _, Vec<_>) = if turned {
+            let points = v.iter().flat_map(|&y| (0..z.len()).map(move |i| (i, y)));
+            (
+                line,
+                knots(u, 2),
+                points.map(|(i, y)| point(i, y)).collect(),
+            )
+        } else {
+            let points = (0..z.len()).flat_map(|i| v.map(|y| (i, y)));
+            (
+                knots(u, 2),
+                line,
+                points.map(|(i, y)| point(i, y)).collect(),
+            )
+        };
+        let weights = vec![Interval::from_f64(1.0); points.len()];
+        NurbsSurface::new(ku, kv, points, weights).unwrap()
+    }
+
+    /// `z`'s first and second partials along the curved parameter at
+    /// `at`, read from inside `cell`, both given along it.
+    fn read(
+        s: &NurbsSurface<Interval>,
+        turned: bool,
+        at: (f64, f64),
+        cell: (f64, f64),
+    ) -> [(f64, f64); 2] {
+        let world = JetFrame::about(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let rect = |r, v| -> SplineRect { if turned { (v, r) } else { (r, v) } };
+        let j = spline_jet(s, &world, rect(at, (0.25, 0.5)), rect(cell, (0.0, 1.0))).unwrap();
+        let (d, dd) = if turned { (j.dv, j.dvv) } else { (j.du, j.duu) };
+        [(d.z.lo(), d.z.hi()), (dd.z.lo(), dd.z.hi())]
+    }
+
+    fn near(read: (f64, f64), want: (f64, f64)) -> bool {
+        (read.0 - want.0).abs() < 1e-9 && (read.1 - want.1).abs() < 1e-9
+    }
+
+    /// **At a knot the partials are the cell's side's**: `z` with a second
+    /// derivative of 0 up to `½` and 8 past it (`z = 4(u − ½)²`), and one
+    /// creased there, of slope 0 and then 2. A point on the knot reads each
+    /// side's own from a cell ending there, as the whole cell's reading
+    /// does, and both from a cell across it. Red if the point reads the span
+    /// the knot starts, or a cell ending there both.
+    #[test]
+    fn a_partial_on_a_knot_is_read_from_inside_the_cell() {
+        let (below, above, across) = ((0.0, 0.5), (0.5, 1.0), (0.0, 1.0));
+        let at = (0.5, 0.5);
+        for turned in [false, true] {
+            let curved = sheet(&[0.5], &[0.0, 0.0, 0.0, 1.0], turned);
+            for (cell, want) in [
+                (below, (0.0, 0.0)),
+                (above, (8.0, 8.0)),
+                (across, (0.0, 8.0)),
+            ] {
+                for at in [at, cell] {
+                    let [_, second] = read(&curved, turned, at, cell);
+                    assert!(
+                        near(second, want),
+                        "turned {turned}, {at:?} in {cell:?}: {second:?}"
+                    );
+                }
+            }
+            let creased = sheet(&[0.5, 0.5], &[0.0, 0.0, 0.0, 0.5, 1.0], turned);
+            for (cell, want) in [
+                (below, (0.0, 0.0)),
+                (above, (2.0, 2.0)),
+                (across, (0.0, 2.0)),
+            ] {
+                for at in [at, cell] {
+                    let [first, _] = read(&creased, turned, at, cell);
+                    assert!(
+                        near(first, want),
+                        "turned {turned}, {at:?} in {cell:?}: {first:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A crease is asked of the inside of the cell**, on either axis: a
+    /// cell across it holds it, and one ending on it or aside of it does
+    /// not. A knot that leaves the first partials continuous is none.
+    #[test]
+    fn a_crease_on_a_cells_side_is_none_of_its_own() {
+        for turned in [false, true] {
+            let rect = |r| {
+                if turned {
+                    ((0.0, 1.0), r)
+                } else {
+                    (r, (0.0, 1.0))
+                }
+            };
+            let creased = sheet(&[0.5, 0.5], &[0.0, 0.0, 0.0, 0.5, 1.0], turned);
+            for (r, want) in [
+                ((0.0, 1.0), false),
+                ((0.4, 0.6), false),
+                ((0.0, 0.5), true),
+                ((0.5, 1.0), true),
+                ((0.6, 0.7), true),
+            ] {
+                assert_eq!(
+                    spline_is_c1_in(&creased, rect(r)),
+                    want,
+                    "turned {turned}, {r:?}"
+                );
+            }
+            let curved = sheet(&[0.5], &[0.0, 0.0, 0.0, 1.0], turned);
+            assert!(spline_is_c1_in(&curved, rect((0.0, 1.0))), "a simple knot");
+        }
+    }
+
+    /// A rectangle read from a cell that does not hold it reads nothing.
+    #[test]
+    fn a_rectangle_outside_its_cell_is_not_read() {
+        let s = sheet(&[0.5], &[0.0, 0.0, 0.0, 1.0], false);
+        let world = JetFrame::about(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let v = (0.0, 1.0);
+        assert!(spline_jet(&s, &world, ((0.4, 0.6), v), ((0.0, 0.5), v)).is_none());
+        assert!(spline_jet(&s, &world, ((0.4, 0.5), v), ((0.0, 0.5), v)).is_some());
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod ending_tests {
@@ -6122,10 +6351,6 @@ mod ending_tests {
                     t: 0.5,
                     apart: 7.8e-9,
                 }),
-            ),
-            (
-                "wall image, closed side",
-                SsiError::WallImage(crate::WallImageStop::ClosedSide { t: 0.25 }),
             ),
             (
                 "chart speed",

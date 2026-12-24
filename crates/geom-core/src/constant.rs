@@ -350,6 +350,13 @@ mod tests {
     use super::*;
     use crate::{Dual64, Interval, Sym};
 
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum ConstantAsked {
+            AStationsShareAtSym,
+        }
+    }
+
     const SHARES: [Lit; 2] = [lit!(0.25), lit!(3.0 / 4.0)];
 
     /// Whether a `Sym` value is one literal node of this number, which
@@ -519,7 +526,7 @@ mod tests {
             let literal = t0 + (t1 - t0) * Sym::lit(lit!(0.375));
             assert!(at.node() != literal.node(), "two DAG nodes");
             crate::k_stats::decide(
-                "a_stations_share_at_sym",
+                ConstantAsked::AStationsShareAtSym,
                 crate::predicate::Margin::of(at.sqrt() - literal.sqrt()),
                 band,
             )

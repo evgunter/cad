@@ -74,14 +74,14 @@ fn certify(kind: Kind, carrier: &NurbsCurve3<f64>) -> Result<(), CertifyError> {
             let share = |p: &Point3<f64>| Point2::new(0.25 * p.x + 0.5, 0.25 * p.y + 0.5);
             EdgeDescriptionSpec::Chart {
                 surface: wall,
-                image: Some(Pcurve::General(Arc::new(
+                image: Some(Box::new(Pcurve::General(Arc::new(
                     NurbsCurve2::new(
                         carrier.knot_values().clone(),
                         carrier.control().iter().map(share).collect(),
                         carrier.weights().to_vec(),
                     )
                     .unwrap(),
-                ))),
+                )))),
                 wrap: false,
                 declared: None,
             }

@@ -68,6 +68,16 @@ pub(crate) fn name_of(doc: &Doc<ProfileProgram>, space: VarId) -> Sentence {
     }
 }
 
+/// **The label of the placement editor's one button for the rows a
+/// target change leaves behind**: how many read `space`, which it leaves.
+pub(crate) fn remove_readers(doc: &Doc<ProfileProgram>, reading: usize, space: VarId) -> String {
+    let read = if reading == 1 { "reads" } else { "read" };
+    format!(
+        "remove the {reading} that {read} {}",
+        Stands::at(doc, space).name()
+    )
+}
+
 /// An empty space's kind, said.
 const EMPTY: &str = "Space";
 
@@ -80,7 +90,7 @@ fn unnamed(doc: &Doc<ProfileProgram>) -> Vec<(VarId, Option<RecipeNodeId>)> {
     doc.ids()
         .into_iter()
         .filter_map(|node| {
-            if !matches!(doc.node(node), Some(Node::Space)) {
+            if !doc.node(node).is_some_and(Node::is_new_space) {
                 let own = *standing.get(&node)?;
                 return (doc.operation_of(own) == Some(node)).then_some((own, Some(node)));
             }
@@ -168,7 +178,7 @@ impl Stands {
             return self.within();
         }
         let owner = doc.operation_of(self.space).map(|node| {
-            let made = matches!(doc.node(node), Some(Node::Space));
+            let made = doc.node(node).is_some_and(Node::is_new_space);
             made.then(|| first_placed(doc, &doc.spaces(), self.space))
                 .flatten()
                 .unwrap_or(node)

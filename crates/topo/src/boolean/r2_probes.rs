@@ -329,11 +329,11 @@ fn r2_extreme_radii_ratios_keep_the_certified_roots_honest() {
                 // decline from the trim or the frame, which would mean
                 // something other than the count was in doubt.
                 let certifying = [
-                    geom_brep::LineQuadricRead::TorusDisc.key(),
-                    geom_brep::LineQuadricRead::TorusShape.key(),
-                    geom_brep::LineQuadricRead::TorusDepth.key(),
-                    geom_brep::LineQuadricRead::TorusSplit.key(),
-                    geom_brep::LineQuadricRead::TorusSplitLead.key(),
+                    geom_brep::LineQuadricRead::TorusDisc.erased(),
+                    geom_brep::LineQuadricRead::TorusShape.erased(),
+                    geom_brep::LineQuadricRead::TorusDepth.erased(),
+                    geom_brep::LineQuadricRead::TorusSplit.erased(),
+                    geom_brep::LineQuadricRead::TorusSplitLead.erased(),
                 ];
                 assert!(
                     diag.predicate.is_some_and(|p| certifying.contains(&p)),
