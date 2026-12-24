@@ -1423,9 +1423,9 @@ fn bound_or_identity<T: Decide>(
     if let (Err(_), Some(identity)) = (&read, identity) {
         let (proven, recording) = detached(|| {
             let margin = Margin::of(margin()?.free_identity(identity));
-            crate::dihedral::decide_magnitude(name, margin, band).ok()
+            Some(crate::dihedral::decide_magnitude(name, margin, band))
         });
-        if proven == Some(Magnitude::Zero) {
+        if matches!(proven, Some(Ok(Magnitude::Zero))) {
             splice(recording);
             return Ok(Magnitude::Zero);
         }
