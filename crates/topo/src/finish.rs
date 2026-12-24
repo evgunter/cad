@@ -2699,6 +2699,7 @@ impl ValidationError {
             | Self::WrapTipUndecided { .. } => F::FaceSense,
             Self::RingMeetsOuter { .. }
             | Self::RingContactEscalated { .. }
+            | Self::RingContactUnread { .. }
             | Self::RingOutsideOuter { .. }
             | Self::RingNestingUndecided { .. }
             | Self::CycleOffFaceSide { .. }
@@ -2706,6 +2707,7 @@ impl ValidationError {
             | Self::EssentialCyclesUnpaired { .. }
             | Self::RingMeetsRing { .. }
             | Self::RingPairContactEscalated { .. }
+            | Self::RingPairContactUnread { .. }
             | Self::RingInsideRing { .. }
             | Self::RingPairNestingUndecided { .. }
             | Self::PinchCornerCrossed { .. }
@@ -2799,17 +2801,17 @@ mod tests {
         let rows = [
             (
                 ValidationError::CensusEscalated {
-                    cause: cause("plane_eq_offset"),
+                    cause: cause(geom_brep::PlaneEqRead::Offset.key()),
                 },
                 CensusDecision::Touch,
-                "plane_eq_offset",
+                geom_brep::PlaneEqRead::Offset.key(),
             ),
             (
                 ValidationError::CensusEscalated {
-                    cause: cause(crate::census::SPAN_ROUNDING),
+                    cause: cause(crate::census::CensusRead::SpanRounding.key()),
                 },
                 CensusDecision::SpanOverlap,
-                crate::census::SPAN_ROUNDING,
+                crate::census::CensusRead::SpanRounding.key(),
             ),
             (
                 unsupported(Cause::ContactLane(
@@ -3059,7 +3061,7 @@ pub(crate) mod standing_tests {
             cause: TieRefused::InBand(Indeterminate {
                 margin: MarginDiag::value(margin),
                 band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-                predicate: Some("tied_vertex_parting"),
+                predicate: Some(crate::tied_vertex::TiedVertexRead::Parting.key()),
                 terminal_sliver: false,
             }),
         }

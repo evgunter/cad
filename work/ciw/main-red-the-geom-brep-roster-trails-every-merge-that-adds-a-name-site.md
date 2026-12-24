@@ -2,8 +2,9 @@
 id: main-red-the-geom-brep-roster-trails-every-merge-that-adds-a-name-site
 kind: issue
 title: main red: geom-brep's predicate roster trails every merge that adds a name site, because it runs only in the slow set
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-22
 ---
 
 
@@ -46,3 +47,5 @@ curve_face/carrier_distance.rs". The const came in with `8759fd0227`
   no carrier declares: `far_edge` hands its parameter `row` to a decide
   site" (`crates/geom-brep/src/curve_pair.rs`, from PR 10117).
   BOXFINISH has a note on its log.
+
+**Closed 2026-12-22** (branch `ciw/decided-geom-brep`, PR 9460's step 2). geom-brep's roster is deleted: a door takes a decision of a closed enum, so a new name site compiles only as a declared variant and there is no list for it to trail.

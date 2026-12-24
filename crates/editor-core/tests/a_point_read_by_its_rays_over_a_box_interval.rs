@@ -36,7 +36,7 @@ fn driven(doc: &ProfileDoc, max_leaves: usize) -> ParamBoxVerdict {
 /// nominal and on the third over the box, whose second ray's tilt out of
 /// the loop's plane is undecided. One side, so one record.
 ///
-/// Red with the walk a ladder: `FlipCrossing` on `point_in_loop_arm`.
+/// Red with the walk a ladder: `FlipCrossing` on `topo::LoopRead::PolygonArm`.
 #[test]
 fn a_box_whose_rays_end_differently_certifies_in_one_leaf() {
     let half = Tol::witness().eps() / 16.0;

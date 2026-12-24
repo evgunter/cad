@@ -305,7 +305,7 @@ fn hover_and_click_answer_one_cursor_the_same_way() {
         session.standing()
     );
     assert_eq!(
-        session.selection().node(),
+        session.selection().node(session.doc()),
         Some(viewer::world::original_of(session.committed_doc(), copy)),
         "an edge selection reaches the feature that made it, as a face does"
     );

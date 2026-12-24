@@ -1549,7 +1549,7 @@ mod review_probes {
         // Measured while re-deriving this probe, and worth knowing
         // before anyone reads the four-station row as the whole story:
         // at four, five, six and eight stations the blade meets a
-        // DIFFERENT wall first — `nurbs_span_meter` escalating inside
+        // DIFFERENT wall first — `geom_brep::CertifyRead::NurbsSpanMeter` escalating inside
         // the Euler assembly (#222's meter) — from 3.0 rad upward, so
         // the build side of the per-slab wall is not reachable at the
         // same station count as its refusal side in this scene. Both
