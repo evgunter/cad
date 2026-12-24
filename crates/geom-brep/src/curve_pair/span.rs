@@ -992,7 +992,8 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// The carrier's least speed, read when asked: few readers of a span
-    /// ask it, and on a spline it is a pass over the net of its own.
+    /// ask it. On a spline it is read off the cuts that [`Self::speed_sup`]
+    /// took ([`geom::carrier_speed::speed_range`]).
     pub fn speed_inf(&self) -> InfSpeed<T> {
         geom::carrier_speed::speed_inf(self.carrier)
     }
@@ -1018,13 +1019,12 @@ impl<'a, T: Decide> Span<'a, T> {
         let Curve3::Line(geom::Line { origin, dir }) = self.carrier else {
             return self.pieces_near(cover, self.rising(), band);
         };
-        let (near, far) = cover.range_along(dir.get());
-        let base = (*origin - Point3::origin()).dot(dir.get());
+        let (near, far) = cover.range_along(*origin, dir.get());
         let reach = band.escalate_width().at::<T>() * dir.get().norm();
         let per = dir.get().norm_squared();
         (
-            self.hold((near - base - reach) / per),
-            self.hold((far - base + reach) / per),
+            self.hold((near - reach) / per),
+            self.hold((far + reach) / per),
         )
     }
 
