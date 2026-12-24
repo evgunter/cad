@@ -261,7 +261,9 @@ pub(crate) mod ask_stand_in {
                 predicate: super::ClearanceRead::SelfGap.erased(),
                 a,
                 b,
-                max_bracket_pairs: crate::injective::near_run::RUN_CUTS as usize,
+                stop: BracketBudget::Pairs {
+                    max_bracket_pairs: crate::injective::near_run::RUN_CUTS as usize,
+                },
                 separation,
                 near: Some(Box::new(NearPart {
                     shared: SharedCell::Face(a),

@@ -335,9 +335,14 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
         deep.to_string(),
         "the least distance between face FaceKey(null) of the first side and face \
          FaceKey(null) of the second side, which share nothing, lies in [5e-9, 5e-2] m, across \
-         the edge of topo::ClearanceRead::SelfGap's ambiguity band, still undecided"
+         the edge of topo::ClearanceRead::SelfGap's ambiguity band, still undecided \
+         with a cell at 2^-40 of its window's area, the depth budget"
     );
-    assert_eq!(deep.payload(), "");
+    assert_eq!(
+        deep.payload(),
+        "topo::ClearanceRead::SelfGap max_cell_depth=40 first=FaceKey(null) \
+         second=FaceKey(null) [0.000000005, 0.05]"
+    );
     assert_eq!(deep.name(), "bracket_budget");
     let spent = EngineRefusal::BracketBudget {
         predicate: topo::ClearanceRead::SelfGap.erased(),

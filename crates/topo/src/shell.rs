@@ -7329,6 +7329,25 @@ mod tests {
             assert_eq!(said.contains("ε"), failed == T::Deep, "{failed:?}: {said}");
         }
     }
+
+    /// **The cavity's sentence for a touching pair the certificate did not
+    /// discharge says whether the search's budget stopped it.** Red where
+    /// the budget is said of a pair no budget stopped, or of neither.
+    #[test]
+    fn a_touching_pairs_cavity_sentence_says_a_spent_budget() {
+        use crate::clearance::{CellBudget, CertificateArm, EngineRefusal, SharedCell};
+        let depth = CellBudget::Depth { max_cell_depth: 40 };
+        for spent in [None, Some(depth)] {
+            let said = embedding_refusal_said(&EngineRefusal::Uncertified {
+                a: crate::FaceKey::default(),
+                b: crate::FaceKey::default(),
+                shared: SharedCell::Vertex(crate::VertexKey::default()),
+                arm: CertificateArm::Departure,
+                spent,
+            });
+            assert_eq!(said.contains("budget"), spent.is_some(), "{said}");
+        }
+    }
 }
 
 /// **The shell's gate reads the records its carry lands.**
