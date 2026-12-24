@@ -7,6 +7,7 @@ opened: 2026-12-23
 priority: P2
 cost: C
 closed: 2026-12-24
+pr: 10357
 branch: embed/a-parallels-seam-off-the-frame
 ---
 
