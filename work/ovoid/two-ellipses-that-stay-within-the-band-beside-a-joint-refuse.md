@@ -22,7 +22,7 @@ about `(d, 0)`, at ε `1e-12`, for `q` of 0.6 and 1.5:
 |---|---|---|---|---|---|
 | 17 ε | −0.5 ε | 1.6 | no | the joint | refuse |
 | 1e11 ε | −0.5 ε | 0.5 | no | the joint | the joint |
-| 5e11 ε | 0.4 ε | 0.5 | within the touch | the joint | the joint |
+| 5e11 ε | 0.4 ε | 0.5 | within the touch | the joint | the joint for `q` 0.6, refuse for 1.5 |
 | 17 to 1e10 ε | 0.2 to 0.9 ε | 0.3 to 1.6 | yes | refuse | refuse |
 
 The poses are `a_crossing_inside_a_joints_stretch_is_not_the_joints`
