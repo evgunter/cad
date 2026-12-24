@@ -377,6 +377,67 @@ A gate holds this outside the crate, on bare `f64::EPSILON` and on
 marker with its class and reason, and a marker whose site has gone must
 go. A test reads the unit roundoff as its oracle, and is not scanned.
 
+### What an enclosure lets a reader claim
+
+A reader claims only what is true of every value an enclosure holds. An
+enclosure of one value, met with an exact value, is certainly below it,
+certainly above it, or holds it. Where it holds it the reader says
+neither, and takes the claim that stands wherever in the enclosure the
+value is. An enclosure is met as it is: not widened, not replaced by a
+count of roundings, and not flattened to one outward `f64` bound. A hull
+of many values is not an enclosure of one, and is never read as one.
+
+Today's means, in the embedding certificate's walk (`topo::injective`),
+which meets the lines and ends that a body stores with the exact sides of
+the cells it cuts:
+
+- *A boundary line against a cell's side.* The line is on the side where
+  no value of it lies inside the cell and its bound nearest the cell is
+  the side. The cell holds none of the face where every value of the
+  line is at or past the cell's far side, away from the face. Where any
+  value may lie inside, it is a line in the cell, read as its enclosure,
+  except in a cell that lies whole inside one line's enclosure: there
+  the line is the cell's side away from the face, and the face may lie
+  anywhere in the cell but is certain to fill none of it. The walk cuts
+  a cell at a line's near bound, so that all but the enclosure itself is
+  read with the line on its side.
+- *A cell at a vertex.* A cell that lies whole inside a vertex's joint
+  enclosure is read at that vertex, by the joint concession: the two
+  faces meet in it at most where the joint already concedes that they
+  do. Both edges end at the vertex and the partner face holds it, by
+  key; the partner's cell is its part at that vertex; and the enclosure
+  holds one vertex's joint, no wider than the joint concedes.
+- *An edge two faces share, near its end.* The two faces meet at most
+  where the edge possibly runs. A cell names the edge where it certainly
+  runs. Past that, up to the end's far bound, a cell names it only where
+  the cell lies whole inside the end vertex's joint enclosure and to one
+  side of the edge's line, and what is read along the edge holds past any
+  end: where the edge is itself the whole line or circle its chart line
+  is the image of. A meeting inside the joint's enclosure is the joint's
+  own concession; one past it is never excused as the shared edge. An
+  end enclosed wider than a joint concedes puts the face in every cell
+  the end may lie in, and names nothing there.
+- *How deep the walk goes* is counted in the cuts taken to make a cell,
+  whatever share of the face the cell is.
+
+*Not yet* read this way, each with its row:
+
+- the touch of a cell read as empty allows a few roundings (`vacuous`;
+  [row](../../work/embedchart/the-vacuous-touch-keeps-few-ulps-past-a-cells-side.md));
+- the ask of an edge's cover allows a few roundings at each end
+  (`inward`; [row](../../work/embedchart/the-covers-want-is-taken-few-ulps-in-at-each-end.md));
+- a line in a sphere's re-posed chart is a hull, and is read as past a
+  cell where any point of it is, and as the cell's side where it holds
+  the side ([row](../../work/embedchart/a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is.md));
+- on a sphere, a box that ends a few roundings to either side of a pole's
+  latitude is read as ending at the pole, and boxes of one meridian a few
+  roundings apart as one; on a spindle's sheet, a face a few roundings
+  past an apex's latitude is read as short of it (`chart_slack`;
+  [row](../../work/oneround/on-canonical-sheet-reads-a-pole-slivers-boxes-past-the-pole-through-chart-slack.md));
+- a curve's side that stops a few roundings short of its edge's end is
+  read on to it (`misses_by_a_rounding`;
+  [row](../../work/embedchart/a-curve-sides-end-is-run-on-to-its-edges-by-a-count-of-ulps.md)).
+
 ### Where an iteration stops
 
 An iteration whose progress the spacing of floats ends stops on its own

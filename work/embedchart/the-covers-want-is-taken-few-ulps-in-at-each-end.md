@@ -4,6 +4,8 @@ kind: issue
 title: inward takes the cover's want few_ulps in at each end, main's slack the corner readings keep
 status: open
 opened: 2026-12-19
+priority: P1
+cost: M
 ---
 
 

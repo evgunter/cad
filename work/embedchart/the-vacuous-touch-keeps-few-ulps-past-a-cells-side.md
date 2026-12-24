@@ -4,6 +4,8 @@ kind: issue
 title: vacuous reads a line within few_ulps past a cell's side as touching it, main's slack the corner readings keep
 status: open
 opened: 2026-12-19
+priority: P1
+cost: M
 ---
 
 
