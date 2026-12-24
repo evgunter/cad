@@ -366,10 +366,12 @@ fn span_basis_of(alpha: &Alpha, a: f64, b: f64, n: usize) -> SpanBasis {
     // `t − m = (a − m) + (b − a)·s`, so `(t − m)^j`'s coefficients in
     // `s` are the binomial expansion.
     let w = ib - ia;
-    let binom = geom_core::spline::pieces::binomial;
-    // from_f64: concrete — a binomial coefficient, an exact small integer
     let choose: Vec<Vec<Interval>> = (0..=n)
-        .map(|i| (0..=i).map(|k| Interval::from_f64(binom(i, k))).collect())
+        .map(|i| {
+            (0..=i)
+                .map(|k| geom_core::spline::pieces::binomial_at(i, k))
+                .collect()
+        })
         .collect();
     let terms = (0..=n)
         .map(|j| {

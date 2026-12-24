@@ -628,8 +628,7 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     // refused sample. Limb 1 is owed by every carrier (C2), so an operand
     // the meter cannot read refuses it by name rather than passing
     // unread. A station's floor is never `None` on geometry: a point is a
-    // degree-0 piece, whose rows' products are degree 0, under
-    // `QUOTIENT_MAX_DEGREE`, and never empty, and no form but the torus
+    // degree-0 piece, whose rows' products are never empty, and no form but the torus
     // reads a pose, which is a choice of expansion and not a branch. A
     // point where the form degenerates (a cone's apex, an uncertified
     // lift) reads a floor of zero, no miss, and limb 2 decides there. So

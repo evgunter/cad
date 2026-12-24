@@ -1387,7 +1387,7 @@ macro_rules! nurbs_curve {
             /// derivative's Bernstein coefficients on the pieces. At
             /// `Interval` it is certified; at `f64` it is the same
             /// expression in round-to-nearest. Poison where the
-            /// statement refuses (a rational degree above 28).
+            /// statement refuses.
             ///
             /// Memoised on the same terms as [`Self::speed_lower_bound`].
             pub fn speed_upper_bound(&self) -> geom_core::SupSpeed<T> {
@@ -1449,9 +1449,8 @@ macro_rules! nurbs_curve {
             /// elsewhere. Certified at `Interval`, the same expression in
             /// round-to-nearest at `f64`.
             ///
-            /// `None` where the statement refuses for the net (a rational
-            /// degree above 28, as [`Self::speed_upper_bound`] reads
-            /// poison). A span whose pieces hold poison reads a poison
+            /// `None` where the statement refuses for the net, as
+            /// [`Self::speed_upper_bound`] reads poison. A span whose pieces hold poison reads a poison
             /// bound in its own entry, and the other spans read theirs.
             #[allow(clippy::type_complexity)]
             pub fn span_speed_upper_bounds(&self) -> Option<Vec<((T, T), T)>> {
@@ -1487,10 +1486,9 @@ macro_rules! nurbs_curve {
             /// over a run, and a crease costs only the runs that hold it.
             /// At `Interval` it is certified; at `f64` it is the same
             /// expression in round-to-nearest. Poison where the
-            /// statement refuses (a degree above 18, where `3p` passes
-            /// the ceiling); at `Interval`, uncertified where a high
-            /// degree meets a wide weight spread (the module docs'
-            /// practical ceiling).
+            /// statement refuses; at `Interval`, uncertified where a high
+            /// degree meets a wide weight spread (the module docs,
+            /// "Binomials, and what refuses").
             ///
             /// Memoised on the same terms as [`Self::speed_lower_bound`]:
             /// every reader of a carrier's acceleration bound
@@ -1724,9 +1722,8 @@ macro_rules! nurbs_curve {
             /// [`SPEED_PIECE_SPLITS`] pieces per nonempty span: `C′`
             /// over one where `rational` is false (the weights all one
             /// plain constant), `N/W²` where it is true. `None` where
-            /// the statement refuses: a degree above its ceiling
-            /// ([`geom_core::spline::QUOTIENT_MAX_DEGREE`], `2p ≤ 56`
-            /// on the rational reading), an index past the net.
+            /// the statement refuses: a zero degree or an index past the
+            /// net.
             fn speed_pieces(&self, rational: bool) -> Option<Vec<spline::QuotientPiece<T, $dim>>> {
                 Some(
                     self.speed_pieces_by_span(rational)?
@@ -1797,12 +1794,8 @@ macro_rules! nurbs_curve {
             /// A zero degree, fewer than two control points, any
             /// non-positive or non-finite weight, and every abstention
             /// of the piece reading yield NaN: a knot vector with no
-            /// nonempty span, a piece whose numerator coefficients sum
-            /// to zero, and **a degree above 28**, where `2p` passes the
-            /// statement's ceiling
-            /// ([`geom_core::spline::QUOTIENT_MAX_DEGREE`]). A rational
-            /// carrier above that degree is refused, never metered by a
-            /// looser reading. A bound is never fabricated.
+            /// nonempty span, and a piece whose numerator coefficients sum
+            /// to zero. A bound is never fabricated.
             ///
             /// # Rounding posture
             ///

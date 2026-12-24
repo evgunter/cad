@@ -50,7 +50,7 @@ use geom_core::Point3;
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::KnotVector;
-use geom_core::spline::pieces::binomial;
+use geom_core::spline::pieces::binomial_at;
 
 use super::PropsError;
 use super::bracket::pt;
@@ -94,16 +94,17 @@ impl RationalEdgeQ {
 /// A Bernstein row on `[0, 1]` as the power form about `½`:
 /// `Σ dⱼ vʲ` with `v = u − ½`, in interval arithmetic. First the power
 /// form about `0`, `cₖ = C(p, k)·Σᵢ (−1)^(k−i)·C(k, i)·bᵢ`, then the shift
-/// `dⱼ = Σ_{k≥j} C(k, j)·2^(j−k)·cₖ`, every factor exact.
+/// `dⱼ = Σ_{k≥j} C(k, j)·2^(j−k)·cₖ`, every factor exact or
+/// the enclosure of its integer ([`binomial_at`]).
 fn centred_power(row: &[Interval]) -> Vec<Interval> {
     let p = row.len() - 1;
     let c: Vec<Interval> = (0..=p)
         .map(|k| {
             let sum = (0..=k).fold(Interval::zero(), |acc, i| {
                 let sign = if (k - i) % 2 == 0 { 1.0 } else { -1.0 };
-                acc + row[i] * pt(sign * binomial(k, i))
+                acc + row[i] * (pt(sign) * binomial_at(k, i))
             });
-            sum * pt(binomial(p, k))
+            sum * binomial_at(p, k)
         })
         .collect();
     (0..=p)
@@ -111,7 +112,7 @@ fn centred_power(row: &[Interval]) -> Vec<Interval> {
             (j..=p).fold(Interval::zero(), |acc, k| {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
                 let half = 0.5f64.powi((k - j) as i32);
-                acc + c[k] * pt(binomial(k, j) * half)
+                acc + c[k] * (binomial_at::<Interval>(k, j) * pt(half))
             })
         })
         .collect()
@@ -276,7 +277,7 @@ fn piece_form(span: &RationalSpanQ, p: f64, q: f64) -> PieceForm {
         (0..n)
             .map(|j| {
                 let e = (j..n).fold(Interval::zero(), |acc, k| {
-                    acc + d[k] * powers[k - j] * pt(binomial(k, j))
+                    acc + d[k] * powers[k - j] * binomial_at(k, j)
                 });
                 let out = e * scale;
                 scale = scale * h;

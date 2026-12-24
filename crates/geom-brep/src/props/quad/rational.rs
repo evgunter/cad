@@ -1097,6 +1097,80 @@ mod tests {
         );
     }
 
+    /// The quarter cylinder `r = 1`, height 2, its wall raised to bidegree
+    /// `(p, q)`: the arc's homogeneous net times a positive polynomial of
+    /// degree `p − 2` in `u`, and one of degree `q − 1` in `v`, which move
+    /// no point. The product is formed in certification arithmetic and
+    /// each point is its enclosure over the weight the net states, so the
+    /// net's own rounding is in its points.
+    fn raised_quarter_cylinder(p: usize, q: usize) -> Carrier {
+        use geom_core::spline::derivative::row_product;
+        let mul = |a: &[Interval], b: &[Interval]| row_product(a, b).unwrap();
+        let s = pt(0.5).sqrt();
+        let (one, zero) = (pt(1.0), pt(0.0));
+        let arc = [[one, s, zero], [zero, s, one], [one, s, one]];
+        // The factor's coefficients vary, so no elevation alone gives it.
+        let factor = |n: usize| -> Vec<Interval> {
+            (0..=n).map(|i| pt([1.0, 1.25, 0.875][i % 3])).collect()
+        };
+        let (gu, gv) = (factor(p - 2), factor(q - 1));
+        let [x, y, wu] = arc.map(|r| mul(&r, &gu));
+        let (z, wv) = (mul(&[zero, pt(2.0)], &gv), mul(&[one, one], &gv));
+        let (mut net, mut weights) = (Vec::new(), Vec::new());
+        for i in 0..=p {
+            for j in 0..=q {
+                let w = wu[i] * wv[j];
+                let stated = mid(w);
+                let over = |c: Interval| c / pt(stated);
+                net.push([over(x[i] * wv[j]), over(y[i] * wv[j]), over(wu[i] * z[j])]);
+                weights.push(stated);
+            }
+        }
+        (
+            "raised quarter cylinder",
+            KnotVector::bezier(p, (0.0, 1.0)).unwrap(),
+            KnotVector::bezier(q, (0.0, 1.0)).unwrap(),
+            net,
+            weights,
+        )
+    }
+
+    /// **A raised wall's flux and area hold the closed form at every
+    /// degree.** The
+    /// quarter cylinder at bidegrees up to (21, 2), whose flux is read
+    /// over `W⁵` at `5p`, past the binomials an `f64` holds from degree
+    /// 12: at the lane's first round the flux and the area each hold `π`,
+    /// within the quarter's own width there and a small margin.
+    #[test]
+    fn a_raised_quarter_cylinder_brackets_the_closed_form() {
+        fn read<T: geom_core::Decide>(p: usize, q: usize) -> LaneRun {
+            let (_, ku, kv, net, weights) = raised_quarter_cylinder(p, q);
+            nurbs_patch_face::<T>(
+                &patch(&ku, &kv, &net, &weights),
+                (0.0, 1.0, 0.0, 1.0),
+                2.0f64.mul_add(2.0, core::f64::consts::PI),
+                0.0,
+                Band::linear(Tol::witness()).unwrap(),
+                &mut |_, _| Ok(true),
+            )
+            .unwrap()
+        }
+        let width = |x: Interval| x.hi() - x.lo();
+        let plain = read::<f64>(2, 1).bounds;
+        for (p, q) in [(2, 1), (13, 2), (21, 2)] {
+            for run in [read::<f64>(p, q), read::<Interval>(p, q)] {
+                let b = run.bounds;
+                let truth = core::f64::consts::PI;
+                assert!(
+                    width(b.flux) < 0.01 && width(b.area) < 0.2,
+                    "({p}, {q}): {b:?}, the quarter's own {plain:?}"
+                );
+                encloses(b.flux, truth, &format!("({p}, {q}) flux"));
+                encloses(b.area, truth, &format!("({p}, {q}) area"));
+            }
+        }
+    }
+
     /// A rational carrier: `(name, kv_u, kv_v, net, weights)`.
     type Carrier = (&'static str, KnotVector, KnotVector, Vec<RVec3>, Vec<f64>);
 

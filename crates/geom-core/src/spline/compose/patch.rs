@@ -37,15 +37,14 @@
 //! disagree combine to a **refusal**, never to a silently misaligned
 //! answer.
 //!
-//! # Degree budget
+//! # Degree
 //!
 //! Every product routes through `super::bern_mul_row_into` (and
 //! `super::bern_mul_row_with` for degree elevation) over the weight
-//! tables `super::bern_weights` serves, whose exactness cap
-//! (`BINOM_EXACT_MAX`) bounds the per-direction degree a product may
-//! reach; beyond it the binomial row is all-NaN and every hull is
-//! `NaN`, which fails every `≤ ε` certification loudly (D4 ¶2). Work
-//! per cell scales as `(a+1)(c+1)` row products of length `O(b + d)`.
+//! tables `super::bern_weights` serves, whose entries enclose the exact
+//! weights at every degree, so no degree is refused for its binomials.
+//! Work per cell scales as `(a+1)(c+1)` row products of length
+//! `O(b + d)`.
 //!
 //! Those tables are functions of the degrees alone, so each entry
 //! point looks them up ONCE for the whole patch and hands them down
@@ -799,8 +798,7 @@ fn frank_wolfe_iterates(points: &[[f64; 3]], start: [f64; 3]) -> Vec<[f64; 3]> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
-    use super::super::binom_row;
-    use super::super::tests::{bern_mul_row_base, same_bits};
+    use super::super::tests::{bern_mul_row_base, exact_row, same_bits};
     use super::*;
     use crate::spline::KnotVector;
     use crate::test_support::RawEnds as _;
@@ -836,9 +834,7 @@ mod tests {
         (a, b): (usize, usize),
         (c, d): (usize, usize),
     ) -> Vec<Interval> {
-        let bin_a = binom_row(a);
-        let bin_c = binom_row(c);
-        let bin_ac = binom_row(a + c);
+        let (bin_a, bin_c, bin_ac) = (exact_row(a), exact_row(c), exact_row(a + c));
         let (nb, nd) = (b + 1, d + 1);
         let out_v = b + d + 1;
         let mut out = vec![Interval::zero(); (a + c + 1) * out_v];

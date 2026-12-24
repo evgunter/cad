@@ -559,9 +559,6 @@ fn pieces<T: Decide>(
         if !positive(&rows[3]) {
             return Err(unread("a weight of the carrier is not shown positive"));
         }
-        // The slope row `N′D − ND′` is the widest product the walk
-        // forms, of degree `2d − 1` on a composite of degree `d`: past the
-        // exact binomials no product weight is a constant.
         let shadows = rows
             .each_ref()
             .map(|r| r.iter().map(|v| v.value_channel()).collect::<Vec<f64>>());
@@ -572,13 +569,7 @@ fn pieces<T: Decide>(
         );
         let geom_core::spline::canonical_rows::PieceRows { num, den, terms } = form
             .piece_rows([&rows[0], &rows[1], &rows[2]], &rows[3], pose)
-            .filter(|rows| {
-                2 * rows.num.len().saturating_sub(1)
-                    <= geom_core::spline::derivative::QUOTIENT_MAX_DEGREE + 1
-            })
-            .ok_or(unread(
-                "the composite's degree passes the exact binomials' degree",
-            ))?;
+            .ok_or(unread("a row of the carrier holds no coefficient"))?;
         out.push(Piece {
             a,
             b,
@@ -696,8 +687,7 @@ fn derivative<T: Decide>(row: &[T]) -> Vec<T> {
 }
 
 /// `N′D − ND′`, whose sign is `f′`'s (`D > 0`), as one Bernstein row:
-/// `None` past the exact binomials' degree, which [`pieces`] refuses
-/// before any piece is read.
+/// `None` on an empty row, which no piece holds.
 fn slope_row<T: Decide>(num: &[T], den: &[T]) -> Option<Vec<T>> {
     use geom_core::spline::derivative::row_product as product;
     let left = product(&derivative(num), den)?;

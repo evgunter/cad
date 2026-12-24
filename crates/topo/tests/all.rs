@@ -116,6 +116,8 @@ mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 mod a_sliver_whose_wall_closes_a_lens_at_one_vertex;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]
 mod a_spline_faces_stated_image_ends_by_its_carriers_incidence;
+#[path = "a_spline_walls_volume_holds_at_every_degree.rs"]
+mod a_spline_walls_volume_holds_at_every_degree;
 #[path = "a_split_along_an_edge_copies_it_onto_both_sides.rs"]
 mod a_split_along_an_edge_copies_it_onto_both_sides;
 #[path = "a_thin_faces_middle_is_read_as_its_strip.rs"]

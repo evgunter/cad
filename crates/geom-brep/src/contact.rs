@@ -73,6 +73,7 @@
 use std::borrow::Cow;
 
 use geom_core::decision::Escalation;
+use geom_core::spline::pieces::binomial_at;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, NonzeroSign, Real, Sign, Vec3};
 
 use geom::{Curve3, Surface};
@@ -379,15 +380,6 @@ impl<T: Real> core::fmt::Debug for LazyArm<'_, T> {
 #[derive(Clone, Debug)]
 pub(crate) struct Bern<T>(Vec<T>);
 
-/// `C(n, k)` at `T` ([`geom_core::spline::pieces::binomial`]): exact for
-/// every degree a Bernstein product forms ([`Bern::times`]).
-fn binomial<T: Real>(n: usize, k: usize) -> T {
-    // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a count held as f64:
-    //   an exact binomial integer (a Bernstein product's weight; `row_product`'s degree cap
-    //   keeps every one below 2^53)
-    T::from_f64(geom_core::spline::pieces::binomial(n, k))
-}
-
 impl<T: Real> Bern<T> {
     /// The constant `c`.
     pub(crate) fn constant(c: T) -> Self {
@@ -448,8 +440,8 @@ impl<T: Real> Bern<T> {
     }
 
     /// The product, of degree the sum of the two
-    /// ([`geom_core::spline::derivative::row_product`]). `None` past the degree at
-    /// which its binomials are exact, where the cover is not formed.
+    /// ([`geom_core::spline::derivative::row_product`]). `None` on an empty
+    /// row, which no form here is.
     pub(crate) fn times(&self, o: &Self) -> Option<Self> {
         geom_core::spline::derivative::row_product(&self.0, &o.0).map(Self)
     }
@@ -1412,8 +1404,8 @@ fn end_read_factor<T: Decide>(
         let quotient = Bern(
             (0..=n - order)
                 .map(|j| {
-                    coefficients[j + order] * binomial::<T>(n, j + order)
-                        / binomial::<T>(n - order, j)
+                    coefficients[j + order] * binomial_at::<T>(n, j + order)
+                        / binomial_at::<T>(n - order, j)
                 })
                 .collect(),
         );

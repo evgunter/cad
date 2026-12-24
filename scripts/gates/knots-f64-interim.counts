@@ -44,7 +44,9 @@ crates/geom 200
 # face door's spline arm).
 crates/geom-brep 220
 crates/geom-core 18
-crates/mesh 27
+# mesh 27 -> 26: a rational carrier's second-order bound has no degree
+# ceiling to read the knots for (QUAD, the quotient statement).
+crates/mesh 26
 crates/step-export 9
 # step-import 39 -> 37: recognize.rs's chart_flipped reads the patch's
 # midpoint jet through patch_jet_mid, the plane arm's one reader (EXCH).

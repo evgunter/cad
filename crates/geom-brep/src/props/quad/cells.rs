@@ -132,9 +132,8 @@ impl MeasureCells {
                     CellBlock::points_about(&points, &ws, points[0].map(certified_lo)),
                 )
                 .ok_or(PropsError::QuadratureUnsupported {
-                    what: "a rational patch past the quotient statement's degree ceiling \
-                           (5·max(p, q) above QUOTIENT_MAX_DEGREE) — its Taylor hulls and \
-                           area pads have no reading",
+                    what: "a rational patch with a degree-0 direction, which has no area \
+                           element: its Taylor hulls and area pads have no reading",
                 })?;
                 cells.push(((su.index(), sv.index()), q));
             }
