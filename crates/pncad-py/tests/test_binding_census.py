@@ -1343,21 +1343,6 @@ BOUND_AS = {
     # What a frame fails to be a placement crosses as the refusal of
     # the door that met it, on `EditError.variant`.
     "FrameFault": "EditError.variant",
-    # THE SHELL DOOR'S OWN REFUSAL, curated at `pncad::document`
-    # beside the two `CheckEvidence` arms that carry it, and its
-    # discriminant is the word those arms publish: `band`, `props`,
-    # `escalated`, `zero_volume`, `straddles`, `ray_in_band`, `corner`, `ray`
-    # or `sign_unresolved`.
-    # `CheckEvidence.reason`
-    # is the same refusal's sentence — the kernel's own prose — and
-    # this is the branchable half beside it, so a caller stops
-    # substring-matching the sentence to learn which shell refusal
-    # escalated the count.
-    #
-    # Its own fields do not cross: which shell, and the mass-properties
-    # failure under `props`, are the shell door's vocabulary and this
-    # entry claims the discriminant and nothing more.
-    "ShellClassifyError": "CheckEvidence.inner_variant",
     # THE TIER-3′ CENSUS VOCABULARY, at the one door on this surface
     # whose discriminant crosses in a SEQUENCE.
     #

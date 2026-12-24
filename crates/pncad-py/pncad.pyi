@@ -964,7 +964,7 @@ class ChecksError(PncadError):
     `variant` is `placement_without_value` (a placement produced no value in
     this evaluation — checks are defined over copies that evaluated, and
     a report over a partial one would claim more than was checked),
-    `band` (the tolerance forms no band), `evaluation_of_another
+    `evaluation_of_another
     _document` (the evaluation is not an evaluation of this document —
     DI3, refused before any check runs), `product_unavailable` (the
     document's product did not gather, so the registry has no subject
@@ -8189,13 +8189,7 @@ class CheckEvidence:
     `connectedness` (`actual`, `expected`, and how the document would say
     the count is meant: `quieting`, `recount`, `failing_count`) — an operation
     built more separate pieces than its inputs state, compared exactly,
-    with no epsilon anywhere in it. `escalated` /
-    `unsupported` (`reason`, `inner_variant`) — a shell's orientation
-    read could not be decided at this tolerance, or a face is outside
-    the flux inventory, so the count is UNKNOWABLE and says so rather
-    than guessing; `inner_variant` is which of the shell door's nine
-    refusals it was (`band`, `props`, `escalated`, `zero_volume`,
-    `straddles`, `ray_in_band`, `corner`, `ray`, `sign_unresolved`).
+    with no epsilon anywhere in it.
     `not_at_rest` (`reason`, `inner_variant`) — the body does not pass
     validation, so its shells are not classified and the count is not
     read; `reason` and `inner_variant` are the validator's first finding,

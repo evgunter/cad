@@ -3663,23 +3663,18 @@ fn a_labelled_document_is_the_same_part_every_time() {
 }
 
 /// The registry's two tag namespaces are pinned, and stated honestly:
-/// this constructs every arm the curated surface can BUILD and asserts
-/// its tag. ONE arm still carries a kernel internal with no public
-/// constructor — [`ChecksError::Band`]'s `BandError` — so its tag is
-/// covered by the exhaustive match alone, which is the real alarm
+/// this constructs arms the curated surface can BUILD and asserts
+/// their tags. The exhaustive match is the real alarm
 /// here: neither enum is `#[non_exhaustive]`, so a kernel arm added
-/// without a tag stops this crate compiling. The shell door's refusal
-/// behind `Escalated`/`Unsupported` is no longer one of them:
-/// `pncad::document` carries the type, so both arms are built and the
-/// refusal's own word is asserted beside them.
+/// without a tag stops this crate compiling.
 ///
 /// What the pin adds over the match is the STRINGS. A tag is the
 /// branchable half of a typed refusal, so renaming one is a surface
 /// break the compiler cannot see.
 #[test]
 fn check_registry_tags_are_stable() {
-    use crate::tags::{check_evidence_tag, checks_error_tag, shell_classify_error_tag};
-    use pncad::document::{CheckEvidence, ChecksError, RecipeNodeId, ShellClassifyError};
+    use crate::tags::{check_evidence_tag, checks_error_tag};
+    use pncad::document::{CheckEvidence, ChecksError, RecipeNodeId};
 
     assert_eq!(
         checks_error_tag(&ChecksError::Placement(
@@ -3715,26 +3710,6 @@ fn check_registry_tags_are_stable() {
         "at_rest"
     );
 
-    let refused = ShellClassifyError::ZeroVolume {
-        shell: pncad::topo::ShellKey::default(),
-        verdict: pncad::geom_brep::recourse::Classified {
-            margin: pncad::geom_core::MarginDiag::value(5.0e-10),
-            band: pncad::geom_core::Band::new(1e-9, 1e-8).expect("a band"),
-        },
-    };
-    assert_eq!(
-        check_evidence_tag(&CheckEvidence::Escalated {
-            source: refused.clone()
-        }),
-        "escalated"
-    );
-    assert_eq!(
-        check_evidence_tag(&CheckEvidence::Unsupported {
-            source: refused.clone()
-        }),
-        "unsupported"
-    );
-    assert_eq!(shell_classify_error_tag(&refused), "zero_volume");
     assert_eq!(
         check_evidence_tag(&CheckEvidence::NotAtRest { errors: Vec::new() }),
         "not_at_rest"
@@ -3749,15 +3724,8 @@ fn check_registry_tags_are_stable() {
 /// read off, and this pin says what each arm puts on the wire: the
 /// exact set it CARRIES, in publication order, with the rest `None`.
 ///
-/// **Every arm is built here.** `Escalated` and `Unsupported` hold the
-/// shell door's refusal, which `pncad::document` carries beside the
-/// evidence that rides it, and `NotAtRest` the validator's findings, so
-/// a value can be named and the table is total: each of those three
-/// carries the refusal's own word beside the sentence it renders.
-///
-/// Some are unreachable from Python entirely (the shell door
-/// escalating on a gathered subject, most of the at-rest check's
-/// could-not-look reasons), so this is where their projection is
+/// Some are unreachable from Python entirely (a body that does not
+/// finish, most of the at-rest check's could-not-look reasons), so this is where their projection is
 /// pinned at all: `tests/test_checks.py` and `tests/test_interference.py`
 /// read the rest.
 #[test]
@@ -3784,33 +3752,8 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
         &["actual", "expected"],
     );
 
-    // The two arms that hold another door's refusal: its sentence and
-    // its own word, which is the half a caller branches on.
-    let refused = pncad::document::ShellClassifyError::ZeroVolume {
-        shell: pncad::topo::ShellKey::default(),
-        verdict: pncad::geom_brep::recourse::Classified {
-            margin: pncad::geom_core::MarginDiag::value(5.0e-10),
-            band: pncad::geom_core::Band::new(1e-9, 1e-8).expect("a band"),
-        },
-    };
-    carries(
-        &E::Escalated {
-            source: refused.clone(),
-        },
-        &["reason", "inner_variant"],
-    );
-    carries(
-        &E::Unsupported {
-            source: refused.clone(),
-        },
-        &["reason", "inner_variant"],
-    );
-    assert_eq!(
-        check_payload(&E::Escalated { source: refused }).inner_variant,
-        Some("zero_volume")
-    );
     // The body tier 3 refused: the first finding's sentence and its own
-    // word, as the shell door's refusal crosses.
+    // word, which is the half a caller branches on.
     let not_at_rest = E::NotAtRest {
         errors: vec![pncad::topo::ValidationError::NegativeVolume {
             solid: pncad::topo::SolidKey::default(),

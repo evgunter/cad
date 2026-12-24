@@ -7522,10 +7522,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   **shells that cross** are global self-intersection's, the first
 ///   item of this list.
 ///   (`work/restfront/check-10-is-silent-where-point-in-solid-refuses`.)
-///
-///   A shell whose role is undecided is not counted toward check 10's
-///   one-`Outer` rule either, so a solid with one decided `Outer` and
-///   one undecided shell passes it.
+///   A shell whose role is undecided is no silence: it refuses
+///   ([`ValidationError::ShellRoleUndecided`]).
 /// - **The frame conventions**, which the types hold: a line's `dir` is
 ///   a [`geom_core::UnitVec3`], and a plane's and an axisymmetric kind's
 ///   frame is a [`geom::Frame`], rigid by its type.

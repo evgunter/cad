@@ -78,8 +78,9 @@ All four are certified.
     so it is `Advisory` though an assertion quiets it. The viewer reads
     it as a caution.
   - **A shell whose role does not read leaves its body uncounted**, since
-    a count over the rest is a guess. A cavity is boundary and not a
-    piece.
+    a count over the rest is a guess. The finish reads every role, so
+    such a body is one that does not finish. A cavity is boundary and not
+    a piece.
   - *Not yet:* pieces are counted and not followed, so a piece that a cut
     removes hides one it breaks off
     (`work/coincide/connectedness-counts-pieces-and-does-not-follow-them.md`).

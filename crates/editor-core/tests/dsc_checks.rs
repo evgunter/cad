@@ -456,10 +456,27 @@ fn a_part_cut_in_two_is_found_at_the_cut() {
 fn interior_void_is_not_a_component() {
     let (doc, _root) = voided();
     let report = checks(&doc, &ChecksConfig::default());
-    // One Outer shell + one Void shell = ONE piece, at this and every ε
-    // row (the count is
-    // exact; only the per-shell orientation read is decided, and both
-    // shells here are decisively signed).
+    // One Outer shell + one Void shell = ONE piece, at every ε row.
+    assert_eq!(report.findings, vec![]);
+}
+
+/// **Counting a finished body decides nothing**: its finish read every
+/// shell's role, and the check counts its solids. Red if the check reads a
+/// role, or finishes the body, again.
+#[test]
+fn a_count_of_a_finished_body_decides_nothing() {
+    let (doc, _root) = voided();
+    let ev = run(&doc);
+    let cfg = ChecksConfig {
+        connectedness: Advisory::Warn,
+        unproven_coincidence: Advisory::Off,
+        at_rest: Severity::Off,
+        unused: Advisory::Off,
+    };
+    let (stop, tol) = (editor_core::Stop::default(), Tol::witness());
+    let bracket = geom_core::k_stats::Bracket::open();
+    let report = editor_core::run_checks(&doc, &ev, &cfg, &stop, tol).expect("the check runs");
+    assert_eq!(bracket.finish().verdicts.len(), 0);
     assert_eq!(report.findings, vec![]);
 }
 

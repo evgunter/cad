@@ -484,7 +484,7 @@ pyo3::create_exception!(
     ChecksError,
     PncadError,
     "The advisory-check registry could not RUN. Carries `variant`, the \
-     stable tag of the refusing arm (`placement_without_value`, `band`, \
+     stable tag of the refusing arm (`placement_without_value`, \
      `product_unavailable`), and `node` — the placement without a value, \
      `None` on the other arms. Its message names each node as the \
      evaluation's own document holds it, the gather's included.\n\n\
