@@ -2944,6 +2944,61 @@ fn ball_in_half_spaces(slabs: &[(f64, f64, f64)]) -> Body<f64> {
     })
 }
 
+/// **A ball's corner of two circles tangent at it holds within a small
+/// walk**: the unit ball less two blocks on the two sides of the plane
+/// `y = 0`, whose tops meet along `y` in the line that touches the ball at
+/// `V = (1, 0, 0)`. The ball's face runs through `V` from one top's circle
+/// onto the other's, straight on, and `y = 0`'s wall between the tops meets
+/// the ball there at `V` alone. In a pose where one circle is a coordinate
+/// line the corner's side of it is a rounding, either way
+/// (`topo`'s `injective::LineCorner::Convex`). Each pose holds, within a
+/// ceiling of its measured split count (measured + 25% + 8), far from the
+/// splits a corner read at no depth takes. Red if one refuses, or walks to
+/// the depth floor.
+#[test]
+fn a_balls_corner_of_two_tangent_circles_holds_within_a_small_walk() {
+    let fin = |b| sweep::test_support::finished("the cut", b, tol());
+    let less = |body: Body<f64>, block: Body<f64>| {
+        Body::clone(
+            &topo::boolean::subtract(&fin(body), &fin(block), tol())
+                .expect("the ball is cut")
+                .body()
+                .expect("a body")
+                .body,
+        )
+    };
+    let p = |y: f64, bulge: f64| (Point2::new(0.0, y), bulge);
+    let ball = revolved_about_y_at::<f64>(vec![p(-1.0, 1.0), p(1.0, 0.0)], Revolution::Full, tol());
+    let flat = sweep::test_support::brick((-3.0, 3.0), (-3.0, 0.0), (-3.0, 0.0), tol());
+    // The other top, turned about the line that touches the ball at `V`.
+    let turn = -0.4_f64;
+    let tilted = lune_moved(
+        &sweep::test_support::brick((-4.0, 3.0), (0.0, 3.0), (-3.0, 0.0), tol()),
+        [0.0, 1.0, 0.0],
+        turn,
+        [1.0 - turn.cos(), 0.0, turn.sin()],
+    );
+    let cut = less(less(ball, flat), tilted);
+    for (what, axis, angle, measured) in [
+        ("as built", [0.0, 0.0, 1.0], 0.0, 178),
+        ("turned about z", [0.0, 0.0, 1.0], 0.37, 190),
+        ("turned", [0.3, -0.7, 0.2], 2.3, 210),
+    ] {
+        let r = injective(&lune_moved(&cut, axis, angle, [0.0; 3]), None, BUDGET);
+        assert!(
+            matches!(r.verdict, BoundVerdict::Holds),
+            "{what}: holds: {:?}",
+            r.verdict
+        );
+        assert!(
+            r.receipt.splits <= measured + measured / 4 + 8,
+            "{what}: {} splits, measured {measured}: {:?}",
+            r.receipt.splits,
+            r.receipt
+        );
+    }
+}
+
 /// **Sphere bodies off each other's axes hold within a small walk**:
 /// five unions of balls whose waists are circles off both spheres' axes,
 /// and a spherical triangle and a lens cut from the unit ball by tilted

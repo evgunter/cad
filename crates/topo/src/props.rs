@@ -4794,8 +4794,9 @@ mod measure_door_rows {
     /// neither, and a claim within that many ε·A is undetermined on both.
     /// The volume door reads a body whether or not it is finished, and both
     /// are read before the gate. The gate keeps the regular one. It refuses
-    /// the hair as a sliver: a vertex of it stands about 8.3ε off a face it
-    /// is not on, inside the band.
+    /// the hair as a sliver: its apex stands 1.16ε off the face
+    /// opposite, inside the band. (The refusal prints an upper bound on that,
+    /// 8.3ε.)
     ///
     /// Red where an edge adds nothing to the change.
     #[test]

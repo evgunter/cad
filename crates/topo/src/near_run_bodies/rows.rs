@@ -15,7 +15,7 @@
 //! `Embedded` on the first and is `Embedded` on the second.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::clearance::{Budgets, Embedding, EngineRefusal, StrangerPart, Which};
+use crate::clearance::{Budgets, CellBudget, Embedding, EngineRefusal, StrangerPart, Which};
 use crate::construction::FaceSurface;
 use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
 use crate::validate::ConstructionFacts;
@@ -621,6 +621,38 @@ fn a_question_stopped_past_the_floor_refuses_by_the_floor() {
         .collect();
     told.dedup();
     assert_eq!(told, ["the pair budget", "the floor", "embedded"]);
+}
+
+/// **A question that its work bound stops names that bound, past the floor
+/// as above it**: over decision budgets that stop the corner above the floor
+/// (9,000) and past it (10,800 and 11,400), and one that certifies it, it is
+/// refused by that budget, then `Embedded`, and by no other name between. Red where the floor hides it:
+/// a refusal that more work would lift is then told as one that it would
+/// not.
+#[test]
+fn a_work_bound_spent_past_the_floor_is_named() {
+    let Some(asked) = the_corner_past_the_floor("the work bound past the floor") else {
+        return;
+    };
+    let mut told: Vec<&str> = Vec::new();
+    for max_decisions in [9_000, 10_800, 11_400, 13_000] {
+        let got = asked(Budgets {
+            max_decisions,
+            ..budgets()
+        });
+        let name = match got {
+            Embedding::Refused(EngineRefusal::Budget {
+                stop: CellBudget::Decisions { .. },
+                ..
+            }) => "the work bound",
+            Embedding::Refused(EngineRefusal::Uncertified { .. }) => "the floor",
+            Embedding::Embedded => "embedded",
+            _ => panic!("within {max_decisions} decisions: {got:?}"),
+        };
+        told.push(name);
+    }
+    told.dedup();
+    assert_eq!(told, ["the work bound", "embedded"]);
 }
 
 /// **A face crossing another just past a corner's short edge is never

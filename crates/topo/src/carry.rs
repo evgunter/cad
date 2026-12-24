@@ -59,10 +59,15 @@ pub struct FinishedOperand<T: Real> {
 
 impl<T: Real> core::fmt::Debug for FinishedOperand<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self {
+            body,
+            facts: _,
+            image,
+        } = self;
         f.debug_struct("FinishedOperand")
-            .field("faces", &self.body.faces().count())
-            .field("image", &self.image)
-            .finish()
+            .field("faces", &body.faces().count())
+            .field("image", image)
+            .finish_non_exhaustive()
     }
 }
 

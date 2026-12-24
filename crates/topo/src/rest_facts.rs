@@ -696,7 +696,14 @@ impl Coincidences {
         }
     }
 
-    /// Whether tier 3 found `x` and `y` along one carrier.
+    /// Whether tier 3 found `x` and `y` along one carrier **from a vertex
+    /// they share**. Its one reader is [`crate::edge_in_corner`], and tier 3
+    /// (`validate::tier3_errors`) runs that after the tied vertices
+    /// ([`crate::tied_vertex`]), which hand on such a pair alone, and before
+    /// check 9's loop arm ([`crate::loop_crossing`]), which hands on two
+    /// edges of a loop that overlap anywhere along it: two arcs of one circle
+    /// that overlap on their far side are not held yet when a corner between
+    /// them is read.
     pub(crate) fn holds(&self, x: EdgeKey, y: EdgeKey) -> bool {
         let [a, b] = crate::census::ordered(x, y);
         let along = crate::CensusContact::EdgeEdgeOverlap { a, b };

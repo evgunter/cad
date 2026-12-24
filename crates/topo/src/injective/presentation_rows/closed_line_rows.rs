@@ -76,7 +76,7 @@ fn wall(arms: &[Arm], at: u64, stored: Stored) -> Boundary {
 }
 
 /// [`untied`], and tier 3's `ties` between the rim and each arc tangent to
-/// it at vertex 1 and bent off it: with the rim's start for one that leaves
+/// it, or within a thousandth of it, at vertex 1 and bent off it: with the rim's start for one that leaves
 /// the way the rim does, with its finish for one that leaves the other way.
 fn tied(arms: &[Arm], at: u64, stored: Stored, ties: Ties) -> Boundary {
     let mut b = untied(arms, at, stored);
@@ -84,9 +84,7 @@ fn tied(arms: &[Arm], at: u64, stored: Stored, ties: Ties) -> Boundary {
     let kept: Vec<Tie> = arms
         .iter()
         .zip(20..)
-        .filter(|(arm, _)| {
-            ties != Ties::Absent && certified_lo(arm.v[2]) == 0.0 && certified_hi(arm.v[2]) == 0.0
-        })
+        .filter(|(arm, _)| ties != Ties::Absent && certified_lo(arm.v[2]).abs() < 1e-3)
         .filter_map(|(arm, key)| {
             let c = mid(arm.v[0]);
             let side = if ties == Ties::Across { -c } else { c };
@@ -319,6 +317,36 @@ fn an_arc_leaving_the_rims_vertex_across_it_is_not_read() {
     }
 }
 
+/// **A tied arc that first dips across the rim is read by how deep**: tier 3
+/// puts it on the face's side, it starts at a rate decided off the face, and
+/// its bend brings it back. Read where the dip, `r²/(2b)`, is a hundredth of
+/// ε deep, and refused at once where it is a hundred bands deep or no tie
+/// says its side. Red if a rate decided off the face refuses by its sign
+/// alone, or if its depth is not read.
+#[test]
+fn a_tied_arc_that_dips_across_the_rim_is_read_by_its_depth() {
+    let bend = 0.75;
+    let [_, before] = halves(bend, 0.0);
+    let dips = |depth: f64, ties| {
+        let [after, _] = halves(bend, -(2.0 * bend * depth).sqrt());
+        tied(&[after, before.clone()], 1, Stored::Angle, ties)
+    };
+    let (eps, band) = (band().zero(), band().escalate());
+    for h in [0.1, 1e-3] {
+        assert_eq!(refused(&dips(eps / 100.0, Ties::Kept), about(h)), None);
+        for (what, b) in [
+            ("deep", dips(100.0 * band, Ties::Kept)),
+            ("untied", dips(eps / 100.0, Ties::Absent)),
+        ] {
+            assert_eq!(
+                refused(&b, about(h)),
+                Some(Unpresented::Structural(Stuck::at(vertex(1)))),
+                "{what}, a cell of {h}"
+            );
+        }
+    }
+}
+
 /// **An arc whose bend off the rim is not decided is not read**: one on the
 /// rim itself, and one whose bend is an enclosure holding zero, though it is
 /// tied to the rim on the face's side. No smaller
@@ -412,6 +440,11 @@ fn only_a_shared_full_line_closed_at_the_arcs_vertex_is_read_so() {
         None,
         "not all the way round"
     );
+    // An open rim whose two ends a record ties, one class by name: they lie
+    // apart by the tie's distance, so its line is not all the way round.
+    let mut named_one = wall(&arms, 1, Stored::Angle);
+    named_one.edges[0].tied_ends = true;
+    assert_eq!(at(&named_one, &[0]), None, "closed by a tie's name alone");
     let open = wall(&arms, 1, Stored::Open);
     assert_eq!(at(&open, &[0]), None, "an open edge, however long");
     assert!(

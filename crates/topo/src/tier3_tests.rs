@@ -2281,8 +2281,9 @@ fn a_horn_whose_arcs_curve_alike_within_the_band_refuses_typed() {
 /// The cusp prism with its outer circle leaning `1e-2` toward the inner
 /// one: it leaves the kiss inside the inner circle and crosses it again
 /// `4e-2` on, `1e-4` deep, so each cap's boundary crosses itself and the
-/// two walls run through each other. Its finish refuses at every ε; the
-/// same prism with no lean finishes.
+/// two walls run through each other. Tier 3 refuses it at every ε, each
+/// cap's boundary crossing itself, before the embedding question reads the
+/// walls; the same prism with no lean finishes.
 ///
 /// A control on the body, not the guard of the horn's reading: this lean is
 /// decided at first order, so tier 3 keeps no tie and the prism refuses
@@ -2302,9 +2303,11 @@ fn a_horn_whose_arcs_cross_again_beside_its_vertex_refuses() {
     assert_eq!(finish(0.0), Ok(()), "tangent at the kiss");
     let errs = finish(1e-2).expect_err("the caps' arcs cross again");
     assert!(
-        errs.iter()
-            .any(|e| matches!(e, ValidationError::EmbeddingUncertified { .. })),
-        "the embedding question refuses it: {errs:?}"
+        errs.len() == 2
+            && errs
+                .iter()
+                .all(|e| matches!(e, ValidationError::LoopCrossesItself { .. })),
+        "each cap's boundary crosses itself: {errs:?}"
     );
 }
 

@@ -7,8 +7,8 @@
 //!   eroded wall refuses `CavityCrosses` at `f64`, at `Interval` and at
 //!   `Sym<Interval>`, the witness on the vessel's wall and the void's
 //!   cap, on the same pair of operand faces at each;
-//! - the planar dumbbell's curved twin refuses `CavityCrosses` at `f64`,
-//!   the witness on the neck's two arc walls;
+//! - the planar dumbbell's curved twin refuses at tier 3 at `f64`, each
+//!   cap's boundary crossing itself;
 //! - the tube and the vessel shell Ok at `Interval`, and the vessel at
 //!   `Sym<Interval>`, with nothing refused, and the build logs none of
 //!   the cavity sweep's cell readings: the engine keeps them out of the
@@ -144,19 +144,6 @@ fn shell_of<T: Decide>(body: &Body<T>, face: FaceKey) -> topo::ShellKey {
         .find(|(_, s)| s.faces.contains(&face))
         .expect("a face lies on one shell")
         .0
-}
-
-/// The dumbbell's two neck walls, its only curved faces: the operand's
-/// cylinder faces, which must be exactly two.
-fn neck_walls<T: Decide>(body: &Body<T>) -> [FaceKey; 2] {
-    let walls: Vec<FaceKey> = body
-        .faces()
-        .map(|(f, _)| f)
-        .filter(|&f| is_cylinder(body, f))
-        .collect();
-    walls
-        .try_into()
-        .unwrap_or_else(|w: Vec<FaceKey>| panic!("the dumbbell has two arc walls, got {w:?}"))
 }
 
 /// The witness of a `CavityCrosses` refusal, or a panic naming what
@@ -314,50 +301,50 @@ fn a_cavity_crossing_its_own_piece_refuses_whichever_piece_is_grafted_first() {
 fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
     let at_1e6 = Tol::witness().eps() == 1e-6;
     let operand: Body<Interval> = dumbbell(-0.2);
-    match shell(operand.clone(), 0.15) {
+    match shell(operand.clone(), 0.15).map(|_| ()) {
         // Each cap's boundary: the neck's two arcs, eroded toward each
         // other, cross.
-        Err(ShellError::NotValid { findings }) if at_1e6 => assert!(
-            findings.as_slice().len() == 2
-                && findings
-                    .as_slice()
-                    .iter()
-                    .all(|f| matches!(f, topo::ValidationError::LoopCrossesItself { .. })),
-            "the two caps' boundaries cross themselves, got {findings:?}"
+        got if at_1e6 => assert!(
+            crosses_on_both_caps(&got),
+            "the two caps' boundaries cross themselves, got {got:?}"
         ),
         Err(ShellError::Face { error, .. })
-            if !at_1e6
-                && matches!(
-                    &*error,
-                    topo::ReplaceFaceError::Escalated { source }
-                        if source.predicate == Some(topo::OffsetDeriveRead::CornerOnSurface.erased())
-                ) => {}
+            if matches!(
+                &*error,
+                topo::ReplaceFaceError::Escalated { source }
+                    if source.predicate == Some(topo::OffsetDeriveRead::CornerOnSurface.erased())
+            ) => {}
         other => panic!(
-            "the general offset door refuses the curved twin at Interval, typed; got {:?}",
-            other.map(|_| ())
+            "the general offset door refuses the curved twin at Interval, typed; got {other:?}"
         ),
     }
 }
 
-/// **The planar dumbbell's curved twin refuses `CavityCrosses` at
-/// `f64`**: the neck (0.2 at `x = 2.5`, two walls of 0.15) erodes its two
-/// arc walls into each other, and the cavity's question finds them
-/// coincident. Red if the shell skips its cavity at `f64`: the cavity is
-/// then inserted.
+/// **The planar dumbbell's curved twin refuses at `f64`**: the neck (0.2
+/// at `x = 2.5`, two walls of 0.15) erodes its two arc walls into each
+/// other, so each cap's boundary crosses itself, and tier 3 refuses the
+/// cavity before its gate reads the neck. Red if the shell skips its cavity
+/// at `f64`: the cavity is then inserted.
 #[test]
 fn the_curved_dumbbell_refuses_its_neck_at_f64() {
-    let operand: Body<f64> = dumbbell(-0.2);
-    let (face, other, stations, distance) = crossing("at f64", shell(operand.clone(), 0.15));
-    let mut witness = [face, other];
-    let mut walls = neck_walls(&operand);
-    witness.sort_unstable();
-    walls.sort_unstable();
-    assert_eq!(
-        witness, walls,
-        "the witness is the neck's two arc walls: {face:?} {other:?}"
+    let got = shell(dumbbell::<f64>(-0.2), 0.15).map(|_| ());
+    assert!(
+        crosses_on_both_caps(&got),
+        "the two caps' boundaries cross themselves: {got:?}"
     );
-    println!("[dumbbell f64] stations {stations:?} distance {distance:e}");
-    assert!(distance <= 1e-6, "the witness pair coincides: {distance}");
+}
+
+/// Whether `got` is the shell refused at tier 3 by two of its cavity's
+/// boundaries crossing themselves, and by nothing else.
+fn crosses_on_both_caps<T: topo::AtRestPolicy>(got: &Result<(), ShellError<T>>) -> bool {
+    let Err(ShellError::NotValid { findings }) = got else {
+        return false;
+    };
+    findings.as_slice().len() == 2
+        && findings
+            .as_slice()
+            .iter()
+            .all(|f| matches!(f, topo::ValidationError::LoopCrossesItself { .. }))
 }
 
 /// **The box with a cylindrical void refuses at both scalars before
@@ -602,7 +589,11 @@ fn a_one_face_torus_cuts_cavity_holds_across_its_meridian() {
 /// radius 0.3 whose centre is 0.6 off the middle, dilated until the ball
 /// stands off the eroded wall, at one point, by the middle of the run's
 /// band. The gap is in the band whatever the certificate learns to read.
-/// Red if a cavity left undecided is inserted.
+/// The two faces share nothing, and the cavity's question walks on where
+/// their bracket stalls in the band, so it names the depth it ran out of and
+/// not the gap
+/// (`work/embedgate/main-s-share-nothing-bracket-refuses-band-gap-inside-the-gates-at-rest-question-on-two-valid-bodies.md`).
+/// Red if a cavity left undecided is inserted, or names another bound.
 #[test]
 fn a_cavity_the_engine_cannot_certify_refuses_uncertified() {
     let band = geom_core::Band::linear(tol()).expect("the run's band");
@@ -619,7 +610,10 @@ fn a_cavity_the_engine_cannot_certify_refuses_uncertified() {
         matches!(
             got,
             Err(ShellError::CavityUncertified {
-                refusal: topo::clearance::EngineRefusal::BandGap { .. },
+                refusal: topo::clearance::EngineRefusal::Budget {
+                    stop: topo::clearance::CellBudget::Depth { .. },
+                    ..
+                },
             })
         ),
         "a gap of {gap:e} m, in the band: {:?}",

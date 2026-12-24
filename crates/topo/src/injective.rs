@@ -10992,6 +10992,9 @@ fn chart_without<'a>(
 /// made anew may store its longitude as a plain linear channel, its far end a
 /// rounding short of the turn. What that rounding leaves out lies at the
 /// vertex, which each wall's start is held to within ε ([`on_vertex`]).
+/// That needs one vertex of the body: a rim open in it, whose two ends a
+/// record ties, is closed by a class's name alone ([`Rim::tied_ends`]), its
+/// ends the tie's distance apart, and is not taken.
 ///
 /// Scope, not premise: a cone's or a sphere's parallel is as closed, but no
 /// body is known to need one, and none is argued.
@@ -11009,6 +11012,7 @@ fn closed_line_at(
             return false;
         };
         closed(r)
+            && !r.tied_ends
             && u.iso.zip(u.image).is_some_and(|(iso, [p, q])| {
                 let run = (iso.moving(q) - iso.moving(p)).abs();
                 certified_lo(run) > 0.5 * TURN
@@ -11050,7 +11054,11 @@ struct LeavesRim {
 /// parting puts the wall there. With no such tie, or one that puts it across,
 /// order two is not asked. What is read here is only how deep the wall could
 /// dip beside `v` ([`bends_onto_face`]), its bend taken at `v`, which is
-/// never less than the least over a piece from it.
+/// never less than the least over a piece from it. A tied wall whose rate at
+/// `v` is decided *off* the face is read by that depth too, and not refused
+/// by the rate's sign: tier 3 ties what is parallel within the band, so a
+/// small rate either way is one tangency, and what it costs is the dip, held
+/// within ε.
 ///
 /// The rim has an end each way: it leaves `v` along its own run at its start
 /// and against it at its finish, so the wall's way picks the end.
@@ -14028,7 +14036,8 @@ fn unread_corners(
 /// meridians: with neither shared, no arm of it reads two lines of a
 /// sphere at a vertex shared alone ([`alone_run`] reads curves, and the
 /// quadrant readings ([`alone_pair`]) a line and a curve, on a plane, a
-/// cylinder or a sphere, or two curves, on a plane or a cylinder); with one
+/// cylinder, a cone, a ring torus or a sphere, or two curves, on a plane or
+/// a cylinder); with one
 /// shared it may credit them, but then another chart reads the corner:
 /// the pie is presented in every cell of its ladder from a half-width of
 /// 0.6 down with its first wall shared, and from 0.9 down with its
@@ -19424,7 +19433,11 @@ enum LineCorner {
     /// runs along the line at a straight corner, so none holds the face. A
     /// cone's and a ring torus's.
     Leaning,
-    /// Off the poles, and decided convex ([`sphere_admits`]). A sphere's.
+    /// Off the poles, and decided convex ([`sphere_admits`]). A sphere's. A
+    /// corner that is straight to the band is convex by a rounding, one way
+    /// or the other, and is not refused here for it: a sphere has a chart for
+    /// each of its circles, and the corner is read on another
+    /// (`self_intersection_proves_injectivity::a_balls_corner_of_two_tangent_circles_holds_within_a_small_walk`).
     Convex,
 }
 

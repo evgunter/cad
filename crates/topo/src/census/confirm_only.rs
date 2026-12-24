@@ -412,7 +412,7 @@ fn reading(finding: &ValidationError) -> Reading {
 
 #[cfg(test)]
 mod tests {
-    use super::{Reading, reading};
+    use super::{Reading, RecordedPairs, reading, unbacked};
     use crate::contact::{ContactReach, ContactRefusal};
     use crate::validate::{CensusSubject, CensusUnsupportedCause, ValidationError};
 
@@ -424,6 +424,47 @@ mod tests {
                 reach,
             }),
         }
+    }
+
+    /// **An edge tier 3 found on a face is owed that edge's record on that
+    /// face** ([`unbacked`]): with none it is an unrecorded contact, naming
+    /// the two; a record of another edge on the face, or of the edge on
+    /// another face, is not its record; its own is. Red where the hand-over
+    /// reads such a meeting as recorded, whatever the records are, or never.
+    #[test]
+    fn an_edge_on_a_face_is_owed_its_own_record() {
+        use crate::{CensusContact, EdgeKey, FaceKey};
+        let key = |n: u64| slotmap::KeyData::from_ffi((1 << 32) | n);
+        let (edge, face) = (EdgeKey::from(key(1)), FaceKey::from(key(2)));
+        let (another_edge, another_face) = (EdgeKey::from(key(3)), FaceKey::from(key(4)));
+        let contact = CensusContact::EdgeFaceOverlap { edge, face };
+        let owed = |edge_face: Vec<(EdgeKey, FaceKey)>| {
+            let mut handed = crate::rest_facts::Coincidences::default();
+            handed.hand_on(crate::rest_facts::SelfTouch {
+                contact,
+                witness: "here".to_owned(),
+            });
+            unbacked(
+                handed,
+                &RecordedPairs {
+                    vertex_vertex: Vec::new(),
+                    vertex_edge: Vec::new(),
+                    edge_edge: Vec::new(),
+                    edge_face,
+                },
+            )
+        };
+        for others in [vec![], vec![(another_edge, face), (edge, another_face)]] {
+            let found = owed(others.clone());
+            assert!(
+                matches!(
+                    found.as_slice(),
+                    [ValidationError::UnrecordedContact { contact: c, .. }] if *c == contact
+                ),
+                "recorded {others:?}: {found:?}"
+            );
+        }
+        assert_eq!(owed(vec![(another_edge, face), (edge, face)]), vec![]);
     }
 
     /// A lane's refusal is "no lane" only where the site that raised it

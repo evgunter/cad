@@ -29,6 +29,13 @@ whether a face's corner holds a side strictly inside it. Both end in
 The last is a difference of what each reader does with no answer. The first
 is a difference of answer for one corner.
 
+**Under the two are three readers of a pair of sides**: `sides_pair` (the
+edge along a face's, at one vertex), `ray_pair` (check 9's, at one vertex,
+at two on one point key, and at two places) and `kept_pair`, which both end
+in at one vertex. `sides_pair` and `ray_pair` each ask `tied_vertex::tied`
+first and each say what a pair that no tie orders is. One reading of the
+corner would leave one of the pair.
+
 **What is owed.** One reading that says which of these it met, with each
 caller deciding what that means to it, and a row at a slit's end that asks
 both.

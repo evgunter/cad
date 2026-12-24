@@ -849,7 +849,9 @@ const FINE_CELL: f64 = 16.0;
 /// leaves above it is split uncounted here.
 ///
 /// A question that runs out refuses as it does at the floor itself: the
-/// first pair at the floor, by the same name ([`Bound::keep_below`]).
+/// first pair at the floor that is not proved, by the same name
+/// ([`Bound::keep_below`]). One that the decision budget stops names that
+/// budget, past the floor as above it: more work may answer it.
 /// Which cells are cut on is the walk's order, so near the bound the order
 /// of the faces may decide whether there is an answer, and never which.
 ///
@@ -3288,7 +3290,7 @@ impl Sweep {
                 cornered: 0,
                 widths: DischargeWidths::empty(),
                 lower_refusal: None,
-                floor_refusal: None,
+                at_floor: AtFloor::default(),
                 upper_refusal: None,
                 violation: None,
                 side_change: None,
@@ -3355,12 +3357,12 @@ impl Sweep {
                         _ => None,
                     };
                     if let Some(r) = readings.below.as_ref().and_then(sliver) {
-                        q.keep_below(r);
+                        q.keep_below(r, |_| false);
                     }
                     if let Some(r) = readings.above.as_ref().and_then(sliver) {
                         q.upper_refusal.get_or_insert(r);
                     }
-                    match q.settle(&readings, &at) {
+                    match q.settle(&readings, &at, None) {
                         ControlFlow::Break(bucket) => {
                             bucket.count(&mut receipt);
                             ended_at = Some(k);
@@ -3418,7 +3420,7 @@ impl Sweep {
                         }
                         Err(r) => {
                             receipt.refused += 1;
-                            if q.refuse_below(r).is_break() {
+                            if q.refuse_below(r, None).is_break() {
                                 ended_at = Some(k);
                                 break;
                             }
@@ -3586,12 +3588,42 @@ impl Floor {
     }
 }
 
+/// **What the pairs of faces cut on past the depth floor refuse as, if the
+/// walk does not end in a proof**: each by its candidate ([`Task::k`]), in
+/// the order in which they were first cut there. A candidate that the walk
+/// has proved since refuses nothing, so its entry is dropped
+/// ([`Self::level`], [`Self::first`]).
+#[derive(Debug, Default)]
+struct AtFloor(Vec<(usize, EngineRefusal)>);
+
+impl AtFloor {
+    /// Candidate `k` is cut on past the floor, which would have refused it
+    /// as `refusal`: kept where it is the candidate's first.
+    fn cut_on(&mut self, k: usize, refusal: impl FnOnce() -> EngineRefusal) {
+        if !self.0.iter().any(|&(at, _)| at == k) {
+            self.0.push((k, refusal()));
+        }
+    }
+
+    /// A level is done: a candidate with no pair in `next` is proved, since
+    /// a refusal would have ended the question.
+    fn level(&mut self, next: &[Task]) {
+        self.0.retain(|&(k, _)| next.iter().any(|t| t.k == k));
+    }
+
+    /// The first refusal of a candidate still `open`.
+    fn first(&self, open: impl Fn(usize) -> bool) -> Option<EngineRefusal> {
+        let (_, refusal) = self.0.iter().find(|&&(k, _)| open(k))?;
+        Some(refusal.clone())
+    }
+}
+
 /// Whether a split was of a cell at the depth floor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Taken {
     Above,
     /// Past the floor, one of the question's [`Fine`] splits: without it
-    /// the pair is stopped here, by this bound.
+    /// the pair is stopped here, by this bound, the floor.
     Past(CellBudget),
 }
 
@@ -3685,10 +3717,12 @@ impl Walk {
             }
             Err(Uncut::Grid) => CellBudget::Resolution,
         };
-        // Past the floor, whatever stops the split leaves it the floor's.
-        let bound = match taken {
-            Taken::Past(floor) => floor,
-            Taken::Above => bound,
+        // Past the floor, the pair budget or the grid leaves the pair the
+        // floor's. The work bound is named: the question may be answered
+        // with more of it, and the floor's name would say that it is not.
+        let bound = match (taken, bound) {
+            (Taken::Past(_), stop @ CellBudget::Decisions { .. }) | (Taken::Above, stop) => stop,
+            (Taken::Past(floor), _) => floor,
         };
         self.receipt.refused += 1;
         Err(bound)
@@ -3837,9 +3871,9 @@ struct Bound<'q, W, F> {
     widths: DischargeWidths,
     /// The lower bound's first refusal ([`Self::keep_below`]).
     lower_refusal: Option<EngineRefusal>,
-    /// What the first pair cut on past the depth floor refuses as if the
+    /// What each pair of faces cut on past the depth floor refuses as if the
     /// walk does not end in a proof ([`Self::keep_below`]).
-    floor_refusal: Option<EngineRefusal>,
+    at_floor: AtFloor,
     /// The upper bound's first refusal.
     upper_refusal: Option<EngineRefusal>,
     /// The lower bound's verified violation, which ends the sweep.
@@ -3959,26 +3993,36 @@ impl<W, F> Bound<'_, W, F> {
         }
     }
 
-    /// The lower bound's refusal, kept where it is the first: a pair cut on
-    /// past the depth floor before it refuses first, by the floor.
-    fn keep_below(&mut self, refusal: EngineRefusal) {
-        let refusal = self.floor_refusal.take().unwrap_or(refusal);
+    /// The lower bound's refusal, kept where it is the first: a pair of
+    /// faces cut on past the depth floor before it, and still `open`,
+    /// refuses first, by the floor ([`AtFloor`]). The work bound alone
+    /// ([`CellBudget::Decisions`]) is named over it: more work may answer
+    /// the question.
+    fn keep_below(&mut self, refusal: EngineRefusal, open: impl Fn(usize) -> bool) {
+        let refusal = match &refusal {
+            EngineRefusal::Budget {
+                stop: CellBudget::Decisions { .. },
+                ..
+            } => refusal,
+            _ => self.at_floor.first(open).unwrap_or(refusal),
+        };
         self.lower_refusal.get_or_insert(refusal);
     }
 
     /// **What a split of the walk's refuses**, spelled by `refusal`: a pair
     /// the walk stopped, and none for one it cut. One cut on past the depth
     /// floor keeps what the floor would have refused it as, where it is the
-    /// first ([`Self::keep_below`]).
+    /// first of its candidate `k` ([`Self::keep_below`]).
     fn stopped(
         &mut self,
+        k: usize,
         split: Result<Taken, CellBudget>,
         refusal: impl FnOnce(CellBudget) -> EngineRefusal,
     ) -> Option<EngineRefusal> {
         match split {
             Ok(Taken::Above) => None,
             Ok(Taken::Past(floor)) => {
-                self.floor_refusal.get_or_insert_with(|| refusal(floor));
+                self.at_floor.cut_on(k, || refusal(floor));
                 None
             }
             Err(stop) => Some(refusal(stop)),
@@ -3989,9 +4033,17 @@ impl<W, F> Bound<'_, W, F> {
     /// kept, and `Break` where the question ends at it ([`AtRefusal`]).
     /// The policy is read here and nowhere else. The pair's count is its
     /// site's: a split the walk refused has counted it, and every other
-    /// site lands it in its [`Bucket`].
-    fn refuse_below(&mut self, refusal: EngineRefusal) -> ControlFlow<()> {
-        self.keep_below(refusal);
+    /// site lands it in its [`Bucket`]. `at` is the walk and the candidate
+    /// it is at, `None` before the walk: every candidate from it on is open,
+    /// a level holding them in order, and any with a pair in the next level.
+    fn refuse_below(
+        &mut self,
+        refusal: EngineRefusal,
+        at: Option<(&Walk, usize)>,
+    ) -> ControlFlow<()> {
+        self.keep_below(refusal, |k| {
+            at.is_some_and(|(walk, here)| k >= here || walk.next.iter().any(|t| t.k == k))
+        });
         match self.at_refusal {
             AtRefusal::End => ControlFlow::Break(()),
             AtRefusal::ReadOn => ControlFlow::Continue(()),
@@ -4046,7 +4098,15 @@ impl<W, F> Bound<'_, W, F> {
     /// verifier declined it and the question ends at a refusal
     /// ([`Self::refuse_below`]). Otherwise which of the two the interval
     /// pass classified.
-    fn settle<T>(&mut self, r: &Readings, at: &Offer<'_, '_, T>) -> ControlFlow<Bucket, Bucket>
+    ///
+    /// `walk` is the walk and the candidate it is at, as
+    /// [`Self::refuse_below`] takes them.
+    fn settle<T>(
+        &mut self,
+        r: &Readings,
+        at: &Offer<'_, '_, T>,
+        walk: Option<(&Walk, usize)>,
+    ) -> ControlFlow<Bucket, Bucket>
     where
         T: Real,
         F: FnMut(Candidate<'_, '_, T>) -> Result<W, String>,
@@ -4064,7 +4124,7 @@ impl<W, F> Bound<'_, W, F> {
                         a: at.x.face,
                         b: at.y.face,
                     };
-                    if self.refuse_below(refusal).is_break() {
+                    if self.refuse_below(refusal, walk).is_break() {
                         return ControlFlow::Break(Bucket::Refused);
                     }
                 }
@@ -4339,7 +4399,7 @@ where
                     }
                     Outcome::Refuse(r) => {
                         walk.receipt.refused += 1;
-                        return self.refuse_below(r);
+                        return self.refuse_below(r, Some((walk, task.k)));
                     }
                     Outcome::Crosses(p) => {
                         walk.receipt.violated += 1;
@@ -4398,8 +4458,8 @@ where
                             }
                             stop => EngineRefusal::Budget { stop, a, b },
                         };
-                        if let Some(refusal) = self.stopped(split, refusal) {
-                            return self.refuse_below(refusal);
+                        if let Some(refusal) = self.stopped(task.k, split, refusal) {
+                            return self.refuse_below(refusal, Some((walk, task.k)));
                         }
                     }
                 }
@@ -4503,7 +4563,7 @@ where
         // Verified HERE, not after the sweep: a verified violation ends
         // the query, and an unverified one ends only the question that
         // ends at a refusal.
-        let mut bucket = match self.settle(&r, &at) {
+        let mut bucket = match self.settle(&r, &at, Some((walk, task.k))) {
             ControlFlow::Break(bucket) => {
                 bucket.count(&mut walk.receipt);
                 return ControlFlow::Break(());
@@ -4631,7 +4691,7 @@ where
             };
             if let Some(refusal) = refusal {
                 bucket = Bucket::Refused;
-                if self.refuse_below(refusal).is_break() {
+                if self.refuse_below(refusal, Some((walk, task.k))).is_break() {
                     bucket.count(&mut walk.receipt);
                     return ControlFlow::Break(());
                 }
@@ -4692,12 +4752,12 @@ where
         });
         let (a, b) = (x.face, y.face);
         let refusal = |stop| EngineRefusal::Budget { stop, a, b };
-        if let Some(refusal) = self.stopped(split_here, refusal) {
+        if let Some(refusal) = self.stopped(task.k, split_here, refusal) {
             if split.above {
                 self.upper_refusal.get_or_insert(refusal.clone());
             }
             if split.below {
-                return self.refuse_below(refusal);
+                return self.refuse_below(refusal, Some((walk, task.k)));
             }
         }
         ControlFlow::Continue(())
@@ -4721,7 +4781,7 @@ where
         let below = frontier.iter().find(|t| t.open.below).map(refusal);
         let above = frontier.iter().find(|t| t.open.above).map(refusal);
         if let Some(refusal) = below {
-            self.keep_below(refusal);
+            self.keep_below(refusal, |k| frontier.iter().any(|t| t.k == k));
         }
         if let Some(refusal) = above
             && self.within.is_none()
@@ -4732,9 +4792,11 @@ where
     }
 
     /// The presentations this level did not read are dropped
-    /// ([`injective::kept::KeptCells`]).
-    fn level(&mut self, _: &[Task]) -> ControlFlow<()> {
+    /// ([`injective::kept::KeptCells`]), and the floor's refusals of the
+    /// candidates it proved ([`AtFloor::level`]).
+    fn level(&mut self, next: &[Task]) -> ControlFlow<()> {
         self.locals.age();
+        self.at_floor.level(next);
         ControlFlow::Continue(())
     }
 }
@@ -7926,8 +7988,11 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                     let (_, meet) = chart?;
                     let hull = hulls_of(meet, lifted(), |(i, end), (axis, line), vertex| {
                         let row = rows.iter().nth(i)?;
-                        let (ek, _) = halves.iter().find(|(_, h)| h.contains(&row.half_edge))?;
-                        let curve = body.proven_edge(*ek).certified()?;
+                        // The row runs on its own edge's parameter, which the
+                        // edge that names its class need not share
+                        // ([`one_parameter`]): so its own edge's carrier.
+                        let own = *own_edge.get(&row.half_edge)?;
+                        let curve = body.proven_edge(own).certified()?;
                         let (t0, t1) = row.params();
                         let (image, span) =
                             row_at_interval(&row.image, (lift.of(t0), lift.of(t1)), lift)?;
@@ -17287,7 +17352,7 @@ mod bracket_rows {
             cornered: 0,
             widths: DischargeWidths::empty(),
             lower_refusal: None,
-            floor_refusal: None,
+            at_floor: super::AtFloor::default(),
             upper_refusal: None,
             violation: None,
             side_change: None,
@@ -17741,7 +17806,7 @@ mod first_finding_rows {
                 cornered: 0,
                 widths: DischargeWidths::empty(),
                 lower_refusal: None,
-                floor_refusal: None,
+                at_floor: super::AtFloor::default(),
                 upper_refusal: None,
                 violation: None,
                 side_change: None,
@@ -17762,7 +17827,7 @@ mod first_finding_rows {
                 below: Some(Reading::Answers),
                 above: None,
             };
-            assert_eq!(q.settle(&readings, &offer), flow, "{at_refusal:?}");
+            assert_eq!(q.settle(&readings, &offer, None), flow, "{at_refusal:?}");
             assert_eq!(
                 q.lower_refusal,
                 Some(EngineRefusal::WitnessUnverified {
@@ -17812,7 +17877,7 @@ mod first_finding_rows {
             cornered: 0,
             widths: DischargeWidths::empty(),
             lower_refusal: None,
-            floor_refusal: None,
+            at_floor: super::AtFloor::default(),
             upper_refusal: None,
             violation: None,
             side_change: None,
@@ -19271,10 +19336,11 @@ mod floor_rows {
     use geom_core::{Band, Tol};
 
     use super::{
-        Budgets, Cell, CellBudget, CellPair, CellReceipt, ClearanceBound, DEFAULT_MAX_CELL_DEPTH,
-        Fine, Floor, Open, Rect, Side, Sweep, Taken, Task, Uncut, Walk, Which, at_floor, cell_box,
-        cut, diameter, share, split,
+        AtFloor, Budgets, Cell, CellBudget, CellPair, CellReceipt, ClearanceBound,
+        DEFAULT_MAX_CELL_DEPTH, EngineRefusal, Fine, Floor, Open, Rect, Side, Sweep, Taken, Task,
+        Uncut, Walk, Which, Window, at_floor, cell_box, cut, diameter, share, split,
     };
+    use crate::FaceKey;
     use crate::injective::Axis;
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
 
@@ -19380,16 +19446,8 @@ mod floor_rows {
         assert!(cut(cell, root, Axis::U, 0.25, None).is_ok());
     }
 
-    /// **A question's splits past the floor are counted, and run out as the
-    /// floor**: a pair of whole cells with the floor at their windows, and
-    /// two splits past it, asked of three pairs of faces in turn. Two are
-    /// taken, each said to be past the floor, and the third refuses as the
-    /// depth floor does; so does the first where the cells are no wider than
-    /// what may be cut on. Red where a split past the floor is not counted,
-    /// is counted for its pair of faces alone, or a refusal there names
-    /// another bound.
-    #[test]
-    fn the_splits_past_the_floor_run_out_as_the_floor() {
+    /// `f` of two whole walls that share nothing, and the pair of them.
+    fn with_walls(f: impl FnOnce(&Window<'_, f64>, &Window<'_, f64>, Task)) {
         let mut body = crate::Body::<f64>::new();
         let mut wall = |r| {
             cyl_wall_sheet(
@@ -19422,32 +19480,90 @@ mod floor_rows {
                 above: false,
             },
         };
-        let taken = |wider_than: f64| {
-            let mut walk = Walk {
-                budgets: Budgets {
-                    max_cell_depth: 0,
-                    max_cell_pairs: 1 << 16,
-                    max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
-                },
-                receipt: CellReceipt::default(),
-                left: 0,
-                next: Vec::new(),
-                decisions_at_start: 0,
-                fine: Some(Fine {
-                    left: 2,
-                    wider_than,
-                }),
-            };
-            [0, 1, 2].map(|k| {
-                walk.split(Task { k, ..task }, false, |f| {
-                    split(pair, x, y, f).map(|(p, q)| [p, q])
+        f(x, y, task);
+    }
+
+    /// `f` of a pair of whole walls.
+    fn with_task(f: impl FnOnce(Task)) {
+        with_walls(|_, _, task| f(task));
+    }
+
+    /// **A question's splits past the floor are counted, and run out as the
+    /// floor**: a pair of whole cells with the floor at their windows, and
+    /// two splits past it, asked of three pairs of faces in turn. Two are
+    /// taken, each said to be past the floor, and the third refuses as the
+    /// depth floor does; so does the first where the cells are no wider than
+    /// what may be cut on. Red where a split past the floor is not counted,
+    /// is counted for its pair of faces alone, or a refusal there names
+    /// another bound.
+    #[test]
+    fn the_splits_past_the_floor_run_out_as_the_floor() {
+        with_walls(|x, y, task| {
+            let taken = |wider_than: f64| {
+                let mut walk = Walk {
+                    budgets: Budgets {
+                        max_cell_depth: 0,
+                        max_cell_pairs: 1 << 16,
+                        max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
+                    },
+                    receipt: CellReceipt::default(),
+                    left: 0,
+                    next: Vec::new(),
+                    decisions_at_start: 0,
+                    fine: Some(Fine {
+                        left: 2,
+                        wider_than,
+                    }),
+                };
+                [0, 1, 2].map(|k| {
+                    walk.split(Task { k, ..task }, false, |f| {
+                        split(task.pair, x, y, f).map(|(p, q)| [p, q])
+                    })
                 })
-            })
+            };
+            let floor = CellBudget::Depth { max_cell_depth: 0 };
+            let past = Ok(Taken::Past(floor));
+            assert_eq!(taken(0.1), [past, past, Err(floor)]);
+            assert_eq!(taken(10.0), [Err(floor); 3]);
+        });
+    }
+
+    /// **A pair of faces proved since it was cut past the floor names no
+    /// refusal**: three candidates cut on there, the first of them proved,
+    /// so what refuses next is told as the second. It is the first refusal
+    /// each gave that is kept, and one that is still open though this level
+    /// is past it (a pair of it is in the next) is told before a later one.
+    /// Red where a candidate's entry outlives its last pair, or is replaced.
+    #[test]
+    fn a_pair_proved_past_the_floor_names_no_refusal() {
+        let told = |n: u32| EngineRefusal::Budget {
+            stop: CellBudget::Depth { max_cell_depth: n },
+            a: FaceKey::default(),
+            b: FaceKey::default(),
         };
-        let floor = CellBudget::Depth { max_cell_depth: 0 };
-        let past = Ok(Taken::Past(floor));
-        assert_eq!(taken(0.1), [past, past, Err(floor)]);
-        assert_eq!(taken(10.0), [Err(floor); 3]);
+        let named = |r: Option<EngineRefusal>| match r {
+            Some(EngineRefusal::Budget {
+                stop: CellBudget::Depth { max_cell_depth },
+                ..
+            }) => Some(max_cell_depth),
+            None => None,
+            Some(r) => panic!("{r:?}"),
+        };
+        let mut at = AtFloor::default();
+        for (k, n) in [(0, 1), (4, 2), (4, 3), (7, 4)] {
+            at.cut_on(k, || told(n));
+        }
+        assert_eq!(named(at.first(|_| true)), Some(1), "the first of all");
+        assert_eq!(named(at.first(|k| k >= 4)), Some(2), "0 proved this level");
+        assert_eq!(named(at.first(|k| k > 7)), None, "none is open");
+        with_task(|task| {
+            at.level(&[Task { k: 4, ..task }, Task { k: 7, ..task }]);
+            assert_eq!(named(at.first(|_| true)), Some(2), "0 left with its level");
+            at.level(&[Task { k: 7, ..task }]);
+            assert_eq!(named(at.first(|_| true)), Some(4), "4 left with its");
+            at.level(&[]);
+            assert_eq!(named(at.first(|_| true)), None, "all proved");
+        });
     }
 
     /// **Only the injectivity question splits past the floor, and at no
@@ -19907,7 +20023,7 @@ mod pole_part_rows {
             cornered: 0,
             widths: DischargeWidths::empty(),
             lower_refusal: None,
-            floor_refusal: None,
+            at_floor: super::AtFloor::default(),
             upper_refusal: None,
             violation: None,
             side_change: None,
@@ -21781,7 +21897,7 @@ pub(crate) mod vertex_alone_rows {
                 cornered: 0,
                 widths: DischargeWidths::empty(),
                 lower_refusal: None,
-                floor_refusal: None,
+                at_floor: super::AtFloor::default(),
                 upper_refusal: None,
                 violation: None,
                 side_change: None,
