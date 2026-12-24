@@ -210,10 +210,9 @@ fn both_sweeps_evaluate_in_one_document() {
 /// `cut_cylinder`'s and `kitchen_sink`'s numbers are the ones
 /// `seat8_split_lowering` pins: one feed, one number per document.
 ///
-/// The feed takes no arena key and no id's chain digest
-/// (`fixture::digest`'s module docs), so a row moves only when a body, a
-/// value, the cell a name denotes or the place in the mint order of a
-/// variable or a step a name reads does. A row that moves is re-cut when the move is
+/// The feed takes no arena key and no mint id (`fixture::digest`'s
+/// module docs), so a row moves only when a body, a value or the cell a
+/// name denotes does. A row that moves is re-cut when the move is
 /// explained and right, and the PR that re-cuts it says what moved and
 /// why. A row whose body moved with no one judging the new body is
 /// PINNED at what main reads and named below with the row that owes the
@@ -234,12 +233,12 @@ fn both_sweeps_evaluate_in_one_document() {
 #[test]
 fn the_sweep_documents_evaluate_to_their_committed_digests() {
     let rows: [(&str, u64); 5] = [
-        ("die", 0xb452_9986_25d0_1cab),
-        ("corner_table", 0x79a8_e5ee_1be4_a914),
+        ("die", 0x9b81_fcb6_7c94_3cfc),
+        ("corner_table", 0x2847_8ba2_a879_13af),
         // This and the one below: pinned unjudged, on the rows the doc lists.
-        ("cut_cylinder", 0xf03d_a07d_3174_c8c9),
-        ("boss_union", 0x9af2_d73e_091f_b731),
-        ("kitchen_sink", 0x89ae_09e0_93aa_ea85),
+        ("cut_cylinder", 0xc719_d5fa_b17f_e4a7),
+        ("boss_union", 0x126a_c1bf_f1c5_50b5),
+        ("kitchen_sink", 0xa19a_725f_8f6c_5499),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {

@@ -18,7 +18,7 @@
 #![allow(clippy::approx_constant)]
 
 use crate::blocks::{block, failure, run};
-use crate::fixture::digest::{KeyFree, fnv, id_free};
+use crate::fixture::digest::{IdFree, KeyFree, fnv};
 use crate::fixture::{against, along_x, ang, band, insert, len, len2, revolve_about, scl};
 use editor_core::{
     Advisory, Bodies, ChecksConfig, Evaluation, Formula, Frame, LoopProgram, Node, Operand,
@@ -299,9 +299,10 @@ fn read(
         .coincidences
         .iter()
         .partition(|row| row.site == DecisionSite::VertexFusion);
+    let ids = IdFree::of(ev);
     let spell = |rows: Vec<&editor_core::NamedCoincidence>| -> Vec<String> {
         rows.iter()
-            .map(|row| id_free(ev, &format!("{row:?}")))
+            .map(|row| ids.spell(&format!("{row:?}")))
             .collect()
     };
     let here = format!("{id:?}");
