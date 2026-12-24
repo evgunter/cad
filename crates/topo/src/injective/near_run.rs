@@ -107,13 +107,6 @@ pub(crate) enum PartAt<'k, T: geom_core::Real> {
 /// **An unshared edge that meets what two faces share**
 /// ([`Keyed::rests_beside`]): its key, the edge over its span, and
 /// whether its start and its end lie on what they share.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "read by the rest ask, wired beside the part ask in a follow-up"
-    )
-)]
 #[derive(Clone, Debug)]
 pub(crate) struct Rest<'k, T: geom_core::Real> {
     pub(crate) key: EdgeKey,
@@ -163,13 +156,6 @@ impl<T: SpanLocate> Keyed<T> {
     /// by key, each over its span with which of its ends (the curve's
     /// start, then its end) lies on what they share. An edge with no
     /// geometry is left out: its locus is its vertex, which is shared.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "read by the rest ask, wired beside the part ask in a follow-up"
-        )
-    )]
     pub(crate) fn rests_beside(&self, other: &Self) -> Vec<Rest<'_, T>> {
         let met = self.met(other);
         self.edges

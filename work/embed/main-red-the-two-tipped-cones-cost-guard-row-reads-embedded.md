@@ -2,8 +2,9 @@
 id: main-red-the-two-tipped-cones-cost-guard-row-reads-embedded
 kind: issue
 title: main red (slow set): the two tipped cones' cost-guard row reads Embedded, which its own doc says is the day to re-pin it
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-23
 priority: P2
 cost: E
 ---
@@ -33,3 +34,15 @@ It is in the slow set, so the PR gate does not run it.
 
 Not checked: the other ε, and whether the same body holds in every
 pose.
+
+**With the rest ask wired** (`embed/rest-ask-wired`, 2026-12-23) the body
+refuses `Budget RunCuts` at faces `1v3` and `4v5` instead: the rest of an
+ellipse edge against a cone face, whose reading spends its cuts.
+
+**Re-pinned** (`embed/rest-ask-wired`, 2026-12-23), with the rest ask wired
+and main at `964ad5b09`, whose cone door places the station beside a vertex
+that the rests want: the body reads `Embedded`, in 189 splits at `f64`, ε
+1e-9. The row is
+`the_body_two_tipped_cones_share_is_embedded_within_a_few_splits`, its bound
+twice that. Read in the one pose and at `f64` alone; the other ε and
+`Interval` are not run.

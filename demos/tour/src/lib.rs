@@ -880,6 +880,14 @@ fn scene_json(stop: &TourStop, bodies: &[ManifestBody]) -> String {
 /// so the contract grew a path. Recorded rather than hidden: the tour
 /// harness assumed single-document scenes.
 pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: Tol) {
+    if std::env::var_os("BOXONLY").is_some() {
+        let (acc, _) = projectbox::build::<f64>(tol);
+        let ((above, below), _) = cutaway::build(&acc.body, tol);
+        let mut stop = bodies::stops(tol).into_iter().next().unwrap();
+        stop.bodies = vec![SceneBody::plain("cutaway_above", [0.4, 0.6, 0.7], above), SceneBody::plain("cutaway_below", [0.4, 0.6, 0.7], below)];
+        visit(&stop);
+        return;
+    }
     for stop in bodies::stops(tol) {
         visit(&stop);
     }

@@ -707,26 +707,21 @@ fn a_foot_beside_a_rulings_end_is_placed_on_its_own_side_of_a_cones_face() {
     }
 }
 
-/// **The body two tipped cones through one apex share is refused within
+/// **The body two tipped cones through one apex share is embedded within
 /// a few splits.** Apertures 20 and 50, the second turned about `z` by
 /// half their sum, both tipped: their intersection's two cone faces
-/// meet at vertices where a section arc meets a ruling, a corner no
-/// reading reads on either, so the pair is stuck at a common vertex and
-/// the embedding question refuses `Departure`. The two are first asked
-/// in cells where they are stuck at different vertices, which is split;
-/// the refusal comes at the pair holding the common one, 3 splits in.
+/// meet at vertices where a section arc meets a ruling, and each face's
+/// arc leaves the other's cone tangent to nothing. The body is valid, and
+/// each reading beside such a corner decides.
 ///
 /// The bound is a cost guard: red if a pair stuck at one vertex is
-/// split to the depth floor before it is refused. Red the day the corner
-/// is read and the body holds.
+/// split to the depth floor before it is read there.
 #[test]
-fn the_body_two_tipped_cones_share_is_refused_within_a_few_splits() {
-    use topo::clearance::{
-        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
-    };
-    /// More than the walk makes before it asks the pair stuck at one
-    /// vertex (3 measured), far fewer than a walk to the depth floor.
-    const WITHIN: usize = 16;
+fn the_body_two_tipped_cones_share_is_embedded_within_a_few_splits() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    /// Twice what the walk makes (189 measured), far fewer than a walk to
+    /// the depth floor.
+    const WITHIN: usize = 378;
     let (alpha1, alpha2) = (20.0f64, 50.0f64);
     let m = Affine3::rotation_about_axis(
         NORTH,
@@ -756,20 +751,10 @@ fn the_body_two_tipped_cones_share_is_refused_within_a_few_splits() {
             max_cell_pairs: 65_536,
         },
     );
-    assert!(
-        matches!(
-            report.verdict,
-            Embedding::Refused(EngineRefusal::Uncertified {
-                arm: CertificateArm::Departure,
-                ..
-            })
-        ),
-        "refused at Departure: {:?}",
-        report.verdict
-    );
+    assert_eq!(report.verdict, Embedding::Embedded, "{:?}", report.receipt);
     assert!(
         report.receipt.splits <= WITHIN,
-        "refused within a few splits: {:?}",
+        "embedded within a few splits: {:?}",
         report.receipt
     );
 }

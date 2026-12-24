@@ -8,8 +8,11 @@
 use geom_core::{Band, Bounds as _, Point3, Real as _, Tol, Vec3};
 
 use super::{SCALAR, Scalar as T};
-use crate::clearance::{Read, RestLine, RestsOf as _, Within, head_level};
-use crate::rest_rows::neck::{Built, neck};
+use crate::clearance::{
+    AsksOf as _, Embedding, EngineRefusal, Read, RestLine, RestsOf as _, StrangerPart, Which,
+    Within, head_level,
+};
+use crate::rest_rows::neck::{Built, PLACES, neck, neck_in};
 use crate::{Body, EdgeKey, VertexKey};
 
 fn tol() -> Tol {
@@ -60,7 +63,7 @@ fn read_of(reads: &[RestLine], e: EdgeKey) -> ((f64, f64), [Option<Within>; 2]) 
 ///   vertical edges at `A` and `B`, each at its top.
 /// - `X`'s edge from `A` leaves `Z` at a right angle, its distance to `Z`
 ///   the distance to `A`: it is read within the band from `A` out to the
-///   band and no further, and stopped at the cutter's floor there.
+///   band and no further, and stopped there.
 ///
 /// - Its rest comes back within `d` of `Z` at `B`: in band it is read
 ///   in the band (the pinch, refused), and clear it is clear.
@@ -249,11 +252,10 @@ fn walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_
 /// half-width under a thousand ε is skipped (no body at the ε sweep's
 /// 1e-6).
 ///
-/// Every head stops at the cutter's floor, and the heads together make no
-/// more than [`PYRAMID_CUTS`]. Red where the feet on a wall of a piece
-/// nearly square to it are read as a line however loosely their chord is
-/// known (`part_distance::plane_feet`): twelve heads at the apex then
-/// spend their budgets, though every rest still clears.
+/// Every head ends at its leave as guessed, and the heads together read no
+/// more than [`PYRAMID_PIECES`]. Red where an edge that glides off a wall
+/// beside its trim, or over the slot and onto the wall again, is not placed
+/// where the trim lets it go: its head is then halved to there.
 ///
 /// At `Interval`, a half-width whose product with ε is under
 /// [`PROJECTION_WIDTH_LIMIT`] stands down: there the projection onto the
@@ -283,7 +285,7 @@ fn every_rest_of_the_slotted_pyramid_clears_at_every_slot_width() {
             tol(),
         );
         let body: &Body<T> = &finished;
-        let (lines, cuts) = crate::clearance::head_cuts_of(|| {
+        let (lines, pieces) = crate::clearance::head_pieces_of(|| {
             crate::clearance::rest_census(body, band(), crate::clearance::STALL_CUTS)
         });
         assert!(
@@ -301,25 +303,23 @@ fn every_rest_of_the_slotted_pyramid_clears_at_every_slot_width() {
         let unfinished: Vec<_> = lines
             .iter()
             .flat_map(|l| l.heads.iter().flatten())
-            .filter(|h| h.stop != Some(crate::clearance::RunStop::Floor))
+            .filter(|h| h.stop != Some(crate::clearance::HeadStop::Leave))
             .collect();
         assert!(
             unfinished.is_empty(),
-            "s = {s} at {SCALAR}: every head stops at the cutter's floor: {unfinished:?}"
+            "s = {s} at {SCALAR}: every head ends at its leave as guessed: {unfinished:?}"
         );
         assert!(
-            cuts <= PYRAMID_CUTS,
-            "s = {s} at {SCALAR}: the {} rests' heads made {cuts} cuts",
+            pieces <= PYRAMID_PIECES,
+            "s = {s} at {SCALAR}: the {} rests' heads read {pieces} pieces",
             lines.len()
         );
     }
 }
 
-/// **The cuts the slotted pyramid's 144 heads may make together**: they
-/// make about 10,300 at ε `1e-9` and 11,400 at `1e-12`, some seventy
-/// each, halving the piece at the leave to the floor. One head stopped on
-/// its budget spends 4096 alone.
-const PYRAMID_CUTS: u64 = 12_000;
+/// **The pieces the slotted pyramid's 144 heads may read together**: about
+/// two each.
+const PYRAMID_PIECES: u64 = 400;
 
 /// **The least `s·ε` the slotted pyramid's rests are read at, at
 /// `Interval`**: the slot wall's normal is about `2.6e-16 / s` wide, so
@@ -366,6 +366,93 @@ fn the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears() {
         }
     }
 }
+
+/// **An edge that swings away and comes back into the band beside what
+/// the faces share refuses its pair, naming the edge.** The neck prism in
+/// five poses, `X` against `Z`: `X`'s edge from `A` to `P` leaves `Z` at
+/// `A`, swings half a unit off it and comes back within `d` of it at `B`,
+/// a vertex the two share, so no part off what they share reads it.
+/// - Half a band: the asks refuse, naming that edge of `X` at `d`.
+/// - A hundred bands: the asks clear, and the verdict door reads the pair
+///   and the body embedded.
+///
+/// At `Interval` the rests stand down (`part_distance::RestAsk`): the
+/// asks clear the pinch, which the pair's other readings do not see.
+///
+/// Red where the rests are not asked at `f64` or are asked at `Interval`,
+/// or where the head is read as the rest (the clear neck refuses at `A`).
+#[test]
+fn an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name() {
+    let k = band().escalate();
+    // Under 1e-9 the Newell plane of corners a hundred units out does not
+    // close within the band, so no posed body is built there.
+    let places = if tol().eps() < 1e-9 {
+        &PLACES[..1]
+    } else {
+        &PLACES[..]
+    };
+    for &place in places {
+        let what = place.name;
+        let d = 0.5 * k;
+        let pinched = neck_in::<T>(d, place);
+        let pair = [pinched.faces["X"], pinched.faces["Z"]];
+        let e = edge_between(
+            &pinched.body,
+            pinched.vertices["At"],
+            pinched.vertices["Pt"],
+        );
+        let asked = pinched
+            .body
+            .asks_of(pair, band())
+            .unwrap_or_else(|e| panic!("{what} at {SCALAR}: {e:?}"));
+        if SCALAR == "Interval" {
+            assert!(
+                asked.is_none(),
+                "{what} at {SCALAR}: no rest is asked: {asked:?}"
+            );
+        } else {
+            let Some(EngineRefusal::Sliver { near: Some(n), .. }) = &asked else {
+                panic!("{what} at {SCALAR}: the pinch refuses by name: {asked:?}");
+            };
+            assert_eq!(
+                (n.of, n.stranger),
+                (Which::First, StrangerPart::Edge(e)),
+                "{what} at {SCALAR}"
+            );
+            // The rest's least distance is `d`; the reading stops at a
+            // point it finds in the band.
+            assert!(
+                n.length.0 <= k && d - POSED_ROUNDING <= n.length.1,
+                "{what} at {SCALAR}: found at {:?}, the pinch {d:e}",
+                n.length
+            );
+        }
+        let clear = neck_in::<T>(100.0 * k, place);
+        let pair = [clear.faces["X"], clear.faces["Z"]];
+        let asked = clear
+            .body
+            .asks_of(pair, band())
+            .unwrap_or_else(|e| panic!("{what} at {SCALAR}: {e:?}"));
+        assert!(asked.is_none(), "{what} at {SCALAR}, clear: {asked:?}");
+        let geometric = crate::geometric(&clear.body, tol())
+            .unwrap_or_else(|e| panic!("{what} at {SCALAR}, clear: tier 3 passes: {e:?}"));
+        let budgets = crate::clearance::Budgets {
+            max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 1 << 16,
+        };
+        let all: Vec<_> = clear.body.faces().map(|(f, _)| f).collect();
+        for (of, faces) in [("the pair", pair.to_vec()), ("the body", all)] {
+            let verdict = crate::clearance::embedded(&geometric, faces, band(), budgets).verdict;
+            assert!(
+                matches!(verdict, Embedding::Embedded),
+                "{what} at {SCALAR}, clear: {of}: {verdict:?}"
+            );
+        }
+    }
+}
+
+/// What rounding may add to a distance at a body a hundred units out.
+const POSED_ROUNDING: f64 = 1e-13;
 
 /// **What each body's rests come to, and what they cost**
 /// (measurement): every rest of every pair that shares an edge or a
@@ -424,7 +511,7 @@ fn report<
 ) {
     let level = head_level(band());
     let start = std::time::Instant::now();
-    let (lines, head_cuts) = crate::clearance::head_cuts_of(|| {
+    let (lines, head_pieces) = crate::clearance::head_pieces_of(|| {
         crate::clearance::rest_census(body, band(), crate::clearance::STALL_CUTS)
     });
     let census = start.elapsed().as_secs_f64();
@@ -474,7 +561,7 @@ fn report<
     }
     println!(
         "REST {name} at {SCALAR}: {} rests {outcomes:?}; head stops {stops:?}; heads {lo:.4}..{hi:.4} \
-         of the level; heads {heads:.3} s, {head_cuts} cuts, rests {rests:.3} s, census {census:.3} s; the door and its \
+         of the level; heads {heads:.3} s, {head_pieces} pieces, rests {rests:.3} s, census {census:.3} s; the door and its \
          asks {door:?} s",
         lines.len()
     );

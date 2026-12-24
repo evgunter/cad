@@ -941,30 +941,25 @@ impl Reach {
     }
 }
 
-/// **The radius under which a ball about a point near a carrier cuts
-/// it in one disc**: a quarter of the carrier's reach
-/// (`carrier_distance::reach`), from below; unbounded on a plane. `None`
-/// where the carrier has no reach read here, or none above zero.
-pub(crate) fn one_disc_radius(surface: &Surface<Interval>) -> Option<f64> {
-    use geom_brep::curve_face::carrier_distance::{MedialDistance, reach};
-    let r = match reach(surface)? {
-        MedialDistance::Unbounded => f64::INFINITY,
-        MedialDistance::Bounded(r) => geom_core::CertifiedEnclosure::certified_bracket(r)?.0,
-    };
-    (r > 0.0).then_some(0.25 * r)
-}
-
 /// **Whether the ball of radius `within` about each point of a piece
 /// cuts the carrier in one piece, clear of the carrier's own singular
 /// points** ([`Near`]'s premise), so that a set clear of the trim lies on
 /// one side of it.
 ///
-/// - **A plane, a cylinder, a sphere, a ring torus**: any ball does. The
-///   distance from a point has no local minimum on the carrier but its
-///   least, taken at a point, on a circle or on the whole sphere, and each
-///   piece of a cut holds a local minimum. So none of them needs the check
-///   that `within` is under a quarter of the reach ([`one_disc_radius`]):
-///   it only leaves some sets undecided.
+/// - **A plane, a cylinder, a sphere, a ring torus**: any ball does,
+///   however wide beside the carrier. The distance from a point has no local
+///   minimum on the carrier but its least, taken at a point, on a circle or
+///   on the whole sphere, and each piece of a cut, a compact set, holds a
+///   local minimum. On a ring torus, turning about the axis the distance is
+///   least in the point's own half-plane and greatest in the opposite one,
+///   and in its own it is the distance to the tube's circle; a point on the
+///   axis has one circle of least points. That needs a tube that never meets
+///   the axis, which a spindle's does. A cut may then go round the tube or
+///   the whole sphere: it is one piece all the same, and one that meets no
+///   stop lies in one part of the carrier less the trim, whatever its shape.
+///   Asked of a carrier with a reach above zero
+///   (`geom_brep::curve_face::carrier_distance::reach`): a radius not shown
+///   to be one is not read.
 /// - **A cone**, which has no reach at its apex: the piece is decided
 ///   farther than `within`, past the band, from the plane through the
 ///   apex square to the axis. No ball then meets that plane, so each lies
@@ -985,14 +980,28 @@ pub(crate) fn cuts_in_one_piece(
     within: f64,
     band: Band,
 ) -> bool {
-    if surface.kind() != geom::SurfaceKind::Cone {
-        return one_disc_radius(surface).is_some_and(|quarter| within < quarter);
+    use geom::SurfaceKind;
+    use geom_brep::curve_face::carrier_distance::{MedialDistance, reach};
+    match surface.kind() {
+        SurfaceKind::Plane | SurfaceKind::Cylinder | SurfaceKind::Sphere | SurfaceKind::Torus => {
+            match reach(surface) {
+                Some(MedialDistance::Unbounded) => true,
+                Some(MedialDistance::Bounded(r)) => {
+                    geom_core::CertifiedEnclosure::certified_bracket(r)
+                        .is_some_and(|(low, _)| low > 0.0)
+                }
+                None => false,
+            }
+        }
+        SurfaceKind::Cone => {
+            let radius = Interval::from_bounds(within, within);
+            surface
+                .frame()
+                .and_then(|frame| piece_off_plane((frame.origin(), frame.axis_unit()), piece))
+                .is_some_and(|height| clear_at_band(CELL_REGION_APEX_PLANE, height, radius, band))
+        }
+        SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => false,
     }
-    let radius = Interval::from_bounds(within, within);
-    surface
-        .frame()
-        .and_then(|frame| piece_off_plane((frame.origin(), frame.axis_unit()), piece))
-        .is_some_and(|height| clear_at_band(CELL_REGION_APEX_PLANE, height, radius, band))
 }
 
 /// **Whether the set of a face's carrier about a piece lies on one side of
@@ -1058,11 +1067,19 @@ pub(crate) fn clears_every_stop(
         if !runs {
             return false;
         }
+        let t0 = std::time::Instant::now();
         let Some(mut run) = NearRun::of(piece.run_from(), &[target]) else {
             return false;
         };
+        meas::add(|m| { m.runs += 1; m.start += t0.elapsed().as_secs_f64(); });
+        let t0 = std::time::Instant::now();
+        let _g = meas::Steps(t0);
         loop {
             if stop_clear(CELL_REGION_NEAR, run.low(), reach, error, band) {
+                let far = match piece { NearPiece::Point(_) => 0.0, NearPiece::Span(e) => e.kept_cover().map_or(f64::NAN, |c| geom_core::CertifiedEnclosure::certified_bracket(c.range_about(&geom::cover::Around::Point(piece.middle())).1).map_or(f64::NAN,|b| b.1)) };
+                let low = geom_core::CertifiedEnclosure::certified_bracket(run.low()).map_or(0.0, |b| b.0);
+                let k = if far == 0.0 { 9 } else { ((low / far).log2().floor() + 4.0).clamp(0.0, 8.0) as usize };
+                meas::add(|m| { m.hist[k] += 1; m.cuts += run.cuts(); });
                 return true;
             }
             // A point of the stop found within the set's reach of the piece
@@ -1070,8 +1087,11 @@ pub(crate) fn clears_every_stop(
             let met = run
                 .high()
                 .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h))
-                .is_some_and(|(_, h)| h <= within);
+                .is_some_and(|(_, h)| h <= within)
+                || meas::mode() >= 2 && run.high().is_some_and(|(h, _)| !stop_clear(CELL_REGION_NEAR, h, reach, error, band));
             if met || run.cuts() >= NEAR_CUTS || !run.step() {
+                meas::add(|m| m.failcuts += run.cuts());
+                if meas::on("NEARLOG") && run.cuts() > 0 { eprintln!("FAIL met {met} cuts {} low {:?} high {:?} within {within:e} err {error:?} dt {:.4} span {:?} target {}", run.cuts(), geom_core::CertifiedEnclosure::certified_bracket(run.low()), run.high().and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h)), t0.elapsed().as_secs_f64(), match piece { NearPiece::Span(e) => format!("{:?} {}", e.span(), format!("{:?}", e.carrier()).chars().take(8).collect::<String>()), NearPiece::Point(_) => "pt".into() }, match target { RunPart::Edge(e) => format!("{:?}", e.carrier()).chars().take(8).collect::<String>(), _ => "vertex".into() }); }
                 return false;
             }
         }
@@ -1079,7 +1099,8 @@ pub(crate) fn clears_every_stop(
     // A stop's vertex within the set's reach of the piece's middle is in
     // the set: read first, for it is what most sets that do not clear hold.
     let middle = piece.middle();
-    let held = runs
+    let held = runs && meas::mode() >= 2 && boundary.iter().any(|stop| matches!(stop, BoundaryStop::Vertex(p, error) if !stop_clear(CELL_REGION_NEAR, (*p - middle).norm(), reach, *error, band)))
+        || runs
         && boundary.iter().any(|stop| {
             matches!(stop, BoundaryStop::Vertex(p, _)
             if geom_core::CertifiedEnclosure::certified_bracket((*p - middle).norm())
@@ -1088,11 +1109,38 @@ pub(crate) fn clears_every_stop(
     if held {
         return false;
     }
-    boundary.iter().all(|stop| match stop {
+    let ball = (runs && meas::mode() >= 1).then(|| {
+        let t0 = std::time::Instant::now();
+        let far = match piece {
+            NearPiece::Point(_) => Some(Interval::from_bounds(0.0, 0.0)),
+            NearPiece::Span(edge) => edge.kept_cover().map(|c| c.range_about(&geom::cover::Around::Point(middle)).1),
+        };
+        meas::add(|m| m.ball += t0.elapsed().as_secs_f64());
+        far.map(|far| Ball { centre: middle, reach: reach + far })
+    }).flatten();
+    let far_off = |stop: &BoundaryStop| ball.is_some_and(|ball| {
+        let t0 = std::time::Instant::now();
+        let c = clear_of_boundary(std::slice::from_ref(stop), ball, band);
+        meas::add(|m| { m.balls += 1; m.dropped += u32::from(c); m.ball += t0.elapsed().as_secs_f64(); });
+        c
+    });
+    boundary.iter().filter(|stop| !far_off(stop)).all(|stop| match stop {
         BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
         BoundaryStop::Arc(edge, error) => clear(RunPart::Edge(edge), *error),
         BoundaryStop::Unreadable => false,
     })
+}
+
+pub(crate) mod meas {
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct M { pub(crate) runs: u32, pub(crate) cuts: u32, pub(crate) failcuts: u32, pub(crate) start: f64, pub(crate) steps: f64, pub(crate) ball: f64, pub(crate) balls: u32, pub(crate) dropped: u32, pub(crate) hist: [u32; 10], pub(crate) feet: f64, pub(crate) pieces: u32, pub(crate) trim: f64 }
+    std::thread_local! { static MM: std::cell::Cell<M> = std::cell::Cell::new(M::default()); }
+    pub(crate) fn add(f: impl FnOnce(&mut M)) { MM.with(|c| { let mut m = c.get(); f(&mut m); c.set(m); }) }
+    pub(crate) fn take() -> M { MM.with(|c| c.replace(M::default())) }
+    pub(crate) fn mode() -> u32 { static X: std::sync::OnceLock<u32> = std::sync::OnceLock::new(); *X.get_or_init(|| std::env::var("NEARMODE").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) }
+    pub(crate) fn on(k: &str) -> bool { std::env::var_os(k).is_some() }
+    pub(crate) struct Steps(pub(crate) std::time::Instant);
+    impl Drop for Steps { fn drop(&mut self) { let s = self.0.elapsed().as_secs_f64(); add(|m| m.steps += s); } }
 }
 
 /// **A path of a face's chart**: the image `p = S ∘ q` of the segment `q`
@@ -1356,6 +1404,149 @@ pub(crate) mod margin_rows {
             return CellRegion::Undecided;
         }
         witness(body, face, (stored, boundary), uv, band)
+    }
+
+    /// **A ball wider than the carrier's own radius cuts it in one piece**
+    /// ([`super::cuts_in_one_piece`]): a cylinder and a sphere of radius `r`
+    /// and a ring torus whose tube has that radius, `r` just over
+    /// the band to ten of it, each about a point on the carrier, half way to its axis,
+    /// centre or spine, and as far outside, at reaches of a quarter of `r` to
+    /// three of it. Each is answered yes, and the carrier's points in the
+    /// ball, sampled on a grid of its chart and joined to their neighbours,
+    /// are one piece. A spindle's sheet is answered no. Red where the ball is
+    /// asked to be under a share of the carrier's reach, as the bore a band
+    /// or two wide is then refused; and where a spindle is read as a ring.
+    #[test]
+    fn a_ball_wider_than_the_carriers_radius_cuts_it_in_one_piece() {
+        /// A carrier's points over its grid.
+        type Chart<'a> = &'a dyn Fn(f64, f64) -> Point3<f64>;
+        const N: usize = 64;
+        let turn = core::f64::consts::TAU;
+        let frame = geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let step = |i: usize| i as f64 / N as f64;
+        // The grid's points in the ball, and how many pieces they fall in:
+        // `u` is a whole turn on every one, `v` a turn on the torus alone, and
+        // the sphere's two end rows are its poles, one point each.
+        let pieces =
+            |at: Chart<'_>, (v_turns, poles): (bool, bool), centre: Point3<f64>, within: f64| {
+                let inside: Vec<bool> = (0..N * N)
+                    .map(|k| (at(step(k % N), step(k / N)) - centre).norm() <= within)
+                    .collect();
+                let mut seen = vec![false; N * N];
+                let mut count = 0;
+                for start in 0..N * N {
+                    if !inside[start] || seen[start] {
+                        continue;
+                    }
+                    count += 1;
+                    let mut stack = vec![start];
+                    seen[start] = true;
+                    while let Some(k) = stack.pop() {
+                        let (u, v) = (k % N, k / N);
+                        let mut near = vec![(u + 1) % N + v * N, (u + N - 1) % N + v * N];
+                        if v + 1 < N || v_turns {
+                            near.push(u + (v + 1) % N * N);
+                        }
+                        if v > 0 || v_turns {
+                            near.push(u + (v + N - 1) % N * N);
+                        }
+                        if poles && (v == 0 || v + 1 == N) {
+                            near.extend((0..N).map(|u| u + v * N));
+                        }
+                        for n in near {
+                            if inside[n] && !seen[n] {
+                                seen[n] = true;
+                                stack.push(n);
+                            }
+                        }
+                    }
+                }
+                count
+            };
+        let read = |surface: &Surface<f64>, centre: Point3<f64>, within: f64| {
+            let piece = super::NearPiece::Point(centre.map(|x| Interval::from_bounds(x, x)));
+            super::cuts_in_one_piece(
+                &geom_core::scalar_map::Reads::read_brackets(surface),
+                &piece,
+                within,
+                band(),
+            )
+        };
+        let edge = band().escalate();
+        for r in [1.15 * edge, 3.0 * edge, 10.0 * edge] {
+            let radius = geom::Radius::fixture(r, tol());
+            let major = 3.0 * r;
+            let cylinder = |u: f64, v: f64| {
+                let (y, x) = (turn * u).sin_cos();
+                Point3::new(r * x, r * y, 8.0 * r * (v - 0.5))
+            };
+            let sphere = |u: f64, v: f64| {
+                let (y, x) = (turn * u).sin_cos();
+                let (z, rho) = (0.5 * turn * (v * N as f64 / (N - 1) as f64 - 0.5)).sin_cos();
+                Point3::new(r * rho * x, r * rho * y, r * z)
+            };
+            let torus = |u: f64, v: f64| {
+                let (y, x) = (turn * u).sin_cos();
+                let (z, rho) = (turn * v).sin_cos();
+                let rho = major + r * rho;
+                Point3::new(rho * x, rho * y, r * z)
+            };
+            let carriers: [(&str, Surface<f64>, Chart<'_>, _, f64); 3] = [
+                (
+                    "a cylinder",
+                    Surface::Cylinder { frame, radius },
+                    &cylinder,
+                    (false, false),
+                    0.0,
+                ),
+                (
+                    "a sphere",
+                    Surface::Sphere { frame, radius },
+                    &sphere,
+                    (false, true),
+                    0.0,
+                ),
+                (
+                    "a ring torus",
+                    Surface::Torus {
+                        frame,
+                        ring: geom::RingTorus::fixture(major, r, tol()),
+                    },
+                    &torus,
+                    (true, false),
+                    major,
+                ),
+            ];
+            for (what, surface, at, joins, spine) in carriers {
+                for off in [1.0, 0.5, 1.5] {
+                    let centre = Point3::new(spine + off * r, 0.0, 0.0);
+                    for within in [0.25 * r, r, 1.7 * r, 3.0 * r] {
+                        // A ball that does not reach the carrier cuts nothing,
+                        // and one that only just does holds no grid point.
+                        if within <= (off - 1.0).abs() * r + 0.1 * r {
+                            continue;
+                        }
+                        let what =
+                            format!("{what} of radius {r:e}, {off} r out, within {within:e}");
+                        assert!(read(&surface, centre, within), "{what}: one piece");
+                        assert_eq!(pieces(at, joins, centre, within), 1, "{what}: as sampled");
+                    }
+                }
+            }
+        }
+        let r = 10.0 * edge;
+        let lemon = Surface::Spindle {
+            frame,
+            sheet: geom::SpindleSheet::fixture(-0.4 * r, r, tol()),
+        };
+        assert!(
+            !read(&lemon, Point3::new(0.6 * r, 0.0, 0.0), 0.1 * r),
+            "a spindle's sheet of tube {r:e} is not read"
+        );
     }
 
     /// The unit cube, its chords described as their faces'

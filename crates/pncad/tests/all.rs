@@ -9234,6 +9234,7 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
         match s {
             StrangerPart::Edge(_) => "edge",
             StrangerPart::Vertex(_) => "vertex",
+            StrangerPart::WholeEdge(_) => "whole edge",
             StrangerPart::Face(_) => "face",
         }
     }

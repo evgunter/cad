@@ -6,7 +6,6 @@ status: dispatched
 opened: 2026-12-14
 priority: P0
 branch: embed/rest-ask-wired
-blocked_on: [a-rests-head-stops-at-the-vertex-where-it-leaves-the-face-beside-an-ellipse-or-spline-edge, a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim, the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier]
 ---
 
 
@@ -125,3 +124,69 @@ The fourth group's row updates (the whole turned slab, the band-thin face) ride 
 `embed/rest-ask-wired`, stacked on PR 9718 (brief `briefs/build-rest-ask-wired.md` on `embed/w3-briefs`). The trim's group is settled by PR 9713 and the short head's by PR 9718. The ask stands down at box scalars.
 
 **Review tier: single, FULL, letter M**, logged before any draw: the ask can only add refusals, so a mistake costs a valid body and cannot admit a bad one; the reading it calls had two reviews. (EMBED orchestrator)
+
+## Wired (2026-12-22, `embed/rest-ask-wired`)
+
+**Review tier: single, FULL, letter M** (EMBED orchestrator, 2026-12-22, before any draw): the ask can only add refusals, so a mistake costs a valid body and cannot admit a bad one; the reading it calls had two reviews.
+
+`part_distance::ask` asks each pair's rests after its parts and before
+the wholeness ask, which is asked only of a face with neither.
+- An edge its heads hold whole refuses as a `Sliver` naming it
+  (`StrangerPart::WholeEdge`).
+- A rest read in the band refuses naming the rest, unless a head stopped
+  short: at a point still within the band, read from above. Then it
+  refuses as a budget naming the edge and how far the head reached
+  (`CellBudget::HeadCuts`, `HeadFloor`).
+- `part_distance::RestAsk::at` decides the stand-down from the scalar
+  (`ScalarLanes::ROUNDED`), in one place: `Interval`, and `Sym` and a dual
+  over it. A point body at `Interval` stands down with the families,
+  since no width tells them apart but by a length chosen for it.
+- The census exception of `[topology.tiers]` (an edge with no rest that
+  the census reads lying in the face) is not built here: the question is
+  handed no records. A crossing the walk proves still outranks the ask.
+
+## Where it stands (2026-12-23, `ea09d8b2a5`, PR 10220)
+
+**No valid body that finishes is known to be lost, but for one shape that
+the ruling refuses.** As first wired (2026-12-22) 63 slow `sweep::all` rows
+held a rest that did not clear, 25 more met the cap, and the tour's first 48
+bodies took 986 s against 32 s. The readings under the ask are mended since:
+the head on any carrier (PRs 9856, 9999), the placement at the trim's error
+on a moved body, the feet read as they run, and no ask after a held refusal
+(PR 9978).
+
+- **The shape it refuses**: an edge whose farthest point stands between 1
+  and 1.1 bands off the other face is all head. The L and the thin slab's
+  slant pairs, both embedded on main:
+  `an-edge-lying-along-a-face-it-meets-refuses-though-the-census-reads-it-in-the-face`
+  (P2).
+- **The tour**, 84 bodies, release, on and off side by side with nothing
+  else running: 297.2 s with the ask, 230.6 s without, 1.29 times; heads
+  6.0 s, rests 64.9 s. 80 of the 84 hold both ways and the other four are
+  refused or cross both ways.
+- **A typical body pays more than that ratio says.** The teapot's vessel and
+  the two springs are 200.6 of the 230.6 s. The other 81 take 80.7 s against
+  30.0 s, 2.69 times. On a tree that also held the lanes' heads of the time
+  (PRs 10102, 10105, 10176 and 10124: `embed/rest-ask-scratch` at
+  `8456a444b4`) the same 81 took 66.1 s against 38.3 s, 1.73 times. It lands
+  after those four, and the tour is taken again on what lands.
+- **What the dearest rests are on this head** (seconds, all rests of the
+  tour): a circle edge beside a spline face 15.7, a line beside a spline
+  11.6, a spline edge beside a plane 11.1, a line beside a sphere 7.3, an
+  ellipse beside a cylinder 6.7, a spline edge beside a spline 6.5. Single
+  rests over a second: the teapot's vessel 6.5 s (it stalls at the band, and
+  the body is refused with the ask off too), `lily_leaf_a` 2.7 s, each spring
+  1.05 s. All of those are under a second on the tree with the lanes' heads.
+- **In sweep**, opt level 1, on and off side by side, both green: the
+  needle's fillet 5.6 s against 1.2, the L plate's filleted run 20.3 against
+  4.5, the near-right-angle drum pair's union 236 against 25. The drum pair's
+  are 32 rests of a spline edge beside a cylinder, 175 s, the dearest 9.4 s;
+  on the tree with the lanes' heads 44 s, the dearest 2.4 s. Each is within
+  ten bands of the cylinder's face at the end it leaves from and at none of
+  32 other places along it, so the cost is all beside that end.
+- **Not finished**: `a_wall_against_itself_at_its_collapsed_side::a_loft_turning_past_a_full_turn_crosses_itself`,
+  1 s with the ask off and over 15 minutes with it. The time is a station
+  placed on the spline face for each cell the region does not decide:
+  `a-heads-station-on-a-spline-of-many-cells-meters-every-placement-over-a-share-of-the-chart`.
+- **Not run on this head**: `topo`'s slow set and `tests/all`, the sweep
+  rows other than the pinned ones, `editor-core`'s and `pncad`'s rows.
