@@ -18,8 +18,11 @@ moved by at most a tenth of the file's 1e-12 m, at a run ε of 1.37e-12:
 | 300 m | refused: certified within 1.15e-11 m, proved 0 m off |
 | 900 m | refused: certified within 3.7e-12 m, proved 0 m off |
 
-Main at `0ac14118f` imports all of them at 1e-12, on three samples. The
-refusal is the one that says the distance is not settled
+Main at `0ac14118f` imports all of them at 1e-12, and does not prove the
+distance: it had no certificate for a printed spline on a built one, and read
+the two ends and the middle alone (`description_gap`'s fallback). So main's
+answer was not checked and not shown right, and what is lost is an import that
+nobody knew to be sound; this prism is, by how it is made. The refusal is the one that says the distance is not settled
 (`crates/step-import/src/build.rs`, `standing_on`), and takes 10 to 17 s.
 
 What was not checked is which part stops the bound. The likely one is

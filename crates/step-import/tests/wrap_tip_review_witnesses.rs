@@ -36,10 +36,9 @@ fn imported(name: &str, tol: Tol) -> (topo::Body<f64>, f64) {
     (body, volume)
 }
 
-/// **A ball cut on a tilted chart imports at its closed form.** One of its
-/// wrap edges ends at a pole that lies on the axis only to rounding, where
-/// a generator the build offers has no finite point. Red if a distance
-/// that is not finite reads as none.
+/// **A ball cut on a tilted chart imports at its closed form.** Red if a
+/// candidate carrier with a frame that is not a number reads as holding the
+/// edge.
 #[test]
 fn a_hole_on_a_tilted_axis_sphere_imports_at_its_closed_form() {
     let (_, volume) = imported("hole_on_a_tilted_axis_sphere.step", Tol::witness());

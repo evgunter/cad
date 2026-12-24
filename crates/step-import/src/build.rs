@@ -43,6 +43,7 @@ use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
 use geom_brep::{ChartLine, Pcurve};
+use geom_core::interval::max_bound;
 use geom_core::k_stats::decide;
 use geom_core::{Margin, Point3, Sign, Tol, Vec3};
 
@@ -472,11 +473,11 @@ fn edge_faces(solid: &SolidSpec) -> Result<BTreeMap<u64, (usize, usize)>, StepIm
         .collect()
 }
 
-/// A kernel reading at the file's band that escalated, as the file's
-/// ambiguity at edge `id` ([`crate::interpret::Refusal::in_band`]), or as
+/// A section reading at the file's band that escalated, as edge `id`'s
+/// refusal ([`crate::interpret::Refusal::section_in_band`]), or as
 /// the build's escalation where its margin is no point value.
 fn ambiguous(id: u64, source: &geom_core::Indeterminate, file: FileBand) -> StepImportError {
-    match crate::interpret::Refusal::in_band(Reading::EdgeOnDescription, source, file.run_eps()) {
+    match crate::interpret::Refusal::section_in_band(source, file.run_eps()) {
         Some(refusal) => file.refused(id, refusal),
         None => escalated(file, id, *source),
     }
@@ -556,11 +557,6 @@ fn escalated_at(
 fn pair_names(a: &Surface<f64>, b: &Surface<f64>) -> String {
     format!("its {} and its {}", a.kind().name(), b.kind().name())
 }
-
-/// The lane an edge on a marched section loop across the loop's start
-/// waits on.
-const MARCHED_LANE: &str = "an edge's interval read across a marched section loop's start \
-                            (`work/importgate/a-marched-section-edge-across-its-loops-start-refuses-at-import.md`)";
 
 /// The lane an edge between two records of one surface that
 /// `crate::one_record` does not join waits on.
@@ -1166,6 +1162,18 @@ fn served_pair(
             return tangent(id, spec, (sa, sb), region, extent, (file, eps_band));
         }
         return Err(match carried {
+            Err(geom_brep::CarryError::Refused(geom_brep::CarryRefusal::March(
+                geom_brep::SsiError::Escalated { decision, cause },
+            ))) => escalated_at(
+                file,
+                (BuiltEntity::Edge, id),
+                match decision {
+                    geom_brep::TraceDecision::BranchOpenEnd => BuildQuestion::SectionExit,
+                    _ => BuildQuestion::Meeting,
+                },
+                cause,
+            ),
+            Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source),
             Err(e) => unbuilt(
                 file,
                 id,
@@ -1182,7 +1190,7 @@ fn served_pair(
                     .components()
                     .iter()
                     .map(|c| distance_to(c.carrier(), mid, file).lower)
-                    .fold(f64::INFINITY, f64::min);
+                    .fold(f64::INFINITY, geom_core::interval::min_bound);
                 file.agree_at(id, Reading::EdgeOnDescription, nearest)?;
                 unbuilt(
                     file,
@@ -1197,15 +1205,45 @@ fn served_pair(
             }
         });
     };
-    // A marched loop is periodic; its edge is an arc of the loop's whole
-    // turn, read on the clamped spline of that turn.
-    let carrier = match component {
-        Curve3::Periodic(p) => Curve3::Nurbs(std::sync::Arc::new(p.whole_loop().clone())),
+    // A marched loop is periodic; its edge is an arc of the loop, read on
+    // a clamped spline of one turn.
+    let carrier = match running_with(id, component, spec, file)? {
+        Curve3::Periodic(p) => Curve3::Nurbs(std::sync::Arc::new(opened(id, &p, spec, file)?)),
         other => other,
     };
-    let carrier = running_with(id, carrier, spec, file)?;
     let off = on_description(id, spec, &carrier, file)?;
     Ok(Chosen::built(Description::Intersection, carrier).standing(off))
+}
+
+/// **One turn of a marched loop, opened off the edge**: cut at the middle
+/// of the loop's part the printed edge leaves out, or at the edge's vertex
+/// where the edge is the whole loop, so the edge never crosses the cut.
+/// The loop runs with the printed edge. Where an end has no foot on the
+/// loop the turn is the one from its own start: the edge does not lie on
+/// it, and [`on_description`] refuses it. Where the search for an end's foot
+/// ran out, whether it has one is not known, and no cut is chosen.
+///
+/// # Errors
+///
+/// Not yet supported where that search ran out.
+fn opened(
+    id: u64,
+    p: &geom::PeriodicNurbs3<f64>,
+    spec: &EdgeSpec,
+    file: FileBand,
+) -> Result<geom::NurbsCurve3<f64>, StepImportError> {
+    let turn = p.base_opening();
+    let foot = |t: f64| {
+        spline_param(&turn, spec.carrier.eval(t), file.band())
+            .map_err(|FootRanOut| unbuilt(file, id, FOOT_RAN_OUT.to_owned(), FOOT_LANE))
+    };
+    let period = p.period();
+    let cut = match (foot(spec.t0)?, foot(spec.t1)?) {
+        (Some(from), _) if spec.start == spec.end => from,
+        (Some(from), Some(to)) => from - 0.5 * (period - (to - from).rem_euclid(period)),
+        _ => return Ok(turn),
+    };
+    Ok(p.clamped_view((cut, cut + period)).unwrap_or(turn))
 }
 
 /// A tangency read at the file band: the tangent locus at the run, a
@@ -1465,7 +1503,7 @@ fn deferred_carrier(
             let gap = on
                 .iter()
                 .map(|g| printed_on(spec, g, file).sup)
-                .fold(0.0_f64, geom_core::interval::max_bound);
+                .fold(0.0_f64, max_bound);
             return Err(file.refused(id, file.touching(Reading::EdgeOnDescription, gap)));
         }
     };
@@ -1492,7 +1530,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
     let Some(frame) = surface.frame() else {
         return Vec::new();
     };
-    let axis = frame.square().axis;
+    let axis = frame.axis();
     let off = p - frame.origin();
     let along = off.dot(axis);
     let across = off - axis * along;
@@ -1606,15 +1644,29 @@ fn running_with(
 ) -> Result<Curve3<f64>, StepImportError> {
     let half = geom::mid_param(spec.t0, spec.t1);
     let (mid, tangent) = spec.carrier.ders1(half);
-    let Some(at) = param_at(&built, mid, file.band()).ok().flatten() else {
-        return Err(unbuilt(
-            file,
-            id,
-            "a built spline carrier the printed carrier's middle does not project onto, so \
-             its sense is not read"
-                .to_owned(),
-            "the spline foot's projection (`geom::NurbsCurve3::project`)",
-        ));
+    let at = match param_at(&built, mid, file.band()) {
+        Ok(Some(at)) => at,
+        read => {
+            // A printed middle proved to stand off the built carrier is the
+            // file's miss; one that is not, with no foot read, is the
+            // projection's.
+            file.agree_at(
+                id,
+                Reading::EdgeOnDescription,
+                distance_to(&built, mid, file).lower,
+            )?;
+            return Err(match read {
+                Err(FootRanOut) => unbuilt(file, id, FOOT_RAN_OUT.to_owned(), FOOT_LANE),
+                _ => unbuilt(
+                    file,
+                    id,
+                    "a built spline carrier the printed carrier's middle does not project onto, \
+                     so its sense is not read"
+                        .to_owned(),
+                    "the spline foot's projection (`geom::NurbsCurve3::project`)",
+                ),
+            });
+        }
     };
     let along = built.deriv(at);
     let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
@@ -1627,7 +1679,7 @@ fn running_with(
     }
 }
 
-/// **The parameter of a built spline's end `p`**, projected from `seed`.
+/// **The parameter of a built spline's end `p`**, projected.
 /// An end the run's band reads at a domain end is that end: a projection
 /// lands a hair inside it, and an interval a hair short of an iso's own
 /// domain is no iso of the wall.
@@ -1635,7 +1687,6 @@ fn spline_end_param(
     id: u64,
     n: &geom::NurbsCurve3<f64>,
     p: Point3<f64>,
-    seed: f64,
     band: geom_core::Band,
 ) -> Result<f64, StepImportError> {
     let (lo, hi) = n.domain();
@@ -1647,7 +1698,7 @@ fn spline_end_param(
     }
     // The end is cut at its foot's parameter, so the foot is read on
     // the point: its distance decides zero at the file's band too.
-    geom_brep::stopped_foot::foot_on(n.project_from_seed(p, seed), band, Reading::SplineEnd)
+    geom_brep::stopped_foot::foot_on(n.project(p), band, Reading::SplineEnd)
         .map(|f| f.iterate().t)
         .map_err(|_| StepImportError::Topology {
             id,
@@ -1657,7 +1708,7 @@ fn spline_end_param(
 
 /// The parameter of `p`'s foot on `c`: the closed-form inverse of an
 /// analytic carrier, the projection of a spline one read at `band`
-/// ([`spline_param`]).
+/// ([`spline_param`]). A loop's is on the turn from its base knot.
 fn param_at(
     c: &Curve3<f64>,
     p: Point3<f64>,
@@ -1665,6 +1716,7 @@ fn param_at(
 ) -> Result<Option<f64>, FootRanOut> {
     match c {
         Curve3::Nurbs(n) => spline_param(n, p, band),
+        Curve3::Periodic(n) => spline_param(&n.base_opening(), p, band),
         _ => Ok(c.param_near(p, 0.0)),
     }
 }
@@ -1674,6 +1726,12 @@ fn param_at(
 /// that the foot is on the point nor that it is not.
 #[derive(Clone, Copy, Debug)]
 struct FootRanOut;
+
+/// An edge a [`FootRanOut`] leaves unread, and what would read it.
+const FOOT_RAN_OUT: &str = "an edge a point of whose printed curve is not placed on the curve \
+                            built for it: the search for its foot ran out of the work it is \
+                            allowed";
+const FOOT_LANE: &str = "a longer search for the foot (`step_import`'s `stand_off::tubes`)";
 
 /// **The parameter of `p`'s foot on a spline carrier**, read at `band`
 /// as a foot on the point ([`geom_brep::stopped_foot::foot_on`]). A
@@ -1701,10 +1759,10 @@ fn spline_param(
 }
 
 /// **The printed edge, `printed` over `(t0, t1)`, as a span of
-/// `carrier`**: between the feet of its two ends on `carrier`, and where `carrier` repeats, the one of the
-/// two arcs between them that holds the foot of the edge's middle (the
-/// whole period where the ends' feet are one). `None` where a foot does
-/// not resolve.
+/// `carrier`**: between the feet of its two ends on `carrier`, and where
+/// `carrier` repeats, the one of the two arcs between them that holds the
+/// foot of the edge's middle (the whole period where the ends' feet are
+/// one). `None` where a foot does not resolve.
 fn span_on(
     carrier: &Curve3<f64>,
     (printed, (t0, t1)): (&Curve3<f64>, (f64, f64)),
@@ -1987,7 +2045,7 @@ fn cap_row(
                     .control()
                     .iter()
                     .map(|q| (*q - cap.0).dot(normal).abs())
-                    .fold(0.0_f64, f64::max);
+                    .fold(0.0_f64, max_bound);
                 if file.read(Reading::IsoInPlane, off_plane) != Read::Zero {
                     continue;
                 }
@@ -2644,7 +2702,7 @@ fn singular_point(
             let Some(frame) = surface.frame() else {
                 return Ok(None);
             };
-            let axis = frame.square().axis;
+            let axis = frame.axis();
             let side = if (printed - center).dot(axis) >= 0.0 {
                 radius.get()
             } else {
@@ -3026,25 +3084,27 @@ fn params(
         id,
         what: "the run's tolerance makes no band to build at",
     })?;
-    let at = |p: Point3<f64>, seed: f64| spline_end_param(id, n, p, seed, band);
-    let (t0, t1) = (at(p_start, lo)?, at(p_end, hi)?);
+    let at = |p: Point3<f64>| spline_end_param(id, n, p, band);
+    let (t0, t1) = (at(p_start)?, at(p_end)?);
     if t1 <= t0 {
-        // A wall's whole iso runs with the edge as its middle does; a
-        // section is cut from a marched loop.
-        let (what, lane) = if whole {
-            (
+        // A wall's whole iso runs with the edge as its middle does.
+        return Err(if whole {
+            unbuilt(
+                file,
+                id,
                 "an edge on a wall's own curve whose printed curve runs back along it at its \
-                 middle, where its sense is read",
+                 middle, where its sense is read"
+                    .to_owned(),
                 "an edge's sense read from its ends",
             )
         } else {
-            (
-                "a built spline carrier whose end reads at or before its start (an edge across \
-                 a marched loop's start)",
-                MARCHED_LANE,
-            )
-        };
-        return Err(unbuilt(file, id, what.to_owned(), lane));
+            StepImportError::Topology {
+                id,
+                what: "an edge whose printed curve runs against its own ends: its end reads at \
+                       or before its start on the curve the import builds, which runs with the \
+                       printed one. Recourse: re-export the file",
+            }
+        });
     }
     if whole {
         return Ok((carrier, t0, t1));
@@ -3145,6 +3205,37 @@ mod tests {
             reversed: false,
             curve: None,
         }
+    }
+
+    /// **A printed middle off the curve built for it is the file's miss, by
+    /// what is proved of it**: a spline that runs back beside itself, and a
+    /// printed arc whose middle stands a tenth off its nearer run. Red if a
+    /// distance that a search found is said, or none.
+    #[test]
+    fn a_middle_off_its_built_spline_is_refused_by_the_proved_distance() {
+        let built = geom::NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 3.0], 1).unwrap(),
+            [(0.0, 0.0), (1.0, 0.0), (1.0, 0.3), (0.0, 0.3)]
+                .map(|(x, y)| Point3::new(x, y, 0.0))
+                .to_vec(),
+            vec![1.0; 4],
+        )
+        .unwrap();
+        let mut spec = arc_edge(0.0, 0.2);
+        let mid = spec.carrier.mid_point(spec.t0, spec.t1);
+        let to = Vec3::new(0.5, 0.2, 0.0) - (mid - Point3::origin());
+        spec.carrier = spec.carrier.translated(to).unwrap();
+        let built = Curve3::Nurbs(std::sync::Arc::new(built));
+        let refused = running_with(7, built, &spec, FileBand::test(1e-9)).unwrap_err();
+        let StepImportError::Interpretation {
+            refusal: crate::interpret::Refusal::EvidenceMiss { miss, .. },
+            ..
+        } = &refused
+        else {
+            panic!("the file's miss: {refused}");
+        };
+        assert!(*miss <= 0.1 && *miss > 0.099, "{refused}");
+        assert!(refused.to_string().contains("by at least"), "{refused}");
     }
 
     /// **An edge is left to the section's other readings by a proof that it
@@ -3666,7 +3757,6 @@ mod tests {
             record: id + 100,
             sense: true,
             loops: Vec::new(),
-            band: false,
         };
         let (x, y, z) = (
             Vec3::new(1.0, 0.0, 0.0),
@@ -3827,7 +3917,7 @@ mod tests {
             record: id,
             sense: true,
             loops: vec![crate::entities::LoopSpec {
-                outer: true,
+                role: crate::entities::BoundRole::Outer,
                 uses: [1, arc]
                     .into_iter()
                     .map(|edge| crate::entities::EdgeUse {
@@ -3836,7 +3926,6 @@ mod tests {
                     })
                     .collect(),
             }],
-            band: false,
         };
         SolidSpec {
             id: 1,
@@ -4149,13 +4238,12 @@ mod tests {
             record: id,
             sense: true,
             loops: vec![crate::entities::LoopSpec {
-                outer: true,
+                role: crate::entities::BoundRole::Outer,
                 uses: bound
                     .iter()
                     .map(|&(edge, forward)| crate::entities::EdgeUse { edge, forward })
                     .collect(),
             }],
-            band: false,
         };
         let plane = |origin: Point3<f64>, normal: Vec3<f64>| Surface::Plane {
             frame: geom::Frame::new(origin, normal, y),
@@ -4548,7 +4636,6 @@ mod tests {
             record: id + 100,
             sense: true,
             loops: Vec::new(),
-            band: false,
         };
         let stated = [
             (10, plane(Vec3::new(0.0, 1.0, 0.0))),
