@@ -5199,10 +5199,12 @@ pub struct StraightEdge<T: Real> {
 /// direction an enclosure also reads off `dir`, one that the edge is known to
 /// run along without them (its two planes', up to sign).
 ///
-/// Over a box a chord's direction is as wide as the box over its length,
-/// though every member's may be one and the same. Where it is, `dir` says so,
-/// and the line is as tight as the tighter of the two. At a point scalar the
-/// line is the chord, and `dir` is not read.
+/// **It helps where the box runs along the edge**: a vertex that slides on it
+/// makes `b − a` wide and leaves `(b − a) × dir` narrow, and every member's
+/// chord runs one way. Where a vertex moves across the edge its members'
+/// chords do turn, and the reading is as wide as they are. The line is as tight
+/// as the tighter of the two. At a point scalar it is the chord, and `dir` is
+/// not read.
 ///
 /// **Nothing rests on `dir` being the edge's own direction.** Two unit
 /// vectors `c` and `d` no more than a right angle apart have
@@ -5210,7 +5212,8 @@ pub struct StraightEdge<T: Real> {
 /// `|(b − a) × d|/|b − a|` of `d`, whatever `d` is. A direction that misses
 /// the second vertex widens its own reading by the miss, and none is chosen
 /// over the other: both are enclosures of the chord's
-/// ([`Real::meet_readings`]).
+/// ([`Real::meet_readings`]). `d` is `dir` turned toward the chord, and a
+/// box over which that turn is open holds both ways, which narrows nothing.
 ///
 /// The chord is the first reading, so a symbolic scalar keeps its
 /// expression. The distance of a point of the chord from it cancels there,
@@ -8520,6 +8523,29 @@ mod tests {
             test_utils::fuzz::replay(),
             lost[0]
         );
+    }
+
+    /// **Which way the stated direction points is nothing to the line, and
+    /// where the box leaves that open the chord stands as it is.** An edge
+    /// whose far end slides along it by a centimetre reads one direction off
+    /// `dir` and off its opposite. An edge whose far end is a box about its
+    /// near one, square to `dir` in the middle, reads its chord bit for bit.
+    /// Red with the direction not turned toward the edge.
+    #[test]
+    fn a_stated_directions_sense_is_read_off_the_edge() {
+        use geom_core::{Interval, UnitVec3, test_support::RawEnds as _};
+        let i = Interval::from_f64;
+        let hull = Interval::from_bounds;
+        let bits = |v: Vec3<Interval>| [v.x, v.y, v.z].map(|c| (c.lo(), c.hi()));
+        let a = Point3::new(i(0.0), i(0.0), i(0.0));
+        let line = |dir: Option<UnitVec3<Interval>>, b| line_through(dir, (a, b)).line.dir.get();
+        let dir = UnitVec3::exact_x();
+        let slid = Point3::new(hull(1.49, 1.51), i(0.0), i(0.0));
+        let one = line(Some(dir), slid);
+        assert!(one.x.lo() > 1.0 - 1e-14 && line(None, slid).x.lo() < 0.999);
+        assert_eq!(bits(one), bits(line(Some(dir.reversed()), slid)));
+        let turns = Point3::new(hull(-1e-3, 1e-3), i(1.5), i(0.0));
+        assert_eq!(bits(line(Some(dir), turns)), bits(line(None, turns)));
     }
 
     /// **A stated direction that nothing bounds leaves the chord as it is**:

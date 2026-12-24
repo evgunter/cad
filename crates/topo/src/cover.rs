@@ -5,8 +5,9 @@
 //! ([`face_cover_unproven`]: its carrier's, `geom`'s `Surface::cover`,
 //! or where the carrier is unbounded the region its boundary bounds on
 //! it, `Surface::face_region`) and meets every trim constraint its one
-//! arm per kind proves; an edge's is its carrier's over its span
-//! (`geom`'s `Curve3::cover_over`) hulled with its ends. Those readings
+//! arm per kind proves; a straight edge's is the segment between its ends,
+//! and a curved one's its carrier's over its span (`geom`'s
+//! `Curve3::cover_over`) hulled with them. Those readings
 //! in `geom` hold the kind matches that state a region; this file's arms
 //! match a kind only to prove a constraint, and [`carrier_crests`] to
 //! name where a carrier's extremes along a direction can stand. Every bound a door reads (a box in any frame, a
@@ -2482,10 +2483,11 @@ pub(crate) fn periodic_chart_window<T: SpanLocate>(
 
 /// **Topo's reading of the region an edge can occupy** (DESIGN
 /// `[one-way.places]`, "The region a carrier, an edge or a face can
-/// occupy"): its certified carrier's cover over its span
-/// ([`geom::Curve3::cover_over`], which holds the one kind match),
-/// hulled with its two end vertices, which sit on the carrier only to
-/// its certification residual. Every bound on where an edge is reads
+/// occupy"): a straight edge's segment between its two end vertices, and a
+/// curved one's certified carrier's cover over its span
+/// ([`geom::Curve3::cover_over`], which holds the one kind match), hulled
+/// with the two, which sit on the carrier only to its certification
+/// residual ([`geom_brep::session_box::edge_cover`]). Every bound on where an edge is reads
 /// this ([`edge_box`](crate::boxes::edge_box), the census's
 /// and the narrow phase's reads in a frame, the containment, shell and
 /// reduction doors) through the cover's methods, and none matches on
@@ -2505,8 +2507,7 @@ pub(crate) fn edge_cover_of<T: SpanLocate>(
 }
 
 /// **[`edge_cover_of`]'s construction**, from a carrier, its span and
-/// the edge's two ends: the carrier's cover over the span hulled with
-/// the ends, built at its one home
+/// the edge's two ends, built at its one home
 /// (`geom_brep::session_box::edge_cover`, which certification's session
 /// box ask reads too). Read alone where there is no certified edge record to read
 /// it from: rows whose near-fold sector `mev`'s witness certification
@@ -2783,9 +2784,10 @@ pub fn edge_cover<T: SpanLocate>(body: &Body<T>, edge: EdgeKey) -> Result<Cover<
 }
 
 impl<T: SpanLocate> Body<T> {
-    /// **The region `edge` can occupy** (`[one-way.places]`): its
-    /// certified carrier's cover over its span hulled with its two end
-    /// vertices, topo's one reading of an edge ([`edge_cover_of`]), for
+    /// **The region `edge` can occupy** (`[one-way.places]`): the segment
+    /// between its two end vertices for a straight edge, and its certified
+    /// carrier's cover over its span hulled with them for a curved one,
+    /// topo's one reading of an edge ([`edge_cover_of`]), for
     /// a reader outside topo.
     ///
     /// # Errors

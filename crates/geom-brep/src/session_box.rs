@@ -287,13 +287,20 @@ impl core::fmt::Display for EdgeUncoveredCause {
     }
 }
 
-/// **An edge's region, read from outside**: `carrier`'s cover over
-/// `span` hulled with the two `ends`. The one construction of an edge's
-/// cover: certification's ask ([`edge_in_box`]) and topo's every reader
+/// **An edge's region, read from outside**: a straight edge's is the
+/// segment between its two `ends`, and a curved one's is `carrier`'s cover
+/// over `span` hulled with them. The one construction of an edge's cover: certification's ask ([`edge_in_box`]) and topo's every reader
 /// of an edge's cover (`topo::cover::edge_cover_over`) build it here. An
 /// edge's span is [`crate::EdgeCurve::cover_span`], but for
 /// certification's ask, which is put before the turn is stored and reads
 /// the window.
+///
+/// **A straight edge runs from vertex to vertex**, and its stored line is not
+/// in its cover: that line passes the two to the band's zero, which
+/// certification's endpoint check decides, and nothing here says where between
+/// them it stands. Over a box the line's own far end, a direction
+/// times a length that both hold the box, reads three times as wide as the
+/// vertex it stands on.
 ///
 /// # Errors
 ///
@@ -305,6 +312,9 @@ pub fn edge_cover<T: geom_core::spline::SpanLocate>(
     (a, b): (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
     let arc = carrier.cover_over(span).map_err(EdgeUncovered::Carrier)?;
+    if carrier.as_line().is_some() {
+        return Cover::segment(a, b).ok_or(EdgeUncovered::Ends);
+    }
     let ends = Cover::points(vec![a, b]).ok_or(EdgeUncovered::Ends)?;
     Ok(arc.hull(ends))
 }
@@ -390,6 +400,31 @@ mod tests {
     fn line(a: Point3<f64>, b: Point3<f64>) -> (Curve3<f64>, (f64, f64)) {
         let (line, len) = geom::Line::chord(a, b);
         (Curve3::Line(line), (0.0, len))
+    }
+
+    /// **A straight edge's cover is no wider than its vertices**: an edge a
+    /// metre and a half long whose far end is a box 1e-4 wide along it, read at
+    /// a point 7e-5 past that box, is clear of the point. Red with the stored
+    /// line's own far end in the cover, three times as wide as the vertex.
+    /// `kitchen_sink#v18` is the document that needs it.
+    #[test]
+    fn a_straight_edges_cover_is_no_wider_than_its_vertices() {
+        use geom_core::{Interval, Real as _, test_support::RawEnds as _};
+        let at = |x| Point3::new(x, Interval::from_f64(0.0), Interval::from_f64(0.0));
+        let ends = (
+            at(Interval::from_f64(0.0)),
+            at(Interval::from_bounds(1.5 - 5e-5, 1.5 + 5e-5)),
+        );
+        let (line, length) = geom::Line::chord(ends.0, ends.1);
+        let past = at(Interval::from_f64(1.5 + 1.2e-4));
+        assert!(
+            (line.at(length) - past).norm().lo() == 0.0,
+            "the premise: the line's own far end reaches the point"
+        );
+        let cover =
+            edge_cover(&Curve3::Line(line), ParamWindow::new(Interval::from_f64(0.0), length), ends).unwrap();
+        let (near, _) = cover.distance_range(&geom::cover::Site::Point(past));
+        assert!(near.lo() > 6e-5, "{near:?}");
     }
 
     /// **An edge is read with its ends, its carrier over its span, and

@@ -25,24 +25,24 @@ leaves certified:
 On main before PR 10137 it is the same but for the first row, which was none, 4
 and 1. The intersection and the difference certify in one leaf everywhere.
 
-- **`(2, 0)` and `(2, 1)` part from the `f64` record at every width**, on
-  `EdgePairPose::Parallel`, Negative at `f64` and Positive over the box. A leaf
-  that parts is refused and never split, so no width helps. The two builds ask
-  in another order, or of another number of edges. Not traced.
-- **`(0, 0)` and the far side are left undecided**, first at
-  `EdgePairPose::Parallel` for the far side at 1e-4 (4 open). Its planes'
-  direction does not move there. Inferred and not traced: how far the
-  edge's far vertex stands off that direction is a difference of two moving
-  coordinates, zero for every member and wide in value, and the door narrows by
-  the value.
+In one leaf the three corners and the far side are left undecided, and nothing
+parts, first at `EdgePairPose::Parallel`.
+
+- **The far side, and by its look `(0, 0)`, is a T at the moving corner.** The
+  pair is an edge that starts at the corner and slides with it, against an
+  upright edge of the other block that it crosses. The offset less the overlap's
+  half is zero but for the band for every member. It cancels in the leaf's
+  algebra where the edge's direction is an exact axis. The edge is read on its
+  chord, whose quotient `(b − a)/|b − a|` does not cancel there, and what is
+  left is as wide as the box. Up to `c911669b1b` PR 10137 read the edge on its
+  planes' axis, and the far side certified in one leaf at 1e-3 and 1e-4. That
+  reading lost other leaves. The chord's direction over this box is worth
+  one exact number, -1 (traced), and the leaf's algebra is not told so.
+- **`(2, 0)` and `(2, 1)` are split and then cross a flip** of
+  `EdgePairPose::Parallel`, from Negative to Positive, at 1e-4 and at 1e-5, on
+  main as here. Not traced.
 
 A corner of a profile is as ordinary a dimension as a slide.
-
-**First to try: PR 10372.** It changes how the overlap's witness search
-(`boolean/overlap.rs`, `edge_witness`) takes its points: a foot's place that
-decides which witness is read next leaves the record, and an undecided one hands
-on its escalation. A pick that a box takes and its middle does not is what
-`(2, 0)` looks like. Run the table again with it in before tracing anything.
 
 **Done** when
 `a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval` holds
