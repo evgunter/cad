@@ -283,10 +283,18 @@
 //!    strip on each axis, and the cells beside it one each; the cell
 //!    diagonally across holds both.
 //!
-//!    *Not yet*: a cell read by a curve is not taken out to a line beside
-//!    the curve that ends at none of its vertices, so there neither cell
-//!    holds the strip
+//!    *Not yet*: only the reading by the chart's lines takes a cell out to
+//!    them. A cell near a curve may be presented before those lines are
+//!    read ([`curved_walls`]), by the curve or by one line at its corner
+//!    with it, and is then taken out to no line beside what it is read by,
+//!    even one that shares a vertex with that. There neither cell holds
+//!    the strip
 //!    (`work/embedgate/a-cell-past-a-line-and-its-neighbour-can-both-leave-unread-the-strip-the-touch-drops.md`).
+//!
+//!    *Not yet*: a sphere's cell read in a pose ([`present_posed`]) drops a
+//!    strip beside the pose's line, which lies along no side of the walk's
+//!    cells, so nothing above gives that strip to another cell
+//!    (`work/embedgate/a-sphere-cell-read-in-a-pose-drops-a-strip-no-stored-cell-is-taken-out-over.md`).
 //! 2. That cell's pair is asked. The walk clears two cells by their
 //!    distance, read before any widening, and only where it is
 //!    [`Band::escalate`] or more. A meeting inside the strips lies within
@@ -6261,8 +6269,8 @@ struct Strips([f64; 2]);
 
 /// The strips that may lie side by side at one point. A point of one face
 /// is out of a cell that holds the strips it is in by at most one strip on
-/// each of the chart's two axes, and by both only at a convex corner. The
-/// pair has two faces, and nothing else moves a point from its cell.
+/// each of the chart's two axes, and by both only at a corner, convex or
+/// reflex. The pair has two faces, and nothing else moves a point from its cell.
 const STRIPS_AT_A_POINT: f64 = 4.0;
 
 impl Strips {
@@ -6422,6 +6430,18 @@ enum Gap {
     Cell,
     /// Farther.
     Past,
+}
+
+/// A line that the cell's own side runs along ([`Gap::Strip`]), and how far the
+/// cell's rectangle is run on along it.
+struct RunOn {
+    /// The axis the line runs along.
+    along: Axis,
+    /// The cell's span on that axis, out to the ends of the line's edges that
+    /// lie a strip or less past it ([`run_to`]).
+    to: (f64, f64),
+    /// The edges on the line's side of the cell.
+    edges: Vec<usize>,
 }
 
 /// One line a presentation clips its rectangle by.
@@ -9307,10 +9327,7 @@ fn present_chart_in<'a>(
     // corner with a line the cell is outside of, reach the cell's span
     // along the line at most at an end bounds none of it.
     let lines = Lines::of(piece.surface);
-    // For each line the cell's own side runs along: the axis it runs on, the
-    // span run on to the ends of its edges a strip or less past the cell, and
-    // the lines on its side.
-    let mut run_ons: Vec<(Axis, (f64, f64), Vec<usize>)> = Vec::new();
+    let mut run_ons: Vec<RunOn> = Vec::new();
     for &(side, line, ei, gap) in &beside {
         let held = side.axis();
         let along = held.other();
@@ -9327,7 +9344,11 @@ fn present_chart_in<'a>(
             clips.push(Clip::line(side, line, vec![ei]));
         }
         if matches!(gap, Gap::Strip) {
-            run_ons.push((along, run_to(along.of(cell), &ranges, turns), same));
+            run_ons.push(RunOn {
+                along,
+                to: run_to(along.of(cell), &ranges, turns),
+                edges: same,
+            });
         }
     }
     if !inside && !outside.is_empty() {
@@ -9341,12 +9362,12 @@ fn present_chart_in<'a>(
     // beside this one, past the end of the line's edge, reaches that edge by no
     // more than the reach concedes: what of the strip lies between that end and
     // this cell is this cell's, a superset of its own part still.
-    for (axis, (lo, hi), _) in &run_ons {
-        let r = match axis {
+    for on in &run_ons {
+        let r = match on.along {
             Axis::U => &mut x,
             Axis::V => &mut y,
         };
-        *r = (r.0.min(*lo), r.1.max(*hi));
+        *r = (r.0.min(on.to.0), r.1.max(on.to.1));
     }
     // Lines on one side are one line where they hold one common value,
     // or where their edges are joined end to end by key ([`joints`]),
@@ -9403,16 +9424,20 @@ fn present_chart_in<'a>(
     // two readings of that vertex differ by the joint's concession;
     // elsewhere it is another line of the face, which a smaller cell may part.
     let ends = |i: &usize| b.edges.get(*i).map(|e| e.ends).into_iter().flatten();
-    let cut_off = |(axis, (lo, hi), line): &(Axis, (f64, f64), Vec<usize>)| {
-        let r = axis.of((x, y));
+    let cut_off = |on: &RunOn| {
+        let r = on.along.of((x, y));
         merged.iter().any(|c| {
-            c.side.axis() == *axis
-                && if c.side.low() { r.0 > *lo } else { r.1 < *hi }
+            c.side.axis() == on.along
+                && if c.side.low() {
+                    r.0 > on.to.0
+                } else {
+                    r.1 < on.to.1
+                }
                 && !c
                     .edges
                     .iter()
                     .flat_map(ends)
-                    .any(|v| line.iter().flat_map(ends).any(|w| v == w))
+                    .any(|v| on.edges.iter().flat_map(ends).any(|w| v == w))
         })
     };
     if run_ons.iter().any(cut_off) {
@@ -10359,8 +10384,10 @@ fn present_posed<'h>(
 ///
 /// **Why `S`'s line is asked apart.** `R` may reach past the cell: a
 /// line the cell stops short of by no more than its width, or than a
-/// strip, widens `R` to it ([`present_chart_in`]), whether it clips `R`
-/// or its edge only brushes the cell's span, and `R`'s side on `S`'s line
+/// strip, widens `R` to it ([`present_chart_in`]) where its edges reach
+/// the cell's span along it by more than the reach concedes ([`meets`]);
+/// where the line is within a strip, `R` is run on along it to its
+/// edges' end a strip or less past the cell; and `R`'s side on `S`'s line
 /// is the line's far bound, so `S`'s enclosure lies in `R`. Those are the
 /// points `R` claims past the cell, and its side on `S`'s line is its
 /// zero where `S` is shared. A point of `W` there would meet `S` with no
@@ -31224,6 +31251,11 @@ mod presentation_rows {
     /// and the crossing is left to the two cells beside it: neither certifies.
     /// The control is that face turned clear of the line, `1e-3` past it, which
     /// the cell below the corner is certified apart from.
+    ///
+    /// Neither cell certifies here with its rectangle left as cut, either, so
+    /// what holds the run-on to the edge's end is the rectangle that
+    /// [`a_strip_beside_a_reflex_corner_is_read_by_the_cell_along_its_line`]
+    /// asks, and not this row.
     #[test]
     fn a_face_crossing_in_a_reflex_corners_square_is_not_certified_apart() {
         let class = |b: Boundary, n| b.with_class(edge(n), crate::EdgeClass::Seam);
