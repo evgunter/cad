@@ -5,8 +5,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{
-    Against, Cone, ConeReading, Dir, Fan, LINK_WEDGE, LINK_WEDGE_STRADDLE, Material, Picture,
-    Reading, Sector, Sign, Unread,
+    Against, Cone, ConeReading, Dir, Fan, LinkRead, Material, Picture, Reading, Sector, Sign,
+    Unread,
 };
 use geom_brep::LeverBounds;
 use geom_core::test_support::RawEnds as _;
@@ -182,7 +182,7 @@ fn a_turn_across_two_points_is_right_at_the_end_of_the_common_run() {
             wrong += usize::from(wrong_side(got));
         }
         if let Ok(got) = ray.turn(
-            (LINK_WEDGE, LINK_WEDGE_STRADDLE),
+            (LinkRead::Wedge.key(), LinkRead::WedgeStraddle.key()),
             m,
             probe,
             Reading::apart(band, 0.5 * g),
