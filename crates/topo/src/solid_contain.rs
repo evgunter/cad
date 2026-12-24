@@ -5229,7 +5229,7 @@ mod infinity_rows {
     //! where the two differ, so a row shows that a reading was served by
     //! holding one that no derivation gives ([`refused_by_the_check`]).
 
-    #![allow(clippy::unwrap_used, clippy::expect_used)]
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     use super::*;
     use geom_core::k_stats::{Bracket, Ended, Recorded, checking, read_in_turn};
 
@@ -5282,21 +5282,46 @@ mod infinity_rows {
         geom_core::sym::with_session(budget, work).0
     }
 
+    std::thread_local! {
+        /// What this thread's last panic said, kept by [`listening`]'s hook.
+        static SAID: core::cell::RefCell<Option<String>> = const { core::cell::RefCell::new(None) };
+    }
+
+    /// Installs, once, a panic hook that keeps what a panic said and then
+    /// runs the hook that was there.
+    fn listening() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let before = std::panic::take_hook();
+            std::panic::set_hook(Box::new(move |info| {
+                SAID.set(info.payload_as_str().map(str::to_owned));
+                before(info);
+            }));
+        });
+    }
+
     /// Whether `ask` was served a held reading that deriving again does
-    /// not give: the door's check panics on it.
+    /// not give: the door's check panics on it, and any other panic goes
+    /// on.
     fn refused_by_the_check<R>(ask: impl FnOnce() -> R) -> bool {
+        listening();
+        SAID.set(None);
         let Err(panic) = std::panic::catch_unwind(core::panic::AssertUnwindSafe(ask)) else {
             return false;
         };
-        let said = panic
-            .downcast_ref::<String>()
-            .map(String::as_str)
-            .or_else(|| panic.downcast_ref::<&str>().copied());
         let refusals = ["a held value's record is not", "a held value differs"];
+        let said = SAID.take();
         if !said.is_some_and(|said| refusals.iter().any(|r| said.starts_with(r))) {
             std::panic::resume_unwind(panic);
         }
         true
+    }
+
+    /// The row's own reading of a panic that is not the check's.
+    #[test]
+    #[should_panic(expected = "another panic")]
+    fn another_panic_is_not_taken_for_the_checks() {
+        refused_by_the_check(|| panic!("another panic"));
     }
 
     fn brick<T: Decide + crate::props::AtRestPolicy>() -> Body<T> {
