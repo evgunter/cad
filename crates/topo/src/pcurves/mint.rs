@@ -601,20 +601,27 @@ pub(crate) enum SeamUnread {
 pub(crate) fn seam_reading<T: Decide + AtRestPolicy>(
     faces: [SeamSide<'_, T>; 2],
     witness: geom_core::Point3<T>,
+    tangent: Option<geom_core::Vec3<T>>,
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<geom_brep::DihedralClass, SeamUnread> {
-    geom_brep::classify_seam(faces.map(|f| f.0), witness, reach, T::nurbs_lane(), band).map_err(
-        |refusal| match refusal {
-            geom_brep::SeamEscalation::Lever(e) => SeamUnread::Lever(e),
-            geom_brep::SeamEscalation::Crease(c) => SeamUnread::Crease(c),
-            geom_brep::SeamEscalation::SmoothAtAFit => SeamUnread::SmoothAtAFit,
-            geom_brep::SeamEscalation::SplineReadAsAnalytic => unreachable!(
-                "a SeamSide reads every spline face at its chart: seam_face and \
-             SeamSide::analytic mint no other"
-            ),
-        },
+    geom_brep::classify_seam(
+        faces.map(|f| f.0),
+        witness,
+        tangent,
+        reach,
+        T::nurbs_lane(),
+        band,
     )
+    .map_err(|refusal| match refusal {
+        geom_brep::SeamEscalation::Lever(e) => SeamUnread::Lever(e),
+        geom_brep::SeamEscalation::Crease(c) => SeamUnread::Crease(c),
+        geom_brep::SeamEscalation::SmoothAtAFit => SeamUnread::SmoothAtAFit,
+        geom_brep::SeamEscalation::SplineReadAsAnalytic => unreachable!(
+            "a SeamSide reads every spline face at its chart: seam_face and \
+             SeamSide::analytic mint no other"
+        ),
+    })
 }
 
 /// **A face of a seam edge, as its dihedral reads it** at the edge's
@@ -629,13 +636,13 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
 ) -> Option<SeamSide<'s, T>> {
     let middle = curve.map(|curve| {
         let (t0, t1) = curve.params();
-        geom::mid_param(t0, t1)
+        (curve.carrier(), geom::mid_param(t0, t1))
     });
     seam_face_at(body, half_edge, surface, middle, band)
 }
 
 /// **A face of a seam edge, as its dihedral reads it** at the edge's
-/// own parameter `at` ([`SeamSide`]), the face `surface` bounded by
+/// own parameter `at` on its carrier ([`SeamSide`]), the face `surface` bounded by
 /// `half_edge`: an analytic face at the point; a spline face at the
 /// point's parameters on its own chart, read off an image of the edge in
 /// that chart ([`pcurve_of`]) at `at`.
@@ -656,13 +663,13 @@ pub(crate) fn seam_face_at<'s, T: Decide + AtRestPolicy>(
     body: &Body<T>,
     half_edge: HalfEdgeKey,
     surface: &'s Surface<T>,
-    at: Option<T>,
+    at: Option<(&geom::Curve3<T>, T)>,
     band: Band,
 ) -> Option<SeamSide<'s, T>> {
     let Some(chart) = surface.spline_chart() else {
         return Some(SeamSide(geom_brep::SeamFace::Analytic(surface)));
     };
-    let at = at?;
+    let (carrier, at) = at?;
     // A refusal here, a picked arc rim's certificate's among them, ends
     // the describer as unplaced (its caller's typed refusal), never a
     // selection of another reading.
@@ -676,6 +683,7 @@ pub(crate) fn seam_face_at<'s, T: Decide + AtRestPolicy>(
         chart,
         uv: (uv.x, uv.y),
         allowance,
+        row: geom_brep::EdgeOnRow::at(&image, carrier, at),
     }))
 }
 

@@ -1944,12 +1944,13 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         schedule_feet(carrier, params, (a, &pcurve_a), band),
         schedule_feet(carrier, params, (b, &pcurve_b), band),
     );
+    let at_foot = |wall: &NurbsSurface<T>, (u, v): (T, T)| wall.ders(u, v);
     let mut min_sin = T::from_f64(f64::MAX);
     // Interior samples only, as the plane lane reads them.
     for i in 1..PXN_FIT_SAMPLES - 1 {
         let sin_theta = feet_transversality(
-            (a, measured_foot(feet_a[i as usize])),
-            (b, measured_foot(feet_b[i as usize])),
+            at_foot(a, measured_foot(feet_a[i as usize])),
+            at_foot(b, measured_foot(feet_b[i as usize])),
             extent,
             i,
             band,
@@ -2087,17 +2088,15 @@ impl<T: Bounds> FeetRefusal<T> {
 }
 
 /// **Two spline charts definitely transverse at sample `i`'s feet**:
-/// the sine of the angle between their normals at `(ua, va)` on `a` and
-/// `(ub, vb)` on `b`, levered over the larger principal curvature at an
+/// the sine of the angle between their normals at the jets `ja` and `jb`, levered over the larger principal curvature at an
 /// edge of `extent`, decided. The sine where it is definite.
 fn feet_transversality<T: Decide>(
-    (a, (ua, va)): (&NurbsSurface<T>, (T, T)),
-    (b, (ub, vb)): (&NurbsSurface<T>, (T, T)),
+    ja: geom::SurfaceJet<T>,
+    jb: geom::SurfaceJet<T>,
     extent: geom_core::Lever<T>,
     i: u32,
     band: Band,
 ) -> Result<T, FeetRefusal<T>> {
-    let (ja, jb) = (a.ders(ua, va), b.ders(ub, vb));
     let sin_theta = normal_angle_sine(ja.du.cross(ja.dv), jb.du.cross(jb.dv));
     let kappa = crate::shape_operator::max_principal_curvature(&ja)
         .max(crate::shape_operator::max_principal_curvature(&jb));
@@ -2123,9 +2122,11 @@ fn feet_transversality<T: Decide>(
 /// reading [`nurbs_pair_limbs`] makes at its interior samples, here at
 /// the certification schedule's interior samples and at each wall's own
 /// row image (`image_a` on `a`, `image_b` on `b`), the feet the row
-/// states rather than ones a projection found. The smallest sine, gated
-/// as that lane gates its own.
+/// states rather than ones a projection found, each wall read as the one
+/// that holds `carrier` exactly ([`crate::contact::EdgeOnRow`]). The
+/// smallest sine, gated as that lane gates its own.
 pub(crate) fn row_transversality<T: Decide>(
+    carrier: &Curve3<T>,
     params: (T, T),
     (a, image_a): (&NurbsSurface<T>, &Pcurve<T>),
     (b, image_b): (&NurbsSurface<T>, &Pcurve<T>),
@@ -2133,11 +2134,16 @@ pub(crate) fn row_transversality<T: Decide>(
     band: Band,
 ) -> Result<T, FeetRefusal<T>> {
     let (t0, t1) = params;
+    let held = |wall: &NurbsSurface<T>, image: &Pcurve<T>, t: T| {
+        let foot = image.eval(t);
+        let jet = wall.ders(foot.x, foot.y);
+        crate::contact::EdgeOnRow::at(image, carrier, t).map_or(jet, |row| row.held(&jet))
+    };
     let mut min_sin = T::from_f64(f64::MAX);
     for i in 1..crate::certify::CERT_SAMPLES - 1 {
         let t = crate::certify::sample_param(t0, t1, i);
-        let (fa, fb) = (image_a.eval(t), image_b.eval(t));
-        let sin_theta = feet_transversality((a, (fa.x, fa.y)), (b, (fb.x, fb.y)), extent, i, band)?;
+        let (ja, jb) = (held(a, image_a, t), held(b, image_b, t));
+        let sin_theta = feet_transversality(ja, jb, extent, i, band)?;
         min_sin = min_sin.min(sin_theta);
     }
     geom_core::k_stats::gate_measured(NurbsTransversality::PairReported, min_sin, band)

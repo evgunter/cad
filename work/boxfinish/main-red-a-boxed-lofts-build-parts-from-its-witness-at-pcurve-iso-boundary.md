@@ -7,6 +7,8 @@ opened: 2026-12-22
 closed: 2026-12-24
 priority: P1
 cost: M
+pr: 10036
+branch: boxfinish/the-edge-rule-on-main
 ---
 
 Found by the switch's deletion (`delete-the-box-scalar-sweep-leaf-switch`). It is main's own red:

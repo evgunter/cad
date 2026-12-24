@@ -994,7 +994,8 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
     use geom_brep::DihedralClass::{Smooth, Transverse};
     let mut class = Transverse;
     for (e, sides) in edges {
-        let at_w = Piece::of(body, e, w).map(|piece| piece.at_w);
+        let at_w = Piece::of(body, e, w).map(|piece| (piece.curve.carrier(), piece.at_w));
+        let tangent = at_w.map(|(carrier, t)| geom_brep::Station::on(carrier, t).tangent());
         let face = |side: crate::readback::EdgeSide| {
             let surface = body.proven_face(side.face).expect_described();
             crate::pcurves::seam_face_at(body, side.half_edge, surface, at_w, band)
@@ -1010,7 +1011,7 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
                 }
             }
         }
-        match crate::pcurves::seam_reading(faces, p, reach, band) {
+        match crate::pcurves::seam_reading(faces, p, tangent, reach, band) {
             Ok(Transverse) => {}
             Ok(Smooth) => class = Smooth,
             Err(SeamUnread::Lever(e)) => return Err(JoinReading::Regularity(e.diag())),

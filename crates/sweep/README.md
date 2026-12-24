@@ -127,11 +127,15 @@ pieces in written order and refuses unequal counts
   one wall per segment per *slab*, the stretch between two sections. At
   a higher degree one smooth wall spans them all.
 
-A strut or line rim that both walls' nets hold value for value is stated
-as that shared row of both, so its certificate reads the walls' contact
-along it. Every other is stated in one wall and recorded with why
-(`Lofted::one_wall_junctions`). Slab walls that happen to be coplanar
-stay apart, since no merge glues spline surfaces.
+A strut or line rim is a side of both walls by construction, and is
+stated as that shared row of both, so its certificate compares each wall
+with the edge and reads the walls' contact along it. Where a wall
+collapses beside it or its contact has no one class, for an arc rim, and
+where a wall writes it in other knots than the edge's, or in weights a
+rounding away, which the certificate can't compare, it is stated in one
+wall and recorded with why (`Lofted::one_wall_junctions`). A copy that is
+off the edge at the edge's own parameter refuses the loft. Slab walls that
+happen to be coplanar stay apart, since no merge glues spline surfaces.
 
 ## The exact path sweep
 

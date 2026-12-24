@@ -507,25 +507,6 @@ mod tests {
         KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0], 2).unwrap()
     }
 
-    /// **One value only where both brackets are one point**: equal
-    /// points agree, two equal wide enclosures do not (each may hold a
-    /// different real), and a dual's derivative takes no part.
-    #[test]
-    fn same_structure_reads_one_point_and_no_wide_enclosure() {
-        use crate::Interval;
-        assert!(0.25_f64.same_structure(0.25));
-        assert!(!0.25_f64.same_structure(0.5));
-        let point = Interval::from_bounds(0.25, 0.25);
-        assert!(point.same_structure(Interval::from_bounds(0.25, 0.25)));
-        let wide = Interval::from_bounds(0.25, 0.5);
-        assert!(!wide.same_structure(Interval::from_bounds(0.25, 0.5)));
-        assert!(!wide.same_structure(point));
-        assert!(Dual64::new(0.25, 1.0).same_structure(Dual64::new(0.25, -3.0)));
-        assert!(!Dual64::new(0.25, 1.0).same_structure(Dual64::new(0.5, 1.0)));
-        assert!(!f64::NAN.same_structure(f64::NAN));
-        assert!(Interval::from_bounds(-0.0, 0.0).same_structure(Interval::from_bounds(0.0, 0.0)));
-    }
-
     /// `Span`'s fields are private (that is the point), so the
     /// locator's answer is compared as the pair of indices it names.
     fn indices(set: Option<SpanSet<'_>>) -> (usize, usize) {

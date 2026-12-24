@@ -79,10 +79,11 @@ limbs.** An edge says which curve of the pair it is in one of two ways
 
 *Named by structure.* The curve is known in advance, such as the side of
 a swept wall. It was picked by construction, so nothing about finding it
-needs proof. What is certified is that it lies on each surface, by its
-image there, and that along its whole length the two walls either cross
-or touch. A row that does neither refuses, and so does one that reaches
-a cone's apex.
+needs proof. What is certified is that it lies on each surface within ε,
+by its image there, at every parameter of the edge, and that along its
+whole length the two walls either cross or touch about it (C7). The
+walls' own copies of it are not compared with each other. A row that
+does neither refuses, and so does one that reaches a cone's apex.
 
 A spline wall's row that is within ε of the partner, on whichever side of
 it, can be the edge. The edge's curve has to run along the row within ε.
@@ -626,16 +627,41 @@ reader.
 - **A crease is an open condition**, so a bound can carry it. The sine
   of the dihedral is clear of zero at a point, and a bound on how far
   the normals and the tangent can turn carries that across a stretch.
+- **Each face is compared with the edge, and never with the other face's
+  copy of it.** The edge is one curve by topology ([intrinsic.absolute]),
+  and each face holds it within ε, at the edge's own parameter (C2). How
+  the faces meet is the angle between the directions in which they leave
+  the edge, seen along the edge's own tangent. A copy that strays from
+  the edge within ε leaves a gap and no angle, so it is not read as one,
+  and whether two stored copies agree decides nothing. Every reading of
+  the class reads this angle, a station's too. *Not yet*: a face's copy
+  of a spline edge is certified only in the edge's own knots and weights,
+  so a face that writes the edge in others has no image to be read along
+  (`work/embedsmooth/a-spline-edges-copy-in-other-knots-or-weights-is-refused-by-its-image-certificate.md`);
+  and a face whose image of the edge is no iso line of its chart is read
+  by its own normal. *Not yet*: over the whole of an arc rim two walls are
+  read off their own copies of it, which have to be one row number for
+  number
+  (`work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
+  *Not yet*: the turn
+  bound, the last of the methods below, carries the sign of the stored
+  charts' normals between the stations
+  (`work/embedsmooth/the-turn-bound-carries-the-stored-charts-normals-not-the-angle-about-the-edge.md`).
 - **A tangency is a closed condition**, so no bound on a rate can carry
-  it. It is proved only where the faces' cross product along the curve
-  vanishes identically, and is compared at points that both faces hold
-  exactly by construction.
+  it from a point. It is proved only by a bound that holds that angle
+  within the band over the whole edge. *Not yet*: along a curve that was
+  found numerically there is no method for the bound, and the edge goes
+  unread
+  (`work/embedsmooth/a-tangency-along-a-found-curve-has-no-method-and-goes-unread.md`).
 - **A crease's sign is a claim about distance, not about every point.**
   Along the edge the faces part past the band on the crease's side, and
   nowhere do they lean the other way by more than ε. Within the band the
   two sides are not told apart ([tolerance.epsilon]), so a lean of less
   than ε against the crease contradicts nothing, however far along the
   edge it lasts. A lean decided past the band does.
+  *Not yet*: the angle is levered over the faces' whole reach, so a wall
+  that bends back within the band can read as a crease
+  (`work/restfront/a-curved-wall-whose-first-row-strays-by-less-than-eps-reads-a-crease.md`).
 - **An edge's ends are its vertices, and not part of it.** Where the
   faces close toward an end, so that the end is not decided past the
   band, it is read at the next order. What the lower orders carry
