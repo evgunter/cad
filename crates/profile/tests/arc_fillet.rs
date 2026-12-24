@@ -1316,7 +1316,7 @@ fn the_extracted_seam_reproduces_every_corner_class_bitwise() {
                 let sweep = match s.segment() {
                     profile::Segment::Line => 0,
                     profile::Segment::Arc(arc) => arc.sweep.to_bits(),
-                    profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
+                    profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
                 };
                 (v.x.to_bits(), v.y.to_bits(), sweep)
             })

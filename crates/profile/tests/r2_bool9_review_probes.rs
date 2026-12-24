@@ -78,7 +78,7 @@ fn loft_walk<T: Real>(lp: &ProfileLoop<f64>) -> ProfileLoop<T> {
             let segment = match *segment {
                 Segment::Line => Segment::Line,
                 Segment::Arc(arc) => Segment::Arc(arc.fixture_at(T::from_f64)),
-                profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
+                profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
             };
             (v.map(T::from_f64), segment)
         },
@@ -99,7 +99,7 @@ fn anchor_walk<T: Real>(lp: &ProfileLoop<f64>) -> ProfileLoop<T> {
                     radius: T::from_f64(arc.radius),
                     sweep: T::from_f64(arc.sweep),
                 }),
-                profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
+                profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
             };
             (Point2::new(T::from_f64(vx.x), T::from_f64(vx.y)), segment)
         },

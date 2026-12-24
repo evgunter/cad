@@ -2,10 +2,10 @@
 //! holds one, validate checks each fact of its redundant form once, and
 //! what the kernel does not read yet refuses as unbuilt.
 //!
-//! The whole-ellipse loop is the one shape that validates today, so the
-//! rows that validate are one segment at one vertex. A chord arc's own
-//! checks are read ahead of its loop's pairs, so its refusals are its
-//! own, and a sound one reaches the pair that is unbuilt.
+//! A whole ellipse is the one ellipse arc that validates as one today:
+//! a flat one is a line, and any other reaches the pair that is unbuilt.
+//! An arc's own facts are read ahead of its shape and of its loop's
+//! pairs, so its refusals are its own.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -293,7 +293,7 @@ fn each_inconsistent_fact_refuses_under_its_own_check() {
     );
     assert_eq!(
         refused(moved(&arc, 1, off)),
-        inconsistent(EllipseCheck::Landing)
+        inconsistent(EllipseCheck::OnCarrier)
     );
     assert_eq!(
         refused(chorded(oval(1.5), 0.2, 1.4)),
@@ -317,12 +317,12 @@ fn each_inconsistent_fact_refuses_under_its_own_check() {
     );
     assert_eq!(
         refused(whole(oval(PI), 0.0)),
-        inconsistent(EllipseCheck::Landing),
+        inconsistent(EllipseCheck::SweepRange),
         "a half turn at one vertex"
     );
     assert_eq!(
         refused(whole(oval(1e-15), 0.0)),
-        Some(ProfileError::DegenerateSegment(AT)),
+        inconsistent(EllipseCheck::SweepRange),
         "no turn at all"
     );
 }
@@ -353,6 +353,207 @@ fn a_start_off_a_slender_ellipse_is_read_in_metres_at_either_end() {
             "{out:?}, past the band"
         );
     }
+}
+
+/// `table` at `T`, its principal direction along x and so exact.
+fn along_x_at<T: Decide>(table: &ProfileLoop<f64>, f: impl Fn(f64) -> T) -> ProfileLoop<T> {
+    RawLoop::new(
+        (table.vertices().iter().zip(table.segments())).map(|(v, s)| {
+            let segment = match s {
+                Segment::Line => Segment::Line,
+                Segment::Ellipse(e) => Segment::Ellipse(Ellipse2 {
+                    centre: e.centre.map(&f),
+                    principal: UnitVec2::exact_x(),
+                    semi_u: f(e.semi_u),
+                    semi_v: f(e.semi_v),
+                    sweep: f(e.sweep),
+                }),
+                Segment::Arc(_) => panic!("no arc here"),
+            };
+            (v.map(&f), segment)
+        }),
+    )
+}
+
+/// The ellipse about `(x, 0)`, its principal along x.
+fn along_x(x: f64, (semi_u, semi_v): (f64, f64), sweep: f64) -> Ellipse2<f64> {
+    Ellipse2 {
+        centre: Point2::new(x, 0.0),
+        principal: UnitVec2::exact_x(),
+        semi_u,
+        semi_v,
+        sweep,
+    }
+}
+
+/// **A sweep too short to bow does not excuse the vertices**: an arc flat
+/// to the band whose end stands metres from where it lands, whose start is
+/// off the carrier, or whose whole ellipse is elsewhere refuses for that,
+/// at each lane. Read flat first, it is a line between any two points.
+#[test]
+fn a_flat_arc_is_held_to_its_vertices_before_it_is_a_line() {
+    let eps = Tol::witness().eps();
+    // Past the sweep-length gate, and a bow of `sweep²/8` within ε.
+    let short = eps.sqrt();
+    let corner = |a: (f64, f64), ellipse| {
+        RawLoop::new([
+            (Point2::new(a.0, a.1), Segment::Ellipse(ellipse)),
+            (Point2::new(0.0, 5.0), Segment::Line),
+            (Point2::new(-5.0, 0.0), Segment::Line),
+        ])
+    };
+    let near = along_x(0.0, (1.0, 0.5), short);
+    for (name, table) in [
+        ("the end far from the landing", corner((1.0, 0.0), near)),
+        ("the start off it too", corner((2.0, 0.0), near)),
+        (
+            "the ellipse elsewhere",
+            corner((1.0, 0.0), along_x(100.0, (1.0, 0.5), short)),
+        ),
+    ] {
+        let want = inconsistent(EllipseCheck::OnCarrier);
+        let got = validate(vec![along_x_at(&table, |x| x)]).err();
+        assert_eq!(got, want, "{name}, f64");
+        let got = validate(vec![along_x_at(&table, Interval::from_f64)]).err();
+        assert_eq!(got, want, "{name}, Interval");
+        in_session(|| {
+            let got = validate(vec![along_x_at(&table, |x| Lane::from_f64(x))]).err();
+            assert_eq!(got, want, "{name}, Sym<Interval>");
+        });
+    }
+    // Both vertices on the carrier, and the sweep nowhere near the second.
+    let table = RawLoop::new([
+        (Point2::new(1.0, 0.0), Segment::Ellipse(near)),
+        (Point2::new(0.0, 0.5), Segment::Line),
+        (Point2::new(-5.0, 0.0), Segment::Line),
+    ]);
+    let got = validate(vec![table]).err();
+    assert_eq!(got, inconsistent(EllipseCheck::Landing));
+}
+
+/// **An arc and its reverse get one verdict, and each end is held to the
+/// carrier in metres**, whatever the aspect. A start just within ε at the
+/// flat end, carried by its level and not its distance, would put the end
+/// that many times farther off at the sharp one.
+#[test]
+fn an_arc_and_its_reverse_get_one_verdict() {
+    let eps = Tol::witness().eps();
+    for aspect in [10.0, 1e2, 1e3, 1e4] {
+        let v = 1.0 / aspect;
+        let arc = along_x(0.0, (1.0, v), -FRAC_PI_2);
+        let both = |a: Point2<f64>, b: Point2<f64>| {
+            let third = (Point2::new(0.0, -3.0), Segment::Line);
+            [
+                vec![(a, Segment::Ellipse(arc)), (b, Segment::Line), third],
+                vec![
+                    (b, Segment::Ellipse(arc.reversed())),
+                    (a, Segment::Line),
+                    third,
+                ],
+            ]
+            .map(|table| validate(vec![RawLoop::new(table)]).map(|_| ()))
+        };
+        let a = Point2::new(0.0, v + 0.9 * eps);
+        // Where the level would carry it, `0.9·aspect·ε` past the tip.
+        let level = Point2::new(1.0 + 0.9 * eps * aspect, 0.0);
+        if aspect > 1e2 {
+            for got in both(a, level) {
+                assert_eq!(got.err(), inconsistent(EllipseCheck::OnCarrier), "{aspect}");
+            }
+        }
+        for b in [Point2::new(1.0, 0.0), arc.landing(a)] {
+            for got in both(a, b) {
+                assert!(
+                    matches!(got, Err(ProfileError::EllipsePairUnbuilt { .. })),
+                    "{aspect}, {b:?}: both ends are within ε: {got:?}"
+                );
+            }
+        }
+    }
+}
+
+/// A vertex past a needle's tip and a hair to its side is as far off as
+/// it stands, and not as the level function's slope there says.
+#[test]
+fn a_vertex_past_a_needles_tip_is_not_read_as_on_it() {
+    let eps = Tol::witness().eps();
+    let b = 1e-3 * eps.sqrt();
+    let past = 300.0 * eps;
+    let vertex = Point2::new(1.0 + past, b * (2.0 * past).sqrt());
+    let needle = Segment::Ellipse(along_x(0.0, (1.0, b), TAU));
+    let got = validate(vec![RawLoop::new([(vertex, needle)])]).err();
+    // At the tightest row the needle itself is thinner than the band.
+    assert!(got.is_some(), "a vertex 300 ε off its needle");
+    if b > 1e2 * eps {
+        assert_eq!(got, inconsistent(EllipseCheck::OnCarrier));
+    }
+}
+
+/// **A sound arc is never called inconsistent**, however slender and
+/// however far out: where rounding is past the band it is said to be
+/// unresolved, or escalates. A seeded sweep of aspects to 1.5e6 and
+/// centres to 1e4 m.
+#[test]
+fn a_sound_arc_is_never_called_inconsistent() {
+    let mut rng = test_utils::fuzz::start("profile::a_sound_ellipse_arc");
+    let (mut read, mut unresolved) = (0, 0);
+    for _ in 0..4_000 {
+        let v = 1.0 / (1.5 * 10_f64.powf(rng.range(0.0, 6.0)));
+        let (semi_u, semi_v) = if rng.range(0.0, 1.0) < 0.5 {
+            (1.0, v)
+        } else {
+            (v, 1.0)
+        };
+        let out = 10_f64.powf(rng.range(-1.0, 4.0));
+        let at = UnitVec2::of_angle(rng.range(0.0, TAU)).get() * out;
+        let sweep = rng.range(0.3, 5.9) * if rng.range(0.0, 1.0) < 0.5 { 1.0 } else { -1.0 };
+        let ellipse = Ellipse2 {
+            centre: Point2::new(at.x, at.y),
+            principal: UnitVec2::of_angle(rng.range(0.0, TAU)),
+            semi_u,
+            semi_v,
+            sweep,
+        };
+        match validate(vec![chorded(ellipse, rng.range(0.0, TAU), sweep)]) {
+            Err(ProfileError::InconsistentEllipse { check, .. }) => {
+                panic!("{check:?} of a sound arc: {ellipse:?}")
+            }
+            Err(ProfileError::EllipseBelowSceneResolution { .. }) => unresolved += 1,
+            Err(ProfileError::EllipsePairUnbuilt { .. }) => read += 1,
+            _ => {}
+        }
+    }
+    assert!(read > 1_000, "{read} read, {unresolved} unresolved");
+}
+
+/// A turn that is short of whole at the ellipse's fast end and whole at
+/// its slow one is undecided: neither a full turn nor an arc is claimed.
+#[test]
+fn a_sweep_that_the_two_ends_read_apart_is_undecided() {
+    let gap = 1e2 * Tol::witness().k() * Tol::witness().eps();
+    let arc = along_x(0.0, (1.0, 1e-4), TAU - gap);
+    let got = validate(vec![chorded(arc, 0.3, TAU - gap)]);
+    assert_eq!(escalated_on(got), Gate::EllipseSweepStraddle);
+}
+
+/// The magnitude a difference is resolved at counts the semi-axes, which
+/// no coordinate need show: beside a vast flat ellipse's middle every
+/// coordinate is small.
+#[test]
+fn a_vast_ellipse_is_unresolved_however_near_its_coordinates() {
+    let vast = along_x(0.0, (1e15, 1.0), TAU);
+    let vertex = Point2::new(0.0, 2.0);
+    let got = validate(vec![RawLoop::new([(vertex, Segment::Ellipse(vast))])]).map(|_| ());
+    assert!(
+        matches!(
+            got,
+            Err(ProfileError::EllipseBelowSceneResolution {
+                check: EllipseCheck::OnCarrier,
+                ..
+            })
+        ),
+        "{got:?}"
+    );
 }
 
 /// Where the coordinates round by more than the band, a difference that
@@ -481,6 +682,50 @@ fn an_ellipse_arc_flat_to_the_band_is_a_line() {
         matches!(got, Err(ProfileError::EllipsePairUnbuilt { .. })),
         "a bow past the band is an ellipse arc: {got:?}"
     );
+}
+
+/// Round a slender ellipse's sharp end the bow is along the ellipse, so a
+/// short arc there stands off its chord by a part of the *greater*
+/// semi-axis and is no line, though it is narrower than the band is.
+#[test]
+fn an_arc_round_a_sharp_end_is_no_line() {
+    let bow = 50.0 * Tol::witness().k() * Tol::witness().eps();
+    let h = (2.0 * bow).sqrt();
+    let arc = along_x(0.0, (1.0, 1e-3), 2.0 * h);
+    let end = |e: f64| arc.on_phase(UnitVec2::of_angle(e));
+    let table = RawLoop::new([
+        (end(-h), Segment::Ellipse(arc)),
+        (end(h), Segment::Line),
+        (Point2::new(-2.0, 0.0), Segment::Line),
+    ]);
+    let got = validate(vec![table]).map(|_| ());
+    assert!(
+        matches!(got, Err(ProfileError::EllipsePairUnbuilt { .. })),
+        "{got:?}"
+    );
+}
+
+/// A validated ellipse's own value channel is the `f64` form: the same
+/// numbers, and phases at the vertex they were minted at.
+#[test]
+fn a_validated_ellipses_value_channel_is_its_f64_form() {
+    let table = whole(oval(TAU), 0.7);
+    let at_f = validate(vec![table.clone()]).unwrap();
+    let at_d = validate(vec![table.fixture_at(|c| Dual::new(c, 1.0))]).unwrap();
+    let down = at_d.value_channel().unwrap();
+    let kind = |vp: &ValidatedProfile<f64>| format!("{:?}", vp.loops()[0].segments());
+    assert_eq!(kind(&down), kind(&at_f));
+
+    let lifted = at_f.lift_onto(SketchPlane::<Interval>::xy()).unwrap();
+    if let Ok(down) = lifted.value_channel() {
+        let SegmentKind::Ellipse { phases, .. } = down.loops()[0].segments()[0].kind else {
+            panic!("an ellipse arc");
+        };
+        let want = Vec2::new(0.7_f64.cos(), 0.7_f64.sin());
+        for phase in phases {
+            assert!((phase.get() - want).norm() < 1e-14, "{phase:?}");
+        }
+    }
 }
 
 /// The scalar crossings and the reversal copy the stored carrier: a

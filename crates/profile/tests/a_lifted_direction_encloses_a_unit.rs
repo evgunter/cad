@@ -38,7 +38,7 @@ fn a_lifted_direction_holds_a_unit_vector() {
             gram_sign(d.x, d.y) != 0.0
         }
         SegmentKind::Arc { .. } => false,
-        SegmentKind::Ellipse { .. } => panic!("no fixture here holds an ellipse arc"),
+        SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
     });
     assert!(
         rounded,
@@ -51,7 +51,7 @@ fn a_lifted_direction_holds_a_unit_vector() {
         let dirs = match s.kind {
             SegmentKind::Line { stride } => vec![stride.director().get()],
             SegmentKind::Arc { radials, .. } => radials.iter().map(|r| r.get()).collect(),
-            SegmentKind::Ellipse { .. } => panic!("no fixture here holds an ellipse arc"),
+            SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
         };
         for d in dirs {
             assert!(

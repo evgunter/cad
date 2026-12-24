@@ -1391,7 +1391,7 @@ fn stored_radius(closed: &ClosedLoop<f64>, i: usize) -> Option<f64> {
     match closed.loop_.clone().into_loop().segments()[i] {
         profile::Segment::Line => None,
         profile::Segment::Arc(arc) => Some(arc.radius),
-        profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
+        profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
     }
 }
 
@@ -1401,7 +1401,7 @@ fn sweep_of(lp: &ProfileLoop<f64>, k: usize) -> f64 {
     match lp.segments()[k] {
         profile::Segment::Arc(arc) => arc.sweep,
         profile::Segment::Line => panic!("segment {k} is a line"),
-        profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
+        profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
     }
 }
 

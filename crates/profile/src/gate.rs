@@ -117,14 +117,14 @@ gates! {
     ContactAtSharedVertex => Sized(COINCIDENCE_RECOURSE), "whether a contact point is a loop vertex";
     /// The magnitude an ellipse arc's consistency difference was read at, against the one where its f64 rounding reaches the band.
     EllipseCarrierResolution => Lever(ELLIPSE_SCENE_RESOLUTION_RECOURSE), "whether the scene can read an ellipse arc's difference from its vertices at its magnitude";
-    /// How far a table ellipse arc's start, carried through its sweep, lands from its end.
-    EllipseLanding => Sized(COINCIDENCE_RECOURSE), "whether an ellipse arc's sweep carries its start onto its end";
+    /// How far a table ellipse arc's vertices lie off its carrier ellipse, the farther of the two.
+    EllipseEndsOnCarrier => Sized(COINCIDENCE_RECOURSE), "whether an ellipse arc's vertices lie on its carrier ellipse";
+    /// How far a table ellipse arc's vertex, carried through its sweep, lands from the other.
+    EllipseLanding => Sized(COINCIDENCE_RECOURSE), "whether an ellipse arc's sweep carries one vertex onto the other";
     /// A table ellipse arc's two semi-axes told apart by their difference.
     EllipseSemiAxesApart => Sized(ELLIPSE_NEAR_CIRCLE_RECOURSE), "whether an ellipse arc's two semi-axes differ";
     /// A table ellipse arc's stored semi-axis, against zero.
     EllipseSemiAxis => Sized(COINCIDENCE_RECOURSE), "whether a table ellipse arc's semi-axis is positive";
-    /// How far a table ellipse arc's start lies off its carrier ellipse.
-    EllipseStartOnCarrier => Sized(COINCIDENCE_RECOURSE), "whether an ellipse arc's start lies on its carrier ellipse";
     /// A table ellipse arc's sweep at its lesser semi-axis, against zero.
     EllipseSweepLength => Lever(COINCIDENCE_RECOURSE), "whether an ellipse arc sweeps any length";
     /// A table ellipse arc's gap to a full turn, at its least speed or its greatest.

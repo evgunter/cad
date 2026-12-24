@@ -21,8 +21,9 @@
 //!    *Not yet*: a pair with an ellipse arc in it, which refuses as
 //!    [`ProfileError::EllipsePairUnbuilt`]
 //!    (`work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`),
-//!    so today an ellipse arc validates as a loop's one full turn, the
-//!    profile's only loop.
+//!    so a loop validates with an ellipse arc in it only as that arc's
+//!    one full turn, the profile's only loop. An ellipse arc flat to
+//!    the band is a line by then, and its loop is read as any other.
 //!    Adjacent segments may share exactly their common vertex; any other
 //!    contact is a typed error. Tangential contact (touching without
 //!    crossing) is semantically indeterminate and escalates as
@@ -129,8 +130,8 @@
 //! | `Gate::ArcSweepRange` | the gap r·(2π − \|Δθ\|) to a full turn (the turn rule): definitely positive for a chord arc, zero for a full turn | radius |
 //! | `Gate::EllipseSemiAxis` | each of a table ellipse's stored semi-axes, definitely positive | direct |
 //! | `Gate::EllipseSemiAxesApart` | the two semi-axes' difference, definitely nonzero | direct |
-//! | `Gate::EllipseStartOnCarrier` | (n − 1)/‖∇n‖ at a, n the length of a − c unstretched ([`Ellipse2::off_carrier`]) | direct |
-//! | `Gate::EllipseLanding` | ‖a carried by ΔE along the ellipse − b‖ | direct |
+//! | `Gate::EllipseEndsOnCarrier` | the farther of a and b from its foot on the ellipse ([`Ellipse2::off_carrier`]) | direct |
+//! | `Gate::EllipseLanding` | the greater of ‖a carried by ΔE along the ellipse − b‖ and ‖b carried by −ΔE − a‖ | direct |
 //! | `Gate::EllipseSweepLength` | min(semi-axes)·ΔE, definitely nonzero | lesser semi-axis |
 //! | `Gate::EllipseSweepRange` | the gap 2π − \|ΔE\| to a full turn (the turn rule): definitely positive for a chord arc, zero for a full turn | the semi-axes, as the speed's bounds |
 //! | `Gate::EllipseSweepStraddle` | the same gap, where the two bounds disagree | the semi-axes |
@@ -230,7 +231,7 @@ pub(crate) mod scene {
     /// [`ARC_SCENE_RESOLUTION_RECOURSE`]'s lever for
     /// [`crate::ProfileError::EllipseBelowSceneResolution`].
     pub(crate) const ELLIPSE_SCENE_RESOLUTION_RECOURSE: &str =
-        "move the profile nearer the origin, or author the ellipse arc with smaller semi-axes";
+        "move the profile nearer the origin, or author the ellipse arc smaller or less slender";
 }
 
 /// The recourse of an ellipse whose semi-axes the tolerance cannot tell
@@ -356,11 +357,11 @@ pub enum EllipseCheck {
     /// A stored semi-axis is not definitely positive
     /// (`Gate::EllipseSemiAxis`): no carrier for a vertex to lie on.
     SemiAxis,
-    /// The start vertex does not lie on the stored carrier
-    /// (`Gate::EllipseStartOnCarrier`).
+    /// A vertex does not lie on the stored carrier
+    /// (`Gate::EllipseEndsOnCarrier`).
     OnCarrier,
-    /// The start, carried along the ellipse through the stored sweep,
-    /// does not land on the end vertex (`Gate::EllipseLanding`).
+    /// The stored sweep does not carry one vertex along the ellipse onto
+    /// the other (`Gate::EllipseLanding`).
     Landing,
     /// The stored sweep is not in 0 < |ΔE| < 2π, or, for a full turn,
     /// is not |ΔE| = 2π (`Gate::EllipseSweepRange`).
@@ -373,7 +374,7 @@ impl EllipseCheck {
     pub fn gate(self) -> Gate {
         match self {
             Self::SemiAxis => Gate::EllipseSemiAxis,
-            Self::OnCarrier => Gate::EllipseStartOnCarrier,
+            Self::OnCarrier => Gate::EllipseEndsOnCarrier,
             Self::Landing => Gate::EllipseLanding,
             Self::SweepRange => Gate::EllipseSweepRange,
         }
@@ -384,7 +385,7 @@ impl fmt::Display for EllipseCheck {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::SemiAxis => "a semi-axis is not positive",
-            Self::OnCarrier => "its start vertex is off its carrier ellipse",
+            Self::OnCarrier => "a vertex is off its carrier ellipse",
             Self::Landing => "its sweep does not carry its start vertex onto its end vertex",
             Self::SweepRange => {
                 "its sweep is not between zero and a full turn, or not a full turn where it is \
@@ -632,7 +633,9 @@ pub enum ProfileError {
         check: EllipseCheck,
     },
     /// [`ProfileError::ArcBelowSceneResolution`] of an ellipse arc
-    /// (`Gate::EllipseCarrierResolution`).
+    /// (`Gate::EllipseCarrierResolution`). A landing's magnitude counts
+    /// how many times faster the ellipse is at one vertex than at the
+    /// other, which a vertex's rounding grows by.
     EllipseBelowSceneResolution {
         /// The segment.
         at: SegmentRef,
@@ -3267,5 +3270,41 @@ mod ray_table_tests {
                 "ray {k}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod ellipse_containment_tests {
+    use super::{ProfileError, point_in_loop};
+    use crate::seg::{Consistency, Segment, build_seg};
+    use geom_core::{Band, Ellipse2, Point2, Tol, UnitVec2};
+
+    /// Containment in a loop with an ellipse arc is refused as unbuilt,
+    /// naming the loop asked about and the loop that holds the arc, each
+    /// in its own place. Asked here of `point_in_loop` itself: the pair
+    /// pass refuses such a profile before its containment.
+    #[test]
+    #[allow(clippy::panic)]
+    fn the_refusal_names_the_loop_that_holds_the_arc() {
+        let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
+        let ellipse = Ellipse2 {
+            centre: Point2::new(0.0, 0.0),
+            principal: UnitVec2::exact_x(),
+            semi_u: 2.0,
+            semi_v: 1.0,
+            sweep: 1.5,
+        };
+        let a = Point2::new(2.0, 0.0);
+        let segment = Segment::Ellipse(ellipse);
+        let arc = build_seg(a, ellipse.landing(a), segment, Consistency::Decide, band)
+            .unwrap_or_else(|e| panic!("a sound arc: {}", e.gate().key()));
+        let got = point_in_loop(Point2::new(0.0, 0.0), &[arc], band, 3, 7);
+        assert_eq!(
+            got,
+            Err(ProfileError::EllipseContainmentUnbuilt {
+                loop_index: 3,
+                against_loop: 7
+            })
+        );
     }
 }

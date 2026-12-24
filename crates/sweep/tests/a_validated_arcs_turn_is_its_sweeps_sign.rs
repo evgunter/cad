@@ -35,7 +35,7 @@ fn arc_reading(kind: &SegmentKind<f64>) -> Option<ArcReading> {
             },
             radials.map(|r| r.get()),
         )),
-        SegmentKind::Ellipse { .. } => panic!("no fixture here holds an ellipse arc"),
+        SegmentKind::Ellipse { .. } => profile::test_support::no_ellipse_arc(),
     }
 }
 
