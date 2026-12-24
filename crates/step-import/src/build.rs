@@ -967,8 +967,8 @@ fn analytic_pair(
 /// ([`geom_brep::crossing_section_circles`]), where the printed edge is an
 /// arc of one. **The edge is read on the circle before the circle is asked
 /// of**: each is one component of the pair's section, so a printed edge
-/// clear of them is another's, and the section readings answer it, whatever
-/// the band leaves open about the circle. They answer an edge too whose
+/// clear of them is another's, and the section readings answer it, as they
+/// do an edge on a circle that the walls clearly do not share. They answer an edge too whose
 /// distance from the circle has no bound, which is no evidence either way.
 fn section_circle(
     id: u64,
@@ -976,24 +976,27 @@ fn section_circle(
     (sa, sb): (&Surface<f64>, &Surface<f64>),
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Option<Curve3<f64>>, StepImportError> {
-    let nearest = geom_brep::crossing_section_circles(sa, sb, eps_band)
+    let nearest = geom_brep::crossing_section_circles(sa, sb)
         .into_iter()
-        .map(|crossing| (description_gap(spec, &crossing.circle), crossing))
+        .map(|crossing| (description_gap(spec, crossing.circle()), crossing))
         .min_by(|(a, _), (b, _)| a.total_cmp(b));
     let Some((gap, crossing)) = nearest.filter(|(gap, _)| gap.is_finite()) else {
         return Ok(None);
     };
-    match file.agree_at(id, Reading::EdgeOnDescription, gap) {
-        Ok(()) => match crossing.undecided {
-            None => Ok(Some(crossing.circle)),
-            Some(source) => Err(uncrossed(file, id, source)),
-        },
-        Err(StepImportError::Interpretation {
-            refusal: crate::interpret::Refusal::EvidenceMiss { .. },
-            ..
-        }) => Ok(None),
-        Err(undecided) => Err(undecided),
+    let on_it = file.agree_at(id, Reading::EdgeOnDescription, gap);
+    if let Err(StepImportError::Interpretation {
+        refusal: crate::interpret::Refusal::EvidenceMiss { .. },
+        ..
+    }) = &on_it
+    {
+        return Ok(None);
     }
+    let shared = crossing
+        .shared(eps_band)
+        .map_err(|source| uncrossed(file, id, source))?;
+    // An edge the file leaves undecided on it is refused only on a circle
+    // that the walls share.
+    shared.map(|circle| on_it.map(|()| circle)).transpose()
 }
 
 /// The two normals of a pair of planes; `None` for any other pair.
@@ -3038,6 +3041,16 @@ mod tests {
                 );
             }
         }
+        // Near the circle at the file's band, which the walls do not share.
+        let near = read(&arc(0.0, 0.25 + 3e-9), 1e4 * e);
+        assert!(
+            matches!(near, Ok(None)),
+            "near a circle of neither: {near:?}"
+        );
+        assert!(matches!(
+            read(&arc(0.0, 0.25 + 3e-9), 0.0),
+            Err(StepImportError::Interpretation { .. })
+        ));
         let on = arc(0.0, 0.25);
         assert!(matches!(read(&on, 0.0), Ok(Some(Curve3::Circle(_)))));
         assert!(matches!(
