@@ -610,12 +610,74 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
         }
     }
 
+    /// **How far `face` runs from this edge where the edge's own closed
+    /// curve is its whole boundary** (a disc on its rim, a sphere's cap or
+    /// the rest of the sphere, a tilted cut), from below; `None` for any
+    /// other face, which is not raised.
+    ///
+    /// **When the boundary is the whole curve.** The face has one loop, it
+    /// uses each edge of it once, and past every one of those edges lies one
+    /// and the same other surface. So the loop is a closed curve in the two
+    /// surfaces' meet. Of a plane and a cylinder, a cone or a sphere, where
+    /// the edge is an arc of a circle or an ellipse, that meet is the one
+    /// conic, so the loop is all of it, however many arcs it is cut into.
+    /// The body states each of these, so it is read alike at every scalar
+    /// and nothing is compared. An edge on a line or a spline is not raised.
+    ///
+    /// **How far it then runs.** The conic links the line through its centre
+    /// square to its plane once, so every surface it bounds meets that line,
+    /// flat or not and on either side. No point of the line is nearer the
+    /// conic than its centre is ([`oval_run`]).
+    ///
+    /// [`spanned`] answers for more faces, by counting how often the boundary
+    /// crosses a half-plane, on boundary pieces lifted out of the body. The
+    /// count is decided, which at a symbolic scalar freezes other readings,
+    /// so it is not asked here
+    /// (`work/embed/a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3.md`).
+    fn spanned_run(&self, face: FaceKey) -> Option<Lever<T>> {
+        let body = self.reader.body;
+        let kind = |key| body.get_surface(key).ok().map(|s| s.kind());
+        let own = body.get_face(face)?.surface;
+        let mut loops = 0;
+        let mut seen = std::collections::BTreeSet::new();
+        let mut across = None;
+        for (_, members, _) in body.proven_face(face).boundary_by_loop() {
+            loops += 1;
+            for member in members {
+                let BoundaryMember::Edge { edge, .. } = member else {
+                    return None;
+                };
+                if !seen.insert(edge.key()) {
+                    return None;
+                }
+                let [a, b] = edge_faces(body, edge.key());
+                let other = body.get_face(if a == face { b } else { a })?.surface;
+                if *across.get_or_insert(other) != other {
+                    return None;
+                }
+            }
+        }
+        let across = across.filter(|&key| loops == 1 && key != own)?;
+        use geom::SurfaceKind as K;
+        let quadric = |k| matches!(k, K::Cylinder | K::Cone | K::Sphere);
+        let one_conic = match (kind(own)?, kind(across)?) {
+            (K::Plane, k) | (k, K::Plane) => quadric(k),
+            _ => false,
+        };
+        let on_a_conic = matches!(self.carrier, Curve3::Circle(_) | Curve3::Ellipse(_));
+        (one_conic && on_a_conic).then(|| oval_run(self.carrier))?
+    }
+
     /// Each face's run from the edge's carrier
-    /// ([`WedgeReach::runs_from_edge`]), read once.
+    /// ([`WedgeReach::runs_from_edge`]), read once, a face the edge's own
+    /// closed curve bounds at that curve's centre ([`Self::spanned_run`]):
+    /// its stations all lie on the curve, and read no run.
     pub(crate) fn runs(&self) -> [Lever<T>; 2] {
         *self.runs.get_or_init(|| {
-            self.reader
-                .runs_from_edge(self.faces, self.carrier, self.interval)
+            let stations = self
+                .reader
+                .runs_from_edge(self.faces, self.carrier, self.interval);
+            [0, 1].map(|k| self.spanned_run(self.faces[k]).unwrap_or(stations[k]))
         })
     }
 
@@ -935,6 +997,17 @@ impl<'e, T: Decide> RimPieces<'e, T> {
     }
 }
 
+/// **How far a face that meets the centre line of the closed curve
+/// `carrier` lies on runs from that curve**, from below: the line's distance
+/// from it ([`geom_brep::centre_line`], which argues it), a circle's radius,
+/// an ellipse's smaller half-axis. `None` for a carrier with no centre.
+fn oval_run<T: Decide>(carrier: &Curve3<T>) -> Option<Lever<T>> {
+    if let Curve3::Circle(circle) = carrier {
+        return Some(geom_brep::face_run_lever(circle.radius()));
+    }
+    geom_brep::oval_clearance(carrier, geom_brep::centre_line(carrier)?)
+}
+
 /// The fixed vector of [`RimPieces::crosses_oddly`]'s half-plane.
 fn world_off<T: Decide>() -> Vec3<T> {
     Vec3::new(
@@ -949,14 +1022,13 @@ fn world_off<T: Decide>() -> Vec3<T> {
 /// and the face's boundary, `edges`, crosses a half-plane bounded by
 /// that curve's centre line an odd number of times, the face meets the
 /// line ([`RimPieces::crosses_oddly`]), and runs from the curve at least as far as
-/// the line stands from it ([`geom_brep::centre_line`], which argues
-/// it). `None` for any other face.
+/// the line stands from it ([`oval_run`]). `None` for any other face.
 pub(crate) fn spanned<T: Decide>(rim: &RimPieces<'_, T>, carrier: &Curve3<T>) -> Option<Lever<T>> {
     let line = geom_brep::centre_line(carrier)?;
     if !rim.crosses_oddly(&line)? {
         return None;
     }
-    geom_brep::oval_clearance(carrier, line)
+    oval_run(carrier)
 }
 
 #[cfg(test)]

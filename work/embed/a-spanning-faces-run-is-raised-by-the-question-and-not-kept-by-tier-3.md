@@ -47,3 +47,21 @@ withdraws `self_intersection_spans` as a decided name.
 
 The run's recipe itself is under question (PR 7673, what
 `[topology.tiers]` means by a face's run); this row waits on that.
+
+## What an edge's class reads (2026-12-24)
+
+PR 10099 reads an edge's class over the narrower face's run, so a disc's run
+of 0 came to matter to tier 3 itself: a rim's class was decided one way at
+`f64` and another over a box. The class's reader now raises the run of a face
+that the edge's own conic bounds whole (`EdgeReach::spanned_run`,
+`crates/topo/src/wedge_reach.rs`). It knows such a face by the body's
+structure: one loop, each edge used once, one other surface past all of them,
+and a plane and a cylinder, a cone or a sphere for the two. So it asks no
+count and freezes nothing. Both raises read the length from one place
+(`oval_run`).
+
+**What is left of this row.** The count (`spanned`) still answers for the
+faces that rule does not know: a rim on a torus or a spiric, one whose edges
+border several surfaces. And `Tier3Facts::edge_run` still keeps the stations'
+value for every face. It could take the rule's raise as it stands; that
+moves what the question is handed, and is not done here.
