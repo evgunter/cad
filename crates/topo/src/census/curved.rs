@@ -27,8 +27,8 @@
 
 use geom::Curve3;
 use geom_brep::curve_pair::{
-    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, MeetingKind, Meetings, Span,
-    SpanEnd,
+    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, MeetingKind, Meetings, Parting,
+    Sense, Span, SpanEnd,
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Real, Sign};
 
@@ -232,8 +232,8 @@ fn on_interior_reading<T: geom::StoresFoot>(
 /// and where that is known only from both sides (an ellipse, spiric or
 /// spline edge, whose bound from above can pass it many times over) the
 /// half carries both and the wedge acts only on a sign both read. The
-/// direction is [`edge_tangent_at`]'s. `Some(None)` where `q` is not on a
-/// curved edge's interior; `None` where a decision escalated or the edge
+/// direction is [`edge_tangent_at`]'s, and the foot's parameter comes first.
+/// `Some(None)` where `q` is not on a curved edge's interior; `None` where a decision escalated or the edge
 /// is not read (pushed). Its caller reads a straight edge's departure off
 /// the snapshot's direction first, so a straight edge never reaches it.
 pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
@@ -242,7 +242,7 @@ pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
     q: Point3<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
-) -> Option<Option<super::EdgeHalves<T>>> {
+) -> Option<Option<(T, super::EdgeHalves<T>)>> {
     let Some(tangent) = edge_tangent_at(body, e, q, band, errors)? else {
         return Some(None);
     };
@@ -256,7 +256,7 @@ pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
             let (carrier, span) = crate::straight_edge::carrier_read(body, e, curve);
             super::edge_halves(body, e, (&carrier, span), t, q)
         });
-    Some(halves.map(|halves| (geom_core::UnitVec3::squared(dir), halves)))
+    Some(halves.map(|halves| (t, (geom_core::UnitVec3::squared(dir), halves))))
 }
 
 /// An edge's unit tangent at a point, along its plus half
@@ -697,6 +697,128 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
         },
         |&(_, unread)| unread,
     )
+}
+
+/// **A curve as it runs by a corner's point**: its carrier over its span, and
+/// the point's parameter on it. The span is a spline's whole extent; any other
+/// carrier is read past it ([`about`]).
+pub(super) struct Course<T: Real> {
+    pub(super) curve: Curve3<T>,
+    pub(super) span: (T, T),
+    pub(super) at: T,
+}
+
+/// What two curves do about a point of both ([`about`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) enum About<T: Real> {
+    /// No touch's arc holds the point, so the curves' tangents there say
+    /// which side of each the other is on.
+    Tangents,
+    /// It is in the arc of this touch, which says the sides.
+    Touch(Parting<T>),
+    /// The two run along one curve there.
+    Along(Sense),
+    /// No reading decided which.
+    Undecided,
+}
+
+/// **What `a` and `b` do about a point of both**, read past the ends of
+/// either: a touch's arc is the carriers', and an edge can stop anywhere in
+/// it. So where the two are not proved at an angle
+/// ([`geom_brep::curve_pair::at_an_angle`]), the touches of the whole carriers
+/// are asked whether one's arc holds the point ([`touch_holding`]).
+///
+/// Whole carriers can refuse, or say nothing of the point, where the two edges
+/// lie along each other: the run is the spans' own to say.
+///
+/// Off the verdict log as [`meet_unlogged`] is, its escalations on it where
+/// nothing was decided.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; its escalations are the node's cue only where no reading decided the point"
+)]
+pub(super) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Band) -> About<T> {
+    use geom_brep::curve_pair::{at_an_angle, meet, meet_carriers};
+    let (sa, sb) = (Span::new(&a.curve, a.span), Span::new(&b.curve, b.span));
+    let read = || {
+        if at_an_angle(&sa, &sb, (a.at, b.at), band) {
+            return About::Tangents;
+        }
+        let rounds = (a.curve.period(), b.curve.period());
+        let whole = meet_carriers((&sa, a.at), (&sb, b.at), band);
+        let (points, shared, settled) = match &whole {
+            Ok(met) => (&met.points, met.shared, met.undecided.is_none()),
+            Err(refused) => (&refused.found, refused.shared, false),
+        };
+        if let (Ok(met), Some(sense)) = (&whole, shared)
+            && met.shares_a_run()
+        {
+            return About::Along(sense);
+        }
+        match touch_holding(points, settled, (a.at, b.at), rounds) {
+            Ok(Some(parting)) => return About::Touch(parting),
+            Ok(None) => return About::Tangents,
+            Err(Unplaced) => {}
+        }
+        match meet(&sa, &sb, band) {
+            Ok(met) if met.shares_a_run() => met.shared.map_or(About::Undecided, About::Along),
+            _ => About::Undecided,
+        }
+    };
+    geom_core::k_stats::unlogged_but_escalations("F54", read, |read| {
+        matches!(read, About::Undecided)
+    })
+}
+
+/// No touch's arc is decided to hold a point, and one may ([`touch_holding`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Unplaced;
+
+/// **The touch whose arc holds the pair `(s, t)`**, a point of both curves at
+/// its parameter on each, among `met`, the meetings of the two, `settled`
+/// where they are all of them; `rounds` the two periods. `None` where the
+/// point is decided out of every touch's arc.
+///
+/// The place is a sign and claims no length (`CensusRead::InTouchArc`): an arc
+/// ends where the curves stand past the band's escalation, so a point read on
+/// both is well within it or well out. It is within where either parameter is
+/// between that curve's ends of the arc, and out where both are out.
+///
+/// # Errors
+///
+/// [`Unplaced`]: the list is cut short, a meeting is undecided or at an end of
+/// a span, or a box of a parameter lies over an arc's end.
+pub(super) fn touch_holding<T: Decide>(
+    met: &[Meeting<T>],
+    settled: bool,
+    (s, t): (T, T),
+    (round_a, round_b): (
+        Option<geom_core::period::Period<T>>,
+        Option<geom_core::period::Period<T>>,
+    ),
+) -> Result<Option<Parting<T>>, Unplaced> {
+    let proved = |by: T| {
+        let by = Margin::sign_of(by);
+        geom_core::k_stats::proved(super::CensusRead::InTouchArc, by, "the other side is asked")
+    };
+    let mut open = !settled;
+    for m in met {
+        match m.kind {
+            MeetingKind::Touch { parting } => {
+                let inside = [
+                    parting.inside_first_by(s, round_a),
+                    parting.swapped().inside_first_by(t, round_b),
+                ];
+                if inside.iter().any(|&by| proved(by)) {
+                    return Ok(Some(parting));
+                }
+                open |= !inside.iter().all(|&by| proved(-by));
+            }
+            MeetingKind::Undecided | MeetingKind::AtEnd => open = true,
+            MeetingKind::Crossing | MeetingKind::Along => {}
+        }
+    }
+    if open { Err(Unplaced) } else { Ok(None) }
 }
 
 /// What a reader of two spans' meeting asks of it ([`meet_unlogged`]).

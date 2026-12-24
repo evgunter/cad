@@ -66,6 +66,7 @@ pub mod pose;
 pub mod span;
 mod tangent;
 mod walk;
+mod whole;
 
 pub use beside::{BesideRead, apart_past_ends};
 pub use kind::{Flank, MeetingKind, Parting};
@@ -81,6 +82,7 @@ pub use span::{
     SpanRefusal, place_nearest,
 };
 pub use walk::PairWalkRead;
+pub use whole::{at_an_angle, meet_carriers};
 
 use geom::CurveKind;
 use geom_core::decision::Escalation;

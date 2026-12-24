@@ -957,6 +957,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether two faces of the body on one cylinder overlap along its axis"
             }
             R::InTouchArc => "whether a point of an edge of the body is within the arc of a touch",
+            R::RaysAlike => "whether two edges of the body leave a point the same way",
             R::TouchNormal => {
                 "whether a face of the body faces the way the plane of a touch on it is read about"
             }

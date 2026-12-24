@@ -11541,6 +11541,11 @@ impl<T: Real> WedgeSide<T> {
         Self::along_side(dir, reach.into())
     }
 
+    /// The direction it leaves in.
+    pub(crate) fn dir(self) -> UnitVec3<T> {
+        self.dir
+    }
+
     /// The side's length, where it is one side's.
     pub(crate) fn reach(self) -> Option<SideLength<T>> {
         match self.length {
