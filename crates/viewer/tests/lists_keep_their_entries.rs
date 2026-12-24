@@ -1208,6 +1208,37 @@ fn a_list_read_elsewhere_is_not_emptied_by_a_combine_of_it() {
     }
 }
 
+/// **Another list of the `⊔` that is an operand loses nothing**: the result
+/// takes the `⊔`'s place there too, so a union of the `⊔` with a body that
+/// it lists leaves that list the volume it had, and a cut takes the body
+/// cut away and no more. Red if the list keeps the `⊔`, which gave the body
+/// up.
+#[test]
+fn another_list_of_a_list_takes_the_result() {
+    let tol = Tol::witness();
+    let (doc, [_, b, c, d]) = four();
+    let (doc, list) = listing(&doc, Bodies::Spelled(vec![one(b), one(c)]));
+    let (doc, other) = listing(&doc, Bodies::Spelled(vec![one(list), one(d)]));
+    let mut session = making(&doc, list.into());
+    let all = volume(B) + 2.0 * volume(D);
+    assert!(near(common::body_volume(&mut session, other, tol), all));
+    for (spec, stands) in [
+        (joined(&[list, b]), all),
+        (joined(&[b, list]), all),
+        (cut(list, b), all - volume(B)),
+    ] {
+        let what = format!("{spec:?}");
+        let op = combine(&session, spec);
+        let out = session.perform(op);
+        assert!(out.refusal.is_none(), "{what}: {:?}", out.refusal);
+        let made = out.made.expect("a result");
+        assert_eq!(session.committed_doc().upstream(other), [made, d], "{what}");
+        let got = common::body_volume(&mut session, other, tol);
+        assert!(near(got, stands), "{what}: {got} for {stands}");
+        assert!(session.perform(SessionOp::Undo).refusal.is_none());
+    }
+}
+
 /// **The product shows a body through a feature of its list**: the result
 /// goes to that list, and not to one that the product does not read. Red if
 /// the body goes from the product with the result nowhere in it.
