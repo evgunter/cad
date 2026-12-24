@@ -532,9 +532,10 @@ enum RingClosure<T: geom_core::Real> {
     Chord,
     /// A segment along an edge of this solid (the named operand), of
     /// both solids or of this one alone, reads no section on this side:
-    /// a planar face's island closes on its own plane, and a curved
-    /// face has nothing to close along, which is a join arm not yet
-    /// built.
+    /// a planar face's island closes on its own plane, a sphere's, a
+    /// cone's or a torus's by the edge's own curve where the edge bounds
+    /// that surface, and a cylinder's or a spline's is a join arm not
+    /// yet built.
     AlongEdge(Operand),
 }
 
@@ -4329,8 +4330,10 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
     // chord; a cylinder face's on a planar section
     // closes along its section plane on its chart, decided here, before
     // the curve is computed in the order it decides. An along-edge
-    // segment reads no section: a curved face there refuses typed,
-    // before any chord is computed.
+    // segment reads no section, but its curve is the edge's own: a
+    // sphere, cone or torus face the edge bounds is closed by it, as by a
+    // section's, and any other curved face refuses typed, before any
+    // chord is computed.
     enum RingFace<T: geom_core::Real> {
         Plane(Vec3<T>),
         Wall((Point3<T>, UnitVec3<T>)),
@@ -4364,9 +4367,20 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
                 ))?
                 .vec(),
         ),
-        RingClosure::AlongEdge(on) => match face_outward_normal(body, face) {
-            Some(normal) => RingFace::Plane(normal.vec()),
-            None => {
+        RingClosure::AlongEdge(on) => match (
+            face_outward_normal(body, face),
+            crate::ring_path::Quadric::of(surface()),
+        ) {
+            (Some(normal), _) => RingFace::Plane(normal.vec()),
+            (
+                None,
+                Some(
+                    crate::ring_path::Quadric::Sphere { .. }
+                    | crate::ring_path::Quadric::Cone { .. }
+                    | crate::ring_path::Quadric::Torus { .. },
+                ),
+            ) if on == operand && segment_bounds(body, segment, face) => RingFace::Quadric,
+            (None, _) => {
                 return Err(BooleanError::CurvedBooleanUnsupported {
                     operand: on,
                     face,
@@ -4441,6 +4455,15 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
     }
 }
 
+/// Whether the edge a segment runs along bounds a face on `face`'s own
+/// surface record, so its curve lies on `face`'s surface by the edge's
+/// record and by no margin read here.
+fn segment_bounds<T: Decide>(body: &Body<T>, segment: Option<EdgeKey>, face: FaceKey) -> bool {
+    let sides = segment.and_then(|edge| crate::readback::edge_sides(body, edge).ok());
+    let own = body.get_face(face).map(|f| f.surface);
+    sides.is_some_and(|s| [s.plus.surface, s.minus.surface].map(Some).contains(&own))
+}
+
 /// What [`choose_roles`] makes of a match on one solid before the
 /// segment's curve is computed: the role order, or the ring lane, whose
 /// order the run's winding decides.
@@ -4452,7 +4475,8 @@ enum RoleLane<T: geom_core::Real> {
     Decided((HalfEdgeKey, HalfEdgeKey)),
     /// A ring of the planar `face`, with its outward `normal`.
     Ring { face: FaceKey, normal: Vec3<T> },
-    /// A ring of the sphere, cone or torus `face`.
+    /// A ring of the sphere, cone or torus `face`, closed by the
+    /// segment's curve: a section's, or the edge's it runs along.
     QuadricRing { face: FaceKey },
     /// A ring of the cylinder, sphere, cone, torus or spline `face` a
     /// carried chord closes.
@@ -5511,11 +5535,17 @@ fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
 /// and a circle), so a long arc reads at its length and a closed chord,
 /// its two ends one point, reads as any other.
 ///
+/// Where that point lies inside an edge of `other` instead (a cap laid on
+/// a cap, whose chords run along the other's rim), the material beside it
+/// is the edge's wedge, and the direction is read against both of the
+/// edge's faces with the edge's convexity ([`wedge_side`],
+/// [`crate::edge_wedge()`]).
+///
 /// What reads nothing:
 /// - Zero, a region flush with `F` or tangent to it along the chord (a
 ///   graze, whose side is the second order's);
-/// - a point that no one face holds strictly inside, or any margin in
-///   band;
+/// - a point at a corner of `other`, or that no one face or edge holds,
+///   or any margin in band;
 /// - a null edge, a strut's scaffolding, which has no carrier and lies
 ///   on neither boundary;
 /// - a region normal the point's reading refuses (in band of its
@@ -5539,8 +5569,8 @@ fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
 /// a kernel defect; and where a chord's point reads definitely off the
 /// surface of the region it bounds. [`BooleanError::JoinDesync`] where
 /// the chord's edge, curve or region no longer resolves. And the walk's
-/// and [`holding_face_normal`]'s own.
-fn seam_germ_side<T: geom_brep::ScalarLanes>(
+/// and [`holding_side`]'s own.
+fn seam_germ_side<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     l: LoopKey,
@@ -5616,8 +5646,8 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
                 }
             };
             let into_region = crate::stands::inward(n_r, d.normalize());
-            let n_f = match holding_face_normal((other, other_is), mid, band) {
-                Ok(Ok(Some(n_f))) => n_f,
+            let held = match holding_side((other, other_is), mid, band) {
+                Ok(Ok(Some(held))) => held,
                 Ok(Ok(None)) => return Rung::Passes,
                 Ok(Err(why)) => {
                     return Rung::refused(why, HoldingUnread::refusal, |why| Err(why.aborted()))
@@ -5625,9 +5655,10 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
                 }
                 Err(e) => return Rung::Aborts(Err(e)),
             };
-            germ_side(
+            held_side(
+                other,
+                held,
                 into_region.map(Real::without_tangent),
-                n_f,
                 extent.without_tangent(),
                 band,
             )
@@ -5671,19 +5702,85 @@ fn germ_side<T: Decide>(
     }
 }
 
-/// What [`holding_face_normal`] read of the face holding a point: its
-/// normal at the scalar `V`, `None` where no one face holds the point,
-/// or the refusal carried.
-type HeldNormalRead<V> = Result<Option<Vec3<V>>, HoldingUnread>;
+/// **The side of a body a direction leaves a point of its edge to**, from
+/// the sides it leaves the edge's two faces to (`None`: a graze or a
+/// margin in band) and the edge's convexity, asked only where the two do
+/// not agree. To first order the material beside a convex edge is where
+/// both faces' insides meet, and beside a concave one where either lies.
+/// So at a convex edge one face's Out settles the direction and one
+/// face's In does not; at a concave edge one In settles it and one Out
+/// does not. An edge that is no decided crease (smooth, a cusp, in band)
+/// has only the sides both faces agree on.
+fn wedge_side(
+    [a, b]: [Option<SideCode>; 2],
+    convexity: impl FnOnce() -> Option<geom_brep::Convexity>,
+) -> Option<SideCode> {
+    if a == b {
+        return a;
+    }
+    let settles = match convexity()? {
+        geom_brep::Convexity::Convex => SideCode::Out,
+        geom_brep::Convexity::Concave => SideCode::In,
+    };
+    [a, b].contains(&Some(settles)).then_some(settles)
+}
 
-/// The outward normal at `q` of the one face of `other` that holds `q`
-/// strictly inside ([`crate::contain::face_placement_charted`]), a
-/// spline face's read at the in-trim foot that placement found
-/// ([`spline_held_normal`]), on the value channel: the foot is a place,
-/// and the normal is read to decide a side ([`germ_side`]); `Ok(None)`
-/// where no face does, or two do, or `q` lies on a face's boundary; and
-/// the refusal, carried ([`HoldingUnread`]), where a placement or the
-/// holding face's normal did not read.
+/// The side of `other` a direction `into`, levered by `len`, leaves a
+/// point of its boundary to: against the one face holding the point
+/// ([`germ_side`]), or against the wedge of the edge holding it
+/// ([`wedge_side`]), whose convexity is the whole edge's
+/// ([`crate::edge_wedge()`]).
+fn held_side<T: crate::props::AtRestPolicy>(
+    other: &Body<T>,
+    held: Held<T::Value>,
+    into: Vec3<T::Value>,
+    len: T::Value,
+    band: Band,
+) -> Option<SideCode> {
+    let of_face = |n_f| germ_side(into, n_f, len, band);
+    match held {
+        Held::Face(n_f) => of_face(n_f),
+        Held::Edge { edge, normals } => wedge_side(normals.map(of_face), || {
+            match crate::edge_wedge(other, edge, band) {
+                Some(geom_brep::WedgeVerdict::Crease { convexity, .. }) => Some(convexity),
+                _ => None,
+            }
+        }),
+    }
+}
+
+/// Where a point lies on a body's boundary, with the outward normals
+/// there at the scalar `V`.
+#[derive(Clone, Copy, Debug)]
+enum Held<V: geom_core::Real> {
+    /// Strictly inside one face.
+    Face(Vec3<V>),
+    /// Inside one edge, with its two faces' normals (one face's twice,
+    /// where the edge has it on both sides).
+    Edge {
+        edge: EdgeKey,
+        normals: [Vec3<V>; 2],
+    },
+}
+
+/// What [`holding_side`] read of the point: `None` where neither one
+/// face nor one edge holds it, or the refusal carried.
+type HeldRead<V> = Result<Option<Held<V>>, HoldingUnread>;
+
+/// What of `other`'s boundary holds `q`, by its placement in every face
+/// ([`crate::contain::face_placement_charted`]), with the outward normals
+/// there on the value channel, since they are read to decide a side
+/// ([`held_side`]):
+/// - the one face that holds `q` strictly inside, a spline face's normal
+///   read at the in-trim foot the placement found ([`spline_held_normal`]);
+/// - the one edge whose interior holds `q`, with both its faces' normals
+///   there ([`held_normal`]);
+/// - `Ok(None)` where nothing does, or `q` is at a corner, or two faces,
+///   two edges, or a face and an edge hold it: such a point is on two
+///   sheets of `other`, and one of them does not say where its material
+///   is;
+/// - the refusal, carried ([`HoldingUnread`]), where a placement or a
+///   holding face's normal did not read.
 ///
 /// # Errors
 ///
@@ -5695,13 +5792,14 @@ type HeldNormalRead<V> = Result<Option<Vec3<V>>, HoldingUnread>;
 ///
 /// Where the placement door answers that a face of `other` it walks is
 /// stale, as [`super::ops::place_witness`] does.
-fn holding_face_normal<T: geom_brep::ScalarLanes>(
+fn holding_side<T: geom_brep::ScalarLanes>(
     (other, other_is): (&Body<T>, Operand),
     q: Point3<T>,
     band: Band,
-) -> Result<HeldNormalRead<T::Value>, BooleanError> {
+) -> Result<HeldRead<T::Value>, BooleanError> {
     use crate::contain::{CurvedPlacement, FaceContainment, PlacementError};
     let mut held = None;
+    let mut on_edge = None;
     for (f, _) in other.faces() {
         match crate::contain::face_placement_charted(
             other,
@@ -5719,12 +5817,16 @@ fn holding_face_normal<T: geom_brep::ScalarLanes>(
                 CurvedPlacement::OffCarrier | CurvedPlacement::Trim(Some(FaceContainment::Out)),
                 _,
             )) => {}
-            Ok((
-                CurvedPlacement::Trim(Some(
-                    FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
-                )),
-                _,
-            )) => return Ok(Ok(None)),
+            // Every face is asked, so two edges that coincide, whose
+            // bodies' wedges are two, are seen and read nothing.
+            Ok((CurvedPlacement::Trim(Some(FaceContainment::OnEdge(edge))), _)) => {
+                if on_edge.replace(edge).is_some_and(|before| before != edge) {
+                    return Ok(Ok(None));
+                }
+            }
+            Ok((CurvedPlacement::Trim(Some(FaceContainment::OnVertex(_))), _)) => {
+                return Ok(Ok(None));
+            }
             Ok((CurvedPlacement::Trim(None), _)) => return Ok(Err(HoldingUnread::Trim)),
             Err(PlacementError::Door(super::ContainError::StaleFace(face))) => {
                 crate::contain::driver_face_stale(face)
@@ -5738,15 +5840,27 @@ fn holding_face_normal<T: geom_brep::ScalarLanes>(
             }
         }
     }
-    let Some((held, uv)) = held else {
-        return Ok(Ok(None));
-    };
-    match (held_normal(other, held, q, band, HOLDER_GONE)?, uv) {
-        (Err(HoldingUnread::Spline), Some(uv)) => {
-            spline_held_normal(other, held, uv, q, band).map(|n| n.map(Some))
+    let (held, uv) = match (held, on_edge) {
+        (Some(face), None) => face,
+        (None, Some(edge)) => {
+            let sides = crate::readback::edge_sides(other, edge)
+                .map_err(|_| BooleanError::JoinDesync { what: HOLDER_GONE })?;
+            let mut normals = [Vec3::zero(); 2];
+            for (n, side) in normals.iter_mut().zip([sides.plus, sides.minus]) {
+                match held_normal(other, side.face, q, band, HOLDER_GONE)? {
+                    Ok(read) => *n = read.map(Real::without_tangent),
+                    Err(why) => return Ok(Err(why)),
+                }
+            }
+            return Ok(Ok(Some(Held::Edge { edge, normals })));
         }
-        (n, _) => Ok(n.map(|n| Some(n.map(Real::without_tangent)))),
-    }
+        (Some(_), Some(_)) | (None, None) => return Ok(Ok(None)),
+    };
+    let normal = match (held_normal(other, held, q, band, HOLDER_GONE)?, uv) {
+        (Err(HoldingUnread::Spline), Some(uv)) => spline_held_normal(other, held, uv, q, band)?,
+        (n, _) => n.map(|n| n.map(Real::without_tangent)),
+    };
+    Ok(normal.map(|n| Some(Held::Face(n))))
 }
 
 /// **A spline holding face's outward normal at the in-trim foot `uv`
@@ -5818,7 +5932,7 @@ fn held_normal<T: Decide>(
 const HOLDING_OFF_SURFACE: &str =
     "a section chord's holding face reads it off the surface it was placed on";
 
-/// **Why [`holding_face_normal`] read no holding face's normal**: a
+/// **Why [`holding_side`] read no holding face's normal**: a
 /// placement of the point in a face of the other operand, or that
 /// face's normal, refused; or a curved face's trim the door does not
 /// read.
@@ -5970,8 +6084,24 @@ fn loop_roles(
 mod holding_rows {
     use geom_core::{Band, Point3, Tol};
 
-    use super::{HoldingUnread, held_normal, holding_face_normal};
+    use super::super::Operand as Side;
+    use super::{Held, HoldingUnread, held_normal, holding_side};
     use crate::face_normal::NormalAtError;
+
+    /// [`holding_side`] of a point no edge holds: the holding face's normal.
+    #[allow(clippy::type_complexity)]
+    fn held_face(
+        body: (&crate::Body<f64>, Side),
+        q: Point3<f64>,
+        band: Band,
+    ) -> Result<Result<Option<geom_core::Vec3<f64>>, HoldingUnread>, super::BooleanError> {
+        Ok(holding_side(body, q, band)?.map(|held| {
+            held.map(|held| match held {
+                Held::Face(n) => n,
+                Held::Edge { .. } => panic!("the point is inside a face: {held:?}"),
+            })
+        }))
+    }
 
     /// **A face whose normal does not read is told apart by why**
     /// ([`super::held_normal`], over [`crate::face_normal::NoNormalAt`]):
@@ -5979,7 +6109,7 @@ mod holding_rows {
     ///   (the region a chord bounds, under either `gone`): no normal arm,
     ///   a limit ([`HoldingUnread::Spline`]) the chord ladder passes. A
     ///   holding face is read at its placement's foot instead
-    ///   ([`super::holding_face_normal`], the rows below);
+    ///   ([`super::holding_side`], the rows below);
     /// - a face with no surface yet, and a key that resolves to no face
     ///   of the operand: a kernel defect (`JoinDesync`), saying which.
     ///
@@ -6045,7 +6175,7 @@ mod holding_rows {
 
     /// **A chord held strictly inside a spline face reads that face's
     /// outward normal at the in-trim foot its placement read**
-    /// ([`super::holding_face_normal`], over
+    /// ([`super::holding_side`], over
     /// [`crate::face_normal::spline_outward_normal_at`]): the dome's chart
     /// normal at `(¼, ½)`, square to both chart tangents there and leaning
     /// `−x`, away from the crown.
@@ -6065,7 +6195,7 @@ mod holding_rows {
         let tangent = |a: Point3<f64>, b: Point3<f64>| (b - a) / (2.0 * h);
         let s_u = tangent(dome().eval(u - h, v), dome().eval(u + h, v));
         let s_v = tangent(dome().eval(u, v - h), dome().eval(u, v + h));
-        let held = holding_face_normal((&body, Operand::A), q, band);
+        let held = held_face((&body, Operand::A), q, band);
         let Ok(Ok(Some(n))) = held else {
             panic!("a chord inside the dome reads its normal: {held:?}");
         };
@@ -6098,8 +6228,8 @@ mod holding_rows {
         );
         for (u, v) in [(0.25, 0.5), (1e-4, 0.5), (0.5, 0.5), (0.999, 0.001)] {
             let q = dome().eval(u, v);
-            let fwd = holding_face_normal((&body, Operand::A), q, band);
-            let rev = holding_face_normal((&reverted, Operand::A), q, band);
+            let fwd = held_face((&body, Operand::A), q, band);
+            let rev = held_face((&reverted, Operand::A), q, band);
             let (Ok(Ok(Some(a))), Ok(Ok(Some(b)))) = (&fwd, &rev) else {
                 panic!("({u}, {v}): {fwd:?} / {rev:?}");
             };
@@ -6123,7 +6253,7 @@ mod holding_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let (body, _) = domed_cube();
         let q = dome().eval(0.3, 0.7) + geom_core::Vec3::new(0.0, 0.0, band.zero() * 0.5);
-        let held = holding_face_normal((&body, Operand::A), q, band);
+        let held = held_face((&body, Operand::A), q, band);
         assert!(matches!(held, Ok(Ok(Some(n))) if n.z > 0.0), "{held:?}");
     }
 
@@ -6195,7 +6325,7 @@ mod holding_rows {
     fn a_chord_held_at_a_cones_apex_refuses() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let (body, _) = crate::test_support_fixtures::cone_cap(0.5, 1.0, Tol::witness());
-        let held = holding_face_normal((&body, super::Operand::A), Point3::origin(), band);
+        let held = held_face((&body, super::Operand::A), Point3::origin(), band);
         assert!(
             matches!(
                 held,
@@ -6240,7 +6370,7 @@ mod holding_rows {
         let off = zero / 2.0;
         let fine = Band::new(off / 50.0, off / 5.0).unwrap();
         let (body, _, end) = half_disc_cap(off, tol);
-        let held = holding_face_normal((&body, Operand::B), end, fine);
+        let held = held_face((&body, Operand::B), end, fine);
         let Ok(Err(why)) = held else {
             panic!("the arc end's placement refuses: {held:?}");
         };
@@ -6280,7 +6410,7 @@ mod holding_rows {
                 Point3::new(1.0, 1.0, 0.0),
             ),
         );
-        let held = holding_face_normal((&body, Operand::A), Point3::new(0.0, 0.5, half), band);
+        let held = held_face((&body, Operand::A), Point3::new(0.0, 0.5, half), band);
         assert!(
             matches!(&held, Ok(Err(why @ HoldingUnread::Trim))
                 if why.refusal() == Ok(geom_core::ladder::Refusal::Limit)),
@@ -6292,7 +6422,7 @@ mod holding_rows {
             1.0,
             tol,
         );
-        let held = holding_face_normal(
+        let held = held_face(
             (&block.body, Operand::A),
             Point3::new(0.5, 0.5, 1.0 + half),
             band,
