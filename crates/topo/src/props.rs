@@ -64,7 +64,9 @@ use crate::live::{AreaLoops, AreaMiss, CycleLoop, FaceView};
 use crate::shell::{ShellError, Shelled};
 use crate::validate::ValidationError;
 
-/// Exact-B-rep integral properties of a body.
+/// Exact-B-rep integral properties of a body: the sum of its solids' own
+/// (DESIGN `[topology.amounts]`), so material or a wall that two solids
+/// share counts in both. The measure of the merged material is the union's.
 ///
 /// A face with a closed form contributes it, evaluated at the scalar;
 /// a curved-CUT face (M5 PR 11) contributes a **certified quadrature
