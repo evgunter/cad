@@ -248,7 +248,7 @@ fn a_radial_hole_through_the_tube_builds_at_its_volume() {
         ("off the axis", (1.0, 3.0), (0.1, 0.15)),
     ] {
         let r = rod(x, (h, e), 0.2);
-        let report = topo::test_support::no_event_section_report(&d, &r, tol)
+        let report = topo::test_support::no_event_section_report(&d, &r, &[], tol)
             .expect("the section pass runs");
         assert!(!report.is_empty(), "{what}: the certificate is asked");
         for (_, _, v) in &report {
