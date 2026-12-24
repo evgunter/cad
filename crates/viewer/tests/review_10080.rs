@@ -69,7 +69,7 @@ mod driven {
         d.key(Key::Tab, Modifiers::NONE).expect("pressed");
     }
 
-    /// A path of four steps with circles under it, its last but one's menu
+    /// A closed path of four steps with circles under it, its last but one's menu
     /// open, and where its `Move earlier` lies over loop 1's `Remove loop`.
     fn menu_over_a_losing_button(label: &str) -> (Driver, Pos2) {
         let adds = [
@@ -83,6 +83,11 @@ mod driven {
             "Add step",
         ];
         let mut d = profile(label, Vec2::new(1400.0, 1000.0), &adds);
+        // Closed, so that nothing is said between its rows and loop 1.
+        d.click("point", 2).expect("the last step's target");
+        click(&mut d, "Start (close)");
+        d.move_to(Pos2::ZERO);
+        d.settle().expect("settles");
         d.click("\u{2630}", 2).expect("the step's handle");
         let place = |d: &Driver, text: &str, nth: usize| {
             (d.screen().iter())
