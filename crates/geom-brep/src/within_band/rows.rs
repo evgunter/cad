@@ -1,7 +1,7 @@
 //! Rows of the within-band reader ([`super::read`]) and of the pose's
 //! `Lies`, which is the reader's.
 
-#![allow(clippy::unwrap_used, clippy::print_stdout)]
+#![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout)]
 
 use crate::within_band::WithinBandRead;
 use geom::{Curve3, Surface};
