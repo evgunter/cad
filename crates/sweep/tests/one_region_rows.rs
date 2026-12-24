@@ -526,9 +526,11 @@ fn a_cone_band_refuses_a_window_beyond_its_rim() {
 /// against the face's outer loop: the honest window over tube angles
 /// `±0.2` raises no region finding, and the misplaced one over
 /// `[0.6, 0.8]`, past the rim at `0.41` and short of the apex at `1.05`,
-/// is refused on the sheet face. (The volume lane reads no ring on a
-/// curved face, so only the region arm's findings are compared.) Red if
-/// tier 3 reads a sheet face's cycles wrongly, or leaves them unread.
+/// is refused on the sheet face. No volume lane reads a ring on a
+/// spindle's sheet, so the honest one's only finding is
+/// `RingOnCurvedFace` on it. Red if tier 3 reads a sheet face's cycles
+/// wrongly, or leaves them unread, or if the volume walk hands a ringed
+/// sheet to a lane that reads one loop.
 #[test]
 fn a_lemon_band_refuses_a_window_beyond_its_rim() {
     let h = 0.4_f64;
@@ -562,6 +564,17 @@ fn a_lemon_band_refuses_a_window_beyond_its_rim() {
         region_findings(&honest),
         [],
         "the window in the face validates"
+    );
+    let honest = topo::validate_geometric(&honest, tol()).expect_err("no volume lane");
+    assert!(
+        matches!(
+            honest.as_slice(),
+            [ValidationError::VolumeUncomputable {
+                source: topo::MassPropsError::RingOnCurvedFace { face: f },
+                ..
+            }] if *f == face
+        ),
+        "the ringed sheet's volume is refused by name: {honest:?}"
     );
     let errors = region_findings(&misplaced);
     assert!(
@@ -826,7 +839,7 @@ fn a_torus_face_refuses_a_ring_off_it_or_inside_another() {
 
 /// **The same at the certified scalar.** Two windows apart on the torus
 /// face were refused here once (`CycleSideUndecided`,
-/// `bool_torus_region_component` over `[-1.38, 2.37]`): a meridian leg
+/// `topo::TorusRegionRead::Component` over `[-1.38, 2.37]`): a meridian leg
 /// from one window's corner has a root at its own start on the plane of
 /// the other's parallel, and the torus door unwound it onto the branch of
 /// a whole turn about `π`, whose cut that root straddles

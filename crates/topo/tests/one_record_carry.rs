@@ -676,7 +676,7 @@ fn vertex_pairs_at(out: &BooleanBody<f64>, p: Point3<f64>) -> Vec<Vec<Backing>> 
 /// minted vertices are one point, which names two cells of the carried
 /// body; the reduction's own decisions name a tool corner on each edge,
 /// and say nothing of the heights agreeing. Red when the door's decision
-/// is skipped (`bool_carried_minted_meeting`): the pair then cites the
+/// is skipped (`BooleanOpsRead::CarriedMintedMeeting`): the pair then cites the
 /// record and the two corner decisions alone.
 #[test]
 fn two_cutters_meeting_on_a_recorded_touch_cite_the_doors_decision() {
@@ -824,7 +824,8 @@ fn a_record_on_a_cell_an_offset_trims_is_re_read() {
     let side = face_on(&base.body, 0, 4.0);
     let mut moved = topo::Body::clone(&base.body);
     let outcome =
-        topo::replace_face_offset(&mut moved, side, -0.5, tol()).expect("the side moves in");
+        topo::replace_face_offset(&mut moved, side, -0.5, tol(), geom_core::WorkAllowance::ONE)
+            .expect("the side moves in");
     let rest = outcome
         .carry_contacts(
             base.contacts(),

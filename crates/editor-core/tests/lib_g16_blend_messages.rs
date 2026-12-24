@@ -58,7 +58,7 @@ fn msg_of(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> String {
         Tol::witness(),
     );
     match crate::fixture::own_failure(&ev, node) {
-        Some(e) => e.kind_spoken(doc).to_string(),
+        Some(e) => e.kind_spoken(doc, &ev).to_string(),
         None => panic!("expected a refusal, got {:?}", ev.stand(node)),
     }
 }
@@ -113,7 +113,7 @@ fn the_fillets_selection_refusal_is_byte_frozen_and_the_op_row_prefix_pinned() {
         "resolve",
         "this fillet's edge 0 no longer resolves in this evaluation: the recorded reference \
              disagrees with the recipe as it stands on the derivation path (Extrude {cube}'s \
-             payload differs). Recourse: rebind it",
+             definition differs). Recourse: rebind it",
     )];
     let (_, cube) = cube_doc();
     let cube = test_utils::refusal::tag(cube.0.digest());

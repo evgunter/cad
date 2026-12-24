@@ -577,7 +577,7 @@ fn a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew() {
 /// census reads two spans' meetings with each end on a shared stored
 /// vertex named that vertex (`topo`'s `census::curved::joined`, over
 /// `geom_brep::curve_pair::Span::joined`), and the seam's end against a
-/// cap reads its side in band too (`curve_pair_span_end_side`, margin
+/// cap reads its side in band too (`geom_brep::SpanRead::EndSide`, margin
 /// `-9.99999e-6` against the same `1e-5`): the same seam against the same
 /// caps, read at the vertex the two edges share. Off the seam, at
 /// `x = 0.45` or `0.55`, tier 3′ passes. At the other ε every op refuses
@@ -619,7 +619,7 @@ fn a_tipped_rod_on_the_drums_seam_escalates_its_census_in_band() {
                 matches!(e, topo::ValidationError::CensusEscalated { .. })
                     && (said.contains(geom::CarrierRead::PieceClear.key())
                         || said.contains(geom::CarrierRead::Gap.key())
-                        || said.contains("curve_pair_span_end_side"))
+                        || said.contains(geom_brep::SpanRead::EndSide.key()))
             }),
             "{} | {op}: tier 3′ escalates the seam against the caps alone: {escalated:?}",
             pose.label
@@ -684,9 +684,10 @@ fn cut_and_tipped(
 /// `ulp(far) ≈ far·2⁻⁵²`, so a residual between two points evaluated
 /// there can read a whole ulp of rounding, and past `far ≈ 2⁵²·zero` no
 /// stored datum certifies within the zero band. At 1 km that ceiling is
-/// `2.2e-13` m, above the least ε a run admits
-/// (`geom_core::tolerance::EPS_MIN`, ≈ 2.0e-13 at K = 10), so at an
-/// admitted ε below it the 1 km pose stands down.
+/// `2.2e-13` m, below the least ε a run admits
+/// (`geom_core::tolerance::EPS_MIN`, ≈ 1.37e-12 at K = 10), so every
+/// admitted ε runs the 1 km pose; the filter stands a pose down only past
+/// that ceiling.
 #[test]
 fn a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings() {
     const R: f64 = 0.5;
@@ -734,19 +735,10 @@ fn a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings() {
 /// tip of [`a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings`].
 #[test]
 fn a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures() {
-    // Pinned red: the rod's volume escalates in band
-    // (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[1e-12],
-        "the rod tipped 30°",
-        &[
-            "the tipped rod is not a finished body",
-            "VolumeUncomputable",
-            "props_cylinder_circle_off_axis",
-        ],
-        a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures_row,
-    );
+    // Pinned red at ε = 1e-12, where the rod's volume escalated in band
+    // (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12.md`);
+    // that ε is below the floor, and at the least ε the rod measures.
+    a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures_row();
 }
 
 /// The row [`a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures`]
@@ -838,7 +830,7 @@ fn seams_on_the_walls(axis: Vec3<f64>, theta: f64) -> Pose {
 /// about `(0.5, 0.5, 0)`, so each axis's foot of its centre levers the
 /// tip by `√2/2 + √3/2 ≈ 1.57`. Tipped `2.15·zero / 3.2` about `x` or
 /// about `y`, the tip reads about `1.06·zero` there, in the band, and
-/// every op escalates `cc_axes_parallel` as the axes' own decision, whose
+/// every op escalates `geom_brep::CcDecision::Parallel` as the axes' own decision, whose
 /// lever is a turn; the seams' corners move by the tip times `√2`,
 /// `0.95·zero`, inside the zero band, so their overlap decides first
 /// (at `3·zero / 3.2` it read `1.33·zero` and escalated ahead). Tipped `1.5·zero / 3.2`, it reads `0.74·zero` across the
@@ -881,12 +873,10 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
         let tipped = seams_on_the_walls(axis, 2.15 * zero / 3.2);
         for (op, r, _) in tipped.runs() {
             let axes_angle = matches!(
-                &r,
-                Err(e @ BooleanError::Escalated {
-                    decision: topo::BooleanDecision::CylinderAxes,
-                    diag,
-                }) if diag.predicate == Some("cc_axes_parallel")
-                    && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
+                r.as_ref().err().and_then(|e| Some((e, e.escalated()?))),
+                Some((e, (topo::BooleanDecision::CylinderAxes, diag)))
+                    if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased())
+                        && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
             );
             assert!(
                 axes_angle || !witness && matches!(&r, Err(BooleanError::Escalated { .. })),
@@ -1015,7 +1005,7 @@ fn one_face_walls(az: f64, theta: f64) -> Pose {
 /// order; tipped `0.6·zero`, read across the operation's region (the
 /// ball about the boxes' overlap, `[0.2, 1] × [−1, 1] × [−0.3, 0.3]`,
 /// which levers it by `0.6 + √1.25 ≈ 1.72`), the tip reads `1.03·zero`,
-/// in the band, and every op escalates `cc_axes_parallel` as the axes'
+/// in the band, and every op escalates `geom_brep::CcDecision::Parallel` as the axes'
 /// own decision, its lever a turn.
 #[test]
 fn one_face_walls_read_their_axes_as_an_angle() {
@@ -1034,12 +1024,10 @@ fn one_face_walls_read_their_axes_as_an_angle() {
         for (op, r, _) in tipped.runs() {
             assert!(
                 matches!(
-                    &r,
-                    Err(e @ BooleanError::Escalated {
-                        decision: topo::BooleanDecision::CylinderAxes,
-                        diag,
-                    }) if diag.predicate == Some("cc_axes_parallel")
-                        && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
+                    r.as_ref().err().and_then(|e| Some((e, e.escalated()?))),
+                    Some((e, (topo::BooleanDecision::CylinderAxes, diag)))
+                        if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased())
+                            && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
                 ),
                 "{} | {op}: {:?}",
                 tipped.label,

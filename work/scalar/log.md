@@ -2147,8 +2147,85 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **10104**: the reviewer's fuzz of 1,722 ops is on its rows branch, for the lane to run on the fix.
 - Filed to ONEROUND: a plain build of `topo` warns twice since PR 9907 (P3).
 
+## 2026-12-23 15:47Z — reading the whole span refuses 37 of 288 newly, and the lane cuts it by proof
+
+- **The tilted cut's repair**: the lane measured the first of three doubts and it is real. With the window gone, a member that the pass cannot read far along the span refuses a crossing that is well inside the face: 37 of 288 poses at `f64` and at a point `Interval`, and up to 132 over boxes. No fault reached it. The repair: an end of the span moves in by halves for as long as `until` proves that the span has left the surface before it. That rests on proofs and on no undecided probe, and it leaves nothing on the log. PR not open yet.
+- The gather's red needs nothing of this unit: main's 10119 closed it.
+- **Every stored meeting keeps its tangent**: read ahead of its PR. The tangent is kept at the source. Two questions asked: the Gauss-Newton step beside a gap within the band at a small angle, and whether the pierce's stored point is still the same bits.
+- Both review briefs are written.
+
+## 2026-12-23 16:04Z — Ev answers PR 10110: yes to 2, and a stated tolerance for 1
+
+- **2, a value on the allowed side of its limit**: yes ("good catch"). Its unit, `a-value-on-the-allowed-side-of-its-bound-gets-no-verdict` (P1; letter M, SINGLE, FULL tier; the draw is taken at the review's dispatch), is dispatched. It leaves the volume door alone.
+- **1, a volume at its limit**: Ev asks how much room the proposal grants a thin sheet, and suggests that whoever makes the claim states a volume tolerance, each claim its own. The room was 2ε over the thickness: one part in 50,000 for paper, a fifth for the thinnest sheet that the kernel accepts, and it was granted without a word. So the text and the body are rewritten to Ev's rule: the claim holds if no movement of the boundary within ε takes the volume past the limit by more than the claim's tolerance, fails if every such movement does, and otherwise the kernel cannot say and names the least tolerance that would hold. Nothing is held against ε as a mean thickness any more, and the range is read alone, as a sign's is. Put back to Ev to confirm, with the two things added to Ev's sentence named.
+- The designers had both turned down a stated allowance. Each reason goes once the answer names the number that would do. They have not weighed the new version.
+
+## 2026-12-23 16:23Z — PR 10110 merged; the loop's rule loses its ten times ε; 10129 in review
+
+- **PR 10110 merged** (`35e8d240a0d`). Ev on the rewritten rule for a volume: "looks great!". Its build is dispatched: `scalar/a-claim-on-a-volume-states-its-tolerance` (P1; letter M, SINGLE, FULL tier; the draw is taken at the review's dispatch).
+- **PR 10034 (which way a loop turns)**: Ev asks why a strip 5ε wide should refuse, when no movement within ε flips it. It should not. The ten times ε came from the census's number for two edges being one place, which is another question, and it contradicted the clause's own first sentence. The rule is now: read wherever no movement within ε could reverse the turn, by the area's range widened by ε times the loop's length and read alone, as a volume's is. So a strip reads from a little over 2ε, and slabs exactly Kε thick need no change. The designers have not weighed this change, and the body says so. The shell's reader has the same K in Ev's own words on PR 5119: noted on `a-shells-role-inside-an-operation-falls-to-its-volume-where-two-faces-touch`.
+- **PR 10129 (every stored meeting keeps its tangent) is in review** at `9f2217b60ce`. My doubt about the crossing's step was right: it was off by up to 5% at a gap, and the full second-order step is in.
+- **PR 10086**: merged with main here, 13,045 of 13,046 and 35 of 35 parity rows. The one red is a row that matches `EndGap::Measured` alone, where main now sends that loft through the spline lane. With its lane.
+- One designer's session is not asked again on either changed rule: both changes loosen the rule to what its own text already said.
+
+## 2026-12-23 16:33Z — the volume door's bound, the allowed side's shape, 10104's fix read
+
+- **A claim on a volume**: the bound that the brief proposed, a fixed factor on ε·A, is false of bodies that the gate accepts (the lane found a hair that changes by 2.645·ε·A, and thinner ones do worse without limit). Approved in its place: a true bound, faces by their curvature or by a cone about each cell's normals, edges and lone vertices by tubes and balls. The clause's *Today's means* already asks for a bound, so nothing goes to Ev.
+- **A value on the allowed side**: the shape is approved, a door that answers Holds or Fails and logs that answer as one sign by every path, so that a box about a witness certifies as one leaf.
+- **PR 10104's fix pass** is read up to `38085cb7083`: the place rule is what was asked. Owed before the re-read: on a cylinder wall the text allows the arc to stand √(2rε) from the ruling, and either the chord's endpoint gate rules that out or it is a hole.
+- **PR 10086**: its one red was a fault in its own row; the lane fixes that row and one more, and merges main.
+
+## 2026-12-23 17:11Z — the tilted cut in review, main's doc links mended, 10104's wall answered
+
+- **PR 10148 (the tilted cut's repair) is in review** at `fc8ea0e28a5` (P1; letter M, SINGLE, FULL tier). Reading the whole span refused 37 of 288 poses newly. Now each end of the part that is read is a point decided off the surface, found by doubling away from the crossing, and none of the 288 is refused at `f64` or over any box tried. The search is off the log, under a ledger row of its own (F60), since no answer rests on where an end lands. It closes the nightly's boolean-twins row too, the fifth red that 9799 left on main.
+- **PR 10142 merged** (`97d439353e4`): four doc links and a test header in `editor-core` named a function by its old name, and main's doc gate was red.
+- **PR 10129**: its hosted run at the frozen head is red in rows of its own, whose constants were fitted to the default ε, and in tests over the fast set's time bar. The lane has the fix ready and pushes it with the review's findings.
+- **PR 10086**: merged with main at `ea91a2d2893`, the unit's change compared before and after the merge. Its checks run here, and its lane reads the tilted cut against main.
+- **PR 10104's wall question is answered**: the certificate pins the closing arc's two ends to the ruling's, and along the arc the azimuth goes one way, so a chord off the ruling refuses. A row holds six planes. Owed before the re-read: the merge list, the count at three ε, and which check fails on the 50 drum results that newly build and are not tier 3′.
+- **A value on the allowed side**: the door and its two callers are built. Asked: one sign on the log for one answer, with a row over a box that reaches the limit.
+
+## 2026-12-23 18:07Z — PR 10086 merged; the tilted cut and the stored tangent reviewed; the volume door has a PR
+
+- **PR 10086 merged** (`9041e5ac76b`): a certificate's limb bounds are `f64`. Run here on its head merged with main: 13,018 of 13,018 in `geom`, `geom-brep`, `topo` and `sweep`, 35 of 35 parity rows, and 3,936 of 3,936 in the four crates that depend on them. The four tilted-cut rows are red on it as on main, and PR 10148 mends them. The merge with the newest main was compiled and linted, and not run again.
+- **PR 10148 (the tilted cut) is reviewed: approve with fixes.** No wrong side of the trim and no wrong certificate in 4,668 and 1,080 box readings. Two rows are red (a slow census that still lists a deleted function, and a new row at ε 1e-6), and no row held any longer that a meeting past a crossing's own stretch is dropped. The reviewer's row holds it. Asked besides: the walk that finds the part's ends steps from the band, so that what is recorded at a crossing does not depend on where the edge ends. If the walk changes, the same reviewer reads it.
+- **PR 10129 (every stored meeting keeps its tangent) is reviewed: approve with fixes**, four minor findings and none major. My own question found one more: `meet` can hand out a point inside the escalation ring of a shallow crossing, where the tangent is off by up to 5.4e-4. Approved: read the tangent after one Newton step, with the point left where it is.
+- **PR 10159 is the volume door**, a draft whose lane still owes its mutants, the gates and the rows at three ε. I read its argument for the bound and found no gap.
+- **What the fast sets do not hold**: rows that read names or counts out of source are in the slow set. PR 10148's red census is one, so a unit runs those of the crates that it touches before its review. On main at `1e3dde8e245` three of them were red: the recourse roster (mended by PR 10163), the foot-seed list, which held one entry twice (open PR 10143 mends it), and the public-surface gate (GREEN's row).
 - 2026-12-23 (BOXFINISH's boxed-loft lane) Filed `main-red-a-boxed-circle-refuses-its-own-profile-where-its-radius-moves-by-a-tenth` (P1): since PR 10043 a circle whose radius moves by 9 % of itself refuses its own profile at `ArcSpan`, and three slow rows are red; the row says what closes it.
 
+## 2026-12-23 18:55Z: main's two `editor-core` reds were PR 10043's; PR 10148's fixes are read; one PR of CLEAR's is folded in
+
+- **PR 10177 mends a regression of ours.** `arcs_lie_along` (PR 10043) read the second arc's middle against the first arc's span, and over a box of radii that margin takes the radius twice, so the two halves of a disc were undecided from about a tenth of the radius up. Two arcs that turn the same way stand on opposite sides of their chord, so they are no longer asked. That is the repair that BOXFINISH's boxed-loft lane proposed in the row it filed; the orchestrator's own first try, the distance between the two middles, was measured as no better on a crescent. Four slow rows turn green (two of `editor-core`, two of `sweep`). The orchestrator's own work, not drawn.
+  - **Class:** a question that PR 10043 put to every circle was tested at boxes only in its own crate. A unit that adds a decision to every document of a kind owes a drive over a box of that kind.
+- **PR 10148:** the band-stepped walk that the orchestrator asked for was measured, and it is worse: 36 poses that answer today refuse. So `part_about` stays, there is no second review, and the orchestrator read the fixes at `b36907d5486` and accepts them. Two more rules that no row held were found by running every Mutant line. Two rows filed (P2). The list for the merge runs.
+- **PR 10104:** frozen at `ea9289ea5b8`; the same reviewer reads it again.
+- **PR 10173** (the allowed side of a limit) is open. CLEAR's PR 10161 builds the clearance half of it with a helper of its own; the lane merges that branch and puts `k_stats::decide_bound` in the helper's place. The orchestrator's request for one logged sign per answer is withdrawn: an assertion's rows are in no leaf's certificate (`drive.rs`, `certifying_vector`).
+- **PR 10159** (a claim on a volume) owes its frozen head. **PR 10129**'s fix pass reads no enclosure miss, from 424.
+
+## 2026-12-23 19:30Z: which way a loop turns is approved and merged; the reader is dispatched
+
+- **PR 10034 merged** (`c027ca6f00f`). Ev on the corrected rule: "looks good!". The fork's record is complete.
+- **Unit 2, the reader on a plane, is dispatched**: `scalar/a-loops-turn-is-read-off-a-ray-then-its-area` (P1; letter H, tier DUAL, since every operation that builds a face will go by it; the draws are taken at the reviews' dispatch). It reports on two questions first: what proves that no movement within ε reverses a loop, and what a ray owes to that proof. Given to it to check: a point that the loop winds round, and that lies ε or farther from it, is such a proof, and a loop with none can be reversed. If that holds, an area above ε times the length is enough for a simple loop, less than the row asks.
+- **PR 10148 (the tilted cut) had one defect left, which the review, its author and I all missed.** BOXFINISH's orchestrator named it on the PR: `editor-core`'s slow `revalue` rows have been red since PR 9799. The search for the ends of a crossing's part ran under `k_stats::detached`, which leaves the symbolic layer's own decision log standing, so the probes were still questions of the node there. It runs under `k_stats::trial` now and only the chosen point's index leaves it. A fast row holds it, red with `detached` back. About ten other sites drop a reading under `detached` alone: a P3 row of that PR lists them.
+- **PR 10104 (the run that folds back) was read again, and is not mergeable yet.** The reviewer found that main builds two seeds (5564 and 5333 of the slab family) that the branch refuses: a run whose edges are left over after the pairs go, and which still bounds nothing. My ruling: where the area reads zero, and only there, ask the run's width. If every corner stands within ε of the chord, the run bounds nothing and the record orders it. Else it refuses, since two lobes that cancel read zero as well.
+- **PR 10177** (my repair of PR 10043's regression) also takes away the decision that made `revalue_cut_cylinder` red on main, and closes GREEN's row for it.
+
+## 2026-12-23 19:41Z: PR 10177 merged; the loop reader's two questions are answered
+
+- **PR 10177 merged** (`5f11328b7a9`): five rows that were red on main pass, the four over boxed circles and `revalue_cut_cylinder`. CLEAR (PR 10161) and BOXFINISH (PR 10148) are told.
+- **The loop reader** (unit 2 of the loop's turn): its lane found that a ray's two crossings being definitely apart does not prove a turn, since two edges shallow to the ray can stand much closer than their crossings. It builds the proof itself: a point that the loop winds round and that every edge stands ε or farther from, looked for by stepping across the loop off its edges, and the area where none is found. The words of DESIGN's "today's means" change with its PR; the rule in front of them does not. For a simple loop that point is exactly the rule: with no such point, each point of the loop can go to the centre of the inscribed disc that touches it, and just past it, by less than ε, and the loop has turned over. The lane checks that argument.
+
+## 2026-12-23 20:04Z: Ev's four answers on a reached cap; its first unit is dispatched
+
+- **PR 10010 merged** (`3fdf2224929`): yes to all four. Ev on the factor: "a shared pool is fine and may be better; it's totally legitimate for whether a face runs out of budget to depend on how much budget was used before it started". That was my only reason against a pool, and it was wrong by the PR's own second decision. The text allows one, and weighing it is unit 8 on the row, after unit 2's runs. No question of the program waits on Ev now.
+- **Unit 1 is dispatched**: `scalar/a-reached-cap-is-a-class-of-its-own` (P1; letter M, tier DUAL, since the standing and the argument are the pattern for every later cap; the draw is taken at the first review's dispatch). Asked of it beside the design: what a stored refusal does when the same document is run again at a higher factor.
+- **`revalue_boss_union_apart_to_its_parting`** compares 2,954 decisions where its pin says 2,948. The six are PR 10043's: the boss's circle is three arcs, and a loop of three asks whether the corner opposite each edge lies on it, two decisions an edge. They are the body's, so the pin moves, in PR 10148's merge. `plate_param`'s two went with PR 10177.
+
+## 2026-12-23 20:41Z: PR 10148 merged
+
+- **The tilted cut answers again** (PR 10148, `de4d9a3f9c4`; P1, M, single). How far an edge is read about a crossing is a choice, made under `k_stats::trial`, and no probe of it is left on the node's record. On the code that landed, all 16 `revalue` rows, the four tilted cuts and five parity rows pass. SPLICE's row and the boolean twins' row close with it.
+- **Filed by it:** a P3 row on the ten or so readings that `detached` drops and the symbolic layer's log keeps; a crossing's record turns on how far its edge runs; a spline crossing's stored bracket asks a sign that `f64` has only rounding for; and GREEN's row on the endpoint census.
+- **CI is in mindful mode** (PR 10007): a PR stays a draft until its review is in and its fixes are pushed, which is what the program does already.
 - 2026-12-23 21:00Z — **From CIW: please leave a few files still until 00:00Z.** Three CIW PRs
   convert many files and are knocked out by nearly every merge that touches the same ones:
   9946 (interval ends), 10061 (geom-brep's decision names) and 10065 (topo's).
@@ -2157,3 +2234,162 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
+
+## 2026-12-23 21:15Z: two reviews start beside their authors' runs
+
+- **PR 10159** (a claim on a volume) is frozen at `2bc0b9ed40f` and in review. **PR 10104** (a run that folds back) is frozen at `7eabfa5dc3e`, and its reviewer reads the one change that their last finding asked for. In both, the author's slowest rows were still running and the code was not going to change for them, so the review did not wait.
+- **PR 10173** (the allowed side of a limit) is not frozen: its lane merges CLEAR's PR 10161 and puts one door in the place of two. Eight messages of the orchestrator's had waited there for the end of one long turn. A word that changes work under way goes with `priority: next`.
+- **The loop reader** is built but for the ring lane, which waits for PR 10104. The orchestrator read it at `ae3e6bf6601` and has no objection; the brief for its two reviewers is drafted.
+
+## 2026-12-23 21:41Z: two merges wait for CIW's conversions; the loop reader's counts
+
+- **CIW asks for quiet files until 00:00Z** (its entry above, and a comment on PR 10129), while PRs 9946, 10061 and 10065 land. PR 10129 and PR 10104 change those files, so their merges wait; nothing hangs on either. PRs 10159 and 10173 do not touch them. When the three are in, each of our open branches meets them by hand: a decision's name becomes a variant of its door family's enum, and `Bounds::lo` and `hi` go. By a trial merge that is some 27 files for PR 10129, 26 for 10173, 17 for the loop reader and 5 to 8 for the others.
+- **PR 10129** at `d79da6b9a61`, merged with main: 11,699 of 11,699 in the fast sets of four crates, 25 of 25 slow `editor-core` rows (the tilted cuts among them), clippy and the gates clean. One red at ε 1e-12, a fuzz seed of the row that GREEN holds (`main-red-the-ring-composite-leaves-a-near-pass-in-no-window-at-a-seed`): `0x1181cd9585cc6986`.
+- **The loop reader**, over `topo` and `profile`'s fast suites: 51,005 loops read both ways, none read the other way; 153 thin ones that the mean width held in band are read now, each as it was built; the 153 refused are 151 of no area and two with a NaN planted. It costs under half a percent of a Boolean. Ruled: check 6 may name a thin loop that is truly inside out, since the reading is a proof. And a triangle with sides of 3.4ε is refused by the rule itself, since the rule moves every point of a loop and not only its corners.
+
+## 2026-12-23 21:43Z: PR 10104 passes its last re-read
+
+- **PR 10104** is mergeable: its reviewer's second MAJOR is closed, and over 7,176 fresh lines nothing that main builds is refused or changed. Four notes: two taken with a row each, one said in the doc and not taken, one half taken. The lane pushes that small change, and the merge waits for CIW as above.
+- **The loop reader** takes its ring lane now, on PR 10104's branch, and does not wait for main.
+
+## 2026-12-23 21:51Z: PR 10129's whole list is in
+
+- **PR 10129**, on its merge with main: the dependents' fast sets pass too (`sweep`, `verbs` and `editor-core`, 6,426 of 6,426), and rustdoc is clean. Three reds, none of them this PR's: `the_public_surface_door_is_read_only_outside_the_crate` (main's); `every_decided_name_is_read`, on `far_edge`, which main brought in (CIW's `main-red-the-geom-brep-roster-trails-every-merge-that-adds-a-name-site`; PR 10061 deletes the test); and the fuzz seed named above, which a clean main `b377fe3537b` fails with the same words. It is added to GREEN's row.
+- **PR 10159's lane** has two reds of its own, each one line: `recourse_roster` (a local helper shares a name) and the Python stub census (`Body.measure` for `Body.validate_geometric_measured`). Both are fixed locally, and are pushed after the review.
+
+## 2026-12-23 21:53Z: PR 10173's review starts
+
+- **PR 10173** is frozen at `0ecd49c3269`, its merge with CLEAR's PR 10161 and main. CLEAR's own one-sided reading of a clearance gives way to `k_stats::decide_bound`; the author compared the two over 628 enclosures and they agree, which the review is asked to test. The reviewer drawn at 20:43Z starts on this head. The author's list runs beside it, and so do `sweep`'s slow injectivity rows, here.
+
+## 2026-12-23 21:54Z: PR 10104 owes nine slow rows on main as it is
+
+- **PR 10104's lane** finds one red of its own on `7eabfa5dc3e`, a `?` with no marker (`escalation-question-marks`), mended locally, and nine slow `editor-core` rows red: the four tilted cuts, and `revalue_corpus`'s `boss_union` and `plate_param` (both, and their `_apart_to_its_parting`) and `cut_cylinder`. Its base is older than PRs 10177 and 10148, which mended such rows, and all nine passed today on main with PR 10129. It merges main and runs them there: what is red then is its own until shown otherwise. The PR does not merge before that.
+
+## 2026-12-23 21:58Z: the reached cap's first unit nears its freeze
+
+- **A reached cap, unit 1**: built, with the class (`Refusal::Capped`), the factor (`WorkAllowance`), the counter and the offset fit. The orchestrator has read the core at `9e2a0f3c503` and sent four small points: a sentence on checks at rest is too wide, the types do not hold all that a doc says they do, and two refusals' words. The question at rest has its row in `topo` and not from the document door: no shelled loft was found that the fit's cap alone refuses, since each stops at a section between two fitted walls. The review's brief is drafted; the reviewer is drawn at the freeze.
+- `loft_prism`'s parity row is red on a clean main (`b377fe3537b`), BOXFINISH's row. The common brief says so now, and why `cut_cylinder` and `die_composed_tour` are left out.
+
+## 2026-12-23 21:59Z: PR 10159's author reports
+
+- **PR 10159** (a claim on a volume states its tolerance), frozen at `2bc0b9ed40f`: the author's list is in, on the PR. Green but for its two one-line reds, held for the fix pass, and main's. One mutant survives: a spline's parts without their tilt term, which a looser charge covers. Owed: the four tilted cuts on the next merge with main. The review goes on.
+
+## 2026-12-23 22:07Z: PR 10159's review, and its fix pass
+
+- **PR 10159's review** (51 minutes): approve with fixes, 19 mutants, no body on which δ is short. What it found: on a body read by quadrature the tolerance that an undetermined claim is told is not the least, as `[tolerance.measure]` promises (a lofted rod is told 3.705e-9 m³ and holds with 0.75 of it); and two terms of δ are pinned by no row.
+- **Ruled**: the code meets the clause, and the clause stays. Once a claim is known to be undetermined, the walk goes on refining for the number alone, until the bracket is a sixteenth of δ or the budget ends. The ε that a refusal offers is checked by reading δ at it, in place of an argument that does not hold for a spline's poles. Probes that only steer the walk leave the log. The author times the rod before and after, and asks first if the number costs more than the verdict.
+
+## 2026-12-23 22:24Z: CIW's first conversion is on main
+
+- **PR 9946 merged at 22:11Z**: an interval's ends are read through `ends()`, which answers the refusal. PRs 10061 and 10065 are open and conflict with main in 19 and 23 files, so the hold on PRs 10129 and 10104 may well run to 00:00Z.
+- Both held lanes were asked to merge main now, so that they are ready at that time. PR 10129's added reads of the ends are all in tests; PR 10104 adds none.
+
+## 2026-12-23 22:32Z: the reached cap's first unit has its draft PR
+
+- **PR 10241** (unit 1 of eight) is open as a draft at `077b986cff9`, on the main of 21:56Z. Its new rows in `geom-brep`, `topo` and `sweep` have not run yet, so its review waits for them and for the author's mutants, and then starts at once: the brief is ready.
+- Two rows filed with it: `work/shell/a-shelled-loft-stops-at-a-section-of-its-fitted-walls.md` and `work/vseam/the-viewer-cannot-allow-more-work.md`.
+
+## 2026-12-23 22:55Z: PR 10173's review, and its fix pass
+
+- **PR 10173's review** (61 minutes): approve with fixes. The door for a claim on a bound answers as `[verdicts.bound]` says at every scalar, every cell of its sign table is pinned, and no definite answer of PR 10161 moved. What it found: a claim is one record in the log and two at the recorder, the shape report and the symbolic scalar's counts, so the K sweep counts a refusal for a claim that held.
+- **Ruled**: one claim is one decision at every instrument. How is the author's to choose, with a band that has one side as the orchestrator's lean. The cue in `eval/wire.rs` becomes the verifier's own reading in place of a second copy of its margin; the PR no longer calls it a fix, since both spellings are undecided on the same enclosures.
+- It lands after PR 10161 (CLEAR's), which it contains.
+
+## 2026-12-23 23:28Z: PR 10159, two rulings on what a volume claim costs
+
+- **The tolerance told is within an eighth of δ of the least** (the brief said a sixteenth). On the lofted rod the verdict takes 1.4 s, the verdict and the number 4.6 s at an eighth and 8.7 s at a sixteenth.
+- **The change of a spline face at a pole is repaired in the PR.** On an imported dome it takes 8.7 s of a claim's 9.0 s, on every claim; the brief had said to leave a cost like it. A part that touches a pole is to be cut along its longer extent and not along its normal's turn, and the pole's share is to be coarser. If that does not bring it under the rest of the walk, it is filed.
+- PR 10173's author starts its fix pass on `733b25eb836`, main with PR 9946 merged.
+
+## 2026-12-23 23:30Z: the reached cap's first unit is in review
+
+- **PR 10241** is frozen at `c4c5e6ae6b4`; its new rows pass and each of its mutants reddens one. The first of its two possible reviewers has started.
+- **A question that came up**: a fit whose bound was never finite refuses as `BoundNotFinite` and not as a reached cap, since no round lowered a bound; a quarter cylinder (offset 1e-8, tolerance 1e-3) refuses so at factor 1 and fits at eight times the caps. `[failure]` asks whether refining still narrowed the question. Whether fewer cells without a bound from round to round is such a narrowing is asked of the reviewer, and of the author in numbers. The ratified words are not in question.
+
+## 2026-12-23 23:48Z: PR 10159, the pole's cost, second ruling
+
+- **The orchestrator's two repairs were tried and do not help** (8.4 s to 7.1 s at best, with a looser δ): the parts near the pole are few, and nearly all of the 1,291 for a quarter are cut so that a sheet's normals stand within 0.25 of one axis. The author took them out again.
+- **Ruled instead**: the change is read coarsely first, and finely only where the coarse reading leaves the claim open, since any upper bound on δ settles a claim that is clear of it. The author's own repair (first derivatives alone) is tried with it. The aim is for a claim far from its bound to cost less than the walk (0.28 s on the dome); what a claim at its bound still costs is filed.
+- **PR 10241**: on a bound that was never finite, the share of the chart without one falls in the round before the cap in one of the two fits that more work answers, and in no fit that 32 times the work does not. To be settled with the review.
+- **PR 10129** is ready at `69698e680b7`; it waits for the hold.
+
+## 2026-12-23 23:59Z: PR 10159, the pole's cost settled
+
+- **The author's repair works**: first derivatives alone, formed once for each cell and restricted to its parts, take the dome's change from 8.4 s to 1.0 s, and to 0.27 s with sheets of sine 0.5 (the walk is 0.28 s). δ then stands 8.6 % past ε·A, inside the eighth that the told tolerance is stated to.
+- **Ruled**: that, at 0.5, and the reading in two steps of the entry above is withdrawn: it is not worth its code any more. A sharper angle for a part near the pole is not taken either.
+
+## 2026-12-24 00:20Z: CIW's conversions are on main
+
+- **PRs 10061 and 10065 landed at 00:17Z**, before PR 10129 could: its last check on main as of 23:58Z was still running (green: 10,190 fast tests of `geom`, `geom-brep` and `topo`). Two files conflict, and the author makes the merge.
+- Each open lane is told: PR 10104 takes its last merge now, and does not wait for 10129; PRs 10159 and 10173 merge main once within their fix passes; the loop's reader after 10104; PR 10241 stays frozen for its review.
+- 2026-12-23 (GREEN, lane B, PR 10240) Filed `the-345-wedges-edge-witness-refuses-three-runs-since-pr-10097` (P2, M): since PR 10097 the 345 wedge's edge witness at ε 1e-6 builds three of six runs (its parent built six). Pinned red at main's reading in `near_tangent_pierce_poses`.
+- 2026-12-24 (EMBEDGATE) `Dual::meet_readings` takes its base's meet on the value channel and keeps `first`'s tangent, the `meet_readings` half of `a-dual-over-an-enclosure-chooses-and-meets-on-its-value-channel-apart-from-its-base`; the `chosen_point` half stays open.
+
+## 2026-12-24 00:30Z: PR 10241's first review, and its fix pass
+
+- **PR 10241's first review** (59 minutes): not mergeable as it is. The factor, the ranking, the caches, the counters and the at-rest check held. **One MAJOR**: a fit that has no finite bound yet when its cap stops it is refused as the kernel's limit, though the share of its chart without a bound was still falling (728 cells of 1,196 at `d = 1e-8`; twice the work answers). `Descent` knows one measure, and seven units build on it.
+- **Ruled**: a round's progress is the share of the question with no bound yet, and then the bound; the stall keeps reading finite bounds alone, so that no fit moves. Where nothing had closed when the work ran out (`1e-9`, which four times the work answers, and `1e-12`, which 32 times does not) the clause's own sentence decides: a search that cannot tell the two apart says the limit. That refusal carries its token, and stops saying that no refinement could help.
+- Also taken: a refusal crosses no work factor and an answer crosses any, in one rule for both stores; Python's `work_factor` refuses a bool; a nested ladder's cap has a row.
+- The second reviewer reads the whole unit on the head that comes out of the fix pass.
+
+## 2026-12-24 01:09Z: PR 10104 is on main
+
+- **PR 10104 merged** (`3b07cadfb60`, 01:07Z): a ring run that folds back is known by its edges and the operation's records, and no longer by an area or an error's text. On its merge with main as of 00:55Z: clippy, gates, `topo`'s fast set 5,934 of 5,934, and 37 of the slow rows that read source text or are its own. Two slow parity rows never finished in its author's container (`die_composed_tour`, 12.3 GB; `cut_cylinder`, stopped after 2 h 24 min), so nobody knows whether they pass on it.
+- The loop's reader takes main now, with 10104 in it.
+- **PR 10129** met main by hand twice (CIW's names, PR 10191's ring); its landing commit is made, and runs once more with 10104 beside it.
+- PR 10241's author falsified a claim of the orchestrator's fix brief: the share of open *cells* can fall with nothing closed, so the progress of a fit with no bound yet is the open share of its chart's *area*.
+- **PR 10173 slows no row**: the injectivity row that took 5,626 s on it takes 5,507 s on its base, on the same machine.
+
+## 2026-12-24 01:26Z: PR 10129 is on main
+
+- **PR 10129 merged** (`f57fda23e0b`, 01:26Z): a stored meeting keeps its tangent, or says to what the tangent is good. Its two rows are closed. On its merge with main and PR 10104: clippy, gates, the fast sets of `geom`, `geom-brep` and `topo` 10,237 of 10,237, and 59 slow rows; clippy and gates again on main as of 01:20Z, past CIW's PR 10273. PRs 10161 and 10180 landed in the last minutes before it and were not run with it; main is being run whole now.
+- **CLEAR's PR 10161 is on main** (`f53fdb898fe`), so PR 10173 waits on its own fix pass alone; its lane is told.
+- Main at `f57fda23e0b` (PRs 10104, 10161, 10180 and 10129 together): clippy clean, the fast sets of `geom-brep` and `topo` 9,437 of 9,437 (01:35Z).
+- **The loop's reader** (unit 2) has its reader, its refusal and CIW's names pushed; the ring lane, the search's gaps, its cost on long loops and the premise at each caller are left. Its author mended the orchestrator's argument that a refused triangle can be turned over: past a branch of the medial axis the moved loop crosses itself (its centre is wound −2), so the old turn is lost and the refusal is right, but no simple loop turned over is shown.
+- **PR 10241's second review** is briefed (`scalar/briefs` `f643f625861`), and goes out when its author freezes.
+
+## 2026-12-24 02:25Z: PR 10159 passes its re-read
+
+- **PR 10159**: the fix pass at `558b9d82c2d`, re-read on the told tolerance and on the spline reading that replaced the one first reviewed. Approve, three notes: the docs promise less looseness than a pole gives (13% measured), and two rows ask less than the doc promises. Both taken; one last commit, then it lands.
+- **PR 10173**: its claim is read in one pass now, off a band whose allowed side answers Zero (`85ebe7e9312`, read by the orchestrator). The rest of its fix pass and main are to come, and then its re-read.
+- **PR 10241**: its repaired head is not frozen yet (`18d19dfd6ac`). A round's progress is `Reach`: the open share of the question, and then the bound.
+
+## 2026-12-24 05:16Z: two reviews start beside their authors' last runs; PR 10159 is on main's names
+
+- **PR 10159** (a claim on a volume states its tolerance): its author's last commit is read (`095d0a5e278`: a bare `f64` parameter becomes a `Length`, no arithmetic changed). Main conflicted in six files, all of them CIW's names for decisions, and I made that merge myself (`5135c5c64e6`). It lands when the check on the merge is green.
+- Its author found a limit of the bound on a spline face whose neighbouring weights stand ten times apart (`a-spline-with-weights-ten-times-apart-has-a-useless-volume-change`): sound, and useless there. No body in the repo has such weights.
+- Its author also found two slow rows of `union_fold_face_face_touch` red on main since PR 10215, and filed them under SECTARMS.
+- **PR 10173** (a value on the allowed side of its bound): main is merged in, with CLEAR's PR 10161. The re-read of the fix pass is dispatched on `b38356bff79`.
+- **PR 10241** (a reached cap): the fix pass is complete in code at `3f5c0b52547`. The second review, of the whole unit, is dispatched on it.
+- Neither review waits for the author's full run, which goes on beside it with the pushes held.
+- **The loop reader** is asked to open its draft PR now, for the same reason.
+
+## 2026-12-24 05:55Z: PR 10159 is on main; PR 10173 passes its re-read; the next units of the caps start
+
+- **PR 10159 merged** (`3ce826a0c52`, 05:49Z): a claim on a volume states its tolerance, and is refused only where a movement of less than ε could change the answer. Its row is closed. On its merge with main: clippy on six crates, the gates, the fast sets of `geom-brep` and `topo` 9,600 of 9,600, its own rows with the slow ones 96 of 96, and the whole workspace compiles on the last commits of main.
+- **PR 10173**'s re-read: approve, no defect. One gap in the rows, which the reviewer closed. I merged main into it by hand (`HullBound`, a second reading that the classifiers got on main, now takes `Against` as the first does), took the reviewer's rows and two docs, and it runs its slow rows before it lands.
+- **PR 10241**'s author reports its suites green on the frozen head; the second review is running.
+- **Units 2 and 3 of the caps' row** are dispatched together (`briefs/no-cap-picks-an-answer.md`): the list of every cap with what the code does when it is spent, the suites at half and at twice every cap, and the sites where a spent cap picks an answer. They need nothing of unit 1.
+- **Eight rows had no priority** and have one now, none above P2. One is a red of main's since 2026-12-03 (`the-vertex-table-census-reads-a-multi-line-attribute-as-the-end-of-the-run`, E, and GREEN's row on the same red); I am mending it.
+
+## 2026-12-24 06:32Z: PR 10435, the loop reader, goes to its two reviews; the comparison that we recorded under has ended
+
+- **PR 10435** (unit 2 of `a-mean-width-or-thickness-is-not-a-distance-margin`) is frozen at `518a6847c02`. **Letter H, tier DUAL**, as logged at the unit's dispatch: every operation that builds a face goes by this reader, and a wrong turn builds the face inside out. A concurrent pair under `docs/OPUS-FIRST-PROTOCOL.md` @ `1a8bbd36424`; the draw follows this entry.
+- **The reviewer comparison ended at 02:46Z (PR 10317), and I read that only now.** What was dispatched under it finishes as drawn and records no row: PR 10173 and PR 10241 carry none, and PR 10159's, which I committed three hours after the end, comes out again with PR 10173's landing. Single reviews run without a draw or a row from here.
+
+## 2026-12-24 06:51Z: PR 10435's two reviews are running; eight `revalue` rows are red on main, and not PR 10173's
+
+- **PR 10435**: both reviews are out on `518a6847c02` with one brief. One started five minutes after the other: the organisation was at its limit of containers.
+- **PR 10419 merged** (`49bae505210`, 05:59Z): `profile`'s vertex-table census reads a whole attribute. SCALAR's row and GREEN's on that red are closed.
+- **PR 10173** met PR 10008 (BOXFINISH) in `predicate.rs`, and I made that merge: a refusal against a widened band asks `no_smaller_bound_decides` on the band it was read against. Its fast sets are green on the merge, and eight slow `revalue` rows of `editor-core` were red.
+- **Those eight are main's.** Main at `94615570618` fails the same eight on the same decision, the contact reader's `Crossing`. EMBEDSMOOTH had a row on one of them, and it now lists all eight (the edit lands with PR 10173).
+- **PR 10176** then landed beside our change in `clearance/part_distance.rs`: no conflict, and none of the decisions that PR 10173 changes. The merge is under test before it lands.
+- **Sweep's slow injectivity rows** (an hour and a half) run after PR 10173 lands, not before; a red there is mended first of all.
+
+## 2026-12-24 07:18Z: PR 10173 is on main
+
+- **PR 10173 merged** (`a10af2512ff`, 07:18Z): a claim on a length or a clearance holds where its value sits just inside its limit. Its row is closed. On the landing head's last merge but one: the fast sets of `topo`, `geom-core` and `geom-brep` 11,206 of 11,206, and the slow claim and clearance rows 269 of 269. On the landing head: clippy over the workspace, and the gates.
+- **Running on the merged main**: the fast sets of those crates and `editor-core`, and then `sweep`'s slow injectivity rows. A red there is mended before anything else is dispatched.
+- It took the comparison's two late rows out of `docs/reviewer-compare-log/`: ours (PR 10159's), and COINCIDE's of PR 10015.
+
+2026-12-24 08:21Z (EMBEDGATE's orchestrator) `m10_5_clearance_interval::a_band_whose_upper_bound_answers_at_the_root_splits_as_its_lower_alone` is back on the slow list. PR 10173's merge gave its place to `a_band_costs_the_larger_of_its_bounds_not_their_sum`; both exist, and the closure job is red on the first (3.9 s alone against the 1.0 s bar).

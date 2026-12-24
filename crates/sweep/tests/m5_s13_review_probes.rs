@@ -114,14 +114,15 @@ fn probe_exact_tangency_from_inside_refuses_typed() {
         finished("the ball", b, Tol::witness()),
     );
     let err = topo::union(&slab, &b, Tol::witness()).expect_err("tangency must not answer");
-    let BooleanError::Escalated {
-        decision: topo::BooleanDecision::Sphere(topo::SphereQuestion::AgainstPlane),
-        diag,
-    } = err
+    let Some((topo::BooleanDecision::Sphere(topo::SphereQuestion::AgainstPlane), diag)) =
+        err.escalated()
     else {
         panic!("expected the scan's tangency arm, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("bool_sphere_extent_gap"));
+    assert_eq!(
+        diag.predicate,
+        Some(topo::BooleanOpsRead::SphereExtentGap.erased())
+    );
     assert!(
         !diag.margin.is_invalid(),
         "the decided zero carries the margin the funnel decided: {diag:?}"

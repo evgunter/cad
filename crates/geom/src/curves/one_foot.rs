@@ -118,17 +118,35 @@ pub fn mutant(site: &str) -> bool {
 }
 
 /// The Gauss–Newton steps the search takes at most.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a search that spends them goes on from its last iterate, and the bracket
+/// is widened about that. So a foot is the one that this many steps reach,
+/// and a verdict at the edge of the band can turn on the number.
 const SEARCH_STEPS: usize = 32;
 
 /// The bisections that move the candidate to the root inside its proved
-/// bracket.
+/// bracket, and so the resolution it is placed to: `2⁻⁶⁴` of the bracket,
+/// or adjacent floats where those come first, as they do but for a root
+/// near a parameter of zero.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the count is that resolution, and the candidate reached is the foot.
 const REFINE_STEPS: usize = 64;
 
 /// The halvings a Gauss–Newton step is tried at before the search stops.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a step that spends them ends the search where it stands, which is where
+/// the bracket is widened from.
 const STEP_HALVINGS: usize = 16;
 
 /// The widenings of the bracket the search tries, each twice the last,
 /// from a unit in the last place of `1 + |t|` to about a sixteenth of it.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a foot that spends them has no proved bracket, and some callers go on
+/// with the parameter they had.
 const BRACKET_TRIES: usize = 48;
 
 /// **A root of the along-residual and the enclosure its search proved**:
@@ -888,6 +906,23 @@ pub trait StoresFoot: Decide + sealed::Sealed {
         base: Jet<'_, Self::Value>,
         band: Band,
     ) -> Result<(Self, Reach), FootRefusal>;
+
+    /// **`found` with the tangents of the equations it solves**, each value
+    /// bit for bit: `step` reads a step to the solution from `found` held
+    /// fixed, whose own value is dropped and whose tangent is `found`'s. A
+    /// scalar that carries no tangent gives `found` back and never calls
+    /// `step`.
+    ///
+    /// Nothing refuses: a step with no bound, over a divisor that is zero or
+    /// straddles it, gives a tangent that is not real (ERROR-DESIGN E9).
+    #[must_use]
+    fn carried<const N: usize>(
+        found: [Self; N],
+        step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        let _ = step;
+        found
+    }
 }
 
 /// **The admitting door at a scalar that certifies** (module docs): the
@@ -1015,6 +1050,14 @@ where
             Ok(Sign::Zero) => Err(FootRefusal::FlatSlope(None)),
             Err(diag) => Err(FootRefusal::FlatSlope(Some(diag.erased()))),
         }
+    }
+
+    fn carried<const N: usize>(
+        found: [Self; N],
+        step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        let steps = step(found.map(|x| Self::still(x.value)));
+        core::array::from_fn(|k| Self::new(found[k].value, steps[k].deriv))
     }
 }
 

@@ -16,6 +16,41 @@ use geom_core::{Band, Decide, Decided, Real, Sign, SizedPass, UnitVec3, Vec3};
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
 
+geom_core::decisions! {
+    /// How the corner of a cone's apex, or a corner's partner, stands to
+    /// a plane.
+    pub enum ApexSectorRead {
+        /// A plane's side varies round the apex.
+        ///
+        /// How far a plane's side varies round the rulings of a
+        /// cone's apex, `sin α·‖n_r‖` levered at the sector's arm
+        /// (metres), `n_r` the plane normal's part square to the
+        /// axis. Zero reads every ruling on one side as every
+        /// other.
+        Tilt,
+        /// That tilt's two readings disagree.
+        TiltStraddle,
+        /// A ruling is off the corner's bounds.
+        ///
+        /// How far a ruling of a cone's apex stands from a bound of
+        /// the apex sector it is read in, the chord between their
+        /// points a lever from the apex (metres): the window's
+        /// width between distinct edges, and an extremal ruling's
+        /// distance in from each bound.
+        Window,
+        /// That window's two readings disagree.
+        WindowStraddle,
+        /// The partner's plane tilts off the corner's.
+        PartnerTilt,
+        /// That tilt's two readings disagree.
+        PartnerTiltStraddle,
+        /// A direction is within the corner.
+        Within,
+        /// That reading's two readings disagree.
+        WithinStraddle,
+    }
+}
+
 /// **The tips of an operand's slits and zero-area rings**, read from
 /// the operand at rest: each `(vertex, face)` where two distinct line
 /// edges on one segment by structure ([`crate::census::shared_segments`],
@@ -34,8 +69,8 @@ use crate::entity::{FaceKey, VertexKey};
 /// **The name covers both, and the two are kept apart inside it.**
 /// Every corner reading ([`Self::holds`], [`Self::bounds`]) reads a tip
 /// of either kind alike, as the full turn they share. A reader of a
-/// slit's line, its two edges ([`Self::face_at`], for `recl::slit_line`
-/// and `join::slit_tip_on`), reads the two-edge tips alone: a wrap tip
+/// slit's line, its two edges ([`Self::face_at`], for `recl::slit_line`,
+/// and [`Self::slits`], for `join::slit_tip_on`), reads the two-edge tips alone: a wrap tip
 /// has one edge, and no line of two.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SlitTips {
@@ -106,6 +141,11 @@ impl SlitTips {
         }
     }
 
+    /// Every two-edge tip, in key order.
+    pub(crate) fn slits(&self) -> impl Iterator<Item = (VertexKey, FaceKey)> + '_ {
+        self.slits.iter().copied()
+    }
+
     /// The face carrying a slit `vertex` is the tip of, if it is one: a
     /// two-edge tip, whose edges the reduction may part or glue. A wrap
     /// edge's tip is not one.
@@ -116,25 +156,6 @@ impl SlitTips {
             .map(|&(_, f)| f)
     }
 }
-
-/// K name: how far a plane's side varies round the rulings of a cone's
-/// apex, `sin α·‖n_r‖` levered at the sector's arm (metres), `n_r` the
-/// plane normal's part square to the axis. Zero reads every ruling on
-/// one side as every other.
-const SECTOR_APEX_TILT: &str = "sector_apex_tilt";
-
-/// [`SECTOR_APEX_TILT`]'s straddle: its readings at the arm's two bounds
-/// decided different signs.
-const SECTOR_APEX_TILT_STRADDLE: &str = "sector_apex_tilt_straddle";
-
-/// K name: how far a ruling of a cone's apex stands from a bound of the
-/// apex sector it is read in, the chord between their points a lever
-/// from the apex (metres): the window's width between distinct edges,
-/// and an extremal ruling's distance in from each bound.
-const SECTOR_APEX_WINDOW: &str = "sector_apex_window";
-
-/// [`SECTOR_APEX_WINDOW`]'s straddle.
-const SECTOR_APEX_WINDOW_STRADDLE: &str = "sector_apex_window_straddle";
 
 /// What [`apex_shape`] decided about a corner at a cone's apex.
 #[derive(Clone, Copy, Debug)]
@@ -157,9 +178,13 @@ fn ruling_chord<T: Decide>(
     angle: T,
     arm: CornerArm<T>,
     band: Band,
-) -> Result<Decided, geom_core::Indeterminate> {
+) -> Result<Decided, geom_core::Escalation<ApexSectorRead>> {
     let x = (angle * T::from_f64(0.5)).sin() * apex.half_angle.sin() * T::from_f64(2.0);
-    arm.decide_levered_reading((SECTOR_APEX_WINDOW, SECTOR_APEX_WINDOW_STRADDLE), x, band)
+    arm.decide_levered_reading(
+        (ApexSectorRead::Window, ApexSectorRead::WindowStraddle),
+        x,
+        band,
+    )
 }
 
 /// **A corner at a cone's apex, in its own geometry.**
@@ -193,7 +218,7 @@ fn apex_shape<T: Decide>(
             return Err(straight(
                 false,
                 geom_core::k_stats::gate_rejection(
-                    SECTOR_APEX_WINDOW,
+                    ApexSectorRead::Window,
                     width,
                     band,
                     SizedPass::Positive,
@@ -208,10 +233,10 @@ fn apex_shape<T: Decide>(
     })
 }
 
-fn straight(full_circle: bool, diag: geom_core::Indeterminate) -> SectorFault {
+fn straight(full_circle: bool, raised: geom_core::Escalation<ApexSectorRead>) -> SectorFault {
     SectorFault::Rung {
         rung: SectorRung::Straight { full_circle },
-        diag,
+        diag: raised.erased(),
     }
 }
 
@@ -268,9 +293,9 @@ pub(crate) fn apex_over_half_turn<T: Decide>(
 /// ([`geom_brep::plane_cone_apex_extrema`]), each turned onto the face's
 /// nappe. The window runs from the unit ruling `from` through `window`
 /// in the face's sweep. A plane square to the axis
-/// (`sector_apex_tilt`, `sin α·‖n_r‖` levered at `arm`) has none, and an
+/// (`ApexSectorRead::Tilt`, `sin α·‖n_r‖` levered at `arm`) has none, and an
 /// extremum within the band of a bound is that bound
-/// (`sector_apex_window`), which reads its side already.
+/// (`ApexSectorRead::Window`), which reads its side already.
 ///
 /// # Errors
 ///
@@ -287,7 +312,7 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
     let n_r = across - axis * across.dot(axis);
     if arm
         .decide_levered(
-            (SECTOR_APEX_TILT, SECTOR_APEX_TILT_STRADDLE),
+            (ApexSectorRead::Tilt, ApexSectorRead::TiltStraddle),
             n_r.norm() * apex.half_angle.sin(),
             band,
         )
@@ -334,34 +359,34 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
 /// - **At a cone's apex** the sector is the cone's fan of rulings between
 ///   its bounds, which span no plane. "Inside" is the ruling's azimuth
 ///   from the sector's start, read as the chord between rulings
-///   (`sector_apex_window`).
+///   (`ApexSectorRead::Window`).
 /// - **In a tangent plane** the sector's bounds are two directions in the
 ///   plane of unit normal `n`, and "inside" is the sign of `(start × d)·n`
-///   and of `(d × end)·n` (`bool_sector_within`).
+///   and of `(d × end)·n` (`ApexSectorRead::Within`).
 ///
 /// Both are displacements at the sector's arm, levered at the same
 /// length, so neither reading is the other's in another spelling. The
 /// partner's extrema are the directions along the plane's trace on its
 /// cone ([`geom_brep::cone_plane_apex_extrema`]), and a partner whose axis
 /// lies within the band of square to the plane has none
-/// (`bool_sector_partner_tilt`, `‖axis − n(axis·n)‖` at `arm`). The
+/// (`ApexSectorRead::PartnerTilt`, `‖axis − n(axis·n)‖` at `arm`). The
 /// first extremum inside is returned.
 ///
 /// # Errors
 ///
-/// A reading in the band, its diagnostics as read.
+/// A reading in the band, as read.
 pub(crate) fn tangent_extrema_inside<T: Decide>(
     n: Vec3<T>,
     (start, end): (Vec3<T>, Vec3<T>),
     partner: &crate::sector_face::ConeApex<T>,
     arm: CornerArm<T>,
     band: Band,
-) -> Result<Option<Vec3<T>>, geom_core::Indeterminate> {
+) -> Result<Option<Vec3<T>>, geom_core::Escalation<ApexSectorRead>> {
     let tilt = partner.axis().get() - n * partner.axis().get().dot(n);
     if arm.decide_levered(
         (
-            "bool_sector_partner_tilt",
-            "bool_sector_partner_tilt_straddle",
+            ApexSectorRead::PartnerTilt,
+            ApexSectorRead::PartnerTiltStraddle,
         ),
         tilt.norm(),
         band,
@@ -375,7 +400,7 @@ pub(crate) fn tangent_extrema_inside<T: Decide>(
         let d = d.normalize();
         let inside = |a: Vec3<T>, b: Vec3<T>| {
             arm.decide_levered(
-                ("bool_sector_within", "bool_sector_within_straddle"),
+                (ApexSectorRead::Within, ApexSectorRead::WithinStraddle),
                 a.cross(b).dot(n),
                 band,
             )
@@ -523,7 +548,7 @@ mod tests {
         )
         .expect_err("a straddle is no whole turn");
         assert!(
-            matches!(straddle, SectorFault::Rung { rung: SectorRung::Straight { .. }, diag } if diag.predicate == Some(SECTOR_APEX_WINDOW_STRADDLE)),
+            matches!(straddle, SectorFault::Rung { rung: SectorRung::Straight { .. }, diag } if diag.predicate == Some(ApexSectorRead::WindowStraddle.erased())),
             "refused as the window's straddle: {straddle:?}"
         );
         let turn = apex_corner_shape(
@@ -548,7 +573,7 @@ mod tests {
         )
         .expect_err("the tilt straddles");
         assert!(
-            matches!(refused, SectorFault::Rung { diag, .. } if diag.predicate == Some(SECTOR_APEX_TILT_STRADDLE)),
+            matches!(refused, SectorFault::Rung { diag, .. } if diag.predicate == Some(ApexSectorRead::TiltStraddle.erased())),
             "{refused:?}"
         );
     }
@@ -559,7 +584,7 @@ mod tests {
     /// receives. One row per gate — a collapsed chord at the arm rung,
     /// a spike between distinct edges at the straightness rung.
     /// **The straightness margin's sign is the recourse's polarity.** A
-    /// corner whose bounds are too short to read decides `sector_straight`
+    /// corner whose bounds are too short to read decides `geom_brep::SectorRead::Straight`
     /// in band; the Boolean's ending offers a tighter tolerance exactly
     /// when a tighter one would decide the corner PASSING — a negative
     /// `cos θ`, a straight corner — and nothing on the spike side, where
@@ -567,6 +592,12 @@ mod tests {
     /// this row while the ending table still reads `Negative`.
     #[test]
     fn a_straight_corner_offers_to_tighten_and_a_spike_does_not() {
+        // At the least ε the straight corner's offer is withheld (its
+        // ending says no tolerance decides it); the rung rows still run.
+        let tightens = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_straight_corner_offers_to_tighten_and_a_spike_does_not",
+        );
         // Arm just past the escalation band, so `sin θ` and `cos θ` at
         // 45° off either axis both land in band.
         let arm = 1.2 * band().escalate();
@@ -587,32 +618,33 @@ mod tests {
                 .to_string();
             assert_eq!(
                 text.contains("tighten the tolerance"),
-                offers,
+                offers && tightens,
                 "{theta_deg}°: {text}"
             );
         }
     }
 
     /// **The anti-re-fork row, for this crate's sources.** The three
-    /// sector-shape K names are decided in `geom_brep::sector_shape`
-    /// (whose own suite guards that crate), so no file under `topo/src`
-    /// spells one in quotes, nor one of the six per-reader names they
-    /// pooled. Both rosters are assembled from the rung words, so this
-    /// file is read like any other; a doc comment that quotes a name
-    /// reds it too, backticks do not.
+    /// sector-shape rungs are decided in `geom_brep::sector_shape` (whose
+    /// own suite guards that crate), so no file's code under `topo/src`
+    /// names their variants.
     #[test]
     fn the_rungs_are_decided_in_one_place() {
-        let rungs = ["arm", "reflex", "straight"];
-        let names: Vec<String> = ["sector", "bool_sector", "split_sector"]
-            .iter()
-            .flat_map(|stem| rungs.iter().map(move |r| format!("\"{stem}_{r}\"")))
-            .collect();
+        let rungs =
+            ["Arm", "Reflex", "Straight"].map(|rung| format!("geom_brep::SectorRead::{rung}"));
         for path in crate::source_walk::crate_sources() {
-            let text = std::fs::read_to_string(&path).expect("a readable source file");
-            for name in &names {
+            let raw = std::fs::read_to_string(&path).expect("a readable source file");
+            if !rungs
+                .iter()
+                .any(|name| test_utils::source::holds(&raw, name))
+            {
+                continue;
+            }
+            let code = test_utils::source::code_only(&raw);
+            for name in &rungs {
                 assert!(
-                    !test_utils::source::holds(&text, name),
-                    "{} spells the sector-shape predicate {name}: the rungs are decided in \
+                    !test_utils::source::holds(&code, name),
+                    "{} names the sector-shape rung `{name}`: the rungs are decided in \
                      `geom_brep::sector_shape`; call it",
                     path.display()
                 );

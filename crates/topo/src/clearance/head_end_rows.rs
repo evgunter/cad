@@ -7,6 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Curve3;
+use geom_brep::RunEdge;
 use geom_core::{Band, Interval, Point3, Tol, Vec3, spline::KnotVector};
 
 use super::rows::{cube_top, on_body};
@@ -113,8 +114,15 @@ fn read<
             let (a, b) = (head.reached.min(edge.far()), head.reached.max(edge.far()));
             let at = |x: f64| Interval::from_bounds(x, x);
             let rest = (a < b).then(|| {
-                let part = PartAt::Edge(curve, (at(a), at(b)));
-                read_to_face(&part, w, boundary, regions, band(), super::STALL_CUTS)
+                let rest = RunEdge::new(curve.clone(), (at(a), at(b)));
+                read_to_face(
+                    &PartAt::Edge(&rest),
+                    w,
+                    boundary,
+                    regions,
+                    band(),
+                    super::STALL_CUTS,
+                )
             });
             Got { head, pieces, rest }
         };
@@ -230,6 +238,45 @@ fn a_head_that_runs_off_the_face_ends_past_the_trim_at_any_speed() {
 /// speed. Halving down to the leave from nearby reads twenty-five more.
 const RUN_OFF_PIECES: u64 = 8;
 
+/// **An edge that comes over the trim higher than the level ends its head
+/// where it first leaves**, and not where the trim's distance is the level's:
+/// - in the plane of the face to a few `ε` short of its side, then over the
+///   side by a twentieth and down to the plane outside, which its guess steps
+///   over;
+/// - from a corner over the face and out past its far side, at no speed where
+///   it starts, so that nothing is guessed.
+///
+/// Red where a head's end is read by the boundary alone, and where a piece is
+/// given up by the speed at its start and not by its length.
+#[test]
+fn a_head_ends_at_its_first_leave_where_the_edge_steps_over_the_trim() {
+    let eps = band().zero();
+    let at = |x: f64, z: f64| Point3::new(x, 0.5, 1.0 + z);
+    let mut edges = Vec::new();
+    for from_end in [false, true] {
+        for inset in [5.0, 9.0, 12.0] {
+            let net = [
+                (0.5, 0.0),
+                (1.0 - inset * eps, 0.0),
+                (1.0, 0.05),
+                (1.1, 0.0),
+                (1.6, 0.0),
+            ]
+            .map(|(x, z)| at(x, z));
+            edges.push((
+                format!("a hump from {inset} ε short of the side,"),
+                Edge::of(1, &[0.45, 0.5, 0.6], &net, 1.0, from_end),
+            ));
+        }
+        let (corner, d) = (Point3::new(0.0, 0.0, 1.0), Vec3::new(1.2, 0.3, 0.4));
+        edges.push((
+            "from a corner at no speed,".to_owned(),
+            Edge::straight(corner, d, 0.0, 1.0, from_end),
+        ));
+    }
+    heads_end_at_a_leave(&edges, None, clears);
+}
+
 /// **An edge that rises off the face ends its head at its leave**, whatever
 /// its speed does: from a side and from the middle, at a shallow and at a
 /// steep rise.
@@ -238,15 +285,21 @@ const RUN_OFF_PIECES: u64 = 8;
 /// gives up more of its slack than an eighth.
 #[test]
 fn a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed() {
-    // A path holds a piece about as long as the root of ε, and the leave
-    // lies ε over the rise away: so the pieces are as many at every ε.
-    let shallow = 0.3 * band().zero().sqrt();
-    let mut edges = Vec::new();
-    for (start, p) in [
-        ("a side", Point3::new(0.5, 0.0, 1.0)),
-        ("the middle", Point3::new(0.5, 0.5, 1.0)),
+    let root = band().zero().sqrt();
+    for (sine, degrees) in [
+        (0.3 * root, 90.0_f64),
+        (1e-4, 45.0),
+        (1e-2, 1.0),
+        (0.3, 135.0),
     ] {
-        for (sine, degrees) in [(shallow, 90.0_f64), (1e-4, 45.0), (1e-2, 1.0), (0.3, 135.0)] {
+        // A path runs at an even pace and the edge does not, so a shallow one
+        // is certified in pieces about as long as the root of ε.
+        let most = 8.0 + 4.0 * head_level(band()) / sine / root;
+        let mut edges = Vec::new();
+        for (start, p) in [
+            ("a side", Point3::new(0.5, 0.0, 1.0)),
+            ("the middle", Point3::new(0.5, 0.5, 1.0)),
+        ] {
             for m in [0.2, 0.8] {
                 for from_end in [false, true] {
                     let (sin, cos) = degrees.to_radians().sin_cos();
@@ -259,14 +312,9 @@ fn a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed() {
                 }
             }
         }
+        heads_end_at_a_leave(&edges, Some(most as u64), clears);
     }
-    heads_end_at_a_leave(&edges, Some(RISE_PIECES), clears);
 }
-
-/// **The most pieces a rising edge's head reads**, at the shallowest rise:
-/// a path runs at an even pace and the edge does not, so it is certified in
-/// short ones.
-const RISE_PIECES: u64 = 400;
 
 /// **An edge that leaves the face and comes back ends its head at the first
 /// leave, and its rest says whether it came back within the band**: over the

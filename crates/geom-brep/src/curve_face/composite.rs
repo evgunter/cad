@@ -1,7 +1,7 @@
 //! **The spline span × analytic face arm** of the curve × face table
 //! ([`super::Door::SplineComposite`]): the face's canonical residual
 //! composed along the span's NURBS carrier, the ring composite `f ∘ C`
-//! ([`geom_core::spline::compose::CanonicalSurface::piece_rows`], in
+//! ([`geom_core::canonical_form::CanonicalSurface::piece_rows`], in
 //! `geom_core::spline::canonical_rows`), read
 //! piece by piece at the scalar (`walk`'s module docs). It reads a
 //! plane, cylinder, cone, sphere or torus, metered through the form's
@@ -36,8 +36,10 @@
 //! metred residual's sign change ([`Bracket`]): a body stores it through
 //! the storing door ([`super::StoresCrossing`]), inside that bracket.
 
+pub use walk::CompositeRead;
+
 use geom::Surface;
-use geom_core::spline::compose::CanonicalSurface;
+use geom_core::canonical_form::CanonicalSurface;
 use geom_core::{Indeterminate, Interval, Point3, Vec3};
 
 use crate::pcurve_cache::projected::Meters;
@@ -199,6 +201,8 @@ mod review_r2_rows;
 mod end_window_rows;
 #[cfg(test)]
 mod flattening_end_rows;
+#[cfg(test)]
+mod light_end_rows;
 
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]

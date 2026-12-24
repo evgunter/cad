@@ -1,10 +1,10 @@
 ---
 id: a-crease-whose-face-leaves-its-tied-side-off-square-to-the-ray-is-read-by-no-bound
 kind: issue
-title: "A crease whose face's lines run along the ray past the band over its reach is refused by a narrowing the bridge does not need: drop it once the bridge has witnesses past it"
+title: Two faces tied at a vertex are refused where a face's lines lean along the ray past the band, though the reading is sound there
 status: open
 opened: 2026-12-06
-priority: P3
+priority: P2
 cost: M
 ---
 
@@ -53,6 +53,21 @@ took 9,769 splits and 158 s to refuse. So the fix changes that guard with
 `opening`'s: both read the lean through `opening`, and the guard goes with the
 narrowing.
 
+**Measured (PR 10274): at a very small lean the guard alone refuses.** The same
+two bosses and two holes, leaning by `ly` along the tangent, asked on main with
+the guard and with every tied pair admitted, at an ε of 1e-9:
+
+| `ly` | with the guard | with every tied pair admitted |
+|---|---|---|
+| 0 | `Embedded` | not asked |
+| 1e-6 | refused | `Embedded`, in 257 and 337 splits |
+| 1e-4 | refused | refused, in 1,391 and 1,849 splits |
+| 0.002 to 0.05 | refused | refused, in 7,300 to 12,400 splits and 25 to 47 s |
+
+No split past the walk's depth floor is needed for the 1e-6 rows, and allowing
+them changes no verdict in the others. So a guard that read a lean this small
+as the cells do would free those bodies before the narrowing goes.
+
 ## What a fix needs
 
 Drop the narrowing once the bridge has witnesses past it: cone
@@ -79,6 +94,8 @@ Dropping it carries three things a cold lane must take with it:
   "is narrowed, not premised, to faces whose lines run along the ray by
   no more than the band over their reach". That sentence goes with the
   guard.
+
+Re-banded P3 to P2 (2026-12-24): PR 9990 measured valid bodies from plain unions and subtractions that are refused here.
 
 ## 2026-12-14: the narrowing is dropped (`embed/contact-depth`, PR 8634)
 

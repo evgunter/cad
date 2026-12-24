@@ -238,7 +238,10 @@
 //! line's are closed forms of their coefficients and certify at every
 //! `Decide` scalar.
 
+use crate::pcurve_cache::PcurveInterval;
 use geom_core::UnitVec3;
+use geom_core::canonical_form::CanonicalSurface;
+use geom_core::decision::Escalation;
 use std::sync::Arc;
 
 use geom::{ChartAngle, ChartChannels, Curve3, NurbsCurve2, NurbsCurve3, Quarter, Surface};
@@ -258,6 +261,37 @@ use super::{
     ChartWindow, EnvelopeTerm, EnvelopeTerms, PcurveCertifyError, PcurveCheck, PcurveKind, decide,
     harmonic_span_box,
 };
+
+geom_core::decisions! {
+    /// What a projected image reads of its carrier against the chart it
+    /// is projected onto.
+    pub enum ProjectedRead {
+        /// A piece keeps inside its half-plane of the azimuth.
+        Sector,
+        /// Which nappe of the cone the carrier lies on.
+        Nappe,
+        /// A piece lies wholly outside the edge's interval.
+        Outside,
+        /// The carrier keeps off the cone's apex.
+        ApexFloor,
+        /// The carrier keeps off the chart's axis.
+        Lever,
+        /// Which of two floors is the larger.
+        FloorPick,
+        /// The lever's ceiling is positive.
+        LeverCeiling,
+        /// The lever's ceiling and floor lie within the spread.
+        LeverSpreadRatio,
+        /// The carrier reaches some way from the axis.
+        Reach,
+        /// Which of a cone's two deck maps the image takes.
+        VSign,
+        /// The azimuth's extent stays short of a full turn.
+        AzimuthPeriod,
+        /// The azimuth's two bounds decide its turn apart.
+        AzimuthPeriodStraddle,
+    }
+}
 
 /// `σ = ±1` of a cone's nappe (module docs).
 pub(super) fn nappe_sign(nappe: Nappe) -> i32 {
@@ -2242,13 +2276,16 @@ fn piece_sector<T: Decide>(
     let b = image.frame_box(k, t0, t1);
     if !image
         .positivity()
-        .positive("pcurve_projected_sector", b.x.0, band)?
+        .positive(ProjectedRead::Sector, b.x.0, band)
+        .map_err(Escalation::erased)?
     {
         return Ok(Some(SectorChannel::Azimuth));
     }
     if let ProjectedChart::Torus { major } = image.chart {
         let (tx, _) = image.tube_box(k, &b, major);
-        if !positive_as("pcurve_projected_sector", Margin::of(tx.0), band)? {
+        if !positive_as(ProjectedRead::Sector, Margin::of(tx.0), band)
+            .map_err(Escalation::erased)?
+        {
             return Ok(Some(SectorChannel::Tube));
         }
     }
@@ -2267,12 +2304,12 @@ fn piece_sector<T: Decide>(
 fn choose_quarters<T: Decide>(image: &mut ProjectedImage<T>, k: usize, t0: T, t1: T, band: Band) {
     let reading = image.positivity();
     let read = move |x: T| {
-        geom_core::k_stats::detached(|| reading.positive("pcurve_projected_sector", x, band))
+        geom_core::k_stats::detached(|| reading.positive(ProjectedRead::Sector, x, band))
             .0
             .unwrap_or(false)
     };
     let clear = |x: T| {
-        geom_core::k_stats::detached(|| positive_as("pcurve_projected_sector", Margin::of(x), band))
+        geom_core::k_stats::detached(|| positive_as(ProjectedRead::Sector, Margin::of(x), band))
             .0
             .unwrap_or(false)
     };
@@ -2376,11 +2413,11 @@ pub(crate) fn chart_at<T: Decide>(
 /// The nappe of a cone a carrier whose middle sits at height `mid` in
 /// the cone's chart frame lies on.
 fn nappe_of<T: Decide>(mid: T, band: Band) -> Result<Nappe, PcurveCertifyError> {
-    match decide("pcurve_projected_nappe", Margin::of(mid), band).map_err(|cause| {
+    match decide(ProjectedRead::Nappe, Margin::of(mid), band).map_err(|cause| {
         PcurveCertifyError::Escalated {
             check: PcurveCheck::Sector,
             sample: 0,
-            cause,
+            cause: cause.erased(),
         }
     })? {
         Sign::Positive => Ok(Nappe::Opening),
@@ -2498,15 +2535,18 @@ pub(crate) fn has_lane<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> bo
 
 /// The period gate's row, and the straddle of a bounded channel's two
 /// readings.
-const PERIOD_ROWS: TurnRows<&str> = crate::rows::PCURVE_AZIMUTH_PERIOD.rows();
+const PERIOD_ROWS: TurnRows<ProjectedRead, ProjectedRead> = TurnRows::straddling(
+    ProjectedRead::AzimuthPeriod,
+    ProjectedRead::AzimuthPeriodStraddle,
+);
 
 /// The period gate's row at an exact channel.
-const PERIOD_EXACT: TurnRows<()> = TurnRows::exact(PERIOD_ROWS.turn());
+const PERIOD_EXACT: TurnRows<(), ProjectedRead> = TurnRows::exact(PERIOD_ROWS.turn());
 
 /// Check 2's disposition of one channel's "not over": a sweep over a
 /// turn refuses as `exceeded`, an undecided one escalates under `check`.
 fn period_gate(
-    not_over: Result<bool, TurnUndecided>,
+    not_over: Result<bool, TurnUndecided<Escalation<ProjectedRead>>>,
     check: PcurveCheck,
     exceeded: PcurveCertifyError,
 ) -> Result<(), PcurveCertifyError> {
@@ -2516,7 +2556,7 @@ fn period_gate(
         Err(undecided) => Err(PcurveCertifyError::Escalated {
             check: super::general(check),
             sample: 0,
-            cause: undecided.diag,
+            cause: undecided.diag.erased(),
         }),
     }
 }
@@ -2735,11 +2775,9 @@ fn outside<T: Decide>((a, b): (T, T), edge: Option<(T, T)>, band: Band) -> bool 
         return false;
     };
     let clear = |x: T| {
-        geom_core::k_stats::detached(|| {
-            positive_as("pcurve_projected_outside", Margin::of(x), band)
-        })
-        .0
-        .unwrap_or(false)
+        geom_core::k_stats::detached(|| positive_as(ProjectedRead::Outside, Margin::of(x), band))
+            .0
+            .unwrap_or(false)
     };
     clear(t0 - b) || clear(a - t1)
 }
@@ -2934,18 +2972,40 @@ fn point(x: f64) -> Interval {
 }
 
 impl Meters<geom_core::Interval> {
-    /// **The cone's apex reading**: `√|f|`, a bound on the distance of a
-    /// part whose `|f|` is at most `f` from the implicit cone, taken
-    /// where the lever does not decide positive (a part reaching the
-    /// apex). In the meridian half-plane `f = a·b`, with
-    /// `a = ρ cos α − z sin α` and `b = ρ cos α + z sin α` the distances
-    /// from the two generator lines, both on the implicit cone, so the
-    /// distance is at most `min(|a|, |b|) ≤ √|f|`. `None` off the cone.
-    fn apex_root(self, f: Interval) -> Option<Interval> {
-        match self {
-            Self::Cone { .. } => Some(f.sqrt()),
-            _ => None,
-        }
+    /// **A nappe's reading**: a bound on the distance from the nappe
+    /// `nappe` of a part whose `|f|` is at most `f`. With `a` the signed
+    /// distance from the nappe's generator line and `s` the foot along it
+    /// ([`foot_along`]), a point is exactly `√(a² + min(0, s)²)` away: off
+    /// the line where its foot is on the nappe, and as far as the apex
+    /// where it is behind it. So the reading is a bound on `|a|` and the
+    /// deepest `−s` of the part's box, together. `|a|` is at most each of:
+    ///
+    /// - [`Self::over`] (`over`), the form over the other line's distance
+    ///   `b`: tight to the ratio of `b`'s ends over the part.
+    /// - `|a|` at the box's corners, `a` being linear in `ρ` and `z`: loose
+    ///   by the box's size.
+    /// - `h + √(h² + |f|)`, `h` the part's greatest `max(0, −σz)·sin α`:
+    ///   from `f = a·b` and `b = a + 2σz sin α`, so `√|f|` ahead of the
+    ///   apex's plane, and exact at a point behind it with `b ≥ 0`. It
+    ///   needs neither a lever nor a small box.
+    ///
+    /// `√|f|` alone is the double cone's distance, zero on the other nappe.
+    fn nappe_reading(
+        (sin, cos): (Interval, Interval),
+        nappe: Nappe,
+        (f, over): (Interval, Option<Interval>),
+        rho: (Interval, Interval),
+        z: (f64, f64),
+    ) -> Interval {
+        let zero = point(0.0);
+        let (low, high) = upright(z, nappe);
+        let (low, high) = (point(low), point(high));
+        let corners = (rho.1 * cos - low * sin).max(high * sin - rho.0 * cos);
+        let depth = (-low).max(zero) * sin;
+        let form = depth + (depth.powi(2) + f).sqrt();
+        let line = over.map_or(form, |over| over.min(form)).min(corners);
+        let behind = (-foot_along((sin, cos), rho.0, low)).max(zero);
+        (line.powi(2) + behind.powi(2)).sqrt()
     }
 
     /// **A part's reading in certification arithmetic**
@@ -2955,12 +3015,13 @@ impl Meters<geom_core::Interval> {
     /// - on a sheet, the least of [`Self::over`], [`Self::sheet_at_height`]
     ///   and [`Self::sheet_apex_reach`] that read, each a bound on the
     ///   part's distance from this sheet; the apex reach always reads;
-    /// - on the double cone the lesser of [`Self::over`] and
-    ///   [`Self::apex_root`], both bounds on its distance;
-    /// - elsewhere [`Self::over`], else [`Self::apex_root`]; `None` where
-    ///   neither reads. The cone's apex reading is the double cone's
-    ///   distance, which must not undercut a nappe's own reading away
-    ///   from the apex.
+    /// - on the double cone the lesser of [`Self::over`] and `√|f|`:
+    ///   `f = a·b` with `|a|` and `|b|` the distances from the meridian
+    ///   half-plane's two generator lines, both on the cone, so the
+    ///   distance is at most `min(|a|, |b|) ≤ √|f|`;
+    /// - on a nappe [`Self::nappe_reading`], which always reads, and is over
+    ///   the distance by at most `√2` times the diagonal of the part's box;
+    /// - elsewhere [`Self::over`]; `None` where it does not read.
     pub(crate) fn certified(
         self,
         f: Interval,
@@ -2994,7 +3055,18 @@ impl Meters<geom_core::Interval> {
                 let root = f.sqrt();
                 Some(over.map_or(root, |over| over.min(root)))
             }
-            _ => over.ok().or_else(|| self.apex_root(f)),
+            Self::Cone {
+                sin,
+                cos,
+                locus: Locus::Nappe(nappe),
+            } => Some(Self::nappe_reading(
+                (sin, cos),
+                nappe,
+                (f, over.ok()),
+                rho,
+                z,
+            )),
+            _ => over.ok(),
         }
     }
 
@@ -3165,11 +3237,8 @@ impl Meters<geom_core::Interval> {
                 cos,
                 locus: Locus::Nappe(nappe),
             } => {
-                let sz = match nappe {
-                    Nappe::Opening => z,
-                    Nappe::Mirror => Interval::from_f64(0.0) - z,
-                };
-                if !positive(rho * sin + sz * cos) {
+                let (sz, _) = upright((z, z), nappe);
+                if !positive(foot_along((sin, cos), rho, sz)) {
                     return None;
                 }
                 rho * cos + sz * sin
@@ -3209,8 +3278,8 @@ impl Meters<geom_core::Interval> {
         self.certified(point(f_sup), (point(rho_lo), point(rho_hi)), z, |lever| {
             lower(lever) > 0.0
         })
-        // `+∞` off the cone and the sheet only: on them the apex reading
-        // always reads.
+        // `+∞` off the cone and the sheet only: on them the reach from an
+        // apex always reads.
         .map_or(f64::INFINITY, upper)
     }
 }
@@ -3242,12 +3311,12 @@ pub(crate) enum Positivity {
 impl Positivity {
     /// Whether `value` decides positive under this reading (`band` the
     /// run's, read by [`Self::Metres`] alone).
-    fn positive<T: Decide>(
+    fn positive<N: geom_core::decision::Names, T: Decide>(
         self,
-        name: &'static str,
+        name: N,
         value: T,
         band: Band,
-    ) -> Result<bool, Indeterminate> {
+    ) -> Result<bool, N::Escalation> {
         match self {
             Self::Metres => positive_as(name, Margin::of(value), band),
             Self::Sign => positive_as(name, Margin::sign_of(value), Band::enclosure_sign()),
@@ -3264,12 +3333,12 @@ impl Positivity {
     /// lift is the bound's own point at `Interval` and its value at `f64`,
     /// and under the sign band no tolerance, and so no length, is held
     /// against it. Its dimension is not read.
-    fn positive_bound<T: Decide>(
+    fn positive_bound<N: geom_core::decision::Names, T: Decide>(
         self,
-        name: &'static str,
+        name: N,
         x: f64,
         band: Band,
-    ) -> Result<bool, Indeterminate> {
+    ) -> Result<bool, N::Escalation> {
         let band = match self {
             Self::Metres => band,
             Self::Sign => Band::enclosure_sign(),
@@ -3281,11 +3350,11 @@ impl Positivity {
 /// The one decision every condition of this module reads: whether
 /// `value` decides positive. Not positive (zero or negative) is
 /// `Ok(false)`; the band's undecided answer escalates.
-fn positive_as<T: Decide, A: geom_core::MarginTerms>(
-    name: &'static str,
+fn positive_as<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
+    name: N,
     margin: Margin<T, A>,
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, N::Escalation> {
     Ok(decide(name, margin, band)? == Sign::Positive)
 }
 
@@ -3312,8 +3381,8 @@ fn checked<R>(
 
 /// [`positive_as`] of `value` as a check-4 verdict ([`checked`]): `value`
 /// when it decides positive.
-fn require_positive_as<T: Decide>(
-    name: &'static str,
+fn require_positive_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     value: T,
     band: Band,
     check: PcurveCheck,
@@ -3324,9 +3393,9 @@ fn require_positive_as<T: Decide>(
 }
 
 /// [`require_positive_as`] under the reading `reading` ([`Positivity`]).
-fn require_positive_read<T: Decide>(
+fn require_positive_read<N: geom_core::decision::Names, T: Decide>(
     reading: Positivity,
-    name: &'static str,
+    name: N,
     value: T,
     band: Band,
     check: PcurveCheck,
@@ -3334,7 +3403,7 @@ fn require_positive_read<T: Decide>(
     refused: PcurveCertifyError,
 ) -> Result<T, PcurveCertifyError> {
     checked(
-        reading.positive(name, value, band),
+        reading.positive(name, value, band).map_err(N::erase),
         check,
         at,
         refused,
@@ -3351,7 +3420,7 @@ fn holds<T: Decide, A: geom_core::MarginTerms>(
     channel: SectorChannel,
 ) -> Result<(), PcurveCertifyError> {
     checked(
-        positive_as("pcurve_projected_sector", margin, band),
+        positive_as(ProjectedRead::Sector, margin, band).map_err(Escalation::erased),
         PcurveCheck::Sector,
         piece,
         sector_refused(piece, channel),
@@ -3372,7 +3441,9 @@ pub(super) fn hull_sector<T: Decide>(
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
     checked(
-        reading.positive_bound::<T>("pcurve_projected_sector", piece.x_lo, band),
+        reading
+            .positive_bound::<_, T>(ProjectedRead::Sector, piece.x_lo, band)
+            .map_err(Escalation::erased),
         PcurveCheck::Sector,
         k,
         sector_refused(k, SectorChannel::Azimuth),
@@ -3389,21 +3460,32 @@ pub(super) fn hull_sector<T: Decide>(
     Ok(())
 }
 
+/// The range of `σz` over a part whose `z` ranges over `z`, `σ` the sign
+/// of `nappe`: the mirror nappe's part turned over.
+fn upright<S: Copy + core::ops::Neg<Output = S>>((z0, z1): (S, S), nappe: Nappe) -> (S, S) {
+    match nappe {
+        Nappe::Opening => (z0, z1),
+        Nappe::Mirror => (-z1, -z0),
+    }
+}
+
+/// The foot of the point `(ρ, σz)` on its nappe's generator line, along it
+/// from the apex: `ρ sin α + σz cos α`, behind the apex where negative.
+fn foot_along((sin, cos): (Interval, Interval), rho: Interval, sz: Interval) -> Interval {
+    rho * sin + sz * cos
+}
+
 /// `(σz)_min` over a part whose `z` ranges over `z`, on a nappe, and
 /// `|z|_min` on the double cone: a bound the hull walk computed, so at
 /// `Sym` an unknown.
 fn axial_floor<T: Real>(z: (f64, f64), locus: Locus) -> T {
-    match locus {
-        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
-        //   hull bound as a T operand
-        Locus::Nappe(Nappe::Opening) => T::from_computed(z.0),
-        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
-        //   hull bound as a T operand
-        Locus::Nappe(Nappe::Mirror) => T::zero() - T::from_computed(z.1),
-        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
-        //   hull bound as a T operand
-        Locus::Carrier => T::from_computed(abs_z(z).0),
-    }
+    let least = match locus {
+        Locus::Nappe(nappe) => upright(z, nappe).0,
+        Locus::Carrier => abs_z(z).0,
+    };
+    // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
+    //   hull bound as a T operand
+    T::from_computed(least)
 }
 
 /// The torus's distance `|m − r|` of a part whose `|f|` is at most `f`
@@ -3505,6 +3587,25 @@ impl<S: Real> Meters<S> {
             }
             Surface::Nurbs(_) | Surface::Approx(_) => return None,
         })
+    }
+
+    /// **The canonical form this converts**, its scalars this one's own:
+    /// the one door from a [`Surface`] to a [`CanonicalSurface`]. A sheet's
+    /// is its whole torus's, a wider zero set than the sheet, so each
+    /// caller that is handed one says what it does with it.
+    pub(crate) fn form(self) -> CanonicalSurface<S> {
+        match self {
+            Self::Plane => CanonicalSurface::Plane,
+            Self::Cylinder { radius } => CanonicalSurface::Cylinder { radius },
+            Self::Sphere { radius } => CanonicalSurface::Sphere { radius },
+            Self::Cone { sin, cos, .. } => CanonicalSurface::Cone {
+                cos2: cos.powi(2),
+                sin2: sin.powi(2),
+            },
+            Self::Torus { major, minor } | Self::Spindle { major, minor } => {
+                CanonicalSurface::Torus { major, minor }
+            }
+        }
     }
 
     /// An upper bound in metres on the distance of a part whose `|f|` is
@@ -3977,7 +4078,7 @@ fn apex_reading<T: Decide>(
         let floor = rho_lo - d;
         require_positive_read(
             Positivity::Sign,
-            "pcurve_projected_apex_floor",
+            ProjectedRead::ApexFloor,
             floor,
             band,
             PcurveCheck::EnvelopeTerm(EnvelopeTerm::Fidelity),
@@ -4120,7 +4221,7 @@ fn net_incidence_past<T: Decide>(
         let disp = meters.over_at(f, rho, axial, |lever| {
             require_positive_read(
                 reading,
-                "pcurve_projected_lever",
+                ProjectedRead::Lever,
                 lever,
                 band,
                 PcurveCheck::Sector,
@@ -4431,7 +4532,7 @@ fn met_floors<T: Decide>(
             None => (rho, b.z, k),
             Some((r, (lo, hi), at)) => {
                 let lower = geom_core::k_stats::detached(|| {
-                    positive_as("pcurve_projected_floor_pick", Margin::of(r - rho), band)
+                    positive_as(ProjectedRead::FloorPick, Margin::of(r - rho), band)
                 })
                 .0
                 .unwrap_or(false);
@@ -4474,7 +4575,7 @@ fn closed_form_meters<T: Decide>(
 ) -> Result<T, PcurveCertifyError> {
     meters.over_at(f, rho, axial, |lever| {
         require_positive_as(
-            "pcurve_projected_lever",
+            ProjectedRead::Lever,
             lever,
             band,
             PcurveCheck::Sector,
@@ -4535,12 +4636,14 @@ fn line_off_cone_sup<T: Decide>(
         let floor = rho * cos + axial * sin;
         geom_core::k_stats::detached(|| {
             Ok::<bool, Indeterminate>(
-                !positive_as("pcurve_projected_lever_ceiling", Margin::of(ceiling), band)?
+                !positive_as(ProjectedRead::LeverCeiling, Margin::of(ceiling), band)
+                    .map_err(Escalation::erased)?
                     || positive_as(
-                        "pcurve_projected_lever_spread_ratio",
+                        ProjectedRead::LeverSpreadRatio,
                         Margin::of((ceiling - floor * T::from_f64(LEVER_SPREAD)) / ceiling),
                         band,
-                    )?,
+                    )
+                    .map_err(Escalation::erased)?,
             )
         })
         .0
@@ -4657,7 +4760,7 @@ pub(super) fn projected_envelope<T: Decide>(
     );
     let reach = |x: T| {
         require_positive_as(
-            "pcurve_projected_reach",
+            ProjectedRead::Reach,
             x,
             band,
             PcurveCheck::EnvelopeTerm(EnvelopeTerm::Fidelity),
@@ -4879,7 +4982,7 @@ pub(super) fn projected_envelope<T: Decide>(
         );
     }
     // ---- The deck map and the chart scalars. ----
-    let twin_deck = match decide("pcurve_projected_v_sign", Margin::of(image.v_sign), band) {
+    let twin_deck = match decide(ProjectedRead::VSign, Margin::of(image.v_sign), band) {
         Ok(Sign::Positive) => false,
         Ok(Sign::Negative) if matches!(surface, Surface::Sphere { .. }) => true,
         Ok(_) => {
@@ -4891,7 +4994,7 @@ pub(super) fn projected_envelope<T: Decide>(
             return Err(PcurveCertifyError::Escalated {
                 check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV),
                 sample: 0,
-                cause,
+                cause: cause.erased(),
             });
         }
     };
@@ -5116,11 +5219,11 @@ pub(super) fn run_projected_checks<T: Decide>(
     };
     let rate = super::param_rate_gate(carrier, band).map_err(span_escalated)?;
     match decide(
-        "pcurve_interval_forward",
+        PcurveInterval::Forward,
         Margin::metered(t1 - t0, rate),
         band,
     )
-    .map_err(span_escalated)?
+    .map_err(|e| span_escalated(e.erased()))?
     {
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Err(PcurveCertifyError::IntervalNotForward),
@@ -5131,7 +5234,7 @@ pub(super) fn run_projected_checks<T: Decide>(
         // pieces (`ProjectedImage::sweep_box`); the arms read the box.
         // This lane keeps the gate the closed-form lanes dropped: their
         // span past a period is bounded by the edge certificate's
-        // `interval_span_winding`, which counts a carrier's turns, and a
+        // `IntervalSpan::Winding`, which counts a carrier's turns, and a
         // spline carrier's parameter is no angle, so it has no turns to
         // count (`work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`).
         //
@@ -5304,7 +5407,7 @@ mod tests {
             });
             let sector: Vec<_> = decisions
                 .iter()
-                .filter(|d| d.predicate == "pcurve_projected_sector")
+                .filter(|d| d.predicate == ProjectedRead::Sector.erased())
                 .map(|d| revalue(d.node, &none))
                 .collect();
             let plane = Surface::Plane {

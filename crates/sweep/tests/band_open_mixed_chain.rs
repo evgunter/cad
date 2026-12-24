@@ -177,7 +177,12 @@ pub(crate) fn assert_chamfer_unbuilt_at_the_tightest(what: &str, e: &BlendError)
     let contact = text.contains("surgery contact edge")
         && text.contains("Indeterminate")
         && ((text.contains("SurfaceResidual")
-            && text.contains("predicate: Some(\"carrier_on_surface"))
+            && [
+                geom_brep::CertifyRead::OnSurface1,
+                geom_brep::CertifyRead::OnSurface2,
+            ]
+            .iter()
+            .any(|d| text.contains(&format!("predicate: Some({:?}", d.key()))))
             || text.contains("AnalyticRung3(Stalled { operand: Cone"));
     if !contact {
         assert_shared_row_unadmitted(what, e);
@@ -278,8 +283,15 @@ fn teardrop_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     let (a, d) = section(r);
     let s3 = 3f64.sqrt();
     let truth = a * (1.0 - d) * (2.0 * s3 + 4.0 * PI / 3.0);
-    let tightest = Tightest::Refuses(assert_shared_row_unadmitted);
-    run_row(what, &body, &rim, size, (3, 2), (-1.0, truth), tightest);
+    run_row(
+        what,
+        &body,
+        &rim,
+        size,
+        (3, 2),
+        (-1.0, truth),
+        Tightest::Builds,
+    );
 }
 
 /// **The teardrop's rim, which turns once, breaks at its turn into one

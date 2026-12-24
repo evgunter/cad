@@ -147,6 +147,15 @@ impl Box3 {
         }
     }
 
+    /// The box a point's coordinates are certified in.
+    pub(crate) fn point_of<T: CertifiedBounds>(p: Point3<T>) -> Self {
+        Self {
+            x: Interval::from_certified(p.x),
+            y: Interval::from_certified(p.y),
+            z: Interval::from_certified(p.z),
+        }
+    }
+
     /// The box spanned by two corners (componentwise hull).
     pub(crate) fn between<T: CertifiedBounds>(a: Point3<T>, b: Point3<T>) -> Self {
         Self {
@@ -1054,14 +1063,36 @@ pub(crate) struct Seated<'b, 'a, T: CertifiedBounds> {
 impl ChartPhi<'_> {
     /// The partner and the wall in the frame `φ` is read in over the
     /// window `w`: against a curved partner the pair's there ([`Seat`]),
-    /// where the partner is its canonical form; a plane's readings, and
-    /// those of no region, take the world's.
+    /// where the partner is its canonical form; a plane's readings, one at
+    /// a point ([`ImplicitForm::seated_over`](super::residual::ImplicitForm::seated_over)),
+    /// and those of no region take the world's.
     pub(crate) fn seat<'b, 'a, T: CertifiedBounds>(
         &'b self,
         boxes: &'b NurbsBoxes<'a, T>,
         w: Option<UvWindow>,
     ) -> Seated<'b, 'a, T> {
-        match self.0.turns_with().zip(w) {
+        self.seated(boxes, w.and_then(|w| Some((self.0.seated_over(w)?, w))))
+    }
+
+    /// The partner and the wall in the frame found about `place`, for a
+    /// reading over a box that `place` is a part of: seated even where
+    /// `place` is a point, since the reading is not at one.
+    fn seat_about<'b, 'a, T: CertifiedBounds>(
+        &'b self,
+        boxes: &'b NurbsBoxes<'a, T>,
+        place: Option<UvWindow>,
+    ) -> Seated<'b, 'a, T> {
+        self.seated(boxes, self.0.turns_with().zip(place))
+    }
+
+    /// The partner and the wall in the seat of `at`, or in the world's
+    /// frame where there is none.
+    fn seated<'b, 'a, T: CertifiedBounds>(
+        &'b self,
+        boxes: &'b NurbsBoxes<'a, T>,
+        at: Option<(super::residual::Turns, UvWindow)>,
+    ) -> Seated<'b, 'a, T> {
+        match at {
             Some((turns, w)) => {
                 let (seat, boxes) = boxes.seated_at(turns, w);
                 Seated {
@@ -1101,7 +1132,26 @@ impl ChartPhi<'_> {
         let b = w.map_or_else(refused_box, |w| {
             boxes.rect_box_unless(w, |b| decides(value(b)))
         });
-        value(b)
+        let read = value(b);
+        if super::exhaust::excludes_zero(read) {
+            return read;
+        }
+        w.and_then(|w| ChartPhi::from(form).at_point(boxes, w))
+            .map_or(read, |fine| read.meet(fine))
+    }
+
+    /// `φ` where `w` is a single chart point and the wall's numbers there
+    /// are points, read past an `f64`'s resolution
+    /// ([`ImplicitForm::value_at`](super::residual::ImplicitForm::value_at));
+    /// `None` elsewhere. It costs as much as the box again, so
+    /// [`ChartPhi::over_unless`] asks it where the box's reading holds
+    /// zero.
+    pub(crate) fn at_point<T: CertifiedBounds>(
+        self,
+        boxes: &NurbsBoxes<'_, T>,
+        w: UvWindow,
+    ) -> Option<Interval> {
+        self.0.value_at(&boxes.bounded_point(w)?)
     }
 
     /// Whether `φ` is certified clear of zero over the window `w`:
@@ -1380,6 +1430,9 @@ std::thread_local! {
     /// How many windows' margins this thread has read
     /// ([`chart_transverse_margin`]).
     pub(crate) static CHART_MARGINS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    /// How many arcs traced from a seed this thread has asked their
+    /// certificate, proved or refused (`Banked::traced`).
+    pub(crate) static ARCS_CERTIFIED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
 /// The chart probe's transversality margin over one chart window
@@ -1520,7 +1573,7 @@ fn along_at_corners<T: CertifiedBounds>(
         if tight(met) {
             break;
         }
-        let seated = phi.seat(boxes, UvWindow::new(u, u, v, v));
+        let seated = phi.seat_about(boxes, UvWindow::new(u, u, v, v));
         let n = ChartPhi::gradient(&seated.form, &seated.boxes, Some(w));
         let read = seated.boxes.transverse_readings(w, n, e[0], e[1]).along;
         met = met.meet_sound(read);
@@ -2326,17 +2379,90 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// here clamps it) or a refused cell; a refused restriction or ratio
     /// leaves its channel uncertified.
     pub(crate) fn jet(&self, w: UvWindow, order: JetOrder) -> Option<geom::SurfaceJet<Interval>> {
+        self.jet_over(w, None, order)
+    }
+
+    /// **[`Self::jet`] read from inside `cell`**, a rectangle holding `w`:
+    /// only the spans `cell` meets in more than their ends are read. On a
+    /// knot at a side of `cell` each partial is then the limit from inside,
+    /// where [`Self::jet`] reads the upper span's at a point or a line on
+    /// it, and both spans' at a rectangle ending there. `None` also where
+    /// `w` is not inside `cell`.
+    pub(crate) fn jet_within(
+        &self,
+        w: UvWindow,
+        cell: UvWindow,
+        order: JetOrder,
+    ) -> Option<geom::SurfaceJet<Interval>> {
+        let inside = |r: ParamRange, of: ParamRange| of.start() <= r.start() && r.end() <= of.end();
+        (self.clamped(cell) == cell && inside(w.u, cell.u) && inside(w.v, cell.v))
+            .then(|| self.jet_over(w, Some(cell), order))
+            .flatten()
+    }
+
+    /// [`Self::jet`], or [`Self::jet_within`] a cell.
+    fn jet_over(
+        &self,
+        w: UvWindow,
+        cell: Option<UvWindow>,
+        order: JetOrder,
+    ) -> Option<geom::SurfaceJet<Interval>> {
         if self.clamped(w) != w {
             return None;
         }
+        self.jet_of_cells(w, cell, order)
+    }
+
+    /// **The jet of the wall carried past its sides**, over any closed
+    /// rectangle: [`Self::jet`] on the part of it on the wall, and past a
+    /// side the jet of the polynomials of the cells at that side, read off
+    /// their nets over the rectangle ([`CellPointNet::carried`]). Across
+    /// an interior knot the carried cells join as smoothly as the wall
+    /// does, the join being an identity along the knot's line. No point
+    /// past a side is a point of the wall.
+    pub(crate) fn jet_carried(
+        &self,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> Option<geom::SurfaceJet<Interval>> {
+        self.jet_of_cells(w, None, order)
+    }
+
+    /// The jet over `w` of every cell that it meets, or of those alone
+    /// that `cell` meets in more than their ends: what [`Self::jet`],
+    /// [`Self::jet_within`] and [`Self::jet_carried`] each read.
+    fn jet_of_cells(
+        &self,
+        w: UvWindow,
+        cell: Option<UvWindow>,
+        order: JetOrder,
+    ) -> Option<geom::SurfaceJet<Interval>> {
         let (ku, kv) = self.cell_knots();
-        let range = self.cells(w);
+        let range = self.cells(cell.unwrap_or(w));
+        let met = |k: &KnotVector, span: usize, of: Option<ParamRange>| {
+            of.is_none_or(|of| {
+                of.start() == of.end()
+                    || k.knots()
+                        .get(span)
+                        .zip(k.knots().get(span + 1))
+                        .is_some_and(|(&a, &b)| of.start().max(a) < of.end().min(b))
+            })
+        };
         let cut = |k: &KnotVector, span: usize, r: ParamRange| {
             let (&ta, &tb) = k.knots().get(span).zip(k.knots().get(span + 1))?;
-            let (a, b) = (r.start().max(ta), r.end().min(tb));
+            // The cell at a side reads on past it.
+            let (first, last) = k.domain();
+            let (a, b) = (
+                if ta > first {
+                    r.start().max(ta)
+                } else {
+                    r.start()
+                },
+                if tb < last { r.end().min(tb) } else { r.end() },
+            );
             // A side met in no point keeps the cell out; the whole span is
             // read uncut.
-            Some((a <= b).then_some((a > ta || b < tb).then_some(((ta, tb), (a, b)))))
+            Some((a <= b).then_some((a != ta || b != tb).then_some(((ta, tb), (a, b)))))
         };
         let refused = || {
             Vec3::new(
@@ -2351,10 +2477,20 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                 if !(ku.span_is_nonempty(su) && kv.span_is_nonempty(sv)) {
                     continue;
                 }
+                if !(met(ku, su, cell.map(|c| c.u)) && met(kv, sv, cell.map(|c| c.v))) {
+                    continue;
+                }
                 let (Some(cu), Some(cv)) = (cut(ku, su, w.u)?, cut(kv, sv, w.v)?) else {
                     continue;
                 };
-                let cuts = (cu, cv);
+                // A cell read past its span is its polynomials' own net
+                // there, read whole.
+                let past = [cu, cv]
+                    .into_iter()
+                    .flatten()
+                    .any(|((ta, tb), (a, b))| a < ta || b > tb);
+                let ends = (cu, cv);
+                let cuts = if past { (None, None) } else { ends };
                 let at = self.held.points.get((su, sv), || {
                     let block = self.block(su, sv)?;
                     Some(CellPointAt {
@@ -2362,7 +2498,9 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                         net: block.read(cell_point_net)?,
                     })
                 })?;
-                let p = ratio_hull(&at.net.cut(cuts)?)?;
+                let carried = past.then(|| at.net.carried(ends));
+                let net = carried.as_ref().unwrap_or(&at.net);
+                let p = ratio_hull(&net.cut(cuts)?)?;
                 let c = |k: usize, x: Interval| Interval::point(at.frame[k]) + x;
                 let mut piece = geom::SurfaceJet {
                     point: Point3::new(c(0, p.x), c(1, p.y), c(2, p.z)),
@@ -2373,10 +2511,15 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                     dvv: refused(),
                 };
                 if order != JetOrder::Point {
-                    let [du, dv] = if at.net.polynomial() {
-                        at.net.cut_first(cuts)?
+                    let [du, dv] = if net.polynomial() {
+                        net.cut_first(cuts)?
                     } else {
-                        self.cell(su, sv)?.0.raised.as_ref()?.cut(cuts)?
+                        let raised = self.cell(su, sv)?.0.raised.as_ref()?;
+                        if past {
+                            raised.carried(ends).cut(cuts)?
+                        } else {
+                            raised.cut(cuts)?
+                        }
                     };
                     piece.du = ratio_hull(&du)?;
                     piece.dv = ratio_hull(&dv)?;
@@ -2386,7 +2529,11 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                         .held
                         .seconds
                         .get((su, sv), || self.block(su, sv)?.read(cell_second_net))?;
-                    let [uu, uv, vv] = net.cut(cuts)?;
+                    let [uu, uv, vv] = if past {
+                        net.carried(ends).cut(cuts)?
+                    } else {
+                        net.cut(cuts)?
+                    };
                     piece.duu = ratio_hull(&uu)?;
                     piece.duv = ratio_hull(&uv)?;
                     piece.dvv = ratio_hull(&vv)?;
@@ -2669,12 +2816,28 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         // few ulps of the point (or `u²` of its terms where they
         // cancel), where the interval sums are as wide as their terms'
         // rounding.
-        let at = match self.point_reading(win, (u, v)) {
-            Some([dx, dy, dz]) => [x.meet(dx), y.meet(dy), z.meet(dz)],
-            None => [x, y, z],
+        let fine = self
+            .point_reading(win, (u, v))
+            .map(|p| p.map(super::compensated::ErrorBounded::enclosure));
+        let at = match fine {
+            Some([Some(dx), Some(dy), Some(dz)]) => [x.meet(dx), y.meet(dy), z.meet(dz)],
+            _ => [x, y, z],
         };
         let [x, y, z] = self.seat.map_or(at, |s| s.point(at));
         Point3::new(x, y, z)
+    }
+
+    /// The wall's world point where `w` is a single chart point of its
+    /// domain, by [`Self::point_reading`]; `None` for a wider window, one
+    /// off the domain, or a wall boxed in a frame of its own ([`Seat`]).
+    fn bounded_point(&self, w: UvWindow) -> Option<[super::compensated::ErrorBounded; 3]> {
+        let (u, v) = (w.u.start(), w.v.start());
+        let c = self.clamped(w);
+        let point = (w.u.end(), w.v.end()) == (u, v) && (c.u.start(), c.v.start()) == (u, v);
+        if self.seat.is_some() || !point {
+            return None;
+        }
+        self.point_reading(self.surface.window_at(u, v)?, (u, v))
     }
 
     /// [`super::compensated::nurbs_point`] on `win` at `(u, v)`, where
@@ -2684,7 +2847,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         &self,
         win: SurfaceWindow<'_, T>,
         (u, v): (f64, f64),
-    ) -> Option<[Interval; 3]> {
+    ) -> Option<[super::compensated::ErrorBounded; 3]> {
         let point = |x: T| x.ends()?.point();
         let (ku, kv) = self
             .held
@@ -4367,7 +4530,7 @@ pub(super) mod tests {
     /// middle and stand `0.005(x² − y²)` apart to second order, so the
     /// section runs along the chart's diagonals and crosses at a sine of
     /// about a hundredth of its distance from the middle in metres.
-    fn nearly_osculating() -> (NurbsSurface<f64>, Surface<f64>) {
+    pub(in crate::ssi) fn nearly_osculating() -> (NurbsSurface<f64>, Surface<f64>) {
         let k = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
             .expect("clamped quadratic");
         let bern = |a: f64| [a * 0.01, -a * 0.01, a * 0.01];
@@ -4386,6 +4549,34 @@ pub(super) mod tests {
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
         (wall, ball)
+    }
+
+    /// **A wall boxed in a frame of its own is read at no point as the
+    /// world's**: [`nearly_osculating`], seated about a window at a point of
+    /// the section, where the box's reading holds zero. The seated wall has
+    /// no point reading, and `φ` read on it holds the world's fine value.
+    /// Red against the seat not asked: the world's point is then put
+    /// through the partner written in the seat, which stands about another
+    /// origin.
+    #[test]
+    fn a_seated_wall_has_no_point_reading_of_the_world() {
+        let (wall, ball) = nearly_osculating();
+        let form = super::super::residual::ImplicitForm::of(&ball).expect("a sphere");
+        let boxes = NurbsBoxes::new(&wall);
+        let w = UvWindow::new(0.5, 0.5, 0.5, 0.5).expect("a point");
+        let partner = ChartPhi(&form);
+        let world = partner.at_point(&boxes, w).expect("a value");
+        let seated = partner.seat_about(&boxes, Some(w));
+        assert!(seated.boxes.bounded_point(w).is_none());
+        let phi = ChartPhi(&seated.form);
+        let b = seated.boxes.rect_box(w);
+        let box_reading = seated.form.value(seated.form.framed(b));
+        assert!(
+            box_reading.lo() <= 0.0 && 0.0 <= box_reading.hi(),
+            "FIXTURE: the box's reading holds zero: {box_reading:?}"
+        );
+        assert!(phi.at_point(&seated.boxes, w).is_none());
+        assert!(box_reading.lo() <= world.lo() && world.hi() <= box_reading.hi());
     }
 
     /// **A window's transverse margin follows the surfaces' relative

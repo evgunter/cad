@@ -6,11 +6,10 @@
 //! 0.3 rad: two planar caps and four bilinear SADDLE walls, so every
 //! wall's offset is genuinely not a NURBS and has to be fitted. It is
 //! the natural operand for the question "what does a shell of a
-//! spline-walled body cost at the run's ε", and these rows pin why that
-//! cost cannot be taken yet, at the thickness a user would ask for:
-//! `topo::shell` moves every chart at once and refuses at a wall's
-//! offset fit, or, where the fit certifies, past every seam, at a top
-//! rim's at-rest certificate.
+//! spline-walled body cost at the run's ε"
+//! (`work/encl/a-spline-walled-shells-cost-at-the-default-eps-is-unmeasured.md`):
+//! `topo::shell` moves every chart at once and builds, or refuses at a
+//! wall's offset fit where ε is tighter than the fit reaches.
 //!
 //! A cap moved alone moves the cap's corners along the slanted seams:
 //! each corner is the moved plane's root along its seam, and each rim
@@ -89,7 +88,12 @@ fn the_shelled_lofts_wall_seams_derive_where_its_fits_certify() {
         .collect();
     let walls = nurbs_walls(&body);
     let mut seams = 0;
-    for (edge, plan) in topo::offset_charts_edge_plans_for_tests(&body, &moves, Tol::witness()) {
+    for (edge, plan) in topo::offset_charts_edge_plans_for_tests(
+        &body,
+        &moves,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    ) {
         let halves = body.get_edge(edge).expect("the edge resolves");
         let sides: Vec<FaceKey> = [halves.he_plus, halves.he_minus]
             .into_iter()
@@ -133,8 +137,14 @@ fn the_curved_lofts_cap_moves_its_corners_along_the_slanted_seams() {
         "the loft's cap rims rest as images in the caps' charts"
     );
     let mut moved = body.clone();
-    topo::replace_face_offset(&mut moved, cap, -THICKNESS, Tol::witness())
-        .expect("the curved loft's cap moves inward");
+    topo::replace_face_offset(
+        &mut moved,
+        cap,
+        -THICKNESS,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the curved loft's cap moves inward");
     assert_eq!(
         rims(&moved),
         4,
@@ -199,50 +209,58 @@ fn the_curved_lofts_cap_moves_its_corners_along_the_slanted_seams() {
 }
 
 /// The curved loft's shell moves every chart at once, so it mints every
-/// wall's offset fit before any edge. Where ε is tighter than the fit
-/// reaches it refuses at a wall's fit. Where the fit certifies, every
+/// wall's offset fit before any edge. Where the fit certifies, every
 /// wall–wall seam derives as the NURBS × NURBS section of its two moved
 /// fits, every rim certifies at rest on its wall's image of it, and the
-/// thin solid is assembled; tier 3 then discards it, a fitted face's
-/// volume being one the kernel does not yet measure.
+/// thin solid is assembled and measured. Where ε is tighter than the fit
+/// reaches it refuses at a wall's fit.
+///
+/// The volume is the loft's less its cavity's, integrated apart from the
+/// kernel: the cavity's section at each height is bounded by the four
+/// walls' own points moved by the thickness along their normals, by Gauss's
+/// rule along them and up the height. The shell is a gentler twist's than
+/// the refusal's, whose fits take an eighth of the spans' product: the
+/// steeper one builds alike, in minutes in this build.
+///
+/// *Breaks if* a moved fit's rim, whose edges run over part of the curves
+/// they were cut from, is measured over the whole of them or refused.
 #[test]
-fn shelling_the_curved_loft_refuses_at_a_walls_fit_or_at_tier_three() {
-    let body = twisted_loft(0.3);
-    let e = topo::shell(
-        &finished("the operand", body.clone(), Tol::witness()),
-        THICKNESS,
-        Tol::witness(),
-    )
-    .expect_err("a spline-walled body does not shell today");
-    // Which door answers first depends on ε: a wall's fit reaches
-    // `SADDLE_WALL_CAP_REACH` on a 62 x 35 grid, the last within the sample cap,
-    // so below that the fit refuses at the cap, and above it the fit
-    // certifies and the shell is assembled.
+fn shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit() {
+    let shelled = |theta| {
+        topo::shell(
+            &finished("the operand", twisted_loft(theta), Tol::witness()),
+            THICKNESS,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+    };
+    // The steep loft's fit reaches `SADDLE_WALL_CAP_REACH` on a 62 x 35
+    // grid, the last within the sample cap.
     let eps = Tol::witness().eps();
     if eps >= SADDLE_WALL_CAP_REACH {
-        let ShellError::NotValid { findings } = &e else {
+        let theta: f64 = 0.05;
+        let thin = shelled(theta).unwrap_or_else(|e| {
             panic!(
-                "eps {eps:e}: expected the thin solid's tier-3 refusal, got {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            );
-        };
+                "eps {eps:e}: the loft shells, got {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+        let read = topo::test_support::volume_at("the shell", &thin.body, Tol::witness(), 1e-4);
+        let loft = 4.0 * (1.0 - (1.0 - theta.cos()) / 3.0);
+        let want = loft - 3.247_311_450_736;
+        // Each fit stands within ε of its wall's offset, over under 8 m² of
+        // them.
+        let slack = read.volume_pad + 8.0 * eps;
         assert!(
-            !findings.is_empty()
-                && findings.iter().all(|f| matches!(
-                    f,
-                    topo::ValidationError::VolumeUncomputable {
-                        source: topo::MassPropsError::Face {
-                            source: geom_brep::PropsError::QuadratureUnsupported { .. },
-                            ..
-                        },
-                        ..
-                    }
-                )),
-            "eps {eps:e}: expected only faces whose quadrature is not built, got {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
+            (read.volume - want).abs() <= slack && read.volume_pad < 1e-3,
+            "eps {eps:e}: {} to {:e}, not {want}",
+            read.volume,
+            read.volume_pad
         );
         return;
     }
+    let body = twisted_loft(0.3);
+    let e = shelled(0.3).expect_err("the steep wall's fit stops short of ε");
     let ShellError::Face { face, error } = &e else {
         panic!(
             "expected a per-face offset refusal, got {e_at}",
@@ -257,7 +275,7 @@ fn shelling_the_curved_loft_refuses_at_a_walls_fit_or_at_tier_three() {
     let ReplaceFaceError::Fit {
         error:
             geom_brep::OffsetFitError::WallReached {
-                wall: geom_brep::OffsetFitWall::SampleCap { .. },
+                capped,
                 achieved,
                 grid,
                 ..
@@ -271,7 +289,9 @@ fn shelling_the_curved_loft_refuses_at_a_walls_fit_or_at_tier_three() {
         );
     };
     assert!(
-        *grid == (62, 35) && (achieved - SADDLE_WALL_CAP_REACH).abs() < 1e-14,
+        capped.ran_out().cap() == geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP
+            && *grid == (62, 35)
+            && (achieved - SADDLE_WALL_CAP_REACH).abs() < 1e-14,
         "eps {eps:e}: the fit stopped at {achieved:e} on {grid:?}"
     );
 }
@@ -288,8 +308,14 @@ fn shelling_the_curved_loft_refuses_at_a_walls_fit_or_at_tier_three() {
 fn an_outward_cap_offset_runs_past_the_seam_patchs_end() {
     let past_the_end = |name: &str, body: &Body<f64>| {
         let mut moved = body.clone();
-        let e = topo::replace_face_offset(&mut moved, top_cap(body), THICKNESS, Tol::witness())
-            .expect_err("the walls end at the cap and do not extend");
+        let e = topo::replace_face_offset(
+            &mut moved,
+            top_cap(body),
+            THICKNESS,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect_err("the walls end at the cap and do not extend");
         let ReplaceFaceError::ReanchorPastCarrierEnd { edge, gap } = e else {
             panic!(
                 "{name}: expected the past-the-end refusal, got {e_at}",
@@ -329,8 +355,14 @@ fn the_prisms_inward_cap_offset_mints_its_rim_on_the_walls_interior_row() {
     let walls = nurbs_walls(&body);
     let mut moved = body.clone();
     let cap = top_cap(&body);
-    topo::replace_face_offset(&mut moved, cap, -THICKNESS, Tol::witness())
-        .expect("the prism's cap moves inward");
+    topo::replace_face_offset(
+        &mut moved,
+        cap,
+        -THICKNESS,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the prism's cap moves inward");
     let moved = topo::test_support::completed(moved, Tol::witness()).expect("the rows complete");
     let mut rims = 0;
     for (he, cache) in moved.pcurves() {
@@ -391,6 +423,7 @@ fn a_dual_scalar_refuses_the_spline_seam_re_anchor_by_name() {
         cap,
         <Dual64 as geom_core::Real>::from_f64(-THICKNESS),
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     ) else {
         panic!("expected the lane refusal at a dual");
     };
@@ -450,6 +483,7 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
         &finished("the vase", body.clone(), Tol::witness()),
         THICKNESS,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("a spline-walled body does not shell today");
     let ShellError::Face { face, error } = &e else {
@@ -491,8 +525,14 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
         })
         .expect("the vase has a bottom cap");
     let mut alone = body.clone();
-    topo::replace_face_offset(&mut alone, cap, d, Tol::witness())
-        .expect("the vase's cap moves alone");
+    topo::replace_face_offset(
+        &mut alone,
+        cap,
+        d,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the vase's cap moves alone");
     let z = -d;
     let cap_surface = alone.get_face(cap).expect("the moved cap resolves").surface;
     let Ok(geom::Surface::Plane { frame, .. }) = alone.get_surface(cap_surface) else {
@@ -728,7 +768,14 @@ fn a_tilted_caps_marched_rim_certifies_and_the_cap_moves() {
     );
     for d in [-0.05, -0.2] {
         let mut moved = body.clone();
-        topo::replace_face_offset(&mut moved, cap, d, Tol::witness()).unwrap_or_else(|e| {
+        topo::replace_face_offset(
+            &mut moved,
+            cap,
+            d,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| {
             panic!(
                 "eps {eps:e}, d {d}: the tilted cap moves: {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -790,13 +837,23 @@ fn at_interval_the_prism_moves_by_the_shortcut_and_a_slanted_rim_refuses_by_name
     let d = <Interval as Real>::from_f64(-THICKNESS);
     let prism = loft(0.0);
     let mut moved = prism.clone();
-    topo::replace_face_offset(&mut moved, top_cap(&prism), d, Tol::witness())
-        .expect("the prism's cap moves through the shortcut at interval");
+    topo::replace_face_offset(
+        &mut moved,
+        top_cap(&prism),
+        d,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the prism's cap moves through the shortcut at interval");
     let twisted = loft(0.3);
     let mut moved = twisted.clone();
-    let Err(ReplaceFaceError::NurbsLaneUnsupported { scalar, .. }) =
-        topo::replace_face_offset(&mut moved, top_cap(&twisted), d, Tol::witness())
-    else {
+    let Err(ReplaceFaceError::NurbsLaneUnsupported { scalar, .. }) = topo::replace_face_offset(
+        &mut moved,
+        top_cap(&twisted),
+        d,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    ) else {
         panic!("expected the section lane's refusal at interval");
     };
     assert_eq!(scalar, <Interval as Real>::NAME);
@@ -835,8 +892,14 @@ fn a_moved_plane_meets_a_fitted_cap_along_their_certified_section() {
         .expect("the box has an x = 2 side");
     let side_key = body.get_face(side).expect("the side resolves").surface;
     let mut moved = body.clone();
-    topo::replace_face_offset(&mut moved, side, -THICKNESS, Tol::witness())
-        .expect("the side moves against the fitted cap");
+    topo::replace_face_offset(
+        &mut moved,
+        side,
+        -THICKNESS,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the side moves against the fitted cap");
     let new_side = moved.get_face(side).expect("the side survives").surface;
     assert_ne!(new_side, side_key, "the side wears its moved plane");
     let on_side = |c: &geom_brep::EdgeCurve<f64>| {
@@ -966,8 +1029,14 @@ fn a_moved_planes_section_with_a_held_fit_follows_the_plane() {
         })
     };
     let step = -0.5 * THICKNESS;
-    topo::replace_face_offset(&mut body, side, step, Tol::witness())
-        .expect("the side moves against the fitted cap");
+    topo::replace_face_offset(
+        &mut body,
+        side,
+        step,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the side moves against the fitted cap");
     let once = body.get_face(side).expect("the side survives").surface;
     let (edge, iso) = at_x(&body, 2.0 + step).expect("the side's edge with the cap");
     assert!(iso, "the side's edge is the fit's column");
@@ -994,7 +1063,14 @@ fn a_moved_planes_section_with_a_held_fit_follows_the_plane() {
         ),
         "the re-stated edge is the pair"
     );
-    topo::replace_face_offset(&mut body, side, step, Tol::witness()).expect("the side moves again");
+    topo::replace_face_offset(
+        &mut body,
+        side,
+        step,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the side moves again");
     assert_eq!(
         at_x(&body, 2.0 + 2.0 * step),
         Some((edge, true)),
@@ -1049,7 +1125,13 @@ fn a_moved_fitted_cap_stands_its_corners_on_the_held_sides() {
             },
         )
         .expect("the cap takes a NURBS surface");
-        let arms = topo::offset_corner_arms_for_tests(&body, cap, d, Tol::witness());
+        let arms = topo::offset_corner_arms_for_tests(
+            &body,
+            cap,
+            d,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        );
         assert_eq!(arms.len(), 4, "d = {d}: the move derives each cap edge");
         for (edge, carrier, arm) in &arms {
             let geom::Curve3::Nurbs(section) = carrier else {
@@ -1063,7 +1145,14 @@ fn a_moved_fitted_cap_stands_its_corners_on_the_held_sides() {
                  {own}"
             );
         }
-        topo::replace_face_offset(&mut body, cap, d, Tol::witness()).unwrap_or_else(|e| {
+        topo::replace_face_offset(
+            &mut body,
+            cap,
+            d,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| {
             panic!(
                 "d = {d}: the fitted cap moves: {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -1147,23 +1236,20 @@ fn a_moved_fitted_cap_stands_its_corners_on_the_held_sides() {
 /// (its middle control point raised 0.1 above `z = 1`) and moved by
 /// `±0.05`. Where ε is looser than the offset fit reaches (4.382e-11
 /// m within the sample cap) the move builds: its corners are the
-/// side planes' roots along the plane × fit sections, tier 3 refuses the
-/// cap's volume alone
-/// (`work/quad/a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image.md`),
-/// and the moved body maps rigidly. Tighter, the fit refuses first.
+/// side planes' roots along the plane × fit sections, tier 3 passes, each
+/// cap edge read over its own part of its section, the volume is the
+/// moved box's and its bump's, and the moved body maps rigidly. Tighter,
+/// the fit refuses first.
 #[test]
 fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies() {
-    // Pinned red: at ε = 1e-12 the cap's fit stops on (45, 48), not the
-    // pinned (45, 45)
+    // Pinned red: at the least ε (as at 1e-12) the cap's fit stops on
+    // (45, 48), not the pinned (45, 45), at 4.38e-11 m
     // (`work/shell/a-curved-fitted-cap-rows-sample-cap-grid-pin-is-red-at-1e-12-on-main`).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the moved curved fitted cap",
-        &[
-            "eps 1e-12, d = 0.05: the cap's fit stopped at",
-            "on (45, 48)",
-        ],
+        &[", d = 0.05: the cap's fit stopped at", "on (45, 48)"],
         a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row,
     );
 }
@@ -1196,7 +1282,13 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
             },
         )
         .expect("the cap takes a NURBS surface");
-        let moved = topo::replace_face_offset(&mut body, cap, d, Tol::witness());
+        let moved = topo::replace_face_offset(
+            &mut body,
+            cap,
+            d,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        );
         // The cap's fit reaches 4.382e-11 m on a 45 x 45 grid, the last
         // within the sample cap. Above that it certifies.
         if eps < 4.382e-11 {
@@ -1204,14 +1296,16 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
                 Err(ReplaceFaceError::Fit {
                     error:
                         geom_brep::OffsetFitError::WallReached {
-                            wall: geom_brep::OffsetFitWall::SampleCap { .. },
+                            capped,
                             achieved,
                             grid,
                             ..
                         },
                     ..
                 }) => assert!(
-                    *grid == (45, 45) && (achieved - 4.382e-11).abs() < 1e-14,
+                    capped.ran_out().cap() == geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP
+                        && *grid == (45, 45)
+                        && (achieved - 4.382e-11).abs() < 1e-14,
                     "eps {eps:e}, d = {d}: the cap's fit stopped at {achieved:e} on {grid:?}"
                 ),
                 other => panic!(
@@ -1237,23 +1331,25 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
                 "eps {eps:e}, d = {d}: a corner at {p:?} is {gap:e} off the box's sides"
             );
         }
-        let refusals = topo::test_support::validate_completed(&body, Tol::witness())
-            .expect_err("the fitted cap's quadrature is not built");
-        assert!(
-            matches!(
-                refusals.as_slice(),
-                [topo::ValidationError::VolumeUncomputable {
-                    source: topo::MassPropsError::Face {
-                        face,
-                        source: geom_brep::PropsError::QuadratureUnsupported { what },
-                        ..
-                    },
-                    ..
-                }] if *face == cap
-                    && what.starts_with("a net trim image whose carrier interval is not its own knot domain")
-            ),
-            "eps {eps:e}, d = {d}: expected only the fitted cap's quadrature refusal, got {refusals:?}"
-        );
+        // The bump stands `0.1·B(x)·B(y)` over the unit box, `B` the middle
+        // quadratic, whose integral over the face is `11/12`. The cap moved
+        // along its normal takes `d` times its area more, which a slope
+        // under 0.05 keeps within `3e-3·d` of the square's. One offset's: a
+        // cap fitted on 45 x 45 spans is dear to measure.
+        if d > 0.0 {
+            let v = topo::test_support::volume_at(
+                "the moved cap",
+                &topo::test_support::finished("the moved cap", body.clone(), Tol::witness()),
+                Tol::witness(),
+                1e-5,
+            )
+            .volume;
+            let bump = 0.1 * (11.0_f64 / 12.0).powi(2);
+            assert!(
+                (v - (4.0 * (1.0 + d) + bump)).abs() < 3e-3 * d,
+                "eps {eps:e}, d = {d}: the moved body's volume is {v}"
+            );
+        }
         let rigid = geom_core::Affine3::rotation_about_axis(
             geom_core::Point3::new(0.3, -0.2, 0.1),
             Vec3::new(0.0, 0.0, 1.0),
@@ -1290,7 +1386,7 @@ fn iso_of(
     let geom_brep::EdgeDescription::Chart(chart) = c.description() else {
         return None;
     };
-    let geom_brep::Pcurve::IsoLine { line, .. } = chart.pcurve else {
+    let geom_brep::Pcurve::IsoLine { line, .. } = *chart.pcurve else {
         return None;
     };
     matches!(
@@ -1326,7 +1422,13 @@ fn a_moved_spline_caps_edges_are_each_images_own_row() {
     let (body, cap) = spline_capped_box();
     let cap_key = body.get_face(cap).expect("the cap resolves").surface;
     let (mut u_rows, mut v_rows) = (0, 0);
-    for (edge, spec) in topo::offset_edge_specs_for_tests(&body, cap, d, Tol::witness()) {
+    for (edge, spec) in topo::offset_edge_specs_for_tests(
+        &body,
+        cap,
+        d,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    ) {
         let spec = spec.unwrap_or_else(|e| {
             panic!(
                 "{edge:?}: the cap edge plans: {e_at}",
@@ -1335,11 +1437,14 @@ fn a_moved_spline_caps_edges_are_each_images_own_row() {
         });
         let EdgeDescriptionSpec::Chart {
             surface,
-            image: Some(Pcurve::IsoLine { line, .. }),
+            image: Some(ref image),
             ..
         } = spec.description
         else {
             panic!("{edge:?}: a row of the new fit, got {:?}", spec.description);
+        };
+        let Pcurve::IsoLine { line, .. } = **image else {
+            panic!("{edge:?}: a row of the new fit, got {image:?}");
         };
         assert_eq!(surface, cap_key, "{edge:?}: on the cap's own chart key");
         let old = certified_curve(&body, edge);
@@ -1383,8 +1488,14 @@ fn a_moved_spline_caps_edges_are_each_images_own_row() {
     assert_eq!((u_rows, v_rows), (2, 2), "two edges of each kind");
 
     let mut moved = body.clone();
-    topo::replace_face_offset(&mut moved, cap, d, Tol::witness())
-        .expect("the fitted cap moves between its held sides");
+    topo::replace_face_offset(
+        &mut moved,
+        cap,
+        d,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the fitted cap moves between its held sides");
     let mut corners = 0;
     for (he, _) in moved.half_edges() {
         if moved.face_of_half_edge(he) == Some(cap) {
@@ -1446,7 +1557,13 @@ fn a_spline_caps_row_beside_a_tilted_side_is_their_section() {
     let on_tilted =
         |p: geom_core::Point3<f64>| (p - geom_core::Point3::new(2.0, 0.0, 1.0)).dot(normal);
     let mut sections = 0;
-    for (edge, spec) in topo::offset_edge_specs_for_tests(&body, cap, d, Tol::witness()) {
+    for (edge, spec) in topo::offset_edge_specs_for_tests(
+        &body,
+        cap,
+        d,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    ) {
         let spec = spec.unwrap_or_else(|e| {
             panic!(
                 "{edge:?}: the cap edge plans: {e_at}",
@@ -1466,9 +1583,10 @@ fn a_spline_caps_row_beside_a_tilted_side_is_their_section() {
                 spec.description,
                 EdgeDescriptionSpec::Chart {
                     surface,
-                    image: Some(geom_brep::Pcurve::IsoLine { .. }),
+                    image: Some(ref image),
                     ..
                 } if surface == cap_key
+                    && matches!(**image, geom_brep::Pcurve::IsoLine { .. })
             ),
             "the tilted side's edge is its section with the fit, the fit's iso, got {:?}",
             spec.description
@@ -1490,7 +1608,7 @@ fn a_spline_caps_row_beside_a_tilted_side_is_their_section() {
 /// corner is a root of the moved cap plane a few ε inside the seam
 /// carrier's end. Since a corner's root became a crossing, the crossing
 /// table's window at that end is read as "the carrier stops short", and
-/// the offset refuses (`offset_vertex_agreement` escalated, or the
+/// the offset refuses (`topo::ReplaceFaceRead::VertexAgreement` escalated, or the
 /// description uncertified at the moved end).
 ///
 /// Disabled red: the corner is the root now, and the offset still
@@ -1503,7 +1621,13 @@ fn review_a_twisted_lofts_cap_moves_inward_by_a_few_eps() {
     for k in [0.5, 1.5, 3.0, 5.0, 8.0] {
         let mut moved = body.clone();
         let d = -k * 1e-9;
-        let got = topo::replace_face_offset(&mut moved, top_cap(&body), d, Tol::witness());
+        let got = topo::replace_face_offset(
+            &mut moved,
+            top_cap(&body),
+            d,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        );
         assert!(
             got.is_ok(),
             "d = {d:e}: the cap moved at the base, got {:?}",

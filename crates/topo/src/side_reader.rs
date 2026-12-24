@@ -33,8 +33,83 @@ use crate::solid_contain::{
 };
 use crate::stands::Strict;
 
+geom_core::decisions! {
+    /// What a ray aimed at a solid's boundary from beyond it reads.
+    pub enum SideAtInfinityRead {
+        /// Which side of the selection lies outside every face, whichever
+        /// attempt read it.
+        ///
+        /// **The name the reader's answer is recorded under**:
+        /// which side it read, once per reading, in its caller's
+        /// role, and the name of its escalation where no ray and no
+        /// volume answered ([`geom_core::k_stats::read_in_turn`]).
+        ///
+        /// **Why its rays and its volume are checks, and its answer
+        /// is not.** The side a ray reads is the same for every ray
+        /// from outside the body, on a shell whose every face's
+        /// sense agrees with its traversal: check 6 refuses a face
+        /// where the two disagree, before any role is read, and a
+        /// face whose side it cannot read is the premise's gap
+        /// (each arm's exemptions:
+        /// `ValidationError::LoopRoleInverted`'s and
+        /// `ValidationError::CurvedSenseInverted`'s, the spline
+        /// reading's including a chart that may fold over the
+        /// loops' window,
+        /// `crate::spline_trim::ChartSideUnread::Fold`). So where
+        /// one ray reads and another reads differently is a
+        /// tie-break the band forbids the instrument to represent
+        /// (`[verdicts]`). One verdict is no tie-break:
+        /// `SideAtInfinityRead::Order` is a pair's gap, geometry, and
+        /// its other sign moves a ray between reading and refusing
+        /// on that pair. Either way another sign among the rays
+        /// changes whether the side is read, never which side, and
+        /// the volume reads the same side where it reads: each can
+        /// only make the reader refuse, so [`side_at_infinity`]
+        /// runs each attempt in a check scope
+        /// ([`geom_core::k_stats::checking`]), and every
+        /// per-decision record that reads the role (the symbolic
+        /// re-valuation recorder among them) holds their decisions
+        /// as checks. Which side it read is what its caller builds
+        /// from (a shell's role sorts the pieces; a point's side
+        /// keeps or drops a piece), and that answer is a function
+        /// of those checks no verdict states, so the door records
+        /// it once, in the caller's role.
+        ///
+        /// **Why nothing of its rays or its volume is on the node's
+        /// record.** The reader tries them in turn and the first
+        /// that answers decides. Which one answered is its route,
+        /// not its answer: an answer rests only on readings
+        /// definite over the run (or carries beside it the
+        /// escalations it read past), so it holds at every member,
+        /// and its caller builds from the side alone.
+        Side,
+        /// A crossing is ahead along the ray.
+        Advance,
+        /// The ray crosses a face's plane.
+        Denom,
+        /// The ray stands clear of a face's boundary.
+        Clearance,
+        /// A face lies to one side of the ray.
+        Beside,
+        /// Which of two crossings comes first.
+        Order,
+        /// The ray meets a vertex.
+        Vertex,
+        /// The ray meets an edge.
+        Edge,
+        /// The ray meets an edge within its span.
+        EdgeSpan,
+        /// Which way the boundary winds about the ray.
+        Winding,
+        /// An edge the ray meets stands for the crossing.
+        MetEdgeRepresents,
+        /// An edge the ray meets is within reach.
+        MetEdgeReaches,
+    }
+}
+
 /// An aimed ray's rows ([`side_at_infinity`]).
-pub(crate) const AIMED_ROWS: RayRows = crate::rows::AIMED_RAY;
+pub(crate) const AIMED_ROWS: RayRows<SideAtInfinityRead> = crate::rows::AIMED_RAY;
 
 /// **Two crossings of an aimed ray in band of each other along it** —
 /// what a side-at-infinity reading that lies in band found
@@ -58,7 +133,7 @@ pub struct AimedPair {
     pub near: FaceKey,
     /// The face of the crossing in band of it.
     pub far: FaceKey,
-    /// Their gap along the ray (`bool_point_in_solid_order`), in band: a
+    /// Their gap along the ray (`SolidPointRead::Order`), in band: a
     /// magnitude.
     pub gap: Indeterminate,
 }
@@ -94,20 +169,19 @@ pub(crate) enum MarkKind {
 /// Why an aimed ray read nothing ([`SetAside`]).
 ///
 /// **NOT carried to the façade's curated list, and that is a
-/// decision rather than an omission** (`scripts/payload-rung-sweep.py`
-/// names this rung; the disposition table cites this paragraph as its
-/// home). A Rust caller can already name and match it — `pncad`
-/// re-exports `topo` whole — and the Python door says which refusal it
-/// rides in (`orientation_undecided`, a shell's `corner`) and carries
-/// its sentence, which names each ray set aside and why. Publishing it
+/// decision rather than an omission.** No refusal on those lists holds
+/// it directly, so `scripts/payload-rung-sweep.py` does not name it. A
+/// Rust caller can already name and match it — `pncad` re-exports `topo`
+/// whole — and the Python door says which refusal it rides in
+/// (`orientation_undecided`) and carries its sentence, which names each
+/// ray set aside and why. Publishing it
 /// owes the CUR3 property row
 /// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
 /// Python word per arm, both the façade crate's to write.
 ///
 /// **The falsifier is a Python caller who must tell a corner from
 /// a crossing in band of a face's boundary** without reading the
-/// sentence. When the façade carries the reading, delete this paragraph
-/// and the disposition row with it.
+/// sentence. When the façade carries the reading, delete this paragraph.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SetAsideWhy {
     /// It passes within the band of a vertex, and reads nothing (D10,
@@ -599,8 +673,8 @@ const AIM_TURN: (geom_core::Lit, geom_core::Lit) = (
 /// **What is recorded.** The rays and the volume are the attempts of
 /// one question ([`geom_core::k_stats::read_in_turn`]): nothing any of
 /// them decided reaches the open frame. The side read is recorded once,
-/// under [`SIDE`]; where nothing answered and some attempt ended on a
-/// margin, one escalation under [`SIDE`] is, on the first such margin
+/// under [`SideAtInfinityRead::Side`]; where nothing answered and some attempt ended on a
+/// margin, one escalation under [`SideAtInfinityRead::Side`] is, on the first such margin
 /// in the attempts' order (the faces', then the volume's).
 ///
 /// # Errors
@@ -608,27 +682,26 @@ const AIM_TURN: (geom_core::Lit, geom_core::Lit) = (
 /// A refusal about the body: a face that does not walk, or whose plane
 /// or in-face walk refuses other than in band.
 pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: AttemptRefusal>(
-    body: &Body<T>,
-    sel: &SolidFaces,
+    sel: &SolidFaces<'_, T>,
     band: Band,
     volume: impl FnOnce() -> Result<Strict, V>,
 ) -> Result<Result<Strict, SideUnread<V>>, PointInSolidError> {
     use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn_after};
     // Each face's geometry is read once for every attempt, and in a check
     // scope: a face's chart can only make the reader refuse.
-    let (geos, limit) = match geom_core::k_stats::checking(|| face_geos(body, sel, band)) {
+    let (geos, limit) = match geom_core::k_stats::checking(|| face_geos(sel, band)) {
         Ok(geos) => (geos, None),
         Err(limit) => (Vec::new(), Some(limit)),
     };
-    let faces = sel.faces();
+    let (body, faces) = (sel.body(), sel.faces());
     // The volume is the last attempt.
     let attempts = (0..geos.len())
         .map(Attempt::Face)
         .chain(core::iter::once(Attempt::Volume(volume)));
-    // Each attempt runs in a check scope (`SIDE`'s doc): what a ray or the
+    // Each attempt runs in a check scope (`SideAtInfinityRead::Side`'s doc): what a ray or the
     // volume decides can only make the reader refuse. The door records
     // the answer outside it, in the caller's role.
-    let read = read_in_turn_after(SIDE, attempts, |attempt, earlier| {
+    let read = read_in_turn_after(SideAtInfinityRead::Side, attempts, |attempt, earlier| {
         let ended = |ending, report| Ok::<_, PointInSolidError>(Err(Ended { ending, report }));
         geom_core::k_stats::checking(|| match attempt {
             Attempt::Face(at) => {
@@ -725,52 +798,13 @@ enum Kept<V> {
     Volume(V),
 }
 
-/// **The name the reader's answer is recorded under**: which side it
-/// read, once per reading, in its caller's role, and the name of its
-/// escalation where no ray and no volume answered
-/// ([`geom_core::k_stats::read_in_turn`]).
-///
-/// **Why its rays and its volume are checks, and its answer is not.**
-/// The side a ray reads is the same for every ray from outside the body,
-/// on a shell whose every face's sense agrees with its traversal: check 6
-/// refuses a face where the two disagree, before any role is read, and a
-/// face whose side it cannot read is the premise's gap (each arm's
-/// exemptions: `ValidationError::LoopRoleInverted`'s and
-/// `ValidationError::CurvedSenseInverted`'s, the spline reading's
-/// including a chart that may fold over the loops' window,
-/// `crate::spline_trim::ChartSideUnread::Fold`).
-/// So where one ray reads and another reads differently is a tie-break
-/// the band forbids the instrument to represent (`[verdicts]`). One
-/// verdict is no tie-break: `side_at_infinity_order` is a pair's gap,
-/// geometry, and its other sign moves a ray between reading and refusing
-/// on that pair. Either way another sign among the rays changes whether
-/// the side is read, never which side, and the volume reads the same side
-/// where it reads: each can only make the reader refuse, so
-/// [`side_at_infinity`] runs each attempt in a check scope
-/// ([`geom_core::k_stats::checking`]), and every per-decision record
-/// that reads the role (the symbolic re-valuation recorder among them)
-/// holds their decisions as checks. Which side it read is what its
-/// caller builds from (a shell's role sorts the pieces; a point's side
-/// keeps or drops a piece), and that answer is a function of those
-/// checks no verdict states, so the door records it once, in the
-/// caller's role.
-///
-/// **Why nothing of its rays or its volume is on the node's record.**
-/// The reader tries them in turn and the first that answers decides.
-/// Which one answered is its route, not its answer: an answer rests only
-/// on readings definite over the run (or carries beside it the
-/// escalations it read past), so it holds at every member, and its
-/// caller builds from the side alone.
-pub const SIDE: &str = "side_read";
-
 /// **Each face's geometry, resolved once for every aimed ray**, or the
 /// set-aside that leaves the volume to read alone: a face the ray test
 /// has no arm for faults every ray at `face_geo`, whatever it aims at,
 /// and a face whose geometry refuses refuses every ray that reaches it,
 /// so no ray is cast and that face is the limit.
 fn face_geos<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    sel: &SolidFaces,
+    sel: &SolidFaces<'_, T>,
     band: Band,
 ) -> Result<Vec<(FaceKey, FaceGeo<T>)>, SetAside> {
     let limit = |face, e| SetAside {
@@ -778,7 +812,7 @@ fn face_geos<T: geom_brep::ScalarLanes>(
         aim: None,
         why: SetAsideWhy::Limit(e),
     };
-    let faces = sel.faces();
+    let (body, faces) = (sel.body(), sel.faces());
     if let Some((face, e)) = faces
         .iter()
         .find_map(|&face| uncrossable(body, face).map(|e| (face, e)))
@@ -824,21 +858,18 @@ enum Rays {
 /// one loop.
 #[cfg(any(test, feature = "test-support"))]
 fn cast_aims<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    sel: &SolidFaces,
+    sel: &SolidFaces<'_, T>,
     band: Band,
 ) -> Result<Rays, PointInSolidError> {
-    Ok(
-        match side_at_infinity(body, sel, band, || Err(VolumeUnasked))? {
-            Ok(side) => Rays::Side(side),
-            // reader_door: assertion — the probes' report of the rays (test-support), read as text
-            Err(SideUnread::InBand(pair)) => Rays::InBand(pair),
-            // reader_door: assertion — the probes' report of the rays (test-support), read as text
-            Err(SideUnread::Fallback {
-                aimed, set_aside, ..
-            }) => Rays::Unread { aimed, set_aside },
-        },
-    )
+    Ok(match side_at_infinity(sel, band, || Err(VolumeUnasked))? {
+        Ok(side) => Rays::Side(side),
+        // reader_door: assertion — the probes' report of the rays (test-support), read as text
+        Err(SideUnread::InBand(pair)) => Rays::InBand(pair),
+        // reader_door: assertion — the probes' report of the rays (test-support), read as text
+        Err(SideUnread::Fallback {
+            aimed, set_aside, ..
+        }) => Rays::Unread { aimed, set_aside },
+    })
 }
 
 /// What one aimed ray reads ([`aimed_ray`]).
@@ -988,7 +1019,7 @@ pub(crate) fn aimed_rays_report<T: geom_brep::ScalarLanes>(
 ) -> Vec<String> {
     body.solids()
         .map(|(solid, _)| match SolidFaces::of(body, solid) {
-            Ok(sel) => format!("{:?}", cast_aims(body, &sel, band)),
+            Ok(sel) => format!("{:?}", cast_aims(&sel, band)),
             Err(e) => format!("no selection: {e:?}"),
         })
         .collect()
@@ -1002,12 +1033,7 @@ pub(crate) fn shell_aims_report<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Vec<String> {
     body.shells()
-        .map(|(shell, _)| {
-            format!(
-                "{:?}",
-                cast_aims(body, &SolidFaces::of_shell(body, shell), band)
-            )
-        })
+        .map(|(shell, _)| format!("{:?}", cast_aims(&SolidFaces::of_shell(body, shell), band)))
         .collect()
 }
 
@@ -1345,11 +1371,14 @@ mod pre_filter_tests {
     }
 
     /// The predicates an aimed ray logs.
-    fn aimed(log: &geom_core::k_stats::Recorded) -> Vec<&'static str> {
+    fn aimed(log: &geom_core::k_stats::Recorded) -> Vec<geom_core::Predicate> {
         log.verdicts
             .iter()
             .map(|v| v.predicate)
-            .filter(|p| p.starts_with("side_at_infinity"))
+            .filter(|&p| {
+                <super::SideAtInfinityRead as geom_core::decision::Decision>::of(p)
+                    .is_some_and(|read| read != super::SideAtInfinityRead::Side)
+            })
             .collect()
     }
 
@@ -1368,7 +1397,7 @@ mod pre_filter_tests {
             crate::SurfaceSlot::plain(geom::test_support::unit_patch()).expect("a plain chart");
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
         let bracket = Bracket::open();
-        let read = side_at_infinity(&body, &sel, band, || Err::<Strict, _>(VolumeUnasked));
+        let read = side_at_infinity(&sel, band, || Err::<Strict, _>(VolumeUnasked));
         // Nothing read, and nothing undecided: the reader refuses, the
         // same at every member, and records no answer and no escalation;
         // what is on the frame is the faces' charts, read before any
@@ -1379,7 +1408,8 @@ mod pre_filter_tests {
                 && log
                     .verdicts
                     .iter()
-                    .all(|v| v.role == geom_core::k_stats::Role::Check && v.predicate != SIDE),
+                    .all(|v| v.role == geom_core::k_stats::Role::Check
+                        && v.predicate != SideAtInfinityRead::Side.erased()),
             "an unread question records no answer and no escalation: {log:?}"
         );
         let want = PointInSolidError::PartialSplineFace { face: spline };
@@ -1417,7 +1447,7 @@ mod pre_filter_tests {
             crate::SurfaceSlot::plain(geom::test_support::unit_patch()).expect("a plain chart");
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
         let at = |x: f64| {
-            crate::solid_contain::point_in_solid_faces(&body, &sel, Point3::new(x, x, x), band, tol)
+            crate::solid_contain::point_in_solid_faces(&sel, Point3::new(x, x, x), band, tol)
         };
         assert_eq!(
             at(9.0),
@@ -1459,7 +1489,7 @@ mod pre_filter_tests {
 
     /// **A planar selection's side is read by an aimed ray and recorded
     /// once**: the volume is not read where a ray decides, and the open
-    /// frame holds the side read under [`SIDE`] and nothing of the ray
+    /// frame holds the side read under [`SideAtInfinityRead::Side`] and nothing of the ray
     /// that read it. Red where an attempt's steps reach the record.
     #[test]
     fn a_planar_selection_aims() {
@@ -1469,7 +1499,7 @@ mod pre_filter_tests {
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
 
         let bracket = Bracket::open();
-        let read = side_at_infinity(&body, &sel, band, || -> Result<Strict, VolumeUnasked> {
+        let read = side_at_infinity(&sel, band, || -> Result<Strict, VolumeUnasked> {
             panic!("the volume is read only where no aim decides")
         });
         let log = bracket.finish();
@@ -1481,7 +1511,7 @@ mod pre_filter_tests {
                 .iter()
                 .map(|v| (v.predicate, v.sign))
                 .collect::<Vec<_>>(),
-            [(SIDE, geom_core::Sign::Positive)],
+            [(SideAtInfinityRead::Side.erased(), geom_core::Sign::Positive)],
             "the side read, once"
         );
         assert!(
@@ -1534,8 +1564,7 @@ mod mark_kind_rows {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-10),
             band: Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a valid band")),
-            // UNDECIDED-NAME: a fixture's label; the row reads the mark's kind and margin, not the name
-            predicate: Some("ray_order"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }
     }

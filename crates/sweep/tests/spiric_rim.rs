@@ -391,9 +391,14 @@ fn the_elbow_hollows_to_its_measured_volume() {
     let elbow = klein_elbow_of_disc(r);
     let theta = core::f64::consts::FRAC_PI_2;
     for t in [0.02, 0.1] {
-        let hollow = topo::shell(&finished("the operand", elbow.clone(), tol()), t, tol())
-            .unwrap_or_else(|e| panic!("the elbow hollows at {t}, got {e:?}"))
-            .body;
+        let hollow = topo::shell(
+            &finished("the operand", elbow.clone(), tol()),
+            t,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("the elbow hollows at {t}, got {e:?}"))
+        .body;
         assert_hollow_volume(
             &format!("the klein elbow at {t}"),
             &hollow,
@@ -418,9 +423,14 @@ fn the_sectioned_vessel_hollows_to_its_measured_volume() {
     let quarter = vessel_quarter();
     assert_eq!(topo::validate_geometric(&quarter, tol()), Ok(()));
     let t = 1.0 / 128.0;
-    let hollow = topo::shell(&finished("the operand", quarter.clone(), tol()), t, tol())
-        .unwrap_or_else(|e| panic!("the sectioned vessel hollows, got {e:?}"))
-        .body;
+    let hollow = topo::shell(
+        &finished("the operand", quarter.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| panic!("the sectioned vessel hollows, got {e:?}"))
+    .body;
     assert_eq!(hollow.shells().count(), 2, "outer boundary + cavity");
     assert_hollow_volume("the sectioned vessel", &hollow, vessel_hollow_volume(t));
 }
@@ -1100,7 +1110,7 @@ mod interval_rows {
         assert_eq!(n, 2, "two spiric rims at the certified scalar");
 
         // **Row 9 at the certified scalar.** Every new `decide` site
-        // executed to get here — the mint's `pcurve_spiric_chart_axis`
+        // executed to get here — the mint's `geom_brep::SpiricImageRead::ChartAxis`
         // and check 1's four scalar gates — and the wall's identity
         // compare ran at BRACKETED fields: the image's three scalars
         // are the carrier's own brackets, endpoint for endpoint, which

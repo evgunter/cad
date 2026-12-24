@@ -88,7 +88,7 @@ fn roles(what: &str, body: &Body<f64>, tol: Tol) -> Vec<ShellRole> {
 
 /// `refusal` is the near-coincidence of a pair of cells `t` apart.
 fn assert_refuses_on_a_pair(what: &str, t: f64, refusal: Result<BooleanResult<f64>, BooleanError>) {
-    let Err(BooleanError::Escalated { decision, diag }) = &refusal.map(|_| ()) else {
+    let Some((decision, diag)) = refusal.as_ref().err().and_then(BooleanError::escalated) else {
         panic!("{what}: refuses Escalated");
     };
     assert!(
@@ -488,7 +488,7 @@ fn channel(pose: Pose, w: f64, s: f64, tol: Tol) -> Channel {
     let motion = geom_core::RigidMotion::rotation(
         geom_core::UnitVec3::new(
             geom_core::Vec3::new(1.0, 2.0, 3.0),
-            "the needle channel's turn",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Band::linear(tol).expect("the run's band"),
         )
         .expect("a unit axis"),
@@ -642,11 +642,11 @@ fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol, want: impl Fn(&str) -> Wan
             Want::Corner => {
                 assert!(
                     matches!(
-                        &run,
-                        Err(BooleanError::Escalated {
-                            decision: BooleanDecision::Coincidence(Coincide::CornerCrossing, _),
+                        run.as_ref().err().and_then(BooleanError::escalated),
+                        Some((
+                            BooleanDecision::Coincidence(Coincide::CornerCrossing, _),
                             diag,
-                        }) if diag.predicate == Some("bool_faces_parallel")
+                        )) if diag.predicate == Some(topo::FanRead::Parallel.erased())
                             && diag.margin.rejected_sign() == Some(geom_core::Sign::Zero)
                     ),
                     "{what}: refuses on the corner's crossing question, got {:?}",
@@ -702,7 +702,7 @@ fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol, want: impl Fn(&str) -> Wan
 /// in band at the glue door, which leaves that pair unglued; at their
 /// shared corner the two read parallel at its arm and refuse on the
 /// corner's crossing question (`Coincide::CornerCrossing`,
-/// `bool_faces_parallel`)
+/// `topo::FanRead::Parallel`)
 /// (`work/germ/a-sector-direction-read-off-a-needles-short-run-carries-its-rounding-over-1-w.md`).
 #[test]
 fn a_needle_cavity_builds_at_every_definite_width_and_holds_it_as_a_void() {

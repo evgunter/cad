@@ -16,18 +16,16 @@ reads less than the home already knows.
 
 The home is named (`[one-way.places]`, "The region a carrier, an edge or a
 face can occupy": its cover) and gated (`scripts/gates/cover-kind-match.sh`).
-What is left at P1 is arms and readers that do not yet use it. The three
-units share no premise, so they run at once:
+The three units of 2026-12-23 landed (PRs 10001, 10046, 10081; `log.md`).
+What is left at P1 is one shape:
 
-1. `a-face-reaches-a-box-wall-by-its-support`: a reach along one direction
-   is a support, read in one place.
-2. `sphere-and-spindle-faces-read-the-one-chart-window`: every periodic arm
-   starts from the one window.
-3. `the-narrow-phases-axis-key-...`: one axis set at every scalar.
-
-Units 1 and 2 both edit `cover.rs`, in different functions.
+1. `sphere-operand-box-is-the-whole-ball`: a sphere face whose loop runs a
+   circle tilted to the chart, across the ball's seam. The side it is on
+   needs the area under a projected image enclosed, which
+   `cover::signed_area` reads for straight and harmonic images only. A
+   bound on the area between a piece of the image and its chord supplies it.
 
 ## Review posture
 
-Units 1 and 3: single FULL review. Unit 2: dual, because some 25 readers
-take the face cover and a cover too tight is a silent wrong answer.
+Dual, for the reason unit 2's was: some 25 readers take the face cover, and
+a cover too tight is a silent wrong answer.

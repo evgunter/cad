@@ -37,12 +37,13 @@ fn aligned_pairs<T: crate::props::AtRestPolicy>(
     let lane = T::region_lane().expect("a certifying scalar holds a region door");
     let geo = snapshot(body);
     let mut out = Vec::new();
+    let mut balls = FaceBalls::of(body, band);
     for (i, fa) in geo.faces.iter().enumerate() {
         for fb in geo.faces.iter().skip(i + 1) {
             if body.solid_of_face(fa.key) == body.solid_of_face(fb.key) {
                 continue;
             }
-            let DoorOne::One { aligned: true, .. } = door_one(body, fa.key, fb.key, band) else {
+            let DoorOne::One { aligned: true, .. } = door_one(&mut balls, fa.key, fb.key) else {
                 continue;
             };
             let read = same_side_overlap(
@@ -634,7 +635,7 @@ fn a_match_decided_apart_hides_no_reading_after_it() {
     for start in 0..4 {
         let (said, escalated) = read(start);
         assert!(
-            matches!(&said, Err(cause) if cause.contains("outline_")),
+            matches!(&said, Err(cause) if cause.contains("geom_brep::OutlineRead::")),
             "start {start}: {said:?}"
         );
         // One for each order the faces are asked in.

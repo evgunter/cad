@@ -73,7 +73,7 @@ fn band() -> Band {
 /// The rates [`clusters`] reads: the speed bound and the curvature bound.
 fn rates(c: &Curve3<f64>) -> (geom_core::SupSpeed<f64>, f64) {
     (
-        geom::carrier_speed::speed_range(c).1,
+        geom::carrier_speed::speed_sup(c),
         geom::carrier_speed::curvature_hi(c),
     )
 }
@@ -478,7 +478,7 @@ fn floor_reads(carrier: &Curve3<f64>, span: (f64, f64), at: Point3<f64>) -> (boo
     let cover = crate::cover::arc_cover(carrier, span).unwrap();
     let floor = crate::containment::arc_distance_floor(carrier, span, at).unwrap();
     (
-        clear(cover.distance_range(&geom::cover::Site::Point(at)).0),
+        clear(cover.nearest_from(&geom::cover::Site::Point(at))),
         floor.clears(clear),
     )
 }
@@ -523,8 +523,7 @@ fn the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_away_from
     );
     let near = crate::cover::arc_cover(&carrier, (0.3, 1.2))
         .unwrap()
-        .distance_range(&geom::cover::Site::Point(at))
-        .0;
+        .nearest_from(&geom::cover::Site::Point(at));
     assert!(
         (near - 0.0096).abs() < 1e-4,
         "the cover reads the ball inside the ellipse at {near}, not its gauge's 0.0096"
@@ -1180,7 +1179,7 @@ fn an_end_where_the_rim_is_split_reads_the_same() {
 /// placed once, `Out`, at slopes `1` and `10⁻²` at every ε row. At `10⁻⁶`
 /// and `0` the span runs within the band of the edge past where it turns
 /// away, so the curve-pair reading cannot part the start's stretch from
-/// the rest (`curve_pair_meet_stretch`): the pass leaves the run unread,
+/// the rest (`geom_brep::MeetRead::Stretch`): the pass leaves the run unread,
 /// with its own why, and the reading holds it. The run is also read whole
 /// by the stretch reading to name what held it. `10⁻⁴` and `−10⁻⁴` read
 /// differently at each ε row, as the row's table says.
@@ -1224,7 +1223,13 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
         // walk's floor, or nothing.
         let why = match run {
             Ok(RunOutcome::Unread(BoundaryRefusal::Met(MeetKind::Escalated(diag)))) => {
-                diag.predicate.unwrap_or("unnamed")
+                if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased()) {
+                    geom_brep::MeetRead::Stretch.key()
+                } else if diag.predicate == Some(geom_brep::MeetRead::Window.erased()) {
+                    geom_brep::MeetRead::Window.key()
+                } else {
+                    "another predicate"
+                }
             }
             Ok(RunOutcome::Unread(_)) => "an unread member",
             Ok(RunOutcome::Held(_)) => "held",
@@ -1241,9 +1246,12 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
     // at `10⁻¹²`
     // (`work/splice/a-span-grazing-a-faces-edge-at-slope-1e-4-is-off-it-at-one-eps-row-alone.md`).
     let (at_1e_4, at_minus_1e_4) = if zero > 1e-7 {
-        ("curve_pair_meet_stretch", "curve_pair_meet_stretch")
+        (
+            geom_brep::MeetRead::Stretch.key(),
+            geom_brep::MeetRead::Stretch.key(),
+        )
     } else if zero > 1e-10 {
-        ("off", "curve_pair_meet_window")
+        ("off", geom_brep::MeetRead::Window.key())
     } else {
         ("held", "held")
     };
@@ -1251,8 +1259,8 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
         (1.0, "off"),
         (1e-2, "off"),
         (1e-4, at_1e_4),
-        (1e-6, "curve_pair_meet_stretch"),
-        (0.0, "curve_pair_meet_stretch"),
+        (1e-6, geom_brep::MeetRead::Stretch.key()),
+        (0.0, geom_brep::MeetRead::Stretch.key()),
         (-1e-4, at_minus_1e_4),
     ] {
         let (got, why) = read(alpha);
@@ -1478,6 +1486,45 @@ fn an_arc_with_both_ends_on_the_edge_is_no_ends() {
         bad.is_empty(),
         "arcs bulging into the face read off it: {bad:?}"
     );
+}
+
+/// **A run the span shares with a boundary edge takes no side, and lends
+/// none.** A line in the lamina's plane within the band's zero of the top
+/// edge over their overlap, 20 mm, past the edge's end leaving its line:
+/// into the face past the kink, and out of it past the corner. The boundary
+/// pass reports the edge as shared and no meeting along it, so the run is
+/// walked: unplaced, and parted from the side past the edge's end by that
+/// vertex's meeting. Red where a foot on the trim is taken for a side.
+#[test]
+fn a_run_shared_with_a_boundary_edge_takes_no_side() {
+    use crate::boolean::stretch_reading::{At, RunOutcome, Side};
+    let (body, face, surface) = kinked_lamina();
+    let eps = band().zero();
+    for (x, along, past) in [(0.02, -1.0, Side::In), (0.98, 1.0, Side::Out)] {
+        for off in [0.0, 0.9] {
+            let from = Point3::new(x, off * eps, 0.0);
+            let to = Point3::new(x + along * 0.9, (off - 40.0) * eps, 0.0);
+            let line = Curve3::line(from, geom_core::UnitVec3::squared(to - from));
+            let params = (0.0, (to - from).norm());
+            let span = geom_brep::curve_pair::Span::new(&line, params);
+            let Ok(RunOutcome::Read(run)) =
+                super::Walk::read_run(&body, face, &surface, &span, params, band())
+            else {
+                panic!("the run is read, from {x}, {off} ε off")
+            };
+            for t in [0.001, 0.01, 0.019] {
+                assert!(
+                    matches!(run.at(t), At::On(Side::Unplaced(_))),
+                    "along the edge at {t}, from {x}, {off} ε off: {:?}",
+                    run.at(t)
+                );
+            }
+            for t in [0.021, 0.1, 0.8] {
+                assert_eq!(run.at(t), At::On(past), "past it at {t}, from {x}");
+            }
+            assert!(!run.off_face(), "a run on the edge is not off the face");
+        }
+    }
 }
 
 /// **A span crossing the edge is read on each side of its meeting, and

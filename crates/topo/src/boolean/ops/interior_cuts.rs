@@ -31,7 +31,8 @@
 
 use std::collections::BTreeSet;
 
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+use geom_core::decision::Escalation;
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
 use super::super::section_cert::Refusal as SectionRefusal;
 use super::super::section_table::SectionTable;
@@ -42,6 +43,49 @@ use crate::entity::FaceKey;
 use crate::props::AtRestPolicy;
 use crate::validate::decide;
 use crate::{BooleanError, Operand};
+
+geom_core::decisions! {
+    /// How a section interior to a face is cut open to its boundary.
+    pub enum InteriorCutRead {
+        /// A meridian is parallel to a section's plane.
+        MeridianSectionParallel,
+        /// A meridian stands off a section's plane.
+        MeridianSectionOffset,
+        /// A cut runs along a meridian.
+        Meridian,
+        /// A section's plane holds the axis.
+        SectionMeridian,
+        /// A meridian crosses the section.
+        MeridianCrosses,
+        /// Which half of a circle a crossing is on.
+        Half,
+        /// Which half a loop is on.
+        LoopHalf,
+        /// Which side of the tube a loop is on.
+        LoopSide,
+        /// A loop stands off the tube in height.
+        LoopHeight,
+    }
+}
+
+impl crate::boolean::refusal_routes::OneQuestion for InteriorCutRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::MeridianSectionParallel
+            | Self::MeridianSectionOffset
+            | Self::Meridian
+            | Self::SectionMeridian
+            | Self::MeridianCrosses
+            | Self::Half
+            | Self::LoopHalf
+            | Self::LoopSide
+            | Self::LoopHeight => BooleanDecision::Sphere(SphereQuestion::CutIn),
+        }
+    }
+}
+
+/// One of this file's readings that did not decide.
+type Undecided = Escalation<InteriorCutRead>;
 
 /// **The cut-ins the refusing pairs ask for**, or `None` where one of
 /// them is not an R-loop with a sphere face, or its loop is not read:
@@ -187,7 +231,7 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
         return Ok(None);
     };
     let Some(net) = component
-        .carrier
+        .carrier()
         .whole_net()
         .map(geom::NurbsCurve3::control)
     else {
@@ -282,11 +326,7 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
     events: &BTreeSet<(FaceKey, FaceKey)>,
     band: Band,
 ) -> Result<Option<Vec<SphereCutIn<T>>>, BooleanError> {
-    let esc = |diag| BooleanError::Escalated {
-        decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
-        diag,
-    };
-    let sign = |name: &'static str, m: T| decide(name, Margin::of(m), band);
+    let sign = |name: InteriorCutRead, m: T| decide(name, Margin::of(m), band);
     // Each cut-in's circle, by its face: another cut on that face must not
     // run along it either. At exactness no candidate lies in another
     // cut-in circle's plane (the doc above says why), so this is expected
@@ -355,10 +395,11 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
         // Whether the meridian plane on the unit normal `k` is decidedly
         // off every section plane: crossing it (`|n × k|` read apart from
         // zero), or parallel to it and decidedly off it.
-        let off_sections = |k: Vec3<T>| -> Result<bool, Indeterminate> {
+        let off_sections = |k: Vec3<T>| -> Result<bool, Undecided> {
             for &(at, n) in &planes {
-                if sign("bool_cut_meridian_section_parallel", n.cross(k).norm())? == Sign::Zero
-                    && sign("bool_cut_meridian_section_offset", n.dot(center - at))? == Sign::Zero
+                if sign(InteriorCutRead::MeridianSectionParallel, n.cross(k).norm())? == Sign::Zero
+                    && sign(InteriorCutRead::MeridianSectionOffset, n.dot(center - at))?
+                        == Sign::Zero
                 {
                     return Ok(false);
                 }
@@ -372,9 +413,7 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
                 normal,
                 u_ref,
             } => {
-                let Some(k0) =
-                    circle_meridian((center, axis), (foot, rho, u_ref), sign).map_err(esc)?
-                else {
+                let Some(k0) = circle_meridian((center, axis), (foot, rho, u_ref), sign)? else {
                     return Ok(None);
                 };
                 // The first turn that clears decidedly. Where none does, a
@@ -397,23 +436,23 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
                             break;
                         }
                         Ok(None) => {}
-                        Err(diag) => {
-                            in_band.get_or_insert(diag);
+                        Err(undecided) => {
+                            in_band.get_or_insert(undecided);
                         }
                     }
                 }
                 match (chosen, in_band) {
                     (Some(k), _) => cut.meridian = Some(k),
-                    (None, Some(diag)) => return Err(esc(diag)),
+                    (None, Some(undecided)) => return Err(undecided.into()),
                     (None, None) => return Ok(None),
                 }
             }
             CutSection::Loop { toward, .. } => {
                 let k = axis.cross(toward);
-                if sign("bool_sphere_cut_meridian", k.norm()).map_err(esc)? != Sign::Positive {
+                if sign(InteriorCutRead::Meridian, k.norm())? != Sign::Positive {
                     return Ok(None);
                 }
-                if !off_sections(k.normalize()).map_err(esc)? {
+                if !off_sections(k.normalize())? {
                     return Ok(None);
                 }
             }
@@ -442,10 +481,10 @@ fn meridian_reads<T: Decide>(
     (center, axis): (Point3<T>, Vec3<T>),
     circle: (Point3<T>, T, Vec3<T>),
     k: Vec3<T>,
-    off_sections: &impl Fn(Vec3<T>) -> Result<bool, Indeterminate>,
-    sign: impl Fn(&'static str, T) -> Result<Sign, Indeterminate>,
-) -> Result<Option<Vec3<T>>, Indeterminate> {
-    if sign("bool_sphere_cut_meridian", k.norm())? != Sign::Positive {
+    off_sections: &impl Fn(Vec3<T>) -> Result<bool, Undecided>,
+    sign: impl Fn(InteriorCutRead, T) -> Result<Sign, Undecided>,
+) -> Result<Option<Vec3<T>>, Undecided> {
+    if sign(InteriorCutRead::Meridian, k.norm())? != Sign::Positive {
         return Ok(None);
     }
     let unit = k.normalize();
@@ -464,14 +503,14 @@ fn meridian_reads<T: Decide>(
 pub(super) fn circle_meridian<T: Decide>(
     (center, axis): (Point3<T>, Vec3<T>),
     (foot, rho, u_ref): (Point3<T>, T, Vec3<T>),
-    sign: impl Fn(&'static str, T) -> Result<Sign, Indeterminate>,
-) -> Result<Option<Vec3<T>>, Indeterminate> {
+    sign: impl Fn(InteriorCutRead, T) -> Result<Sign, Undecided>,
+) -> Result<Option<Vec3<T>>, Undecided> {
     let k = axis.cross(foot - center);
-    if sign("bool_sphere_cut_meridian", k.norm())? != Sign::Zero {
+    if sign(InteriorCutRead::Meridian, k.norm())? != Sign::Zero {
         return Ok(Some(k));
     }
     let k = axis.cross(foot + u_ref * rho - center);
-    Ok((sign("bool_sphere_cut_meridian", k.norm())? != Sign::Zero).then_some(k))
+    Ok((sign(InteriorCutRead::Meridian, k.norm())? != Sign::Zero).then_some(k))
 }
 
 /// Why a meridian plane's chord of a cut circle is not read
@@ -504,10 +543,10 @@ pub(super) fn meridian_chord<T: Decide>(
     (foot, rho, normal): (Point3<T>, T, Vec3<T>),
     k: Vec3<T>,
     through_foot: bool,
-    sign: impl Fn(&'static str, T) -> Result<Sign, Indeterminate>,
-) -> Result<Result<[Point3<T>; 2], ChordMiss>, Indeterminate> {
+    sign: impl Fn(InteriorCutRead, T) -> Result<Sign, Undecided>,
+) -> Result<Result<[Point3<T>; 2], ChordMiss>, Undecided> {
     let across = normal.cross(k);
-    if sign("bool_sphere_cut_section_meridian", across.norm())? == Sign::Zero {
+    if sign(InteriorCutRead::SectionMeridian, across.norm())? == Sign::Zero {
         return Ok(Err(ChordMiss::InItsPlane));
     }
     let e = across.normalize();
@@ -519,7 +558,7 @@ pub(super) fn meridian_chord<T: Decide>(
         let w = k - n * n.dot(k);
         let w2 = w.dot(w);
         let half2 = rho.powi(2) - d.powi(2) / w2;
-        if sign("bool_sphere_cut_meridian_crosses", half2 / rho)? != Sign::Positive {
+        if sign(InteriorCutRead::MeridianCrosses, half2 / rho)? != Sign::Positive {
             return Ok(Err(ChordMiss::NotTwice));
         }
         let (mid, half) = (foot - w * (d / w2), half2.sqrt());
@@ -527,7 +566,7 @@ pub(super) fn meridian_chord<T: Decide>(
     };
     let h = k.cross(axis);
     for p in crossings {
-        if sign("bool_sphere_cut_half", h.dot(p - center))? != Sign::Positive {
+        if sign(InteriorCutRead::Half, h.dot(p - center))? != Sign::Positive {
             return Ok(Err(ChordMiss::OffHalf));
         }
     }
@@ -596,15 +635,15 @@ pub(super) fn read_loop_tube<T: Decide>(
     along_h: &[(f64, f64)],
     along_k: &[(f64, f64)],
     band: Band,
-) -> Result<Result<(), LoopTubeRefusal>, Indeterminate> {
-    let bound = |name| move |end: f64| decide(name, Margin::<T>::bound(end), band);
-    let half = bound("bool_sphere_cut_loop_half");
+) -> Result<Result<(), LoopTubeRefusal>, Undecided> {
+    let bound = |name: InteriorCutRead| move |end: f64| decide(name, Margin::<T>::bound(end), band);
+    let half = bound(InteriorCutRead::LoopHalf);
     for &piece in along_h {
         if common_side(&[piece], half)? != Sign::Positive {
             return Ok(Err(LoopTubeRefusal::OffHalf));
         }
     }
-    let side = bound("bool_sphere_cut_loop_side");
+    let side = bound(InteriorCutRead::LoopSide);
     Ok(
         if some_piece_wholly(along_k, Sign::Positive, side)?
             && some_piece_wholly(along_k, Sign::Negative, side)?
@@ -629,10 +668,12 @@ pub(super) fn height_against_tube<T: Decide>(
     heights: &[(f64, f64)],
     height: T,
     band: Band,
-) -> Result<Sign, Indeterminate> {
+) -> Result<Sign, Undecided> {
     common_side(heights, |end| {
         decide(
-            "bool_sphere_cut_loop_height",
+            InteriorCutRead::LoopHeight,
+            // A position, and no bound that shrinks with the box
+            // (`geom_core::Allowance`).
             Margin::of(height).less(end),
             band,
         )
@@ -650,8 +691,8 @@ pub(super) fn height_against_tube<T: Decide>(
 fn some_piece_wholly(
     pieces: &[(f64, f64)],
     side: Sign,
-    read: impl Fn(f64) -> Result<Sign, Indeterminate>,
-) -> Result<bool, Indeterminate> {
+    read: impl Fn(f64) -> Result<Sign, Undecided>,
+) -> Result<bool, Undecided> {
     use geom_core::ladder::{Answering, Rung, climb};
     let piece = |&extent: &(f64, f64)| match common_side(&[extent], &read) {
         Ok(s) if s == side => Rung::Answers(()),

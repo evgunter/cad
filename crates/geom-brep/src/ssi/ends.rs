@@ -11,7 +11,7 @@
 //!   Hermite cubic from `A` to `B`, the nearest crossing not yet used,
 //!   through their tangents, in both charts and in space. It is one span
 //!   and exact at both ends, and its two states are the ones the march's
-//!   transversality decision reads (`ssi_transversality`); whether `B`
+//!   transversality decision reads (`MarchRead::Transversality`); whether `B`
 //!   is the branch's other end is the certificate's to decide, on the
 //!   chart lane, whose limb 3 proves the tube holds one arc.
 //! - Where the certificate refuses it, the march leaves `A` inward, its
@@ -36,6 +36,7 @@
 //! ([`SsiError::MarchStepInBand`]). Each carries the Hermite's
 //! ([`neither`]).
 
+use crate::ssi::march::MarchRead;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, Surface};
 use geom_core::linalg::svd::Svd;
 use geom_core::spline::KnotVector;
@@ -50,7 +51,11 @@ use super::march::{
 use super::refine::refine_by_certificate;
 use super::section::{BandVerdict, band_verdict};
 use super::system::{ImplicitChartR2, LocalSystem, ParametricPairR4, SectionSystem};
-use super::{BranchBound, SsiBranch, SsiError, SsiOperand, certify, fit_branch, seam_tol};
+use super::{
+    BranchBound, Fitted, SsiBranch, SsiError, SsiOperand, branch_limbs, certify, fit_branch,
+    proved, seam_tol,
+};
+use crate::locus_certificate::LocusCertificate;
 
 /// The most knots [`Ends::graded`] inserts toward one node end (D9).
 pub(crate) const NODE_GRADES: usize = 512;
@@ -285,7 +290,7 @@ pub(crate) const SHORT_BRANCH_STEPS: usize = (super::SSI_FIT_DEGREE + 1) | 1;
 /// Hermite does at that end, so the Hermite refused at the far end,
 /// which a march too short to step never reaches. Then the branch is
 /// short where its ends' distance over [`SHORT_BRANCH_STEPS`] falls in
-/// the band (`ssi_short_branch`): the sized refusal in that distance,
+/// the band (`MarchRead::ShortBranch`): the sized refusal in that distance,
 /// carrying the Hermite's. A longer branch is the step's own refusal
 /// ([`SsiError::MarchStepInBand`]), carrying the Hermite's.
 fn neither(hermite: SsiError, march: SsiError, length: f64, band: Band) -> SsiError {
@@ -312,7 +317,7 @@ fn neither(hermite: SsiError, march: SsiError, length: f64, band: Band) -> SsiEr
         // The step guard's own decision on the step it refused, so the
         // same verdict.
         SsiError::StepCollapsed { step_meters, .. } => {
-            match band_verdict("ssi_step_progress", Margin::of(step_meters), band) {
+            match band_verdict(MarchRead::StepProgress, Margin::of(step_meters), band) {
                 Some(verdict) => verdict,
                 None => return march,
             }
@@ -335,7 +340,7 @@ fn neither(hermite: SsiError, march: SsiError, length: f64, band: Band) -> SsiEr
         return hermite;
     }
     let step = Margin::of(length / SHORT_BRANCH_STEPS as f64);
-    match band_verdict("ssi_short_branch", step, band) {
+    match band_verdict(MarchRead::ShortBranch, step, band) {
         Some(short) => SsiError::ShortBranchUncertified {
             length,
             limb: Some(Box::new(hermite)),
@@ -784,13 +789,14 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         end: BranchEnd,
     ) -> Result<SsiBranch, SsiError> {
         let march_tol = seam_tol(self.ctx.tol, self.band)?;
-        let (carrier, pa, pb, cert) = refine_by_certificate(
+        let (pa, pb, locus) = refine_by_certificate(
             self.sys,
             states.to_vec(),
             &self.ctx,
             self.band,
             |states, limbs| {
-                let fitted = fit_states(self.sys, states)?;
+                let points: Vec<Point3<f64>> = states.iter().map(|s| self.sys.point(s)).collect();
+                let fitted = Fitted::of(&points, end == BranchEnd::Closed)?;
                 // A node end's grading climbs while the tube's
                 // transversality enclosure is decided a sliver or left
                 // undecided across the band (Self::graded); every other
@@ -798,7 +804,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                 // stands at once.
                 let mut level = 0;
                 loop {
-                    let carrier = self.graded((end, level), states, fitted.clone())?;
+                    let carrier = self.graded((end, level), states, fitted.net.clone())?;
                     // question-mark: not-a-search — a grade inserts knots into the carrier,
                     //   evaluation-invariant in ℝ, so every grade's carrier is one curve and a
                     //   refusal of its image (a foot path not followed, an image past its cap) is
@@ -807,14 +813,14 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                     //   `graded` did.
                     let (pa, pb) = self.operands.images(&carrier, self.band)?;
                     let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
-                    match certify::certify_located(
-                        &carrier,
-                        lane,
-                        self.ctx.extent,
-                        self.band,
-                        limbs,
-                    ) {
-                        Ok(cert) => return Ok((carrier, pa, pb, cert)),
+                    // Only a node end is graded, so a loop's net is its
+                    // fit's own, and its certificate is taken on that.
+                    let carrier = match end {
+                        BranchEnd::Closed => fitted.clone().carrier(),
+                        _ => Curve3::Nurbs(std::sync::Arc::new(carrier)),
+                    };
+                    match branch_limbs(carrier, lane, self.ctx.extent, self.band, limbs) {
+                        Ok(locus) => return Ok((pa, pb, locus)),
                         Err(certify::Located { error, .. })
                             if grades_on(&error)
                                 && matches!(end, BranchEnd::Node { .. })
@@ -827,7 +833,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                 }
             },
         )?;
-        Ok(self.branch(carrier, pa, pb, cert, end, march_tol))
+        Ok(SsiBranch::of(proved(locus), end, (pa, pb), march_tol))
     }
 
     /// **A fitted carrier graded toward its node ends**, at grade `level`:
@@ -902,17 +908,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             .operands
             .images(&carrier, self.band)
             .map_err(|located| located.error)?;
-        let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
-        let cert = certify::certify_branch(
-            &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
-            carrier.knot_values().domain(),
-            lane,
-            self.ctx.extent,
-            self.band,
-            certify::Limbs::All,
-            &mut certify::Refused::default(),
-        )?;
-        Ok(self.branch(carrier, pa, pb, cert, end, march_tol))
+        self.certified_with(carrier, (pa, pb), end, march_tol)
     }
 
     /// **The certificate on a row known in advance**, and the branch:
@@ -925,43 +921,22 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         march_tol: f64,
     ) -> Result<SsiBranch, SsiError> {
         let (carrier, line) = known.into_parts();
-        let pb = Some(line);
-        let lane = self.operands.lane(None, pb.as_ref())?;
-        let cert = certify::certify_branch(
-            &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
-            carrier.knot_values().domain(),
-            lane,
-            self.ctx.extent,
-            self.band,
-            certify::Limbs::All,
-            &mut certify::Refused::default(),
-        )?;
-        Ok(self.branch(carrier, None, pb, cert, end, march_tol))
+        self.certified_with(carrier, (None, Some(line)), end, march_tol)
     }
 
-    /// The branch a certified triple is.
-    fn branch(
+    /// The three limbs on a carrier with its images, and the branch.
+    fn certified_with(
         &self,
         carrier: NurbsCurve3<f64>,
-        pa: Option<NurbsCurve2<f64>>,
-        pb: Option<NurbsCurve2<f64>>,
-        cert: certify::SsiCertificate,
+        (pa, pb): (Option<NurbsCurve2<f64>>, Option<NurbsCurve2<f64>>),
         end: BranchEnd,
         march_tol: f64,
-    ) -> SsiBranch {
-        let params = carrier.domain();
+    ) -> Result<SsiBranch, SsiError> {
+        let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
         let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
-        let witness = carrier.mid_point(params.0, params.1);
-        SsiBranch {
-            carrier,
-            params,
-            end,
-            certificate: cert,
-            witness,
-            pcurve_a: pa,
-            pcurve_b: pb,
-            march_tol,
-        }
+        let locus = LocusCertificate::searched(carrier, lane, self.ctx.extent, self.band)
+            .map_err(|located| located.error)?;
+        Ok(SsiBranch::of(locus, end, (pa, pb), march_tol))
     }
 
     /// **The Hermite candidate**: the cubic from `a` to `b`
@@ -1192,7 +1167,6 @@ mod tests {
     #[test]
     fn a_node_end_grades_only_on_the_tubes_failure_to_read_it() {
         use super::grades_on;
-        use crate::ssi::certify::{TUBE_STRADDLE, TUBE_STRADDLE_END};
         let band = Band::new(1e-9, 1e-8).unwrap();
         let escalated = |predicate| SsiError::CertificateEscalated {
             limb: SsiLimb::Tube,
@@ -1216,9 +1190,15 @@ mod tests {
             stop: None,
         };
         assert!(grades_on(&sliver));
-        assert!(grades_on(&escalated(TUBE_STRADDLE)));
-        assert!(grades_on(&escalated(TUBE_STRADDLE_END)));
-        assert!(!grades_on(&escalated("ssi_tube_transversality")));
+        assert!(grades_on(&escalated(
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased()
+        )));
+        assert!(grades_on(&escalated(
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.erased()
+        )));
+        assert!(!grades_on(&escalated(
+            crate::ssi::certify::SectionLimbRead::TubeTransversality.erased()
+        )));
     }
 
     /// **A branch neither candidate certifies is short only where its

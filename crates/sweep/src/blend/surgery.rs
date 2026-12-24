@@ -140,9 +140,9 @@
 //! recourse (two-tolerance, D4 ¶1 addendum). And the must-carry rule
 //! over every contact edge at the description pass (`attach_contact`,
 //! through [`geom_brep::must_carry_over_edge`]):
-//! **`tangent_second_order`** at the certification schedule's seven
+//! **`geom_brep::WedgeRead::SecondOrder`** at the certification schedule's seven
 //! interior stations, each first gated by the first-order wedge
-//! (`dihedral_wedge` behind its `dihedral_arm`) —
+//! (`geom_brep::WedgeRead::Wedge` behind its `geom_brep::WedgeRead::Arm`) —
 //! jet-determinate stores the intrinsic tangency, under-determined the
 //! conventional chart image, in-band refuses [`BlendError::Escalated`]
 //! at the link, and a transverse station refuses
@@ -249,7 +249,7 @@ use super::open::planar::{
     cut_off_plan, junction_plan, mixed_link_plans, planned_stations, turn_plan,
 };
 use super::open::ruled::{RuledPlan, ruled_phase};
-use super::reach::{RingOn, TakenRing, Unclear, sure};
+use super::reach::{Ask, RingOn, TakenRing, Unclear, sure};
 use super::{
     BlendDecision, BlendError, BlendKind, BlendSite, Breach, UnbuiltEnd, carrier_frame_refused,
     classify,
@@ -582,6 +582,7 @@ impl<T: Real> RimPlan<'_, T> {
 pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     operand: &T::Finished,
     verdict: &BatteryVerdict<T>,
+    ask: Ask,
     band: Band,
     tol: Tol,
 ) -> Result<Blended<T>, BlendError> {
@@ -842,7 +843,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         radius,
         kind,
         band,
-        unclear,
+        unclear.asked(ask),
     )?;
     // ---- A request whose verdict is inside takes each feature wholly
     // inside a straight band's material, whole, or refuses
@@ -3477,7 +3478,7 @@ fn strip_clearance<T: Decide + Bounds>(
             // The claim's room is the first term's, `lo_m`: the strip's
             // near side from the edge, against the setback `across`. Under
             // `size · (lo_m − escalate) / across` that term decides positive
-            // ([`super::battery::ClearanceClaim::bound`]); the other three
+            // ([`super::battery::ClearanceClaim::share`]); the other three
             // may still refuse there, so the bound is a candidate the blend
             // door tries just under before stating it.
             let claim = super::battery::ClearanceClaim {
@@ -3488,7 +3489,7 @@ fn strip_clearance<T: Decide + Bounds>(
             };
             screen.meter(
                 face_clearance_margin(face, margin, margin + across, Some(claim), false, band),
-                claim.bound(band),
+                claim.share(band),
             )?;
         }
     }
@@ -6626,7 +6627,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         if certified_lo(t1 - t0) > 0.0 {
             Some((curve, t0, t1))
         } else {
-            let back = curve.reversed()?;
+            let back = curve.reversed();
             let (t0, t1) = window(&back)?;
             Some((back, t0, t1))
         }

@@ -72,7 +72,7 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
     // (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`)
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "a lofted arc wall reads its stated rim image's checks again",
         &[
             "the build reads exactly the one stated rim image's checks again",
@@ -110,7 +110,7 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row() {
             let none = |_: ParamSymbol| None::<f64>;
             let rim_zeros: Vec<_> = decisions
                 .iter()
-                .filter(|d| d.predicate == "pcurve_iso_boundary")
+                .filter(|d| d.predicate == geom_brep::IsoImageRead::Boundary.erased())
                 .filter(|d| d.sign == Some(geom_core::Sign::Zero))
                 .filter(|d| revalue(d.node, &none).is_none())
                 .collect();
@@ -125,7 +125,7 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row() {
             windings.expect("the arc wall's loop winds");
             let winding_nodes: Vec<_> = read
                 .iter()
-                .filter(|d| d.predicate == "pcurve_iso_boundary")
+                .filter(|d| d.predicate == geom_brep::IsoImageRead::Boundary.erased())
                 .filter(|d| d.sign == Some(geom_core::Sign::Zero))
                 .filter(|d| revalue(d.node, &none).is_none())
                 .map(|d| d.node)

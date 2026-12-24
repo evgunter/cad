@@ -160,9 +160,9 @@ fn a0_alone() -> SymRules {
 /// segment (PR 6953): plain 2863/2831 → 2926/2894, shipped 2919/2775 →
 /// 2982/2838 (it moved 2835/2803 → 2898/2866 before F43, the same 63 on
 /// each channel: the two compose). Over the slab's box a replay's extrude no longer refuses
-/// at segment 0's rim corner (`dihedral_sign`); it reads one edge further
+/// at segment 0's rim corner (`geom_brep::WedgeRead::Sign`); it reads one edge further
 /// (`carrier_endpoint_*` +1, `carrier_on_surface_*` +9, the wedge reads
-/// +7/+6/+7, `interval_span_forward` and `ssi_hull_sup` +1, over the
+/// +7/+6/+7, `geom_brep::IntervalSpan::Forward` and `geom_brep::SectionLimbRead::HullSup` +1, over the
 /// whole box with no rule) before refusing for its own later reason, so
 /// each channel decides 63 more. Every leaf's verdict, and A0's yield of
 /// 56, hold.
@@ -182,15 +182,22 @@ fn a0_alone() -> SymRules {
 /// reads one sign per axis: the four sides' proved-Zero readings leave
 /// the count, 444/496 → 440/496 in both tiers.
 /// Then each edge's certification asks the session box of the edge first
-/// (`session_box_reach`, one numeric decision per certification of the
+/// (`geom_brep::SessionBoxRead::Reach`, one numeric decision per certification of the
 /// slab's 12 edges, at its mint and its re-certification): plain and
 /// shipped 440/496 → 440/520.
 /// Then each reading of an edge's class, at its certifications and at
 /// the fold that marks it, reads the edge's two faces' contact over the
-/// whole edge (C7's reader, `contact_crossing`): 440/520 → 440/577.
+/// whole edge (C7's reader, `geom_brep::ContactRead::Crossing`): 440/520 → 440/577.
 /// The reader then asks each piece's touch before its crossing, so a
 /// cover that only touches never reads a spline face's arm: one touch
 /// more per crossing read, 440/577 → 440/601.
+/// Then a line against a plane is asked at its two ends where it was asked
+/// once along its length (`geom_brep::WithinBandRead::LineEnd` for
+/// `geom_brep::SectionLimbRead::HullSup`), at the slab's 12 edges against
+/// their two faces: 440/601 → 464/601.
+/// After its box, each certification asks the one length the edge's line
+/// carrier stores against the rounding reach (`geom_brep::SessionBoxRead::StoredReach`):
+/// 464/601 → 464/625.
 #[test]
 fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     use crate::m10_3_driver_interval::slab;
@@ -221,12 +228,12 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     };
     assert_eq!(
         line(&plain),
-        "decisions symbolic=440 numeric=601 frozen=0",
+        "decisions symbolic=464 numeric=625 frozen=0",
         "the plain tier on straight geometry"
     );
     assert_eq!(
         line(&shipped),
-        "decisions symbolic=440 numeric=601 frozen=0",
+        "decisions symbolic=464 numeric=625 frozen=0",
         "the shipped tier on straight geometry: no numeric refusal is a comparison of two \
          rational constants for A0 to decide"
     );

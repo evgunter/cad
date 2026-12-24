@@ -13,7 +13,7 @@
 //! `pair_section_straight` at `Interval` directly and reaches both arms —
 //! meeting axes to `Zero`/the nodes, skew axes to a definite sign/`NoArm`.
 //! That is the certified-scalar statement about the frame's coplanarity
-//! row (`cc_axes_coplanar`, the section table's, which the frame asks);
+//! row (`geom_brep::CcDecision::AxesMeet`, the section table's, which the frame asks);
 //! what this file adds is that the
 //! BODY-level poses behave at `Interval` as they do at `f64`.
 //!
@@ -145,7 +145,7 @@ fn union_err(a: &Body<Interval>, b: &Body<Interval>) -> BooleanError {
 ///   explicitly refuses an
 ///   escalation of either germ-frame predicate, because those are the
 ///   very predicates this unit's rows exist to pin: a substring test
-///   would have greened a `cc_axes_coplanar` escalation,
+///   would have greened a `geom_brep::CcDecision::AxesMeet` escalation,
 ///   i.e. the arm going indeterminate, as if it were noise.
 fn same_door_or_escalated(direct: &BooleanError, reposed: &BooleanError, what: &str) {
     if crate::common::germ_pair::same_door(direct, reposed) {
@@ -158,12 +158,12 @@ fn same_door_or_escalated(direct: &BooleanError, reposed: &BooleanError, what: &
 /// pose's answer `d`, at the narrowest band and of no germ-frame
 /// predicate: an edge certification escalation at the crossing insertion
 /// or the join's edge, or the sector side read one decision on
-/// (`enters_material`), its enclosure inside the band's escalation.
+/// (`geom_brep::EntersRead::Enters`), its enclosure inside the band's escalation.
 fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     let r = format!("{reposed:?}");
     let band = geom_core::Band::linear(Tol::witness()).expect("a linear band");
     assert!(
-        band.zero() <= 1e-12,
+        band.zero() <= test_utils::least_eps(),
         "{what}: at eps with zero band {:e} the re-posed twin must answer the direct \
          pose's door key for key; direct {d}, re-posed {r}",
         band.zero()
@@ -179,14 +179,12 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     // refuses one decision on: whether a sector enters material, its
     // enclosure measured at `[−4.03e-12, 4.02e-12]`, inside the band's
     // escalation, the rounding fringe again.
-    if let BooleanError::Escalated {
-        decision: topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _),
-        diag,
-    } = reposed
+    if let Some((topo::BooleanDecision::Coincidence(topo::Coincide::SectorSide, _), diag)) =
+        reposed.escalated()
     {
         assert_eq!(
             diag.predicate,
-            Some("enters_material"),
+            Some(geom_brep::EntersRead::Enters.erased()),
             "{what}: the escape admits its site's measured predicate alone; direct {d}, re-posed {r}"
         );
         let text = format!("{:?}", diag.margin);
@@ -209,9 +207,13 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
         return;
     }
     let (source, site_predicate) = match reposed {
-        BooleanError::CrossingInsertion { source, .. } => (source, "carrier_matches_mapped_source"),
+        BooleanError::CrossingInsertion { source, .. } => {
+            (source, geom_brep::CertifyRead::MappedSource.erased())
+        }
         BooleanError::Join(j) => match j.error() {
-            topo::JoinError::Euler(source) => (source, "carrier_endpoint_start"),
+            topo::JoinError::Euler(source) => {
+                (source, geom_brep::CertifyRead::EndpointStart.erased())
+            }
             _ => panic!("{what}: the only admitted escape is a certification escalation; got {r}"),
         },
         _ => panic!(
@@ -223,16 +225,31 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     let topo::EulerOpError::DescriptionUncertified { error, .. } = source else {
         panic!("{what}: the only admitted escape is a certification refusal; got {r}");
     };
+    // At the least ε (1.37e-12) the skew pose's crossing insertion is
+    // refused one step earlier, at the carrier's incidence on its line
+    // chart, `[0, 1.48e-12]` undecided (`geom_brep::ChartIncidence::Line`),
+    // as on main at that ε (measured); the refusal has no public cause,
+    // so its shape is read off its rendering.
+    if let geom_brep::CertifyError::Incidence(_) = error {
+        assert!(
+            site_predicate == geom_brep::CertifyRead::MappedSource.erased()
+                && r.contains("Incidence(IncidenceRefusal(Undecided")
+                && r.contains("predicate: Some(\"geom_brep::ChartIncidence::Line\")"),
+            "{what}: the only admitted incidence escape is the crossing insertion's line \
+             chart, undecided; direct {d}, re-posed {r}"
+        );
+        return;
+    }
     let geom_brep::CertifyError::Escalated { cause, .. } = error else {
         panic!("{what}: the only admitted escape is an ESCALATION; got {r}");
     };
     assert!(
         !matches!(
-            cause.predicate,
+            cause.decided::<geom_brep::CcDecision>(),
             // The frame asks the section table's own rows,
-            // `cc_axes_coplanar` and `cc_axes_parallel`
+            // `geom_brep::CcDecision::AxesMeet` and `geom_brep::CcDecision::Parallel`
             // (`geom_brep::cylinder_axes_coplanar` / `_parallel`).
-            Some("cc_axes_coplanar" | "cc_axes_parallel")
+            Some(geom_brep::CcDecision::AxesMeet | geom_brep::CcDecision::Parallel)
         ),
         "{what}: a germ-frame predicate going indeterminate is the defect this unit \
          pins, never an accepted escape; direct {d}, re-posed {r}"
@@ -254,7 +271,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
 /// the direct union builds too: the spun walls' frames, squared at
 /// `Interval` from bracket inputs (fork 274), take the centered form
 /// (`Real::square_frame`), where the plain squaring escalated the
-/// result's `pcurve_envelope` (1.284e-12).
+/// result's `geom_brep::EnvelopeRead::Envelope` (1.284e-12).
 #[test]
 fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
     let a = spin(&cyl(1.0, 1.2), z_axis(), PI / 4.0);
@@ -390,7 +407,7 @@ fn a_skew_pair_stays_off_the_nodes_at_the_certified_scalar() {
 /// certification ahead of it passes: the re-pose's frames, squared at
 /// `Interval` from bracket inputs (fork 274), take the centered form
 /// (`Real::square_frame`). Under the plain squaring (`square_frame`
-/// answering `None`) a minted edge's `carrier_on_surface_1` escalates
+/// answering `None`) a minted edge's `geom_brep::CertifyRead::OnSurface1` escalates
 /// at the join first (`[-1.5115e-12, 1.5110e-12]`), and the pin turns
 /// red; mutant A (PR 7131's body) leaves it as it is.
 #[test]
@@ -423,7 +440,8 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
         Ok(topo::BooleanResult::Body(out)) => assert_union(&out, "the Steinmetz pose"),
         other => panic!("the Steinmetz pose builds, got {other:?}"),
     }
-    let narrowest = geom_core::Band::linear(tol).expect("a linear band").zero() <= 1e-12;
+    let narrowest =
+        geom_core::Band::linear(tol).expect("a linear band").zero() <= test_utils::least_eps();
     match union(&repose(&a), &repose(&b)) {
         Ok(topo::BooleanResult::Body(out)) => {
             assert!(
@@ -432,22 +450,25 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
             );
             assert_union(&out, "the re-posed Steinmetz pose");
         }
-        Err(BooleanError::Escalated {
-            decision: topo::BooleanDecision::SeamWedge,
-            diag,
-        }) => {
+        other => {
+            let Some((topo::BooleanDecision::SeamWedge, diag)) =
+                other.as_ref().err().and_then(BooleanError::escalated)
+            else {
+                panic!("the re-posed Steinmetz pose builds or escalates its fixture, got {other:?}")
+            };
             assert!(
                 narrowest,
                 "wider than the narrowest band the re-posed Steinmetz pose builds, got {diag:?}"
             );
             assert!(
-                crate::common::frame_cost::escalated(&diag, "dihedral_wedge", (1.05e-12, 1.25e-12)),
-                "the escape admits its seam wedge's dihedral_wedge in (1.05e-12, 1.25e-12] alone; \
+                crate::common::frame_cost::escalated(
+                    &diag,
+                    geom_brep::WedgeRead::Wedge.erased(),
+                    (1.05e-12, 1.25e-12)
+                ),
+                "the escape admits its seam wedge's geom_brep::WedgeRead::Wedge in (1.05e-12, 1.25e-12] alone; \
                  got {diag:?}"
             );
-        }
-        other => {
-            panic!("the re-posed Steinmetz pose builds or escalates its fixture, got {other:?}")
         }
     }
 }

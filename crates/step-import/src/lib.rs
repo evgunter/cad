@@ -25,8 +25,9 @@
 //!
 //! 1. **Substrate** ([`parse`]): Part 21 tokenization and entity
 //!    resolution. Reals parse with `str::parse::<f64>` — the writer's
-//!    printer round-trips to identical bits, so downstream exact `==`
-//!    comparisons are legitimate on own-corpus files.
+//!    printer round-trips every value but `-0.0` to identical bits, and
+//!    that one to `0.0`, so downstream exact `==` comparisons are
+//!    legitimate on own-corpus files.
 //! 2. **Interpretation** ([`entities`], [`interpret`], [`geometry`]):
 //!    each AP214 record is read as the kernel description it is evidence
 //!    of, at the file's band ([`interpret::file_band`]). A placement is
@@ -134,9 +135,11 @@
 //! for `e` the larger of ε_in and the run's ε ([`interpret::file_band`]),
 //! with `[verdicts]`' three arms. A lane choice (which kind a carrier
 //! is) takes its closed form at Zero; a structural act (one record, a
-//! vertex at the seam) acts at Zero, keeps apart past the band, and
-//! refuses in it, naming what would decide it. One pass still reads ε_in
-//! as a raw distance, the C⁰-knot split
+//! vertex at the seam) acts at Zero, keeps apart past the band, and in it
+//! refuses where something is built on the answer, naming what would
+//! decide it: two records undecided as one stay two where their faces
+//! share no edge. One pass still reads ε_in as a raw distance, the C⁰-knot
+//! split
 //! (`work/importgate/the-c0-knot-split-reads-eps-in-raw-not-at-the-file-band.md`).
 //! What interpretation moves is on the result's move ledger
 //! ([`StepImport::normalizations`]), never in the body. Certification
@@ -196,8 +199,8 @@
 //! what the reader is willing to BELIEVE:
 //!
 //! - **Lexical** ([`parse`]): a string literal folded across a raw
-//!   newline at column 72 splices back into one word; CRLF; comments
-//!   inside entity records. `\X2\` control directives stay refused.
+//!   newline at column 72; CRLF; comments inside entity records. A
+//!   string is kept undecoded (`parse::UndecodedString`).
 //! - **Units** ([`units`], [`entities`]): `CONVERSION_BASED_UNIT`
 //!   resolves through the conversion expression THE FILE states —
 //!   inch and degree both, never a table of what an inch is — and the
@@ -242,6 +245,7 @@ mod adopt;
 mod assemble;
 mod build;
 mod chart;
+mod classes;
 // `chart`'s randomized sweep, in a module of its own so the per-file test
 // gate can skip it without skipping `chart`'s deterministic rows.
 #[cfg(test)]
@@ -265,7 +269,8 @@ mod snap;
 mod units;
 
 pub use error::{
-    AdoptionAttempt, AdoptionCandidate, BuiltEntity, SingularityBand, StepImportError,
+    AdoptionAttempt, AdoptionCandidate, BuildQuestion, BuiltEntity, SingularityBand,
+    StepImportError,
 };
 pub use interpret::Reading as InterpretationReading;
 pub use interpret::Refusal as InterpretationRefusal;
@@ -541,17 +546,19 @@ pub enum NormalizationKind {
     },
     /// **Two surface records of one locus, made one** (`[import]`,
     /// `crates/topo/README.md` `[topo.one-record]`): on one solid, the
-    /// faces on `joined` read as lying on `kept`'s surface at the file's
-    /// band, decided at the faces, and the two face one way, so they take
-    /// `kept`, the earlier record in the file. Keyed by the first face on `joined`; its
+    /// two are of one set, records whose faces facing one way read as one
+    /// locus at the file's band, and `kept` is the earliest in the file
+    /// that every face of the set's other records reads on, so `joined`'s
+    /// faces take it. Keyed by the first face on `joined`; its
     /// census pair is empty, since no face, edge or vertex changes.
     OneRecord {
-        /// The surface record kept (the earlier in the file).
+        /// The surface record kept (the earliest in the file that holds the
+        /// set).
         kept: u64,
         /// The surface record its faces left.
         joined: u64,
-        /// The move (metres): a bound on the farthest a face on either
-        /// record lies from the other's surface.
+        /// The move (metres): a bound on the farthest a face on `joined`
+        /// lies from `kept`'s surface.
         moved_by: f64,
     },
     /// **A surface the snap catalogue moved** (`[import]`, D7 step 3): a
@@ -951,6 +958,9 @@ impl StepImport {
 /// Imports a Part 21 exchange file (crate docs for subset and
 /// pipeline).
 ///
+/// `file` is the file's bytes, as [`std::fs::read`] gives them. They need
+/// not be UTF-8.
+///
 /// # Errors
 ///
 /// [`StepImportError`] — malformed syntax, dangling references,
@@ -959,11 +969,29 @@ impl StepImport {
 /// ladder cannot certify, or a body the kernel's shared at-rest gate
 /// refuses ([`StepImportError::TierInvalid`]). A body the gate admits
 /// whose volume is wide at this ε is NOT an error: it imports, and its
-/// caller measures it through `StepImport::Solid`'s `certificate`. Files written by
-/// `step_export::step_string` from finished kernel bodies import
-/// cleanly.
+/// caller measures it through `StepImport::Solid`'s `certificate`.
+///
+/// A file `step_export::step_string` writes from a finished body, imported
+/// at the tolerance the body was built at, comes back within ε of it and
+/// not record for record: two records that read one locus come back as one
+/// ([`NormalizationKind::OneRecord`]), and two left undecided come back as
+/// two where their faces share no edge. Two shapes of finished body are
+/// known to refuse instead: faces stepped by less than ε over a rise of
+/// more, where no record holds them all
+/// (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
+/// and two faces folded a few ε past the band along a shared edge
+/// (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`).
 pub fn import_step(
-    text: &str,
+    file: impl AsRef<[u8]>,
+    options: &ImportOptions,
+    tol: Tol,
+) -> Result<StepImport, StepImportError> {
+    import_bytes(file.as_ref(), options, tol)
+}
+
+/// [`import_step`], compiled once whatever its caller holds the bytes in.
+fn import_bytes(
+    bytes: &[u8],
     options: &ImportOptions,
     tol: Tol,
 ) -> Result<StepImport, StepImportError> {
@@ -972,7 +1000,7 @@ pub fn import_step(
     {
         return Err(StepImportError::InvalidEpsOverride { value: eps });
     }
-    let file = parse::parse_file(text)?;
+    let file = parse::parse_file(bytes)?;
     let model = entities::resolve(&file, options.eps_in, tol)?;
     // What the import is reported as read at, and what the assembled body's
     // refusals are worded at: the coarsest of its parts'.
@@ -1097,6 +1125,7 @@ pub fn import_step(
                     StepImportError::Instance {
                         solid: spec.id,
                         source: Box::new(source),
+                        file,
                     }
                 })?;
                 // The A7 record, minted where the instance is: `index`

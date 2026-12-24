@@ -11,7 +11,7 @@
 //!    never flip silently across an offset or a rigid transform; where
 //!    it cannot be carried it must refuse loudly.
 //! 3. **The unmetered declaration** — a finding row: certification
-//!    meters a SCAFFOLD's pushforward (`carrier_matches_mapped_source`)
+//!    meters a SCAFFOLD's pushforward (`geom_brep::CertifyRead::MappedSource`)
 //!    but never the `declared` record beside a chart image, so a
 //!    corrupt declaration certifies clean and survives tier 3. The row
 //!    documents the measured fact; if it ever goes red, the kernel
@@ -434,7 +434,14 @@ fn offsets_preserve_the_authority_census() {
         "the vessel declares nothing"
     );
     let cap = plane_face_at(&body, 0.4);
-    topo::replace_face_offset(&mut body, cap, 0.05, Tol::witness()).expect("the cap offsets");
+    topo::replace_face_offset(
+        &mut body,
+        cap,
+        0.05,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the cap offsets");
     assert_eq!(
         authority_census(&body),
         before,
@@ -449,8 +456,14 @@ fn offsets_preserve_the_authority_census() {
     let mut body = tube(0.4, 0.8, 0.6);
     let before = authority_census(&body);
     let wall = cylinder_face_at(&body, 0.4);
-    topo::replace_face_offset(&mut body, wall, 0.05, Tol::witness())
-        .expect("the underived inner wall offsets");
+    topo::replace_face_offset(
+        &mut body,
+        wall,
+        0.05,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the underived inner wall offsets");
     assert_eq!(
         authority_census(&body),
         before,
@@ -633,7 +646,7 @@ fn dummy_declaration() -> MappedCurve<f64> {
 // =====================================================================
 
 /// **FINDING (R1, P-1b):** certification meters a scaffold's
-/// pushforward at every sample (`carrier_matches_mapped_source`), but
+/// pushforward at every sample (`geom_brep::CertifyRead::MappedSource`), but
 /// the `declared` record beside a chart image is metered NOWHERE — not
 /// at `set_edge_curve`, not at tier 3. Pre-collapse, the pushforward
 /// WAS the description on every conventional edge and the meter ran on

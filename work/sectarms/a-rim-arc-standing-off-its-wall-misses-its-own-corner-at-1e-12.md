@@ -45,7 +45,7 @@ side by half the band's zero up to nine of them, and a closed wall's
 circle starting that far short of its seam, were refused `ImageMiss`
 too. The image now holds each
 (`carrier_image_rows::a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band`,
-`…::an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_band`,
+`…::an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_zero`,
 green at the default ε, `1e-6` and `1e-12`). Those two rows read the
 image alone; no row reads such a carrier through limb 3 but the one
 above.
@@ -55,6 +55,24 @@ break at every landing moved a case that certifies: the same sphere's
 arc `0.75 ε` off at `ε = 1e-9` then read `TubeNotOneArc { Unlinked }`
 at 15 rungs, where it certifies on an image that rounds the corner
 within its share of the band.
+
+**Tried again, 2026-12-24** (PR 10551), as one build whose span takes its
+break in the round that misses at the landing, so that an image rounding
+the corner within its share still keeps none. Two slow rows of
+`rest_rows` pass with the two builds and fail with the one, on the same
+tree:
+
+- `a_leaning_rims_answer_does_not_turn`: at `ε = 1e-9`, 100 × the rim at
+  latitude 0.5 leaning `[0.001, 0.001, 0.001]` answers
+  `[false, true, false, true]` over the four ways it is held; at `1e-6`,
+  1 × the rim at latitude 1.2 leaning `[0.03, 0.03, 0.03]` answers
+  `[true, false, true, false]`. Why these poses refuse was not traced.
+- `the_stand_off_is_decided_on_the_runs_band`: at `1e-6`, the sphere's
+  arc with the wall `0.75 ε` off reads
+  `TubeNotOneArc { rungs: 5, cause: Unlinked }`. It passes at `1e-9`.
+
+So the two builds stay, and the first one's bounds are part of the
+construction (`carrier_image::UNBROKEN_ROUNDS`).
 
 ## Done when
 

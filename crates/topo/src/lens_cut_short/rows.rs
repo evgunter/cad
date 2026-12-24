@@ -71,7 +71,7 @@ fn directed(pair: (SurfacePair, bool), c: &Curve3<T>, (from, to): (f64, f64)) ->
     if from < to {
         arc(pair, c, (from, to))
     } else {
-        let back = c.reversed().unwrap();
+        let back = c.reversed();
         arc(pair, &back, (-from, -to))
     }
 }

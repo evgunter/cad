@@ -871,8 +871,7 @@ impl<'a, T: Real> FaceView<'a, T> {
     pub(crate) fn outer_cycle(self) -> Option<Vec<HalfEdgeKey>> {
         let (lk, l) = self.outer();
         // loop-discard: audited — the discarded variant is answered — a non-cycle outline returns
-        // None, which face_azimuth_window hands back as no window; every caller reads the face out
-        // of its class
+        // None; every caller reads the face out of its class
         let LoopBoundary::Cycle { first } = l.boundary else {
             return None;
         };

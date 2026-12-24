@@ -2,11 +2,13 @@
 id: a-revolves-axis-line-holds-a-point2-and-a-direction2
 kind: unit
 title: A revolve's axis is one Axis2 read in its profile's coordinates, so it can turn about a piece of its own profile
-status: open
+status: closed
 opened: 2026-11-02
 priority: P1
 cost: M
 parent: a-profile-cannot-refer-to-its-own-earlier-parts
+closed: 2026-12-24
+pr: 10323
 ---
 
 
@@ -57,3 +59,12 @@ So the `Axis2` kind is built here on its own, in the shape that U1's
 (`work/ux/the-revolve-axis-is-not-drawn.md`), and nobody was on the
 chain. If the build shows a dependency that this misses, the lane stops
 and says so.
+
+**Old files (2026-12-23).** Nothing is migrated at load: before release
+the format has no migration (DESIGN, Band 4), and a file with the old
+revolve refuses. People do have such files now, so a script outside the
+product rewrites one.
+
+## Closed (2026-12-24)
+
+PR 10323. The node is `Revolve { profile, axis, angle }`, and its axis is one line of the profile: along a straight piece, which it follows, or the x or y axis moved by two slides and a spin. The kind stands on its own (`Pose2Def`), since it needed none of U1, U3 and U4. The pick is `work/ux/the-revolve-axis-is-not-drawn.md`.

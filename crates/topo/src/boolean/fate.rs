@@ -51,6 +51,7 @@ use crate::euler_ring::MekrSite;
 use crate::lineage::FaceDivisions;
 use crate::loop_side::side_of_a_loop_the_division_does_not_cross;
 use crate::loop_winding::{RunClosing, RunMissesEnd, Unwound, Winding};
+use crate::rows::FateRead;
 
 /// An edge of a kept coincident copy that bounds its region inside the
 /// dropped copy (module docs).
@@ -468,22 +469,32 @@ fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey, secant: bool) -> Option<L
 /// The sign of `x`, a dimensionless reading levered at `arm`, known
 /// exactly or from both sides: read once where exact, else at both
 /// bounds, a verdict only where the two agree and their straddle of the
-/// band (`bool_fate_corner_straddle`) refused as an in-band sign is
+/// band (`FateRead::CornerStraddle`) refused as an in-band sign is
 /// ([`crate::validate::decide_levered`]).
 fn sign_at<T: Decide>(x: T, arm: LeverBounds<T>, band: Band) -> Result<Sign, BooleanError> {
-    crate::validate::decide_levered(
-        ("bool_fate_corner", "bool_fate_corner_straddle"),
-        x,
-        arm,
-        band,
-    )
-    .map_err(corner_refused)
+    crate::validate::decide_levered((FateRead::Corner, FateRead::CornerStraddle), x, arm, band)
+        .map_err(BooleanError::from)
 }
 
-/// A corner's sign that did not decide: the sectors' coincidence, the
-/// refusal an in-band corner reading has always been.
-fn corner_refused(diag: geom_core::Indeterminate) -> BooleanError {
-    BooleanError::coincidence(super::Coincide::Sectors, super::DeclarationRead::Moot, diag)
+/// Every fate reading asks one question, how the sectors at the point
+/// coincide.
+impl super::refusal_routes::OneQuestion for FateRead {
+    fn question(self) -> super::BooleanDecision {
+        match self {
+            Self::Corner
+            | Self::CornerStraddle
+            | Self::WedgeAfterLeaving
+            | Self::WedgeBeforeArriving
+            | Self::WedgeTurn
+            | Self::WedgeStraight
+            | Self::WedgeStraddle
+            | Self::WedgeBend
+            | Self::WedgeBendStraddle => super::BooleanDecision::Coincidence(
+                super::Coincide::Sectors,
+                super::DeclarationRead::Moot,
+            ),
+        }
+    }
 }
 
 /// A unit direction strictly inside `s`: its bounds' bisector. The
@@ -501,13 +512,7 @@ pub(super) fn bisector<T: Decide>(
     // The bounds' sum, levered at the nearer of the bounds' reaches: the
     // gap between one bound's point there and the other's reflection.
     let [(_, start), (_, end)] = s.reached_bounds();
-    match crate::validate::decide(
-        "bool_fate_corner",
-        Margin::levered(len, start.min(end)),
-        band,
-    )
-    .map_err(corner_refused)?
-    {
+    match crate::validate::decide(FateRead::Corner, Margin::levered(len, start.min(end)), band)? {
         Sign::Positive => Ok(dir),
         Sign::Zero | Sign::Negative => Err(BooleanError::ClassificationInvariant {
             what: "a sector a half-turn wide reached the fate reading, whose bounds name no inside",
@@ -535,7 +540,7 @@ fn contained(e: super::ContainError, what: &'static str) -> BooleanError {
 }
 
 /// [`crate::star::corner::corner_holds`] under the cut's names, an
-/// undecided sign the sectors' coincidence ([`corner_refused`]).
+/// undecided sign the sectors' coincidence.
 pub(super) fn corner_holds<T: Decide>(
     d: Aim<T>,
     bounds: (Leaving<T>, Leaving<T>),
@@ -548,7 +553,7 @@ pub(super) fn corner_holds<T: Decide>(
         d,
         bounds,
         wraps,
-        corner_refused,
+        BooleanError::from,
         n,
         band,
     )
@@ -795,13 +800,17 @@ fn tip_wraps<T: Decide>(
     let shares = T::integer(halves) * turn.half() * T::from_f64(0.5);
     let count = Period::new(turn.half())
         .decide(
-            "bool_fate_corner",
+            FateRead::Corner,
             whole - turned,
             |off| Margin::levered(off / shares, least),
             band,
         )
         .map_err(|stop| match stop.miss {
-            geom_core::period::BranchMiss::Undecided(diag) => corner_refused(diag),
+            geom_core::period::BranchMiss::Undecided(diag) => BooleanError::coincidence(
+                super::Coincide::Sectors,
+                super::DeclarationRead::Moot,
+                diag,
+            ),
             geom_core::period::BranchMiss::OnMark(_) => unread(),
         })?;
     if count == -halves {
@@ -1042,13 +1051,13 @@ fn lies<T: geom_brep::ScalarLanes>(
     let unplaced = |e| contained(e, "a fate cut's end is not placed in its face");
     let (mut inside, mut corners, mut on_edge) = (Vec::new(), Vec::new(), Vec::new());
     for f in pieces(body, root, divisions) {
-        let end =
-            crate::held::Held::constructed(p, "a fate cut's end, a point of the face it divides");
+        // A vertex of the other operand, on the face to within its contact.
+        let end = crate::held::Held::in_band(p);
         let at = match crate::contain::placement_on_carrier(body, f, end, band)
             .map_err(unplaced)?
             .0
         {
-            // OffCarrier → Out (trusted on carrier).
+            // OffCarrier → Out.
             super::CurvedPlacement::OffCarrier => super::FaceContainment::Out,
             super::CurvedPlacement::Trim(at) => {
                 at.ok_or(BooleanError::ClassificationInvariant {
@@ -1275,14 +1284,13 @@ fn rehome<T: geom_brep::ScalarLanes>(
             else {
                 return Rung::Aborts(Err(desync("a ring's vertex has no point")));
             };
-            let held = crate::held::Held::constructed(
-                p,
-                "a vertex of a ring of the face divided into this one",
-            );
+            // On the carrier `new` shares as closely as the operand's own
+            // reading, or the contact that minted it, puts it.
+            let held = crate::held::Held::in_band(p);
             let at =
                 crate::contain::placement_on_carrier(body, new, held, band).map(|(at, _, _)| {
                     match at {
-                        // OffCarrier → Out (trusted on carrier).
+                        // OffCarrier → Out.
                         super::CurvedPlacement::OffCarrier => Some(super::FaceContainment::Out),
                         super::CurvedPlacement::Trim(at) => at,
                     }
@@ -1337,7 +1345,7 @@ fn along_spec<T: Decide>(
         (own.carrier, own.param_start, own.param_end)
     } else {
         (
-            own.carrier.reversed().ok_or_else(refuse)?,
+            own.carrier.reversed(),
             T::zero() - own.param_end,
             T::zero() - own.param_start,
         )
@@ -2206,7 +2214,7 @@ mod corner_bounds_rows {
     }
 
     /// The straddle a corner refuses with, under `name`.
-    fn straddles(got: Result<Holds, BooleanError>, name: &str) {
+    fn straddles(got: Result<Holds, BooleanError>, name: geom_core::Predicate) {
         match got {
             Err(BooleanError::Escalated {
                 decision: BooleanDecision::Coincidence(..),
@@ -2280,7 +2288,7 @@ mod corner_bounds_rows {
         assert!(matches!(at(LeverBounds::Exact(above)), Ok(Holds::In)));
         assert!(matches!(at(LeverBounds::Exact(below)), Ok(Holds::Along)));
         // Read at both, the corner refuses with the straddle.
-        straddles(at(arm), "bool_fate_corner_side_straddle");
+        straddles(at(arm), crate::rows::FateRead::WedgeStraddle.erased());
     }
 
     /// **A kept edge tangent to a bound is read one order down at both
@@ -2320,7 +2328,7 @@ mod corner_bounds_rows {
                 below: fixture_lever(1.0),
                 above: fixture_lever(5.0),
             }),
-            "bool_fate_corner_bend_straddle",
+            crate::rows::FateRead::WedgeBendStraddle.erased(),
         );
     }
 
@@ -2445,6 +2453,90 @@ mod tie_rows {
                 "bending into the face along {dir:?}: {:?}",
                 at(dir, into)
             );
+        }
+    }
+}
+
+/// **A point the reduction put on a face within its contact's band is
+/// placed among the face's pieces**, its residual half a band past the
+/// zero band: a cut's end ([`lies`]) and a ring's vertex ([`rehome`]).
+///
+/// Red (a panic in `Held::check`) where either is held as constructed on
+/// the carrier.
+#[cfg(test)]
+mod held_in_band_rows {
+    #![allow(clippy::unwrap_used)]
+
+    use geom_brep::EdgeCurveSpec;
+    use geom_core::{Band, Point3, Tol};
+
+    use super::{Lies, lies, rehome};
+    use crate::body::Body;
+    use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, LoopKey};
+    use crate::euler::{MefSite, MevSite};
+    use crate::lineage::FaceDivisions;
+
+    /// The half of `face`'s outer loop that starts at `(x, y, 1)`.
+    fn outer_from(body: &Body<f64>, face: FaceKey, (x, y): (f64, f64)) -> HalfEdgeKey {
+        let outer = body.get_face(face).unwrap().outer;
+        let LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
+            unreachable!("a brick's face has a cycle")
+        };
+        body.loop_cycle(first)
+            .unwrap()
+            .into_iter()
+            .find(|&he| {
+                let p = body.half_edge_start_point(he).unwrap();
+                (p - Point3::new(x, y, 1.0)).norm() < 0.1
+            })
+            .unwrap()
+    }
+
+    /// A lone-vertex ring of `face` at `p`.
+    fn lone_ring(body: &mut Body<f64>, face: FaceKey, p: Point3<f64>, tol: Tol) -> LoopKey {
+        let he = outer_from(body, face, (0.0, 0.0));
+        let line = EdgeCurveSpec::line_between(body.half_edge_start_point(he).unwrap(), p);
+        let site = MevSite::Fan { he1: he, he2: he };
+        let chord = body.mev(site, p, line, tol).unwrap();
+        body.kemr(chord.he_plus, chord.he_minus).unwrap().ring
+    }
+
+    #[test]
+    fn a_point_a_hair_past_the_band_off_a_divided_face_is_placed() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol);
+        let top = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                crate::face_normal::face_outward_normal(&body, f).is_some_and(|n| n.vec().z > 0.5)
+            })
+            .unwrap();
+        let z = 1.0 + 1.5 * band.zero();
+        // One point on each side of the diagonal the face is divided along.
+        let points = [(1.5, 0.5), (0.5, 1.5)].map(|(x, y)| Point3::new(x, y, z));
+        let rings = points.map(|p| lone_ring(&mut body, top, p, tol));
+        let (he1, he2) = (
+            outer_from(&body, top, (0.0, 0.0)),
+            outer_from(&body, top, (2.0, 2.0)),
+        );
+        let made = body.mef_chord(MefSite::Chords { he1, he2 }, tol).unwrap();
+        let remainder = body.get_half_edge(he2).unwrap().parent_loop;
+        assert!(rehome(&mut body, (top, remainder), made.face, (band, tol)).is_ok());
+        let homes = rings.map(|r| body.get_loop(r).unwrap().face);
+        assert!(
+            homes == [made.face, top] || homes == [top, made.face],
+            "one ring moves: {homes:?}"
+        );
+
+        let divisions = FaceDivisions::from_rows([(made.face, top)]).unwrap();
+        for (p, home) in points.into_iter().zip(homes) {
+            // The rings' own vertices are not what places a cut's end.
+            let p = Point3::new(p.x + 0.1, p.y + 0.1, p.z);
+            let at = lies(&body, top, &divisions, p, band);
+            assert!(matches!(at, Ok(Lies::Inside(f)) if f == home), "at {p:?}");
         }
     }
 }
@@ -2748,7 +2840,7 @@ mod tip_count_rows {
                 ..
             }) => Err(None),
             Err(BooleanError::Escalated { diag, .. })
-                if diag.predicate == Some("bool_fate_corner") =>
+                if diag.predicate == Some(super::FateRead::Corner.erased()) =>
             {
                 Err(Some(match diag.margin.diagnostic_f64_for_error_text() {
                     ErrorTextReading::Value(m) => (m, m),

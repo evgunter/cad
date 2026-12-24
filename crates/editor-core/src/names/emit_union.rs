@@ -1651,6 +1651,7 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
                     continue;
                 }
                 let gap = Margin::of((vertex_point(m.body, w) - p).norm());
+                // question-mark: not-a-search — every member vertex at the point joins its name.
                 let at = decide(NameRead::OnMemberEdge, gap, self.bnd)
                     .map_err(NamingError::escalated)?;
                 if at != Sign::Zero {
@@ -1995,7 +1996,8 @@ impl<T: geom_core::Decide> SegRewrite for WholeMemberEdges<'_, '_, T> {
         Ok(s)
     }
 
-    fn name(&mut self, n: &StableName) -> Result<Carry, NamingError> {
+    fn carried(&mut self, level: super::Level<'_>) -> Result<Carry, NamingError> {
+        let n = level.name;
         if n.node != self.union {
             return Ok(Carry::Keep);
         }
@@ -2634,7 +2636,8 @@ impl SegRewrite for CiteParents<'_> {
         Ok(s)
     }
 
-    fn name(&mut self, n: &StableName) -> Result<Carry, NamingError> {
+    fn carried(&mut self, level: super::Level<'_>) -> Result<Carry, NamingError> {
+        let n = level.name;
         if n.node != self.union {
             return Ok(Carry::Keep);
         }

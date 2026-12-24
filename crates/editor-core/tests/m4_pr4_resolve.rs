@@ -87,7 +87,7 @@ fn twin(doc: ProfileDoc, extrude: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     };
     let mut doc = doc;
     for id in [profile, extrude] {
-        let slots = doc.node(id).expect("held").slots();
+        let slots = doc.node(id).expect("held").own_slots();
         for slot in slots {
             let var = doc.slot(id, slot).expect("a slot reads a variable");
             if doc.var_name(var).is_none() {
@@ -1123,7 +1123,7 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
     // The fold's predicate population reads its members' faces in name
     // order, and a member's names carry its node id: a twin placed on
     // the other side of `a` from `b` runs the same geometry through
-    // other predicates (`point_in_loop_advance` flips, 8 of them). So
+    // other predicates (`topo::LoopRead::PolygonAdvance` flips, 8 of them). So
     // the twin is minted and placed until it sorts where `b` does.
     let twin_on = |doc: ProfileDoc| {
         let (doc, c0) = twin(doc, b0);
@@ -1276,7 +1276,7 @@ fn grandparent_repoint_rederives_the_grandchild_names() {
     let mentions = |m: RecipeNodeId| {
         table
             .iter()
-            .any(|(name, _)| editor_core::resolve::derivation_nodes(name).contains(&m))
+            .any(|(name, _)| editor_core::test_support::derivation_nodes(name).contains(&m))
     };
     assert!(
         mentions(twin),

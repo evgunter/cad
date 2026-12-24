@@ -15,11 +15,11 @@
 //! deterministic in-plane frame built from the plane alone: a member
 //! of the fixed [`containment schedule`](crate::containment) whose
 //! projection into the plane has a definitely-positive length
-//! (**`split_join_frame_arm`**) gives `u`; `v = n × u`. Which members
+//! (**`SplitOrderRead::FrameArm`**) gives `u`; `v = n × u`. Which members
 //! are eligible depends on the plane:
 //!
 //! - **An axis plane** — two of the normal's components exactly zero
-//!   (**`split_join_frame_axis`**) — takes the first of the schedule's
+//!   (**`SplitOrderRead::FrameAxis`**) — takes the first of the schedule's
 //!   three axes that lies in it, so the frame is an exact coordinate
 //!   pair and the keys are coordinates.
 //! - **Any other plane** takes the first of the schedule's oblique
@@ -45,7 +45,7 @@
 //! Coordinate differences classify against profile's canonical-form
 //! band — `Band::least()`, `(f64::from_bits(1), f64::from_bits(2))`: the open
 //! interior (min-subnormal, 2·min-subnormal) contains no representable
-//! `f64`, so at `f64` the comparison (**`split_join_order_u`** /
+//! `f64`, so at `f64` the comparison (**`SplitOrderRead::OrderU`** /
 //! **`_v`**) is exact and total; a Zero means bit-level coincidence
 //! (the coincident null-edge copies land here by construction). At the
 //! interval scalar an enclosure straddling the hairline escalates
@@ -54,7 +54,7 @@
 //!
 //! Interval-lane coverage, honestly: any split whose crossings share
 //! an in-plane u-coordinate arrived at through INEXACT arithmetic
-//! refuses typed (the **`split_join_order_u`** hairline straddles).
+//! refuses typed (the **`SplitOrderRead::OrderU`** hairline straddles).
 //! On an axis plane that is any two computed crossings sharing a
 //! coordinate — the two rims of a cylinder cut along its axis; on any
 //! other plane, the crossings of a face on its `det(n, m, r) = 0`
@@ -88,6 +88,8 @@
 //! order): the sort is stable, and the topological neighbor criterion
 //! disambiguates join partners at coincident positions.
 
+use crate::splitting::join::SplitJoinRead;
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{Magnitude, gate_rejection};
 use geom_core::{
     Band, BandError, Decide, Decided, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign,
@@ -100,6 +102,22 @@ use crate::validate::decide;
 use geom_brep::ExtentBall;
 use geom_brep::order::insertion_sort_by;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
+
+geom_core::decisions! {
+    /// How a split orders the crossings along its section.
+    pub enum SplitOrderRead {
+        /// A direction in the plane has a length.
+        FrameArm,
+        /// The plane is square to an axis.
+        FrameAxis,
+        /// Which of two points comes first across.
+        OrderU,
+        /// Which of two points comes first along.
+        OrderV,
+        /// Which of two points comes first along a line.
+        LineOrder,
+    }
+}
 
 /// The exact-order band (module docs; identical to profile's).
 ///
@@ -160,16 +178,18 @@ pub(super) fn in_plane_frame<T: Decide>(
         let r = r.map(T::from_f64);
         let d = r - n * n.dot(r);
         let fraction = Margin::levered(d.norm() / r.norm(), arm);
-        Rung::decide_magnitude(FRAME_ARM, fraction, band, |magnitude, at| match magnitude {
-            Magnitude::Positive => {
-                let u = d.normalize();
-                Some((u, n.cross(u)))
-            }
-            Magnitude::Zero => {
-                if nearest.is_none_or(|m| m.binds_before(at)) {
-                    nearest = Some(at);
+        Rung::decide_magnitude(SplitOrderRead::FrameArm, fraction, band, |magnitude, at| {
+            match magnitude {
+                Magnitude::Positive => {
+                    let u = d.normalize();
+                    Some((u, n.cross(u)))
                 }
-                None
+                Magnitude::Zero => {
+                    if nearest.is_none_or(|m| m.binds_before(at)) {
+                        nearest = Some(at);
+                    }
+                    None
+                }
             }
         })
     }) {
@@ -181,36 +201,29 @@ pub(super) fn in_plane_frame<T: Decide>(
         unreachable!("the schedule's axis and oblique members are fixed and none is empty")
     };
     Err(gate_rejection(
-        FRAME_ARM,
+        SplitOrderRead::FrameArm,
         Decided {
             sign: Sign::Zero,
             margin,
         },
         band,
         SizedPass::Positive,
-    ))
+    )
+    .erased())
 }
-
-/// The frame gate's row: a schedule member's in-plane fraction, levered
-/// by the points' spread.
-const FRAME_ARM: &str = "split_join_frame_arm";
-
-/// The axis-plane test's row: a component of the plane's normal,
-/// levered by the points' spread ([`axis_plane`]).
-const FRAME_AXIS: &str = "split_join_frame_axis";
 
 /// Which of the order's decisions `diag` escalated, by the predicate
 /// this module decided it under.
 pub(super) fn decision_of(diag: &Indeterminate) -> OrderDecision {
-    match diag.predicate {
-        Some(FRAME_AXIS) => OrderDecision::FrameAxis,
-        Some(FRAME_ARM) => OrderDecision::FrameArm,
+    match diag.decided::<SplitOrderRead>() {
+        Some(SplitOrderRead::FrameAxis) => OrderDecision::FrameAxis,
+        Some(SplitOrderRead::FrameArm) => OrderDecision::FrameArm,
         _ => OrderDecision::Points,
     }
 }
 
 /// Whether the unit normal `n` is a coordinate axis: two of its
-/// components exactly zero (**`split_join_frame_axis`**, at the exact
+/// components exactly zero (**`SplitOrderRead::FrameAxis`**, at the exact
 /// band). Each component is the cosine between `n` and an axis, levered
 /// by `arm` (the points' spread): the displacement along that axis the
 /// plane's tilt commands across the data. Components are decided in
@@ -226,7 +239,7 @@ fn axis_plane<T: Decide>(n: Vec3<T>, arm: Lever<T>, exact: Band) -> Result<bool,
     let (mut zero, mut nonzero) = (0, 0);
     let mut undecided = None;
     for c in [n.x, n.y, n.z] {
-        match decide(FRAME_AXIS, Margin::levered(c, arm), exact) {
+        match decide(SplitOrderRead::FrameAxis, Margin::levered(c, arm), exact) {
             Ok(Sign::Zero) => zero += 1,
             Ok(_) => nonzero += 1,
             Err(diag) => {
@@ -246,12 +259,12 @@ fn axis_plane<T: Decide>(n: Vec3<T>, arm: Lever<T>, exact: Band) -> Result<bool,
              share a verdict, and the loop returns on the second"
         )
     };
-    Err(diag)
+    Err(diag.erased())
 }
 
 /// Total lexicographic comparison of two on-plane points by their
 /// in-plane coordinates through the exact-order band — the
-/// **`split_join_order_u`**/**`_v`** predicates.
+/// **`SplitOrderRead::OrderU`**/**`_v`** predicates.
 ///
 /// # Errors
 ///
@@ -267,13 +280,11 @@ pub(super) fn lex_cmp_as<T: Decide>(
 ) -> Result<core::cmp::Ordering, Indeterminate> {
     use core::cmp::Ordering;
     let (wp, wq) = (*p - *origin, *q - *origin);
-    const SPLIT_JOIN_ORDER_U: &str = "split_join_order_u";
-    const SPLIT_JOIN_ORDER_V: &str = "split_join_order_v";
     for (name, a, b) in [
-        (SPLIT_JOIN_ORDER_U, wp.dot(frame.0), wq.dot(frame.0)),
-        (SPLIT_JOIN_ORDER_V, wp.dot(frame.1), wq.dot(frame.1)),
+        (SplitOrderRead::OrderU, wp.dot(frame.0), wq.dot(frame.0)),
+        (SplitOrderRead::OrderV, wp.dot(frame.1), wq.dot(frame.1)),
     ] {
-        match decide(name, Margin::of(a - b), exact)? {
+        match decide(name, Margin::of(a - b), exact).map_err(geom_core::Escalation::erased)? {
             Sign::Negative => return Ok(Ordering::Less),
             Sign::Positive => return Ok(Ordering::Greater),
             Sign::Zero => {}
@@ -336,7 +347,7 @@ pub(super) fn sort_along_line<T: Decide>(
 /// how far crossing `a` lies past crossing `b` along the section, in
 /// metres (insertion order is index order). Returns the permutation.
 ///
-/// Every comparison is against the run's band (**`split_join_line_order`**),
+/// Every comparison is against the run's band (**`SplitOrderRead::LineOrder`**),
 /// not the exact one: two crossings of one face are either a real
 /// distance apart along its section or one point computed twice
 /// (several null edges at one point — the Fig. 14.2 notch's tip — or a
@@ -381,13 +392,17 @@ pub(super) fn sort_along_runs<T: Decide>(
 ) -> Result<Vec<Vec<usize>>, Indeterminate> {
     let mut sorted: Vec<usize> = (0..n).collect();
     insertion_sort_by(&mut sorted, |&before, &at| {
-        Ok(decide("split_join_line_order", Margin::of(gap(at, before)), band)? == Sign::Negative)
+        Ok(
+            decide(SplitOrderRead::LineOrder, Margin::of(gap(at, before)), band)
+                .map_err(Escalation::erased)?
+                == Sign::Negative,
+        )
     })?;
     coincident_runs(sorted, gap, band)
 }
 
 /// `sorted` cut into its runs of successive crossings one point apart
-/// (**`split_join_line_gap`** Zero on `gap(next, previous)`), each in
+/// (**`SplitJoinRead::LineGap`** Zero on `gap(next, previous)`), each in
 /// insertion (index) order.
 ///
 /// # Errors
@@ -403,10 +418,12 @@ pub(super) fn coincident_runs<T: Decide>(
         match runs.last_mut() {
             Some(run)
                 if decide(
-                    "split_join_line_gap",
+                    SplitJoinRead::LineGap,
                     Margin::of(gap(i, run[run.len() - 1])),
                     band,
-                )? == Sign::Zero =>
+                )
+                .map_err(Escalation::erased)?
+                    == Sign::Zero =>
             {
                 run.push(i);
             }
@@ -499,7 +516,11 @@ mod tests {
                 let Err(diag) = got else {
                     panic!("{label}, {spread}: expected a refusal, got {got:?}");
                 };
-                assert_eq!(diag.predicate, Some(FRAME_ARM), "{label}, {spread}");
+                assert_eq!(
+                    diag.predicate,
+                    Some(SplitOrderRead::FrameArm.erased()),
+                    "{label}, {spread}"
+                );
                 assert_eq!(
                     diag.margin.rejected_sign(),
                     Some(Sign::Zero),
@@ -581,7 +602,7 @@ mod tests {
     /// half-width is a square root), so each is an enclosure, and they
     /// share every coordinate but y. The oblique frame orders them by
     /// that separation; a frame built from the x axis is perpendicular
-    /// to it, and a straddling `split_join_order_u` refused them.
+    /// to it, and a straddling `SplitOrderRead::OrderU` refused them.
     #[test]
     fn an_oblique_plane_orders_a_chord_along_an_axis_at_interval() {
         use geom_core::test_support::RawEnds as _;
@@ -623,7 +644,7 @@ mod tests {
             tol,
         );
         let err = in_plane_frame(&plane, fixture_lever(iv(1.0)), band, exact).unwrap_err();
-        assert_eq!(err.predicate, Some(FRAME_AXIS));
+        assert_eq!(err.predicate, Some(SplitOrderRead::FrameAxis.erased()));
         let said = crate::chord_join::JoinError::OrderEscalated {
             decision: decision_of(&err),
             diag: err,
@@ -705,6 +726,6 @@ mod tests {
         );
         let mid = 0.5 * (1.0 + tol.k()) * tol.eps();
         let err = sort_along_line(&[0.0, mid], band).unwrap_err();
-        assert_eq!(err.predicate, Some("split_join_line_order"));
+        assert_eq!(err.predicate, Some(SplitOrderRead::LineOrder.erased()));
     }
 }

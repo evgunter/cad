@@ -51,22 +51,33 @@
 //!
 //! - `d ≤ ε` over the piece: the upper end of `|d|`'s range over it
 //!   (`geom_brep::curve_face::carrier_distance::piece_range`) decided in
-//!   the band's zero (`bool_stretch_piece_on`), and `ρ` decided past it
-//!   (`bool_stretch_piece_in_reach`).
+//!   the band's zero (`StretchReadingRead::PieceOn`), and `ρ` decided past it
+//!   (`StretchReadingRead::PieceInReach`).
 //! - `dist(q, ∂) > 3Kε/4` at each point of it: the piece is proved outside
 //!   every meeting's `within` (the order of its ends against each
 //!   `within`'s, proved). Past a meeting's `reach` the point is in no
 //!   stretch of that cell, so the pass decided it off the cell past `Kε`
 //!   (C5: every stretch of the span against a boundary edge holds the one
-//!   meeting the pass reports, or the pass refused it; a vertex the span
-//!   does not meet is decided off it). Between `within` and `reach` it
-//!   stands within `Kε/4` of the probe at `reach`, read off past `Kε`.
+//!   meeting the pass reports, or the pass refused it, or it is a run the
+//!   two share, below; a vertex the span does not meet is decided off it).
+//!   Between `within` and `reach` it stands within `Kε/4` of the probe at
+//!   `reach`, read off past `Kε`.
 //!
 //! So `d(q) + ε ≤ 2ε < 3Kε/4 < dist(q, ∂)` wherever `ε ≤ Kε/4`, which the
 //! reading checks of its band. Where a run's placement reads the foot on
 //! the trim or in band, which a foot past the band from the boundary
 //! should not read, another piece of the run is placed, up to
 //! [`PLACEMENT_TRIES`]; a placement that faults fails loud.
+//!
+//! **A run the span shares with a boundary edge has no meeting to cut it
+//! by**: the pass lists the edge as shared and reports no point along it, so
+//! the second premise fails there, and such a piece takes no side all the
+//! same. It is within `ε` of the edge and of the carrier, so its foot is
+//! within `2ε` of the edge, short of `Kε`: a placement reads it on the trim
+//! or in band, and the run is [`Side::Unplaced`]. It lends no side to its
+//! neighbours and takes none of theirs: the shared run ends at an end of the
+//! span or at a vertex of the boundary on the span, whose meeting's `within`
+//! parts the pieces past it into another run.
 //!
 //! A carrier with no closed-form distance and foot (a cone, a spline)
 //! reads no run, and the reading holds.
@@ -94,6 +105,18 @@ use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
 use crate::validate::decide;
+
+geom_core::decisions! {
+    /// What a stretch of an edge reads against a face.
+    pub enum StretchReadingRead {
+        /// A piece is on the face.
+        PieceOn,
+        /// A piece is within reach of the face.
+        PieceInReach,
+        /// Which of two places comes first.
+        Order,
+    }
+}
 
 /// The most pieces of one run the reading places before it holds: each
 /// placement that reads the foot on the trim or in band moves to the
@@ -333,8 +356,7 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
         };
         let (spans, lone) = (boundary.spans(), boundary.lone_points());
         let located = geom_brep::curve_face::located_stretched(span, &spans, &lone, band);
-        let speed = span.speeds().1.get();
-        if let Some(u) = located.undecided_over(window, speed, band) {
+        if let Some(u) = located.undecided_over(span, window, band) {
             return match u.why {
                 BoundaryRefusal::Met(MeetKind::Fault { what }) => {
                     Err(BooleanError::ClassificationInvariant { what })
@@ -384,12 +406,12 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
         }
         let hi = p.range.1;
         let on = matches!(
-            decide("bool_stretch_piece_on", Margin::of(hi), band),
+            decide(StretchReadingRead::PieceOn, Margin::of(hi), band),
             Ok(Sign::Zero)
         );
         let in_reach = match self.rho {
             MedialDistance::Bounded(rho) => matches!(
-                decide("bool_stretch_piece_in_reach", Margin::of(rho - hi), band),
+                decide(StretchReadingRead::PieceInReach, Margin::of(rho - hi), band),
                 Ok(Sign::Positive)
             ),
             MedialDistance::Unbounded => true,
@@ -449,7 +471,7 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
 /// middles placed by the face's placement, the longest piece first, `In`
 /// or `Out`; a foot read on the trim or in band moves to the next piece.
 /// Where none places, the run is `Unplaced` by the refusal that
-/// [`Evidence`] ranks first of all its pieces': a limit, else a margin in
+/// [`Evidence`] ranks first of all its pieces': a reached cap, else a limit, else a margin in
 /// band, else an unsettled reading, a foot read on the trim among them.
 ///
 /// # Errors
@@ -490,9 +512,10 @@ fn run_side<T: geom_brep::ScalarLanes>(
             Ok(Refusal::Limit) => MeetFault::Unsupported {
                 pose: "a run whose foot the face's placement has no reading for",
             },
-            // A `MeetFault` has no kind in band without a margin: such a
-            // refusal is ranked in band and said as unsettled.
-            Ok(Refusal::InBand | Refusal::Unsettled) | Err(_) => {
+            // A `MeetFault` has no kind in band without a margin, and none
+            // for a reached cap: such a refusal is ranked as it stands and
+            // said as unsettled, which claims no lever it does not have.
+            Ok(Refusal::InBand | Refusal::Unsettled | Refusal::Capped(_)) | Err(_) => {
                 MeetFault::Unsettled(Unsettled::Reach)
             }
         };
@@ -660,13 +683,13 @@ fn proved_order<I, T: Decide>(v: Vec<I>, key: impl Fn(&I) -> T) -> Vec<I> {
 
 /// Whether `s` is proved before `t`.
 fn before<T: Decide>(s: T, t: T) -> bool {
-    compare("bool_stretch_order", s, t) == Some(Sign::Negative)
+    compare(StretchReadingRead::Order, s, t) == Some(Sign::Negative)
 }
 
 /// Whether `s` is proved at or before `t`.
 fn not_after<T: Decide>(s: T, t: T) -> bool {
     matches!(
-        compare("bool_stretch_order", s, t),
+        compare(StretchReadingRead::Order, s, t),
         Some(Sign::Negative | Sign::Zero)
     )
 }

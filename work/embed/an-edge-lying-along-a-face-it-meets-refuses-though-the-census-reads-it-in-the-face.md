@@ -50,3 +50,12 @@ plate), at `f64`, ε 1e-9, in the five poses:
 The arm's own vertex is asked at the band and clears, so the body is refused
 for up to one ε that the part ask lets pass. It is the level's own margin: a
 head read at the band itself could not be decided where it ends.
+
+**A second shape: a thin slab whose end wall leans out by `0.9ε`.** Its two
+slant pairs, a cap and the end wall that leans out past it
+(`crates/sweep/tests/a_thin_slabs_end_face_is_read_whole.rs`,
+`Slab::slant`), stand `√(K² + 0.81)·ε` apart at the wall's far edge, 1.004
+bands at the farthest at any width of slab. Asked alone in a turned pose,
+main embeds both; with the rest ask both refuse at a `WholeEdge`, at `f64`, ε
+1e-6, 1e-9 and 1e-12. At `Interval`, where no rest is asked, they are
+embedded.

@@ -2,10 +2,13 @@
 id: a-circle-edge-on-the-lofted-leafs-spline-face-stalls-with-its-low-end-at-zero
 kind: issue
 title: A circle edge of the tour's lofted leaf stalls at the band against a spline face, its distance from below reading zero
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: H
+closed: 2026-12-24
+pr: 10220
+branch: embed/rest-ask-wired
 ---
 
 Found by the rest ask as wired on `embed/rest-ask-wired`
@@ -32,3 +35,9 @@ low end can part only through the trim.
 **What may answer it.** `embed/head-on-any-carrier`, which reads a head's
 surface stratum on a carrier with no signed form. Ask this body again once
 its lane reports, before building anything here.
+
+**Closed 2026-12-24.** On `3c6a59a7dd` (the ask wired, with main at
+`d900b2a5dc` and PR 10176 at `3e28619116`) `lily_leaf_a` is `Embedded` with the
+rests asked, over the tour at ε 1e-9 in release. PR 10176 reads a part beside a
+spline face hull against hull, which is the reading this rest lacked; which
+change by itself took it was not traced.

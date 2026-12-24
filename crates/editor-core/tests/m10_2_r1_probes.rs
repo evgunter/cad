@@ -803,7 +803,7 @@ fn r1_skew_cylinder_axes_refuse_typed() {
         let NodeErrorKind::MeasureNotParallel { predicate, .. } = err else {
             panic!("skew axes must refuse NotParallel, got {err:?}");
         };
-        assert_eq!(*predicate, "carrier_pose_axes_parallel");
+        assert_eq!(*predicate, geom_brep::PoseRead::AxesParallel.erased());
         let rendered = ev.node_error(id).map(|e| e.to_string()).unwrap_or_default();
         assert!(
             rendered.contains("parallel"),
@@ -914,9 +914,9 @@ fn r1_gap_and_angle_at_interval_contain_the_f64_values() {
 
 // ---- the assertion's three states (Unevaluated untested in the PR) ----
 
-/// A bound the run's band cannot separate from the measurement yields
-/// `Unevaluated` — the third state, which no PR row produces; a bound
-/// hit EXACTLY yields `Holds` (non-strict).
+/// A bound passed by a length in the sliver band yields `Unevaluated`;
+/// a bound hit EXACTLY, or stood short of by such a length, yields
+/// `Holds` (DESIGN `[verdicts.bound]`).
 #[test]
 fn r1_assertion_at_the_bound_holds_and_in_the_band_is_unevaluated() {
     let (doc, slab) = slab();
@@ -942,20 +942,20 @@ fn r1_assertion_at_the_bound_holds_and_in_the_band_is_unevaluated() {
         }
         other => panic!("at the bound a non-strict relation holds, got {other:?}"),
     }
-    // In the sliver band: eps < |comparand| < K*eps at the witness
-    // tolerance — the run must refuse to pick a side.
+    // Past the bound inside the sliver band, `ε < 5ε < K·ε`, the run must
+    // refuse to pick a side; as far short of it, the claim holds.
     let eps = Tol::witness().eps();
-    let (doc_band, a_band) = insert(
-        &doc,
-        Node::Assertion(editor_core::Claim::Value {
-            value: fixture::value_of(&doc, m),
-            bound: len(DEPTH - 5.0 * eps),
-            relation: AssertionRelation::AtLeast,
-        }),
-    );
-    match verdict(&eval(&doc_band), a_band) {
-        AssertionVerdict::Unevaluated { .. } => {}
-        other => panic!("a 5ε margin lies in the band (ε..10ε), got {other:?}"),
+    for (past, holds) in [(5.0, None), (-5.0, Some(true))] {
+        let (doc_band, a_band) = insert(
+            &doc,
+            Node::Assertion(editor_core::Claim::Value {
+                value: fixture::value_of(&doc, m),
+                bound: len(DEPTH + past * eps),
+                relation: AssertionRelation::AtLeast,
+            }),
+        );
+        let read = verdict(&eval(&doc_band), a_band);
+        assert_eq!(read.holds(), holds, "{past}ε past the bound: {read:?}");
     }
 }
 
@@ -1125,12 +1125,16 @@ fn r1_corrupt_v16_files_refuse_typed_at_the_load_door() {
         "{header}\n{}",
         serde_json::to_string(&wire).expect("re-emit")
     );
-    match load(&corrupt, Tol::witness()) {
-        // The mint-log check owns this corruption: 77 was never
-        // minted, which is a loud load-door refusal, the claim.
-        Err(PersistError::Snapshot(SnapshotError::NodeNotMinted { .. })) => {}
-        other => panic!("a dangling minting node must refuse typed at load, got {other:?}"),
-    }
+    // 77 was never minted: a part's whose copy is gone, for all the
+    // document can say, so it loads and the measure refuses.
+    let doc = load(&corrupt, Tol::witness()).expect("it loads");
+    let error = eval(&doc).node_error(measure).map(ToString::to_string);
+    assert!(
+        error
+            .as_ref()
+            .is_some_and(|e| e.contains("was never minted by this document")),
+        "{error:?}"
+    );
 }
 
 // ---- the edit door checks payload params (claim 3 rounding-out) ----

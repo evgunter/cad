@@ -612,7 +612,7 @@ fn a_rod_grazing_the_cone_is_decided_tangent() {
     let tangency = section.tangency().expect("the graze is decided a tangency");
     assert_eq!(
         tangency.decision,
-        SectionDecision::Tangency("ruling_tangency")
+        SectionDecision::Tangency(geom_brep::RulingRead::Tangency.erased())
     );
     assert_eq!(section.nodes().len(), 2, "a node at each crossing");
     for node in section.nodes() {
@@ -1044,12 +1044,12 @@ fn a_wall_in_band_of_the_cones_axis_escalates() {
                 Vec3::new(theta.sin(), 0.0, theta.cos()),
                 1.0,
             ),
-            "coc_axes_parallel",
+            geom_brep::SectionPoseRead::ConeCylinderParallel.erased(),
         ),
         (
             "offset",
             cylinder(p(3.0 * zero, 0.0, 0.0), Vec3::unit_z(), 1.0),
-            "coc_coaxial",
+            geom_brep::SectionPoseRead::ConeCylinderCoaxial.erased(),
         ),
     ];
     for (what, wall, predicate) in &rows {
@@ -1059,7 +1059,7 @@ fn a_wall_in_band_of_the_cones_axis_escalates() {
                 matches!(
                     got,
                     Err(SectionError::Escalated(ref d))
-                        if d.predicate.is_some_and(|p| p.starts_with(predicate))
+                        if d.predicate.is_some_and(|p| p.name().starts_with(predicate.name()))
                 ),
                 "{what}: escalated on {predicate}, got {got:?}"
             );
@@ -1492,9 +1492,8 @@ fn the_degenerate_poses_refuse_typed() {
     assert!(matches!(
         read(&unit_cone(), &along, region()),
         Err(SectionError::Pinched {
-            predicate: "kc_generator_along_axis"
-        })
-    ));
+            predicate
+        }) if predicate == geom_brep::ConeDecision::GeneratorAlongAxis.erased()));
 }
 
 /// The certificate's widest node cube at `extent`,
@@ -1553,9 +1552,9 @@ fn carried_to_the_apex(
             g == w || g == [w[1], w[0]],
             "{what}: the carried arc ends at {g:?}, the listed one at {w:?}"
         );
-        let (t0, t1) = c.span;
+        let (t0, t1) = c.span();
         for k in 0..=64 {
-            let x = c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
+            let x = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
             for s in [a, b] {
                 let r = geom_brep::implicit_residual(s, x);
                 assert!(
@@ -1564,18 +1563,18 @@ fn carried_to_the_apex(
                 );
             }
         }
-        let middle = c.carrier.eval(0.5 * (t0 + t1));
+        let middle = c.carrier().eval(0.5 * (t0 + t1));
         for (k, (end, t)) in g.into_iter().zip([t0, t1]).enumerate() {
             let Some(end) = end else { continue };
             ends += 1;
-            let at = c.carrier.eval(t);
+            let at = c.carrier().eval(t);
             assert!(
                 (at - apex).norm() <= 1e-9,
                 "{what}: the carrier's end {k} stands {:e} from the apex",
                 (at - apex).norm()
             );
             let sense = if k == 0 { 1.0 } else { -1.0 };
-            let tangent = c.carrier.ders1(t).1 * sense;
+            let tangent = c.carrier().ders1(t).1 * sense;
             let ray = section.nodes()[end.node].ray(end.line, end.sense);
             assert!(
                 tangent.dot(ray) / tangent.norm() > 0.99,
@@ -1584,7 +1583,7 @@ fn carried_to_the_apex(
             let Some(ssi::SsiCertificate {
                 tube: ssi::SsiTube::Spatial { nodes, .. },
                 ..
-            }) = &c.certificate
+            }) = c.certificate().and_then(|cert| cert.limbs())
             else {
                 panic!("{what}: a marched arc's spatial tube");
             };
@@ -1704,13 +1703,13 @@ fn a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node() {
         let section = match read(&unit_cone(), &partner, region()) {
             Ok(SectionRead::Built(section)) => section,
             // At ε 1e-12 the wall's sweep reads a meeting's side of the
-            // region's ball undecided (`ruling_cut_straddle`) before any
+            // region's ball undecided (`geom_brep::RulingRead::CutStraddle`) before any
             // march: the pose's limit, filed at
             // `work/sectcone/a-wall-near-the-critical-tilt-escalates-its-ruling-cut-at-the-finest-band.md`.
             Err(SectionError::Escalated(ref d))
                 if extent > 1.0
                     && band().zero() < 1e-10
-                    && d.predicate == Some("ruling_cut_straddle") =>
+                    && d.predicate == Some(geom_brep::RulingRead::CutStraddle.erased()) =>
             {
                 continue;
             }
@@ -1971,9 +1970,9 @@ fn crossings_carried(
             g == w || g == [w[1], w[0]],
             "{what}: the carried arc ends at {g:?}, the listed one at {w:?}"
         );
-        let (t0, t1) = c.span;
+        let (t0, t1) = c.span();
         for k in 0..=64 {
-            let x = c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
+            let x = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
             for s in [a, b] {
                 let r = geom_brep::implicit_residual(s, x);
                 assert!(
@@ -1982,12 +1981,12 @@ fn crossings_carried(
                 );
             }
         }
-        let middle = c.carrier.eval(0.5 * (t0 + t1));
+        let middle = c.carrier().eval(0.5 * (t0 + t1));
         for (k, (end, t)) in g.into_iter().zip([t0, t1]).enumerate() {
             let Some(end) = end else { continue };
             ends += 1;
             let node = &section.nodes()[end.node];
-            let at = c.carrier.eval(t);
+            let at = c.carrier().eval(t);
             assert!(
                 (at - node.point).norm() <= 1e-6,
                 "{what}: the carrier's end {k} stands {:e} from its node's listed point",
@@ -2003,7 +2002,7 @@ fn crossings_carried(
                 ),
             }
             let sense = if k == 0 { 1.0 } else { -1.0 };
-            let tangent = c.carrier.ders1(t).1 * sense;
+            let tangent = c.carrier().ders1(t).1 * sense;
             let ray = node.ray(end.line, end.sense);
             assert!(
                 tangent.dot(ray) / tangent.norm() > 0.99,
@@ -2012,7 +2011,7 @@ fn crossings_carried(
             let Some(ssi::SsiCertificate {
                 tube: ssi::SsiTube::Spatial { nodes: cubes, .. },
                 ..
-            }) = &c.certificate
+            }) = c.certificate().and_then(|cert| cert.limbs())
             else {
                 panic!("{what}: a marched arc's spatial tube");
             };
@@ -2156,7 +2155,7 @@ fn a_crossing_near_the_generator_is_carried_to_it() {
 /// inward normal by its own half-angle `0.2`, tangent to the unit cone
 /// at `(0, ½, ½)` from inside along `x`, in both orders
 /// ([`carried_either_way`]). At ε `1e-6` the sweep reads the crossing's
-/// ceiling in the escalation band (`ruling_tangency`, `1.3e-6` with the
+/// ceiling in the escalation band (`RulingRead::Tangency`, `1.3e-6` with the
 /// unit cone first) and the section escalates before any march, typed;
 /// the row
 /// pins that refusal there
@@ -2177,7 +2176,7 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
             assert!(
                 matches!(
                     &got,
-                    Err(SectionError::Escalated(why)) if why.predicate == Some("ruling_tangency")
+                    Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.erased())
                 ),
                 "the narrow cone at the widest band: {got:?}"
             );
@@ -2193,7 +2192,7 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
 /// by `1.3` about `(1, 1, 1)` and moved by `(0.2, 0.1, −0.3)`, in both
 /// orders ([`carried_either_way`]). At ε `1e-6` the sweep reads the
 /// crossing's ceiling in the escalation band, as unmoved, and escalates
-/// `ruling_tangency` before any march, typed
+/// `RulingRead::Tangency` before any march, typed
 /// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`);
 /// at `1e-12` the row runs the first motion alone ([`at_the_finest`]).
 #[test]
@@ -2217,7 +2216,7 @@ fn a_moved_cone_pairs_crossing_is_carried_to_it() {
                 assert!(
                     matches!(
                         &got,
-                        Err(SectionError::Escalated(why)) if why.predicate == Some("ruling_tangency")
+                        Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.erased())
                     ),
                     "the narrow cone under motion {i} at the widest band: {got:?}"
                 );
@@ -2513,9 +2512,8 @@ fn a_ball_tangent_beside_a_crossing_refuses_by_its_tangency() {
                 matches!(
                     read(a, b, region()),
                     Err(SectionError::Pinched {
-                        predicate: "kc_sphere_tangency"
-                    })
-                ),
+                        predicate
+                    }) if predicate == geom_brep::ConeDecision::SphereTangency.erased()),
                 "{what}: refused by its tangency, got {:?}",
                 read(a, b, region()).map(|_| ())
             );
@@ -2619,9 +2617,8 @@ fn both_lines_zero_inside_a_nappe_refuses() {
             matches!(
                 read(a, b, region()),
                 Err(SectionError::Pinched {
-                    predicate: "kc_sphere_tangency"
-                })
-            ),
+                    predicate
+                }) if predicate == geom_brep::ConeDecision::SphereTangency.erased()),
             "refused by its tangency: {:?}",
             read(a, b, region()).map(|_| ())
         );
@@ -2632,7 +2629,7 @@ fn both_lines_zero_inside_a_nappe_refuses() {
 /// from outside and from inside the cone: its centre `0.4` along the
 /// cone's normal from a generator point either way, the oracle's own
 /// construction. Each is one point with no carrier, at that generator
-/// point, decided on `kc_sphere_tangency`, and the door refuses it
+/// point, decided on `geom_brep::ConeDecision::SphereTangency`, and the door refuses it
 /// before any rung; the same ball moved `0.02` farther out reads clear
 /// and inward crosses. A pose that misses the closed form, or places
 /// the touch off the generator: red.
@@ -2646,7 +2643,7 @@ fn a_ball_touching_a_generator_is_decided_tangent() {
             let tangency = section.tangency().expect("decided a tangency");
             assert_eq!(
                 tangency.decision,
-                SectionDecision::Tangency("kc_sphere_tangency")
+                SectionDecision::Tangency(geom_brep::ConeDecision::SphereTangency.erased())
             );
             let [point] = section.counted().unwrap() else {
                 panic!("one point: {:?}", section.counted())
@@ -2797,9 +2794,9 @@ fn carried_on_both(what: &str, section: &PairSection<f64>) -> CarriedSection<f64
     );
     for (c, l) in carried.components().iter().zip(listed) {
         assert_eq!(c.shape, l.shape, "{what}: the listed shape");
-        let (t0, t1) = c.span;
+        let (t0, t1) = c.span();
         for k in 0..=32 {
-            let x = c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 32.0);
+            let x = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 32.0);
             for s in [a, b] {
                 let r = geom_brep::implicit_residual(s, x);
                 assert!(r.abs() <= 1e-7, "{what}: {x:?} stands {r:e} off {s:?}");
@@ -2807,7 +2804,7 @@ fn carried_on_both(what: &str, section: &PairSection<f64>) -> CarriedSection<f64
         }
         let w = l.witness.unwrap();
         let near = (0..=512)
-            .map(|k| (c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 512.0) - w).norm())
+            .map(|k| (c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 512.0) - w).norm())
             .fold(f64::INFINITY, f64::min);
         assert!(
             near < 0.02,
@@ -2865,8 +2862,8 @@ fn cut_ends_meet_their_branchs_ends(
     let ends = l
         .cut_ends
         .unwrap_or_else(|| panic!("{what}: a component listed uncut"));
-    let (t0, t1) = c.span;
-    let got = [c.carrier.eval(t0), c.carrier.eval(t1)];
+    let (t0, t1) = c.span();
+    let got = [c.carrier().eval(t0), c.carrier().eval(t1)];
     for g in got {
         assert!(
             off(g).abs() <= band().zero(),

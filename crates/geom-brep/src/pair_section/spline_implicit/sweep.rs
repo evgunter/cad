@@ -10,7 +10,7 @@
 //! accounting), to the accounting floor. A cell is:
 //!
 //! - **excluded** where `φ` over it is decided past the band
-//!   (`spline_sweep_excluded`): the partner's form `f` over the cell's
+//!   (`CellRead::Excluded`): the partner's form `f` over the cell's
 //!   box, a floor in metres ([`ImplicitForm::floor_metres`]), the
 //!   plane's `f = z` in its frame among them. So is `φ − c` for every `c`
 //!   within the band, the band read in metres;
@@ -20,7 +20,7 @@
 //!   and `∇f` over the cell's box (the plane's unit normal), its
 //!   numerator met with its readings about the cell's middle
 //!   ([`crate::ssi::enclose::ClosedWindow::partial`]), levered by the feature extent, is decided off
-//!   zero (`spline_sweep_regular`), as the march decides
+//!   zero (`CellRead::Regular`), as the march decides
 //!   transversality;
 //! - **claimed** where a decided critical point's region holds it;
 //! - otherwise read for a critical point at its own width ([`critical`]),
@@ -101,13 +101,25 @@ use geom_core::{Band, Interval, Margin, Sign, SizedPass, Vec3};
 
 use crate::ssi::SsiError;
 use crate::ssi::enclose::{ChartPhi, NurbsBoxes};
-use crate::ssi::exhaust::{SweepFloor, UvRect, sweep_chart_regular};
+use crate::ssi::exhaust::{REGULARITY_CELLS, SweepFloor, UvRect, sweep_chart_regular};
 use crate::ssi::residual::ImplicitForm;
 
 mod critical;
 
 use critical::Point;
-pub(in crate::pair_section) use critical::{Critical, Kind, NODE_BOX, NodeFrame};
+pub(in crate::pair_section) use critical::{Critical, Kind, NodeFrame};
+
+geom_core::decisions! {
+    /// What a cell of the spline sweep is decided on.
+    pub enum CellRead {
+        /// The section is regular in the cell.
+        Regular,
+        /// A piece of the wall stands off the partner: a cell, a piece of
+        /// a crease line, a crossing of two, or a stretch of a side
+        /// (`sides`).
+        Excluded,
+    }
+}
 
 /// **The partner the sweep reads `φ` of**: its form, a plane's read at
 /// its pivot.
@@ -151,13 +163,14 @@ pub(super) enum Declined {
     /// the band's escalation, which the pose answers
     /// (`crates/geom-brep/README.md`, anything in band escalates).
     InBand((f64, f64), geom_core::Indeterminate),
-    /// A node within the band of a cone's apex ([`AT_APEX`]): the wall
+    /// A node within the band of a cone's apex ([`SingularPointRead::AtApex`]): the wall
     /// crosses itself where the cone has no tangent plane, so the node has
     /// no side to be listed with and the pose refuses.
     ///
-    /// [`AT_APEX`]: crate::ssi::residual::AT_APEX
+    /// [`SingularPointRead::AtApex`]: crate::ssi::residual::SingularPointRead::AtApex
     Apex,
-    /// The shared recursion's cell budget ran out.
+    /// The sweep's cells ran out ([`REGULARITY_CELLS`]), which is part of
+    /// the construction: the pair is read whole.
     Budget,
     /// A cell that is not regular, excluded on one side, and joined to
     /// the rectangle's boundary through no cell excluded on that side: a
@@ -226,7 +239,7 @@ pub(super) fn sweep(
                     return false;
                 }
                 let slope = at.partial(along_u) / (length * Interval::from_certified(speed));
-                off_as("spline_sweep_regular", Margin::levered(slope, extent))
+                off_as(CellRead::Regular, Margin::levered(slope, extent))
             })
         })
     };
@@ -235,7 +248,7 @@ pub(super) fn sweep(
     // The side of the partner a cell is decided on (`true` above), or
     // `None` where it is not excluded.
     let side = |cell: UvRect, metres: Interval| {
-        match decide(EXCLUDED, Margin::of(metres), band) {
+        match decide(CellRead::Excluded, Margin::of(metres), band) {
             Ok(Sign::Positive) => Some(true),
             Ok(Sign::Negative) => Some(false),
             _ => None,
@@ -365,54 +378,50 @@ pub(super) fn sweep(
             if along_u { cuts } else { &[] },
             if along_u { &[] } else { cuts },
         );
-        let walked = bisect_within(
-            roots,
-            &mut Budget::new(crate::ssi::exhaust::SSI_MAX_CELLS),
-            |piece| {
-                let open = |(a, b): (f64, f64)| {
-                    let a = if cuts.contains(&a) { a.next_up() } else { a };
-                    let b = if cuts.contains(&b) { b.next_down() } else { b };
-                    Interval::from_bounds(a, b.max(a))
-                };
-                let at = if along_u {
-                    (open(piece.u), iv(piece.v))
-                } else {
-                    (iv(piece.u), open(piece.v))
-                };
-                let (metres, slope) = critical::along_line(boxes, phi, at, along_u);
-                // A reading that does not certify is halved as an undecided
-                // one is, down to the floor.
-                let read = metres.is_certified() && slope.is_certified();
-                let along = read && off_as("spline_sweep_regular", Margin::levered(slope, extent));
-                if let Some(above) = side(piece, metres).filter(|_| read) {
-                    excluded.borrow_mut().push(Excluded {
-                        cell: piece,
-                        above,
-                        regular: along,
-                    });
-                    return Step::Settled;
-                }
-                if along {
-                    return Step::Settled;
-                }
-                let (a, b) = if along_u { piece.u } else { piece.v };
-                if b - a <= floor.width() {
-                    return Step::Stop(Sweep::Declined(Declined::Floor(
-                        (
-                            geom::mid_param(piece.u.0, piece.u.1),
-                            geom::mid_param(piece.v.0, piece.v.1),
-                        ),
-                        metres.is_certified().then(|| in_band(metres)).flatten(),
-                    )));
-                }
-                let m = geom::mid_param(a, b);
-                Step::Halve(if along_u {
-                    [UvRect { u: (a, m), ..piece }, UvRect { u: (m, b), ..piece }]
-                } else {
-                    [UvRect { v: (a, m), ..piece }, UvRect { v: (m, b), ..piece }]
-                })
-            },
-        );
+        let walked = bisect_within(roots, &mut Budget::new(REGULARITY_CELLS), |piece| {
+            let open = |(a, b): (f64, f64)| {
+                let a = if cuts.contains(&a) { a.next_up() } else { a };
+                let b = if cuts.contains(&b) { b.next_down() } else { b };
+                Interval::from_bounds(a, b.max(a))
+            };
+            let at = if along_u {
+                (open(piece.u), iv(piece.v))
+            } else {
+                (iv(piece.u), open(piece.v))
+            };
+            let (metres, slope) = critical::along_line(boxes, phi, at, along_u);
+            // A reading that does not certify is halved as an undecided
+            // one is, down to the floor.
+            let read = metres.is_certified() && slope.is_certified();
+            let along = read && off_as(CellRead::Regular, Margin::levered(slope, extent));
+            if let Some(above) = side(piece, metres).filter(|_| read) {
+                excluded.borrow_mut().push(Excluded {
+                    cell: piece,
+                    above,
+                    regular: along,
+                });
+                return Step::Settled;
+            }
+            if along {
+                return Step::Settled;
+            }
+            let (a, b) = if along_u { piece.u } else { piece.v };
+            if b - a <= floor.width() {
+                return Step::Stop(Sweep::Declined(Declined::Floor(
+                    (
+                        geom::mid_param(piece.u.0, piece.u.1),
+                        geom::mid_param(piece.v.0, piece.v.1),
+                    ),
+                    metres.is_certified().then(|| in_band(metres)).flatten(),
+                )));
+            }
+            let m = geom::mid_param(a, b);
+            Step::Halve(if along_u {
+                [UvRect { u: (a, m), ..piece }, UvRect { u: (m, b), ..piece }]
+            } else {
+                [UvRect { v: (a, m), ..piece }, UvRect { v: (m, b), ..piece }]
+            })
+        });
         match walked {
             Ok(None) => {}
             Ok(Some(declined)) => return declined,
@@ -451,11 +460,6 @@ pub(super) fn sweep(
     }
 }
 
-/// The name a piece of the wall is decided off the partner under: a cell,
-/// a piece of a crease line, a crossing of two, and a stretch of a side
-/// ([`super::sides`]).
-pub(super) const EXCLUDED: &str = "spline_sweep_excluded";
-
 /// **`φ` over a piece of the wall, in metres** ([`ChartPhi::metres`],
 /// [`ChartPhi::metres_of`]), where it certifies.
 ///
@@ -477,12 +481,12 @@ pub(super) fn certified_metres(metres: Interval) -> Result<Interval, SsiError> {
 /// in band; `None` where it is decided past it. A piece decided within
 /// zero of the partner is nearer than one in band.
 pub(super) fn in_band(metres: Interval, band: Band) -> Option<geom_core::Indeterminate> {
-    match decide_reported(EXCLUDED, Margin::of(metres), band) {
+    match decide_reported(CellRead::Excluded, Margin::of(metres), band) {
         Ok(d) if d.sign == Sign::Zero => {
-            Some(gate_rejection(EXCLUDED, d, band, SizedPass::NonZero))
+            Some(gate_rejection(CellRead::Excluded, d, band, SizedPass::NonZero).erased())
         }
         Ok(_) => None,
-        Err(why) => Some(why),
+        Err(why) => Some(why.erased()),
     }
 }
 

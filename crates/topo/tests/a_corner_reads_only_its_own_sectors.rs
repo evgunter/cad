@@ -1,6 +1,6 @@
 //! **A corner reads only a glued pair as one surface.** Two plane faces
 //! meeting at a shared vertex, which the glue door did not glue, read
-//! parallel at the corner's arm (`bool_faces_parallel`, the normals'
+//! parallel at the corner's arm (`topo::FanRead::Parallel`, the normals'
 //! cross levered at the shorter of the two corners' arms) refuse there:
 //! `Coincidence(CornerCrossing)`, the Zero rejected by the question that
 //! only a definite tilt passes, its margin `θ·arm` and its offer the
@@ -84,17 +84,20 @@ fn assert_corner_crossing(
     margin: f64,
     band: Band,
 ) {
-    let Err(err @ BooleanError::Escalated { decision, diag }) = out else {
+    let Err(err) = out else {
+        panic!("{label}: refuses on an escalation: {out:?}");
+    };
+    let Some((decision, diag)) = err.escalated() else {
         panic!("{label}: refuses on an escalation: {out:?}");
     };
     assert_eq!(
-        *decision,
+        decision,
         BooleanDecision::Coincidence(Coincide::CornerCrossing, DeclarationRead::Moot),
         "{label}: the corner's crossing question: {diag:?}"
     );
     assert_eq!(
         diag.predicate,
-        Some("bool_faces_parallel"),
+        Some(topo::FanRead::Parallel.erased()),
         "{label}: the tilt at the arm"
     );
     assert_eq!(
@@ -156,7 +159,7 @@ fn assert_corner_crossing(
 /// edge `a` turns `0.0995` rad off the block's `x` edge, so the edge
 /// contact reads `≈ 9.95e-6` whatever the tilt (measured at both tilts
 /// and both poses), in band at ε 1e-6. There they refuse that
-/// containment (`bool_contact_edge`), pinned. The needle poses have no
+/// containment (`topo::ContainRead::Edge`), pinned. The needle poses have no
 /// such edge and refuse on the corner at every ε.
 #[test]
 fn an_unglued_pair_parallel_at_the_arm_refuses_on_the_arms_tilt() {
@@ -217,17 +220,19 @@ fn assert_the_far_edges_run_refused(
 }
 
 /// Asserts `out` is the tool pose's edge contact read in band
-/// (`bool_contact_edge`, margin `≈ 9.95e-6`), which the tool's fixture
+/// (`topo::ContainRead::Edge`, margin `≈ 9.95e-6`), which the tool's fixture
 /// meets ahead of the corner above ε 1e-7.
 fn assert_edge_contact_first(label: &str, out: &Result<topo::BooleanResult<f64>, BooleanError>) {
-    let Err(BooleanError::Escalated {
-        decision: BooleanDecision::Containment { .. },
-        diag,
-    }) = out
+    let Some((BooleanDecision::Containment { .. }, diag)) =
+        out.as_ref().err().and_then(BooleanError::escalated)
     else {
         panic!("{label}: the edge contact's containment: {out:?}");
     };
-    assert_eq!(diag.predicate, Some("bool_contact_edge"), "{label}");
+    assert_eq!(
+        diag.predicate,
+        Some(topo::ContainRead::Edge.erased()),
+        "{label}"
+    );
     let ErrorTextReading::Value(m) = diag.margin.diagnostic_f64_for_error_text() else {
         panic!("{label}: a value margin: {diag:?}");
     };
@@ -247,11 +252,9 @@ fn six_at_the_design_tilt(psi: f64) -> Outcome {
         .into_iter()
         .find_map(|(_, out)| out.err())
         .map_or(Outcome::Pass, |err| Outcome::Refused {
-            key: match &err {
-                BooleanError::Escalated { decision, diag } => {
-                    format!("{decision:?} {:?}", diag.predicate)
-                }
-                other => format!("{other:?}"),
+            key: match err.escalated() {
+                Some((decision, diag)) => format!("{decision:?} {:?}", diag.predicate),
+                None => format!("{err:?}"),
             },
             defect: false,
             text: err.render(geom_brep::recourse::Reading::Build),
@@ -290,7 +293,10 @@ fn the_corners_offer_executes() {
     let band = Band::new(design, k * design).expect("the design band");
     for (row, want) in [
         ("generic_corner_six_runs", None),
-        ("hinged_corner_six_runs", Some("bool_contact_edge")),
+        (
+            "hinged_corner_six_runs",
+            Some(topo::ContainRead::Edge.key()),
+        ),
     ] {
         let first = run(&format!("{module}::{row}"), design);
         let Outcome::Refused { key, text, .. } = &first else {

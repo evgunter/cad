@@ -2,11 +2,13 @@
 id: sphere-and-spindle-faces-read-the-one-chart-window
 kind: unit
 title: A sphere's and a spindle's face cover read the one periodic chart window, as the torus arm does
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: H
 branch: boxes/one-chart-window
+pr: 10081
+closed: 2026-12-23
 ---
 
 

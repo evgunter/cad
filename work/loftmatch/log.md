@@ -36,3 +36,34 @@ refused at rest. Met while following 9820's refusals to a body; not
 reproduced apart from that lane's own test.
 
 - 2026-12-23 — (survey session, on request in chat) `a-loft-between-a-rectangle-and-a-circle-refuses` went P0.
+- 2026-12-24 — **From LATHE:** filed `a-loft-creases-at-a-smooth-joint-whose-tangent-turns-between-its-sections` here (P2, design): how fast each side of a joint is walked is part of the match. (LATHE orchestrator)
+
+## 2026-12-24 — taken up, and CARVEREST merged in
+
+One orchestrator holds the track. CARVEREST merged in (Ev, in chat; the
+note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
+30 points against 30.
+
+- **The square-wire spring is parked** on NEWVERBS's
+  `a-document-and-python-sweep-along-a-screw`. PR 10203 settled its design:
+  a helix is a form of the sweep's motion and says how the section stands
+  to the axis.
+- **Tiers.** The match (unit 1): dual, letter H, since the document, the
+  file, the Python door and the names of a loft's seams all stand on it and
+  are hard to change later. The Klein corner (unit 2): single, full, since
+  whether a corner may classify takes more than reading. The point-rimmed
+  walls (unit 3): single, full, since a wall with a pole needs its
+  certificates tried. `wrap` gets its tier when it is specified.
+- **Beside LATHE.** PR 10406 (one wall per lofted arc, decided yes; what
+  surface the wall is, held for a measurement) edits the same skin. Noted
+  on LATHE's log.
+- 2026-12-24 — **The mixed seam is with Ev** as PR 10571. Two designers agree
+  after one round: an edge ends where the way its faces meet changes, flat is
+  told from a fold or a pinch before the cut, and the last two refuse. The
+  drive's case, a circle at 0°, is a pinch and goes on refusing. **For the
+  match and for `wrap`:** what refuses a self-crossing loft today is its
+  mixed seams, by accident, and not a check of the crossing.
+- 2026-12-24 — **Lanes out:** `loftmatch/match` (here), `loftmatch/klein-corner`
+  (here), `loftmatch/point-rim` (a cloud session,
+  `session_01FZy7wp9AjpBHPsVgcUFgj6`). The first has pushed `sweep::Struts`,
+  which the third builds on.

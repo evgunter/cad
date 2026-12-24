@@ -31,6 +31,20 @@ use super::{CensusSubject, CensusUnsupportedCause, FaceContainment, ValidationEr
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey};
 
+geom_core::decisions! {
+    /// Whether two curved faces touch at a point.
+    pub enum PointTouchRead {
+        /// The two part at second order.
+        Kappa,
+        /// The two are at one point.
+        Gap,
+        /// The point stands off the sphere's centre.
+        Centre,
+        /// Two spheres' radii differ.
+        Radii,
+    }
+}
+
 /// A face carrier these lanes read.
 #[derive(Clone, Copy)]
 pub(crate) enum Surface<T: Real> {
@@ -55,6 +69,9 @@ pub(super) enum Read {
     Stale,
     /// A decision escalated or the lane refused (pushed).
     Pushed,
+    /// The edge lies along the face's carrier: no point touch, and the
+    /// caller's to read along the edge.
+    Lies,
 }
 
 /// Where two carriers touch, on their closed-form lane.
@@ -191,13 +208,15 @@ fn separates<T: Decide>(
     errors: &mut Vec<ValidationError>,
 ) -> Option<bool> {
     match geom_core::k_stats::decide_nonzero(
-        "pm_census_point_kappa",
+        PointTouchRead::Kappa,
         Margin::sagitta(kappa, arm),
         band,
     ) {
         Ok(sign) => Some(sign == geom_core::NonzeroSign::Positive),
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated { cause });
+            errors.push(ValidationError::CensusEscalated {
+                cause: cause.erased(),
+            });
             None
         }
     }
@@ -229,7 +248,7 @@ fn coincident<T: Decide>(
     errors: &mut Vec<ValidationError>,
 ) -> Option<Touch<T>> {
     Some(
-        match decided_as("pm_census_point_gap", Margin::of(gap - reach), band, errors)? {
+        match decided_as(PointTouchRead::Gap, Margin::of(gap - reach), band, errors)? {
             Sign::Zero => Touch::At(at),
             _ => Touch::Apart,
         },
@@ -247,7 +266,7 @@ fn on_sphere<T: Decide>(
     let toward = Toward::of(c, r, foot);
     // The touch point is on the sphere along `c → foot`, so a foot at
     // the centre (the carrier through it) crosses.
-    if decided_as("pm_census_point_centre", Margin::of(toward.d), band, errors)? != Sign::Positive {
+    if decided_as(PointTouchRead::Centre, Margin::of(toward.d), band, errors)? != Sign::Positive {
         return Some(Touch::Apart);
     }
     let touch = coincident(toward.d, r, toward.at(), band, errors)?;
@@ -265,16 +284,11 @@ fn sphere_sphere<T: Decide>(
 ) -> Option<Touch<T>> {
     let outside = Outside::of((c1, r1), (c2, r2));
     let (u, dist) = (outside.u, outside.dist);
-    if decided_as("pm_census_point_centre", Margin::of(dist), band, errors)? != Sign::Positive {
+    if decided_as(PointTouchRead::Centre, Margin::of(dist), band, errors)? != Sign::Positive {
         return Some(Touch::Apart);
     }
     let small = r1.min(r2);
-    match decided_as(
-        "pm_census_point_gap",
-        Margin::of(outside.gap()),
-        band,
-        errors,
-    )? {
+    match decided_as(PointTouchRead::Gap, Margin::of(outside.gap()), band, errors)? {
         Sign::Zero => {
             return nondegenerate(
                 Touch::At(outside.at()),
@@ -289,7 +303,7 @@ fn sphere_sphere<T: Decide>(
     }
     let big = r1.max(r2);
     // The point is on the big sphere away from the small one's centre.
-    let (cb, out) = match decided_as("pm_census_point_radii", Margin::of(r1 - r2), band, errors)? {
+    let (cb, out) = match decided_as(PointTouchRead::Radii, Margin::of(r1 - r2), band, errors)? {
         Sign::Positive => (c1, u),
         Sign::Negative => (c2, -u),
         Sign::Zero => return Some(Touch::Apart),
@@ -401,8 +415,9 @@ fn read<T: Real>(
 /// face crossing reading of the edge's span against the face's carrier
 /// (module docs): a nondegenerate touch strictly inside the span is the
 /// candidate, checked inside both cells; apart, crossings only, or a
-/// touch at an end of the span is stale; a span lying on the carrier or
-/// through a cone's apex, and a window, refuse typed.
+/// touch at an end of the span is stale; a span lying on the carrier is
+/// the caller's to read along it ([`Read::Lies`]); one through a cone's
+/// apex, and a window, refuse typed.
 pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -458,7 +473,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                 _ => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
-            Pose::Lies(_) => return lies_in_face(body, edge, face, band, errors),
+            Pose::Lies(_) => return Read::Lies,
             Pose::Through(_) => {
                 errors.push(refused(
                     subject,
@@ -506,7 +521,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     )
 }
 
-/// **An edge lying on a face's carrier, read in the carrier for a
+/// **A curved edge lying on a face's carrier, read in the carrier for a
 /// gap**: the edge is connected and lies on the surface the face is a
 /// region of, so where it is apart from every edge of the face's boundary
 /// it lies wholly inside the face or wholly outside it, and one point of
@@ -514,9 +529,9 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
 /// that escalates refuses. Anywhere else
 /// the edge may lie in the face, a curve touch, which is certified by the
 /// jet schedule along the edge (`[topology.tiers]`), and the census has
-/// no such lane along an edge's own carrier: nothing is read of the touch
+/// no such lane along a curved edge: nothing is read of the touch
 /// ([`crate::contact::ContactReach::NoLane`]).
-fn lies_in_face<T: geom_brep::ScalarLanes>(
+pub(super) fn lies_in_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     face: FaceKey,
@@ -556,15 +571,16 @@ fn lies_in_face<T: geom_brep::ScalarLanes>(
     }
     errors.push(refused(
         CensusSubject::Entity(EntityId::Edge(edge)),
-        "an edge lying on a face's carrier, not read outside the face: the census builds no \
-         curve-touch lane along an edge's carrier",
+        "a curved edge lying on a face's carrier, not read outside the face: the census builds \
+         no curve-touch lane along a curved edge's carrier",
         crate::contact::ContactReach::NoLane,
     ));
     Read::Pushed
 }
 
-/// [`edge_face`] for a row outside the census: whether the record read
-/// stale, and how many findings the reading pushed.
+/// A record of a curved `edge` in `face`, read as the confirm reads one
+/// ([`edge_face`], then [`lies_in_face`]) for a row outside the census:
+/// whether it read stale, and what the reading pushed.
 #[cfg(test)]
 pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -573,7 +589,10 @@ pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> (bool, Vec<ValidationError>) {
     let mut errors = Vec::new();
-    let read = edge_face(body, edge, face, band, &mut errors);
+    let read = match edge_face(body, edge, face, band, &mut errors) {
+        Read::Lies => lies_in_face(body, edge, face, band, &mut errors),
+        read => read,
+    };
     (read == Read::Stale, errors)
 }
 
@@ -745,13 +764,15 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
         Some(false) => unreachable!("census: sin²φ is never definitely negative"),
     }
     let gap = match geom_core::k_stats::decide_reported(
-        "pm_census_point_gap",
+        PointTouchRead::Gap,
         Margin::of(skew.gap()),
         band,
     ) {
         Ok(gap) => gap,
         Err(cause) => {
-            errors.push(ValidationError::CensusEscalated { cause });
+            errors.push(ValidationError::CensusEscalated {
+                cause: cause.erased(),
+            });
             return SkewRead::Point(Read::Pushed);
         }
     };

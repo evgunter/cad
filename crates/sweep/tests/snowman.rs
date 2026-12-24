@@ -299,11 +299,9 @@ fn the_near_tangent_family_builds_to_1e_6_and_escalates_at_1e_8() {
     for op in OPS {
         let e = refusal(op, &a, &b);
         assert!(
-            matches!(
-                &e,
-                topo::BooleanError::Escalated { diag, .. }
-                    if diag.predicate == Some("bool_vertex_face_side")
-            ),
+            e.escalated().is_some_and(|(_, diag)| {
+                diag.predicate == Some(topo::VertexFaceRead::Curved.erased())
+            }),
             "δ = 1e-8 under {op:?}: expected the vertex-side escalation, got {e:?}"
         );
     }
@@ -392,7 +390,7 @@ fn assert_pierces_on_the_section(label: &str, body: &Body<f64>, d: f64) {
 /// (`work/germ/f64-cannot-place-a-shallow-crossing-within-the-finest-band.md`).
 #[test]
 fn the_near_tangent_family_stops_at_1e_7_at_eps_1e_12() {
-    if Tol::witness().get().eps != 1e-12 {
+    if Tol::witness().get().eps != test_utils::least_eps() {
         test_utils::vacuity::stood_down(
             "eps other than 1e-12",
             "the f64 placement frontier is measured at the finest band only",

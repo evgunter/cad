@@ -18,6 +18,18 @@ use crate::null::CurveGeom;
 use crate::validate::decide;
 use crate::vertex_section::VertexRefusal;
 
+geom_core::decisions! {
+    /// Which side of a split plane each part of a body is on.
+    pub enum SplitClassifyRead {
+        /// An entity's reach stands off the plane.
+        GateBoxSide,
+        /// A finished side's face stays on its side.
+        SideFaceReach,
+        /// Which side of the plane a vertex is on.
+        VertexSide,
+    }
+}
+
 /// **The carrier gate, scoped to what the plane can reach** (C12.1:
 /// the gate retires per arm, never wholesale).
 ///
@@ -149,10 +161,6 @@ fn edge_clears<T: geom_brep::ScalarLanes>(
         })
 }
 
-/// K name: an unarmed entity's padded reach, its distance from the
-/// split plane along the plane's normal (metres).
-const SPLIT_GATE_BOX_SIDE: &str = "split_gate_box_side";
-
 /// Whether the plane certainly misses a reach along its normal, bounds
 /// on `n·p`: the reach's gap from the plane's own offset along that
 /// normal, less the boolean sweep's pad, decided definitely positive.
@@ -160,15 +168,15 @@ const SPLIT_GATE_BOX_SIDE: &str = "split_gate_box_side";
 fn reach_clears<T: Decide>(reach: Option<(T, T)>, plane: &SplitPlane<T>, band: Band) -> bool {
     reach_gaps(reach, plane, band).is_some_and(|(above, below)| {
         matches!(
-            decide(SPLIT_GATE_BOX_SIDE, Margin::of(above.max(below)), band),
+            decide(
+                SplitClassifyRead::GateBoxSide,
+                Margin::of(above.max(below)),
+                band
+            ),
             Ok(Sign::Positive)
         )
     })
 }
-
-/// K name: a finished side's face reach, its gap from the split plane on
-/// the side's side (metres).
-const SPLIT_SIDE_FACE_REACH: &str = "split_side_face_reach";
 
 /// Whether the plane certainly misses a reach on `side`, the reach lying
 /// wholly there: [`reach_clears`] read toward that side alone. `On`
@@ -186,7 +194,7 @@ pub(super) fn reach_clears_on<T: Decide>(
     });
     gap.is_some_and(|gap| {
         matches!(
-            decide(SPLIT_SIDE_FACE_REACH, Margin::of(gap), band),
+            decide(SplitClassifyRead::SideFaceReach, Margin::of(gap), band),
             Ok(Sign::Positive)
         )
     })
@@ -212,7 +220,7 @@ fn reach_gaps<T: Decide>(
 }
 
 /// F6: classify every vertex against the plane through the
-/// `split_vertex_side` trilean (margin = signed distance in meters,
+/// `SplitClassifyRead::VertexSide` trilean (margin = signed distance in meters,
 /// linear band), then each vertex that reads ON against the sections
 /// the plane ends at it ([`crate::vertex_section`]), its walk reading
 /// the far vertices' offset verdicts. One offset evaluation per vertex
@@ -264,13 +272,13 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
     for (vertex_key, p) in body.vertex_points() {
         let offset = geom::plane_offset(plane.origin, plane.normal.get(), p);
         let decided = crate::validate::decide_reported(
-            "split_vertex_side",
+            SplitClassifyRead::VertexSide,
             geom_core::Margin::of(offset),
             band,
         )
         .map_err(|diag| SplitReduceError::SliverVertex {
             vertex: vertex_key,
-            diag,
+            diag: diag.erased(),
         })?;
         if decided.sign == Sign::Zero {
             zero.push((vertex_key, p, offset, decided));
@@ -295,7 +303,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
                     SplitReduceError::UnrecordedSide { vertex: far },
                 ))
             };
-        let decided = crate::vertex_section::read_sections(
+        let decided = crate::vertex_section::read_sections::<SplitClassifyRead, _>(
             (body, tips),
             (vertex_key, p),
             section_plane,
@@ -312,11 +320,11 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
         .map_err(|refusal| match refusal {
             VertexRefusal::Offset(diag) => SplitReduceError::SliverVertex {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Section(diag) => SplitReduceError::SliverSection {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Walk(e) => e,
             VertexRefusal::Tangent { face, .. } => SplitReduceError::TangencyUnsupported {
@@ -325,7 +333,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
             },
             VertexRefusal::TangencyUndecided(diag) => SplitReduceError::SliverSection {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Reach { face, why } => SplitReduceError::UncoveredFace { face, why },
             VertexRefusal::Star(fault) => fault.split_refusal(vertex_key, band),
@@ -949,7 +957,11 @@ mod tests {
     /// plane at the first root, through the dip to past the second.
     ///
     /// - A dip of `0.5ε`: the belly in the zero band is a touch, `V`'s by
-    ///   its chord. Nothing is inserted, at `V`'s end.
+    ///   its chord. Nothing is inserted, at `V`'s end. With the edge
+    ///   stopped where it stands `4ε` off the plane, in the band's gap,
+    ///   the touch's run to that end is read neither on nor off: whether
+    ///   the touch is that end's turns on it, and the pose refuses (C5: a
+    ///   run with a point in the gap, an end included, joins neither way).
     /// - `4ε`: the belly in the gap refuses at the pose.
     /// - `K + 2` bands: the belly decided across. The second root's chord
     ///   to `V` is in the gap, and its run back to `V` passes the dip, so
@@ -965,7 +977,7 @@ mod tests {
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
-        let read = |dip: f64| {
+        let read = |dip: f64, far: f64| {
             let delta = (1.0 - dip * e).acos();
             let across = 0.6 * band.escalate() / (2.0 * delta.sin());
             let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
@@ -978,7 +990,7 @@ mod tests {
                 geom_core::Size::fixture(across),
             ));
             let pi = core::f64::consts::PI;
-            let span = (pi - delta, pi + 3.0 * delta);
+            let span = (pi - delta, pi + far * delta);
             assert!(
                 ellipse.eval(span.0).z.abs() <= 1e-3 * e,
                 "dip {dip}: V on the plane, at {:?}",
@@ -986,12 +998,23 @@ mod tests {
             );
             super::edge_roots(&ellipse, span, &plane, ((true, false), false), band)
         };
-        let touch = read(0.5);
+        let touch = read(0.5, 5.0);
         assert!(
             matches!(&touch, Ok(Ok((roots, true))) if roots.is_empty()),
             "a dip in the zero band is V's: {touch:?}"
         );
-        let gap = read(4.0);
+        let touch = read(0.5, 3.0);
+        assert!(
+            matches!(
+                touch,
+                Err(CrossWhy::Pose(PoseRefusal::InBand {
+                    rung: PoseRung::Kappa,
+                    diag,
+                })) if diag.predicate == Some(geom_brep::EndRunRead::Off.erased())
+            ),
+            "a dip in the zero band beside a far end in the gap refuses on its run: {touch:?}"
+        );
+        let gap = read(4.0, 3.0);
         assert!(
             matches!(
                 gap,
@@ -1002,7 +1025,7 @@ mod tests {
             ),
             "a dip in the gap refuses at the pose: {gap:?}"
         );
-        let past = read(band.k() + 2.0);
+        let past = read(band.k() + 2.0, 3.0);
         assert!(
             matches!(
                 past,
@@ -1017,23 +1040,21 @@ mod tests {
 
     /// **A graze's side is read on its far extreme, and a belly in the
     /// gap keeps its margin, each door that reads the fault ending on it.**
-    /// A circle in a plane square to the query plane, at K = 2.
+    /// A circle in a plane square to the query plane, at K just above 2.
     ///
-    /// - Radius 2ε, its centre ε off: the parallel gate passes `R = 2ε`,
-    ///   the belly decides the graze (`R − |D| = ε`), and its side is the
-    ///   far extreme's sign, `±3ε`, past the band: one touch at the
-    ///   nearer extreme, `ε` the other side of the plane. (Read until
-    ///   PR 7543's fix pass on the centre's height `D = ±ε`, which decided
-    ///   zero and refused; the far extreme stands at least `R` past the
-    ///   plane, and the parallel gate passed `R`, so the side no longer
-    ///   escalates.)
+    /// - Radius 2.2ε, its centre 1.3ε off: the parallel gate passes
+    ///   `R = 2.2ε`, the belly decides the graze (`R − |D| = 0.9ε`), and
+    ///   its side is the far extreme's sign, `±3.5ε`, past the band: one
+    ///   touch at the nearer extreme, `0.9ε` the other side of the plane.
+    ///   Red where the side is read on the centre's height `D`, in the
+    ///   gap.
     /// - Radius 4ε, its centre 2.5ε off: the belly `R − |D| = 1.5ε` lies in
     ///   the gap and refuses, carrying it. Read as a margin, it ends as one:
     ///   the split's lever; the Boolean's edge-on-plane gap with its
     ///   tighter tolerance; the census's coincidence menu, not the defect
     ///   ending a poisoned margin takes.
     ///
-    /// At every ε a run at K = 2 admits, either side, either normal.
+    /// Either side, either normal, over the ε a run at that K admits.
     #[test]
     fn a_graze_side_is_read_on_its_far_extreme_and_a_belly_in_the_gap_keeps_its_margin() {
         use crate::boolean::refusal_routes::{BooleanDecision, DeclarationRead};
@@ -1048,8 +1069,8 @@ mod tests {
                 geom_core::Size::fixture(radius),
             ))
         };
-        for e in [1e-3, 1e-6, 1e-9, 1e-11] {
-            let band = Band::new(e, 2.0 * e).unwrap();
+        for e in [1e-3, 1e-6, 1e-9, 2e-11] {
+            let band = Band::new(e, 2.1 * e).unwrap();
             for (off, nz) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
                 let label = format!("ε = {e:e}, centre {off}·ε, normal {nz}·z");
                 let plane = crate::test_support_fixtures::split_plane(
@@ -1058,7 +1079,7 @@ mod tests {
                     geom_core::Tol::witness(),
                 );
                 // The graze: one touch, at the extreme nearer the plane.
-                let carrier = circle(2.0 * e, off * e);
+                let carrier = circle(2.2 * e, 1.3 * off * e);
                 let got = cross(
                     &Span::new(&carrier, (0.0, core::f64::consts::TAU)),
                     &plane.surface(),
@@ -1069,10 +1090,10 @@ mod tests {
                     panic!("{label}: {got:?}");
                 };
                 assert!(
-                    (touch.place.point().z + off * e).abs() <= 1e-6 * e,
+                    (touch.place.point().z + 0.9 * off * e).abs() <= 1e-6 * e,
                     "{label}: the touch at {:?}, not at the nearer extreme {:e}",
                     touch.place.point(),
-                    -off * e
+                    -0.9 * off * e
                 );
                 // The belly in the gap.
                 let carrier = circle(4.0 * e, 2.5 * off * e);
@@ -1094,7 +1115,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some("curve_face_pose_belly_graze"),
+                    Some(geom_brep::EdgeFacePose::BellyGraze.erased()),
                     "{label}"
                 );
                 let geom_core::ErrorTextReading::Value(belly) =
@@ -1229,14 +1250,14 @@ mod thin_ellipse_rows {
         splits_at_this_runs_band();
     }
 
-    /// The row at ε 1e-12 and 1e-6 whatever ε this run reads: each in a
+    /// The row at the least ε and at 1e-6 whatever ε this run reads: each in a
     /// child process of this test binary at that ε (the child row
     /// [`a_crossing_at_a_thin_ellipses_fast_end_splits_child`]), so a run
     /// at the default ε holds the band's two ends too.
     #[test]
     fn a_crossing_at_a_thin_ellipses_fast_end_splits_at_the_bands_ends() {
         let row = "splitting::classify::thin_ellipse_rows::a_crossing_at_a_thin_ellipses_fast_end_splits_child";
-        for eps in [1e-12, 1e-6] {
+        for eps in [test_utils::least_eps(), 1e-6] {
             let exe = std::env::current_exe().expect("a running test binary has a path");
             let out = std::process::Command::new(&exe)
                 .args([row, "--exact", "--ignored", "--test-threads=1"])

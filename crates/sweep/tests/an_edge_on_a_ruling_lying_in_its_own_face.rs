@@ -144,7 +144,7 @@ fn a_ridge_on_a_cylinders_ruling_resting_on_its_floor_passes_tier_3_prime() {
     ];
     // Both walls arcs, near the origin only: a kilometre off, at the
     // `1e-12` row, the pose of its two tip arcs against each other
-    // (`curve_pair_pose_offset`) reads in band, its margin at the
+    // (`geom_brep::EdgePairPose::Offset`) reads in band, its margin at the
     // coordinates' own resolution there, before any side is read.
     let both: Corners = &[(1.5, 1.0, 0.2), (2.1, 3.0, 0.0), (0.9, 3.0, 0.2)];
     for (k, o) in OFFSETS.into_iter().enumerate() {

@@ -87,8 +87,8 @@ use crate::tolerance::Tol;
 /// The seven arms are exactly the reachable combinations, so the
 /// impossible ones cannot be written down, and a call site reads one
 /// answer. The cost, stated: "was this refused?" is a two-arm match
-/// rather than a field read, and every registrant pays it by hand
-/// (`work/sym/sym-registration-flattens-two-axes`).
+/// rather than a field read, and [`SymRegistration::handle`] is the one
+/// place it is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SymRegistration {
     /// Recorded: from here on the two nodes denote one function of the
@@ -263,6 +263,26 @@ pub fn plain_difference_dot<T: Real>(q: [T; 3], o: [T; 3], n: [T; 3]) -> T {
     (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1] + (q[2] - o[2]) * n[2]
 }
 
+/// Whether every nonzero input to [`Real::axis_foot`] or
+/// [`Real::tube_stand`] is within `2^±100` and finite: their exact
+/// expansions' products, of six inputs at most (the tube's of four), then
+/// neither overflow nor lose a residual below the normal range.
+#[must_use]
+pub(crate) fn axis_foot_in_range<const N: usize>(points: [[f64; 3]; N], r: f64) -> bool {
+    let ok = |x: f64| x == 0.0 || (2f64.powi(-100)..=2f64.powi(100)).contains(&x.abs());
+    points.iter().flatten().all(|&x| ok(x)) && ok(r)
+}
+
+/// Whether [`crate::exact::cone_foot`] answers for these inputs: every
+/// nonzero coordinate as [`axis_foot_in_range`] keeps them, and a half
+/// angle within a right angle and no smaller.
+#[must_use]
+pub(crate) fn cone_foot_in_range(points: [[f64; 3]; 4], half_angle: f64) -> bool {
+    axis_foot_in_range(points, half_angle)
+        && half_angle > 0.0
+        && half_angle <= core::f64::consts::FRAC_PI_2
+}
+
 /// **The plain formulas for a depressed quartic's `Δ` and
 /// `D = 64s − 16p²`**: the reading a scalar falls back to where its posed
 /// one ([`Real::quartic_sign_algebra`]) does not apply.
@@ -275,6 +295,94 @@ pub fn plain_quartic_sign_algebra<T: Real>(p: T, q_hat: T, s: T) -> [T; 2] {
         + T::from_f64(16.0) * p2.powi(2) * s
         - T::from_f64(4.0) * p2 * p * q2;
     [disc, T::from_f64(64.0) * s - T::from_f64(16.0) * p2]
+}
+
+/// **A point's offset from an axis and its standing off a cylinder
+/// about it** ([`Real::axis_foot`]).
+#[derive(Clone, Copy, Debug)]
+pub struct AxisFoot<T> {
+    /// The offset of the point from its foot on the axis.
+    pub radial: [T; 3],
+    /// The point's distance from the axis less the cylinder's radius:
+    /// positive outside the cylinder.
+    pub offset: T,
+}
+
+/// **The plain formulas for [`Real::axis_foot`]**: `w = (at − o) + by`
+/// rounded, its part along `k` subtracted, and the radius taken from the
+/// rounded length ([`radius_gap`]): the reading a scalar falls back to
+/// where its posed one does not apply.
+#[must_use]
+pub fn plain_axis_foot<T: Real>(at: [T; 3], by: [T; 3], o: [T; 3], k: [T; 3], r: T) -> AxisFoot<T> {
+    let w: [T; 3] = core::array::from_fn(|i| (at[i] - o[i]) + by[i]);
+    let big_k = k[0] * k[0] + k[1] * k[1] + k[2] * k[2];
+    let along = (w[0] * k[0] + w[1] * k[1] + w[2] * k[2]) / big_k;
+    let radial: [T; 3] = core::array::from_fn(|i| w[i] - along * k[i]);
+    let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
+    AxisFoot {
+        radial,
+        offset: radius_gap(rho, r),
+    }
+}
+
+/// **A point's offset from a cone's axis, its height from the apex, and
+/// its standing off the cone** ([`Real::cone_foot`]).
+#[derive(Clone, Copy, Debug)]
+pub struct ConeFoot<T> {
+    /// The offset of the point from its foot on the axis.
+    pub radial: [T; 3],
+    /// The foot's height along the axis from the apex, signed by the
+    /// axis.
+    pub height: T,
+    /// The point's signed distance from the generator line nearest it, on
+    /// its own side of the apex: positive outside the cone.
+    pub offset: T,
+}
+
+/// **The plain formulas for [`Real::cone_foot`]**: `w = (at − apex) + by`
+/// rounded, split along and across the axis, and
+/// `ρ·cos α − |h|·sin α` differenced as written: the reading a scalar
+/// falls back to where its posed one does not apply.
+#[must_use]
+pub fn plain_cone_foot<T: Real>(
+    at: [T; 3],
+    by: [T; 3],
+    apex: [T; 3],
+    k: [T; 3],
+    half_angle: T,
+) -> ConeFoot<T> {
+    let w: [T; 3] = core::array::from_fn(|i| (at[i] - apex[i]) + by[i]);
+    let big_k = k[0] * k[0] + k[1] * k[1] + k[2] * k[2];
+    let dot = w[0] * k[0] + w[1] * k[1] + w[2] * k[2];
+    let along = dot / big_k;
+    let radial: [T; 3] = core::array::from_fn(|i| w[i] - along * k[i]);
+    // Squares, not products: an enclosure of a point on the axis has a
+    // length, never a negative one's root.
+    let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
+    let height = dot / big_k.sqrt();
+    let (sin_a, cos_a) = half_angle.sin_cos();
+    ConeFoot {
+        radial,
+        height,
+        offset: rho * cos_a - height.abs() * sin_a,
+    }
+}
+
+/// **The plain formula for [`Real::tube_stand`]**: `√((ρ − R)² + h²) − r`
+/// ([`radius_gap`]), `h` the height of `at` over `o` along `k`: the reading
+/// a scalar falls back to where its posed one does not apply.
+#[must_use]
+pub fn plain_tube_stand<T: Real>(
+    rho: T,
+    at: [T; 3],
+    o: [T; 3],
+    k: [T; 3],
+    major: T,
+    minor: T,
+) -> T {
+    let height = plain_difference_dot(at, o, k) / (k[0] * k[0] + k[1] * k[1] + k[2] * k[2]).sqrt();
+    let out = rho - major;
+    radius_gap((out * out + height * height).sqrt(), minor)
 }
 
 /// **A first harmonic's curve as it is stored**: the point `at` it
@@ -623,6 +731,21 @@ pub trait Real:
     /// here would read as a constant of the box.
     fn from_place(x: f64) -> Self;
 
+    /// Embeds **a margin's bound** for the decision that reads it, which
+    /// forms the margin in `T` and drops it
+    /// ([`HeldBound`](crate::predicate::HeldBound), DL5.2). It is one
+    /// number for the whole box. Its value is [`Real::from_f64`]'s; at a
+    /// dual it is a constant, and at [`crate::Sym`] a node of its own
+    /// carrying the number: a read over the box takes it at that number,
+    /// while the identity test keeps it an unknown, so nothing is proved
+    /// over it. It is no place ([`Real::from_place`]): the code did not
+    /// choose where to evaluate, and no other choice was open.
+    ///
+    /// Only a margin's decision holds a [`HeldBound`](crate::predicate::HeldBound),
+    /// so nothing else can call it. Declared, never defaulted, like
+    /// [`Real::from_computed`].
+    fn from_bound(b: crate::predicate::HeldBound) -> Self;
+
     /// **What this scalar reads as in a sentence**: its value, its
     /// enclosure, or nothing ([`crate::told::Reading`]). The one
     /// projection a refusal payload takes of a scalar
@@ -722,7 +845,7 @@ pub trait Real:
     /// A plain enclosure answers (`Interval`, by the squaring's centered
     /// form), and a dual over one answers its base's enclosure on the
     /// value channel with the plain squaring's derivative on the tangent
-    /// (DUAL-DESIGN DL1). `None`, the default, is every other scalar's
+    /// (DUAL-DESIGN's opening). `None`, the default, is every other scalar's
     /// answer, and each squares by the plain formula: a point scalar
     /// (`f64`, a dual or form over it) has no box to enclose, and a form
     /// over an enclosure carries an expression the centered form does
@@ -825,6 +948,98 @@ pub trait Real:
     #[must_use]
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2];
 
+    /// **The offset of the point `at + by` from the axis through `o`
+    /// along `k`, and its standing off the cylinder of radius `r` about
+    /// that axis, posed so their digits are their own** ([`AxisFoot`]).
+    /// `k` need not be unit. Formed as written, the offset subtracts
+    /// the point's part along `k`, which is as long as `o` stands far
+    /// along the axis, and the standing subtracts `r` from a length of
+    /// the cylinder's size, so each would keep a rounding at the datum's
+    /// distance; `by` is kept apart from `at` so a point stated as a
+    /// stored corner plus a short offset is never rounded to one
+    /// absolute coordinate.
+    ///
+    /// **At a value scalar** the offset's components and the standing's
+    /// numerator are exact expansions ([`crate::exact::axis_foot`]),
+    /// each rounded once and divided by the rounded `|k|²` (and the
+    /// standing by its rounded denominator), so each is within a few `u`
+    /// of itself, relative to itself and not to the datum's distance,
+    /// where every nonzero input is within `2^±100`; outside that range,
+    /// or where an expansion is not finite, the plain formulas
+    /// ([`plain_axis_foot`]). **At an enclosure** stated at points the
+    /// same expansions are enclosed and divided in interval arithmetic;
+    /// anywhere else, the plain enclosure, which is sound. A scalar that
+    /// carries `T`'s value channel computes it through `T`'s own. There
+    /// is no default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> AxisFoot<Self>;
+
+    /// **The offset of the point `at + by` from the axis of the cone at
+    /// `apex` along `k`, its height from the apex, and its standing off
+    /// the cone, posed so their digits are their own** ([`ConeFoot`]):
+    /// [`Real::axis_foot`]'s contract for a cone of half angle
+    /// `half_angle`, in `(0, π/2]`. The cone's radius at the point's
+    /// height is `|h|·tan α`, a rounding of the cone's own size, so its
+    /// standing is not [`Real::axis_foot`]'s for any stored radius: it is
+    /// read as `(ρ²·cos²α − h²·sin²α)/(ρ·cos α + |h|·sin α)`, the
+    /// numerator exact but for `sin(α/2)`, which is carried to about twice
+    /// an `f64`'s digits ([`crate::exact::cone_foot`]).
+    ///
+    /// **At a value scalar** the offset's components and the height are
+    /// each within a few `u` of themselves, and the standing within a few
+    /// `u` of itself plus `2⁻¹⁰⁰·(ρ + |h|·sin α)`, at every half angle up
+    /// to a right one, where every nonzero input is within `2^±100`; past
+    /// that the plain formulas ([`plain_cone_foot`]). **At an enclosure** stated at
+    /// points, the same expansions enclosed; anywhere else, the plain
+    /// enclosure, which is sound. The other scalars, and the lack of a
+    /// default, as [`Real::axis_foot`].
+    #[must_use]
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> ConeFoot<Self>;
+
+    /// **How far a circle about an axis stands off a torus about it, posed
+    /// so its digits are its own**: the circle at distance `rho` from the
+    /// line through `o` along `k`, at the height of `at`, against the
+    /// torus of radii `major` and `minor` there. It is the circle's
+    /// distance from the core circle less `minor`, positive outside the
+    /// tube. `k` need not be unit, and `major` may be negative (a
+    /// spindle's lemon: `ρ = R + r·cos v`). Formed as written it takes the
+    /// minor radius from a length of that size, so it keeps a rounding of
+    /// the radius however near the tube the circle stands.
+    ///
+    /// **At a value scalar** the circle's squared distance from the core
+    /// circle and the difference of the two lengths' squares are exact
+    /// expansions ([`crate::exact::tube_stand`]), each rounded once, and the
+    /// difference is divided by the lengths' sum, so the standing is within
+    /// a few `u` of itself, on the core circle too, where every nonzero
+    /// input is within `2^±100`; outside that range,
+    /// or where an expansion is not finite, the plain formula
+    /// ([`plain_tube_stand`]). **At an enclosure** stated at points the
+    /// same expansions are enclosed and divided in interval arithmetic;
+    /// anywhere else, the plain enclosure, which is sound. A scalar that
+    /// carries `T`'s value channel computes it through `T`'s own. There
+    /// is no default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self;
+
     /// **The `f64` this value states**, where it is a plain enclosure
     /// that is a certified point (its two ends one `f64`); `None` (the
     /// default) elsewhere: a point scalar's value is a rounding, not a
@@ -870,7 +1085,9 @@ pub trait Real:
     /// - `Sym<T>`: the value is `T`'s meet of the two values and the
     ///   expression is `first`'s, so the symbolic run's value channel is
     ///   the plain run's; `second` is built only where `T` meets.
-    /// - `Dual<T>`: the default, `first` alone.
+    /// - `Dual<T>`: the value is `T`'s meet of the two values, so the
+    ///   dual's value channel is the plain run's, and the tangent is
+    ///   `first`'s, poisoned where the met value is.
     ///
     /// **Only for two readings of one real**, each a sound enclosure of
     /// it by its own argument: never a general narrowing of an enclosure
@@ -880,8 +1097,8 @@ pub trait Real:
     /// assertion and answers poison.
     ///
     /// **An uncertified reading poisons the meet**: at `Interval` (and so
-    /// at `Sym<Interval>`), if either reading is not certified the answer
-    /// is NaI, even where the other reading alone is a sound enclosure.
+    /// at `Sym<Interval>` and `Dual<Interval>`), if either reading is not
+    /// certified the answer is NaI, even where the other reading alone is a sound enclosure.
     /// A caller whose first reading can be uncertified where the second
     /// is not loses both (`work/scalar/a-meet-of-two-readings-poisons-on-one-uncertified-reading-where-the-other-is-sound.md`).
     ///
@@ -1077,6 +1294,19 @@ pub trait Real:
     /// (an enclosure bounds the series' dropped tail; a recording scalar
     /// records the one function, re-valued through this door).
     fn less_sin(self) -> Self;
+
+    /// **What is known only to lie within `|self|` of zero**: the
+    /// remainder of a rule, which its caller has bounded and cannot
+    /// evaluate. An enclosure answers `[−|self|, |self|]`. A value scalar
+    /// carries the rule's reading and no bound, so it answers zero, as
+    /// each does its rounding; a poisoned bound stays poison.
+    ///
+    /// Declared, never defaulted: a scalar that records structure must
+    /// not record it as zero, since a rule and its integral are two reals
+    /// ([`crate::Sym`] answers an opaque value). A dual's tangent is the
+    /// rule's own, a zero here: it certifies nothing
+    /// ([`Real::Carries`]).
+    fn left_out(self) -> Self;
 
     /// **The sine of a twelfth of a turn**, exactly `1/2`. Defaults to
     /// the literal. A scalar that records structure keeps the sine of
@@ -2155,8 +2385,8 @@ pub mod bounds_allowlist {
     //! **M6-2 (under the PR 11/PR 12 precedent; retroactive Ev review) — the
     //! SSI rung-3 certificate**: `geom_brep::ssi` (the `certify_rung3` door),
     //! `geom_brep::ssi::certify` (the three limbs) and
-    //! `geom_brep::pcurve_cache`'s fitted lane, deciding (its `ssi_on_locus`,
-    //! `ssi_hull_sup`, `ssi_tube_transversality`, `pcurve_*` funnel margins)
+    //! `geom_brep::pcurve_cache`'s fitted lane, deciding (its `geom_brep::SectionLimbRead::OnLocus`,
+    //! `geom_brep::SectionLimbRead::HullSup`, `geom_brep::SectionLimbRead::TubeTransversality`, `pcurve_*` funnel margins)
     //! and consuming certification enclosures (limb 2 a control-hull bound, limb 3 a
     //! box-chain enclosure). Its refusing side is **not** empty:
     //! the fitted door (`geom_brep::FittedLane`, answered by
@@ -2387,7 +2617,7 @@ pub mod bounds_allowlist {
     //! the within-band reader C5's `Lies` and C2's limbs 1 and 2 read:
     //! "bounded on certifying scalars with both bracket doors", as the
     //! ruling's final state states it. It decides (its measured miss,
-    //! `within_band_miss`, and the enclosure's verdicts), and the bracket
+    //! `geom_brep::WithinBandRead::Miss`, and the enclosure's verdicts), and the bracket
     //! READ is its callees': limb 2's composite
     //! (`pcurve_cache::limb2_offset_sup`, the C2 2026-10-24 entry) and
     //! limb 2's twin, whose reference direction is the coordinate axis
@@ -2993,8 +3223,8 @@ impl<T: crate::predicate::Decide<Value = T> + certifies_seal::Sealed> Certifies 
 /// `n == 0` yields one **unconditionally** — the generic default takes the
 /// shortcut without inspecting the base (it cannot: [`Real`] deliberately
 /// exposes no poison test), so poison-aware implementations guard `n == 0`
-/// before delegating (f64's NaN guard; the interval scalar overrides the
-/// whole method). Total for every input; the multiplication order is fixed
+/// before delegating (f64's NaN guard, beside its own answer for a square;
+/// the interval scalar overrides the whole method). Total for every input; the multiplication order is fixed
 /// (deterministic per D9).
 pub(crate) fn powi_by_squaring<T: Real>(base: T, n: i32) -> T {
     let mut result = T::one();
@@ -3147,6 +3377,83 @@ impl Real for f64 {
             .map_or([f64::NAN; 2], |parts| parts.map(|e| e.estimate()))
     }
 
+    /// The exact expansions, each rounded once, where every nonzero
+    /// input is within `2^±100`; the plain formulas elsewhere (the
+    /// trait's docs).
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> AxisFoot<Self> {
+        let plain = || plain_axis_foot(at, by, o, k, r);
+        if !axis_foot_in_range([at, by, o, k], r) {
+            return plain();
+        }
+        let Some((radial, big_k, stand)) = crate::exact::axis_foot(at, by, o, k, r) else {
+            return plain();
+        };
+        let big_k = big_k.estimate();
+        let radial = radial.map(|e| e.estimate() / big_k);
+        let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
+        let offset = stand.estimate() / (big_k * big_k * (rho + r));
+        if offset.is_finite() && radial.iter().all(|x| x.is_finite()) {
+            AxisFoot { radial, offset }
+        } else {
+            plain()
+        }
+    }
+
+    /// The exact expansions, each rounded once, where every nonzero
+    /// input is within `2^±100`; the plain formulas elsewhere (the
+    /// trait's docs).
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> ConeFoot<Self> {
+        let points = [at, by, apex, k];
+        cone_foot_in_range(points, half_angle)
+            .then(|| {
+                crate::exact::cone_foot(
+                    points,
+                    (half_angle, half_angle),
+                    &crate::exact::Expansion::estimate,
+                    &|_| 0.0,
+                )
+            })
+            .flatten()
+            .filter(|foot| foot.offset.is_finite() && foot.radial.iter().all(|x| x.is_finite()))
+            .unwrap_or_else(|| plain_cone_foot(at, by, apex, k, half_angle))
+    }
+
+    /// The exact expansions, each rounded once, where every nonzero input
+    /// is within `2^±100`; the plain formula elsewhere (the trait's docs).
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let plain = || plain_tube_stand(rho, at, o, k, major, minor);
+        if !axis_foot_in_range([at, o, k, [rho, major, minor]], 0.0) {
+            return plain();
+        }
+        let Some((square, past, big_k)) = crate::exact::tube_stand(rho, at, o, k, major, minor)
+        else {
+            return plain();
+        };
+        let big_k = big_k.estimate();
+        let reach = (square.estimate() / big_k).sqrt();
+        let stand = past.estimate() / big_k / (reach + minor);
+        if stand.is_finite() { stand } else { plain() }
+    }
+
     /// The identity — every `f64` embeds as itself, exactly.
     fn from_f64(x: f64) -> Self {
         x
@@ -3158,6 +3465,10 @@ impl Real for f64 {
 
     fn from_place(x: f64) -> Self {
         x
+    }
+
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        b.get()
     }
 
     fn told_reading(&self) -> crate::told::Reading {
@@ -3277,7 +3588,15 @@ impl Real for f64 {
     /// representation into an exact 1 (the trait's poison-propagation
     /// clause). `(±∞)⁰` stays 1: ±∞ is not f64 poison — infinite margins
     /// are maximally definite (PR 3) — so only NaN takes the guard.
+    ///
+    /// `n == 2` is answered here with the loop's own bits: the loop
+    /// computes `1 · (x · x)`, and `× 1` is exact. Inlined, a constant
+    /// exponent folds the tests, so a square costs one multiplication.
+    #[inline]
     fn powi(self, n: i32) -> Self {
+        if n == 2 {
+            return self * self;
+        }
         if n == 0 && self.is_nan() {
             return f64::NAN;
         }
@@ -3291,6 +3610,10 @@ impl Real for f64 {
         // fused `sincos`, but revisit only with evidence that a fused
         // override is both bit-identical and worth the audit burden.
         (libm::sin(self), libm::cos(self))
+    }
+
+    fn left_out(self) -> Self {
+        self * 0.0
     }
 
     fn less_sin(self) -> Self {
@@ -3685,6 +4008,44 @@ mod tests {
         assert_eq!(<f64 as Real>::powi(-3.0, 3), -27.0);
         assert_eq!(<f64 as Real>::powi(0.0, -1), f64::INFINITY);
         assert!(<f64 as Real>::powi(f64::NAN, 1).is_nan());
+    }
+
+    /// The bits of `x`, every NaN read as one: Rust leaves a computed
+    /// NaN's sign and payload open.
+    fn bits_or_nan(x: f64) -> Option<u64> {
+        (!x.is_nan()).then(|| x.to_bits())
+    }
+
+    /// The square is answered outside the loop, with the loop's bits:
+    /// here where the product is zero, underflows, is subnormal, rounds,
+    /// overflows, is infinite or is NaN.
+    #[test]
+    fn powi_square_is_the_loops_at_the_edges() {
+        let edges = [
+            0.0,
+            f64::from_bits(1), // the least subnormal
+            f64::MIN_POSITIVE / 4.0,
+            f64::MIN_POSITIVE,
+            1.6e-162,                              // squares to the least subnormal
+            1.1e-160,                              // squares to a rounded subnormal
+            1.5e-154,                              // squares to just above the subnormals
+            f64::from_bits(0x3FEF_FFFF_FFFF_FFFF), // 1's neighbours
+            1.0,
+            1.0 + f64::EPSILON,
+            0.1,
+            1.3407807929942596e154, // the last square that is finite
+            1.3407807929942597e154, // the first that overflows
+            f64::MAX,
+            f64::INFINITY,
+            f64::NAN,
+        ];
+        for x in edges.into_iter().flat_map(|x| [x, -x]) {
+            assert_eq!(
+                bits_or_nan(<f64 as Real>::powi(x, 2)),
+                bits_or_nan(powi_by_squaring(x, 2)),
+                "x = {x:e}"
+            );
+        }
     }
 
     #[test]
@@ -4211,6 +4572,18 @@ mod tests {
             prop_assert_eq!(
                 <f64 as Real>::powi(x, n).to_bits(),
                 naive_powi(x, n).to_bits()
+            );
+        }
+
+        /// `powi_square_is_the_loops_at_the_edges`, at bit patterns
+        /// drawn from all of them.
+        #[test]
+        fn powi_square_is_the_loops(bits in any::<u64>()) {
+            let x = f64::from_bits(bits);
+            prop_assert_eq!(
+                bits_or_nan(<f64 as Real>::powi(x, 2)),
+                bits_or_nan(powi_by_squaring(x, 2)),
+                "x = {:e}", x
             );
         }
 
