@@ -160,7 +160,7 @@ fn a_corner_out_over_both_axes_is_read_whole() {
         .insert(vertex(1), Point3::new(iv0(c), iv0(sn), iv0(0.0)));
     b.vertices
         .insert(vertex(2), Point3::new(iv0(-c), iv0(sn), iv0(0.0)));
-    let b = b.with_runs();
+    let b = b.with_tier_3_read();
     let face = |q| reflex(outside(q), right_of([from.0, from.1], [c, sn], q));
     assert!(drawn(&b, about((c, sn), 0.01), 0, face, "out over both"));
     // A cell too wide for the turned axis too says so of itself, and not of the

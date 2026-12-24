@@ -83,7 +83,7 @@ fn corner(more: Vec<Rim>) -> Boundary {
         vertices,
         ..Boundary::default()
     }
-    .with_runs()
+    .with_tier_3_read()
 }
 
 /// A chart rectangle.
@@ -387,7 +387,7 @@ fn a_turned_reading_holds_the_faces_own_points_at_every_angle() {
                     [(e.ends[0], c.eval(span.0)), (e.ends[1], c.eval(span.1))]
                 })
                 .collect();
-            let b = b.with_runs();
+            let b = b.with_tier_3_read();
             // The face is all but the wedge to the right of both.
             let on_face = |[x, y]: [f64; 2]| {
                 let inside = (x + bend).hypot(y) < 1.0;
@@ -458,7 +458,7 @@ fn a_corner_the_turns_rounding_would_decide_is_not_read() {
         .into_iter()
         .map(|(n, p)| (key(n), point(shift(p))))
         .collect();
-    let b = b.with_runs();
+    let b = b.with_tier_3_read();
     let surface = floor(0.0);
     let (u, v) = ((far - 0.1, far + 0.1), (far - 0.1, far + 0.1));
     let ball = chart_ball(&surface, u, v);

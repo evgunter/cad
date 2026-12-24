@@ -184,7 +184,7 @@ fn a_plane_cutting_a_swaying_wall_holds_with_it() {
 /// end, the plane face's corner is of the cut and the end's line, square to
 /// each other and each along an axis of the plane's chart, and the face lies
 /// round the outside of it. Red, refused `Departure` at the cut, if the
-/// corner is read over the chart's own axes alone. The cells clear in 136 to 923
+/// corner is read over the chart's own axes alone. The cells clear in 127 to 843
 /// splits.
 ///
 /// At the least ε the cut is a spline of some 1,650 control points, and the
