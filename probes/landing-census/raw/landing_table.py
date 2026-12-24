@@ -21,6 +21,7 @@ H.update({'UNTRACED':('traced (traces.tsv): PR 10311 by its subject; the torus l
 'SINGLE':('traced (traces.tsv): cones lane; two-cylinder-walls lane; PR 10464 and PR 10438 by shape; the cone past a graze by PR 10264, being confirmed','told'),
 'PIERCE-WIDE':('freed since the tip by PR 10310: passes on the gate at 2d1d2417a8','told'),'SEAM-ON-WALL':('two-cylinder-walls lane','told'),'FLAT-VEE300':('nobody: the trial tree is to show whether anything frees them','')}) # 12:15Z
 H.update({'TORUS-CUT-SMALL':('nobody has said; PR 10208 on main is near it',''),'COLLAPSED':('nobody has said',''),'BOX-DOC':('nobody has said',''),'TIPS':('PR 10468, or it with PR 10640','PR 10640 alone does not free it; the others being run')})
+H['KISS-VOID']=('rightly refused: 21 wrong bodies main ships, caught.tsv; the tests are being pinned at it','told by the carry lane, read one by one with the question off')
 H['ARC-RETURN']=('merge 5, in the gate','measured: builds on 139efb1dead at 1e-9, 1e-6 and 1e-12')
 H['CUBIC-NET']=('PR 10438','told: its branch certifies a copy of the prism at 1e-9; the tests not run with it')
 H['SLOW-EXACT']=('this lane','run alone; main took 160 to 300 s before PR 10178, 138 s after')

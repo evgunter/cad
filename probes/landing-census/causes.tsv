@@ -44,7 +44,7 @@ COLLAPSED	3	3	0	2	2	0	0	2	a spline wall at its collapsed side	embedgate/a-collap
 TORUS-CUT-SMALL	3	3	0	3	3	0	0	2	not known: a torus cut at a very small tube radius	none	torus-meridian lane, diagnosis first	0		
 TIE-edgeface-tied	3	3	0	3	3	0	0	3	an edge on a face where another record already cuts the edge	embedgate/the-gate-has-no-tie-reading-for-an-edge-on-a-face-inside-a-solid (P2, open, on main)	ties lane, being built	0		1 tests, 24 refusals; valid 0, not 0, unknown 1
 UNREAD-REFUSAL	3	3	0	2	2	0	0	2	not known: the test does not print its refusal	none	meetings-no-record-states lane	0		
-KISS-VOID	3	3	0	3	1	0	2	3	two cylinder walls tangent along a recorded line with a void between	none	rightly refused: the op builds two seams where one edge is owed (TANG)	0		2 tests, 32 refusals; valid 0, not 2, unknown 0
+KISS-VOID	3	3	0	3	1	0	2	3	two cylinder walls tangent along a recorded line, material on both sides of it, where the op keeps each wall's own seam and owes two cusp edges	none	rightly refused: the op builds two seams where one edge is owed (TANG)	0		2 tests, 32 refusals; valid 0, not 2, unknown 0
 NO-RUN-FROM-RIM	3	3	0	0	0	0	0	0	the same as BALL-WALL, a cone and a ball: a face bounded by one closed fitted section has no run from it, so its pair's extent is zero	embed/a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run (P2, closed, on main)	none	0		
 TANGENT-RIMS	3	3	0	0	0	0	0	0	two curved rims tangent at a vertex shared alone	none	PR 10363	0		
 IN-BAND-OFF-EDGE	2	2	0	2	1	1	0	2	faces inside each other's band away from their shared edge	embed/a-turned-flat-cone-on-its-base-is-refused-by-budget-where-as-built-it-holds (P1, closed, on main)	none	0		

@@ -40,7 +40,7 @@ SAY={
 'COLLAPSED':'a spline wall at its collapsed side','GRAZE-CYL':'a long sliver between a cylinder and a plane that part very slowly',
 'LUNE-ELLIPSE':'two cylinder faces along an ellipse they share near a node of the two cylinders: both are read, and nothing parts them down to the floor',
 'V-ARC-CORNER':'a plane corner of a line and an arc at a vertex shared alone','PIERCE-WIDE':'a plane face stuck on the shared edge at a pierce',
-'KISS-VOID':'two cylinder walls tangent along a recorded line with a void between','STRIP2':'a strip whose two long sides are both shared with one face',
+'KISS-VOID':'two cylinder walls tangent along a recorded line, material on both sides of it, where the op keeps each wall\'s own seam and owes two cusp edges','STRIP2':'a strip whose two long sides are both shared with one face',
 'HOLLOW-CONE':'a cone cavity against its cap across a hyperbola','TIE-unread-sides':'the sides of a pinch at a vertex on a seam or arc',
 'TIE-in-band':'a pinch whose sides are decided only inside the band','TIE-vertex-face':'a vertex resting on a cylinder face',
 'TIE-offplanes':'an edge touching a face where one of them is curved','TIE-edgeface-tied':'an edge on a face where another record already cuts the edge',

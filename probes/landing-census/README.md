@@ -87,6 +87,7 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   on the tip, by document and predicate: the build's time, the distinct definite margins, and
   what the test's own checker spends on a sample of each. The time is the checker's, at the
   smooth-contact reader's two margins, and main's PR 10178 ends it.
+- `caught.tsv`: wrong bodies that main ships and the gate rightly refuses. They are no loss.
 - `known-losses.tsv`: valid bodies main builds that the gate will refuse on landing, by
   decision, whose tests pin the refusal. They are in no count of reds: count them from here.
   ARC-RETURN's shared arc of 64 eps was one: it builds on merge 5 (`139efb1dead`) at
