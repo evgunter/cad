@@ -1108,6 +1108,10 @@ failure-output = "immediate-final"
 #   22 s    step-import::all a_blade_over_a_floor::a_blade_that_hugs_the_floor_and_then_clears_it_is_the_questions_to_refuse (this box, two imports; the embedding question's walk to its budget)
 #    9.5 s  step-import::all a_blade_over_a_floor::an_edge_that_clears_the_floor_over_a_short_stretch_is_no_lune (this box, one import, the same walk)
 #    0.5 s  step-import::all a_blade_over_a_floor::a_blade_whose_edge_bends_clear_of_the_floor_builds (this box, one import)
+# Two rings of one solid on one tied rim, asked of the question:
+#   372 s    sweep::all two_rings_on_one_rim::a_lip_that_crosses_the_other_part_of_the_way_round_is_refused (this box under load, opt 1; the question's walk of a torus wall against a cone)
+#   155 s    sweep::all two_rings_on_one_rim::two_lips_tangent_along_the_rim_are_refused_by_the_sides_and_the_question (this box, opt 1; the question's walk to its budget)
+#    14 s    sweep::all two_rings_on_one_rim::a_lip_that_comes_back_through_the_other_is_refused_at_that_pair (this box, opt 1)
 # The chamfer over rounded outlines, its strips and frustums meeting at
 # junctions: closed rims turned, moved and drawn in arc pieces, pockets,
 # open runs and the plate at the certified scalar, the adversarial rows,
@@ -2278,7 +2282,7 @@ failure-output = "immediate-final"
 #    2.1 s   topo record_ties::a_cusp_is_read_only_on_an_edge_both_faces_hold
 # The circle cut's drum rows (a drum and a part grafted as one solid,
 # asked of the question tied and untied; this box, ci profile, alone):
-#    0.57 s  topo record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex
+#    0.57 s  topo record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_embedded
 #    0.97 s  topo record_ties::a_vertex_resting_on_a_drums_rim_is_shared_and_only_there (nine angles)
 #   12.8 s   topo record_ties::a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim
 # A line tangent to the drum's rim, tied by how the two part (the same
@@ -3148,6 +3152,7 @@ not (
   (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_downward_countersink_reads_the_other_nappe)) |
   (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_region_ending_at_the_mirror_circle_refuses_nothing)) |
   (binary_id(geom-brep::all) & test(=cone_pair_section::the_coaxial_and_parallel_poses_read_two_loops)) |
+  (binary_id(sweep::all) & (test(=two_rings_on_one_rim::a_lip_that_comes_back_through_the_other_is_refused_at_that_pair) | test(=two_rings_on_one_rim::two_lips_tangent_along_the_rim_are_refused_by_the_sides_and_the_question) | test(=two_rings_on_one_rim::a_lip_that_crosses_the_other_part_of_the_way_round_is_refused))) |
   (binary_id(topo) & test(=tier3_tests::every_caller_of_the_embedding_question_asks_it_as_a_check)) |
   (binary_id(topo) & test(=record_ties::a_recorded_vertex_tie_is_shared_and_only_there)) |
   (binary_id(topo) & test(=record_ties::a_recorded_edge_tie_is_shared_and_only_there)) |
@@ -3159,7 +3164,7 @@ not (
   (binary_id(topo) & (test(=record_ties::an_answer_given_beside_a_tie_is_not_carried_to_a_body_without_it) | test(=record_ties::an_answer_given_beside_a_tie_is_not_carried_at_interval) | test(=record_ties::an_answer_given_beside_a_crossing_tie_is_not_carried_to_a_body_without_it))) |
   (binary_id(topo) & test(=record_ties::a_vertex_tied_inside_a_face_is_read_where_it_rests_and_nowhere_else)) |
   (binary_id(topo) & test(=record_ties::a_cusp_is_read_only_on_an_edge_both_faces_hold)) |
-  (binary_id(topo) & test(=record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex)) |
+  (binary_id(topo) & test(=record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_embedded)) |
   (binary_id(topo) & test(=record_ties::a_vertex_resting_on_a_drums_rim_is_shared_and_only_there)) |
   (binary_id(topo) & test(=record_ties::a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim)) |
   (binary_id(topo) & test(=record_ties::a_wall_on_both_sides_of_a_shared_ruling_is_read_on_each)) |

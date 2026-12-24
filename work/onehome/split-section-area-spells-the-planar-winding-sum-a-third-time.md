@@ -80,11 +80,11 @@ a class of its own, and its spellings now read it differently. Each
 should come from one home that states its evaluation, rather than each
 choosing its anchor and its cross:
 
-- `crates/geom-brep/src/newell.rs`, `newell_plane` (test-support): a fan
-  about the first vertex, each triangle crossed at its vertex opposite
-  its longest edge, met with the cyclic sum about the centroid
-  (`Real::meet_readings`), and at `f64` the centroid form's plane where
-  the fan's is refused.
+- `crates/geom-brep/src/newell.rs`, `newell_plane` (test-support): the
+  cyclic sum about the centroid, met with a fan about the first vertex,
+  each triangle crossed at its vertex opposite its longest edge
+  (`Real::meet_readings`), and at `f64` the fan's plane where the centroid
+  form's is refused.
 - `crates/topo/src/loop_winding.rs:546–554` (`winding_sum`):
   a fan about the first point, each term `(p − p0) × (next − p0)`
   crossed at `p0`.
