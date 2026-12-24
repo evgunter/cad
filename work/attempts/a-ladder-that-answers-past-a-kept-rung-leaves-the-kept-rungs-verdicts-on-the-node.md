@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: H
-branch: attempts/ladders
+branch: attempts/ladder-sites
 ---
 
 
@@ -188,22 +188,29 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   `LoopRead::PolygonSegment` in its place. That build read an edge wider than
   main does. PR 10137 as it landed reads it narrower, and none of the 400 parts
   so. PR 10267 cures the same shape at another reader. (BOXFINISH)
-- 2026-12-24 — **Part 2, moved so far** (`attempts/ladder-sites`):
-  `rim_exists`, `meets_axis`, `sides_turn`, `group_nappe`, `ringed_by`;
-  the boundary pre-passes `ray_walk::on_boundary` and
-  `Region::on_boundary`; `off_face`, `ball_clear_at`, `crescent`,
-  `loop_circle`. Two things for the rest:
-  - `solid_contain::point_in_solid_faces`' pre-pass hands each face's
-    geometry to the rays that follow, so what building it decided is held
-    and recorded after the answer where the rays go on from it, and let go
-    where a face holds the point.
-  - **A question's name is what a flip report says when a decision turns**,
-    so each needs its words: `topo`'s are one table, `QUESTIONS` in
-    `boolean/mod.rs`. `LoftRead::RimHeld` has none yet, as `RimPinned`
-    has none.
-  - Moved too: `sector_overlap` (over `bounds_overlap`, whose tied pairs
-    no two verdicts can state), `rides`, `certify_plane`, `rim_pinned`.
-  - `census.rs`'s ladders wait for PR 10267, which rewrites that file.
-  - Two helpers named `asked`: `geom_core::k_stats::asked`, and a private
-    one in geom-brep's `curve_pair/pose.rs` (PR 10567). One goes once both
-    have landed.
+- 2026-12-24 — **Part 2, its first group** (`attempts/ladder-sites`): fifteen
+  sites. `rim_exists`, `meets_axis`, `sides_turn`, `group_nappe`,
+  `ringed_by`, `off_face`, `ball_clear_at`, `crescent`, `sector_overlap`
+  (over `bounds_overlap`, whose tied pairs no two verdicts can state),
+  `loop_circle`, `certify_plane`, `rim_pinned`, `point_in_solid_faces`, and
+  the boundary pre-passes `ray_walk::any_segment` and
+  `Region::on_boundary`. Each has a row that draws boxes and reads every
+  member (`geom_core::test_support::members`), and each row is red where the
+  door leaves its route on the record. For the rest:
+  - **An agreement is no theorem over a box.** `group_nappe` answered past a
+    face it had not decided, since the faces of a chart agree. A member may
+    read that face across the apex and refuse, so a leaf certified past
+    it (460 of 1,994 boxes that answered). It now keeps only a face shown
+    in band. The other readers of `climb_agreeing` and `climb_differing`
+    owe the same question, whether a member can disagree but by a fault:
+    `unanimous_rim_side`, `loop_side`, `stands::ladder_agreeing`,
+    `seam_germ_side`, `tangent_lump`, `chord_join`'s, `second_order`'s and
+    `rim_wedge`'s.
+  - **A row has to pose the kept rung.** Five of them were green under a
+    broken door until their poses held a reading in band ahead of one that
+    answers, so run each new row against such a door.
+  - `point_in_solid_faces`' pre-pass hands each face's geometry to the rays
+    that follow, so what building it decided is held and recorded after the
+    answer where the rays go on from it, and let go where a face holds the
+    point.
+  - `census.rs`'s ladders can move now that PR 10267 has landed.
