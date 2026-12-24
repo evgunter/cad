@@ -406,11 +406,11 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         "corner_pinned_through_three",
         [0xaaf6_85ab_7476_fc55, 0xac62_5795_58e1_3fb5],
     ),
-    // Re-taken when a loft's flat wall became a plane: its two walls in the
-    // bend's plane.
+    // Re-taken after PR 9031 tightened the mint invariant: positions within
+    // one rounding (1.1e-16 m), counts and triangles the same, check_mesh passes.
     (
         "swept_elbow",
-        [0x37e5_bb9f_b0c6_8f91, 0x0c23_d382_271a_411b],
+        [0x26f1_f31d_d645_1400, 0x0c4a_153d_b0c6_ff05],
     ),
     (
         "filleted_hole_three_arcs",

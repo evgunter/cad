@@ -1813,31 +1813,14 @@ fn a_loft_section_seed_rides_the_section_to_the_measure() {
 
 /// **[`a_loft_section_seed_rides_the_section_to_the_measure`] with the upper
 /// section turned**, so that every wall is a spline.
-///
-/// Pinned red at every ε since PR 9677 minted a loft's junctions as shared
-/// rows: the box's one leaf refuses a `FlipCrossing` on
-/// `geom_brep::IsoImageRead::Boundary`, `Positive` to `Zero`.
 #[test]
 fn a_loft_section_seed_rides_through_spline_walls_to_the_measure() {
-    // (`work/embedsmooth/a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677.md`)
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::every_row(),
-        "a loft section's seed rides to the measure and its box certifies",
-        &[
-            "a boxed section certifies at Interval",
-            "FlipCrossing",
-            "VerdictFlip { predicate: \"geom_brep::IsoImageRead::Boundary\", from: Positive, to: Zero }",
-        ],
-        || {
-            section_seed_rides([
-                [0.125, -0.125],
-                [2.125, 0.125],
-                [1.875, 1.125],
-                [-0.125, 0.875],
-            ])
-        },
-    );
+    section_seed_rides([
+        [0.125, -0.125],
+        [2.125, 0.125],
+        [1.875, 1.125],
+        [-0.125, 0.875],
+    ]);
 }
 
 /// The loft from `[0, w] × [0, 1]` at the nominal `w = 2` up to the quad

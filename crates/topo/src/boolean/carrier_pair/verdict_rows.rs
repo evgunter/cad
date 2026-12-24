@@ -592,3 +592,11 @@ fn a_moved_curved_face_off_the_pair_is_read_over_its_cover() {
         other => panic!("the wall moves where the carriers part by 1.3ε: {other:?}"),
     }
 }
+
+/// **A spline pair's answer that changes turns a verdict.**
+#[test]
+fn a_spline_pairs_answer_that_changes_is_a_turn() {
+    use super::SplinePair::{NoOneRecord, One};
+    let all = [One { aligned: true }, One { aligned: false }, NoOneRecord];
+    assert_eq!(geom_core::test_support::first_parting(&all), None);
+}

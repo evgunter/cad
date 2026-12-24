@@ -912,7 +912,7 @@ fn a_meeting_fault_names_what_faulted() {
 }
 
 /// **A point-on-span refusal stands as its carrier refusal does**, through
-/// the meeting's fault: an escalation (either kind) ranked by its margin,
+/// the meeting's fault: an escalation (any kind) ranked by its margin,
 /// a walk past its budget unsettled, and a spline with no speed bound a
 /// limit. Each groups as unread or escalated ([`super::MeetFault::kind`]),
 /// and a boundary pass reads the same standing. Red where a walk refusal
@@ -931,6 +931,10 @@ fn a_point_on_span_refusal_stands_as_its_carrier_refusal() {
     .unwrap_err()
     .erased();
     for (refused, standing) in [
+        (
+            CarrierRefusal::Escalated(CarrierEscalation::Gap(diag)),
+            Refusal::Margin(diag),
+        ),
         (
             CarrierRefusal::Escalated(CarrierEscalation::InBand(diag)),
             Refusal::Margin(diag),
@@ -2347,7 +2351,13 @@ fn a_span_no_walk_can_read_says_so_on_the_record() {
     let span = Span::new(&c, (0.0, 1.0)).endless();
     let (got, log) = lane_log(|| span.read(Point3::new(2.0, 0.0, 0.0), 0.5, band()));
     assert!(got.is_err(), "{got:?}");
-    assert_eq!(log, [format!("{}:Zero", SpanRead::Unwalked.key())]);
+    assert_eq!(
+        log,
+        [format!(
+            "{}:Zero",
+            geom_core::k_stats::DoorRead::Unanswered.key()
+        )]
+    );
 }
 
 /// **A piece the walk only keeps puts no point inside** ([`Span::place`]):
@@ -2597,6 +2607,51 @@ fn a_foot_a_hair_before_the_start_refuses_on_the_starts_chord() {
             "the foot {d:+e} from the start, the point 1e-3 from it: quoted beside a chord of {hi}"
         );
     }
+}
+
+/// **A point's place on a span that changes turns a verdict.**
+#[test]
+fn a_place_that_changes_is_a_turn() {
+    use super::{Place, SpanEnd};
+    let all = [
+        Place::Past,
+        Place::Inside,
+        Place::End(SpanEnd::Start),
+        Place::End(SpanEnd::Stop),
+    ];
+    assert_eq!(geom_core::test_support::first_parting(&all), None);
+}
+
+/// **A span's question is final only where every reading it left undecided
+/// is**: refused on a sliver beside a reading that straddles, a split may
+/// still settle it.
+#[test]
+fn a_spans_question_beside_a_straddle_is_not_final() {
+    use geom_core::{Interval, Margin};
+    let b = band();
+    let sliver = (b.zero() * 2.0, b.zero() * 3.0);
+    let read = |ends: (f64, f64)| {
+        let margin = Margin::of(Interval::from_bounds(ends.0, ends.1));
+        geom_core::k_stats::decide(SpanRead::Near, margin, b).map_err(geom_core::Escalation::erased)
+    };
+    let last = |beside: Option<(f64, f64)>| {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = Span::<Interval>::asked::<bool, (), _>(
+            SpanRead::On,
+            || {
+                let _ = beside.map(read);
+                read(sliver).map(|_| geom_core::k_stats::Answered::bare(true))
+            },
+            |diag| (*diag).into(),
+        );
+        assert!(got.is_err());
+        let left = bracket.finish().escalations;
+        left.iter()
+            .map(|e| e.source.terminal_sliver)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(last(None), [true]);
+    assert_eq!(last(Some((-1.0, 1.0))), [false]);
 }
 
 /// **A walk that spends its budget over a box on readings it did not decide
