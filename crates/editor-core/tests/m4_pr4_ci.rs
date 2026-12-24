@@ -121,7 +121,13 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// opposed plane mate, so the placement's mint preimage moved and every
 /// id minted at or after it. Every row keeps its shape: a spelling
 /// change.
-const DIAGNOSIS_DIGEST: u64 = 0xea2e_609d_b68e_adb7;
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names and of the mint's
+/// preimage,
+/// this gives the value it held before, at every ε row, so nothing else
+/// moved.
+const DIAGNOSIS_DIGEST: u64 = 0x2463_d476_57ba_9101;
 
 #[test]
 fn diagnosis_corpus_is_golden() {

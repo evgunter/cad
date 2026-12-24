@@ -57,7 +57,12 @@ fn digest_names(ev: &Evaluation<f64>) -> u64 {
 
 /// The pinned names-only die digest ([`digest_names`]); update only on a
 /// ratified naming change.
-const DIE_NAMES_DIGEST: u64 = 0xb543_5c1d_c3e1_8fac;
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names,
+/// this gives the value it held before, at every ε row, so nothing else
+/// moved.
+const DIE_NAMES_DIGEST: u64 = 0xc5ad_0e5c_2822_6341;
 
 /// **The die's tables are a function of its recipe and verdicts, and
 /// its names are the ratified ones.** Two fresh evaluations of the die

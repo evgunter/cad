@@ -256,15 +256,21 @@ fn both_sweeps_evaluate_in_one_document() {
 /// that reads it moves by rounding. The other four documents' arcs are
 /// circles, whose recorded radial is the axis the normalized offset
 /// already was, bit for bit. Pinned unjudged with its row above.
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names and of the mint's
+/// preimage,
+/// this gives the value it held before, at every ε row, so nothing else
+/// moved.
 #[test]
 fn the_sweep_documents_evaluate_to_their_committed_digests() {
     let rows: [(&str, u64); 5] = [
-        ("die", 0xb452_9986_25d0_1cab),
-        ("corner_table", 0x79a8_e5ee_1be4_a914),
+        ("die", 0x489b_e2d0_31f4_2e78),
+        ("corner_table", 0x51f6_a3f5_df2a_01c1),
         // This and the two below: pinned unjudged (the doc's `Pinned, unjudged` paragraph).
-        ("cut_cylinder", 0xf03d_a07d_3174_c8c9),
-        ("boss_union", 0x9af2_d73e_091f_b731),
-        ("kitchen_sink", 0x839c_73b9_6345_e555),
+        ("cut_cylinder", 0x3855_698e_f883_ad89),
+        ("boss_union", 0x2934_ea82_50db_dae7),
+        ("kitchen_sink", 0x9411_933e_30b6_3261),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {

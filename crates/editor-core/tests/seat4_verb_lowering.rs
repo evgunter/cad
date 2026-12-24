@@ -195,12 +195,18 @@ fn both_blends_evaluate_in_one_document() {
 /// `die_chamfer`, judged until PR 9006 moved the last bits of every
 /// squared frame, on
 /// `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names and of the mint's
+/// preimage,
+/// this gives the value it held before, at every ε row, so nothing else
+/// moved.
 #[test]
 fn the_blend_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        ("die_fillet", 0x01d0_b00c_c95d_63c1_u64),
-        ("die_chamfer", 0x6b52_775f_ff3c_a461),
+        ("die_fillet", 0xa405_a641_220c_84c9_u64),
+        ("die_chamfer", 0xc787_a5bd_f7b1_c089),
     ] {
         let doc = corpus::documents()
             .into_iter()
@@ -290,16 +296,22 @@ fn a_boolean_document_round_trips_byte_identical() {
 /// Every row of
 /// [`the_boolean_documents_evaluate_to_their_committed_digests`] is
 /// judged; none is pinned.
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names and of the mint's
+/// preimage,
+/// this gives the value it held before, at every ε row, so nothing else
+/// moved.
 #[test]
 fn the_boolean_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        ("crossing_slots", 0x56ea_b7ff_de29_9532_u64),
+        ("crossing_slots", 0x1ae6_dcf4_6d44_c09a_u64),
         // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
         // its `Instances` value fed `instances` (every per-member node is
         // a family, `Stand::Family`); fed `instances` instead, the old pin holds.
-        ("heat_sink", 0x4fdc_2372_6daf_247d),
-        ("kiss_carry", 0xee0f_b99e_2678_c234),
+        ("heat_sink", 0xce8a_135a_ba9e_3ee1),
+        ("kiss_carry", 0xd47b_6da4_c7ae_92b4),
     ] {
         let doc = corpus::documents()
             .into_iter()
@@ -416,6 +428,11 @@ fn the_boolean_documents_evaluate_to_their_committed_digests() {
 /// the edge curve's `Debug` the digest feeds. With that `Debug` written in
 /// main's shape the digest reproduces main's value at all three ε rows,
 /// so nothing else moved.
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names,
+/// this gives the value it held before, at every ε row, so nothing else
+/// moved.
 #[test]
 fn an_empty_boolean_evaluates_to_its_committed_digest() {
     let mut r = corpus::Recorder::new();
@@ -456,7 +473,7 @@ fn an_empty_boolean_evaluates_to_its_committed_digest() {
     let got = digest(&ev);
     println!("seat5 empty_intersect: {got:#018x}");
     assert_eq!(
-        got, 0xf151_00c8_14bc_eea4,
+        got, 0xd613_0124_a91c_76a4,
         "the empty-boolean evaluation moved — value token, bodies or name tables"
     );
 }

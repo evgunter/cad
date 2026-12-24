@@ -162,18 +162,24 @@ fn a_split_document_read_by_port_round_trips_byte_identical() {
 /// and at PR 9006, on
 /// `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
 /// `part_select` is judged.
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names and of the mint's
+/// preimage,
+/// this gives the value it held before, at every ε row, so nothing else
+/// moved.
 #[test]
 fn the_split_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
         // This and `kitchen_sink`: pinned unjudged (the doc's `Pinned, unjudged` paragraph).
-        ("cut_cylinder", 0xf03d_a07d_3174_c8c9_u64),
+        ("cut_cylinder", 0x3855_698e_f883_ad89_u64),
         // Re-cut: PR 7471's along-edge chord keeps the edge's own description, so the cut box's rim lines name the surface record their edges carried in.
         // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
         // its `Instances` value fed `instances` (every per-member node is
         // `Stand::Family`); fed `instances` instead, the old pin holds.
-        ("part_select", 0x543d_2465_e40b_2739),
-        ("kitchen_sink", 0x839c_73b9_6345_e555),
+        ("part_select", 0x5202_99dd_2e76_b717),
+        ("kitchen_sink", 0x9411_933e_30b6_3261),
     ] {
         assert!(SPLIT_DOCUMENTS.contains(&name));
         let doc = corpus::documents()
@@ -318,6 +324,11 @@ fn cube_split_at(z: f64) -> (Recorder, RecipeNodeId) {
 /// the edge curve's `Debug` the digest feeds. With that `Debug` written in
 /// main's shape the digest reproduces main's value at all three ε rows,
 /// so nothing else moved.
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names,
+/// this gives the value it held before, at every ε row, so nothing else
+/// moved.
 #[test]
 fn a_split_with_an_empty_side_evaluates_to_its_committed_digest() {
     let (r, split) = cube_split_at(5.0);
@@ -338,7 +349,7 @@ fn a_split_with_an_empty_side_evaluates_to_its_committed_digest() {
     let got = digest(&ev);
     println!("seat8 empty_side: {got:#018x}");
     assert_eq!(
-        got, 0x7b5c_023e_2261_485f,
+        got, 0x812e_e645_d894_7f01,
         "the empty-side evaluation moved — side token, body or name table"
     );
 }

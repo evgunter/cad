@@ -638,7 +638,7 @@ fn remainder_with_a_neighbour(
         node: neighbour,
         path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     })
-        .expect("a crossing's references are face names");
+    .expect("a crossing's references are face names");
     (doc, outer)
 }
 

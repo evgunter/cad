@@ -443,10 +443,10 @@ fn saved_crossing(label: &str) -> (String, RecipeNodeId) {
             // An `outer` is a remainder name: spelled on a node this
             // document holds.
             outer: face(StableName {
-        kind: EntityKind::Face,
-        node: ids[0],
-        path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
-    }),
+                kind: EntityKind::Face,
+                node: ids[0],
+                path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
+            }),
             inner: face(part_face(body)),
         }],
     };

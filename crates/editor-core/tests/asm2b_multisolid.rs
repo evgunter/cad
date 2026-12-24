@@ -424,6 +424,10 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 /// is a `⊔` of its two copies, a node the ids after it count; the
 /// volume bits and the solid count held.
 ///
+/// The digest moved alone when a cap's name came to say its region
+/// (`Cap(end, region)`): with the region left out of the names it is
+/// the one held before.
+///
 /// The digest is pinned per ε: a document's tolerance is part of what
 /// its ids are minted from, so each eps row mints its own (the
 /// msolve14 posture), and every row's volume bits are the same.
@@ -431,9 +435,9 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 // it mints (VARIABLES VR4): one more minted variable per placement moves
 // every id the digest feeds; the volume did not move.
 const SINGLE_SOLID_NAMES_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 10_035_309_867_779_659_901),
-    (1e-6, 18_201_326_034_985_066_997),
-    (1e-12, 10_243_350_270_111_689_349),
+    (1e-9, 11_391_331_572_389_545_501),
+    (1e-6, 5_463_558_025_529_131_453),
+    (1e-12, 14_381_834_904_963_470_429),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 
