@@ -45,6 +45,18 @@ the mend, nor when a side as long as the head's level was taken for a point.
 - **two feet that compete beside the boundary**: on a boundary edge that is a
   conic or a spline, or between the boundary and the surface.
 
+**A path at a corner is led on along one axis at a time**
+(`cell_region::path_on_face`), and such a lead never gets off the corner's
+other side. Seen once: a head from the corner (0.1, 0.1) of the wall
+`z = 0.6·x·y`, along (1, 1) at a sine of 0.8, at an `ε` of 1.37e-12 to
+2.5e-12, stopped at 9.7 `ε`. No place within 1.23e-11 of a side was placed
+then, and the foot stood 7.8e-12 from both. With places held off by the cuts'
+own rounding (`cell_region::CHART_ROUNDING`) it ends at its leave
+(`path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave`). A face
+whose places are still held to the whole band, one with a side that is a
+point or with an edge that it uses twice, was not tried at a corner. A lead
+along both axes at once would answer it.
+
 **Why P2**: no body is known to refuse by either, and what a user would meet
 is a refusal. The refusal that names a rest starting inside the band stays
 reachable because of them, and so its text stays.
