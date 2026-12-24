@@ -803,13 +803,15 @@ const FINE_CELL: f64 = 16.0;
 /// takes**: a cap on how fine it reads, beside its pair budget
 /// ([`Budgets::max_cell_pairs`]).
 ///
-/// 2,048 is three and a half times the most a certificate was measured to
-/// need, 586: a plate's reflex corner beside a short edge, at
-/// `ε = 1e-12`. The others needed 2 to 533. That was over every finished
-/// body `topo`'s and `sweep`'s fast sets and `topo`'s slow set ask about
-/// that stopped at the floor, at ε of `1e-6`, `1e-9` and `1e-12`; none that
-/// was still refused after 586 was certified with no cap at all, short of
-/// the pair budget.
+/// 2,048 is nearly three times the most a certificate was measured to
+/// need, 720: a flat a metre wide against an octant of a ball `3Kε` in
+/// radius, sharing a vertex, at `ε = 1e-12`. The next was 586, a plate's
+/// reflex corner beside a short edge, and the others 2 to 533. That was
+/// over every finished body `topo`'s and `sweep`'s fast sets and `topo`'s
+/// slow set ask about that stopped at the floor, and `sweep`'s slow tests
+/// of small balls, at ε of `1e-6`, `1e-9` and `1e-12`. Of the first, none
+/// that was still refused after 586 was certified with no cap at all,
+/// short of the pair budget.
 ///
 /// They are taken past the shipped floor alone
 /// ([`DEFAULT_MAX_CELL_DEPTH`]): a caller that dials another is answered at

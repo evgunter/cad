@@ -6,6 +6,8 @@ status: open
 opened: 2026-12-23
 priority: P1
 cost: M
+pr: 10274
+branch: embedgate/depth-floor
 ---
 
 ## The unit
@@ -31,9 +33,14 @@ gate's branch, with the floor alone and with the splits past it:
 
 - A question that never reaches the floor answers the same, split for split.
 - A question that is still refused gives the refusal it gave at the floor.
-- A freed question took 2 to 586 splits past the floor. The 586 is a plate's
-  reflex corner beside a short edge at `1e-12`, and 533 is a corner edge of
-  300 ε.
+- A freed question took 2 to 720 splits past the floor. The 720 is
+  `the_contact_recourse_is_followable_at_each_site_kind`'s die at `1e-12`: a
+  flat a metre wide against an octant of a ball `3Kε` in radius, sharing a
+  vertex. It is cause 13 of
+  `fourteen-bodies-refused-where-two-faces-meet-at-one-vertex` (branch
+  `embedgate/tangent-at-a-vertex`), which this unit closes. The next is 586, a
+  plate's reflex corner beside a short edge at `1e-12`, and 533 is a corner
+  edge of 300 ε.
 - 4 ε in place of 16 frees the same tests; 64 ε loses both reflex corners at
   `1e-12`.
 - With the faces in reverse order every question gives the same answer in the
