@@ -2,8 +2,9 @@
 id: a-lofts-pinned-corner-is-read-from-values-and-recorded-nowhere
 kind: issue
 title: A loft reads a corner, and a whole side, as fixed between two sections from its values, and nothing records it
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P3
 cost: M
 design: true
@@ -35,3 +36,7 @@ corner (`NormalAtSplineCrease`, `SplineCrossingUnsettled`), with `h`
 written as `k` as well. The same parts laid at rest record no row. So the
 false proof stays possible on paper, and the mark is owed with the first
 boolean that builds there.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-revolve-vertex-read-as-on-the-axis-is-recorded-nowhere`
+
+Carried under `## Merged from a-lofts-pinned-corner-is-read-from-values-and-recorded-nowhere` in `work/coincide/a-revolve-vertex-read-as-on-the-axis-is-recorded-nowhere.md`.

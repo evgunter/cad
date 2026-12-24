@@ -2,10 +2,11 @@
 id: missing-slot-stays-typed-on-the-held-placement-datum-and-pattern-readers
 kind: issue
 title: MissingSlot stays a typed arm at the datum, placement, pattern and instance slot readers the D10 hold keeps; every other reader panics
-status: open
+status: closed
 opened: 2026-10-20
 priority: P3
 cost: E
+closed: 2026-12-24
 ---
 
 
@@ -66,3 +67,7 @@ Riders from two rows closed as moot on 2026-11-01:
 - The two `while` walks at `mate.rs:177` and `mate/value.rs:117` cite nothing for why they are finite. Cite `Doc::expansion_fault` (`doc.rs:1789`), which refuses every definition cycle.
 
 Moved from WIREHOLD to DOCTAIL on 2026-11-20, by `git mv`, when WIREHOLD merged into DOCTAIL: WIREHOLD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one DOCTAIL carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `eval-wiring-kernel-defect-endings-are-bug-only-typed-refusals`
+
+One lane does both in one change, and `eval-wiring-kernel-defect-endings-are-bug-only-typed-refusals` now carries what is left of this row.

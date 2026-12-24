@@ -1693,13 +1693,15 @@ pub struct VanishingRulingPiece {
 /// a block that is not ruled along it is a cone's apex, which bends
 /// without bound, and is not read here.
 ///
+/// The block is read about `frame`, as [`CellBlock::points_about`] reads it.
+///
 /// `None` as [`cell_second_quotients`], and where the block is not ruled
 /// along the side or its first pair there is not equal: each number an
 /// exact point, since two equal enclosures need not hold one point.
 #[must_use]
 pub fn vanishing_ruling_pieces(
     axes: (CellAxis<'_, Interval>, CellAxis<'_, Interval>),
-    (points, weights): (&[[Interval; 3]], &[Interval]),
+    (points, weights, frame): (&[[Interval; 3]], &[Interval], [f64; 3]),
     side: CellSide,
     splits: (usize, usize),
 ) -> Option<Vec<VanishingRulingPiece>> {
@@ -1738,7 +1740,11 @@ pub fn vanishing_ruling_pieces(
     if !ruled || order == 0 || order > p {
         return None;
     }
-    let whole = cell_whole(axes, CellBlock::points(points, weights), Second::All)?;
+    let whole = cell_whole(
+        axes,
+        CellBlock::points_about(points, weights, frame),
+        Second::All,
+    )?;
     let divided = |mut g: Grid<Interval, 3>| -> Option<Grid<Interval, 3>> {
         for _ in 0..order {
             g = g.over_side(side)?;
