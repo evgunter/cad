@@ -412,7 +412,7 @@ fn classified_margin_is_matchable(margin: ClassifiedMargin) -> &'static str {
         band,
         sign,
     } = margin;
-    named::<&'static str>(predicate);
+    named::<pncad::geom_core::Predicate>(predicate);
     named::<MarginDiag>(reading);
     named::<Band>(band);
     match sign {
@@ -436,6 +436,22 @@ fn pair_miss_and_knife_refusal_are_matchable(
     (why, radius)
 }
 
+/// `Ungrown`'s reason: a blend that does not exist, or one the kernel's
+/// reading did not settle.
+fn ungrown_why_is_matchable(why: &UngrownWhy) -> &'static str {
+    match why {
+        UngrownWhy::Stops { stop, .. } => match stop {
+            GrowthEnd::BallDoesNotFit => "ball_does_not_fit",
+            GrowthEnd::ContactsMeet => "contacts_meet",
+            GrowthEnd::Headroom { .. } => "headroom",
+            GrowthEnd::FootRunsOut { .. } => "foot_runs_out",
+        },
+        UngrownWhy::ContactsMeet { .. } => "contacts_meet",
+        UngrownWhy::Folds { .. } => "folds",
+        UngrownWhy::Undecided { .. } => "undecided",
+    }
+}
+
 /// `BlendError::Escalated`'s decision: which question could not be
 /// taken, and so which lever the refusal hands its reader.
 fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
@@ -452,6 +468,9 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::KnifeEnd => "knife_end",
         BlendDecision::KnifeRoom => "knife_room",
         BlendDecision::BallRoom => "ball_room",
+        BlendDecision::ContactsApart => "contacts_apart",
+        BlendDecision::SetbackRoom => "setback_room",
+        BlendDecision::SetbackFold => "setback_fold",
         BlendDecision::RingClearance => "ring_clearance",
         BlendDecision::ContactCapRing => "contact_cap_ring",
         BlendDecision::ContactCapsOnePlane => "contact_caps_one_plane",
@@ -739,7 +758,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     );
     assert_eq!(
         blend_size_refusal_is_matchable(&BlendSizeRefusal::Band(ClassifiedMargin {
-            predicate: BlendDecision::Size.key(),
+            predicate: BlendDecision::Size.erased(),
             reading: MarginDiag::value(1e-12),
             band,
             sign: Sign::Zero,
@@ -749,7 +768,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     assert_eq!(
         pair_miss_and_knife_refusal_are_matchable(
             PairMiss::NotCoaxial(ClassifiedMargin {
-                predicate: BlendDecision::SupportCoaxiality.key(),
+                predicate: BlendDecision::SupportCoaxiality.erased(),
                 reading: MarginDiag::value(1e-3),
                 band,
                 sign: Sign::Positive,
@@ -765,6 +784,18 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         )
         .0,
         "kinds"
+    );
+
+    assert_eq!(
+        ungrown_why_is_matchable(&UngrownWhy::Folds {
+            margin: ClassifiedMargin {
+                predicate: BlendDecision::SpineRegularity.key(),
+                reading: MarginDiag::value(-1e-3),
+                band,
+                sign: Sign::Negative,
+            },
+        }),
+        "folds"
     );
 
     // Declarable vs categorically undeclarable, off the same refusal.
@@ -800,11 +831,14 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::enclosure(-1e-9, 1e-9),
             band,
-            // UNDECIDED-NAME: an enclosure cause built to read its escalation sentence
-            predicate: Some("face_orientation"),
+            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }),
-        (band, Some("face_orientation"), "enclosure")
+        (
+            band,
+            Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            "enclosure"
+        )
     );
     assert_eq!(
         escalation_is_readable(&Indeterminate {
@@ -926,12 +960,18 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
 /// catches.
 #[test]
 fn a_tube_is_minted_and_built_from_prelude_names_alone() {
+    decisions! {
+        /// What this program decides itself.
+        enum TubeAsked {
+            TubeAxis,
+        }
+    }
     let tol = Tol::witness();
     let frame = RigidMotion::from_axis_and_reference(
         p3::<f64>(0.0, 0.0, 0.0),
         Vec3::new(0.0, 0.0, 3.0),
         Vec3::new(2.0, 0.0, 1.0),
-        "pncad_prelude_tube_axis",
+        TubeAsked::TubeAxis,
         Band::linear(tol).expect("the witness tolerance forms a band"),
     )
     .expect("the spine axis has a direction and the reference radial is off it");
@@ -1025,7 +1065,7 @@ fn entity_and_geometry_sites_are_matchable(
 /// not recovering the sign the classifier refused.
 fn escalation_is_readable(
     escalation: &Indeterminate,
-) -> (Band, Option<&'static str>, &'static str) {
+) -> (Band, Option<pncad::geom_core::Predicate>, &'static str) {
     let Indeterminate {
         margin,
         band,
@@ -5939,7 +5979,7 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
             .filter(|v| {
                 pncad::geom::RadiusMint::ALL
                     .iter()
-                    .any(|m| m.key() == v.predicate)
+                    .any(|m| m.erased() == v.predicate)
             })
             .count(),
         Err(_) => 0,
@@ -8364,6 +8404,14 @@ mod unit_vector_witness_through_the_facade {
     use pncad::document::PoseValue;
     use pncad::geom_core::{Band, Point3, Tol, UnitVec3, UnitVec3Error, Vec3};
 
+    pncad::geom_core::decisions! {
+        /// Decisions a program of its own declares.
+        enum Asked {
+            Turned,
+            AnyName,
+        }
+    }
+
     fn bits(v: Vec3<f64>) -> [u64; 3] {
         [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()]
     }
@@ -8379,14 +8427,14 @@ mod unit_vector_witness_through_the_facade {
         let origin = Point3::new(1.0, 2.0, 3.0);
         let normal = UnitVec3::new(
             Vec3::new(0.0, 0.0, 2.5),
-            pncad::topo::PoseQueryRead::UnitNorm.key(),
+            pncad::topo::PoseQueryRead::UnitNorm,
             band,
         )
         .unwrap();
         let ao = Point3::origin();
         let dir = UnitVec3::new(
             Vec3::new(3.0, 4.0, 0.0),
-            pncad::topo::PoseQueryRead::UnitNorm.key(),
+            pncad::topo::PoseQueryRead::UnitNorm,
             band,
         )
         .unwrap();
@@ -8417,7 +8465,7 @@ mod unit_vector_witness_through_the_facade {
             .turned_onto(
                 dir,
                 pncad::geom_core::Lever::session_box(),
-                "facade_turned_onto",
+                Asked::Turned,
                 band,
                 Tol::witness(),
             )
@@ -8436,12 +8484,7 @@ mod unit_vector_witness_through_the_facade {
     #[test]
     fn any_site_name_mints_a_pose_direction() {
         let band = Band::linear(Tol::witness()).unwrap();
-        let n = UnitVec3::new(
-            Vec3::new(0.0, 0.0, 2.0),
-            "facade_probe_not_a_registered_site",
-            band,
-        )
-        .unwrap();
+        let n = UnitVec3::new(Vec3::new(0.0, 0.0, 2.0), Asked::AnyName, band).unwrap();
         let d = PoseValue::<f64>::Plane {
             normal: n,
             offset: 0.0,
@@ -8453,7 +8496,7 @@ mod unit_vector_witness_through_the_facade {
         assert_eq!(
             UnitVec3::new(
                 Vec3::new(0.0, 0.0, 0.0),
-                pncad::topo::PoseQueryRead::UnitNorm.key(),
+                pncad::topo::PoseQueryRead::UnitNorm,
                 band
             )
             .err(),
@@ -8629,15 +8672,15 @@ mod the_hollowed_box_through_the_facade {
 }
 
 /// The three consistency checks D1 puts on a stored arc.
-const CONSISTENCY: [&str; 4] = [
-    Gate::ArcRadius.key(),
-    Gate::ArcStartOnCarrier.key(),
-    Gate::ArcLanding.key(),
-    Gate::ArcSweepRange.key(),
+const CONSISTENCY: [pncad::geom_core::Predicate; 4] = [
+    Gate::ArcRadius.erased(),
+    Gate::ArcStartOnCarrier.erased(),
+    Gate::ArcLanding.erased(),
+    Gate::ArcSweepRange.erased(),
 ];
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
-fn consistency_asked(run: impl FnOnce()) -> Vec<&'static str> {
+fn consistency_asked(run: impl FnOnce()) -> Vec<pncad::geom_core::Predicate> {
     let bracket = pncad::geom_core::k_stats::Bracket::open();
     run();
     let recorded = bracket.finish();
@@ -8737,7 +8780,7 @@ fn validated_decides_no_consistency_check_on_a_lattice_built_loop() {
         let _ = Profile::new(SketchPlane::xy(), vec![far_d_shape(tol).into()]).validate(tol);
     });
     assert!(
-        asked.contains(&Gate::ArcStartOnCarrier.key()),
+        asked.contains(&Gate::ArcStartOnCarrier.erased()),
         "the table decides the checks: {asked:?}"
     );
 }
@@ -8779,7 +8822,7 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
         pncad::sweep::loft_parameters(&tables, &places, 1, tol).expect("the tables skin");
     });
     assert!(
-        asked.contains(&Gate::ArcStartOnCarrier.key()),
+        asked.contains(&Gate::ArcStartOnCarrier.erased()),
         "the tables decide the checks: {asked:?}"
     );
 }

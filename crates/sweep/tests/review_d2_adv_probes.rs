@@ -389,6 +389,8 @@ fn class(e: &BlendError) -> &'static str {
         BlendError::ContactUnbuilt { .. } => "ContactUnbuilt",
         BlendError::BallDoesNotFit { .. } => "BallDoesNotFit",
         BlendError::SpineIrregular { .. } => "SpineIrregular",
+        BlendError::Ungrown(_) => "Ungrown",
+        BlendError::Unfitted { .. } => "Unfitted",
         BlendError::ChainNotG1 { .. } => "ChainNotG1",
         BlendError::ConvexitySignFlip { .. } => "ConvexitySignFlip",
         BlendError::UnbuiltEnd(_) => "UnbuiltEnd",

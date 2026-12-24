@@ -327,6 +327,41 @@ pub fn fit_blend_spec(
     })
 }
 
+/// **The described blend whose witness is where its spine crosses the
+/// plane** through `plane.0` square to `plane.1`, the crossing beside
+/// `near`: the point at `length` from both supports and on the plane,
+/// solved and not read off a fit. A stretch that starts there has its
+/// first section in the plane, where the plane holds the supports' normals
+/// at the crossing.
+///
+/// `near` is a proposal. Which crossing the solve ends on is the caller's
+/// to check.
+///
+/// # Errors
+///
+/// [`BlendFitError`]: supports the fit does not serve, or no crossing
+/// found from `near`.
+pub fn blend_across(
+    form: geom::BlendForm,
+    supports: [geom::BlendSupport<f64>; 2],
+    length: f64,
+    near: Point3<f64>,
+    plane: (Point3<f64>, Vec3<f64>),
+) -> Result<BlendDescription<f64>, BlendFitError> {
+    let mut description = BlendDescription {
+        form,
+        supports,
+        length,
+        witness: near,
+    };
+    description.witness = Band::of(&description)?
+        .in_plane(near, plane.0, plane.1)
+        .ok_or_else(|| BlendFitError::SpineLost {
+            at: near.to_array(),
+        })?;
+    Ok(description)
+}
+
 /// The target the run's certificates are held to.
 fn run_target(tol: Tol) -> Result<f64, BlendFitError> {
     match crate::offset_fit::run_classification(tol) {

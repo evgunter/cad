@@ -203,6 +203,13 @@ CERT_IMPORTERS_SUBJECT='a certification file, whose production code this gate ho
 CERT_IMPORTERS=(
   crates/geom-brep/src/blend_fit/certificate.rs
   crates/geom-brep/src/blend_fit/support.rs
+  crates/geom-brep/src/growth.rs
+  crates/geom-brep/src/growth/flat.rs
+  crates/geom-brep/src/growth/read.rs
+  crates/geom-brep/src/growth/region.rs
+  crates/geom-brep/src/growth/stop.rs
+  crates/geom-brep/src/growth/support.rs
+  crates/geom-brep/src/growth/tube.rs
   crates/geom-brep/src/intersect/section_bounds.rs
   crates/geom-brep/src/krawczyk.rs
   crates/geom-brep/src/offset_fit.rs
@@ -215,6 +222,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/props/bracket.rs
   crates/geom-brep/src/props/quad/area.rs
   crates/geom-brep/src/props/quad/cells.rs
+  crates/geom-brep/src/props/quad/cover.rs
   crates/geom-brep/src/props/quad/green.rs
   crates/geom-brep/src/props/quad/net.rs
   crates/geom-brep/src/props/quad/patch.rs

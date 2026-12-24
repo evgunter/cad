@@ -1124,7 +1124,7 @@ pub(crate) trait Course<T: Decide>: Placing<T> {
 #[derive(Clone, Copy, geom_core::MapScalar)]
 pub(crate) struct End<T: geom_core::Real> {
     pub(crate) place: T,
-    pub(crate) row: &'static str,
+    pub(crate) row: geom_core::Predicate,
     pub(crate) open: bool,
 }
 
@@ -1175,13 +1175,19 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
         // alone first because the door would call this case a straddle.
         if let (true, Some(image)) = (end.open, image)
             && matches!(
-                decide(end.row, Margin::of(end.place - s + image), band),
+                decide(
+                    geom_core::Handed(end.row),
+                    Margin::of(end.place - s + image),
+                    band
+                ),
                 Ok(Sign::Zero | Sign::Negative)
             )
         {
             return Ok(false);
         }
-        match decide_reaching_signed(end.row, end.place - s, image, band).map_err(reached)? {
+        match decide_reaching_signed(geom_core::Handed(end.row), end.place - s, image, band)
+            .map_err(reached)?
+        {
             Sign::Positive => Ok(true),
             Sign::Negative => Ok(false),
             Sign::Zero if end.open => Ok(false),
@@ -2022,7 +2028,7 @@ mod beside_rows {
                 offset.map(at),
                 place.map(at),
                 end.map(at),
-                "test_beside",
+                geom_core::test_support::StandIn::Reading,
                 band,
             );
             assert_eq!(
@@ -2165,15 +2171,15 @@ pub(crate) fn fixture_spline_of_conic(
 }
 
 /// **A door's answer as a frame pin compares it**: the answer itself,
-/// or its refusal's predicate (`Some("another refusal")` for a refusal
-/// that names none), so two frames agree where they refuse alike.
+/// or its refusal's predicate ([`geom_core::UNNAMED_PREDICATE`] for a
+/// refusal that names none), so two frames agree where they refuse alike.
 #[cfg(test)]
 pub(crate) fn refusal_class(
     r: Result<Option<bool>, RegionRefusal>,
-) -> Result<Option<bool>, Option<&'static str>> {
+) -> Result<Option<bool>, Option<geom_core::Predicate>> {
     r.map_err(|e| match e {
         RegionRefusal::Escalated(diag) => diag.predicate,
-        _ => Some("another refusal"),
+        _ => Some(geom_core::UNNAMED_PREDICATE),
     })
 }
 
@@ -2188,7 +2194,7 @@ mod tests {
         Band::new(1e-9, 1e-8).unwrap()
     }
 
-    const AT: &str = "test_region_at";
+    const AT: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 
     /// **What pairs as a slit** ([`mark_slits`]): two edges of one cycle,
     /// one carrier and one span, run opposite ways. Run the same way, on
@@ -2257,7 +2263,7 @@ mod tests {
             course,
             end: end.map(|place| End {
                 place,
-                row: "test_region_end",
+                row: geom_core::test_support::StandIn::Reading.erased(),
                 open: false,
             }),
         }
@@ -2535,7 +2541,7 @@ mod tests {
                 course: x_line(),
                 end: Some(End {
                     place: 1.0,
-                    row: "test_region_end",
+                    row: geom_core::test_support::StandIn::Reading.erased(),
                     open,
                 }),
             }
@@ -2638,8 +2644,7 @@ mod tests {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: b(),
-            // UNDECIDED-NAME: a fixture diag; the pin reads its standing, not the name
-            predicate: Some("test_region_in_band"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }
     }
@@ -2709,8 +2714,7 @@ mod standing_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            // UNDECIDED-NAME: a fixture diag; the pin reads its standing, not the name
-            predicate: Some("test_region_standing"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let every = [

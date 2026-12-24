@@ -2114,14 +2114,13 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                 });
             }
         };
-        let chord = TrimChord {
+        chords.push(TrimChord {
             a,
             b,
             piece,
             forward: le.forward,
             env: ring(chord_envelope(cache)),
-        };
-        chords.push(quad::trim_past_seam(chord, payload, band)?);
+        });
     }
     // **One bracket per shared vertex.** Two consecutive half-edges
     // meet at a vertex, and each reads it through its OWN pcurve —
@@ -2142,19 +2141,18 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
         chords[i].b = merged;
         chords[j].a = merged;
     }
+    // A boundary past the seam of its closed chart is read on the chart's
+    // net repeated over the laps it touches.
+    let (chords, chart) = quad::trim_in_cover(chords, payload, band)?;
     let control = about(
-        payload
-            .control()
-            .iter()
-            .map(|p| [ring(p.x), ring(p.y), ring(p.z)])
-            .collect(),
+        chart.control().iter().map(|p| [p.x, p.y, p.z]).collect(),
         centre,
     );
     let net = PatchNet::new(
-        payload.knots_u_f64_interim(),
-        payload.knots_v_f64_interim(),
+        chart.knots_u_f64_interim(),
+        chart.knots_v_f64_interim(),
         &control,
-        payload.weights_f64_interim(),
+        chart.weights_f64_interim(),
     )?;
     quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, held, accept)
 }

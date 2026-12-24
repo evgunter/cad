@@ -27,7 +27,7 @@ use geom::{
     FitCertificate, NormalSide, NurbsSurface, OffsetClassification, Surface, SurfaceDescription,
     SurfaceSpec,
 };
-use geom_brep::nurbs_iso::{boundary_iso_u, boundary_iso_v, reversed_column};
+use geom_brep::nurbs_iso::{boundary_iso_u, boundary_iso_v};
 use geom_brep::{
     BandRow, BlendFoot, CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve,
     Structural, SurfacePair, WedgeVerdict,
@@ -229,7 +229,7 @@ fn blended(form: BlendForm) -> Blended {
         let (carrier, param_start, param_end) = if start.x > 0.5 {
             (iso, 0.0, 1.0)
         } else {
-            (reversed_column(&iso), -1.0, 0.0)
+            (iso.reversed(), -1.0, 0.0)
         };
         // The band's own column at that height, run as the edge is.
         let run = if start.x > 0.5 { 1.0 } else { -1.0 };
@@ -551,7 +551,7 @@ fn drilled_and_blended(form: BlendForm) -> Blended {
     let (carrier, ends) = if up {
         (column, (0.0, 1.0))
     } else {
-        (reversed_column(&column), (-1.0, 0.0))
+        (column.reversed(), (-1.0, 0.0))
     };
     let [v0, v1] = if up { [0.0, 1.0] } else { [1.0, 0.0] };
     // The seam is the chart's last column as much as its first. The volume

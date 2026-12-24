@@ -815,6 +815,7 @@ pub fn range_refusal_tag(refusal: &RangeRefusal) -> &'static str {
     match refusal {
         RangeRefusal::SeedNotABracket { .. } => "seed_not_a_bracket",
         RangeRefusal::NotAContinuousParam { .. } => "not_a_continuous_param",
+        RangeRefusal::ParamIsDefined { .. } => "param_is_defined",
         RangeRefusal::UnknownNode { .. } => "unknown_node",
         RangeRefusal::UnknownSlot { .. } => "unknown_slot",
         RangeRefusal::CountSlot { .. } => "count_slot",
@@ -1597,6 +1598,8 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::KnifeEdge { .. } => "knife_edge",
         BlendError::BallDoesNotFit { .. } => "ball_does_not_fit",
         BlendError::SpineIrregular { .. } => "spine_irregular",
+        BlendError::Ungrown(_) => "ungrown",
+        BlendError::Unfitted { .. } => "unfitted",
         BlendError::ChainNotG1 { .. } => "chain_not_g1",
         BlendError::ConvexitySignFlip { .. } => "convexity_sign_flip",
         BlendError::UnbuiltEnd(end) => unbuilt_end_tag(*end),
@@ -2106,14 +2109,11 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
 /// The stable tag for why a program is not a path's — the payload of
 /// [`program_refusal_tag`]'s `not_a_path` arm, published on
 /// `EditError.path_fault`: a count of loops other than one, a
-/// complete-loop form, a chain that closes, a lattice refusal spoken
-/// as a path's, a program drawn on a frame, or a block.
+/// complete-loop form, a program drawn on a frame, or a block.
 pub fn path_fault_tag(fault: &PathFault) -> &'static str {
     match fault {
         PathFault::LoopCount { .. } => "loop_count",
         PathFault::CompleteLoop => "complete_loop",
-        PathFault::Closes => "closes",
-        PathFault::Lattice { .. } => "lattice",
         PathFault::DrawnOn => "drawn_on",
         PathFault::Block => "block",
     }
@@ -3728,6 +3728,7 @@ pub fn section_id_fault_tag(fault: &SectionIdFault) -> &'static str {
 pub fn product_read_fault_tag(fault: &ProductReadFault) -> &'static str {
     match fault {
         ProductReadFault::Unresolved => "unresolved",
+        ProductReadFault::SourceBodyGone { .. } => "source_body_gone",
         ProductReadFault::Kind { .. } => "kind",
         ProductReadFault::Space { .. } => "space",
         ProductReadFault::Member => "member_at_product",

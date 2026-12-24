@@ -90,6 +90,10 @@
 //! the face's whole box: a face whose surface leaves the material
 //! outside its trim is read uncertified, never inside.
 
+mod grown;
+
+pub use grown::{GrownBand, grown_reach};
+
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
 use std::collections::{BTreeMap, VecDeque};

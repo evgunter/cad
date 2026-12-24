@@ -543,12 +543,12 @@ fn a_downward_direction_reads_one_expression_either_side_of_x_zero() {
                 .iter()
                 .filter(|d| {
                     [
-                        ChartClosure::UClosed.key(),
-                        ChartClosure::VClosed.key(),
-                        ChartClass::RadialMoving.key(),
-                        ChartClass::Orientation.key(),
-                        PlacementRead::ChartPlacement.key(),
-                        geom::AzimuthCut::Chart.key(),
+                        ChartClosure::UClosed.erased(),
+                        ChartClosure::VClosed.erased(),
+                        ChartClass::RadialMoving.erased(),
+                        ChartClass::Orientation.erased(),
+                        PlacementRead::ChartPlacement.erased(),
+                        geom::AzimuthCut::Chart.erased(),
                     ]
                     .contains(&d.predicate)
                 })

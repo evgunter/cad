@@ -86,7 +86,8 @@ pub struct ChartCurve<T: Real> {
     /// lineage-scoped per Q1 — see [`crate::keys`]).
     pub surface: SurfaceKey,
     /// The edge's image in that chart, on the carrier's parameter.
-    pub pcurve: Pcurve<T>,
+    /// Behind a box, as in [`EdgeDescriptionSpec::Chart`].
+    pub pcurve: Box<Pcurve<T>>,
     /// D1's **wrap edge**: both halves of this edge bound one face,
     /// across which that face's chart closes in one of its periodic
     /// directions — read off the carrier's chart class (a meridian
@@ -266,20 +267,26 @@ impl BlendFoot {
     /// image of a carrier that is the fit's boundary row.
     #[must_use]
     pub fn image<T: Real>(self) -> Pcurve<T> {
+        self.image_run(T::one())
+    }
+
+    /// The foot's row at the parameter `rate·t`.
+    fn image_run<T: Real>(self, rate: T) -> Pcurve<T> {
         Pcurve::IsoLine {
             line: crate::ChartLine::row(match self {
                 Self::First => T::zero(),
                 Self::Second => T::one(),
             }),
             at0: T::zero(),
-            rate: T::one(),
+            rate,
         }
     }
 }
 
 /// **The row along which a blend's band meets a support** (C7): the band,
 /// and which of its description's supports the edge runs along. The edge's
-/// carrier is the fit's boundary row there, on the chart's own `u`.
+/// carrier is the fit's boundary row there, on the chart's own `u`, or
+/// that row run back ([`Self::run_back`]).
 ///
 /// It holds neither the support nor how the faces meet along it: both are
 /// the description's, read where they are asked
@@ -289,6 +296,8 @@ impl BlendFoot {
 pub struct BandRow {
     band: SurfaceKey,
     foot: BlendFoot,
+    /// Whether the carrier at `t` is the row at `−t`, not at `t`.
+    back: bool,
 }
 
 impl BandRow {
@@ -298,7 +307,11 @@ impl BandRow {
     pub fn new(pair: SurfacePair, band: SurfaceKey, foot: BlendFoot) -> Option<Self> {
         pair.other(band)
             .is_some_and(|other| other != band)
-            .then_some(Self { band, foot })
+            .then_some(Self {
+                band,
+                foot,
+                back: false,
+            })
     }
 
     /// The band.
@@ -312,9 +325,37 @@ impl BandRow {
     pub fn foot(&self) -> BlendFoot {
         self.foot
     }
+
+    /// **The same row where the edge's carrier is the fit's boundary row
+    /// run back**, at `t` the row's point at `u = −t`
+    /// ([`geom::Curve3::reversed`]).
+    ///
+    /// The direction is stated because no maker of the edge is free to
+    /// choose it. A trim is cut by a `mef` whose plus half stays in the
+    /// face that keeps its key, the support, and a carrier runs with its
+    /// edge's plus half; the two supports lie on the band's two sides, so
+    /// of a band's two trims one runs with `u` and the other against it. A
+    /// boolean's chord along an edge may also run it from its other end.
+    /// A [`SharedRow`] says the same of each of its two images, by the sign
+    /// of its rate.
+    #[must_use]
+    pub fn run_back(self) -> Self {
+        Self {
+            back: !self.back,
+            ..self
+        }
+    }
+
+    /// The edge's image on the band's chart, on its carrier's own
+    /// parameter.
+    #[must_use]
+    pub fn image<T: Real>(&self) -> Pcurve<T> {
+        self.foot
+            .image_run(if self.back { -T::one() } else { T::one() })
+    }
 }
 
-/// A key and an index: no number to walk.
+/// A key, an index and a direction: no number to walk.
 impl geom_core::scalar_map::HoldsNoScalar for BandRow {}
 
 /// **A row of each surface's chart that is the edge on both** — a rim
@@ -719,7 +760,7 @@ impl<T: Real> EdgeDescription<T> {
                 let ([lo, hi], [a, b]) = (pair.keys(), row.images());
                 [Some((lo, a)), Some((hi, b))]
             }
-            EdgeDescription::Chart(c) => [Some((c.surface, &c.pcurve)), None],
+            EdgeDescription::Chart(c) => [Some((c.surface, &*c.pcurve)), None],
             EdgeDescription::Intersection {
                 selector:
                     CurveSelector::Witness(_) | CurveSelector::Structural(Structural::BandRow(_)),
@@ -760,7 +801,7 @@ impl<T: Real> EdgeDescription<T> {
             }
             EdgeDescription::Chart(c) => EdgeDescription::Chart(ChartCurve {
                 surface: c.surface,
-                pcurve: f(c.surface, &c.pcurve)?,
+                pcurve: Box::new(f(c.surface, &c.pcurve)?),
                 wrap: c.wrap,
             }),
             EdgeDescription::Intersection {
@@ -879,7 +920,11 @@ pub enum EdgeDescriptionSpec<T: Real> {
         /// ([`crate::chart_pcurve`]), the one place chart images are
         /// derived anywhere in this kernel. The certified form that
         /// comes back carries an image either way.
-        image: Option<crate::pcurve_cache::Pcurve<T>>,
+        ///
+        /// Behind a box: an image is larger than everything else an edge
+        /// is described by together, and a spec is passed by value down
+        /// the calls that mint an edge.
+        image: Option<Box<crate::pcurve_cache::Pcurve<T>>>,
         /// D1's wrap edge ([`ChartCurve::wrap`]).
         wrap: bool,
         /// The authority record this construction states (U2 Q3):
@@ -934,7 +979,10 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeDescriptionSpec<T> {
                 // of a spline carrier on a spline chart, the crossed one
                 // ends `NoGeneralLane`, which names the lane and not the
                 // stated fit.
-                image: image.as_ref().and_then(|image| image.walk(lift)),
+                image: image
+                    .as_ref()
+                    .and_then(|image| image.walk(lift))
+                    .map(Box::new),
                 wrap: *wrap,
                 declared: M::walked(declared, lift),
             },
@@ -991,7 +1039,7 @@ impl<T: Real> EdgeDescriptionSpec<T> {
     pub fn chart_image(surface: SurfaceKey, image: crate::pcurve_cache::Pcurve<T>) -> Self {
         EdgeDescriptionSpec::Chart {
             surface,
-            image: Some(image),
+            image: Some(Box::new(image)),
             wrap: false,
             declared: None,
         }

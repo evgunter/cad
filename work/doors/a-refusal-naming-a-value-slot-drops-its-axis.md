@@ -49,3 +49,30 @@ node's label, or respeak through a reader that holds the document.
 That is cost M at least, not E. The choice between the two routes is
 a vocabulary choice for the errors of both crates, so it wants a
 ruling before it is built.
+
+## Most of it said now (2026-12-23, `ux/easy-said`)
+
+The route taken for a loft's height
+(`work/ux/a-refusal-calls-a-lofts-height-section-2-slide.md`) is the
+speaker's: a refusal is said by a speaker that holds the document, and
+`Speaker::slot` (`crates/editor-core/src/spoken.rs`) asks the node there
+for `Node::slot_label`. It answers a placement's value the same way, so
+`the_mate_row_names_the_direction_and_not_a_dangling_head`
+(`crates/viewer/tests/msolve3_placer_refused.rs`) now reads
+`slot slide along x value`, with no error field changed. Said so: the
+evaluator's failed expression, the edit door's refusals that hold the
+node, the range door's, and the viewer's refused unit change.
+
+What still says the address:
+
+- `EditError::SlotDimensionMismatch`, `StructuralSlotNeedsStructuralEdit`
+  and `NotStructuralSlot` hold a slot and no node
+  (`crates/editor-core/src/edit.rs`). The first is re-said by the field it
+  was typed in (`pane::properties::standing_words`), and nobody meets the
+  other two in the viewer.
+- the load door's three (`crates/editor-core/src/persist/check.rs`):
+  they are said of a file that no document was made from.
+
+A refusal that a node has no such slot (`NoSuchSlot`,
+`SlotUnitFault::NoExpression`) says the address by right: there is no row
+to call it by.

@@ -26,6 +26,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
 | Shared blend vocabulary: `BlendKind`, `BlendRefusal`, `BlendError`, `UnbuiltEnd`, `OddEdge`, recourse sentences | `crates/sweep/src/blend/mod.rs` |
 | Validity battery, per-verb predicate gating, arm dispatch (`coaxial_arm`), `is_seam_vertex`, the verdict (`BatteryVerdict`) | `crates/sweep/src/blend/battery.rs` |
+| An edge that no arm covers, judged by the blend it grows into (`Ungrown`): the run of requested edges it is grown with, and what refuses first | `crates/sweep/src/blend/grown.rs` |
 | The chain model: `Link`, `Chain`, `Junction`, `ChainClosure`; the walk into chains (`walk_chains`) and the break at turns | `crates/sweep/src/blend/chain.rs` |
 | The trihedron two edges make at a vertex (`Trihedron`), read seeded by two links or about its third edge, and why a reading fails (`Misread`) | `crates/sweep/src/blend/trihedron.rs` |
 | The band-end model predicate 6 hands the plans: the per-end verdict (`BandEnd`), `EndSection`, `Turn`, `TurnMeet`, `TurnRunOut`, `Overrun`, the mixed corner (`MixedVertex`) | `crates/sweep/src/blend/band_end.rs` |
@@ -162,7 +163,8 @@ direction would read the world's axes.
   planar path the frame turns only about the plane's normal. On a helix
   of angle α the section rolls by `2π·sin α` a turn, like a rod bent
   without twist. A spring whose wire keeps a face to the axis is held to
-  something other than its path, and is not this law.
+  something other than its path: it is a screw (`[sweep.screw]`), and
+  not this law.
 - **The step is double reflection** (Wang, Jüttler, Zheng and Liu, ACM
   TOG 2008), fourth order in the step.
 - **The roll is chosen at `f64`, and the frame is claimed at every
@@ -183,6 +185,47 @@ direction would read the world's axes.
 - **A section sits at its station's path parameter**, which on a
   rational path is not arc length. The skin's fit pays for that a
   little.
+
+## The screw, and threads `[sweep.screw]`
+
+*Not yet* (`work/newverbs/a-thread-cannot-be-authored.md`).
+
+**A sweep carries a section by a motion, and the motion can be stated in
+more than one form.** One form is a path. Another is a screw: an axis,
+the climb for each turn (its sign is the hand), how many turns, and how
+the section stands to the axis. A form is kept as it was written. A
+constant turn about a straight axis is written as a screw and never as a
+path with a roll, so there is one way to say it. A path whose section
+rolls by a stated rule is a further form, and until it exists a path
+sweep keeps `[sweep.frame]`'s law.
+
+**What is known of a screw is used, and not searched for.** Its wall
+carries the motion and the curve that it moves, and is a fit certified
+within ε of them, so it cannot stray from its helix and say nothing. Two
+turns of it meet only if its section, read flat, meets itself. Its volume
+follows from its section, and where it meets a plane, a cylinder or a
+cone on its own axis is known in advance. What is proved of one turn is
+proved of all.
+
+**A thread is built as real geometry. Whether one can also be written
+without its geometry is open**, because many threads in one part or one
+assembly cost far more than plain cylinders do
+(`work/newverbs/a-thread-may-be-written-without-its-geometry.md`). A wall
+keeps what is known of its screw through every cut, and an operation that
+drops it is a defect.
+
+**A thread is a solid, and a part is threaded by subtracting it.** It is
+placed as any body is, and its spin is part of the placement. A hole
+takes away the thread itself, a tap; a shank takes away a die, the ring
+outside the thread as far out as the thread's own major diameter, with a
+margin that the thread's form sets. The call that threads a face writes
+the tap or the die, its mates, and an assertion that the face suits the
+thread.
+
+**What was written is kept.** "M6" is a reference to a row of a table of
+threads, so its pitch follows when it becomes M8. "M6 × 1" is a diameter
+and a pitch. The clearance between two threads is a letter of the
+standard or a written length.
 
 ## Blend vocabulary (BLEND-VOCAB-DESIGN V1–V4)
 
@@ -241,8 +284,48 @@ definition.
   where the supports' offsets become tangent, there is no blend of this
   edge, even if a ball of that size rests on both supports somewhere else.
 
-*Not yet*: a band with no closed form
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+**A band with no closed form is fitted**, and is carved where its run
+closes on itself. The run bears one face, whatever its walls' seams cut it
+into, since a face is maximal and the band is smooth across them.
+
+- **A wall's seam ends on the band's edge at an intersection**: the
+  crossing of that edge with the half-plane of the seam, and never a
+  sample. The band's own slit starts at one of these, where the ball's
+  centre is solved in that half-plane and the fit starts from it.
+- **The other wall's edge runs through** there, with no vertex.
+- **It is carved after every band with a closed form**, and its reach is
+  read on the body that they leave. So it meets them as faces.
+- **It refuses where no fit lies within the tolerance** (`Unfitted`).
+
+The means are `blend/fitted.rs`, on the same moves as a rim's band
+(`blend/cycle.rs`).
+
+*Not yet*: a run that ends
+(`work/canal/a-fillet-along-a-general-edge-that-ends-is-not-carved.md`), a
+chamfer (`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`),
+and any scalar but `f64`
+(`work/canal/a-fitted-band-is-derived-only-at-f64.md`).
+
+**An edge that no arm covers is judged before it is fitted or refused**
+(`blend/grown.rs`, on `geom_brep::growth`). Where no blend of the size
+exists, it refuses `Ungrown`, which says what fails, at what size and
+where: the ball is caught between the faces, a face reaches no farther
+than the setback, the two contacts meet, or the band folds. Where one does
+exist it is built, or refuses `SpineUnsupported` or
+`ChamferArmUnsupported`, so those two say something of the kernel and
+nothing of the part.
+
+- **It is judged with the requested edges that it runs on into**, since the
+  ball rolls on through their vertices. Two edges are one run where they
+  lie on the same two stored surfaces, with the material on the same side
+  of each and the same convexity, and no other edge of the pair meets them
+  there. A rim that its walls' seams cut in three is judged as one closed
+  path.
+- **A request that stops short is told that first**: at a vertex where the
+  edge runs on smoothly, the end rules are the ones that a chain with an
+  arm has (`Seam`, `RunOut`), whatever the edge would grow into.
+- **A limit of the reading is told as one** (`UngrownWhy::Undecided`), and
+  never as a fact about the edge.
 
 A **link** is one requested edge with its two supports, a **chain** is
 links joined end to end, and a **foot** is where the edge of a band
@@ -302,6 +385,31 @@ says so.
 *Not yet:* a mixed corner's reach holds some air that its patch leaves,
 so a feature there refuses as a bound
 (`work/band/a-mixed-corners-reach-holds-the-air-its-patch-leaves.md`).
+
+**A band with no axis is read from its growth.** Where the ball's centre
+runs along no line or circle, there is no radius or height to read `R` or
+`F` in. The growth proved a ball at each station and at each radius from
+nothing up to the final one, and the region is the union of the short arcs
+between their two contacts. So it is held in boxes, each about a range of
+stations, of radii and of places along the arc, and a box is cut until a
+bound of its distance clears the face. What is not shown clear refuses as a
+bound, never as a crossing. Today's means is `grown_reach`
+(`blend/reach/grown.rs`).
+
+- **Every face is read that is not on a support's surface.** The region is
+  on the ball's side of the whole of that surface and touches it in the
+  strip and nowhere else, so it reaches a face there through the strip or
+  not at all. A cone's far nappe is the exception, so beside a cone only
+  the supports themselves are left out.
+- **The strip is read against every edge of the supports but the band's
+  own**, which is what shows that it stays on them. A wall seam that ends
+  on the band's edge crosses the strip by construction, and is read from
+  where it leaves the trim.
+
+*Not yet:* a chamfer's region is not kept
+(`work/canal/a-grown-chamfers-region-is-not-kept.md`). Nor is a band read
+against a far part of itself
+(`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
 
 ## Fillet arms and the seam vertex (ARMS3-DESIGN A3-1…A3-3)
 

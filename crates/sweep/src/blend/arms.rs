@@ -89,10 +89,9 @@
 //! bit is `false`. The bit is read off the chain's stored convexity
 //! verdict — never from a sampled normal.
 //!
-//! Everything a general spine would need — a canal surface, the
-//! kernel's first approximating SURFACE — is refused typed by
-//! [`super::BlendError::SpineUnsupported`], which names that banked
-//! unit as the front door that does not exist yet.
+//! A general spine has no arm: [`super::BlendError::SpineUnsupported`]
+//! names it, and a closed run of a fillet's edges that answers it is
+//! fitted ([`super::fitted`]).
 
 use geom::Curve3;
 use geom::Surface;

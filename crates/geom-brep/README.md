@@ -33,7 +33,7 @@ the header of the module that meets it.
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/boolean/carrier_pair.rs` |
 | C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
-| C8 fillets | `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
+| C8 fillets | `src/growth.rs`, `src/growth/` (whether an edge grows into a blend); `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs`, `interval.rs`, `spline/hull.rs`, `spline/compose/`; who may use it is in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
 | C11 NURBS substrate | `crates/geom/src/{curves,surfaces}/nurbs.rs`, `curves/fit.rs`, `*/projection.rs`; lofts in `crates/sweep/src/{loft,skin}.rs` |
@@ -442,6 +442,13 @@ The fourth has one question and one answer, for every reader:
   surface all along is that end's meeting, however far off it was found.
   A root so linked to both ends belongs to neither. Otherwise one touch
   near a vertex would be counted twice.
+- **An end in the band's gap owns no meeting.** An end the band reads in
+  its gap, neither on the other object nor decided off it, owns no
+  meeting: it is owed a meeting that holds it or lies within the band's
+  escalation width of it, and otherwise escalates on its own reading. A
+  run with a point in the gap, an end included, or whose certificate did
+  not finish, joins neither way, and a root whose place turns on such a
+  run escalates over it.
 - **A root is solved or proposed.** A closed form gives a root that
   later work may differentiate. A search gives a proposal: a candidate,
   and the bracket that it is proved to lie in. Where it stands on its
@@ -600,9 +607,15 @@ reader.
   cone's ruling at its apex, they close neither way.
 - **The method is chosen by the geometry**, and never by the class that
   the stations suggest. The methods are today's means: a trigonometric
-  polynomial along a line or conic, a B-spline along a row of spline
-  charts, and the turn bound for any other crease (`contact`,
-  `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`).
+  polynomial along a line or conic, a polynomial per knot span along a
+  spline carrier, a B-spline along a row of spline charts (an iso line
+  or an arc rim), and the turn bound for any crease these do not decide
+  (`contact`, `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`). A spline
+  carrier is a fit, on its faces within its tolerance and not by
+  construction, so along one only a crease is read and never a tangency.
+  A span is read only once the edge is decided to run along it and each
+  spline chart to leave it, past the band; a sine that is exactly zero
+  is then conceded as it stands.
 
 **A fitted face's contact is read from what the face describes.** A fit
 is within ε of the surface that it stands for, and says nothing exact of
@@ -624,9 +637,8 @@ across still lies there: the same stored numbers, whatever holds them, an
 approximating support by its fit. The stations still read which way the
 two materials lie, and can refute a chamfer's crossing. *Not yet*: a
 scalar that cannot say that two stored numbers are the same (a dual, the
-symbolic one) reads every such edge as any other; and no operation makes
-such an edge
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+symbolic one) reads every such edge as any other
+(`work/canal/a-fitted-band-is-derived-only-at-f64.md`).
 
 **A tangency has to be stored as one.** Tier 3 marks every edge that is
 definitely tangent (`ContactMark`). Where the tangency determines the
@@ -653,6 +665,35 @@ parameters. One part of clearance needs the plan's feet, so it runs
 after the sixth, and still before the body is changed. The code is
 `crates/sweep/src/blend/`, and `crates/sweep/README.md` has the arms,
 the ends and the corners.
+
+**Whether an edge grows into a blend is read over the growth, by
+enclosures and never by samples** (`src/growth.rs`). It is asked of any two
+supports whose distance has a closed form.
+
+- **The growth is a surface over (station, size), covered by cells.** Each
+  cell is a box of stations and sizes over which one Krawczyk step proves
+  exactly one centre at the size's distance from both supports. Each
+  cell's path runs into the part of the next where that centre is the only
+  one, a layer of sizes shares a size with the next, and a closed edge's
+  last cell runs into its first. So the edge is carried to one path, once
+  round. The smallest sizes start at the edge itself, where the centre is
+  the edge's own point.
+- **A stop is proved, too.** Take the centres equally far from both
+  supports. A singular point of that surface refutes every larger size if
+  a path in the surface, at sizes below, joins it to a centre that the
+  growth reached. A ball of the size asked for may still rest on both
+  supports elsewhere, and that says nothing of this edge.
+- **A flat's feet have no such branch to follow.** Square to the edge each
+  support shows a curve, and the foot is where that curve leaves the circle
+  of the setback about the edge. It is lost where the curve reaches no
+  farther.
+- **What is neither proved nor refuted says so**, with the size it is
+  proved to. *Not yet*: a stop along a whole circle at once
+  (`work/canal/a-ball-caught-along-a-whole-circle-is-undecided.md`).
+
+The answer, `Growth`, can only be made by that proof. It carries the
+branch (`sections`) and the region swept (`region`, for a fillet) for whoever builds or
+clears the band.
 
 **What a blend does to the body's other features is boolean semantics.**
 A convex band's result is `S − R` and a concave one's is `S ∪ F`. The
@@ -683,11 +724,11 @@ centres run along its *spine*. About a line that is a cylinder, and about
 a circle a torus. A cone belongs to a varying radius. About any other
 spine it is an approximating surface (O2), which describes the blend: its
 supports, the side of each that it rests on, and its radius. The spine is
-not stored, since those determine it. *Not yet*: the verb refuses
-`SpineUnsupported`, though the band itself can be fitted (O3)
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`). A
+not stored, since those determine it. *Not yet*: a band whose edge ends
+is not carved
+(`work/canal/a-fillet-along-a-general-edge-that-ends-is-not-carved.md`). A
 fillet's trimlines are stored as `TangentIntersection`, since that is
-what they are (C7).
+what they are, and a fitted band's as its row (C7).
 
 ### Arithmetic substrate and the BVH
 
@@ -743,7 +784,14 @@ use it. *Not yet*: the intersection search (C3;
   columns, and the bounded approximation loop.
 - **A loft or a sweep defines its surface.** The NURBS *is* the wall and
   approximates nothing, so it owes no residual. Only what is derived
-  from it carries a certificate.
+  from it carries a certificate. A wall that has a kind of its own is
+  stored as that kind (DESIGN [surfaces]), which the verb that builds it
+  reads off its own inputs, by a margin. *Not yet*: a loft stores every
+  wall as a NURBS, a flat one
+  (`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`) and a
+  cylinder or a cone
+  (`work/sectarms/a-lofts-cylinder-or-cone-wall-is-stored-as-a-spline.md`)
+  included.
 - By decision there is no surface fitting to scattered data, no
   reduction of degree, and no boolean in the chart beyond trim loops.
 
@@ -759,8 +807,8 @@ numbers are cited from code.
 3. **Splitting an edge** divides its carrier: a NURBS by inserting a
    knot, a conic by its interval (`EdgeCurveSpec::split_specs`).
 4. **Contact** between bodies is in `crates/topo/README.md`.
-5. **Merging faces** joins runs on one surface by the same ladder, and
-   never by comparing numbers. A curved run that closes its chart's
+5. **Merging faces** joins runs on one surface by the same ladder, on a
+   margined verdict. A curved run that closes its chart's
    whole period refuses.
 6. **Meshing** draws a curved face in its chart, from its loops' stored
    pcurves, with a proved chord bound: in closed form on an analytic
@@ -776,6 +824,15 @@ numbers are cited from code.
    it stopped. It is never an uncertified quadrature, and never refuses
    for being wide. *Not yet*: a rational pcurve, which refuses
    `QuadratureUnsupported`.
+   A face past its closed chart's seam is integrated over the chart's net
+   repeated over the laps that its boundary touches. The seam's row there
+   is the hull of the two rows that close, so the gap between them is in
+   the enclosure, and so is the rounding of a knot moved a lap on.
+   *Not yet*: a wall with unequal weights whose knots do not move a lap
+   exactly, or whose seam's two rows differ in weight, which refuses
+   `QuadratureUnsupported`
+   (`work/quad/a-rational-wall-whose-knots-round-a-lap-on-has-no-volume-across-its-seam.md`).
+   A boundary over more than sixteen laps refuses too, as no face's.
 8. **Linear algebra** is the kernel's own, with a fixed order of
    elimination (`geom-core/src/linalg`), since the result has to repeat
    (D9).
