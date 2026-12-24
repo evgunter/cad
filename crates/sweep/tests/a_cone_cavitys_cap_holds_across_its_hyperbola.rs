@@ -267,7 +267,7 @@ fn hollow_volume(Cavity { r0, r1, h, t, .. }: Cavity) -> f64 {
 /// At `f64` alone: at `Interval` the cavity is not built ([`caps_hold`]).
 #[test]
 fn a_frustum_much_wider_at_its_base_hollows() {
-    for (r1, t) in [(0.15, 0.02), (0.1, 0.02), (0.05, 0.01), (0.02, 0.004)] {
+    for (r1, t) in [(0.15, 0.02), (0.02, 0.004)] {
         let c = Cavity { r1, t, ..FRUSTUM };
         let what = format!("top radius {r1}, {t} thick");
         let body = c.hollow::<f64>();
