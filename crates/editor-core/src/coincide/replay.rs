@@ -1096,13 +1096,13 @@ mod tests {
         let offset: Vec<_> = recorded
             .verdicts
             .iter()
-            .filter(|v| v.predicate == ReplayRead::OneCylinder.key())
+            .filter(|v| v.predicate == ReplayRead::OneCylinder.erased())
             .collect();
         assert!(offset.is_empty(), "no projection decided Zero: {offset:?}");
         let escalated: Vec<_> = recorded
             .escalations
             .iter()
-            .filter(|e| e.predicate() == ReplayRead::OneCylinder.key())
+            .filter(|e| e.predicate() == ReplayRead::OneCylinder.erased())
             .map(|e| e.source.margin)
             .collect();
         let dx = d / 2f64.sqrt();
@@ -1169,7 +1169,7 @@ mod tests {
             .recorded()
             .verdicts
             .iter()
-            .filter(|v| v.predicate == ReplayRead::OneCylinderAxis.key())
+            .filter(|v| v.predicate == ReplayRead::OneCylinderAxis.erased())
             .map(|v| v.sign)
             .collect();
         assert_eq!(axis, [geom_core::Sign::Zero], "one tilt, read at the reach");
