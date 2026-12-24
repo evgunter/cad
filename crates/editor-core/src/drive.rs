@@ -4028,9 +4028,13 @@ mod tests {
                 } else if !over_leaf.answered() {
                     format!("undecided at {block}")
                 } else {
-                    format!(
-                        "flip_crossing {block}:planted_search[1,2]:{at_witness:?}->{over_leaf:?}"
-                    )
+                    let failed = if fails {
+                        format!(" {block}:status:Ok->Failed")
+                    } else {
+                        String::new()
+                    };
+                    let turn = format!("planted_search[1,2]:{at_witness:?}->{over_leaf:?}");
+                    format!("flip_crossing{failed} {block}:{turn}")
                 };
                 assert_eq!(
                     said, want,
