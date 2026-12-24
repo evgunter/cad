@@ -52,9 +52,29 @@ the body row is red when that list is not exact.
 
 ## Closed
 
-ONEROUND's corner-readings unit: the walk meets an enclosure with a cell's
-side as it is, and the body holds at `Interval` at ε 1e-12, 1e-9 (the
-default), 1e-6 and 1e-5. Its body row now asks every solid of the grid to
-hold at both scalars and passes at the first three; the list
-`ACROSS_THE_PLANES_EDGE` is gone. Not traced: which of the unit's readings
-decides it.
+By ONEROUND's corner-readings unit. The body holds at `Interval` at
+ε 1e-12, 1e-9 (the default), 1e-6 and 1e-5. Its body row asks every solid
+of the grid to hold at both scalars and passes at the first three; the
+list `ACROSS_THE_PLANES_EDGE` is gone.
+
+**What refused.** `27v1` is the arc the wall `12v3` shares with the plane
+face `13v3`: in the wall's chart the line `v = 1`, enclosed as
+`[0.999999999999997, 1.0000000000000038]`, the face below it. The wall
+has a reflex corner on that line. The walk cut a cell there only where the
+line was enclosed no wider than `few_ulps` (`1.8e-15`), so it halved the
+window at its middle instead, at `v = 1.0000000000000102`. The part above
+holds none of the face, but its side stood `6.4e-15` past the line, further
+than the touch reads. No deeper cut closes that gap, so every cell there
+beside the arc went to the depth floor.
+
+**What answers now.** The corner is cut at the line's own bounds, whatever
+its width (`corner_cut`). The part above starts at `1.0000000000000038`:
+every value of the line is at or below its side, away from the face, so it
+holds none of the face. The part below ends at `0.999999999999997`, where
+no value of the line lies inside it. The thin part between is read with the
+line on its side.
+
+**What was measured.** With the width limit put back on that cut alone, the
+same two faces refuse again. With both allowances the empty reading still
+carries taken away (the touch's and the cover's), the answer and the
+walk's counts are the same, so the answer does not rest on them.

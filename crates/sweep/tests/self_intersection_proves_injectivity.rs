@@ -6060,6 +6060,17 @@ fn one_arc_node_bodies<T: Scalar>(r: f64, theta: f64) -> Vec<(&'static str, topo
 /// off the two carriers (`injective::arc_pencil`). Red if a wall pair is
 /// asked of no pencil: it then refuses `Departure` across the shared arc,
 /// at the walk's depth floor.
+///
+/// At `Interval`, "the rod less the foot" at a right angle, as built, rests
+/// on the walk's cut at a reflex corner of a wall
+/// (`topo::injective::corner_cut`). The arc the wall shares with a plane
+/// face is its line `v = 1`, enclosed `7e-15` wide with the face below it.
+/// Cut at the line's own bounds, the part above starts where the enclosure
+/// ends: every value of the line is at or below that part's side, so it
+/// holds none of the face. Red if a line enclosed wider than `few_ulps`
+/// is not cut there: the halving at the middle then leaves `6.4e-15`
+/// between the line and the part above, which no deeper cut closes, and the
+/// two faces refuse `Departure` at the depth floor.
 #[test]
 fn a_node_of_one_shared_arc_is_parted_by_its_pencil() {
     for (grid, r, theta, solids) in [
