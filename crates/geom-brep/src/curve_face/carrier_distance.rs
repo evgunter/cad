@@ -404,9 +404,8 @@ pub fn walls<T: Decide>(
     band: Band,
 ) -> Option<(geom::Surface<T>, Option<geom::Surface<T>>)> {
     if let geom::Curve3::Ellipse(ellipse) = curve {
-        let frame = ellipse.frame();
-        let axis = frame.axis_unit().get();
-        let own = plane_through(frame.origin(), axis, frame.u_ref(), band)?;
+        let start = curve.eval(T::zero());
+        let own = plane_through(start, ellipse.axis(), curve.deriv(T::zero()), band)?;
         return Some((own, None));
     }
     let own = wall(curve, n, at, band)?;
