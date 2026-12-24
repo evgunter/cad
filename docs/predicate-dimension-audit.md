@@ -2863,7 +2863,7 @@ Flagged, NOT fixed here (dispositions):
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
   `topo` `loop_winding::turn_rows::the_record_holds_the_turn_once`.
 
-- **F66** (added by BOXFINISH's clear candidates) every verdict and mark
+- **F68** (added by BOXFINISH's clear candidates) every verdict and mark
   a search takes in reading one candidate its box query handed it, where
   the candidate is decided clear: the census's pair passes, its
   backstop's face pairs, and its solid pairs where the box gate alone parts

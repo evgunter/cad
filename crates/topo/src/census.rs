@@ -9749,7 +9749,7 @@ enum OpposedArea {
 /// no finding rests on it.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: whether the pair is apart, whose record goes with the clear pair, and whose answer is on the record as the pair's name otherwise (F66)"
+    reason = "reader door, dropped: whether the pair is apart, whose record goes with the clear pair, and whose answer is on the record as the pair's name otherwise (F68)"
 )]
 fn opposed_area<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -9778,7 +9778,7 @@ fn opposed_area<T: geom_brep::ScalarLanes>(
         return OpposedArea::NoArea;
     }
     let meet = || face_interiors_meet(body, geo, fa.key, fb.key, Facing::Opposite, band);
-    match geom_core::k_stats::unlogged("F66", meet) {
+    match geom_core::k_stats::unlogged("F68", meet) {
         Ok(false) => OpposedArea::NoArea,
         Ok(true) => OpposedArea::Meeting,
         Err(_) => OpposedArea::Unread,
