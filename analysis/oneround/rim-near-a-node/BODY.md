@@ -2,10 +2,12 @@ Two rods that cross at right angles, one of them capped near the point where the
 
 ## What changed
 
-- **A move is refused only for what the move makes false** (`Body::certify_rebased_run`). When a vertex moves, each of its edges is certified again at its new ends. That also read again whether the edge's two faces cross clearly, which the move does not touch, over faces still half joined. An edge that gives the same refusal at the ends it has now is no longer refused for moving. This was already so for the two end checks. It now also covers every check that comes after them.
-  - It holds because the end checks come first in `run_checks`, and no check after them reads an end. A move that takes an end off the curve is still refused for that end.
-- **A carried chord's refusal in band stands by its margin** (`chord_join::carried_chord_refusal`). A chord carried from the section, whose end or whose crossing angle is undecided, is refused as undecided, with its margin. Before, an undecided end was a kernel fault and an undecided angle was a limit of the kernel.
-  - The angle has a new refusal, `JoinError::SectionArcEscalated`. The end uses `JoinError::Escalated`.
+- **A move is refused where the ends it gives an edge are not shown to lie on the edge's curve** (`Body::certify_rebased_run`). When a vertex moves, each of its edges is certified again at its new ends. That also read again whether the edge's two faces cross clearly, which the move does not touch, over faces still half joined. A failure of any check after the two end checks is now carried: the new ends have passed, and no check after them reads an end. So a move that mends an end that was off its curve passes too.
+  - An end past the band that fails the same way before the move is carried, as it was. Every other failure is refused.
+- **A carried chord's refusal says whose miss it is** (`chord_join::section_pin_refusal`, `section_arc_refusal`). A chord carried from the section was refused as a kernel fault wherever its end read in band.
+  - **On a closed-form curve**, an end in band is the vertex's own distance from the curve, and is refused by its margin (`JoinError::Escalated`).
+  - **On a marched curve** it stays the kernel's fault. The marched curve stands off the true section, across itself, by up to 1.5e-8 in the two poses pinned here, so the user has nothing to move. The figures and the open question are on `work/ssiedge/d4-placement-carrier-to-locus-within-eps.md`.
+  - **The angle the faces cross at**, in band, is `JoinError::SectionArcEscalated`, with the recourse of the angle that reads zero: a steeper crossing, and no tolerance offered. **The width it is measured across** is a refusal of its own, `SectionArcWidthEscalated`.
 - **`TangentArc` is deleted**, with its words: nothing reaches `Moved` once the move is not refused for the angle.
 
 ## The checks after the end checks
@@ -16,7 +18,7 @@ Read one by one, and none reads an end: the residual off each surface, the witne
 
 ## What it moves
 
-960 cells at each ε (20 offsets, 8 poses, 6 operations), at the merge base `ed898495db` and here:
+960 cells at each ε (20 offsets, 8 poses, 6 operations), at the merge base `ed898495db` and at `9945f703f9`. They were not run again on the last head, whose later changes to these poses are in a refusal's words and type:
 
 | ε | built | faults | wrong bodies |
 |---|---|---|---|
@@ -24,15 +26,13 @@ Read one by one, and none reads an end: the residual off each surface, the witne
 | 1e-9 | 235 → 235 | 42 → 24 | 0 → 0 |
 | 1e-12 | 237 → 237 | 36 → 24 | 0 → 0 |
 
-No cell faults here that did not fault there, and none that built there refuses here. **The faults left are all `JoinDesync`, with both caps past the meeting point.** That is an open row, `two-caps-one-off-the-station-desync-the-join`, and both counts are in it.
-
-One other row reads a refusal's new type: `a_rod_crossing_near_the_cones_base_rim_refuses_in_every_order`. With the cone second, the same check at the same margin (`1.09e-9`) is now `JoinError::Escalated`. Its tracker row suspects that the miss is between the kernel's own points and not in the input. If so, a refusal by margin tells the user to move something that is not at fault. This PR does not settle that.
+No cell faults there that did not fault at the base, and none that built refuses. **The faults left are all `JoinDesync`, with both caps past the meeting point.** That is an open row, `two-caps-one-off-the-station-desync-the-join`, and both counts are in it.
 
 ## The rim row
 
-It runs 21 offsets and skips none. At the band's three edges (ε, 10ε and √(2Kε)) the two orders decide two true sizes on either side of the edge, so there each cell must build at its closed form or refuse typed. A hundredth to either side, and everywhere else, all six must answer alike. The exceptions are named in the row (`Owes`), among them the desync above. The pins at 0.3 and 1·√(Kε) were stale: all six build there.
+It runs 21 offsets and skips none. **At the band's three edges** (ε, 10ε and √(2Kε)) each cell must build at its closed form or refuse typed, and no more. There the two orders read one distance off two vertices, and the two `f64` readings round to either side of the edge. One reading that both orders share would cure it, and `the-lune-at-the-band-edge-answers-by-operand-order` stays open for that. **At every other offset** each pose answers as the row's `Owes` says: alike, or each by a margin where the pose is in band of more than one decision, or by what the cell keeps of a sliver. The desync above is allowed for one pose. The pins at 0.3 and 1·√(Kε) were stale: all six build there.
 
-Where one cap leaves a sliver too thin to decide, the row now takes `Refusal::InBand` as well as `Refusal::Margin`. Main's loop check has begun to read the same sliver and carries no margin, which turned the row red at every ε once main was merged. The refusal and the sliver's width did not move.
+Where one cap leaves a sliver too thin to decide, the row now takes `Refusal::InBand` as well as `Refusal::Margin`. Main's loop check has begun to read the same sliver and carries no margin. At the least ε the row expects `Refusal::Limit` instead, since no smaller tolerance is admitted to decide the width.
 
 ## Tests
 
@@ -48,41 +48,45 @@ Where one cap leaves a sliver too thin to decide, the row now takes `Refusal::In
 | the undecided arm's refusal dropped | the rim row at every ε |
 | the undecided end's refusal dropped | the rim row at every ε |
 | the angle that reads zero has no refusal of its own | the rim row and 2 others at every ε |
-| **every check before the ends listed as after them** | **none** |
-| **only the angle excused, no other later check** | **none** |
-| **a later check's refusal excused without asking at the present ends** | **none** |
+| the angle read between the two end checks | `the_gate_refuses_a_moved_far_end_behind_an_undecided_wedge` |
+| the surface residuals read before the ends | `the_gate_carries_an_edge_its_face_already_left` |
+| only the angle excused, no other later check | the same row |
+| every check before the ends excused | `the_gate_does_not_carry_what_a_check_before_the_pins_hides` |
+| a later check's failure asked again at the present ends | `the_gate_carries_a_move_that_mends_a_stale_end` |
+| a marched curve's miss blamed on the input | `a_carried_chords_pin_is_the_inputs_on_a_closed_form_alone` |
 
-The last three are gaps in the rows, and no test was built for them. The mutants were planted on `48bb212c7b`, before main was merged. That merge moved no line of either repair.
+The first eight were planted on `48bb212c7b`, before main was first merged, and named the refusals as they were then. The last six were planted on `0b3cea05cd`, over `topo`'s euler and chord-join rows at the default ε.
 
-**What ran.** The head is `fb049978c5`. It differs from `9945f703f9`, the merge of main, by six lines of `bisector_nodes.rs`, a slow-set file.
+**What ran, on the head `fdb323fd3e`:**
 
-On `9945f703f9`:
+- `bisector_nodes`, `rim_star_nodes` and the cone row by the base rim, slow set included: 42 of 42 at 1e-6 and 1e-9, and 41 of 42 at the least ε, 1.37e-12. The red is main's, below.
+- `topo`, fast set, default ε: 6,210 pass.
+- clippy on `topo`, `sweep` and `editor-core`, at `--lib` and at all targets and features; formatting; the tracker's lint.
+- The gates: all pass but `breakpoints-by-hand` and `knots-f64-interim`, which fail with the same lines on main `e8d662c96e`, merged here.
 
-- `topo` and `editor-core`, fast set, default ε: 9,563 pass.
-- `sweep`, fast set, default ε: 3,008 pass.
-- The 960 cells above, at each ε.
-- clippy at all targets and features on the three crates, and `-p topo --lib`.
+**On earlier heads of this branch:**
 
-On `fb049978c5`:
+- On `0b3cea05cd`: `check-gate-features.py --members`, and the cone file's other rows, which pass at 1e-6 and 1e-9.
+- On `2597338602`: `editor-core`'s 20 refusal-text rows, which pass.
+- On `9945f703f9`, before this merge of main: the fast sets of `editor-core` and `sweep`. They were not run again.
+- On `48bb212c7b`, before either merge: 1,248 slow rows of `topo` and `sweep`, chosen by name. 20 were red: 17 give the same message at the merge base, 2 match reds filed for main, and one was the cone row, since re-pinned.
 
-- `bisector_nodes`, `rim_star_nodes` and the cone row, slow set included: 42 of 42 pass at 1e-6 and 1e-9, and 41 at 1e-12. The red is the glued rod below.
-- clippy on `sweep`, and the gates.
+**Red at the least ε, and main's:** six slow rows of `sweep`, with the same messages on main `e8d662c96e`. Five are in the cone file, and one is `a_seam_near_a_node_answers_alike_in_either_operand_order`. They are filed as `work/green/main-red-six-slow-rows-at-the-least-eps-at-e8d662c96e`.
 
-On `48bb212c7b`, before the merge: 1,248 slow rows of `topo` and `sweep`, chosen by name, at the default ε: 1,228 pass and 20 are red. One was the cone row above, since re-pinned. 17 give the same message at the merge base, and the other 2 match the reds filed for main in `work/green/`. The slow set was not run again after the merge.
-
-**Red at 1e-12, and main's:** `a_rod_glued_in_its_bore_answers_alike_in_either_order` fails at the merge base with the same message as on `48bb212c7b`, digit for digit. After the merge it stops on the same decision, with one of its two margins at `−9.38e-12` where it was `−9.28e-12`. Main itself was not run at that commit.
-
-**Not run:** no `Interval` run of these rows was made beyond what the fast set holds.
+**Not run to an end:** the cone file's two narrow-cone rows at the least ε. Each was stopped after 36 minutes. No `Interval` run was made beyond what the fast set holds.
 
 ## Tracker
 
 - Closed: this row, `a-cap-ten-zeros-off-a-node-aborts-at-the-join` (moved here from `embedcorner`), and tang's `the-rebased-arc-mapping-renames-every-boolean-rebase-refusal`.
 - Opened: `work/topo/a-stale-start-hides-a-moved-end-from-the-re-basing-gate` (P3). An edge whose start is already off its curve gives the same refusal before and after a move of its other end, so that move is not refused. It was so before this change.
+- Opened: `work/green/main-red-six-slow-rows-at-the-least-eps-at-e8d662c96e` (P2).
+- Extended, and left open: `d4-placement-carrier-to-locus-within-eps`, with the marched curve's miss, and SECTCONE's row on the rod by the rim, which now names that as its cause.
 
 ## Where it departs from the item
 
 - The item names PR 9446 and an offset of 0.3·√(Kε). The cause is not that PR, and the offset is 0.03. Both are corrected in the row; its id stays.
 - At the band's three edges the row asks for less than that the orders answer alike, as above.
+- The rod by the cone's rim still refuses. The cure is a tighter rule for how far a marched curve may stand off the true one, which is a design question of its own.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
