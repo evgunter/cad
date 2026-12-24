@@ -492,7 +492,10 @@ where
                 }
             };
             return Ok(OpOut::plain(
-                ValuePayload::Path(Arc::new(chain)),
+                ValuePayload::Path(Arc::new(super::PathValue {
+                    chain,
+                    pieces: pre.pieces.clone(),
+                })),
                 names::empty(),
             ));
         }
@@ -639,16 +642,22 @@ where
                 .collect::<Result<Vec<_>, _>>()?;
             constructed(wire_loft(id, &sections, &ids, &stations, &views, vals, tol))
         }
-        Node::Sweep { profile, path, .. } => {
-            let operands = (at(O::Profile, *profile)?, at(O::Path, *path)?);
-            let (profile_view, path_view) = (seat_view(O::Profile)?, seat_view(O::Path)?);
-            constructed(wire_sweep(
-                id,
-                operands,
-                (&profile_view, &path_view),
-                vals,
-                tol,
-            ))
+        Node::Sweep { section, motion } => {
+            let seat = motion.section_seat();
+            let read = at(seat, *section)?;
+            let view = &seat_view(seat)?;
+            constructed(match motion {
+                crate::node::SweepMotion::Path { path, .. } => {
+                    let along = at(O::Path, *path)?;
+                    let views = (view, &seat_view(O::Path)?);
+                    wire_path_sweep(id, (read, along), views, vals, tol)
+                }
+                crate::node::SweepMotion::Screw { stance, .. } => {
+                    let axis =
+                        |var: crate::VarId| revolve_axis(doc, var, &seat_view(O::AxisLine)?, vals);
+                    wire_screw(id, (read, view), stance, axis, vals, tol)
+                }
+            })
         }
         Node::Tube { window, .. } => constructed(wire_tube(id, window, vals, tol)),
         Node::HollowTube { window, .. } => constructed(wire_hollow_tube(id, window, vals, tol)),
@@ -1851,9 +1860,9 @@ fn slot_count<T: Decide>(vals: &SlotValues<T>, slot: SlotId) -> i64 {
     declared(slots::count(vals, slot), slot)
 }
 
-/// **The line a revolve turns about**, in its profile's coordinates:
-/// the one reading its body ([`wire_revolve`]) and its `axis` output
-/// ([`pose`]) share. A line along a piece is the piece's own start and
+/// **The line a revolve or a screw turns about**, in its section's
+/// coordinates: the one reading a revolve's body ([`wire_revolve`]), its
+/// `axis` output ([`pose`]) and a screw's body ([`wire_screw`]) share. A line along a piece is the piece's own start and
 /// ray, as its profile's finished outline drew them, read in `results`,
 /// the view of the seat the line is read at; an axis moved is through the
 /// point its slides reach, `vals` holding its numbers, along the axis
@@ -1862,8 +1871,8 @@ fn slot_count<T: Decide>(vals: &SlotValues<T>, slot: SlotId) -> i64 {
 /// # Errors
 ///
 /// [`NodeErrorKind::UnresolvedRead`] for a line the document does not
-/// hold, and [`NodeErrorKind::AxisPiece`] for a piece the profile does
-/// not draw.
+/// hold, and [`NodeErrorKind::AxisPiece`] for a piece the profile or path
+/// does not draw.
 fn revolve_axis<T: topo::AtRestPolicy + Decide>(
     doc: &crate::doc::Doc<ProfileProgram>,
     axis: crate::VarId,
@@ -1883,15 +1892,16 @@ fn revolve_axis<T: topo::AtRestPolicy + Decide>(
                 piece: piece.clone(),
             };
             let at = doc.profile_of_step(piece.step).ok_or_else(gone)?;
-            let drawn = &value_as(results, at, super::family::PROFILE)?.payload;
-            let ValuePayload::Profile(drawn) = drawn else {
-                return Err(gone());
+            let along = match &value_as(results, at, super::family::PROFILE)?.payload {
+                ValuePayload::Profile(drawn) => {
+                    let line = drawn.lines.along(piece);
+                    line.map(|(origin, ray)| (origin, ray.get()))
+                }
+                ValuePayload::Path(drawn) => drawn.along(piece),
+                _ => None,
             };
-            let (origin, ray) = drawn.lines.along(piece).ok_or_else(gone)?;
-            RevolveAxis {
-                origin,
-                dir: ray.get(),
-            }
+            let (origin, dir) = along.ok_or_else(gone)?;
+            RevolveAxis { origin, dir }
         }
         Pose2Def::Moved { axis, .. } => {
             let at = SlotId::AxisLine;
@@ -2317,6 +2327,7 @@ fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded 
 )]
 pub(crate) fn prepare_path(
     resolved: &crate::ResolvedProgram<f64>,
+    ids: &[Vec<crate::StepId>],
     tol: Tol,
 ) -> Result<PathPre, NodeErrorKind> {
     let steps = one_chain(&resolved.loops);
@@ -2335,6 +2346,7 @@ pub(crate) fn prepare_path(
     let (chain_f64, structure) = replayed?;
     Ok(PathPre {
         chain_f64,
+        pieces: super::ProfilePieces::of_path(&structure, written, ids),
         structure,
         written: written.clone(),
         decided,
@@ -2348,6 +2360,8 @@ pub(crate) struct PathPre {
     /// The discrete decisions it made, which the lane's guided replay
     /// consumes and re-verifies at its own scalar.
     pub structure: profile::ReplayStructure,
+    /// The piece each of its legs is.
+    pub pieces: super::ProfilePieces,
     /// Where its kernel steps were written, which a lane refusal names
     /// its step by.
     pub written: crate::LoopWrittenAt,
@@ -6667,25 +6681,25 @@ fn station_plane<T: Decide>(
     Ok(profile::SketchPlane::from_frame(frame))
 }
 
-/// **A sweep's path: the path operand's chain at `T`**, as the path
+/// **A path operand's value at `T`**, as the path
 /// node replayed it at this scalar. Nothing is re-resolved; the path
 /// node's errors are the operand's own.
 fn path_value<T: topo::AtRestPolicy + Decide>(
     results: &View<'_, T>,
     id: RecipeNodeId,
-) -> Result<Arc<profile::PlanarChain<T>>, NodeErrorKind> {
+) -> Result<Arc<super::PathValue<T>>, NodeErrorKind> {
     operand(results, id, super::family::PATH, |v| match &v.payload {
-        ValuePayload::Path(chain) => Some(Arc::clone(chain)),
+        ValuePayload::Path(path) => Some(Arc::clone(path)),
         _ => None,
     })
 }
 
-/// **The Sweep node**: the path's legs read in the profile's own
+/// **A sweep along a path**: the path's legs read in the profile's own
 /// coordinates ([`path_legs`]) and swept by the kernel's chain sweep
 /// (`sweep::path_sweep`) at the lane scalar, then named per leg
 /// (`names::name_path_sweep`). The body stands in the profile's frame,
 /// as an extrude's does.
-fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
+fn wire_path_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     id: RecipeNodeId,
     (profile, path): (RecipeNodeId, RecipeNodeId),
     (profile_view, path_view): (&View<'_, T>, &View<'_, T>),
@@ -6693,9 +6707,9 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     tol: Tol,
 ) -> OpResult<T> {
     let section = section_value(profile_view, profile)?;
-    let chain = path_value(path_view, path)?;
+    let path = path_value(path_view, path)?;
     let (legs, places) =
-        path_legs(&chain, heading(vals, SlotId::Heading)).map_err(NodeErrorKind::PathSweep)?;
+        path_legs(&path.chain, heading(vals, SlotId::Heading)).map_err(NodeErrorKind::PathSweep)?;
     let built = sweep::path_sweep::<T>(&section.validated, &legs, tol)
         .map_err(|e| NodeErrorKind::PathSweep(path_refusal(e, &places)))?;
     // Eager N4 emission, before the body is handed to its frame.
@@ -6705,6 +6719,82 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
         ValuePayload::Body(section.framed(Arc::new(built.body), id, tol)?),
         table,
     ))
+}
+
+/// **A sweep along a screw**: the section swept by the kernel's screw
+/// sweep (`sweep::screw_sweep`) in its own coordinates, about the line
+/// `axis` reads or square to the axis at the place its slots hold, then
+/// named by its pieces ([`names::name_screw_sweep`]). A profile's body
+/// stands in the profile's frame, as an extrude's does; an outline is
+/// drawn on no frame, and its body stands where the outline does.
+fn wire_screw<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
+    id: RecipeNodeId,
+    (section, view): (RecipeNodeId, &View<'_, T>),
+    stance: &crate::node::ScrewStance,
+    axis: impl Fn(crate::VarId) -> Result<RevolveAxis<T>, NodeErrorKind>,
+    vals: &SlotValues<T>,
+    tol: Tol,
+) -> OpResult<T> {
+    use crate::node::ScrewStance as At;
+    use sweep::ScrewSection;
+    let climb = slot_scalar(vals, SlotId::Climb);
+    let turns = slot_scalar(vals, SlotId::Turns);
+    let build = |drawn: ScrewSection<'_, T>, pieces: &super::ProfilePieces| {
+        let built = sweep::screw_sweep(drawn, climb, turns, tol)
+            .map_err(|e| NodeErrorKind::ScrewSweep(Box::new(screw_refusal(e, section, pieces))))?;
+        let table = names::name_screw_sweep(id, &built, pieces).map_err(NodeErrorKind::Naming)?;
+        Ok::<_, NodeErrorKind>((Arc::new(built.body), table))
+    };
+    let (body, table) = match stance {
+        At::Around { axis: line } => {
+            let outline = path_value(view, section)?;
+            let drawn = ScrewSection::Around {
+                outline: &outline.chain,
+                plane: profile::SketchPlane::xy(),
+                axis: axis(*line)?,
+            };
+            let (body, table) = build(drawn, &outline.pieces)?;
+            (super::Framed::own_leaf(body), table)
+        }
+        At::Beside { .. } | At::Across { .. } => {
+            let profile = section_value(view, section)?;
+            let drawn = match stance {
+                At::Beside { axis: line } | At::Around { axis: line } => ScrewSection::Beside {
+                    profile: &profile.validated,
+                    axis: axis(*line)?,
+                },
+                At::Across { at: _ } => ScrewSection::Across {
+                    profile: &profile.validated,
+                    at: Point2::new(
+                        slot_scalar(vals, SlotId::AcrossX),
+                        slot_scalar(vals, SlotId::AcrossY),
+                    ),
+                },
+            };
+            let (body, table) = build(drawn, &profile.pieces)?;
+            (profile.framed(body, id, tol)?, table)
+        }
+    };
+    Ok(OpOut::plain(ValuePayload::Body(body), table))
+}
+
+/// **The screw sweep's refusal**, with the piece of `section` that each
+/// segment it names is.
+fn screw_refusal(
+    source: sweep::ScrewSweepError,
+    section: RecipeNodeId,
+    pieces: &super::ProfilePieces,
+) -> super::ScrewSweepRefusal {
+    let segments = source
+        .segments()
+        .into_iter()
+        .filter_map(|at| Some((at, pieces.edge(at.loop_index, at.segment)?)))
+        .collect();
+    super::ScrewSweepRefusal {
+        source,
+        section,
+        segments,
+    }
 }
 
 /// **The chain sweep's refusal placed on the author's path**: a refusal

@@ -252,11 +252,64 @@ fn question(read: ScrewRead) -> &'static str {
     }
 }
 
+/// An outline's leg as the section's segment: an outline is one loop.
+fn outline_leg(segment: usize) -> LoopSegment {
+    LoopSegment {
+        loop_index: 0,
+        segment,
+    }
+}
+
 impl ScrewSweepError {
+    /// The segments of the section that the refusal names, each once.
+    #[must_use]
+    pub fn segments(&self) -> Vec<LoopSegment> {
+        match self {
+            Self::EllipseUnbuilt { segment } | Self::Wall { segment, .. } => vec![*segment],
+            Self::DegenerateArc { segment } => vec![outline_leg(*segment)],
+            Self::TurnsMeet { segments, .. }
+            | Self::TurnsUndecided { segments, .. }
+            | Self::TurnsFault { segments, .. } => {
+                let [a, b] = *segments;
+                if a == b { vec![a] } else { vec![a, b] }
+            }
+            Self::Band(_)
+            | Self::EmptyProfile
+            | Self::NotCertifying
+            | Self::Axis { .. }
+            | Self::NoClimb
+            | Self::NoRise
+            | Self::MeetsAxis
+            | Self::OutlineOpen
+            | Self::Undecided { .. }
+            | Self::Turn(_)
+            | Self::SeamStructure { .. }
+            | Self::NotFinished { .. }
+            | Self::Op { .. } => Vec::new(),
+        }
+    }
+
     fn write(
         &self,
         f: &mut fmt::Formatter<'_>,
         at: Option<geom_brep::recourse::ReadAt>,
+    ) -> fmt::Result {
+        self.write_labelled(f, at, &|segment| segment.to_string())
+    }
+
+    /// **This refusal's text with each segment spelled by `label`**, so a
+    /// door whose author counts the section's segments another way can
+    /// name them in its own count. `at` reads the ending as `render` does;
+    /// `None` is the payload alone.
+    ///
+    /// # Errors
+    ///
+    /// What `f` returns.
+    pub fn write_labelled(
+        &self,
+        f: &mut fmt::Formatter<'_>,
+        at: Option<geom_brep::recourse::ReadAt>,
+        label: &dyn Fn(LoopSegment) -> String,
     ) -> fmt::Result {
         let apart = |turns: usize| match turns {
             0 => "itself".to_owned(),
@@ -268,7 +321,8 @@ impl ScrewSweepError {
             Self::EmptyProfile => f.write_str(crate::EMPTY_PROFILE),
             Self::EllipseUnbuilt { segment } => write!(
                 f,
-                "the section's {segment} {}",
+                "the section's {} {}",
+                label(*segment),
                 crate::swept::ELLIPSE_UNBUILT
             ),
             Self::NotCertifying => write!(
@@ -307,8 +361,8 @@ impl ScrewSweepError {
             ),
             Self::DegenerateArc { segment } => write!(
                 f,
-                "the arc of leg {segment} of the outline has no radius or no sweep at \
-                 tolerance. {}",
+                "the arc of the outline's {} has no radius or no sweep at tolerance. {}",
+                label(outline_leg(*segment)),
                 geom_core::MOVE_RECOURSE
             ),
             Self::Undecided { read, source } => write!(
@@ -323,8 +377,8 @@ impl ScrewSweepError {
                 f,
                 "two turns of the sweep would meet: the section's {} meets {} of {}. Recourse: \
                  give a longer climb, or a section that is shorter along the axis",
-                segments[0],
-                segments[1],
+                label(segments[0]),
+                label(segments[1]),
                 apart(*turns)
             ),
             Self::TurnsUndecided {
@@ -337,8 +391,8 @@ impl ScrewSweepError {
                 source.undecided(
                     format_args!(
                         "whether the section's {} is clear of {} of {}",
-                        segments[0],
-                        segments[1],
+                        label(segments[0]),
+                        label(segments[1]),
                         apart(*turns)
                     ),
                     source.ending(geom_core::COINCIDENCE_RECOURSE)
@@ -351,8 +405,8 @@ impl ScrewSweepError {
             } => write!(
                 f,
                 "whether the section's {} is clear of {} of {} has no answer here. {}",
-                segments[0],
-                segments[1],
+                label(segments[0]),
+                label(segments[1]),
                 apart(*turns),
                 geom_core::NOT_YET_ENDING
             ),
@@ -360,14 +414,15 @@ impl ScrewSweepError {
                 f,
                 "the kernel's readings of where the section's {} and {} meet a turn on \
                  contradict each other ({readings}). {}",
-                segments[0],
-                segments[1],
+                label(segments[0]),
+                label(segments[1]),
                 geom_core::KERNEL_DEFECT_ENDING
             ),
             Self::Wall { segment, source } => {
                 write!(
                     f,
-                    "the wall of the section's {segment}: {source}. {}",
+                    "the wall of the section's {}: {source}. {}",
+                    label(*segment),
                     source.recourse()
                 )
             }

@@ -3017,7 +3017,7 @@ impl Node {
     ///
     /// The node is built from the chain's RECORDED program, as
     /// `Node.profile` builds a profile from a closed loop's. A path
-    /// builds no body; `Node.sweep` reads it.
+    /// builds no body; `Node.sweep` and `Node.screw_sweep` read it.
     #[staticmethod]
     fn path(py: Python<'_>, path: PyRef<'_, super::path::OpenPath>) -> PyResult<Self> {
         Ok(Self {
@@ -3054,9 +3054,45 @@ impl Node {
     ) -> PyResult<Self> {
         Ok(Self {
             inner: d::Node::Sweep {
-                profile: profile.read(),
-                path: path.read(),
-                heading: slot_expr(py, d::SlotId::Heading, &heading)?,
+                section: profile.read(),
+                motion: d::SweepMotion::Path {
+                    path: path.read(),
+                    heading: slot_expr(py, d::SlotId::Heading, &heading)?,
+                },
+            },
+        })
+    }
+
+    /// Sweep an upstream section along a screw: turned about an axis as
+    /// it rises along it, by `climb` for each turn, over `turns` turns.
+    ///
+    /// `stance` is the axis and how the section stands to it
+    /// (`ScrewStance`), and says what the section is: a profile beside
+    /// the axis or across it, or a path around it. `climb` is a signed
+    /// length: positive turns right-handed, negative left-handed. `turns`
+    /// is a positive number, whole or not. The body lies in the section's
+    /// coordinates, and its flat ends are square to the axis.
+    ///
+    /// Nothing is pre-checked here. A section that reaches the axis, a
+    /// turn that meets the next, an outline that does not close onto
+    /// itself and the screw sweep's other refusals arrive at `evaluate`
+    /// as `EvaluationError` `kind` `screw_sweep`.
+    #[staticmethod]
+    fn screw_sweep(
+        py: Python<'_>,
+        section: OperandArg,
+        stance: &ScrewStance,
+        climb: super::expr::SlotArg,
+        turns: super::expr::SlotArg,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            inner: d::Node::Sweep {
+                section: section.read(),
+                motion: d::SweepMotion::Screw {
+                    stance: stance.inner.clone(),
+                    climb: slot_expr(py, d::SlotId::Climb, &climb)?,
+                    turns: slot_expr(py, d::SlotId::Turns, &turns)?,
+                },
             },
         })
     }
@@ -5476,6 +5512,75 @@ const fn _binds_every_kernel_window(kernel: &d::TubeWindow<d::Formula>) -> &'sta
     }
 }
 
+/// **How a screw's section stands to its axis**, and the axis: a value
+/// with three spellings.
+#[pyclass(module = "pncad", frozen)]
+pub(crate) struct ScrewStance {
+    inner: d::ScrewStance<d::Operand, d::Formula>,
+}
+
+#[pymethods]
+impl ScrewStance {
+    /// A closed profile beside the axis, in a plane that holds it: a
+    /// spring's wire. `axis` is a line in the profile's own coordinates,
+    /// as `Node.revolve`'s is.
+    #[staticmethod]
+    fn beside(axis: super::pose::Pose2Def) -> Self {
+        Self {
+            inner: d::ScrewStance::Beside {
+                axis: axis.inner.into(),
+            },
+        }
+    }
+
+    /// An open outline, a `Node.path`, in a plane that holds the axis,
+    /// whose end is its start moved along the axis by one climb: the
+    /// screw closes it about the axis into a threaded rod. `axis` is a
+    /// line in the path's own coordinates.
+    #[staticmethod]
+    fn around(axis: super::pose::Pose2Def) -> Self {
+        Self {
+            inner: d::ScrewStance::Around {
+                axis: axis.inner.into(),
+            },
+        }
+    }
+
+    /// A closed profile in the plane square to the axis: a twisted bar.
+    /// `at` is where the axis crosses that plane, as two lengths in the
+    /// profile's coordinates.
+    #[staticmethod]
+    fn across(py: Python<'_>, at: (super::expr::SlotArg, super::expr::SlotArg)) -> PyResult<Self> {
+        Ok(Self {
+            inner: d::ScrewStance::Across {
+                at: [
+                    slot_expr(py, d::SlotId::AcrossX, &at.0)?,
+                    slot_expr(py, d::SlotId::AcrossY, &at.1)?,
+                ],
+            },
+        })
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "ScrewStance.{}(...)",
+            _binds_every_kernel_stance(&self.inner)
+        )
+    }
+}
+
+/// The constructor each kernel stance has here: a stance added there
+/// breaks this build.
+const fn _binds_every_kernel_stance(
+    kernel: &d::ScrewStance<d::Operand, d::Formula>,
+) -> &'static str {
+    match kernel {
+        d::ScrewStance::Beside { .. } => "beside",
+        d::ScrewStance::Around { .. } => "around",
+        d::ScrewStance::Across { .. } => "across",
+    }
+}
+
 /// Register the document surface on the module.
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<NodeId>()?;
@@ -5495,6 +5600,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Node>()?;
     m.add_class::<Recognised>()?;
     m.add_class::<TubeWindow>()?;
+    m.add_class::<ScrewStance>()?;
     m.add_class::<StationMove>()?;
     m.add_function(wrap_pyfunction!(load, m)?)?;
     Ok(())

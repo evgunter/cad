@@ -151,10 +151,10 @@ pub use eval::{
     Citing, ContentBits, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters,
     EvalOptions, EvalOutcome, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace,
     FamilyResult, Framed, Held, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeStanding, NodeValue, NotNamed, PartFault, PathPlace, PathSweepRefusal, Piece, Pieces,
-    PoseValue, ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, Stand,
-    StoodBy, Stop, Stopped, ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits,
-    evaluate, failure_notation,
+    NodeStanding, NodeValue, NotNamed, PartFault, PathPlace, PathSweepRefusal, PathValue, Piece,
+    Pieces, PoseValue, ProfilePieces, ScrewSweepRefusal, Site, SiteEntry, SiteName, SiteOn,
+    SiteOperand, SplitSide, Stand, StoodBy, Stop, Stopped, ValuePayload, WrittenLoop, WrittenLoops,
+    WrittenPlace, WrittenUnits, evaluate, failure_notation,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
@@ -215,8 +215,9 @@ pub use names::{
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
-    LoftSection, Node, OutputPort, PortKind, RecipeNodeId, SectionId, SectionIdFault, SitedFace,
-    SitedRef, SlotDimension, SlotId, StationMove, StepArg, StepId, TubeWindow,
+    LoftSection, Node, OutputPort, PortKind, RecipeNodeId, ScrewStance, SectionId, SectionIdFault,
+    SitedFace, SitedRef, SlotDimension, SlotId, StationMove, StepArg, StepId, SweepMotion,
+    TubeWindow,
 };
 pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell};
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};

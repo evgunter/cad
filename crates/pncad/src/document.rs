@@ -146,8 +146,8 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 // environment (`Doc::member_envs`) are what a reader of one evaluates in.
 pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftSection, MintId,
-    Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, SlotDimension, SlotId,
-    SlotKind, Spell, StationMove, TubeWindow,
+    Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, ScrewStance, SlotDimension,
+    SlotId, SlotKind, Spell, StationMove, SweepMotion, TubeWindow,
 };
 // The line of its profile a revolve turns about (`Operand::Pose2`): along
 // a straight piece, or the x or y axis moved, its numbers addressed by
@@ -339,7 +339,7 @@ pub use editor_core::DocParamField;
 // there too) is the only way a pose direction is rejected.
 // `PathSweepRefusal` rides with `NodeErrorKind`: it is the payload of
 // its `PathSweep` arm, and `PathPlace` is where along the path its
-// `Build` arm refused.
+// `Build` arm refused. `ScrewSweepRefusal` is the `ScrewSweep` arm's.
 // `NodeRefusal` rides with `NodeErrorKind` for the same reason: it is
 // what `MateFault::PlacerRefused` and `EditError::PlacementAxis` carry
 // an evaluation refusal in, so a consumer can match either variant but
@@ -384,8 +384,8 @@ pub use editor_core::{
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
     Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion,
     Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeStanding, NodeValue,
-    PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, Stand, StoodBy, Stop, Stopped,
-    ValuePayload, WrittenUnits, evaluate, failure_notation,
+    PathPlace, PathSweepRefusal, PathValue, PoseValue, PriorRefusal, ScrewSweepRefusal, SplitSide,
+    Stand, StoodBy, Stop, Stopped, ValuePayload, WrittenUnits, evaluate, failure_notation,
 };
 // `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
 // `NodeErrorKind::capped` answers: a run that ran out at one allowance

@@ -1006,7 +1006,7 @@ pub(crate) fn key_words<T: Decide>(
     Ok((!out.is_empty()).then_some(out))
 }
 
-/// **The words of the line a revolve turns about**
+/// **The words of the line a revolve or a screw turns about**
 /// ([`crate::eval::tag::line_arm`]). A piece is keyed by where its step is
 /// written and not by the step's id: the content key of the profile that
 /// draws it, among the read's upstream keys, holds the program and no id,
@@ -1033,10 +1033,12 @@ fn line_words<T>(
     let written = doc
         .profile_of_step(piece.step)
         .and_then(|at| match doc.node(at) {
-            Some(Node::Profile(p)) => p.ids.iter().enumerate().find_map(|(loop_, steps)| {
-                let step = steps.iter().position(|&held| held == piece.step)?;
-                Some((loop_, step))
-            }),
+            Some(Node::Profile(p) | Node::Path(p)) => {
+                p.ids.iter().enumerate().find_map(|(loop_, steps)| {
+                    let step = steps.iter().position(|&held| held == piece.step)?;
+                    Some((loop_, step))
+                })
+            }
             _ => None,
         });
     let Some((loop_, step)) = written else {

@@ -706,7 +706,7 @@ test_utils::f6_variants! {
     /// an arm added to the enum stops this compiling until it is here.
     const NODE_ERROR_KIND: NodeErrorKind = [
         Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
-        Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, AxisPiece, SelectResolve,
+        Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, ScrewSweep, MissingInput, UnresolvedRead, AxisPiece, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
         NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders,
         YieldsNothing,
@@ -1186,6 +1186,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         }
         NodeErrorKind::Loft(e) => one("LoftError", e),
         NodeErrorKind::PathSweep(e) => one("PathSweepRefusal", e),
+        NodeErrorKind::ScrewSweep(e) => one("ScrewSweepError", &e.source),
         NodeErrorKind::Band(e) => one("BandError", e),
         NodeErrorKind::Shell(e) => {
             use topo::ShellError as S;
@@ -1738,6 +1739,26 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                 place: Some(editor_core::PathPlace::Leg { leg: 1 }),
                 source: std::sync::Arc::new(sweep::PathSweepError::TurnsBack { leg: 1 }),
             }),
+        ),
+        row(
+            "ScrewSweep/TurnsMeet",
+            NodeErrorKind::ScrewSweep(Box::new(editor_core::ScrewSweepRefusal {
+                source: sweep::ScrewSweepError::TurnsMeet {
+                    turns: 1,
+                    segments: [
+                        sweep::LoopSegment {
+                            loop_index: 0,
+                            segment: 0,
+                        },
+                        sweep::LoopSegment {
+                            loop_index: 0,
+                            segment: 2,
+                        },
+                    ],
+                },
+                section: RecipeNodeId::new(0, tagged(3)),
+                segments: Vec::new(),
+            })),
         ),
         row(
             "MissingInput",

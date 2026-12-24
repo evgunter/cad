@@ -369,22 +369,20 @@ impl<P: ProfilePayload> Doc<P> {
     /// its step, and an axis is of the profiles the line's readers read,
     /// which all share theirs.
     pub(crate) fn line_fault(&self, id: RecipeNodeId, node: &Node<P>) -> Option<LineFault> {
-        let Node::Revolve { profile, axis, .. } = node else {
-            return None;
-        };
+        let (section, axis) = node.turned()?;
         let (_, line) = self.axis_line(node)?;
-        let turned = self.operation_of(*profile)?;
+        let turned = self.operation_of(section)?;
         let Some(piece) = line.piece() else {
-            let of = self.nodes.iter().find_map(|(&at, other)| match other {
-                Node::Revolve {
-                    profile,
-                    axis: read,
-                    ..
-                } if at != id && read == axis => self
-                    .operation_of(*profile)
-                    .filter(|&of| !self.share_coordinates(of, turned)),
-                _ => None,
-            })?;
+            let of = self
+                .nodes
+                .iter()
+                .filter(|&(&at, _)| at != id)
+                .filter_map(|(_, other)| other.turned())
+                .filter(|&(_, read)| read == axis)
+                .find_map(|(section, _)| {
+                    self.operation_of(section)
+                        .filter(|&of| !self.share_coordinates(of, turned))
+                })?;
             return Some(LineFault::OtherCoordinates { of });
         };
         let of = self.profile_of_step(piece.step)?;

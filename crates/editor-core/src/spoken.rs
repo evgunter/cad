@@ -820,8 +820,9 @@ trait HoldsNodes {
     /// Where the profile step `id` sits, `None` where no profile held
     /// here draws it.
     fn step(&self, id: StepId) -> Option<StepAt>;
-    /// The one profile `feature` reads, `None` where it reads none or
-    /// several, or is not held here.
+    /// The one profile `feature` reads, or the one path where it reads no
+    /// profile; `None` where it reads neither or several, or is not held
+    /// here.
     fn sole_profile(&self, feature: RecipeNodeId) -> Option<RecipeNodeId>;
     /// What the node `id` makes of an entity it carries in
     /// ([`Carry`]), `None` where it carries none, or is not held here.
@@ -965,8 +966,10 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
 
     fn step(&self, id: StepId) -> Option<StepAt> {
         self.ids().iter().find_map(|node| {
-            let Some(Node::Profile(payload)) = self.node(*node) else {
-                return None;
+            let (payload, chain) = match self.node(*node)? {
+                Node::Profile(payload) => (payload, false),
+                Node::Path(payload) => (payload, true),
+                _ => return None,
             };
             payload
                 .step_ids()?
@@ -975,7 +978,7 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
                 .find_map(|(loop_, ids)| {
                     ids.iter().position(|step| *step == id).map(|row| StepAt {
                         profile: *node,
-                        loop_,
+                        loop_: (!chain).then_some(loop_),
                         row,
                     })
                 })
@@ -985,12 +988,18 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
     fn sole_profile(&self, feature: RecipeNodeId) -> Option<RecipeNodeId> {
         self.node(feature)?;
         let inputs = self.upstream(feature);
-        let mut profiles = inputs
-            .iter()
-            .filter(|input| matches!(self.node(**input), Some(Node::Profile(_))));
-        match (profiles.next(), profiles.next()) {
-            (Some(one), None) => Some(*one),
-            _ => None,
+        let sole = |is: fn(&Node<_>) -> bool| {
+            let mut held = inputs
+                .iter()
+                .filter(|input| self.node(**input).is_some_and(is));
+            (held.next().copied(), held.next().is_some())
+        };
+        match sole(|n| matches!(n, Node::Profile(_))) {
+            (Some(one), several) => (!several).then_some(one),
+            (None, _) => match sole(|n| matches!(n, Node::Path(_))) {
+                (Some(one), false) => Some(one),
+                _ => None,
+            },
         }
     }
 
@@ -1069,12 +1078,13 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct StepAt {
     profile: RecipeNodeId,
-    loop_: usize,
+    /// The loop, `None` for a step of a path, which has one chain.
+    loop_: Option<usize>,
     row: usize,
 }
 
 impl StepAt {
-    /// The profile node whose program draws the step.
+    /// The profile or path node whose program draws the step.
     pub(crate) fn profile(self) -> RecipeNodeId {
         self.profile
     }
@@ -1082,7 +1092,10 @@ impl StepAt {
 
 impl fmt::Display for StepAt {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "loop {} step {}", self.loop_, self.row)
+        match self.loop_ {
+            Some(loop_) => write!(f, "loop {loop_} step {}", self.row),
+            None => write!(f, "step {}", self.row),
+        }
     }
 }
 

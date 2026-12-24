@@ -1324,7 +1324,7 @@ impl Repicking {
             O::Body => seat(Seat::MirrorBody),
             O::From => seat(Seat::SubtractFrom),
             O::Profile | O::Section(_) => seat(Seat::Profile),
-            O::Path => seat(Seat::Path),
+            O::Path | O::Outline => seat(Seat::Path),
             O::Tool => Some(Self::Plane(PlaneSeat::new(PlaneRole::Split))),
             O::Plane => Some(Self::Plane(PlaneSeat::new(PlaneRole::Mirror))),
             O::Frame => Some(Self::Frame(None)),

@@ -2736,6 +2736,11 @@ NOT_BOUND = {
     # corner it names on `EvaluationError.place` (`PathPlace`), and its
     # prose the failure's own `str()`.
     "PathSweepRefusal": SHAPE,
+    # A screw sweep's refusal (`NodeErrorKind::ScrewSweep`'s payload): the
+    # kernel's, and the piece of the section each segment it names is. It
+    # crosses as a path sweep's does, the tag `screw_sweep` and its arm on
+    # `inner_kind`, the pieces in its prose.
+    "ScrewSweepRefusal": SHAPE,
     # `SnapshotError::InputList`'s payload: which of a node's own list
     # or designation rules a file broke. It crosses as its carrier does,
     # `PersistError.inner_variant == "input_list"` with the sentence in

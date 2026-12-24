@@ -2146,6 +2146,28 @@ class TubeWindow:
     def arc(t0: _AngleArg, t1: _AngleArg) -> TubeWindow: ...
     def __repr__(self) -> str: ...
 
+class ScrewStance:
+    """The axis a screw sweep turns about, and how its section stands to
+    it."""
+
+    @staticmethod
+    def beside(axis: Pose2Def) -> ScrewStance:
+        """A closed profile beside the axis, in a plane that holds it: a
+        spring's wire. `axis` is a line in the profile's own coordinates,
+        as `Node.revolve`'s is."""
+    @staticmethod
+    def around(axis: Pose2Def) -> ScrewStance:
+        """An open outline, a `Node.path`, in a plane that holds the
+        axis, whose end is its start moved along the axis by one climb:
+        the screw closes it about the axis into a threaded rod. `axis` is
+        a line in the path's own coordinates."""
+    @staticmethod
+    def across(at: tuple[_LengthArg, _LengthArg]) -> ScrewStance:
+        """A closed profile in the plane square to the axis: a twisted
+        bar. `at` is where the axis crosses that plane, in the profile's
+        coordinates; the slots `across_x` and `across_y`."""
+    def __repr__(self) -> str: ...
+
 class StationMove:
     """One move of a loft section's station: a slide along, or a spin
     about, one of the first section's own axes (`"x"`, `"y"` or `"z"`)
@@ -2357,7 +2379,7 @@ class Node:
         """The path an ended PATHS chain authors, drawn on its own xy:
         one open chain of line and arc legs. Built from the chain's
         RECORDED program, as `Node.profile` is from a closed loop's. A
-        path builds no body; `Node.sweep` reads it."""
+        path builds no body; `Node.sweep` and `Node.screw_sweep` read it."""
     @staticmethod
     def sweep(profile: _Operand, path: _Operand, heading: _AngleArg) -> Node:
         """Sweep a profile along a path, carried rigidly without turning
@@ -2375,6 +2397,27 @@ class Node:
         outside a corner's bend, and the chain sweep's other refusals
         arrive at `evaluate` as `EvaluationError` `kind` `path_sweep`,
         `place` naming the leg or corner."""
+    @staticmethod
+    def screw_sweep(
+        section: _Operand, stance: ScrewStance, climb: _LengthArg, turns: _ScalarArg
+    ) -> Node:
+        """Sweep a section along a screw: turned about an axis as it
+        rises along it, by `climb` for each turn, over `turns` turns.
+
+        `stance` is the axis and how the section stands to it, and says
+        what the section is: a profile beside the axis
+        (`ScrewStance.beside`, a spring) or across it
+        (`ScrewStance.across`, a twisted bar), or a path around it
+        (`ScrewStance.around`, a threaded rod). `climb` is a signed
+        length: positive turns right-handed, negative left-handed.
+        `turns` is a positive number, whole or not. Both are slots by
+        those names. The body lies in the section's coordinates, and its
+        flat ends are square to the axis.
+
+        A section that reaches the axis, a turn that meets the next, an
+        outline that does not close onto itself and the screw sweep's
+        other refusals arrive at `evaluate` as `EvaluationError` `kind`
+        `screw_sweep`."""
     @staticmethod
     def extrude(profile: _Operand, distance: _LengthArg) -> Node:
         """Extrude a profile along its own z by a signed depth.

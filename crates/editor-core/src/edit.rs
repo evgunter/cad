@@ -9706,7 +9706,7 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
         for formula in held.own_exprs_mut() {
             *formula = formula.lower_held(&scope);
         }
-        if let Node::Revolve { axis, .. } = &mut held {
+        if let Some(axis) = held.turned_line_mut() {
             *axis = axis.lower_held(&scope);
         }
         let would = before_lowering.clone().insert(&held);
