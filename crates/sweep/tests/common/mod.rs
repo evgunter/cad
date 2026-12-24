@@ -109,6 +109,9 @@
 //! - [`crossing`] — which recorded predicates are the Boolean's
 //!   crossing pipeline: what a suite checks of a `k_stats` bracket, so
 //!   beside [`census`];
+//! - [`rolling`] — a fitted band against the ball it stands for, and the
+//!   rod cut off out of square: a check of a body that evaluates, so
+//!   beside [`orient`];
 //! - `revolve_common` — the revolve suites' own, and the place `eps`
 //!   presently lives despite belonging to no verb.
 //!
@@ -358,6 +361,11 @@ pub mod frame_cost;
 /// past the clearance walk's depth floor: what two pinned rows check of
 /// their unions, so beside [`frame_cost`].
 pub mod departure_floor;
+
+/// A fitted band against the ball it stands for, and the rod cut off out
+/// of square whose rim no closed form takes: a check of a body, so beside
+/// [`orient`].
+pub mod rolling;
 
 use geom::NurbsCurve3;
 use geom_core::{Affine3, Band, Mat3, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};

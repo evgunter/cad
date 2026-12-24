@@ -483,10 +483,10 @@ fn r1_a_near_collinear_profile_vertex_and_the_convexity_arm() {
 /// cylinder the whole raised rim is a two-link closed chain the
 /// battery admits, so the exact leg is a pass rather than a
 /// downstream refusal, and the three legs read build / escalate /
-/// refuse on one body — the shape `trio_chain_g1` gives its
-/// coincidence predicate.
+/// grow on one body: off the axis by more than the band, the pair has no
+/// arm, and the closed rim is a run that grows into a fillet.
 #[test]
-fn r1_two_arc_tilted_rim_builds_at_zero_escalates_in_band_and_refuses_definitely() {
+fn r1_two_arc_tilted_rim_builds_at_zero_escalates_in_band_and_grows_definitely() {
     let arcs_of = |body: &Body<f64>| -> Vec<EdgeKey> {
         body.edges()
             .filter_map(|(k, e)| {
@@ -502,7 +502,7 @@ fn r1_two_arc_tilted_rim_builds_at_zero_escalates_in_band_and_refuses_definitely
             })
             .collect()
     };
-    let whole = |departure: f64| -> Result<(), BlendError> {
+    let armed = |departure: f64| -> Result<bool, BlendError> {
         let (body, _, _, _, _) = tilt_raised_cap(two_arc_cylinder(), departure);
         let arcs = arcs_of(&body);
         assert_eq!(arcs.len(), 2, "the raised rim is two arcs by authoring");
@@ -515,25 +515,20 @@ fn r1_two_arc_tilted_rim_builds_at_zero_escalates_in_band_and_refuses_definitely
             },
             band(),
         )
-        .map(|_| ())
+        .map(|verdict| !verdict.chains.is_empty())
     };
-    whole(0.0).expect("the exactly coaxial rim resolves");
-    let escalated = whole(in_band()).unwrap_err();
+    assert!(armed(0.0).expect("the exactly coaxial rim resolves"));
+    let escalated = armed(in_band()).unwrap_err();
     assert!(
         matches!(&escalated, BlendError::Escalated { site: BlendSite::Chain, decision: sweep::blend::BlendDecision::SupportCoaxiality, source }
             if source.predicate == Some(sweep::blend::BlendDecision::SupportCoaxiality.erased())),
         "{escalated:?}"
     );
-    let definite = whole(1e-3).unwrap_err();
-    assert!(
-        matches!(definite, BlendError::SpineUnsupported { .. }),
-        "{definite:?}"
-    );
-    let (d, e) = (
-        definite.render(geom_brep::recourse::Reading::Build),
-        escalated.render(geom_brep::recourse::Reading::Build),
-    );
-    assert!(d.contains(sweep::blend::FILLET3_SPINE_KIND_RECOURSE), "{d}");
+    assert!(!armed(1e-3).expect("the closed rim off the axis grows"));
+    // What the rim of a three-arc rod so cut builds: the fixture's own cap
+    // is not its rim's plane, so it is at rest under no tier.
+    crate::common::rolling::assert_a_cut_out_of_square_is_filleted(3, 1e-3);
+    let e = escalated.render(geom_brep::recourse::Reading::Build);
     assert!(e.contains(sweep::blend::FILLET3_SPINE_KIND_RECOURSE), "{e}");
 }
 

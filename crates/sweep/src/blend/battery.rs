@@ -1275,8 +1275,7 @@ pub(crate) enum Resolved<T: Real> {
 }
 
 /// Resolve one link: supports, arm, blend, convexity. Refuses typed
-/// on any support pair the analytic arms do not cover — naming the
-/// canal-surface unit as the missing front door.
+/// on any support pair the analytic arms do not cover.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
 // through classify; a bracket read only to report a refusal or to pick
 pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(

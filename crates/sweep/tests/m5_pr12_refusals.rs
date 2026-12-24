@@ -246,10 +246,9 @@ fn a_planar_chain_ending_at_a_curved_neighbour_refuses_its_curved_end_face() {
     }
 }
 
-/// The canal-surface lane's front door: a torus and a plane that holds
-/// its axis share no axis of revolution, so their blend needs the canal
-/// surface — the kernel's first approximating SURFACE, banked as its own
-/// reviewed unit. The refusal NAMES it.
+/// A torus and a plane that holds its axis share no axis of revolution,
+/// so their blend is a canal surface, and none is fitted on a torus. The
+/// refusal NAMES it.
 #[test]
 fn spine_unsupported_names_the_canal_surface_unit() {
     let body = sweep::test_support::spool(sweep::Revolution::Partial(1.0), tol());
@@ -805,7 +804,9 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
 
 /// The battery's verdict on the whole raised rim of [`tilted_rim`]'s
 /// body at one departure, for one verb.
-fn tilted_rim_verdict_for(departure: f64, kind: BlendKind) -> Result<(), BlendError> {
+/// `Ok` is whether the rim has an arm: a closed run with none that grows
+/// into a fillet is in no chain of the verdict.
+fn tilted_rim_verdict_for(departure: f64, kind: BlendKind) -> Result<bool, BlendError> {
     let (body, arcs) = tilted_rim(departure);
     run_battery_for(
         &BlendRequest {
@@ -817,11 +818,11 @@ fn tilted_rim_verdict_for(departure: f64, kind: BlendKind) -> Result<(), BlendEr
         band(),
         kind,
     )
-    .map(|_| ())
+    .map(|verdict| !verdict.chains.is_empty())
 }
 
 /// [`tilted_rim_verdict_for`] the fillet.
-fn tilted_rim_verdict(departure: f64) -> Result<(), BlendError> {
+fn tilted_rim_verdict(departure: f64) -> Result<bool, BlendError> {
     tilted_rim_verdict_for(departure, BlendKind::Fillet)
 }
 
@@ -855,13 +856,16 @@ fn trio_support_coaxiality() {
     // hypothesis holds, and the whole rim BUILDS — the pair is not a
     // coaxiality question at all (the polarity a coincidence
     // predicate inverts, as `trio_chain_g1` records).
-    tilted_rim_verdict(0.0).expect("an exactly coaxial rim resolves");
-    // Definitely parted: a millimetre off the axis at the rim's lever.
-    let definite = tilted_rim_verdict(1e-3).unwrap_err();
-    let BlendError::SpineUnsupported { miss, .. } = definite else {
-        panic!("a definitely non-coaxial pair is refused, not escalated: {definite:?}")
-    };
-    assert_coaxiality_carried(miss, 1e-3, "fillet");
+    let armed = tilted_rim_verdict(0.0).expect("an exactly coaxial rim resolves");
+    assert!(armed, "a coaxial rim has its arm");
+    // Definitely parted: a millimetre off the axis at the rim's lever. No
+    // arm covers the pair, and the whole rim grows into a fillet, which a
+    // chamfer does not yet, so the chamfer's refusal carries the margin.
+    let armed = tilted_rim_verdict(1e-3).expect("a closed rim off the axis grows");
+    assert!(!armed, "a definitely non-coaxial pair has no arm");
+    // What it builds, on a rod that is cut so: the fixture's cap is not its
+    // rim's plane, so it is at rest under no tier.
+    crate::common::rolling::assert_a_cut_out_of_square_is_filleted(2, 1e-3);
     let chamfer = tilted_rim_verdict_for(1e-3, BlendKind::Chamfer).unwrap_err();
     let BlendError::ChamferArmUnsupported { miss, .. } = chamfer else {
         panic!("the chamfer refuses the same pair through its own table: {chamfer:?}")
@@ -885,7 +889,11 @@ fn trio_support_coaxiality() {
         ),
         other => panic!("an in-band departure must escalate at the chain, got {other:?}"),
     }
-    assert_same_recourse(&definite, &escalated, "canal-surface approximating blend");
+    let text = escalated.render(geom_brep::recourse::Reading::Build);
+    assert!(
+        text.contains(sweep::blend::FILLET3_SPINE_KIND_RECOURSE),
+        "{text}"
+    );
 }
 
 /// **Every recourse sentence composes into a message.** A recourse is

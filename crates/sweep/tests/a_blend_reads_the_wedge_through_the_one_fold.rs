@@ -95,8 +95,9 @@ fn the_blend_composes_no_wedge_of_its_own() {
         normals += source.matches("implicit_outward_normal(").count();
     }
     assert_eq!(
-        door, 1,
-        "the blend asks the edge's wedge door once, reading its side"
+        door, 2,
+        "the blend asks the edge's wedge door for an arm's link and for an edge that no arm \
+         covers, reading its side"
     );
     assert_eq!(
         normals, 5,

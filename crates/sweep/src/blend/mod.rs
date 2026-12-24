@@ -1690,11 +1690,13 @@ pub const FILLET3_INSIDE_RECOURSE: &str = "delete the feature, which the band's 
 /// spindle sheet's), which is refused on kind. The admitted PAIRS stay in the one roster
 /// [`arm_roster`], which the payload carries where the kinds are the
 /// blocker.
+/// The last family is no arm's: a closed run that grows into a fillet
+/// ([`grown`]), whose band is fitted.
 /// `verbs_arms2_arms::the_spine_kind_recourse_names_a_family_for_every_arm`
 /// ties the sentence to every fillet arm in [`arms::BlendArm::ALL`].
 pub const FILLET3_SPINE_KIND_RECOURSE: &str = "use plane, sphere, cylinder, cone or ring torus supports; they must be coaxial surfaces of \
-     revolution sharing a rim, or planes or cylinders sharing a ruling; other pairs \
-     need the canal-surface approximating blend (not implemented)";
+     revolution sharing a rim, or planes or cylinders sharing a ruling, or planes, cylinders or \
+     spheres sharing a closed rim; other pairs need the canal-surface blend (not implemented)";
 /// The recourse for a CHAMFER over a support pair its arms do not
 /// cover. Its own sentence rather than the fillet's: the chamfer's
 /// missing door is its band over other curved supports, not the canal
@@ -2039,9 +2041,9 @@ pub enum BlendError {
     /// battery's table (whose rows the payload's own roster names).
     /// The refusal is minted from the PAIR, not from
     /// the spine the pair would trace — a coaxial curved pair's spine
-    /// can be a perfectly good circle and still land here. The
-    /// general lane is the canal-surface approximating blend, banked
-    /// as its own reviewed unit.
+    /// can be a perfectly good circle and still land here. A closed
+    /// run that grows into a fillet over planes, cylinders and spheres is
+    /// carved without an arm ([`fitted`]) and does not refuse so.
     SpineUnsupported {
         /// Where the link's support pair meets.
         meet: Meet,
@@ -2056,7 +2058,7 @@ pub enum BlendError {
     /// the axis of the circle they meet in. Its own variant rather than
     /// [`BlendError::SpineUnsupported`] because the two name
     /// different missing doors — a chamfer over a curved support is
-    /// VERBS-ARMS' machinery, not the canal-surface approximating
+    /// VERBS-ARMS' machinery, not the canal-surface
     /// blend — and one recourse per user situation is the rule
     /// (D4 ¶1 addendum).
     ChamferArmUnsupported {

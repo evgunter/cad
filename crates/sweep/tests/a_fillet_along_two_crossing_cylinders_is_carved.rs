@@ -9,6 +9,7 @@
 
 use std::f64::consts::{PI, TAU};
 
+use crate::common::rolling::assert_rolled;
 use geom_core::{Arc2, Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::blend::build::Blended;
@@ -228,51 +229,13 @@ struct Rolled {
     small: f64,
 }
 
-/// How far `p` is from the path of the ball's centre.
-fn from_path(p: Point3<f64>, of: &Rolled) -> f64 {
-    let (far, near) = (PIPE + of.side * BALL, of.small + BALL);
-    let away = |a: f64| {
+impl Rolled {
+    /// The ball's centre, at the angle `a` round the wall about x.
+    fn centre(&self, a: f64) -> Point3<f64> {
+        let (far, near) = (PIPE + self.side * BALL, self.small + BALL);
         let (y, z) = (near * a.cos(), near * a.sin());
-        let x = of.x * (far * far - y * y).sqrt();
-        (p - Point3::new(x, y, z)).norm()
-    };
-    let steps = 360;
-    let step = TAU / f64::from(steps);
-    let near = (0..steps)
-        .map(|k| step * f64::from(k))
-        .min_by(|a, b| away(*a).total_cmp(&away(*b)))
-        .unwrap();
-    let (mut lo, mut hi) = (near - step, near + step);
-    for _ in 0..80 {
-        let third = (hi - lo) / 3.0;
-        if away(lo + third) < away(hi - third) {
-            hi -= third;
-        } else {
-            lo += third;
-        }
+        Point3::new(self.x * (far * far - y * y).sqrt(), y, z)
     }
-    away(0.5 * (lo + hi))
-}
-
-/// The band's surface is within ε of the ball it stands for, measured to
-/// the centre's path at a grid of its points.
-fn assert_rolled(what: &str, band: &geom::ApproxSurface<f64>, of: &Rolled) {
-    let window = band.window();
-    let at = |(a, b): (f64, f64), i: i32, n: i32| a + (b - a) * f64::from(i) / f64::from(n);
-    let worst = (0..=96)
-        .flat_map(|i| (0..=8).map(move |j| (i, j)))
-        .map(|(i, j)| {
-            let p = band.fit().eval(at(window.u, i, 96), at(window.v, j, 8));
-            (from_path(p, of) - BALL).abs()
-        })
-        .fold(0.0, f64::max);
-    println!("{what}: the band is within {worst} of the ball");
-    // 1e-15 m is the arithmetic of the two readings.
-    let eps = tol().eps() + 1e-15;
-    assert!(
-        worst <= eps,
-        "{what}: the band strays {worst} from the ball"
-    );
 }
 
 /// The blended body is at rest under every tier and holds `volume`; each
@@ -307,7 +270,8 @@ fn assert_blended(what: &str, of: &Blended<f64>, runs: &[Rolled], volume: f64) {
         assert_rolled(
             what,
             body.face_surface(band).unwrap().approx().unwrap(),
-            rolled,
+            BALL,
+            &|a| rolled.centre(a),
         );
         let around: Vec<EdgeKey> = body
             .edges()
@@ -400,4 +364,45 @@ fn a_shafts_cross_hole_is_filleted_at_both_rims() {
     let volume = pipe_volume() - 2.0 * shared(PIPE, HOLE) - 2.0 * between(PIPE, -1.0, HOLE);
     assert_blended("the shaft", &made, &runs, volume);
     assert_meshes("the shaft", &made.body);
+}
+
+/// **A hole through a ball beside its centre, filleted at one rim**: a
+/// sphere and a cylinder that share no axis.
+#[test]
+fn a_balls_hole_beside_its_centre_is_filleted() {
+    let (big, off, small) = (0.010, 0.0045, 0.002);
+    let ball = sweep::test_support::ball_poled_z(big, Vec3::new(0.0, 0.0, 0.0), tol());
+    let ball = topo::test_support::finished("ball", ball, tol());
+    let hole = rod(
+        SketchPlane::xy_at(Point3::new(off, 0.0, -0.020)),
+        small,
+        0.040,
+    );
+    let made = topo::subtract(&ball, &hole, tol()).unwrap();
+    let b = made.body().unwrap().body.clone();
+    let run: Vec<EdgeKey> = b
+        .edges()
+        .filter(|(e, d)| {
+            let [f, g] = faces(&b, *e).map(|f| b.face_surface(f).unwrap().kind());
+            let curve = b.get_curve_geom(d.curve).unwrap().certified().unwrap();
+            f != g && curve.carrier().eval(curve.params().0).z > 0.0
+        })
+        .map(|(e, _)| e)
+        .collect();
+    let what = "the drilled ball";
+    let made = fillet_edges(&b, &run, BALL, tol())
+        .unwrap_or_else(|e| panic!("{what} fillets: {}: {:?}", e, e.error));
+    let body = &made.body;
+    assert_eq!(topo::validate(body), Ok(()), "{what}");
+    assert_eq!(topo::validate_closed(body), Ok(()), "{what}");
+    assert_eq!(topo::validate_geometric(body, tol()), Ok(()), "{what}");
+    let [band] = made.band_faces[..] else {
+        panic!("{what}: one band: {:?}", made.band_faces);
+    };
+    let surface = body.face_surface(band).unwrap().approx().unwrap();
+    let (far, near) = (big - BALL, small + BALL);
+    assert_rolled(what, surface, BALL, &|a: f64| {
+        let (x, y) = (off + near * a.cos(), near * a.sin());
+        Point3::new(x, y, (far * far - x * x - y * y).sqrt())
+    });
 }
