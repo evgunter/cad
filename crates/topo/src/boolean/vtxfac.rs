@@ -121,6 +121,8 @@ geom_core::decisions! {
     pub enum VertexGlueRead {
         /// A cap's line has a direction.
         NodeCapLine,
+        /// Two caps at a node are one plane.
+        NodeCapsParallel,
         /// An edge leaves inside the corner.
         NodeEdgeSector,
         /// A cap's rim is convex at the node.
@@ -155,6 +157,7 @@ impl super::refusal_routes::OneQuestion for VertexGlueRead {
     fn question(self) -> super::BooleanDecision {
         match self {
             Self::NodeCapLine
+            | Self::NodeCapsParallel
             | Self::NodeEdgeSector
             | Self::NodeRimWedge
             | Self::GermLine
@@ -2246,15 +2249,12 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
             // Two caps at one node are one plane where their normals are
             // parallel: decided before their line is formed.
             let coplanar = geom_brep::directions_parallel(
-                geom_brep::Directions::PlaneNormals,
+                VertexGlueRead::NodeCapsParallel,
                 ra.normal,
                 rb.normal,
                 arm,
                 band,
-            )
-            .map_err(|diag| {
-                BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-            })?;
+            )?;
             if coplanar {
                 return Err(BooleanError::NodeUnbuilt {
                     a_face: lead.0,

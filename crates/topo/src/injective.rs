@@ -1230,6 +1230,7 @@ pub(crate) mod near_run;
 
 mod one_run;
 mod quadric;
+mod wall_row;
 use one_run::{StraightRun, straight_run};
 
 /// **The walks of a face's loops**, each loop's rows in its own order: an
@@ -3351,7 +3352,12 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
         Some(n) => p.dotted(n, p.x, p.y).twice(axis),
         None => {
             let (fw, fww) = p.along_twice(axis);
-            psi.second(p.whole(), fw, fww)?
+            let boxed = psi.second(p.whole(), fw, fww)?;
+            let round = match axis {
+                Axis::U => about_cylinder(psi, p, p.x, p.y),
+                Axis::V => None,
+            };
+            round.map_or(boxed, |round| meet(round.second, boxed))
         }
     };
     Some(second / (psi.gradient_norm() * fw.norm_squared()))
@@ -4737,9 +4743,10 @@ impl Zero {
     /// meets it at a vertex alone.
     ///
     /// Asked only of a presentation the carrier arm has signed
-    /// ([`departure`]), which is [`sign_on`] with no partner. That reads
-    /// no side or curve run on past the shared cell and no side through a
-    /// vertex ([`past_read`], [`through_read`]), so a `Past`, a `Through`
+    /// ([`departure`]), by [`sign_on`] with no partner or by
+    /// [`wall_row::departs`]. Neither reads a side or curve run on past the
+    /// shared cell, or a side through a vertex ([`past_read`],
+    /// [`through_read`], [`wall_row`]), so a `Past`, a `Through`
     /// and a past [`Curved`] never arrive here and no turn is checked on
     /// one: the first two answer `false` with the zeros that lie along
     /// nothing, and a curve answers by its edges whether it is read past
@@ -5528,7 +5535,8 @@ impl<'a> Presented<'a> {
 
     /// **The side read by its chart curve's enclosures alone**
     /// ([`Form::Row`]), where the zero is one: no separator's value is read
-    /// along it, so the carrier arm signs no piece it bounds.
+    /// along it in a closed form, so the carrier arm signs a piece it bounds
+    /// only for a plane against a spline wall ([`wall_row`]).
     fn row(&self) -> Option<&Curved> {
         match &self.zero {
             Zero::Curve(_, c) if matches!(c.form, Form::Row(_)) => Some(c),
@@ -12411,9 +12419,10 @@ enum Form {
         image: Box<CapImage>,
     },
     /// A chart curve read by its enclosures alone: no separator's value
-    /// is read along it ([`Curved::psi`] is `None`), so the carrier arm
-    /// never signs a side it bounds, and a plane or the graph signs it by
-    /// membership. Which rows these are is [`ChartCurve::enclosed_on`]'s,
+    /// is read along it in a closed form ([`Curved::psi`] is `None`), so the
+    /// carrier arm signs a side it bounds only where the carrier is a plane
+    /// and the face a spline wall ([`wall_row`]), and a plane or the graph
+    /// signs it by membership. Which rows these are is [`ChartCurve::enclosed_on`]'s,
     /// less those [`Form::of`] reads first: a spiric's cap on its plane
     /// is a [`Form::Cap`], and a `Row` only where [`CapImage::of`]
     /// refuses it (read in a frame, or on a horn or spindle carrier).
@@ -22559,7 +22568,7 @@ impl Psi {
     /// their meet does, and it is never wider than either. Read per
     /// component alone, the slope's hull lands in every component `t`
     /// has, each may straddle zero, and the norm reads zero though it is
-    /// at least `m`'s part square to `t`. Where either does not certify,
+    /// at least `m`'s part square to `t`. Where the square does not certify,
     /// the per-component one is the reading. A reader of
     /// the angle between `∇ψ` and a direction divides [`Self::rate`] by
     /// this and the direction's norm: a vector gradient read over a box
@@ -22576,7 +22585,7 @@ impl Psi {
                 let per_component = (m - t * slope).norm();
                 let (a, c) = (m.dot(t), t.dot(t));
                 let square = m.dot(m) - a.powi(2) / c + c * (slope - a / c).powi(2);
-                if !(per_component.is_certified() && square.is_certified()) {
+                if !square.is_certified() {
                     return per_component;
                 }
                 let once =
@@ -22727,7 +22736,7 @@ fn centred(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
 /// azimuth harmonic's range is taken whole, so it is the rate's own range
 /// but for `v`'s functions read apart; on a chart with no frame, the
 /// world jets dotted. Any other `ψ` reads [`Psi::rate`] over the image's
-/// box.
+/// box, met for a cylinder about a cylinder with [`about_cylinder`]'s.
 fn rates_on<const N: usize>(
     psi: &Psi,
     p: &Presented<'_>,
@@ -22739,16 +22748,96 @@ fn rates_on<const N: usize>(
         let whole = x == p.x && y == p.y;
         let (fx, fy, _) = if whole { p.jet() } else { p.jet_on(x, y) };
         let image = if whole { p.whole() } else { p.image(x, y) };
-        return axes.map(|axis| {
-            let f = match axis {
-                Axis::U => fx,
-                Axis::V => fy,
-            };
-            psi.rate(image, f)
+        return axes.map(|axis| match axis {
+            Axis::U => {
+                let boxed = psi.rate(image, fx);
+                about_cylinder(psi, p, x, y).map_or(boxed, |round| meet(round.rate, boxed))
+            }
+            Axis::V => psi.rate(image, fy),
         });
     };
     let d = p.dotted_first(n, x, y);
     axes.map(|axis| d.along(axis))
+}
+
+/// How far off one cylinder's carrier another goes round its own axis
+/// ([`about_cylinder`]): `(ψ∘Φ)_u` and `(ψ∘Φ)_uu` over a rectangle.
+#[derive(Clone, Copy, Debug)]
+struct AboutCylinder {
+    rate: Interval,
+    second: Interval,
+}
+
+/// **A cylinder's distance from another's axis, differentiated round its
+/// own**: `ψ = |w| − R` for the carrier's axis through `o` along `a`,
+/// `w` the part of `Φ − o` square to `a`. `None` for any other pair, and in
+/// a pose, whose map is not the chart.
+///
+/// Read off the image's box, `(ψ∘Φ)_u = w·Φ_u/|w|` is as wide as the cell:
+/// the radius's own part of `w` is square to `Φ_u` at every point, but a
+/// box holds the two apart. On two cylinders with axes `δ` apart the rate
+/// itself is of size `δ`, so a cell decides its sign only when it is `δ/r`
+/// of a radian across. Here that part is taken out before anything is
+/// enclosed.
+///
+/// **The identity.** With `P` the projection square to `a`, the chart is
+/// `Φ = c + v·b + r·e`, `e = cos u·X + sin u·Y` in its stored frame, so
+/// `w = s + r·Pe` with `s = P(c − o) + v·Pb`, and `Φ_u = r·e′`,
+/// `Φ_uu = −r·e`. `P` is symmetric and its own square, so
+///
+/// - `w·Φ_u = r·s·e′ + r²·(e·e′ − (a·e)(a·e′)/|a|²)`;
+/// - `|PΦ_u|² + w·Φ_uu = r²·(|e′|² − |e|² + ((a·e)² − (a·e′)²)/|a|²) − r·s·e`.
+///
+/// Then `(ψ∘Φ)_u` is the first over `|w|`, and `(ψ∘Φ)_uu` is the second
+/// less `(ψ∘Φ)_u²`, over `|w|`. These are the values [`Psi::rate`] and
+/// [`Psi::second`] enclose, regrouped, so the two enclosures are met.
+/// `|w|² = |s|² + 2r·s·e + r²·(|e|² − (a·e)²/|a|²)` is read the same way: off
+/// a turned wall's box the distance may reach zero. Its terms move
+/// together, so where the axes stand far apart for `|w|` it may reach zero
+/// where the box's does not. Then nothing here certifies, and [`meet`]
+/// leaves the box's reading.
+///
+/// `r·s·e′` and `−r·s·e` are the chart's partials `Φ_u` and `Φ_uu` along
+/// `s`, and `r·a·e′`, `−r·a·e` those along `a`: [`Surface::jet_along`]
+/// reads each as one harmonic of `u`, the frame's two axes dotted before
+/// `u` is. Off `e`'s own box, which holds nothing square to `a`, a turned
+/// pair would keep nothing.
+///
+/// `e·e′` and `|e′|² − |e|²` are zero for a square frame of units. The
+/// stored one is that only to rounding, so neither is taken as zero. With
+/// `d = |Y|² − |X|²` and `m = X·Y` they are `½·sin 2u·d + cos 2u·m` and
+/// `cos 2u·d − 2·sin 2u·m`, and `|e|²` is `|X|² + sin² u·d + sin 2u·m`, each
+/// enclosed over every `u`.
+fn about_cylinder(
+    psi: &Psi,
+    p: &Presented<'_>,
+    x: (f64, f64),
+    y: (f64, f64),
+) -> Option<AboutCylinder> {
+    let Psi::Carrier(Implicit::Cylinder { o, axis, .. }) = *psi else {
+        return None;
+    };
+    let (Map::Chart, Surface::Cylinder { frame, radius, .. }) = (&p.map, p.surface) else {
+        return None;
+    };
+    let (a, r2) = (axis.get(), radius.get().powi(2));
+    let (fx, fy) = (frame.u_ref(), frame.v_ref());
+    let s = square_to(a, frame.origin() - o) + square_to(a, frame.axis()) * iv(y);
+    let (along_s, along_a) = (p.surface.jet_along(s, x, y)?, p.surface.jet_along(a, x, y)?);
+    let (a2, ae, ae1) = (a.norm_squared(), along_a.duu, along_a.du);
+    let (d, m) = (fy.norm_squared() - fx.norm_squared(), fx.dot(fy));
+    let any = iv((-1.0, 1.0));
+    let ee = fx.norm_squared() + iv((0.0, 1.0)) * d + any * m;
+    let w = (s.norm_squared() - along_s.duu * at(2.0) + r2 * ee - ae.powi(2) / a2).sqrt();
+    let across = any * d * at(0.5) + any * m;
+    let apart = any * d + any * m * at(2.0);
+    // `ae` is `−r·a·e`, so its product with `ae1` has the sign turned.
+    let rate = (along_s.du + r2 * across + ae * ae1 / a2) / w;
+    let bend = r2 * apart + (ae.powi(2) - ae1.powi(2)) / a2 + along_s.duu;
+    Some(AboutCylinder {
+        rate,
+        second: (bend - rate.powi(2)) / w,
+    })
 }
 
 /// [`rates_on`] along one axis.
@@ -22758,12 +22847,13 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
 }
 
 /// **The meet of two enclosures of one value**: where both certify, the
-/// part they share; where either does not, the first, which is the
-/// reading the second only tightens. Two certified enclosures of one
+/// part they share; where one does, that one, so a reading that fails
+/// takes nothing from the other; where neither does, the first. Two certified enclosures of one
 /// value share it, so disjoint ones are a defect in one of them: that
 /// meet asserts in a debug build and reads not-a-number, which certifies
 /// nothing. The one meet of [`Psi::gradient_norm`]'s
-/// graph arm, of [`moved`] and of [`over_segment`].
+/// graph arm, of [`moved`], of [`over_segment`], and of
+/// [`about_cylinder`]'s readings with the box's.
 fn meet(a: Interval, b: Interval) -> Interval {
     let both = shared_part(a, b);
     debug_assert!(
@@ -22774,11 +22864,13 @@ fn meet(a: Interval, b: Interval) -> Interval {
 }
 
 /// [`meet`]'s reading without its assertion: where both certify, the
-/// part they share, not-a-number where they share none; where either
-/// does not, the first.
+/// part they share, not-a-number where they share none; where one does,
+/// that one; where neither does, the first.
 fn shared_part(a: Interval, b: Interval) -> Interval {
-    if !(a.is_certified() && b.is_certified()) {
-        return a;
+    match (a.is_certified(), b.is_certified()) {
+        (true, true) => {}
+        (false, true) => return b,
+        (_, false) => return a,
     }
     let (lo, hi) = (
         certified_lo(a).max(certified_lo(b)),
@@ -23081,9 +23173,10 @@ pub(crate) mod rates_on_rows {
     /// **Two disjoint enclosures meet in nothing decided.** Two certified
     /// enclosures of one value share it, so disjoint ones are a defect;
     /// their overlap is not-a-number, which certifies nothing, and
-    /// neither enclosure is taken. Where either does not certify, the
-    /// first is kept; where both overlap, the overlap. Red if the disjoint
-    /// branch returns either side, or an empty interval read as certified.
+    /// neither enclosure is taken. Where one does not certify, the
+    /// other is kept, whichever it is; where both overlap, the overlap. Red
+    /// if the disjoint branch returns either side, or an empty interval read
+    /// as certified, or if a failed first reading drops the second.
     #[test]
     fn two_disjoint_enclosures_meet_in_nothing_decided() {
         use super::shared_part;
@@ -23095,11 +23188,17 @@ pub(crate) mod rates_on_rows {
             certified_lo(shared) == 1.0 && certified_hi(shared) == 2.0,
             "overlapping: {shared:?}"
         );
-        let kept = shared_part(iv(0.0, 1.0), iv(f64::NAN, f64::NAN));
-        assert!(
-            certified_lo(kept) == 0.0 && certified_hi(kept) == 1.0,
-            "uncertified second: {kept:?}"
-        );
+        let (sure, failed) = (iv(0.0, 1.0), iv(f64::NAN, f64::NAN));
+        for (which, kept) in [
+            ("second", shared_part(sure, failed)),
+            ("first", shared_part(failed, sure)),
+        ] {
+            assert!(
+                certified_lo(kept) == 0.0 && certified_hi(kept) == 1.0,
+                "uncertified {which}: {kept:?}"
+            );
+        }
+        assert!(!shared_part(failed, failed).is_certified(), "neither");
     }
 
     /// **`meet` fails loud on disjoint enclosures** in a debug build.
@@ -23554,11 +23653,7 @@ fn sign_on(
         )
     };
     let (_, _, fxy) = p.jet();
-    let grad_norm = psi.gradient_norm();
-    let departs = |s: Side| {
-        let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
-        departing(rate / (grad_norm * p.leaving(s).norm()))
-    };
+    let departs = |s: Side| leaves_by(psi, p, s);
     match &p.zero {
         Zero::None => interval_sign_as(centred(psi, p, p.x, p.y)?, InjectiveRead::Departure, band)
             .map(Departs::Clear),
@@ -23691,6 +23786,14 @@ fn sign_on(
             }
         }
     }
+}
+
+/// **The side of `ψ` that `p` leaves across its side `s` to, and the least
+/// sine it leaves at**: `ψ`'s rate across the side over the whole rectangle,
+/// one sign ([`departing`]). It says nothing of `ψ` on the side itself.
+fn leaves_by(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Departs> {
+    let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
+    departing(rate / (psi.gradient_norm() * p.leaving(s).norm()))
 }
 
 /// **A corner spelled from its separator's own anchor, read in parts**
@@ -24034,8 +24137,8 @@ fn segment_rect((a, b): ((f64, f64), (f64, f64))) -> ((f64, f64), (f64, f64)) {
 /// family). The box alone reads a segment along which the two chart
 /// directions cancel as wide as their sum, so a path at a shallow slope
 /// to the carrier is undecided over pieces far shorter than its slope
-/// asks; the rate names the segment's one direction. A rate that does not
-/// certify leaves the box's reading. At `a = b`, `psi` at the point.
+/// asks; the rate names the segment's one direction. Where one of the
+/// two does not certify, the other is the reading. At `a = b`, `psi` at the point.
 fn over_segment(
     surface: &Surface<Interval>,
     psi: &Psi,
@@ -24800,19 +24903,24 @@ fn first_order(
     let corner = |ps: &[&Presented<'_>]| ps.iter().any(|p| p.corner);
     let carried = two && creased;
     if carried {
-        for (sep, other) in [(x, &py), (y, &px)] {
+        for (sep, of, other) in [(x, y, &py), (y, x, &px)] {
             let (Some(psi), Ok(other)) = (signing_carrier(carried, sep, band), other) else {
                 continue;
             };
             // Every piece of the other face, each signed and parted, read
             // once. The pieces need not agree in side: each is off the
             // carrier but on its own zero set, which is all the arm
-            // proves.
+            // proves. A spline wall may meet the edge along a chart curve
+            // with no closed form ([`Form::Row`]), which `sign_on` reads no
+            // carrier along: there a carrier that is a plane is held to the
+            // wall's image of the edge by a bound on it ([`wall_row`]).
             let signed = |p: &Presented<'_>| {
-                sign_on(&psi, None, p, None, band).filter(|read| match read {
-                    Departs::Clear(_) => true,
-                    Departs::At(_, rate) => parts([*rate], &psi, extent, band),
-                })
+                sign_on(&psi, None, p, None, band)
+                    .or_else(|| wall_row::departs(&psi, p, of.boundary, band))
+                    .filter(|read| match read {
+                        Departs::Clear(_) => true,
+                        Departs::At(_, rate) => parts([*rate], &psi, extent, band),
+                    })
             };
             let pieces = other.pieces();
             let Some(reads) = each_piece(&pieces, signed) else {
@@ -24897,9 +25005,9 @@ fn first_order(
         let at = at.vertices(of);
         // A run is not stuck where the carrier arm above has a carrier to
         // sign it by: a smaller cell may be signed.
-        let partner_signs = signing_carrier(carried, of, band).is_some();
-        let mut vs = unsigned_against(p, edges, &near.vertices, &at, partner_signs, band);
-        for v in unsigned_by_row(p, read, &at) {
+        let psi = signing_carrier(carried, of, band);
+        let mut vs = unsigned_against(p, edges, &near.vertices, &at, psi.is_some(), band);
+        for v in unsigned_by_row(p, read, &at, psi.as_ref()) {
             if !vs.contains(&v) {
                 vs.push(v);
             }
@@ -25763,15 +25871,20 @@ fn signs_run(surface: &Surface<Interval>, b: &Boundary, c: Corner, band: Band) -
 ///
 /// Why such a part is unsigned is [`unsigned_against`]'s argument: the
 /// partner's carrier is the one arm left, and it signs no side a row
-/// bounds. That every smaller cell holding the vertex is read along that
-/// edge's row again, or not at all, is read off the code, not shown: the
-/// row is a fact of the edge's chart curve, not of the cell. Not on a
+/// bounds, but where it is a plane and the face a spline wall ([`wall_row`]):
+/// `psi`, the carrier the arm has, exempts such a side, which a smaller cell
+/// may read. For any other side the locus rests on two things that are read off
+/// the code, not shown: that no smaller cell is signed by the partner's carrier
+/// along a row, and that every smaller cell holding the vertex is read along
+/// that edge's row again, or not at all, as the row is a fact of the edge's
+/// chart curve and not of the cell. Not on a
 /// sphere, whose poses may read a smaller cell beside the row as a
 /// parallel, which a carrier signs ([`present`]).
 fn unsigned_by_row(
     piece: &Piece<'_>,
     read: &Result<Presentation<'_>, Unpresented>,
     at: &[VertexKey],
+    psi: Option<&Psi>,
 ) -> Vec<VertexKey> {
     let Ok(read) = read else {
         return Vec::new();
@@ -25782,6 +25895,7 @@ fn unsigned_by_row(
     let rows: Vec<EdgeKey> = read
         .pieces()
         .iter()
+        .filter(|q| !psi.is_some_and(|psi| wall_row::may_read(psi, q)))
         .filter_map(|q| q.row())
         .filter(|c| c.run.is_none())
         .flat_map(|c| c.along.edges.iter().copied())
@@ -42381,7 +42495,7 @@ mod presentation_rows {
             local: &typed,
             ..piece
         };
-        (unsigned_by_row(&typed, &got, at), seen)
+        (unsigned_by_row(&typed, &got, at, None), seen)
     }
 
     /// **A row read alone is unsigned against a partner stuck at its
@@ -76014,6 +76128,251 @@ mod tied_rows {
         assert_eq!(read(None), EndRead::Never, "no run");
         assert_eq!(end_exit(read(None), false), EndExit::Refuse, "no run");
     }
+
+    /// The unit cylinder about `z` as a carrier, and a cylinder of radius
+    /// `r` about the parallel through `(d, 0)`, azimuth from `+x`, both
+    /// moved by `m`.
+    fn near_coaxial(
+        d: f64,
+        r: f64,
+        m: &geom_core::RigidMotion<Interval>,
+    ) -> (Psi, Surface<Interval>) {
+        let wall = |x: f64, r: f64| Surface::Cylinder {
+            frame: geom::Frame::new(p3(x, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)).moved(m),
+            radius: geom::Radius::fixture(iv0(r), Tol::witness()),
+        };
+        let Surface::Cylinder { frame, radius, .. } = wall(0.0, 1.0) else {
+            unreachable!("built a cylinder above")
+        };
+        let carrier = Implicit::Cylinder {
+            o: frame.origin(),
+            axis: frame.axis_unit(),
+            r: radius.get(),
+        };
+        (Psi::Carrier(carrier), wall(d, r))
+    }
+
+    fn motions() -> [geom_core::RigidMotion<Interval>; 2] {
+        let turn = geom_core::Affine3::rotation_about_axis(
+            Point3::new(0.3, -0.2, 0.1),
+            Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+            0.7,
+        );
+        [geom_core::Affine3::identity(), turn].map(|m| {
+            geom_core::test_support::rigid(&m, Tol::witness()).fixture_at(Interval::from_f64)
+        })
+    }
+
+    /// **[`about_cylinder`] holds the closed form and is as narrow as the
+    /// axes are close**: with axes `d` apart, `ψ_u = −r·d·sin u/ρ` and
+    /// `ψ_uu = −r·d·cos u/ρ − ψ_u²/ρ`, `ρ² = d² + r² + 2dr·cos u`, at
+    /// points across each cell, as built and turned. Red if a term of the
+    /// identity is dropped or its sign turned, or if the radius's own part
+    /// comes back.
+    #[test]
+    fn a_cylinder_about_a_near_coaxial_carrier_is_differentiated_as_closely_as_the_axes_stand() {
+        for m in motions() {
+            for d in [4e-8, 1e-3, 0.3] {
+                let r = 1.0 - 0.7 * d;
+                let (psi, wall) = near_coaxial(d, r, &m);
+                for x in [(0.0, 0.1), (0.5, 0.9), (-1.6, -0.2), (2.0, 4.0)] {
+                    let p = piece(&wall, x, (-1.0, 2.0), Zero::None);
+                    let read = about_cylinder(&psi, &p, p.x, p.y).unwrap();
+                    for k in 0..=16 {
+                        let u = x.0 + (x.1 - x.0) * f64::from(k) / 16.0;
+                        let rho = (d * d + r * r + 2.0 * d * r * u.cos()).sqrt();
+                        let rate = -r * d * u.sin() / rho;
+                        let second = -r * d * u.cos() / rho - rate * rate / rho;
+                        for (what, i, f) in
+                            [("rate", read.rate, rate), ("second", read.second, second)]
+                        {
+                            assert!(
+                                i.ends()
+                                    .is_some_and(|e| e.lo() <= f + 1e-14 && f - 1e-14 <= e.hi()),
+                                "{what} at d {d:e}, u {u}: {f:e} in {i:?}"
+                            );
+                        }
+                    }
+                    // Past that the distance itself moves with `u`.
+                    let close = d <= 1e-3;
+                    for i in [read.rate, read.second].into_iter().filter(|_| close) {
+                        assert!(
+                            i.ends().is_some_and(|e| e.hi() - e.lo() <= 8.0 * d + 1e-13),
+                            "d {d:e}, u {x:?}: as narrow as the axes are close: {i:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **[`about_cylinder`] takes nothing of the stored frames for granted**:
+    /// about the unit cylinder round `z`, a wall whose axis is tilted, one
+    /// whose frame's stored axis and reference are each a thousandth too
+    /// long, and the tilted wall about a carrier whose own axis is. That
+    /// error is put in by hand: a frame is squared where it is built, so the
+    /// error there is a rounding, too small to show. Every wall's origin
+    /// stands along the carrier's axis from the carrier's, as well as off it.
+    ///
+    /// The chart is `c + v·b + r·(cos u·X + sin u·Y)` in the frame as stored,
+    /// `Y = b × X`, and both derivatives are read off it at points of each
+    /// cell by the plain vectors `w`, `Φ_u` and `Φ_uu`. Red if `e·e′` or
+    /// `|e′|² − |e|²` is taken as zero, if the tilt's `a·e` is, if `c − o`
+    /// is not projected, or if the carrier's axis is taken for a unit.
+    #[test]
+    fn a_cylinder_about_a_carrier_is_differentiated_in_the_frame_it_is_stored_in() {
+        let (sin, cos) = 0.3_f64.sin_cos();
+        let (d, up, r) = (0.05, 0.8, 0.9);
+        let long = 1.001;
+        let square =
+            |c: Point3<Interval>| geom::Frame::new(c, v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0));
+        let lengthened = |f: &geom::Frame<Interval>| {
+            let one = |x: Interval| x.ends().is_some_and(|e| e.lo() > 0.99);
+            f.fixture_at(|x| if one(x) { iv0(long) } else { x })
+        };
+        let tilt = ([sin, 0.0, cos], [cos, 0.0, -sin]);
+        for (what, (b, x), longer, long_axis) in [
+            ("tilted", tilt, false, false),
+            (
+                "a long frame",
+                ([0.0, 0.0, long], [long, 0.0, 0.0]),
+                true,
+                false,
+            ),
+            ("tilted, about a long axis", tilt, false, true),
+        ] {
+            let v = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
+            let lifted = |[x, y, z]: [f64; 3]| v3(x, y, z);
+            let frame = if longer {
+                lengthened(&square(p3(d, 0.0, up)))
+            } else {
+                geom::Frame::new(p3(d, 0.0, up), lifted(b), lifted(x))
+            };
+            let wall = Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(iv0(r), Tol::witness()),
+            };
+            let about = square(p3(0.0, 0.0, 0.0));
+            let about = if long_axis { lengthened(&about) } else { about };
+            let psi = Psi::Carrier(Implicit::Cylinder {
+                o: about.origin(),
+                axis: about.axis_unit(),
+                r: iv0(1.0),
+            });
+            let (b, x) = (v(b), v(x));
+            let y = b.cross(x);
+            for cell in [(0.0, 0.1), (0.7, 0.8), (-1.6, -1.5), (2.0, 2.4)] {
+                for h in [-0.3, 0.0, 0.4] {
+                    let p = piece(&wall, cell, (h, h + 0.05), Zero::None);
+                    let read = about_cylinder(&psi, &p, p.x, p.y).unwrap();
+                    for k in 0..=8 {
+                        let t = f64::from(k) / 8.0;
+                        let (u, h) = (cell.0 + (cell.1 - cell.0) * t, h + 0.05 * t);
+                        let (s, c) = u.sin_cos();
+                        // Square to the carrier's axis, `z`.
+                        let flat = |q: Vec3<f64>| Vec3::new(q.x, q.y, 0.0);
+                        let w = flat(Vec3::new(d, 0.0, 0.0) + b * h + (x * c + y * s) * r);
+                        let (du, duu) = ((y * c - x * s) * r, (x * c + y * s) * -r);
+                        let rho = w.norm();
+                        let rate = w.dot(du) / rho;
+                        let bend = flat(du).norm_squared() + w.dot(duu);
+                        let second = (bend - rate * rate) / rho;
+                        for (name, i, f) in
+                            [("rate", read.rate, rate), ("second", read.second, second)]
+                        {
+                            assert!(
+                                i.ends()
+                                    .is_some_and(|e| e.lo() <= f + 1e-14 && f - 1e-14 <= e.hi()),
+                                "{what}, {name} at u {u}, v {h}: {f:e} in {i:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A wall far wider than the carrier keeps the box's sign.** The unit
+    /// cylinder about `z`, and a wall of radius 100 through its point at one
+    /// radian, read over a cell half a unit long and half a unit across: the
+    /// distance off the carrier goes round the wall at about `100·sin 1`, and
+    /// the box says so. Tilted by a twentieth, the wall's `|w|²` is about 1
+    /// and a sum of terms of size `10⁴` that each move by several over the
+    /// cell, so [`about_cylinder`]'s root does not certify there. Red if the
+    /// meet then drops the box's reading, as it does if it keeps its first
+    /// argument whether or not that certifies.
+    #[test]
+    fn a_wall_far_wider_than_its_carrier_keeps_the_sign_its_box_reads() {
+        let (r, at) = (100.0_f64, 1.0_f64);
+        let d = at.cos() - (r * r - at.sin().powi(2)).sqrt();
+        let start = (at.sin() / r).asin();
+        let (x, y) = ((start, start + 0.5 / r), (0.0, 0.5));
+        for (tilt, regrouped) in [(0.0_f64, true), (0.05, false)] {
+            let (sin, cos) = tilt.sin_cos();
+            let (psi, _) = near_coaxial(0.0, 1.0, &motions()[0]);
+            let wall = Surface::Cylinder {
+                frame: geom::Frame::new(p3(d, 0.0, 0.0), v3(sin, 0.0, cos), v3(cos, 0.0, -sin)),
+                radius: geom::Radius::fixture(iv0(r), Tol::witness()),
+            };
+            let p = piece(&wall, x, y, Zero::None);
+            let boxed = psi.rate(p.whole(), p.jet().0);
+            assert!(certified_lo(boxed) > 0.0, "tilt {tilt}: the box: {boxed:?}");
+            let read = about_cylinder(&psi, &p, x, y).map(|read| read.rate);
+            assert_eq!(
+                read.is_some_and(|rate| rate.is_certified()),
+                regrouped,
+                "tilt {tilt}: the regrouped reading: {read:?}"
+            );
+            let met = rate_on(&psi, &p, Axis::U, x, y);
+            assert!(
+                certified_lo(met) >= certified_lo(boxed)
+                    && certified_hi(met) <= certified_hi(boxed),
+                "tilt {tilt}: no wider than the box: {met:?} against {boxed:?}"
+            );
+        }
+    }
+
+    /// **Two near-coaxial walls beside a shared ruling are signed where
+    /// they part and not where they cross**, the axes a centimetre apart at
+    /// the default ε. The two circles meet at azimuths `±θ` of the second
+    /// wall, which stands `3ε` outside the first between them.
+    ///
+    /// - The wall that runs from the ruling at `−θ` away from the other
+    ///   meeting parts from the carrier all along, from a sine of about
+    ///   `√(6ε·d)` at the ruling, and is signed in one cell most of a
+    ///   radian long. Red on the box's reading.
+    /// - Its twin leaves the ruling at `+θ` the other way, bulges `3ε` out
+    ///   and crosses the carrier at `−θ`. Red if it is signed.
+    #[test]
+    fn a_near_coaxial_wall_is_signed_beside_a_ruling_and_not_across_a_second_meeting() {
+        let eps = Tol::witness().eps();
+        let d = 1e7 * eps.min(1e-9);
+        let r = 1.0 - d + 3.0 * eps;
+        let meeting = ((1.0 - d * d - r * r) / (2.0 * d * r)).acos();
+        for m in motions() {
+            let (psi, wall) = near_coaxial(d, r, &m);
+            let from = |at: f64| {
+                let along = Along {
+                    edges: vec![key(1)],
+                    on_edges: true,
+                    ..Along::default()
+                };
+                let p = piece(&wall, (-0.8, at), (0.0, 1.0), Zero::Side(Side::XHi, along));
+                sign_on(&psi, None, &p, None, band())
+            };
+            assert!(
+                matches!(from(-meeting), Some(Departs::At(Sign::Negative, _))),
+                "parts from the ruling on: {:?}",
+                from(-meeting)
+            );
+            assert!(
+                from(meeting).is_none(),
+                "crosses again: {:?}",
+                from(meeting)
+            );
+        }
+    }
+
     /// **An end against a torus's carrier**: the ring `(2, ½)` about `z`
     /// as the separator, against the cylinder of radius `2.5` about the
     /// same axis, tangent to it along the outer equator (the shared
