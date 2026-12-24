@@ -8584,7 +8584,7 @@ pub trait DraftDoorOf<T: AtRestPolicy>: crate::lane_seal::Sealed + Copy + Send +
         self,
         body: &T::Finished,
         walls: &[FaceKey],
-        draft: Draft<T>,
+        spec: Draft<T>,
         tol: Tol,
     ) -> Result<Drafted<T>, DraftError<T>>;
 }
@@ -8594,10 +8594,10 @@ impl<T: geom_core::Certifies + AtRestPolicy> DraftDoorOf<T> for DraftDoor<T> {
         self,
         body: &T::Finished,
         walls: &[FaceKey],
-        draft: Draft<T>,
+        spec: Draft<T>,
         tol: Tol,
     ) -> Result<Drafted<T>, DraftError<T>> {
-        (self.draft)(body, walls, draft, tol)
+        (self.draft)(body, walls, spec, tol)
     }
 }
 
@@ -8606,7 +8606,7 @@ impl<T: AtRestPolicy> DraftDoorOf<T> for geom_core::NoLane {
         self,
         _body: &T::Finished,
         _walls: &[FaceKey],
-        _draft: Draft<T>,
+        _spec: Draft<T>,
         _tol: Tol,
     ) -> Result<Drafted<T>, DraftError<T>> {
         match self {}

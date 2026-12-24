@@ -4604,7 +4604,7 @@ class Doc:
 
         The vocabulary, in full: `profile`, `path`, `extrude`, `revolve`,
         `tube`, `hollow_tube`, `loft`, `sweep`, `fillet`, `chamfer`,
-        `shell`, `split`, `mirror`, `union`, `intersect`, `assemble`,
+        `shell`, `draft`, `split`, `mirror`, `union`, `intersect`, `assemble`,
         `subtract`, `place`, `datum`, `world`, `space`,
         `instantiate_part`, `measure`, `assertion`.
 

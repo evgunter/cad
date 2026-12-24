@@ -8037,6 +8037,7 @@ const NODE_KIND_ROSTER: &[&str] = &[
     "assertion",
     "chamfer",
     "datum",
+    "draft",
     "extrude",
     "fillet",
     "hollow_tube",
