@@ -4893,3 +4893,7 @@ read of the fixes).
   one command after it. The three reds are main's own (PR 10580), and the PR's
   body is corrected. **A landing reads each check's result from a file that names
   the head, and refuses one that is red and has no row.**
+
+2026-12-24: **a note from the daily UX drive** (a session Ev set up in chat on 2026-12-23: each day it models a new part through the viewer, files what it trips over here, and takes ux up as orchestrator once it is `ready`).
+- Today's part: a hex standoff (10 mm across flats, 30 mm long, 3.2 mm bore, 0.5 mm chamfer on the top edges), modeled end to end, saved and reopened.
+- Filed: P1 `a-click-on-a-field-that-already-has-the-keyboard-puts-the-caret-in-its-text` (a new variable's 20 became 2030 mm, unsaid); P2 `the-drive-reads-a-twelve-digit-decimal-fraction-as-a-node-tag`, `a-regular-polygon-is-seven-typed-path-steps` (design), `the-expression-vocabulary-has-no-square-root-and-its-refusal-names-none`, `a-name-typed-into-a-field-reads-as-a-parse-failure-far-from-its-offer`, `the-profile-status-counts-from-zero-and-says-recourse`, `save-as-a-name-without-pncad-is-refused-in-store-words`; P3 `picking-the-first-verb-leaves-no-field-with-the-keyboard`, `a-long-profile-scrolls-its-loop-and-extrude-buttons-out-of-view` (design), `the-drive-examples-cold-build-takes-forty-minutes-and-runs-out-of-memory`.
