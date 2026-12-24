@@ -15,8 +15,7 @@
 //!    reads it elsewhere; a parallel axis and every tilted one are the
 //!    general pose, whose components the march lists.
 //! 3. **The apex on the torus** (C5's node clause): the apex's distance
-//!    from the core circle against `r` (`ConeTorusRead::ApexOnTorus`, across its
-//!    rounding). Where that is `Zero` the cone is singular on the torus,
+//!    from the core circle against `r` (`ConeTorusRead::ApexOnTorus`). Where that is `Zero` the cone is singular on the torus,
 //!    and the section there is read from the cone's own quadratic form on
 //!    the torus's tangent plane `T` at the apex. With `n` the torus's
 //!    normal there and `d` the cone's axis, that form is
@@ -42,11 +41,8 @@
 //! which no sweep does here, and it accounts no isolated point.
 
 use geom::Surface;
-use geom_core::k_stats::{decide, decide_across_reported};
-use geom_core::{
-    Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec2, Vec3,
-    rounding_charge,
-};
+use geom_core::k_stats::decide;
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec2, Vec3};
 
 use super::gap::Spine;
 use super::torus::{AxisPose, Ring, TorusGap, TorusPoseRefusal, Turn, axis_pose, lever};
@@ -59,8 +55,6 @@ geom_core::decisions! {
     pub enum ConeTorusRead {
         /// The apex is on the torus.
         ApexOnTorus,
-        /// The apex is off the torus, past the rounding.
-        ApexOnTorusFloor,
         /// The cone's form on the tangent plane at the apex.
         ApexForm,
         /// The apex is barely off the torus.
@@ -104,10 +98,6 @@ pub enum Unmarched {
     /// The apex on the torus, a node or a touch.
     Apex(&'static str),
 }
-
-/// The apex-on-torus row, read across its rounding.
-const APEX_ON_TORUS: [ConeTorusRead; 2] =
-    [ConeTorusRead::ApexOnTorus, ConeTorusRead::ApexOnTorusFloor];
 
 /// **Which question of a cone × torus pose was left undecided.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -434,17 +424,10 @@ fn apex_on_torus<T: Decide>(
     band: Band,
 ) -> Result<(Option<ApexContact>, T), ConeTorusRefusal> {
     let [big_r, r] = ring.radii();
-    let q = apex - ring.center();
     let (perp, s, h) = super::torus::off_the_core(apex, ring.center(), ring.axis());
     let off = off_the_tube(big_r, r, (s, h));
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let (sign, _) = decide_across_reported(
-        APEX_ON_TORUS,
-        off,
-        rounding_charge(ring.size() + q.norm()),
-        band,
-    )
-    .map_err(|diag| undecided(KtQuestion::Apex, diag.erased()))?;
+    let sign = decide(ConeTorusRead::ApexOnTorus, Margin::of(off), band)
+        .map_err(|diag| undecided(KtQuestion::Apex, diag.erased()))?;
     if sign != Sign::Zero {
         return Ok((None, off.abs()));
     }

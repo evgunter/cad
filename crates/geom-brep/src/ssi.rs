@@ -1530,6 +1530,9 @@ impl SsiError {
                 question: TorusQuestion::Gap,
                 diag,
             } => pair.tangent().decision().escalated(diag),
+            TorusPoseRefusal::Size { .. } => Self::UnsupportedCertificate {
+                what: "the torus pair stands farther apart than the representation carries",
+            },
         }
     }
 
@@ -1565,7 +1568,6 @@ impl SsiError {
         use crate::pair_section::ConeDecision;
         let tangency = [
             ConeDecision::SphereTangency.erased(),
-            ConeDecision::SphereTangency.floor().erased(),
             crate::pair_section::ruling::RulingRead::Tangency.erased(),
         ];
         match refusal {

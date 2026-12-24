@@ -2,13 +2,13 @@
 id: world-difference-chains-exceed-the-admission-floor-at-the-diagonal
 kind: issue
 title: Ten decision sites' f64 chains start from a world-coordinate difference and exceed the admission floor at the box diagonal: is the floor's count re-weighed, or is each re-posed?
-status: open
+status: closed
 opened: 2026-12-12
 priority: P1
 cost: H
 parent: site-rounding-charges-owed-a-re-posing
 refs: [8299, 9010]
-design: true
+closed: 2026-12-24
 ---
 
 
@@ -118,3 +118,28 @@ projection and a norm is past that at every one of these sites. So:
 
 This row states the question. It answers none of it, and the ten
 charges stay as main has them until it is answered.
+
+## Closed
+
+Answered by PR 9580: the floor is a distance budget of 32 u·D at the
+box's diagonal, so a chain fits where its family's interval test holds
+it. Worst seen, in u·D, at 1e-9, 1e-6 and the least ε, by `geom_brep::admission_family_rows`,
+`curve_pair::pose::window`'s row and `profile::admission_family_rows`:
+
+| site | worst | |
+|---|---|---|
+| `torus::sphere_gap` | 22.0 | charge gone |
+| the coaxial tube | 14.9 | charge gone; the pose reads its lengths as sizes, so past the range it refuses `TorusPoseRefusal::Size` |
+| `cones::against_sphere` (four reads) | 18.2 | charge gone |
+| `cone_torus::apex_on_torus` | 20.4 | charge gone |
+| the circle's meridian deviation, by a meridian | 2.3 | charge gone |
+| `RuledCylinders`' discriminant and slope | 5.1 | charges gone |
+| `seg::segment_clear_of_circle` | 7.7 | charge gone |
+| `Window::along_b`'s skew | under 0.1 | charge gone; the parameter's `2ε·abs(m)` stays |
+| `solid_contain`'s torus root slack | 1,670 | kept |
+| `reach_margin`'s incidence | past 250 | kept |
+
+The two kept are
+`solid-contains-torus-roots-and-reach-incidence-divide-by-what-may-vanish`.
+The gap that the ruled cylinders are read off is
+`two-crossing-cylinders-gap-rounds-over-their-axes-sine`.
