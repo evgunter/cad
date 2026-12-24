@@ -28,6 +28,11 @@ All four now refuse at `SelfGap` for a rest. At 1e-9 and 1e-6 all four hold.
 
 The band's edge, `10 ε`, is 1.37e-11, inside each bracket.
 
+**Later the same day, on main `5ab24b01fe`,** all four asks refuse by
+`Budget { stop: RunFloor }` instead, which carries no bracket. The rests are the
+same but for the second ask's, now 34v1 and not 29v1. The
+table and what follows are of the earlier reading, on `b3354a4a25`.
+
 **The edges are well clear.** Measured at `f64` on the stored curves, each point
 projected onto the wall's net: each leaves the wall at 45°, its distance 0.7071 of
 its length from the shared corner.

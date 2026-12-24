@@ -10,8 +10,8 @@ use std::collections::BTreeSet;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 use profile::{ProfileLoop, RawLoop as _, SketchPlane};
 use topo::clearance::{
-    BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, EngineRefusal, SharedCell, Side,
-    StrangerPart, Sweep, Which,
+    BoundVerdict, Budgets, CellBudget, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, EngineRefusal,
+    SharedCell, Side, StrangerPart, Sweep, Which,
 };
 use topo::{AtRestBody, Body, EdgeKey, FaceKey, FinishedBody as _, LoopBoundary};
 
@@ -41,17 +41,25 @@ fn edges_of(body: &Body<f64>, f: FaceKey) -> BTreeSet<EdgeKey> {
         .collect()
 }
 
-/// **Refused for the rest of an edge that leaves the shared cut at its corner**,
-/// the bracket of its distance from the wall astride the band's edge.
+/// **Refused for the rest of an edge that leaves the shared cut at its corner**:
+/// its distance from the wall not decided against the band at the cutter's floor
+/// (`RunFloor`), or left with a bracket astride the band's edge.
 ///
 /// The edge itself leaves the wall at 45°: measured on the stored curves its
 /// distance is 0.707 of its length, so it is past the band `2·10⁻¹¹` along and
 /// goes on. Its rest is asked from where its head was last shown within `11 ε`,
 /// and is owed `10 ε`. The edge is a spline of some 1,650 control points, whose
-/// distance is bracketed `4.4·10⁻¹²` wide there, three times the ε between the
+/// distance was bracketed `4.4·10⁻¹²` wide there, three times the ε between the
 /// two
 /// (`work/embed/a-rests-head-on-a-finely-fitted-spline-stops-inside-the-band.md`).
 fn by_an_edges_rest<W>(verdict: &BoundVerdict<W>, band: Band) -> bool {
+    if let BoundVerdict::Refused(EngineRefusal::Budget {
+        stop: CellBudget::RunFloor { stranger, .. },
+        ..
+    }) = verdict
+    {
+        return matches!(stranger, StrangerPart::Rest(_));
+    }
     let BoundVerdict::Refused(
         EngineRefusal::BracketBudget {
             predicate,
@@ -88,8 +96,9 @@ fn by_an_edges_rest<W>(verdict: &BoundVerdict<W>, band: Band) -> bool {
 /// **The least ε.** The cells of every ask clear there too, in as many splits.
 /// What is asked beside what the two faces share may still refuse, naming the
 /// rest of an edge of the plane that leaves their cut at a corner
-/// ([`by_an_edges_rest`]). On 2026-12-24 all four asks did: the first as built by
-/// `BracketBudget`, the second as built and both turned by `BandGap`.
+/// ([`by_an_edges_rest`]). On 2026-12-24 all four asks did, by `RunFloor`; earlier
+/// that day, on an older reading of the distance, one by `BracketBudget` and three
+/// by `BandGap`.
 ///
 /// The two walls along `x` are not asked: they refuse where the cut reaches
 /// the loft's end.
