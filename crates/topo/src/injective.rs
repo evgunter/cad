@@ -245,34 +245,48 @@
 //! the face's rows in the chart, with no slack
 //! ([`SphereChain::places_off`], whose premise is more than P).
 //!
-//! **A corner at a listed vertex.** A separator concedes once more, at
-//! a vertex it lists ([`On`]): a corner presented there ([`Zero::Point`]).
+//! **A corner at a listed vertex.** A separator concedes once more, at a
+//! vertex it lists ([`On`]): a corner presented there ([`Zero::Point`]).
 //! A shared vertex lies on each of its faces' carriers only to within its
 //! residual, so the corner a face presents at it may sit off the vertex's
 //! stored point, off the carrier and within it, and so off a separator
 //! built on that point. Under a plane or a sphere (a plane through the
-//! shared cell or through a shared vertex alone, or a conic's own plane or
-//! sphere listing its arcs' ends, [`planes_through`]) the corner is read
-//! zero by `ψ`'s value at the corner as presented, over `|∇ψ|`, decided
-//! within ε ([`sign_on`]); or, where a plane face's corner is spelled
-//! from the cell a plane separator holds by its construction (a line
-//! edge's end, or the stored vertex), in parts, its offset off the face
-//! check 5's or check 3's decision within ε; or, under the plane through
-//! the vertex at a corner spelled from the shared edge's end, the edge's
-//! end pin and check 5's residual as recorded, summed and decided once at
-//! the band ([`corner_on_its_anchor`]). Never by membership: DESIGN's "A side, and
+//! shared cell or through a shared vertex alone, or a conic's own plane
+//! or sphere listing its arcs' ends, [`planes_through`]) the corner is
+//! read zero by `ψ`'s value at the corner as presented, over `|∇ψ|`,
+//! decided within ε ([`sign_on`]), and under a plane through the vertex's
+//! stored point by the corner's slide along its face off that point as
+//! well, within ε, of which a plane steep to the slide sees little. The
+//! two are apart, as tier 3 decides them, so on a finished body the
+//! corner may be about 1.41ε from the vertex: ε along the face, by the
+//! edge's end pin, and ε square to it, by the vertex's own check. That
+//! bounds where the corner is, and not where the faces meet, which is
+//! below. Or, where a plane face's corner is spelled from the cell a
+//! plane separator holds by its construction (a line edge's end, or the
+//! stored vertex), in parts, its offset off the face check 5's or check
+//! 3's decision within ε; or, under the plane through the vertex at a
+//! corner spelled from the shared edge's end, the edge's end pin and
+//! check 5's residual as recorded, summed and decided once at the band
+//! ([`corner_on_its_anchor`]). Never by membership: DESIGN's "A side, and
 //! the order it is read at", in which order zero is among the lower
 //! orders. Each piece leaves its corner by a decided sign, so it lies on
 //! its side of the separator but where it dips across by at most the
-//! corner's own offset, within ε at every member. Two faces may then
-//! meet unread only within a slab no deeper than ε off the separator,
-//! about the presented corner, held
-//! within ε on its own and not summed with the vertex's residual; along
-//! the separator it reaches no farther than ε over the lesser departure
-//! sine from that corner. The one exception is the sliver past a plane
-//! face's unspelled rim, below, which lies deeper near the vertex. The vertex must still be listed, or held to the
-//! band: that is what puts the corner's zero on a cell the pair shares,
-//! so that a common point on both zero sets is on the shared cell
+//! corner's own offset, within ε at every member. Two faces may then meet
+//! unread only within a slab no deeper than ε off the separator, about
+//! the presented corner, held within ε on its own and not summed with the
+//! vertex's residual; along the separator it reaches no farther than ε
+//! over the lesser departure sine from that corner. Between two planes a
+//! small angle apart that is far: a lift of ε moves their common line off
+//! the vertex by ε over the angle's sine, and the faces may share a run
+//! of it there
+//! (`a_lift_within_eps_may_leave_a_common_run_far_along_a_shallow_angle`).
+//! A corner cut in two ([`present_cut_corner`]) is conceded this at each
+//! piece's own corner, under that piece pair's separator, the lesser sine
+//! being that of the leaned axis or the cut ray. The one exception is the
+//! sliver past a plane face's unspelled rim, below, which lies deeper
+//! near the vertex. The vertex must still be listed, or held to the band:
+//! that is what puts the corner's zero on a cell the pair shares, so that
+//! a common point on both zero sets is on the shared cell
 //! ([`read_apart`]'s argument), and a corner at a vertex the separator
 //! does not list is read nowhere, however near it lies.
 //!
@@ -394,7 +408,7 @@ use geom_core::UnitVec3;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom::{Curve3, Surface};
-use geom_brep::PolygonOrientation;
+use geom_brep::{PolygonOrientation, RunEdge};
 use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::{Band, Bounds, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
 
@@ -770,7 +784,7 @@ pub(crate) struct Rim {
     pub(crate) key: EdgeKey,
     /// The carrier and its parameter span; `None` for null scaffolding,
     /// whose locus is its vertex.
-    pub(crate) arc: Option<(Curve3<Interval>, (Interval, Interval))>,
+    pub(crate) arc: Option<RunEdge<Interval>>,
     /// The carrier as the body stores it, where the body's scalar is a
     /// point scalar (`f64`): the claim its lift encloses. Two edges whose
     /// stored carriers are one conic as values ([`one_stated_conic`]: two
@@ -896,7 +910,40 @@ impl Clone for PlaneImage {
     }
 }
 
+/// An edge of a row, from the curve and span a fixture hands back.
+#[cfg(test)]
+pub(crate) fn run_edge(
+    (carrier, span): (Curve3<Interval>, (Interval, Interval)),
+) -> RunEdge<Interval> {
+    RunEdge::new(carrier, span)
+}
+
 impl Rim {
+    /// The carrier and its span ([`Self::arc`]).
+    pub(crate) fn over(&self) -> Option<(&Curve3<Interval>, &(Interval, Interval))> {
+        self.arc.as_ref().map(RunEdge::parts)
+    }
+
+    /// [`Self::over`], owned, for a row that builds another edge of it.
+    #[cfg(test)]
+    pub(crate) fn curve_and_span(&self) -> Option<(Curve3<Interval>, (Interval, Interval))> {
+        self.over().map(|(carrier, span)| (carrier.clone(), *span))
+    }
+
+    /// This rim's edge replaced by what `change` makes of its curve and
+    /// span, for a row.
+    #[cfg(test)]
+    pub(crate) fn recut(
+        &mut self,
+        change: impl FnOnce(&mut Curve3<Interval>, &mut (Interval, Interval)),
+    ) {
+        let Some((mut carrier, mut span)) = self.curve_and_span() else {
+            unreachable!("a row recuts a rim with an edge")
+        };
+        change(&mut carrier, &mut span);
+        self.arc = Some(RunEdge::new(carrier, span));
+    }
+
     /// A rim of no edge, for the rows to fill: no carrier, no uses, no
     /// pair reading. The one spelling of the rows' defaults.
     #[cfg(test)]
@@ -921,7 +968,7 @@ impl Rim {
         &self,
         frame: &geom::Frame<Interval>,
     ) -> Option<[Point2<Interval>; 2]> {
-        let (carrier, (t0, t1)) = self.arc.as_ref().filter(|(c, _)| !c.is_curved())?;
+        let (carrier, (t0, t1)) = self.over().filter(|(c, _)| !c.is_curved())?;
         Some([
             plane_point(frame, carrier.eval(*t0), self.pair_chart[0]),
             plane_point(frame, carrier.eval(*t1), self.pair_chart[1]),
@@ -1338,7 +1385,7 @@ impl Facts {
                 .iter()
                 .filter_map(|e| {
                     let run = lever(kept.edge_run(face, e.key)?)?;
-                    let (carrier, _) = e.arc.as_ref()?;
+                    let (carrier, _) = e.over()?;
                     Some((e.key, Self::raised(run, rim.as_ref(), carrier)))
                 })
                 .collect(),
@@ -1442,7 +1489,7 @@ impl Boundary {
         edges
             .iter()
             .map(|e| {
-                let (carrier, span) = e.arc.as_ref()?;
+                let (carrier, span) = e.over()?;
                 Some((carrier.clone(), *span, e.uses.len()))
             })
             .collect()
@@ -1463,7 +1510,7 @@ impl Boundary {
     pub(crate) fn with_runs(mut self) -> Self {
         let stations = geom_brep::BoundaryStations::of_boundary(
             self.edges.iter().filter_map(|e| {
-                let (carrier, span) = e.arc.as_ref()?;
+                let (carrier, span) = e.over()?;
                 Some((carrier, *span))
             }),
             self.vertices.values().copied(),
@@ -1476,7 +1523,7 @@ impl Boundary {
                 .edges
                 .iter()
                 .filter_map(|e| {
-                    let (carrier, span) = e.arc.as_ref()?;
+                    let (carrier, span) = e.over()?;
                     let run = stations.run_from_edge(carrier, *span);
                     Some((e.key, Facts::raised(run, rim.as_ref(), carrier)))
                 })
@@ -1497,7 +1544,7 @@ impl Boundary {
     pub(crate) fn with_vertex_runs(mut self, vertices: &[VertexKey]) -> Self {
         let stations = geom_brep::BoundaryStations::of_boundary(
             self.edges.iter().filter_map(|e| {
-                let (carrier, span) = e.arc.as_ref()?;
+                let (carrier, span) = e.over()?;
                 Some((carrier, *span))
             }),
             self.vertices.values().copied(),
@@ -1523,6 +1570,18 @@ impl Boundary {
                 .edge_runs
                 .insert(edge, geom_core::test_support::fixture_lever(at(metres)));
         }
+        self
+    }
+
+    /// This fixture with every edge's end pins kept, each read as nothing:
+    /// the row states that tier 3 decided them.
+    pub(crate) fn with_end_pins(mut self) -> Self {
+        let pin = geom_brep::Recorded::stated(at(0.0), geom_brep::DecidedBy::Value);
+        let pins = self.edges.iter().map(|e| (e.key, [pin; 2]));
+        self.facts
+            .get_or_insert_with(Facts::default)
+            .end_pins
+            .extend(pins);
         self
     }
 
@@ -1786,7 +1845,7 @@ impl Local {
             .iter()
             .enumerate()
             .filter(|(_, e)| match &e.arc {
-                Some((carrier, span)) => !ball.clear_of_arc_as(carrier, *span, band),
+                Some(edge) => !ball.clear_of_edge(edge, band),
                 None => e.ends.iter().any(|v| vertices.contains(v)),
             })
             .map(|(i, _)| i)
@@ -2449,7 +2508,7 @@ pub(crate) fn strip(
     faces: (&FacePoses, &FacePoses),
 ) -> Option<Outcome> {
     shared.edges.iter().find_map(|&(i, j)| {
-        let (carrier, _) = x.boundary.edges.get(i)?.arc.as_ref()?;
+        let (carrier, _) = x.boundary.edges.get(i)?.over()?;
         let read = if carrier.is_curved() {
             let (tx, ty) = (x.presented_toward(i), y.presented_toward(j));
             let near = Near {
@@ -2662,7 +2721,7 @@ impl<'c> CarrierLaps<'c> {
     /// An edge's carrier, closed where its ends are one vertex
     /// ([`closed`]); `None` for null scaffolding.
     fn of_rim(e: &'c Rim) -> Option<Self> {
-        let (c, span) = e.arc.as_ref()?;
+        let (c, span) = e.over()?;
         Some(Self::of(
             c,
             (certified_lo(span.0), certified_hi(span.1)),
@@ -4280,7 +4339,7 @@ impl Along {
                 | Surface::Spindle { .. }
         );
         let rims: Vec<&Rim> = edges.iter().filter_map(|&i| b.edges.get(i)).collect();
-        let own = |r: &&Rim| matches!(r.arc, Some((Curve3::Line(_) | Curve3::Circle(_), _)));
+        let own = |r: &&Rim| matches!(r.over(), Some((Curve3::Line(_) | Curve3::Circle(_), _)));
         Self {
             edges: rims.iter().map(|r| r.key).collect(),
             vertex: None,
@@ -4328,7 +4387,7 @@ impl Along {
         let periodic = b
             .edges
             .get(edge)
-            .is_some_and(|r| r.arc.as_ref().is_some_and(|(c, _)| is_conic(c)));
+            .is_some_and(|r| r.over().is_some_and(|(c, _)| is_conic(c)));
         Self {
             params: if of.whole {
                 params().map(|t| Params {
@@ -4440,7 +4499,7 @@ impl Along {
 /// enclosure ([`Use::image`]), which holds the image's own end. `None`
 /// for anything else.
 fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
-    let (_, (t0, t1)) = rim.arc.as_ref()?;
+    let (_, (t0, t1)) = rim.over()?;
     let (u, iso) = affine_line(rim)?;
     let [p, q] = u.image?;
     let (i0, i1) = (iso.moving(p), iso.moving(q));
@@ -4489,7 +4548,7 @@ fn run_params(
     v: VertexKey,
     share: f64,
 ) -> Option<(f64, f64)> {
-    let (line, (t0, t1)) = rim.arc.as_ref()?;
+    let (line, (t0, t1)) = rim.over()?;
     let start = rim.ends[0] == v;
     if let Surface::Plane { .. } = surface {
         let (tv, tf) = if start { (*t0, *t1) } else { (*t1, *t0) };
@@ -5053,6 +5112,31 @@ impl<'a> Presented<'a> {
         self.image((x, x), (y, y))
     }
 
+    /// **How far the corner of two sides is from `q` along the face there**,
+    /// less what is square to it; the whole distance where the chart has no
+    /// normal, at an apex or a pole. On a plane it is summed in the frame,
+    /// from the frame's origin off `q`, so a body far from the world's
+    /// origin loses no digits to its place.
+    fn slid_from(&self, s: Side, t: Side, q: Point3<Interval>) -> Interval {
+        let (xs, ys) = Side::by_axis(s, t);
+        let (u, v) = self.chart(at(self.bound(xs)), at(self.bound(ys)));
+        if let Surface::Plane { frame } = self.surface {
+            let off = frame.origin() - q;
+            let (a, b) = (frame.u_ref(), frame.v_ref());
+            return ((off.dot(a) + u).powi(2) + (off.dot(b) + v).powi(2)).sqrt();
+        }
+        let off = self.corner(s, t) - q;
+        let jet = self.surface.jet(u, v);
+        let n = jet.du.cross(jet.dv);
+        let n = n * (at(1.0) / n.norm());
+        let slid = (off - n * off.dot(n)).norm();
+        if slid.is_certified() && Real::is_bounded(slid) {
+            slid
+        } else {
+            off.norm()
+        }
+    }
+
     /// **The chart's derivative across side `s` over the rectangle,
     /// turned into it**: the direction the face leaves `s` in, which
     /// [`sign_on`] reads a zero side's departure along.
@@ -5247,6 +5331,41 @@ fn left_turn<T: core::ops::Neg<Output = T>>([x, y]: [T; 2]) -> [T; 2] {
 /// on the side its loop's `orientation` puts the face.
 fn toward_face(tau: [Interval; 2], orientation: PolygonOrientation) -> [Interval; 2] {
     left_turn(tau).map(|x| orientation.to_interior(x))
+}
+
+/// **The normal into its face of the edge `r` of `b`, used as `u`, at its
+/// end `v`**, where it leaves `v` along `away` in the chart: `away` turned
+/// the way the edge is traversed ([`toward_face`]), which is the use's own
+/// direction's question and not the edge's parameter's.
+fn into_face(r: &Rim, u: &Use, v: VertexKey, away: [Interval; 2], b: &Boundary) -> [Interval; 2] {
+    let leaves = r.ends[usize::from(!u.plus)] == v;
+    let along = if leaves { away } else { away.map(|x| -x) };
+    toward_face(along, b.orientation())
+}
+
+/// A direction of a plane's chart, over its length.
+fn unit_chart(w: [Interval; 2]) -> [Interval; 2] {
+    let l = (w[0].powi(2) + w[1].powi(2)).sqrt();
+    [w[0] / l, w[1] / l]
+}
+
+/// **The ray into a plane's corner that cuts it in two**: the sum of the
+/// unit directions `of`, over its length, where it is decided to stand on
+/// the face side of both edges, whose `normals` point into the face; `None`
+/// where it is not. Each is a side read by sign
+/// ([`enclosure_sign_as`]) at [`InjectiveRead::Corner`], the edge touching
+/// the line along the ray at the vertex alone.
+fn ray_between(of: [[Interval; 2]; 2], normals: [[Interval; 2]; 2]) -> Option<[Interval; 2]> {
+    let [p, q] = of.map(unit_chart);
+    let ray = [p[0] + q[0], p[1] + q[1]];
+    normals
+        .iter()
+        .all(|&n| {
+            let n = unit_chart(n);
+            enclosure_sign_as(ray[0] * n[0] + ray[1] * n[1], InjectiveRead::Corner)
+                == Some(Sign::Positive)
+        })
+        .then(|| unit_chart(ray))
 }
 
 /// A half-edge's coordinate line at one of its ends ([`corner_cut`]):
@@ -8678,8 +8797,7 @@ fn posed_use(surface: &Surface<Interval>, rim: &Rim, u: &Use, band: Band) -> Use
         iso: None,
         curve: None,
     };
-    let Some((carrier, (t0, t1))) = rim.arc.as_ref().filter(|(c, _)| c.as_circle().is_some())
-    else {
+    let Some((carrier, (t0, t1))) = rim.over().filter(|(c, _)| c.as_circle().is_some()) else {
         return none;
     };
     let got = geom_brep::chart_pcurve_over(carrier, *t0, *t1, surface, band);
@@ -8783,7 +8901,7 @@ fn posed_extent(
 ) -> Option<[(f64, f64); 2]> {
     let order = b.walk_alone()?;
     for &(i, _) in order {
-        let (carrier, _) = b.edges.get(i)?.arc.as_ref()?;
+        let (carrier, _) = b.edges.get(i)?.over()?;
         if !on_sphere(carrier, frame.origin(), radius) {
             return None;
         }
@@ -8799,7 +8917,7 @@ fn posed_extent(
     let mut corners: Vec<(Interval, Interval)> = Vec::new();
     let mut prev: Option<(f64, f64)> = None;
     for &(i, plus) in order {
-        let (carrier, (t0, t1)) = b.edges.get(i)?.arc.as_ref()?;
+        let (carrier, (t0, t1)) = b.edges.get(i)?.over()?;
         let mut pieces = pieces_of((certified_lo(*t0), certified_hi(*t1)), PIECES);
         if !plus {
             pieces.reverse();
@@ -9095,7 +9213,7 @@ fn pose_circles(
     let mut out: Vec<(Vec<usize>, Vec3<Interval>, Vec3<Interval>)> = Vec::new();
     for i in edges {
         let Some(e) = b.edges.get(i) else { continue };
-        let Some(c) = e.arc.as_ref().and_then(|(c, _)| c.as_circle()) else {
+        let Some(c) = e.over().and_then(|(c, _)| c.as_circle()) else {
             continue;
         };
         if seam(e) || !is_curved(surface, e) {
@@ -10106,7 +10224,7 @@ fn zero_of(
                     .find(|&i| {
                         b.edges.get(i).is_some_and(|e| {
                             e.ends.contains(v)
-                                && match e.arc {
+                                && match e.over() {
                                     Some((Curve3::Line(_), _)) => !circle,
                                     Some((Curve3::Circle(_), _)) => circle,
                                     _ => false,
@@ -10328,7 +10446,7 @@ fn present_plane<'a>(
     type End = (Point2<Interval>, Interval);
     let segment = |ei: usize| -> Result<(End, End), Unpresented> {
         let e = b.edges.get(ei).ok_or(Unpresented::Local(None))?;
-        let (Some([p, q]), Some((_, (t0, t1)))) = (e.plane_chart(&frame), e.arc.as_ref()) else {
+        let (Some([p, q]), Some((_, (t0, t1)))) = (e.plane_chart(&frame), e.over()) else {
             return Err(unread(ei, near_edges));
         };
         let [u] = e.uses.as_slice() else {
@@ -10694,10 +10812,6 @@ fn present_plane<'a>(
             on2: (v2, w2),
         } = two_edges(e1, e2, vtx)?;
         let length = |w: [Interval; 2]| (w[0].powi(2) + w[1].powi(2)).sqrt();
-        let unit = |w: [Interval; 2]| {
-            let l = length(w);
-            [w[0] / l, w[1] / l]
-        };
         // The shared cell holds its edges' ends, so the vertex is shared
         // where either of the corner's edges is.
         let vertex_shared =
@@ -10849,22 +10963,13 @@ fn present_plane<'a>(
         // there it is `Structural`, whatever the pair shares; a cell off
         // the vertex may be split to one holding one edge, which is read
         // alone, so there it is `Local`.
-        let ray = if acute {
-            let (t1, t2) = (unit(a), unit(bv));
-            [t1[0] + t2[0], t1[1] + t2[1]]
-        } else {
-            let (u1, u2) = (unit(n1), unit(n2));
-            [u1[0] + u2[0], u1[1] + u2[1]]
-        };
-        let ray_inside = |n: [Interval; 2]| leans_in(lean(ray, unit(n)));
-        if !(ray_inside(n1) && ray_inside(n2)) {
+        let Some(ray) = ray_between(if acute { [a, bv] } else { [n1, n2] }, [n1, n2]) else {
             return Err(if piece.holds(vtx) {
                 Unpresented::Structural(Stuck::at(vtx))
             } else {
                 Unpresented::Local(None)
             });
-        }
-        let ray = unit(ray);
+        };
         if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
             return Err(Unpresented::Local(None));
         }
@@ -11800,7 +11905,7 @@ fn chart_curve(surface: &Surface<Interval>, rim: &Rim, u: &Use, band: Band) -> O
 /// rim ([`PlaneImage`]), so what it holds of its pieces
 /// ([`ChartCurve::holding`]) serves every cell after.
 fn plane_curve(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<ChartCurve> {
-    let (carrier, span) = rim.arc.as_ref().filter(|(c, _)| c.is_curved())?;
+    let (carrier, span) = rim.over().filter(|(c, _)| c.is_curved())?;
     let Surface::Plane { frame } = *surface else {
         return None;
     };
@@ -11840,7 +11945,7 @@ fn curved_wall(surface: &Surface<Interval>, b: &Boundary, i: usize) -> bool {
 /// a line; on a chart, an image that is no coordinate line.
 fn is_curved(surface: &Surface<Interval>, rim: &Rim) -> bool {
     match surface {
-        Surface::Plane { .. } => rim.arc.as_ref().is_none_or(|(c, _)| c.is_curved()),
+        Surface::Plane { .. } => rim.over().is_none_or(|(c, _)| c.is_curved()),
         _ => rim.uses.iter().any(|u| u.iso.is_none()),
     }
 }
@@ -12851,7 +12956,7 @@ fn present_curved_as<'a>(
         return Err(unread(ei, near_edges));
     };
     let chart = form.chart().clone();
-    let Some((carrier, span)) = e.arc.as_ref() else {
+    let Some((carrier, span)) = e.over() else {
         return Err(Unpresented::Local(None));
     };
     let (t0, t1) = (certified_lo(span.0), certified_hi(span.1));
@@ -13078,7 +13183,7 @@ fn next_image(
     run: GraphRun,
     band: Band,
 ) -> Option<Box<NextImage>> {
-    let (_, span) = o.arc.as_ref().filter(|(c, _)| c.is_curved())?;
+    let (_, span) = o.over().filter(|(c, _)| c.is_curved())?;
     let form = form_of(surface, o, band)?;
     Some(Box::new(NextImage {
         form,
@@ -13757,7 +13862,7 @@ fn wall_paths(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<Vec<
     if rim.uses.is_empty() {
         return None;
     }
-    let (carrier, span) = rim.arc.as_ref()?;
+    let (carrier, span) = rim.over()?;
     let segment = |p: [Interval; 2], q: [Interval; 2]| (ChartCurve::segment(p, q), (0.0, 1.0));
     rim.uses
         .iter()
@@ -14078,7 +14183,7 @@ fn present_wall<'a>(
         return Err(unread(ei, near_edges));
     };
     let w = image.wall;
-    let Some((_, span)) = e.arc.as_ref() else {
+    let Some((_, span)) = e.over() else {
         return Err(Unpresented::Local(None));
     };
     let (t0, t1) = (certified_lo(span.0), certified_hi(span.1));
@@ -14303,7 +14408,7 @@ fn present_walls<'a>(
     let Some(image) = WallImage::of(piece.surface, we) else {
         return Err(Unpresented::Local(None));
     };
-    let (Some((_, se)), Some((_, so))) = (e.arc.as_ref(), o.arc.as_ref()) else {
+    let (Some((_, se)), Some((_, so))) = (e.over(), o.over()) else {
         return Err(Unpresented::Local(None));
     };
     let span = |s: &(Interval, Interval)| (certified_lo(s.0), certified_hi(s.1));
@@ -14482,10 +14587,7 @@ fn walls_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
 
 /// Whether an edge's carrier is a conic: a circle or an ellipse.
 fn conic_arc(r: &Rim) -> bool {
-    matches!(
-        r.arc.as_ref(),
-        Some((Curve3::Circle(_) | Curve3::Ellipse(_), _))
-    )
+    matches!(r.over(), Some((Curve3::Circle(_) | Curve3::Ellipse(_), _)))
 }
 
 /// **An edge's span is less than a turn of its parameter**: no whole
@@ -14493,7 +14595,7 @@ fn conic_arc(r: &Rim) -> bool {
 /// over a turn is not under one, and a span that is no number is not
 /// either. What [`alone_run`] and [`walls_run`] ask of a run's other edge.
 fn under_a_turn(r: &Rim) -> bool {
-    r.arc.as_ref().is_some_and(|(_, (t0, t1))| {
+    r.over().is_some_and(|(_, (t0, t1))| {
         let (lo, hi) = (certified_lo(*t0), certified_hi(*t1));
         lo.is_finite() && hi.is_finite() && !whole_turn(lo, hi)
     })
@@ -14517,8 +14619,7 @@ fn wedge_advances(piece: &Piece<'_>, c: Corner, band: Band) -> Option<bool> {
     let mut decided = true;
     for i in [c.read, c.other] {
         let r = piece.boundary.edges.get(i)?;
-        let ([u], Some((_, span)), Some(end)) =
-            (r.uses.as_slice(), r.arc.as_ref(), End::of(r, c.vertex))
+        let ([u], Some((_, span)), Some(end)) = (r.uses.as_slice(), r.over(), End::of(r, c.vertex))
         else {
             return None;
         };
@@ -14879,7 +14980,7 @@ fn join_of(
 ) -> Option<Corner> {
     let e = b.edges.get(ei)?;
     let v = vertex_alone(near_edges, near_vertices)?;
-    let conic = matches!(e.arc, Some((Curve3::Circle(_) | Curve3::Ellipse(_), _)));
+    let conic = matches!(e.over(), Some((Curve3::Circle(_) | Curve3::Ellipse(_), _)));
     (e.ends == [v, v] && conic && join_smooth(surface, e, band)).then_some(Corner {
         vertex: v,
         read: ei,
@@ -14902,7 +15003,7 @@ fn join_of(
 /// The closed form continued past its end then runs on as its start
 /// does, which [`join_of`]'s reading reads it as.
 fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
-    let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.arc.as_ref()) else {
+    let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.over()) else {
         return false;
     };
     let Some(chart) = chart_curve(surface, e, u, band) else {
@@ -15721,7 +15822,7 @@ fn plane_line(s: &Surface<Interval>, e: &Rim, o: &Rim, whole: bool, band: Band) 
 /// [`quadrant_first`], [`present_plane_corner`]), where it is
 /// [`is_curved`]'s negation for an edge with a carrier.
 fn line_edge(r: &Rim) -> bool {
-    r.arc.as_ref().is_some_and(|(k, _)| !k.is_curved())
+    r.over().is_some_and(|(k, _)| !k.is_curved())
 }
 
 /// **Whether a curve beside a straight edge is one a line corner reads**:
@@ -15855,7 +15956,7 @@ fn one_conic_read(e: &Rim, o: &Rim) -> Option<bool> {
     {
         return Some(true);
     }
-    let (Some((ce, _)), Some((co, _))) = (e.arc.as_ref(), o.arc.as_ref()) else {
+    let (Some((ce, _)), Some((co, _))) = (e.over(), o.over()) else {
         return Some(false);
     };
     let (Some(a), Some(b)) = (ce.conic(), co.conic()) else {
@@ -15899,7 +16000,7 @@ fn one_stated_conic(e: &Curve3<f64>, o: &Curve3<f64>) -> bool {
 /// `o` does not lie back over `e`, and the two meet only at their common
 /// ends.
 fn continues(e: &Rim, o: &Rim, v: VertexKey) -> bool {
-    let (Some((_, se)), Some((_, so))) = (e.arc.as_ref(), o.arc.as_ref()) else {
+    let (Some((_, se)), Some((_, so))) = (e.over(), o.over()) else {
         return false;
     };
     if o.uses.len() != 1 || !one_conic(e, o) || closed(e) || closed(o) {
@@ -16010,7 +16111,7 @@ fn lies_back(e: &Rim, o: &Rim, v: VertexKey) -> bool {
 /// [`lies_back`], [`alone_run`]) decides only a certified product.
 fn away_product(e: &Rim, o: &Rim, v: VertexKey) -> Option<Interval> {
     let away = |r: &Rim| {
-        let (c, span) = r.arc.as_ref()?;
+        let (c, span) = r.over()?;
         let end = End::of(r, v)?;
         let d = c.deriv(end.pick(*span));
         // Turned only at the end: a product by one is no exact identity
@@ -17074,8 +17175,7 @@ fn chart_line(surface: &Surface<Interval>, b: &Boundary, e: &Rim) -> Option<Char
     let &Surface::Plane { frame } = surface else {
         return None;
     };
-    let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.arc.as_ref().filter(|_| line_edge(e)))
-    else {
+    let ([u], Some((_, (t0, t1)))) = (e.uses.as_slice(), e.over().filter(|_| line_edge(e))) else {
         return None;
     };
     let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
@@ -17205,7 +17305,7 @@ fn present_plane_corner<'a>(
             axes,
         }),
         Some((_, span)),
-    ) = (chart_line(surface, b, e), o.arc.as_ref())
+    ) = (chart_line(surface, b, e), o.over())
     else {
         return Err(Unpresented::Local(None));
     };
@@ -17546,7 +17646,7 @@ fn chord_on(
     if w == c.read {
         return None;
     }
-    let (line, (t0, t1)) = rim.arc.as_ref().filter(|(k, _)| !k.is_curved())?;
+    let (line, (t0, t1)) = rim.over().filter(|(k, _)| !k.is_curved())?;
     let len = (a[0].powi(2) + a[1].powi(2)).sqrt();
     // A point's frame coordinates in metres: along `E` from `p`, and off
     // its line toward the face.
@@ -17570,7 +17670,7 @@ fn chord_on(
     } else {
         x0
     };
-    let (xe, _) = place(e.arc.as_ref().map(|(l, (s0, s1))| {
+    let (xe, _) = place(e.over().map(|(l, (s0, s1))| {
         let other = End::of(e, c.vertex).map_or(*s0, |end| end.pick((*s1, *s0)));
         l.eval(other)
     })?);
@@ -17729,13 +17829,9 @@ fn present_vertex_corner<'a>(
     ];
     let k = turns_to(periodic, raw, cell_mid);
     let vc = shifted(raw, k);
-    // The face's side of the straight edge, as a chart direction: its
-    // traversal turned a quarter toward the interior, on a plane's chart
-    // as on a cylinder's. Which end the use leaves first is its own
-    // direction's question, not the edge's parameter's.
-    let first = if ue.plus { e.ends[0] } else { e.ends[1] };
-    let tau = if first == v { a } else { a.map(|x| -x) };
-    let n = toward_face(tau, b.orientation());
+    // The face's side of the straight edge, as a chart direction, on a
+    // plane's chart as on a cylinder's.
+    let n = into_face(e, ue, v, a, b);
     // Lengths in the chart's metric at `V`, so the lean below is an
     // angle on the surface, not in the chart's units.
     let jet = surface.jet(vc[0], vc[1]);
@@ -17891,7 +17987,7 @@ fn alone_pair(
 /// presentations).
 fn end_param(r: &Rim, v: VertexKey) -> Option<(End, Interval, (f64, f64))> {
     let end = End::of(r, v)?;
-    let (_, (t0, t1)) = r.arc.as_ref()?;
+    let (_, (t0, t1)) = r.over()?;
     Some((
         end,
         end.pick((*t0, *t1)),
@@ -18026,7 +18122,8 @@ fn curves_lean(
 /// Both tangents are inside `Q`, so the sector between them is under a
 /// straight angle, and the face is it. A second tangent on the first's
 /// other side is a reflex corner: a plane through `V` signs no sector
-/// past a straight angle at first order, at any depth (`Structural`).
+/// past a straight angle whole, at any depth (`Structural`). On a plane it
+/// is read in two pieces ([`cut_apart`]).
 fn present_curves_corner<'a>(
     piece: &Piece<'a>,
     v: VertexKey,
@@ -18102,6 +18199,176 @@ fn present_curves_corner<'a>(
         ],
         band,
     )
+}
+
+/// Why [`present_cut_corner`] cuts no corner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Uncut {
+    /// The face is no plane.
+    Chart,
+    /// Not exactly two edges of the face in the cell end at the vertex, or
+    /// one of them is closed, has more than one use, or has a length between
+    /// its ends that is not certified.
+    Walls,
+    /// Two lines: [`present_plane`] cuts them.
+    Lines,
+    /// A curved edge whose chart image is no conic's.
+    Conic,
+    /// Decided under a straight angle: one quadrant holds it.
+    Convex,
+    /// The two edges may leave the vertex along one ray, a horn or a slit:
+    /// no ray is decided between them, or none stands off the edge whose
+    /// corner is moved by a certified amount.
+    OneRay,
+    /// A quadrant is not presented over this cell: it holds more of the
+    /// face's boundary than the corner, or an edge bends out of its
+    /// quadrant here. A smaller cell about the corner, at this chart point,
+    /// may read it ([`cut_in_a_smaller`]).
+    Reach([f64; 2]),
+}
+
+/// **A plane's corner that is not decided under a straight angle, at a
+/// vertex `V` the pair shares alone, as two pieces**, cut by a ray from
+/// `V` into the face: a rim running on through `V`, a corner straight
+/// only to a rounding, or a reflex one. What it does not cut is named
+/// ([`Uncut`]).
+///
+/// The ray is the sum of the two edges' unit normals into the face at
+/// `V` ([`ray_between`]), which bisects the face's sector there at any
+/// angle. Each piece is the quadrant between it and one edge
+/// ([`quadrant`]): a line is the quadrant's side, and a curve's axis leans
+/// back off its tangent along the ray, so the tangent is inside. It leans
+/// by the narrowest of [`LEANS`] alone, so that pieces not parted here are
+/// parted in no smaller cell.
+///
+/// **Why the two hold the face's part of the cell**, but for a triangle at
+/// `V` (below). Each quadrant's reach is convex, holds the cell and `V`,
+/// and meets no edge of the face but these two; its own edge stays in it
+/// over that reach. Were the two edges to end at `V` itself, let `p` be a
+/// point of the face in the cell, off both quadrants. The segment from `p`
+/// to `V` is in both reaches and, the quadrants being cones at `V`, off
+/// both, so it meets neither edge and reaches `V` inside the face. But at
+/// `V` the face is the sector from one tangent through the ray to the
+/// other, which the two quadrants hold.
+///
+/// **The two edges' ends are each `V` only within ε**, so the cut rays
+/// from them may leave a strip between them that thin. One quadrant's
+/// corner is moved back along its own edge's tangent until its ray is the
+/// other's, so the two hold the strip as well. The corner moved is the one
+/// a separator reads ([`sign_on`]), so the strip is conceded no more than
+/// any corner is. What neither quadrant holds is the triangle between the
+/// two ends and the corner moved, no farther from `V` than its own three
+/// corners are.
+///
+/// **What is lost.** The corner moves by the ends' gap across the ray over
+/// the sine of half the sector, and is then read within ε as any corner is:
+/// ends about ε apart, or nearer than that beside a sector near a full
+/// turn, may leave a pair unread that the two ends alone would not. A
+/// curve's quadrant must hold its start too, within ε of the corner
+/// ([`leaves_line`]), so the corner moved is a line's where there is one,
+/// and else that of the lesser key: what is read does not turn on the order
+/// the edges are stored in.
+///
+/// One plane through `V` signs no sector of a straight angle or more;
+/// each piece is under one, and each piece pair takes its own plane
+/// ([`wedges_apart`]). No bend of a rim is read: a quadrant's own edge is
+/// only kept inside it, so the sines its axes leave a separator at bound
+/// every point of the rim's over the reach.
+fn present_cut_corner<'a>(
+    piece: &Piece<'a>,
+    v: VertexKey,
+    band: Band,
+) -> Result<Presentation<'a>, Uncut> {
+    let (b, surface) = (piece.boundary, piece.surface);
+    if !matches!(surface, Surface::Plane { .. }) {
+        return Err(Uncut::Chart);
+    }
+    // The cell's other edges are the quadrants' to refuse, over their
+    // reach: a smaller cell may hold the corner without them.
+    let at_v = |&i: &usize| b.edges.get(i).is_some_and(|r| r.ends.contains(&v));
+    let walls: Vec<usize> = piece.walls().into_iter().filter(at_v).collect();
+    let (_, walls) = alone_pair(surface, b, piece.whole, &walls, &[], &[v]).ok_or(Uncut::Walls)?;
+    if walls.iter().all(|&i| !curved_wall(surface, b, i)) {
+        return Err(Uncut::Lines);
+    }
+    let dot = |w: [Interval; 2], z: [Interval; 2]| w[0] * z[0] + w[1] * z[1];
+    let cross = |w: [Interval; 2], z: [Interval; 2]| w[0] * z[1] - w[1] * z[0];
+    // An edge at `V`: its chart point there, its direction away, its
+    // normal into the face, its chord, and its leg where it is curved.
+    let arm = |i: usize| {
+        let r = b.edges.get(i).ok_or(Uncut::Walls)?;
+        let [u] = r.uses.as_slice() else {
+            return Err(Uncut::Walls);
+        };
+        let (corner, away, leg) = if is_curved(surface, r) {
+            let chart = chart_curve(surface, r, u, band)
+                .filter(|c| c.harmonic().is_some())
+                .ok_or(Uncut::Conic)?;
+            let (end, t_v, span) = end_param(r, v).ok_or(Uncut::Conic)?;
+            let away = tangent_away(&chart, end, t_v);
+            let leg = Leg {
+                chart,
+                end,
+                t_v,
+                span,
+            };
+            (leg.chart.at(t_v), away, Some(leg))
+        } else {
+            let (away, [near, _]) = straight(surface, r, v).ok_or(Uncut::Conic)?;
+            ([near.x, near.y], away, None)
+        };
+        let away = unit_chart(away);
+        let far = b.vertices.get(&r.ends[usize::from(r.ends[0] == v)]);
+        let (far, near) = far.zip(b.vertices.get(&v)).ok_or(Uncut::Walls)?;
+        let chord = (*far - *near).norm().ends().ok_or(Uncut::Walls)?;
+        Ok((corner, away, into_face(r, u, v, away, b), chord, leg))
+    };
+    let key = |i: usize| b.edges.get(i).map(|r| r.key);
+    let mut arms = [(arm(walls[0])?, walls[0]), (arm(walls[1])?, walls[1])];
+    arms.sort_by_key(|(a, i)| (a.4.is_some(), key(*i)));
+    let [(mut e, first), (f, second)] = arms;
+    let sine = dot(e.2, f.1);
+    let chord = Interval::from_bounds(e.3.lo().min(f.3.lo()), e.3.hi().min(f.3.hi()));
+    if interval_sign_as(sine * chord, InjectiveRead::Corner, band) == Some(Sign::Positive) {
+        return Err(Uncut::Convex);
+    }
+    let ray = ray_between([e.2, f.2], [e.2, f.2]).ok_or(Uncut::OneRay)?;
+    let ray = ray.map(|x| at(mid(x)));
+    // The strip: how far the first edge's ray stands short of the second's,
+    // along the first edge's tangent. Where it does not, the quadrants
+    // overlap already and hold what is between them, so no corner is moved.
+    let gap = [0, 1].map(|k| e.0[k] - f.0[k]);
+    let short = (cross(ray, gap) / cross(ray, e.1)).ends();
+    let back = short.ok_or(Uncut::OneRay)?.hi().max(0.0);
+    e.0 = [0, 1].map(|k| e.0[k] - at(back) * e.1[k]);
+    let half = |(corner, away, _, _, leg): (_, [Interval; 2], _, _, Option<Leg>),
+                walls: [usize; 2]| {
+        let axis = match leg {
+            Some(_) => [0, 1].map(|k| away[k] - at(LEANS[0]) * ray[k]),
+            None => away,
+        };
+        let leg: Vec<Leg> = leg.into_iter().collect();
+        match quadrant(piece, v, &walls, corner, (axis, ray), &leg, band) {
+            Ok(Presentation::Of(p)) => Ok(p),
+            _ => Err(Uncut::Reach(corner.map(mid))),
+        }
+    };
+    let own = half(e, [first, second])?;
+    Ok(Presentation::Pair(own, half(f, [second, first])?))
+}
+
+/// **Whether a smaller cell about the vertex `v` cuts the corner this cell
+/// does not** ([`Uncut::Reach`]): the cell about `v` reaching the band's
+/// width from it cuts it. A cell inside one that is cut is cut as well, so
+/// where that one is not no wider cell is, and what the quadrants refuse is
+/// the corner's own: a rim so wide that its end is not read within ε, or a
+/// sector so near a full turn that its two rims stand in each other's
+/// quadrant. Splitting for such a corner would never end.
+fn cut_in_a_smaller(piece: &Piece<'_>, v: VertexKey, corner: [f64; 2], band: Band) -> bool {
+    let [u, w] = corner.map(|c| (c - band.escalate(), c + band.escalate()));
+    let ball = chart_ball(piece.surface, u, w);
+    let local = Local::of(piece.boundary, ball, band);
+    present_cut_corner(&piece.grown((u, w), &local, ball), v, band).is_ok()
 }
 
 /// **A notch's second piece** ([`present_notch`]): the quadrant at the
@@ -18333,7 +18600,9 @@ struct Leg {
 /// - [`notch_wedge`], at a notch whose shared edge `E` is a wall but
 ///   not a leg (`legs = [Econt, O]`, `walls = [E, O]`): `E` lies in `R`
 ///   off `Q`, so the argument below is not this caller's, and
-///   [`present_notch`] argues its own cover from what `Q` guarantees.
+///   [`present_notch`] argues its own cover from what `Q` guarantees;
+/// - [`present_cut_corner`], at a plane's corner cut in two, which takes
+///   [`quadrant`] at one lean for each piece and argues their cover.
 ///
 /// **What `Q` guarantees, to every caller:**
 /// `R` is the cell's affine hull widened to hold `V`, and across `V`'s
@@ -19012,7 +19281,7 @@ fn lens_leaves(
     band: Band,
 ) -> Result<(), Unpresented> {
     let unread = || Unpresented::Local(None);
-    let (carrier, span) = o.arc.as_ref().ok_or_else(unread)?;
+    let (carrier, span) = o.over().ok_or_else(unread)?;
     let span = (certified_lo(span.0), certified_hi(span.1));
     let periodic = match reach.map {
         Map::Chart => periodic_axes(reach.surface),
@@ -19110,7 +19379,7 @@ fn lens_graph(
         return None;
     };
     let h = u.curve.clone()?;
-    let (_, span) = e.arc.as_ref()?;
+    let (_, span) = e.over()?;
     // The curve's far end is its other end from the one read through the
     // vertex: at a lens closed at one vertex, `V` again, a turn on.
     let far = far_end(e, th.corner.vertex)?;
@@ -20556,7 +20825,7 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
         return false;
     }
     if let Surface::Plane { frame } = *piece.surface {
-        let Some((carrier, (t0, t1))) = o.arc.as_ref().filter(|(c, _)| !c.is_curved()) else {
+        let Some((carrier, (t0, t1))) = o.over().filter(|(c, _)| !c.is_curved()) else {
             return false;
         };
         let Some(end) = End::of(o, th.corner.vertex) else {
@@ -20642,7 +20911,7 @@ fn plane_reading(
     frame: geom::Frame<Interval>,
     column: Axis,
 ) -> Option<Interval> {
-    let (c, span) = r.arc.as_ref()?;
+    let (c, span) = r.over()?;
     let ends = (b.vertices.get(&r.ends[0])?, b.vertices.get(&r.ends[1])?);
     // cover-reader: refuses — a plane edge's cover read along a column's reference says whether the edge stays off the strip past a vertex's reading (strip_empty): a bigger cover reads more edges as meeting the strip and records fewer stops, which leaves the zero continued past the vertex and refuses more, never a stop where an edge can lie in the strip
     let cover = crate::cover::edge_cover_over(
@@ -22367,7 +22636,9 @@ impl On {
 /// cells it vanishes on (`on`). A corner point ([`Zero::Point`]) is
 /// zero where it lies at a vertex the separator lists, or holds to the
 /// band, and `ψ`'s value at the corner as presented, over `|∇ψ|`, is
-/// decided zero within ε ([`is_zero`]), or, under a plane anchored on a
+/// decided zero within ε ([`is_zero`]), and so, under the plane through the
+/// vertex's stored point, is the corner's slide along its face off that
+/// point ([`Presented::slid_from`]); or, under a plane anchored on a
 /// cell the pair shares (a line edge's line or the stored vertex) where
 /// the corner is spelled from that cell, its parts are, each read by what
 /// decided it; or, under the vertex's plane where the corner is spelled
@@ -22561,10 +22832,21 @@ fn sign_on(
             let zero = match on {
                 Some(on) => {
                     let at_v = Along::at(*v);
+                    let across = psi
+                        .corner_value(p.corner(*s, *t))
+                        .map(|x| x / psi.gradient_norm());
+                    // At the vertex's own plane, the corner's slide along its
+                    // face off the vertex too, of which a steep plane sees
+                    // little; what is square to the face is the vertex's own
+                    // offset, held apart from it.
+                    let slid = match psi {
+                        Psi::Anchored(plane) if plane.anchor() == anchored::Anchor::At(*v) => {
+                            is_zero(p.slid_from(*s, *t, plane.point()), band)
+                        }
+                        _ => true,
+                    };
                     (on.holds(&at_v, false) || on.banded(&at_v))
-                        && (psi
-                            .corner_value(p.corner(*s, *t))
-                            .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
+                        && ((slid && across.is_some_and(|x| is_zero(x, band)))
                             || corner_on_its_anchor(psi, p, (*s, *t), band))
                 }
                 None => psi
@@ -23440,8 +23722,7 @@ fn opens_at_vertex(p: &Piece<'_>, q: &Piece<'_>, v: VertexKey, band: Band) -> Op
             .iter()
             .filter(|r| r.key != e.key && r.ends.contains(&w))
         {
-            let (carrier, span) = r.arc.as_ref()?;
-            if widened.clear_of_arc_as(carrier, *span, band) {
+            if widened.clear_of_edge(r.arc.as_ref()?, band) {
                 continue;
             }
             let far = if r.ends[0] == w { r.ends[1] } else { r.ends[0] };
@@ -23747,6 +24028,13 @@ fn first_order(
             };
         }
     }
+    // A corner of a straight angle or more, at a vertex shared alone, in
+    // pieces: before a run through it is read as stuck. A smaller cell may
+    // cut one this cell does not hold.
+    let cut = cut_apart(x, y, near, (&px, &py), extent, band);
+    if cut == Cut::Parted {
+        return Outcome::Certified { corner: true };
+    }
     // Against a part unpresented at a vertex, the other is stuck there
     // where its corner is two shared arcs ([`unsigned_against`]) or its
     // side along an edge ending there is a row read alone
@@ -23780,6 +24068,7 @@ fn first_order(
         pair => pair,
     };
     if let (Some(at_x), Some(at_y)) = (at_x, at_y)
+        && cut != Cut::Smaller
         && stuck_together((x, &at_x), (y, &at_y), near)
         && !tied_at_a_limit((x, &px), (y, &py), near, band)
     {
@@ -24042,6 +24331,74 @@ fn pieces_parted(
         || tied_apart(x, y, near, qx, qy, band)
 }
 
+/// What [`cut_apart`] read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Cut {
+    /// Every piece pair is parted.
+    Parted,
+    /// A corner is cut only in a smaller cell, which there is
+    /// ([`cut_in_a_smaller`]).
+    Smaller,
+    /// No corner is cut, or a piece pair is not parted: a smaller cell cuts
+    /// the same pieces, along the same rays, or none.
+    Unread,
+}
+
+/// **Two faces at a vertex they share alone, each corner of a straight
+/// angle or more in pieces** ([`present_cut_corner`]), every piece pair
+/// under a separator of its own. A face with no such corner is read as
+/// `px` or `py` has it, and one not presented there leaves the pair
+/// [`Cut::Unread`].
+///
+/// It stands beside the run through the vertex ([`alone_run`]), which
+/// reads the body's tangency: a partner that leaves along the rim's own ray
+/// is parted by no plane, and [`tied_apart`] reads the rim itself there.
+fn cut_apart(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    (px, py): (
+        &Result<Presentation<'_>, Unpresented>,
+        &Result<Presentation<'_>, Unpresented>,
+    ),
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> Cut {
+    let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
+        return Cut::Unread;
+    };
+    let (cx, cy) = (
+        present_cut_corner(x, v, band),
+        present_cut_corner(y, v, band),
+    );
+    let reach = |c: &Result<_, Uncut>| matches!(c, Err(Uncut::Reach(_)));
+    if reach(&cx) || reach(&cy) {
+        let read = |p: &Piece<'_>, c: &Result<_, Uncut>, whole: bool| match c {
+            Ok(_) => true,
+            Err(Uncut::Reach(corner)) => cut_in_a_smaller(p, v, *corner, band),
+            Err(_) => whole,
+        };
+        return if read(x, &cx, px.is_ok()) && read(y, &cy, py.is_ok()) {
+            Cut::Smaller
+        } else {
+            Cut::Unread
+        };
+    }
+    if cx.is_err() && cy.is_err() {
+        return Cut::Unread;
+    }
+    let (Ok(qx), Ok(qy)) = (cx.as_ref().or(px.as_ref()), cy.as_ref().or(py.as_ref())) else {
+        return Cut::Unread;
+    };
+    let parted =
+        |qx: &Presented<'_>, qy: &Presented<'_>| pieces_parted(x, y, near, qx, qy, extent, band);
+    if every_piece_pair(&qx.pieces(), &qy.pieces(), parted) {
+        Cut::Parted
+    } else {
+        Cut::Unread
+    }
+}
+
 /// **A torus face at a notch parted from its partner piece by piece**
 /// ([`present_notch`]), where nothing above parted the pair: its two
 /// pieces under [`parted_at_its_vertex`], the second, whose zero is the
@@ -24126,8 +24483,8 @@ fn notch_apart(
 /// **How a corner at `v` is read zero.** The plane through `v` is built
 /// on `v`'s stored point and lists `v`. A corner's point
 /// ([`Zero::Point`]) is read zero by `ψ`'s value at the corner as
-/// presented, decided within ε ([`sign_on`]), not by membership; what
-/// that concedes, a slab no deeper than ε about the presented corner, is
+/// presented, and by its slide along the face off `v`'s stored point, each
+/// decided within ε ([`sign_on`]), not by membership; what that concedes, a slab no deeper than ε about the presented corner, is
 /// the module docs' "A corner at a listed vertex". All three callers read
 /// it alike. A side through `v` ([`Zero::Through`]) and a collapsed side at `v` are
 /// still read by membership: the first under the separator holding its
@@ -24549,7 +24906,7 @@ fn straight_through(s: &Surface<Interval>, b: &Boundary, c: Corner, band: Band) 
     }
     let (e, o) = (&b.edges[c.read], &b.edges[c.other]);
     match s {
-        Surface::Plane { .. } => match (&e.arc, &o.arc) {
+        Surface::Plane { .. } => match (e.over(), o.over()) {
             (Some((Curve3::Line(l), _)), Some((Curve3::Line(m), _))) => {
                 let turn = l.dir.get().cross(m.dir.get()).norm();
                 interval_sign_as(turn, InjectiveRead::Corner, band).is_none()
@@ -24824,7 +25181,7 @@ enum Pencil {
     reason = "a decision on the circle's stored centre, owed a reading through the position; the plane's point is the conic's stored point (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn arc_plane(r: &Rim) -> Option<(Point3<Interval>, Vec3<Interval>)> {
-    Some(r.arc.as_ref()?.0.conic()?.plane())
+    Some(r.over()?.0.conic()?.plane())
 }
 
 /// **Whether two lifted conic carriers lie in one plane, as one value**:
@@ -24857,7 +25214,7 @@ fn certified(c: &Curve3<Interval>) -> bool {
 /// enclosed.
 fn leaving_dir(r: &Rim, v: VertexKey) -> Option<Vec3<Interval>> {
     let end = End::of(r, v)?;
-    let (carrier, span) = r.arc.as_ref()?;
+    let (carrier, span) = r.over()?;
     unit_iv(carrier.deriv(end.pick(*span)) * at(end.away()))
 }
 
@@ -25614,7 +25971,7 @@ fn anchor(x: &Piece<'_>, near: &Near) -> Option<Point3<Interval>> {
         return x.boundary.vertices.get(&v).copied();
     }
     let &(i, _) = near.edges.first()?;
-    let (carrier, span) = x.boundary.edges.get(i)?.arc.as_ref()?;
+    let (carrier, span) = x.boundary.edges.get(i)?.over()?;
     Some(carrier.eval(span.0))
 }
 
@@ -25813,7 +26170,7 @@ fn planes_through(
         Option<&'r Curve3<Interval>>,
     );
     fn conic(r: &Rim) -> Option<EdgePlane<'_>> {
-        match r.arc.as_ref()? {
+        match r.over()? {
             (carrier @ (Curve3::Circle(_) | Curve3::Ellipse(_)), _) => {
                 let (q, n) = carrier.conic()?.plane();
                 Some((q, n, Some(carrier)))
@@ -25880,7 +26237,7 @@ fn planes_through(
         });
         let vertex = anchor(x, near).map(pmid);
         if let Some((r, side, other)) = about
-            && let Some((Curve3::Circle(circle), _)) = r.arc.as_ref()
+            && let Some((Curve3::Circle(circle), _)) = r.over()
             && let [_] = frames[..]
         {
             // The sphere about the circle's axis, a separator whose sign
@@ -26044,7 +26401,7 @@ mod anchored {
     /// **The line edge `r`'s line**: its point at its span's middle and
     /// its stored direction; `None` where `r` is no line edge.
     pub(super) fn line(r: &Rim) -> Option<(Point3<Interval>, Vec3<Interval>)> {
-        let (line @ Curve3::Line(geom::Line { dir, .. }), (t0, t1)) = r.arc.as_ref()? else {
+        let (line @ Curve3::Line(geom::Line { dir, .. }), (t0, t1)) = r.over()? else {
             return None;
         };
         Some((
@@ -26093,6 +26450,12 @@ mod anchored {
 
         pub(super) fn anchor(self) -> Anchor {
             self.anchor
+        }
+
+        /// A point of the plane, the vertex's stored point where it is
+        /// anchored at one.
+        pub(super) fn point(self) -> Point3<Interval> {
+            self.q
         }
 
         /// The same plane holding nothing by construction.
@@ -26145,7 +26508,7 @@ fn one_stored_line(r: &Rim, s: &Rim) -> bool {
             .iter()
             .all(|c| certified_lo(*c) == 0.0 && certified_hi(*c) == 0.0)
     };
-    match (r.arc.as_ref(), s.arc.as_ref()) {
+    match (r.over(), s.over()) {
         (Some((Curve3::Line(a), _)), Some((Curve3::Line(b), _))) => {
             let d = a.dir.get();
             one_line(d, b.dir.get()) && zero((b.origin - a.origin).cross(d))
@@ -26770,7 +27133,7 @@ fn graph_run(
     held: Option<(f64, f64)>,
 ) -> Option<RunReach> {
     let o = b.edges.iter().find(|r| r.key == end.edge)?;
-    let (other, other_span) = o.arc.as_ref()?;
+    let (other, other_span) = o.over()?;
     // Asked as "at or before the vertex", so a parameter that is no
     // number is read as past it.
     let past = end.end.pick((end.at - piece.0, piece.1 - end.at));
@@ -27520,7 +27883,7 @@ mod presentation_rows {
         let circle = |t0: f64, t1: f64| Rim {
             stated: None,
             key: edge(1),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(origin(), ez(), geom_core::Size::fixture(iv0(1.0)), ex()),
                 (iv0(t0), iv0(t1)),
             )),
@@ -27680,7 +28043,7 @@ mod presentation_rows {
         Boundary {
             edges: vec![Rim {
                 key: edge(1),
-                arc: Some((c, (iv0(span.0), iv0(span.1)))),
+                arc: Some(RunEdge::new(c, (iv0(span.0), iv0(span.1)))),
                 ends: [vertex(1), vertex(2)],
                 uses: vec![Use {
                     plus: true,
@@ -28083,7 +28446,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
                 (iv0(0.0), iv0(1.0)),
             )),
@@ -31542,7 +31905,7 @@ mod presentation_rows {
             edges: vec![Rim {
                 stated: None,
                 key: edge(1),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
                     (iv0(0.0), iv0(4.0)),
                 )),
@@ -31620,7 +31983,7 @@ mod presentation_rows {
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![Rim {
                 key: edge(1),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
                     (iv0(0.0), Interval::from_bounds(3.0, 5.0)),
                 )),
@@ -31702,7 +32065,10 @@ mod presentation_rows {
         let line = |d: geom_core::UnitVec3<Interval>, far: u64, plus: bool| Rim {
             stated: None,
             key: edge(far),
-            arc: Some((Curve3::line(origin(), d), (iv0(0.0), iv0(4.0)))),
+            arc: Some(RunEdge::new(
+                Curve3::line(origin(), d),
+                (iv0(0.0), iv0(4.0)),
+            )),
             ends: [vertex(1), vertex(far)],
             uses: vec![Use {
                 plus,
@@ -31814,7 +32180,10 @@ mod presentation_rows {
         let rim = |key: u64, d: [f64; 3], plus: bool| Rim {
             stated: None,
             key: edge(key),
-            arc: Some(chord_segment(origin(), origin() + v3(d) * iv0(reach))),
+            arc: Some(run_edge(chord_segment(
+                origin(),
+                origin() + v3(d) * iv0(reach),
+            ))),
             ends: [vertex(1), vertex(key + 100)],
             uses: vec![Use {
                 plus,
@@ -32096,7 +32465,7 @@ mod presentation_rows {
         let rim = |key: u64, d: [f64; 3], plus: bool| Rim {
             stated: None,
             key: edge(key),
-            arc: Some(chord_segment(origin(), far(d))),
+            arc: Some(run_edge(chord_segment(origin(), far(d)))),
             ends: [vertex(1), vertex(key + 100)],
             uses: vec![Use {
                 plus,
@@ -33902,16 +34271,16 @@ mod presentation_rows {
         let (n, a, b, t) = (pose.normal(normal), r(d1), r(d2), r(toward));
         let (_, mut bd) = straight_at_vertex_1(n, a, b, keys, t);
         let at = origin() + v3(p);
-        bd.edges[0].arc = Some(if reverse0 {
+        bd.edges[0].arc = Some(run_edge(if reverse0 {
             chord_segment(at + v3(b) * iv0(4.0), at)
         } else {
             chord_segment(at, at + v3(b) * iv0(4.0))
-        });
+        }));
         if reverse0 {
             bd.edges[0].ends.swap(0, 1);
             bd.edges[0].uses[0].plus = !bd.edges[0].uses[0].plus;
         }
-        bd.edges[1].arc = Some(chord_segment(at, at + v3(a) * iv0(4.0)));
+        bd.edges[1].arc = Some(run_edge(chord_segment(at, at + v3(a) * iv0(4.0))));
         for q in bd.vertices.values_mut() {
             *q = *q + v3(p);
         }
@@ -34146,8 +34515,8 @@ mod presentation_rows {
         let (_, mut bd) = sector_at_vertex_1(n, a, b, keys);
         let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
         let at = origin() + v3(p);
-        bd.edges[0].arc = Some(chord_segment(at, at + v3(b) * iv0(4.0)));
-        bd.edges[1].arc = Some(chord_segment(at, at + v3(a) * iv0(4.0)));
+        bd.edges[0].arc = Some(run_edge(chord_segment(at, at + v3(b) * iv0(4.0))));
+        bd.edges[1].arc = Some(run_edge(chord_segment(at, at + v3(a) * iv0(4.0))));
         for v in bd.vertices.values_mut() {
             *v = *v + v3(p);
         }
@@ -34218,7 +34587,7 @@ mod presentation_rows {
         // corner by its value: not zero, and the pair is not parted.
         let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, MX, (1, 2));
         let off = |x: f64| Point3::new(iv0(x), iv0(1e-3), iv0(0.0));
-        boundary.edges[0].arc = Some(chord_segment(off(0.0), off(-4.0)));
+        boundary.edges[0].arc = Some(run_edge(chord_segment(off(0.0), off(-4.0))));
         let parallel = (surface, boundary.with_runs().with_vertex_runs(&[vertex(1)]));
         let quadrant = straight_at_vertex_1(PZ, MY, PX, (3, 1), MY);
         assert!(
@@ -34701,6 +35070,9 @@ mod presentation_rows {
                 }
             }
         }
+        // Far from the origin a corner's place is wider than ε at the
+        // finest ε, so the faces carry tier 3's pins, as a body's do.
+        let kept = |(s, b): (Surface<Interval>, Boundary)| (s, b.with_end_pins());
         for pose in straight_poses() {
             let (w, p, rev) = (pose.what, pose.at, pose.reversed);
             for (what, end, inside) in [
@@ -34709,13 +35081,13 @@ mod presentation_rows {
             ]
             .map(|(d, e, i)| (d, heading(e), heading(i)))
             {
-                let f = straight_posed(PZ, PX, end, (1, 2), PY, pose);
-                let g = sector_posed(PZ, inside, PX, (3, 1), pose);
+                let f = kept(straight_posed(PZ, PX, end, (1, 2), PY, pose));
+                let g = kept(sector_posed(PZ, inside, PX, (3, 1), pose));
                 assert!(
                     !parted_either_way_at(&f, &g, &[(1, 0)], p),
                     "{w} {p:?} rev {rev}, {what}°: a partner in the sliver parted"
                 );
-                let clear = sector_posed(PZ, heading(190.0), PX, (3, 1), pose);
+                let clear = kept(sector_posed(PZ, heading(190.0), PX, (3, 1), pose));
                 assert!(
                     parted_either_way_at(&f, &clear, &[(1, 0)], p),
                     "{w} {p:?} rev {rev}, {what}°: the control, clear of the sliver"
@@ -34795,7 +35167,7 @@ mod presentation_rows {
         // direction, not one line. A corner's two pieces.
         let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, MX, (1, 2));
         let off = |x: f64| Point3::new(iv0(x), iv0(1e-3), iv0(0.0));
-        boundary.edges[0].arc = Some(chord_segment(off(0.0), off(-4.0)));
+        boundary.edges[0].arc = Some(run_edge(chord_segment(off(0.0), off(-4.0))));
         let parallel = (surface, boundary);
         let read = present_plane(
             &cell_of(&parallel, &local, about, about),
@@ -34825,7 +35197,7 @@ mod presentation_rows {
             |r: &Result<Presentation<'_>, Unpresented>| matches!(r, Ok(Presentation::Of(_)));
         let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, MX, (1, 2));
         let end = Point3::new(iv0(0.25), iv0(0.0), iv0(0.0));
-        boundary.edges[1].arc = Some(chord_segment(origin(), end));
+        boundary.edges[1].arc = Some(run_edge(chord_segment(origin(), end)));
         boundary.vertices.insert(vertex(101), end);
         let short = (surface, boundary);
         let local = both_rims_and_vertex_1();
@@ -34918,7 +35290,7 @@ mod presentation_rows {
     fn a_chain_rim_off_the_first_rims_line_is_held_to_the_band() {
         let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, MX, (1, 2));
         let off = |x: f64| Point3::new(iv0(x), iv0(1e-3), iv0(0.0));
-        boundary.edges[0].arc = Some(chord_segment(off(0.0), off(-4.0)));
+        boundary.edges[0].arc = Some(run_edge(chord_segment(off(0.0), off(-4.0))));
         let f = (surface, boundary);
         let g = sector_at_vertex_1(PZ, MX, PX, (2, 1));
         let local = both_rims_and_vertex_1();
@@ -35420,7 +35792,7 @@ mod presentation_rows {
         let rim = |&(key, p, q, [s, e]): &Seg| Rim {
             stated: None,
             key: edge(key),
-            arc: Some(chord_segment(at(p), at(q))),
+            arc: Some(run_edge(chord_segment(at(p), at(q)))),
             ends: [vertex(s), vertex(e)],
             uses: vec![Use {
                 plus: true,
@@ -36550,7 +36922,7 @@ mod presentation_rows {
     /// edges' ends), and that ball.
     fn real_local(b: &mut Boundary, (u, v): ((f64, f64), (f64, f64))) -> (Local, Ball) {
         for e in &b.edges {
-            let (c, (t0, t1)) = e.arc.as_ref().expect("a line");
+            let (c, (t0, t1)) = e.over().expect("a line");
             b.vertices.insert(e.ends[0], c.eval(*t0));
             b.vertices.insert(e.ends[1], c.eval(*t1));
         }
@@ -37408,7 +37780,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(key),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(
                     Point3::new(iv0(o[0]), iv0(o[1]), iv0(o[2])),
                     geom_core::UnitVec3::checked(Vec3::new(iv0(d[0]), iv0(d[1]), iv0(d[2]))),
@@ -37494,6 +37866,32 @@ mod presentation_rows {
 
     const QUARTER: f64 = core::f64::consts::FRAC_PI_2;
 
+    /// **A corner's slide off a point is what is along the face of its
+    /// distance from it** ([`Presented::slid_from`]): the corner of
+    /// [`cylinder_through_origin`]'s chart at the origin, off a point 3 mm
+    /// from it along the ruling, or along the circle, and 4 mm square to the
+    /// wall, slid 3 mm. Red if a curved chart answers the whole 5 mm, or
+    /// none.
+    #[test]
+    fn a_corners_slide_on_a_wall_is_the_part_along_it() {
+        let s = cylinder_through_origin();
+        let wall = Presented {
+            surface: &s,
+            map: Map::Chart,
+            x: (QUARTER, QUARTER + 1.0),
+            y: (0.0, 1.0),
+            zero: Zero::None,
+            corner: false,
+            cache: Cache::default(),
+            origin: None,
+        };
+        for along in [ez(), ex()] {
+            let q = origin() + along * iv0(3e-3) + Vec3::new(iv0(0.0), iv0(4e-3), iv0(0.0));
+            let slid = mid(wall.slid_from(Side::XLo, Side::YLo, q));
+            assert!((slid - 3e-3).abs() < 1e-15, "slid {slid:e}");
+        }
+    }
+
     /// An edge of [`cylinder_through_origin`] on a coordinate line, its
     /// curve run from chart point `a` to `b`, the loop running it
     /// backward.
@@ -37516,7 +37914,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(key),
-            arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
+            arc: Some(RunEdge::new(carrier, (iv0(span.0), iv0(span.1)))),
             ends: ends.map(vertex),
             uses: vec![Use {
                 plus: false,
@@ -38011,7 +38409,7 @@ mod presentation_rows {
             let arc = |key: u64, ends: [u64; 2], a: f64, b: f64| Rim {
                 stated: None,
                 key: edge(key),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::circle(
                         pt(c),
                         vc(axis),
@@ -38413,7 +38811,7 @@ mod presentation_rows {
         let arc = |key: u64, ends: [u64; 2], (a, b): (f64, f64)| Rim {
             stated: None,
             key: edge(key),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                     ez(),
@@ -38522,7 +38920,7 @@ mod presentation_rows {
         // the one plane through the ruling.
         let ruling = rim(31, [2, 9], Axis::U, 0.3, (0.3, 1.0), (0.3, 1.5));
         climbing.edges[1] = Rim {
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(on_cyl(0.3, 0.0), geom_core::UnitVec3::exact_z()),
                 (iv0(1.0), iv0(1.5)),
             )),
@@ -38660,7 +39058,7 @@ mod presentation_rows {
         let nothing = || -> Change { Box::new(|_: &mut Rim| ()) };
         let span = |lo: f64, hi: f64| -> Change {
             Box::new(move |rim: &mut Rim| {
-                rim.arc.as_mut().expect("the rim's arc").1 = (iv0(lo), iv0(hi));
+                rim.recut(|_, span| *span = (iv0(lo), iv0(hi)));
             })
         };
         let carrier: Change = Box::new(move |rim: &mut Rim| rim.arc = rim_of(2.0).arc);
@@ -38708,7 +39106,7 @@ mod presentation_rows {
             let mut rim = b.edges.into_iter().next().expect("the disk's rim");
             let centre = Point3::new(iv0(0.0), iv0(0.0), iv0(1e-4));
             let one = geom_core::Size::fixture(iv0(1.0));
-            rim.arc.as_mut().expect("the rim's arc").0 = Curve3::circle(centre, z, one, x);
+            rim.recut(|arc, _| *arc = Curve3::circle(centre, z, one, x));
             rim
         };
         let rim = above();
@@ -38749,7 +39147,7 @@ mod presentation_rows {
             edges: vec![Rim {
                 stated: None,
                 key: edge(1),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::circle(
                         origin(),
                         Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -39377,10 +39775,10 @@ mod presentation_rows {
             // the rounded quotient is no unit vector at an enclosure
             // scalar: at 45 degrees its squares sum past 1 and the
             // direction is poison.
-            arc: Some({
+            arc: Some(run_edge({
                 let (dir, len) = geom_core::UnitVec3::chord(p(to) - p(from));
                 (Curve3::line(p(from), dir), (iv0(0.0), len))
-            }),
+            })),
             ends: ends.map(vertex),
             uses: vec![Use {
                 plus: true,
@@ -39402,7 +39800,7 @@ mod presentation_rows {
             "the fixture's direction is poison"
         );
         let mut rim = segment(n, ends, from, (from.0 + len, from.1));
-        rim.arc = Some((
+        rim.arc = Some(RunEdge::new(
             Curve3::line(Point3::new(iv0(from.0), iv0(from.1), iv0(0.0)), dir),
             (iv0(0.0), iv0(len)),
         ));
@@ -39615,7 +40013,7 @@ mod presentation_rows {
     #[test]
     fn a_fixture_segment_ends_on_its_vertex_by_enclosure_at_any_angle() {
         let rim = segment(20, [3, 1], (1.5, 0.5), (1.0, 0.0));
-        let (carrier, (_, t1)) = rim.arc.expect("a line");
+        let (carrier, (_, t1)) = rim.curve_and_span().expect("a line");
         let end = carrier.eval(t1);
         for (what, x, to) in [("x", end.x, 1.0), ("y", end.y, 0.0)] {
             assert!(
@@ -39640,7 +40038,7 @@ mod presentation_rows {
         let arc = Rim {
             stated: None,
             key: edge(10),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     origin(),
                     z,
@@ -39661,7 +40059,7 @@ mod presentation_rows {
         let p = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
         let mut vertices = BTreeMap::from([(vertex(1), p(1.0, 0.0)), (vertex(2), p(0.0, 1.0))]);
         for e in core::iter::once(&other).chain(&extra) {
-            if let Some((c, (t0, t1))) = &e.arc {
+            if let Some((c, (t0, t1))) = e.over() {
                 vertices.entry(e.ends[0]).or_insert(c.eval(*t0));
                 vertices.entry(e.ends[1]).or_insert(c.eval(*t1));
             }
@@ -39817,7 +40215,7 @@ mod presentation_rows {
         let r = Rim {
             stated: None,
             key: edge(1),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
                 (iv0(0.0), iv0(1.0)),
             )),
@@ -40459,7 +40857,7 @@ mod presentation_rows {
             let phi = degrees * PI / 180.0;
             let from = (c + 0.8 * phi.cos(), sn + 0.8 * phi.sin());
             let mut b = quarter(segment(20, [3, 1], from, (c, sn)), Vec::new());
-            b.edges[0].arc = Some((
+            b.edges[0].arc = Some(RunEdge::new(
                 Curve3::circle(
                     origin(),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -40534,7 +40932,7 @@ mod presentation_rows {
         .expect("the curve");
         let carrier = Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed);
         let mut b = quarter(other, extra);
-        b.edges[0].arc = Some((carrier, (iv0(0.0), iv0(1.0))));
+        b.edges[0].arc = Some(RunEdge::new(carrier, (iv0(0.0), iv0(1.0))));
         let &(x, y) = ctrl.last().expect("an end");
         b.vertices
             .insert(vertex(2), Point3::new(iv0(x), iv0(y), iv0(0.0)));
@@ -41145,7 +41543,7 @@ mod presentation_rows {
         plus: bool,
     ) -> Rim {
         let mut rim = segment(n, ends, from, (from.0 + len, from.1));
-        rim.arc = Some((
+        rim.arc = Some(RunEdge::new(
             Curve3::line(
                 Point3::new(iv0(from.0), iv0(from.1), iv0(0.0)),
                 geom_core::UnitVec3::checked(Vec3::new(dir[0], dir[1], iv0(0.0))),
@@ -41175,8 +41573,7 @@ mod presentation_rows {
         );
         assert!(
             b.edges[1]
-                .arc
-                .as_ref()
+                .over()
                 .is_some_and(|(c, (_, t1))| c.eval(*t1).x.lo() < 1.0),
             "the fixture's edge is held leaning either way"
         );
@@ -41210,8 +41607,7 @@ mod presentation_rows {
             Vec::new(),
         );
         let near = b.edges[1]
-            .arc
-            .as_ref()
+            .over()
             .map(|(c, (_, t1))| c.eval(*t1).x)
             .expect("a line");
         assert!(near.hi() > 1.0, "the fixture's end is wide: {near:?}");
@@ -41318,7 +41714,7 @@ mod presentation_rows {
         let arc = Rim {
             stated: Some(circle.clone()),
             key: edge(20),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 circle.clone().fixture_at(geom_core::lift::Embed),
                 (iv0(-0.5), iv0(0.0)),
             )),
@@ -41332,7 +41728,7 @@ mod presentation_rows {
             ..Rim::bare()
         };
         let mut b = quarter(arc, Vec::new());
-        b.edges[0].arc = Some((
+        b.edges[0].arc = Some(RunEdge::new(
             Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed),
             (iv0(0.0), iv0(1.0)),
         ));
@@ -41372,7 +41768,7 @@ mod presentation_rows {
         let o = Rim {
             stated: None,
             key: edge(20),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(2.0), iv0(0.3), iv0(0.0)),
                     z,
@@ -41444,7 +41840,7 @@ mod presentation_rows {
         let curve = Rim {
             stated: None,
             key: edge(30),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(
                     Point3::new(iv0(10.0), iv0(10.0), iv0(10.0)),
                     geom_core::UnitVec3::exact_x(),
@@ -41463,7 +41859,7 @@ mod presentation_rows {
         let ruling = Rim {
             stated: None,
             key: edge(31),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(on_cyl(1.0, 0.0), geom_core::UnitVec3::exact_z()),
                 (iv0(0.0), iv0(0.5)),
             )),
@@ -41589,7 +41985,7 @@ mod presentation_rows {
             let curve = Rim {
                 stated: None,
                 key: edge(30),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::line(on(0.6, 0.5), geom_core::UnitVec3::exact_x()),
                     (iv0(0.0), iv0(1.0)),
                 )),
@@ -41605,7 +42001,7 @@ mod presentation_rows {
             let iso = Rim {
                 stated: None,
                 key: edge(31),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::line(
                         on(0.6, 0.1),
                         geom_core::UnitVec3::checked(Vec3::new(
@@ -41709,7 +42105,7 @@ mod presentation_rows {
             Rim {
                 stated: None,
                 key: edge(key),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::line(on(0.5, 0.5), geom_core::UnitVec3::exact_x()),
                     (iv0(0.0), iv0(1.0)),
                 )),
@@ -41791,7 +42187,7 @@ mod presentation_rows {
         let rim = |key: u64, ends: [VertexKey; 2], span: (f64, f64)| Rim {
             stated: None,
             key: edge(key),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(on(0.5, 0.5), geom_core::UnitVec3::exact_x()),
                 (iv0(span.0), iv0(span.1)),
             )),
@@ -42217,7 +42613,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(cx), iv0(0.0), iv0(0.0)),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -42651,10 +43047,7 @@ mod presentation_rows {
     fn a_lens_is_read_through_its_one_end_in_the_cell() {
         let mut b = quarter(segment(20, [2, 1], (-1.0, 0.0), (1.0, 0.0)), Vec::new());
         if let Some(e) = b.edges.first_mut() {
-            e.arc = e
-                .arc
-                .take()
-                .map(|(c, (t0, _))| (c, (t0, iv0(core::f64::consts::PI))));
+            e.recut(|_, span| span.1 = iv0(core::f64::consts::PI));
         }
         b.vertices
             .insert(vertex(2), Point3::new(iv0(-1.0), iv0(0.0), iv0(0.0)));
@@ -42693,7 +43086,7 @@ mod presentation_rows {
         let rim = |key: u64, carrier: Curve3<Interval>, span, plus: bool| Rim {
             stated: None,
             key: edge(key),
-            arc: Some((carrier, span)),
+            arc: Some(RunEdge::new(carrier, span)),
             ends: [vertex(1), vertex(2)],
             uses: vec![Use {
                 plus,
@@ -43013,8 +43406,7 @@ mod presentation_rows {
         };
         assert_eq!(readings(&back), [false, false], "certified: no reading");
         {
-            let (_, span) = back.edges[1].arc.as_mut().expect("an arc");
-            span.0 = crate::test_support_fixtures::trv(span.0.lo());
+            back.edges[1].recut(|_, span| span.0 = crate::test_support_fixtures::trv(span.0.lo()));
         }
         assert_eq!(readings(&back), [false, false], "refused: no reading");
         assert_eq!(
@@ -43249,8 +43641,8 @@ mod presentation_rows {
             ),
         ] {
             let mut b = halves(true, 11, None);
-            b.edges[0].arc = Some((upper.clone(), (iv0(0.0), iv0(pi))));
-            b.edges[1].arc = Some((lower, (iv0(span.0), iv0(span.1))));
+            b.edges[0].arc = Some(RunEdge::new(upper.clone(), (iv0(0.0), iv0(pi))));
+            b.edges[1].arc = Some(RunEdge::new(lower, (iv0(span.0), iv0(span.1))));
             let b = b.with_runs();
             for x in [1.0, -1.0] {
                 let local = arcs_at(x);
@@ -43655,7 +44047,7 @@ mod presentation_rows {
         let line = |key: u64, ends: [u64; 2], from: (f64, f64), dir: (f64, f64)| Rim {
             stated: None,
             key: edge(key),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(
                     Point3::new(iv0(from.0), iv0(from.1), iv0(0.0)),
                     geom_core::UnitVec3::checked(Vec3::new(iv0(dir.0), iv0(dir.1), iv0(0.0))),
@@ -43743,7 +44135,7 @@ mod presentation_rows {
         let ruling = |key: u64, ends: [u64; 2], v: (f64, f64)| Rim {
             stated: None,
             key: edge(key),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(on_cyl(1.0, v.0), geom_core::UnitVec3::exact_z()),
                 (iv0(0.0), iv0(v.1 - v.0)),
             )),
@@ -43790,7 +44182,7 @@ mod presentation_rows {
         let parallel = Rim {
             stated: None,
             key: edge(11),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -44471,12 +44863,14 @@ mod presentation_rows {
             "the quadrant whose edge runs into the disc"
         );
         let out = halves(false, 12, Some((flat(-1.0), core::f64::consts::PI)));
-        let got = certify_pair(
-            &piece_on(&s, &disc, &local, 1),
-            &piece_on(&s, &out, &local, 2),
-            &near,
-            band(),
-        );
+        // Small enough for the cut pieces ([`cut_apart`]), which share the
+        // rim: a larger cell splits to one that is.
+        let small = |b, n| Piece {
+            u: (0.995, 1.005),
+            v: (-0.005, 0.005),
+            ..piece_on(&s, b, &local, n)
+        };
+        let got = certify_pair(&small(&disc, 1), &small(&out, 2), &near, band());
         assert!(
             matches!(
                 got,
@@ -44535,13 +44929,14 @@ mod presentation_rows {
             )
             .expect("the half-ellipse");
             let mut disc = halves(true, 11, Some((flat, core::f64::consts::PI)));
-            let upper = disc.edges[0].arc.as_mut().expect("the upper arc");
-            upper.0 = Curve3::circle(
-                origin(),
-                axis(0.0, 0.0, 1.0),
-                geom_core::Size::fixture(iv0(1.0 - d)),
-                axis(1.0, 0.0, 0.0),
-            );
+            disc.edges[0].recut(|upper, _| {
+                *upper = Curve3::circle(
+                    origin(),
+                    axis(0.0, 0.0, 1.0),
+                    geom_core::Size::fixture(iv0(1.0 - d)),
+                    axis(1.0, 0.0, 0.0),
+                );
+            });
             disc.with_runs()
         };
         for k in [0.55, -0.55] {
@@ -44708,7 +45103,7 @@ mod presentation_rows {
         let arc = Rim {
             stated: None,
             key: edge(10),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     origin(),
                     z,
@@ -44961,7 +45356,7 @@ mod presentation_rows {
         let rim = |c: Curve3<Interval>| Rim {
             stated: None,
             key: edge(1),
-            arc: Some((c, (iv0(0.0), iv0(1.0)))),
+            arc: Some(RunEdge::new(c, (iv0(0.0), iv0(1.0)))),
             ends: [vertex(1), vertex(2)],
             uses: Vec::new(),
             ..Rim::bare()
@@ -45083,7 +45478,7 @@ mod presentation_rows {
         let other_circle = Rim {
             stated: None,
             key: edge(20),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(2.0), iv0(0.0), iv0(0.0)),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -45198,7 +45593,7 @@ mod presentation_rows {
         let arc = Rim {
             stated: None,
             key: edge(10),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     origin(),
                     z,
@@ -47355,7 +47750,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(
                     Point3::new(iv0(10.0), iv0(10.0), iv0(10.0)),
                     geom_core::UnitVec3::exact_x(),
@@ -47395,7 +47790,7 @@ mod presentation_rows {
         let ruling = Rim {
             stated: None,
             key: edge(10),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(on_cyl(1.0, 0.5), geom_core::UnitVec3::exact_z()),
                 (iv0(0.0), iv0(0.5)),
             )),
@@ -47418,7 +47813,7 @@ mod presentation_rows {
             (vertex(3), on_cyl(far.0, far.1)),
         ]);
         for e in &extra {
-            if let Some((c @ Curve3::Line(_), (t0, t1))) = &e.arc {
+            if let Some((c @ Curve3::Line(_), (t0, t1))) = e.over() {
                 vertices.entry(e.ends[0]).or_insert(c.eval(*t0));
                 vertices.entry(e.ends[1]).or_insert(c.eval(*t1));
             }
@@ -47815,7 +48210,7 @@ mod presentation_rows {
         let rim_line = Rim {
             stated: None,
             key: edge(11),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(
                     Point3::new(iv0(10.0), iv0(10.0), iv0(10.0)),
                     geom_core::UnitVec3::exact_x(),
@@ -48021,7 +48416,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(c.0), iv0(c.1), iv0(0.0)),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(up)),
@@ -48167,7 +48562,7 @@ mod presentation_rows {
 
     /// The ends of `r`'s arc.
     fn ends_of(r: &Rim) -> Point3<Interval> {
-        let (c, (_, t1)) = r.arc.as_ref().expect("an arc");
+        let (c, (_, t1)) = r.over().expect("an arc");
         c.eval(*t1)
     }
 
@@ -48950,7 +49345,7 @@ mod presentation_rows {
                 ],
             );
             if let Some(e) = b.edges.first_mut() {
-                e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.05))));
+                e.recut(|_, span| span.1 = iv0(0.05));
             }
             b.vertices
                 .insert(vertex(2), Point3::new(iv0(f.0), iv0(f.1), iv0(0.0)));
@@ -49103,7 +49498,7 @@ mod presentation_rows {
                     .collect(),
             );
             if let Some(e) = b.edges.first_mut() {
-                e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.05))));
+                e.recut(|_, span| span.1 = iv0(0.05));
             }
             b.vertices
                 .insert(vertex(2), Point3::new(iv0(f.0), iv0(f.1), iv0(0.0)));
@@ -49263,7 +49658,7 @@ mod presentation_rows {
             (0.5, 1.0),
         );
         if let Some(e) = ruling.edges.first_mut() {
-            e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.02))));
+            e.recut(|_, span| span.1 = iv0(0.02));
             if let Some(u) = e.uses.first_mut() {
                 u.image = Some([p2((1.0, 0.5)), p2((1.0, 0.52))]);
             }
@@ -49309,7 +49704,7 @@ mod presentation_rows {
         let with = |others: Vec<Rim>, holds: Vec<VertexKey>, v: (f64, f64), reflex: bool| {
             let mut b = quarter(segment(20, [3, 1], q, (1.0, 0.0)), others);
             if reflex && let Some(arc) = b.edges.first_mut() {
-                arc.arc = Some((
+                arc.arc = Some(RunEdge::new(
                     Curve3::circle(
                         origin(),
                         Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
@@ -49404,14 +49799,14 @@ mod presentation_rows {
         let (c, s) = (delta.cos(), delta.sin());
         let mut b = quarter(segment(31, [5, 1], o, (1.0, 0.0)), Vec::new());
         if let Some(arc) = b.edges.first_mut() {
-            arc.arc = arc.arc.take().map(|(k, (t0, _))| (k, (t0, iv0(delta))));
+            arc.recut(|_, span| span.1 = iv0(delta));
             arc.ends = [vertex(1), vertex(3)];
         }
         b.vertices.remove(&vertex(2));
         b.vertices
             .insert(vertex(3), Point3::new(iv0(c), iv0(s), iv0(0.0)));
         for e in core::iter::once(segment(32, [3, 6], (c, s), o2)).chain(extra) {
-            if let Some((k, (t0, t1))) = &e.arc {
+            if let Some((k, (t0, t1))) = e.over() {
                 b.vertices.entry(e.ends[0]).or_insert(k.eval(*t0));
                 b.vertices.entry(e.ends[1]).or_insert(k.eval(*t1));
             }
@@ -49553,7 +49948,7 @@ mod presentation_rows {
             let mut b = short_arc(delta, inward, (0.5, 0.3), Vec::new());
             if let Some(e) = b.edges.get_mut(2) {
                 *e = arc_leaving(32, [3, 6], ends[1], d, r, cw, sweep);
-                if let Some((k, (_, t1))) = &e.arc {
+                if let Some((k, (_, t1))) = e.over() {
                     b.vertices.insert(vertex(6), k.eval(*t1));
                 }
             }
@@ -49668,7 +50063,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(on_cyl(u, v.0), geom_core::UnitVec3::exact_z()),
                 (iv0(0.0), iv0(v.1 - v.0)),
             )),
@@ -49828,7 +50223,7 @@ mod presentation_rows {
             };
             let mut b = ruling_corner(other, extra, if reflex { (1.5, 1.0) } else { (0.5, 1.0) });
             if let Some(e) = b.edges.first_mut() {
-                e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.02))));
+                e.recut(|_, span| span.1 = iv0(0.02));
                 if let Some(u) = e.uses.first_mut() {
                     u.image = Some([p2((1.0, 0.5)), p2((1.0, 0.52))]);
                 }
@@ -50133,7 +50528,7 @@ mod presentation_rows {
                 (0.5, 1.0),
             );
             if let Some(e) = b.edges.first_mut() {
-                e.arc = e.arc.take().map(|(c, (t0, _))| (c, (t0, iv0(0.02))));
+                e.recut(|_, span| span.1 = iv0(0.02));
                 if let Some(us) = e.uses.first_mut() {
                     us.image = Some([p2((1.0, 0.5)), p2((1.0, 0.52))]);
                 }
@@ -50511,7 +50906,7 @@ mod presentation_rows {
             let wall = Rim {
                 stated: None,
                 key: edge(21),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::circle(
                         Point3::new(iv0(0.5), iv0(0.0), iv0(0.0)),
                         Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -50654,7 +51049,7 @@ mod presentation_rows {
         let wall = Rim {
             stated: None,
             key: edge(21),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     origin(),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -50706,7 +51101,7 @@ mod presentation_rows {
         let ruling = Rim {
             stated: None,
             key: edge(n),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(
                     on_cyl(1.0, 0.5),
                     if up {
@@ -50737,7 +51132,7 @@ mod presentation_rows {
                 ([1, 3], (1.0, 1.5))
             };
             let mut rim = harmonic_rim(n + 1, ends, harmonic([0.0, 0.5], 1.0, (0.0, 0.0, 0.0)), t);
-            rim.arc = Some((
+            rim.arc = Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -51051,7 +51446,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((section, (iv0(t.0), iv0(t.1)))),
+            arc: Some(RunEdge::new(section, (iv0(t.0), iv0(t.1)))),
             ends: ends.map(vertex),
             uses: vec![Use {
                 plus,
@@ -51201,7 +51596,7 @@ mod presentation_rows {
                 let v = if up { (0.5, 1.0) } else { (0.5, 0.0) };
                 let mut rim = ruling_at(n, [1, far], 1.0, v);
                 let dir = geom_core::UnitVec3::chord(v3_at(d)).0;
-                rim.arc = Some((
+                rim.arc = Some(RunEdge::new(
                     Curve3::line(Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)), dir),
                     (iv0(0.0), iv0(0.5)),
                 ));
@@ -51241,7 +51636,7 @@ mod presentation_rows {
                 },
                 span,
             );
-            rim.arc = Some((section, (iv0(span.0), iv0(span.1))));
+            rim.arc = Some(RunEdge::new(section, (iv0(span.0), iv0(span.1))));
             if rise.abs() < 1e-12 && bend == 0.0 {
                 // The wall's own circle, a coordinate line of its chart.
                 rim.uses[0].image = Some([p2((1.0, 0.5)), p2((1.0 + 0.5 * way, 0.5))]);
@@ -51277,7 +51672,7 @@ mod presentation_rows {
             mine.uses[0].plus = along;
             e.uses[0].plus = !along;
             let end = |r: &Rim| {
-                let (c, (_, t)) = r.arc.as_ref().expect("an arc");
+                let (c, (_, t)) = r.over().expect("an arc");
                 c.eval(*t)
             };
             Boundary {
@@ -52325,10 +52720,10 @@ mod presentation_rows {
             stated: None,
             key: edge(far),
             // The segment is its chord, its span in metres.
-            arc: Some({
+            arc: Some(run_edge({
                 let (dir, len) = geom_core::UnitVec3::chord(v(d));
                 (Curve3::line(o, dir), (iv0(0.0), len))
-            }),
+            })),
             ends: [vertex(key), vertex(far)],
             uses: vec![Use {
                 plus,
@@ -52714,7 +53109,7 @@ mod presentation_rows {
         let parallel = Rim {
             stated: None,
             key: edge(10),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -52748,7 +53143,7 @@ mod presentation_rows {
         let curve = Rim {
             stated: None,
             key: edge(11),
-            arc: Some((section, (iv0(0.3), iv0(1.0)))),
+            arc: Some(RunEdge::new(section, (iv0(0.3), iv0(1.0)))),
             ends: [vertex(3), vertex(1)],
             uses: vec![Use {
                 plus: true,
@@ -52844,12 +53239,16 @@ mod presentation_rows {
         for p in b.vertices.values_mut() {
             *p = thin(*p);
         }
-        if let Some((Curve3::Line(l), _)) = &mut b.edges[0].arc {
-            l.origin = thin(l.origin);
-        }
-        if let Some((Curve3::Circle(c), _)) = &mut b.edges[1].arc {
-            *c = geom::Circle::new(c.frame(), geom_core::Size::fixture(iv0(r)));
-        }
+        b.edges[0].recut(|line, _| {
+            if let Curve3::Line(l) = line {
+                l.origin = thin(l.origin);
+            }
+        });
+        b.edges[1].recut(|arc, _| {
+            if let Curve3::Circle(c) = arc {
+                *c = geom::Circle::new(c.frame(), geom_core::Size::fixture(iv0(r)));
+            }
+        });
         let local = Local {
             edges: vec![0, 1],
             vertices: vec![vertex(1)],
@@ -52898,7 +53297,7 @@ mod presentation_rows {
         let rim_line = Rim {
             stated: None,
             key: edge(10),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -52985,7 +53384,7 @@ mod presentation_rows {
             let rim_line = Rim {
                 stated: None,
                 key: edge(10),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::circle(
                         Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
                         Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -53101,7 +53500,7 @@ mod presentation_rows {
         let rim_line = Rim {
             stated: None,
             key: edge(11),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(
                     Point3::new(iv0(10.0), iv0(10.0), iv0(10.0)),
                     geom_core::UnitVec3::exact_x(),
@@ -53424,7 +53823,7 @@ mod presentation_rows {
         let n = 1.04_f64.sqrt();
         let over =
             |key: u64, ends: [u64; 2], h: Harmonic, carrier: Curve3<Interval>, t: (f64, f64)| Rim {
-                arc: Some((carrier, (iv0(t.0), iv0(t.1)))),
+                arc: Some(RunEdge::new(carrier, (iv0(t.0), iv0(t.1)))),
                 ..harmonic_rim(key, ends, h, t)
             };
         let curve = over(
@@ -53627,7 +54026,7 @@ mod presentation_rows {
     #[test]
     fn a_reflex_corner_whose_curve_falls_along_its_column_is_read_by_no_cell_and_not_typed_stuck() {
         let mut b = quarter(segment(20, [1, 3], (1.0, 0.0), (2.0, 0.0)), Vec::new());
-        b.edges[0].arc = Some((
+        b.edges[0].arc = Some(RunEdge::new(
             Curve3::circle(
                 origin(),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
@@ -53726,7 +54125,7 @@ mod presentation_rows {
         let arc = Rim {
             stated: None,
             key: edge(30),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(
                     Point3::new(iv0(10.0), iv0(10.0), iv0(10.0)),
                     geom_core::UnitVec3::exact_x(),
@@ -53749,7 +54148,7 @@ mod presentation_rows {
         let ruling = Rim {
             stated: None,
             key: edge(31),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(
                     Point3::new(iv0(10.0), iv0(10.0), iv0(10.0)),
                     geom_core::UnitVec3::exact_x(),
@@ -53975,7 +54374,7 @@ mod presentation_rows {
             vec![Rim {
                 stated: None,
                 key: edge(12),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::line(on_cyl(1.015, -0.5), geom_core::UnitVec3::exact_z()),
                     (iv0(0.0), iv0(2.0)),
                 )),
@@ -54093,7 +54492,7 @@ mod presentation_rows {
             edges: vec![Rim {
                 stated: None,
                 key: edge(1),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::Ellipse(geom::Ellipse::new(
                         geom::Frame::new(
                             origin(),
@@ -54171,7 +54570,7 @@ mod presentation_rows {
             edges: vec![Rim {
                 stated: None,
                 key: edge(1),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::Ellipse(geom::Ellipse::new(
                         geom::Frame::new(
                             origin(),
@@ -54227,7 +54626,7 @@ mod presentation_rows {
         b.edges.push(Rim {
             stated: None,
             key: edge(2),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(lip(0.0502), geom_core::UnitVec3::exact_x()),
                 (iv0(0.0), iv0(1e-4)),
             )),
@@ -54567,7 +54966,7 @@ mod presentation_rows {
                 edges: vec![Rim {
                     stated: None,
                     key: edge(1),
-                    arc: Some((line.clone(), (iv0(0.0), iv0(4.0)))),
+                    arc: Some(RunEdge::new(line.clone(), (iv0(0.0), iv0(4.0)))),
                     ends: [vertex(1), vertex(2)],
                     uses: vec![Use {
                         plus: true,
@@ -54823,7 +55222,7 @@ mod presentation_rows {
             });
             Rim {
                 key: edge(k),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     line.clone().fixture_at(geom_core::lift::Embed),
                     (iv0(0.0), iv0(1.0)),
                 )),
@@ -54837,7 +55236,7 @@ mod presentation_rows {
         assert!(stated_parallel(&a, &b), "one stated direction");
         assert!(stated_parallel(&a, &c), "and its negation");
         assert!(!stated_parallel(&a, &e), "a direction an ulp off");
-        let lifted = |r: &Rim| match r.arc.as_ref() {
+        let lifted = |r: &Rim| match r.over() {
             Some((Curve3::Line(l), _)) => l.dir.get(),
             _ => unreachable!("a line"),
         };
@@ -55092,14 +55491,17 @@ mod presentation_rows {
             let c = Curve3::Circle(geom::Circle::new(f, geom_core::Size::fixture(1.0)));
             Rim {
                 key: edge(1),
-                arc: Some((c.fixture_at(geom_core::lift::Embed), (iv0(0.0), iv0(1.0)))),
+                arc: Some(RunEdge::new(
+                    c.fixture_at(geom_core::lift::Embed),
+                    (iv0(0.0), iv0(1.0)),
+                )),
                 stated: stated.then_some(c),
                 ends: [vertex(1), vertex(2)],
                 uses: Vec::new(),
                 ..Rim::bare()
             }
         };
-        let lifted_w = |r: &Rim| match r.arc.as_ref() {
+        let lifted_w = |r: &Rim| match r.over() {
             Some((Curve3::Circle(c), _)) => c.frame().axis(),
             _ => panic!("a circle"),
         };
@@ -55144,7 +55546,7 @@ mod presentation_rows {
                 frame(o, u, -v, -w),
                 geom_core::Size::fixture(2.0),
             ))),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::Circle(geom::Circle::new(
                     frame(o, u, -v, -w),
                     geom_core::Size::fixture(2.0),
@@ -55244,7 +55646,7 @@ mod presentation_rows {
         let c = Curve3::Ellipse(e);
         Rim {
             key: edge(1),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 c.fixture_at(geom_core::lift::Embed),
                 (iv0(span.0), iv0(span.1)),
             )),
@@ -55576,8 +55978,9 @@ mod presentation_rows {
         let first = ellipse_rim(e, (0.0, 1.0), [1, 2]);
         let round = |far: u64| {
             let mut r = ellipse_rim(e, (1.0, 2.0), [2, far]);
-            let (_, span) = r.arc.as_mut().expect("an arc");
-            span.1 = Interval::from_bounds(TURN.next_down(), TURN.next_up().next_up());
+            r.recut(|_, span| {
+                span.1 = Interval::from_bounds(TURN.next_down(), TURN.next_up().next_up());
+            });
             r
         };
         assert!(
@@ -55605,8 +56008,7 @@ mod presentation_rows {
         let e = generic_arc_held();
         let first = ellipse_rim(e, (0.0, 1.0), [1, 2]);
         let refused_at_vertex = |mut r: Rim| {
-            let (_, span) = r.arc.as_mut().expect("an arc");
-            span.0 = trv(span.0.lo());
+            r.recut(|_, span| span.0 = trv(span.0.lo()));
             r
         };
         let on = ellipse_rim(e, (1.0, 2.0), [2, 3]);
@@ -55641,7 +56043,7 @@ mod presentation_rows {
         );
         let rim = |radius: Interval, span: (f64, f64), ends: [u64; 2]| Rim {
             key: edge(1),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
                     z,
@@ -55690,7 +56092,7 @@ mod presentation_rows {
         );
         let rim = |at_vertex: Interval, end: f64, ends: [u64; 2]| Rim {
             key: edge(1),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
                     z,
@@ -56636,7 +57038,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((spiric(), (iv0(t.0), iv0(t.1)))),
+            arc: Some(RunEdge::new(spiric(), (iv0(t.0), iv0(t.1)))),
             ends: ends.map(vertex),
             uses: vec![Use {
                 plus,
@@ -56660,7 +57062,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((circle, (iv0(u.0), iv0(u.1)))),
+            arc: Some(RunEdge::new(circle, (iv0(u.0), iv0(u.1)))),
             ends: ends.map(vertex),
             uses: vec![Use {
                 plus,
@@ -56692,7 +57094,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((circle, (iv0(v.0.min(v.1)), iv0(v.0.max(v.1))))),
+            arc: Some(RunEdge::new(circle, (iv0(v.0.min(v.1)), iv0(v.0.max(v.1))))),
             ends: ends.map(vertex),
             uses: vec![Use {
                 plus: true,
@@ -57528,7 +57930,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((carrier, (iv0(0.0), iv0(1.0)))),
+            arc: Some(RunEdge::new(carrier, (iv0(0.0), iv0(1.0)))),
             ends: ends.map(vertex),
             uses: vec![Use {
                 plus,
@@ -57955,7 +58357,7 @@ mod presentation_rows {
         let arc = Rim {
             stated: None,
             key: edge(1),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(o, frame.axis(), geom_core::Size::fixture(iv0(radius)), x),
                 (iv0(0.0), iv0(0.5)),
             )),
@@ -57966,7 +58368,7 @@ mod presentation_rows {
         let into = Rim {
             stated: None,
             key: edge(5),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(o, geom_core::UnitVec3::checked(x)),
                 (iv0(0.0), iv0(radius)),
             )),
@@ -58046,7 +58448,7 @@ mod presentation_rows {
             side.ends = [vertex(1), vertex(4)];
             side.uses[0].plus = false;
             side.uses[0].image = Some([p2((at.0, v)), p2((at.0, v + 0.4))]);
-            side.arc = Some((
+            side.arc = Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(cr * at.0.cos()), iv0(cr * at.0.sin()), iv0(cz)),
                     v3a([at.0.sin(), -at.0.cos(), 0.0]),
@@ -58133,7 +58535,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((carrier, (iv0(0.0), iv0(1.0)))),
+            arc: Some(RunEdge::new(carrier, (iv0(0.0), iv0(1.0)))),
             ends: ends.map(vertex),
             uses: vec![Use {
                 plus,
@@ -58170,7 +58572,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
+            arc: Some(RunEdge::new(carrier, (iv0(span.0), iv0(span.1)))),
             ends: ends.map(vertex),
             uses: vec![Use {
                 plus,
@@ -58676,7 +59078,7 @@ mod presentation_rows {
             (parallel(2, [1, 3], 1.0, (v, v + 0.5), true), true),
             (parallel(2, [3, 1], 1.0, (v - 0.5, v), true), false),
         ] {
-            let (t0, t1) = rim.arc.as_ref().expect("a carrier").1;
+            let (t0, t1) = rim.over().expect("a carrier").1;
             rim.uses[0].image = Some([wide(t0.lo()), wide(t1.lo())]);
             let (p, q) = run_params(&s, &rim, vertex(1), 0.25).expect("parameters");
             let (at_vertex, onward) = if at_start { (p, q) } else { (q, p) };
@@ -58734,7 +59136,7 @@ mod presentation_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((carrier, (iv0(t.0), iv0(t.1)))),
+            arc: Some(RunEdge::new(carrier, (iv0(t.0), iv0(t.1)))),
             ends: ends.map(vertex),
             uses: vec![Use {
                 plus,
@@ -59142,7 +59544,7 @@ mod presentation_rows {
         let rim = Rim {
             stated: None,
             key: edge(n),
-            arc: Some((carrier, (iv0(t.0), iv0(t.1)))),
+            arc: Some(RunEdge::new(carrier, (iv0(t.0), iv0(t.1)))),
             ends: ends.map(vertex),
             uses: vec![Use {
                 plus,
@@ -59437,7 +59839,7 @@ mod presentation_rows {
             Rim {
                 stated: None,
                 key: edge(n),
-                arc: Some((c, (iv0(t.0), iv0(t.1)))),
+                arc: Some(RunEdge::new(c, (iv0(t.0), iv0(t.1)))),
                 ends: ends.map(vertex),
                 uses: vec![Use {
                     plus,
@@ -59498,7 +59900,7 @@ mod presentation_rows {
             let e = Rim {
                 stated: None,
                 key: edge(1),
-                arc: Some((end().0, (iv0(-b), iv0(-a)))),
+                arc: Some(RunEdge::new(end().0, (iv0(-b), iv0(-a)))),
                 ends: [vertex(2), vertex(1)],
                 uses: vec![Use {
                     plus: e_plus,
@@ -59511,7 +59913,7 @@ mod presentation_rows {
             let l = Rim {
                 stated: None,
                 key: edge(5),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::line(p(W, ye(), W), geom_core::UnitVec3::checked(-ez())),
                     (iv0(0.0), iv0(2.0 * W)),
                 )),
@@ -59605,7 +60007,7 @@ mod presentation_rows {
     }
 
     /// **A notch's second piece is read at its vertex by its corner's
-    /// value** ([`notch_apart`], which tags it for [`parted_at_its_vertex`]):
+    /// value and its slide off it** ([`notch_apart`], which tags it for [`parted_at_its_vertex`]):
     /// the fat bar's notch against its end square, the cells of
     /// [`a_notch_is_certified_where_its_one_run_is_not_read`], read by
     /// [`notch_apart`] alone, the corner `V`'s stored point moved `k·ε` in
@@ -59613,10 +60015,11 @@ mod presentation_rows {
     /// Moved along `±y`, off the end square's plane, as review A's
     /// near-tangent bodies hold their vertex off the cube face: parted at
     /// `k = 0.5`, not at `2`. Moved within the square's plane, `3ε` along
-    /// `x` or `z`, the plane through `V` still holds both corners: parted. Red if the corner is read by membership at
-    /// the listed vertex: the `±y` legs past ε part.
+    /// `x` or `z`, the plane through `V` still holds both corners, which are
+    /// as far from it: not parted. Red if the corner is read by membership at
+    /// the listed vertex, or by its part across the plane alone.
     #[test]
-    fn a_notchs_second_piece_reads_its_corner_by_its_value_within_the_band() {
+    fn a_notchs_second_piece_reads_its_corner_by_its_value_and_slide_within_the_band() {
         let eps = Tol::witness().eps();
         let s = fat::torus();
         let plane = fat::square();
@@ -59676,7 +60079,7 @@ mod presentation_rows {
         }
         for dir in [PX, PZ] {
             assert!(
-                parted(dir, 3.0),
+                !parted(dir, 3.0),
                 "V 3ε along {dir:?}, in the square's plane"
             );
         }
@@ -59998,7 +60401,7 @@ mod presentation_rows {
                 edges: vec![Rim {
                     stated: None,
                     key: edge(1),
-                    arc: Some((self.carrier(), (iv0(0.0), iv0(TURN)))),
+                    arc: Some(RunEdge::new(self.carrier(), (iv0(0.0), iv0(TURN)))),
                     ends: [vertex(1), vertex(1)],
                     uses: vec![Use {
                         plus: true,
@@ -60048,7 +60451,7 @@ mod presentation_rows {
             let got = curve_side(on_wall(&s, &b, &local, (&[0], &[]), frame.beside(toward)));
             assert_eq!(got, Some(side), "{frame:?}");
             let (plane, mut cap) = cap();
-            cap.edges[0].arc = Some((frame.carrier(), (iv0(0.0), iv0(TURN))));
+            cap.edges[0].arc = Some(RunEdge::new(frame.carrier(), (iv0(0.0), iv0(TURN))));
             let near = Near {
                 edges: vec![(0, 0)],
                 vertices: Vec::new(),
@@ -60341,7 +60744,7 @@ mod presentation_rows {
                 edges: vec![Rim {
                     stated: None,
                     key: edge(1),
-                    arc: Some((
+                    arc: Some(RunEdge::new(
                         Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
                         (iv0(0.0), end),
                     )),
@@ -60553,7 +60956,7 @@ mod presentation_rows {
         // which the side's chart line is not taken to be its own, so no
         // parameters are read and the corner side is not on its edge.
         let mut spline = b.clone();
-        spline.edges[0].arc = Some((
+        spline.edges[0].arc = Some(RunEdge::new(
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)), ez(), ex()),
                 geom_core::Size::fixture(iv0(1.0)),
@@ -60636,7 +61039,7 @@ mod presentation_rows {
         let meridian = Rim {
             stated: None,
             key: edge(12),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(c1), iv0(s1), iv0(0.5 + rho)),
                     Vec3::new(iv0(-s1), iv0(c1), iv0(0.0)),
@@ -60734,7 +61137,7 @@ mod presentation_rows {
             rim(11, [3, 1], Axis::U, 1.0, (1.0, 0.0), (1.0, 0.5)),
             (1.0, 0.0),
         );
-        b.edges[0].arc = Some((
+        b.edges[0].arc = Some(RunEdge::new(
             Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)), ez(), ex()),
                 geom_core::Size::fixture(iv0(1.0)),
@@ -60879,7 +61282,7 @@ mod presentation_rows {
         let r = Rim {
             stated: None,
             key: edge(1),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     origin(),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -61052,7 +61455,7 @@ mod presentation_rows {
         let upper = Rim {
             stated: None,
             key: edge(10),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), x),
                 (iv0(0.0), iv0(core::f64::consts::PI)),
             )),
@@ -61063,7 +61466,7 @@ mod presentation_rows {
         let small = Rim {
             stated: None,
             key: edge(11),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(0.8), iv0(0.0), iv0(0.0)),
                     -z,
@@ -61267,7 +61670,7 @@ mod presentation_rows {
         let upper = Rim {
             stated: None,
             key: edge(10),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     p((1.0 - re, 0.0)),
                     z(1.0),
@@ -61304,7 +61707,7 @@ mod presentation_rows {
         let next = Rim {
             stated: None,
             key: edge(11),
-            arc: Some((carrier, (iv0(0.0), iv0(o.sweep)))),
+            arc: Some(RunEdge::new(carrier, (iv0(0.0), iv0(o.sweep)))),
             ends: [vertex(1), vertex(3)],
             uses: one(true),
             ..Rim::bare()
@@ -61834,7 +62237,7 @@ mod presentation_rows {
         let arc = Rim {
             stated: None,
             key: edge(10),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     origin(),
                     z,
@@ -61850,7 +62253,7 @@ mod presentation_rows {
         let inner = Rim {
             stated: None,
             key: edge(11),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     p(vx / 2.0, vy / 2.0),
                     z,
@@ -62108,8 +62511,11 @@ mod presentation_rows {
             segment(20, [3, 1], (vx + 0.5, vy + 0.5), (vx, vy)),
             Vec::new(),
         );
-        let (carrier, _) = b.edges[0].arc.clone().expect("the arc");
-        b.edges[0].arc = Some((carrier, (iv0(a), iv0(core::f64::consts::FRAC_PI_2))));
+        let (carrier, _) = b.edges[0].curve_and_span().expect("the arc");
+        b.edges[0].arc = Some(RunEdge::new(
+            carrier,
+            (iv0(a), iv0(core::f64::consts::FRAC_PI_2)),
+        ));
         b.vertices
             .insert(vertex(1), Point3::new(iv0(vx), iv0(vy), iv0(0.0)));
         let s = floor();
@@ -62332,8 +62738,8 @@ mod presentation_rows {
         let (vx, vy) = (a.cos(), a.sin());
         let back = (vx + 0.5 * vy, vy - 0.5 * vx);
         let mut b = quarter(segment(20, [3, 1], back, (vx, vy)), Vec::new());
-        let (carrier, _) = b.edges[0].arc.clone().expect("the arc");
-        b.edges[0].arc = Some((carrier, (iv0(a), iv0(half))));
+        let (carrier, _) = b.edges[0].curve_and_span().expect("the arc");
+        b.edges[0].arc = Some(RunEdge::new(carrier, (iv0(a), iv0(half))));
         b.vertices
             .insert(vertex(1), Point3::new(iv0(vx), iv0(vy), iv0(0.0)));
         let s = floor();
@@ -62650,7 +63056,7 @@ mod presentation_rows {
         let arc = |axis: Vec3<Interval>, span: (f64, f64), ends: [u64; 2]| Rim {
             stated: None,
             key: edge(10),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(origin(), axis, geom_core::Size::fixture(iv0(1.0)), x),
                 (iv0(span.0), iv0(span.1)),
             )),
@@ -62713,7 +63119,10 @@ mod presentation_rows {
             edges: vec![Rim {
                 stated: None,
                 key: edge(10),
-                arc: Some((circle(), (iv0(0.0), iv0(core::f64::consts::FRAC_PI_2)))),
+                arc: Some(RunEdge::new(
+                    circle(),
+                    (iv0(0.0), iv0(core::f64::consts::FRAC_PI_2)),
+                )),
                 ends: [vertex(1), vertex(2)],
                 uses: Vec::new(),
                 ..Rim::bare()
@@ -62771,7 +63180,7 @@ mod presentation_rows {
             edges: vec![Rim {
                 stated: None,
                 key: edge(10),
-                arc: Some((
+                arc: Some(RunEdge::new(
                     Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), x),
                     (iv0(0.0), iv0(2.5)),
                 )),
@@ -62826,7 +63235,7 @@ mod presentation_rows {
         let rim = |c: Curve3<Interval>, span: (f64, f64), ends: [u64; 2]| Rim {
             stated: None,
             key: edge(10),
-            arc: Some((c, (iv0(span.0), iv0(span.1)))),
+            arc: Some(RunEdge::new(c, (iv0(span.0), iv0(span.1)))),
             ends: ends.map(vertex),
             uses: Vec::new(),
             ..Rim::bare()
@@ -62977,7 +63386,7 @@ mod presentation_rows {
         for radius in [iv0(1.0), wide] {
             for span in [(0.0, 3.5), (0.0, pi)] {
                 let mut b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
-                b.edges[0].arc = Some((
+                b.edges[0].arc = Some(RunEdge::new(
                     Curve3::circle(
                         origin(),
                         Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -63202,7 +63611,7 @@ mod presentation_rows {
         let rim_line = Rim {
             stated: None,
             key: edge(11),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(
                     Point3::new(iv0(10.0), iv0(10.0), iv0(10.0)),
                     UnitVec3::exact_x(),
@@ -63513,7 +63922,7 @@ mod presentation_rows {
         // stated points.
         let line = |a: Point3<Interval>, b: Point3<Interval>| {
             let (dir, len) = geom_core::UnitVec3::chord(b - a);
-            Some((Curve3::line(a, dir), (iv0(0.0), len)))
+            Some(RunEdge::new(Curve3::line(a, dir), (iv0(0.0), len)))
         };
         let apex = origin();
         let (p0, p1) = (p3(s2, 0.0, s2), p3(0.0, -s2, s2));
@@ -63563,7 +63972,7 @@ mod presentation_rows {
         c.edges[0].uses[0].plus = false;
         c.edges[1].arc = line(apex, p1);
         // The rim: the circle at `v = 1` from `p0` to `p1`, run back.
-        c.edges[2].arc = Some((
+        c.edges[2].arc = Some(RunEdge::new(
             Curve3::circle(
                 p3(0.0, 0.0, s2),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -63673,11 +64082,11 @@ mod presentation_rows {
     /// face presents its corner where its edges meet. Moved along `±x`,
     /// across the plane through the apex, the corner is parted at
     /// `k = 0`, `0.5` and `0.9`, and not at `1.5`, `2` and `3`; moved
-    /// along `±z`, which that plane holds, it is parted at `k = 3`. Red if
-    /// the corner is read by membership at the listed vertex: the `±x`
-    /// legs past ε part.
+    /// along `±z`, which that plane holds, alike. Red if the corner is read
+    /// by membership at the listed vertex, or by its part across the plane
+    /// alone (the `±z` legs past ε part).
     #[test]
-    fn the_one_shared_vertex_arm_reads_a_corner_by_its_value_within_the_band() {
+    fn the_one_shared_vertex_arm_reads_a_corner_by_its_value_and_slide_within_the_band() {
         let eps = Tol::witness().eps();
         let at = |d: [f64; 3], k: f64| {
             Point3::new(
@@ -63700,19 +64109,9 @@ mod presentation_rows {
             (2.0, false),
             (3.0, false),
         ] {
-            for d in [PX, MX] {
-                assert_eq!(
-                    parted(at(d, k)),
-                    want,
-                    "the corner {k}ε along {d:?}, across the plane"
-                );
+            for d in [PX, MX, PZ, MZ] {
+                assert_eq!(parted(at(d, k)), want, "the corner {k}ε along {d:?}");
             }
-        }
-        for d in [PZ, MZ] {
-            assert!(
-                parted(at(d, 3.0)),
-                "the corner 3ε along {d:?}, on the plane"
-            );
         }
     }
 
@@ -63739,7 +64138,7 @@ mod presentation_rows {
         };
         let p0 = Point3::new(iv0(s2), iv0(0.0), iv0(s2));
         let mut seam = rim(1, [1, 2], Axis::U, 0.0, (0.0, 0.0), (0.0, 1.0));
-        seam.arc = Some((
+        seam.arc = Some(RunEdge::new(
             Curve3::line(
                 origin(),
                 geom_core::UnitVec3::chord(Vec3::new(iv0(1.0), iv0(0.0), iv0(1.0))).0,
@@ -63756,7 +64155,7 @@ mod presentation_rows {
         });
         seam.uses.push(back);
         let mut ring = rim(2, [2, 2], Axis::V, 1.0, (0.0, 1.0), (TURN, 1.0));
-        ring.arc = Some((
+        ring.arc = Some(RunEdge::new(
             Curve3::circle(
                 Point3::new(iv0(0.0), iv0(0.0), iv0(s2)),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -63843,7 +64242,7 @@ mod presentation_rows {
         // stated points.
         let line = |a: Point3<Interval>, b: Point3<Interval>| {
             let (dir, len) = geom_core::UnitVec3::chord(b - a);
-            Some((Curve3::line(a, dir), (iv0(0.0), len)))
+            Some(RunEdge::new(Curve3::line(a, dir), (iv0(0.0), len)))
         };
         let apex = origin();
         let (p0, p1) = (p3(s2, 0.0, s2), p3(0.0, -s2, s2));
@@ -63898,7 +64297,7 @@ mod presentation_rows {
         c.edges[0].arc = line(apex, p0);
         c.edges[0].uses[0].plus = false;
         c.edges[1].arc = line(apex, p1);
-        c.edges[2].arc = Some((
+        c.edges[2].arc = Some(RunEdge::new(
             Curve3::circle(
                 p3(0.0, 0.0, s2),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(m)),
@@ -64151,7 +64550,7 @@ mod presentation_rows {
     #[test]
     fn a_cell_beside_a_reflex_corner_on_a_curved_row_names_the_corner() {
         let mut b = notched();
-        let span = b.edges[2].arc.as_ref().map(|(_, span)| *span);
+        let span = b.edges[2].over().map(|(_, span)| *span);
         b.edges[2].arc = span.map(|span| {
             let circle = Curve3::circle(
                 Point3::new(iv0(0.0), iv0(-1.0), iv0(0.5)),
@@ -64159,7 +64558,7 @@ mod presentation_rows {
                 geom_core::Size::fixture(iv0(1.0)),
                 ex(),
             );
-            (circle, span)
+            RunEdge::new(circle, span)
         });
         let beside = ((0.5, 0.75), (0.25, 0.5));
         let got = presented_near(
@@ -64482,7 +64881,7 @@ mod presentation_rows {
         let ruling = Rim {
             stated: None,
             key: edge(10),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(on_cyl(1.0, 0.5), -geom_core::UnitVec3::exact_z()),
                 (iv0(0.0), iv0(0.5)),
             )),
@@ -64502,7 +64901,7 @@ mod presentation_rows {
         let parallel = Rim {
             stated: None,
             key: edge(12),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(0.5)),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -64748,7 +65147,7 @@ mod presentation_rows {
         let rim = |(key, ends): (u64, (u64, u64)), ((carrier, span), row): SeamArc| Rim {
             stated: None,
             key: edge(key),
-            arc: Some((carrier, (iv0(span.0), iv0(span.1)))),
+            arc: Some(RunEdge::new(carrier, (iv0(span.0), iv0(span.1)))),
             ends: [vertex(ends.0), vertex(ends.1)],
             uses: vec![Use {
                 plus,
@@ -64908,8 +65307,7 @@ mod presentation_rows {
         let s = cylinder();
         let local = both_arcs();
         let (carrier, _) = seam_section(true, None).edges[1]
-            .arc
-            .clone()
+            .curve_and_span()
             .expect("an arc");
         let wound = seam_section(true, Some((carrier, (FRAC_PI_2 - TURN, PI + FRAC_PI_2))));
         assert!(seam_corner(&s, &wound).is_none(), "no reading");
@@ -64949,7 +65347,7 @@ mod presentation_rows {
                 b.edges[1] = Rim {
                     stated: None,
                     key: edge(11),
-                    arc: Some((
+                    arc: Some(RunEdge::new(
                         Curve3::circle(
                             origin(),
                             Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
@@ -65064,6 +65462,8 @@ mod presentation_rows {
     mod closed_line_rows;
     #[cfg(test)]
     mod corner_on_its_edge_rows;
+    #[cfg(test)]
+    mod cut_corner_rows;
     #[cfg(test)]
     mod shared_run_rows;
     #[cfg(test)]
@@ -65684,7 +66084,7 @@ mod posed_rows {
     ) -> Rim {
         Rim {
             key: edge(n),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(centre, axis, geom_core::Size::fixture(iv0(radius)), u_ref),
                 (iv0(span.0), iv0(span.1)),
             )),
@@ -66846,7 +67246,7 @@ mod posed_rows {
             let (p, q) = (vmid_point(on(u, v0)), vmid_point(on(u, v1)));
             Rim {
                 key: edge(n),
-                arc: Some(chord_segment(lift3(p), lift3(q))),
+                arc: Some(run_edge(chord_segment(lift3(p), lift3(q)))),
                 stated: None,
                 ends: ends.map(vertex),
                 uses: vec![Use {
@@ -67007,7 +67407,7 @@ mod posed_rows {
     fn triangle_with_row() -> Boundary {
         let mut b = triangle();
         let rim = &mut b.edges[0];
-        let (carrier, (t0, t1)) = rim.arc.clone().unwrap();
+        let (carrier, (t0, t1)) = rim.curve_and_span().unwrap();
         let row = geom_brep::chart_pcurve_over(&carrier, t0, t1, &sphere(), band())
             .expect("the circle's row on the sphere");
         rim.uses[0].curve = ChartCurve::of(row, (t0.lo(), t1.hi()), false);
@@ -67084,7 +67484,7 @@ mod posed_rows {
         let s = sphere();
         let mut b = triangle();
         let (p, q) = (b.vertices[&vertex(3)], b.vertices[&vertex(2)]);
-        b.edges[1].arc = Some(chord_segment(p, q));
+        b.edges[1].arc = Some(run_edge(chord_segment(p, q)));
         // The shared edge first: [`beside_curve`] types a cell by the
         // first unread curved edge in its local boundary.
         let local = Local {
@@ -67122,7 +67522,7 @@ mod posed_rows {
     /// edge 3 `S → T`.
     fn split_triangle(tm: f64) -> (Boundary, (f64, f64)) {
         let mut b = triangle();
-        let (c, (t0, t1)) = b.edges[0].arc.clone().expect("the circle");
+        let (c, (t0, t1)) = b.edges[0].curve_and_span().expect("the circle");
         let sp = c.eval(iv0(tm));
         let lonlat = |p: Point3<Interval>| (mid(p.y).atan2(mid(p.x)), mid(p.z).asin());
         let (e1, top) = (
@@ -67132,7 +67532,7 @@ mod posed_rows {
         let ps = lonlat(sp);
         b.edges[0] = Rim {
             key: edge(1),
-            arc: Some((c.clone(), (t0, iv0(tm)))),
+            arc: Some(RunEdge::new(c.clone(), (t0, iv0(tm)))),
             stated: None,
             ends: [vertex(1), vertex(4)],
             uses: vec![curve_use(true, e1, ps)],
@@ -67140,7 +67540,7 @@ mod posed_rows {
         };
         b.edges.push(Rim {
             key: edge(4),
-            arc: Some((c, (iv0(tm), t1))),
+            arc: Some(RunEdge::new(c, (iv0(tm), t1))),
             stated: None,
             ends: [vertex(4), vertex(3)],
             uses: vec![curve_use(true, ps, top)],
@@ -67223,7 +67623,7 @@ mod posed_rows {
         let b = triangle();
         let mut points: Vec<Point3<Interval>> = b.vertices.values().copied().collect();
         for e in &b.edges {
-            let (c, (t0, t1)) = e.arc.as_ref().expect("a carrier");
+            let (c, (t0, t1)) = e.over().expect("a carrier");
             for t in pieces_of((t0.lo(), t1.hi()), PIECES) {
                 points.push(c.eval(at(mid(t))));
             }
@@ -67432,7 +67832,7 @@ mod posed_rows {
             .find(|&f| holding(&x_and_y_cut(f), p) == vec![None, Some(true)])
             .expect("one way round is the face");
         let mut b = x_and_y_cut(forward);
-        let (c, (t0, t1)) = b.edges[0].arc.clone().expect("the long arc");
+        let (c, (t0, t1)) = b.edges[0].curve_and_span().expect("the long arc");
         let at_t = if forward {
             core::f64::consts::PI + eps
         } else {
@@ -67442,7 +67842,7 @@ mod posed_rows {
         let u = b.edges[0].uses[0].clone();
         b.edges[0] = Rim {
             key: edge(1),
-            arc: Some((c.clone(), (t0, iv0(at_t)))),
+            arc: Some(RunEdge::new(c.clone(), (t0, iv0(at_t)))),
             stated: None,
             ends: [vertex(1), vertex(3)],
             uses: vec![u.clone()],
@@ -67450,7 +67850,7 @@ mod posed_rows {
         };
         b.edges.push(Rim {
             key: edge(3),
-            arc: Some((c, (iv0(at_t), t1))),
+            arc: Some(RunEdge::new(c, (iv0(at_t), t1))),
             stated: None,
             ends: [vertex(3), vertex(2)],
             uses: vec![u],
@@ -67596,9 +67996,9 @@ mod posed_rows {
     #[test]
     fn a_face_with_a_row_off_its_sphere_is_granted_no_extent() {
         let mut b = triangle();
-        let (c, span) = b.edges[1].arc.clone().expect("the circle y = A");
+        let (c, span) = b.edges[1].curve_and_span().expect("the circle y = A");
         let c = *c.as_circle().expect("a circle");
-        b.edges[1].arc = Some((
+        b.edges[1].arc = Some(RunEdge::new(
             Curve3::circle(
                 c.frame().origin(),
                 c.frame().axis(),
@@ -67693,7 +68093,7 @@ mod posed_rows {
         let tip = Point3::new(corner.x * 1.001, corner.y * 1.001, corner.z * 1.001);
         b.edges.push(Rim {
             key: edge(9),
-            arc: Some(chord_segment(lift3(corner), lift3(tip))),
+            arc: Some(run_edge(chord_segment(lift3(corner), lift3(tip)))),
             stated: None,
             ends: [vertex(7), vertex(8)],
             uses: vec![curve_use(true, (0.0, 0.0), (0.0, 0.0))],
@@ -67926,7 +68326,7 @@ mod posed_rows {
                 matches!(image.row(), geom_brep::Pcurve::Projected(_)),
                 "{name}: the projected row"
             );
-            let carrier = &rim.arc.as_ref().unwrap().0;
+            let carrier = &rim.over().unwrap().0;
             let point = |t: f64| {
                 let p = carrier.eval(at(t));
                 [mid(p.x), mid(p.y), mid(p.z)]
@@ -68568,8 +68968,9 @@ mod margin_rows {
                 .iter()
                 .map(|&(k, arc, ends)| Rim {
                     key: key(k),
-                    arc: arc
-                        .map(|(a, b)| chord_segment(p3(a[0], a[1], a[2]), p3(b[0], b[1], b[2]))),
+                    arc: arc.map(|(a, b)| {
+                        run_edge(chord_segment(p3(a[0], a[1], a[2]), p3(b[0], b[1], b[2])))
+                    }),
                     stated: None,
                     ends: ends.map(key),
                     uses: Vec::new(),
@@ -68715,7 +69116,7 @@ mod margin_reach_rows {
     fn line(k: u64, ends: [u64; 2], a: [f64; 3], b: [f64; 3]) -> Rim {
         Rim {
             key: key(k),
-            arc: Some(chord_segment(pa(a), pa(b))),
+            arc: Some(run_edge(chord_segment(pa(a), pa(b)))),
             stated: None,
             ends: ends.map(key),
             uses: vec![Use {
@@ -69765,7 +70166,7 @@ mod margin_reach_rows {
 
     /// [`crate::wedge_reach::spanned`] over a fixture's rims.
     fn spanned(edges: &[Rim], shared: &Rim) -> Option<Lever<Interval>> {
-        let (carrier, _) = shared.arc.as_ref()?;
+        let (carrier, _) = shared.over()?;
         let rim = Boundary::rim(edges)?;
         crate::wedge_reach::spanned(&crate::wedge_reach::RimPieces::of(&rim), carrier)
     }
@@ -69786,7 +70187,7 @@ mod margin_reach_rows {
     fn arc(k: u64, ends: [u64; 2], r: f64, slack: f64, span: (f64, f64)) -> Rim {
         Rim {
             key: key(k),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::Circle(geom::Circle::new(
                     geom::Frame::new(pa([0.0; 3]), va([0.0, 0.0, 1.0]), va([1.0, 0.0, 0.0])),
                     geom_core::Size::fixture(Interval::from_bounds(r - slack, r + slack)),
@@ -69858,7 +70259,7 @@ mod margin_reach_rows {
     /// used once.
     fn ring(k: u64, v: u64, r: f64, z: f64) -> Rim {
         let mut rim = arc(k, [v, v], r, 0.0, (0.0, core::f64::consts::TAU));
-        rim.arc = Some((
+        rim.arc = Some(RunEdge::new(
             Curve3::Circle(geom::Circle::new(
                 geom::Frame::new(pa([0.0, 0.0, z]), va([0.0, 0.0, 1.0]), va([1.0, 0.0, 0.0])),
                 geom_core::Size::fixture(iv0(r)),
@@ -69955,7 +70356,7 @@ mod margin_reach_rows {
             "an arc ending on the half-plane"
         );
         let mut touching = ring(1, 1, 1.0, 0.0);
-        touching.arc = Some((
+        touching.arc = Some(RunEdge::new(
             Curve3::Circle(geom::Circle::new(
                 geom::Frame::new(
                     pa([2.0, 1.0, 0.0]),
@@ -70545,7 +70946,7 @@ mod focal_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(
                     Point3::new(iv0(10.0), iv0(10.0), iv0(10.0)),
                     geom_core::UnitVec3::exact_x(),
@@ -70603,7 +71004,7 @@ mod focal_rows {
         Rim {
             stated: None,
             key: edge(n),
-            arc: Some((carrier, span)),
+            arc: Some(RunEdge::new(carrier, span)),
             ends: ends.map(vertex),
             uses: vec![Use {
                 plus,
@@ -70933,7 +71334,7 @@ mod focal_rows {
         let bare = |key, carrier, span, ends: [u64; 2]| Rim {
             stated: None,
             key,
-            arc: Some((carrier, span)),
+            arc: Some(RunEdge::new(carrier, span)),
             ends: ends.map(vertex),
             uses: vec![Use {
                 plus: true,
@@ -71144,7 +71545,7 @@ mod focal_rows {
         let w = Rim {
             stated: None,
             key: edge(12),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
                 (iv0(0.0), iv0(0.3)),
             )),
@@ -71472,8 +71873,7 @@ mod focal_rows {
         let s = cone();
         let local = both_arcs();
         let (carrier, _) = seam_section(true, None).edges[1]
-            .arc
-            .clone()
+            .curve_and_span()
             .expect("an arc");
         let wound = seam_section(true, Some((carrier, (FRAC_PI_2 - TURN, PI + FRAC_PI_2))));
         assert!(seam_corner(&s, &wound).is_none(), "no reading");
@@ -73767,7 +74167,7 @@ mod lens_reading_rows {
         use super::margin_rows::key;
         Rim {
             key: key(k),
-            arc: Some(arc),
+            arc: Some(run_edge(arc)),
             stated: None,
             ends: ends.map(key),
             uses: vec![Use {
@@ -74046,7 +74446,7 @@ mod lens_reading_rows {
         let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
         let rim = |k: u64, ends: [u64; 2], arc| Rim {
             key: key(k),
-            arc: Some(arc),
+            arc: Some(run_edge(arc)),
             stated: None,
             ends: ends.map(key),
             uses: vec![Use {
@@ -74397,7 +74797,7 @@ mod lens_reading_rows {
         let whole = (iv0(0.0), iv0(TURN));
         let parallel = Rim {
             key: key(1),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::Circle(geom::Circle::new(
                     geom::Frame::new(
                         Point3::new(0.0, 0.0, 0.0),
@@ -74425,7 +74825,7 @@ mod lens_reading_rows {
         };
         let section = Rim {
             key: key(2),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::Ellipse(geom::Ellipse::new(
                     geom::Frame::new(
                         Point3::new(0.0, 0.0, 0.75),
@@ -76364,7 +76764,7 @@ mod crease_rows {
         let circle = |r: f64, n: u64| Rim {
             stated: None,
             key: key(n),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     p(0.0, r, 0.0),
                     v3(0.0, 0.0, 1.0),
@@ -76528,7 +76928,7 @@ mod crease_rows {
         let rim = |delta: f64| Rim {
             stated: None,
             key: key(2),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     origin(),
                     v3(0.0, 0.0, 1.0),
@@ -76648,7 +77048,7 @@ mod crease_rows {
         let rim = |ends: [VertexKey; 2], span: f64, pa: f64, pb: f64| Rim {
             stated: None,
             key: key(2),
-            arc: Some((
+            arc: Some(RunEdge::new(
                 Curve3::circle(
                     origin(),
                     v3(0.0, 0.0, 1.0),
@@ -76695,7 +77095,7 @@ mod crease_rows {
         seam.uses.push(seam.uses[0].clone());
         assert!(!read(seam), "two uses, a seam: no join");
         let mut line = rim([key(1), key(1)], TURN, 1.0, 0.0);
-        line.arc = Some((
+        line.arc = Some(RunEdge::new(
             Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
             (iv0(0.0), iv0(TURN)),
         ));
@@ -79248,7 +79648,7 @@ mod lap_review_rows {
         use geom_core::spline::restrictions;
         let pts = [(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (4.0, 0.0)];
         let rim = Rim {
-            arc: Some((
+            arc: Some(super::RunEdge::new(
                 Curve3::line(
                     Point3::new(at(10.0), at(10.0), at(10.0)),
                     geom_core::UnitVec3::exact_x(),
@@ -80018,7 +80418,7 @@ mod carrier_lap_rows {
     };
     use crate::{EdgeKey, VertexKey};
     use geom::Curve3;
-
+    use geom_brep::RunEdge;
     use geom_core::spline::KnotVector;
     use geom_core::test_support::RawEnds as _;
 
@@ -80145,7 +80545,7 @@ mod carrier_lap_rows {
     fn an_open_edge_whose_ends_coincide_is_read_on_its_span() {
         let rim = Rim {
             key: EdgeKey::default(),
-            arc: Some((smooth(0.0), (at(SPAN.0), at(SPAN.1)))),
+            arc: Some(RunEdge::new(smooth(0.0), (at(SPAN.0), at(SPAN.1)))),
             ends: [key(1), key(2)],
             ..Rim::bare()
         };
