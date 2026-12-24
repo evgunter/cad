@@ -505,3 +505,228 @@ fn an_edge_that_climbs_is_never_answered_on_its_other_side() {
         fuzz::replay()
     );
 }
+
+/// The edge a plane through the seat, holding the direction at `tilt` and
+/// leaning `lean` off the normal, cuts from the unit sphere or the unit
+/// cylinder that touches the seat's tangent plane from below; `None` for a
+/// cut of the cylinder that runs along its axis but for the ruling itself.
+fn cut_edge(ball: bool, seat: &Seat, tilt: f64, lean: f64, sweep: f64) -> Option<Edge> {
+    let [x, y, n] = seat.e;
+    let along = seat.dir(tilt);
+    let side = seat.dir(tilt + PI / 2.0);
+    // Down from the seat, in the cutting plane.
+    let down = side * lean.sin() - n * lean.cos();
+    let run = |carrier, end| EdgeRun {
+        carrier,
+        params: (0.0, end),
+        from: SpanEnd::Start,
+    };
+    if ball {
+        let r = lean.cos();
+        let c = Curve3::circle(
+            seat.at + down * r,
+            along.cross(down),
+            Size::fixture(r),
+            -down,
+        );
+        return Some(run(c, sweep));
+    }
+    // The cylinder's axis is along `x`, a unit under the seat.
+    if tilt.sin().abs() < 1e-12 {
+        return Some(run(Curve3::line(seat.at, UnitVec3::squared(along)), sweep));
+    }
+    let m = along.cross(down).normalize();
+    let (major, squeeze) = (x - m * m.dot(x), m.dot(x).abs());
+    if squeeze < 0.2 || major.norm() < 0.05 {
+        return None;
+    }
+    // The cut's centre is where its plane meets the axis.
+    let c = seat.at - n - x * ((seat.at - n - seat.at).dot(m) / x.dot(m));
+    let major = major.normalize();
+    let conic = geom::Ellipse::new(
+        geom::Frame::new(c, m, major),
+        Size::fixture(1.0 / squeeze),
+        Size::fixture(1.0),
+    );
+    let d = seat.at - c;
+    let t0 = d.dot(m.cross(major)).atan2(d.dot(major) * squeeze);
+    // Forward where the edge leaves along `along`.
+    let carrier = Curve3::Ellipse(conic);
+    let ahead = carrier.deriv(t0).dot(along) > 0.0;
+    let _ = y;
+    Some(EdgeRun {
+        carrier,
+        params: if ahead {
+            (t0, t0 + sweep)
+        } else {
+            (t0 - sweep, t0)
+        },
+        from: if ahead { SpanEnd::Start } else { SpanEnd::Stop },
+    })
+}
+
+/// `corner_holds` at `Interval`, on the same data.
+fn boxed(
+    edges: [&Edge; 3],
+    surface: &Surface<f64>,
+    n: Vec3<f64>,
+    band: Band,
+) -> Result<Holds, EdgeSideRefusal> {
+    use geom_core::{Interval, Real as _};
+    let stated = || geom_core::lift::Stated(Interval::from_f64);
+    let lift = |e: &Edge| EdgeRun {
+        carrier: e.carrier.fixture_at(stated()),
+        params: (
+            Interval::from_f64(e.params.0),
+            Interval::from_f64(e.params.1),
+        ),
+        from: e.from,
+    };
+    let [first, edge, second] = edges.map(lift);
+    let surface = surface.fixture_at(stated());
+    let face = FaceAt {
+        surface: &surface,
+        normal: n.map(Interval::from_f64),
+    };
+    corner_holds(&edge, [&first, &second], face, band)
+}
+
+/// **Corners of a ball's and a shaft's face**, their edges the cuts of
+/// planes through the point, against the cuts' own order seen along the
+/// normal; and at `Interval` no answer but the one at `f64`.
+#[test]
+fn corners_of_a_curved_face_from_any_seat() {
+    let mut run = fuzz::start("review_a_curved");
+    let mut wrong = Vec::new();
+    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+    for zero in [1e-6, 1e-9, 1e-12] {
+        let band = Band::new(zero, 10.0 * zero).unwrap();
+        for case in 0..fuzz::scaled(std::env::var("REVIEW_A_FEW").map_or(500, |_| 200)) {
+            let ball = run.below(2) == 0;
+            let seat = seat(&mut run, 2.0);
+            let [x, _, n] = seat.e;
+            let base = [0.0, PI / 2.0, run.range(-PI, PI)][run.below(3)];
+            let mut one = |from: f64| {
+                let spread = match run.below(4) {
+                    0 => 0.0,
+                    1 => run.range(-PI, PI),
+                    _ => run.log_uniform(1e-10, 0.5) * if run.below(2) == 0 { 1.0 } else { -1.0 },
+                };
+                let far = [0.0, PI][usize::from(run.below(4) == 0)];
+                let lean = run.range(-1.2, 1.2);
+                cut_edge(
+                    ball,
+                    &seat,
+                    from + far + spread,
+                    lean,
+                    run.log_uniform(0.05, 2.5),
+                )
+            };
+            let (Some(first), Some(edge), Some(second)) = (one(base), one(base), one(base)) else {
+                continue;
+            };
+            let tol = geom_core::Tol::witness();
+            let frame = geom::Frame::new(seat.at - n, x, n);
+            let radius = geom::Radius::fixture(1.0, tol);
+            let surface = if ball {
+                Surface::Sphere { frame, radius }
+            } else {
+                Surface::Cylinder { frame, radius }
+            };
+            let face = FaceAt {
+                surface: &surface,
+                normal: n,
+            };
+            let clock = std::time::Instant::now();
+            let answer = corner_holds(&edge, [&first, &second], face, band);
+            let took = clock.elapsed().as_secs_f64();
+            if took > 0.5 || answer.is_err() {
+                let pairs = [(&edge, &first), (&second, &edge), (&first, &second)].map(|(a, b)| {
+                    let d = |e: &Edge| {
+                        let t = if e.from == SpanEnd::Start {
+                            e.params.0
+                        } else {
+                            e.params.1
+                        };
+                        e.carrier.deriv(t).normalize()
+                            * if e.from == SpanEnd::Start { 1.0 } else { -1.0 }
+                    };
+                    let clock = std::time::Instant::now();
+                    let r = geom_brep::claim::edge::edge_side(a, b, face, band);
+                    let r = match r {
+                        Ok(_) => "ok".into(),
+                        Err(w) => name(&w),
+                    };
+                    format!(
+                        "{:.1e} rad {} {}/{} len {:.2}/{:.2} {:.2}s",
+                        d(a).cross(d(b)).norm().atan2(d(a).dot(d(b))),
+                        r,
+                        a.carrier.as_line().map_or("curve", |_| "line"),
+                        b.carrier.as_line().map_or("curve", |_| "line"),
+                        a.length(),
+                        b.length(),
+                        clock.elapsed().as_secs_f64()
+                    )
+                });
+                let lean = [&edge, &first, &second].map(|e| match &e.carrier {
+                    Curve3::Circle(c) => c.frame().axis().dot(n).abs().asin().to_degrees(),
+                    Curve3::Ellipse(c) => c.frame().axis().dot(n).abs().asin().to_degrees(),
+                    _ => 0.0,
+                });
+                println!("LEAN {lean:.0?}");
+                println!(
+                    "SEEN {zero:e} ball {ball} {took:.2}s {:?} {pairs:?}",
+                    answer.as_ref().map_err(name)
+                );
+            }
+            let there = boxed([&first, &edge, &second], &surface, n, band);
+            match (&answer, &there) {
+                (Ok(a), Ok(b)) if a != b => {
+                    wrong.push(format!("case {case}: {a:?} at f64, {b:?} at Interval"))
+                }
+                (_, Ok(_)) => {
+                    *tally
+                        .entry(format!("{zero:e} Interval answers"))
+                        .or_default() += 1
+                }
+                (Ok(_), Err(why)) => {
+                    *tally
+                        .entry(format!("{zero:e} Interval alone refuses {}", name(why)))
+                        .or_default() += 1;
+                }
+                _ => {}
+            }
+            let inside = match answer {
+                Ok(Holds::In) => true,
+                Ok(Holds::Out) => false,
+                Ok(other) => {
+                    *tally.entry(format!("{zero:e} {other:?}")).or_default() += 1;
+                    continue;
+                }
+                Err(why) => {
+                    *tally
+                        .entry(format!("{zero:e} refused {}", name(&why)))
+                        .or_default() += 1;
+                    continue;
+                }
+            };
+            let verdict = match truth([&first, &edge, &second], &seat, 1.2 * zero) {
+                None => "no order",
+                Some((f, _)) if f == inside => "right",
+                Some(_) => "WRONG",
+            };
+            if verdict == "WRONG" {
+                wrong.push(format!("case {case} at {zero:e} ball {ball}: {inside}\n  {first:?}\n  {edge:?}\n  {second:?}"));
+            }
+            *tally.entry(format!("{zero:e} {verdict}")).or_default() += 1;
+        }
+    }
+    eprintln!("{tally:#?}");
+    assert!(
+        wrong.is_empty(),
+        "{} wrong\n{}\n{}",
+        wrong.len(),
+        wrong[..wrong.len().min(4)].join("\n"),
+        fuzz::replay()
+    );
+}
