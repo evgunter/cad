@@ -4859,7 +4859,7 @@ fn a_tangent_tie_moves_with_its_body() {
     for span in OFF_CENTRE {
         let (body, facts, _) = off_centre(span);
         let turned = crate::transform_rigid(&body, &turn).expect("the turn maps");
-        let mirrored = crate::mirror::mirror_body(&body, &mirror).expect("the mirror maps");
+        let mirrored = crate::mirror::mirror_body(&body, &mirror, tol()).expect("the mirror maps");
         for (what, mut image, map, reflected) in [
             ("turned", turned, crate::Isometry::Proper(turn), false),
             (
@@ -4909,8 +4909,9 @@ fn two_rims_of_one_plane(
         geom_core::RigidMotion::rotation_about_axis(Point3::origin(), up, quarter).expect("a turn");
     let (s, c) = phi.sin_cos();
     let centre = geom_core::Vec3::new((low + r) * c, (low + r) * s, 1.0);
+    let shift = geom_core::RigidMotion::translation(centre).expect("a shift");
     let beside = crate::transform_rigid(&drum(r), &turn)
-        .and_then(|b| crate::transform_rigid(&b, &geom_core::RigidMotion::translation(centre)))
+        .and_then(|b| crate::transform_rigid(&b, &shift))
         .expect("the drum moves");
     let start = beside
         .vertex_points()

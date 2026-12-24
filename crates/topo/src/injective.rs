@@ -1422,6 +1422,7 @@ impl Tie {
 
 /// **One side of a kept tie, as the boundary's own edge of it takes it**
 /// ([`Boundary::tie_sides`]), for a row.
+#[cfg(test)]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TieSide {
     /// The edge is a line.
@@ -1742,6 +1743,7 @@ impl Boundary {
 
     /// Every kept tie as each of its edges the boundary holds takes it, for
     /// a row ([`TieSide`]).
+    #[cfg(test)]
     pub(crate) fn tie_sides(&self) -> Vec<TieSide> {
         let ties = self.facts.iter().flat_map(|f| &f.ties);
         ties.flat_map(|(&v, ties)| ties.iter().map(move |t| (v, t)))
