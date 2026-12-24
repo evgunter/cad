@@ -25,8 +25,9 @@ use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 use crate::curve_pair::MeetFault;
 
 geom_core::decisions! {
-    /// What a wall through an edge is minted as, and how an edge leaves a
-    /// face's carrier.
+    /// What a wall through an edge is minted as, and what the departure
+    /// from a face's carrier reads of its own ([`departure`], whose side is
+    /// its caller's reading).
     pub enum WallRead {
         /// The wall's axis has a direction to be framed on.
         ///
@@ -38,8 +39,8 @@ geom_core::decisions! {
         Frame,
         /// Which of two walls stands the squarer to the face.
         Kind,
-        /// Which side of the carrier an edge leaves to.
-        Departure,
+        /// A window the crossing reading refused starts at the edge's end.
+        WindowAtEnd,
     }
 }
 
@@ -625,20 +626,21 @@ pub fn wall<T: Decide>(
 ///
 /// [`DepartureRefusal::Unread`] where `bound` has no wall; otherwise
 /// [`departure`]'s.
-pub fn departure_from_curve<T: crate::ScalarLanes>(
+pub fn departure_from_curve<N: geom_core::Names, T: crate::ScalarLanes>(
+    name: N,
     span: &crate::curve_pair::Span<'_, T>,
     from: crate::curve_pair::SpanEnd,
     bound: &geom::Curve3<T>,
     n: Vec3<T>,
     band: Band,
-) -> Result<Leaves, DepartureRefusal> {
+) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
     let (t0, t1) = span.params();
     let at = span.carrier().eval(match from {
         crate::curve_pair::SpanEnd::Start => t0,
         crate::curve_pair::SpanEnd::Stop => t1,
     });
     let surface = wall(bound, n, at, band).ok_or(DepartureRefusal::Unread)?;
-    departure(span, from, &surface, band)
+    departure(name, span, from, &surface, band)
 }
 
 /// **Whether every point of `carrier` over `run` is decided on the curve
@@ -1087,7 +1089,7 @@ pub enum Leaves {
 
 /// Why [`departure`] read no side.
 #[derive(Clone, Copy, Debug)]
-pub enum DepartureRefusal {
+pub enum DepartureRefusal<E> {
     /// The surface has no [`distance`] here (a cone, a spline).
     Unread,
     /// The crossing reading refused: its leading window's why
@@ -1095,8 +1097,8 @@ pub enum DepartureRefusal {
     Cross(super::CrossWhy),
     /// The stretch's middle reads in the band (with its diagnosis), or
     /// within its zero where the stretch is not certified on the surface
-    /// (`None`).
-    InBand(Option<geom_core::Indeterminate>),
+    /// (`None`), as the caller's family carries it.
+    InBand(Option<E>),
 }
 
 /// **The side of `surface` a span leaves its end `from` to, past that
@@ -1110,21 +1112,25 @@ pub enum DepartureRefusal {
 /// the span's from the far end of that run (or the end itself) to the
 /// next meeting along the span (or the other end). No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
-/// by its [`distance`] (`WallRead::Departure`): its far end where that
+/// by its [`distance`] (`name`, the caller's reading): its far end where that
 /// is the span's end and no meeting, else its middle. A span the pose
 /// reads lying on the surface leaves [`Leaves::On`], and so does a
 /// stretch read within the band's zero where the run reading certifies
 /// the whole of it on the surface.
 ///
+/// What an undecided side asks is the caller's: the side of a face, or of
+/// a wall standing for one of its bounds.
+///
 /// # Errors
 ///
 /// [`DepartureRefusal`].
-pub fn departure<T: crate::ScalarLanes>(
+pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
+    name: N,
     span: &crate::curve_pair::Span<'_, T>,
     from: crate::curve_pair::SpanEnd,
     surface: &geom::Surface<T>,
     band: Band,
-) -> Result<Leaves, DepartureRefusal> {
+) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
     use super::OnSpan;
     use crate::curve_pair::SpanEnd;
     if reach(surface).is_none() {
@@ -1202,7 +1208,7 @@ pub fn departure<T: crate::ScalarLanes>(
             let near = if forward { w.window.0 } else { w.window.1 }.without_tangent();
             matches!(
                 decide(
-                    WallRead::Departure,
+                    WallRead::WindowAtEnd,
                     Margin::of((carrier.eval(near) - end_point).norm()),
                     band
                 ),
@@ -1249,11 +1255,11 @@ pub fn departure<T: crate::ScalarLanes>(
         let Some((dist, _, _)) = distance(&on, carrier.eval(t)) else {
             return Err(DepartureRefusal::Unread);
         };
-        match decide(WallRead::Departure, Margin::of(dist), band) {
+        match decide(name, Margin::of(dist), band) {
             Ok(Sign::Positive) => return Ok(Leaves::Above),
             Ok(Sign::Negative) => return Ok(Leaves::Below),
             Ok(Sign::Zero) => {}
-            Err(diag) => in_band = in_band.or(Some(diag.erased())),
+            Err(why) => in_band = in_band.or(Some(why)),
         }
     }
     if in_band.is_none()

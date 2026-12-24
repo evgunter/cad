@@ -131,6 +131,12 @@ geom_core::decisions! {
         CutOnRay,
         /// Which side of a face a bound leaves to.
         DepartureSense,
+        /// Which side of a face's carrier an edge leaves to, past its
+        /// meeting with it.
+        FaceDeparture,
+        /// Which side of the wall through a bound an edge leaves to, past
+        /// its meeting with it.
+        WallDeparture,
         /// Two of one vertex's bounds are along one ray.
         BoundsParallel,
         /// Two solids' edges are along one ray.
@@ -176,9 +182,10 @@ impl super::refusal_routes::OneQuestion for SectorPairRead {
             | Self::Crescent
             | Self::RunAhead
             | Self::CutOnRay
-            | Self::BoundsParallel => Coincide::Sectors,
+            | Self::BoundsParallel
+            | Self::WallDeparture => Coincide::Sectors,
             Self::GermTiePlane => Coincide::EdgeOnPlane,
-            Self::DepartureSense => Coincide::SectorSide,
+            Self::DepartureSense | Self::FaceDeparture => Coincide::SectorSide,
             Self::EdgesCollinear => Coincide::EdgeOnEdge,
         };
         BooleanDecision::Coincidence(which, DeclarationRead::Moot)
@@ -2012,7 +2019,6 @@ fn wall_side<T: geom_brep::ScalarLanes>(
         DepartureRefusal, Leaves, departure, distance, wall,
     };
     use geom_brep::curve_pair::Span;
-    let escalate = |diag| sectors_coincide(DeclarationRead::Moot, diag);
     let Some(surface) = wall(&bound.carrier, n, at, band) else {
         return Ok(None);
     };
@@ -2030,9 +2036,10 @@ fn wall_side<T: geom_brep::ScalarLanes>(
         Sign::Zero => return Ok(None),
     };
     let span = Span::new(&curve.carrier, curve.params);
-    let leaves = match departure(&span, curve.from, &surface, band) {
+    let read = SectorPairRead::WallDeparture;
+    let leaves = match departure(read, &span, curve.from, &surface, band) {
         Ok(leaves) => leaves,
-        Err(DepartureRefusal::InBand(Some(diag))) => return Err(escalate(diag)),
+        Err(DepartureRefusal::InBand(Some(why))) => return Err(why.into()),
         Err(_) => return Ok(None),
     };
     Ok(Some(match (leaves, above_is_left) {
@@ -3981,14 +3988,13 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
 ) -> Result<Option<SideCode>, BooleanError> {
     use geom_brep::curve_face::carrier_distance::{DepartureRefusal, Leaves, departure, distance};
     let span = geom_brep::curve_pair::Span::new(&edge.carrier, edge.params);
-    let escalate =
-        |diag| BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag);
-    let leaves = match departure(&span, edge.from, surface, band) {
+    let read = SectorPairRead::FaceDeparture;
+    let leaves = match departure(read, &span, edge.from, surface, band) {
         Ok(leaves) => leaves,
         Err(DepartureRefusal::InBand(Some(_))) if in_band == InBandDeparture::Holds => {
             return Ok(None);
         }
-        Err(DepartureRefusal::InBand(Some(diag))) => return Err(escalate(diag)),
+        Err(DepartureRefusal::InBand(Some(why))) => return Err(why.into()),
         // The crossing reading decided no meeting of the end: no stretch
         // past it is read, so there is no departure.
         Err(

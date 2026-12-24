@@ -46,7 +46,15 @@ fn side(
     bound: &Curve3<f64>,
     n: Vec3<f64>,
 ) -> Leaves {
-    departure_from_curve(&Span::new(curve, params), from, bound, n, band()).unwrap()
+    departure_from_curve(
+        crate::WallRead::Kind,
+        &Span::new(curve, params),
+        from,
+        bound,
+        n,
+        band(),
+    )
+    .unwrap()
 }
 
 /// The kind of `bound`'s wall at `at` in the face with normal `n`.

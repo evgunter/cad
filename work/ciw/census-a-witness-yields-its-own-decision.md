@@ -126,6 +126,10 @@ one raise each states its question in full until then: `Period::decide`'s
 - `FanRead::ShareApex` (`fan::cones_share_apex`): `Section` in `join.rs`'s
   arm and its straight lane, `Join` in its `two_rulings`. Split: the door
   takes its caller's reading, and the second is `GermJoinRead::ShareApex`.
+- `carrier_distance::departure`'s side: `SectorSide` in `departure_code`,
+  `Sectors` in `wall_side`. Split: the door takes its caller's reading,
+  `SectorPairRead::{FaceDeparture, WallDeparture}`, and `DepartureRefusal`
+  carries it.
 - `star::germ_line`'s reading: `SelfCheck::GermLine` in `insert.rs`,
   `Sectors` in `vtxfac.rs`.
 
@@ -236,7 +240,7 @@ Under way: steps 1 to 3.
    `VertexFaceSide` split with `reduce.rs`; `Parallel` and `ShareApex`
    with `fan.rs`; `star::germ_line` with `insert.rs` and `vtxfac.rs`.
 4. *Group 3, one error type a PR*, producer and its readers together. The
-   narrow ones first: `DepartureRefusal`, `RimUnread` with `rim_wedge`'s
+   narrow ones first: `RimUnread` with `rim_wedge`'s
    readings, `StarFault`, `VertexRefusal` (done but for its `Side`),
    `link::Unread`, `WedgeRefusal`, `DescribeRefusal`. `BoundSideFault` and
    `ReadFault` are done but for what they hold of geom-brep's: `Bend`
