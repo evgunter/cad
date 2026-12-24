@@ -2,7 +2,7 @@
 id: a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again
 kind: issue
 title: A chord on a spline wall stores a net of its own and is proved again, since no edge door there reads a component's certificate
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
