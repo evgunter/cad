@@ -81,6 +81,8 @@ geom_core::decisions! {
 mod line_ends_rows;
 #[cfg(test)]
 mod rows;
+#[cfg(test)]
+mod review_probe;
 
 /// **The reader's answer** ([`read`]).
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -568,7 +568,7 @@ fn by_feet(
             // could answer
             let mut piece = read_piece(at, t, w, (trim_low, off), region, band)?;
             // Before a part is cut, whether it lies on the carrier all along.
-            if read == 1 && matches!(piece, FeetPiece::Unread) {
+            if read == (if review_mutant() == 7 { 2 } else { 1 }) && matches!(piece, FeetPiece::Unread) {
                 off = on_the_carrier(at, w.surface, trim_low, band);
                 if off.is_some() {
                     // question-mark: not-a-search — `None` hands the part to the cell reading,
@@ -652,11 +652,46 @@ fn on_the_carrier(
     let PartAt::Edge(edge) = at else {
         return None;
     };
+    #[cfg(test)]
+    let mutant = review_mutant();
+    #[cfg(not(test))]
+    let mutant = 0u8;
+    if mutant == 1 {
+        return None;
+    }
     let close = band.zero().min(0.5 * (trim_low - band.escalate()));
+    let close = match mutant {
+        5 => band.zero(),
+        6 => 100.0 * band.zero(),
+        _ => close,
+    };
     let at = Band::new(close, close * (band.escalate() / band.zero())).ok()?;
     crate::cell_region::reads_within(edge, surface, at)
         .then(|| geom_brep::distance_within(surface, close))
         .flatten()
+        .map(|off| match mutant {
+            2 => 0.5 * off,
+            3 => 0.0,
+            8 => close,
+            _ => off,
+        })
+}
+
+/// The review's mutant, picked at run time.
+#[cfg(test)]
+pub(crate) static REVIEW: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+#[cfg(test)]
+fn review_mutant() -> u8 {
+    let held = REVIEW.load(std::sync::atomic::Ordering::Relaxed);
+    if held != 255 {
+        return held;
+    }
+    static ENV: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *ENV.get_or_init(|| std::env::var("REVIEW_MUT").ok().and_then(|x| x.parse().ok()).unwrap_or(0))
+}
+#[cfg(not(test))]
+const fn review_mutant() -> u8 {
+    0
 }
 
 /// What a piece costs that `by` cleared ([`FEET_BUDGET`]).
@@ -866,7 +901,7 @@ fn feet_of(
         });
         let far = piece_farthest_from_carrier(w.surface, &set.piece);
         // Of the stretch itself, what is held of the whole part holds too.
-        let far = match (far, off.filter(|_| set.own)) {
+        let far = match (far, off.filter(|_| set.own || review_mutant() == 4)) {
             (Some(far), Some(off)) => Some(far.min(off)),
             (far, off) => far.or(off),
         };
@@ -3946,6 +3981,10 @@ mod path_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod feet_rows;
+
+#[cfg(test)]
+#[path = "part_distance/review_probe.rs"]
+mod review_probe;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
