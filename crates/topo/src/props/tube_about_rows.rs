@@ -3,9 +3,9 @@
 //! scalar and at the interval scalar. Carrying the record to the point
 //! rounds each of its circles' centres at the torus' own distance, 700 m
 //! here, and a ribbon a micrometre high between two rims then has a height
-//! of its own to seven digits. The same ribbon read about the world origin
-//! as stored is `geom-brep`'s row
-//! (`a_torus_face_reads_no_datum_at_a_lever`), held there to 60 digits.
+//! of its own to seven digits. Another such ribbon, read as stored, is
+//! held to 60 digits by `geom-brep`'s row
+//! (`a_torus_face_reads_no_datum_at_a_lever`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::*;

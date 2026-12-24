@@ -86,6 +86,17 @@ pub(super) enum Posed {
     AxisRadialZ = 8,
     /// [`Real::axis_foot`]'s standing off the cylinder.
     AxisOffset = 9,
+    /// [`Real::cone_foot`]'s offset along the first axis, over `at`,
+    /// `by`, `apex`, `k` and `half_angle` (thirteen operands).
+    ConeRadialX = 14,
+    /// [`Real::cone_foot`]'s offset along the second axis.
+    ConeRadialY = 15,
+    /// [`Real::cone_foot`]'s offset along the third axis.
+    ConeRadialZ = 16,
+    /// [`Real::cone_foot`]'s height from the apex.
+    ConeHeight = 17,
+    /// [`Real::cone_foot`]'s standing off the cone.
+    ConeOffset = 18,
     /// [`Real::tube_stand`], over `at`, `o`, `k`, `rho`, `major` and
     /// `minor` (twelve operands).
     TubeStand = 19,
@@ -103,6 +114,11 @@ impl Posed {
             Self::AxisRadialY,
             Self::AxisRadialZ,
             Self::AxisOffset,
+            Self::ConeRadialX,
+            Self::ConeRadialY,
+            Self::ConeRadialZ,
+            Self::ConeHeight,
+            Self::ConeOffset,
             Self::TubeStand,
         ]
         .into_iter()
@@ -190,6 +206,11 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             Posed::AxisRadialY => foot(x).radial[1],
             Posed::AxisRadialZ => foot(x).radial[2],
             Posed::AxisOffset => foot(x).offset,
+            Posed::ConeRadialX => cone_foot(x).radial[0],
+            Posed::ConeRadialY => cone_foot(x).radial[1],
+            Posed::ConeRadialZ => cone_foot(x).radial[2],
+            Posed::ConeHeight => cone_foot(x).height,
+            Posed::ConeOffset => cone_foot(x).offset,
             Posed::TubeStand => {
                 let (at, o, k) = dot_of(x);
                 T::tube_stand(x[9], at, o, k, x[10], x[11])
@@ -219,6 +240,11 @@ fn foot_operands<X: Copy>(at: [X; 3], by: [X; 3], o: [X; 3], k: [X; 3], r: X) ->
 fn foot<T: Real>(x: &[T]) -> crate::AxisFoot<T> {
     let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
     T::axis_foot(v(0), v(3), v(6), v(9), x[12])
+}
+
+fn cone_foot<T: Real>(x: &[T]) -> crate::ConeFoot<T> {
+    let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
+    T::cone_foot(v(0), v(3), v(6), v(9), x[12])
 }
 
 fn belly_operands<X: Copy>(curve: StoredHarmonic<X>, o: [X; 3], n: [X; 3]) -> [X; 19] {
@@ -582,6 +608,36 @@ impl<T: Real> Sym<T> {
                 read(Posed::AxisRadialZ, plain.radial[2], values.radial[2]),
             ],
             offset: read(Posed::AxisOffset, plain.offset, values.offset),
+        }
+    }
+
+    /// [`Real::cone_foot`]: five readings over the plain formulas, all
+    /// numbered by one call.
+    pub(super) fn posed_cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        let plain = crate::real::plain_cone_foot(at, by, apex, k, half_angle);
+        let operands = foot_operands(at, by, apex, k, half_angle);
+        let values = cone_foot(&operands.map(|x| x.value));
+        let read = |posed: Posed, plain: Self, value: T| {
+            Self::minted(
+                Self::reading_node(posed, plain, &operands),
+                value,
+                &operands,
+            )
+        };
+        crate::ConeFoot {
+            radial: [
+                read(Posed::ConeRadialX, plain.radial[0], values.radial[0]),
+                read(Posed::ConeRadialY, plain.radial[1], values.radial[1]),
+                read(Posed::ConeRadialZ, plain.radial[2], values.radial[2]),
+            ],
+            height: read(Posed::ConeHeight, plain.height, values.height),
+            offset: read(Posed::ConeOffset, plain.offset, values.offset),
         }
     }
 

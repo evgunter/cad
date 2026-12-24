@@ -731,6 +731,9 @@ impl Real for Interval {
     /// - so `|R − (M − ½·M·G)|ᵢⱼ ≤ ρᵢⱼ = (3/8)/(1 − η)·aᵢ·cⱼ`, with
     ///   `aᵢ = Σₗ |Mᵢₗ|·rₗ`.
     ///
+    /// (`geom-brep`'s `ssi::compensated::rotation` reads the same bound in
+    /// double-double arithmetic.)
+    ///
     /// Each entry is answered `(M − ½·M·G)ᵢⱼ ± ρᵢⱼ`, all of it in this
     /// outward rounded arithmetic, so it encloses `Rᵢⱼ`. For a rounded
     /// rigid frame `aᵢ` and `cⱼ` are each a few `u`, so `ρᵢⱼ` is of order
@@ -956,6 +959,41 @@ impl Real for Interval {
             radial,
             offset: enclose_expansion(&stand, 0.0) / (big_k.powi(2) * (rho + r)),
         }
+    }
+
+    /// The exact expansions enclosed, and divided in interval arithmetic,
+    /// where every input is a stated point within `2^±100`
+    /// ([`crate::exact::cone_foot`]); the plain enclosure elsewhere,
+    /// which is sound.
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        let points = |v: [Self; 3]| -> Option<[f64; 3]> {
+            Some([
+                stated_point(v[0])?,
+                stated_point(v[1])?,
+                stated_point(v[2])?,
+            ])
+        };
+        let stated = || {
+            let pts = [points(at)?, points(by)?, points(apex)?, points(k)?];
+            let alpha = stated_point(half_angle)?;
+            crate::real::cone_foot_in_range(pts, alpha)
+                .then(|| {
+                    crate::exact::cone_foot(
+                        pts,
+                        (alpha, half_angle),
+                        &|e| enclose_expansion(e, 0.0),
+                        &|b| Self::from_bounds(-b, b),
+                    )
+                })
+                .flatten()
+        };
+        stated().unwrap_or_else(|| crate::real::plain_cone_foot(at, by, apex, k, half_angle))
     }
 
     /// The exact expansions enclosed, and divided in interval arithmetic,
@@ -1288,6 +1326,10 @@ impl Real for Interval {
     /// projections holds trivially).
     fn sin_cos(self) -> (Self, Self) {
         (Self(self.0.sin()), Self(self.0.cos()))
+    }
+
+    fn left_out(self) -> Self {
+        self * Self::from_bounds(-1.0, 1.0)
     }
 
     /// An enclosure at every `self`. An enclosure wholly within the

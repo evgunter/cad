@@ -92,6 +92,7 @@ fn torus_band<T: Decide>(off: f64, band: Band) -> Result<Vec<[i64; 2]>, PropsErr
         let edges = [edge];
         let pieces = [TorusPiece {
             edge: &edges[0],
+            normal: v(0.0, 0.0, 1.0),
             step: TorusStep::Rim(TorusRim {
                 sin_v: T::from_f64(s),
                 cos_v: T::from_f64(c),

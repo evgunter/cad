@@ -1045,6 +1045,14 @@ fn closed_candidates<T: Decide>(
                 why,
             }));
         }
+        // No closed form restates an edge on two cones of one aperture on
+        // parallel axes: the value lists their conic for the Boolean only.
+        SectionRead::Elsewhere(ClosedDoor::ConeConeParallel) => {
+            return Ok(Err(SectionVerdict::Unclassified {
+                kinds: (new.kind(), held.kind()),
+                why: geom_brep::pair_section::cones::CONES_PARALLEL,
+            }));
+        }
         SectionRead::Elsewhere(door) => door,
     };
     let reach = geom_brep::DoorReach::Edge {
@@ -1922,10 +1930,13 @@ fn certified_speed(c: &NurbsCurve3<f64>) -> f64 {
 ///
 /// - a fault, of the table or the door, is [`CornerVerdict::Fault`];
 /// - a reading in the band escalates (the outer `Err`);
-/// - a carrier the pose reads lying in the plane, and a window over the
-///   whole carrier that the composite reads as unsettled tangency, one
-///   within the band of it everywhere, have no root along the plane
+/// - a carrier the pose reads lying in the plane has no root along it
 ///   ([`CornerVerdict::Unsupported`]);
+/// - a window over the whole carrier that the composite reads as
+///   unsettled tangency is a carrier within the band of the plane
+///   everywhere, or one with no least speed that touches it somewhere: no
+///   root is told apart along it ([`CornerVerdict::Unsupported`], in
+///   words that do not say it lies there);
 /// - any other unread stretch away from the ends is
 ///   [`CornerVerdict::Unread`];
 /// - a window at an end that the end rule left over one root a search
@@ -1990,7 +2001,9 @@ pub(crate) fn plane_spline_root(
             CrossWhy::Method {
                 fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
                 ..
-            } => Ok(Err(in_the_plane)),
+            } => Ok(Err(CornerVerdict::Unsupported {
+                what: "the edge is not told apart from the moved plane along its whole carrier",
+            })),
             why => by_kind(why),
         };
     }

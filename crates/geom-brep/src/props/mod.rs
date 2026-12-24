@@ -33,22 +33,20 @@
 //!   to its vertex's stored point by a straight segment — with exact
 //!   per-carrier closed forms ([line and circular-arc][mod@self#boundary-closed-forms]),
 //!   summed about a point near the face: a plane's about the least corner
-//!   of its vertices' box, a cylinder's and a torus's about their anchor's
-//!   lever, the other curved kinds' about their surface's datum. It is
+//!   of its vertices' box, a cylinder's, a cone's and a torus's about
+//!   their anchor's lever, a sphere's about its centre. It is
 //!   automatically signed by the stored loop orientation (outward CCW,
 //!   D1), so no orientation data is needed for this term.
 //! - `∮_f (p − a)·n dA` is the **shape term**. A plane's is minus the
 //!   anchor's offset from its record times the projected area
-//!   ([`planar_face`]). A cylinder's is read at its anchor: the curvature
-//!   term and the anchor's offset term (`curved::cylinder_shape`). A
-//!   torus's is read loop by loop, each about a point of the torus beside
-//!   one of its own: the curvature term there and that point's offset
-//!   from the anchor (`curved::torus_loop`). The
-//!   other curved kinds' are read against their surface's datum,
-//!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`, with `c_f` the cone's apex
-//!   or the sphere's centre: `s_f·K_f` against the chart
-//!   normal, 0 for cones (generators through the apex) and `radius·Area_f`
-//!   for spheres.
+//!   ([`planar_face`]). A cylinder's and a cone's are read at their
+//!   anchor: the curvature term and the anchor's offset term
+//!   (`curved::cylinder_shape`, `cone_shape`). A torus's is read loop by
+//!   loop, each about a point of the torus beside one of its own: the
+//!   curvature term there and that point's offset from the anchor
+//!   (`curved::torus_loop`). A sphere's is read against its centre `c_f`,
+//!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`: `s_f·K_f` against the chart
+//!   normal, `radius·Area_f`.
 //!   `s_f = ±1` records whether the face's outward normal is the chart
 //!   normal or its negation, recovered from stored boundary data
 //!   (below).
@@ -68,9 +66,9 @@
 //! the *agreement* of the two encodings is a tier-3 obligation (check
 //! 6), not this module's.
 //!
-//! Areas of curved faces: a cylinder's and a torus's from the chart
-//! Jacobian over the region their loops bound (`−∮ v du` on the
-//! cylinder, every loop included); a cone's `|axis·A⃗|/sin α`; a
+//! Areas of curved faces: a cylinder's, a cone's and a torus's from the
+//! chart Jacobian over the region their loops bound (`−∮ v du` on the
+//! cylinder, `−∮ ½v²·sin α du` on the cone, every loop included); a
 //! sphere's Gauss–Bonnet's over its circle arcs, holes included; a
 //! planar face's `‖A⃗_f‖` (rings subtract automatically via their
 //! stored opposite orientation).
@@ -141,6 +139,7 @@
 
 mod bracket;
 mod closure;
+mod cone_shape;
 mod curved;
 mod loop_area;
 pub mod quad;
@@ -168,7 +167,7 @@ pub use bracket::exact_point;
 pub use curved::{
     ClosedSurface, MaterialSign, SeamCover, SeamLoops, boundary_material_sign,
     boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
-    cone_face_closed_form, curved_face, curved_face_about, curved_face_holding, curved_face_loops,
+    cone_face_contribution, curved_face, curved_face_about, curved_face_holding, curved_face_loops,
     iso_rectangle_sides, require_cone_cap, require_iso_rectangle, require_one_chart_branch,
     seam_loops, sphere_region_cover, sphere_region_material_sign, strip_area, whole_surface,
 };
@@ -619,7 +618,7 @@ pub enum PropsError {
         /// Which premise failed (the predicate's name).
         what: &'static str,
     },
-    /// A cone face (`curved::cone_face_closed_form`) fails a premise of
+    /// A cone face (`curved::cone_face_contribution`) fails a premise of
     /// its vector-area closed form: a loop that sweeps past a turn
     /// through the apex, that meets itself at a vertex off the apex,
     /// whose lobes at the apex cover it other than once, or a ring that

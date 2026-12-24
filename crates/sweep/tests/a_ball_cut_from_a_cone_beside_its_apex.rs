@@ -206,7 +206,7 @@ fn cut_answers(d: f64, want: &Want) {
     );
 }
 
-/// `1e-6` to `widest`, `1e-9` to `middle`, `1e-12` to a build: the pin
+/// `1e-6` to `widest`, `1e-9` to `middle`, the least ε to a build: the pin
 /// this run's band reads.
 fn at_the_row(
     widest: fn(&BooleanError) -> bool,
