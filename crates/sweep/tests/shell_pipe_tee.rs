@@ -62,7 +62,7 @@ fn volume(body: &AtRestBody<f64>) -> f64 {
 /// volume `want` within a relative `rel`.
 fn shells(label: &str, body: &AtRestBody<f64>, t: f64, open: &[FaceKey], want: f64, rel: f64) {
     let tol = Tol::witness();
-    let out = topo::shell_open(body, t, open, tol)
+    let out = topo::shell_open(body, t, open, tol, geom_core::WorkAllowance::ONE)
         .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
         .body;
     assert_eq!(topo::validate_geometric(&out, tol), Ok(()), "{label}");
@@ -202,7 +202,13 @@ fn a_shell_that_slides_one_seam_past_another_refuses() {
         spin: 0.4,
         through: false,
     };
-    let got = topo::shell(&tee.body(), 0.001, Tol::witness()).map(|_| ());
+    let got = topo::shell(
+        &tee.body(),
+        0.001,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .map(|_| ());
     let Err(topo::ShellError::Face { error, .. }) = got else {
         panic!("a face of it refuses: {got:?}")
     };
@@ -327,7 +333,7 @@ fn drilled(seam: f64) -> AtRestBody<f64> {
 
 /// The refusal of `body`'s shell by `t`, on a face.
 fn face_refusal(label: &str, body: &AtRestBody<f64>, t: f64) -> topo::ReplaceFaceError<f64> {
-    match topo::shell(body, t, Tol::witness()).map(|_| ()) {
+    match topo::shell(body, t, Tol::witness(), geom_core::WorkAllowance::ONE).map(|_| ()) {
         Err(topo::ShellError::Face { error, .. }) => *error,
         got => panic!("{label}: a face of it refuses: {got:?}"),
     }
@@ -359,9 +365,14 @@ fn a_drilled_rod_whose_seam_stands_clear_shells() {
         let (big, half, hole) = (BIG - inset, REACH - inset, 0.006 + inset);
         tee_volume(big, half, hole, 0.0, 0.0, 2.0)
     };
-    let out = topo::shell(&drilled(53.0_f64.to_radians()), t, tol)
-        .unwrap_or_else(|e| panic!("it shells, got {e:?}"))
-        .body;
+    let out = topo::shell(
+        &drilled(53.0_f64.to_radians()),
+        t,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| panic!("it shells, got {e:?}"))
+    .body;
     assert_eq!(topo::validate_geometric(&out, tol), Ok(()));
     let (got, want) = (volume(&out), of(0.0) - of(t));
     let rel = 1e-9 + 6e-3 * tol.eps() / want;
@@ -402,8 +413,14 @@ fn wall_moved(label: &str, body: &mut Body<f64>, from: f64, by: f64) {
     };
     let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).filter(worn).collect();
     assert!(!faces.is_empty(), "{label}: a wall of radius {from}");
-    topo::replace_faces_offset(body, &faces, by, Tol::witness())
-        .unwrap_or_else(|e| panic!("{label}: the wall moves, got {e:?}"));
+    topo::replace_faces_offset(
+        body,
+        &faces,
+        by,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| panic!("{label}: the wall moves, got {e:?}"));
 }
 
 /// **One pipe of a tee grows alone**: the branch from 6 to 7 mm, the run
