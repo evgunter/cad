@@ -225,6 +225,7 @@ pub(crate) mod recl;
 pub(crate) mod records;
 pub(crate) mod reduce;
 pub(crate) mod refusal_routes;
+use refusal_routes::loop_turn_refused;
 pub use refusal_routes::{
     BooleanDecision, Coincide, CrossingDecision, DeclarationRead, LeverArm, SectorRung, SelfCheck,
     Settling, SphereQuestion, WallRung,
@@ -792,8 +793,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::FootHeading
             | R::FootAhead
             | R::EdgeHeading
-            | R::Facing
-            | R::RunCornerOnChord => return None,
+            | R::Facing => return None,
         });
     }
     if let Some(join::GermJoinUnraisedRead::PlaneNormal) =
