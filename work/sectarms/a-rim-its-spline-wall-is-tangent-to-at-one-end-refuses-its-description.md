@@ -2,8 +2,9 @@
 id: a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description
 kind: issue
 title: A result edge whose spline wall is tangent to the other face at one end alone refuses its at-rest certificate, so klein wall 3 refuses past its join
-status: open
+status: closed
 opened: 2026-12-22
+closed: 2026-12-23
 priority: P0
 cost: H
 ---
@@ -74,14 +75,18 @@ down", and that reading is named for the first-order readings of the
 `Intersection` certificate. Limb 3's node end is the only such reading a
 spline × implicit pair has.
 
-## What would close it
+## Resolution
 
-Limb 3 reads a node end on a chart's side or corner, for an edge that is
-the wall's own row there, and wall 3 is re-measured. Whether the union
-then builds is not known.
+Limb 3 reads a node end on a chart's side or corner
+(`ssi::node::node_end`), and cuts the edge's chain where its end span
+reaches past the node's box. Klein's edge 59v3 certifies at ε 1e-6 and
+1e-9, and an edge whose refusal read its two faces no longer ends as a
+kernel fault. Wall 3 stops past it, at the interior-loop guard:
+`a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section`. At 1e-12 the edge still refuses, beside the node:
+`a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12`.
 
-**2026-12-23, the witness is a test fixture (PR 10224).** The Klein scene's
-loop is swept exactly now, and its wall 3 no longer stops here. The fitted
-loop this row traces is `demos/tour/tests/common/rim_tangent_loft.rs`, and
-`demos/tour/tests/rim_tangent_loft.rs` pins its union with the bulb at the
-same edge and the same refusal (`union_stop`, which was `wall3_pinned`).
+**2026-12-24, the witness is a test fixture (PR 10224).** The Klein scene's
+loop is swept exactly now, so its wall 3 stops elsewhere. The fitted loop
+that this row traces is `demos/tour/tests/common/rim_tangent_loft.rs`, and
+`union_stop` in `demos/tour/tests/rim_tangent_loft.rs` holds the stop that
+the resolution names.

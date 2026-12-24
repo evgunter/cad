@@ -54,16 +54,22 @@ fn a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past
     );
 }
 
-/// Where the bulb ∪ the loft stops: it is joined and one of its edges
-/// cannot be described
-/// (`work/sectarms/a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description.md`).
-/// The edge is a quarter of the neck's rim, between the neck's cylinder
-/// and a spline wall of the loft that crosses it along the quarter and is
-/// tangent to it at one end, so the certificate's transversality tube
-/// holds zero there.
-fn union_stop(e: &BooleanError) -> bool {
-    use pncad::geom_brep::{CertCheck, CertifyError};
+/// Where the bulb ∪ the loft stops. At 1e-6 and 1e-9 it is joined and
+/// described, and stops at the guard that no section loop went unseen: the
+/// section of the neck's outer cylinder and a spline wall of the loft is
+/// not listed, since a side of the wall touches the cylinder past the
+/// neck's end
+/// (`work/sectarms/a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section.md`).
+/// At 1e-12 one edge is not described: a quarter of the neck's inner rim,
+/// whose certificate cannot decide one arc beside the tangent end, where
+/// `f64`'s rounding over the sine there is wider than ε
+/// (`work/sectarms/a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12.md`).
+fn union_stop(e: &BooleanError, tol: Tol) -> bool {
+    use pncad::geom_brep::{CertifyError, PlaneNurbsRefusal};
     use pncad::topo::EulerOpError;
+    if tol.eps() > 1e-12 {
+        return guard_stop(e, BooleanOp::Union);
+    }
     let BooleanError::EdgeUndescribed {
         edge,
         cause: Some(cause),
@@ -77,13 +83,25 @@ fn union_stop(e: &BooleanError) -> bool {
         && matches!(
             **cause,
             EulerOpError::DescriptionUncertified {
-                error: CertifyError::Escalated {
-                    check: CertCheck::TransversalityTube,
-                    ..
-                },
+                error: CertifyError::PlaneNurbs(PlaneNurbsRefusal::TubeNotOneArc { .. }),
                 ..
             }
         )
+}
+
+/// The interior-loop guard's stop, on the neck's cylinder and a spline wall
+/// of the loft.
+fn guard_stop(e: &BooleanError, op: BooleanOp) -> bool {
+    matches!(
+        e,
+        BooleanError::CurvedPairUnsupported {
+            op: Some(refused),
+            site: PairRefusalSite::InteriorLoopGuard,
+            kind: SurfaceKind::Cylinder,
+            other_kind: SurfaceKind::Nurbs,
+            ..
+        } if *refused == op
+    )
 }
 
 /// Where the bulb ∖ the loft stops, at every ε
@@ -92,16 +110,7 @@ fn union_stop(e: &BooleanError) -> bool {
 /// the neck's cylinder and a spline wall of the loft, which touches that
 /// cylinder's carrier past the rim the neck's face ends at.
 fn subtract_stop(e: &BooleanError) -> bool {
-    matches!(
-        e,
-        BooleanError::CurvedPairUnsupported {
-            op: Some(BooleanOp::Subtract),
-            site: PairRefusalSite::InteriorLoopGuard,
-            kind: SurfaceKind::Cylinder,
-            other_kind: SurfaceKind::Nurbs,
-            ..
-        }
-    )
+    guard_stop(e, BooleanOp::Subtract)
 }
 
 /// **The bulb's union with the loft**, pinned at its stop: a spline
@@ -113,7 +122,7 @@ fn the_bulb_and_the_loft_stop_at_the_tangent_rim() {
     let bulb = demo_tour::klein::bottle::<f64>(tol).bulb;
     let loft = rim_tangent_loft::<f64>(tol);
     let joined = pncad::topo::union(&bulb, &loft, tol).expect_err("the union stops");
-    assert!(union_stop(&joined), "the union's stop: {joined:?}");
+    assert!(union_stop(&joined, tol), "the union's stop: {joined:?}");
 }
 
 /// The other join of the pair above.

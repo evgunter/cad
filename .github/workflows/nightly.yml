@@ -410,8 +410,8 @@ jobs:
             exit 1
           fi
       # The rim-tangent loft's joins with the Klein bulb stop on readings
-      # near the band, which is ε's; the suite step runs these rows at the
-      # default ε only.
+      # near the band, which is ε's (the union has another stop at 1e-12);
+      # the suite step runs these rows at the default ε only.
       - name: the rim-tangent loft at the other ε rows
         if: '!cancelled() && matrix.row == ''release-default'''
         run: |

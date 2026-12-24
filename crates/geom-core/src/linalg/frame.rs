@@ -326,7 +326,7 @@ fn refused_direction(e: UnitVec3Error, input: FrameInput) -> FrameError {
 ///   finite number — each at its own [`FrameInput`].
 /// - [`FrameError::UnderflowedLength`] when either of those lengths
 ///   underflowed out of the format, at the same two [`FrameInput`]s.
-///   Asked before the sign, so it precedes the degenerate rows above:
+///   FrameAsked before the sign, so it precedes the degenerate rows above:
 ///   the input has a direction, and only scale recovers it.
 /// - [`FrameError::Band`] from [`Band::linear`].
 pub fn point_at<T: Decide>(
@@ -420,11 +420,11 @@ pub fn point_at<T: Decide>(
 /// - [`FrameInput::MirrorNormal`] when the normal's length is not
 ///   definitely nonzero — no plane is named.
 /// - [`FrameError::NonFiniteLength`] at [`FrameInput::MirrorNormal`]
-///   when that length is not a finite number. Asked first: an
+///   when that length is not a finite number. FrameAsked first: an
 ///   overflowed normal used to read maximally definite and return the
 ///   IDENTITY, a mirror that mirrors nothing.
 /// - [`FrameError::UnderflowedLength`] at [`FrameInput::MirrorNormal`]
-///   when that length underflowed out of the format. Asked second: an
+///   when that length underflowed out of the format. FrameAsked second: an
 ///   underflowed normal names a plane, and reporting it as a
 ///   degenerate one offers a band the arithmetic cannot reach.
 /// - [`FrameError::Band`] from [`Band::linear`].
@@ -462,6 +462,13 @@ pub fn mirror_across_unit_plane<T: Real>(point: Point3<T>, normal: UnitVec3<T>) 
 mod tests {
     use super::*;
     use crate::tolerance::Tol;
+
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum FrameAsked {
+            FrameTestAim,
+        }
+    }
 
     /// The placement map a test reads, from either kind of door.
     trait Placed {
@@ -975,11 +982,12 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let render = |margin: f64| {
             let i = crate::k_stats::decide(
-                "frame_test_aim",
+                FrameAsked::FrameTestAim,
                 crate::predicate::Margin::of(margin),
                 band,
             )
-            .unwrap_err();
+            .unwrap_err()
+            .erased();
             FrameError::Degenerate {
                 input: FrameInput::Aim,
                 indeterminate: Some(i),
