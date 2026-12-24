@@ -44,6 +44,12 @@ slopes "zero but for rounding" was turned down: it needs a bound on that roundin
 
 A slope that is positive throughout concedes nothing, since the height then never goes below zero.
 
+## Where it is fixed
+
+On `embedgate/gate`, by `f0d4150a6e` (2026-12-23), which reads the rate by its size whichever way it
+points, with rows for a rate decided either way. **This row closes when the gate lands on main**, and needs no
+fix of its own there.
+
 ## What it needs
 
 - The rows of corners at a straight angle, and those of PR 10028, whose horns call the same function, run

@@ -66,8 +66,8 @@ Reading this corner alone will not free them. The first logs nothing else.
 ## Closed (2026-12-23)
 
 The wall is read (`present_closed_line`, `crates/topo/src/injective.rs`): by its rim alone, through the rim's
-own vertex, where every other wall ending there is decided to leave onto the face's side, at order two where
-it is tangent, whichever way along the rim it runs.
+own vertex, where every other wall ending there is decided to leave onto the face's side. Where one is tangent
+to the rim, tier 3's tie says which side it is on, and the reading asks only how deep it could dip.
 
 **The corner is three edges, not four.** In every body traced the rim is one closed edge with its vertex at
 the touch, even where the profile had two arcs, since finishing glues them.

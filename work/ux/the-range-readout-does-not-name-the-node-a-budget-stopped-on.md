@@ -2,10 +2,11 @@
 id: the-range-readout-does-not-name-the-node-a-budget-stopped-on
 kind: issue
 title: The range readout's budget floor does not name the node the search stopped on
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P3
 cost: E
+branch: ux/easy-said
 ---
 
 Left by `boxfinish/drive-totals`. A `Budget` refusal now carries the
