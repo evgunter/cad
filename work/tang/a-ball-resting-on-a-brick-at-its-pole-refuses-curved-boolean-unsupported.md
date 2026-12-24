@@ -49,4 +49,4 @@ What stays refused, each typed and on its own row:
 - a ball in a spherical bowl: `a-ball-resting-in-a-spherical-bowl-refuses-spheres-meet`;
 - a touch on the ball's seam meridian away from its poles: `a-point-touch-on-a-balls-seam-meridian-refuses`;
 - a ball clamped between a floor and a lid of one body reads undecidable at tier 3′: CENSUSREAD's `a-ball-clamped-between-a-floor-and-a-lid-of-one-body-reads-census-undecidable`;
-- one solid pinched at a ball's pole reads undecided at tier 3′: evidence added to CENSUSREAD's `a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable`.
+- one solid pinched at a ball's pole reads undecided at tier 3′: CENSUSREAD's `two-whole-tangent-planes-on-one-plane-refuse-though-their-bends-part-them`.
