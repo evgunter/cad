@@ -712,7 +712,9 @@ how a touch is kept.
   both are on, and nothing is compared. Where the pair does not fix the
   curve, the two carriers are compared. A boolean records the decision
   where it rested on reading a carrier, unless both edges are pieces of
-  one input edge. A pole, an apex or a crossing is never joinable.
+  one input edge. A pole, an apex or a crossing is never joinable, and
+  neither is a vertex where the way the two faces meet changes
+  (DESIGN [topology.conventions]).
 - **A closed edge keeps one vertex, its *conventional vertex***,
   wherever it falls. That place is the kernel's choice, so it has no
   identity of its own: it is named for its edge, and a reference or a

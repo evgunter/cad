@@ -648,6 +648,19 @@ reader.
   means: the lean is the dihedral's sine at its arm, and orders one and
   two are read. A stretch within the band that lies between the ends is
   refused as mixed.
+- **A crease changes sign at a vertex, and only where the faces lie
+  flat.** The sine of the dihedral is also zero where they fold back on
+  each other, and it changes sign without a tangency where one face has
+  no normal (a *pinch*). Past a fold the faces pass through each other,
+  and a pinch is where flat turns to fold, so both refuse. The three are
+  told apart before the edge is cut: each piece is by itself a crease
+  that closes toward its end, so no reading of a piece can tell them
+  apart afterwards. One operation cuts, for whichever door gives the edge
+  its description. It returns the pieces in order and the vertex between
+  them, which is what names them. A crease that goes flat and returns to
+  its own side has not changed, and has no vertex there. *Not yet:* it is
+  not built
+  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
 - **Where the sine itself closes at an end, the faces close at the
   vertex**, flat or folded. A fold is the vertex's tie, read at the
   vertex ([topology.tiers]). Where only the sine's arm closes, as on a
