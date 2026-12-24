@@ -2751,3 +2751,4 @@ Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-pas
   `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
+- 2026-12-24 — **From LATHE:** PR 10431 closed `the-line-patch-arms-binomial-weights-pass-2-53-on-a-high-degree-patch` with enclosed weights, and the composite arm answers past carrier degree 7 against a torus, where it refused for the binomials' degree.

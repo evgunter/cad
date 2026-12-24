@@ -1,12 +1,12 @@
 ---
 id: a-spans-blossom-widens-an-enclosure-threefold-per-degree
 kind: issue
-title: A span's Bernstein row widens its enclosures threefold per degree, so a rational wall's volume runs out of budget at degree 25
+title: A span's Bernstein row widens its enclosures threefold per degree, so a rational spline's speed stops certifying near degree 30
 status: open
 opened: 2026-12-24
 priority: P2
 cost: E
-refs: [the-volume-of-a-spline-wall-refuses-above-degree-eleven]
+refs: [the-volume-of-a-spline-wall-refuses-above-degree-eleven, a-rational-rims-power-form-has-a-width-floor-that-grows-threefold-per-degree]
 ---
 
 Found by LATHE's `lathe/quotient-degree`, asking what stops a rational
@@ -36,22 +36,15 @@ widest coefficient of `W²`, whose value is about one.
 At degree 36 a coefficient of `W²` reaches below zero, and at 31 the speed
 floor of that curve has already gone negative.
 
-**It is what stops a rational wall next.** A solid with a raised quarter
-cylinder for its wall, finished and its volume read to the suites'
-resolution (`f64` body, release build, 4 vCPUs):
-
-| bidegree | finish | volume | half-width of the volume |
-|---|---|---|---|
-| (13, 2) | 0.7 s | 1.9 s | 2.2e-6 |
-| (17, 2) | 1.2 s | 3.3 s | 2.3e-6 |
-| (21, 2) | 1.4 s | 10.7 s | 2.6e-6 |
-| (25, 2) | 3.6 s | 58 s | 1.8e-4 |
-| (29, 2) | 10.5 s | 68 s | 1.4e-2 |
-
-Each holds the closed form. From degree 21 the flux partials' own width
-(`cell_measure_quotients`: `6e-6` at 21, `1.1e-4` at 25) costs the
-quadrature rounds, and at 25 it spends its budget short of the resolution.
-A product at those degrees costs milliseconds; the rounds are what cost.
+**On a wall it costs time and stops nothing yet.** A raised quarter
+cylinder's flux partials (`cell_measure_quotients`, true value zero in `v`)
+stand 2.3e-8 wide at bidegree (13, 2), 6.2e-6 at (21, 2) and 1.1e-4 at
+(25, 2). With the step taken exactly at a ratio of 0 or 1, in a scratch
+build, they are 1e-11 or under at each. The solid's finish falls from 3.6 s
+to 1.8 s at (25, 2) and from 10.5 s to 2.3 s at (29, 2), and its volume's
+time from 10.7 s to 6.4 s at (21, 2). The volume's width does not move: that
+is the cap's rim
+(`a-rational-rims-power-form-has-a-width-floor-that-grows-threefold-per-degree`).
 
 The certification home, `spline::blossom::restrict_segment`, steps by a
 convex form and does not do this.
@@ -67,4 +60,4 @@ case: a constant row reads an exact zero difference today.
 ## Done when
 
 A degree-40 rational Bézier with weights in `[1, 1.5]` meters its speed at
-`Interval`, and the table above is within a few ulps times the degree. A (25, 2) wall's volume meets the resolution.
+`Interval`, and the table above is within a few ulps times the degree.

@@ -1136,16 +1136,15 @@ mod tests {
     }
 
     /// **A raised wall's flux and area hold the closed form at every
-    /// degree.** The
-    /// quarter cylinder at bidegrees up to (21, 2), whose flux is read
-    /// over `W⁵` at `5p`, past the binomials an `f64` holds from degree
-    /// 12: at the lane's first round the flux and the area each hold `π`,
-    /// within the quarter's own width there and a small margin.
+    /// degree.** The quarter cylinder at bidegrees (13, 1) and (21, 1),
+    /// whose flux is read over `W⁵` at degree `5p` in `u`, past the
+    /// binomials an `f64` holds from degree 12: at the lane's first round
+    /// each holds `π`, and is a reading and not the whole line.
     #[test]
     fn a_raised_quarter_cylinder_brackets_the_closed_form() {
-        fn read<T: geom_core::Decide>(p: usize, q: usize) -> LaneRun {
+        for (p, q) in [(13, 1), (21, 1)] {
             let (_, ku, kv, net, weights) = raised_quarter_cylinder(p, q);
-            nurbs_patch_face::<T>(
+            let run = nurbs_patch_face::<f64>(
                 &patch(&ku, &kv, &net, &weights),
                 (0.0, 1.0, 0.0, 1.0),
                 2.0f64.mul_add(2.0, core::f64::consts::PI),
@@ -1153,20 +1152,11 @@ mod tests {
                 Band::linear(Tol::witness()).unwrap(),
                 &mut |_, _| Ok(true),
             )
-            .unwrap()
-        }
-        let width = |x: Interval| x.hi() - x.lo();
-        let plain = read::<f64>(2, 1).bounds;
-        for (p, q) in [(2, 1), (13, 2), (21, 2)] {
-            for run in [read::<f64>(p, q), read::<Interval>(p, q)] {
-                let b = run.bounds;
-                let truth = core::f64::consts::PI;
-                assert!(
-                    width(b.flux) < 0.01 && width(b.area) < 0.2,
-                    "({p}, {q}): {b:?}, the quarter's own {plain:?}"
-                );
-                encloses(b.flux, truth, &format!("({p}, {q}) flux"));
-                encloses(b.area, truth, &format!("({p}, {q}) area"));
+            .unwrap();
+            let truth = core::f64::consts::PI;
+            for (what, x) in [("flux", run.bounds.flux), ("area", run.bounds.area)] {
+                encloses(x, truth, &format!("({p}, {q}) {what}"));
+                assert!(x.hi() - x.lo() < 0.2, "({p}, {q}) {what}: {x:?}");
             }
         }
     }

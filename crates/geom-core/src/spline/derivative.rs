@@ -3724,6 +3724,41 @@ mod tests {
         assert_eq!(super::row_product::<f64>(&[1.0], &[]), None);
     }
 
+    /// **Every binomial factor a product past degree 56 reads encloses its
+    /// integer** ([`super::AxisWeights`]), at `Interval`: the pairs
+    /// `C(m, i)·C(n, k)` and the divisors `C(m + n, k)`. Red where one
+    /// enters as a rounded point, which a coefficient's own outward
+    /// rounding can hide.
+    #[test]
+    fn a_products_factors_enclose_their_integers() {
+        use super::super::compose::exact_q::Q;
+        use core::cmp::Ordering::{Greater, Less};
+        let q = |x: usize| Q::from_f64(x as f64);
+        let choose =
+            |n: usize, k: usize| (1..=k).fold(q(1), |c, j| c.mul(&q(n - j + 1)).div(&q(j)));
+        let row = |n: usize| (0..=n).map(|k| choose(n, k)).collect::<Vec<Q>>();
+        for (m, n) in [(28, 29), (57, 3), (52, 13), (60, 60)] {
+            let factors = super::AxisWeights::<Interval>::of(m, n);
+            let holds = |x: Option<Interval>, exact: &Q| {
+                let x = x.expect("a factor past degree 56 is formed");
+                assert!(
+                    exact.cmp_f64(x.lo()) != Less && exact.cmp_f64(x.hi()) != Greater,
+                    "({m}, {n}): {x:?} misses {:e}",
+                    exact.to_f64_report()
+                );
+            };
+            let (a, b) = (row(m), row(n));
+            for (i, x) in a.iter().enumerate() {
+                for (k, y) in b.iter().enumerate() {
+                    holds(factors.pair(i, k), &x.mul(y));
+                }
+            }
+            for (k, x) in row(m + n).iter().enumerate() {
+                holds(factors.divisor(k), x);
+            }
+        }
+    }
+
     /// **Two Bernstein products, one statement.** On integer rows, the
     /// exact product's coefficient `k` is the rational
     /// `Σ C(da,i)·C(db,k−i)·a_i·b_{k−i} / C(da+db, k)`. Both homes of

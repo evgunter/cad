@@ -1354,7 +1354,13 @@ pub(crate) mod tests {
         for (arm, weights) in [("integral", vec![1.0; 60]), ("rational", off)] {
             let n =
                 NurbsSurface::new(ku.clone(), kv.clone(), control.clone(), weights).expect("ok");
-            for c in patch_cells(&n).expect("a (19, 2) patch certifies") {
+            let cells = if arm == "integral" {
+                patch_cells(&n)
+            } else {
+                // Two pieces a side, for the row's own cost.
+                rational_cells(&n.included(), 2)
+            };
+            for c in cells.expect("a (19, 2) patch certifies") {
                 assert!(
                     0.0 < c.m_inf && c.m_inf <= c.m_sup && c.m_sup.is_finite(),
                     "{arm}: floor {} and sup {}",
