@@ -384,6 +384,30 @@ mod driven {
         assert_eq!(saying(&d, "“zz”, typed in a field, was discarded").len(), 1);
     }
 
+    /// **Each field keeps the text it refused**, whatever another refuses:
+    /// both stand, Escape in one puts back that one, and a number entered
+    /// in the other releases the other.
+    ///
+    /// Red where a second refused text takes the place of the first.
+    #[test]
+    fn two_fields_each_keep_the_text_they_refused() {
+        let mut d = begun("rv10160-two-texts", 4);
+        for (was, text) in [("12 mm", "zz"), ("8 mm", "yy")] {
+            click(&mut d, was, 0);
+            type_over(&mut d, text);
+            key(&mut d, egui::Key::Enter);
+        }
+        assert!(d.shows("zz") && d.shows("yy"), "{}", d.dump());
+        click(&mut d, "yy", 0);
+        key(&mut d, egui::Key::Escape);
+        assert!(!d.shows("yy") && d.shows("8 mm"), "{}", d.dump());
+        assert!(d.shows("zz"), "{}", d.dump());
+        click(&mut d, "zz", 0);
+        type_over(&mut d, "11 mm");
+        key(&mut d, egui::Key::Enter);
+        assert!(!d.shows("zz") && d.shows("11 mm"), "{}", d.dump());
+    }
+
     /// What happened to text typed into the field showing `was`, when Undo
     /// is pressed: the steps the history gained before the undo, whether
     /// the field shows `was` again, and whether Redo is live.

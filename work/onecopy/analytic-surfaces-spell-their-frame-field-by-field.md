@@ -137,3 +137,6 @@ struct-like variants, and some holders of loose fields (seen on main:
 `square_search.rs` `Ring`). Re-scope stage 3 against main first, since
 PR 7131 decided what this row's "Final state" had rejected (carriers
 holding a `RigidMotion`).
+
+**Update (2026-12-23, `boxes/one-chart-window`).** `sphere_chart_trim` (2)
+and `surface_group.rs`'s `wrap_rims` are deleted.

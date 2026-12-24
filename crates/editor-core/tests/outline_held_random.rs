@@ -17,7 +17,9 @@
 //!   or of the closed loops among themselves, or of the first unfinished
 //!   one where nothing is wrong ([`owed`]);
 //! - it is quiet exactly while it is unfinished and nothing reads it, and
-//!   the extrude that reads it has no value where it has none;
+//!   the extrude that reads it has no value where it has none (a path
+//!   wrong before its last step is so rarely drawn here that only
+//!   `a_path_wrong_before_its_last_step_is_not_quiet` holds that one);
 //! - the checks run over it;
 //! - a chain called unfinished can be ended ([`can_be_ended`]).
 //!

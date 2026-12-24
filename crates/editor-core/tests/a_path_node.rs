@@ -14,7 +14,8 @@ use editor_core::{
     evaluate,
 };
 use fixture::{ang, insert, len, len2};
-use geom_core::{Bounds, Interval, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Tol};
 
 /// A line two long along x, a quarter tangent arc up onto (4, 2), and
 /// a line one long tangent out of it: the path ends at (4, 3).

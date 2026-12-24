@@ -2,10 +2,13 @@
 id: a-second-refused-text-replaces-the-first-unsaid
 kind: issue
 title: text refused in one value field goes without a word when another field refuses text
-status: open
+status: closed
 opened: 2026-12-24
 priority: P3
 cost: E
+branch: ux/outline-held
+pr: 10160
+closed: 2026-12-24
 ---
 
 
@@ -18,7 +21,8 @@ shows its value again, and nothing says that `zz` is gone.
 `Drafts::hold` replaces the text "in place of any before", and the profile
 editor does the same in `edit_door_ui` (`crates/viewer/src/pane/profile.rs`).
 
-## What would close it
+## Closed
 
-Each field keeps its own refused text, as the placement editor's fields do
-(`PlacementFields`), or the one replaced is said as any other text that goes.
+Each field keeps its own refused text, in one store for values, variables,
+counts and the placement editor's fields (`Refused`,
+`crates/viewer/src/drafts.rs`), and a profile's goes with its step.

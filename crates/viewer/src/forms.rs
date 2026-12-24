@@ -33,6 +33,7 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::Dimension;
+use pncad::profile::{ArcMode, ArcSide, ArcSweep, TargetKind};
 use pncad::quantity::UnitDef;
 
 use crate::props;
@@ -89,6 +90,56 @@ vocabulary! {
 
     /// Every template with its label, in the add-loop row's order.
     pub(crate) const ALL;
+}
+
+/// What a mode's choice says on hover: what the arc is given by.
+pub(crate) fn arc_mode_meaning(mode: ArcMode) -> &'static str {
+    match mode {
+        ArcMode::Radius => {
+            "By its radius and which way it bends, along the path's direction where they meet."
+        }
+        ArcMode::Bulge => {
+            "By where it ends and how far it stands off the straight line there: 1 is a half \
+             circle bending left, -1 one bending right."
+        }
+        ArcMode::Via => "By where it ends and a point it passes through.",
+        ArcMode::Center => "By its centre, where it ends and which way round it goes.",
+        ArcMode::Sweep => {
+            "By its radius, which way it bends and the angle it turns through: where it ends \
+             follows."
+        }
+        ArcMode::ArcLen => {
+            "By its radius, which way it bends and its length along the curve: where it ends \
+             follows."
+        }
+    }
+}
+
+/// What a target's choice says on hover: where the step ends.
+pub(crate) fn target_kind_meaning(kind: TargetKind) -> &'static str {
+    match kind {
+        TargetKind::Point => "Ends at a point, given by its x and y.",
+        TargetKind::Start => "Ends where the loop starts, which closes it.",
+        TargetKind::StartArriving => {
+            "Ends where the loop starts and runs on smoothly into its first step: no corner there."
+        }
+    }
+}
+
+/// The word a side picker shows for the way an arc of `side` bends.
+pub(crate) fn side_label(side: ArcSide) -> &'static str {
+    match side {
+        ArcSide::Left => "bends left",
+        ArcSide::Right => "bends right",
+    }
+}
+
+/// The word a winding picker shows.
+pub(crate) fn winding_label(winding: ArcSweep) -> &'static str {
+    match winding {
+        ArcSweep::Ccw => "counterclockwise",
+        ArcSweep::Cw => "clockwise",
+    }
 }
 
 /// The fewest subdivisions the `circle_split` count field offers —
@@ -168,5 +219,73 @@ impl FieldWriting {
     /// crosses `props` is canonical.
     pub fn authored(self, shown: f64) -> f64 {
         props::authored_in(self.unit, shown)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::expect_used)]
+
+    use pncad::geom_core::{Point2, Tol};
+    use pncad::profile::{ArcData, ArcMode, ArcSide, ArcSweep, Step, Target};
+
+    use super::{arc_mode_meaning, side_label, winding_label};
+
+    /// Which way the path turns that leaves the origin by `heading`, runs
+    /// along `arc` and closes straight: over zero where it turns left.
+    fn turned(heading: Option<f64>, arc: ArcData<f64>) -> f64 {
+        let start = [Step::At(Point2::origin())];
+        let steps = (start.into_iter())
+            .chain(heading.map(Step::Angle))
+            .chain([Step::ArcTo(arc), Step::LineTo(Target::Start)])
+            .collect();
+        let plane = crate::sketch::profile_plane();
+        let drawn = crate::sketch::preview(plane, &[steps], Tol::witness(), 1.0e-5)
+            .expect("the path draws");
+        let points = &drawn.loops[0].points;
+        let next = points.iter().cycle().skip(1);
+        (points.iter().zip(next))
+            .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+            .sum()
+    }
+
+    /// **An arc's words are the way that it turns**, by its side, its
+    /// winding and the sign of its bulge. Red where any pair is swapped.
+    #[test]
+    fn an_arcs_words_are_the_way_it_turns() {
+        for side in [ArcSide::Left, ArcSide::Right] {
+            let angle = core::f64::consts::FRAC_PI_2;
+            let left = turned(
+                Some(0.0),
+                ArcData::Sweep {
+                    r: 0.01,
+                    side,
+                    angle,
+                },
+            ) > 0.0;
+            let word = if left { "bends left" } else { "bends right" };
+            assert_eq!(side_label(side), word);
+        }
+        let target = Target::Point(Point2::new(0.02, 0.0));
+        for winding in [ArcSweep::Ccw, ArcSweep::Cw] {
+            let c = Point2::new(0.01, 0.0);
+            let left = turned(None, ArcData::Center { c, winding, target }) > 0.0;
+            let word = if left {
+                "counterclockwise"
+            } else {
+                "clockwise"
+            };
+            assert_eq!(winding_label(winding), word);
+        }
+        let meaning = arc_mode_meaning(ArcMode::Bulge);
+        for (b, says) in [
+            (1.0, "1 is a half circle bending "),
+            (-1.0, "-1 one bending "),
+        ] {
+            let left = turned(None, ArcData::Bulge { target, b }) > 0.0;
+            let way = if left { "left" } else { "right" };
+            assert!(meaning.contains(&format!("{says}{way}")), "{b}: {meaning}");
+        }
     }
 }

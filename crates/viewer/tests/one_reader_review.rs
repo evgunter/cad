@@ -227,7 +227,7 @@ mod driven {
         let live = d
             .session()
             .selection()
-            .node()
+            .node(d.session().doc())
             .is_none_or(|n| d.session().doc().node(n).is_some());
         assert!(
             live,

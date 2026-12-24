@@ -10,7 +10,8 @@
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
-use geom_core::{Bounds, Interval, Point2, Real, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point2, Real, Tol};
 use profile::test_support::{every_state, prefix};
 use profile::{
     Bulge, JointKind, Open, OpenPath, PathError, PlanarChain, ReplayErrorKind, Segment, Start,

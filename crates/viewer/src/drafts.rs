@@ -20,7 +20,7 @@ use pncad::document::{
     VarName, slot_admits,
 };
 use pncad::geom_core::{Point2, Tol};
-use pncad::profile::{Step, Target};
+use pncad::profile::{Step, Target, Verb};
 use pncad::quantity::UnitDef;
 use pncad::topo::BooleanOp;
 
@@ -29,7 +29,7 @@ use crate::combine::{AssertionMeasure, PatternOutputChoice};
 use crate::forms::{PatternLayoutChoice, ShapeKind};
 use crate::loss::Goes;
 use crate::nodes::HeldPick;
-use crate::offer::{DropWhy, Dropped, Editor, Lost, TextGone};
+use crate::offer::{DropWhy, Dropped, Editor, Lost, TextGone, TextWent};
 use crate::onface::OnFaceTool;
 use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
@@ -56,18 +56,16 @@ pub(crate) struct Drafts {
     /// committed — and has nothing of its own to commit when the focus
     /// leaves it.
     pub(crate) delta_text: Option<String>,
-    /// The slot whose value field is holding REFUSED text.
+    /// The text each value field refused, by the slot it is of.
     ///
     /// The field's text is egui's while it has focus and the
     /// document's afterwards, so there is only one thing this layer
     /// has to remember: text whose own refusal sent it back
     /// ([`crate::session::Refusal::keeps_text`]). Acting on the refusal — going off to
     /// declare the variable it named — must not cost the text that
-    /// raised it, so the field keeps showing it until the next entry at
-    /// a field, a number or a text ([`crate::session::SessionOp::field_entry`]).
-    pub(crate) expr_target: Option<(RecipeNodeId, SlotId)>,
-    /// The refused text itself.
-    pub(crate) expr_text: String,
+    /// raised it, so the field keeps showing it until its own next entry,
+    /// a number or a text ([`crate::session::SessionOp::field_entry`]).
+    pub(crate) values: Refused<(RecipeNodeId, SlotId)>,
     /// The naming field, while it is open ([`NameDraft`]).
     pub(crate) name_draft: Option<NameDraft>,
     /// The selected variable's rename field ([`RenameDraft`]).
@@ -123,15 +121,17 @@ pub(crate) struct Drafts {
     /// field takes it as it is next drawn ([`Self::reenter`]), and no
     /// other does.
     pub(crate) reentry: Option<EntryField>,
-    /// The text a variable's row refused, as [`Self::expr_target`] is a
+    /// The text a variable's row refused, as [`Self::values`] is a
     /// slot's: it stands in the row's field until another entry there is
     /// taken or Escape puts back the variable's value.
-    pub(crate) variable_text: Option<(VarId, String)>,
+    pub(crate) variable_text: Refused<VarId>,
     /// What the placement editor's number fields hold beside its draft.
     pub(crate) placement_fields: PlacementFields,
     /// The placement whose editor they are typed in, as it was last
     /// spoken: another, or none, drops them, said.
     pub(crate) placement_value_door: Option<crate::nodes::Named>,
+    /// The text each count of a form refused, by what the count is of.
+    pub(crate) counts: Refused<CountOf>,
     /// The toolbar's New… form: `Some(text)` while the name field is
     /// open, `None` while it is not. The op is not emitted until
     /// its commit — a name in flight is a draft, not a document.
@@ -199,54 +199,151 @@ pub(crate) enum PlacementField {
     Offset(crate::placement::RowKey),
 }
 
+/// **The texts the fields `Of` names refused**, at most one a field,
+/// which stands in it until the field takes a value, Escape puts back
+/// the one held, or the field goes.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Refused<Of>(Vec<(Of, String)>);
+
+impl<Of> Default for Refused<Of> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<Of: PartialEq> Refused<Of> {
+    /// The text `of` refused.
+    pub(crate) fn text(&self, of: &Of) -> Option<&str> {
+        self.0
+            .iter()
+            .find(|(at, _)| at == of)
+            .map(|(_, text)| text.as_str())
+    }
+
+    /// `of` refused `text`, which it holds in place of any before.
+    pub(crate) fn refuse(&mut self, of: Of, text: String) {
+        self.settle(&of);
+        self.0.push((of, text));
+    }
+
+    /// `of` holds no refused text.
+    pub(crate) fn settle(&mut self, of: &Of) {
+        self.0.retain(|(at, _)| at != of);
+    }
+
+    /// The texts refused by the fields `stands` does not name, let go of.
+    fn take_gone(&mut self, stands: impl Fn(&Of) -> bool) -> Vec<(Of, String)> {
+        self.0.extract_if(.., |(of, _)| !stands(of)).collect()
+    }
+
+    /// No field that `settled` answers for holds one.
+    pub(crate) fn settle_where(&mut self, settled: impl Fn(&Of) -> bool) {
+        self.0.retain(|(at, _)| !settled(at));
+    }
+
+    /// Each field that holds one, and its text.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&Of, &str)> {
+        self.0.iter().map(|(of, text)| (of, text.as_str()))
+    }
+
+    /// Whether no field holds one.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Every text held.
+    fn texts(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(|(_, text)| text.as_str())
+    }
+
+    /// What each text's field is of, to be renamed.
+    fn fields_mut(&mut self) -> impl Iterator<Item = &mut Of> {
+        self.0.iter_mut().map(|(of, _)| of)
+    }
+}
+
+impl Refused<(RecipeNodeId, SlotId)> {
+    /// The texts refused at the steps of the profile `node`.
+    pub(crate) fn of_profile(&self, node: RecipeNodeId) -> Refused<SlotId> {
+        let of = |(at, slot): &(RecipeNodeId, SlotId)| {
+            (*at == node && matches!(slot, SlotId::Profile { .. })).then_some(*slot)
+        };
+        Refused(
+            (self.0.iter())
+                .filter_map(|(at, text)| Some((of(at)?, text.clone())))
+                .collect(),
+        )
+    }
+
+    /// [`Self::of_profile`] is `texts` now.
+    pub(crate) fn set_of_profile(&mut self, node: RecipeNodeId, texts: Refused<SlotId>) {
+        self.settle_where(|(at, slot)| *at == node && matches!(slot, SlotId::Profile { .. }));
+        let texts = texts.0.into_iter();
+        self.0
+            .extend(texts.map(|(slot, text)| ((node, slot), text)));
+    }
+}
+
+/// **A held loop's own key in the profile editor**, wherever the loops
+/// before it go: the committed step it starts with, or its number in the
+/// draft ([`ProfileEdit::loop_number`]) while the document holds none of
+/// it.
+pub(crate) type LoopKey = Result<StepId, usize>;
+
+/// **What a form's count is of**: what is counted, and never where its
+/// field is drawn, so a text refused at one count is no other's.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum CountOf {
+    /// The pieces a split circle of the profile editor is cut into.
+    Pieces {
+        /// The profile edited.
+        profile: RecipeNodeId,
+        /// The loop the split circle is.
+        loop_: LoopKey,
+    },
+    /// The projection tool's instance, of the pattern picked.
+    Instance(Option<RecipeNodeId>),
+    /// The boolean tool's member, of a family picked.
+    Member {
+        /// The family.
+        family: RecipeNodeId,
+        /// Which of the picks reading that family, in pick order.
+        among: usize,
+    },
+    /// The crossing a traced path runs to, of the face traced.
+    Crossing(FaceSelection),
+}
+
+impl CountOf {
+    /// The node whose value or program is counted.
+    fn node(&self) -> Option<RecipeNodeId> {
+        match self {
+            Self::Pieces { profile, .. } => Some(*profile),
+            Self::Instance(pattern) => *pattern,
+            Self::Member { family, .. } => Some(*family),
+            Self::Crossing(face) => Some(face.node),
+        }
+    }
+}
+
 /// **What the placement editor's number fields hold beside its draft**:
 /// each field's own refused text, and at most one drag, as the pointer
 /// is one.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct PlacementFields {
-    /// The text each field refused, at most one a field, which stands in
-    /// it until that field takes a value or Escape puts back the draft's,
-    /// its row goes, or the editor closes.
-    pub(crate) refused: Vec<(PlacementField, String)>,
+    /// The text each field refused.
+    pub(crate) refused: Refused<PlacementField>,
     /// The number a field is dragged to, taken by the draft at the
     /// release.
     pub(crate) dragged: Option<(PlacementField, pncad::document::Formula)>,
 }
 
 impl PlacementFields {
-    /// The text `field` refused.
-    pub(crate) fn refused(&self, field: &PlacementField) -> Option<&str> {
-        self.refused
-            .iter()
-            .find(|(at, _)| at == field)
-            .map(|(_, text)| text.as_str())
-    }
-
-    /// `field` refused `text`, which it holds in place of any before.
-    pub(crate) fn refuse(&mut self, field: PlacementField, text: String) {
-        self.settle(&field);
-        self.refused.push((field, text));
-    }
-
-    /// `field` holds no refused text.
-    pub(crate) fn settle(&mut self, field: &PlacementField) {
-        self.refused.retain(|(at, _)| at != field);
-    }
-
-    /// The texts refused by the fields `stands` does not name, let go of.
-    fn take_gone(
-        &mut self,
-        stands: impl Fn(&PlacementField) -> bool,
-    ) -> Vec<(PlacementField, String)> {
-        (self.refused)
-            .extract_if(.., |(field, _)| !stands(field))
-            .collect()
-    }
-
-    /// What is held for a field `keeps` does not name is let go of.
-    fn retain(&mut self, keeps: impl Fn(&PlacementField) -> bool) {
-        self.refused.retain(|(field, _)| keeps(field));
+    /// What is held for a field `keeps` does not name is let go of, its
+    /// refused text answered ([`Refused::take_gone`]).
+    fn retain(&mut self, keeps: impl Fn(&PlacementField) -> bool) -> Vec<(PlacementField, String)> {
         self.dragged.take_if(|(field, _)| !keeps(field));
+        self.refused.take_gone(keeps)
     }
 }
 
@@ -531,6 +628,21 @@ impl ProfileEdit {
     /// loaded or added, and its own wherever the loops before it go.
     pub(crate) fn loop_number(&self, loop_: usize) -> usize {
         self.numbers[loop_]
+    }
+
+    /// **Held loop `loop_`'s own key** ([`LoopKey`]).
+    pub(crate) fn loop_key(&self, loop_: usize) -> LoopKey {
+        let loaded = self.loaded_as[loop_].iter().flatten().next();
+        loaded.copied().ok_or(self.loop_number(loop_))
+    }
+
+    /// Whether a held loop of the key `key` is a split circle, whose
+    /// count its row draws.
+    fn splits(&self, key: LoopKey) -> bool {
+        (0..self.loops.len()).any(|loop_| {
+            self.loop_key(loop_) == key
+                && matches!(&self.loops[loop_][..], [step] if step.verb() == Some(Verb::CircleSplit))
+        })
     }
 
     /// Held loop `loop_`'s rows, in order.
@@ -1350,11 +1462,13 @@ pub(crate) struct RenameDraft {
 #[derive(Debug)]
 pub(crate) struct TypedFor {
     /// The value field holding refused text.
-    refused: Option<RefusedFor>,
+    refused: Vec<RefusedFor>,
     /// The variable whose row holds refused text.
-    variable: Option<String>,
+    variables: Vec<(VarId, String)>,
     /// The placement the editor is on, whose fields hold refused text.
     placed: Option<(RecipeNodeId, String)>,
+    /// The node each count holding refused text is of.
+    counts: Vec<(RecipeNodeId, String)>,
     /// The naming field.
     name: Option<String>,
     /// The variable's rename field.
@@ -1366,7 +1480,7 @@ pub(crate) struct TypedFor {
 /// **What a value field holding refused text is of** ([`TypedFor`]).
 #[derive(Debug)]
 struct RefusedFor {
-    node: RecipeNodeId,
+    of: (RecipeNodeId, SlotId),
     /// The node, spoken.
     said: String,
     text: String,
@@ -1394,8 +1508,7 @@ impl Default for Drafts {
     fn default() -> Self {
         Self {
             delta_text: None,
-            expr_target: None,
-            expr_text: String::new(),
+            values: Refused::default(),
             name_draft: None,
             rename_draft: None,
             new_variable_name: String::new(),
@@ -1408,8 +1521,9 @@ impl Default for Drafts {
             step_lit: None,
             new_variable_offer: None,
             reentry: None,
-            variable_text: None,
+            variable_text: Refused::default(),
             placement_fields: PlacementFields::default(),
+            counts: Refused::default(),
             placement_value_door: None,
             new_doc_name: None,
             trace_gesture: sketch::TraceGesture::default(),
@@ -1660,11 +1774,9 @@ impl Drafts {
         // field's text was typed over: the field shows another value now,
         // and the text goes. Over the editor's own change it goes on with
         // its step ([`Self::fields_gone`]).
-        if matches!(op, SessionOp::Undo | SessionOp::Redo)
-            && matches!(self.expr_target, Some((_, SlotId::Profile { .. })))
-        {
-            self.expr_target = None;
-            self.expr_text.clear();
+        if matches!(op, SessionOp::Undo | SessionOp::Redo) {
+            let _said_by_fields_gone =
+                (self.values).take_gone(|(_, slot)| !matches!(slot, SlotId::Profile { .. }));
         }
         // The add-variable form's own declaration landed: the one
         // naming the variable its field still says. Its row edits it
@@ -1696,14 +1808,22 @@ impl Drafts {
             None => "a variable".to_owned(),
         };
         TypedFor {
-            refused: (self.expr_target).map(|(at, slot)| RefusedFor {
-                node: at,
-                said: node(at),
-                text: self.expr_text.clone(),
-                step: step_of(doc, at, slot),
-            }),
-            variable: self.variable_text.as_ref().map(|(at, _)| var(*at)),
+            refused: (self.values.0.iter())
+                .map(|(of, text)| RefusedFor {
+                    of: *of,
+                    said: node(of.0),
+                    text: text.clone(),
+                    step: step_of(doc, of.0, of.1),
+                })
+                .collect(),
+            variables: (self.variable_text.0.iter())
+                .map(|(at, _)| (*at, var(*at)))
+                .collect(),
             placed: (self.placement_value_door.as_ref()).map(|at| (at.id(), node(at.id()))),
+            counts: (self.counts.0.iter())
+                .filter_map(|(of, _)| of.node())
+                .map(|at| (at, node(at)))
+                .collect(),
             name: self.name_draft.as_ref().map(|draft| node(draft.node)),
             rename: self.rename_draft.as_ref().map(|draft| var(draft.var)),
             label: self.label_text.as_ref().map(|(at, _)| node(*at)),
@@ -1728,34 +1848,43 @@ impl Drafts {
         let mut lost: Vec<TextGone> = Vec::new();
         let mut gone = |said, text: String, stays| {
             if !text.trim().is_empty() {
-                lost.push(TextGone { said, text, stays });
+                let why = if stays {
+                    TextWent::Changed
+                } else {
+                    TextWent::Deleted
+                };
+                lost.push(TextGone { said, text, why });
             }
         };
         let held = |node| doc.node(node).is_some();
-        if let Some(refused) = was.refused {
-            let node = refused.node;
-            // A profile's is let go of already ([`Self::accepted`]).
-            let mut released = stepped && self.expr_target.is_none();
+        let mut moved = Vec::new();
+        for RefusedFor {
+            of,
+            said,
+            text,
+            step,
+        } in was.refused
+        {
+            let (node, slot) = of;
             // A profile's field goes with its step.
-            if let Some(step) = refused.step
-                && let Some((_, slot)) = self.expr_target
-            {
-                let now = slot_of_step(doc, node, step, slot);
-                self.refused_now_at(node, slot, now);
-                released |= now.is_none();
-            }
-            if released || !held(node) {
-                self.expr_target = None;
-                self.expr_text.clear();
-                gone(refused.said, refused.text, held(node));
+            let now = match step {
+                Some(step) => slot_of_step(doc, node, step, slot),
+                None => held(node).then_some(slot),
+            };
+            let stood = self.values.text(&of).is_some();
+            moved.push((of, now));
+            // One that a step of the history took is let go of already
+            // ([`Self::accepted`]).
+            if if stood { now.is_none() } else { stepped } {
+                gone(said, text, held(node));
             }
         }
-        if let Some(said) = was.variable
-            && let Some((_, text)) = self
-                .variable_text
-                .take_if(|(at, _)| !crate::props::listed(doc, *at))
-        {
-            gone(said, text, false);
+        self.values_moved(&moved);
+        let unlisted = (self.variable_text).take_gone(|at| crate::props::listed(doc, *at));
+        for (at, text) in unlisted {
+            if let Some((_, said)) = was.variables.iter().find(|(var, _)| *var == at) {
+                gone(said.clone(), text, false);
+            }
         }
         if let Some((placement, said)) = was.placed {
             let bundle = doc.node(placement).and_then(Node::bundle);
@@ -1766,8 +1895,19 @@ impl Drafts {
                 (Some(_), PlacementField::Value(_) | PlacementField::Offset(Err(_))) => true,
                 (Some(held), PlacementField::Offset(Ok(id))) => held.iter().any(|at| at.id == *id),
             };
-            for (_, text) in self.placement_fields.take_gone(stands) {
+            for (_, text) in self.placement_fields.refused.take_gone(stands) {
                 gone(said.clone(), text, bundle.is_some());
+            }
+        }
+        // A profile's goes with a step of the history, as a value of its
+        // steps does ([`Self::accepted`]).
+        let counted = self.counts.take_gone(|of| {
+            of.node().is_none_or(held) && !(stepped && matches!(of, CountOf::Pieces { .. }))
+        });
+        for (of, text) in counted {
+            let at = of.node();
+            if let Some((node, said)) = was.counts.iter().find(|(node, _)| Some(*node) == at) {
+                gone(said.clone(), text, held(*node));
             }
         }
         if let Some(said) = was.name
@@ -1795,19 +1935,26 @@ impl Drafts {
         lost
     }
 
-    /// The text refused at `slot` of `node` stands at `now`: what holds
-    /// it, and what a form was opened for it by, follow.
-    fn refused_now_at(&mut self, node: RecipeNodeId, slot: SlotId, now: Option<SlotId>) {
-        let Some(now) = now else { return };
-        self.expr_target = Some((node, now));
+    /// Each value field of `moved` is at its second slot now, or gone:
+    /// the text refused at it, and what a form was opened for it by,
+    /// follow.
+    fn values_moved(&mut self, moved: &[((RecipeNodeId, SlotId), Option<SlotId>)]) {
+        let now = |of: &(RecipeNodeId, SlotId)| {
+            let at = moved.iter().find(|(was, _)| was == of);
+            at.map_or(Some(of.1), |(_, now)| *now)
+        };
+        let _said = self.values.take_gone(|of| now(of).is_some());
+        for of in self.values.fields_mut() {
+            of.1 = now(of).unwrap_or(of.1);
+        }
         let asked = (self.new_variable_offer.as_mut()).and_then(|offer| offer.asked.as_mut());
         for field in asked
             .map(|asked| &mut asked.field)
             .into_iter()
             .chain(&mut self.reentry)
         {
-            if *field == (EntryField::Slot { node, slot }) {
-                *field = EntryField::Slot { node, slot: now };
+            if let EntryField::Slot { node, slot } = field {
+                *slot = now(&(*node, *slot)).unwrap_or(*slot);
             }
         }
     }
@@ -1888,6 +2035,14 @@ impl Drafts {
                 }
             }
             (held, current) => {
+                // The loops as they were keyed before the draft's own op
+                // gave the steps it made an id.
+                let landed_as: Vec<LoopKey> = held.as_deref().map_or_else(Vec::new, |held| {
+                    let its_own = matches!(&held.offer, Offer::Landed { written, .. }
+                        if current.as_ref() == Some(written));
+                    let loops = 0..if its_own { held.loops.len() } else { 0 };
+                    loops.map(|loop_| held.loop_key(loop_)).collect()
+                });
                 // Over what its own op wrote the draft goes on, and the
                 // changes that waited on that op are made over it, and
                 // over no other program.
@@ -1921,6 +2076,15 @@ impl Drafts {
                         loaded
                     }
                 };
+                for of in self.counts.fields_mut() {
+                    if let CountOf::Pieces { profile, loop_ } = of
+                        && *profile == node
+                        && let Some(at) = landed_as.iter().position(|was| was == loop_)
+                        && at < loaded.loops.len()
+                    {
+                        *loop_ = loaded.loop_key(at);
+                    }
+                }
                 self.profile_edit = Some(loaded);
             }
         }
@@ -1944,7 +2108,7 @@ impl Drafts {
         // on the row later.
         if self
             .slot_focus
-            .is_some_and(|(node, _)| Some(node) != edited.node())
+            .is_some_and(|(node, _)| Some(node) != edited.node(doc))
         {
             self.slot_focus = None;
         }
@@ -1955,7 +2119,7 @@ impl Drafts {
         {
             self.let_go(DropWhy::NodeGone);
         }
-        self.abandon_profile_edit_off(edited);
+        self.abandon_profile_edit_off(doc, edited);
         if let Some(node) = self.profile_edit.as_ref().map(|held| held.node) {
             // A refusal drops the draft (`profile_edit`'s contract) and
             // is said by the pane when it next draws.
@@ -2033,9 +2197,9 @@ impl Drafts {
     /// **Close the edit draft unless its node is what the pane edits**: a
     /// tool opened, or the selection moved off the profile. The outline is
     /// in the document, and is there when its profile is opened again.
-    pub(crate) fn abandon_profile_edit_off(&mut self, edited: &Edited) {
+    pub(crate) fn abandon_profile_edit_off(&mut self, doc: &Doc<ProfileProgram>, edited: &Edited) {
         let open = self.profile_edit.as_ref().map(|held| held.node);
-        if open.is_none() || open == edited.node() {
+        if open.is_none() || open == edited.node(doc) {
             return;
         }
         self.let_go(match edited {
@@ -2083,12 +2247,12 @@ impl Drafts {
     ) -> Vec<&str> {
         let Self {
             // Text.
-            expr_target,
-            expr_text,
+            values,
             name_draft,
             rename_draft,
             label_text,
             placement_fields,
+            counts,
             new_variable_name,
             new_variable_offer,
             creation_labels,
@@ -2119,7 +2283,6 @@ impl Drafts {
             reentry: _,
             variable_text,
         } = self;
-        let refused = expr_target.map(|_| expr_text.as_str());
         let name = name_draft.as_ref().map(|draft| draft.text.as_str());
         let rename = rename_draft.as_ref().and_then(|draft| {
             let named = draft.seeded.as_ref().map(ToString::to_string);
@@ -2128,10 +2291,7 @@ impl Drafts {
         let label = label_text
             .as_ref()
             .and_then(|(node, text)| over(text, doc.label(*node).map_or("", Label::as_str)));
-        let placed = placement_fields
-            .refused
-            .iter()
-            .map(|(_, text)| text.as_str());
+        let placed = placement_fields.refused.texts();
         // The name a refusal offered is not one the person typed.
         let offered = new_variable_offer
             .as_ref()
@@ -2156,11 +2316,11 @@ impl Drafts {
             .into_iter()
             .flatten()
             .filter(|_| goes == Goes::Everything);
-        let row = variable_text.as_ref().map(|(_, text)| text.as_str());
-        [refused, row, name, rename, label]
-            .into_iter()
-            .flatten()
+        (values.texts())
+            .chain(variable_text.texts())
+            .chain([name, rename, label].into_iter().flatten())
             .chain(placed)
+            .chain(counts.texts())
             .chain(kept)
             .collect()
     }
@@ -2339,15 +2499,11 @@ impl Drafts {
     /// ([`Self::fields_gone`], [`Self::sync_placement_door`]).
     pub(crate) fn standing(&self, field: &EntryField) -> Option<&str> {
         match field {
-            EntryField::Slot { node, slot } => {
-                (self.expr_target == Some((*node, *slot))).then_some(self.expr_text.as_str())
-            }
-            EntryField::Variable(var) => (self.variable_text.as_ref())
-                .filter(|(held, _)| held == var)
-                .map(|(_, text)| text.as_str()),
+            EntryField::Slot { node, slot } => self.values.text(&(*node, *slot)),
+            EntryField::Variable(var) => self.variable_text.text(var),
             EntryField::Placed { placement, field } => (self.placement_value_door.as_ref())
                 .filter(|edited| edited.id() == *placement)
-                .and_then(|_| self.placement_fields.refused(field)),
+                .and_then(|_| self.placement_fields.refused.text(field)),
         }
     }
 
@@ -2358,11 +2514,10 @@ impl Drafts {
     pub(crate) fn hold(&mut self, Asked { field, text }: Asked) {
         match field {
             EntryField::Slot { node, slot } => {
-                self.expr_target = Some((node, slot));
-                self.expr_text = text;
+                self.values.refuse((node, slot), text);
             }
-            EntryField::Variable(var) => self.variable_text = Some((var, text)),
-            EntryField::Placed { field, .. } => self.placement_fields.refuse(field, text),
+            EntryField::Variable(var) => self.variable_text.refuse(var, text),
+            EntryField::Placed { field, .. } => self.placement_fields.refused.refuse(field, text),
         }
     }
 
@@ -2370,12 +2525,9 @@ impl Drafts {
     pub(crate) fn release(&mut self, field: &EntryField) -> Option<String> {
         let text = self.standing(field)?.to_owned();
         match field {
-            EntryField::Slot { .. } => {
-                self.expr_target = None;
-                self.expr_text.clear();
-            }
-            EntryField::Variable(_) => self.variable_text = None,
-            EntryField::Placed { field, .. } => self.placement_fields.settle(field),
+            EntryField::Slot { node, slot } => self.values.settle(&(*node, *slot)),
+            EntryField::Variable(var) => self.variable_text.settle(var),
+            EntryField::Placed { field, .. } => self.placement_fields.refused.settle(field),
         }
         Some(text)
     }
@@ -2470,8 +2622,7 @@ impl Drafts {
             creation_labels,
             dropped,
             // Held about the outgoing document.
-            expr_target: _,
-            expr_text: _,
+            values: _,
             name_draft: _,
             rename_draft: _,
             new_variable_offer: _,
@@ -2483,6 +2634,7 @@ impl Drafts {
             show_steps_said: _,
             step_lit: _,
             placement_fields: _,
+            counts: _,
             placement_value_door: _,
             trace_shown: _,
             profile_edit: _,
@@ -2545,26 +2697,119 @@ impl Drafts {
     }
 
     /// **Drop what is held for a freedom the draft no longer lists**
-    /// (`coords`), with its row. `None` while the draft derives no rows:
-    /// none is drawn, and none is gone.
+    /// (`coords`), with its row, and answer the text to be said, `doc`
+    /// naming the placement. `None` while the draft derives no rows: none
+    /// is drawn, and none is gone.
     pub(crate) fn retain_placement_values(
         &mut self,
         coords: Option<&[pncad::document::Coord<pncad::document::Operand>]>,
-    ) {
-        self.placement_fields.retain(|field| match field {
+        doc: &Doc<ProfileProgram>,
+    ) -> Vec<TextGone> {
+        let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(coord) => coords.is_none_or(|coords| coords.contains(coord)),
             PlacementField::Offset(_) => true,
         });
+        self.placement_texts_gone(gone, doc)
     }
 
-    /// **Drop what is held for an offset no row of `tool` draws**: its row
+    /// The texts `gone` from the placement editor's fields, the placement
+    /// still standing, as they are said.
+    fn placement_texts_gone(
+        &self,
+        gone: Vec<(PlacementField, String)>,
+        doc: &Doc<ProfileProgram>,
+    ) -> Vec<TextGone> {
+        let Some(door) = self.placement_value_door.as_ref() else {
+            return Vec::new();
+        };
+        gone.into_iter()
+            .map(|(_, text)| TextGone {
+                said: crate::nodes::name_of(doc, door.id()),
+                text,
+                why: TextWent::Unasked,
+            })
+            .collect()
+    }
+
+    /// **Drop the text of a count no form asks for any more**, its loop,
+    /// its pick or its form gone from `tools` or from the profile editor,
+    /// and answer it to be said, `doc` naming what it was of.
+    pub(crate) fn retain_counts(
+        &mut self,
+        tools: &Tools,
+        doc: &Doc<ProfileProgram>,
+    ) -> Vec<TextGone> {
+        if self.counts.is_empty() {
+            return Vec::new();
+        }
+        let edit = self.profile_edit.as_ref();
+        let boolean = tools.boolean().or_else(|| tools.waiting().cloned());
+        let gone = self.counts.take_gone(|of| match of {
+            // The loop is in the document with the editor closed.
+            CountOf::Pieces { profile, loop_ } => match edit.filter(|edit| edit.node == *profile) {
+                Some(edit) => edit.splits(*loop_),
+                None => match doc.node(*profile) {
+                    Some(Node::Profile(program)) => {
+                        let mut loops = program.ids.iter().filter_map(|steps| steps.first());
+                        loops.any(|first| Ok(*first) == *loop_)
+                    }
+                    _ => false,
+                },
+            },
+            CountOf::Instance(pattern) => {
+                tools.part().is_some_and(|tool| tool.pattern() == *pattern)
+            }
+            CountOf::Member { family, among } => boolean.as_ref().is_some_and(|tool| {
+                let of = |(_, held): &(usize, RecipeNodeId)| held == family;
+                tool.family_picks().iter().filter(|pick| of(pick)).count() > *among
+            }),
+            CountOf::Crossing(_) => tools.on_face().and_then(crossing_of).as_ref() == Some(of),
+        });
+        gone.into_iter()
+            .map(|(of, text)| TextGone {
+                said: of.node().map_or_else(
+                    || ToolKind::Part.name().to_owned(),
+                    |node| crate::nodes::name_of(doc, node),
+                ),
+                text,
+                why: TextWent::Unasked,
+            })
+            .collect()
+    }
+
+    /// **Whether a form may be committed over its count `of`**, called
+    /// `field` on its row.
+    ///
+    /// # Errors
+    ///
+    /// [`CommitFault::Unentered`] while the field shows text it refused,
+    /// and so not the count the form holds.
+    pub(crate) fn shows_its_count(
+        &self,
+        of: &CountOf,
+        field: &'static str,
+    ) -> Result<(), CommitFault> {
+        self.counts.text(of).map_or(Ok(()), |text| {
+            Err(CommitFault::Unentered {
+                field,
+                text: text.to_owned(),
+            })
+        })
+    }
+
+    /// **Drop what is held for an offset no row of `tool` draws**, and
+    /// answer the text to be said, `doc` naming the placement: its row
     /// removed, or of a kind that stands off by nothing. A row that landed
     /// since keeps its own.
-    pub(crate) fn retain_placement_offsets(&mut self, tool: &crate::placement::PlacementEditor) {
+    pub(crate) fn retain_placement_offsets(
+        &mut self,
+        tool: &crate::placement::PlacementEditor,
+        doc: &Doc<ProfileProgram>,
+    ) -> Vec<TextGone> {
         let rows = tool.rows();
         for &(was, now) in tool.landed_as() {
             let held = &mut self.placement_fields;
-            let fields = held.refused.iter_mut().map(|(field, _)| field);
+            let fields = held.refused.fields_mut();
             let dragged = held.dragged.iter_mut().map(|(field, _)| field);
             let asked = (self.new_variable_offer.iter_mut())
                 .filter_map(|offer| offer.asked.as_mut())
@@ -2588,10 +2833,11 @@ impl Drafts {
                     && crate::placement::offset_role(row.kind()).is_some()
             })
         };
-        self.placement_fields.retain(|field| match field {
+        let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(_) => true,
             PlacementField::Offset(key) => drawn(*key),
         });
+        self.placement_texts_gone(gone, doc)
     }
 
     /// **The faces a trace is to be read for** — while the
@@ -2659,6 +2905,9 @@ impl Drafts {
         })?;
         let (traced, chains) = match tool.trace() {
             Some(face) => {
+                if let Some(of) = crossing_of(tool) {
+                    self.shows_its_count(&of, TO_CROSSING)?;
+                }
                 let shown = self
                     .trace_shown
                     .as_ref()
@@ -2998,6 +3247,13 @@ pub(crate) enum CommitFault {
     /// The measure chosen is not taken over what the seats hold, or not
     /// known to be yet.
     Unmeasured(crate::combine::Unmeasured),
+    /// A count's field shows text it refused.
+    Unentered {
+        /// What the form calls the count.
+        field: &'static str,
+        /// The text.
+        text: String,
+    },
     /// A draft field is not a value a literal may hold.
     Dimension(DimensionError),
     /// A profile draft is not a program's shape.
@@ -3013,12 +3269,12 @@ pub(crate) enum CommitFault {
 
 impl CommitFault {
     /// **Whether the commit is withheld over this fault** before the
-    /// click: a pick or a reading it waits for, or one that rules the
-    /// choice out. A literal or a measure the click would be refused over
+    /// click: a pick, a reading or a count it waits for, or one that rules
+    /// the choice out. A literal or a measure the click would be refused over
     /// is said at the click.
     pub(crate) fn withholds(&self) -> bool {
         match self {
-            Self::Seat(_) | Self::Unmeasured(_) => true,
+            Self::Seat(_) | Self::Unmeasured(_) | Self::Unentered { .. } => true,
             Self::Dimension(_)
             | Self::Program(_)
             | Self::Traced(_)
@@ -3063,6 +3319,7 @@ impl std::fmt::Display for CommitFault {
         match self {
             Self::Seat(error) => error.fmt(f),
             Self::Unmeasured(why) => why.fmt(f),
+            Self::Unentered { field, text } => f.write_str(&unentered(field, text)),
             Self::Dimension(error) => error.fmt(f),
             Self::Program(error) => error.fmt(f),
             Self::Traced(error) => error.fmt(f),
@@ -3070,6 +3327,24 @@ impl std::fmt::Display for CommitFault {
             Self::Spacing(fault) => fault.fmt(f),
         }
     }
+}
+
+/// **What a button over a count waits for** while the count's field,
+/// called `field`, shows `text`, which it refused.
+pub(crate) fn unentered(field: &str, text: &str) -> String {
+    format!(
+        "“{text}” is not entered at {field}: type a count it takes, or Escape there puts back the \
+         one held"
+    )
+}
+
+/// What the traced path's count is called on its row.
+pub(crate) const TO_CROSSING: &str = "to crossing";
+
+/// **The crossing the traced path of `tool` runs to**, where it traces a
+/// face.
+pub(crate) fn crossing_of(tool: &OnFaceTool) -> Option<CountOf> {
+    Some(CountOf::Crossing(tool.trace()?.face().clone()))
 }
 
 /// Each fault's words; a refusal's through [`crate::nodes::said`].
@@ -3088,6 +3363,19 @@ pub(crate) fn latch_said(
         || crate::seats::NONE_PICKED.to_owned(),
         |held| crate::nodes::said_landed(landed, &pncad::document::Said(held, by).sentence()),
     )
+}
+
+#[cfg(test)]
+impl Drafts {
+    /// The value field whose text was refused last, of those that hold one.
+    pub(crate) fn refused_value(&self) -> Option<(RecipeNodeId, SlotId)> {
+        self.values.0.last().map(|(of, _)| *of)
+    }
+
+    /// Its text, or none.
+    pub(crate) fn refused_text(&self) -> &str {
+        self.values.0.last().map_or("", |(_, text)| text)
+    }
 }
 
 #[cfg(test)]
@@ -3180,8 +3468,7 @@ mod tests {
             assertion_measure: AssertionMeasure::Gap,
             dropped: vec![notice.clone()],
             // Held about the document.
-            expr_target: Some((node, SlotId::Distance)),
-            expr_text: "zz/2".to_owned(),
+            values: super::Refused(vec![((node, SlotId::Distance), "zz/2".to_owned())]),
             name_draft: Some(super::NameDraft {
                 node,
                 slot: SlotId::Distance,
@@ -3194,13 +3481,13 @@ mod tests {
                 asked: None,
             }),
             reentry: Some(super::EntryField::Variable(VarId::new(0, 5))),
-            variable_text: Some((VarId::new(0, 5), "zz".to_owned())),
+            variable_text: super::Refused(vec![(VarId::new(0, 5), "zz".to_owned())]),
             variable_focus: Some(super::VariableFocus::Var(VarId::new(0, 5))),
             placement_fields: super::PlacementFields {
-                refused: vec![(
+                refused: super::Refused(vec![(
                     super::PlacementField::Value(<Coord<Operand>>::slide(TargetAxis::X)),
                     "5 deg".to_owned(),
-                )],
+                )]),
                 dragged: None,
             },
             placement_value_door: Some(pncad::document::SpokenNode::absent(node).into()),
@@ -3264,14 +3551,14 @@ mod tests {
         assert_eq!(drafts.dropped, [notice], "a drop not yet said");
 
         assert_eq!(
-            (drafts.expr_target, drafts.expr_text.as_str()),
+            (drafts.refused_value(), drafts.refused_text()),
             (None, ""),
             "the refused text"
         );
         assert_eq!(drafts.name_draft, None, "the naming field");
         assert_eq!(drafts.new_variable_offer, None, "the offer");
         assert_eq!(drafts.reentry, None, "a text to enter again");
-        assert_eq!(drafts.variable_text, None, "a variable's refused text");
+        assert!(drafts.variable_text.is_empty(), "a variable's refused text");
         assert_eq!(drafts.variable_focus, None, "the row to focus");
         assert!(
             drafts.placement_fields == super::PlacementFields::default()
@@ -3684,8 +3971,9 @@ mod tests {
         let before = Doc::empty_derived("drafts-edit-before", Tol::witness());
         let var = VarId::new(0, 3);
         let mut typed = |rename: &str| {
-            drafts.expr_target = Some((profile, SlotId::Distance));
-            drafts.expr_text = "3 furlongs".to_owned();
+            drafts
+                .values
+                .refuse((profile, SlotId::Distance), "3 furlongs".to_owned());
             drafts.name_draft = Some(super::NameDraft {
                 node: profile,
                 slot: SlotId::Distance,
@@ -3705,12 +3993,13 @@ mod tests {
         };
         assert_eq!(typed("breadth"), ["3 furlongs", "depth", "breadth", "post"]);
         assert_eq!(typed("width"), ["3 furlongs", "depth", "post"]);
-        drafts.expr_target = Some((profile, SlotId::Distance));
-        drafts.expr_text = "3 furlongs".to_owned();
+        drafts
+            .values
+            .refuse((profile, SlotId::Distance), "3 furlongs".to_owned());
         drafts.label_text = Some((profile, "post".to_owned()));
         let was = drafts.typed_for(&doc);
         assert_eq!(drafts.fields_gone(was, true, &doc), []);
-        assert!(drafts.expr_target.is_some() && drafts.label_text.is_some());
+        assert!(drafts.refused_value().is_some() && drafts.label_text.is_some());
     }
 
     /// **What a draft says it would lose**: each text typed and not
@@ -3737,8 +4026,9 @@ mod tests {
         };
         drafts.rename_draft = Some(rename("width"));
         assert!(typed(&drafts, Goes::Document).is_empty(), "the name it has");
-        drafts.expr_target = Some((profile, SlotId::Distance));
-        drafts.expr_text = "3 furlongs".to_owned();
+        drafts
+            .values
+            .refuse((profile, SlotId::Distance), "3 furlongs".to_owned());
         drafts.name_draft = Some(super::NameDraft {
             node: profile,
             slot: SlotId::Distance,
@@ -3748,10 +4038,10 @@ mod tests {
         });
         drafts.rename_draft = Some(rename("breadth"));
         drafts.label_text = Some((profile, "post".to_owned()));
-        drafts.placement_fields.refused = vec![(
+        drafts.placement_fields.refused = super::Refused(vec![(
             super::PlacementField::Value(Coord::slide(TargetAxis::X)),
             "5 deg".to_owned(),
-        )];
+        )]);
         assert_eq!(
             typed(&drafts, Goes::Document),
             ["3 furlongs", "depth", "breadth", "post", "5 deg"]
@@ -3799,7 +4089,7 @@ mod tests {
             doc.label(profile)
                 .map_or_else(String::new, |label| label.as_str().to_owned()),
         ));
-        drafts.placement_fields.refused.clear();
+        drafts.placement_fields.refused = super::Refused::default();
         assert_eq!(
             typed(&drafts, Goes::Document),
             ["3 furlongs", "depth", "breadth"]
@@ -3852,14 +4142,15 @@ mod tests {
             let text = text.to_owned();
             match field {
                 EntryField::Slot { node, slot } => {
-                    drafts.expr_target = Some((*node, *slot));
-                    drafts.expr_text = text;
+                    drafts.values = super::Refused(vec![((*node, *slot), text)]);
                 }
-                EntryField::Variable(var) => drafts.variable_text = Some((*var, text)),
+                EntryField::Variable(var) => {
+                    drafts.variable_text = super::Refused(vec![(*var, text)]);
+                }
                 EntryField::Placed { placement, field } => {
                     let said = pncad::document::SpokenNode::absent(*placement).into();
                     drafts.sync_placement_door(Some((&door(*placement), &said)));
-                    drafts.placement_fields.refused = vec![(field.clone(), text)];
+                    drafts.placement_fields.refused = super::Refused(vec![(field.clone(), text)]);
                 }
             }
         };
@@ -3953,10 +4244,10 @@ mod tests {
             arg: StepArg::TargetX,
         };
         let hold = |drafts: &mut Drafts, target| {
-            drafts.expr_target = Some(target);
-            drafts.expr_text = "w +".to_owned();
+            drafts.values.refuse(target, "w +".to_owned());
         };
-        let held = |drafts: &Drafts| drafts.expr_target.is_some() && !drafts.expr_text.is_empty();
+        let held =
+            |drafts: &Drafts| drafts.refused_value().is_some() && !drafts.refused_text().is_empty();
         for (target, op, kept) in [
             ((profile, slot), SessionOp::Undo, false),
             ((profile, slot), SessionOp::Redo, false),
@@ -4051,22 +4342,34 @@ mod tests {
         drafts.sync_placement_door(Some((&door(7, Vec::new()), &seven)));
         drafts
             .placement_fields
+            .refused
             .refuse(Value(x()), "5 deg".to_owned());
         drafts
             .placement_fields
+            .refused
             .refuse(Value(y()), "7 deg".to_owned());
         let reloaded = door(7, pncad::document::stand().bundle());
         drafts.sync_placement_door(Some((&reloaded, &seven)));
-        drafts.retain_placement_values(None);
-        assert_eq!(drafts.placement_fields.refused(&Value(x())), Some("5 deg"));
-        drafts.retain_placement_values(Some(&[x()]));
-        assert_eq!(drafts.placement_fields.refused(&Value(x())), Some("5 deg"));
-        assert_eq!(drafts.placement_fields.refused(&Value(y())), None);
+        let doc = Doc::empty_derived("drafts-placement-text", Tol::witness());
+        assert_eq!(drafts.retain_placement_values(None, &doc), Vec::new());
+        assert_eq!(
+            drafts.placement_fields.refused.text(&Value(x())),
+            Some("5 deg")
+        );
+        let gone = drafts.retain_placement_values(Some(&[x()]), &doc);
+        let texts: Vec<&str> = gone.iter().map(|gone| gone.text.as_str()).collect();
+        assert_eq!(texts, ["7 deg"], "the text that goes is answered");
+        assert_eq!(
+            drafts.placement_fields.refused.text(&Value(x())),
+            Some("5 deg")
+        );
+        assert_eq!(drafts.placement_fields.refused.text(&Value(y())), None);
         assert!(drafts.take_dropped().is_empty(), "nothing was left");
         for next in [Some((&door(9, Vec::new()), &nine)), None] {
             drafts.sync_placement_door(Some((&reloaded, &seven)));
             drafts
                 .placement_fields
+                .refused
                 .refuse(Value(x()), "5 deg".to_owned());
             drafts.take_dropped();
             drafts.sync_placement_door(next);
@@ -4090,14 +4393,13 @@ mod tests {
         };
         let (doc, mut drafts, profile) = authored_as_a_square();
         drafts.profile_edit(&doc, profile).expect("held");
-        drafts.expr_target = Some((profile, slot));
-        drafts.expr_text = "gap".to_owned();
+        drafts.values.refuse((profile, slot), "gap".to_owned());
         let goes = drafts.opening_loses(&Tools::new(), Way::Open(ToolKind::Boolean), None);
         assert_eq!(goes, []);
-        drafts.abandon_profile_edit_off(&Edited::default());
+        drafts.abandon_profile_edit_off(&doc, &Edited::default());
         assert!(drafts.profile_edit.is_none());
-        assert_eq!(drafts.expr_target, Some((profile, slot)));
-        assert_eq!(drafts.expr_text, "gap");
+        assert_eq!(drafts.refused_value(), Some((profile, slot)));
+        assert_eq!(drafts.refused_text(), "gap");
         assert!(drafts.take_dropped().is_empty());
     }
 
@@ -4140,9 +4442,9 @@ mod tests {
         assert!(edit.differs_from_base());
         edit.revert();
         assert!(!edit.differs_from_base());
-        drafts.abandon_profile_edit_off(&Edited::Selection(Selection::Node(profile)));
+        drafts.abandon_profile_edit_off(&before, &Edited::Selection(Selection::Node(profile)));
         assert!(drafts.profile_edit.is_some(), "still selected, still held");
-        drafts.abandon_profile_edit_off(&Edited::default());
+        drafts.abandon_profile_edit_off(&before, &Edited::default());
         assert!(drafts.profile_edit.is_none(), "selection left, draft gone");
         // A node the editor cannot hold leaves nothing stale behind.
         assert!(
@@ -4451,6 +4753,98 @@ mod tests {
             "ahead of the first step"
         );
         assert_eq!(rows(&written, 5, &square, undo), [Held; 5], "with its step");
+    }
+
+    /// **Each refused text goes with its own step**: of texts refused at
+    /// two steps' `x`, as the steps change places, and as one is removed.
+    /// Red where one text is held for them all, or where the second
+    /// follows the first to the place that the first has just taken.
+    #[test]
+    fn two_refused_texts_each_go_with_their_own_step() {
+        let (doc, mut drafts, profile) = authored_as_a_square();
+        let x = |step| ProfileEdit::held_slot((0, step), pncad::document::StepArg::TargetX);
+        let text = |drafts: &Drafts, step| {
+            let text = drafts.values.text(&(profile, x(step)));
+            text.map(str::to_owned)
+        };
+        drafts.values.refuse((profile, x(1)), "one".to_owned());
+        drafts.values.refuse((profile, x(2)), "two".to_owned());
+        let landed = |drafts: &mut Drafts, doc: &Doc<ProfileProgram>, row| {
+            let edit = drafts.profile_edit(doc, profile).expect("held");
+            edit.edit_row(0, row, Notation::CANONICAL).expect("a row");
+            let after = applied(doc, edit);
+            let was = drafts.typed_for(doc);
+            let gone = drafts.fields_gone(was, false, &after);
+            (
+                after,
+                gone.into_iter().map(|gone| gone.text).collect::<Vec<_>>(),
+            )
+        };
+        let (swapped, gone) = landed(&mut drafts, &doc, RowEdit::Move(1, 2));
+        assert_eq!(gone, [""; 0]);
+        assert_eq!(text(&drafts, 1).as_deref(), Some("two"));
+        assert_eq!(text(&drafts, 2).as_deref(), Some("one"));
+        let (_, gone) = landed(&mut drafts, &swapped, RowEdit::Remove(1));
+        assert_eq!(gone, ["two"], "said as its step goes");
+        assert_eq!(text(&drafts, 1).as_deref(), Some("one"));
+        assert_eq!(text(&drafts, 2), None);
+    }
+
+    /// **A count's refused text stays with its loop as the loop lands**:
+    /// the step is new until then and has an id after, and the text is
+    /// that loop's by either, and no other's. Red where the text is keyed
+    /// by the draft's number for the loop alone, or by the loop's place.
+    #[test]
+    fn a_counts_refused_text_stays_with_its_loop_as_it_lands() {
+        use super::CountOf;
+        let (doc, mut drafts, profile) = authored_as_a_square();
+        let tools = Tools::new();
+        let of = |edit: &ProfileEdit, loop_| CountOf::Pieces {
+            profile,
+            loop_: edit.loop_key(loop_),
+        };
+        let split = |x| Step::CircleSplit {
+            centre: Point2::new(x, 0.005),
+            radius: 0.001,
+            n: 4,
+            phase: 0.0,
+        };
+        let edit = drafts.profile_edit(&doc, profile).expect("held");
+        for x in [0.003, 0.007] {
+            edit.add_loop(vec![split(x)], None, Notation::CANONICAL)
+                .expect("a loop");
+        }
+        edit.changed();
+        let (first, second) = (of(edit, 1), of(edit, 2));
+        let op = edit
+            .offer(false)
+            .expect("a program's shape")
+            .expect("the loops are offered");
+        let after = applied(&doc, edit);
+        drafts.counts.refuse(second.clone(), "2.5".to_owned());
+        assert_eq!(drafts.counts.text(&first), None);
+        assert!(drafts.retain_counts(&tools, &doc).is_empty(), "it stands");
+
+        drafts.landed(&op, Some(&after));
+        let edit = drafts.profile_edit(&after, profile).expect("held");
+        let (first, now) = (of(edit, 1), of(edit, 2));
+        assert_ne!(now, second, "the premise: the step has an id now");
+        assert_eq!(drafts.counts.text(&now), Some("2.5"));
+        assert_eq!(drafts.counts.text(&first), None);
+        assert!(drafts.retain_counts(&tools, &after).is_empty(), "it stands");
+
+        drafts.abandon_profile_edit_off(&after, &Edited::default());
+        assert!(
+            drafts.retain_counts(&tools, &after).is_empty(),
+            "the loop is in the document with the editor closed"
+        );
+
+        let edit = drafts.profile_edit(&after, profile).expect("held");
+        edit.remove_loop(2);
+        let gone = drafts.retain_counts(&tools, &after);
+        let texts: Vec<&str> = gone.iter().map(|gone| gone.text.as_str()).collect();
+        assert_eq!(texts, ["2.5"], "and is said as its loop goes");
+        assert!(drafts.counts.is_empty());
     }
 
     /// **A held step is its committed step through every row edit

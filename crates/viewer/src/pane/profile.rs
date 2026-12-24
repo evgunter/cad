@@ -12,7 +12,7 @@ use pncad::profile::{Step, Target, TipState, Verb};
 use pncad::quantity::{AngleUnit, LengthUnit};
 
 use crate::app::{GLYPH_HANDLE, ViewerBehavior};
-use crate::drafts::{Change, HeldEntry, ProfileEdit, Row, RowEdit};
+use crate::drafts::{Change, CountOf, HeldEntry, ProfileEdit, Refused, Row, RowEdit};
 use crate::forms::ShapeKind;
 use crate::frame;
 use crate::pane::properties::slot_showing;
@@ -70,18 +70,15 @@ impl ViewerBehavior<'_> {
         };
         // The refused text standing in a field: the slot door's own
         // home for it, at the argument as the person reads it.
+        let was = self.drafts.values.of_profile(node);
         let mut news = FieldNews {
-            standing: self
-                .drafts
-                .expr_target
-                .filter(|(at, slot)| *at == node && matches!(slot, SlotId::Profile { .. }))
-                .map(|(_, slot)| (slot, self.drafts.expr_text.clone())),
+            standing: was.clone(),
             focus: self.drafts.step_focus,
             again: self.drafts.reenter_held(node),
             show_said: core::mem::take(&mut self.drafts.show_steps_said),
+            counts: core::mem::take(&mut self.drafts.counts),
             ..FieldNews::default()
         };
-        let held = news.standing.is_some();
         let mut slots = PaneSlots { pane: self, node };
         let formed = edit_door_ui(
             ui,
@@ -93,6 +90,7 @@ impl ViewerBehavior<'_> {
             &mut news,
         );
         self.drafts.profile_edit = Some(edit);
+        self.drafts.counts = news.counts;
         self.drafts.step_focus = news.focus;
         self.drafts.step_lit = news.lit;
         if let Some(op) = formed {
@@ -111,39 +109,27 @@ impl ViewerBehavior<'_> {
         }
         // Escape puts back what the draft holds where refused text
         // stood, by the slot row's own rule.
-        if news.standing.is_some()
-            && crate::widgets::escape::take_for_refused_text(ui.ctx(), news.standing_field)
-        {
-            news.standing = None;
-        }
-        match news.standing {
-            Some((slot, text)) => {
-                self.drafts.hold(crate::drafts::Asked {
-                    field: crate::drafts::EntryField::Slot { node, slot },
-                    text,
-                });
-            }
-            None if held => {
-                self.drafts.expr_target = None;
-                self.drafts.expr_text.clear();
-            }
-            None => {}
+        let fields = news.standing_fields;
+        news.standing.settle_where(|slot| {
+            let own = fields.iter().find(|(at, _)| at == slot);
+            crate::widgets::escape::take_for_refused_text(ui.ctx(), own.map(|(_, field)| *field))
+        });
+        if news.standing != was {
+            self.drafts.values.set_of_profile(node, news.standing);
         }
         // A refusal's lead is taken as it is heard, for the text that
         // now stands in its field.
-        let asked = (self.drafts.expr_target).map(|(node, slot)| crate::drafts::Asked {
-            field: crate::drafts::EntryField::Slot { node, slot },
-            text: self.drafts.expr_text.clone(),
-        });
-        for heard in news.refused.iter().flat_map(|refused| {
-            crate::recourse::offers(crate::recourse::Failure::Refused(refused)).heard
+        for (heard, slot) in news.refused.iter().flat_map(|(slot, refused)| {
+            let offers = crate::recourse::offers(crate::recourse::Failure::Refused(refused));
+            offers.heard.into_iter().map(|heard| (heard, *slot))
         }) {
-            let news = self.drafts.take_heard(
-                heard,
-                asked.clone(),
-                self.tools,
-                self.session.committed_doc(),
-            );
+            let asked = (self.drafts.values.text(&(node, slot))).map(|text| crate::drafts::Asked {
+                field: crate::drafts::EntryField::Slot { node, slot },
+                text: text.to_owned(),
+            });
+            let news =
+                self.drafts
+                    .take_heard(heard, asked, self.tools, self.session.committed_doc());
             self.notices.extend(news);
         }
     }
@@ -350,10 +336,10 @@ struct HeldArgs<'d, 'o> {
     /// Per held row, each argument's committed slot row, where the row
     /// was loaded as a committed step that has it.
     committed: Vec<Vec<(StepArg, SlotRow)>>,
-    /// The refused text standing in a field of this loop: its row, its
-    /// argument, the text, and why it is refused now (`None` once the
-    /// document admits it — a variable it names declared since).
-    standing: Option<(usize, StepArg, String, Option<crate::session::Refusal>)>,
+    /// The refused texts standing in fields of this loop: each one's row,
+    /// its argument, the text, and why it is refused now (`None` once the
+    /// document admits it: a variable it names declared since).
+    standing: Vec<(usize, StepArg, String, Option<crate::session::Refusal>)>,
     /// The row that the profile is refused at, and what says so.
     refused: Option<(usize, StepsSaid)>,
     /// Whether that is to be brought into view.
@@ -363,8 +349,17 @@ struct HeldArgs<'d, 'o> {
     drawn: Vec<(usize, SlotRow, String)>,
     /// Per field typed into: its row, its argument and the entry.
     typed: Vec<(usize, StepArg, HeldEntry)>,
-    /// The field the refused text stands in, once drawn.
-    standing_field: Option<egui::Id>,
+    /// The fields refused texts stand in, as drawn: each one's row and
+    /// argument.
+    standing_fields: Vec<(usize, StepArg, egui::Id)>,
+    /// The document whose names a count's text may say.
+    landed: &'d pncad::document::Doc<pncad::document::ProfileProgram>,
+    /// The loop's own key, which its count is of.
+    key: crate::drafts::LoopKey,
+    /// The texts the counts refused.
+    counts: Refused<CountOf>,
+    /// What a count's row says of the text standing in it, once drawn.
+    counted: Option<(usize, crate::widgets::CountNote)>,
     /// What the fields said.
     notices: Vec<frame::Message>,
 }
@@ -397,8 +392,8 @@ impl ArgDoors for HeldArgs<'_, '_> {
         };
         let refused = self
             .standing
-            .as_ref()
-            .filter(|(at, each, _, _)| *at == row && *each == arg)
+            .iter()
+            .find(|(at, each, _, _)| *at == row && *each == arg)
             .map(|(_, _, text, _)| text.as_str());
         let (entry, field) = held_field(
             ui,
@@ -412,7 +407,8 @@ impl ArgDoors for HeldArgs<'_, '_> {
             self.typed.push((row, arg, entry));
         }
         if refused.is_some() {
-            self.standing_field = field.as_ref().map(|field| field.id);
+            let drawn = field.as_ref().map(|field| (row, arg, field.id));
+            self.standing_fields.extend(drawn);
         }
         if let Some(committed) = of(&self.committed) {
             if let (Some(doors), Some(field)) = (self.slots.as_deref_mut(), field.as_ref()) {
@@ -447,12 +443,38 @@ impl ArgDoors for HeldArgs<'_, '_> {
         self.slots.is_some() && self.committed.get(row).is_some_and(|args| !args.is_empty())
     }
 
+    fn count(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: usize,
+        name: &str,
+        value: &mut usize,
+        range: core::ops::RangeInclusive<usize>,
+    ) {
+        let of = CountOf::Pieces {
+            profile: self.node,
+            loop_: self.key,
+        };
+        let landed = self.landed;
+        let door = crate::widgets::CountDoor {
+            scope: &|| landed.var_scope(),
+            held: &mut self.counts,
+        };
+        // By its place, as the row's other fields are: a landed change
+        // gives the step an id, and the keyboard stays in the field.
+        let key = egui::Id::new(("step count", self.node, self.index, row));
+        let note = crate::widgets::count_field(ui, door, (key, &of), Some(name), value, range);
+        self.counted = note.map(|note| (row, note)).or(self.counted.take());
+    }
+
     fn under(&mut self, ui: &mut egui::Ui, row: usize) {
         // Said once, here, under the row: the committed slot's doors
         // below say no refusal of their own.
-        let said = self.standing.as_ref().filter(|(at, ..)| *at == row);
+        let said = self.standing.iter().filter(|(at, ..)| *at == row);
+        let counted = self.counted.take_if(|(at, _)| *at == row);
         super::hold::block(ui, ("refused", self.node, self.index, row), |ui| {
-            if let Some((_, arg, _, why)) = said {
+            crate::widgets::count_note(ui, &self.theme, counted.map(|(_, note)| note));
+            for (_, arg, _, why) in said {
                 // The argument's own role says its dimension.
                 super::properties::standing_note(
                     ui,
@@ -504,19 +526,22 @@ impl HeldArgs<'_, '_> {
 
 /// **What the edit door's fields hand the pane**, beside the op a
 /// change forms. The refused text standing in a field lives with the slot
-/// door's (`Drafts::expr_target` and `Drafts::expr_text`): the pane
+/// door's (`Drafts::values`): the pane
 /// hands it in and takes back what this frame leaves.
 #[derive(Debug, Default)]
 pub(crate) struct FieldNews {
-    /// The refused text standing in a field, at the argument as the
+    /// The refused texts standing in fields, each at its argument as the
     /// person reads it ([`ProfileEdit::held_slot`]): in, as the pane
     /// holds it; out, as this frame leaves it. A change to the rows
     /// leaves it: it follows its step as the change lands
     /// (`Drafts::fields_gone`).
-    pub(crate) standing: Option<(SlotId, String)>,
+    pub(crate) standing: Refused<SlotId>,
+    /// The texts the counts of forms refused: in and out, as `standing`
+    /// is.
+    pub(crate) counts: Refused<CountOf>,
     /// The refusal of text typed this frame, for the offer the slot
     /// door's refusal makes ([`crate::recourse::Heard::CreateVariable`]).
-    pub(crate) refused: Option<crate::session::Refusal>,
+    pub(crate) refused: Option<(SlotId, crate::session::Refusal)>,
     /// What the fields said this frame.
     pub(crate) notices: Vec<frame::Message>,
     /// The step being edited ([`step_rows_ui`]'s `held` row), where the
@@ -536,7 +561,7 @@ pub(crate) struct FieldNews {
     pub(crate) show_said: bool,
     /// The field the refused text stands in, where it was drawn this
     /// frame: whose Escape is that text's own.
-    pub(crate) standing_field: Option<egui::Id>,
+    pub(crate) standing_fields: Vec<(SlotId, egui::Id)>,
 }
 
 /// **The edit door's body, over its draft**: one step list
@@ -707,16 +732,17 @@ pub(crate) fn edit_door_ui(
                     .collect()
             })
             .collect();
-        let standing = news.standing.as_ref().and_then(|(slot, text)| {
+        let standing = (news.standing.iter()).filter_map(|(slot, text)| {
             let SlotId::Profile { loop_, step, arg } = *slot else {
                 return None;
             };
             let at = (usize::try_from(loop_).ok()?, usize::try_from(step).ok()?);
             (at.0 == index).then(|| {
                 let why = ProfileEdit::judge_text(at, arg, text, landed).err();
-                (at.1, arg, text.clone(), why)
+                (at.1, arg, text.to_owned(), why)
             })
         });
+        let standing = standing.collect();
         let mut args = HeldArgs {
             slots: slots.as_deref_mut(),
             node,
@@ -734,7 +760,11 @@ pub(crate) fn edit_door_ui(
             show_said: news.show_said,
             drawn: Vec::new(),
             typed: Vec::new(),
-            standing_field: None,
+            standing_fields: Vec::new(),
+            landed,
+            key: edit.loop_key(index),
+            counts: core::mem::take(&mut news.counts),
+            counted: None,
             notices: Vec::new(),
         };
         // A step with no view at plain numbers is shown as written.
@@ -836,9 +866,11 @@ pub(crate) fn edit_door_ui(
                 .map(|(row, arg, text)| ((index, row), arg, text)),
         );
         news.notices.append(&mut args.notices);
-        if args.standing_field.is_some() {
-            news.standing_field = args.standing_field;
-        }
+        news.counts = args.counts;
+        news.standing_fields.extend(
+            (args.standing_fields.iter())
+                .map(|&(row, arg, field)| (ProfileEdit::held_slot((index, row), arg), field)),
+        );
         let held_steps = shown.iter().zip(&list).filter(|(was, _)| !was.is_blank());
         for (at, (was, now)) in held_steps.enumerate() {
             if let (StepRow::Step(was), StepRow::Step(now)) = (was, now)
@@ -863,8 +895,7 @@ pub(crate) fn edit_door_ui(
     }
     // A number written in a field, over whatever text stood refused there.
     let entered = |news: &mut FieldNews, at, arg| {
-        let entered = ProfileEdit::held_slot(at, arg);
-        news.standing.take_if(|(slot, _)| *slot == entered);
+        news.standing.settle(&ProfileEdit::held_slot(at, arg));
     };
     for (at, step) in written {
         let args = |edit: &ProfileEdit| -> Vec<(StepArg, Formula)> {
@@ -895,8 +926,9 @@ pub(crate) fn edit_door_ui(
             (Err(refusal), HeldEntry::Text(text))
                 if !matches!(refusal, crate::session::Refusal::NoSuchSlot { .. }) =>
             {
-                news.standing = Some((ProfileEdit::held_slot(at, arg), text));
-                news.refused = Some(refusal);
+                let slot = ProfileEdit::held_slot(at, arg);
+                news.standing.refuse(slot, text);
+                news.refused = Some((slot, refusal));
             }
             (Err(refusal), _) => {
                 entered(news, at, arg);
@@ -4950,7 +4982,7 @@ mod tests {
         let slot = corner(1, StepArg::TargetX);
         let out = session.perform(SessionOp::SetSlotUnit {
             node: profile,
-            slot,
+            slots: vec![slot],
             unit: pncad::quantity::MM.def(),
         });
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
@@ -4987,6 +5019,16 @@ mod tests {
     impl crate::widgets::ArgDoors for Drawn {
         fn notation(&self) -> crate::props::Notation {
             crate::props::Notation::CANONICAL
+        }
+
+        fn count(
+            &mut self,
+            _: &mut egui::Ui,
+            _: usize,
+            _: &str,
+            _: &mut usize,
+            _: core::ops::RangeInclusive<usize>,
+        ) {
         }
 
         fn field(
@@ -5460,7 +5502,7 @@ mod tests {
         for slot in [x, y] {
             let out = session.perform(SessionOp::SetSlotUnit {
                 node: profile,
-                slot,
+                slots: vec![slot],
                 unit: mm,
             });
             assert!(out.refusal.is_none(), "{:?}", out.refusal);

@@ -6,6 +6,9 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_pair::MeetRead;
+use crate::curve_pair::pose::EdgePairPose;
+use crate::curve_pair::walk::PairWalkRead;
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use geom::{Curve3, CurveKind};
@@ -605,7 +608,7 @@ fn two_coplanar_ellipses_that_touch_meet_once_at_the_touch() {
 /// `(0.2, 0.2/cos 0.3)` about `(0.1, 0)` tangent inside the boss's. Whole
 /// turns starting at the touch, at its antipode, and short arcs about
 /// it, in both orders, at ε = 1e-6, 1e-9 and 1e-12: one meeting, at the
-/// touch. Red where the touch refuses (`curve_pair_coplanar_sub_side`).
+/// touch. Red where the touch refuses (`EdgePairPose::CoplanarSubSide`).
 #[test]
 fn coplanar_conic_rims_tangent_at_a_vertex_meet_once_there() {
     let c = 0.3f64.cos();
@@ -1547,12 +1550,14 @@ fn a_candidate_in_a_found_meetings_ring_is_not_read_again() {
         ta: 0.0,
         tb: 0.0,
         bound: None,
+        root: crate::curve_pair::Root::Own,
     };
     let ring = super::Candidate {
         point: Point3::new(5e-9, 0.0, 0.0),
         ta: 5e-9,
         tb: 0.0,
         bound: None,
+        root: crate::curve_pair::Root::Own,
     };
     let mut alone = super::Found::default();
     alone.read(&a, &b, ring, band());
@@ -1668,7 +1673,7 @@ fn two_meetings_in_one_stretch_escalate() {
 /// is the joint again, so the pair meets there alone, whichever span is
 /// read first. Re-derived instead, the double root's gap comes from a
 /// square root whose rounding is `√ulp` of the radius, and it escalates
-/// (`curve_pair_pose_root_gap`). Red where the pose re-derives the
+/// (`EdgePairPose::RootGap`). Red where the pose re-derives the
 /// joint's root.
 #[test]
 fn a_found_meetings_root_is_divided_out_of_the_closed_form() {
@@ -1802,6 +1807,7 @@ fn two_meetings_across_an_endless_spans_seam_escalate() {
                 ta,
                 tb,
                 bound: None,
+                root: crate::curve_pair::Root::Own,
             },
             band(),
         );
@@ -1901,7 +1907,7 @@ fn the_coplanar_ellipse_ceiling_holds_at_its_extremes() {
 /// ellipse lies at most `η` off the circle, inside the zero band, so
 /// those two are two meetings in one stretch (and so are the two about
 /// `π`). Found in the order `θ₀, π − θ₀, −θ₀, π + θ₀`, the pair escalates
-/// on the stretch (`curve_pair_meet_stretch`), carrying all four. Read in
+/// on the stretch (`MeetRead::Stretch`), carrying all four. Read in
 /// that order instead of along the circle, each pair's halfway point lies
 /// near `π/2`, half a metre off the ellipse, and the pair would be
 /// decided. Red where the meetings are not ordered along the span.
@@ -1929,6 +1935,7 @@ fn meetings_are_neighbours_along_the_span_whatever_order_they_are_found_in() {
                 ta,
                 tb,
                 bound: None,
+                root: crate::curve_pair::Root::Own,
             },
             band(),
         );
@@ -1939,7 +1946,7 @@ fn meetings_are_neighbours_along_the_span_whatever_order_they_are_found_in() {
         matches!(
             &got,
             Err(r) if r.found.len() == 4
-                && matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some("curve_pair_meet_stretch"))
+                && matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(MeetRead::Stretch.key()))
         ),
         "two meetings in one stretch escalate: {got:?}"
     );
@@ -2095,7 +2102,7 @@ fn a_rim_touching_its_fillet_circles_plane_meets_it_at_the_joint_alone_at_a_fine
 /// arc's plane has its cosine part `−r` and its sine part an enclosure
 /// of zero, so the principal `atan2` reads the turn `[−π, π]`; the root
 /// gap then reads `[0, 0.228]` and escalates
-/// (`curve_pair_pose_root_gap`), where `f64` reads the two ends' joint.
+/// (`EdgePairPose::RootGap`), where `f64` reads the two ends' joint.
 /// Read a turn on, the angle is `π` to its rounding, and the pair meets
 /// at the joint alone, whichever span is read first. Red where the
 /// angle is read on the principal branch.
@@ -2316,7 +2323,7 @@ fn the_gap_is_read_from_the_ends_far_from_the_origin() {
 /// whole carrier. The walk's window reads the curvature over its own
 /// arcs (`walk::Read::curvature_near`), which lie inside the second span
 /// far from the crease, so every window the walk asks proves its basin
-/// (`curve_pair_walk_basin`). Read over the whole carrier, the basin
+/// (`PairWalkRead::Basin`). Read over the whole carrier, the basin
 /// proves nowhere on it.
 #[test]
 fn a_spline_with_a_corner_meets_a_line_past_it() {
@@ -2350,7 +2357,7 @@ fn a_spline_with_a_corner_meets_a_line_past_it() {
         m.points.len() == 1 && interiors_meet(&m),
         "one meeting, on both interiors: {m:?}"
     );
-    let basin = |p: &str| p == "curve_pair_walk_basin";
+    let basin = |p: &str| p == PairWalkRead::Basin.key();
     let signs: Vec<geom_core::Sign> = rec
         .recorded()
         .verdicts
@@ -2388,10 +2395,10 @@ fn verdicts_on(rec: &geom_core::k_stats::Detached, predicate: &str) -> Vec<geom_
 /// to `(0.3, 0, 0)`, each with its middle control point off the chord's
 /// middle so that its parameter is not arc length. At the joint the
 /// tangents are parallel, so the two-sided sine is zero and the basin
-/// (`curve_pair_walk_basin`) cannot prove. The polished pair is held at
+/// (`PairWalkRead::Basin`) cannot prove. The polished pair is held at
 /// the first span's last end and the second's first, and the
 /// half-tangents pointing into the spans part by `180°`: the one-sided
-/// window's sine is `1`, and its basin (`curve_pair_walk_basin_held`)
+/// window's sine is `1`, and its basin (`PairWalkRead::BasinHeld`)
 /// proves at every pair held so.
 #[test]
 fn two_splines_joined_end_to_end_read_their_joint_one_sided() {
@@ -2424,13 +2431,13 @@ fn two_splines_joined_end_to_end_read_their_joint_one_sided() {
         panic!("the walk reads the joint: {got:?}")
     };
     assert!(m.points.len() == 1, "one meeting, the joint: {m:?}");
-    let held = verdicts_on(&rec, "curve_pair_walk_basin_held");
+    let held = verdicts_on(&rec, PairWalkRead::BasinHeld.key());
     assert!(
         !held.is_empty() && held.iter().all(|&s| s == geom_core::Sign::Positive),
         "every pair held at the joint proves its one-sided basin: {held:?}"
     );
     assert!(
-        !verdicts_on(&rec, "curve_pair_walk_basin").contains(&geom_core::Sign::Positive),
+        !verdicts_on(&rec, PairWalkRead::Basin.key()).contains(&geom_core::Sign::Positive),
         "the two-sided basin proves nowhere at the joint"
     );
 }
@@ -2464,7 +2471,12 @@ fn circles_on_one_sphere_meet_at_the_certified_scalar() {
             v(conic_k.frame().u_ref()),
         )
     };
-    let mid = |x: Interval| geom::bracket_mid((geom_core::Bounds::lo(x), geom_core::Bounds::hi(x)));
+    let mid = |x: Interval| {
+        geom::bracket_mid((
+            geom_core::test_support::RawEnds::lo(x),
+            geom_core::test_support::RawEnds::hi(x),
+        ))
+    };
     for tilt in [1e-2, 1e-3, 3e-4] {
         let (a, b) = circles_on_one_sphere(tilt);
         let span = (0.05, TAU - 0.05);
@@ -2549,7 +2561,7 @@ fn the_walk_offers_an_endless_span_no_end_reads() {
 /// `10⁻⁶`. Read as its pair ([`super::Found::read_pair`]), its gap is
 /// past the band, so with no window it is no meeting; with its window it
 /// straddles the floor against the gap at the pair
-/// (`curve_pair_meet_window`) and escalates, never prunes. With the
+/// (`MeetRead::Window`) and escalates, never prunes. With the
 /// second span moved past the origin by far more than the reach, the
 /// window's whole run lies past that span and it prunes.
 #[test]
@@ -2579,6 +2591,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
         ta: 1e-6,
         tb: 0.0,
         bound,
+        root: super::Root::Unread,
     };
     let read = |b: &Span<'_, f64>, bound| {
         let a = Span::new(&x, (-1.0, 1.0));
@@ -2596,7 +2609,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
     let got = read(&across, Some(bound));
     assert!(
         matches!(&got, Err(r) if matches!(r.fault,
-            MeetFault::Escalated(diag) if diag.predicate == Some("curve_pair_meet_window"))),
+            MeetFault::Escalated(diag) if diag.predicate == Some(MeetRead::Window.key()))),
         "its window: {got:?}"
     );
     let past = Span::new(&y, (0.5, 1.0));
@@ -2642,7 +2655,8 @@ fn a_candidate_with_no_window_reads_as_its_point_alone() {
             let (alone, rec_alone) = detached(|| {
                 let mut found = super::Found::default();
                 found.offer(
-                    c.point,
+                    (&a, &b),
+                    (c.point, c.root),
                     || {
                         super::both(
                             a.contact(c.point, c.ta, band()).map_err(|r| r.refused()),
@@ -2764,6 +2778,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
             ta: -2e-8,
             tb: 0.0,
             bound: Some(bound),
+            root: crate::curve_pair::Root::Own,
         };
         found.read_pair(&a, &b, c, places(&a, &b, c), band());
         found.finish(&a, &b, None, band())
@@ -2992,7 +3007,7 @@ fn a_shallow_segment_stopping_short_of_a_circle_is_cleared_by_its_held_ends_floo
 /// `1.7·10⁻⁸` m past the stop and `2·10⁻⁸` m short of the start, and the
 /// window about it holds arcs of the rim on both sides of the gap. The
 /// held end's floor reads one side of its end alone, so it is not read
-/// (`curve_pair_pose_held_one_piece`), and the two-sided floor, across a
+/// (`EdgePairPose::HeldOnePiece`), and the two-sided floor, across a
 /// gap along the rim's tangent, reads nothing: the pair escalates, the
 /// safe direction, where the held floor would have cleared the window on
 /// one of its two pieces.
@@ -3042,6 +3057,7 @@ fn a_candidate_with_a_window_read_at_its_point_is_a_desync() {
             ta: 0.5,
             tb: 0.0,
             bound: Some(super::polish::undecided()),
+            root: crate::curve_pair::Root::Own,
         },
         band(),
     );
@@ -3060,7 +3076,7 @@ fn a_candidate_with_a_window_read_at_its_point_is_a_desync() {
 /// from the first carrier's point at its parameter to the second's, so
 /// the pair's point is the circle's. Their least distance is `3.42·10⁻⁹`
 /// m (a dense search), inside the escalation band, so the pair escalates
-/// in either order (`curve_pair_walk_pair_gap`), and any meeting found
+/// in either order (`PairWalkRead::PairGap`), and any meeting found
 /// lies on both carriers within the band's zero. Read at the line's
 /// point, the pair's gap reads zero from that point to itself, and a
 /// meeting `3.4·10⁻⁹` off the circle is answered.
@@ -3160,14 +3176,14 @@ fn a_segment_across_both_branches_of_a_thin_ellipse_is_never_one_meeting() {
 /// crossing it near its major vertex (the delta review's cases 1410 and
 /// 1021, true distances `6.57·10⁻¹¹` and `2.95·10⁻¹⁰` m). In the plane the
 /// segment crosses both branches, whose points the band cannot split
-/// (`curve_pair_pose_root_gap` reads zero). Between the two roots the
+/// (`EdgePairPose::RootGap` reads zero). Between the two roots the
 /// vertex, its radius of curvature `b²/a ≈ 10⁻¹²` m, takes the ellipse
 /// `~10⁻⁸` m off the line, past the band, so the pair is read at its roots,
 /// on both carriers. At the band `(10⁻⁹, 10⁻⁸)` it meets once, in either
 /// order, within the band's zero of the segment (the point is the
 /// ellipse's own, at a root). At `(10⁻⁹, 1.05·10⁻⁹)` case 1021, whose
 /// slant's swing is proved below the zero, meets so, and case 1410, whose
-/// swing is not, refuses (`curve_pair_pose_slant_tight`, module docs, "One
+/// swing is not, refuses (`EdgePairPose::SlantTight`, module docs, "One
 /// meeting to a part"). It never reads no meeting: red where the two roots
 /// are one touch at the extreme and that touch is read at its own point,
 /// main's reading, its point off the segment.
@@ -3212,7 +3228,7 @@ fn a_segment_across_a_thin_ellipses_vertex_meets_it_at_a_root() {
             ("ellipse first", meet(&sb, &sa, tight)),
         ] {
             let slant = MeetFault::Unsettled(Unsettled::Meter {
-                row: "curve_pair_pose_slant_tight",
+                row: EdgePairPose::SlantTight.key(),
             });
             if slanted {
                 assert!(
@@ -3256,7 +3272,7 @@ fn a_segment_across_a_thin_ellipses_vertex_meets_it_at_a_root() {
 /// m apart, it is the slant alone, `5.4·10⁻¹⁰`: two meetings. The slant's
 /// swing is not proved below the zero and the band's `e/z` is below
 /// `2.33`, so the pair refuses before any candidate is read
-/// (`curve_pair_pose_slant_tight`, module docs, "One meeting to a part"),
+/// (`EdgePairPose::SlantTight`, module docs, "One meeting to a part"),
 /// in either order. Red with that gate off: both roots are read, and the
 /// second's gap, in an enclosure the thin ellipse's carrier cannot narrow
 /// past the band, escalates (`geom::CarrierRead::Straddle`).
@@ -3289,7 +3305,7 @@ fn a_segment_slanted_over_a_thin_ellipses_vertex_refuses_at_a_tight_band() {
     ] {
         assert!(
             matches!(&got, Err(r) if r.fault == MeetFault::Unsettled(Unsettled::Meter {
-                row: "curve_pair_pose_slant_tight",
+                row: EdgePairPose::SlantTight.key(),
             })),
             "{order}: the slant refused: {got:?}"
         );
@@ -3331,7 +3347,7 @@ fn a_line_touching_a_circle_in_its_plane_meets_it_once_at_the_extreme() {
 /// crosses each, two meetings past the escalation of each other, and
 /// halfway between them the segment is `7.5·10⁻⁹` m from either branch,
 /// in the band's gap: one stretch of the segment or two is not decided,
-/// and the pair escalates (`curve_pair_meet_stretch`), in either order.
+/// and the pair escalates (`MeetRead::Stretch`), in either order.
 #[test]
 fn two_crossings_of_a_thin_ellipses_branches_the_band_tells_apart_escalate() {
     let (a, b) = (1e-4_f64, 1e-6_f64);
@@ -3400,7 +3416,7 @@ fn a_touch_parted_about_its_roots_meets_at_both() {
 /// them in the escalation band, escalates.** [`a_touch_parted_about_its_roots`]
 /// at the band `(10⁻⁹, 10⁻⁸)`: the two roots' meetings lie on one stretch
 /// whose point between them is in the band (C5,
-/// `curve_pair_meet_stretch`), in either order. Red where a touch reads
+/// `MeetRead::Stretch`), in either order. Red where a touch reads
 /// one root, which answers one meeting.
 #[test]
 fn a_touch_parted_about_its_roots_in_the_band_escalates() {
@@ -3462,7 +3478,7 @@ const ENDS_BESIDE: [EndBeside; 2] = [
 /// end's side lies just past the ellipse's span, `1.2·10⁻⁹` m from the
 /// end's meeting, outside its ring. It reads its gap in the band
 /// (`geom::CarrierRead::Gap`, draw 4009), or its place past the span against a
-/// gap read zero (`curve_pair_meet_window_contact`, draw 3534), and the
+/// gap read zero (`MeetRead::WindowContact`, draw 3534), and the
 /// pair refuses. Never fewer than two meetings, in either order. Red where
 /// the found end meeting is taken for a root and its reflection
 /// `2θ_hi − θ_J` offered, main's deflation: that lands beside the end on

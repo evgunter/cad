@@ -2,10 +2,11 @@
 id: the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall
 kind: issue
 title: the line door refuses a line near-tangent to a cylinder whose span end stands within the band of the wall, where it should find the end's meeting
-status: dispatched
+status: closed
 opened: 2026-12-19
 priority: P1
 cost: M
+closed: 2026-12-23
 branch: oneround/near-tangent-line
 ---
 
@@ -27,10 +28,20 @@ PR 9591 makes the pose place a touch by the end rule three ways, on every arm (`
 
 ## Why it is owed more than a refusal
 
-This is geometry a user writes: a drafted edge, tangent to a cylinder, trimmed within millimetres of the tangency. The refusal is sound, but it should not stand for good. The run's certificate fails on a hugging line: at slope 1e-3 it does not certify a run whose far end is 0.03 ε off the wall.
+*Corrected 2026-12-23.* This section said that a drafted edge, tangent to a cylinder and trimmed within millimetres of the tangency, refuses because of this run. It does not. A Boolean refuses a touch that the wall's face holds wherever the edge is trimmed, since the curved lane takes no such touch with no declared cover (`work/reachhold/an-uncovered-edge-tangent-to-a-fillet-at-the-curved-operands-vertex-refuses.md`). With the touch off the face, past the cylinder's rim, every op built before this item's fix as after it. So the refusal here is the line door's own, at `curve_face::pose` and `cross`, and no body is known whose result it moved.
+
+The refusal is sound, but it should not stand for good. The run's certificate fails on a hugging line: at slope 1e-3 it does not certify a run whose far end is 0.03 ε off the wall.
 
 ## What would close it
 
 The line door should decide these ends and find the end's meeting, rather than refuse. Possible routes:
 - a run certificate for a line against a wall from the line's own closed form (the distance is `s²t²/2r` along it, a quadratic in `t`), in place of the budgeted bisection;
 - the touch's run read on the pose's own `Kappa` reading.
+
+## Closed
+
+By the first route, for every line on a plane, a cylinder or a sphere. The distance along the line is convex, so its ends and its nearest point decide the run (`carrier_distance::ConvexLine`). The smallest body's span answers the start's meeting. The 6,048 spans answer 5,760, each by the closed form; the other 288, at slope 1e-3 on a wall of 1 cm, have a touch whose own curvature is in the band's gap.
+
+Readings move beside the touches. A crossing that hugs the wall to both ends of its span is no longer the near end's, since both runs are certified and C5 gives such a root to neither: `work/splice/an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out.md` has the two shapes. In the review's 131 body pairs (786 ops) no op moves between built and refused, and 16 pairs refuse with another variant.
+
+A line on a cone has no run reading, and drops an end's meeting without a refusal: `a-line-beside-its-touch-on-a-cone-reads-no-meeting-at-the-end`.
