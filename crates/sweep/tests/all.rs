@@ -138,6 +138,8 @@ mod a_face_off_the_tangent_ruling;
 mod a_face_reads_its_chart_image;
 #[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
 mod a_finished_revolved_body_moved_rigidly_stays_finished;
+#[path = "a_fitted_sections_cap_is_embedded.rs"]
+mod a_fitted_sections_cap_is_embedded;
 #[path = "a_flank_touch_at_a_shared_corner.rs"]
 mod a_flank_touch_at_a_shared_corner;
 #[path = "a_flat_frustum_revolves.rs"]

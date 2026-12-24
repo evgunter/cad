@@ -1,0 +1,136 @@
+//! **A cap bounded by one fitted section has a run from it**
+//! (`topo::wedge_reach::spanned`), so the embedding question levers it.
+//!
+//! A ball through a drum's wall meets it in one closed curve, no conic,
+//! and each op leaves a face whose whole boundary is that one fitted
+//! edge. Every boundary station of such a face lies on the edge it runs
+//! from, so its stations read no run at all, no cell along the edge could
+//! be certified at any size, and the walk halved the edge until a budget
+//! stopped it. The run is the section's distance from a line it goes
+//! round.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::common::germ_pair::cyl;
+use crate::conic_edge_curved_face::ball;
+use geom::Surface;
+use geom_core::{Affine3, Band, Point3, Tol, Vec3};
+use sweep::test_support::finished;
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EmbeddingReport, embedded};
+use topo::{AtRestBody, Body, Geometric};
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+/// The ball's centre, on the drum's wall, and its radius.
+const AT: [f64; 3] = [0.5, 0.0, 0.0];
+const R: f64 = 0.3;
+
+fn asked(of: &Geometric<'_, f64>) -> EmbeddingReport {
+    embedded(
+        of,
+        of.body().faces().map(|(k, _)| k).collect(),
+        Band::linear(tol()).unwrap(),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 4_096,
+        },
+    )
+}
+
+/// The three ops that leave a face on the section alone.
+fn bodies(pose: &str) -> Vec<(&'static str, AtRestBody<f64>)> {
+    let posed = |what: &str, body: &Body<f64>| {
+        let body = match pose {
+            "as built" => body.clone(),
+            _ => topo::transform_rigid(
+                body,
+                &geom_core::test_support::rigid(
+                    &(Affine3::translation(Vec3::new(0.3, -0.7, 1.1))
+                        * Affine3::rotation_about_axis(
+                            Point3::origin(),
+                            Vec3::new(1.0, 0.4, -0.7),
+                            0.9,
+                        )),
+                    tol(),
+                ),
+            )
+            .unwrap(),
+        };
+        finished(what, body, tol())
+    };
+    let (drum, ball) = (
+        posed("the drum", &cyl(0.5, 1.0)),
+        posed("the ball", &ball(R, AT)),
+    );
+    [
+        ("drum ∩ ball", topo::intersect(&drum, &ball, tol())),
+        ("ball ∖ drum", topo::subtract(&ball, &drum, tol())),
+        ("drum ∖ ball", topo::subtract(&drum, &ball, tol())),
+    ]
+    .into_iter()
+    .map(|(op, run)| {
+        let out = run.unwrap_or_else(|e| panic!("{pose}, {op}: {e:?}"));
+        (op, out.body().unwrap().body.clone())
+    })
+    .collect()
+}
+
+/// **Each op of the ball and the drum is embedded, as built and turned.**
+/// Red, refused at the pair budget, where a fitted section lends no run.
+#[test]
+fn a_ball_through_a_wall_is_embedded_in_every_op() {
+    for pose in ["as built", "turned"] {
+        for (op, body) in bodies(pose) {
+            let report = asked(&body.geometric());
+            println!("{pose}, {op}: {} splits", report.receipt.splits);
+            assert_eq!(
+                report.verdict,
+                Embedding::Embedded,
+                "{pose}, {op}: {:?}",
+                report.receipt
+            );
+        }
+    }
+}
+
+/// **The longer lever certifies no crossing**: the lens `drum ∩ ball` with
+/// its ball's sphere moved off the section, by a thousandth and a
+/// hundredth each way along each axis. Moved in, its cap passes through
+/// the drum's patch beside the edge; moved out, it leaves the edge. Asked
+/// on fixture facts, which hold the runs, since tier 3 refuses the moved
+/// bodies; unmoved, those facts read it embedded, so what is refused is
+/// the move.
+#[test]
+fn a_ball_moved_off_its_section_is_never_embedded() {
+    let (_, lens) = bodies("as built").swap_remove(0);
+    assert_eq!(
+        asked(&Geometric::fixture(&lens)).verdict,
+        Embedding::Embedded,
+        "unmoved"
+    );
+    let cap = lens
+        .faces()
+        .find(|&(f, _)| matches!(lens.face_surface(f), Ok(Surface::Sphere { .. })))
+        .map(|(_, face)| face.surface)
+        .expect("the cap");
+    for by in [1e-3, -1e-3, 1e-2, -1e-2] {
+        for axis in 0..3 {
+            let mut to = AT;
+            to[axis] += by;
+            let there = ball(R, to);
+            let sphere = there
+                .faces()
+                .find_map(|(f, _)| there.face_surface(f).ok().cloned())
+                .unwrap();
+            let moved = lens.with_surface_moved_for_tests(cap, sphere).unwrap();
+            let verdict = asked(&Geometric::fixture(&moved)).verdict;
+            assert_ne!(
+                verdict,
+                Embedding::Embedded,
+                "the ball moved {by} along axis {axis}"
+            );
+        }
+    }
+}
