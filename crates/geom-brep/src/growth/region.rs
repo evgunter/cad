@@ -25,7 +25,7 @@ use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Vec3};
 
 use super::support::{length, position};
 use super::tube::{Cell, Pair, jets};
-use super::{V3, boxed, greatest};
+use super::{V3, boxed, greatest, least};
 
 /// The cells of every layer up to the final radius, with the supports they
 /// were proved of.
@@ -114,15 +114,32 @@ impl Region {
         let [a, b] = p.slopes;
         let along = p.arc;
         let toward = if along.width() > 0.0 {
-            let w = a + (b - a) * along;
+            // Linear in the place, so its range is between its ends'.
+            let w = |k: fn(V3) -> Interval| {
+                let at = |l: f64| {
+                    let l = Interval::point(l);
+                    k(a) * (Interval::one() - l) + k(b) * l
+                };
+                along
+                    .ends()
+                    .map_or(along, |e| Interval::hull(at(e.lo()), at(e.hi())))
+            };
+            let w = Vec3::new(w(|v| v.x), w(|v| v.y), w(|v| v.z));
             // `|w|² = 1 − 2λ(1 − λ)(1 − a·b)`, and `λ(1 − λ)` is
             // `1/4 − (λ − 1/2)²`.
             let bulge = Interval::point(0.25) - (along - Interval::point(0.5)).sqr();
             let square =
                 Interval::one() - Interval::point(2.0) * bulge * (Interval::one() - a.dot(b));
-            let n = square.sqrt();
-            let unit = |x: Interval| (x / n).clamped_to(-1.0, 1.0);
-            Vec3::new(unit(w.x), unit(w.y), unit(w.z))
+            // An arc of nearly half a turn may leave `|w|` unread, and a
+            // direction is within one of nought in each coordinate.
+            if least(square) > 0.0 {
+                let n = square.sqrt();
+                let unit = |x: Interval| (x / n).clamped_to(-1.0, 1.0);
+                Vec3::new(unit(w.x), unit(w.y), unit(w.z))
+            } else {
+                let any = Interval::from_bounds(-1.0, 1.0);
+                Vec3::new(any, any, any)
+            }
         } else if middle_of(along) < 0.5 {
             a
         } else {

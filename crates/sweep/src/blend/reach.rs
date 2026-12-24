@@ -2275,6 +2275,7 @@ fn farthest<T: Real>(o: Point3<T>, pts: &[Point3<T>]) -> T {
 struct Least<T: Real> {
     least: Option<T>,
     spent: usize,
+    budget: usize,
 }
 
 // sole-bounds: selection — the blend reach meter's cell driver. The read decides whether a cell is
@@ -2288,6 +2289,18 @@ impl<T: Bounds> Least<T> {
         Self {
             least: None,
             spent: 0,
+            budget: CELL_BUDGET,
+        }
+    }
+
+    /// The same for a grown region of `pieces`, with room to go down once
+    /// to each: a growth is cut finely where its supports are close,
+    /// whatever stands beside it.
+    #[cfg(any(test, feature = "test-support"))]
+    fn beside(pieces: usize) -> Self {
+        Self {
+            budget: CELL_BUDGET + 2 * pieces,
+            ..Self::new()
         }
     }
 
@@ -2307,7 +2320,7 @@ impl<T: Bounds> Least<T> {
         // A cell neither bound clears may hold a point of the face, so
         // what it gives the face is the reach's bound alone.
         self.spent += 1;
-        if small || self.spent >= CELL_BUDGET {
+        if small || self.spent >= self.budget {
             self.fold(inner);
             return false;
         }

@@ -5,8 +5,7 @@
 //! piece of the growth: a range of stations, of radii and of places along
 //! the arc. A box is clear of an obstacle where a lower bound of the
 //! distance between them is positive; one that is not is halved, until it
-//! is clear, or too fine, or the obstacle's [`super::CELL_BUDGET`] is
-//! spent. So nothing is read at a sample, and what is not shown clear
+//! is clear, or too fine, or the obstacle's budget is spent. So nothing is read at a sample, and what is not shown clear
 //! refuses as a bound.
 //!
 //! # What is read, and what is not
@@ -96,44 +95,125 @@ impl GrownBand<'_> {
             )
         })
     }
+
+    fn run(&self, region: &Region, pieces: &[Piece]) -> Result<Run, BlendError> {
+        Run::of(region, pieces)
+            .ok_or_else(|| unresolved(EntityId::Edge(self.named), "a band's region"))
+    }
 }
 
 /// The corners of a piece's box; poison, which nothing clears, where it
 /// has none.
-fn corners(x: Point3<Interval>) -> ([f64; 3], [f64; 3]) {
+fn corners(x: Point3<Interval>) -> Bounding {
     let ends = [x.x, x.y, x.z].map(|x| x.ends().map_or((f64::NAN, f64::NAN), |e| (e.lo(), e.hi())));
     (ends.map(|e| e.0), ends.map(|e| e.1))
 }
 
 /// How far two boxes are apart along the axis they are furthest apart on:
 /// at most the distance between them.
-fn apart(a: &([f64; 3], [f64; 3]), b: &([f64; 3], [f64; 3])) -> f64 {
+fn apart(a: &Bounding, b: &Bounding) -> f64 {
     (0..3)
         .map(|k| (a.0[k] - b.1[k]).max(b.0[k] - a.1[k]))
         .fold(f64::NEG_INFINITY, f64::max)
 }
 
-/// **Read some pieces against one obstacle** into `least`, `gap` a lower
-/// bound of their distance over a cell. Readings that settle one refusal
-/// share a `least`, and with it a budget: once it is spent the refusal is
-/// certain, and what is left is read without being cut.
+type Bounding = ([f64; 3], [f64; 3]);
+
+/// **A run of a region's pieces**, halved down to each piece, with a box
+/// about it, so that what is far from all of them is cleared in one read.
+struct Run {
+    hull: Bounding,
+    pieces: usize,
+    of: Of,
+}
+
+enum Of {
+    Piece(Piece),
+    Runs(Box<[Run; 2]>),
+}
+
+impl Run {
+    /// `None` for no pieces.
+    fn of(region: &Region, pieces: &[Piece]) -> Option<Self> {
+        let (hull, of) = match pieces {
+            [] => return None,
+            [one] => (corners(region.hold(one)), Of::Piece(*one)),
+            _ => {
+                let (a, b) = pieces.split_at(pieces.len() / 2);
+                let (a, b) = (Self::of(region, a)?, Self::of(region, b)?);
+                (about(&a.hull, &b.hull), Of::Runs(Box::new([a, b])))
+            }
+        };
+        Some(Self {
+            hull,
+            pieces: pieces.len(),
+            of,
+        })
+    }
+}
+
+/// A run, or a piece cut from one.
+#[derive(Clone, Copy)]
+enum Part<'a> {
+    Run(&'a Run),
+    Cut(Piece),
+}
+
+impl<'a> Part<'a> {
+    fn hull(&self, region: &Region) -> Bounding {
+        match self {
+            Self::Run(run) => run.hull,
+            Self::Cut(piece) => corners(region.hold(piece)),
+        }
+    }
+
+    fn halves(&self, region: &Region) -> [Self; 2] {
+        let cut = |p: &Piece| region.halves(p).map(Part::Cut);
+        match self {
+            Self::Run(run) => match &run.of {
+                Of::Piece(piece) => cut(piece),
+                Of::Runs(two) => {
+                    let two: &'a [Run; 2] = two;
+                    [Self::Run(&two[0]), Self::Run(&two[1])]
+                }
+            },
+            Self::Cut(piece) => cut(piece),
+        }
+    }
+}
+
+/// The box about two; poison, which nothing clears, where either is.
+fn about(a: &Bounding, b: &Bounding) -> Bounding {
+    let pick = |x: f64, y: f64, y_out: bool| {
+        if y_out || y.is_nan() { y } else { x }
+    };
+    (
+        core::array::from_fn(|k| pick(a.0[k], b.0[k], b.0[k] < a.0[k])),
+        core::array::from_fn(|k| pick(a.1[k], b.1[k], b.1[k] > a.1[k])),
+    )
+}
+
+/// **Read a run against one obstacle** into `least`, `gap` a lower bound of
+/// their distance over a cell. Readings that settle one refusal share a
+/// `least`, and with it a budget: once it is spent the refusal is certain,
+/// and what is left is read without being cut.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 fn least_gap<T: geom_core::Decide + Bounds>(
     region: &Region,
-    pieces: impl IntoIterator<Item = Piece>,
+    run: &Run,
     gap: &dyn Fn(&Cell<T>) -> T,
     least: &mut Least<T>,
     band: Band,
 ) {
     // Breadth first, as `face_bound`.
-    let mut queue: VecDeque<Piece> = pieces.into_iter().collect();
-    while let Some(piece) = queue.pop_front() {
-        let (lo, hi) = corners(region.hold(&piece));
+    let mut queue = VecDeque::from([Part::Run(run)]);
+    while let Some(part) = queue.pop_front() {
+        let (lo, hi) = part.hull(region);
         let cell = Cell::<T>::new(lo, hi);
         let small = fine(FACE_CELL_FINE, certified_hi(cell.lever), band);
         if least.read(gap(&cell), None, small, band) {
-            queue.extend(region.halves(&piece));
+            queue.extend(part.halves(region));
         }
     }
 }
@@ -221,13 +301,14 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
     }
     for (i, faces) in b.supports.iter().enumerate() {
         let mut seen: Vec<EdgeKey> = Vec::new();
+        let strip = b.run(region, &region.strip(i))?;
         for &face in *faces {
             let f = body
                 .face(face)
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a band's support"))?;
-            let mut least = Least::new();
+            let mut least = Least::beside(strip.pieces);
             let mut read = |gap: &dyn Fn(&Cell<T>) -> T| {
-                least_gap(region, region.strip(i), gap, &mut least, band);
+                least_gap(region, &strip, gap, &mut least, band);
             };
             for (lp, l, _) in f.loops() {
                 let first = match l.boundary {
@@ -303,6 +384,11 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
     for (b, region) in bands.iter().zip(&regions) {
         strips(body, b, region, band)?;
     }
+    let runs = bands
+        .iter()
+        .zip(&regions)
+        .map(|(b, region)| b.run(region, &region.pieces()))
+        .collect::<Result<Vec<_>, _>>()?;
     let boxes = FaceBoxes::of(body, band);
     let mut unclear = Unclear::new();
     let mut settle = |bound: T, at: EntityId, chain: Convexity| -> Result<(), BlendError> {
@@ -321,7 +407,7 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
         }
         Ok(())
     };
-    for (k, (b, region)) in bands.iter().zip(&regions).enumerate() {
+    for (k, ((b, region), run)) in bands.iter().zip(&regions).zip(&runs).enumerate() {
         // The support surfaces that have no other part (module docs).
         let mut whole = Vec::new();
         for &f in b.supports.iter().copied().flatten() {
@@ -329,39 +415,22 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
                 whole.push(surface_key(body, f)?);
             }
         }
-        let hull = hull(region);
-        for (face, fbox) in boxes.meeting(STRIP_FACES, hull.0, hull.1) {
+        let (lo, hi) = run.hull;
+        for (face, fbox) in boxes.meeting(STRIP_FACES, lo, hi) {
             if b.supports.iter().any(|s| s.contains(&face))
                 || whole.contains(&surface_key(body, face)?)
             {
                 continue;
             }
-            let bound = face_gap(body, region, face, fbox, band)?;
+            let bound = face_gap(body, (region, run), face, fbox, band)?;
             settle(bound, EntityId::Face(face), b.convexity)?;
         }
-        for (other, their) in bands.iter().zip(&regions).skip(k + 1) {
-            let bound = regions_gap(region, their, band);
+        for ((other, their), theirs) in bands.iter().zip(&regions).zip(&runs).skip(k + 1) {
+            let bound = regions_gap((region, run), (their, theirs), band);
             settle(bound, EntityId::Edge(other.named), b.convexity)?;
         }
     }
     unclear.verdict().map(|_| ())
-}
-
-/// A box about a region.
-fn hull(region: &Region) -> ([f64; 3], [f64; 3]) {
-    region
-        .pieces()
-        .iter()
-        .map(|p| corners(region.hold(p)))
-        .reduce(|(alo, ahi), (blo, bhi)| {
-            // `<` keeps a poison corner, which prunes nothing.
-            let pick = |a: f64, b: f64, take: bool| if take || b.is_nan() { b } else { a };
-            (
-                core::array::from_fn(|k| pick(alo[k], blo[k], blo[k] < alo[k])),
-                core::array::from_fn(|k| pick(ahi[k], bhi[k], bhi[k] > ahi[k])),
-            )
-        })
-        .unwrap_or(([f64::NAN; 3], [f64::NAN; 3]))
 }
 
 /// **The least bound of the distance between a region and one face**, over
@@ -371,7 +440,7 @@ fn hull(region: &Region) -> ([f64; 3], [f64; 3]) {
 // meter, deciding only the meter's own question
 fn face_gap<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
-    region: &Region,
+    (region, run): (&Region, &Run),
     face: FaceKey,
     fbox: topo::FaceBox,
     band: Band,
@@ -405,8 +474,8 @@ fn face_gap<T: geom_brep::ScalarLanes + Bounds>(
             near.max(from - cell.lever)
         })
     };
-    let mut least = Least::new();
-    least_gap(region, region.pieces(), &gap, &mut least, band);
+    let mut least = Least::beside(run.pieces);
+    least_gap(region, run, &gap, &mut least, band);
     Ok(least.done(band))
 }
 
@@ -414,26 +483,26 @@ fn face_gap<T: geom_brep::ScalarLanes + Bounds>(
 /// their pieces, the longer of a pair halved.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn regions_gap<T: geom_brep::ScalarLanes + Bounds>(a: &Region, b: &Region, band: Band) -> T {
-    let long = |x: &([f64; 3], [f64; 3])| (0..3).map(|k| x.1[k] - x.0[k]).fold(0.0, f64::max);
-    let whole = hull(b);
-    let theirs: Vec<Piece> = b.pieces();
-    let mut queue: VecDeque<(Piece, Option<Piece>)> =
-        a.pieces().into_iter().map(|p| (p, None)).collect();
-    let mut least = Least::new();
+fn regions_gap<T: geom_brep::ScalarLanes + Bounds>(
+    (a, mine): (&Region, &Run),
+    (b, theirs): (&Region, &Run),
+    band: Band,
+) -> T {
+    let long = |x: &Bounding| (0..3).map(|k| x.1[k] - x.0[k]).fold(0.0, f64::max);
+    let mut queue = VecDeque::from([(Part::Run(mine), Part::Run(theirs))]);
+    let mut least = Least::beside(mine.pieces + theirs.pieces);
     while let Some((p, q)) = queue.pop_front() {
-        let mine = corners(a.hold(&p));
-        let other = q.map_or(whole, |q| corners(b.hold(&q)));
+        let (x, y) = (p.hull(a), q.hull(b));
         // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — regions_gap:
         //   a gap of two boxes read at T
-        let gap = T::from_computed(apart(&mine, &other));
-        let (m, o) = (long(&mine), long(&other));
-        let small = q.is_some() && fine(FACE_CELL_FINE, m.max(o), band);
+        let gap = T::from_computed(apart(&x, &y));
+        let (m, o) = (long(&x), long(&y));
+        let small = fine(FACE_CELL_FINE, m.max(o), band);
         if least.read(gap, None, small, band) {
-            match q {
-                None => queue.extend(theirs.iter().map(|q| (p, Some(*q)))),
-                Some(q) if o > m => queue.extend(b.halves(&q).map(|q| (p, Some(q)))),
-                Some(q) => queue.extend(a.halves(&p).map(|p| (p, Some(q)))),
+            if o > m {
+                queue.extend(q.halves(b).map(|q| (p, q)));
+            } else {
+                queue.extend(p.halves(a).map(|p| (p, q)));
             }
         }
     }

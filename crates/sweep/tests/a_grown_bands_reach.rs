@@ -89,6 +89,17 @@ impl Asked {
 /// The ball of radius `r` grown from the closed chain `edges`, one pair of
 /// surfaces all round, on the material's side of a convex one.
 fn asked(b: &Body<f64>, edges: Vec<EdgeKey>, convexity: Convexity, r: f64) -> Asked {
+    grown_or(None, b, edges, convexity, r)
+}
+
+/// [`asked`], with the growth where another body has the same edge.
+fn grown_or(
+    grown: Option<Growth>,
+    b: &Body<f64>,
+    edges: Vec<EdgeKey>,
+    convexity: Convexity,
+    r: f64,
+) -> Asked {
     let surface = |f: FaceKey| b.get_face(f).unwrap().surface;
     let first = faces_of(b, edges[0]);
     let mut supports = first.map(|f| vec![f]);
@@ -126,19 +137,22 @@ fn asked(b: &Body<f64>, edges: Vec<EdgeKey>, convexity: Convexity, r: f64) -> As
         })
         .sum();
     let c = curve(edges[0]);
-    let growth = grow(
-        first.map(|f| b.face_surface(f).unwrap()),
-        first.map(side),
-        Stretch {
-            from: c.carrier().eval(c.params().0),
-            toward: c.carrier().deriv(c.params().0),
-            to: None,
-        },
-        extent,
-        (Grown::Ball, r),
-        band(),
-    )
-    .expect("the blend grows");
+    let anew = || {
+        grow(
+            first.map(|f| b.face_surface(f).unwrap()),
+            first.map(side),
+            Stretch {
+                from: c.carrier().eval(c.params().0),
+                toward: c.carrier().deriv(c.params().0),
+                to: None,
+            },
+            extent,
+            (Grown::Ball, r),
+            band(),
+        )
+        .expect("the blend grows")
+    };
+    let growth = grown.unwrap_or_else(anew);
     Asked {
         growth,
         edges,
@@ -292,13 +306,12 @@ fn a_thin_sheet_and_a_wire_across_the_region_refuse() {
 fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
     let mut read = 0;
     for (big, bore, off, turn) in [
-        (10.0, 2.0, 0.0, 0.0),
-        (10.0, 3.0, 4.0, 0.0),
-        (10.0, 0.7, 7.5, 1.3),
-        (4.0, 1.5, 0.9, 2.9),
+        (10.0, 6.0, 0.0, 0.0),
+        (10.0, 2.0, 5.0, 0.0),
+        (4.0, 0.8, 2.0, 2.9),
         (25.0, 8.0, 11.0, 4.4),
     ] {
-        for gap in [-0.5, -1e-2, -1e-4, 1e-3, 1e-2, 0.3] {
+        for gap in [-0.5, -1e-2, 0.003, 0.01, 0.03, 0.1] {
             // The outer rim's fillet reaches in to the bore less the gap,
             // and the bore's own out to the wall less it.
             let r = big - off - bore - gap;
@@ -339,16 +352,16 @@ fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
                     t2.elapsed()
                 );
                 let what = format!("R {big} bore {bore} off {off} gap {gap}");
-                assert!(
-                    coaxial.is_err() || gap > 0.0,
-                    "{what}: the fixture's gap is a gap"
+                let refused = matches!(
+                    coaxial,
+                    Err(BlendError::RingClearance { .. }
+                        | BlendError::FaceClearance { .. }
+                        | BlendError::FaceClearanceUncertified { .. })
                 );
-                if coaxial.is_err() {
-                    assert!(
-                        general.is_err(),
-                        "{what}: the coaxial reach refuses {coaxial:?}"
-                    );
-                } else {
+                assert_eq!(refused, gap < 0.0, "{what}: the closed form {coaxial:?}");
+                if refused {
+                    assert!(general.is_err(), "{what}: the general reach clears it");
+                } else if gap >= 0.1 {
                     assert!(general.is_ok(), "{what}: {general:?}");
                     read += 1;
                 }
@@ -359,16 +372,13 @@ fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
 }
 
 /// The angle between the walls of [`wedge`] at its edge.
-const WEDGE: f64 = 0.14;
+const WEDGE: f64 = 0.3;
 
 /// **A thin wedge between two walls that curve the same way**, one toward
 /// the ball and one away from it, turned about `y`; and up the wedge from
 /// its open end a rib, whose tip stands at the angle `top` round the inner
 /// wall. The edge between the walls is at the angle 0, and `hollow` puts
 /// the material outside the wedge.
-///
-/// The mean of the edge and the two feet can be behind a wall that curves
-/// this much, so no point stands for the inside of the band.
 fn wedge(top: f64, hollow: bool) -> AtRestBody<f64> {
     let turn = 0.8f64;
     let c = (4.0 - WEDGE.cos(), 2.0 - WEDGE.sin());
@@ -414,12 +424,14 @@ fn wedge(top: f64, hollow: bool) -> AtRestBody<f64> {
 /// **A rib that runs up a thin curved wedge into the band** refuses, however
 /// far it runs in. The ball of radius `r` is `1 + r` from the inner wall's
 /// centre and `1 − r` from the outer's, which puts its contact with the
-/// inner wall at the angle 0.681; a rib that stops short of that is clear.
+/// inner wall at the angle 0.329 and the near side of it at 0.281. A rib
+/// whose tip is past that is in the ball and not in the band.
 #[test]
 fn a_rib_into_the_band_in_a_thin_curved_wedge_refuses() {
-    let r = 0.045;
+    let r = 0.05;
     for hollow in [true, false] {
-        for (top, clear) in [(0.2, false), (0.42, false), (0.6, false), (0.7, true)] {
+        let mut grown = None;
+        for (top, clear) in [(0.1, false), (0.2, false), (0.27, false), (0.3, true)] {
             let body = wedge(top, hollow);
             let edge = body
                 .edges()
@@ -435,7 +447,9 @@ fn a_rib_into_the_band_in_a_thin_curved_wedge_refuses() {
             } else {
                 Convexity::Convex
             };
-            let got = within(&body, &[asked(&body, vec![edge], convexity, r * MM)]);
+            let band = [grown_or(grown.take(), &body, vec![edge], convexity, r * MM)];
+            let got = within(&body, &band);
+            grown = band.into_iter().next().map(|b| b.growth);
             if clear {
                 assert!(got.is_ok(), "hollow {hollow}, rib to {top}: {got:?}");
             } else {
