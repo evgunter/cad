@@ -545,6 +545,18 @@ onto its own decision. The text `<crate>::<Enum>::<Variant>` is derived
 from the type, is written only where a decision leaves the process, and
 routes nothing.
 
+**A decide door takes a decision and never text**, so a name no module
+declares does not compile. Where the question is the caller's own, or is
+read back from an earlier verdict, the door is handed the erased token as
+`geom_core::Handed` and returns the bare `Indeterminate`.
+
+**The key is held by the escalation, not by what is built from it.**
+`Indeterminate` has public fields, so one can be written by hand under a
+decision no door took. `topo::BooleanError::Escalated` also has public
+fields: a Boolean site can state an escalation under a question other than
+the one its reading was decided under, and nothing refuses it
+(`work/ciw/census-a-witness-yields-its-own-decision.md`).
+
 `Indeterminate` carries data and no recourse. The site that knows the
 decision adds the one ending.
 
@@ -581,7 +593,9 @@ since a bad file can reach every defect ending there. A sound file that
 reaches one is a kernel bug to fix, not a reason to hedge the words. The
 note on an unreadable margin follows the same choice. Endings that are
 constants at their own site name the culprit their door gives, and one
-that the import door renders takes that door's.
+that the import door renders takes that door's. So do the findings of the
+import's at-rest gate: the validator is the same function at the same
+tiers, its finding is typed data, and the import ends it as the file's.
 
 At a build the last two reach these words only from a refusal made by
 hand, since the kernel's own ends as a kernel bug, or is its input's
@@ -595,8 +609,7 @@ itself holds, moved or split at the run's own band, the caller says so
 panics.
 
 *Not yet:* a body at rest ends in words where DESIGN's clause (iv) calls
-for a panic, and the import gate's own verdicts still name the kernel or
-the file. Both wait until adoption checks all that the validator does
+for a panic
 (`work/encl/at-rest-stored-contradictions-and-unminted-sides-panic-once-import-validates-everything.md`).
 
 ## A number told to a person

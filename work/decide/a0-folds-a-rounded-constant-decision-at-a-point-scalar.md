@@ -5,6 +5,7 @@ title: A0's exact constant fold at Select/min/max takes the other arm from a poi
 status: open
 opened: 2026-10-13
 priority: P2
+cost: M
 ---
 
 

@@ -8,11 +8,11 @@ use geom_core::{Affine3, Interval, Lever, Point3, Real as _, Sign, Vec3};
 
 use super::super::margin_rows::{along, band, iv0, key};
 use super::super::{
-    Ball, Boundary, Cache, ChartCurve, Curved, EndRead, FaceKey, Form, Harmonic, Local, Map, Piece,
-    Presentation, Presented, Side, Surface, Unpresented, VertexKey, Zero, at, between_splines, mid,
-    second_order_edge,
+    Along, Ball, Boundary, Cache, ChartCurve, Curved, EndRead, FaceKey, Form, Harmonic, Local, Map,
+    Piece, Presentation, Presented, Rim, Side, Surface, Unpresented, Use, VertexKey, Zero, at,
+    between_splines, closing_crease, mid, second_order_edge,
 };
-use super::{Beside, JetFrame, Quadric, SplineRect, parted};
+use super::{Beside, JetFrame, Quadric, SplineRect, parted, parted_at};
 
 /// `f`'s coefficients: `f = Σ c[i][j]·xⁱ·yʲ`.
 pub(in crate::injective) type Height = [[f64; 4]; 4];
@@ -97,6 +97,28 @@ pub(in crate::injective) fn patch(
             );
         }
     }
+    net(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3, points)
+}
+
+/// **The curve `(x(w), z(w))`, by its powers' coefficients, swept along
+/// `y`** over `[0, 1]`: a wall whose chart's `w` is not its `x`.
+fn swept(x: [f64; 4], z: [f64; 4], pose: &Affine3<f64>) -> Surface<Interval> {
+    // The Bernstein coefficients of `Σ cₖ·wᵏ`, of degree 3.
+    let bezier = |c: [f64; 4]| {
+        let [c0, c1, c2, c3] = c;
+        [
+            c0,
+            c0 + c1 / 3.0,
+            c0 + (2.0 * c1 + c2) / 3.0,
+            c0 + c1 + c2 + c3,
+        ]
+    };
+    let third = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0];
+    let points = bezier(x)
+        .into_iter()
+        .zip(bezier(z))
+        .flat_map(|(x, z)| third.map(|y| pose.transform_point(Point3::new(x, y, z)).map(at)))
+        .collect();
     net(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3, points)
 }
 
@@ -379,12 +401,12 @@ fn a_separator_both_walls_bend_off_to_one_side_parts_nothing() {
         let psi = Quadric::between(x, 0.5, y, 0.5).expect("a quadric between them");
         let parts = |psi: Quadric| {
             let r = ((0.0, 1.0), WHOLE);
-            psi.parts((x, r), (y, r), run(), band())
+            psi.parts((x, r), (y, r), [0.5; 2], run(), band())
         };
         assert!(parts(psi), "midway");
         let low = Quadric { bb: at(0.0), ..psi };
         let sides = [x, y].map(|f| {
-            let off = low.off((f, ((0.0, 1.0), WHOLE)), run(), band());
+            let off = low.off((f, ((0.0, 1.0), WHOLE)), 0.5, run(), band());
             off.map(|off| off.side)
         });
         assert!(
@@ -396,11 +418,12 @@ fn a_separator_both_walls_bend_off_to_one_side_parts_nothing() {
 }
 
 /// **The two depths together are conceded within ε and not past it**: the
-/// second wall opens from the first at slope `s`. The common normal halves
-/// it, so each face leaves `ψ` at `s/2` and bends off it by `¼`, for a depth
-/// of `(s/2)²/(2·¼) = s²/2` each and `s²` together. At 0.55 ε each they are
-/// not parted. Red if the depth is not read, is held within ε on each face,
-/// is read off the whole cell's rate, or is off by the halving.
+/// second wall leaves the edge toward the first at slope `s`, and crosses
+/// it. The common normal halves the slope, so each face leaves `ψ` at `s/2`
+/// against its bend of `¼`, for a depth of `(s/2)²/(2·¼) = s²/2` each and
+/// `s²` together. At 0.55 ε each they are not parted. Red if the depth is not
+/// read, is held within ε on each face, is read off the whole cell's rate, or
+/// is off by the halving.
 #[test]
 fn the_depth_of_a_rate_is_conceded_within_eps_and_not_past_it() {
     let zero = band().zero();
@@ -410,13 +433,36 @@ fn the_depth_of_a_rate_is_conceded_within_eps_and_not_past_it() {
         (0.5005, EndRead::Never),
         (0.55, EndRead::Never),
     ] {
-        for toward in [1.0, -1.0] {
-            let slope = toward * (2.0 * each * zero).sqrt();
-            let b = with(bent(0.5), (1, 0), slope);
+        let b = with(bent(0.5), (1, 0), (2.0 * each * zero).sqrt());
+        assert_eq!(
+            read(&bent(1.0), &b, 0.1, WHOLE),
+            [want; 2],
+            "a depth of {each} ε each"
+        );
+    }
+}
+
+/// **A rate toward the bend concedes nothing**: the same walls opening the
+/// other way, by a slope of 0.1, whose square is far past ε, and against the
+/// bend by the same slope, which is not parted; the edge on each side of the
+/// rectangle. Red if the depth reads the rate by its size, or by its sign
+/// along the chart and not into the cell.
+#[test]
+fn a_rate_toward_the_bend_is_no_depth() {
+    let pose = &poses()[1];
+    for (slope, want) in [(-0.1, EndRead::Parted), (0.1, EndRead::Never)] {
+        for edge in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            let (sa, sb) = (
+                patch(&bent(1.0), 1.0, edge, pose, 0.0),
+                patch(&with(bent(0.5), (1, 0), slope), 1.0, edge, pose, 0.0),
+            );
+            let r = cell(edge, 0.1, WHOLE);
+            let (pa, pb) = (beside(&sa, edge, r), beside(&sb, edge, r));
+            let side = |p| Beside { p, side: edge };
             assert_eq!(
-                read(&bent(1.0), &b, 0.1, WHOLE),
-                [want; 2],
-                "a depth of {each} ε each, slope {slope:e}"
+                parted(side(&pa), side(&pb), run(), band()),
+                want,
+                "slope {slope} on {edge:?}"
             );
         }
     }
@@ -464,7 +510,13 @@ fn a_pair_is_conceded_one_eps_however_its_faces_share_it() {
                 });
                 let [qa, qb] = walls.each_ref().map(|s| piece(s, r.0, r.1));
                 assert_eq!(
-                    psi.parts((at_x_lo(&qa), r), (at_x_lo(&qb), r), run(), band()),
+                    psi.parts(
+                        (at_x_lo(&qa), r),
+                        (at_x_lo(&qb), r),
+                        [0.5; 2],
+                        run(),
+                        band()
+                    ),
                     want,
                     "depths {depths:?} and heights {heights:?} of ε, swapped {swapped}"
                 );
@@ -600,14 +652,8 @@ fn the_quadrics_value_and_derivatives_are_one_functions() {
     is(psi.gradient_norm(w), norm.sqrt(), "the gradient");
 }
 
-/// **A crease in the cell but off the edge is left to a smaller cell**: a
-/// wall of two straight pieces, creased at `x = ½` up across a wall that
-/// bends up from it. Each piece's second derivative is a certified zero, so
-/// the bend off `ψ` reads one strict sign across the crease while the walls
-/// cross past it. The cell that ends on the crease is parted. Red if the
-/// knots are not asked, or are asked of the whole surface.
-#[test]
-fn a_cell_with_a_crease_off_the_edge_is_left_to_a_smaller_one() {
+/// A wall flat to `x = ½`, then up at slope 1, creased there.
+fn creased_across() -> Surface<Interval> {
     // x over the row, and z: flat to ½, then up at slope 1, across the
     // other wall's x²/2.
     let row = [(0.0, 0.0), (0.25, 0.0), (0.5, 0.0), (0.75, 0.5), (1.0, 1.0)];
@@ -616,7 +662,18 @@ fn a_cell_with_a_crease_off_the_edge_is_left_to_a_smaller_one() {
         .iter()
         .flat_map(|&(x, z)| third.map(|y| Point3::new(x, y, z).map(at)))
         .collect();
-    let creased = net(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2, points);
+    net(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2, points)
+}
+
+/// **A crease in the cell but off the edge is left to a smaller cell**: a
+/// wall of two straight pieces, creased at `x = ½` up across a wall that
+/// bends up from it. Each piece's second derivative is a certified zero, so
+/// the bend off `ψ` reads one strict sign across the crease while the walls
+/// cross past it. The cell that ends on the crease is parted. Red if the
+/// knots are not asked, or are asked of the whole surface.
+#[test]
+fn a_cell_with_a_crease_off_the_edge_is_left_to_a_smaller_one() {
+    let creased = creased_across();
     let smooth = wall(&bent(1.0), &Affine3::identity());
     let read = |depth: f64| {
         let (pa, pb) = (
@@ -627,7 +684,7 @@ fn a_cell_with_a_crease_off_the_edge_is_left_to_a_smaller_one() {
         let (x, y) = (side(&pa), side(&pb));
         let r = ((0.0, depth), WHOLE);
         let hull = Quadric::between(x, 0.5, y, 0.5)
-            .is_some_and(|psi| psi.parts((x, r), (y, r), run(), band()));
+            .is_some_and(|psi| psi.parts((x, r), (y, r), [0.5; 2], run(), band()));
         assert!(hull, "off the hulls alone they read parted to x = {depth}");
         parted(x, y, run(), band())
     };
@@ -723,18 +780,25 @@ fn a_face_ending_on_a_crease_is_read_by_its_own_side() {
 /// **The quadric is asked of an end, and of no other tangent edge**
 /// ([`second_order_edge`]): the lune's walls, whose edge tier 3 classed a
 /// cusp, are parted; under the class of a smooth edge, a crease or none they
-/// are read at no depth. Red if the class is not asked there.
+/// are read at no depth. How often a face uses the edge is not asked: the
+/// rectangle is on one side of it either way. Red if the class is not asked
+/// there.
 #[test]
 fn the_quadric_is_asked_only_across_an_end() {
     let pose = Affine3::identity();
     let (sa, sb) = (wall(&bent(1.0), &pose), wall(&bent(0.5), &pose));
-    let (boundary, local) = (Boundary::default(), Local::default());
-    let whole = |surface| Piece {
+    let local = Local::default();
+    let using = |uses: usize| Boundary {
+        edges: vec![rim(1, 2, uses)],
+        ..Boundary::default()
+    };
+    let (once, twice) = (using(1), using(2));
+    let whole = |surface, boundary| Piece {
         toward: None,
         face: FaceKey::default(),
         surface,
         whole: false,
-        boundary: &boundary,
+        boundary,
         u: (0.0, 1.0),
         v: WHOLE,
         local: &local,
@@ -742,21 +806,21 @@ fn the_quadric_is_asked_only_across_an_end() {
     };
     let of = |s| Ok(Presentation::Of(Box::new(piece(s, (0.0, 1.0), WHOLE))));
     let (px, py) = (of(&sa), of(&sb));
-    for (class, want) in [
-        (
-            Some(crate::EdgeClass::End(geom_brep::WedgeEnd::Cusp)),
-            EndRead::Parted,
-        ),
-        (Some(crate::EdgeClass::Seam), EndRead::Never),
+    let cusp = Some(crate::EdgeClass::End(geom_brep::WedgeEnd::Cusp));
+    for (class, boundary, want) in [
+        (cusp, &once, EndRead::Parted),
+        (cusp, &twice, EndRead::Parted),
+        (Some(crate::EdgeClass::Seam), &once, EndRead::Never),
         (
             Some(crate::EdgeClass::Crease(geom_brep::Convexity::Convex)),
+            &once,
             EndRead::Never,
         ),
-        (None, EndRead::Never),
+        (None, &once, EndRead::Never),
     ] {
         let read = second_order_edge(
-            &whole(&sa),
-            &whole(&sb),
+            &whole(&sa, boundary),
+            &whole(&sb, &once),
             &px,
             &py,
             (key(1), &[(key(1), class)]),
@@ -846,4 +910,401 @@ fn the_quadric_is_asked_of_an_end_between_two_splines_met_along_sides() {
         ),
     };
     assert_eq!(asked((&floor, of(&floor)), end), EndRead::Never);
+}
+
+/// The two walls over `x ≤ depth`, `y ≤ far`, read by the quadric chosen at
+/// the crease's end `(0, 0)`, in each pose.
+fn read_closed(a: &Height, b: &Height, depth: f64, far: f64) -> [EndRead; 2] {
+    poses().map(|pose| {
+        let (sa, sb) = (wall(a, &pose), wall(b, &pose));
+        let cell = |s| piece(s, (0.0, depth), (0.0, far));
+        let (pa, pb) = (cell(&sa), cell(&sb));
+        let side = |p| Beside { p, side: Side::XLo };
+        let v = pose.transform_point(Point3::origin()).map(at);
+        parted_at(side(&pa), side(&pb), v, run(), band())
+    })
+}
+
+/// The lune's second wall, opening from the first along the edge from
+/// `(0, 0)` at the rate `opens`: the walls part by `x²/4 + opens·x·y`, a
+/// crease closing to a cusp at that end.
+fn opening(opens: f64) -> Height {
+    with(bent(0.5), (1, 1), -opens)
+}
+
+/// **A crease that closes to a cusp is parted beside its end**, over cells a
+/// tenth wide: the opening is toward the bend, and costs nothing. Red if the
+/// depth reads the rate by its size.
+#[test]
+fn a_crease_closing_to_a_cusp_is_parted_beside_its_end() {
+    for opens in [0.2, 1.0] {
+        assert_eq!(
+            read_closed(&bent(1.0), &opening(opens), 0.1, 0.1),
+            [EndRead::Parted; 2],
+            "opening at {opens}"
+        );
+    }
+}
+
+/// **Walls that open the wrong way cross from the crease's end on**, along
+/// `x = 4ℓy` for `opens = −ℓ`, and a cell is parted only while that crossing
+/// is within ε deep. Each face runs against its bend by `ℓ·h/2` at the far
+/// end of a cell `h` long, so the pair's depth is `(ℓh)²`: ε at `h₀ = √ε/ℓ`.
+/// Red if the depth is not read, or is read at the end alone, where the rate
+/// is zero.
+#[test]
+fn walls_that_open_the_wrong_way_are_parted_only_while_they_cross_within_eps() {
+    let leans = 0.2;
+    let least = band().zero().sqrt() / leans;
+    for (widths, want) in [
+        (0.5, EndRead::Parted),
+        (0.999, EndRead::Parted),
+        (1.001, EndRead::Undecided),
+        (2.0, EndRead::Undecided),
+        (20.0, EndRead::Undecided),
+    ] {
+        let far = widths * least;
+        assert_eq!(
+            read_closed(&bent(1.0), &opening(-leans), far, far),
+            [want; 2],
+            "{widths} of the length whose depth is ε"
+        );
+    }
+}
+
+/// **A cell that holds a crossing off the edge is never parted**, however
+/// near the crease's end it is: walls that open the right way and cross again
+/// at `x₀`, half, 2 and 20 widths of a cell at the end away, by a cubic term
+/// `x³/(4x₀)`. Every cell from `x₀` up to eight times as far is refused, and
+/// one a tenth of the way there is parted. Red if the bend is read on the
+/// edge and not over the cell.
+#[test]
+fn walls_that_cross_near_a_creases_end_are_never_parted_over_the_crossing() {
+    const WIDTH: f64 = 2e-2;
+    for widths in [0.5, 2.0, 20.0] {
+        let cross = widths * WIDTH;
+        let b = with(opening(0.2), (3, 0), 1.0 / (4.0 * cross));
+        assert_eq!(
+            read_closed(&bent(1.0), &b, 0.1 * cross, 0.1 * cross),
+            [EndRead::Parted; 2],
+            "short of a crossing {widths} widths out"
+        );
+        for reach in [1.0, 2.0, 8.0] {
+            assert_eq!(
+                read_closed(&bent(1.0), &b, (reach * cross).min(1.0), 0.1 * cross),
+                [EndRead::Undecided; 2],
+                "to {reach} times a crossing {widths} widths out"
+            );
+        }
+    }
+}
+
+/// **The rate is read along the whole stretch**: walls that open the right
+/// way at the crease's end and at the stretch's middle, and the wrong way
+/// past `y = 0.04`. The rate off `ψ` is `10y² − 0.4y`, whose own rate along
+/// the edge is read over the whole stretch, so the stretch is parted while
+/// that keeps its sign (`y < 0.02`), and not over one that holds the turn.
+/// Red if the rate is read at the end or at the middle alone, or off the
+/// middle of the stretch and not its end.
+#[test]
+fn a_rate_against_the_bend_at_the_far_end_alone_is_not_parted() {
+    let b = with(opening(0.8), (1, 2), 10.0);
+    for (far, want) in [(0.015, EndRead::Parted), (0.1, EndRead::Undecided)] {
+        assert_eq!(
+            read_closed(&bent(1.0), &b, 0.02, far),
+            [want; 2],
+            "to y = {far}"
+        );
+    }
+}
+
+/// **A wall that turns back over its edge is read along its own chart, and
+/// is not parted once it comes back**: `(w − w², 2w²(1 − w))` leaves the
+/// edge, turns over at `w = ½` and meets the edge again at `w = 1`. Over the
+/// first tenth it is parted from a wall that bends the other way; over the
+/// whole it is not. Red if the bend is read at the edge alone.
+#[test]
+fn a_wall_that_turns_back_over_its_edge_is_not_parted_where_it_returns() {
+    for pose in poses() {
+        let curled = swept([0.0, 1.0, -1.0, 0.0], [0.0, 0.0, 2.0, -2.0], &pose);
+        let other = wall(&bent(-1.0), &pose);
+        let v = pose.transform_point(Point3::origin()).map(at);
+        for (far, want) in [(0.1, EndRead::Parted), (1.0, EndRead::Undecided)] {
+            let (pa, pb) = (
+                piece(&curled, (0.0, far), WHOLE),
+                piece(&other, (0.0, 0.1), WHOLE),
+            );
+            let side = |p| Beside { p, side: Side::XLo };
+            assert_eq!(
+                parted_at(side(&pa), side(&pb), v, run(), band()),
+                want,
+                "over w ≤ {far}"
+            );
+        }
+    }
+}
+
+/// **The quadric is chosen at the crease's end, or nothing is read**: a
+/// cell whose side stops short of it. Red if the separator is chosen at an
+/// end of the side that is not the crease's.
+#[test]
+fn a_cell_that_stops_short_of_the_creases_end_is_not_read() {
+    let pose = Affine3::identity();
+    let (sa, sb) = (wall(&bent(1.0), &pose), wall(&opening(0.2), &pose));
+    let cell = |s, from| piece(s, (0.0, 0.1), (from, 0.1));
+    for (from, want) in [(0.0, EndRead::Parted), (0.05, EndRead::Undecided)] {
+        let (pa, pb) = (cell(&sa, from), cell(&sb, from));
+        let side = |p| Beside { p, side: Side::XLo };
+        assert_eq!(
+            parted_at(side(&pa), side(&pb), Point3::origin(), run(), band()),
+            want,
+            "from y = {from}"
+        );
+    }
+}
+
+/// Edge `n` from vertex 1 to vertex `far`, used `uses` times by its face.
+fn rim(n: u64, far: u64, uses: usize) -> Rim {
+    Rim {
+        key: key(n),
+        ends: [key(1), key(far)],
+        uses: (0..uses)
+            .map(|_| Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            })
+            .collect(),
+        ..Rim::bare()
+    }
+}
+
+/// **A closing crease's cell with a crease of the net in it is not read**:
+/// the wall creased at `x = ½` of
+/// [`a_cell_with_a_crease_off_the_edge_is_left_to_a_smaller_one`], from the
+/// edge's end. Red if the knots are not asked here.
+#[test]
+fn a_closing_cell_across_a_crease_of_the_net_is_not_read() {
+    let (creased, smooth) = (creased_across(), wall(&bent(1.0), &Affine3::identity()));
+    for (depth, want) in [(1.0, EndRead::Undecided), (0.5, EndRead::Parted)] {
+        let (pa, pb) = (
+            piece(&creased, (0.0, depth), WHOLE),
+            piece(&smooth, (0.0, depth), WHOLE),
+        );
+        assert_eq!(
+            parted_at(at_x_lo(&pa), at_x_lo(&pb), Point3::origin(), run(), band()),
+            want,
+            "to x = {depth}"
+        );
+    }
+}
+
+/// **Walls the quadric does not part at the crease's end refuse at once, where
+/// they are tangent there**: two of one curvature, over any cell, as no
+/// smaller one reads the point otherwise. Walls that open there by an angle,
+/// against their bends, are left to a smaller cell, which may read them at
+/// first order: they cross four tenths out, and not before. Red if the end is
+/// not asked alone, or their tangency is not.
+#[test]
+fn a_pair_the_creases_end_does_not_part_refuses_at_once_where_it_is_tangent() {
+    for (what, b, want) in [
+        ("of one curvature", bent(1.0), EndRead::Never),
+        (
+            "open by an angle",
+            with(bent(0.5), (1, 0), 0.1),
+            EndRead::Undecided,
+        ),
+    ] {
+        for cell in [1.0, 1e-2, 1e-4] {
+            assert_eq!(
+                read_closed(&bent(1.0), &b, cell, cell),
+                [want; 2],
+                "{what}, over a cell {cell} wide"
+            );
+        }
+    }
+}
+
+/// One of the two faces [`Crossed`] asks about.
+#[derive(Clone)]
+struct Beheld {
+    /// How often it uses the crease.
+    uses: usize,
+    /// Whether its cell holds vertex 1.
+    holds: bool,
+    /// The edges and the vertex its side lies on.
+    edges: Vec<u64>,
+    vertex: Option<u64>,
+    /// Whether it is a plane and no spline, or is in two pieces.
+    plane: bool,
+    pieces: bool,
+}
+
+/// **A closing crease and what the arm asks of it**: the crease is edge 1,
+/// from vertex 1 to `to`. The first face's rims are edge 2 at vertex 1 and
+/// edge 4 at vertex 2, the second's edges 3 and 5, and edge 6 is another both
+/// share. Tier 3 ties the two edges of `tie` at its vertex.
+#[derive(Clone)]
+struct Crossed {
+    to: u64,
+    tie: Option<(u64, [u64; 2])>,
+    classes: Vec<(u64, Option<crate::EdgeClass>)>,
+    faces: [Beheld; 2],
+}
+
+impl Crossed {
+    fn read(&self) -> EndRead {
+        let pose = Affine3::identity();
+        let floor = || Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                Vec3::new(at(0.0), at(0.0), at(1.0)),
+                Vec3::new(at(1.0), at(0.0), at(0.0)),
+            ),
+        };
+        let walls = [wall(&bent(1.0), &pose), wall(&opening(0.2), &pose)];
+        let surfaces: [Surface<Interval>; 2] = std::array::from_fn(|i| {
+            if self.faces[i].plane {
+                floor()
+            } else {
+                walls[i].clone()
+            }
+        });
+        let boundaries: [Boundary; 2] = std::array::from_fn(|i| {
+            let n = i as u64;
+            let mut crease = rim(1, self.to, self.faces[i].uses);
+            crease.ends = [key(1), key(self.to)];
+            let mut far = rim(4 + n, 6 + n, 1);
+            far.ends = [key(2), key(6 + n)];
+            let b = Boundary {
+                edges: vec![crease, rim(2 + n, 3 + n, 1), far, rim(6, 5, 1)],
+                vertices: (1..=7).map(|n| (key(n), Point3::origin())).collect(),
+                ..Boundary::default()
+            };
+            let (ray, parting) = (
+                Vec3::new(at(1.0), at(0.0), at(0.0)),
+                Vec3::new(at(0.0), at(0.0), at(-0.5)),
+            );
+            match self.tie {
+                Some((v, edges)) => b.with_tie_between(key(v), edges.map(key), ray, parting),
+                None => b,
+            }
+        });
+        let locals: [Local; 2] = std::array::from_fn(|i| Local {
+            vertices: self.faces[i].holds.then(|| key(1)).into_iter().collect(),
+            ..Local::default()
+        });
+        let cells: [Piece<'_>; 2] = std::array::from_fn(|i| Piece {
+            toward: None,
+            face: key(1 + i as u64),
+            surface: &surfaces[i],
+            whole: false,
+            boundary: &boundaries[i],
+            u: (0.0, 0.1),
+            v: (0.0, 0.1),
+            local: &locals[i],
+            ball: Ball::holding(Point3::origin(), Point3::origin()),
+        });
+        let parts: [Presentation<'_>; 2] = std::array::from_fn(|i| {
+            let face = &self.faces[i];
+            let part = || {
+                let mut p = piece(&surfaces[i], (0.0, 0.1), (0.0, 0.1));
+                p.zero = Zero::Side(
+                    Side::XLo,
+                    Along {
+                        edges: face.edges.iter().map(|&e| key(e)).collect(),
+                        vertex: face.vertex.map(key),
+                        ..along(1)
+                    },
+                );
+                Box::new(p)
+            };
+            if face.pieces {
+                Presentation::Pair(part(), part())
+            } else {
+                Presentation::Of(part())
+            }
+        });
+        let classes: Vec<_> = self.classes.iter().map(|&(e, c)| (key(e), c)).collect();
+        closing_crease(
+            &cells[0],
+            &cells[1],
+            (&parts[0], &parts[1]),
+            &classes,
+            Some(run()),
+            band(),
+        )
+    }
+}
+
+/// **What a closing crease is read on** ([`closing_crease`]): two walls with
+/// tier 3's tie between their rims at the vertex, stored either way round,
+/// and then each thing the arm asks undone alone, on either face where it is
+/// asked of both. Red for each condition dropped. That a face is a spline is
+/// asked by the quadric, which has no net to read otherwise
+/// ([`Beside::smooth`]): the planes here pin the answer.
+#[test]
+fn a_closing_crease_is_read_only_on_tier_threes_tie() {
+    type Undo = fn(&mut Crossed, usize);
+    const CREASE: Option<crate::EdgeClass> =
+        Some(crate::EdgeClass::Crease(geom_brep::Convexity::Convex));
+    let face = Beheld {
+        uses: 1,
+        holds: true,
+        edges: vec![1],
+        vertex: None,
+        plane: false,
+        pieces: false,
+    };
+    let good = Crossed {
+        to: 2,
+        tie: Some((1, [2, 3])),
+        classes: vec![(1, CREASE)],
+        faces: [face.clone(), face],
+    };
+    assert_eq!(good.read(), EndRead::Parted, "tied");
+    let mut other = good.clone();
+    other.tie = Some((1, [3, 2]));
+    assert_eq!(other.read(), EndRead::Parted, "tied, stored the other way");
+    let undone: [(&str, Undo); 17] = [
+        ("no tie", |c, _| c.tie = None),
+        ("a tie at the crease's other end", |c, _| {
+            c.tie = Some((2, [4, 5]));
+        }),
+        ("a tie with another face's edge", |c, i| {
+            c.tie = Some((1, [[9, 3], [2, 9]][i]));
+        }),
+        ("a tie of the crease itself", |c, i| {
+            c.tie = Some((1, [[1, 3], [2, 1]][i]));
+        }),
+        ("an end", |c, _| {
+            c.classes[0].1 = Some(crate::EdgeClass::End(geom_brep::WedgeEnd::Cusp));
+        }),
+        ("a seam", |c, _| {
+            c.classes[0].1 = Some(crate::EdgeClass::Seam)
+        }),
+        ("no class", |c, _| c.classes[0].1 = None),
+        ("near no edge", |c, _| c.classes.clear()),
+        ("near another edge too", |c, _| c.classes.push((6, CREASE))),
+        ("a closed crease", |c, _| c.to = 1),
+        ("used twice", |c, i| c.faces[i].uses = 2),
+        ("off the vertex", |c, i| c.faces[i].holds = false),
+        ("along another edge too", |c, i| c.faces[i].edges.push(6)),
+        ("along another edge alone", |c, i| {
+            c.faces[i].edges = vec![6]
+        }),
+        ("a side collapsed to a vertex", |c, i| {
+            c.faces[i].vertex = Some(1);
+        }),
+        ("a plane", |c, i| c.faces[i].plane = true),
+        ("in two pieces", |c, i| c.faces[i].pieces = true),
+    ];
+    for (what, undo) in undone {
+        for i in 0..2 {
+            let mut c = good.clone();
+            undo(&mut c, i);
+            assert_eq!(c.read(), EndRead::Undecided, "{what}, face {i}");
+        }
+    }
 }
