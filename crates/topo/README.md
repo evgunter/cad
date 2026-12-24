@@ -719,6 +719,15 @@ surface run on. It is refined until it answers.
   would not help. The budget stops the rest: a touch from one side away
   from both boundaries, and a crossing no deeper than the band.
 
+**A cell beside what is shared is read as one that holds it.** The proof
+starts from what the two faces share, so a cell that does not reach it can
+only be told apart by distance. Close beside a small angle that distance is
+within the band, however small the cell. So both cells are grown until they
+hold the shared edge or vertex, and read again: a proof about the larger
+pieces is one about the cells in them. Whatever growing takes in is read
+too. *Not yet*: growing to a vertex is between two planes that share no
+edge.
+
 **A side is read at the order of contact.** The proof parts two pieces
 by a *separator*: a surface, a plane, or a curve run on past its end.
 Leaving what is shared, a piece moves off the separator at first order
