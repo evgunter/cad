@@ -884,7 +884,7 @@ impl DocSession {
         Bench {
             standing: self.run_standing(),
             evaluation: self.memo(),
-            gather: run.and_then(|run| run.gather.as_ref().err().map(|e| e.kind())),
+            gather: run.and_then(|run| Some(run.product_fault()?.kind())),
             options: self.eval_options(),
             tol: self.tol,
             minted,
@@ -955,7 +955,9 @@ impl DocSession {
     /// has answered** of the document and run at hand.
     pub(super) fn try_acts(&mut self) {
         self.keep_answers();
-        if self.trials.busy() || self.current().is_none() {
+        // An act is judged by the failures it adds to the landed ones,
+        // the product's among them, so it is tried once those are in.
+        if self.trials.busy() || self.current().is_none() || self.checking() {
             return;
         }
         let moment = self.moment();

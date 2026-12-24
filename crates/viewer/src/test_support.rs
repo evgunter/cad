@@ -876,6 +876,18 @@ pub fn plate_indexed(tol: Tol) -> (Evaluation<f64>, PickIndex, RecipeNodeId) {
     (eval, index, placement)
 }
 
+/// What the index of the plate ([`plate_indexed`]) is asked of a seam with.
+pub fn plate_index_request(tol: Tol) -> crate::evalseam::IndexRequest {
+    let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate authors");
+    let (eval, index, _) = plate_indexed(tol);
+    crate::evalseam::IndexRequest {
+        key: index.key(),
+        doc,
+        evaluation: std::sync::Arc::new(eval),
+        tol,
+    }
+}
+
 /// **An index seam that refuses the whole index on demand**: it answers
 /// what `inner` answers, except that while its switch is on every build
 /// is [`crate::pickindex::PickIndexError::DrawnTwice`]. A refusal of the
@@ -918,6 +930,10 @@ impl<S: crate::evalseam::IndexService> crate::evalseam::IndexService for Refusin
 
     fn busy(&self) -> bool {
         self.inner.busy()
+    }
+
+    fn builds(&self, run: crate::generation::Generation) -> bool {
+        self.inner.builds(run)
     }
 }
 

@@ -1049,6 +1049,15 @@ impl<K: DrawnKind> PartWindows<K> {
         self.names[flat] = Err(error);
     }
 
+    /// **A layout that disagrees with its part, planted**: the first
+    /// window is one entity short.
+    #[cfg(test)]
+    fn cut_short(&mut self) {
+        for window in self.windows.iter_mut().take(1) {
+            window.len -= 1;
+        }
+    }
+
     /// Every entity a name is drawn as, across every part.
     fn of_name(&self, name: &StableName) -> &[K::Id] {
         self.by_name.get(name).map_or(&[], Vec::as_slice)
@@ -1362,6 +1371,14 @@ impl PictureKey {
     #[must_use]
     pub fn shown(&self) -> &Shown {
         &self.shown
+    }
+
+    /// Whether this is the picture `later` is, of an earlier run: the same
+    /// tessellation and shows.
+    #[must_use]
+    pub fn is_before(&self, later: &Self) -> bool {
+        self.generation < later.generation
+            && Self::of(later.generation, self.delta, self.shown.clone()) == *later
     }
 
     /// The run half — what the index was built from.
@@ -2413,6 +2430,13 @@ impl PickIndex {
             },
         };
         self.patches.unname(node, body, patch, error);
+    }
+
+    /// **An index that no scene can be made of, planted**: a part draws a
+    /// patch that has no id.
+    #[cfg(test)]
+    pub(crate) fn cut_a_patch(&mut self) {
+        self.patches.cut_short();
     }
 
     /// The drawn edges an edge selection denotes: the edges of its own

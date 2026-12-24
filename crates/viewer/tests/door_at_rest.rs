@@ -102,6 +102,7 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
         Some(report),
         None,
         viewer::frame::RequirementCount::default(),
+        true,
     );
     assert_eq!(
         (badge.label().as_str(), badge.tone()),
