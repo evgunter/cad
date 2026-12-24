@@ -706,6 +706,11 @@ impl<'a, T: Real> Sides<'a, T> {
                         .is_some_and(|fs| fs.into_iter().any(section))
                 };
                 for &e in &pieces {
+                    // A piece a side's join took into its neighbour has its
+                    // ends on the edge it is now.
+                    let Cell::Edge(e) = lineage.joined(Cell::Edge(e)) else {
+                        continue;
+                    };
                     let Some(ends) = body.edge_vertices(e).map(<[_; 2]>::from) else {
                         continue;
                     };
@@ -797,7 +802,8 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
     /// is stated by its copy row alone, never as a division's mint, and a
     /// fragment the join killed again (`SplitNaming::face_absorbed`) is no
     /// piece. An edge's minted cells are its pieces' vertices on a section
-    /// face, and each vertex the cut decided on its plane between two
+    /// face, a piece that a side's join took into its neighbour read as
+    /// the edge it is now, and each vertex the cut decided on its plane between two
     /// pieces that a side's join made one edge again, a graze's tangency,
     /// which lies on no section face. One plane made every cell the cut
     /// minted, so two it minted on a record's two cells meet where the

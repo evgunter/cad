@@ -536,13 +536,14 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
 ///
 /// Met where a meeting strictly inside the edge is strictly inside `face`,
 /// and the edge leaves `face`'s carrier there with a relative curvature
-/// clear of zero ([`leaves`]), in band otherwise; stale where the edge has such meetings and `face`'s trim leaves out
-/// every one. The line is read where the two faces share no stretch of it
+/// clear of zero ([`leaves`]), in band otherwise. Stale where `face`'s
+/// trim leaves out every such meeting, and where the edge meets the line
+/// at its ends alone: the touch there is its end vertex's. The line is read where the two faces share no stretch of it
 /// too: two pieces of a cut touch may not, and the trim answers for them.
 ///
 /// `None` where this reading says nothing: the two derive no tangent
-/// line, or the edge meets it nowhere inside itself, runs along it, or
-/// does not read against it. An edge that passes the line within the
+/// line, or the edge does not meet it, runs along it, or does not read
+/// against it. An edge that passes the line within the
 /// band's strip about it is among these, and is not met here.
 pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -562,7 +563,7 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
             fault.what,
         )
     });
-    let LocusMeetings::Points { inside, .. } = met else {
+    let LocusMeetings::Points { inside, at_an_end } = met else {
         return None;
     };
     let mut unread = Vec::new();
@@ -574,7 +575,7 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
         })
         .collect();
     if reads.is_empty() {
-        return None;
+        return at_an_end.then_some(Read::Stale);
     }
     if reads.contains(&Some(true)) {
         return Some(Read::Met);

@@ -229,7 +229,7 @@ fn an_edge_record_with_no_record_of_its_faces_beside_it_is_left_in_band() {
 /// the bore's rim passing the ruling by `s`, whose least distance from the
 /// wall is `s²/2`, in band of it at a small `s` and off it at `0.05`; the
 /// rim of the boss's other cap; and an arc that meets the line at its two
-/// ends alone.
+/// ends alone, whose touches are its vertices'.
 #[test]
 fn an_edge_that_misses_the_line_is_not_confirmed() {
     let zero = Band::linear(tol()).unwrap().zero();
@@ -246,7 +246,7 @@ fn an_edge_that_misses_the_line_is_not_confirmed() {
     let q = pose(&disc(1.0), &boss(vec![rim(PI / 2.0)], 1.0), 1.0);
     let at = (Point3::new(1.0, 0.3, 0.5), q.wall);
     let got = gate("the ends", &q, Some((q.wall, q.cap)), at);
-    assert_eq!(got, Gate::InBand, "an arc with its ends on the line");
+    assert_eq!(got, Gate::Stale, "an arc with its ends on the line");
 }
 
 /// **A record of a face the edge does not touch is not confirmed**: the
@@ -395,9 +395,8 @@ fn a_rod_on_a_puck_builds() {
 /// holds the records of the touch's ends that are left, and those of the
 /// ends that went are used up.
 ///
-/// This row asks for the ends that were there. **The subtract that cuts
-/// across the ruling makes an end that nothing records**, against C3
-/// (`work/reachhold/a-subtract-through-a-line-touch-records-no-touch-at-the-end-it-cuts.md`).
+/// This row asks for the ends that were there;
+/// [`a_cut_across_a_touch_records_the_ends_it_makes`] for the new ones.
 ///
 /// Mutant: the carry reading an edge's piece with no face record beside
 /// it, red: every cut refuses `Unread`. The same for the pieces the cut
@@ -438,4 +437,231 @@ fn a_touch_divided_by_an_operation_keeps_its_records() {
             holds_the_touch(what, &r.body, ends);
         }
     }
+}
+
+/// Where the edge or vertex `cell` passes `(1, 0, z)`, each `z` once: an
+/// edge where `y` changes sign along it, or is zero at an end.
+fn passes_the_ruling_at(body: &Body<f64>, cell: Cell) -> Vec<f64> {
+    let on = |p: Point3<f64>| (p.x - 1.0).hypot(p.y) < 1e-9;
+    let mut at: Vec<f64> = Vec::new();
+    match cell {
+        Cell::Vertex(v) => {
+            let (_, p) = body.vertex_points().find(|(k, _)| *k == v).unwrap();
+            at.extend(on(p).then_some(p.z));
+        }
+        Cell::Edge(e) => {
+            let curve = body.get_edge(e).unwrap().curve;
+            let curve = body.get_curve_geom(curve).unwrap().certified().unwrap();
+            let (t0, t1) = curve.params();
+            let point = |t: f64| curve.carrier().eval(t);
+            at.extend(
+                [t0, t1]
+                    .map(point)
+                    .into_iter()
+                    .filter(|&p| on(p))
+                    .map(|p| p.z),
+            );
+            let n = 257;
+            let step = (t1 - t0) / f64::from(n);
+            for i in 0..n {
+                let (mut a, mut b) = (t0 + step * f64::from(i), t0 + step * f64::from(i + 1));
+                if point(a).y * point(b).y < 0.0 {
+                    for _ in 0..60 {
+                        let m = 0.5 * (a + b);
+                        if point(a).y * point(m).y <= 0.0 {
+                            b = m;
+                        } else {
+                            a = m;
+                        }
+                    }
+                    at.extend(on(point(a)).then_some(point(a).z));
+                }
+            }
+        }
+        Cell::Face(_) => {}
+    }
+    at.sort_by(f64::total_cmp);
+    at.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    at
+}
+
+/// **`body` records a touch at each of `ends` on the ruling `x = 1`,
+/// `y = 0`, and at no other point of it**: each record but a face–face one
+/// is of two cells that both pass one of them, a vertex's own point where
+/// it holds one.
+fn bounded_at(what: &str, body: &AtRestBody<f64>, ends: &[f64]) {
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    let mut found: Vec<f64> = Vec::new();
+    for (a, b) in topo::FinishedBody::records(body).cell_pairs() {
+        let at = |c| passes_the_ruling_at(body, c);
+        let point = [a, b].into_iter().find(|c| matches!(c, Cell::Vertex(_)));
+        found.extend(match (point, a, b) {
+            (Some(v), ..) => at(v),
+            (None, Cell::Edge(_), Cell::Edge(_)) => {
+                let other = at(b);
+                let both = |z: &f64| other.iter().any(|&w| near(*z, w));
+                at(a).into_iter().filter(both).collect()
+            }
+            // Of an edge and a face, the meetings inside the edge.
+            (None, Cell::Edge(e), Cell::Face(_)) | (None, Cell::Face(_), Cell::Edge(e)) => {
+                let (u, v) = body.edge_vertices(e).unwrap();
+                let its_ends = [at(Cell::Vertex(u)), at(Cell::Vertex(v))].concat();
+                let inside = |z: &f64| !its_ends.iter().any(|&w| near(*z, w));
+                at(Cell::Edge(e)).into_iter().filter(inside).collect()
+            }
+            _ => Vec::new(),
+        });
+    }
+    found.sort_by(f64::total_cmp);
+    found.dedup_by(|a, b| near(*a, *b));
+    let same = found.len() == ends.len() && found.iter().zip(ends).all(|(&a, &b)| near(a, b));
+    assert!(same, "{what}: records at {found:?}, for ends at {ends:?}");
+}
+
+/// The unions of the unit disc with what touches it along `x = 1`,
+/// `y = 0`, each with the touch's two ends: another disc, the boss with
+/// its rim's vertices off the ruling and on it, in both orders, and a
+/// square-ended rod.
+fn touching() -> Vec<(&'static str, AtRestBody<f64>, [f64; 2])> {
+    let wall = done(disc(1.0));
+    let beside = |x: f64, r: f64, (z, h): (f64, f64)| {
+        let at = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
+        done(extruded(at, vec![circle((x, 0.0), r, PI / 2.0)], h, tol()))
+    };
+    let (off, on) = [0.0, PI / 2.0]
+        .map(|seam| done(boss(vec![rim(seam)], 1.0)))
+        .into();
+    let (other, rod) = (beside(2.0, 1.0, (0.0, 1.0)), beside(1.25, 0.25, (0.2, 0.6)));
+    [
+        ("two discs", &wall, &other, [0.0, 1.0]),
+        ("the boss", &wall, &off, [0.2, 0.8]),
+        ("the boss first", &off, &wall, [0.2, 0.8]),
+        (
+            "the boss with its vertices on the ruling",
+            &wall,
+            &on,
+            [0.2, 0.8],
+        ),
+        ("the rod", &wall, &rod, [0.2, 0.8]),
+    ]
+    .into_iter()
+    .map(|(what, a, b, ends)| match topo::union(a, b, tol()) {
+        Ok(BooleanResult::Body(u)) => (what, u.body, ends),
+        other => panic!("{what}: {other:?}"),
+    })
+    .collect()
+}
+
+/// **A cut across a line touch records the ends it makes** (C3): each
+/// union of [`touching`], less a block that takes the top, a slab that
+/// parts the touch in two, and, for the boss, a block whose lower face is
+/// tilted, and its intersection with each. Every end is on record, the new
+/// and the old.
+///
+/// Mutant: a section edge's twins read as every edge between its two ends,
+/// red: each wall's half of the cut's circle counts for the other half,
+/// and the new end is on no record.
+#[test]
+fn a_cut_across_a_touch_records_the_ends_it_makes() {
+    let square = || vec![crate::line_contact_support::rect(-3.0, -3.0, 3.0, 3.0)];
+    let level = |z: f64, h: f64| {
+        let at = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
+        done(extruded(at, square(), h, tol()))
+    };
+    let c = core::f64::consts::FRAC_1_SQRT_2;
+    let (u, v) = (Vec3::unit_x(), Vec3::new(0.0, c, c));
+    let tilted = sketch_from_axes(Point3::new(0.0, 0.0, 0.5), u, v, tol());
+    let tilted = done(extruded(tilted, square(), 2.0, tol()));
+    for (what, body, [lo, hi]) in touching() {
+        for (cut, tool, less, common) in [
+            ("top", &level(0.6, 1.0), vec![lo, 0.6], vec![0.6, hi]),
+            (
+                "slab",
+                &level(0.45, 0.1),
+                vec![lo, 0.45, 0.55, hi],
+                vec![0.45, 0.55],
+            ),
+            ("tilted block", &tilted, vec![lo, 0.5], vec![0.5, hi]),
+        ] {
+            if cut == "tilted block" && what != "the boss" {
+                continue;
+            }
+            for (op, got, ends) in [
+                ("less", topo::subtract(&body, tool, tol()), less),
+                ("∩", topo::intersect(&body, tool, tol()), common),
+            ] {
+                let what = format!("{what} {op} the {cut}");
+                match got {
+                    Ok(BooleanResult::Body(r)) => bounded_at(&what, &r.body, &ends),
+                    other => panic!("{what}: {other:?}"),
+                }
+            }
+        }
+    }
+}
+
+/// **A cut exactly through a touch's end keeps it on record, or
+/// refuses.** A plane through the upper end, or along the ruling, leaves
+/// the rim's piece touching at its own end alone, so the touch is that
+/// vertex's on each side of a split. Two poses do not read, and refuse:
+/// the two discs parted by a plane through the end at their tops, whose
+/// upper sides touch at that point alone, and a block up from the end's
+/// own level, which leaves the boss's rim whole and tangent to the cut's
+/// new edge.
+///
+/// Mutants: an edge that meets the line at its ends alone left to the
+/// surface's reading, red: the splits refuse `Unread`. An edge's minted
+/// vertices read off the pieces' own keys, not the edges that a join made
+/// of them, red: one side of the split through the end holds nothing
+/// there.
+#[test]
+fn a_cut_through_a_touchs_end_keeps_it_or_refuses() {
+    let c = core::f64::consts::FRAC_1_SQRT_2;
+    let unread = |r: &topo::CarryRefusal| matches!(r, topo::CarryRefusal::Unread { .. });
+    let split = |body: &AtRestBody<f64>, z: f64, normal: UnitVec3<f64>| {
+        let origin = Point3::new(1.0, 0.0, z);
+        let plane = topo::splitting::SplitPlane { origin, normal };
+        topo::split(body, &plane, tol())
+    };
+    let tilted = UnitVec3::squared(Vec3::new(0.0, c, c));
+    for (what, body, [lo, hi]) in touching() {
+        for (cut, z, normal, above) in [
+            ("through the end", hi, tilted, vec![hi]),
+            ("along the ruling", 0.0, UnitVec3::exact_y(), vec![lo, hi]),
+        ] {
+            let sides = split(&body, z, normal);
+            if (what, cut) == ("two discs", "through the end") {
+                let Err(topo::SplitError::Finish(topo::SplitFinishError::Carry { refusal })) =
+                    &sides
+                else {
+                    panic!("{what} {cut}: {sides:?}");
+                };
+                assert!(unread(refusal), "{what} {cut}: {refusal:?}");
+                continue;
+            }
+            let sides = sides.unwrap_or_else(|e| panic!("{what} {cut}: {e:?}"));
+            for (side, body, ends) in [
+                ("above", sides.above.body(), &above),
+                ("below", sides.below.body(), &vec![lo, hi]),
+            ] {
+                bounded_at(&format!("{what} {cut}, {side}"), body.unwrap(), ends);
+            }
+        }
+    }
+    let up = SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.8));
+    let up = extruded(
+        up,
+        vec![crate::line_contact_support::rect(0.5, -0.1, 1.5, 0.12)],
+        0.5,
+        tol(),
+    );
+    let boss = done(boss(vec![rim(0.0)], 1.0));
+    let Ok(BooleanResult::Body(touching)) = topo::union(&done(disc(1.0)), &boss, tol()) else {
+        panic!("the boss on the disc");
+    };
+    let got = topo::subtract(&touching.body, &done(up), tol());
+    assert!(
+        matches!(&got, Err(topo::BooleanError::CarryRefused { refusal, .. }) if unread(refusal)),
+        "a block up from the end's level: {got:?}"
+    );
 }

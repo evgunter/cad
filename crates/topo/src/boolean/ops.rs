@@ -4894,11 +4894,13 @@ pub(super) struct Incidence {
     edge: BTreeMap<EdgeKey, Vec<FaceKey>>,
     /// The cells the cut minted beside a null face: the section the join
     /// cut along, each with its twins, every cell of the same kind in the
-    /// clone on the same points, itself among them: a vertex on its
-    /// point, an edge on its two ends'. They are read by point key, not
-    /// from the op's records, so they are whatever lies there: the
-    /// section's copy across a null face, or a cell of the operand's own
-    /// that the cut left whole.
+    /// clone at the same place, itself among them: a vertex on its point,
+    /// an edge between the same two points along the same path
+    /// ([`crate::census::edges_are_one_path`]). The halves of a circle
+    /// join the same two points and are no twins. They are read from where
+    /// the cells lie, not from the op's records, so they are whatever lies
+    /// there: the section's copy across a null face, or a cell of the
+    /// operand's own that the cut left whole.
     section: BTreeMap<Cell, Vec<Cell>>,
     /// The join's null faces: a division's fragment that became one
     /// holds none of the divided face's region.
@@ -4944,7 +4946,10 @@ impl Incidence {
 
     /// The incidence of `clone`, the operand `cut` as the cut left it.
     /// A cell `cut` holds is the operand's own, never section, even
-    /// where a null face lies beside it.
+    /// where a null face lies beside it. An edge whose path beside another
+    /// does not read is not its twin, so the section names it in the face
+    /// it divides: the carry then reads it there, and refuses what it
+    /// cannot read.
     fn of<T: geom::StoresFoot>(
         clone: &Body<T>,
         scaffold: &BTreeSet<FaceKey>,
@@ -4975,7 +4980,7 @@ impl Incidence {
             })
             .collect();
         // Each cell's points: a vertex's, an edge's two ends'. Twins share
-        // them.
+        // them, and an edge's twin its path as well.
         let point = |v: VertexKey| clone.get_vertex(v).map(|d| d.point);
         let points = |c: Cell| match c {
             Cell::Vertex(v) => point(v).map(|p| (p, p)),

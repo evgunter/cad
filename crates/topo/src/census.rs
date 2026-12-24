@@ -15056,10 +15056,9 @@ fn curved_edges_meet<T: geom::StoresFoot>(
 }
 
 /// **Whether two edges between the same two points are one path between
-/// them**: two straight ones are, and
-/// any other pair is where [`edges_meet`] reads a run they share. The halves
-/// of a circle join the same two points and share no run. `false` as well
-/// for a pair that reading does not answer.
+/// them.** Two straight ones are. Any other pair is where [`edges_meet`]
+/// reads a run they share, so the halves of a circle are not. `false` as
+/// well for a pair which that reading does not answer.
 pub(crate) fn edges_are_one_path<T: geom::StoresFoot>(
     body: &Body<T>,
     (a, b): (EdgeKey, EdgeKey),
