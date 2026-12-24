@@ -14,7 +14,7 @@ grow with the copies. Both were read from the code; neither shows up as
 the cost of an assembly measured so far, where a copy of the lofted
 spring now adds about 3 ms to the node and a bolt about 0.3 ms.
 
-**The arms outside `sweep_pairs`.** `OwnPairs` covers the eight sweeps
+**The arms outside `sweep_pairs`.** `OwnPairs` covers the sweeps
 over vertex, edge and face pairs. These arms still read an arrival's own
 pairs at every copy:
 - `planar_face_pairs`, `curved_same_side_pairs` and

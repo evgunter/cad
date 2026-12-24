@@ -127,6 +127,39 @@ fn a_part_that_crosses_itself_is_reported_at_every_copy() {
     assert_eq!(gate.findings, in_place, "the gate reports each");
 }
 
+/// **One part's answer is not another's**: a part that crosses itself,
+/// arriving after a clean one, is reported at both its copies. Red where
+/// every finished arrival is taken for one part.
+#[test]
+fn a_crossing_part_after_a_clean_one_is_reported() {
+    let clean = unit_brick::<f64>();
+    let bad = super::self_touch::crossing_tetrahedra(0.125);
+    let bad = crate::finish(crate::Built::of(bad), tol()).unwrap();
+    let mut graft = Assembled::<f64>::new();
+    for (part, x) in [(&clean, 0.0), (&bad, 40.0), (&clean, 80.0), (&bad, 120.0)] {
+        let by = RigidMotion::translation(Vec3::new(x, 0.0, 0.0)).unwrap();
+        graft.graft_finished(part, Some(by), tol()).unwrap();
+    }
+    let found = passes(&graft, 1).remove(0).0;
+    assert_eq!(found.len(), 8, "four pierces a bad copy: {found:?}");
+}
+
+/// **An edge crossing in a curved face keeps its arrival from being
+/// clean**: a spike through a drum's wall, one solid. Red where the
+/// curved-face sweep's findings are not noted.
+#[test]
+fn an_edge_crossing_in_a_curved_face_keeps_its_arrival_from_being_clean() {
+    use crate::test_support_fixtures::{prism_z, seamless_drum};
+    let mut body = seamless_drum::<f64>(1.0, 4.0, tol());
+    let spike = [(0.0, 1.0), (0.3, 0.75), (0.45, 0.8)];
+    let spike = prism_z::<f64>(&spike, 1.0, 3.0, tol()).body;
+    crate::instance::graft_disjoint(&mut body, &spike).unwrap();
+    body.merge_all_solids().unwrap();
+    let found = passes(&Assembled::<f64>::of_solids(body), 1).remove(0).0;
+    let crosses = |e: &ValidationError| matches!(e, ValidationError::FaceThroughEdgeWedge { .. });
+    assert!(found.iter().any(crosses), "{found:?}");
+}
+
 /// **A part with an own pair that escalates and finds nothing is not
 /// clean**: its pairs are read in place, so the escalation reaches the
 /// gate's log at every copy, as with every pair read in place. The part

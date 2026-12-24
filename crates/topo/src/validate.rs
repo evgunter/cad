@@ -13642,8 +13642,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // finished (`Arrivals::carries`, at the run's one tolerance, the
         // gate's) the graft's tier 3 is theirs: carried, none of it
         // derived again. Otherwise it is derived.
-        let parts = arrivals.parts.clone();
-        let (arrivals, kept) = arrivals.into_parts();
+        let (arrivals, parts, kept) = arrivals.into_parts();
         let kept = match kept {
             Some(kept) => crate::finish::KeptTier3 {
                 sign: std::sync::Arc::new(Self::carried(&body, band, tol, &kept.sign)),

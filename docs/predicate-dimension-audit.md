@@ -2864,9 +2864,9 @@ Flagged, NOT fixed here (dispositions):
   `topo` `loop_winding::turn_rows::the_record_holds_the_turn_once`.
 
 - **F66** (added by PERF's own-pairs unit)
-  `topo/src/census.rs` `OwnPairs`: the pair sweeps over the pairs of
-  cells inside one arrival of a `⊔`. Every row keeps its own dimension.
-  What this row argues is why the search is off the log:
+  `topo/src/census.rs` `OwnPairs`: the pair sweeps (`sweep_pairs`) over
+  the pairs of cells inside one arrival of a `⊔`. Every row keeps its own
+  dimension. What this row argues is why the search is off the log:
   - How many arrivals it reads is the scalar's. `f64` reads a part once
     for all its copies, and a box scalar reads every copy
     (`finish::Parts::shared`), so on the log the two lanes would part and
@@ -2879,12 +2879,17 @@ Flagged, NOT fixed here (dispositions):
     parts from it.
   - A box scalar's definite verdict holds at every point of its box, the
     witness's among them, so where both lanes call an arrival clean they
-    decided its pairs alike.
+    decided its pairs alike. This is up to the rounding of a placement:
+    the first copy is the one read, and a gap within an ulp or so of a
+    band's edge can be decided differently where another copy stands.
 
-  **Carried as `k_stats::unlogged("F66", ..)`**. Not a `decide_flagged`
-  site; `LEDGER_FLAGGED_SITES` does not move. Rows: `topo`
-  `census::own_pairs_rows::the_gates_log_is_one_at_f64_and_interval`, its
-  twin at `Sym`, and
+  **Carried by two things.** Each pair's decisions are held off by the
+  bracket that `census/pair_reads.rs` `PairReads::pair` opens for it. The
+  candidates that the box queries mark between pairs are held off by
+  `k_stats::unlogged("F66", ..)` around the whole search. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `topo` `census::own_pairs_rows::the_gates_log_is_one_at_f64_and_interval`,
+  its twin at `Sym`, and
   `editor-core/tests/onehome_switch_parity_interval.rs`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by

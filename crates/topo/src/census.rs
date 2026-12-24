@@ -1053,8 +1053,8 @@ fn marked(list: &[bool], arrival: Option<u32>) -> bool {
 /// once for each part however many copies of it arrived, and once however
 /// many passes the census makes ([`record_at_rest`]).
 ///
-/// What a part's own cells say of each other is the same wherever the
-/// part stands (`[one-way.places]`), and no record the census mints is
+/// What a part's own cells say of each other is a fact of the part, which
+/// a rigid motion keeps (`[one-way.places]`), and no record the census mints is
 /// inside one arrival, so neither another copy nor another pass reads
 /// them differently. No gate of the part has read them: a body's finish
 /// confirms the records it is handed and searches for no other meeting
@@ -1065,11 +1065,18 @@ fn marked(list: &[bool], arrival: Option<u32>) -> bool {
 /// pairs by; one that is not clean is read in place, at every copy and
 /// every pass, since a finding names the copy's own cells.
 ///
-/// The search is off the log ([`k_stats::unlogged`](geom_core::k_stats::unlogged),
-/// ledger row F66), because how many arrivals it reads is the scalar's
-/// ([`crate::finish::Arrivals`]). What it holds off is definite verdicts
-/// that found nothing; whatever found or escalated is logged where it is
-/// read in place.
+/// **Exactly the same only up to rounding.** They are read where the first
+/// copy stands, and placing a copy rounds its coordinates by an ulp or so.
+/// Where a part's own gap lies that close to an edge of the band, two
+/// copies of it can be decided differently, each a decision about one
+/// shape; there the first copy's stands for all.
+///
+/// The search is off the log (ledger row F66), because how many arrivals it
+/// reads is the scalar's ([`crate::finish::Parts`]): each pair's decisions
+/// by [`PairReads::pair`], and the candidates the box queries mark by
+/// [`k_stats::unlogged`](geom_core::k_stats::unlogged) around them all. What
+/// is held off is definite verdicts that found nothing; whatever found or
+/// escalated is logged where it is read in place.
 pub(crate) struct OwnPairs<'a> {
     /// The arrival each solid came by.
     by_solid: &'a std::collections::BTreeMap<crate::SolidKey, u32>,
@@ -1096,7 +1103,7 @@ impl<'a> OwnPairs<'a> {
     #[allow(clippy::too_many_arguments)] // the sweeps' own inputs
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F66): definite verdicts of pairs that found nothing; any other pair is read again, on the log"
+        reason = "reader door, dropped (ledger row F66): the box queries' marks; each pair's decisions are held off by its own bracket (`PairReads::pair`)"
     )]
     fn clean<T: crate::props::AtRestPolicy>(
         &mut self,
@@ -1112,26 +1119,13 @@ impl<'a> OwnPairs<'a> {
         }
         let firsts = (0u32..).zip(self.part).map(|(k, &first)| k == first);
         cands.reads = PairScope::Own(firsts.collect());
-        let mut pass = UnreadPass {
-            unclean: Some(Vec::new()),
-            ..UnreadPass::default()
-        };
+        let mut reads = PairReads::noting();
         geom_core::k_stats::unlogged("F66", || {
-            sweep_pairs(
-                body,
-                geo,
-                declared,
-                band,
-                cands,
-                &mut pass,
-                trace,
-                &mut Vec::new(),
-            );
+            sweep_pairs(body, geo, declared, band, cands, &mut reads, trace);
         });
-        let unclean: BTreeSet<u32> = pass
-            .unclean
+        let unclean: BTreeSet<u32> = reads
+            .unclean()
             .into_iter()
-            .flatten()
             .filter_map(|cell| self.arrival_of(body, cell))
             .collect();
         let clean: Vec<bool> = self.part.iter().map(|k| !unclean.contains(k)).collect();
@@ -1421,7 +1415,6 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
     own: Option<&mut OwnPairs<'_>>,
     mut trace: Option<&mut CensusTrace>,
 ) -> Vec<ValidationError> {
-    let mut errors = Vec::new();
     let geo = snapshot(body);
     let mut declared = Declared::index(&geo, contacts);
     let mut cands = Candidates::build(body, &geo, band, strategy, plant);
@@ -1449,17 +1442,17 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         );
         cands.reads = PairScope::AllButOwn(clean);
     }
-    let mut pass = UnreadPass::default();
+    let mut reads = PairReads::reporting();
     sweep_pairs(
         body,
         &geo,
         &declared,
         band,
         &cands,
-        &mut pass,
+        &mut reads,
         trace.as_deref_mut(),
-        &mut errors,
     );
+    let (mut errors, mut pass) = reads.into_findings();
     drop_shadows(body, &geo, band, &mut pass, &mut errors);
     report_found_pairs(&found.opposed, &declared, &mut errors);
     sweep_conformal_patches(body, &geo, &declared, band, region, &mut errors);
@@ -1500,9 +1493,8 @@ fn sweep_pairs<T: crate::props::AtRestPolicy>(
     declared: &Declared,
     band: Band,
     cands: &Candidates,
-    pass: &mut UnreadPass,
+    reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
-    errors: &mut Vec<ValidationError>,
 ) {
     sweep_vertex_vertex(
         body,
@@ -1510,9 +1502,8 @@ fn sweep_pairs<T: crate::props::AtRestPolicy>(
         declared,
         band,
         cands,
-        pass,
+        reads,
         trace.as_deref_mut(),
-        errors,
     );
     sweep_vertex_edge(
         body,
@@ -1520,9 +1511,8 @@ fn sweep_pairs<T: crate::props::AtRestPolicy>(
         declared,
         band,
         cands,
-        pass,
+        reads,
         trace.as_deref_mut(),
-        errors,
     );
     sweep_vertex_curved_edge(
         body,
@@ -1530,9 +1520,8 @@ fn sweep_pairs<T: crate::props::AtRestPolicy>(
         declared,
         band,
         cands,
-        pass,
+        reads,
         trace.as_deref_mut(),
-        errors,
     );
     sweep_vertex_face(
         body,
@@ -1540,9 +1529,8 @@ fn sweep_pairs<T: crate::props::AtRestPolicy>(
         declared,
         band,
         cands,
-        pass,
+        reads,
         trace.as_deref_mut(),
-        errors,
     );
     sweep_edge_face(
         body,
@@ -1550,22 +1538,20 @@ fn sweep_pairs<T: crate::props::AtRestPolicy>(
         declared,
         band,
         cands,
-        pass,
+        reads,
         trace.as_deref_mut(),
-        errors,
     );
-    sweep_edge_in_curved_face(body, geo, band, cands, pass, errors);
+    sweep_edge_in_curved_face(body, geo, band, cands, reads);
     sweep_edge_edge(
         body,
         geo,
         declared,
         band,
         cands,
-        pass,
+        reads,
         trace.as_deref_mut(),
-        errors,
     );
-    sweep_curved_edge_edge(body, geo, declared, band, cands, pass, trace, errors);
+    sweep_curved_edge_edge(body, geo, declared, band, cands, reads, trace);
 }
 
 /// **The aligned pairs whose area did not read that are their own
@@ -1741,20 +1727,19 @@ impl Declared {
     /// ([`unread_finding`]), pushed once per pair; a decided finding
     /// stands. Any other touch's escalations are held in `pass` for
     /// [`drop_shadows`]. `true` where the lane found anything.
-    #[allow(clippy::too_many_arguments)] // the touch, its two sides, the lane and the run's state
     fn absorb<X: AsRef<[FaceKey]>, Y: AsRef<[FaceKey]>>(
         &self,
-        pass: &mut UnreadPass,
+        reads: &mut PairReads,
         (p, q): (EntityId, EntityId),
         sides: impl FnOnce() -> (X, Y),
-        errors: &mut Vec<ValidationError>,
         lane: impl FnOnce(&mut Vec<ValidationError>),
     ) -> bool {
-        pass.noting(p, |pass| self.absorbed(pass, (p, q), sides, errors, lane))
+        reads.pair(p, |errors, pass| {
+            self.absorbed(pass, (p, q), sides, errors, lane);
+        })
     }
 
     /// [`Self::absorb`]'s one body.
-    #[allow(clippy::too_many_arguments)] // as `absorb`
     fn absorbed<X: AsRef<[FaceKey]>, Y: AsRef<[FaceKey]>>(
         &self,
         pass: &mut UnreadPass,
@@ -1762,23 +1747,18 @@ impl Declared {
         sides: impl FnOnce() -> (X, Y),
         errors: &mut Vec<ValidationError>,
         lane: impl FnOnce(&mut Vec<ValidationError>),
-    ) -> bool {
+    ) {
         if self.unread.is_empty() {
-            let before = errors.len();
-            lane(errors);
-            return errors.len() > before;
+            return lane(errors);
         }
         let mut found = Vec::new();
         lane(&mut found);
-        if found.is_empty() {
-            return false;
-        }
         let (escalated, decided): (Vec<_>, Vec<_>) = found
             .into_iter()
             .partition(|e| matches!(e, ValidationError::CensusEscalated { .. }));
         errors.extend(decided);
         if escalated.is_empty() {
-            return true;
+            return;
         }
         let (x, y) = sides();
         // A touch two unread pairs name is the one that may hide an
@@ -1804,7 +1784,6 @@ impl Declared {
             }
             None => pass.held.extend(escalated.into_iter().map(|e| ((p, q), e))),
         }
-        true
     }
 
     /// **Whether a confirmed pair holds a touch where it lies**
@@ -1998,29 +1977,6 @@ struct UnreadPass {
     /// The escalations of every other touch, each with its two cells,
     /// held for [`drop_shadows`].
     held: Vec<((EntityId, EntityId), ValidationError)>,
-    /// Where the sweeps read the arrivals' own pairs ([`OwnPairs`]): a
-    /// cell of each pair that found something or escalated.
-    unclean: Option<Vec<EntityId>>,
-}
-
-impl UnreadPass {
-    /// **One pair's reading**, `cell` one of its two, noted in
-    /// [`Self::unclean`] where that is kept. `read` answers whether it
-    /// found anything.
-    fn noting(&mut self, cell: EntityId, read: impl FnOnce(&mut Self) -> bool) -> bool {
-        if self.unclean.is_none() {
-            return read(self);
-        }
-        let scope = geom_core::k_stats::Bracket::open();
-        let found = read(self);
-        let undecided = !scope.finish().escalations.is_empty();
-        if (found || undecided)
-            && let Some(unclean) = &mut self.unclean
-        {
-            unclean.push(cell);
-        }
-        found
-    }
 }
 
 /// **An escalation an unread pair's finding already stands for**, dropped
@@ -3961,25 +3917,23 @@ fn gap_zero_reading<N: geom_core::decision::Names, T: Decide>(
 
 /// Census pass 1: vertex–vertex coincidence (candidate pairs, arena
 /// order).
-#[allow(clippy::too_many_arguments)] // the sweep's inputs, the unread pairs' pass state and its outputs
+#[allow(clippy::too_many_arguments)] // the sweep's inputs and what it hands back
 fn sweep_vertex_vertex<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
     cands: &Candidates,
-    pass: &mut UnreadPass,
+    reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
-    errors: &mut Vec<ValidationError>,
 ) {
     for (i, &(ka, pa)) in geo.verts.iter().enumerate() {
         for j in cands.meeting_later(VERTEX_VERTEX, &cands.trees.verts, i) {
             let &(kb, pb) = candidate(&geo.verts, j);
             let found = declared.absorb(
-                pass,
+                reads,
                 (EntityId::Vertex(ka), EntityId::Vertex(kb)),
                 || (geo.faces_of(ka), geo.faces_of(kb)),
-                errors,
                 |errors| pair_vertex_vertex(body, geo, declared, band, (ka, pa), (kb, pb), errors),
             );
             if let Some(t) = trace.as_deref_mut() {
@@ -4037,16 +3991,15 @@ fn pair_vertex_vertex<T: geom_brep::ScalarLanes>(
 /// Census pass 2: vertex on an edge's **interior** — backed by its
 /// `(vertex, edge)` record or the face rung (module docs, D4), and
 /// otherwise a hard finding.
-#[allow(clippy::too_many_arguments)] // the sweep's inputs, the unread pairs' pass state and its outputs
+#[allow(clippy::too_many_arguments)] // the sweep's inputs and what it hands back
 fn sweep_vertex_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
     cands: &Candidates,
-    pass: &mut UnreadPass,
+    reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
-    errors: &mut Vec<ValidationError>,
 ) {
     for (i, &(vk, q)) in geo.verts.iter().enumerate() {
         for j in cands.meeting(VERTEX_EDGE, (&cands.trees.verts, i), &cands.trees.edges) {
@@ -4055,10 +4008,9 @@ fn sweep_vertex_edge<T: geom_brep::ScalarLanes>(
                 continue; // structural adjacency
             }
             let found = declared.absorb(
-                pass,
+                reads,
                 (EntityId::Vertex(vk), EntityId::Edge(e.key)),
                 || (geo.faces_of(vk), [e.f_plus, e.f_minus]),
-                errors,
                 |errors| pair_vertex_edge(body, geo, declared, band, (vk, q), e, errors),
             );
             if let Some(t) = trace.as_deref_mut() {
@@ -4115,16 +4067,15 @@ fn pair_vertex_edge<T: geom_brep::ScalarLanes>(
 /// the span's pieces all clear ([`curved::may_rest_on`]) is passed by
 /// with no decision pushed, so an edge the reading would refuse is
 /// refused only for a vertex that reaches it.
-#[allow(clippy::too_many_arguments)] // the sweep's inputs, the unread pairs' pass state and its outputs
+#[allow(clippy::too_many_arguments)] // the sweep's inputs and what it hands back
 fn sweep_vertex_curved_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
     cands: &Candidates,
-    pass: &mut UnreadPass,
+    reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
-    errors: &mut Vec<ValidationError>,
 ) {
     // Each curved edge's ends and sides. `Candidates::build` boxed every
     // one through `edge_box`, which panics on a link that does not
@@ -4157,10 +4108,9 @@ fn sweep_vertex_curved_edge<T: geom_brep::ScalarLanes>(
                 continue; // structural adjacency
             }
             let found = declared.absorb(
-                pass,
+                reads,
                 (EntityId::Vertex(vk), EntityId::Edge(ek)),
                 || (geo.faces_of(vk), [sides.0, sides.1]),
-                errors,
                 |errors| {
                     pair_vertex_curved_edge(
                         body,
@@ -4419,16 +4369,15 @@ fn read_containment<V>(
 
 /// Census pass 3: vertex on a face's **interior** (strictly inside the
 /// region — boundary coincidences are pass-1/2 findings).
-#[allow(clippy::too_many_arguments)] // the sweep's inputs, the unread pairs' pass state and its outputs
+#[allow(clippy::too_many_arguments)] // the sweep's inputs and what it hands back
 fn sweep_vertex_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
     cands: &Candidates,
-    pass: &mut UnreadPass,
+    reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
-    errors: &mut Vec<ValidationError>,
 ) {
     for (i, &(vk, q)) in geo.verts.iter().enumerate() {
         for j in cands.meeting(VERTEX_FACE, (&cands.trees.verts, i), &cands.trees.faces) {
@@ -4437,10 +4386,9 @@ fn sweep_vertex_face<T: geom_brep::ScalarLanes>(
                 continue; // structural adjacency
             }
             let found = declared.absorb(
-                pass,
+                reads,
                 (EntityId::Vertex(vk), EntityId::Face(f.key)),
                 || (geo.faces_of(vk), [f.key]),
-                errors,
                 |errors| pair_vertex_face(body, geo, declared, band, (vk, q), f, errors),
             );
             if let Some(t) = trace.as_deref_mut() {
@@ -4710,9 +4658,8 @@ fn sweep_edge_face<T: crate::props::AtRestPolicy>(
     declared: &Declared,
     band: Band,
     cands: &Candidates,
-    pass: &mut UnreadPass,
+    reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
-    errors: &mut Vec<ValidationError>,
 ) {
     for (i, e) in geo.edges.iter().enumerate() {
         for j in cands.meeting(EDGE_FACE, (&cands.trees.edges, i), &cands.trees.faces) {
@@ -4721,10 +4668,9 @@ fn sweep_edge_face<T: crate::props::AtRestPolicy>(
                 continue; // structural adjacency
             }
             let found = declared.absorb(
-                pass,
+                reads,
                 (EntityId::Edge(e.key), EntityId::Face(f.key)),
                 || ([e.f_plus, e.f_minus], [f.key]),
-                errors,
                 |errors| pair_edge_face(body, geo, declared, band, e, f, errors),
             );
             if let Some(t) = trace.as_deref_mut() {
@@ -5608,8 +5554,7 @@ fn sweep_edge_in_curved_face<T: crate::props::AtRestPolicy>(
     geo: &Geo<T>,
     band: Band,
     cands: &Candidates,
-    pass: &mut UnreadPass,
-    errors: &mut Vec<ValidationError>,
+    reads: &mut PairReads,
 ) {
     if geo.curved_faces.is_empty() {
         return;
@@ -5632,10 +5577,15 @@ fn sweep_edge_in_curved_face<T: crate::props::AtRestPolicy>(
                 Some(Ok(surface)) => surface,
                 _ => continue,
             };
-            pass.noting(EntityId::Edge(e.key), |_| {
-                let before = errors.len();
-                match line_on_quadric_carrier(surface, e.p0, e.p1, CensusRead::CurvedResidual, band)
-                {
+            reads.pair(
+                EntityId::Edge(e.key),
+                |errors, _| match line_on_quadric_carrier(
+                    surface,
+                    e.p0,
+                    e.p1,
+                    CensusRead::CurvedResidual,
+                    band,
+                ) {
                     Some(Ok(true)) => {
                         for span in runs_past_shared_ends(body, geo, e, f, band, errors) {
                             errors.extend(edge_in_face_finding(body, geo, e, f, span, band));
@@ -5643,9 +5593,8 @@ fn sweep_edge_in_curved_face<T: crate::props::AtRestPolicy>(
                     }
                     None | Some(Ok(false)) => {}
                     Some(Err(cause)) => errors.push(ValidationError::CensusEscalated { cause }),
-                }
-                errors.len() > before
-            });
+                },
+            );
         }
     }
 }
@@ -7347,18 +7296,16 @@ fn sweep_edge_edge<T: geom_brep::ScalarLanes>(
     declared: &Declared,
     band: Band,
     cands: &Candidates,
-    pass: &mut UnreadPass,
+    reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
-    errors: &mut Vec<ValidationError>,
 ) {
     for (i, ea) in geo.edges.iter().enumerate() {
         for j in cands.meeting_later(EDGE_EDGE, &cands.trees.edges, i) {
             let eb = candidate(&geo.edges, j);
             let found = declared.absorb(
-                pass,
+                reads,
                 (EntityId::Edge(ea.key), EntityId::Edge(eb.key)),
                 || ([ea.f_plus, ea.f_minus], [eb.f_plus, eb.f_minus]),
-                errors,
                 |errors| pair_edge_edge(body, geo, declared, band, ea, eb, errors),
             );
             if let Some(t) = trace.as_deref_mut() {
@@ -7482,16 +7429,15 @@ fn ee_meeting<T: Decide>(
 /// at an end of either edge is theirs too, and it takes its whole
 /// stretch. Edges sharing a vertex are read like any pair: their meeting
 /// there is at an end of both.
-#[allow(clippy::too_many_arguments)] // the sweep's inputs, the unread pairs' pass state and its outputs
+#[allow(clippy::too_many_arguments)] // the sweep's inputs and what it hands back
 fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
     band: Band,
     cands: &Candidates,
-    pass: &mut UnreadPass,
+    reads: &mut PairReads,
     mut trace: Option<&mut CensusTrace>,
-    errors: &mut Vec<ValidationError>,
 ) {
     // Each edge's sides. `edge_sides` refuses only a dangling key, and
     // the curved candidates are the body's own live keys.
@@ -7528,10 +7474,9 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
             );
         for (b, sides_b) in others {
             let found = declared.absorb(
-                pass,
+                reads,
                 (EntityId::Edge(a), EntityId::Edge(b)),
                 || ([sides_a.0, sides_a.1], [sides_b.0, sides_b.1]),
-                errors,
                 |errors| {
                     pair_curved_edge_edge(
                         body,
@@ -10909,6 +10854,7 @@ enum Recorded {
 mod confirm_only;
 mod curved;
 pub(crate) use curved::{meet_unlogged, meet_unlogged_past, meeting_unread};
+use pair_reads::PairReads;
 mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
@@ -10923,6 +10869,7 @@ mod depth_gap_fuzz;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;
+mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
 
@@ -17306,14 +17253,12 @@ mod tests {
             witness: "(0, 0, 0)".to_owned(),
             margin: None,
         };
-        let mut pass = UnreadPass::default();
-        let mut errors = Vec::new();
+        let mut reads = PairReads::reporting();
         let cells = (EntityId::Edge(edge.key), EntityId::Face(fb));
         let found = declared.absorb(
-            &mut pass,
+            &mut reads,
             cells,
             || ([fa], [fb]),
-            &mut errors,
             |out| {
                 out.push(pierce.clone());
                 out.push(escalation(CensusRead::EdgeFace.erased()));
@@ -17322,14 +17267,14 @@ mod tests {
         assert!(found, "the lane found something");
         let again = (EntityId::Vertex(edge.v0), EntityId::Face(fb));
         declared.absorb(
-            &mut pass,
+            &mut reads,
             again,
             || ([fa], [fb]),
-            &mut errors,
             |out| {
                 out.push(escalation(CensusRead::VertexFace.erased()));
             },
         );
+        let (errors, pass) = reads.into_findings();
         assert_eq!(errors, vec![pierce, unread_finding(&pair)]);
         assert_eq!(pass.answered.len(), 2, "{:?}", pass.answered);
     }
@@ -17367,16 +17312,15 @@ mod tests {
                 read: UnreadOf::Carrier,
             };
             declared.add_unread(&[thin, may.clone()]);
-            let mut pass = UnreadPass::default();
-            let mut errors = Vec::new();
+            let mut reads = PairReads::reporting();
             let v = geo.verts[0].0;
             declared.absorb(
-                &mut pass,
+                &mut reads,
                 (EntityId::Vertex(v), EntityId::Face(fb)),
                 || ([first, second], [fb]),
-                &mut errors,
                 |out| out.push(escalation(CensusRead::VertexFace.erased())),
             );
+            let (errors, _) = reads.into_findings();
             assert_eq!(errors, vec![unread_finding(&may)], "{first:?} first");
         }
     }
@@ -17483,7 +17427,6 @@ mod tests {
                     escalation(CensusRead::PierceHeight.erased()),
                 ),
             ],
-            unclean: None,
         };
         let mut errors = Vec::new();
         drop_shadows(&body, &geo, band(), &mut pass, &mut errors);
@@ -17532,7 +17475,6 @@ mod tests {
                 (EntityId::Edge(wall_bottom), EntityId::Edge(base_edge)),
                 escalation(CensusRead::PierceLever.erased()),
             )],
-            unclean: None,
         };
         let mut errors = Vec::new();
         drop_shadows(&body, &geo, band(), &mut pass, &mut errors);

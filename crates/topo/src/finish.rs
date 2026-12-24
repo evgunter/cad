@@ -156,6 +156,10 @@ pub(crate) enum KeptArrivals<T: AtRestPolicy> {
 /// Read at a scalar that keeps no record of what it did not have to
 /// decide ([`Self::shared`]); elsewhere every arrival is a part of its
 /// own.
+///
+/// Whether the part's own pairs are clean is each gate's reading, and is
+/// not kept beside the part's verdict: what a gate then read, and counted,
+/// would turn on which thread's gate asked first.
 #[derive(Clone)]
 pub(crate) struct Parts<T: AtRestPolicy> {
     /// By arrival, the first arrival of the same part.
@@ -203,7 +207,8 @@ impl<T: AtRestPolicy> Parts<T> {
     /// recording scalar, whose samples are its purpose
     /// ([`Real::same_value`]).
     fn shared() -> bool {
-        !T::TAKE_FINISHES && T::zero().same_value(T::zero())
+        let is_a_record = !T::zero().same_value(T::zero());
+        !T::TAKE_FINISHES && !is_a_record
     }
 
     /// The next arrival, whose finished body's verdict is `verdict`:
@@ -236,20 +241,22 @@ impl<T: AtRestPolicy> Arrivals<T> {
         matches!(self.kept, KeptArrivals::Kept(_))
     }
 
-    /// **These given up to the gate**: the arrival map, and the graft's
-    /// verdict where [`Self::carries`] holds (`None` where the gate
-    /// derives).
+    /// **These given up to the gate**: the arrival map, which arrivals are
+    /// copies of one part, and the graft's verdict where [`Self::carries`]
+    /// holds (`None` where the gate derives).
+    #[allow(clippy::type_complexity)] // three things the gate reads apart
     pub(crate) fn into_parts(
         self,
     ) -> (
         Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
+        Parts<T>,
         Option<KeptTier3<T>>,
     ) {
         let carried = match self.kept {
             KeptArrivals::Kept(kept) => Some(kept),
             KeptArrivals::Empty | KeptArrivals::Derived => None,
         };
-        (self.by_solid, carried)
+        (self.by_solid, self.parts, carried)
     }
 
     /// **These, about `source`'s image under `iso`**: the arrival map is
