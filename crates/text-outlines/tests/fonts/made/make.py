@@ -166,7 +166,7 @@ BLANK = "\u00ad\u034f\u061c\u115f\u17b4\u180e\u200b\u202a\u2060\u2800"
 BLANK += "\u3164\ufe0f\ufeff\uffa0\ufff0\U0001bca0\U0001d159\U0001d173\U000e0001"
 
 
-def postscript(name, matrix):
+def postscript(name, matrix, capitals=0):
     """A PostScript font whose `a` stands between whole units, and whose space
     stands for each character that may be blank as well."""
     font = FontBuilder(1000, isTTF=False)
@@ -189,15 +189,15 @@ def postscript(name, matrix):
     # `H` is so wide that a hundred of them pass 2^21 units.
     widths = {glyph: 30_000 if glyph == "H" else 600 for glyph in glyphs}
     font.setupHorizontalMetrics({glyph: (width, 0) for glyph, width in widths.items()})
-    finish(font, name)
+    finish(font, name, capitals)
     font.save(HERE / f"{name.lower()}.otf")
 
 
-def finish(font, name):
+def finish(font, name, capitals=0):
     font.setupHorizontalHeader(ascent=800, descent=-200)
     font.setupNameTable({"familyName": f"Made {name}", "styleName": "Regular"})
-    # No height for a capital is stated.
-    font.setupOS2(sCapHeight=0)
+    # Zero states no height for a capital.
+    font.setupOS2(sCapHeight=capitals)
     font.setupPost()
     font.updateHead(**HEAD)
     font.font.recalcTimestamp = False
@@ -207,8 +207,9 @@ def main():
     rules()
     postscript("Fractions", [0.001, 0, 0, 0.001, 0, 0])
     postscript("Slanted", [0.001, 0, 0.00025, 0.001, 0, 0])
-    # A slant that no fraction coarser than 2^-32 says.
-    postscript("Fine", [0.001, 0, 0.00033, 0.001, 0, 0])
+    # A slant that no fraction coarser than 2^-32 says, and a stated height
+    # that is not the top of its `H`.
+    postscript("Fine", [0.001, 0, 0.00033, 0.001, 0, 0], capitals=650)
 
 
 if __name__ == "__main__":

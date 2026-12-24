@@ -135,7 +135,8 @@ fn each_script_is_shaped_by_its_own_rules() {
 }
 
 #[test]
-fn capitals_are_as_high_as_the_h_where_the_font_does_not_say() {
+fn capitals_are_as_high_as_the_font_says_or_else_as_its_h() {
+    assert_eq!(read(FINE, "a").unwrap().capital_height, Some(650.0));
     assert_eq!(line("a").capital_height, Some(700.0));
     assert_eq!(read(super::ARABIC, "س").unwrap().capital_height, None);
 }
