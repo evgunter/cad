@@ -294,7 +294,7 @@ impl core::fmt::Display for BlendFitError {
                 write!(
                     f,
                     "the blend's fit reached its limit of {limit} stations{}",
-                    if limit == BLEND_FIT_WORK {
+                    if *limit == BLEND_FIT_WORK {
                         " over all its rounds"
                     } else {
                         ""
