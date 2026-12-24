@@ -1,5 +1,5 @@
 //! **The points a contact finding is placed by**
-//! ([`topo::census_contact_points`]): every point two edges cross at and
+//! ([`topo::ContactPlaces`]): every point two edges cross at and
 //! not the one the finding is witnessed at, and the middle of a run along
 //! a ruling.
 
@@ -10,6 +10,7 @@ use core::f64::consts::FRAC_PI_6;
 use geom_core::{Band, Point2, Point3, Tol};
 use topo::{Body, CensusContact, EdgeKey, ValidationError};
 
+use crate::common::cone_nappe::revolved;
 use crate::common::operands::three_arc_cylinder;
 
 /// A cylinder of 0.5 about `z`, `z` from 0 to 1, its three rulings at 30,
@@ -28,7 +29,9 @@ fn placed(body: &Body<f64>, contact: CensusContact) -> Option<Vec<Point3<f64>>> 
         witness: String::new(),
         margin: None,
     };
-    topo::census_contact_points(body, &finding, Band::linear(Tol::witness()).unwrap())
+    let band = Band::linear(Tol::witness()).unwrap();
+    let places = topo::ContactPlaces::new(body, band).of(&finding)?;
+    Some(places.into_iter().map(|place| place.point).collect())
 }
 
 /// The edge of `body` with an end within 1e-9 of each of `ends`.
@@ -99,4 +102,101 @@ fn a_ruling_in_a_face_is_placed_by_the_middle_of_its_run() {
         matches!(points[..], [p] if (p - q).norm() < 1e-9),
         "{points:?}"
     );
+}
+
+/// **A run that a cone shares with a cylinder is not placed**: the two
+/// are tangent along one ruling, and which lies inside the other can
+/// change along it, so its middle does not answer for the rest. Two
+/// cylinders along the same ruling are placed.
+#[test]
+fn a_ruling_a_cone_shares_with_a_cylinder_is_not_placed() {
+    let along = |x1: f64| {
+        let mut body = revolved(&[(0.0, 0.0), (0.5, 0.0), (x1, 1.0), (0.0, 1.0)]);
+        let lean = topo::transform_rigid(
+            &revolved(&[(0.0, 0.0), (0.5, 0.0), (0.5, 1.0), (0.0, 1.0)]),
+            &geom_core::RigidMotion::rotation_about_normalized_axis(
+                Point3::new(0.5, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                (0.5 - x1).atan(),
+            )
+            .unwrap(),
+        )
+        .expect("the cylinder leans");
+        topo::graft_disjoint(&mut body, &lean).expect("the cylinder grafts");
+        let rulings: Vec<EdgeKey> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (v, w) = body.edge_vertices(e).unwrap();
+                let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                let (p, q) = (at(v), at(w));
+                // From the shared foot, up.
+                (p - Point3::new(0.5, 0.0, 0.0))
+                    .norm()
+                    .min((q - Point3::new(0.5, 0.0, 0.0)).norm())
+                    < 1e-9
+                    && (p.y - q.y).abs() > 0.5
+            })
+            .collect();
+        let [a, b] = rulings[..] else {
+            panic!("a ruling of each: {rulings:?}");
+        };
+        placed(&body, CensusContact::EdgeEdgeOverlap { a, b })
+    };
+    assert_eq!(along(0.6).map(|p| p.len()), None, "a cone and a cylinder");
+    assert_eq!(along(0.5).map(|p| p.len()), Some(1), "two cylinders");
+}
+
+/// **A touch at a pinch is not placed**: two blocks that meet along one
+/// upright line, bridged into one solid, hold two edges on the line, and
+/// neither says which block the touch is of. The same tool across an edge
+/// that stands alone is placed.
+///
+/// *Breaks if* an edge is read as one wedge of material without asking
+/// what else of its solid is there.
+#[test]
+fn a_touch_at_a_pinched_line_is_not_placed() {
+    let tol = Tol::witness();
+    let brick = |x, y, z| {
+        let body: Body<f64> = sweep::test_support::brick(x, y, z, tol);
+        sweep::test_support::at_rest(&body, tol)
+    };
+    let joined = |a: &topo::AtRestBody<f64>, b: &topo::AtRestBody<f64>| match topo::union(a, b, tol)
+        .expect("the two unite")
+    {
+        topo::BooleanResult::Body(out) => out.body,
+        topo::BooleanResult::Empty => panic!("a union of blocks is not empty"),
+    };
+    let near = brick((0.0, 1.0), (0.0, 1.0), (0.0, 2.0));
+    let bridge = brick((0.0, 2.0), (0.0, 2.0), (1.5, 2.0));
+    let far = brick((1.0, 2.0), (1.0, 2.0), (0.0, 2.0));
+    let pinched = joined(&joined(&near, &bridge), &far).into_body();
+    assert_eq!(pinched.solids().count(), 1, "one solid");
+    // The upright edges about `(x, 1)` at half height, and what places a
+    // tool's edge crossing the first of them.
+    let crossed = |x: f64| {
+        let mut body = pinched.clone();
+        let tool: Body<f64> =
+            sweep::test_support::brick((x - 0.4, x + 0.4), (1.0, 1.2), (0.5, 0.7), tol);
+        topo::graft_disjoint(&mut body, &tool).expect("the tool grafts");
+        let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+        let on = |p: Point3<f64>| (p.x - x).abs() < 1e-9 && (p.y - 1.0).abs() < 1e-9;
+        let upright: Vec<EdgeKey> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (v, w) = body.edge_vertices(e).unwrap();
+                on(at(v)) && on(at(w)) && at(v).z.min(at(w).z) < 0.5
+            })
+            .collect();
+        let b = edge_between(&body, [[x - 0.4, 1.0, 0.5], [x + 0.4, 1.0, 0.5]]);
+        let crossing = CensusContact::EdgeEdgeCross {
+            a: upright[0],
+            b,
+            side: None,
+        };
+        (upright.len(), placed(&body, crossing).map(|p| p.len()))
+    };
+    assert_eq!(crossed(1.0), (2, None), "two edges on the pinched line");
+    assert_eq!(crossed(2.0), (1, Some(1)), "one edge that stands alone");
 }

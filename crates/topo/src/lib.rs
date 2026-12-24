@@ -1832,10 +1832,10 @@ pub use boolean::{
 // The census's idealized/realized pair (its `Candidates`): the
 // vocabulary always, the door on the boolean sweep's terms.
 pub use census::{
-    CensusStrategy, CensusTrace, FlushAtRest, RecordedAtRest, census_cell_solid,
-    census_contact_points, census_contact_row, census_entity_solid, census_finding_solids,
-    census_interference_solids, census_rest_decision, census_uncleared_solids, line_segments_meet,
-    line_segments_overlap, record_at_rest, with_flush_findings,
+    CensusStrategy, CensusTrace, ContactPlace, ContactPlaces, FlushAtRest, RecordedAtRest,
+    census_cell_solid, census_contact_row, census_entity_solid, census_finding_solids,
+    census_interference_solids, census_rest_decision, census_uncleared_solids, faces_bounded_at,
+    line_segments_meet, line_segments_overlap, record_at_rest, with_flush_findings,
 };
 #[cfg(feature = "sweep-testing")]
 pub use census::{census_traces, census_traces_planted};

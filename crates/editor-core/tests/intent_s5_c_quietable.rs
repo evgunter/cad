@@ -903,18 +903,35 @@ fn a_seam_crossing_a_real_edge_leaves_the_fit_quietable() {
 /// sunk into the plate. The rod's seam is turned to the azimuth where its
 /// wall enters the top, so the whole seam lies in the top and its two ends
 /// stand on it, and off it; a `Gap` between the top and the foot's
-/// underside quiets both.
+/// underside quiets both. So it is for a rod whose wall is one face, on
+/// both sides of its seam. One whose wall is two halves is loud today
+/// where their joint lies in the top: the touches are the overlap's, but
+/// the census leaves the half above the top undecided against it, and
+/// that half bounds no overlap
+/// (`work/atrest/an-undecided-half-wall-off-the-overlap-keeps-a-fit-loud.md`).
+/// A fix turns that verdict to `true`.
 #[test]
 fn a_seam_lying_in_a_face_leaves_the_fit_quietable() {
-    let at = |turn: f64| {
+    let at = |turn: f64, halved: bool| {
         let doc = ProfileDoc::empty_derived("s5c-q-seam-lies", Tol::witness());
         let (doc, block) = prism(doc, vec![outline(1.0)], 1.0);
         let foot = vec![(-0.05, -0.3), (0.05, -0.3), (0.05, 0.3), (-0.05, 0.3)];
         let (doc, foot) = prism(doc, crate::fixture::desc(vec![foot]).loops, 0.3);
-        let (doc, rod) = spun(doc, &[(0.0, -0.5), (0.2, -0.5), (0.2, 0.5), (0.0, 0.5)]);
-        let turned = about_y(std::f64::consts::FRAC_PI_6 + turn, [0.0, 0.0, 0.35]);
+        let turn = std::f64::consts::FRAC_PI_6 + turn;
+        let (doc, rod, stood) = if halved {
+            let (doc, rod) = prism(doc, vec![circle(0.0, 0.0, 0.2)], 1.0);
+            let (s, c) = turn.sin_cos();
+            let lying = Frame {
+                columns: [[c, 0.0, -s], [-s, 0.0, -c], [0.0, 1.0, 0.0]],
+                translation: [0.0, -0.5, 0.35],
+            };
+            (doc, rod, lying)
+        } else {
+            let (doc, rod) = spun(doc, &[(0.0, -0.5), (0.2, -0.5), (0.2, 0.5), (0.0, 0.5)]);
+            (doc, rod, about_y(turn, [0.0, 0.0, 0.35]))
+        };
         let rod = editor_core::Operand::output(rod, 0);
-        let (doc, rod) = crate::fixture::against(doc, foot, rod, &turned);
+        let (doc, rod) = crate::fixture::against(doc, foot, rod, &stood);
         let (doc, footed) = insert(
             doc,
             Node::Union {
@@ -924,22 +941,19 @@ fn a_seam_lying_in_a_face_leaves_the_fit_quietable() {
         let (doc, _) = place(doc, block);
         in_world(doc, footed, &Frame::translation([0.0, 0.0, 0.75])).0
     };
-    let (lying, clear) = (at(0.0), at(1.0));
-    let touches = |doc: &ProfileDoc| {
-        findings(doc)
-            .iter()
-            .flat_map(|f| &f.evidence)
-            .filter_map(topo::census_contact_row)
-            .count()
-    };
-    assert_eq!(
-        touches(&lying),
-        3,
-        "the seam and its two ends touch the top"
-    );
-    assert_eq!(touches(&clear), 0, "turned, nothing touches it");
-    for (label, doc) in [("seam in the top", lying), ("seam off the top", clear)] {
-        assert!(carried(label, &doc).is_some(), "{label}: quietable");
+    for halved in [false, true] {
+        for (label, turn, touching) in [("in the top", 0.0, 3), ("off the top", 1.0, 0)] {
+            let label = format!("seam {label}, halved {halved}");
+            let doc = at(turn, halved);
+            let touches = findings(&doc)
+                .iter()
+                .flat_map(|f| &f.evidence)
+                .filter_map(topo::census_contact_row)
+                .count();
+            assert_eq!(touches, touching, "{label}: the seam and its ends");
+            let loud_today = halved && touching > 0;
+            assert_eq!(carried(&label, &doc).is_none(), loud_today, "{label}");
+        }
     }
 }
 
@@ -1008,8 +1022,8 @@ fn press_with_arm(arm: Arm) -> ProfileDoc {
 /// opposed pair bounds: that finding is loud and carries none, and the
 /// press beside it carries its own.
 ///
-/// *Breaks if* any two edges that cross are passed (the first row), or a
-/// crossing quiets the overlap that it bounds (the last).
+/// *Breaks if* any two edges that cross are passed (the first case), or a
+/// touch on one overlap keeps another's finding loud (the last).
 #[test]
 fn a_crossing_is_spoken_for_only_on_an_overlap() {
     let verdicts = |arm| {
@@ -1163,4 +1177,85 @@ fn a_tilted_press_fit_is_quiet_and_its_axes_are_decided_in_band() {
             }
         }
     }
+}
+
+/// A prism over the `(x, z)` polygon `points`, 0.6 long; [`upright`]
+/// stands it with its length along `y`, from -0.3 to 0.3.
+fn section(doc: ProfileDoc, points: &[(f64, f64)]) -> (ProfileDoc, RecipeNodeId) {
+    let points = points.iter().rev().map(|&(x, z)| (x, -z)).collect();
+    prism(doc, crate::fixture::desc(vec![points]).loops, 0.6)
+}
+
+/// Where [`section`]'s prism stands.
+fn upright() -> Frame {
+    Frame {
+        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]],
+        translation: [0.0, -0.3, 0.0],
+    }
+}
+
+/// **A touch on the overlap's edge that is no part of it keeps the
+/// finding loud.** One part is a foot sunk 0.1 into a plate and, beside
+/// it, a wedge whose edge rests on the plate's top along the line where
+/// the foot's side enters it. A bridge over both makes the part one
+/// pinched solid; without it the part is two. The wedge stands wholly
+/// above the top, and none of its faces bounds the overlap (D10
+/// `[assertions]`: "a touch of cells bounding those"), so a `Gap` between
+/// the top and the foot's underside says nothing of its contact.
+///
+/// *Breaks if* a touch is placed by its points alone, whatever cells it
+/// is of.
+#[test]
+fn a_wedge_resting_beside_a_sunk_foot_keeps_it_loud() {
+    for bridged in [false, true] {
+        let doc = ProfileDoc::empty_derived("s5c-q-wedge", Tol::witness());
+        let (doc, plate) = prism(doc, vec![outline(1.0)], 1.0);
+        let (doc, foot) = section(doc, &[(-0.5, 0.9), (0.0, 0.9), (0.0, 1.5), (-0.5, 1.5)]);
+        let (doc, wedge) = section(doc, &[(0.0, 1.0), (0.4, 1.2), (0.2, 1.5)]);
+        let (mut doc, wedge) = slid(doc, foot, wedge, [0.0; 3]);
+        let mut members = vec![foot.into(), wedge.into()];
+        if bridged {
+            let (d, bridge) = section(doc, &[(-0.5, 1.4), (0.6, 1.4), (0.6, 1.6), (-0.5, 1.6)]);
+            let (d, bridge) = slid(d, foot, bridge, [0.0; 3]);
+            members.push(bridge.into());
+            doc = d;
+        }
+        let (doc, part) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(members),
+            },
+        );
+        let (doc, _) = place(doc, plate);
+        let (doc, _) = in_world(doc, part, &upright());
+        let [finding] = findings(&doc).try_into().expect("one finding");
+        assert!(finding.quieting.is_none(), "bridged {bridged}: {finding:?}");
+    }
+}
+
+/// **A face resting inside the overlap's rim keeps the finding loud**: a
+/// block sunk 0.1 into a plate, its underside recessed by the same 0.1,
+/// so that the recess's floor lies against the plate's top with the
+/// overlap all round it.
+///
+/// *Breaks if* two faces lying against each other are passed.
+#[test]
+fn a_face_resting_inside_the_overlaps_rim_keeps_it_loud() {
+    let doc = ProfileDoc::empty_derived("s5c-q-recess", Tol::witness());
+    let (doc, plate) = prism(doc, vec![outline(1.0)], 1.0);
+    let (doc, block) = prism(doc, vec![outline(0.6)], 0.6);
+    let (doc, tool) = prism(doc, vec![outline(0.3)], 0.4);
+    let (doc, tool) = slid(doc, block, tool, [0.0, 0.0, -0.3]);
+    let plain = |n| editor_core::BodyRead::plain(editor_core::Operand::Node(n));
+    let (doc, block) = insert(
+        doc,
+        Node::Subtract {
+            from: plain(block),
+            tool: Bodies::spelled(vec![plain(tool)]),
+        },
+    );
+    let (doc, _) = place(doc, plate);
+    let (doc, _) = in_world(doc, block, &Frame::translation([0.0, 0.0, 0.9]));
+    let [finding] = findings(&doc).try_into().expect("one finding");
+    assert!(finding.quieting.is_none(), "{finding:?}");
 }
