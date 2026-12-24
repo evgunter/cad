@@ -101,3 +101,10 @@ PR 10503, frozen at 95f4a40c05, dual. On the 1,600 drawn models 1,305 certify (1
 
 - **A kernel defect at f64, not this program's**: the glue door moves a face onto the other operand's plane where only their boxes meet. Filed on ONEROUND at P1; its cure moves bodies.
 - Two more causes of a parted leaf are behind it: CONIC's azimuth that answers 0 at zero length, and a loft's certificate, which this lane traces next (`attempts/loft-certificate`).
+
+## 2026-12-24 13:49 UTC — the readers in turn are reviewed
+
+PR 10613: APPROVE-WITH-FIXES, nothing unsound. The reviewer found bodies that certify only here (a 760 m mitred bar at ε 3e-13, a brick standing clear in a through hole), which the lane had not. Nine items are with the lane, and I read the fix pass.
+
+- **A fault ends a question.** A later reading may answer past a refusal, never past `Corrupt`: the attempts' closure returns it as its outer error.
+- **`Unread` is a claim about every member of the box**, and the shared classifier makes it for refusals that a smaller box may settle (an enclosure that reaches infinity where no member does). To be checked variant by variant, in `AttemptRefusal::ending`, its one home.
