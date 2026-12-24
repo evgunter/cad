@@ -45,8 +45,8 @@ fn cone_block_union_refusal() -> String {
     });
     // Both in the world, the block straddling the cone's z = 0 meridian
     // plane: z ∈ [-0.25, 0.25].
-    let cone = r.in_world(cone, &editor_core::Frame::IDENTITY);
-    let block = r.in_world(block, &editor_core::Frame::translation([0.0, 0.0, -0.25]));
+    let cone = r.in_world(cone, &geom_core::RigidMotion::identity());
+    let block = r.in_world(block, &editor_core::test_support::shift([0.0, 0.0, -0.25]));
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![cone.into(), block.into()]),
     });

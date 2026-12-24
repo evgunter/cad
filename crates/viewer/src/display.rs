@@ -118,9 +118,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::layout::{SavedFrame, SavedKey};
 use pncad::document::{
-    Doc, Evaluation, Frame, OperandSlot, ProfileProgram, RecipeNodeId, SpokenSpace, VarId, VarKind,
+    Doc, Evaluation, OperandSlot, ProfileProgram, RecipeNodeId, SpokenSpace, VarId, VarKind,
 };
-use pncad::geom_core::{Affine3, Tol};
+use pncad::geom_core::Tol;
 
 use crate::g1;
 use crate::world::{Drawn, RunStanding, Shown};
@@ -165,11 +165,9 @@ use crate::world::{Drawn, RunStanding, Shown};
 /// `a_withdrawn_cause_never_carries_the_list_mark` in
 /// `crates/viewer/tests/frame_policy.rs`.
 ///
-/// [`DisplayFault::NonRigidFrame`] is the sentence that makes this
-/// worth a type: it writes the mark inside one sentence, it is
-/// raised by [`DisplayState::preview_free_move`] alone, and it is
-/// outside this enum — so the rendering is untouched and the join
-/// still cannot meet it.
+/// The faults beside it carry findings the kernel words
+/// ([`DisplayFault::PastSessionBox`]), which no census here ranges over;
+/// they are outside this enum, so the join cannot meet one.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AdmissionFault {
     /// The document holds no node with this id at all — it was
@@ -476,7 +474,7 @@ impl DisplayFault {
     pub fn respoken(self, doc: &Doc<ProfileProgram>) -> Self {
         match self {
             Self::Admission(fault) => Self::Admission(fault.respoken(doc)),
-            unspoken @ (Self::NonRigidFrame { .. }
+            unspoken @ (Self::FrameNotFinite { .. }
             | Self::PastSessionBox { .. }
             | Self::UnmovablePicture { .. }
             | Self::NonFinitePlacement
@@ -527,13 +525,11 @@ pub enum DisplayFault {
     /// runs one of the admission tests, and the fault it raises is
     /// the test's own answer rather than a re-wording of it.
     Admission(AdmissionFault),
-    /// The previewed frame is not one the document admits
-    /// ([`Frame::admission_fault`]: a finite rigid motion). Refused because a
-    /// scaling or mirroring probe would draw geometry the document
-    /// cannot mean.
-    NonRigidFrame {
-        /// The offending frame's determinant (NaN when non-finite).
-        determinant: f64,
+    /// The previewed frame was written with a number that is not finite,
+    /// so there is no frame to draw under.
+    FrameNotFinite {
+        /// What the frame's construction refused.
+        error: pncad::geom_core::RigidMotionError,
     },
     /// The session box refuses the previewed frame (IDENTITY DI5:
     /// nothing is free-moved outside it): a body or outline under it
@@ -580,10 +576,9 @@ impl core::fmt::Display for DisplayFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Admission(fault) => write!(f, "{fault}"),
-            Self::NonRigidFrame { determinant } => write!(
+            Self::FrameNotFinite { error } => write!(
                 f,
-                "the free-move frame is not a finite rigid motion (determinant {determinant}); \
-                 the probe admits rotations and translations only"
+                "the free-move is written to no place a body can be drawn at: {error}"
             ),
             Self::PastSessionBox { findings } => write!(
                 f,
@@ -1210,10 +1205,9 @@ fn box_check(
     eval: &Evaluation<f64>,
     shown: &Shown,
     key: FrameKey,
-    frame: &Frame,
+    frame: &pncad::geom_core::RigidMotion<f64>,
     tol: Tol,
 ) -> Result<(), BoxRefusal> {
-    let map = frame.affine();
     if let FrameKey::Space(space) = key {
         for drawn in crate::world::Picture::showing(doc, &RunStanding::of(eval), shown).drawn {
             if doc.node_space(drawn.node) != Some(space) {
@@ -1237,14 +1231,12 @@ fn box_check(
                 else {
                     continue;
                 };
-                let drawn_at =
-                    crate::pickindex::composed_map(framed).map_or(map, |placed| map * placed);
-                if !Frame::from_affine(drawn_at).is_finite() {
-                    return Err(BoxRefusal::NonFinite);
-                }
+                let drawn_at = pncad::document::in_space(framed)
+                    .map_or(Ok(*frame), |placed| frame.compose(placed))
+                    .map_err(|_| BoxRefusal::NonFinite)?;
                 framed
                     .holding()
-                    .asked_at(&rigid_of(&drawn_at), tol)
+                    .asked_at(&drawn_at, tol)
                     .map_err(|refused| match refused {
                         pncad::topo::MoveError::NotFinished(findings) => BoxRefusal::Past(findings),
                         map @ pncad::topo::MoveError::Map(_) => {
@@ -1257,7 +1249,7 @@ fn box_check(
     let mut points = Vec::new();
     for drawing in crate::sketch::committed(doc, eval, BOX_FLATTENING, None).drawn {
         if drawing.frame == key {
-            points.extend(outline_reach_points(eval, &drawing, &map)?);
+            points.extend(outline_reach_points(eval, &drawing, frame)?);
         }
     }
     pncad::topo::points_in_session_box(points, 0.0, tol).map_err(BoxRefusal::Past)
@@ -1278,7 +1270,7 @@ fn box_check(
 fn outline_reach_points(
     eval: &Evaluation<f64>,
     drawing: &crate::sketch::CommittedProfile,
-    map: &Affine3<f64>,
+    map: &pncad::geom_core::RigidMotion<f64>,
 ) -> Result<Vec<pncad::geom_core::Point3<f64>>, BoxRefusal> {
     use crate::sketch::OutlineDrawing;
     use pncad::geom_core::{Point3, Vec3};
@@ -1336,22 +1328,6 @@ fn outline_reach_points(
     Ok(points)
 }
 
-/// **An affine map's rigid motion**: the one place the viewer reads a
-/// display map as the rigid motion it is ([`Frame::admission_fault`]
-/// admits no other), squared about its image of `z`, unit to rounding as
-/// a rigid map's image is and held as such
-/// ([`UnitVec3::held`](pncad::geom_core::UnitVec3::held),
-/// [`RigidMotion::squared_about_stated`](pncad::geom_core::RigidMotion::squared_about_stated)).
-pub(crate) fn rigid_of(map: &Affine3<f64>) -> pncad::geom_core::RigidMotion<f64> {
-    pncad::geom_core::RigidMotion::squared_about_stated(
-        map.transform_point(pncad::geom_core::Point3::origin()),
-        pncad::geom_core::UnitVec3::held(
-            map.transform_vec(pncad::geom_core::Vec3::new(0.0, 0.0, 1.0)),
-        ),
-        map.transform_vec(pncad::geom_core::Vec3::new(1.0, 0.0, 0.0)),
-    )
-}
-
 /// **The probe's words for the three G1 states**, declared once and
 /// handed to [`g1::Slot`] at every door.
 ///
@@ -1384,7 +1360,7 @@ pub struct DisplayView {
     /// space's over its drawn bodies and outlines, a free profile's over
     /// its outline. An in-flight preview overrides that picture's
     /// committed value.
-    pub moved: BTreeMap<FrameKey, Frame>,
+    pub moved: BTreeMap<FrameKey, pncad::geom_core::RigidMotion<f64>>,
     /// The drawings a toggle turned off or a space's hide reaches.
     pub hidden_drawn: Vec<crate::world::Drawn>,
     /// The drawings nothing turned off reaches: a body one of them covers stays
@@ -1396,7 +1372,7 @@ pub struct DisplayView {
     /// space, that space's frame governs it instead
     /// ([`DisplayView::space_frame`]); every reader of where a node is
     /// drawn reads [`DisplayView::display_map`].
-    pub moved_nodes: BTreeMap<RecipeNodeId, Frame>,
+    pub moved_nodes: BTreeMap<RecipeNodeId, pncad::geom_core::RigidMotion<f64>>,
     /// The outline nodes whose toggle is off
     /// ([`crate::world::draws_an_outline`]).
     pub hidden_outlines: BTreeSet<RecipeNodeId>,
@@ -1442,24 +1418,58 @@ pub struct PreviewedPlacement {
 /// draft stands it in and its body's frame there, beside its frame in
 /// the space the drawn evaluation stands it in
 /// ([`crate::pickindex::preview_copies`]).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy)]
 pub struct PreviewedCopy {
     /// The space the draft stands the copy in, whose display frame it
     /// is drawn under.
     pub space: VarId,
-    /// The copy's body's frame as the drawn evaluation stands it, in
-    /// its space.
-    pub drawn: Frame,
-    /// Its body's frame as the draft's scratch solve stands it, in
-    /// `space`.
-    pub stands: Frame,
+    /// The map from the copy's body's frame as the drawn evaluation
+    /// stands it to its frame as the draft stands it, beneath `space`'s
+    /// display frame.
+    carry: pncad::geom_core::RigidMotion<f64>,
 }
 
 impl PreviewedCopy {
+    /// A copy drawn at `drawn` in its space, which the draft's scratch
+    /// solve stands at `stands` in `space`. `None` for a copy drawn so far
+    /// out that no finite map carries it back.
+    #[must_use]
+    pub fn of(
+        space: VarId,
+        drawn: pncad::geom_core::RigidMotion<f64>,
+        stands: pncad::geom_core::RigidMotion<f64>,
+    ) -> Option<Self> {
+        let carry = stands.compose(drawn.inverse().ok()?).ok()?;
+        Some(Self { space, carry })
+    }
+
     /// The map from the copy's frame as drawn to its frame as the draft
     /// stands it, beneath its space's display frame.
-    pub fn carry(&self) -> Affine3<f64> {
-        self.stands.affine() * self.drawn.affine().inverse()
+    #[must_use]
+    pub fn carry(&self) -> pncad::geom_core::RigidMotion<f64> {
+        self.carry
+    }
+}
+
+/// Two previews of a copy are one where it is drawn in one space by one
+/// carry, bit for bit.
+impl PartialEq for PreviewedCopy {
+    fn eq(&self, other: &Self) -> bool {
+        let Self { space, carry } = self;
+        *space == other.space && carry.bit_eq(&other.carry)
+    }
+}
+
+/// **Whether two display frames draw a picture in one place**, bit for
+/// bit, `None` a picture nobody moved.
+pub(crate) fn drawn_alike(
+    a: Option<&pncad::geom_core::RigidMotion<f64>>,
+    b: Option<&pncad::geom_core::RigidMotion<f64>>,
+) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.bit_eq(b),
+        _ => false,
     }
 }
 
@@ -1525,14 +1535,14 @@ impl DisplayView {
 
     /// **The placement editor's carry of `node`'s copy**, if it
     /// previews it ([`PreviewedCopy::carry`]).
-    pub fn preview_carry(&self, node: RecipeNodeId) -> Option<Affine3<f64>> {
+    pub fn preview_carry(&self, node: RecipeNodeId) -> Option<pncad::geom_core::RigidMotion<f64>> {
         self.previewed(node).map(PreviewedCopy::carry)
     }
 
     /// **The display frame of the space `node` is drawn in**: the space
     /// the placement editor's draft stands its copy in where it previews
     /// it, else the node's own space's ([`DisplayView::moved_nodes`]).
-    pub fn space_frame(&self, node: RecipeNodeId) -> Option<Frame> {
+    pub fn space_frame(&self, node: RecipeNodeId) -> Option<pncad::geom_core::RigidMotion<f64>> {
         match self.previewed(node) {
             Some(copy) => self.moved.get(&FrameKey::Space(copy.space)).copied(),
             None => self.moved_nodes.get(&node).copied(),
@@ -1543,11 +1553,8 @@ impl DisplayView {
     /// space's coordinates: the placement editor's carry, then the
     /// display frame of the space it is drawn in. `None` where it is
     /// under neither.
-    pub fn display_map(&self, node: RecipeNodeId) -> Option<Affine3<f64>> {
-        crate::scene::composed(
-            self.space_frame(node).as_ref().map(Frame::affine),
-            self.preview_carry(node),
-        )
+    pub fn display_map(&self, node: RecipeNodeId) -> Option<pncad::geom_core::RigidMotion<f64>> {
+        crate::scene::composed(self.space_frame(node), self.preview_carry(node))
     }
 
     fn previewed(&self, node: RecipeNodeId) -> Option<&PreviewedCopy> {
@@ -1600,16 +1607,17 @@ impl DisplayView {
     /// where a copy carries the drawing
     /// ([`crate::sketch::CommittedProfile::copy`]), else `key`'s display
     /// frame. `None` where it is under neither.
-    pub fn outline_map(&self, key: FrameKey, copy: Option<RecipeNodeId>) -> Option<Affine3<f64>> {
+    pub fn outline_map(
+        &self,
+        key: FrameKey,
+        copy: Option<RecipeNodeId>,
+    ) -> Option<pncad::geom_core::RigidMotion<f64>> {
         let previewed = copy.and_then(|copy| self.previewed(copy));
         let frame = match previewed {
             Some(previewed) => self.moved.get(&FrameKey::Space(previewed.space)),
             None => self.moved.get(&key),
         };
-        crate::scene::composed(
-            frame.map(Frame::affine),
-            previewed.map(PreviewedCopy::carry),
-        )
+        crate::scene::composed(frame.copied(), previewed.map(PreviewedCopy::carry))
     }
 
     /// Whether the picture drops body `body` of `node`: a hidden
@@ -1871,9 +1879,9 @@ struct Probe {
 
 /// **A committed free-move frame**, the node whose gesture committed it,
 /// which a withdrawal names, and who wrote it.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy)]
 struct Moved {
-    frame: Frame,
+    frame: pncad::geom_core::RigidMotion<f64>,
     node: RecipeNodeId,
     by: MovedBy,
 }
@@ -1892,7 +1900,7 @@ pub enum MovedBy {
 /// **The one home** for hide and free-move state (the seam-friction
 /// inventory discipline: no per-widget shadows). Owned by the session;
 /// every mutation is a typed operation routed through it.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct DisplayState {
     /// **Each body's toggle the author set apart from what it would
     /// read without them**, by the node building it: `true` a show,
@@ -1921,7 +1929,7 @@ pub struct DisplayState {
     /// keeps it so (a release writes nothing to the document) are
     /// stated at
     /// [`crate::session::SessionOp::permitted_during_value_gesture`].
-    free_move: g1::Slot<Probe, Frame>,
+    free_move: g1::Slot<Probe, pncad::geom_core::RigidMotion<f64>>,
     /// Bumped on every visible change — the chrome's cheap "does the
     /// drawn scene need rebuilding" key, beside the evaluation
     /// generation and δ.
@@ -2065,7 +2073,10 @@ impl DisplayState {
     /// The committed free-move frame of the picture `key`, if any. The
     /// in-flight preview is NOT reported here — [`DisplayState::view`]
     /// is the door that composes both.
-    pub fn free_move_of(&self, key: impl Into<FrameKey>) -> Option<&Frame> {
+    pub fn free_move_of(
+        &self,
+        key: impl Into<FrameKey>,
+    ) -> Option<&pncad::geom_core::RigidMotion<f64>> {
         self.moves.get(&key.into()).map(|moved| &moved.frame)
     }
 
@@ -2083,7 +2094,7 @@ impl DisplayState {
     /// ([`Doc::node_space`]), and a free profile's frame onto its
     /// outline ([`DisplayView::outline`]).
     pub fn view(&self, doc: &Doc<ProfileProgram>, standing: &RunStanding) -> DisplayView {
-        let mut moved: BTreeMap<FrameKey, Frame> = self
+        let mut moved: BTreeMap<FrameKey, pncad::geom_core::RigidMotion<f64>> = self
             .moves
             .iter()
             .map(|(&key, held)| (key, held.frame))
@@ -2139,7 +2150,12 @@ impl DisplayState {
     /// holding `node`: display metadata of the kind a free-move commits
     /// (IDENTITY DI5), written by the session where its gesture's
     /// history step puts it ([`crate::session::DocSession`]).
-    pub(crate) fn place_space(&mut self, space: VarId, node: RecipeNodeId, frame: Frame) {
+    pub(crate) fn place_space(
+        &mut self,
+        space: VarId,
+        node: RecipeNodeId,
+        frame: pncad::geom_core::RigidMotion<f64>,
+    ) {
         self.moves.insert(
             FrameKey::Space(space),
             Moved {
@@ -2154,9 +2170,17 @@ impl DisplayState {
     /// **The frame of `space` taken back with the gesture that wrote
     /// it**: an undo of an insert takes the frame the insert wrote, which
     /// is no withdrawal — nobody's frame is lost.
-    pub(crate) fn take_space_frame(&mut self, space: VarId, frame: Frame) {
+    pub(crate) fn take_space_frame(
+        &mut self,
+        space: VarId,
+        frame: pncad::geom_core::RigidMotion<f64>,
+    ) {
         let key = FrameKey::Space(space);
-        if self.moves.get(&key).is_some_and(|held| held.frame == frame) {
+        if self
+            .moves
+            .get(&key)
+            .is_some_and(|held| held.frame.bit_eq(&frame))
+        {
             self.moves.remove(&key);
             self.revision += 1;
         }
@@ -2380,8 +2404,8 @@ impl DisplayState {
     /// Stream one preview frame into the in-flight gesture, replacing
     /// the last: the composed display value is `frame`, never an
     /// accumulation of deltas. The replacement and the two refusals are
-    /// [`g1::Slot::preview`]'s; what is this door's own is the
-    /// rigid-motion check, and the session box asked of the picture
+    /// [`g1::Slot::preview`]'s; what is this door's own is that the
+    /// frame was written with finite numbers, and the session box asked of the picture
     /// under `frame` ([`box_check`]; DI5: nothing is free-moved outside
     /// it), which reads `eval`, an evaluation answering `doc`.
     ///
@@ -2396,7 +2420,7 @@ impl DisplayState {
     /// # Errors
     ///
     /// [`DisplayFault::NoFreeMove`], [`DisplayFault::WrongFreeMove`],
-    /// [`DisplayFault::NonRigidFrame`], [`DisplayFault::PastSessionBox`],
+    /// [`DisplayFault::FrameNotFinite`], [`DisplayFault::PastSessionBox`],
     /// and [`AdmissionFault::NotEvaluated`] with no evaluation to ask
     /// the box of.
     pub fn preview_free_move(
@@ -2405,7 +2429,7 @@ impl DisplayState {
         standing: &RunStanding,
         eval: Option<&Evaluation<f64>>,
         node: RecipeNodeId,
-        frame: Frame,
+        frame: crate::session::ProbeFrame,
         tol: Tol,
     ) -> Result<(), DisplayFault> {
         let key = handle_key(doc, standing, node).ok();
@@ -2414,11 +2438,9 @@ impl DisplayState {
             free_move_words(),
             |probed| Some(probed.key) == key,
             |probed| {
-                if frame.admission_fault().is_some() {
-                    return Err(DisplayFault::NonRigidFrame {
-                        determinant: frame.determinant(),
-                    });
-                }
+                let frame = frame
+                    .motion()
+                    .map_err(|error| DisplayFault::FrameNotFinite { error })?;
                 let eval = eval.ok_or_else(|| AdmissionFault::NotEvaluated {
                     node: crate::nodes::Named::of(doc, node),
                 })?;

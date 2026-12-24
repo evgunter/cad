@@ -806,10 +806,10 @@ fn a_tied_name_meets_geometry_as_a_trilean() {
 fn a_turned_copys_caps_corners_are_selected_on_their_planes() {
     let (doc, cube, floor) = box_doc();
     let (c, s) = (0.6_f64, 0.8_f64);
-    let far = editor_core::Frame {
-        columns: [[1.0, 0.0, 0.0], [0.0, c, s], [0.0, -s, c]],
-        translation: [9.0e2 + 0.3, -3.0e2 - 0.7, 2.0e2 + 0.1],
-    };
+    let far = editor_core::test_support::pose(
+        [[1.0, 0.0, 0.0], [0.0, c, s], [0.0, -s, c]],
+        [9.0e2 + 0.3, -3.0e2 - 0.7, 2.0e2 + 0.1],
+    );
     let (doc, copy) = fixture::in_world(doc, cube, &far);
     let ev = eval(&doc);
     let on = select_where(

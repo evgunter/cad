@@ -286,7 +286,7 @@ fn a_mates_on_side_is_read_in_its_own_placements_copy_alone() {
     let doc = fixture::pin(
         doc,
         b,
-        &editor_core::Frame::translation([5.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([5.0, 0.0, 0.0]),
         &opts,
     );
     let (doc, p) = insert(doc, crate::fixture::stood(b));
@@ -553,7 +553,7 @@ fn a_selection_crossing_a_posed_placement_refuses() {
     let doc = fixture::pin(
         doc,
         posed,
-        &editor_core::Frame::translation([0.0, 0.0, 10.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 10.0]),
         &editor_core::EvalOptions::default(),
     );
     let mut cut = std::collections::BTreeSet::from([posed]);

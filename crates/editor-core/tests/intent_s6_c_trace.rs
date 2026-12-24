@@ -107,7 +107,7 @@ fn frame_at_origin(doc: &ProfileDoc, body: RecipeNodeId) -> Operand {
     editor_core::test_support::frame_on(
         doc,
         &Operand::output(body, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     )
 }
@@ -677,7 +677,7 @@ fn traced_cone() -> Vec<ProgramStep<Formula>> {
 fn drawn_on(
     doc: ProfileDoc,
     body: RecipeNodeId,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
     face: StableName,
     steps: Vec<ProgramStep<Formula>>,
 ) -> (ProfileDoc, RecipeNodeId) {
@@ -710,7 +710,7 @@ fn a_cone_drawn_on_a_sphere_runs_tangent_to_it_along_its_rim() {
     let (doc, section) = drawn_on(
         doc,
         sphere,
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         wall,
         traced_cone(),
     );
@@ -1000,7 +1000,7 @@ fn the_carrier_and_the_band_refuse_typed() {
             let (doc, profile) = drawn_on(
                 doc.clone(),
                 cylinder,
-                &editor_core::Frame::IDENTITY,
+                &geom_core::RigidMotion::identity(),
                 cap,
                 boss_steps(),
             );
@@ -1156,7 +1156,7 @@ fn a_crossing_at_a_cones_apex_has_no_tangent() {
     let (doc, section) = drawn_on(
         doc,
         sphere,
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         wall,
         traced_cone(),
     );
@@ -1185,7 +1185,7 @@ fn a_crossing_at_a_cones_apex_has_no_tangent() {
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
-    let (doc, profile) = drawn_on(doc, cone, &editor_core::Frame::IDENTITY, side, up);
+    let (doc, profile) = drawn_on(doc, cone, &geom_core::RigidMotion::identity(), side, up);
     let ev = eval(&doc);
     let refusal = trace_refusal(&ev, profile);
     assert_eq!(
@@ -1278,7 +1278,13 @@ fn an_arc_about_a_centre_runs_onto_the_trace() {
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
-    let (doc, profile) = drawn_on(doc, cylinder, &editor_core::Frame::IDENTITY, wall, steps);
+    let (doc, profile) = drawn_on(
+        doc,
+        cylinder,
+        &geom_core::RigidMotion::identity(),
+        wall,
+        steps,
+    );
     let ev = eval(&doc);
     assert!(
         ev.node_error(profile).is_none(),
@@ -1312,7 +1318,13 @@ fn an_arc_from_its_own_centre_refuses_at_its_frame() {
     let ev = eval(&doc);
     let wall = face(&ev, cylinder, SurfaceKind::Cylinder);
     let steps = arc_from([2.0, 0.0], [2.0, 0.0]);
-    let (doc, profile) = drawn_on(doc, cylinder, &editor_core::Frame::IDENTITY, wall, steps);
+    let (doc, profile) = drawn_on(
+        doc,
+        cylinder,
+        &geom_core::RigidMotion::identity(),
+        wall,
+        steps,
+    );
     let refusal = trace_refusal(&eval(&doc), profile);
     assert!(
         matches!(
@@ -1365,7 +1377,7 @@ fn an_arc_past_the_range_refuses_at_its_frame() {
         let (doc, profile) = drawn_on(
             doc.clone(),
             cylinder,
-            &editor_core::Frame::IDENTITY,
+            &geom_core::RigidMotion::identity(),
             wall.clone(),
             arc_from(pen, centre),
         );
@@ -1473,7 +1485,10 @@ fn a_line_across_a_torus_finds_each_crossing_in_either_plane() {
         ]
     };
     let nth = |passage, nth| TraceCrossing { passage, nth };
-    for (plane, frame) in [("midplane", editor_core::Frame::IDENTITY), ("axial", axial)] {
+    for (plane, frame) in [
+        ("midplane", geom_core::RigidMotion::identity()),
+        ("axial", axial),
+    ] {
         for (crossing, x) in [
             (nth(TracePassage::Enter, 1), -2.5),
             (nth(TracePassage::Leave, 1), -1.5),

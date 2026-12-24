@@ -17,7 +17,7 @@ use crate::fixture::resolver::{PartStore, with_resolver};
 use crate::fixture::{in_world, insert, insert_pinned, len, on_frame, pin, square};
 use editor_core::{
     AtRestEvidence, CancelToken, CarriedAtRestFinding, CarriedInterference, CheckEvidence,
-    EvalOptions, Evaluation, Frame, InterferenceFinding, Node, ProfileDoc, RecipeNodeId, evaluate,
+    EvalOptions, Evaluation, InterferenceFinding, Node, ProfileDoc, RecipeNodeId, evaluate,
 };
 use geom_core::Tol;
 
@@ -44,7 +44,7 @@ fn block(
             distance: len(height),
         },
     );
-    in_world(doc, body, &Frame::translation([0.0, 0.0, z]))
+    in_world(doc, body, &editor_core::test_support::shift([0.0, 0.0, z]))
 }
 
 /// A part of two copies: a unit block, and a smaller block whose −x
@@ -132,7 +132,12 @@ pub(crate) fn instantiating(
     for i in 0..n {
         let along = 3.0 * f64::from(u32::try_from(i).expect("a few instances"));
         let (next, id) = insert(doc, crate::fixture::mated_instance(doc_ref));
-        doc = pin(next, id, &Frame::translation([along, 0.0, 0.0]), &opts);
+        doc = pin(
+            next,
+            id,
+            &editor_core::test_support::shift([along, 0.0, 0.0]),
+            &opts,
+        );
         ids.push(id);
     }
     (doc, ids, opts)
@@ -470,7 +475,12 @@ fn two_pins_of_one_document_are_two_part_rows() {
         let doc = ProfileDoc::empty_derived("seam-two-pins", Tol::witness());
         let (doc, _) = insert_pinned(doc, crate::fixture::mated_instance(refs[0]), &opts);
         let (doc, id) = insert(doc, crate::fixture::mated_instance(refs[1]));
-        let doc = pin(doc, id, &Frame::translation([30.0, 0.0, 0.0]), &opts);
+        let doc = pin(
+            doc,
+            id,
+            &editor_core::test_support::shift([30.0, 0.0, 0.0]),
+            &opts,
+        );
         let reported = gate(&doc, &opts).expect("nothing refuses");
         assert_eq!(
             reported.carried_at_rest().len(),

@@ -105,7 +105,7 @@ fn target_world(
     let placed = solve(doc, o, Tol::witness())
         .placement(doc, instance)
         .expect("the member is placed")
-        .affine();
+        .to_affine();
     let origin = placed.transform_point(pose.origin);
     let axis = placed.transform_vec(pose.axis);
     let u = placed.transform_vec(pose.u_ref.expect("a cap fixes its reference"));
@@ -541,12 +541,13 @@ fn a_mate_on_a_family_member_reads_the_masters_face_at_the_member() {
     let want = [4.0, 0.0, pose.origin.z];
     assert!(
         placed
-            .translation
+            .origin()
+            .to_array()
             .iter()
             .zip(want)
             .all(|(x, y)| (x - y).abs() <= 1e-12),
         "the master's cap, moved to member 2: {:?} vs {want:?}",
-        placed.translation
+        placed.origin().to_array()
     );
 }
 
@@ -641,7 +642,8 @@ fn origin_of(doc: &ProfileDoc, o: &EvalOptions, id: RecipeNodeId) -> [f64; 3] {
     solve(doc, o, Tol::witness())
         .placement(doc, id)
         .expect("placed")
-        .translation
+        .origin()
+        .to_array()
 }
 
 /// Whether two points agree to well inside the witness band.

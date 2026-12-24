@@ -643,7 +643,7 @@ fn a_pick_on_a_union_of_instances_stands_on_the_member() {
     let doc = common::pin(
         &doc,
         union_copy,
-        &pncad::document::Frame::translation([0.0, UNION_SHIFT, 0.0]),
+        &editor_core::test_support::shift([0.0, UNION_SHIFT, 0.0]),
         &bench.opts(),
         tol,
     );
@@ -718,7 +718,7 @@ fn the_place_tool_reaches_an_instance_through_a_unions_name() {
     let doc = common::pin(
         &doc,
         union_copy,
-        &pncad::document::Frame::translation([0.0, UNION_SHIFT, 0.0]),
+        &editor_core::test_support::shift([0.0, UNION_SHIFT, 0.0]),
         &bench.opts(),
         tol,
     );
@@ -1313,7 +1313,13 @@ fn a_freshly_mated_copy_moves_only_by_the_snap() {
     .expect("the seat proposes");
     common::commit_mate(&mut session, proposal.op());
     let after = pose(&session);
-    for (c, (got, was)) in after.columns.iter().zip(&before.columns).enumerate() {
+    for (c, (got, was)) in after
+        .linear()
+        .to_cols_array()
+        .iter()
+        .zip(&before.linear().to_cols_array())
+        .enumerate()
+    {
         for r in 0..3 {
             assert!(
                 (got[r] - was[r]).abs() < 1e-12,
@@ -1323,11 +1329,11 @@ fn a_freshly_mated_copy_moves_only_by_the_snap() {
     }
     for i in 0..2 {
         assert!(
-            (after.translation[i] - before.translation[i]).abs() < 1e-12,
+            (after.origin().to_array()[i] - before.origin().to_array()[i]).abs() < 1e-12,
             "post_b keeps its {} : {:?} was {:?}",
             ["x", "y"][i],
-            after.translation,
-            before.translation
+            after.origin().to_array(),
+            before.origin().to_array()
         );
     }
     assert_faces_rest(&session, &post_top, &shelf_bottom, "the snapped seat");
@@ -1494,7 +1500,7 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
         common::commit_mate(&mut session, proposal.op());
         let after = pose(&session);
         // Expected: least turn of R0·z onto +z, composed after R0.
-        let r0 = before.columns;
+        let r0 = before.linear().to_cols_array();
         let f = r0[2];
         let (c, k) = (f[2], [f[1], -f[0], 0.0]); // f × z
         let s = |e: [f64; 3]| -> [f64; 3] {
@@ -1508,14 +1514,15 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
         };
         let want: Vec<[f64; 3]> = r0.iter().map(|&col| s(col)).collect();
         let dcol = after
-            .columns
+            .linear()
+            .to_cols_array()
             .iter()
             .zip(&want)
             .flat_map(|(got, want)| got.iter().zip(want).map(|(g, w)| (g - w).abs()))
             .fold(0.0_f64, f64::max);
         let h = asm::POST_HEIGHT;
-        let p = |fr: &pncad::document::Frame| -> [f64; 3] {
-            [0, 1, 2].map(|i| fr.translation[i] + fr.columns[2][i] * h)
+        let p = |fr: &pncad::geom_core::RigidMotion<f64>| -> [f64; 3] {
+            [0, 1, 2].map(|i| fr.origin().to_array()[i] + fr.linear().to_cols_array()[2][i] * h)
         };
         let (pb, pa) = (p(&before), p(&after));
         let dxy = (pa[0] - pb[0]).abs().max((pa[1] - pb[1]).abs());

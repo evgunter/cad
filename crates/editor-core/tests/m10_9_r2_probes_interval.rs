@@ -156,7 +156,7 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
         distance: thickness,
     });
     // The bore joins the link's space where it is drawn.
-    let bore = r.against(body, bore, &editor_core::Frame::IDENTITY);
+    let bore = r.against(body, bore, &geom_core::RigidMotion::identity());
 
     let refs = {
         let ev: editor_core::Evaluation<f64> = editor_core::evaluate(

@@ -5106,7 +5106,7 @@ impl<T: crate::mate::SolveScalar + EvalScalar> crate::mate::SolvedPoses<T> {
                     let Some(space) = doc.node_space(id) else {
                         unreachable!("a placement is in its target")
                     };
-                    placed.insert(id, Ok((space, value.motion.map(|m| m.to_affine()))));
+                    placed.insert(id, Ok((space, value.motion)));
                 }
                 // A family of placements placed its members, each by its
                 // own motion: the family is one placement in its target,

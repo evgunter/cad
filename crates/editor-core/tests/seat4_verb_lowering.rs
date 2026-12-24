@@ -439,7 +439,7 @@ fn an_empty_boolean_evaluates_to_its_committed_digest() {
         profile: pb.into(),
         distance: len(L),
     });
-    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
+    let b = r.against(a, b, &geom_core::RigidMotion::identity());
     let boolean = r.insert(Node::Intersect {
         members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
     });

@@ -15,7 +15,7 @@
 use crate::fixture;
 
 use editor_core::{
-    DocEdit, DocRef, DocumentId, EntityKind, EvalOptions, Evaluation, Frame, Node, ProfileDoc,
+    DocEdit, DocRef, DocumentId, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc,
     RecipeNodeId, RoleSeg, StableName, content_pin, load, product, save,
 };
 use fixture::resolver::{PartStore, with_resolver};
@@ -61,7 +61,12 @@ fn assembly(
         #[allow(clippy::cast_precision_loss)]
         let dx = spacing * i as f64;
         let (next, id) = insert(doc, fixture::mated_instance(*r));
-        doc = fixture::pin(next, id, &Frame::translation([dx, 0.0, 0.0]), &o);
+        doc = fixture::pin(
+            next,
+            id,
+            &editor_core::test_support::shift([dx, 0.0, 0.0]),
+            &o,
+        );
         ids.push(id);
     }
     (fixture::assemble_world_copies(doc), ids)
@@ -75,7 +80,12 @@ fn repinned(
     o: &EvalOptions,
 ) -> ProfileDoc {
     let doc = fixture::stand_again(doc, placement);
-    fixture::pin(doc, placement, &Frame::translation(translation), o)
+    fixture::pin(
+        doc,
+        placement,
+        &editor_core::test_support::shift(translation),
+        o,
+    )
 }
 
 fn volume(body: &topo::Body<f64>) -> f64 {

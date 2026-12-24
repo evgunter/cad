@@ -340,7 +340,7 @@ pub struct PlacedInstance {
     /// none; either way nothing moved, and recording the map as
     /// applied (rather than as stated) is what makes the record
     /// re-adoptable without re-deciding anything.
-    pub placement: Option<geom_core::Affine3<f64>>,
+    pub placement: Option<geom_core::RigidMotion<f64>>,
     /// The ε_in this copy's solid was read at, in metres: the caller's
     /// override if given, else the uncertainty the solid's own
     /// representation context declares. An assembly's parts may each
@@ -1100,7 +1100,7 @@ pub fn import_step(
                     occurrence: instance.placed.and_then(|p| p.occurrence),
                     relationship: instance.placed.map(|p| p.relationship),
                     transform: instance.placed.map(|p| p.transform),
-                    placement: motion.map(|(m, _)| m.to_affine()),
+                    placement: motion.map(|(m, _)| m),
                     eps_in: part_eps_in,
                 });
             }

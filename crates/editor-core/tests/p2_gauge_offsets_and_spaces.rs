@@ -16,8 +16,8 @@ use crate::fixture;
 use crate::p2_gauges::{body_of, pinned, seat, seat_on, set_pin};
 
 use editor_core::{
-    CapEnd, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame,
-    FreeValue, FreeVar, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, VarName, evaluate,
+    CapEnd, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, FreeValue,
+    FreeVar, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, VarName, evaluate,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{ang, head, insert, len, on_frame, run, solve, step};
@@ -125,25 +125,25 @@ fn rigid(t: [f64; 3], axis: [f64; 3], angle: f64) -> M4 {
     ]
 }
 
-fn of_frame(f: &Frame) -> M4 {
-    let c = f.columns;
+fn of_frame(f: &geom_core::RigidMotion<f64>) -> M4 {
+    let c = f.linear().to_cols_array();
     [
-        [c[0][0], c[1][0], c[2][0], f.translation[0]],
-        [c[0][1], c[1][1], c[2][1], f.translation[1]],
-        [c[0][2], c[1][2], c[2][2], f.translation[2]],
+        [c[0][0], c[1][0], c[2][0], f.origin().to_array()[0]],
+        [c[0][1], c[1][1], c[2][1], f.origin().to_array()[1]],
+        [c[0][2], c[1][2], c[2][2], f.origin().to_array()[2]],
         [0.0, 0.0, 0.0, 1.0],
     ]
 }
 
-fn to_frame(m: &M4) -> Frame {
-    Frame {
-        columns: [
+fn to_frame(m: &M4) -> geom_core::RigidMotion<f64> {
+    editor_core::test_support::pose(
+        [
             [m[0][0], m[1][0], m[2][0]],
             [m[0][1], m[1][1], m[2][1]],
             [m[0][2], m[1][2], m[2][2]],
         ],
-        translation: [m[0][3], m[1][3], m[2][3]],
-    }
+        [m[0][3], m[1][3], m[2][3]],
+    )
 }
 
 fn inv(m: &M4) -> M4 {
@@ -307,7 +307,7 @@ fn pin_lifted(
     placement: RecipeNodeId,
     index: usize,
     angle: f64,
-    then: &Frame,
+    then: &geom_core::RigidMotion<f64>,
     o: &EvalOptions,
 ) -> ProfileDoc {
     use editor_core::{Coord, TargetAxis};
@@ -316,7 +316,7 @@ fn pin_lifted(
     // axis `index`: the chain of `then`'s spins and that one, and its
     // origin turned with it, the lift written as the variable.
     let (c, s) = (angle.cos(), angle.sin());
-    let [x, y, z] = then.translation;
+    let [x, y, z] = then.origin().to_array();
     let origin = [c * x - s * y, s * x + c * y, z];
     let mut spins: Vec<(Coord<editor_core::Operand>, Formula)> =
         editor_core::test_support::moves_at(then)
@@ -354,7 +354,7 @@ fn pinned_lifted(
     part: DocRef,
     index: usize,
     angle: f64,
-    then: &Frame,
+    then: &geom_core::RigidMotion<f64>,
     o: &EvalOptions,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, id) = insert(doc, fixture::mated_instance(part));
@@ -375,10 +375,17 @@ fn a_seat_under_a_parametric_world_pin_poses_as_composed() {
     let doc = ProfileDoc::empty(DocumentId::derive("r1-afb"), Tol::witness());
     let doc = declare_lift(doc, 2.0);
     let gin_frame =
-        Frame::rotate_then_translate([1.0, 0.0, 0.0], 0.4, [5.0, 0.0, 0.0], band()).unwrap();
+        editor_core::rotate_then_translate([1.0, 0.0, 0.0], 0.4, [5.0, 0.0, 0.0], band()).unwrap();
     let off_frame =
-        Frame::rotate_then_translate([0.0, 0.0, 1.0], 0.3, [1.0, 2.0, 0.0], band()).unwrap();
-    let (doc, base) = pinned_lifted(doc, p.base, 2, 0.25, &gin_frame.compose(&off_frame), &o);
+        editor_core::rotate_then_translate([0.0, 0.0, 1.0], 0.3, [1.0, 2.0, 0.0], band()).unwrap();
+    let (doc, base) = pinned_lifted(
+        doc,
+        p.base,
+        2,
+        0.25,
+        &gin_frame.compose(off_frame).unwrap(),
+        &o,
+    );
     let (doc, top) = insert(doc, fixture::mated_instance(p.top));
     // A second base stacked on the pinned base, reading its world copy.
     let (doc, tp) = crate::p2_gauges::stacked(doc, p.base, p.base_body, head(p.base_cap(base)));
@@ -461,7 +468,12 @@ fn a_measure_reused_across_a_pin_removal_refuses_across_spaces() {
     let o = p.opts();
     let doc = ProfileDoc::empty(DocumentId::derive("r1-measure"), Tol::witness());
     let (doc, base) = fixture::insert_pinned(doc, crate::fixture::mated_instance(p.base), &o);
-    let (doc, top) = pinned(doc, p.top, Frame::translation([0.0, 0.0, 1.0]), &o);
+    let (doc, top) = pinned(
+        doc,
+        p.top,
+        editor_core::test_support::shift([0.0, 0.0, 1.0]),
+        &o,
+    );
     let measure = Node::Measure {
         primitive: editor_core::MeasurePrimitive::Distance {
             a: crate::fixture::sited_ref(p.base_cap(base)).into(),
@@ -565,7 +577,12 @@ fn a_cut_of_a_pinned_instance_and_plain_geometry_moves_nothing() {
     let p = parts("r1-split-plain");
     let o = p.opts();
     let doc = ProfileDoc::empty(DocumentId::derive("r1-split-plain"), Tol::witness());
-    let (doc, x) = pinned(doc, p.base, Frame::translation([0.0, 10.0, 0.0]), &o);
+    let (doc, x) = pinned(
+        doc,
+        p.base,
+        editor_core::test_support::shift([0.0, 10.0, 0.0]),
+        &o,
+    );
     let before_ids: std::collections::BTreeSet<RecipeNodeId> = doc.ids().iter().copied().collect();
     let (doc, prof) = on_frame(
         doc,
@@ -581,7 +598,11 @@ fn a_cut_of_a_pinned_instance_and_plain_geometry_moves_nothing() {
             distance: len(1.0),
         },
     );
-    let (doc, _) = fixture::in_world(doc, ext, &Frame::translation([50.0, 0.0, 0.0]));
+    let (doc, _) = fixture::in_world(
+        doc,
+        ext,
+        &editor_core::test_support::shift([50.0, 0.0, 0.0]),
+    );
     let mut cut: std::collections::BTreeSet<RecipeNodeId> = doc
         .ids()
         .iter()
@@ -652,7 +673,12 @@ fn a_document_of_copies_in_another_space_has_an_empty_world() {
     let (doc, group) = assembled_in_space(doc, &[x, a, b]);
     // With pinned material far off in the world, the world gathers that
     // alone, and the gate over it certifies.
-    let (doc, _) = pinned(doc, p.base, Frame::translation([100.0, 0.0, 0.0]), &o);
+    let (doc, _) = pinned(
+        doc,
+        p.base,
+        editor_core::test_support::shift([100.0, 0.0, 0.0]),
+        &o,
+    );
     let ev = run(&doc, &o);
     let product =
         editor_core::product_recorded(&doc, &ev, Tol::witness()).expect("the world gathers");
@@ -688,8 +714,8 @@ fn a_parametric_pin_read_on_both_sides_of_a_cut_refuses() {
     let o = p.opts();
     let doc = ProfileDoc::empty(DocumentId::derive("r1-promote-param"), Tol::witness());
     let doc = declare_lift(doc, 2.0);
-    let (doc, kept) = pinned_lifted(doc, p.base, 1, 0.0, &Frame::IDENTITY, &o);
-    let (doc, base) = pinned_lifted(doc, p.base, 0, 0.0, &Frame::IDENTITY, &o);
+    let (doc, kept) = pinned_lifted(doc, p.base, 1, 0.0, &geom_core::RigidMotion::identity(), &o);
+    let (doc, base) = pinned_lifted(doc, p.base, 0, 0.0, &geom_core::RigidMotion::identity(), &o);
     let (doc, top) = insert(doc, fixture::mated_instance(p.top));
     let (doc, _) = seat(doc, top, head(p.top_cap(top)), head(p.base_cap(base)));
     let cut = fixture::with_placements(&doc, &[base, top].into_iter().collect());
@@ -722,7 +748,7 @@ fn the_memo_moves_instances_when_their_pin_or_their_target_moves() {
     let o = p.opts();
     let doc = ProfileDoc::empty(DocumentId::derive("r1-memo"), Tol::witness());
     let doc = declare_lift(doc, 2.0);
-    let (doc, base) = pinned_lifted(doc, p.base, 2, 0.0, &Frame::IDENTITY, &o);
+    let (doc, base) = pinned_lifted(doc, p.base, 2, 0.0, &geom_core::RigidMotion::identity(), &o);
     let (doc, top) = insert(doc, fixture::mated_instance(p.top));
     let (doc, _) = seat(doc, top, head(p.top_cap(top)), head(p.base_cap(base)));
     let ev = run(&doc, &o);
@@ -751,7 +777,14 @@ fn the_memo_moves_instances_when_their_pin_or_their_target_moves() {
         (minz(&ev2, top) - (t0 + 5.0)).abs() < 1e-9,
         "the mated instance moved"
     );
-    let shifted = pin_lifted(doc, base, 2, 0.0, &Frame::translation([0.0, 0.0, 3.0]), &o);
+    let shifted = pin_lifted(
+        doc,
+        base,
+        2,
+        0.0,
+        &editor_core::test_support::shift([0.0, 0.0, 3.0]),
+        &o,
+    );
     let ev3 = evaluate::<f64>(
         &shifted,
         Some(&ev),
@@ -777,7 +810,12 @@ fn inline_at_a_pose_over_plain_geometry_moves_nothing() {
     let p = parts("r1-inline-plain");
     let o = p.opts();
     let doc = ProfileDoc::empty(DocumentId::derive("r1-inline-plain"), Tol::witness());
-    let (doc, h) = pinned(doc, p.base, Frame::translation([0.0, 10.0, 0.0]), &o);
+    let (doc, h) = pinned(
+        doc,
+        p.base,
+        editor_core::test_support::shift([0.0, 10.0, 0.0]),
+        &o,
+    );
     let resolver: Arc<dyn editor_core::PartResolver> = Arc::new(p.store.clone());
     let before = world_bounds(&doc, &run(&doc, &o));
     let out = editor_core::inline(&doc, h, &resolver, Tol::witness())
@@ -817,12 +855,18 @@ fn an_inline_at_a_turned_pose_over_two_pinned_instances_moves_nothing() {
     let sub = ProfileDoc::empty(DocumentId::derive("minted-vs-hand-sub"), Tol::witness());
     let po = p.opts();
     let (sub, _) = fixture::insert_pinned(sub, crate::fixture::mated_instance(p.base), &po);
-    let (sub, _) = pinned(sub, p.base, Frame::translation([10.0, 0.0, 0.0]), &po);
+    let (sub, _) = pinned(
+        sub,
+        p.base,
+        editor_core::test_support::shift([10.0, 0.0, 0.0]),
+        &po,
+    );
     let mut store = p.store.clone();
     let sub = crate::fixture::assemble_world_copies(sub);
     let sub_ref = store.insert(sub, Tol::witness());
     let o = with_resolver(store.clone());
-    let pose = Frame::rotate_then_translate([0.0, 0.0, 1.0], 0.3, [2.0, 5.0, 0.0], band()).unwrap();
+    let pose =
+        editor_core::rotate_then_translate([0.0, 0.0, 1.0], 0.3, [2.0, 5.0, 0.0], band()).unwrap();
     let doc = ProfileDoc::empty(DocumentId::derive("minted-vs-hand"), Tol::witness());
     let (doc, h) = pinned(doc, sub_ref, pose, &o);
     let resolver: Arc<dyn editor_core::PartResolver> = Arc::new(store);
@@ -891,7 +935,12 @@ fn two_instances_pinned_to_the_world_are_one_component_with_no_mate() {
     let p = parts("r1-reading");
     let o = p.opts();
     let doc = ProfileDoc::empty(DocumentId::derive("r1-reading"), Tol::witness());
-    let (doc, a) = pinned(doc, p.base, Frame::translation([1.0, 1.0, 0.0]), &o);
+    let (doc, a) = pinned(
+        doc,
+        p.base,
+        editor_core::test_support::shift([1.0, 1.0, 0.0]),
+        &o,
+    );
     let (doc, b) = fixture::insert_pinned(doc, crate::fixture::mated_instance(p.top), &o);
     let (doc, c) = insert(doc, fixture::mated_instance(p.top));
     let (doc, space) = fixture::into_new_space(doc, c);
@@ -949,7 +998,12 @@ fn a_touch_between_copies_in_a_new_space_reaches_the_coincidence_check() {
     let (doc, _) = seat_on(doc, b, head(p.top_cap(b)), head(p.base_cap(x)), [1.5, 1.0]);
     let (doc, _) = assembled_in_space(doc, &[x, a, b]);
     // Pinned material far off, so the world gathers and the check runs.
-    let (doc, _) = pinned(doc, p.base, Frame::translation([100.0, 0.0, 0.0]), &o);
+    let (doc, _) = pinned(
+        doc,
+        p.base,
+        editor_core::test_support::shift([100.0, 0.0, 0.0]),
+        &o,
+    );
     for id in [x, a, b] {
         assert_eq!(doc.node_space(id), Some(space));
     }
@@ -1073,7 +1127,12 @@ fn the_gate_checks_each_new_space_whatever_the_world_holds() {
             members: editor_core::Bodies::spelled(members),
         },
     );
-    let (doc, _) = pinned(doc, p.base, Frame::translation([100.0, 0.0, 0.0]), &o);
+    let (doc, _) = pinned(
+        doc,
+        p.base,
+        editor_core::test_support::shift([100.0, 0.0, 0.0]),
+        &o,
+    );
     let ev = run(&doc, &o);
     let findings = crate::fixture::at_rest(&doc, &ev)
         .unwrap_or_else(|e| panic!("the world gathers, and an overlap is a finding: {e}"));

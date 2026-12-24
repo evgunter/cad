@@ -204,7 +204,7 @@ fn notch_nodes(bound: f64, relation: AssertionRelation) -> Notch {
     let block_at = r.against(
         ell,
         block,
-        &editor_core::Frame::translation([0.0, 0.0, 1.0 + LIFT]),
+        &editor_core::test_support::shift([0.0, 0.0, 1.0 + LIFT]),
     );
     let assertion = r.insert(Node::clearance(
         crate::fixture::sited_ref(fixture::fname(ell, RoleSeg::Cap(CapEnd::End))),
@@ -1402,8 +1402,8 @@ fn the_tours_stop_two_assertion_reads_holds_where_the_caption_says_fails() {
         "hole_b_r",
     );
     // Each hole joins the plate's space where it is drawn.
-    let hole_a = r.against(plate, hole_a, &editor_core::Frame::IDENTITY);
-    let hole_b = r.against(plate, hole_b, &editor_core::Frame::IDENTITY);
+    let hole_a = r.against(plate, hole_a, &geom_core::RigidMotion::identity());
+    let hole_b = r.against(plate, hole_b, &geom_core::RigidMotion::identity());
     let ev = eval_over::<f64>(&r.doc, None);
     let wall = |node: RecipeNodeId| {
         let mut faces = select_where(

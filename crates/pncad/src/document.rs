@@ -457,17 +457,16 @@ pub use editor_core::{
 #[cfg(debug_assertions)]
 pub use editor_core::gathers_on_this_thread;
 
-// Instantiated parts. `Frame` is the rigid motion a placement solves
-// to;
-// `PartResolver` is the document seam evaluation crosses to reach a
+// Instantiated parts. `rotate_then_translate` and its twin by a fraction
+// of a turn write a rigid motion as an author does; `PartResolver` is the document seam evaluation crosses to reach a
 // referenced document, `ResolveFailure`/`ResolveFault` its classified
 // refusal, and `PartFault` the evaluation-side cause an
 // `InstantiatePart` node reports. `product_named` is the gather that
 // carries the product's stable names — what an instance's own names
 // are minted from.
 pub use editor_core::{
-    AxisRefusal, Frame, FrameFault, PartFault, PartResolver, ResolveFailure, ResolveFault,
-    product_named,
+    AxisRefusal, PartFault, PartResolver, PlacementRefusal, ResolveFailure, ResolveFault,
+    product_named, rotate_by_turns_then_translate, rotate_then_translate,
 };
 
 // Mates: a placement's constraints (`Constraint`, addressed by a

@@ -551,7 +551,7 @@ fn a_repoint_that_takes_a_keys_name_out_of_reach_strands_it() {
     };
     let (doc, a) = insert(doc, ext(pa));
     let (doc, b) = insert(doc, ext(pb));
-    let (doc, t) = fixture::in_world(doc, a, &editor_core::Frame::translation([0.0, 0.0, 2.0]));
+    let (doc, t) = fixture::in_world(doc, a, &editor_core::test_support::shift([0.0, 0.0, 2.0]));
     let cap = crate::emit_shared_rim_several::own_name(
         &doc,
         t,

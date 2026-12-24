@@ -327,7 +327,7 @@ fn a_chord_between_two_merged_faces_builds_in_a_fold_and_after_a_split() {
     let doc = ProfileDoc::empty_derived("pair_seam_name_order_fold", Tol::witness());
     let (doc, a, b) = two_prisms(doc, Sym::all()[0]);
     let (doc, c) = block(doc, (6.0, 7.0), (0.0, 1.0), 1.0);
-    let (doc, c) = in_world_square(doc, c, &editor_core::Frame::IDENTITY);
+    let (doc, c) = in_world_square(doc, c, &geom_core::RigidMotion::identity());
     let mut unions = Vec::new();
     let mut doc = doc;
     for order in [

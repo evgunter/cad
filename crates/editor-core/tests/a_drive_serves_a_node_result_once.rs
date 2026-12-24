@@ -968,7 +968,7 @@ fn a_traced_boss_over_its_depth() -> (
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(cylinder, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let (doc, footprint) = crate::fixture::insert(

@@ -244,7 +244,7 @@ fn recorded_block(
         distance: len(1.0),
     });
     match root {
-        Some(root) => rec.against(root, block, &editor_core::Frame::IDENTITY),
+        Some(root) => rec.against(root, block, &geom_core::RigidMotion::identity()),
         None => block,
     }
 }

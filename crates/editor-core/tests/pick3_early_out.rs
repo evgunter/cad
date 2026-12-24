@@ -30,7 +30,8 @@ use editor_core::{
     RecipeNodeId, ValuePayload, pick_face, resolve::MeshPick,
 };
 use fixture::{insert, len, on_frame};
-use geom_core::{Affine3, Point3, Tol, Tolerance, Vec3};
+use geom_core::test_support::rigid;
+use geom_core::{Affine3, Point3, RigidMotion, Tol, Tolerance, Vec3};
 use mesh::Mesh;
 
 // ---------------------------------------------------------------
@@ -156,7 +157,7 @@ impl Door {
         &self,
         groups: &[&[[Point3<f64>; 3]]],
         first_patch: &[usize],
-        maps: &[Option<Affine3<f64>>],
+        maps: &[Option<RigidMotion<f64>>],
         ray: &Ray,
     ) -> Result<Option<PickHit>, HitTestError> {
         let meshes: Vec<Mesh> = groups
@@ -454,9 +455,9 @@ fn a_target_drawn_back_onto_its_twin_ties_with_it() {
     let turn = |angle: f64| Affine3::rotation_about_axis(Point3::origin(), axis, angle);
     let pose = Affine3::translation(away) * turn(0.7);
     let back = turn(-0.7) * Affine3::translation(Vec3::new(-away.x, -away.y, -away.z));
-    let composed = back * pose;
+    let composed = rigid(&(back * pose), Tol::witness());
     assert_ne!(
-        composed.components().map(f64::to_bits),
+        composed.to_affine().components().map(f64::to_bits),
         Affine3::<f64>::identity().components().map(f64::to_bits),
         "the premise: the composed map is the identity only to within its rounding"
     );
@@ -535,7 +536,12 @@ fn a_far_eye_reads_a_drawn_twin_as_its_twin() {
         dir,
     };
     let groups: [&[[Point3<f64>; 3]]; 2] = [&[tri], &[turned]];
-    match door.drawn(&groups, &[0, 1], &[None, Some(turn)], &ray) {
+    match door.drawn(
+        &groups,
+        &[0, 1],
+        &[None, Some(rigid(&turn, Tol::witness()))],
+        &ray,
+    ) {
         Err(HitTestError::Ambiguous { hits }) => {
             assert_eq!(hits.len(), 2, "both faces: {:?}", named(&hits));
             // One place: the two rays the twins are read on are the one
@@ -598,7 +604,12 @@ fn twins_tie_at_every_slope() {
             origin: on - dir * 0.5,
             dir,
         };
-        match door.drawn(&groups, &[0, 1], &[None, Some(composed)], &ray) {
+        match door.drawn(
+            &groups,
+            &[0, 1],
+            &[None, Some(rigid(&composed, Tol::witness()))],
+            &ray,
+        ) {
             Err(HitTestError::Ambiguous { hits }) => {
                 assert_eq!(
                     hits.len(),

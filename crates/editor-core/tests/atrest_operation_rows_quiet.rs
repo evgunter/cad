@@ -34,7 +34,7 @@ use topo::{DecisionSite, Relation};
 
 /// A turn about the skew axis `(1, 2, 3)` by 0.7 rad: the frame every
 /// fixture here stands its copies on, so no row lies on an axis.
-fn turned(origin: [f64; 3]) -> editor_core::Frame {
+fn turned(origin: [f64; 3]) -> geom_core::RigidMotion<f64> {
     let [u, v, _] = turned_axes();
     axes_at(origin, u, v)
 }
@@ -763,7 +763,7 @@ fn two_rods_side_by_side_read_a_gap_of_zero() {
     let (doc, q) = crate::fixture::in_world(
         doc,
         b,
-        &editor_core::Frame::translation([r1 + r2, 0.0, 0.0]),
+        &editor_core::test_support::shift([r1 + r2, 0.0, 0.0]),
     );
     let wall = |doc: &ProfileDoc, node| {
         crate::fixture::fname(
@@ -846,7 +846,7 @@ fn a_refusing_finding_has_a_gap_zero_that_holds() {
         let (doc, _) = crate::fixture::in_world(
             doc,
             b,
-            &editor_core::Frame::translation([r1 + r2, 0.0, 0.0]),
+            &editor_core::test_support::shift([r1 + r2, 0.0, 0.0]),
         );
         every_refusing_finding_has_a_holding_gap(&doc, &format!("at rest ({r1}, {r2})"));
 
@@ -1199,22 +1199,29 @@ fn a_coincidence_of_poses_is_quiet_under_its_distance() {
 fn crossing_axes_are_quiet_under_their_distance_and_a_radius_is_not() {
     use std::f64::consts::PI;
     let turn = |axis: [f64; 3], angle: f64| {
-        editor_core::Frame::rotate_then_translate(axis, angle, [0.0; 3], crate::fixture::band())
+        editor_core::rotate_then_translate(axis, angle, [0.0; 3], crate::fixture::band())
             .expect("a literal axis")
     };
     let doc = ProfileDoc::empty_derived("atrest-op-crossing", Tol::witness());
     let (doc, a) = rod(doc, (0.0, 0.0), 0.5, 0.0, 2.4);
     let (doc, b) = rod(doc, (0.0, 0.0), 0.5, 0.0, 2.4);
-    let down = editor_core::Frame::translation([0.0, 0.0, -1.2]);
+    let down = editor_core::test_support::shift([0.0, 0.0, -1.2]);
     let phi = PI / 4.0;
-    let (doc, a_copy) = against(doc, a, a, &turn([0.0, 0.0, 1.0], phi).compose(&down));
+    let (doc, a_copy) = against(
+        doc,
+        a,
+        a,
+        &turn([0.0, 0.0, 1.0], phi).compose(down).unwrap(),
+    );
     let (doc, b) = against(
         doc,
         a,
         b,
         &turn([0.0, 1.0, 0.0], phi)
-            .compose(&turn([1.0, 0.0, 0.0], PI / 2.0))
-            .compose(&down),
+            .compose(turn([1.0, 0.0, 0.0], PI / 2.0))
+            .unwrap()
+            .compose(down)
+            .unwrap(),
     );
     let (doc, union) = union_over(doc, &[a_copy, b]);
     let offers = law("crossing axes", &doc);
@@ -1450,7 +1457,7 @@ fn r2_probe_meeting_axes_do_not_say_coaxial() {
     let (doc, ring_b) = ring(doc, 0.9, 0.15);
     let at = turned([0.3, -0.2, 0.5]);
     let crossed = at.compose(
-        &editor_core::Frame::rotate_then_translate(
+        editor_core::rotate_then_translate(
             [1.0, 0.0, 0.0],
             std::f64::consts::FRAC_PI_2,
             [0.0; 3],
@@ -1459,7 +1466,7 @@ fn r2_probe_meeting_axes_do_not_say_coaxial() {
         .expect("a literal axis"),
     );
     let (doc, ring_a) = against(doc, anchor, Operand::output(ring_a, 0), &at);
-    let (doc, ring_b) = against(doc, anchor, Operand::output(ring_b, 0), &crossed);
+    let (doc, ring_b) = against(doc, anchor, Operand::output(ring_b, 0), &crossed.unwrap());
     let ev = run(&doc);
     let torus_a = (ring_a, face_of_kind(&ev, ring_a, S::Torus));
     let torus_b = (ring_b, face_of_kind(&ev, ring_b, S::Torus));

@@ -164,6 +164,36 @@ pub(crate) fn frame_err(py: Python<'_>, err: &pncad::geom_core::FrameError) -> P
     )
 }
 
+/// Raise `FrameError` for numbers that state no motion: the tag of the
+/// kernel's refusal, and every payload attribute `None`, since nothing
+/// was classified.
+fn motion_err(py: Python<'_>, err: &pncad::geom_core::RigidMotionError) -> PyErr {
+    let tag = crate::tags::rigid_motion_error_tag(err);
+    let fields = [
+        "inner_variant",
+        "margin",
+        "margin_low",
+        "margin_high",
+        "zero",
+        "escalate",
+        "predicate",
+        "field",
+        "value",
+    ];
+    let mut payload = vec![("variant", PyString::new(py, tag).unbind().into_any())];
+    payload.extend(fields.map(|field| (field, py.None())));
+    typed_err(py, ErrorClass::Frame, err.to_string(), &payload)
+}
+
+/// A turn written with a translation as it refuses: the axis at the edit
+/// door's own words, the rest as [`motion_err`].
+fn placement_err(py: Python<'_>, refusal: d::PlacementRefusal) -> PyErr {
+    match refusal {
+        d::PlacementRefusal::Axis(axis) => super::doc::edit_err(py, &d::EditError::from(axis)),
+        d::PlacementRefusal::Motion(err) => motion_err(py, &err),
+    }
+}
+
 /// A dimensioned triple as the kernel's bare metres.
 fn meters(v: (Length, Length, Length)) -> [f64; 3] {
     [v.0.0.meters(), v.1.0.meters(), v.2.0.meters()]
@@ -175,28 +205,28 @@ fn lengths(v: [f64; 3]) -> (Length, Length, Length) {
     (len(v[0]), len(v[1]), len(v[2]))
 }
 
-/// An ABSOLUTE placement: a linear part and a translation, together
-/// the affine map that puts a prototype somewhere in the world.
+/// An ABSOLUTE placement: a rotation and a translation, the rigid map
+/// that puts a prototype somewhere in the world.
 ///
-/// It is what a placement's pose reads back as. It is authored
-/// through the constructors below rather than field by field,
-/// because a frame's linear part is a MATRIX and hand-writing one is
-/// how a mirror or a shear arrives by accident — and a frame that is
-/// not a rigid motion is refused at the edit door, not admitted. A
+/// It is what a placement's pose reads back as. It is built through the
+/// constructors below, each of which makes a rigid motion or refuses,
+/// and read back as its matrix; no door takes twelve numbers for one. A
 /// mirror is a construction (`Node.mirror`), never a frame.
-///
-/// The frame is not a rigidity claim: rigidity is a decided predicate
-/// the kernel's placement door owns, and the edit door asks it.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone, Copy)]
-pub(crate) struct Frame(pub(crate) d::Frame);
+pub(crate) struct Frame(pub(crate) pncad::geom_core::RigidMotion<f64>);
 
 #[pymethods]
 impl Frame {
-    /// The pure translation by `v` — the identity linear part.
+    /// The pure translation by `v` — the identity linear part. A
+    /// component that is not a finite number raises `FrameError`, variant
+    /// `non_finite`.
     #[staticmethod]
-    fn translation(v: (Length, Length, Length)) -> Self {
-        Self(d::Frame::translation(meters(v)))
+    fn translation(py: Python<'_>, v: (Length, Length, Length)) -> PyResult<Self> {
+        let by = pncad::geom_core::Vec3::from_array(meters(v));
+        pncad::geom_core::RigidMotion::translation(by)
+            .map(Self)
+            .map_err(|err| motion_err(py, &err))
     }
 
     /// Rotate by `angle` about the axis through the WORLD ORIGIN with
@@ -208,7 +238,9 @@ impl Frame {
     /// A zero (or non-finite) axis has no definite direction and is
     /// refused HERE, naming the axis and its role
     /// (`EditError`, `placement_axis`) — never read as "no rotation",
-    /// and never reported as a frame that is not finite.
+    /// and never reported as a frame that is not finite. An angle or a
+    /// translation that is not a finite number raises `FrameError`,
+    /// variant `non_finite`.
     #[staticmethod]
     fn rotate_then_translate(
         py: Python<'_>,
@@ -222,14 +254,9 @@ impl Frame {
         // document's tolerance), never wearing the axis's words.
         let band = pncad::geom_core::Band::linear(Tol::witness())
             .map_err(|error| super::checks::checks_err(py, &d::ChecksError::Band { error }))?;
-        d::Frame::rotate_then_translate(
-            [axis.0, axis.1, axis.2],
-            angle.0.radians(),
-            meters(v),
-            band,
-        )
-        .map(Self)
-        .map_err(|err| super::doc::edit_err(py, &d::EditError::from(err)))
+        d::rotate_then_translate([axis.0, axis.1, axis.2], angle.0.radians(), meters(v), band)
+            .map(Self)
+            .map_err(|refusal| placement_err(py, refusal))
     }
 
     /// Rotate by `num/den` of a turn about the axis through the WORLD
@@ -253,9 +280,9 @@ impl Frame {
         })?;
         let band = pncad::geom_core::Band::linear(Tol::witness())
             .map_err(|error| super::checks::checks_err(py, &d::ChecksError::Band { error }))?;
-        d::Frame::rotate_by_turns_then_translate([axis.0, axis.1, axis.2], turns, meters(v), band)
+        d::rotate_by_turns_then_translate([axis.0, axis.1, axis.2], turns, meters(v), band)
             .map(Self)
-            .map_err(|err| super::doc::edit_err(py, &d::EditError::from(err)))
+            .map_err(|refusal| placement_err(py, refusal))
     }
 
     /// The frame at `eye` whose local **+Z aims at** `target`, with
@@ -273,10 +300,11 @@ impl Frame {
         target: (Length, Length, Length),
         roll_reference: (f64, f64, f64),
     ) -> PyResult<Self> {
-        d::Frame::point_at(
-            meters(eye),
-            meters(target),
-            [roll_reference.0, roll_reference.1, roll_reference.2],
+        use pncad::geom_core::{Point3, Vec3};
+        pncad::geom_core::linalg::frame::point_at(
+            Point3::from_array(meters(eye)),
+            Point3::from_array(meters(target)),
+            Vec3::new(roll_reference.0, roll_reference.1, roll_reference.2),
             Tol::witness(),
         )
         .map(Self)
@@ -291,7 +319,7 @@ impl Frame {
     #[getter]
     #[allow(clippy::type_complexity)]
     fn columns(&self) -> ((f64, f64, f64), (f64, f64, f64), (f64, f64, f64)) {
-        let [c0, c1, c2] = self.0.columns;
+        let [c0, c1, c2] = self.0.linear().to_cols_array();
         (
             (c0[0], c0[1], c0[2]),
             (c1[0], c1[1], c1[2]),
@@ -300,26 +328,21 @@ impl Frame {
     }
 
     /// The image of the coordinate origin, as a displacement from it —
-    /// the Rust value's `translation` field, read back.
+    /// the Rust value's own `origin`, read back.
     ///
-    /// It is spelled `origin` because `translation` is already this
-    /// class's pure-translation CONSTRUCTOR and one Python name cannot
-    /// be both; `origin` is what `SketchPlane` calls the same
-    /// quantity, so the binding reuses a name it already has rather
-    /// than minting a third.
+    /// `translation` is this class's pure-translation CONSTRUCTOR.
     #[getter]
     fn origin(&self) -> (Length, Length, Length) {
-        lengths(self.0.translation)
+        lengths(self.0.origin().to_array())
     }
 
-    /// The linear part's determinant — `+1`, within rounding, for a
-    /// placement the edit door admits.
+    /// The linear part's determinant — `+1`, within rounding.
     #[getter]
     fn determinant(&self) -> f64 {
-        self.0.determinant()
+        self.0.linear().determinant()
     }
 
-    /// BIT-exact frame equality — Rust's `Frame::bit_eq`, crossing
+    /// BIT-exact frame equality — Rust's `RigidMotion::bit_eq`, crossing
     /// unchanged (the `SketchPlane` precedent): `0.0` and `-0.0` are
     /// different placements here.
     ///
@@ -331,8 +354,8 @@ impl Frame {
     }
 
     fn __repr__(&self) -> String {
-        let [c0, c1, c2] = self.0.columns;
-        let t = self.0.translation;
+        let [c0, c1, c2] = self.0.linear().to_cols_array();
+        let t = self.0.origin().to_array();
         format!(
             "Frame(columns=(({}, {}, {}), ({}, {}, {}), ({}, {}, {})), \
              origin=({}, {}, {}))",

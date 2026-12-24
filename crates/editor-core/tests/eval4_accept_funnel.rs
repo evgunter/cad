@@ -18,7 +18,7 @@ use editor_core::Formula;
 use std::collections::BTreeSet;
 
 use editor_core::{
-    CapEnd, Coord, DocumentId, Frame, MateRef, Node, ProfileDoc, RecipeNodeId, TargetAxis, inline,
+    CapEnd, Coord, DocumentId, MateRef, Node, ProfileDoc, RecipeNodeId, TargetAxis, inline,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{insert, len, offset_of, on_frame, square};
@@ -172,7 +172,12 @@ fn placed_pair(label: &str) -> (ProfileDoc, PartStore, [RecipeNodeId; 2], Moves)
     let opts = with_resolver(store.clone());
     let doc = ProfileDoc::empty(DocumentId::derive(label), Tol::witness());
     let (doc, a) = insert(doc, fixture::mated_instance(doc_ref));
-    let doc = fixture::pin(doc, a, &Frame::translation([0.0, 0.0, 4.0]), &opts);
+    let doc = fixture::pin(
+        doc,
+        a,
+        &editor_core::test_support::shift([0.0, 0.0, 4.0]),
+        &opts,
+    );
     let (doc, b) = insert(doc, fixture::mated_instance(doc_ref));
     let (doc, joint) = stacked(
         doc,

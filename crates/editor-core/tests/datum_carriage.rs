@@ -843,7 +843,7 @@ fn cube_on_frame(doc: ProfileDoc, to: RoleRead<Operand>, side: f64) -> (ProfileD
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::from(source),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let (doc, placed) = fixture::insert(

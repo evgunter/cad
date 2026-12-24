@@ -15,7 +15,7 @@ use crate::fixture;
 use editor_core::Dimension;
 
 use editor_core::{
-    CapEnd, DocEdit, DocumentId, EntityKind, EvalOptions, Formula, Frame, MateRef, MateSide, Node,
+    CapEnd, DocEdit, DocumentId, EntityKind, EvalOptions, Formula, MateRef, MateSide, Node,
     ProfileDoc, RecipeNodeId, RoleSeg, VarId,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
@@ -138,19 +138,26 @@ fn seat(
 fn pinned_at(
     doc: ProfileDoc,
     part: editor_core::DocRef,
-    at: &Frame,
+    at: &geom_core::RigidMotion<f64>,
     o: &EvalOptions,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, id) = insert(doc, mated_instance(part));
     (fixture::pin(doc, id, at, o), id)
 }
 
-fn near(a: Frame, b: Frame, tol: f64) -> bool {
-    a.columns
+fn near(a: geom_core::RigidMotion<f64>, b: geom_core::RigidMotion<f64>, tol: f64) -> bool {
+    a.linear()
+        .to_cols_array()
         .iter()
         .flatten()
-        .chain(a.translation.iter())
-        .zip(b.columns.iter().flatten().chain(b.translation.iter()))
+        .chain(a.origin().to_array().iter())
+        .zip(
+            b.linear()
+                .to_cols_array()
+                .iter()
+                .flatten()
+                .chain(b.origin().to_array().iter()),
+        )
         .all(|(x, y)| (x - y).abs() <= tol)
 }
 
@@ -187,10 +194,10 @@ fn r1_conjugation_through_a_non_identity_group_frame() {
     let o = with_resolver(store);
     let doc = ProfileDoc::empty(DocumentId::derive("r1-conj"), Tol::witness());
     // The leg's world frame: rotate +90° about z, then translate.
-    let f = Frame {
-        columns: [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
-        translation: [5.0, 7.0, 11.0],
-    };
+    let f = editor_core::test_support::pose(
+        [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+        [5.0, 7.0, 11.0],
+    );
     let (doc, leg) = pinned_at(doc, leg_part.doc_ref, &f, &o);
     let (doc, _k, pattern) = crate::fixture::linear(doc, leg, [1.0, 0.0, 0.0], spacing, 4);
     let (doc, top) = insert(doc, fixture::mated_instance(top_part.doc_ref));
@@ -209,10 +216,7 @@ fn r1_conjugation_through_a_non_identity_group_frame() {
     assert_eq!(poses.space(top), Some(VarId::WORLD));
 
     // Hand-derived above.
-    let expected = Frame {
-        columns: f.columns,
-        translation: [9.0, 7.0, 12.0],
-    };
+    let expected = editor_core::test_support::pose(f.linear().to_cols_array(), [9.0, 7.0, 12.0]);
     let got = poses.relative(top).expect("the top has a pose");
     assert!(
         near(got, expected, 1e-12),
@@ -261,26 +265,37 @@ fn rodrigues(o: [f64; 3], k: [f64; 3], theta: f64, p: [f64; 3]) -> [f64; 3] {
 }
 
 /// A point in `f`'s own coordinates: `f⁻¹` applied to `p`.
-fn unapply(f: Frame, p: [f64; 3]) -> [f64; 3] {
+fn unapply(f: geom_core::RigidMotion<f64>, p: [f64; 3]) -> [f64; 3] {
     let d = [
-        p[0] - f.translation[0],
-        p[1] - f.translation[1],
-        p[2] - f.translation[2],
+        p[0] - f.origin().to_array()[0],
+        p[1] - f.origin().to_array()[1],
+        p[2] - f.origin().to_array()[2],
     ];
     unturn(f, d)
 }
 
 /// A direction in `f`'s own coordinates: `f`'s turn undone on `v`.
-fn unturn(f: Frame, v: [f64; 3]) -> [f64; 3] {
-    f.columns.map(|c| c[0] * v[0] + c[1] * v[1] + c[2] * v[2])
+fn unturn(f: geom_core::RigidMotion<f64>, v: [f64; 3]) -> [f64; 3] {
+    f.linear()
+        .to_cols_array()
+        .map(|c| c[0] * v[0] + c[1] * v[1] + c[2] * v[2])
 }
 
 /// Apply a `Frame` to a point.
-fn apply(f: Frame, p: [f64; 3]) -> [f64; 3] {
+fn apply(f: geom_core::RigidMotion<f64>, p: [f64; 3]) -> [f64; 3] {
     [
-        f.columns[0][0] * p[0] + f.columns[1][0] * p[1] + f.columns[2][0] * p[2] + f.translation[0],
-        f.columns[0][1] * p[0] + f.columns[1][1] * p[1] + f.columns[2][1] * p[2] + f.translation[1],
-        f.columns[0][2] * p[0] + f.columns[1][2] * p[1] + f.columns[2][2] * p[2] + f.translation[2],
+        f.linear().to_cols_array()[0][0] * p[0]
+            + f.linear().to_cols_array()[1][0] * p[1]
+            + f.linear().to_cols_array()[2][0] * p[2]
+            + f.origin().to_array()[0],
+        f.linear().to_cols_array()[0][1] * p[0]
+            + f.linear().to_cols_array()[1][1] * p[1]
+            + f.linear().to_cols_array()[2][1] * p[2]
+            + f.origin().to_array()[1],
+        f.linear().to_cols_array()[0][2] * p[0]
+            + f.linear().to_cols_array()[1][2] * p[1]
+            + f.linear().to_cols_array()[2][2] * p[2]
+            + f.origin().to_array()[2],
     ]
 }
 
@@ -306,10 +321,10 @@ fn r1_off_origin_circular_axis_with_a_non_identity_group_frame() {
     let top_part = cube(&mut store, "r1-obl-top");
     let o = with_resolver(store);
     let doc = ProfileDoc::empty(DocumentId::derive("r1-obl"), Tol::witness());
-    let f = Frame {
-        columns: [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
-        translation: [5.0, 7.0, 11.0],
-    };
+    let f = editor_core::test_support::pose(
+        [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+        [5.0, 7.0, 11.0],
+    );
     let (doc, leg) = pinned_at(doc, leg_part.doc_ref, &f, &o);
 
     let axis_origin = [0.3, -1.2, 0.7];
@@ -401,7 +416,11 @@ fn r1_no_mate_can_give_one_copy_a_pose_apart_from_its_siblings() {
     // value of its index: member 0 slides nothing, so the family's pose
     // is the identity, and there is no member node to give a pose of
     // its own.
-    assert_eq!(poses.relative(pattern), Some(Frame::IDENTITY));
+    assert!(
+        poses
+            .relative(pattern)
+            .is_some_and(|at| at.is_identity_bits())
+    );
     assert!(
         doc.placements().into_iter().all(
             |p| !matches!(doc.node(p), Some(Node::Place { source, .. }) if source.is_member())
@@ -410,7 +429,7 @@ fn r1_no_mate_can_give_one_copy_a_pose_apart_from_its_siblings() {
     );
     // The master stays at the identity of its own space — the mates
     // moved the copy they place, the top.
-    assert_eq!(poses.relative(leg), Some(Frame::IDENTITY));
+    assert!(poses.relative(leg).is_some_and(|at| at.is_identity_bits()));
 
     // And a constraint on the family is the family's: one between two
     // of its members has no side on a copy the family places from, so
@@ -459,22 +478,22 @@ fn r1_pattern_free_solves_are_bit_identical() {
     // non-identity frame, and a three-instance chain whose second seat
     // is one rest with its freedoms set by values.
     for (tag, chain, fr) in [
-        ("seat-identity", false, Frame::IDENTITY),
+        ("seat-identity", false, geom_core::RigidMotion::identity()),
         (
             "seat-turned",
             false,
-            Frame {
-                columns: [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
-                translation: [5.0, 7.0, 11.0],
-            },
+            editor_core::test_support::pose(
+                [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+                [5.0, 7.0, 11.0],
+            ),
         ),
         (
             "chain-3",
             true,
-            Frame {
-                columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-                translation: [-3.25, 0.5, 2.125],
-            },
+            editor_core::test_support::pose(
+                [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+                [-3.25, 0.5, 2.125],
+            ),
         ),
     ] {
         let mut store = PartStore::default();
@@ -528,20 +547,22 @@ fn r1_pattern_free_solves_are_bit_identical() {
                 continue;
             };
             let bits: Vec<String> = f
-                .columns
+                .linear()
+                .to_cols_array()
                 .iter()
                 .flatten()
-                .chain(f.translation.iter())
+                .chain(f.origin().to_array().iter())
                 .map(|v| format!("{:016x}", v.to_bits()))
                 .collect();
             lines.push(format!("{tag} {} {}", inst.0, bits.join(" ")));
             // The world placement too — that is what evaluation consumes.
             let w = poses.placement(&doc, inst).expect("it places");
             let wbits: Vec<String> = w
-                .columns
+                .linear()
+                .to_cols_array()
                 .iter()
                 .flatten()
-                .chain(w.translation.iter())
+                .chain(w.origin().to_array().iter())
                 .map(|v| format!("{:016x}", v.to_bits()))
                 .collect();
             lines.push(format!("{tag} {} world {}", inst.0, wbits.join(" ")));

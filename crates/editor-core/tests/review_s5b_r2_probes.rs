@@ -198,7 +198,7 @@ mod interference {
 
     /// One copy of `body` in the world, `z` up the world's z axis.
     fn stand(doc: ProfileDoc, body: RecipeNodeId, z: f64) -> (ProfileDoc, RecipeNodeId) {
-        crate::fixture::in_world(doc, body, &editor_core::Frame::translation([0.0, 0.0, z]))
+        crate::fixture::in_world(doc, body, &editor_core::test_support::shift([0.0, 0.0, z]))
     }
 
     fn assembled(doc: &ProfileDoc) -> Vec<InterferenceFinding> {

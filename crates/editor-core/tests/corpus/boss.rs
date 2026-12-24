@@ -60,7 +60,7 @@ pub fn document() -> CorpusDoc {
     let placed = r.against(
         plate,
         boss,
-        &editor_core::Frame::translation([0.0, 0.0, 0.3]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.3]),
     );
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![plate.into(), placed.into()]),

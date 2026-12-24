@@ -6,7 +6,7 @@
 
 #![allow(clippy::expect_used)]
 
-use pncad::document::{Doc, Frame, RecipeNodeId};
+use pncad::document::{Doc, RecipeNodeId};
 use pncad::geom_core::Tol;
 use pncad::tolerance::SESSION_BOX_EXTENT;
 use viewer::display::DisplayFault;
@@ -37,11 +37,11 @@ fn a_free_circle_is_refused_a_millimetre_past_the_box_and_admitted_inside() {
     let (mut session, circle) = free_circle(tol);
     let begun = session.perform(SessionOp::BeginFreeMove { node: circle });
     assert!(begun.refusal.is_none(), "{:?}", begun.refusal);
-    let to = |top: f64| Frame::translation([0.0, top - RADIUS, 0.0]);
+    let to = |top: f64| editor_core::test_support::shift([0.0, top - RADIUS, 0.0]);
 
     let past = session.perform(SessionOp::PreviewFreeMove {
         node: circle,
-        frame: to(SESSION_BOX_EXTENT + MARGIN),
+        frame: to(SESSION_BOX_EXTENT + MARGIN).into(),
     });
     assert!(
         matches!(
@@ -53,7 +53,7 @@ fn a_free_circle_is_refused_a_millimetre_past_the_box_and_admitted_inside() {
     );
     let inside = session.perform(SessionOp::PreviewFreeMove {
         node: circle,
-        frame: to(SESSION_BOX_EXTENT - MARGIN),
+        frame: to(SESSION_BOX_EXTENT - MARGIN).into(),
     });
     assert!(
         inside.refusal.is_none(),

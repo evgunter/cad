@@ -22,8 +22,8 @@ use editor_core::drive::{DriveConfig, drive};
 use editor_core::mc::{McConfig, monte_carlo};
 use editor_core::stackup::{SensitivityOutcome, sensitivities};
 use editor_core::{
-    AssertionRelation, CapEnd, Dimension, Distribution, DocEdit, EntityKind, Formula, Frame,
-    FreeVar, GeomPred, LoopProgram, MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram,
+    AssertionRelation, CapEnd, Dimension, Distribution, DocEdit, EntityKind, Formula, FreeVar,
+    GeomPred, LoopProgram, MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram,
     RecipeNodeId, RoleSeg, Selector, SitedRef, SurfaceKindSet, UnitSym, ValuePayload, VarDecl,
     VarName, select_where,
 };
@@ -77,9 +77,10 @@ fn turned(w: V) -> V {
 
 const AT: V = [0.2, -0.1, 0.4];
 
-fn posed() -> Frame {
+fn posed() -> geom_core::RigidMotion<f64> {
     let (a, t) = tilt();
-    Frame::rotate_by_turns_then_translate(a, t, AT, crate::fixture::band()).expect("a unit axis")
+    editor_core::rotate_by_turns_then_translate(a, t, AT, crate::fixture::band())
+        .expect("a unit axis")
 }
 
 fn poly(pts: &[(f64, f64)]) -> LoopProgram<Formula> {
@@ -132,7 +133,7 @@ fn cube_at(doc: ProfileDoc, corner: V) -> (ProfileDoc, SitedRef, SitedRef) {
         vec![poly(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])],
         1.0,
     );
-    let (doc, pb) = in_world(doc, b, &Frame::translation(corner));
+    let (doc, pb) = in_world(doc, b, &editor_core::test_support::shift(corner));
     let c0 = vpiece(&doc, b, 0, 0);
     let edge = SitedRef::new(
         pb,
@@ -412,7 +413,7 @@ fn an_off_centre_ball_reads_an_edge_resting_on_it() {
 /// (`TangentDegraded`), or the pass refuses.
 #[test]
 fn the_dual_pass_reads_the_radius_where_a_cell_meets_the_axis() {
-    let base = |frame: Frame, corner: V| {
+    let base = |frame: geom_core::RigidMotion<f64>, corner: V| {
         let doc = ProfileDoc::empty_derived("gap-axis-dual", Tol::witness());
         let (doc, _) = step(
             doc,
@@ -436,14 +437,14 @@ fn the_dual_pass_reads_the_radius_where_a_cell_meets_the_axis() {
         let (doc, edge, foot) = cube_at(doc, corner);
         (doc, wall, edge, foot)
     };
-    let quarter = Frame::rotate_by_turns_then_translate(
+    let quarter = editor_core::rotate_by_turns_then_translate(
         [1.0, 0.0, 0.0],
         Turns::new(1, 4).expect("a quarter"),
         [0.0, 0.0, 0.0],
         crate::fixture::band(),
     )
     .expect("a unit axis");
-    let still = Frame::translation([0.0, 0.0, 0.0]);
+    let still = editor_core::test_support::shift([0.0, 0.0, 0.0]);
     for (name, frame, corner, use_edge) in [
         ("vertex on the axis", still, [0.0, 0.0, 0.5], false),
         ("edge along the axis", still, [0.0, 0.0, 0.5], true),

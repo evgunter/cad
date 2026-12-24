@@ -29,8 +29,8 @@
 use crate::corpus;
 use crate::fixture::{self, len, on_frame, square};
 use editor_core::{
-    Bodies, CancelToken, DocumentId, EvalOptions, Evaluation, Frame, Node, NodeStanding,
-    ProfileDoc, RecipeNodeId,
+    Bodies, CancelToken, DocumentId, EvalOptions, Evaluation, Node, NodeStanding, ProfileDoc,
+    RecipeNodeId,
 };
 use geom_core::{Decide, Dual64, Tol};
 
@@ -53,7 +53,7 @@ fn copies_apart(name: &'static str, x: [f64; 2], op: Option<u8>) -> (&'static st
             distance: len(1.0),
         },
     );
-    let at = |x: f64| Frame::translation([x, 0.0, 0.0]);
+    let at = |x: f64| editor_core::test_support::shift([x, 0.0, 0.0]);
     let (doc, a) = editor_core::test_support::in_world(doc, source, &at(x[0]), tol);
     let (doc, b) = editor_core::test_support::in_world(doc, source, &at(x[1]), tol);
     let members = || Bodies::spelled(vec![a.into(), b.into()]);

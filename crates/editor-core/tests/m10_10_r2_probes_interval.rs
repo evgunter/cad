@@ -355,7 +355,7 @@ pub(crate) fn d_tab_at(
         distance: thickness,
     });
     // The hole joins the tab's space where it is drawn.
-    let hole = r.against(tab, hole, &editor_core::Frame::IDENTITY);
+    let hole = r.against(tab, hole, &geom_core::RigidMotion::identity());
     let refs = {
         let ev: editor_core::Evaluation<f64> = editor_core::evaluate(
             &r.doc,

@@ -184,7 +184,7 @@ fn block(doc: ProfileDoc, cx: f64) -> (ProfileDoc, RecipeNodeId) {
 fn place_by_values(
     doc: ProfileDoc,
     body: RecipeNodeId,
-    pose: &editor_core::Frame,
+    pose: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let read = crate::fixture::body_read(&doc, body.into());
     let (doc, placement) = insert(
@@ -198,8 +198,8 @@ fn place_by_values(
 }
 
 /// The pose two units up `+z`.
-fn raised() -> editor_core::Frame {
-    editor_core::Frame::translation([0.0, 0.0, 2.0])
+fn raised() -> geom_core::RigidMotion<f64> {
+    editor_core::test_support::shift([0.0, 0.0, 2.0])
 }
 
 fn ev(doc: &ProfileDoc) -> editor_core::Evaluation<f64> {
@@ -575,8 +575,8 @@ fn a_construction_reads_a_world_copy_at_the_door_and_at_load() {
         .output(placement, 0)
         .expect("the placement defines its copy");
     // The block where its own coordinates are, and `b` beside both.
-    let (doc, unmoved) = place_by_values(doc, a, &editor_core::Frame::IDENTITY);
-    let (doc, b) = place_by_values(doc, b, &editor_core::Frame::IDENTITY);
+    let (doc, unmoved) = place_by_values(doc, a, &geom_core::RigidMotion::identity());
+    let (doc, b) = place_by_values(doc, b, &geom_core::RigidMotion::identity());
     let boolean = |a: editor_core::Operand| Node::Union {
         members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
     };
@@ -649,7 +649,7 @@ fn a_posed_placement_moves_its_copy_and_its_records_rigidly() {
         [0.0, 0.0, 1.0],
         std::f64::consts::FRAC_PI_2,
     );
-    let pose = editor_core::Frame::rotate_then_translate(axis, angle, t, crate::fixture::band())
+    let pose = editor_core::rotate_then_translate(axis, angle, t, crate::fixture::band())
         .expect("a quarter turn about +z");
 
     let digest = |doc: &ProfileDoc| {
@@ -831,7 +831,7 @@ fn an_empty_world_holds_no_family_placed_beside_its_block() {
 /// placement.
 fn cut_with_a_reader(
     label: &str,
-    pose: &editor_core::Frame,
+    pose: &geom_core::RigidMotion<f64>,
     second: bool,
 ) -> (
     ProfileDoc,
@@ -892,8 +892,11 @@ fn split_refuses_a_remainder_reader_whose_cut_world_is_posed_or_several() {
         other => panic!("a posed cut world refuses its remainder reader: {other:?}"),
     }
 
-    let (doc, cut, reader, _) =
-        cut_with_a_reader("intent-c-split-two", &editor_core::Frame::IDENTITY, true);
+    let (doc, cut, reader, _) = cut_with_a_reader(
+        "intent-c-split-two",
+        &geom_core::RigidMotion::identity(),
+        true,
+    );
     match editor_core::split(
         &doc,
         &cut,

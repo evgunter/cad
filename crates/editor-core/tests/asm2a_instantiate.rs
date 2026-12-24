@@ -20,10 +20,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use editor_core::{
-    CancelToken, ContentPin, DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation,
-    Frame, Node, NodeErrorKind, PartFault, PartResolver, ProductErrorKind, ProfileDoc,
-    RecipeNodeId, RecordMispairing, ResolveFailure, ResolveFault, RoleSeg, StableName, content_pin,
-    evaluate, load, product_named, save,
+    CancelToken, ContentPin, DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation, Node,
+    NodeErrorKind, PartFault, PartResolver, ProductErrorKind, ProfileDoc, RecipeNodeId,
+    RecordMispairing, ResolveFailure, ResolveFault, RoleSeg, StableName, content_pin, evaluate,
+    load, product_named, save,
 };
 use fixture::{insert, len, on_frame, scl, square, step};
 use geom_core::Tol;
@@ -204,7 +204,7 @@ fn placed_assembly(
 fn repinned(
     doc: ProfileDoc,
     placement: RecipeNodeId,
-    pose: &Frame,
+    pose: &geom_core::RigidMotion<f64>,
     opts: &EvalOptions,
 ) -> ProfileDoc {
     let doc = fixture::stand_again(doc, placement);
@@ -484,7 +484,7 @@ fn a_prior_part_row_of_other_content_than_the_records_is_not_reused() {
     let moved = repinned(
         doc.clone(),
         ids[0],
-        &Frame::translation([5.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([5.0, 0.0, 0.0]),
         &opts,
     );
     let other = part(label, 0.0, 2.0);
@@ -601,7 +601,12 @@ fn row1_two_instances_gather_into_a_two_solid_product() {
     let opts = with_resolver(store);
 
     let (doc, ids) = placed_assembly("asm2a-r1-asm", &[doc_ref, doc_ref], &opts);
-    let doc = repinned(doc, ids[1], &Frame::translation([5.0, 0.0, 0.0]), &opts);
+    let doc = repinned(
+        doc,
+        ids[1],
+        &editor_core::test_support::shift([5.0, 0.0, 0.0]),
+        &opts,
+    );
 
     let ev = run(&doc, &opts);
     let body = fixture::product_in_world(&doc, &ev, Tol::witness()).expect("the product gathers");
@@ -646,7 +651,12 @@ fn row2_one_part_two_instances_one_evaluation() {
     let doc_ref = store.insert(part("asm2a-r2-part", 0.0, 1.0), Tol::witness());
     let opts = with_resolver(store);
     let (doc, ids) = placed_assembly("asm2a-r2-asm", &[doc_ref, doc_ref, doc_ref], &opts);
-    let doc = repinned(doc, ids[2], &Frame::translation([9.0, 0.0, 0.0]), &opts);
+    let doc = repinned(
+        doc,
+        ids[2],
+        &editor_core::test_support::shift([9.0, 0.0, 0.0]),
+        &opts,
+    );
 
     let ev = run(&doc, &opts);
     assert_eq!(
@@ -669,7 +679,12 @@ fn row2_one_part_two_instances_one_evaluation() {
     let b = store.insert(part("asm2a-r2-b", 0.0, 2.0), Tol::witness());
     let opts = with_resolver(store);
     let (doc, ids) = placed_assembly("asm2a-r2-two", &[a, b], &opts);
-    let doc = repinned(doc, ids[1], &Frame::translation([20.0, 0.0, 0.0]), &opts);
+    let doc = repinned(
+        doc,
+        ids[1],
+        &editor_core::test_support::shift([20.0, 0.0, 0.0]),
+        &opts,
+    );
     assert_eq!(run(&doc, &opts).part_evaluations, 2);
 }
 
@@ -694,8 +709,18 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // Both instances pinned off the identity, so both ops do the same
     // work on the part they share: an identity placement is applied by
     // doing nothing, and an op that does nothing decides nothing.
-    let doc = repinned(doc, ids[0], &Frame::translation([0.0, 9.0, 0.0]), &opts);
-    let doc = repinned(doc, ids[1], &Frame::translation([9.0, 0.0, 0.0]), &opts);
+    let doc = repinned(
+        doc,
+        ids[0],
+        &editor_core::test_support::shift([0.0, 9.0, 0.0]),
+        &opts,
+    );
+    let doc = repinned(
+        doc,
+        ids[1],
+        &editor_core::test_support::shift([9.0, 0.0, 0.0]),
+        &opts,
+    );
     let ev = run(&doc, &opts);
     assert_eq!(ev.part_evaluations, 1, "the second instance is a cache hit");
     let log = |id: RecipeNodeId| {
@@ -787,7 +812,12 @@ fn row3_instance_qualified_names_are_distinct_and_resolve_to_their_own_copy() {
     let doc_ref = store.insert(part("asm2a-r3-part", 0.0, 1.0), Tol::witness());
     let opts = with_resolver(store);
     let (doc, ids) = placed_assembly("asm2a-r3-asm", &[doc_ref, doc_ref], &opts);
-    let doc = repinned(doc, ids[1], &Frame::translation([5.0, 0.0, 0.0]), &opts);
+    let doc = repinned(
+        doc,
+        ids[1],
+        &editor_core::test_support::shift([5.0, 0.0, 0.0]),
+        &opts,
+    );
     let ev = run(&doc, &opts);
 
     let a = instance_names(&ev, ids[0]);
@@ -887,7 +917,7 @@ fn row4_the_world_pin_moves_undoes_and_refuses() {
     let moved = repinned(
         doc.clone(),
         ids[0],
-        &Frame::translation([7.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([7.0, 0.0, 0.0]),
         &opts,
     );
     assert_ne!(
@@ -1074,7 +1104,7 @@ fn row6_the_assembly_pin_moves_exactly_when_its_content_does() {
     let moved = repinned(
         doc.clone(),
         ids[0],
-        &Frame::translation([1.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([1.0, 0.0, 0.0]),
         &opts,
     );
     assert_ne!(content_pin(&moved, Tol::witness()).expect("pins"), pin0);
@@ -1100,7 +1130,12 @@ fn row6_placement_is_part_of_the_content_key() {
     let (doc, ids) = placed_assembly("asm2a-r6k-asm", &[doc_ref], &opts);
     let first = run(&doc, &opts);
 
-    let moved = repinned(doc, ids[0], &Frame::translation([4.0, 0.0, 0.0]), &opts);
+    let moved = repinned(
+        doc,
+        ids[0],
+        &editor_core::test_support::shift([4.0, 0.0, 0.0]),
+        &opts,
+    );
     let second = evaluate::<f64>(
         &moved,
         Some(&first),
@@ -1209,8 +1244,13 @@ fn row7_instantiate_and_placement_round_trip() {
     let doc = repinned(
         doc,
         ids[1],
-        &Frame::rotate_then_translate([0.0, 0.0, 1.0], 0.25, [2.0, 3.0, 0.0], fixture::band())
-            .expect("a literal axis has a definite direction"),
+        &editor_core::rotate_then_translate(
+            [0.0, 0.0, 1.0],
+            0.25,
+            [2.0, 3.0, 0.0],
+            fixture::band(),
+        )
+        .expect("a literal axis has a definite direction"),
         &opts,
     );
 
@@ -1826,7 +1866,12 @@ fn two_cubes_glued_on_a_wall() -> (
     let doc_ref = store.insert(part_doc.clone(), Tol::witness());
     let opts = with_resolver(store);
     let (doc, ids) = placed_assembly("asm2a-door-asm", &[doc_ref, doc_ref], &opts);
-    let doc = repinned(doc, ids[1], &Frame::translation([1.0, 0.0, 0.0]), &opts);
+    let doc = repinned(
+        doc,
+        ids[1],
+        &editor_core::test_support::shift([1.0, 0.0, 0.0]),
+        &opts,
+    );
     let (doc, union) = insert(
         doc,
         Node::Union {

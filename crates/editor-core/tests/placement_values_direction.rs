@@ -13,8 +13,7 @@
 use crate::fixture;
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
-    Coord, EvalOptions, Frame, MateFault, Node, Operand, Placed, ProfileDoc, RecipeNodeId,
-    TargetAxis,
+    Coord, EvalOptions, MateFault, Node, Operand, Placed, ProfileDoc, RecipeNodeId, TargetAxis,
 };
 use fixture::{insert, len, on_frame, solve};
 use geom_core::Tol;
@@ -74,7 +73,7 @@ fn copy(
     doc: ProfileDoc,
     wedge: RecipeNodeId,
     placed: Placed,
-) -> (ProfileDoc, Result<Frame, String>) {
+) -> (ProfileDoc, Result<geom_core::RigidMotion<f64>, String>) {
     let space = fixture::space(&doc, wedge);
     let (doc, placement) = insert(
         doc,
@@ -113,14 +112,19 @@ fn a_slide_along_a_read_direction_steps_its_value_and_the_slides_sum() {
     let h = core::f64::consts::FRAC_1_SQRT_2;
     let want = [0.3 * h + 0.2, 0.3 * h, 0.5];
     assert!(
-        at.translation
+        at.origin()
+            .to_array()
             .iter()
             .zip(want)
             .all(|(g, w)| (g - w).abs() < 1e-12),
         "the copy stands at {:?}, not {want:?}",
-        at.translation
+        at.origin().to_array()
     );
-    assert_eq!(at.columns, Frame::IDENTITY.columns, "no spin is written");
+    assert_eq!(
+        at.linear().to_cols_array(),
+        geom_core::linalg::Mat3::<f64>::identity().to_cols_array(),
+        "no spin is written"
+    );
 }
 
 /// **A read direction in the plane of the other two slides refuses
@@ -168,12 +172,13 @@ fn a_spin_about_a_read_axis_turns_about_that_line() {
     let at = at.expect("the bundle places");
     let want = [1.0, -1.0, 0.0];
     assert!(
-        at.translation
+        at.origin()
+            .to_array()
             .iter()
             .zip(want)
             .all(|(g, w)| (g - w).abs() < 1e-12),
         "the origin turns a right-handed quarter about the edge through (1, 0): {:?}",
-        at.translation
+        at.origin().to_array()
     );
 }
 
@@ -192,7 +197,7 @@ fn the_read_back_beside_a_spin_about_a_read_axis_reads_no_slide() {
     let coords: Vec<Coord<Operand>> = placed.values.iter().map(|(c, _)| c.clone()).collect();
     let (_, at) = copy(doc, wedge, placed);
     let at = at.expect("the bundle places");
-    let t = at.translation;
+    let t = at.origin().to_array();
     let affine = geom_core::linalg::Affine3::from_parts(
         geom_core::linalg::Mat3::identity(),
         geom_core::linalg::Vec3::new(t[0], t[1], t[2]),
@@ -216,7 +221,7 @@ fn the_read_back_beside_a_spin_about_a_read_axis_reads_no_slide() {
 /// writes over the wedge; where it stands, or the fold's fault.
 fn rested(
     values: impl FnOnce(&ProfileDoc, RecipeNodeId) -> Vec<(Coord<Operand>, editor_core::Formula)>,
-) -> Result<Frame, String> {
+) -> Result<geom_core::RigidMotion<f64>, String> {
     let (doc, wedge) = wedge();
     let (doc, profile) = on_frame(
         doc,
@@ -301,11 +306,11 @@ fn a_read_slide_beside_a_rest_steps_its_value_in_the_plane() {
     let step = [0.3 * h, 0.3 * h, 0.0];
     for (k, step) in step.iter().enumerate() {
         assert!(
-            (a.translation[k] - step).abs() < 1e-12
-                && (b.translation[k] - a.translation[k] - step).abs() < 1e-12,
+            (a.origin().to_array()[k] - step).abs() < 1e-12
+                && (b.origin().to_array()[k] - a.origin().to_array()[k] - step).abs() < 1e-12,
             "coordinate {k}: the block stands at {:?}, then {:?}",
-            a.translation,
-            b.translation
+            a.origin().to_array(),
+            b.origin().to_array()
         );
     }
 }

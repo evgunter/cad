@@ -218,6 +218,14 @@ fn typed_refusal_doors() {
     );
 }
 
+/// The axis's refusal, of a refusal that is the axis's.
+fn axis_of(refusal: editor_core::PlacementRefusal) -> editor_core::AxisRefusal {
+    match refusal {
+        editor_core::PlacementRefusal::Axis(axis) => axis,
+        editor_core::PlacementRefusal::Motion(e) => panic!("the axis is what refuses: {e}"),
+    }
+}
+
 /// **A placement frame's rotation axis, same fact, its own door** —
 /// and its own test, because two asserts in one function only ever
 /// surface the first failure.
@@ -228,13 +236,10 @@ fn typed_refusal_doors() {
 /// property derived from it.
 #[test]
 fn non_finite_placement_axis_refuses_at_the_direction_door() {
-    let refusal = editor_core::Frame::rotate_then_translate(
-        [0.0, 1e200, 0.0],
-        FRAC_PI_2,
-        [0.0; 3],
-        fixture::band(),
-    )
-    .expect_err("an axis of no finite length refuses");
+    let refusal =
+        editor_core::rotate_then_translate([0.0, 1e200, 0.0], FRAC_PI_2, [0.0; 3], fixture::band())
+            .map_err(axis_of)
+            .expect_err("an axis of no finite length refuses");
     assert!(
         matches!(
             refusal.kind(),
@@ -280,12 +285,13 @@ fn the_kernel_refusal_maps_onto_every_arm_of_this_layers_door() {
         (0.0, "degenerate"),
         (in_band, "escalated"),
     ] {
-        let refusal = editor_core::Frame::rotate_then_translate(
+        let refusal = editor_core::rotate_then_translate(
             [component, 0.0, 0.0],
             FRAC_PI_2,
             [0.0; 3],
             fixture::band(),
         )
+        .map_err(axis_of)
         .expect_err("a refused axis");
         match (refusal.kind(), expected) {
             (NodeErrorKind::NonFiniteDirection { role }, "non-finite")

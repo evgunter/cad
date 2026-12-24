@@ -132,7 +132,7 @@ pub(crate) fn moved_to(
         target,
         body,
         placement,
-        &editor_core::Frame::translation(at),
+        &editor_core::test_support::shift(at),
     )
 }
 
@@ -142,7 +142,7 @@ pub(crate) fn moved_to_frame(
     target: RecipeNodeId,
     body: RecipeNodeId,
     placement: RecipeNodeId,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
 ) -> ProfileDoc {
     use editor_core::pose::PoseDef;
     use editor_core::{FreeValue, Operand, VarDef};

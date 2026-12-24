@@ -5,8 +5,8 @@
 
 use eframe::egui;
 use pncad::document::{
-    Axis3, BoundShape, Claim, Dimension, Doc, Evaluation, Frame, HeldNodes, MateRef, Node,
-    OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, VarId, VarName,
+    Axis3, BoundShape, Claim, Dimension, Doc, Evaluation, HeldNodes, MateRef, Node, OperandSlot,
+    ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, VarId, VarName,
 };
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
@@ -1145,7 +1145,7 @@ impl ViewerBehavior<'_> {
                     .unseen_display
                     .moved
                     .get(key)
-                    .map_or([0.0; 3], |frame| frame.translation);
+                    .map_or([0.0; 3], |frame| frame.origin().to_array());
                 free_move_probe(ui, node, current, *self.notation, self.ops);
             }
             None => {}
@@ -3195,7 +3195,10 @@ fn free_move_probe(
     // costs. Each preview composes the FULL frame from all three, so
     // dragging x does not zero y and z. The chrome offers the
     // translation components; the op vocabulary takes any rigid frame.
-    let frame_of = |written: [f64; 3]| Frame::translation(written.map(|v| field.authored(v)));
+    let frame_of = |written: [f64; 3]| {
+        let by = pncad::geom_core::Vec3::from_array(written.map(|v| field.authored(v)));
+        crate::session::ProbeFrame::from(pncad::geom_core::RigidMotion::translation(by))
+    };
     let ProbeOps { gesture, typed } = free_move_gesture(node, frame_of);
     // Under an id of its own, the node's, as a slot's value field is
     // (`widgets::slot_field_key`): the blocks above it come and go, and
@@ -4085,7 +4088,7 @@ mod tests {
             .iter()
             .filter_map(|op| match op {
                 SessionOp::PreviewFreeMove { node, frame } if *node == NODE => {
-                    Some(frame.translation)
+                    frame.motion().ok().map(|at| at.origin().to_array())
                 }
                 _ => None,
             })

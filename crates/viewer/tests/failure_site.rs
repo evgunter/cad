@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 
 use crate::common;
 use pncad::document::{
-    Bodies, BodyRead, Doc, Frame, Node, NodeErrorKind, Operand, ProfileProgram, RecipeNodeId,
+    Bodies, BodyRead, Doc, Node, NodeErrorKind, Operand, ProfileProgram, RecipeNodeId,
 };
 use pncad::geom_core::Tol;
 use viewer::nodes::RowStatus;
@@ -405,7 +405,7 @@ fn the_site_follows_a_free_moved_stand_in() {
         SessionOp::BeginFreeMove { node: body },
         SessionOp::PreviewFreeMove {
             node: body,
-            frame: Frame::translation([0.0, 0.0, lift]),
+            frame: editor_core::test_support::shift([0.0, 0.0, lift]).into(),
         },
     ] {
         let outcome = session.perform(op.clone());
@@ -721,7 +721,7 @@ fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
         SessionOp::BeginFreeMove { node: cube },
         SessionOp::PreviewFreeMove {
             node: cube,
-            frame: Frame::translation([0.0, 0.0, lift]),
+            frame: editor_core::test_support::shift([0.0, 0.0, lift]).into(),
         },
     ] {
         let outcome = session.perform(op.clone());

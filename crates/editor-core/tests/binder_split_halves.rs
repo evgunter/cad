@@ -134,7 +134,7 @@ fn world_product(
     let (doc, placed) = fixture::in_world(
         doc,
         the_box,
-        &editor_core::Frame::translation([0.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.0]),
     );
     let (doc, k, row) = fixture::row(doc, placed, ("k", 3), axis, 2.0);
     let tool = fixture::plane_on(&doc, placed, [0.0, 0.0, 0.25], [0.0, 0.0, 1.0]);

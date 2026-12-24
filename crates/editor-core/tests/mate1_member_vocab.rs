@@ -14,7 +14,7 @@
 use crate::fixture;
 
 use editor_core::{
-    CapEnd, Coord, DocumentId, EntityKind, Formula, Frame, MateRef, MateSide, Node, ProfileDoc,
+    CapEnd, Coord, DocumentId, EntityKind, Formula, MateRef, MateSide, Node, ProfileDoc,
     RecipeNodeId, RoleSeg, TargetAxis, VarId,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
@@ -63,7 +63,7 @@ pub(crate) fn slid_with(
     by: [f64; 3],
     o: &editor_core::EvalOptions,
 ) -> (ProfileDoc, RecipeNodeId) {
-    against_with(doc, target, body, &Frame::translation(by), o)
+    against_with(doc, target, body, &editor_core::test_support::shift(by), o)
 }
 
 /// **A copy of `body` placed against `target` at `at`** (the copy's
@@ -75,7 +75,7 @@ pub(crate) fn against_with(
     doc: ProfileDoc,
     target: RecipeNodeId,
     body: RecipeNodeId,
-    at: &Frame,
+    at: &geom_core::RigidMotion<f64>,
     o: &editor_core::EvalOptions,
 ) -> (ProfileDoc, RecipeNodeId) {
     let source = editor_core::BodyRead::plain(crate::fixture::body_read(&doc, body.into()));
@@ -89,7 +89,7 @@ pub(crate) fn each_against_with(
     doc: ProfileDoc,
     target: RecipeNodeId,
     body: RecipeNodeId,
-    at: &Frame,
+    at: &geom_core::RigidMotion<f64>,
     o: &editor_core::EvalOptions,
 ) -> (ProfileDoc, RecipeNodeId) {
     let source = crate::fixture::member_here(&doc, body.into());
@@ -101,7 +101,7 @@ fn placed_against(
     target: RecipeNodeId,
     body: RecipeNodeId,
     source: editor_core::BodyRead<editor_core::Formula>,
-    at: &Frame,
+    at: &geom_core::RigidMotion<f64>,
     o: &editor_core::EvalOptions,
 ) -> (ProfileDoc, RecipeNodeId) {
     let read = editor_core::Operand::from(body);
@@ -297,10 +297,10 @@ fn a_mate_to_a_family_member_places_the_other_member_at_the_derived_pose() {
     // Hand-composed: member 2 sits at `translation(spacing·2 · x̂)` (the
     // family's own values, nothing read back from the solve), and
     // the seat lifts the top one unit onto the copy's end cap.
-    let expected = Frame {
-        columns: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-        translation: [spacing * 2.0, 0.0, 1.0],
-    };
+    let expected = editor_core::test_support::pose(
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        [spacing * 2.0, 0.0, 1.0],
+    );
     let got = poses.relative(top).expect("the top has a pose");
     assert!(
         near(got, expected, 1e-12),
@@ -357,10 +357,10 @@ fn a_ring_member_rotates_the_solved_member() {
     // top stands one unit up the copy: R_z(θ) as the linear part, and
     // R_z(θ)·((0, 0, 1) − (2, 0, 0)) + (2, 0, 0) as the translation.
     let (s, c) = theta.sin_cos();
-    let expected = Frame {
-        columns: [[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]],
-        translation: [2.0 - 2.0 * c, -2.0 * s, 1.0],
-    };
+    let expected = editor_core::test_support::pose(
+        [[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]],
+        [2.0 - 2.0 * c, -2.0 * s, 1.0],
+    );
     let got = poses.relative(top).expect("the top has a pose");
     assert!(
         near(got, expected, 1e-12),
@@ -370,12 +370,19 @@ fn a_ring_member_rotates_the_solved_member() {
 }
 
 /// Whether two frames agree to `tol` in every stored coordinate.
-fn near(a: Frame, b: Frame, tol: f64) -> bool {
-    a.columns
+fn near(a: geom_core::RigidMotion<f64>, b: geom_core::RigidMotion<f64>, tol: f64) -> bool {
+    a.linear()
+        .to_cols_array()
         .iter()
         .flatten()
-        .chain(a.translation.iter())
-        .zip(b.columns.iter().flatten().chain(b.translation.iter()))
+        .chain(a.origin().to_array().iter())
+        .zip(
+            b.linear()
+                .to_cols_array()
+                .iter()
+                .flatten()
+                .chain(b.origin().to_array().iter()),
+        )
         .all(|(x, y)| (x - y).abs() <= tol)
 }
 
@@ -412,7 +419,7 @@ fn mates_never_solve_a_familys_values() {
     assert_eq!(poses.fault(mate.placement), None);
     let at = poses.placement(&doc, top).expect("the top places");
     assert!(
-        (at.translation[0] - 3.0).abs() < 1e-12,
+        (at.origin().to_array()[0] - 3.0).abs() < 1e-12,
         "the top sits on member 1 at the authored spacing: {at:?}"
     );
 
@@ -441,7 +448,7 @@ fn mates_never_solve_a_familys_values() {
     let poses = solve(&repaired, &o, Tol::witness());
     let at = poses.placement(&repaired, top).expect("the top places");
     assert!(
-        (at.translation[0] - 1.5).abs() < 1e-12,
+        (at.origin().to_array()[0] - 1.5).abs() < 1e-12,
         "the edited value moves the top with its member: {at:?}"
     );
 }

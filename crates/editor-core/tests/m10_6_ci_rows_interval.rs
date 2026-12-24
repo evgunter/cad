@@ -292,8 +292,8 @@ fn distributed_plate() -> ProfileDoc {
         distance: len(1.0e-3),
     });
     // Each hole joins the plate's space where it is drawn.
-    let hole_a = r.against(plate, hole_a, &editor_core::Frame::IDENTITY);
-    let hole_b = r.against(plate, hole_b, &editor_core::Frame::IDENTITY);
+    let hole_a = r.against(plate, hole_a, &geom_core::RigidMotion::identity());
+    let hole_b = r.against(plate, hole_b, &geom_core::RigidMotion::identity());
     let ev = evaluate::<f64>(
         &r.doc,
         None,

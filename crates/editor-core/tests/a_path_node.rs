@@ -262,7 +262,7 @@ fn a_path_drawn_on_a_frame_refuses() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &block.into(),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let drawn = Node::Path(ProfileProgram {

@@ -103,7 +103,7 @@ use pncad::document::coincidence::Relation;
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
     Advisory, BodyRead, CancelToken, CheckEvidence, CheckId, ChecksConfig, Constraint, Coord,
-    Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeValue,
+    Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula,  FreeValue,
     FreeVar, LoopProgram, Mate, MateFault, MateRef, MateSense, Node, OVERCONSTRAINED_RECOURSE,
     Operand, PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, SitedFace,
     SolvedPoses, Subject, TargetAxis, UNPINNED_RECOURSE, VarId, VarName, apply, content_pin,
@@ -1843,7 +1843,7 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
     let poses = SolvedPoses::of(&back.doc, &back_ev);
     assert_eq!(
         poses.relative(back.placement),
-        Some(Frame::IDENTITY),
+        Some(pncad::geom_core::RigidMotion::identity()),
         "the part's world stands at the world's identity"
     );
     assert_eq!(

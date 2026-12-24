@@ -932,7 +932,8 @@ fn what_rests_on_a_members_world_copy_stays_when_it_becomes_the_groups() {
         common::solve(session, session.committed_doc(), Tol::witness())
             .relative(resting)
             .expect("the resting bolt stands")
-            .translation
+            .origin()
+            .to_array()
     };
     let stood = stands(&session);
     add(&mut session, copy);
@@ -1409,7 +1410,8 @@ fn a_name_on_a_later_entry_survives_one_that_becomes_several() {
             common::solve(session, session.committed_doc(), Tol::witness())
                 .relative(resting)
                 .expect("the resting bolt stands")
-                .translation
+                .origin()
+                .to_array()
         };
         let stood = stands(&session);
         did(

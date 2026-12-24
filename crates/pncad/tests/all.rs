@@ -5655,7 +5655,7 @@ fn asm2a_instance_at(
         doc,
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
-    let at = pncad::document::Frame::translation([dx, 0.0, 0.0]);
+    let at = editor_core::test_support::shift([dx, 0.0, 0.0]);
     (asm2a_pin(doc, id, &at), id)
 }
 
@@ -5664,12 +5664,12 @@ fn asm2a_instance_at(
 fn asm2a_pin(
     doc: pncad::document::ProfileDoc,
     instance: pncad::document::RecipeNodeId,
-    at: &pncad::document::Frame,
+    at: &pncad::geom_core::RigidMotion<f64>,
 ) -> pncad::document::ProfileDoc {
     use pncad::document::{Coord, Placed, TargetAxis};
     assert_eq!(
         at.columns,
-        pncad::document::Frame::IDENTITY.columns,
+        pncad::geom_core::RigidMotion::identity().columns,
         "a pin slides only"
     );
     let placed = Placed::unmated(
@@ -6237,7 +6237,7 @@ fn asm_r2a_mated_assembly(
         doc,
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
-    let doc = asm2a_pin(doc, first, &pncad::document::Frame::IDENTITY);
+    let doc = asm2a_pin(doc, first, &pncad::geom_core::RigidMotion::identity());
     let (doc, second) = insert(
         doc,
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
@@ -6416,7 +6416,7 @@ fn asm_r2b_child_crossing_probe() {
         }],
     };
     let (doc, crossing) = insert(doc, asm2a_instance(doc_ref, record));
-    let doc = asm2a_pin(doc, crossing, &pncad::document::Frame::IDENTITY);
+    let doc = asm2a_pin(doc, crossing, &pncad::geom_core::RigidMotion::identity());
 
     // The mated pair split out, the mate riding in the second's bundle
     // — accepted, and the remainder is itself a crossing-bearing

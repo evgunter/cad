@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 use editor_core::NodeStanding;
 use editor_core::{
-    CapEnd, Coord, DocEdit, DocumentId, EditError, EvalOptions, Formula, Frame, MateFault, MateRef,
+    CapEnd, Coord, DocEdit, DocumentId, EditError, EvalOptions, Formula, MateFault, MateRef,
     MateSide, Node, NodeErrorClass, NodeErrorKind, OperandSlot, ProfileDoc, RecipeNodeId,
     TargetAxis, VarId,
 };
@@ -308,7 +308,11 @@ fn the_placement_axis_refuses_in_its_own_voice() {
     // The natural spelling: build the frame, pin the instance to the
     // world at it, one error type.
     let set = |axis: [f64; 3]| -> Result<ProfileDoc, EditError> {
-        let frame = Frame::rotate_then_translate(axis, 0.5, [1.0, 2.0, 3.0], fixture::band())?;
+        let frame = editor_core::rotate_then_translate(axis, 0.5, [1.0, 2.0, 3.0], fixture::band())
+            .map_err(|refusal| match refusal {
+                editor_core::PlacementRefusal::Axis(axis) => EditError::from(axis),
+                editor_core::PlacementRefusal::Motion(e) => panic!("the numbers are finite: {e}"),
+            })?;
         Ok(fixture::pin(doc.clone(), instance, &frame, &opts))
     };
 

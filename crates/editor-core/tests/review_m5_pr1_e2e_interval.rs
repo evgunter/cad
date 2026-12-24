@@ -83,13 +83,9 @@ fn rotated_cutter_boolean_at_interval_certifies_end_to_end() {
             distance: len(1.0),
         },
     );
-    let at = editor_core::Frame::rotate_then_translate(
-        [0.0, 0.0, 1.0],
-        0.5,
-        [1.0, 1.0, 0.5],
-        fixture::band(),
-    )
-    .expect("a literal axis");
+    let at =
+        editor_core::rotate_then_translate([0.0, 0.0, 1.0], 0.5, [1.0, 1.0, 0.5], fixture::band())
+            .expect("a literal axis");
     let (doc, placed) = fixture::against(doc, cube, cut, &at);
     let (doc, sub) = insert(
         doc,

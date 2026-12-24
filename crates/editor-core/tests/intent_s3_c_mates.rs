@@ -348,8 +348,9 @@ fn solved(doc: &ProfileDoc, placement: RecipeNodeId) -> Affine3<f64> {
         panic!("placement {placement:?} refused: {fault}");
     }
     poses
-        .relative_map(placement)
+        .relative(placement)
         .expect("the placement's copy has a pose")
+        .to_affine()
 }
 
 /// The angle of the turn `a·bᵀ`, as `atan2(sin, cos)` from its skew
@@ -817,7 +818,7 @@ fn the_migration_pin_reproduces_its_pose() {
     let (doc, placement) = placed(doc, body);
     let turn = Mat3::rotation_about(Vec3::new(-2.0, 0.5, 1.0), 2.1);
     let shift = Vec3::new(-3.0, 0.5, 7.0);
-    let pose = editor_core::Frame::from_affine(Affine3::from_parts(turn, shift));
+    let pose = geom_core::test_support::rigid(&Affine3::from_parts(turn, shift), Tol::witness());
     let doc = fixture::pin(doc, placement, &pose, &EvalOptions::default());
     let at = solved(&doc, placement);
     assert!(
@@ -930,7 +931,7 @@ fn inline_moves_a_landing_under_a_world_value_with_its_instance() {
     let moved = fixture::pin(
         host.clone(),
         instance,
-        &editor_core::Frame::translation([3.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([3.0, 0.0, 0.0]),
         &o,
     );
     let inlined = editor_core::inline(&moved, instance, &resolver, Tol::witness())
@@ -1468,7 +1469,7 @@ fn inline_carries_a_standing_copy_at_the_identity_and_at_a_moved_landing() {
     let moved = fixture::pin(
         host,
         instance,
-        &editor_core::Frame::translation([3.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([3.0, 0.0, 0.0]),
         &o,
     );
     let inlined = editor_core::inline(&moved, instance, &resolver, Tol::witness())
@@ -1522,7 +1523,7 @@ fn a_part_inlined_twice_lands_at_the_composed_pose() {
     let part = fixture::pin(
         part,
         placement,
-        &editor_core::Frame::from_affine(poses[0]),
+        &geom_core::test_support::rigid(&poses[0], Tol::witness()),
         &EvalOptions::default(),
     );
     let mut store = fixture::resolver::PartStore::new();
@@ -1534,7 +1535,12 @@ fn a_part_inlined_twice_lands_at_the_composed_pose() {
             std::sync::Arc::new(store.clone());
         let host = ProfileDoc::empty_derived(&format!("s3c_inline_twice_{level}"), Tol::witness());
         let (host, instance) = fixture::insert(host, crate::fixture::mated_instance(doc_ref));
-        let host = fixture::pin(host, instance, &editor_core::Frame::from_affine(at), &o);
+        let host = fixture::pin(
+            host,
+            instance,
+            &geom_core::test_support::rigid(&at, Tol::witness()),
+            &o,
+        );
         doc = editor_core::inline(&host, instance, &resolver, Tol::witness())
             .unwrap_or_else(|e| panic!("inline {level} lands: {e}"))
             .doc;

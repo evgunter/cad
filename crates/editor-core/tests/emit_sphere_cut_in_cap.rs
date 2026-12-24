@@ -78,7 +78,7 @@ pub(crate) fn brick_toward(
     s: f64,
     w: f64,
     t: f64,
-) -> (ProfileDoc, RecipeNodeId, editor_core::Frame) {
+) -> (ProfileDoc, RecipeNodeId, geom_core::RigidMotion<f64>) {
     let k = cross([0.0, 1.0, 0.0], n);
     let kn = k.iter().map(|x| x * x).sum::<f64>().sqrt();
     let k = k.map(|x| x / kn);
@@ -112,10 +112,10 @@ pub(crate) fn brick_toward(
 pub(crate) fn world_in_brick(
     doc: ProfileDoc,
     brick: RecipeNodeId,
-    stands: &editor_core::Frame,
+    stands: &geom_core::RigidMotion<f64>,
     body: editor_core::Operand,
 ) -> (ProfileDoc, RecipeNodeId) {
-    let at = editor_core::Frame::from_affine(stands.affine().inverse());
+    let at = stands.inverse().expect("a motion a suite states inverts");
     against(doc, brick, body, &at)
 }
 

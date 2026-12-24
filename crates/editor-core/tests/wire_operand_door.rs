@@ -114,7 +114,7 @@ fn wired() -> (
     let sketch = editor_core::test_support::frame_on(
         &doc,
         &body.into(),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let (doc, _, pattern) = crate::fixture::linear(doc, body, [1.0, 0.0, 0.0], 3.0, 3);

@@ -698,7 +698,7 @@ fn a_spins_angle_is_offered_only_free_values() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::from(block),
-        &pncad::document::Frame::IDENTITY,
+        &pncad::geom_core::RigidMotion::identity(),
         tol,
     );
     let through = |role| RoleRead::through(frame.clone(), role);

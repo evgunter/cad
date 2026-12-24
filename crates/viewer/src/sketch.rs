@@ -2293,17 +2293,15 @@ pub fn edited_frame(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> crate::dis
 
 /// **`plane` carried by the display map `map`** — the plane a drawing
 /// on `plane` stands on once [`crate::display::DisplayView::outline_map`]
-/// moves it — or `plane` itself under none. A display map is a rigid
-/// motion ([`pncad::document::Frame::admission_fault`] refuses any
-/// other), so the image is a plane.
+/// moves it — or `plane` itself under none.
 pub fn carried_plane(
     plane: SketchPlane<f64>,
-    map: Option<pncad::geom_core::Affine3<f64>>,
+    map: Option<pncad::geom_core::RigidMotion<f64>>,
 ) -> SketchPlane<f64> {
     let Some(map) = map else {
         return plane;
     };
-    SketchPlane::from_frame(crate::display::rigid_of(&(map * plane.frame().to_affine())))
+    SketchPlane::from_frame(plane.frame().carried_by(map))
 }
 
 /// **Where the picture shows the space `space`**

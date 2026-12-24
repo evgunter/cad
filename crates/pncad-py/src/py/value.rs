@@ -2755,9 +2755,7 @@ impl PlacedInstance {
     /// the file chose.
     #[getter]
     fn placement(&self) -> Option<super::place::Frame> {
-        self.0
-            .placement
-            .map(|a| super::place::Frame(d::Frame::from_affine(a)))
+        self.0.placement.map(super::place::Frame)
     }
 
     /// The input tolerance this solid was read at, in metres: the call's

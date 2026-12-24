@@ -1532,9 +1532,8 @@ impl core::fmt::Display for ListFault {
 /// refusal.
 ///
 /// Its [`Display`](core::fmt::Display) is the refusal's one CLAUSE,
-/// which each door forwards into its own subject — the shape
-/// [`crate::placement::Frame::admission_fault`] carries for the frame
-/// rule. The sentence is written here and reaches a reader as
+/// which each door forwards into its own subject. The sentence is
+/// written here and reaches a reader as
 /// "slot radius needs …" from the edit door.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SlotDimensionFault {

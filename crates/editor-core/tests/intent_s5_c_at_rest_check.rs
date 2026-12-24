@@ -16,8 +16,8 @@ use crate::fixture::{ename, fname, in_world, insert, len, on_frame, place, squar
 
 use editor_core::{
     AssertionRelation, AssertionVerdict, AtRestEvidence, CapEnd, CheckEvidence, CheckFinding,
-    CheckId, ChecksConfig, Frame, MeasurePrimitive, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    Severity, SitedRef, StableName, ValuePayload, enforce_checks,
+    CheckId, ChecksConfig, MeasurePrimitive, Node, ProfileDoc, RecipeNodeId, RoleSeg, Severity,
+    SitedRef, StableName, ValuePayload, enforce_checks,
 };
 use geom_core::{Tol, Turns};
 
@@ -62,7 +62,11 @@ fn stacked(
     let (doc, big) = block(doc, 0.5, 1.0);
     let (doc, small) = block(doc, 0.3, 0.5);
     let (doc, p) = place(doc, big);
-    let (doc, q) = in_world(doc, small, &Frame::translation([0.0, 0.0, 1.0 + lift]));
+    let (doc, q) = in_world(
+        doc,
+        small,
+        &editor_core::test_support::shift([0.0, 0.0, 1.0 + lift]),
+    );
     (doc, big, small, p, q)
 }
 
@@ -337,7 +341,7 @@ fn a_flush_pair_is_quiet_under_its_gap() {
     let (doc, a) = block(doc, 0.5, 1.0);
     let (doc, b) = block(doc, 0.5, 1.0);
     let (doc, p) = place(doc, a);
-    let (doc, q) = in_world(doc, b, &Frame::translation([1.0, 0.0, 0.0]));
+    let (doc, q) = in_world(doc, b, &editor_core::test_support::shift([1.0, 0.0, 0.0]));
     let (doc, assertion) = gap(
         &doc,
         &cap(p, a, CapEnd::End),
@@ -386,7 +390,7 @@ fn resting(rest: Rest) -> (ProfileDoc, SitedRef, SitedRef) {
         Rest::Edge => (Turns::new(1, 4), [0.0, 0.2, 1.0]),
         Rest::Vertex => (Turns::new(1, 3), [0.0, 0.3, 1.2]),
     };
-    let frame = Frame::rotate_by_turns_then_translate(
+    let frame = editor_core::rotate_by_turns_then_translate(
         [1.0, 0.0, 0.0],
         turns.expect("a fraction of a turn"),
         at,
@@ -656,7 +660,7 @@ fn every_assemble_is_checked_against_nothing_outside_it() {
     let (doc, a) = block(doc, 0.5, 1.0);
     let (doc, b) = block(doc, 0.3, 0.5);
     let (doc, p) = place(doc, a);
-    let (doc, q) = in_world(doc, b, &Frame::translation([0.6, 0.0, 0.25]));
+    let (doc, q) = in_world(doc, b, &editor_core::test_support::shift([0.6, 0.0, 0.25]));
     let members = [p, q]
         .iter()
         .map(|&copy| {
@@ -672,7 +676,11 @@ fn every_assemble_is_checked_against_nothing_outside_it() {
         },
     );
     let (doc, far) = block(doc, 0.2, 0.2);
-    let (doc, far) = in_world(doc, far, &Frame::translation([10.0, 0.0, 0.0]));
+    let (doc, far) = in_world(
+        doc,
+        far,
+        &editor_core::test_support::shift([10.0, 0.0, 0.0]),
+    );
     let far = doc.output(far, 0).expect("a copy");
     let doc = crate::fixture::step(
         doc,
@@ -699,7 +707,7 @@ fn every_assemble_is_checked_against_nothing_outside_it() {
     let (doc, a) = block(doc, 0.5, 1.0);
     let (doc, b) = block(doc, 0.3, 0.5);
     let (doc, _) = place(doc, a);
-    let (doc, q) = in_world(doc, b, &Frame::translation([0.6, 0.0, 0.25]));
+    let (doc, q) = in_world(doc, b, &editor_core::test_support::shift([0.6, 0.0, 0.25]));
     let (apart, _) = crate::fixture::into_new_space(doc, q);
     let spaces = checks(&apart);
     assert_eq!(
@@ -974,7 +982,7 @@ fn in_band_l(label: &str) -> ProfileDoc {
         ],
         0.6,
     );
-    let stand = Frame::rotate_by_turns_then_translate(
+    let stand = editor_core::rotate_by_turns_then_translate(
         [1.0, 0.0, 0.0],
         Turns::new(1, 4).expect("a quarter turn"),
         [0.0, 0.3, 0.0],
@@ -1002,7 +1010,7 @@ fn at_error(doc: &ProfileDoc) -> (editor_core::InterferenceFinding, bool) {
 }
 
 /// A big block, and a small one sunk into its top corner at `pose`.
-fn sunk_corner(label: &str, pose: &Frame) -> ProfileDoc {
+fn sunk_corner(label: &str, pose: &geom_core::RigidMotion<f64>) -> ProfileDoc {
     let doc = ProfileDoc::empty_derived(label, Tol::witness());
     let (doc, big) = block(doc, 0.5, 1.0);
     let (doc, small) = block(doc, 0.2, 0.4);
@@ -1031,10 +1039,13 @@ fn an_overlap_no_assertion_could_quiet_refuses_at_no_severity() {
         "{finding:?}"
     );
     assert!(!refused, "an unlocalized overlap refused at Error");
-    let skew = Frame::from_affine(geom_core::linalg::Affine3::from_parts(
-        geom_core::linalg::Mat3::rotation_about(geom_core::linalg::Vec3::new(1.0, 2.0, 3.0), 0.7),
-        geom_core::linalg::Vec3::new(0.5, 0.5, 0.85),
-    ));
+    let skew = editor_core::rotate_then_translate(
+        [1.0, 2.0, 3.0],
+        0.7,
+        [0.5, 0.5, 0.85],
+        crate::fixture::band(),
+    )
+    .expect("a literal axis");
     let (finding, refused) = at_error(&sunk_corner("s5c-skew-corner", &skew));
     assert!(
         matches!(finding.overlap, editor_core::Overlap::Bounded { .. })
@@ -1044,7 +1055,7 @@ fn an_overlap_no_assertion_could_quiet_refuses_at_no_severity() {
     assert!(!refused, "an overlap no Gap covers refused at Error");
     let (finding, refused) = at_error(&sunk_corner(
         "s5c-square-corner",
-        &Frame::translation([0.5, 0.5, 0.85]),
+        &editor_core::test_support::shift([0.5, 0.5, 0.85]),
     ));
     assert!(
         finding.quieting.is_some() && finding.is_loud(),
@@ -1106,7 +1117,7 @@ fn shafts_side_by_side_quiet_under_a_holding_gap_at_every_bearing() {
         let (doc, a) = rod(doc, (0.0, 0.0), 1.0, 1.0);
         let (doc, b) = rod(doc, (1.2 * bearing.cos(), 1.2 * bearing.sin()), 0.3, 0.5);
         let (doc, p) = place(doc, a);
-        let (doc, q) = in_world(doc, b, &Frame::translation([0.0, 0.0, 0.25]));
+        let (doc, q) = in_world(doc, b, &editor_core::test_support::shift([0.0, 0.0, 0.25]));
         let (fa, fb) = (lateral(&doc, a), lateral(&doc, b));
         // With no assertion: loud, quietable, and refused at `Error`.
         let bare = crate::fixture::interference(
@@ -1174,7 +1185,7 @@ fn with_no_product_both_residents_read_every_assemble() {
         let (doc, big) = block(doc, 0.5, 1.0);
         let (doc, small) = block(doc, 0.3, 0.5);
         let (doc, _) = place(doc, big);
-        let (doc, _) = in_world(doc, small, &Frame::translation([0.0, 0.0, z]));
+        let (doc, _) = in_world(doc, small, &editor_core::test_support::shift([0.0, 0.0, z]));
         let doc = crate::fixture::step(doc, editor_core::DocEdit::SetProduct { product: None }).0;
         assert_eq!(doc.product(), None, "the premise: no product");
         doc
@@ -1222,7 +1233,7 @@ fn a_gap_over_a_pick_of_the_piece_quiets_its_contact() {
         );
         let (doc, copy) = place(doc, seat);
         let (doc, cap) = block(doc, 0.1, 0.5);
-        let (doc, rest) = in_world(doc, cap, &Frame::translation([0.0, 0.0, 1.0]));
+        let (doc, rest) = in_world(doc, cap, &editor_core::test_support::shift([0.0, 0.0, 1.0]));
         let picked = piece(bolt, plate);
         let piece_var = doc.output(picked, 0).expect("a piece");
         let top = fname(picked, RoleSeg::Cap(CapEnd::End));

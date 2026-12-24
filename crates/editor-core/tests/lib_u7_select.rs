@@ -388,7 +388,7 @@ fn two_boxes(low_first: bool) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, Recipe
                 distance: len(d),
             },
         );
-        let (doc, placed) = fixture::in_world(doc, body, &editor_core::Frame::IDENTITY);
+        let (doc, placed) = fixture::in_world(doc, body, &geom_core::RigidMotion::identity());
         (doc, body, placed)
     };
     let doc = ProfileDoc::empty_derived("lib_u7_select_two_boxes", Tol::witness());

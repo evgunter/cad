@@ -7,8 +7,8 @@
 //! turns by a half turn and then a second least turn ([`turn_onto`]),
 //! an arithmetic of its own.
 
-use geom_core::linalg::{Mat3, Point3, Vec3};
-use geom_core::{Band, Lever, RigidMotion, Tol, UnitVec3};
+use geom_core::linalg::{Point3, Vec3};
+use geom_core::{Band, Lever, RigidMotion, Tol, Turns, UnitVec3};
 
 use super::{SlideAxes, SolveScalar, TargetAxis};
 
@@ -39,27 +39,14 @@ pub const SNAP_TURN: &str = "mate_snap_turn";
 /// rather than the half turn alone, which leaves `from` off `to` by the
 /// tilt.
 #[must_use]
-pub fn turn_onto(from: Vec3<f64>, to: Vec3<f64>, band: Band, tol: Tol) -> Option<Mat3<f64>> {
-    let unit = |v: Vec3<f64>| UnitVec3::new(v, SNAP_TURN, band).ok();
-    let least = |a: Vec3<f64>, b: Vec3<f64>| {
-        unit(a).zip(unit(b)).and_then(|(f, t)| {
-            RigidMotion::least_turn(
-                f,
-                t,
-                Point3::origin(),
-                Lever::session_box(),
-                SNAP_TURN,
-                band,
-                tol,
-            )
-            .ok()
-        })
-    };
+pub fn turn_onto(from: Vec3<f64>, to: Vec3<f64>, band: Band, tol: Tol) -> Option<RigidMotion<f64>> {
     if let Some(turn) = least_turn_onto(from, to, band, tol)? {
         return Some(turn);
     }
-    let half = half_turn(across(from).normalize());
-    least(half * from, to).map(|rest| rest.linear() * half)
+    let across = UnitVec3::new(across(from), SNAP_TURN, band).ok()?;
+    let half = RigidMotion::turned(Point3::origin(), across, Turns::new(1, 2)?);
+    let rest = least_turn_onto(half.transform_vec(from), to, band, tol)??;
+    rest.compose(half).ok()
 }
 
 /// **The least turn carrying the unit `from` onto the unit `to`**
@@ -73,7 +60,7 @@ pub fn least_turn_onto(
     to: Vec3<f64>,
     band: Band,
     tol: Tol,
-) -> Option<Option<Mat3<f64>>> {
+) -> Option<Option<RigidMotion<f64>>> {
     let unit = |v: Vec3<f64>| UnitVec3::new(v, SNAP_TURN, band).ok();
     let (f, t) = unit(from).zip(unit(to))?;
     Some(
@@ -86,18 +73,7 @@ pub fn least_turn_onto(
             band,
             tol,
         )
-        .ok()
-        .map(|turn| turn.linear()),
-    )
-}
-
-/// A half turn about the unit `a`: `2 a aᵀ − I`.
-fn half_turn(a: Vec3<f64>) -> Mat3<f64> {
-    let col = |e: Vec3<f64>| a * (2.0 * a.dot(e)) - e;
-    Mat3::from_cols(
-        col(Vec3::unit_x()),
-        col(Vec3::unit_y()),
-        col(Vec3::unit_z()),
+        .ok(),
     )
 }
 
@@ -244,12 +220,12 @@ mod tests {
                 "tilt {tau:e} is inside the band, where the mint refuses"
             );
             let m = turn_onto(from, to, band, Tol::witness()).expect("the snap seats");
-            let landing = (m * from - to).norm();
+            let landing = (m.transform_vec(from) - to).norm();
             assert!(
                 landing * SESSION_BOX_EXTENT <= eps,
                 "tilt {tau:e}: |turn·from − to| = {landing:e}, past ε {eps:e} at the box's lever"
             );
-            let g = m.transpose() * m;
+            let g = m.linear().transpose() * m.linear();
             let id = geom_core::linalg::Mat3::<f64>::identity();
             let rigid = [g.c0 - id.c0, g.c1 - id.c1, g.c2 - id.c2]
                 .into_iter()

@@ -269,7 +269,7 @@ fn a_union_of_a_block_and_a_boxed_loft_evaluates() {
     let (doc, block_copy) = editor_core::test_support::in_world(
         doc,
         block,
-        &editor_core::Frame::translation([3.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([3.0, 0.0, 0.0]),
         Tol::witness(),
     );
     let (doc, loft_copy) = crate::fixture::place(doc, loft);

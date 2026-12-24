@@ -317,11 +317,11 @@ fn parts(label: &str) -> (Part, Part, EvalOptions) {
 /// Builds that scene. `moved` places a copy of the base against it by
 /// that motion, where the seat then reads the base.
 fn scene(label: &str, moved: Option<Step>) -> Scene {
-    scene_at(label, moved, &editor_core::Frame::IDENTITY)
+    scene_at(label, moved, &geom_core::RigidMotion::identity())
 }
 
 /// [`scene`] with the base pinned to the world at `at`.
-fn scene_at(label: &str, moved: Option<Step>, at: &editor_core::Frame) -> Scene {
+fn scene_at(label: &str, moved: Option<Step>, at: &geom_core::RigidMotion<f64>) -> Scene {
     let (base_part, top_part, opts) = parts(label);
     let doc = ProfileDoc::empty(DocumentId::derive(label), Tol::witness());
     let (doc, base) = insert(doc, fixture::mated_instance(base_part.doc_ref));
@@ -356,7 +356,7 @@ fn place_moved(
     angle: f64,
     o: &EvalOptions,
 ) -> (ProfileDoc, RecipeNodeId) {
-    let at = editor_core::Frame::rotate_then_translate(axis, angle, t, fixture::band())
+    let at = editor_core::rotate_then_translate(axis, angle, t, fixture::band())
         .expect("a rotation axis with a direction");
     crate::mate1_member_vocab::against_with(doc, input, input, &at, o)
 }
@@ -371,7 +371,7 @@ fn place_each_moved(
     angle: f64,
     o: &EvalOptions,
 ) -> (ProfileDoc, RecipeNodeId) {
-    let at = editor_core::Frame::rotate_then_translate(axis, angle, t, fixture::band())
+    let at = editor_core::rotate_then_translate(axis, angle, t, fixture::band())
         .expect("a rotation axis with a direction");
     crate::mate1_member_vocab::each_against_with(doc, input, input, &at, o)
 }
@@ -481,16 +481,20 @@ fn a1_a_translated_target_seats_in_the_product() {
         .relative(test.top)
         .expect("the test solves");
     assert_eq!(
-        (t.translation[2] - c.translation[2]).to_bits(),
+        (t.origin().to_array()[2] - c.origin().to_array()[2]).to_bits(),
         10.0_f64.to_bits(),
         "the seat followed exactly the copy's +10 lift \
          (control {:?} vs test {:?})",
-        c.translation,
-        t.translation
+        c.origin().to_array(),
+        t.origin().to_array()
     );
     // ...and the rotation part is untouched by a translation-only
     // motion, bit for bit.
-    assert_eq!(c.columns, t.columns, "a translation moves no axis");
+    assert_eq!(
+        c.linear().to_cols_array(),
+        t.linear().to_cols_array(),
+        "a translation moves no axis"
+    );
 }
 
 // ---- A2: rotation ----
@@ -611,7 +615,7 @@ fn a3a_a_pattern_of_a_placed_copy_seats() {
 #[test]
 fn a4_a_target_pinned_off_the_identity_seats() {
     let seat = control_seat("msolve1-a4-placed");
-    let at = editor_core::Frame::rotate_then_translate(
+    let at = editor_core::rotate_then_translate(
         [0.3, -0.2, 0.9],
         0.8,
         [2.0, -1.0, 3.0],
@@ -1028,7 +1032,7 @@ fn a10_a_nested_family_head_is_read_at_its_member() {
     let placement = poses
         .placement(&doc, base)
         .expect("the base is placed")
-        .affine();
+        .to_affine();
     let alone = ProfileDoc::empty(DocumentId::derive("msolve1-a10-alone"), Tol::witness());
     let (alone, base_alone) = insert_pinned(
         alone,
@@ -1356,7 +1360,7 @@ fn a11_a_placement_between_two_patterns_composes_outer_t_inner() {
         panic!("{:?}", table.lookup(&a))
     };
     assert_eq!(row.body, 2 + 1, "member (1, 1) is body i·N + j");
-    let placement = poses.placement(&doc, base).unwrap().affine();
+    let placement = poses.placement(&doc, base).unwrap().to_affine();
     let alone = ProfileDoc::empty(DocumentId::derive("msolve1-a11-alone"), Tol::witness());
     let (alone, base_alone) = insert_pinned(
         alone,

@@ -9,7 +9,7 @@ use crate::common;
 
 use common::asm;
 use pncad::document::{
-    Coord, Dimension, Frame, MateRef, Node, Operand, RecipeNodeId, SlotId, TargetAxis, VarKind,
+    Coord, Dimension, MateRef, Node, Operand, RecipeNodeId, SlotId, TargetAxis, VarKind,
 };
 use pncad::geom_core::Tol;
 use pncad::geom_core::linalg::{Affine3, Mat3, Vec3};
@@ -29,19 +29,30 @@ fn authored(
     }
 }
 
-fn pose(session: &DocSession, placement: RecipeNodeId, tol: Tol) -> Frame {
+fn pose(
+    session: &DocSession,
+    placement: RecipeNodeId,
+    tol: Tol,
+) -> pncad::geom_core::RigidMotion<f64> {
     let (doc, _) = session.landed_pair().expect("landed");
     common::solve(session, doc, tol)
         .placement(doc, placement)
         .expect("a pose")
 }
 
-fn close(a: &Frame, b: &Frame) -> bool {
-    a.columns
+fn close(a: &pncad::geom_core::RigidMotion<f64>, b: &pncad::geom_core::RigidMotion<f64>) -> bool {
+    a.linear()
+        .to_cols_array()
         .iter()
         .flatten()
-        .chain(&a.translation)
-        .zip(b.columns.iter().flatten().chain(&b.translation))
+        .chain(&a.origin().to_array())
+        .zip(
+            b.linear()
+                .to_cols_array()
+                .iter()
+                .flatten()
+                .chain(&b.origin().to_array()),
+        )
         .all(|(x, y)| (x - y).abs() < 1e-9)
 }
 
@@ -118,7 +129,7 @@ fn r1_removing_a_rest_that_stands_x_on_z_keeps_the_copy_where_it_stands() {
     session.pump();
     let before = pose(&session, bench.post_b, tol);
     assert!(
-        (before.columns[0][2].abs() - 1.0).abs() < 1e-9,
+        (before.linear().to_cols_array()[0][2].abs() - 1.0).abs() < 1e-9,
         "the premise: post_b's x stands on z: {before:?}"
     );
     let outcome = session.perform(SessionOp::RemoveConstraint { mate });

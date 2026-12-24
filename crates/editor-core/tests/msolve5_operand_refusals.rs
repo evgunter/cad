@@ -298,7 +298,7 @@ fn a_poisoned_operand_never_reaches_the_gate() {
     let doc = fixture::pin(
         doc,
         xf,
-        &editor_core::Frame::translation([0.0, 0.0, 10.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 10.0]),
         &opts,
     );
     let (doc, _, pattern) = crate::fixture::linear(doc, xf, [1.0, 0.0, 0.0], SPACING, 2);

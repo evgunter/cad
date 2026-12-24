@@ -262,8 +262,11 @@ mod undecided_text {
     #[test]
     fn a_placement_axis_escalation_keeps_its_sentence() {
         let band = Band::new(1e-9, 1e-8).expect("zero < escalate");
-        let refusal = crate::Frame::rotate_then_translate([5e-9, 0.0, 0.0], 1.0, [0.0; 3], band)
-            .expect_err("an axis inside the band escalates");
+        let Err(crate::PlacementRefusal::Axis(refusal)) =
+            crate::rotate_then_translate([5e-9, 0.0, 0.0], 1.0, [0.0; 3], band)
+        else {
+            panic!("an axis inside the band escalates");
+        };
         assert!(
             matches!(refusal.kind(), NodeErrorKind::PlacementAxisEscalated { .. }),
             "{:?}",

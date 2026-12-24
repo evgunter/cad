@@ -800,15 +800,15 @@ fn an_outline_shown_through_a_copy_is_toggled_where_it_is_drawn() {
         SessionOp::BeginFreeMove { node: drawn },
         SessionOp::PreviewFreeMove {
             node: drawn,
-            frame: common::drawn::translated([SHIFT, 0.0, 0.0]),
+            frame: common::drawn::translated([SHIFT, 0.0, 0.0]).into(),
         },
         SessionOp::CommitFreeMove { node: drawn },
     ] {
         perform(&mut session, op);
     }
     assert_eq!(
-        session.display().free_move_of(there),
-        Some(&common::drawn::translated([SHIFT, 0.0, 0.0])),
+        viewer::test_support::held_frame(session.display().free_move_of(there)),
+        viewer::test_support::held_frame(Some(&common::drawn::translated([SHIFT, 0.0, 0.0]))),
         "the space it is drawn in is the one moved"
     );
     let index = cache.index().expect("indexed");

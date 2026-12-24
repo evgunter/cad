@@ -57,7 +57,7 @@ fn base(half: f64) -> (Recorder, RecipeNodeId, RecipeNodeId) {
     });
     let a = block(&mut r, 0.0);
     let b = block(&mut r, 0.004);
-    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
+    let b = r.against(a, b, &geom_core::RigidMotion::identity());
     let member = r.insert(Node::Union {
         members: Bodies::spelled(vec![a.into(), b.into()]),
     });

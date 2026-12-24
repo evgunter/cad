@@ -770,7 +770,7 @@ fn the_button_and_the_press_agree_over_generated_documents() {
                 SessionOp::BeginFreeMove { node },
                 SessionOp::PreviewFreeMove {
                     node,
-                    frame: common::drawn::translated([0.05, 0.0, 0.0]),
+                    frame: common::drawn::translated([0.05, 0.0, 0.0]).into(),
                 },
                 SessionOp::CommitFreeMove { node },
             ] {
@@ -1016,7 +1016,7 @@ fn an_offer_is_kept_through_a_free_move_it_does_not_read() {
             SessionOp::BeginFreeMove { node },
             SessionOp::PreviewFreeMove {
                 node,
-                frame: common::drawn::translated([0.05, 0.0, 0.0]),
+                frame: common::drawn::translated([0.05, 0.0, 0.0]).into(),
             },
             SessionOp::CommitFreeMove { node },
         ] {

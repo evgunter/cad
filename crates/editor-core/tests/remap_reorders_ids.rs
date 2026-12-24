@@ -78,7 +78,7 @@ fn build(blocks: &[B], ops: &[Op], creation: &[usize]) -> Built {
         let (x, y, z) = blocks[i];
         let before = doc.clone();
         let (d, id) = block(doc, x, y, z.1 - z.0);
-        let (d, placed) = in_world(d, id, &editor_core::Frame::translation([0.0, 0.0, z.0]));
+        let (d, placed) = in_world(d, id, &editor_core::test_support::shift([0.0, 0.0, z.0]));
         keyed.insert(format!("b{i}"), added(&before, &d));
         doc = d;
         ids[i] = placed;

@@ -70,7 +70,7 @@ pub fn document() -> CorpusDoc {
     let placed1 = r.against(
         plate,
         slot1,
-        &editor_core::Frame::translation([0.0, 0.0, 0.5]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.5]),
     );
     let sub1 = r.insert(Node::Subtract {
         from: plate.into(),
@@ -92,7 +92,7 @@ pub fn document() -> CorpusDoc {
     let placed2 = r.against(
         plate,
         slot2,
-        &editor_core::Frame::translation([0.0, 0.0, 0.5]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.5]),
     );
     let sub2 = r.insert(Node::Subtract {
         from: sub1.into(),

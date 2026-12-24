@@ -683,7 +683,7 @@ fn rotational_pip_matches_translated_pip_to_rounding() {
         } else {
             0.0
         };
-        let at = editor_core::Frame::rotate_then_translate(
+        let at = editor_core::rotate_then_translate(
             [0.0, 0.0, 1.0],
             turn,
             [1.0, 1.0, 2.0 - 0.125],

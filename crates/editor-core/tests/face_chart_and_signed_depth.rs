@@ -514,7 +514,10 @@ fn placed_twin(
     if let Some(fault) = poses.fault(placement) {
         return Err(fault.clone());
     }
-    Ok(poses.relative_map(placement).expect("the twin's motion"))
+    Ok(poses
+        .relative(placement)
+        .expect("the twin's motion")
+        .to_affine())
 }
 
 /// Every bit of an affine map: its linear part's columns, then its
@@ -1590,7 +1593,7 @@ fn a_sweep_lifted_past_the_box_refuses_at_its_lift() {
     let (doc, copy) = editor_core::test_support::in_world(
         doc,
         body,
-        &editor_core::Frame::translation([0.0, 0.0, 700.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 700.0]),
         Tol::witness(),
     );
     let (doc, profile) = drawn(&doc, copy, cap(body, CapEnd::Start), OnFace::nearest());

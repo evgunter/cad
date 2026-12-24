@@ -75,7 +75,7 @@ pub fn document() -> CorpusDoc {
     });
     // In the world with the fins' feet 0.1875 up, where `heat_sink`'s
     // stand.
-    r.in_world(fins, &editor_core::Frame::translation([0.0, 0.0, 0.1875]));
+    r.in_world(fins, &editor_core::test_support::shift([0.0, 0.0, 0.1875]));
 
     CorpusDoc {
         name: "heat_sink_fins",

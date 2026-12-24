@@ -63,7 +63,7 @@ pub fn document() -> CorpusDoc {
         profile: b_p.into(),
         distance: len(1.0),
     });
-    let b_on_a = r.against(a, b, &editor_core::Frame::translation([0.0, 0.0, 1.0]));
+    let b_on_a = r.against(a, b, &editor_core::test_support::shift([0.0, 0.0, 1.0]));
     // The kiss union: the v-v kiss at (1,1,1) is DISCOVERED by the op
     // and recorded in the result's contacts.
     let u1 = r.insert(Node::Union {
@@ -83,7 +83,7 @@ pub fn document() -> CorpusDoc {
         distance: len(1.0),
     });
 
-    let c_on_a = r.against(a, c, &editor_core::Frame::translation([0.0, 0.0, 1.5]));
+    let c_on_a = r.against(a, c, &editor_core::test_support::shift([0.0, 0.0, 1.5]));
     let u2 = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![u1.into(), c_on_a.into()]),
     });

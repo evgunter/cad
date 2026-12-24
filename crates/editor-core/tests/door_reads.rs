@@ -39,7 +39,7 @@ fn door(doc: &ProfileDoc, node: RecipeNodeId, rows: &[NamedCoincidence]) -> (Vec
 fn flush(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, NamedCoincidence) {
     let stand = |doc, x| {
         let (doc, body) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
-        let at = editor_core::Frame::translation([x, 0.0, 0.0]);
+        let at = editor_core::test_support::shift([x, 0.0, 0.0]);
         (fixture::in_world(doc, body, &at).0, body)
     };
     let (doc, body) = stand(doc, 0.0);

@@ -1399,7 +1399,7 @@ fn the_place_tool_places_a_body_with_values() {
         matches!(doc.node(placed), Some(Node::Place { .. })),
         "the transform is a placement"
     );
-    let want = pncad::document::Frame::rotate_then_translate(
+    let want = pncad::document::rotate_then_translate(
         [0.0, 0.0, 1.0],
         core::f64::consts::FRAC_PI_2,
         OFFSET,
@@ -1417,15 +1417,17 @@ fn the_place_tool_places_a_body_with_values() {
         .expect("the copy stands in its body's space");
     let close = |a: f64, b: f64| (a - b).abs() <= 1.0e-12;
     assert!(
-        at.translation
+        at.origin()
+            .to_array()
             .iter()
-            .zip(want.translation)
+            .zip(want.origin().to_array())
             .all(|(a, b)| close(*a, b))
             && at
-                .columns
+                .linear()
+                .to_cols_array()
                 .iter()
                 .flatten()
-                .zip(want.columns.iter().flatten())
+                .zip(want.linear().to_cols_array().iter().flatten())
                 .all(|(a, b)| close(*a, *b)),
         "the copy stands at {at:?}, not {want:?}"
     );

@@ -127,7 +127,7 @@ pub fn document() -> CorpusDoc {
     let placed_tab = r.against(
         plate,
         tab,
-        &editor_core::Frame::translation([0.0, 0.0, 0.125]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.125]),
     );
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![plate.into(), placed_tab.into()]),

@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use editor_core::NodeStanding;
 use editor_core::{
-    CapEnd, Coord, DocEdit, DocumentId, EvalOptions, Evaluation, Frame, MateFault, MateRef, Node,
+    CapEnd, Coord, DocEdit, DocumentId, EvalOptions, Evaluation, MateFault, MateRef, Node,
     NodeErrorKind, PartFault, ProfileDoc, ReachRefusal, RecipeNodeId, ResolveFault, content_pin,
     product,
 };
@@ -385,7 +385,7 @@ fn seated(
     .0
     .unwrap();
     // Values on the world's axes are the first instance's whole bundle.
-    push(&mut doc, pinned_by(a, &Frame::IDENTITY));
+    push(&mut doc, pinned_by(a, &geom_core::RigidMotion::identity()));
     let b = push(&mut doc, insert_node(fixture::mated_instance(part_ref)))
         .0
         .unwrap();
@@ -405,7 +405,10 @@ fn seated(
 
 /// The edit that writes `mate` as `placement`'s whole bundle: a world
 /// pin, which pins its copy by itself.
-fn pinned_by(placement: RecipeNodeId, at: &Frame) -> DocEdit<editor_core::ProfileProgram> {
+fn pinned_by(
+    placement: RecipeNodeId,
+    at: &geom_core::RigidMotion<f64>,
+) -> DocEdit<editor_core::ProfileProgram> {
     editor_core::Placed::unmated(editor_core::test_support::moves_at(at)).write(placement)
 }
 
@@ -510,7 +513,10 @@ fn a6_no_edit_asks_the_store() {
         .expect("unseating a world mate asks nothing")
         .doc;
     let doc = doc
-        .apply(&pinned_by(a, &Frame::translation([0.0, 0.0, 3.0])), tol)
+        .apply(
+            &pinned_by(a, &editor_core::test_support::shift([0.0, 0.0, 3.0])),
+            tol,
+        )
         .expect("a world mate re-written asks nothing")
         .doc;
     let doc = doc
@@ -698,7 +704,12 @@ fn a5_at_interval_the_reach_brackets_the_f64_lanes() {
         cylinder_part("msolve6-a5-interval-part", 0.3, 0.7),
         2,
     );
-    let doc = fixture::pin(doc, ids[1], &Frame::translation([2.0, 0.0, 0.0]), &opts);
+    let doc = fixture::pin(
+        doc,
+        ids[1],
+        &editor_core::test_support::shift([2.0, 0.0, 0.0]),
+        &opts,
+    );
     let r64 = reach(&cylinder_part("msolve6-a5-interval-part", 0.3, 0.7));
     // The bracket, read off the certified body directly.
     let part = cylinder_part("msolve6-a5-interval-part", 0.3, 0.7);

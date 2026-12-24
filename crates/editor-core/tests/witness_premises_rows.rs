@@ -374,7 +374,7 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let placed = r.against(
         block,
         tab,
-        &editor_core::Frame::translation([0.0, 0.0, 0.25]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.25]),
     );
     r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![block.into(), placed.into()]),

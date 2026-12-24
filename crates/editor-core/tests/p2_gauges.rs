@@ -23,7 +23,7 @@ use crate::fixture;
 use crate::wire::doctored;
 
 use editor_core::{
-    CapEnd, Coord, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame,
+    CapEnd, Coord, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula,
     FreeValue, FreeVar, Maintenance, MateRef, MeasurePrimitive, Node, PartResolver, PersistError,
     ProfileDoc, ProfileProgram, RecipeNodeId, SitedFace, StableName, TargetAxis, ValuePayload,
     VarId, VarName, apply, apply_replayed, evaluate, load, product, save,
@@ -237,8 +237,8 @@ pub(crate) fn lift() -> VarName {
 }
 
 /// The pose a translation by `t` is.
-pub(crate) fn literal(t: [f64; 3]) -> Frame {
-    Frame::translation(t)
+pub(crate) fn literal(t: [f64; 3]) -> geom_core::RigidMotion<f64> {
+    editor_core::test_support::shift(t)
 }
 
 pub(crate) fn set_lift(doc: ProfileDoc, value: f64) -> ProfileDoc {
@@ -268,7 +268,7 @@ pub(crate) fn declare_lift(doc: ProfileDoc, value: f64) -> ProfileDoc {
 pub(crate) fn pinned(
     doc: ProfileDoc,
     part: DocRef,
-    pose: Frame,
+    pose: geom_core::RigidMotion<f64>,
     o: &EvalOptions,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, id) = insert(doc, fixture::mated_instance(part));
@@ -282,7 +282,7 @@ pub(crate) fn pinned(
 pub(crate) fn pinned_lifting(
     doc: ProfileDoc,
     part: DocRef,
-    pose: Frame,
+    pose: geom_core::RigidMotion<f64>,
     o: &EvalOptions,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, id) = insert(doc, fixture::mated_instance(part));
@@ -295,7 +295,7 @@ pub(crate) fn pinned_lifting(
         .chain(std::iter::once((
             Coord::slide(TargetAxis::Z),
             Formula::add(
-                len(pose.translation[2]),
+                len(pose.origin().to_array()[2]),
                 Formula::named(lift(), Dimension::Length),
             )
             .expect("two lengths add"),
@@ -312,7 +312,7 @@ pub(crate) fn pinned_lifting(
 pub(crate) fn set_pin(
     doc: ProfileDoc,
     placement: RecipeNodeId,
-    pose: Option<Frame>,
+    pose: Option<geom_core::RigidMotion<f64>>,
     o: &EvalOptions,
 ) -> ProfileDoc {
     match pose {
@@ -418,16 +418,24 @@ fn values_at_a_composed_parametric_pose_places_its_instance_and_a_parameter_move
     let doc = ProfileDoc::empty(DocumentId::derive("p2-chain"), Tol::witness());
     let doc = declare_lift(doc, 2.0);
     let o = p.opts();
-    let (doc, outer) = pinned_lifting(doc, p.base, Frame::IDENTITY, &o);
+    let (doc, outer) = pinned_lifting(doc, p.base, geom_core::RigidMotion::identity(), &o);
     let (doc, inner) = pinned_lifting(
         doc,
         p.base,
-        literal([5.0, 0.0, 0.0]).compose(&literal([0.0, 1.0, 0.0])),
+        literal([5.0, 0.0, 0.0])
+            .compose(literal([0.0, 1.0, 0.0]))
+            .unwrap(),
         &o,
     );
     let check = |doc: &ProfileDoc, z: f64| {
         let poses = solve(doc, &o, Tol::witness());
-        let at = |id| poses.placement(doc, id).expect("placed").translation;
+        let at = |id| {
+            poses
+                .placement(doc, id)
+                .expect("placed")
+                .origin()
+                .to_array()
+        };
         close(at(outer), [0.0, 0.0, z], "the lifted instance");
         close(at(inner), [5.0, 1.0, z], "the composed instance");
         let ev = run(doc, &o);
@@ -503,12 +511,13 @@ fn an_inserted_instance_sits_at_the_origin_and_a_constraint_places_a_loose_one_r
     let poses = solve(&doc, &o, Tol::witness());
     let at = poses.relative(base).expect("the base is placed");
     let off = at
-        .columns
+        .linear()
+        .to_cols_array()
         .iter()
         .flatten()
         .zip([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
         .map(|(a, b)| (a - b).abs())
-        .chain(at.translation.iter().map(|t| t.abs()))
+        .chain(at.origin().to_array().iter().map(|t| t.abs()))
         .fold(0.0_f64, f64::max);
     assert!(
         off < 1e-12,
@@ -558,7 +567,11 @@ fn an_inserted_instance_sits_at_the_origin_and_a_constraint_places_a_loose_one_r
         "the seat placed the top"
     );
     close(
-        poses.placement(&loaded, top).expect("placed").translation,
+        poses
+            .placement(&loaded, top)
+            .expect("placed")
+            .origin()
+            .to_array(),
         [1.0, 1.0, BASE_HEIGHT],
         "the top seats on the base",
     );
@@ -630,7 +643,8 @@ fn removing_a_value_writes_its_freedom_zero() {
             poses
                 .placement(&removed, placement)
                 .expect("placed")
-                .translation,
+                .origin()
+                .to_array(),
             landed,
             "{what}: where the 0 puts it"
         );
@@ -800,8 +814,9 @@ fn a_seat_under_a_parametric_pin_poses_alike_in_every_lane() {
 
     let doc = ProfileDoc::empty(DocumentId::derive("p2-afb"), Tol::witness());
     let doc = declare_lift(doc, 2.0);
-    let turned = Frame::rotate_then_translate([0.0, 0.0, 1.0], 0.25, [0.0; 3], fixture::band())
-        .expect("a literal axis");
+    let turned =
+        editor_core::rotate_then_translate([0.0, 0.0, 1.0], 0.25, [0.0; 3], fixture::band())
+            .expect("a literal axis");
     let (doc, base) = pinned_lifting(doc, p.base, turned, &o);
     let (doc, top) = insert(doc, fixture::mated_instance(p.top));
     // The control's seat, `(1, 1)` on the base and square to it, on the
@@ -1023,7 +1038,8 @@ fn inline_lands_verbatim_at_the_identity_and_composes_the_values_at_any_other_po
         poses
             .placement(&moved.doc, moved.placement)
             .expect("placed")
-            .translation,
+            .origin()
+            .to_array(),
         [0.0, 5.0, 0.0],
         "the new placement takes the instance's pin",
     );

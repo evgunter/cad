@@ -1223,7 +1223,7 @@ fn a_kept_verdict_is_reused_only_with_its_cone() {
     let inside = fixture::pin(
         base,
         again,
-        &editor_core::Frame::translation([5.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([5.0, 0.0, 0.0]),
         &EvalOptions::default(),
     );
     let moved = evaluate(&inside, Some(&first));

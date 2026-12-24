@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 
 use crate::common;
 use pncad::document::{
-    Bodies, BodyRead, Dimension, Doc, Formula, Frame, LoopProgram, Node, Operand, ProfileProgram,
+    Bodies, BodyRead, Dimension, Doc, Formula, LoopProgram, Node, Operand, ProfileProgram,
     RecipeNodeId, SlotId,
 };
 use pncad::geom_core::Tol;
@@ -575,17 +575,23 @@ fn a_frame_on_a_space_only_a_stand_in_shows_is_restored_on_reopen() {
     let mut session = landed(doc, tol);
     assert!(!has_value(&session, a), "the premise: the placement fails");
     assert_eq!(picture(&session).stands_in_for(e, 0), [a]);
-    let frame = Frame::translation([0.0, 0.0, 0.05]);
+    let frame = editor_core::test_support::shift([0.0, 0.0, 0.05]);
     for op in [
         SessionOp::BeginFreeMove { node: e },
-        SessionOp::PreviewFreeMove { node: e, frame },
+        SessionOp::PreviewFreeMove {
+            node: e,
+            frame: frame.into(),
+        },
         SessionOp::CommitFreeMove { node: e },
         SessionOp::Save(path.clone()),
     ] {
         let outcome = session.perform(op.clone());
         assert!(outcome.refusal.is_none(), "{op:?}: {:?}", outcome.refusal);
     }
-    assert_eq!(session.display().free_move_of(space).copied(), Some(frame));
+    assert_eq!(
+        viewer::test_support::held_frame(session.display().free_move_of(space).copied()),
+        viewer::test_support::held_frame(Some(frame))
+    );
 
     let mut reopened = DocSession::inline(Doc::empty_derived("stand-ins-boot", tol), tol);
     let opened = reopened.perform(SessionOp::Open(path));
@@ -597,8 +603,8 @@ fn a_frame_on_a_space_only_a_stand_in_shows_is_restored_on_reopen() {
         "the landing restores the frame and drops nothing"
     );
     assert_eq!(
-        reopened.display().free_move_of(space).copied(),
-        Some(frame),
+        viewer::test_support::held_frame(reopened.display().free_move_of(space).copied()),
+        viewer::test_support::held_frame(Some(frame)),
         "the frame is where it was saved"
     );
     std::fs::remove_dir_all(&dir).expect("clean the fixture directory");

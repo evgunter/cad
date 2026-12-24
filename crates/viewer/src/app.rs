@@ -1832,7 +1832,7 @@ impl ViewerApp {
             for (through, &node) in core::iter::once(&member).chain(&way).enumerate() {
                 if through > 0 {
                     at = match poses.relative(node) {
-                        Some(frame) => frame.affine().transform_point(at),
+                        Some(frame) => frame.transform_point(at),
                         None => break,
                     };
                 }
@@ -1841,7 +1841,7 @@ impl ViewerApp {
                 if shows {
                     let shown = view
                         .space_frame(node)
-                        .map_or(at, |frame| frame.affine().transform_point(at));
+                        .map_or(at, |frame| frame.transform_point(at));
                     seen = Some((through, shown));
                 }
             }
@@ -7318,7 +7318,7 @@ mod properties_pane_tests {
                 let seen = pncad::document::SolvedPoses::of(doc, ev)
                     .relative(placed)
                     .expect("stands")
-                    .affine()
+                    .to_affine()
                     .transform_point(own_centre);
                 let open = driven.app.camera;
                 assert_eq!(
@@ -11453,7 +11453,7 @@ mod properties_pane_tests {
             SessionOp::BeginFreeMove { node: instance },
             SessionOp::PreviewFreeMove {
                 node: instance,
-                frame: pncad::document::Frame::translation([0.0, 0.0, 0.05]),
+                frame: editor_core::test_support::shift([0.0, 0.0, 0.05]).into(),
             },
             SessionOp::CommitFreeMove { node: instance },
         ]);
@@ -11530,13 +11530,15 @@ mod properties_pane_tests {
                     SessionOp::BeginFreeMove { node: second },
                     SessionOp::PreviewFreeMove {
                         node: second,
-                        frame: pncad::document::Frame::translation([0.0, 0.0, 0.5]),
+                        frame: editor_core::test_support::shift([0.0, 0.0, 0.5]).into(),
                     },
                     SessionOp::CommitFreeMove { node: second },
                 ]);
                 assert_ne!(
-                    driven.app.session.display().free_move_of(space),
-                    Some(&clear),
+                    crate::test_support::held_frame(
+                        driven.app.session.display().free_move_of(space)
+                    ),
+                    crate::test_support::held_frame(Some(&clear)),
                     "the person's move landed: {:?}",
                     status(&driven)
                 );
@@ -11877,7 +11879,7 @@ mod properties_pane_tests {
             SessionOp::BeginFreeMove { node: second },
             SessionOp::PreviewFreeMove {
                 node: second,
-                frame: pncad::document::Frame::translation([0.0, 0.0, 0.5]),
+                frame: editor_core::test_support::shift([0.0, 0.0, 0.5]).into(),
             },
             SessionOp::CommitFreeMove { node: second },
         ]);
@@ -15012,7 +15014,7 @@ mod properties_pane_tests {
         );
         let (doc, ev) = driven.app.session.landed_pair().expect("landed");
         let at = pncad::document::SolvedPoses::of(doc, ev)
-            .relative_map(copies[1])
+            .relative(copies[1])
             .expect("the copy stands");
         for (height, stands) in [
             (0.0, MATING_HEIGHT[0]),
@@ -15230,9 +15232,9 @@ mod properties_pane_tests {
                     .map(crate::placement::MateRow::kind)
                     .collect();
             let up = pncad::document::SolvedPoses::of(doc, ev)
-                .relative_map(copy)
+                .relative(copy)
                 .expect("stands")
-                .translation
+                .origin()
                 .z;
             assert_eq!(kinds, [pncad::document::VarKind::Frame]);
             assert!((up - 0.025).abs() < 1e-9, "on the dragged end: {up}");
@@ -16708,7 +16710,12 @@ mod properties_pane_tests {
                     "flip {flip} -> {}; was {was:?} now {now:?}",
                     mated.editor().rows()[0].flip()
                 );
-                for (a, b) in was.columns.iter().zip(&now.columns) {
+                for (a, b) in was
+                    .linear()
+                    .to_cols_array()
+                    .iter()
+                    .zip(&now.linear().to_cols_array())
+                {
                     for (a, b) in a.iter().zip(b) {
                         assert!((a - b).abs() < 1e-9, "the copy turned: {was:?} {now:?}");
                     }
@@ -19864,7 +19871,7 @@ mod properties_pane_tests {
             SessionOp::BeginFreeMove { node: second },
             SessionOp::PreviewFreeMove {
                 node: second,
-                frame: pncad::document::Frame::translation(up),
+                frame: editor_core::test_support::shift(up).into(),
             },
             SessionOp::CommitFreeMove { node: second },
         ]);
@@ -20140,7 +20147,7 @@ mod properties_pane_tests {
             .relative(copy)
             .expect("the copy is solved");
         assert!(
-            at.columns[2][2] > 0.999,
+            at.linear().to_cols_array()[2][2] > 0.999,
             "the copy stands upright, not turned over: {at:?}"
         );
     }
@@ -27552,10 +27559,7 @@ mod properties_pane_tests {
                 let frame = editor_core::test_support::frame_on(
                     &doc,
                     &Operand::from(rod),
-                    &pncad::document::Frame {
-                        translation: [0.0, 0.0, 0.015],
-                        ..pncad::document::Frame::IDENTITY
-                    },
+                    &editor_core::test_support::shift([0.0, 0.0, 0.015]),
                     witness(),
                 );
                 let through = |role| RoleRead::through(frame.clone(), role);
@@ -27578,10 +27582,7 @@ mod properties_pane_tests {
                 let frame = editor_core::test_support::frame_on(
                     doc,
                     &Operand::output(of, 0),
-                    &pncad::document::Frame {
-                        translation: [0.04, 0.0, 0.0],
-                        ..pncad::document::Frame::IDENTITY
-                    },
+                    &editor_core::test_support::shift([0.04, 0.0, 0.0]),
                     witness(),
                 );
                 let through = |role| RoleRead::through(frame.clone(), role);
@@ -27602,10 +27603,7 @@ mod properties_pane_tests {
 
             fn copied(doc: &Program, of: RecipeNodeId) -> (Program, RecipeNodeId) {
                 let at = editor_core::Placed::unmated(editor_core::test_support::moves_at(
-                    &pncad::document::Frame {
-                        translation: [0.5, -0.3, 0.2],
-                        ..pncad::document::Frame::IDENTITY
-                    },
+                    &editor_core::test_support::shift([0.5, -0.3, 0.2]),
                 ));
                 inserted(
                     doc,
@@ -27812,18 +27810,18 @@ mod properties_pane_tests {
             /// again with its space dragged elsewhere.
             #[test]
             fn every_pose_drawn_fits_the_mesh_it_is_drawn_beside() {
-                use pncad::document::Frame;
                 let doc = Doc::empty_derived("given-reviewed", witness());
                 let mut faults = Vec::new();
                 let mut run = |said: &str, (doc, node): (Program, RecipeNodeId), move_it: bool| {
                     let mut driven = shown(doc);
                     if move_it {
-                        let frame = Frame::from_affine(pncad::geom_core::Affine3::translation(
-                            Vec3::new(0.1, 0.05, -0.02),
-                        ));
+                        let frame = editor_core::test_support::shift([0.1, 0.05, -0.02]);
                         for op in [
                             SessionOp::BeginFreeMove { node },
-                            SessionOp::PreviewFreeMove { node, frame },
+                            SessionOp::PreviewFreeMove {
+                                node,
+                                frame: frame.into(),
+                            },
                         ] {
                             driven.app.perform_batch(vec![op]);
                             driven.quiet();
@@ -27898,7 +27896,7 @@ mod properties_pane_tests {
                     let on = editor_core::test_support::frame_on(
                         &doc,
                         &Operand::from(block),
-                        &pncad::document::Frame::IDENTITY,
+                        &pncad::geom_core::RigidMotion::identity(),
                         witness(),
                     );
                     let mate = Mate::<Formula> {
@@ -28136,7 +28134,7 @@ mod properties_pane_tests {
                     editor_core::test_support::frame_on(
                         &doc,
                         &of,
-                        &pncad::document::Frame::IDENTITY,
+                        &pncad::geom_core::RigidMotion::identity(),
                         witness(),
                     )
                 };
@@ -29016,7 +29014,8 @@ mod properties_pane_tests {
             pncad::document::SolvedPoses::of(doc, ev)
                 .relative(member)
                 .expect("the tube stands")
-                .translation
+                .origin()
+                .to_array()
         }
 
         fn drawn(driven: &Driven) -> Vec<RecipeNodeId> {

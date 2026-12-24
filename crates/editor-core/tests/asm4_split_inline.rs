@@ -768,9 +768,8 @@ fn row3_further_typed_refusals() {
         .expect("the new placement solves");
     // The whole placement, exactly: the pin wrote the slide it means and
     // no turn.
-    assert_eq!(
-        landed,
-        editor_core::Frame::translation([3.0, 0.0, 0.0]),
+    assert!(
+        landed.bit_eq(&editor_core::test_support::shift([3.0, 0.0, 0.0])),
         "the inlined copy takes the instance's pose"
     );
     // The same instance at IDENTITY inlines too.
@@ -2318,9 +2317,8 @@ fn inline_at_a_pose_carries_a_copy_seated_on_a_construction() {
     let landed = fixture::solve(&inlined.doc, &EvalOptions::default(), Tol::witness())
         .placement(&inlined.doc, inlined.placement)
         .expect("the new placement solves");
-    assert_eq!(
-        landed,
-        editor_core::Frame::translation([0.0, 0.0, 5.0]),
+    assert!(
+        landed.bit_eq(&editor_core::test_support::shift([0.0, 0.0, 5.0])),
         "the union's copy takes the instance's pose"
     );
 }

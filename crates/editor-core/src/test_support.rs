@@ -381,7 +381,7 @@ pub fn body_of(doc: &ProfileDoc, node: RecipeNodeId) -> crate::Operand {
 /// exactly where the frame says, else by the angles `atan2` reads off
 /// its columns (`linear = Rz(γ)·Ry(β)·Rx(α)`), to their rounding. The
 /// constant `0` is left to [`crate::Placed::of`].
-pub fn moves_at(at: &crate::Frame) -> Vec<(crate::Coord<crate::Operand>, Formula)> {
+pub fn moves_at(at: &geom_core::RigidMotion<f64>) -> Vec<(crate::Coord<crate::Operand>, Formula)> {
     use crate::{Coord, TargetAxis};
     let quarter = |k: i32| -> [[i32; 3]; 3] {
         // The turn by `k` quarters about z, in columns.
@@ -414,7 +414,7 @@ pub fn moves_at(at: &crate::Frame) -> Vec<(crate::Coord<crate::Operand>, Formula
         }
         m
     };
-    let target: Vec<[f64; 3]> = at.columns.to_vec();
+    let target: Vec<[f64; 3]> = at.linear().to_cols_array().to_vec();
     let chain = (0..64).find_map(|n| {
         let (x, y, z) = (n % 4, (n / 4) % 4, n / 16);
         let r = mul(about(2, z), mul(about(1, y), about(0, x)));
@@ -431,7 +431,7 @@ pub fn moves_at(at: &crate::Frame) -> Vec<(crate::Coord<crate::Operand>, Formula
     };
     let slides = TargetAxis::ALL
         .into_iter()
-        .zip(at.translation)
+        .zip(at.origin().to_array())
         .filter(|&(_, by)| by != 0.0)
         .map(|(axis, by)| (Coord::slide(axis), len(by)));
     let spins: Vec<(Coord<crate::Operand>, Formula)> = match chain {
@@ -440,7 +440,7 @@ pub fn moves_at(at: &crate::Frame) -> Vec<(crate::Coord<crate::Operand>, Formula
             .filter(|&(_, k)| k != 0)
             .map(|(axis, k)| (Coord::Spin(Some(axis)), turn(k)))
             .collect(),
-        None => euler_turns(&at.columns)
+        None => euler_turns(&at.linear().to_cols_array())
             .into_iter()
             .filter(|&(_, angle)| angle != 0.0)
             .map(|(axis, angle)| (Coord::Spin(Some(axis)), ang(angle)))
@@ -479,7 +479,7 @@ pub fn euler_turns(columns: &[[f64; 3]; 3]) -> [(crate::TargetAxis, f64); 3] {
 pub fn in_world(
     doc: ProfileDoc,
     body: impl Into<crate::Operand>,
-    at: &crate::Frame,
+    at: &geom_core::RigidMotion<f64>,
     tol: geom_core::Tol,
 ) -> (ProfileDoc, RecipeNodeId) {
     let body = body.into();
@@ -512,7 +512,7 @@ pub fn against(
     doc: ProfileDoc,
     target: impl Into<crate::Operand>,
     body: impl Into<crate::Operand>,
-    at: &crate::Frame,
+    at: &geom_core::RigidMotion<f64>,
     tol: geom_core::Tol,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (target, body) = (target.into(), body.into());
@@ -534,7 +534,7 @@ pub fn placed_against(
     doc: &ProfileDoc,
     target: &crate::Operand,
     body: &crate::Operand,
-    at: &crate::Frame,
+    at: &geom_core::RigidMotion<f64>,
     tol: geom_core::Tol,
 ) -> crate::Placed {
     placed_against_in(doc, &crate::EvalOptions::default(), target, body, at, tol)
@@ -552,7 +552,7 @@ pub fn placed_against_in(
     opts: &crate::EvalOptions,
     target: &crate::Operand,
     body: &crate::Operand,
-    at: &crate::Frame,
+    at: &geom_core::RigidMotion<f64>,
     tol: geom_core::Tol,
 ) -> crate::Placed {
     use crate::pose::{PoseDef, PoseRole, RoleRead};
@@ -599,7 +599,7 @@ pub fn placed_against_in(
     else {
         return crate::Placed::of(doc, Vec::new(), moves_at(at));
     };
-    let placed = at.affine();
+    let placed = at.to_affine();
     // The copy's face's normal where `at` puts it.
     let m = placed.linear * geom_core::linalg::Vec3::new(0.0, 0.0, copy_z);
     // The target's axis its face's normal lies along, where it stands.
@@ -688,6 +688,47 @@ pub fn placed_against_in(
     }
 }
 
+/// **The translation by `v`**, the pose a suite stands a copy at.
+///
+/// # Panics
+///
+/// If a component of `v` is not a finite number.
+#[must_use]
+pub fn shift(v: [f64; 3]) -> geom_core::RigidMotion<f64> {
+    geom_core::RigidMotion::translation(geom_core::linalg::Vec3::from_array(v))
+        .expect("a suite's shift is finite")
+}
+
+/// **The motion with the columns `columns` and the origin `at`**, as a
+/// suite writes one out: built from its third and first columns
+/// ([`geom_core::RigidMotion::from_axis_and_reference`]), so columns of
+/// `0` and `±1` are kept as written.
+///
+/// # Panics
+///
+/// If `columns` is not a rotation to a few ulps.
+#[must_use]
+pub fn pose(columns: [[f64; 3]; 3], at: [f64; 3]) -> geom_core::RigidMotion<f64> {
+    use geom_core::linalg::{Point3, Vec3};
+    let motion = geom_core::RigidMotion::from_axis_and_reference(
+        Point3::from_array(at),
+        Vec3::from_array(columns[2]),
+        Vec3::from_array(columns[0]),
+        "suite_pose",
+        geom_core::Band::least(),
+    )
+    .expect("a suite's pose has two directions");
+    for (built, written) in
+        (motion.linear().to_cols_array().iter().flatten()).zip(columns.iter().flatten())
+    {
+        assert!(
+            (built - written).abs() <= 8.0 * f64::EPSILON,
+            "{columns:?} is no rotation: {built} for {written}"
+        );
+    }
+    motion
+}
+
 /// **The frame at `origin` with axes `u` and `v`** (`v` made orthogonal
 /// to `u`, both normalised), the normal `u × v` — a construction's own
 /// frame where a test places it.
@@ -696,19 +737,18 @@ pub fn placed_against_in(
 ///
 /// If `u` and `v` span no plane.
 #[must_use]
-pub fn axes_at(origin: [f64; 3], u: [f64; 3], v: [f64; 3]) -> crate::Frame {
+pub fn axes_at(origin: [f64; 3], u: [f64; 3], v: [f64; 3]) -> geom_core::RigidMotion<f64> {
     use geom_core::linalg::Vec3 as V;
     let u = V::new(u[0], u[1], u[2]);
     let v = V::new(v[0], v[1], v[2]);
-    let x = u.normalize();
-    let y = v - x * v.dot(x);
-    assert!(y.norm() > 0.0, "the frame's axes span a plane");
-    let y = y.normalize();
-    let z = x.cross(y);
-    crate::Frame {
-        columns: [[x.x, x.y, x.z], [y.x, y.y, y.z], [z.x, z.y, z.z]],
-        translation: origin,
-    }
+    geom_core::RigidMotion::from_axis_and_reference(
+        geom_core::linalg::Point3::from_array(origin),
+        u.cross(v),
+        u,
+        "suite_axes_at",
+        geom_core::Band::least(),
+    )
+    .expect("the frame's axes span a plane")
 }
 
 /// **The plane through `origin` with normal `normal`, read off a face of
@@ -858,7 +898,7 @@ pub fn plane_on_frame(
 pub fn frame_on(
     doc: &ProfileDoc,
     body: &crate::Operand,
-    at: &crate::Frame,
+    at: &geom_core::RigidMotion<f64>,
     tol: geom_core::Tol,
 ) -> crate::Operand {
     frame_on_in(doc, &crate::EvalOptions::default(), body, at, tol)
@@ -875,7 +915,7 @@ pub fn frame_on_in(
     doc: &ProfileDoc,
     opts: &crate::EvalOptions,
     body: &crate::Operand,
-    at: &crate::Frame,
+    at: &geom_core::RigidMotion<f64>,
     tol: geom_core::Tol,
 ) -> crate::Operand {
     use crate::names::{EntityKey, EntityRef};
@@ -920,7 +960,7 @@ pub fn frame_on_in(
     });
     let (edge_name, vertex_name, frame) =
         picked.unwrap_or_else(|| panic!("{node} offers a frame to read"));
-    let at = at.affine();
+    let at = at.to_affine();
     let read = |def: PoseDef<crate::Operand, Formula>| {
         RoleRead::plain(crate::Operand::Pose(Box::new(def)))
     };

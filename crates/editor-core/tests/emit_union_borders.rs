@@ -131,7 +131,7 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
         Some(root) => crate::fixture::against(doc, root, body, &at),
         None => {
             assert!(
-                at == editor_core::Frame::IDENTITY,
+                at.is_identity_bits(),
                 "a root member stands at its own origin"
             );
             (doc, body)

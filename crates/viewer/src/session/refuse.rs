@@ -1209,7 +1209,7 @@ impl Refusal {
                 DisplayFault::NoFreeMove
                 | DisplayFault::FreeMoveInFlight
                 | DisplayFault::WrongFreeMove => 2,
-                DisplayFault::NonRigidFrame { .. }
+                DisplayFault::FrameNotFinite { .. }
                 | DisplayFault::PastSessionBox { .. }
                 | DisplayFault::UnmovablePicture { .. }
                 | DisplayFault::NonFinitePlacement

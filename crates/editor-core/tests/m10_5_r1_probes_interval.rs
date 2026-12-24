@@ -536,7 +536,7 @@ fn a_partial_revolve_band_holds_on_its_quarter_turn() {
         0.4,
     );
     // The quarter joins the block's space where it is drawn.
-    let quarter = r.against(block, quarter, &editor_core::Frame::IDENTITY);
+    let quarter = r.against(block, quarter, &geom_core::RigidMotion::identity());
     let placed = translated(
         &mut r,
         block,

@@ -9,7 +9,7 @@
 
 use editor_core::PoseValue;
 use editor_core::mate::{mate_holds, mate_implies};
-use geom_core::linalg::{Affine3, Point3, UnitVec3, Vec3};
+use geom_core::linalg::{Point3, UnitVec3, Vec3};
 use geom_core::running::{SHORT_CHAIN_ULPS, UNIT_ROUNDOFF};
 use geom_core::tolerance::session_box_reach_from;
 use geom_core::{Band, RigidMotion, Tol};
@@ -189,7 +189,7 @@ fn a_mate_implies_another_exactly_where_all_its_poses_hold_it() {
                 );
                 said[usize::from(everywhere)] += 1;
                 for x in &allowed {
-                    let holds = mate_holds((&other, &other_to), &x.to_affine(), band());
+                    let holds = mate_holds((&other, &other_to), *x, band());
                     let wants = same(&carried(*x, &other), &other_to);
                     assert_eq!(holds, Some(wants), "{other:?} on {other_to:?} at {x:?}");
                 }
@@ -222,9 +222,8 @@ fn a_mate_turned_round_is_not_implied() {
         let to = carried(at, &on);
         let Some(round) = reversed(&to) else { continue };
         assert_eq!(mate_implies((&on, &to), (&on, &round), band()), Some(false));
-        let map: Affine3<f64> = at.to_affine();
-        assert_eq!(mate_holds((&on, &round), &map, band()), Some(false));
-        assert_eq!(mate_holds((&on, &to), &map, band()), Some(true));
+        assert_eq!(mate_holds((&on, &round), at, band()), Some(false));
+        assert_eq!(mate_holds((&on, &to), at, band()), Some(true));
     }
 }
 
@@ -356,7 +355,7 @@ fn a_mate_broken_by_more_than_the_band_is_not_implied() {
             let answers = |asked: &Pose| {
                 [
                     mate_implies((&kept, &kept_to), (&on, asked), band()),
-                    mate_holds((&on, asked), &at.to_affine(), band()),
+                    mate_holds((&on, asked), at, band()),
                 ]
             };
             for asked in moved(&to, 0.5 * zero) {
@@ -439,7 +438,7 @@ fn rv_random_pairs_are_implied_only_where_every_pose_holds() {
             let x = wander(&to, &mut dice).compose(at).unwrap();
             let misses = apart(&carried(x, &other), &other_to);
             worst = worst.max(misses);
-            let holds = mate_holds((&other, &other_to), &x.to_affine(), band());
+            let holds = mate_holds((&other, &other_to), x, band());
             let honest = match holds {
                 Some(true) => misses <= near * zero + read,
                 None => misses >= zero / near - read && misses <= near * out + read,
@@ -505,7 +504,7 @@ fn rv_a_mate_beside_its_parallel_is_not_implied_by_an_unturned_copy() {
     for at in [RigidMotion::identity(), slide(Vec3::new(0.3, -0.2, 0.1))] {
         for (kept, other) in &pairs {
             let (kept_to, other_to) = (carried(at, kept), carried(at, other));
-            let holds = mate_holds((other, &other_to), &at.to_affine(), band());
+            let holds = mate_holds((other, &other_to), at, band());
             assert_eq!(holds, Some(true), "premise: {other:?} held");
             let implied = mate_implies((kept, &kept_to), (other, &other_to), band());
             assert_eq!(implied, Some(false), "{kept:?} beside {other:?}");
@@ -528,7 +527,7 @@ fn a_mate_of_two_kinds_is_not_answered() {
             };
             let whole_to = carried(at, &whole);
             let (odd, sound) = ((&on, &to), (&whole, &whole_to));
-            assert_eq!(mate_holds(odd, &at.to_affine(), band()), None);
+            assert_eq!(mate_holds(odd, at, band()), None);
             assert_eq!(mate_implies(odd, sound, band()), None);
             assert_eq!(mate_implies(sound, odd, band()), None);
         }

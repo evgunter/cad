@@ -453,7 +453,7 @@ fn a_hole_refused_at_its_one_step_lights_a_place() {
 /// nothing (`display::box_check` reads each committed outline's value).
 #[test]
 fn a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
-    use pncad::document::{Frame, Node, NodeStanding};
+    use pncad::document::{Node, NodeStanding};
     use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
     use viewer::session::{DocSession, FaceSelection, SessionOp};
 
@@ -475,7 +475,7 @@ fn a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
         assert!(begun.refusal.is_none(), "begin: {:?}", begun.refusal);
         let moved = session.perform(SessionOp::PreviewFreeMove {
             node: cube,
-            frame: Frame::translation([0.001, 0.0, 0.0]),
+            frame: editor_core::test_support::shift([0.001, 0.0, 0.0]).into(),
         });
         session.perform(SessionOp::CancelFreeMove);
         moved.refusal
@@ -707,7 +707,6 @@ fn failed_on_a_face(tol: Tol) -> (viewer::session::DocSession, RecipeNodeId, Rec
 /// commits with a failed profile standing in on its face.
 #[test]
 fn a_stand_in_on_a_face_does_not_refuse_the_free_move_commit() {
-    use pncad::document::Frame;
     use viewer::session::SessionOp;
     let tol = Tol::witness();
     let (mut session, cube, profile) = failed_on_a_face(tol);
@@ -724,7 +723,7 @@ fn a_stand_in_on_a_face_does_not_refuse_the_free_move_commit() {
     assert!(begun.refusal.is_none(), "begin: {:?}", begun.refusal);
     let moved = session.perform(SessionOp::PreviewFreeMove {
         node: cube,
-        frame: Frame::translation([0.001, 0.0, 0.0]),
+        frame: editor_core::test_support::shift([0.001, 0.0, 0.0]).into(),
     });
     assert!(moved.refusal.is_none(), "preview: {:?}", moved.refusal);
     let committed = session.perform(SessionOp::CommitFreeMove { node: cube });

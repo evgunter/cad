@@ -1759,7 +1759,6 @@ pub fn rigid_motion_error_tag(err: &pncad::geom_core::RigidMotionError) -> &'sta
     use pncad::geom_core::RigidMotionError as E;
     match err {
         E::NonFinite(_) => "non_finite",
-        E::NotRigid { .. } => "not_rigid",
         E::Undecided { .. } => "undecided",
     }
 }

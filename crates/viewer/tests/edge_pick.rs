@@ -25,7 +25,7 @@
 use crate::common;
 use crate::common::plate_index;
 
-use pncad::document::{Evaluation, Frame, RecipeNodeId};
+use pncad::document::{Evaluation, RecipeNodeId};
 use pncad::geom_core::{Point3, Tol};
 use pncad::select::{HitTestError, Resolution, RunCtx};
 use viewer::camera::Camera;
@@ -970,7 +970,10 @@ fn a_hidden_copy_offers_no_edge_and_a_probed_one_picks_where_it_is_drawn() {
     // not at the tessellated one.
     let shift = [0.0, 0.0, 0.05];
     let probed = DisplayView {
-        moved_nodes: std::collections::BTreeMap::from([(copy, Frame::translation(shift))]),
+        moved_nodes: std::collections::BTreeMap::from([(
+            copy,
+            editor_core::test_support::shift(shift),
+        )]),
         ..DisplayView::none()
     };
     let moved = Point3::new(

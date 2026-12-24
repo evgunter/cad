@@ -216,8 +216,9 @@ impl Scene {
     fn stands(&self) -> Affine3<f64> {
         let (doc, ev) = self.session.landed_pair().expect("landed");
         pncad::document::SolvedPoses::of(doc, ev)
-            .relative_map(self.copies[RIGHT])
+            .relative(self.copies[RIGHT])
             .expect("the copy stands")
+            .to_affine()
     }
 
     /// The kinds of the right copy's mates and how many values it holds,

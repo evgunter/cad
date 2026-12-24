@@ -14,9 +14,7 @@ use std::collections::BTreeSet;
 
 use crate::common;
 use common::asm;
-use pncad::document::{
-    Doc, DocumentId, Frame, Node, ProfileDoc, ProfileProgram, RecipeNodeId, VarId,
-};
+use pncad::document::{Doc, DocumentId, Node, ProfileDoc, ProfileProgram, RecipeNodeId, VarId};
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::display::{AdmissionFault, DisplayFault};
@@ -320,21 +318,27 @@ fn free_move_opens_on_a_constructions_space_and_refuses_the_world() {
     let (doc, copy) = common::placed(&doc, other, tol);
     let mut session = landed(doc.clone(), tol);
     let own = doc.node_space(body).expect("its own space");
-    let probe = Frame::translation([0.0, 0.0, 0.03]);
+    let probe = editor_core::test_support::shift([0.0, 0.0, 0.03]);
     for op in [
         SessionOp::BeginFreeMove { node: body },
         SessionOp::PreviewFreeMove {
             node: body,
-            frame: probe,
+            frame: probe.into(),
         },
         SessionOp::CommitFreeMove { node: body },
     ] {
         let outcome = session.perform(op.clone());
         assert!(outcome.refusal.is_none(), "{op:?}: {:?}", outcome.refusal);
     }
-    assert_eq!(session.display().free_move_of(own), Some(&probe));
+    assert_eq!(
+        viewer::test_support::held_frame(session.display().free_move_of(own)),
+        viewer::test_support::held_frame(Some(&probe))
+    );
     let view = session.display_view();
-    assert_eq!(view.moved_nodes.get(&body), Some(&probe));
+    assert_eq!(
+        viewer::test_support::held_frame(view.moved_nodes.get(&body)),
+        viewer::test_support::held_frame(Some(&probe))
+    );
     assert!(!view.moved_nodes.contains_key(&copy), "the world stays");
 
     match session

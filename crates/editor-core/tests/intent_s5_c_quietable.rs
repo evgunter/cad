@@ -15,9 +15,9 @@
 use crate::corpus;
 use crate::fixture::{ang, in_world, insert, len, len2, place, scl, slid, square};
 use editor_core::{
-    AssertionRelation, Bodies, ChecksConfig, FaceSite, Formula, Frame, InterferenceFinding,
-    LoopProgram, MeasurePrimitive, Node, Overlap, ProfileDoc, ProfileProgram, ProgramArcData,
-    ProgramStep, ProgramTarget, RecipeNodeId, Severity, enforce_checks,
+    AssertionRelation, Bodies, ChecksConfig, FaceSite, Formula, InterferenceFinding, LoopProgram,
+    MeasurePrimitive, Node, Overlap, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
+    ProgramTarget, RecipeNodeId, Severity, enforce_checks,
 };
 use geom_core::Tol;
 
@@ -321,7 +321,11 @@ fn a_blind_bore_pin_is_quietable_and_refuses_until_quieted() {
     );
     let (doc, pin) = prism(doc, vec![circle(0.0, 0.0, 0.505)], 1.7);
     let (doc, _) = place(doc, plate);
-    let (doc, _) = in_world(doc, pin, &Frame::translation([0.0, 0.0, -0.2]));
+    let (doc, _) = in_world(
+        doc,
+        pin,
+        &editor_core::test_support::shift([0.0, 0.0, -0.2]),
+    );
     assert_eq!(holds_the_rule("blind bore", &doc), vec![true]);
 }
 
@@ -347,9 +351,11 @@ fn a_blind_bore_pin_in_a_turned_frame_is_quietable() {
         },
     );
     let (doc, pin) = prism(doc, vec![circle(0.0, 0.0, 0.505)], 1.7);
-    let turned = |z: f64| Frame {
-        columns: [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
-        translation: [3.0, 1.0, 2.0 + z],
+    let turned = |z: f64| {
+        editor_core::test_support::pose(
+            [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+            [3.0, 1.0, 2.0 + z],
+        )
     };
     let (doc, _) = in_world(doc, plate, &turned(0.0));
     let (doc, _) = in_world(doc, pin, &turned(-0.2));
@@ -383,7 +389,11 @@ fn a_headed_press_fit_is_not_quietable() {
         },
     );
     let (doc, _) = place(doc, plate);
-    let (doc, _) = in_world(doc, pin, &Frame::translation([0.0, 0.0, -0.5]));
+    let (doc, _) = in_world(
+        doc,
+        pin,
+        &editor_core::test_support::shift([0.0, 0.0, -0.5]),
+    );
     assert_eq!(holds_the_rule("headed press", &doc), vec![false]);
 }
 
@@ -438,21 +448,18 @@ fn revolved(doc: ProfileDoc, chain: Vec<ProgramStep<Formula>>) -> (ProfileDoc, R
 
 /// `node`'s output placed in the world `y` up.
 fn up(doc: ProfileDoc, node: RecipeNodeId, y: f64) -> ProfileDoc {
-    stood(doc, node, &Frame::translation([0.0, y, 0.0]))
+    stood(doc, node, &editor_core::test_support::shift([0.0, y, 0.0]))
 }
 
 /// `node`'s output stood in the world at `frame`.
-fn stood(doc: ProfileDoc, node: RecipeNodeId, frame: &Frame) -> ProfileDoc {
+fn stood(doc: ProfileDoc, node: RecipeNodeId, frame: &geom_core::RigidMotion<f64>) -> ProfileDoc {
     let read = editor_core::Operand::Var(doc.output(node, 0).expect("a body"));
     in_world(doc, read, frame).0
 }
 
 /// A quarter turn about `y`, then a move by `by`.
-fn quarter_about_y(by: [f64; 3]) -> Frame {
-    Frame {
-        columns: [[0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]],
-        translation: by,
-    }
+fn quarter_about_y(by: [f64; 3]) -> geom_core::RigidMotion<f64> {
+    editor_core::test_support::pose([[0.0, 0.0, -1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]], by)
 }
 
 /// A ball of radius 1 with a concentric cavity of radius `cavity`, each
@@ -488,13 +495,16 @@ fn socket(doc: ProfileDoc, cavity: f64) -> (ProfileDoc, RecipeNodeId) {
 /// quarter turn apart: each follows its own carrier's chart.
 #[test]
 fn a_ball_in_a_socket_is_quietable() {
-    let x_quarter = Frame {
-        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-        translation: [0.0; 3],
-    };
+    let x_quarter = editor_core::test_support::pose(
+        [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        [0.0; 3],
+    );
     for (label, at) in [
-        ("concentric", Frame::translation([0.0; 3])),
-        ("off centre", Frame::translation([0.008, 0.012, 0.004])),
+        ("concentric", editor_core::test_support::shift([0.0; 3])),
+        (
+            "off centre",
+            editor_core::test_support::shift([0.008, 0.012, 0.004]),
+        ),
         ("poles turned", x_quarter),
     ] {
         let doc = ProfileDoc::empty_derived("s5c-q-ball", Tol::witness());
@@ -674,7 +684,7 @@ fn a_press_fit_ending_in_a_chamfer_is_quietable() {
 /// The chamfered press fit of
 /// [`a_press_fit_ending_in_a_chamfer_is_quietable`], the pin stood at
 /// `pin_at`.
-fn chamfered_press(pin_at: &Frame) -> ProfileDoc {
+fn chamfered_press(pin_at: &geom_core::RigidMotion<f64>) -> ProfileDoc {
     let doc = ProfileDoc::empty_derived("s5c-q-chamfer", Tol::witness());
     let (doc, plate) = spun(doc, &[(0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0)]);
     let (doc, pin) = spun(
@@ -707,7 +717,7 @@ fn chamfered_press(pin_at: &Frame) -> ProfileDoc {
 /// this row's verdicts to `true`.
 #[test]
 fn two_revolves_with_aligned_seams_are_loud_today() {
-    let chamfer = chamfered_press(&Frame::translation([0.0; 3]));
+    let chamfer = chamfered_press(&editor_core::test_support::shift([0.0; 3]));
     let raised = {
         let doc = ProfileDoc::empty_derived("s5c-q-ball-raised", Tol::witness());
         let (doc, socket) = socket(doc, 0.5);
@@ -744,7 +754,11 @@ fn two_press_fits_between_one_pair_are_not_quietable() {
         },
     );
     let (doc, _) = place(doc, plate);
-    let (doc, _) = in_world(doc, pins, &Frame::translation([0.0, 0.0, -0.5]));
+    let (doc, _) = in_world(
+        doc,
+        pins,
+        &editor_core::test_support::shift([0.0, 0.0, -0.5]),
+    );
     let quietable = holds_the_rule("two press fits", &doc);
     assert_eq!(quietable, vec![false; 2]);
 }
@@ -767,9 +781,17 @@ fn tilted_press(
     let doc = ProfileDoc::empty_derived("s5c-q-tilted", Tol::witness());
     let (doc, plate) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5)], 1.0);
     let (doc, pin) = prism(doc, vec![circle(0.0, 0.0, pin_r)], 2.0);
-    let (doc, p) = in_world(doc, plate, &Frame::from_affine(pose));
+    let (doc, p) = in_world(
+        doc,
+        plate,
+        &geom_core::test_support::rigid(&pose, Tol::witness()),
+    );
     let down = Affine3::from_parts(Mat3::identity(), Vec3::new(0.0, 0.0, -0.5));
-    let (doc, q) = in_world(doc, pin, &Frame::from_affine(pose * down));
+    let (doc, q) = in_world(
+        doc,
+        pin,
+        &geom_core::test_support::rigid(&(pose * down), Tol::witness()),
+    );
     let lateral = |doc: &ProfileDoc, node, l| {
         fname(
             node,

@@ -16,7 +16,7 @@
 //!
 //! No mass pin: the cylinder's volume is `π`-valued.
 
-use editor_core::{DocEdit, Frame, LoopProgram, Node, ProfileProgram, SlotId};
+use editor_core::{DocEdit, LoopProgram, Node, ProfileProgram, SlotId};
 
 use crate::fixture::len;
 
@@ -56,7 +56,7 @@ pub fn document() -> CorpusDoc {
         profile: footprint.into(),
         distance: len(BOSS_H),
     });
-    let placed = r.against(cylinder, boss, &Frame::IDENTITY);
+    let placed = r.against(cylinder, boss, &geom_core::RigidMotion::identity());
     let whole = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![cylinder.into(), placed.into()]),
     });

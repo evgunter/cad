@@ -293,7 +293,7 @@ fn seated_through(
     doc: ProfileDoc,
     spelling: SitedFace,
     at: [f64; 2],
-) -> (ProfileDoc, editor_core::Frame) {
+) -> (ProfileDoc, geom_core::RigidMotion<f64>) {
     let (doc, mate) = crate::p2_split::seat_at(doc, s.base1, s.base_cap(s.base1), spelling, at);
     let poses = solve(&doc, &s.opts, Tol::witness());
     assert!(
@@ -311,8 +311,8 @@ fn seated_through(
 }
 
 /// Whether two poses agree to well inside the witness band.
-fn near(a: &editor_core::Frame, b: &editor_core::Frame) -> bool {
-    let (a, b) = (a.affine(), b.affine());
+fn near(a: &geom_core::RigidMotion<f64>, b: &geom_core::RigidMotion<f64>) -> bool {
+    let (a, b) = (a.to_affine(), b.to_affine());
     let cols = |m: &geom_core::linalg::Affine3<f64>| {
         [m.linear.c0, m.linear.c1, m.linear.c2, m.translation]
     };

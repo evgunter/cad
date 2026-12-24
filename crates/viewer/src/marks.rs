@@ -2170,7 +2170,7 @@ mod tests {
 
     use std::collections::{BTreeMap, BTreeSet};
 
-    use pncad::document::{Frame, RecipeNodeId};
+    use pncad::document::RecipeNodeId;
     use pncad::geom_core::{Point3, Tol};
     use pncad::prelude::StableName;
 
@@ -2183,7 +2183,10 @@ mod tests {
     /// The view that puts `node`'s drawn geometry `shift` metres out.
     fn moved(node: RecipeNodeId, shift: f64) -> DisplayView {
         DisplayView {
-            moved_nodes: BTreeMap::from([(node, Frame::translation([shift, 0.0, 0.0]))]),
+            moved_nodes: BTreeMap::from([(
+                node,
+                editor_core::test_support::shift([shift, 0.0, 0.0]),
+            )]),
             ..DisplayView::none()
         }
     }

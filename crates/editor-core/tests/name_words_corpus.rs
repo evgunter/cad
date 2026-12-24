@@ -553,7 +553,7 @@ fn moved(
     input: RecipeNodeId,
     by: [f64; 3],
 ) -> RecipeNodeId {
-    r.against(target, input, &editor_core::Frame::translation(by))
+    r.against(target, input, &editor_core::test_support::shift(by))
 }
 
 fn boolean(r: &mut Recorder, op: BooleanOp, a: RecipeNodeId, b: RecipeNodeId) -> RecipeNodeId {

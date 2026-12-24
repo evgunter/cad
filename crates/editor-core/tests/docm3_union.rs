@@ -483,7 +483,7 @@ fn a_union_and_a_set_members_replay_bit_identically() {
         });
         boxes.push(match boxes.first() {
             None => b,
-            Some(&a) => r.against(a, b, &editor_core::Frame::IDENTITY),
+            Some(&a) => r.against(a, b, &geom_core::RigidMotion::identity()),
         });
     }
     let u = r.insert(Node::Union {

@@ -124,6 +124,7 @@ fn placement(text: &str) -> geom_core::Affine3<f64> {
         .iter()
         .find_map(|i| i.placement)
         .expect("the instance records the map applied")
+        .to_affine()
 }
 
 /// However the reference leans, and however long the axis is stated, the

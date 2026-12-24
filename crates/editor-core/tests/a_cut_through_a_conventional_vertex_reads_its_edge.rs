@@ -35,7 +35,7 @@ fn document(order: &[usize], cut: Option<f64>) -> (ProfileDoc, RecipeNodeId, Opt
     let (doc, a) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
     let (doc, b) = block_on(doc, a, (1.0, 2.0), (0.0, 1.0), 0.0, 0.5);
     let (doc, ball) = crate::emit_sphere_cut_in_cap::ball(doc, 0.3, 0.5);
-    let frame = editor_core::Frame::rotate_then_translate(
+    let frame = editor_core::rotate_then_translate(
         [0.0, 1.0, 0.0],
         SPIN,
         [1.0, 0.0, 0.35],

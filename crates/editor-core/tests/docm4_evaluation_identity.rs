@@ -16,8 +16,8 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, DocEdit, DocRef, DocumentId, EvalOptions, EvalOutcome, Evaluation, Frame,
-    MateFault, Node, ProductError, ProfileDoc, RecipeNodeId, evaluate, product, product_named,
+    CancelToken, DocEdit, DocRef, DocumentId, EvalOptions, EvalOutcome, Evaluation, MateFault,
+    Node, ProductError, ProfileDoc, RecipeNodeId, evaluate, product, product_named,
     product_recorded,
 };
 use fixture::resolver::{PartStore, with_resolver};
@@ -64,7 +64,12 @@ fn assembly_of(
     let doc = ProfileDoc::empty(id, Tol::witness());
     let (doc, a) = fixture::insert_pinned(doc, crate::fixture::mated_instance(part_ref), o);
     let (doc, b) = insert(doc, crate::fixture::mated_instance(part_ref));
-    let doc = fixture::pin(doc, b, &Frame::translation([4.0, 0.0, 0.0]), o);
+    let doc = fixture::pin(
+        doc,
+        b,
+        &editor_core::test_support::shift([4.0, 0.0, 0.0]),
+        o,
+    );
     (doc, vec![a, b])
 }
 
@@ -73,7 +78,7 @@ fn assembly_of(
 fn pinned_at(
     doc: ProfileDoc,
     placement: RecipeNodeId,
-    pose: &Frame,
+    pose: &geom_core::RigidMotion<f64>,
     o: &EvalOptions,
 ) -> ProfileDoc {
     let doc = fixture::stand_again(doc, placement);
@@ -709,7 +714,7 @@ fn the_memo_still_serves_a_same_document_re_evaluation() {
     let moved = pinned_at(
         asm.clone(),
         ids[1],
-        &Frame::translation([9.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([9.0, 0.0, 0.0]),
         &opts,
     );
     let after = run(&moved, Some(&warm), &opts);

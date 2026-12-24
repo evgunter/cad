@@ -99,7 +99,7 @@ fn translated(
     use editor_core::{Coord, Operand, TargetAxis};
     let [dx, dy, dz] = d;
     let body = Operand::Node(input);
-    let at = editor_core::Frame::translation([0.0, 0.0, SENTINEL]);
+    let at = editor_core::test_support::shift([0.0, 0.0, SENTINEL]);
     // With no target, the copy stands in the world by its three slides.
     let Some(target) = target else {
         let placement = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(body)));

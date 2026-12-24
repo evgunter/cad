@@ -52,7 +52,7 @@ fn block_on(
     h: f64,
 ) -> RecipeNodeId {
     let b = block(r, xs, ys, h);
-    r.against(target, b, &editor_core::Frame::translation([0.0, 0.0, z0]))
+    r.against(target, b, &editor_core::test_support::shift([0.0, 0.0, z0]))
 }
 
 /// The document's node for the kernel verb `op` over `a` and `b`: a
@@ -355,7 +355,7 @@ fn a_union_with_an_inner_member_against_the_outer() {
 fn a_twin_answers() {
     let mut r = Recorder::new();
     let x = block(&mut r, (0.0, 1.0), (0.0, 1.0), 1.0);
-    let place = |r: &mut Recorder| r.against(x, x, &editor_core::Frame::IDENTITY);
+    let place = |r: &mut Recorder| r.against(x, x, &geom_core::RigidMotion::identity());
     let (s, t) = (place(&mut r), place(&mut r));
     let twin = block_on(&mut r, x, (0.0, 1.0), (0.0, 1.0), 0.0, 1.0);
     let cases: Vec<(String, RecipeNodeId)> = OPS

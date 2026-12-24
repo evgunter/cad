@@ -137,7 +137,7 @@ use viewer::props::Notation;
 pub use viewer::test_support::*;
 
 /// **The witnessed band a placement axis is decided under** — what
-/// `Frame::rotate_then_translate` asks the direction door with. Rows
+/// `pncad::document::rotate_then_translate` asks the direction door with. Rows
 /// whose axis is a literal pass this and unwrap; a row whose SUBJECT
 /// is the axis decision reads the refusal instead.
 pub fn band() -> pncad::geom_core::Band {
@@ -263,10 +263,7 @@ pub fn broken_document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNo
         ),
         tol,
     );
-    let at = pncad::document::Frame {
-        translation: [0.01, 0.0, 0.0],
-        ..pncad::document::Frame::IDENTITY
-    };
+    let at = editor_core::test_support::shift([0.01, 0.0, 0.0]);
     let doc = pin(
         &doc,
         moved,
@@ -296,10 +293,7 @@ pub fn placed_at(
         ),
         tol,
     );
-    let pose = pncad::document::Frame {
-        translation: at,
-        ..pncad::document::Frame::IDENTITY
-    };
+    let pose = editor_core::test_support::shift(at);
     let doc = pin(
         &doc,
         placement,

@@ -249,7 +249,7 @@ fn a_traced_profile_re_pointed_onto_a_datum_in_its_bodys_space_builds() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(cyl, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let scene = boss_on(doc, cyl, frame, boss_steps());
@@ -316,7 +316,7 @@ fn a_traced_profile_re_pointed_onto_a_world_datum_is_refused() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(cyl, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let scene = boss_on(doc, cyl, frame, boss_steps());
@@ -344,7 +344,7 @@ fn draw_free_on_a_traced_profile_is_refused() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(cyl, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let scene = boss_on(doc, cyl, frame, boss_steps());

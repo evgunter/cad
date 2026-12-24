@@ -3776,7 +3776,7 @@ pub enum EditError {
     },
     /// **A placement frame's ROTATION AXIS has no definite
     /// direction** — the [`crate::AxisRefusal`]
-    /// [`crate::Frame::rotate_then_translate`] raises where the axis
+    /// [`crate::rotate_then_translate`] raises where the axis
     /// is decided, carried into this vocabulary unaltered so an
     /// author building a frame and setting it speaks ONE error type
     /// from the constructor through the door.
@@ -3935,7 +3935,7 @@ impl From<crate::ident::Mispaired> for EditError {
 // has one prose spelling of its own, so a message reads "slot origin x"
 // rather than "slot Origin(X)".
 /// The AXIS's refusal, in the authoring vocabulary — what makes
-/// `Frame::rotate_then_translate(..)?` compose with
+/// `rotate_then_translate`'s refusal compose with
 /// `apply(.., DocEdit::AddConstraint { .. })?` in one function.
 ///
 /// It converts from [`crate::AxisRefusal`] and from nothing else. A
@@ -8752,7 +8752,7 @@ pub fn nearest_to_face(
         .ok()
         .and_then(|band| {
             crate::mate::seat::seated(
-                &geom_core::linalg::Mat3::identity(),
+                geom_core::RigidMotion::identity(),
                 geom_core::linalg::Vec3::new(0.0, 0.0, 1.0),
                 outward,
                 band,

@@ -206,7 +206,7 @@ fn scene((name, about): (&'static str, &'static str), shank: &'static str) -> Co
     );
     let loose_seat = r.in_world(
         loose_housing.body(),
-        &editor_core::Frame::translation([LOOSE_AT, 0.0, 0.0]),
+        &editor_core::test_support::shift([LOOSE_AT, 0.0, 0.0]),
     );
     seated(&mut r, loose_pin, loose_housing, loose_seat);
 

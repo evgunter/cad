@@ -11,7 +11,7 @@ use crate::fixture;
 use editor_core::Dimension;
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
-    CapEnd, Coord, DocumentId, EvalOptions, Formula, Frame, LeverRefusal, MateFault, Node, Operand,
+    CapEnd, Coord, DocumentId, EvalOptions, Formula, LeverRefusal, MateFault, Node, Operand,
     Orientation, Placed, ProfileDoc, RecipeNodeId, RoleSeg, SignedAxis, StableName, TargetAxis,
 };
 use fixture::{head, head_at, insert, len, on_frame, solve};
@@ -46,7 +46,7 @@ fn face(doc: &ProfileDoc, body: RecipeNodeId, at: [f64; 3], normal: [f64; 3]) ->
     names[0].clone()
 }
 
-type Out = Result<Frame, String>;
+type Out = Result<geom_core::RigidMotion<f64>, String>;
 
 /// Write the bundle through the door and solve; any refusal as text.
 fn place(doc: ProfileDoc, placement: RecipeNodeId, placed: Placed) -> (Out, ProfileDoc) {
@@ -87,21 +87,29 @@ fn ori(x: SignedAxis, z: SignedAxis) -> Orientation {
     Orientation::new(x, z).unwrap()
 }
 
-fn lin(f: &Frame, v: [f64; 3]) -> [f64; 3] {
-    [0, 1, 2].map(|r| (0..3).map(|c| f.columns[c][r] * v[c]).sum())
+fn lin(f: &geom_core::RigidMotion<f64>, v: [f64; 3]) -> [f64; 3] {
+    [0, 1, 2].map(|r| {
+        (0..3)
+            .map(|c| f.linear().to_cols_array()[c][r] * v[c])
+            .sum()
+    })
 }
 
-fn apply(f: &Frame, p: [f64; 3]) -> [f64; 3] {
+fn apply(f: &geom_core::RigidMotion<f64>, p: [f64; 3]) -> [f64; 3] {
     let moved = lin(f, p);
-    [0, 1, 2].map(|r| f.translation[r] + moved[r])
+    [0, 1, 2].map(|r| f.origin().to_array()[r] + moved[r])
 }
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
-fn dist(a: &Frame, b: &Frame) -> f64 {
+fn dist(a: &geom_core::RigidMotion<f64>, b: &geom_core::RigidMotion<f64>) -> f64 {
     (0..3)
-        .map(|i| (a.translation[i] - b.translation[i]).abs())
-        .chain((0..3).flat_map(|c| (0..3).map(move |r| (a.columns[c][r] - b.columns[c][r]).abs())))
+        .map(|i| (a.origin().to_array()[i] - b.origin().to_array()[i]).abs())
+        .chain((0..3).flat_map(|c| {
+            (0..3).map(move |r| {
+                (a.linear().to_cols_array()[c][r] - b.linear().to_cols_array()[c][r]).abs()
+            })
+        }))
         .fold(0.0, f64::max)
 }
 
@@ -430,7 +438,7 @@ fn plate_sweep(orients: &[Orientation], axes: &[&str], steps: u32) {
             };
             let lo = -(std::f64::consts::PI - delta);
             let h = 2.0 * (std::f64::consts::PI - delta) / f64::from(steps);
-            let mut last: Option<Frame> = None;
+            let mut last: Option<geom_core::RigidMotion<f64>> = None;
             let mut worst = 0.0_f64;
             let mut refusals = Vec::new();
             for k in 0..=steps {
@@ -511,7 +519,10 @@ fn every_orientation_written_backwards_refuses_and_its_write_places() {
                 }
             }
             (Ok(_), false) => {}
-            (Ok(f), true) => bad.push(format!("{o}: backwards but placed at {:?}", f.translation)),
+            (Ok(f), true) => bad.push(format!(
+                "{o}: backwards but placed at {:?}",
+                f.origin().to_array()
+            )),
             (Err(e), _) => bad.push(format!("{o}: refused {e}")),
         }
     }
@@ -615,7 +626,8 @@ fn an_oblique_rest_stands_at_its_seat_and_steps_its_values() {
         let at = |vx: f64, vz: f64| -> [f64; 3] {
             wedge_on_the_floor(t, vec![x(vx), z(vz), sp.clone()], o)
                 .unwrap_or_else(|e| panic!("t={t}: the rest places: {e}"))
-                .translation
+                .origin()
+                .to_array()
         };
         let zero = at(0.0, 0.0);
         let along = dot(zero, up);
@@ -669,7 +681,7 @@ fn wedge_sweep(orients: &[Orientation], pairs: &[&str], steps: u32) {
                 .position(|p| p == &label)
                 .expect("a pair of two slides");
             let admitted = [n.x, n.y, n.z][out] != 0.0;
-            let mut last: Option<Frame> = None;
+            let mut last: Option<geom_core::RigidMotion<f64>> = None;
             let mut worst = 0.0_f64;
             let mut first = None;
             let mut placed = 0;

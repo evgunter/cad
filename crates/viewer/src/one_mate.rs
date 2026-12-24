@@ -48,7 +48,8 @@ use pncad::document::{
     BodyRead, Dimension, Doc, EditError, Evaluation, Formula, FreeVar, Mate, MateFault, MateSense,
     Operand, ProfileProgram, RecipeNodeId, VarKind,
 };
-use pncad::geom_core::linalg::{Affine3, Point3, UnitVec3, Vec3};
+use pncad::geom_core::RigidMotion;
+use pncad::geom_core::linalg::{Point3, UnitVec3, Vec3};
 use pncad::geom_core::{Band, Real, Tol};
 
 use crate::placement::{
@@ -246,7 +247,7 @@ impl OneMate {
         tol: Tol,
         tool: &PlacementEditor,
         pair: [usize; 2],
-        solve: impl FnOnce(&SessionOp) -> Option<Affine3<f64>>,
+        solve: impl FnOnce(&SessionOp) -> Option<RigidMotion<f64>>,
     ) -> Option<Self> {
         let band = Band::linear(tol).ok()?;
         let proposal = tool.proposal(doc, ev, tol).ok()?;
@@ -290,12 +291,12 @@ impl OneMate {
         let op = taken.proposal(doc, ev, tol).ok()?.op();
         let at = solve(&op)?;
         for asked in [a, b] {
-            if mate_holds(asked.poses()?, &at, band) != Some(true) {
+            if mate_holds(asked.poses()?, at, band) != Some(true) {
                 return None;
             }
         }
-        let unturned = stands.is_none_or(|wanted: Affine3<f64>| {
-            let (l, r) = (at.linear, wanted.linear);
+        let unturned = stands.is_none_or(|wanted: RigidMotion<f64>| {
+            let (l, r) = (at.linear(), wanted.linear());
             [l.c0 - r.c0, l.c1 - r.c1, l.c2 - r.c2]
                 .into_iter()
                 .all(|off| seat::same_number(0.0, off.norm(), Dimension::Angle, band))
@@ -319,7 +320,7 @@ impl WayOut {
         ev: &Evaluation<f64>,
         tol: Tol,
         tool: &PlacementEditor,
-        solve: impl FnOnce(&SessionOp) -> Option<Affine3<f64>>,
+        solve: impl FnOnce(&SessionOp) -> Option<RigidMotion<f64>>,
     ) -> Self {
         if !tool.pending().is_some_and(overconstrained) {
             return Self::default();
@@ -595,7 +596,7 @@ struct Framed {
     fixes: Option<Turn>,
     /// Where the copy stands seated on the axis alone, whose turn the
     /// frame keeps; `None` where the pair leaves no turn.
-    stands: Option<Affine3<f64>>,
+    stands: Option<RigidMotion<f64>>,
 }
 
 /// **The frame mate through an axis mate's axes and a point mate's

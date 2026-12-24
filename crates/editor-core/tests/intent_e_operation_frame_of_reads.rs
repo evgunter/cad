@@ -59,7 +59,7 @@ fn framed(ev: &Evaluation<f64>, node: RecipeNodeId) -> Framed<f64> {
 fn in_world(
     doc: ProfileDoc,
     body: RecipeNodeId,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
     editor_core::test_support::in_world(doc, body, at, Tol::witness())
 }
@@ -89,12 +89,12 @@ fn two_copies_share_one_arc_and_a_third_builds_nothing() {
     let (doc, first) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([2.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([2.0, 0.0, 0.0]),
     );
     let (doc, second) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([0.0, 3.0, 0.0]),
+        &editor_core::test_support::shift([0.0, 3.0, 0.0]),
     );
     let before = EvalCounters::on_this_thread();
     let ev = run(&doc, None);
@@ -111,7 +111,7 @@ fn two_copies_share_one_arc_and_a_third_builds_nothing() {
     let (doc, third) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([0.0, 0.0, 4.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 4.0]),
     );
     let before = EvalCounters::on_this_thread();
     let again = run(&doc, Some(&ev));
@@ -156,12 +156,12 @@ fn a_union_over_a_moved_copy_counts_its_rigid_map() {
     let (doc, first) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([0.0, 0.0, 0.5]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.5]),
     );
     let (doc, copy) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([0.5, 0.25, 0.0]),
+        &editor_core::test_support::shift([0.5, 0.25, 0.0]),
     );
     let (doc, union) = fixture::union_over(doc, &[first, copy]);
     let before = EvalCounters::on_this_thread();
@@ -578,7 +578,7 @@ fn a_value_edit_moves_a_copys_frame_and_not_its_mesh() {
     let (doc, copy) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([2.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([2.0, 0.0, 0.0]),
     );
     let tol = Tol::witness();
     let first = run(&doc, None);
@@ -686,9 +686,9 @@ fn a_measure_between_two_copies_maps_no_body() {
     let (doc, up) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([0.0, 0.0, 0.25]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.25]),
     );
-    let turned = editor_core::Frame::rotate_then_translate(
+    let turned = editor_core::rotate_then_translate(
         [0.0, 0.0, 1.0],
         std::f64::consts::PI,
         [3.0, 0.0, 0.0],
@@ -744,9 +744,9 @@ fn an_angle_to_a_turned_copys_edge_reads_the_turn() {
     let (doc, up) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([0.0, 0.0, 0.25]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.25]),
     );
-    let turned = editor_core::Frame::rotate_then_translate(
+    let turned = editor_core::rotate_then_translate(
         [0.0, 0.0, 1.0],
         std::f64::consts::FRAC_PI_2,
         [3.0, 0.0, 0.0],
@@ -828,11 +828,11 @@ fn a_copy_placed_past_the_box_refuses_at_its_placement() {
     let tol = Tol::witness();
     let doc = ProfileDoc::empty(DocumentId::derive("e-past-the-box"), tol);
     let (doc, source) = block(doc);
-    let (doc, near) = in_world(doc, source, &editor_core::Frame::translation([0.0; 3]));
+    let (doc, near) = in_world(doc, source, &editor_core::test_support::shift([0.0; 3]));
     let (doc, far) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([2000.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([2000.0, 0.0, 0.0]),
     );
     let wall = fixture::fname(source, fixture::wall(&doc, source, 1));
     let (doc, measure) = fixture::measure_node(
@@ -901,7 +901,7 @@ fn a_copy_whose_cover_alone_is_past_the_box_refuses_at_its_placement_as_a_limit(
     let (doc, copy) = in_world(
         doc,
         loft,
-        &editor_core::Frame::translation([998.5, 0.0, 0.0]),
+        &editor_core::test_support::shift([998.5, 0.0, 0.0]),
     );
     let ev = run(&doc, None);
     assert!(ev.value(loft).is_some(), "the loft stands inside the box");
@@ -953,11 +953,11 @@ fn a_mirror_past_the_box_refuses_at_the_mirror() {
     let tol = Tol::witness();
     let doc = ProfileDoc::empty(DocumentId::derive("e-mirror-past-the-box"), tol);
     let (doc, source) = block(doc);
-    let (doc, near) = in_world(doc, source, &editor_core::Frame::translation([0.0; 3]));
+    let (doc, near) = in_world(doc, source, &editor_core::test_support::shift([0.0; 3]));
     let (doc, copy) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([998.5, 0.0, 0.0]),
+        &editor_core::test_support::shift([998.5, 0.0, 0.0]),
     );
     let plane = fixture::plane_on(&doc, copy, [1.0, 0.5, 0.5], [1.0, 0.0, 0.0]);
     let (doc, mirror) = fixture::insert(
@@ -1011,12 +1011,12 @@ fn two_far_copies_refuse_each_at_its_placement() {
     let (doc, a) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([1999.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([1999.0, 0.0, 0.0]),
     );
     let (doc, b) = in_world(
         doc,
         source,
-        &editor_core::Frame::translation([2002.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([2002.0, 0.0, 0.0]),
     );
     let doc = fixture::assemble_world_copies(doc);
     let ev = run(&doc, None);
@@ -1064,9 +1064,11 @@ fn a_copy_whose_rim_reaches_past_the_box_refuses_at_its_placement() {
             distance: len(1.0),
         },
     );
-    let at = |x: f64| editor_core::Frame {
-        columns: [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
-        translation: [x, 0.0, 0.0],
+    let at = |x: f64| {
+        editor_core::test_support::pose(
+            [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+            [x, 0.0, 0.0],
+        )
     };
     let (inside, copy) = in_world(doc.clone(), disc, &at(900.0));
     let ev = run(&inside, None);
@@ -1141,7 +1143,7 @@ fn a_copy_whose_bulge_alone_is_past_the_box_refuses_at_its_placement() {
         let (doc, copy) = editor_core::test_support::in_world(
             doc.clone(),
             editor_core::Operand::output(ball, 0),
-            &editor_core::Frame::translation([0.0, 0.0, z]),
+            &editor_core::test_support::shift([0.0, 0.0, z]),
             tol,
         );
         let ev = run(&doc, None);

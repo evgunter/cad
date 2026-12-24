@@ -157,7 +157,7 @@ fn straddling_assertion() -> (ProfileDoc, RecipeNodeId) {
         distance: len(2.0),
     });
     // A copy of the block slid along its own x by `place`.
-    let placed = r.against(solid, solid, &editor_core::Frame::IDENTITY);
+    let placed = r.against(solid, solid, &geom_core::RigidMotion::identity());
     let slide_x = fixture::value_slot(
         &r.doc,
         placed,
@@ -424,7 +424,7 @@ fn notched_pair(bounds: editor_core::ClearanceBounds<Formula>) -> (ProfileDoc, R
         profile: block_profile.into(),
         distance: len(2.0),
     });
-    let block = r.against(c, block, &editor_core::Frame::IDENTITY);
+    let block = r.against(c, block, &geom_core::RigidMotion::identity());
     let assertion = r.insert(Node::clearance(
         SitedRef::new(c, bname(c)),
         SitedRef::new(block, bname(block)),

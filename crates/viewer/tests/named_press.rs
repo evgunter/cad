@@ -715,7 +715,7 @@ mod driven {
             SessionOp::BeginFreeMove { node: copy },
             SessionOp::PreviewFreeMove {
                 node: copy,
-                frame: common::drawn::translated([0.05, 0.0, 0.0]),
+                frame: common::drawn::translated([0.05, 0.0, 0.0]).into(),
             },
             SessionOp::CommitFreeMove { node: copy },
         ] {

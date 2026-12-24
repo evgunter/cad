@@ -540,10 +540,7 @@ fn a_boss_on_a_spheres_small_circle_is_not_proven_tangent() {
     );
     let ev = eval(&doc);
     let shell = face(&ev, sphere, SurfaceKind::Sphere);
-    let lifted = editor_core::Frame {
-        translation: [0.0, 0.0, 0.5],
-        ..editor_core::Frame::IDENTITY
-    };
+    let lifted = editor_core::test_support::shift([0.0, 0.0, 0.5]);
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(sphere, 0),

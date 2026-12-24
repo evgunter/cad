@@ -68,7 +68,7 @@ fn on(r: &mut Recorder, target: RecipeNodeId, body: RecipeNodeId, z: f64) -> Rec
     r.against(
         target,
         body,
-        &editor_core::Frame::translation([0.0, 0.0, z]),
+        &editor_core::test_support::shift([0.0, 0.0, z]),
     )
 }
 

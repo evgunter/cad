@@ -2321,7 +2321,7 @@ fn a_revolves_axis_is_carried_and_hidden_with_its_profile() {
     let shift = 0.25;
     // A quarter turn about `x`, then `shift` up: the profile's plane
     // stands upright, its normal along the space's `-y`.
-    let moved = pncad::document::Frame::rotate_by_turns_then_translate(
+    let moved = pncad::document::rotate_by_turns_then_translate(
         [1.0, 0.0, 0.0],
         pncad::geom_core::Turns::quarters(1),
         [0.0, 0.0, shift],
@@ -2332,7 +2332,7 @@ fn a_revolves_axis_is_carried_and_hidden_with_its_profile() {
         SessionOp::BeginFreeMove { node: profile },
         SessionOp::PreviewFreeMove {
             node: profile,
-            frame: moved,
+            frame: moved.into(),
         },
         SessionOp::CommitFreeMove { node: profile },
     ] {
@@ -2437,10 +2437,7 @@ fn a_revolves_axis_is_drawn_where_a_copy_stands_its_profile() {
     let doc = common::pin(
         &doc,
         copy,
-        &pncad::document::Frame {
-            translation: [shift, 0.0, 0.0],
-            ..pncad::document::Frame::IDENTITY
-        },
+        &editor_core::test_support::shift([shift, 0.0, 0.0]),
         &pncad::document::EvalOptions::default(),
         tol,
     );

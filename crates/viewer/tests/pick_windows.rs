@@ -85,10 +85,7 @@ fn fixture(tol: Tol) -> Doc<ProfileProgram> {
             )),
             tol,
         );
-        let pose = pncad::document::Frame {
-            translation: [at, 0.2, 0.0],
-            ..pncad::document::Frame::IDENTITY
-        };
+        let pose = editor_core::test_support::shift([at, 0.2, 0.0]);
         common::pin(
             &doc,
             placement,

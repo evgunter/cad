@@ -74,7 +74,7 @@ fn a_copy_retargeted_into_the_space_of_its_reader_is_refused() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(copy, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let (doc, on_copy) = fixture::insert(
@@ -151,7 +151,7 @@ fn a_profile_redrawn_on_a_face_reading_it_through_a_space_is_reads_its_reader() 
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(copy, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let redrawn = apply(

@@ -63,7 +63,8 @@ fn at(session: &DocSession, node: RecipeNodeId) -> [f64; 3] {
     pncad::document::SolvedPoses::of(doc, ev)
         .relative(node)
         .expect("a pose")
-        .translation
+        .origin()
+        .to_array()
 }
 
 fn datum_frame(session: &DocSession, datum: RecipeNodeId) -> ([f64; 3], [f64; 3]) {

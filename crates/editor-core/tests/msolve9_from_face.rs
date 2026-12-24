@@ -26,7 +26,7 @@ use editor_core::NodeStanding;
 use editor_core::mate::SurfaceKind;
 use editor_core::pose::{PoseDef, PoseReadFault};
 use editor_core::{
-    CancelToken, CapEnd, DocEdit, DocumentId, EntityKind, EvalOptions, Evaluation, Formula, Frame,
+    CancelToken, CapEnd, DocEdit, DocumentId, EntityKind, EvalOptions, Evaluation, Formula,
     MateFault, MateRef, MateSide, Node, NodeErrorKind, PartFault, PersistError, ProfileDoc,
     ProfileProgram, REGENERATE_RECOURSE, RecipeNodeId, RoleSeg, SlotId, StableName, VarDef,
     VarKind, all_faces, face_carrier_kind, face_frame, load, save,
@@ -178,15 +178,21 @@ fn cap_pose(post: &ProfileDoc, body: RecipeNodeId, end: CapEnd) -> topo::readbac
 /// Whether `frame` is the identity turn moved to `at`, to rounding:
 /// the post is pinned over its geometry, which stands at the identity
 /// to the rounding of that pin.
-fn at_translation(frame: &Frame, at: [f64; 3]) -> bool {
+fn at_translation(frame: &geom_core::RigidMotion<f64>, at: [f64; 3]) -> bool {
     let near = |a: f64, b: f64| (a - b).abs() <= 1e-12;
     let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     frame
-        .columns
+        .linear()
+        .to_cols_array()
         .iter()
         .zip(identity)
         .all(|(c, i)| c.iter().zip(i).all(|(&x, y)| near(x, y)))
-        && frame.translation.iter().zip(at).all(|(&x, y)| near(x, y))
+        && frame
+            .origin()
+            .to_array()
+            .iter()
+            .zip(at)
+            .all(|(&x, y)| near(x, y))
 }
 
 /// The bundle refusal a placement carries.
@@ -777,7 +783,7 @@ fn a4_the_key_moves_under_an_edit_to_the_faces_part_and_holds_under_one_outside_
     );
     assert!(!reused(&second, &third), "the block's value was recomputed");
     assert_eq!(
-        crate::fixture::seat::map_gap(&placed(&s.doc, &s.opts).affine(), &grown.affine()),
+        crate::fixture::seat::map_gap(&placed(&s.doc, &s.opts).to_affine(), &grown.to_affine()),
         0.0,
         "to the same pose"
     );

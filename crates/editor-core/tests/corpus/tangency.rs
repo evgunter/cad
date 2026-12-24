@@ -103,7 +103,7 @@ pub fn document() -> CorpusDoc {
     // interact.
     r.in_world(
         tangent_body,
-        &editor_core::Frame::translation([0.0, 0.0, 4.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 4.0]),
     );
 
     CorpusDoc {

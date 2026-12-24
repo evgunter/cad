@@ -290,7 +290,7 @@ fn plate_spaced(
         }));
     }
     // The second hole joins the first's space where it stands.
-    holes[1] = r.against(holes[0], holes[1], &editor_core::Frame::IDENTITY);
+    holes[1] = r.against(holes[0], holes[1], &geom_core::RigidMotion::identity());
     // The wall names come from the selection door, the way a user gets
     // them: evaluate what is built so far, ask each hole for its
     // cylindrical faces, read at the extrude that owns them.
@@ -1723,7 +1723,7 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
         distance: len(1.0),
     });
     // The pin joins the bore's space where it stands.
-    let pin = r.against(bore, pin, &editor_core::Frame::IDENTITY);
+    let pin = r.against(bore, pin, &geom_core::RigidMotion::identity());
     let ev = eval(&r.doc);
     let refs = vec![cyl_wall(&ev, &r.doc, bore), cyl_wall(&ev, &r.doc, pin)];
     let measured = r.measure(&[MeasurePrimitive::Gap { outer: 0, inner: 1 }], &refs);

@@ -61,7 +61,7 @@ fn unit_box(r: &mut Recorder) -> RecipeNodeId {
 /// placement.
 fn unit_box_at(r: &mut Recorder, root: RecipeNodeId, x0: f64) -> RecipeNodeId {
     let b = unit_box(r);
-    r.against(root, b, &editor_core::Frame::translation([x0, 0.0, 0.0]))
+    r.against(root, b, &editor_core::test_support::shift([x0, 0.0, 0.0]))
 }
 
 /// A horizontal tool plane at height `z`, normal +z, read off `body`.
@@ -88,7 +88,7 @@ fn is_member(seg: Option<&RoleSeg>, k: VarId, i: u32) -> bool {
 /// A copy of `input` in the world, `dz` up: the placement, a reader of
 /// `input`.
 fn lift(r: &mut Recorder, input: impl Into<Operand>, dz: f64) -> RecipeNodeId {
-    r.in_world(input, &editor_core::Frame::translation([0.0, 0.0, dz]))
+    r.in_world(input, &editor_core::test_support::shift([0.0, 0.0, dz]))
 }
 
 /// The `Body` value of a node — a member's, a placement's one copy — as
@@ -285,13 +285,21 @@ fn a1_the_half_is_the_half_through_a_placement_a_boolean_and_a_fillet() {
         let pose = crate::fixture::solve(&r.doc, &EvalOptions::default(), Tol::witness())
             .placement(&r.doc, moved)
             .expect("the lift solves");
-        let lifted = editor_core::Frame::translation([0.0, 0.0, LIFT]);
+        let lifted = editor_core::test_support::shift([0.0, 0.0, LIFT]);
         let near = pose
-            .columns
+            .linear()
+            .to_cols_array()
             .iter()
             .flatten()
-            .chain(&pose.translation)
-            .zip(lifted.columns.iter().flatten().chain(&lifted.translation))
+            .chain(&pose.origin().to_array())
+            .zip(
+                lifted
+                    .linear()
+                    .to_cols_array()
+                    .iter()
+                    .flatten()
+                    .chain(&lifted.origin().to_array()),
+            )
             .all(|(a, b)| (a - b).abs() <= 1e-12);
         assert!(near, "{h:?}: the lift is {LIFT} up z: {pose:?}");
         // The copy is the half itself: its body is the half's `Arc`,
@@ -810,7 +818,7 @@ fn u_cutter_tie(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
         ],
         2.0,
     );
-    let b = r.against(a, b, &editor_core::Frame::translation([0.0, 0.0, 1.0]));
+    let b = r.against(a, b, &editor_core::test_support::shift([0.0, 0.0, 1.0]));
     let sub = r.insert(Node::Subtract {
         from: a.into(),
         tool: b.into(),

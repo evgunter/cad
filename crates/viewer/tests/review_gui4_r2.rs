@@ -33,7 +33,7 @@
 use crate::common;
 
 use common::asm;
-use pncad::document::{CancelToken, EvalOptions, Frame, PartResolver, evaluate};
+use pncad::document::{CancelToken, EvalOptions, PartResolver, evaluate};
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::display::AdmissionFault;
@@ -112,7 +112,7 @@ fn proposal_sides_agree_with_the_standalone_part_documents() {
     let placed = common::solve(&session, doc, tol)
         .placement(doc, bench.post_b)
         .expect("post_b is solved")
-        .affine();
+        .to_affine();
     let world = pncad::select::face_frame(
         eval,
         bench.post_b,
@@ -217,14 +217,15 @@ fn a_rotating_probe_is_picked_at_its_drawn_position() {
     let outcome = session.perform(SessionOp::PreviewFreeMove {
         node: bench.post_b,
         frame: asm::where_b_stood(
-            Frame::rotate_then_translate(
+            pncad::document::rotate_then_translate(
                 [0.0, 0.0, 1.0],
                 std::f64::consts::FRAC_PI_2,
                 [0.12, 0.0, 0.0],
                 common::band(),
             )
             .expect("a literal axis has a definite direction"),
-        ),
+        )
+        .into(),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.perform(SessionOp::CommitFreeMove { node: bench.post_b });
@@ -377,7 +378,7 @@ fn a_mate_kills_an_in_flight_gesture() {
     session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
     session.perform(SessionOp::PreviewFreeMove {
         node: bench.post_b,
-        frame: Frame::translation([0.02, 0.0, 0.0]),
+        frame: editor_core::test_support::shift([0.02, 0.0, 0.0]).into(),
     });
     let outcome = session.perform(proposal.op());
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -390,7 +391,7 @@ fn a_mate_kills_an_in_flight_gesture() {
     // preview into.
     let outcome = session.perform(SessionOp::PreviewFreeMove {
         node: bench.post_b,
-        frame: Frame::translation([0.03, 0.0, 0.0]),
+        frame: editor_core::test_support::shift([0.03, 0.0, 0.0]).into(),
     });
     assert!(
         matches!(
@@ -429,7 +430,7 @@ fn hide_survives_the_mate_that_discards_the_probe() {
     session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
     session.perform(SessionOp::PreviewFreeMove {
         node: bench.post_b,
-        frame: asm::where_b_stood(Frame::translation([0.02, 0.0, 0.0])),
+        frame: asm::where_b_stood(editor_core::test_support::shift([0.02, 0.0, 0.0])).into(),
     });
     session.perform(SessionOp::CommitFreeMove { node: bench.post_b });
     session.perform(SessionOp::SetBodyOn {

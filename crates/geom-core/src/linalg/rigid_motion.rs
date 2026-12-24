@@ -2730,6 +2730,23 @@ impl RigidMotion<f64> {
             axes: self.axes.signed_zeros_folded(),
         }
     }
+
+    /// **Whether two motions are held as one, bit for bit**: every
+    /// column entry and every coordinate of the origin, `0` and `-0`
+    /// apart. It is the identity of two stored values (a saved frame
+    /// read back, a picture nobody moved), and says nothing of whether
+    /// two motions are close.
+    #[must_use]
+    pub fn bit_eq(&self, other: &Self) -> bool {
+        self.to_affine().components().map(f64::to_bits)
+            == other.to_affine().components().map(f64::to_bits)
+    }
+
+    /// Whether this is [`Self::identity`] as held ([`Self::bit_eq`]).
+    #[must_use]
+    pub fn is_identity_bits(&self) -> bool {
+        self.bit_eq(&Self::identity())
+    }
 }
 
 #[cfg(test)]

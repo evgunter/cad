@@ -61,7 +61,7 @@ pub fn document() -> CorpusDoc {
     let own = editor_core::test_support::frame_on(
         &r.doc,
         &Operand::from(cylinder),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let pose = |def| Operand::Pose(Box::new(def));

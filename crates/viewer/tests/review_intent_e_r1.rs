@@ -32,10 +32,10 @@ fn landed_body_stands_where_the_scene_product_stands() {
         tol,
     );
     let (c, s) = (0.6_f64, 0.8_f64);
-    let at = pncad::document::Frame {
-        columns: [[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]],
-        translation: [0.25, -0.5, 0.125],
-    };
+    let at = editor_core::test_support::pose(
+        [[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]],
+        [0.25, -0.5, 0.125],
+    );
     let doc = common::pin(
         &doc,
         moved,

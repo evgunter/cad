@@ -165,7 +165,7 @@ fn prism(
     match at {
         Stand::On(target) => crate::fixture::slid(doc, target, body, [0.0, 0.0, z0]),
         Stand::World => {
-            crate::fixture::in_world(doc, body, &editor_core::Frame::translation([0.0, 0.0, z0]))
+            crate::fixture::in_world(doc, body, &editor_core::test_support::shift([0.0, 0.0, z0]))
         }
     }
 }

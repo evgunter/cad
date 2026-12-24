@@ -19,7 +19,7 @@ use editor_core::Formula;
 
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
-    CapEnd, Coord, DocEdit, DocRef, DocumentId, EntityKind, Frame, Mate, MateRef, Node, Operand,
+    CapEnd, Coord, DocEdit, DocRef, DocumentId, EntityKind, Mate, MateRef, Node, Operand,
     ProfileDoc, RecipeNodeId, StableName, TargetAxis, product_recorded,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
@@ -155,7 +155,7 @@ fn place(doc: ProfileDoc, store: &PartStore, node: RecipeNodeId, at: [f64; 3]) -
     fixture::pin(
         doc,
         node,
-        &Frame::translation(at),
+        &editor_core::test_support::shift(at),
         &with_resolver(store.clone()),
     )
 }
@@ -824,7 +824,7 @@ fn what_a_part_could_not_look_at_crosses_whole() {
     let (mid, _) = fixture::in_world(
         mid,
         block,
-        &editor_core::Frame::translation([0.0, 0.0, 0.25]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.25]),
     );
     let own = fixture::could_not_look(
         &fixture::at_rest(&mid, &run(&mid, &with_resolver(store.clone())))

@@ -31,11 +31,11 @@ use std::collections::BTreeSet;
 
 use bvh::Aabb;
 use pncad::document::{
-    CancelToken, Dimension, Doc, DocEdit, EvalOptions, Formula, Frame, HeldNodes, LoopProgram,
-    Node, Operand, ProductError, ProfileProgram, RecipeNodeId, Said, Speaker, apply, evaluate,
-    held_by, product,
+    CancelToken, Dimension, Doc, DocEdit, EvalOptions, Formula, HeldNodes, LoopProgram, Node,
+    Operand, ProductError, ProfileProgram, RecipeNodeId, Said, Speaker, apply, evaluate, held_by,
+    product,
 };
-use pncad::geom_core::{Affine3, Point3, Tol, Vec3};
+use pncad::geom_core::{Point3, RigidMotion, Tol, Vec3};
 use pncad::mesh::{Mesh, TessellateError, tessellate};
 use pncad::quantity::LengthUnit;
 use pncad::topo::AtRestBody;
@@ -405,11 +405,14 @@ pub struct SceneMesh {
 
 /// **`outer` after `inner`**, either of which may be the identity
 /// (`None`): the one composition of the picture's display maps.
-pub fn composed(outer: Option<Affine3<f64>>, inner: Option<Affine3<f64>>) -> Option<Affine3<f64>> {
+pub fn composed(
+    outer: Option<RigidMotion<f64>>,
+    inner: Option<RigidMotion<f64>>,
+) -> Option<RigidMotion<f64>> {
     match (outer, inner) {
         (None, inner) => inner,
         (Some(outer), None) => Some(outer),
-        (Some(outer), Some(inner)) => Some(outer * inner),
+        (Some(outer), Some(inner)) => Some(inner.carried_by(outer)),
     }
 }
 
@@ -433,13 +436,13 @@ pub struct ScenePart<'a> {
     /// a probed part carries [`SceneMesh::FLAG_PROBE`]. One field for
     /// both facts, so a part cannot be displaced without being marked
     /// or marked without being displaced.
-    pub probe: Option<Frame>,
+    pub probe: Option<RigidMotion<f64>>,
     /// **The body's frame in its space**, where it is not the identity:
     /// what [`pncad::document::in_space`] answers for the part's body,
     /// or for a copy the placement editor previews, where its draft
     /// stands it (`crate::display::PreviewedPlacement`); applied to the
     /// positions at build, in `f64`, beneath the probe.
-    pub placed: Option<Affine3<f64>>,
+    pub placed: Option<RigidMotion<f64>>,
     /// Whether the part is a body the product slot does not reach: its
     /// every corner carries [`SceneMesh::FLAG_OUTSIDE`].
     pub outside: bool,
@@ -650,7 +653,7 @@ impl SceneMesh {
             // The probe's display map, applied in f64 BEFORE the f32
             // cast: the displaced picture takes the same one rounding
             // step an undisplaced one does.
-            let map = composed(part.probe.map(|frame| frame.affine()), part.placed);
+            let map = composed(part.probe, part.placed);
             let flag = if part.probe.is_some() {
                 probe_parts += 1;
                 Self::FLAG_PROBE

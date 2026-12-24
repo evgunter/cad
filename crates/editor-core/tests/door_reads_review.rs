@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use crate::blocks::{block, block_on};
 use crate::fixture::{self, insert, len};
 use editor_core::{
-    Bodies, Coord, EvalCounters, EvalOptions, Evaluation, Frame, NamedCoincidence, Node, Operand,
+    Bodies, Coord, EvalCounters, EvalOptions, Evaluation, NamedCoincidence, Node, Operand,
     ProfileDoc, Proof, RecipeNodeId, TargetAxis, VarId, coincide,
 };
 use geom_core::Tol;
@@ -138,7 +138,7 @@ fn worked(doc: ProfileDoc, at: usize) -> (ProfileDoc, RecipeNodeId) {
 
 /// `body` stood in the world `x` along.
 fn stand(doc: ProfileDoc, body: RecipeNodeId, x: f64) -> (ProfileDoc, RecipeNodeId) {
-    fixture::in_world(doc, body, &Frame::translation([x, 0.0, 0.0]))
+    fixture::in_world(doc, body, &editor_core::test_support::shift([x, 0.0, 0.0]))
 }
 
 fn empty(id: &str) -> ProfileDoc {

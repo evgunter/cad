@@ -150,7 +150,8 @@ fn plate() -> (ProfileDoc, RecipeNodeId, [RecipeNodeId; 2]) {
         );
         // Each hole joins the plate's space where it stands.
         let hole = crate::fixture::newest(&doc);
-        let (next, placed) = fixture::against(doc, plate, hole, &editor_core::Frame::IDENTITY);
+        let (next, placed) =
+            fixture::against(doc, plate, hole, &geom_core::RigidMotion::identity());
         doc = next;
         holes[i] = placed;
     }
@@ -316,7 +317,7 @@ fn coaxial_pair(bore_r: f64, pin_r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNod
             None => prism,
             Some(&bore) => {
                 let (next, placed) =
-                    fixture::against(doc, bore, prism, &editor_core::Frame::IDENTITY);
+                    fixture::against(doc, bore, prism, &geom_core::RigidMotion::identity());
                 doc = next;
                 placed
             }
