@@ -2,11 +2,13 @@
 id: a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps
 kind: issue
 title: A closing crease's end read concedes an in-band stretch longer than ε to the crease
-status: dispatched
+status: closed
 opened: 2026-12-20
 priority: P1
 cost: M
 branch: embedsmooth/crease-ends
+closed: 2026-12-24
+pr: 10403
 ---
 
 
@@ -60,3 +62,16 @@ after PR 9707, which rewrites the same reader:
 
 Reports: `analysis/end-concession/` on the branch
 `embedsmooth/end-concession-analysis`.
+
+## Closed
+
+PR 10403 builds it. The cover reads each end's approach whole
+(`contact::Approach`): its lean against the crease within ε, and the first
+order not zero there. The lever of the lean is chosen in one place
+(`Factor::lean_arm`). Check 4's fold, must-carry and the `Intersection`
+certificate's samples ask the reader of the whole edge before they refuse
+a station that reads no corner (`edge_wedge::FirstOrder`). The audit of
+the sign's readers is in the PR's body. The rows are in
+`edge_wedge::a_crease_beside_its_ends`,
+`contact::tests::only_a_lean_within_eps_at_an_end_is_conceded` and
+`certify::tests::a_sample_beside_a_closing_end_refuses_no_crease`.

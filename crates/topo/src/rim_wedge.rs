@@ -1378,11 +1378,11 @@ fn rim_of<T: Real>(carrier: &geom::Curve3<T>) -> Option<Rim<T>> {
 
 /// **Whether every edge `face` has on `rim` is a convex crease of
 /// `face`'s own body**: the operand's material wedge there below π
-/// ([`geom_brep::Convexity::Convex`], decided at every station of the
-/// edge's own fold, [`crate::edge_wedge()`], under
-/// `geom_brep::WedgeRead::Sign`). The junction's certificate that a face
+/// ([`geom_brep::Convexity::Convex`], by the edge's own fold,
+/// [`crate::edge_wedge()`]). The junction's certificate that a face
 /// leaving the rim along this face's backward direction lies outside
-/// this operand's material (`boolean::junction_of`).
+/// this operand's material, or within ε of its boundary
+/// (`boolean::junction_of`).
 ///
 /// `false` where the face has no edge on the rim, where an edge's circle
 /// is not decided the rim or not decided another, where an edge on the
