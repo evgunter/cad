@@ -66,7 +66,6 @@ fn unarmed_tops() -> Vec<Surface<f64>> {
             ),
             ring: geom::RingTorus::fixture(0.2, 0.05, geom_core::Tol::witness()),
         },
-        Surface::Nurbs(Arc::new(bowed_patch())),
         Surface::Approx(Arc::clone(approx.surface())),
     ]
 }
@@ -146,6 +145,25 @@ fn an_unarmed_face_refuses_only_where_the_plane_may_meet_it() {
             }
             other => panic!("{kind:?}: a plane through the face's box refuses, got {other:?}"),
         }
+    }
+}
+
+/// **A section that runs inside a spline wall and meets none of its edges
+/// refuses at the reduce.** The cube's top on the bowed patch, whose own
+/// edges stay at `z = 1`: the plane `z = 1.008` passes the gate, cuts the
+/// patch across, and has no crossing to start a cut at, so carrying the
+/// wall whole to one side would leave material across the plane.
+#[test]
+fn a_section_no_edge_crosses_refuses_inside_the_wall() {
+    let (body, top) = cube_topped(Surface::Nurbs(Arc::new(bowed_patch())));
+    let plane = level(1.008);
+    split_carrier_gate(&body, &plane, Tol::witness()).expect("the split cuts a spline wall");
+    match split_reduce_unfinished(&body, &plane, Tol::witness()) {
+        Err(SplitReduceError::WallSection {
+            face,
+            why: topo::splitting::WallSectionFault::InnerLoop,
+        }) => assert_eq!(face, top, "the refusal names the wall"),
+        other => panic!("the section inside the wall refuses, got {:?}", other.err()),
     }
 }
 

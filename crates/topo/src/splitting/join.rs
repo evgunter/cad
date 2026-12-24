@@ -1915,8 +1915,10 @@ mod curved_section_rows {
         read(&prism.body)
     }
 
+    /// **A section with a spline edge certifies by its winding**, over the
+    /// edges' own carriers.
     #[test]
-    fn a_spline_section_edge_refuses_rather_than_read_as_its_chord() {
+    fn a_section_with_a_spline_edge_is_read_by_its_winding() {
         let tol = Tol::witness();
         let cube = crate::test_support_fixtures::geometric_cube::<f64>(tol).body;
         let mut red = reduced(&cube, Point3::new(0.0, 0.0, 0.5), Vec3::unit_z());
@@ -1958,12 +1960,8 @@ mod curved_section_rows {
             .replace_edge_curve(edge, straight_spline(p0, p1, tol));
         let got = certify(&red.body);
         assert!(
-            matches!(
-                got,
-                Err(JoinError::RunEdgeCarrierUnsupported { face, edge: e })
-                    if face == section.face && e == edge
-            ),
-            "a spline section edge refuses, naming the section and the edge: {got:?}"
+            got.is_ok(),
+            "the square on a spline side certifies: {got:?}"
         );
     }
 

@@ -3862,8 +3862,12 @@ impl<T: Decide> SegmentEdge<'_, T> {
 /// two points and both endpoints are ON, so the interior is
 /// sign-constant. Zero pins the whole arc in-plane; a definite midpoint
 /// is a belly arc, whose chord MUST be minted or the section face
-/// inherits an off-plane boundary edge. A boolean match reads the
-/// segment's locus instead ([`SegmentEdge::Locus`]).
+/// inherits an off-plane boundary edge. A spline or a spiric asks the
+/// same of its middle: definite, it is not the segment. On the plane, a
+/// point says nothing of the rest of it, so its whole reach along the
+/// normal must be on the plane too ([`rides_plane`]); one that is not
+/// refuses ([`JoinError::RunEdgeCarrierUnsupported`]). A boolean match
+/// reads the segment's locus instead ([`SegmentEdge::Locus`]).
 ///
 /// Past `he`, the split's join's key, its edge and curve are links,
 /// mid-operation ([`crate::live::OPERATORS_KEEP_LINKS`]): a miss panics,
@@ -3881,30 +3885,55 @@ fn between_edge_is_section<T: Decide>(
     };
     match curve.carrier() {
         geom::Curve3::Line(_) => Ok(Some(true)),
-        geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
-            Err(JoinError::RunEdgeCarrierUnsupported {
-                face: body
-                    .get_loop(he_data.parent_loop)
-                    .map(|l| l.face)
-                    .ok_or_else(|| corrupt_loop(he_data.parent_loop))?,
-                edge: body
-                    .split_root(he_data.edge, |_| false)
-                    .map_err(|_| corrupt_edge(he_data.edge))?,
-            })
-        }
-        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => {
+        geom::Curve3::Spiric { .. }
+        | geom::Curve3::Nurbs(_)
+        | geom::Curve3::Periodic(_)
+        | geom::Curve3::Circle(..)
+        | geom::Curve3::Ellipse(..) => {
             let margin = Margin::of(geom::plane_offset(
                 ctx.origin,
                 ctx.normal.get(),
                 curve.mid_point(),
             ));
+            let conic = matches!(
+                curve.carrier(),
+                geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..)
+            );
             match decide(ChordJoinRead::ConicInPlaneMid, margin, band) {
-                Ok(Sign::Zero) => Ok(Some(true)),
+                Ok(Sign::Zero) if conic || rides_plane(body, ctx, he_data.edge, band) => {
+                    Ok(Some(true))
+                }
+                Ok(Sign::Zero) => Err(JoinError::RunEdgeCarrierUnsupported {
+                    face: body
+                        .get_loop(he_data.parent_loop)
+                        .map(|l| l.face)
+                        .ok_or_else(|| corrupt_loop(he_data.parent_loop))?,
+                    edge: body
+                        .split_root(he_data.edge, |_| false)
+                        .map_err(|_| corrupt_edge(he_data.edge))?,
+                }),
                 Ok(Sign::Positive | Sign::Negative) => Ok(Some(false)),
                 Err(_) => Ok(None),
             }
         }
     }
+}
+
+/// Whether `edge`'s whole reach along the plane's normal is decided on
+/// the plane, both bounds within the zero band.
+fn rides_plane<T: Decide>(body: &Body<T>, ctx: &SectionCtx<T>, edge: EdgeKey, band: Band) -> bool {
+    // cover-reader: refuses — an in-plane spline edge's cover along the plane's normal: a looser box reads it off the plane and refuses the join
+    let Ok(cover) = crate::cover::edge_cover(body, edge) else {
+        return false;
+    };
+    let (lo, hi) = cover.range_along(ctx.normal.get());
+    let at = (ctx.origin - Point3::origin()).dot(ctx.normal.get());
+    [lo, hi].into_iter().all(|bound| {
+        matches!(
+            decide(ChordJoinRead::ConicInPlaneMid, Margin::of(bound - at), band),
+            Ok(Sign::Zero)
+        )
+    })
 }
 
 /// [`crate::live::FaceView::outer_cycle`] for `face`, the caller's key:

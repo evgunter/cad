@@ -235,9 +235,8 @@ impl<H> From<Torn> for NestFault<H> {
 /// An outline holds no hole of another of the operand's `solids`
 /// ([`may_hold`]).
 ///
-/// **What decides nothing**, leaving a hole [`Nesting::unplaced`]: an
-/// outline edge on a spiric or NURBS carrier, whose contacts nothing
-/// here decides, and a containment or contact reading in the band. A
+/// **What decides nothing**, leaving a hole [`Nesting::unplaced`]: a
+/// containment or contact reading in the band, or one no reader answers. A
 /// clockwise polygon touching the outline around it would land here
 /// too: that is what a chord run outside the face it divides makes, and
 /// the join pairs a face's crossings along the face's own section line
@@ -366,11 +365,11 @@ impl<K> UnplacedHole<K> {
 ///   ([`ring_outer_contact_about_as`]), which on loops in one plane that
 ///   carry only these kinds decides every shared point — at a vertex of
 ///   either loop, along an arc, or where two edges cross.
-/// - **A pair with an ellipse edge**, once more
+/// - **A pair with an edge of any other kind**, an ellipse's once more
 ///   (`work/restfront/the-split-reads-two-section-loops-ellipse-pairs-twice.md`): the curve-pair meeting
 ///   reader over the two edges' spans ([`edges_clear`]).
-/// - **A spiric, spline or periodic edge, or an edge with no certified
-///   curve**: nothing decides it, so `false`.
+/// - **An edge with no certified curve**: nothing decides it, so
+///   `false`.
 ///
 /// A margin in the band is `false` too: an undecided pair is not a
 /// disjoint one.
@@ -402,7 +401,7 @@ pub(super) fn outlines_disjoint<T: geom::StoresFoot>(
         for y in &eb {
             let separated = match (x, y) {
                 (OutlineEdge::Undecided, _) | (_, OutlineEdge::Undecided) => return Ok(false),
-                (OutlineEdge::Read(x), OutlineEdge::Read(y)) if x.elliptic || y.elliptic => {
+                (OutlineEdge::Read(x), OutlineEdge::Read(y)) if !x.checked || !y.checked => {
                     edges_clear(x, y, band)
                 }
                 // Lines and circles: check 9 decided them above.
@@ -416,25 +415,24 @@ pub(super) fn outlines_disjoint<T: geom::StoresFoot>(
     Ok(true)
 }
 
-/// One outline edge, as [`outlines_disjoint`] reads it: a line, circle
-/// or ellipse edge by its carrier and parameter window, or a kind
-/// nothing decides.
+/// One outline edge, as [`outlines_disjoint`] reads it: its carrier and
+/// parameter window, or null scaffolding, which nothing decides.
 enum OutlineEdge<T: Real> {
     Read(Edge<T>),
     Undecided,
 }
 
-/// A line, circle or ellipse edge: its carrier, its parameter window,
-/// and whether it is an ellipse, read once where the edge is.
+/// An edge with a carrier: the carrier, its parameter window, and whether
+/// check 9's contact reading decides a pair of its kind (a line or a
+/// circle), read once where the edge is.
 struct Edge<T: Real> {
     carrier: geom::Curve3<T>,
     params: (T, T),
-    elliptic: bool,
+    checked: bool,
 }
 
 /// A cycle's edges in walk order, as [`outlines_disjoint`] reads them:
-/// null scaffolding, or a carrier nothing here decides, reads
-/// [`OutlineEdge::Undecided`]. The walk is the [`CycleLoop`]'s proven
+/// null scaffolding reads [`OutlineEdge::Undecided`]. The walk is the [`CycleLoop`]'s proven
 /// one; an edge's curve is a link ([`crate::live::OPERATORS_KEEP_LINKS`]).
 fn loop_edges<T: Decide>(lp: CycleLoop<'_, T>) -> Vec<OutlineEdge<T>> {
     lp.edges()
@@ -443,26 +441,20 @@ fn loop_edges<T: Decide>(lp: CycleLoop<'_, T>) -> Vec<OutlineEdge<T>> {
             let Some(curve) = edge.certified() else {
                 return OutlineEdge::Undecided;
             };
-            let elliptic = match *curve.carrier() {
-                geom::Curve3::Line(_) | geom::Curve3::Circle(_) => false,
-                geom::Curve3::Ellipse(_) => true,
-                geom::Curve3::Spiric { .. }
-                | geom::Curve3::Nurbs(_)
-                | geom::Curve3::Periodic(_) => {
-                    return OutlineEdge::Undecided;
-                }
-            };
+            let checked = matches!(
+                curve.carrier(),
+                geom::Curve3::Line(_) | geom::Curve3::Circle(_)
+            );
             OutlineEdge::Read(Edge {
                 carrier: curve.carrier().clone(),
                 params: curve.params(),
-                elliptic,
+                checked,
             })
         })
         .collect()
 }
 
-/// **Two edges of loops in one plane, one of them an ellipse, are decided
-/// apart**: the curve-pair meeting reader
+/// **Two edges of loops in one plane are decided apart**: the curve-pair meeting reader
 /// ([`geom_brep::curve_pair::meet`]) over the two spans reads no meeting
 /// and no shared run.
 fn edges_clear<T: geom::StoresFoot>(x: &Edge<T>, y: &Edge<T>, band: geom_core::Band) -> bool {

@@ -4537,34 +4537,59 @@ mod half_space_rows {
         assert!(matches!(reading, HalfSpaceReading::Point(_)), "{reading:?}");
     }
 
-    /// **A spline between two ON ends refuses rather than read at a
-    /// point**: a cubic arch whose ends lie on the plane `y = 0` and which
-    /// bulges above it is not placed by its midpoint, on either side;
-    /// a circle arc in the same place is. Red where any curved carrier is
-    /// read at its midpoint.
+    /// **A spline between two ON ends is read by its middle, and by its
+    /// whole reach where its middle is on the plane**: a cubic arch above
+    /// the plane `y = 0` holds above and reads across below, as a circle
+    /// arc there does; an S whose middle is on the plane and whose reach is
+    /// not refuses on either side; one that lies in the plane holds on
+    /// both, and vouches for neither.
     #[test]
-    fn a_spline_with_both_ends_on_refuses_not_conic() {
+    fn a_spline_with_both_ends_on_is_read_by_its_middle_and_its_reach() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let p = |x, y| Point3::new(x, y, 0.0);
         let knots =
             geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
                 .unwrap();
-        let spline = geom::Curve3::Nurbs(std::sync::Arc::new(
-            geom::NurbsCurve3::new(
-                knots,
-                vec![p(0.0, 0.0), p(1.0, 3.0), p(3.0, 3.0), p(4.0, 0.0)],
-                vec![1.0; 4],
-            )
-            .unwrap(),
-        ));
+        let cubic = |a: f64, b: f64| {
+            geom::Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    knots.clone(),
+                    vec![p(0.0, 0.0), p(1.0, a), p(3.0, b), p(4.0, 0.0)],
+                    vec![1.0; 4],
+                )
+                .unwrap(),
+            ))
+        };
         let plane = split_plane(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), tol);
+        let held = |carrier: &geom::Curve3<f64>, reach: (f64, f64), side| {
+            edge_held(
+                (carrier, (0.0, 1.0)),
+                true,
+                || Some(reach),
+                side,
+                &plane,
+                band,
+            )
+        };
+        let arch = (cubic(3.0, 3.0), (0.0, 3.0));
+        assert!(matches!(held(&arch.0, arch.1, PlaneSide::Above), Ok(true)));
+        assert!(matches!(
+            held(&arch.0, arch.1, PlaneSide::Below),
+            Err(HalfSpaceReading::Point(_))
+        ));
+        let (bent, flat) = (
+            (cubic(3.0, -3.0), (-3.0, 3.0)),
+            (cubic(0.0, 0.0), (0.0, 0.0)),
+        );
         for side in [PlaneSide::Above, PlaneSide::Below] {
-            let got = edge_held(&spline, (0.0, 1.0), true, side, &plane, band);
+            let got = held(&bent.0, bent.1, side);
             assert!(
                 matches!(got, Err(HalfSpaceReading::Unvouched)),
                 "{side:?}: {got:?}"
             );
+            let got = held(&flat.0, flat.1, side);
+            assert!(matches!(got, Ok(false)), "{side:?}: {got:?}");
         }
         let circle = geom::Curve3::Circle(geom::Circle::new(
             geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
@@ -4572,12 +4597,27 @@ mod half_space_rows {
         ));
         let half = (0.0, core::f64::consts::PI);
         assert!(
-            edge_held(&circle, half, true, PlaneSide::Above, &plane, band).is_ok(),
+            edge_held(
+                (&circle, half),
+                true,
+                || None,
+                PlaneSide::Above,
+                &plane,
+                band
+            )
+            .is_ok(),
             "the arc above holds above"
         );
         assert!(
             matches!(
-                edge_held(&circle, half, true, PlaneSide::Below, &plane, band),
+                edge_held(
+                    (&circle, half),
+                    true,
+                    || None,
+                    PlaneSide::Below,
+                    &plane,
+                    band
+                ),
                 Err(HalfSpaceReading::Point(_))
             ),
             "the arc above is decided across from below"
