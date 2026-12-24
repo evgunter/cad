@@ -47,5 +47,5 @@ The walk halves the longer of the two pieces first, each piece's length
 read at its own spans' speed, and stops both at a size read off the two
 pieces' own curvature. `one_spline_fuzz`'s allowance is gone: a pair of
 clear spans no longer refuses, at the draw above (`CAD_FUZZ_SEED=0xa47cd1f94c94352a`)
-or at any other drawn. The counts that `one_spline_rows` pins still hold.
+or at any of the seeds run since. The counts that `one_spline_rows` pins still hold.
 `spans_of_uneven_speed_beside_each_other_read_clear` is the row for it.
