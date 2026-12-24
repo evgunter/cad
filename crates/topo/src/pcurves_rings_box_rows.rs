@@ -330,7 +330,7 @@ fn deck<T: Decide<Value = T>>(
         .map(|i| Piece::Segment(c[i], c[(i + 1) % n]))
         .collect();
     let period = Period::new(turn);
-    Outer::from_pieces(pieces, &surface, Some(period))
+    Outer::<T>::from_pieces(pieces, &surface, Some(period))
         .place(at, [Some(period), Some(period)], band())
         .map(|shift| (shift.deck.u, shift.deck.v))
         .map_err(|m| match m {
@@ -408,7 +408,7 @@ fn no_member_parts_from_a_side_read_through_its_expression() {
             .map(|i| Piece::Segment(p[i], p[(i + 1) % n]))
             .collect();
         let q = Point2::new(at(q[0], h), at(q[1], h));
-        match Outer::from_pieces(pieces, &chart, None).side(q, band()) {
+        match Outer::<T>::from_pieces(pieces, &chart, None).side(q, band()) {
             Side::In => Some(true),
             Side::Out => Some(false),
             Side::Near(_) => None,
@@ -539,7 +539,7 @@ fn a_side_decided_through_its_expression_is_not_read_at_middles() {
             .map(|i| Piece::Segment(c[i], c[(i + 1) % 4]))
             .collect();
         let u = x(0.1) + (h - h * h) - h * (T::one() - h);
-        Outer::from_pieces(pieces, &chart, None).side(Point2::new(u, x(0.5)), band())
+        Outer::<T>::from_pieces(pieces, &chart, None).side(Point2::new(u, x(0.5)), band())
     }
     for h in [0.0, 0.25, 0.5, 1.0] {
         assert!(matches!(read(h), Side::In), "h = {h}");
@@ -601,7 +601,7 @@ fn a_ring_undecided_by_its_boxs_width_is_no_sliver() {
         let pieces = (0..4)
             .map(|k| Piece::Segment(c[k], c[(k + 1) % 4]))
             .collect();
-        let outer = Outer::from_pieces(pieces, chart, v_turn);
+        let outer = Outer::<Interval>::from_pieces(pieces, chart, v_turn);
         let place = |v: Interval| {
             let bracket = geom_core::k_stats::Bracket::open();
             let read = outer.place(Point2::new(i(4.5, 4.5), v), [Some(turn), v_turn], band());
@@ -760,7 +760,7 @@ fn a_wall_decided_through_its_expression_is_read_by_its_outer_ends() {
                 true,
             ),
         ]);
-        Outer::of(&lift, &chart, None).side(at_point(x(0.1), x(0.5)), band())
+        Outer::<T>::of(&lift, &chart, None).side(at_point(x(0.1), x(0.5)), band())
     }
     fn at_point<T: Real>(u: T, v: T) -> Point2<T> {
         Point2::new(u, v)

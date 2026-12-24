@@ -1430,7 +1430,7 @@ mod tests {
         span: (f64, f64),
     ) -> (f64, f64) {
         let sphere = sphere_at::<T>();
-        let reader = Outer::from_pieces(
+        let reader = Outer::<T>::from_pieces(
             Vec::new(),
             &sphere,
             Some(Period::new(T::pi() * T::from_f64(2.0))),
@@ -1519,7 +1519,7 @@ mod tests {
             ),
             ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
-        let reader = Outer::from_pieces(Vec::new(), &torus, Some(Period::new(TAU)));
+        let reader = Outer::<f64>::from_pieces(Vec::new(), &torus, Some(Period::new(TAU)));
         let ring = chart_circle::<f64>(1.0, 0.3, 0.1);
         let band = Band::linear(Tol::witness()).unwrap();
         let placed = geom_brep::LiftedImage::Placed(ring.clone());
