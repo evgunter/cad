@@ -1735,62 +1735,6 @@ fn a_cut_leaves_its_tool_where_it_shapes_the_product() {
     assert_eq!(session.committed_doc().upstream(l), [made, stage.b]);
 }
 
-/// **A result may stand where the list held its operands already**: with
-/// `b ∩ [b, c]` beside `c`, the list holds after a union or a cut of the two
-/// what it held before, so what it shapes keeps its volume. An intersection
-/// leaves less there, and a list that held only a piece of the other operand
-/// gains the rest: both are refused. Red if either lands, or if the first two
-/// do not.
-#[test]
-fn a_result_stands_in_a_list_that_held_its_operands() {
-    let tol = Tol::witness();
-    // Bodies that do not touch, since a list counts an overlap twice.
-    let (doc, [_, b, c, d]) = four();
-    let meet = |doc: &Doc<ProfileProgram>, with: RecipeNodeId, entries| {
-        let (doc, l) = listing(doc, Bodies::Spelled(entries));
-        let members = Bodies::Spelled(vec![one(with), one(l)]);
-        let (doc, x) = common::inserted(&doc, Node::Intersect { members }, tol);
-        let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(x), one(c)]));
-        let (doc, copy) = placed(&doc, top, [0.0; 3]);
-        (making(&doc, copy.into()), x)
-    };
-    let (mut session, x) = meet(&doc, b, vec![one(b), one(c)]);
-    let stood = common::body_volume(&mut session, x, tol);
-    assert!(near(stood, volume(B)), "the premise: {stood}");
-    for spec in [joined(&[c, b]), joined(&[b, c]), cut(c, b)] {
-        let what = format!("{spec:?}");
-        let op = combine(&session, spec);
-        let out = session.perform(op);
-        assert!(out.refusal.is_none(), "{what}: {:?}", out.refusal);
-        let now = common::body_volume(&mut session, x, tol);
-        assert!(near(now, stood), "{what}: {stood} to {now}");
-        assert!(session.perform(SessionOp::Undo).refusal.is_none());
-        session.pump();
-    }
-    let itself = |session: &DocSession, spec, what: &str, x: RecipeNodeId| {
-        held(
-            session,
-            spec,
-            what,
-            |why| matches!(why, Listed::ShapesItself(cut) if cut.id() == x),
-        );
-    };
-    let shared = BooleanSpec::Intersect(vec![c.into(), b.into()]);
-    itself(&session, shared, "an intersection", x);
-
-    let (group_doc, group) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
-    let place = Node::place(
-        BodyRead::plain(Operand::Node(group)),
-        Operand::Var(doc.node_space(b).expect("a space")),
-        pncad::document::stand().bundle(),
-    );
-    let (group_doc, whole) = common::inserted(&group_doc, place, tol);
-    let of = group_doc.output(b, 0).expect("a body");
-    let piece = one(Operand::pick(whole, vec![of]));
-    let (session, x) = meet(&group_doc, whole, vec![piece, one(c)]);
-    itself(&session, joined(&[c, whole]), "a piece of it", x);
-}
-
 /// **A piece is not cut by a list that holds it**, as a body is not. Red if
 /// the cut is offered, and leaves nothing.
 #[test]

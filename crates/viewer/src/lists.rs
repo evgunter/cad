@@ -828,15 +828,7 @@ impl Planning<'_> {
         } else {
             &self.taken[..]
         };
-        // With both operands in the list already, `[a ∪ b]` and `[a − b, b]`
-        // are the material that `[a, b]` was, so nothing that the list shapes
-        // can change. An intersection leaves less.
-        let shown: Vec<ReadBody> = (entries(doc, list).iter())
-            .filter_map(|entry| shows(doc, list, &entry.reads))
-            .collect();
-        let had = |read: &&ReadBody| self.makes != Makes::Shared && read_all(doc, &shown, read);
         let others: Vec<Body> = (made_of.iter())
-            .filter(|read| !had(read))
             .flat_map(|read| bodies(doc, read))
             .filter(|body| !placed.contains(body))
             .collect();
