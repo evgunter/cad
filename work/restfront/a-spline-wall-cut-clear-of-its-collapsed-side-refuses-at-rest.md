@@ -1,0 +1,51 @@
+---
+id: a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest
+kind: issue
+title: a Boolean that cuts a spline wall clear of its collapsed side is refused at rest, since no side is read through a spline chart
+status: open
+opened: 2026-12-24
+priority: P1
+cost: M
+refs: [a-wrapped-loft-needs-walls-whose-rim-is-one-point]
+---
+
+Found by LOFTMATCH on branch `loftmatch/point-rim`, whose loft walls come
+to a point at a corner.
+
+## Measured
+
+A 20 × 10 rectangle at `z = 0` lofted to a circle of radius 4 at `z = 6`
+(`sweep::test_support::rectangle_to_circle`, built by
+`loft_body_on_struts`), at f64 and ε 1e-9:
+
+- less the box `x ∈ (8, 20)`, `y ∈ (3, 20)`, `z ∈ (−1, 7)`, which takes
+  one corner of the rectangle and with it the apex of that corner's wall;
+- less the box `x ∈ (5, 20)`, `y ∈ (−20, 20)`, `z ∈ (−1, 7)`, which takes
+  two;
+- less the slab `z ∈ (2, 3)`, which parts every wall from its point. It
+  took about ten minutes in an unoptimised build, and a stack sampled in
+  it stood in `topo::spline_region`'s walk of a trimmed wall, reading
+  `geom_brep::pcurve_cache::chart_stretch_inf`, which goes to zero at a
+  collapsed side. Not compared with a wall that has none.
+
+All three refuse, once for each wall that lost its apex: "whether a collapsed
+side of a spline surface lies in a face on that surface cannot be read:
+it is off the face's boundary, and no side is read through a spline chart
+yet" (`ValidationError::ChartSingularityUndecided`,
+`chart_singularity::Undecided::SplineSide`). The same loft less a box
+through both caps, clear of every wall, builds.
+
+By the code, a wall beside a pinned corner meets the same arm
+(`crates/topo/src/validate.rs`, the arm on `Singularity::Side`). That was
+not run.
+
+## What the reading could rest on
+
+On a chart that does not close along the collapsed side, the side runs
+from one end of the chart to the other. Near its point the surface is
+then a wedge between the chart's two other sides, and a face cannot run
+past either. So a face that holds the point holds it on its boundary, and
+a point placed off the boundary is outside the face. Only a chart that
+closes along the side (a dome's net, whose pole a loop can go round)
+needs a side read. Not checked: whether `place_on_boundary` can miss a
+boundary that passes the point.

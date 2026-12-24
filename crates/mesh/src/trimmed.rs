@@ -3718,12 +3718,7 @@ impl CollapsedSides {
     /// triangulation can join the vertex to two points of one ruling with
     /// no area between them (module docs, "The development"). `None`
     /// leaves the face to the walk ([`Self::points`]).
-    fn apex_row(
-        &self,
-        shared: &[Point3<f64>],
-        singular: &HashSet<u32>,
-        band: Band,
-    ) -> Option<f64> {
+    fn apex_row(&self, shared: &[Point3<f64>], singular: &HashSet<u32>, band: Band) -> Option<f64> {
         let mut held = None;
         for side in &self.0 {
             for &id in singular {

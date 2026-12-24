@@ -3076,9 +3076,7 @@ pub fn vertex_struts<T: Real>(loops: &[&[(usize, &[usize])]]) -> crate::strut::S
             .map(|sections| {
                 sections
                     .iter()
-                    .map(|&(n, at)| {
-                        Round::new((0..n).map(StrutEnd::Vertex).collect(), at.to_vec())
-                    })
+                    .map(|&(n, at)| Round::new((0..n).map(StrutEnd::Vertex).collect(), at.to_vec()))
                     .collect()
             })
             .collect(),
@@ -3098,6 +3096,23 @@ pub fn loft_body_on_struts<T: geom_core::Decide + topo::AtRestPolicy>(
     tol: geom_core::Tol,
 ) -> Result<crate::Lofted<T>, crate::LoftError> {
     crate::loft::loft_body_on_struts(sections, places, struts, v_degree, tol)?.leaf(tol)
+}
+
+/// [`loft_body_on_struts`] before its finish's verdict, as
+/// [`loft_body_construction`].
+///
+/// # Errors
+///
+/// The loft's own, short of its finish.
+pub fn loft_body_on_struts_construction<T: geom_core::Decide + topo::AtRestPolicy>(
+    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
+    places: &[profile::SketchPlane<T>],
+    struts: crate::strut::Struts<T>,
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
+    crate::loft::loft_body_on_struts(sections, places, struts, v_degree, tol)
+        .map(|lofted| completed_loft(lofted, tol))
 }
 
 /// `lofted` with its body's rows completed.

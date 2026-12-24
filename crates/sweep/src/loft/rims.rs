@@ -8,7 +8,7 @@
 use geom_core::{Point2, Real};
 use profile::ValidatedProfile;
 
-use super::{LoftError, SlabWall};
+use super::LoftError;
 use crate::skin::{SkinError, check_shapes};
 use crate::strut::{Rim, Round, StrutEnd, Struts};
 use crate::swept::SweptSeg;
@@ -19,9 +19,7 @@ use crate::swept::SweptSeg;
 /// # Errors
 ///
 /// [`check_shapes`]'.
-pub(crate) fn by_index<T: Real>(
-    canonical: &[ValidatedProfile<T>],
-) -> Result<Struts<T>, SkinError> {
+pub(crate) fn by_index<T: Real>(canonical: &[ValidatedProfile<T>]) -> Result<Struts<T>, SkinError> {
     check_shapes(canonical)?;
     Ok(Struts::new(
         canonical[0]
@@ -57,12 +55,19 @@ pub(crate) fn whole<T: Real>(rim: Rim<T>) -> WholeRim {
             from: StrutEnd::Vertex(_),
             to: StrutEnd::Vertex(_),
         } => WholeRim::Side(side),
-        cut => unreachable!("every strut of a loft ends at a vertex, and this rim does not: {cut:?}"),
+        cut => {
+            unreachable!("every strut of a loft ends at a vertex, and this rim does not: {cut:?}")
+        }
     }
 }
 
 /// Whether section `section` gives wall `wall` of loop `l` a corner.
-pub(super) fn is_corner<T: Real>(struts: &Struts<T>, l: usize, wall: usize, section: usize) -> bool {
+pub(super) fn is_corner<T: Real>(
+    struts: &Struts<T>,
+    l: usize,
+    wall: usize,
+    section: usize,
+) -> bool {
     matches!(struts.round(l, section).rim(wall), Rim::Point(_))
 }
 
@@ -83,11 +88,11 @@ pub(super) fn admit<T: Real>(
         for wall in 0..struts.walls(loop_index) {
             let corner = |i: usize| is_corner(struts, loop_index, wall, i);
             if let Some(slab) = (0..sections - 1).find(|&s| corner(s) && corner(s + 1)) {
-                return Err(LoftError::StrutsShareASlab(SlabWall {
+                return Err(LoftError::StrutsShareASlab {
                     loop_index,
                     wall,
                     slab,
-                }));
+                });
             }
             if v_degree >= 2
                 && let Some(section) = (0..sections).find(|&i| corner(i))

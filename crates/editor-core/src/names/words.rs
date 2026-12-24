@@ -86,7 +86,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::names::NameTable;
 use crate::names::attribute::{CarriedAs, SegOrigin, origin};
 use crate::names::role::{
-    CapEnd, EntityKind, MeridianEnd, NameRef, PieceRun, ProfileEdgeRef, ProfileVertexRef,
+    CapEnd, EntityKind, LoftRim, MeridianEnd, NameRef, PieceRun, ProfileEdgeRef, ProfileVertexRef,
     Qualifier, RimSupport, RoleSeg, SectionCircle, Sense, StableName, fragment_tail_start,
 };
 use crate::node::RecipeNodeId;
@@ -1158,7 +1158,10 @@ fn role<'n, 's>(
                 "the loft wall {}over ",
                 between(at.iter().map(|&(s, _)| s), f, by)
             ),
-            pieces(at.iter().map(|(_, e)| piece(e, f, by)))
+            pieces(at.iter().map(|(_, rim)| match rim {
+                LoftRim::Side(e) => piece(e, f, by),
+                LoftRim::Corner(v) => vertex(v, f, by),
+            }))
         )),
         RoleSeg::LoftSeam(at) => one(sentence!(
             format_args!(

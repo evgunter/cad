@@ -89,6 +89,8 @@
 use core::num::NonZeroUsize;
 use std::sync::Arc;
 
+use crate::loft::rims::{WholeRim, by_index, whole};
+use crate::strut::Struts;
 use geom::NurbsCurve3;
 use geom::NurbsSurface;
 use geom::curves::fit::{
@@ -102,8 +104,6 @@ use geom_core::{
     Lever, MOVE_RECOURSE, MarginDiag, Point2, Point3, RANGE_ENDING, Real, RigidMotion, Share, Sign,
     TurnError, Turns, UnitVec3, UnitVec3Error, Vec3, ordinal,
 };
-use crate::loft::rims::{WholeRim, by_index, whole};
-use crate::strut::Struts;
 use profile::{
     CanonicalStructure, ConstructedLoop, ConstructedProfile, Profile, ProfileError, ProfileLoop,
     Segment, SketchPlane, ValidatedProfile,
@@ -2626,10 +2626,7 @@ pub fn sweep_geometry<L: SectionLoop>(
     let (validated, _) = L::validate_recording(places[0], profile.to_vec(), tol)
         .map_err(|e| SkinError::Profile(ProfileRefusal::Invalid(e)))?;
     let stations = on_stations(&validated, &places);
-    let compat = compatible_strips(
-        &swept_curves(&validated, &places)?,
-        &by_index(&stations)?,
-    )?;
+    let compat = compatible_strips(&swept_curves(&validated, &places)?, &by_index(&stations)?)?;
     // The carry's parameters are its station shares, `i / (stations −
     // 1)`: exactly 0 and 1 at the ends and strictly ascending by
     // construction, so they pass the fit's rule unchecked.

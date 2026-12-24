@@ -13,9 +13,10 @@ use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::strut::{Rim, StrutEnd, Struts};
 use sweep::test_support::{
-    loft_body_on_struts, rectangle_to_circle, rigid_places, stacked_at, turn_about, vertex_struts,
+    lift_places, lift_sections, loft_body_on_struts, loft_body_on_struts_construction,
+    rectangle_to_circle, rigid_places, stacked_at, turn_about, vertex_struts,
 };
-use sweep::{LoftError, Lofted, OneWall, SlabWall};
+use sweep::{LoftError, Lofted, OneWall};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -140,8 +141,7 @@ fn wall_net(l: &Lofted<f64>, wall: usize, piece: usize, slab: usize) -> geom::Nu
 #[test]
 fn a_rectangle_to_a_circle_is_their_convex_hull() {
     for (r, h) in [(4.0, 6.0), (3.0, 12.0)] {
-        let want =
-            h * (200.0 / 3.0 + core::f64::consts::PI * r * r / 3.0 + 60.0 * r / 6.0);
+        let want = h * (200.0 / 3.0 + core::f64::consts::PI * r * r / 3.0 + 60.0 * r / 6.0);
         let (sections, places, struts) = rectangle_to_circle(r, h);
         let turned: Vec<_> = sections.iter().rev().cloned().collect();
         let turned_struts = vertex_struts(&[&[
@@ -168,7 +168,11 @@ fn a_rectangle_to_a_circle_is_their_convex_hull() {
                 let net = wall_net(&l, wall, 0, 0);
                 let (nu, nv) = net.control_counts();
                 assert_eq!(nv, 2, "{what}: wall {wall} is ruled");
-                let row = |v: usize| (0..nu).map(|u| net.control()[u * nv + v]).collect::<Vec<_>>();
+                let row = |v: usize| {
+                    (0..nu)
+                        .map(|u| net.control()[u * nv + v])
+                        .collect::<Vec<_>>()
+                };
                 let triangle = matches!(struts.round(0, corners).rim(wall), Rim::Side { .. });
                 assert_eq!(nu, if triangle { 2 } else { 3 }, "{what}: wall {wall}");
                 let tip = row(if triangle { 1 - corners } else { corners });
@@ -233,9 +237,8 @@ fn from_strut(at: &[usize], n: usize, first: usize) -> Vec<usize> {
 /// round (an antiprism).
 #[test]
 fn several_walls_meet_at_one_vertex() {
-    let polygons = |lo: &[(f64, f64)], hi: &[(f64, f64)]| {
-        vec![vec![polygon(lo)], vec![polygon(hi)]]
-    };
+    let polygons =
+        |lo: &[(f64, f64)], hi: &[(f64, f64)]| vec![vec![polygon(lo)], vec![polygon(hi)]];
     let outlines = [regular(6, 3.0, 0.0), regular(3, 1.0, 1.0 / 12.0)];
     let sections = polygons(&outlines[0], &outlines[1]);
     let places = stacked_at(&[0.0, 2.0]);
@@ -277,7 +280,12 @@ fn several_walls_meet_at_one_vertex() {
     // is exact for a prismatoid.
     let area = 0.75 * 3.0_f64.sqrt() * 4.0;
     let middle = 1.5 * area;
-    holds("antiprism", &l, 2.0 / 6.0 * (2.0 * area + 4.0 * middle), 1e-9);
+    holds(
+        "antiprism",
+        &l,
+        2.0 / 6.0 * (2.0 * area + 4.0 * middle),
+        1e-9,
+    );
     watertight("antiprism", &l);
 }
 
@@ -330,6 +338,40 @@ fn an_interior_section_gives_a_corner_to_both_slabs() {
     watertight("interior", &l);
 }
 
+/// **The walls build at every scalar their sections do**: the antiprism at
+/// an enclosure scalar and at a dual, each corner one stored point of the
+/// walls beside it.
+#[test]
+fn a_wall_comes_to_a_corner_at_every_scalar() {
+    fn builds<T: geom_core::Decide + topo::AtRestPolicy>(what: &str) {
+        let sections = [
+            vec![polygon(&regular(3, 2.0, 0.0))],
+            vec![polygon(&regular(3, 2.0, 1.0 / 6.0))],
+        ];
+        let l = loft_body_on_struts_construction::<T>(
+            &lift_sections(&sections),
+            &lift_places(&stacked_at(&[0.0, 2.0]), tol()),
+            vertex_struts(&[&ANTIPRISM]),
+            1,
+            tol(),
+        )
+        .unwrap_or_else(|e| panic!("{what}: the antiprism builds, got {e}"));
+        let collapsed = l
+            .body
+            .faces()
+            .filter_map(|(f, _)| l.body.face_surface(f).ok())
+            .map(|s| geom_brep::chart_singularity::singular_points(s).len())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            collapsed.iter().sum::<usize>(),
+            6,
+            "{what}: one collapsed side a wall, read {collapsed:?}"
+        );
+    }
+    builds::<geom_core::Interval>("Interval");
+    builds::<geom_core::Dual<f64>>("Dual");
+}
+
 /// **A hole's walls run to corners as the outer loop's do**: a square
 /// hole that ends as a triangle, in a square bar.
 #[test]
@@ -377,19 +419,22 @@ fn what_no_wall_can_be_built_on_refuses() {
         tol(),
     );
     match got {
-        Err(LoftError::StrutsShareASlab(at)) => assert_eq!(
-            at,
-            SlabWall {
-                loop_index: 0,
-                wall: 2,
-                slab: 0
-            }
-        ),
+        Err(LoftError::StrutsShareASlab {
+            loop_index,
+            wall,
+            slab,
+        }) => assert_eq!((loop_index, wall, slab), (0, 2, 0)),
         other => panic!("a strut written twice refuses, got {other:?}"),
     }
     // A square, a square and a pentagon: the pentagon's side runs down to
     // a corner of the first square through a corner of the second.
-    let pentagon = [(3.0, 0.0), (0.0, 3.0), (-3.0, 0.5), (-3.0, -0.5), (0.0, -3.0)];
+    let pentagon = [
+        (3.0, 0.0),
+        (0.0, 3.0),
+        (-3.0, 0.5),
+        (-3.0, -0.5),
+        (0.0, -3.0),
+    ];
     let three = vec![
         vec![polygon(&square)],
         vec![polygon(&square)],
@@ -399,7 +444,14 @@ fn what_no_wall_can_be_built_on_refuses() {
     let up = stacked_at(&[0.0, 1.0, 2.0]);
     let got = loft_body_on_struts(&three, &up, struts, 1, tol());
     assert!(
-        matches!(got, Err(LoftError::StrutsShareASlab(SlabWall { wall: 2, slab: 0, .. }))),
+        matches!(
+            got,
+            Err(LoftError::StrutsShareASlab {
+                wall: 2,
+                slab: 0,
+                ..
+            })
+        ),
         "one edge for two struts refuses, got {got:?}"
     );
     // v-degree 2.
@@ -439,11 +491,11 @@ fn what_no_wall_can_be_built_on_refuses() {
     assert!(
         matches!(
             got,
-            Err(LoftError::CornerRimFlat(SlabWall {
+            Err(LoftError::CornerRimFlat {
                 wall: 3,
                 slab: 0,
                 ..
-            }))
+            })
         ),
         "a wall flat in its section refuses, got {got:?}"
     );

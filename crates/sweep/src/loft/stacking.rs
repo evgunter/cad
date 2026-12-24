@@ -14,7 +14,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Tol, Vec3};
 use profile::{SketchPlane, ValidatedProfile};
 
 use super::rims::{WholeRim, is_corner, whole};
-use super::{LoftError, LoopSegment, PinnedSite, SlabWall};
+use super::{LoftError, LoopSegment, PinnedSite};
 use crate::strut::Struts;
 use crate::swept::{SweptSeg, decide, placed_segment_spec};
 
@@ -316,21 +316,17 @@ fn classify<T: Decide>(
 /// # Errors
 ///
 /// [`LoftError::CornerRimFlat`], naming the first such wall.
-fn flat_wall<T: Decide>(
-    struts: &Struts<T>,
-    pinned: &Pinned,
-    slab: usize,
-) -> Result<(), LoftError> {
+fn flat_wall<T: Decide>(struts: &Struts<T>, pinned: &Pinned, slab: usize) -> Result<(), LoftError> {
     for l in 0..struts.loops() {
         let n = struts.walls(l);
         for j in 0..n {
             let corner = is_corner(struts, l, j, slab) || is_corner(struts, l, j, slab + 1);
             if corner && (pinned.at(l, j, slab) || pinned.at(l, (j + 1) % n, slab)) {
-                return Err(LoftError::CornerRimFlat(SlabWall {
+                return Err(LoftError::CornerRimFlat {
                     loop_index: l,
                     wall: j,
                     slab,
-                }));
+                });
             }
         }
     }
@@ -447,29 +443,27 @@ fn pieces<T: Decide>(
         .zip(canonical.loops())
         .enumerate()
         .flat_map(|(l, (lp, profile_loop))| {
-            lp.iter()
-                .enumerate()
-                .filter_map(move |(j, strip)| {
-                    // A corner is an end of the sides beside it, which
-                    // are read.
-                    let WholeRim::Side(segment) = whole(struts.round(l, i).rim(j)) else {
-                        return None;
-                    };
-                    let c = &strip[i];
-                    let ends = (c[0], c[c.len() - 1]);
-                    let seg = SweptSeg::forward(profile_loop, segment);
-                    let spec = placed_segment_spec(&seg, place.frame(), ends.0, tol);
-                    Some(Piece {
-                        at: LoopSegment {
-                            loop_index: l,
-                            segment,
-                        },
-                        wall: j,
-                        ends,
-                        carrier: spec.carrier,
-                        span: (spec.param_start, spec.param_end),
-                    })
+            lp.iter().enumerate().filter_map(move |(j, strip)| {
+                // A corner is an end of the sides beside it, which
+                // are read.
+                let WholeRim::Side(segment) = whole(struts.round(l, i).rim(j)) else {
+                    return None;
+                };
+                let c = &strip[i];
+                let ends = (c[0], c[c.len() - 1]);
+                let seg = SweptSeg::forward(profile_loop, segment);
+                let spec = placed_segment_spec(&seg, place.frame(), ends.0, tol);
+                Some(Piece {
+                    at: LoopSegment {
+                        loop_index: l,
+                        segment,
+                    },
+                    wall: j,
+                    ends,
+                    carrier: spec.carrier,
+                    span: (spec.param_start, spec.param_end),
                 })
+            })
         })
         .collect()
 }

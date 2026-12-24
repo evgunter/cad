@@ -112,6 +112,34 @@ What is not built: a loft holds no match yet. It pairs the sections'
 pieces in written order and refuses unequal counts
 (`work/loftmatch/plan.md`).
 
+### A wall that comes to a corner
+
+**Two consecutive struts may share a point of a section, and the wall
+between them then has that corner for its rim there.** From a straight
+side it is a flat triangle, and from an arc a piece of an oblique cone
+with its apex at the corner. Both are the ruled wall that any two
+sections have, with one row of its net a single stored point, so the
+apex is a chart singularity at a vertex and the other rim is the
+section's own curve. The corner's row carries the side's own weights, so
+the wall is `(1 − v)·apex + v·side(u)` however the arc is written. Any
+number of such walls may meet at one vertex, on either section.
+
+- **In every slab a wall has a side on one section at least.** Two
+  struts that join the same two points are one line. On two sections that
+  is one strut written twice. On more the wall may open in another slab,
+  which is not built. Either way it refuses `StrutsShareASlab`.
+- **Only at v-degree 1**, where each slab is ruled between its two
+  sections. A higher degree refuses `CornerRimDegree`: a smooth wall
+  through all the sections is read off how their curves are written, and
+  a corner is written in no way of its own.
+- **A wall flat in its section refuses** (`CornerRimFlat`): it runs from
+  a side to a point that is one end of that side.
+
+*Not yet:* no document states such struts, since a loft holds no match
+(`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`).
+A Boolean that cuts the apex off such a wall refuses
+(`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
+
 ### Where a loft's walls are cut
 
 **A wall is cut where its surface is not smooth by construction**

@@ -1,6 +1,7 @@
 //! **Rows for a spline chart's collapsed side** (`super::CollapsedSides`,
 //! `super::SidePoints`): the walls a loft builds beside a pinned corner, a
-//! hinge or a lune, each with a side of its chart that is one point.
+//! hinge or a lune, and the walls that run from a side to a corner, each
+//! with a side of its chart that is one point.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -49,14 +50,32 @@ fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> AtRestBody<f64
     .body
 }
 
+/// A 20 × 10 rectangle to a circle of radius 4 at a distance of 6, the
+/// circle below where `turned`: 4 triangles and 4 pieces of cone.
+fn hull(turned: bool) -> AtRestBody<f64> {
+    use sweep::test_support::{loft_body_on_struts, rectangle_to_circle, vertex_struts};
+    let (mut sections, places, mut struts) = rectangle_to_circle(4.0, 6.0);
+    if turned {
+        sections.reverse();
+        struts = vertex_struts(&[&[
+            (4, &[2, 3, 3, 4, 4, 5, 5, 6]),
+            (4, &[0, 0, 1, 1, 2, 2, 3, 3]),
+        ]]);
+    }
+    loft_body_on_struts(&sections, &places, struts, 1, Tol::witness())
+        .unwrap_or_else(|e| panic!("the hull builds: {e}"))
+        .body
+}
+
 /// **Every collapsed side the loft builds**, by name: a hinge (the wedge,
 /// and a hinge in the first, middle or last slab, whose rim is a cap's
 /// in the first and last), a pinned corner (in a lone slab, in the first
 /// or last slab of two, through three at v-degree 1, and through three at
 /// v-degree 2, where one wall spans the three), and a lune, collapsed at
-/// both ends of its chart's `u`. Every side is a `u` column: the loft
-/// builds no collapsed `v` row, and no import fixture holds a collapsed
-/// side, so a `v` side is covered by the unit rows alone.
+/// both ends of its chart's `u`: every one a `u` column. Then the
+/// collapsed `v` rows, of the walls that run to a corner of one section:
+/// a rectangle and a circle, either below, whose corners' walls are cones
+/// over quarter arcs and whose sides' are flat triangles.
 fn the_class() -> Vec<(&'static str, AtRestBody<f64>)> {
     let hinge = |a| turn_about([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], a);
     let far = || turn_about([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], -0.3);
@@ -91,6 +110,8 @@ fn the_class() -> Vec<(&'static str, AtRestBody<f64>)> {
         ("hinge, last slab", loft(4, &[lift(-2.0), id(), far()], 1)),
         ("lune", loft(2, &[id(), lune()], 1)),
         ("lune, last slab", loft(2, &[lift(-2.0), id(), lune()], 1)),
+        ("corners below arcs", hull(false)),
+        ("corners above arcs", hull(true)),
     ]
 }
 
@@ -109,7 +130,8 @@ fn collapsed(body: &Body<f64>) -> Vec<topo::FaceKey> {
 
 /// **The class meshes, closed and wound out, at every δ down to 10⁻³**,
 /// and the wedge encloses its prism `4·sin 0.5` within `δ` times its
-/// area. A wall whose collapsed side the polygon cuts across, or holds
+/// area, as each hull does its Minkowski integral within `δ` times 800,
+/// more than its area. A wall whose collapsed side the polygon cuts across, or holds
 /// once, refuses `CertificateExceeded` here: on every body at 10⁻³, and
 /// on the v-degree-2 wall at every δ.
 #[test]
@@ -130,6 +152,12 @@ fn every_collapsed_side_the_loft_builds_meshes_at_a_fine_chordal() {
                 let area = 4.0 * 0.5f64.sin() + 8.0 + 8.0 * 0.25f64.sin();
                 crate::validate::check_volume(&mesh, 4.0 * 0.5f64.sin(), area, delta)
                     .unwrap_or_else(|e| panic!("wedge at δ = {delta}: encloses its prism, {e:?}"));
+            }
+            if what.ends_with("arcs") {
+                let (r, h) = (4.0, 6.0);
+                let want = h * (200.0 + core::f64::consts::PI * r * r + 30.0 * r) / 3.0;
+                crate::validate::check_volume(&mesh, want, 800.0, delta)
+                    .unwrap_or_else(|e| panic!("{what} at δ = {delta}: the hull, {e:?}"));
             }
         }
     }
@@ -553,7 +581,7 @@ fn the_class_meshes_to_one_digest_at_every_eps() {
     // Re-taken where the join splits these lofts' sides (`mesh::join`),
     // the same at ε 10⁻⁹, 10⁻⁶ and 10⁻¹²; ten of the eleven moved from
     // the bytes main pinned before it.
-    let pinned: [u64; 11] = [
+    let pinned: [u64; 13] = [
         // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
         0x7280_b0aa_a2c6_f48a,
         // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
@@ -572,6 +600,8 @@ fn the_class_meshes_to_one_digest_at_every_eps() {
         0x9643_97bd_4052_f0d0,
         0x758d_081e_2182_e9dd,
         0x1867_9531_1a91_e0a1,
+        0x1f1d_a89e_532a_6219,
+        0x7c9e_5f81_ac65_fcda,
     ];
     let got: Vec<u64> = the_class()
         .iter()

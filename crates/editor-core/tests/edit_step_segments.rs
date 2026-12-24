@@ -55,9 +55,9 @@ use crate::corpus;
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, CanonicalSegment, CapEnd, EvalOptions, Evaluation, Formula, LoopProgram, Node,
-    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
-    StepSegmentsError, ValuePayload, WrittenAt, evaluate, names::EntityKey, names::Entry,
+    CancelToken, CanonicalSegment, CapEnd, EvalOptions, Evaluation, Formula, LoftRim, LoopProgram,
+    Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
+    RoleSeg, StepSegmentsError, ValuePayload, WrittenAt, evaluate, names::EntityKey, names::Entry,
 };
 use fixture::{insert, len, len2, on_frame, tol};
 use geom_core::Point2;
@@ -630,7 +630,7 @@ fn loft_wall(
     };
     let seg = RoleSeg::LoftWall(
         (slab..=slab + 1)
-            .map(|k| Some((sids[k], piece(sections[k])?)))
+            .map(|k| Some((sids[k], LoftRim::Side(piece(sections[k])?))))
             .collect::<Option<Vec<_>>>()?,
     );
     match ev.table_at(loft)?.lookup(&fixture::fname(loft, seg))? {

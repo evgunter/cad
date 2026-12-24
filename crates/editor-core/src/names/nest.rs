@@ -1864,8 +1864,9 @@ pub(super) mod tests {
                 R::LateralEdge(v()),
                 R::CapVertex(CapEnd::Start, v()),
                 R::LoftWall(vec![
-                    (SectionId::new(1, 1), e()),
-                    (SectionId::new(2, 2), e2()),
+                    (SectionId::new(1, 1), LoftRim::Side(e())),
+                    (SectionId::new(2, 2), LoftRim::Side(e2())),
+                    (SectionId::new(3, 3), LoftRim::Corner(v())),
                 ]),
                 R::LoftSeam(vec![(SectionId::new(1, 1), v())]),
                 R::LoftSectionEdge(SectionId::new(2, 2), e()),
@@ -2054,7 +2055,7 @@ pub(super) mod tests {
     /// The names under test, built by the corpus.
     mod ours {
         pub(super) use super::super::super::role::{
-            CapEnd, EntityKind, MeridianEnd, NameRef, PieceRole, PieceRun, ProfileEdgeRef,
+            CapEnd, EntityKind, LoftRim, MeridianEnd, NameRef, PieceRole, PieceRun, ProfileEdgeRef,
             ProfileVertexRef, Qualifier, RimSupport, RoleSeg, RunLine, SectionCircle, Sense,
             StableName,
         };

@@ -153,8 +153,8 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::skin::{
     PathCarry, ProfileRefusal, Section, SectionLoop, SkinError, WallGrid, body_walls, check_counts,
-    check_degree, compatible_strips, loft_curves, on_stations, swept_curves,
-    validate_at_t, validate_guided, validate_loft,
+    check_degree, compatible_strips, loft_curves, on_stations, swept_curves, validate_at_t,
+    validate_guided, validate_loft,
 };
 use crate::swept::{
     CapEnd, SweptSeg, cap_plane, describe_face_rim_at_rest, face_surface_key, placed_segment_spec,
@@ -438,7 +438,14 @@ pub enum LoftError {
     /// On two sections the match states one strut twice. On three or more
     /// the wall may open in another slab, and that is not built: the
     /// slab's one edge would be both struts.
-    StrutsShareASlab(SlabWall),
+    StrutsShareASlab {
+        /// The loop, in canonical order (the outer first).
+        loop_index: usize,
+        /// The wall: from strut `wall` to the next.
+        wall: usize,
+        /// The slab — the pair [`SlabPair`] names.
+        slab: usize,
+    },
     /// Section `section` gives a wall one corner, under a skin of
     /// v-degree 2 or more. The skin of one wall through every section is
     /// decided by how the sections' curves are written, and a corner is
@@ -454,7 +461,14 @@ pub enum LoftError {
     /// A wall runs from a side of one section to a corner of the other,
     /// and that corner is an end of the side: the wall lies flat in the
     /// side's section, along the cap.
-    CornerRimFlat(SlabWall),
+    CornerRimFlat {
+        /// The loop, in canonical order (the outer first).
+        loop_index: usize,
+        /// The wall: from strut `wall` to the next.
+        wall: usize,
+        /// The slab — the pair [`SlabPair`] names.
+        slab: usize,
+    },
     /// A corner is pinned in one slab and moves in another, under a
     /// wall that spans both (v-degree 2 or more through three sections
     /// or more): the wall's boundary over that corner passes through
@@ -626,31 +640,6 @@ impl fmt::Display for PinnedSite {
     }
 }
 
-/// **A wall of one slab**: by loop (canonical order, the outer first),
-/// by place in it, wall `j` running from strut `j` to strut `j + 1`, and
-/// by slab.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SlabWall {
-    /// The loop.
-    pub loop_index: usize,
-    /// The wall.
-    pub wall: usize,
-    /// The slab: sections `slab` and `slab + 1`.
-    pub slab: usize,
-}
-
-impl fmt::Display for SlabWall {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "wall {} of loop {} between {}",
-            self.wall,
-            self.loop_index,
-            SlabPair(self.slab)
-        )
-    }
-}
-
 /// **A segment of a section**, by loop (canonical order, the outer
 /// first) and segment within it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -762,11 +751,16 @@ impl LoftError {
                 slab = SlabPair(*slab).near(),
                 far = SlabPair(*slab).far()
             ),
-            Self::StrutsShareASlab(wall) => write!(
+            Self::StrutsShareASlab {
+                loop_index,
+                wall,
+                slab,
+            } => write!(
                 f,
-                "both struts of {wall} join the same two points, so it has no width there. \
+                "both struts of wall {wall} of loop {loop_index} between {} join the same two points, so it has no width there. \
                  Recourse: give the two struts different points on one of those sections, or \
-                 write one strut in place of both"
+                 write one strut in place of both",
+                SlabPair(*slab)
             ),
             Self::CornerRimDegree {
                 loop_index,
@@ -779,11 +773,16 @@ impl LoftError {
                  Recourse: loft at v-degree 1",
                 geom_core::ordinal(*section)
             ),
-            Self::CornerRimFlat(wall) => write!(
+            Self::CornerRimFlat {
+                loop_index,
+                wall,
+                slab,
+            } => write!(
                 f,
-                "{wall} runs from a side to a point that is one end of that side, so the wall \
+                "wall {wall} of loop {loop_index} between {} runs from a side to a point that is one end of that side, so the wall \
                  lies flat in the section. Recourse: move one of the two sections so that they \
-                 do not meet at that point, or join the side to another point"
+                 do not meet at that point, or join the side to another point",
+                SlabPair(*slab)
             ),
             Self::PinnedCorner {
                 loop_index,
@@ -1720,7 +1719,10 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     if places.len() < 2
         || places.len() != k
         || struts.loops() != cuts.len()
-        || cuts.iter().enumerate().any(|(l, c)| struts.walls(l) != c.len())
+        || cuts
+            .iter()
+            .enumerate()
+            .any(|(l, c)| struts.walls(l) != c.len())
     {
         return Err(LoftError::SectionStructure);
     }
@@ -1741,9 +1743,10 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                                 .into_iter()
                                 .map(RimPiece::Side)
                                 .collect()),
-                            WholeRim::Corner(v) => {
-                                Ok(vec![RimPiece::Corner(lp.segments()[v].start); cut.len() + 1])
-                            }
+                            WholeRim::Corner(v) => Ok(vec![
+                                RimPiece::Corner(lp.segments()[v].start);
+                                cut.len() + 1
+                            ]),
                         })
                         .collect::<Result<Vec<Vec<_>>, LoftError>>()
                         .map(|pieces| pieces.into_iter().flatten().collect())
@@ -1861,21 +1864,24 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
             };
             let mut slab_faces: Vec<Option<FaceKey>> = vec![None; n];
             let mut slab_seams: Vec<Option<EdgeKey>> = vec![None; n];
-            // Struts are laid against the loop, so a shared far vertex's
-            // last lays the vertex, and each earlier one runs to it and
-            // closes the wall between the two, whose rim there is the
-            // corner. A strut goes into the fan at its near vertex before
-            // whatever leaves there next: the vertex's next strut laid,
-            // else the side.
-            let start = (0..n)
-                .find(|&j| far_vertex[j] == j)
-                .unwrap_or_else(|| unreachable!("a section's vertex has a last strut"));
-            for j in (0..n).map(|step| (start + n - step) % n) {
+            // Vertex by vertex of the far section, each vertex's struts
+            // from its last: the last lays the vertex, and each earlier
+            // one runs to it and closes the wall between the two, whose
+            // rim there is the corner. A strut goes into the fan at its
+            // near vertex before whatever leaves there next: the vertex's
+            // next strut laid, else the side.
+            let order = (0..n).filter(|&j| far_vertex[j] == j).flat_map(|last| {
+                let far_vertex = &far_vertex;
+                (0..n)
+                    .map(move |step| (last + n - step) % n)
+                    .take_while(move |&j| far_vertex[j] == last)
+            });
+            for j in order {
                 if pinned_at(li, j, s) {
                     continue;
                 }
-                let ahead = (1..=(near_vertex[j] + n - j) % n)
-                    .find_map(|step| leaving[(j + step) % n]);
+                let ahead =
+                    (1..=(near_vertex[j] + n - j) % n).find_map(|step| leaving[(j + step) % n]);
                 let from = live(ahead.or(base[near_vertex[j]]), "a strut's near end");
                 let laid = if far_vertex[j] == j {
                     let m = body.mev_line(
@@ -2430,7 +2436,15 @@ pub(crate) fn f64_body_held_as_points<
         .into_iter()
         .map(geom_core::test_support::fixture::<T>)
         .collect();
-    assemble(&held_places, walls, &held, held_struts, params, &pinned, tol)
+    assemble(
+        &held_places,
+        walls,
+        &held,
+        held_struts,
+        params,
+        &pinned,
+        tol,
+    )
 }
 
 #[cfg(test)]

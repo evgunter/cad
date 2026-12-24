@@ -176,7 +176,9 @@ would rename everything after an insertion.
   offers read both as sets of constituents, so a selection made before a
   station was inserted is offered the run's wall.
 - **Loft walls.** A wall holds a (section id, locator) pair for each
-  section it spans, and so do the seams between walls. The ids tell
+  section it spans, and so do the seams between walls. A wall's locator
+  is a piece, or a vertex where the wall comes to a corner of that
+  section. The ids tell
   apart two walls drawn by the same steps, and leave every section's
   names alone when another is inserted or reordered. A section is not
   keyed by its station's reads, since retyping a value mints a new

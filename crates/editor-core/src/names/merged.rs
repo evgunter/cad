@@ -348,7 +348,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
-    use crate::names::role::{CapEnd, EntityKind, ProfileEdgeRef};
+    use crate::names::role::{CapEnd, EntityKind, LoftRim, ProfileEdgeRef};
     use crate::node::RecipeNodeId;
 
     fn face(node: u64, path: Vec<RoleSeg>) -> StableName {
@@ -666,19 +666,19 @@ mod tests {
             vec![RoleSeg::LoftWall(vec![
                 (
                     crate::node::SectionId::new(3, 3),
-                    ProfileEdgeRef::Piece {
+                    LoftRim::Side(ProfileEdgeRef::Piece {
                         step: crate::node::StepId::new(0, 1),
                         role: crate::names::PieceRole::Leg,
                         member: Vec::new(),
-                    },
+                    }),
                 ),
                 (
                     crate::node::SectionId::new(4, 4),
-                    ProfileEdgeRef::Piece {
+                    LoftRim::Side(ProfileEdgeRef::Piece {
                         step: crate::node::StepId::new(0, 2),
                         role: crate::names::PieceRole::Leg,
                         member: Vec::new(),
-                    },
+                    }),
                 ),
             ])],
         );

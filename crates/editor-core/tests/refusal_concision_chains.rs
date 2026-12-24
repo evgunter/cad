@@ -807,7 +807,7 @@ mod kernel {
             SectionRim, SectionNotFinite, PlacementNotFinite, ReversedStacking, DegenerateStacking,
             PinnedCorner, CornerEscalated, JointEscalated, SectionsTouch,
             ClearanceUndecided, ClearanceFault, FarSectionNotForward, FarStackingEscalated,
-            StackingEscalated, NotFinished,
+            StackingEscalated, NotFinished, StrutsShareASlab, CornerRimDegree, CornerRimFlat,
         ];
     }
 
@@ -4004,6 +4004,30 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
                 at: sweep::PinnedSite::Segment(12),
                 slab: 10,
                 moving: 11,
+            },
+        ),
+        (
+            "StrutsShareASlab",
+            E::StrutsShareASlab {
+                loop_index: 1,
+                wall: 12,
+                slab: 10,
+            },
+        ),
+        (
+            "CornerRimDegree",
+            E::CornerRimDegree {
+                loop_index: 1,
+                wall: 12,
+                section: 10,
+            },
+        ),
+        (
+            "CornerRimFlat",
+            E::CornerRimFlat {
+                loop_index: 1,
+                wall: 12,
+                slab: 10,
             },
         ),
         (

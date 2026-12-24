@@ -96,7 +96,7 @@ pub use editor_core::{
     At, BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
     CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
     EntityKind, EntityNamed, GeomPred, InterrogateError, JoinShape, KindMismatch, LeafRole,
-    MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NamingError, OpGroup, PieceRole,
+    LoftRim, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NamingError, OpGroup, PieceRole,
     PieceRun, ProfileEdgeRef, ProfilePieces, ProfileVertexRef, RimShare, RimSupport, RolePath,
     RoleSeg, RunLine, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat,
     SegTag, SelectRefusal, SelectionRead, Selector, Sense, ShortTie, Side, Spelled, SplitHalf,
