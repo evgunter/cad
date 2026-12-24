@@ -242,7 +242,7 @@ crate::decisions! {
     }
 }
 
-/// Why the suites' door ([`admitted`]) refuses a matrix.
+/// Why the suites' door ([`try_rigid`]) refuses a matrix.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum NotAdmitted {
     /// An entry is not a finite number, or its square overflows.
@@ -260,13 +260,21 @@ pub enum NotAdmitted {
 /// rigidity margin is read as the distance it moves a point a metre from
 /// the map's origin, and must be `Zero` at the band; what is stored is
 /// the rotation nearest the columns, as every mint stores one, so the
-/// motion is rigid however far inside the band the numbers stood. A test
-/// door: production makes a motion by a construction. Panics, naming the
-/// refusal, when the map is not admitted.
+/// motion is rigid however far inside the band the numbers stood.
+///
+/// **The lever is one metre and not the session box**, since the question
+/// is whether the suite meant a rigid motion, and not how far its numbers
+/// may carry a body: the numbers carry nothing, the rotation stored in
+/// their place does. Over the box's reach the least ε is a defect of
+/// about `1e-15`, a few roundings, so the door would refuse an ordinary
+/// rotation for how a suite rounded it.
+///
+/// A test door: production makes a motion by a construction. Panics,
+/// naming the refusal, when the map is not admitted.
 #[must_use]
 #[allow(clippy::panic)]
 pub fn rigid<T: Decide>(map: &Affine3<T>, tol: Tol) -> RigidMotion<T> {
-    admitted(map, tol)
+    try_rigid(map, tol)
         .unwrap_or_else(|e| panic!("the map is not admitted as a rigid motion: {e:?}"))
 }
 
@@ -277,18 +285,21 @@ pub fn rigid<T: Decide>(map: &Affine3<T>, tol: Tol) -> RigidMotion<T> {
 ///
 /// The refusal, naming the margin.
 #[allow(clippy::panic)]
-pub fn admitted<T: Decide>(map: &Affine3<T>, tol: Tol) -> Result<RigidMotion<T>, NotAdmitted> {
+pub fn try_rigid<T: Decide>(map: &Affine3<T>, tol: Tol) -> Result<RigidMotion<T>, NotAdmitted> {
     let band =
         Band::linear(tol).unwrap_or_else(|e| panic!("the run's tolerance forms no band: {e}"));
-    admitted_at(map, band)
+    try_rigid_at(map, band)
 }
 
-/// [`admitted`] at a band the suite states.
+/// [`try_rigid`] at a band the suite states.
 ///
 /// # Errors
 ///
 /// The refusal, naming the margin.
-pub fn admitted_at<T: Decide>(map: &Affine3<T>, band: Band) -> Result<RigidMotion<T>, NotAdmitted> {
+pub fn try_rigid_at<T: Decide>(
+    map: &Affine3<T>,
+    band: Band,
+) -> Result<RigidMotion<T>, NotAdmitted> {
     let finite = |v: Vec3<T>, part| {
         if v.to_array().iter().all(|x| x.is_bounded()) {
             Ok(())

@@ -3076,7 +3076,7 @@ mod tests {
     /// direction read into the lane), and a stated reference, the frame's
     /// `w` is the aim bit for bit, its `u` and `v` the held door's stated
     /// read ([`RigidMotion::squared_about_stated`]), and the frame is
-    /// rigid at the band (`test_support::admitted_at`). The
+    /// rigid at the band (`test_support::try_rigid_at`). The
     /// held door's own `w` stands off the aim on some draws, so the row
     /// reaches the case. Red against the aim door returning the held
     /// door's frame whole.
@@ -3122,7 +3122,7 @@ mod tests {
                 "u and v are the stated read, at {w:?}"
             );
             assert!(
-                crate::test_support::admitted_at(&decided.to_affine(), band()).is_ok(),
+                crate::test_support::try_rigid_at(&decided.to_affine(), band()).is_ok(),
                 "rigid at the band, at {w:?}"
             );
             if ends(held.w()) != ends(aim) {
@@ -3590,7 +3590,7 @@ mod motion_rows {
     use super::*;
     use crate::interval::Interval;
     use crate::test_support::RawEnds as _;
-    use crate::test_support::{NotAdmitted, RigidCheck, admitted_at};
+    use crate::test_support::{NotAdmitted, RigidCheck, try_rigid_at};
 
     fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
         UnitVec3::new(v, SITE, band()).unwrap()
@@ -3779,7 +3779,7 @@ mod motion_rows {
             Vec3::zero(),
         );
         assert!(matches!(
-            admitted_at(&shear, band()),
+            try_rigid_at(&shear, band()),
             Err(NotAdmitted::NotRigid(RigidCheck::Col1Unit))
         ));
         let skew = Affine3::from_parts(
@@ -3787,7 +3787,7 @@ mod motion_rows {
             Vec3::zero(),
         );
         assert!(matches!(
-            admitted_at(&skew, band()),
+            try_rigid_at(&skew, band()),
             Err(NotAdmitted::NotRigid(RigidCheck::Col01Orth))
         ));
         let scale = Affine3::from_parts(
@@ -3795,7 +3795,7 @@ mod motion_rows {
             Vec3::zero(),
         );
         assert!(matches!(
-            admitted_at(&scale, band()),
+            try_rigid_at(&scale, band()),
             Err(NotAdmitted::NotRigid(RigidCheck::Col0Unit))
         ));
         let (zero, escalate) = (band().zero(), band().escalate());
@@ -3813,7 +3813,7 @@ mod motion_rows {
         );
         assert!(
             matches!(
-                admitted_at(&straddle, band()),
+                try_rigid_at(&straddle, band()),
                 Err(NotAdmitted::Undecided(RigidCheck::Col0Unit, _))
             ),
             "a column norm straddling ({zero}, {escalate}) is undecided, not decided off unit"
@@ -3864,8 +3864,8 @@ mod motion_rows {
             let refused = turns
                 .iter()
                 .filter(|t| {
-                    admitted_at(t, band).is_err()
-                        || admitted_at(&t.map(Interval::from_f64), band).is_err()
+                    try_rigid_at(t, band).is_err()
+                        || try_rigid_at(&t.map(Interval::from_f64), band).is_err()
                 })
                 .count();
             assert_eq!(refused, 0, "{row}: an honest rotation refuses");
@@ -3885,7 +3885,7 @@ mod motion_rows {
             0.9,
         );
         let nearest = Affine3::from_parts(stepped(turn.linear), turn.translation);
-        let at_f64 = admitted_at(&turn, band()).expect("a rotation is rigid");
+        let at_f64 = try_rigid_at(&turn, band()).expect("a rotation is rigid");
         assert_eq!(bits12(&at_f64.to_affine()), bits12(&nearest), "f64");
         let shift = Vec3::new(
             Interval::from_bounds(0.95, 1.05),
@@ -3893,7 +3893,7 @@ mod motion_rows {
             Interval::from_bounds(-0.05, 0.05),
         );
         let boxed = Affine3::from_parts(turn.linear.map(Interval::from_f64), shift);
-        let got = admitted_at(&boxed, band()).expect("a boxed shift is rigid");
+        let got = try_rigid_at(&boxed, band()).expect("a boxed shift is rigid");
         let ends = |x: Interval| (x.lo(), x.hi());
         for (g, x) in got
             .to_affine()
@@ -3927,7 +3927,7 @@ mod motion_rows {
                 let map =
                     Affine3::from_parts(Mat3::from_cols(cols[0], cols[1], cols[2]), Vec3::zero());
                 assert_eq!(
-                    admitted_at(&map, band()).map(|_| ()),
+                    try_rigid_at(&map, band()).map(|_| ()),
                     Err(NotAdmitted::NonFinite(MotionPart::Linear)),
                     "{bad} in column {column}"
                 );
@@ -3946,7 +3946,7 @@ mod motion_rows {
             Vec3::zero().map(Interval::from_f64),
         );
         assert_eq!(
-            admitted_at(&unbounded, band()).map(|_| ()),
+            try_rigid_at(&unbounded, band()).map(|_| ()),
             Err(NotAdmitted::NonFinite(MotionPart::Linear)),
             "an enclosure with an unbounded endpoint"
         );
@@ -3968,7 +3968,7 @@ mod motion_rows {
         let angle = Interval::from_bounds(-0.03, 0.03);
         let m = RigidMotion::rotation(z, angle).expect("a finite angle mints");
         assert!(matches!(
-            admitted_at(&m.to_affine(), band()),
+            try_rigid_at(&m.to_affine(), band()),
             Err(NotAdmitted::Undecided(..))
         ));
     }
@@ -4095,7 +4095,7 @@ mod motion_rows {
             ] {
                 let map = Affine3::from_parts(id, at);
                 assert_eq!(
-                    admitted_at(&map, band()).map(|_| ()),
+                    try_rigid_at(&map, band()).map(|_| ()),
                     Err(NotAdmitted::NonFinite(MotionPart::Translation)),
                     "{at:?}"
                 );
@@ -4103,11 +4103,11 @@ mod motion_rows {
             }
         }
         let far = Vec3::new(Interval::from_bounds(-f64::MAX, f64::MAX), zero, zero);
-        assert!(admitted_at(&Affine3::from_parts(id, far), band()).is_ok());
+        assert!(try_rigid_at(&Affine3::from_parts(id, far), band()).is_ok());
         assert!(RigidMotion::translation(far).is_ok());
         let map = Affine3::from_parts(Mat3::identity(), Vec3::new(f64::INFINITY, 0.0, 0.0));
         assert_eq!(
-            admitted_at(&map, band()).map(|_| ()),
+            try_rigid_at(&map, band()).map(|_| ()),
             Err(NotAdmitted::NonFinite(MotionPart::Translation))
         );
     }
@@ -4133,14 +4133,14 @@ mod motion_rows {
             ("diag(1e200, 1e200, 1e200)", diag(1e200, 1e200, 1e200)),
         ] {
             assert_eq!(
-                admitted_at(&map, band()).map(|_| ()),
+                try_rigid_at(&map, band()).map(|_| ()),
                 Err(NotAdmitted::NonFinite(MotionPart::Linear)),
                 "{what}"
             );
         }
         for x in [1e154, 1e100] {
             assert_eq!(
-                admitted_at(&diag(x, 1.0, 1.0), band()).map(|_| ()),
+                try_rigid_at(&diag(x, 1.0, 1.0), band()).map(|_| ()),
                 Err(NotAdmitted::NotRigid(RigidCheck::Col0Unit)),
                 "a {x:e} column is a defect, its square finite"
             );
@@ -4169,7 +4169,7 @@ mod crossing_and_turn_rows {
     use super::tests::{SITE, band, bits12};
     use super::*;
     use crate::interval::Interval;
-    use crate::test_support::admitted_at;
+    use crate::test_support::try_rigid_at;
     use geom_core::scalar_map::Included as _;
 
     fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
@@ -4222,7 +4222,7 @@ mod crossing_and_turn_rows {
                 "pair {k}: a lands {carried:?} off b"
             );
             assert!(
-                admitted_at(&m.to_affine(), band()).is_ok(),
+                try_rigid_at(&m.to_affine(), band()).is_ok(),
                 "pair {k}: the turn is rigid"
             );
             let moved = m.transform_point(about) - about;
@@ -4574,7 +4574,7 @@ mod crossing_and_turn_rows {
 mod turned_onto_rows {
     use super::tests::{SITE, band, bits12};
     use super::*;
-    use crate::test_support::admitted_at;
+    use crate::test_support::try_rigid_at;
 
     fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
         UnitVec3::new(v, SITE, band()).unwrap()
@@ -4656,7 +4656,7 @@ mod turned_onto_rows {
                 );
             }
             assert!(
-                admitted_at(&got.to_affine(), band()).is_ok(),
+                try_rigid_at(&got.to_affine(), band()).is_ok(),
                 "direction {k}: the turned frame is rigid"
             );
             assert_eq!(

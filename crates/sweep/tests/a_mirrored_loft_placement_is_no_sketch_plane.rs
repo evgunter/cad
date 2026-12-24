@@ -9,7 +9,7 @@
 //! of the same square builds.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::test_support::{NotAdmitted, RigidCheck, admitted};
+use geom_core::test_support::{NotAdmitted, RigidCheck, try_rigid};
 use geom_core::{Affine3, Decide, Interval, Mat3, Real, Tol, Vec3};
 use profile::SketchPlane;
 use sweep::loft_body;
@@ -49,7 +49,7 @@ const NOT_RIGID: [(&str, [[f64; 3]; 3], RigidCheck); 3] = [
 /// Every [`NOT_RIGID`] placement refused at `T`, naming its margin.
 fn refuses_at<T: Decide>(lane: &str) {
     for (label, cols, want) in NOT_RIGID {
-        match admitted(&at_z1::<T>(cols), Tol::witness()) {
+        match try_rigid(&at_z1::<T>(cols), Tol::witness()) {
             Err(NotAdmitted::NotRigid(check)) => {
                 assert_eq!(check, want, "{lane} {label}: the refusing check");
             }
@@ -74,7 +74,7 @@ fn a_placement_that_mirrors_scales_or_shears_never_becomes_a_frame() {
 #[test]
 fn a_proper_rotation_of_the_square_lofts_its_twisted_volume() {
     let quarter = [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
-    let top = admitted(&at_z1::<f64>(quarter), Tol::witness())
+    let top = try_rigid(&at_z1::<f64>(quarter), Tol::witness())
         .expect("a quarter turn and a translation are rigid");
     let square = loft_prism_sections().swap_remove(0);
     let tol = Tol::witness();

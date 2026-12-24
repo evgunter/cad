@@ -57,7 +57,7 @@ fn a_mirror_of_the_m7_8_cube_refuses_not_rigid() {
         Tol::witness(),
     )
     .unwrap();
-    match geom_core::test_support::admitted(&mirror, Tol::witness()) {
+    match geom_core::test_support::try_rigid(&mirror, Tol::witness()) {
         Err(geom_core::test_support::NotAdmitted::NotRigid(_)) => {}
         other => panic!("expected NotRigid, got {other:?}"),
     }
