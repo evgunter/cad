@@ -48,3 +48,9 @@ No MAJOR, all findings taken. The one of substance: "does the pair run level" st
 ## 2026-12-24 12:03 UTC — foot seeds' review: a new refusal that ordinary bodies meet
 
 NOT-MERGEABLE-AS-IS, one MAJOR, demonstrated and taken: `BranchUnfound` refuses 33 of 360 discs with a rounded rim that main builds, because the search for the far oval's foot starts at its farthest point. I asked for the ranking to rest on a cleared ball where there is no foot. Also taken: an f64 regression in `edge_join` on eccentric ellipses, and a type of its own for a sought place. The class in both: a certificate made to rest on a search that can fail, or on a bound of the whole carrier where a local one was needed. No document was found that certifies because of this unit.
+
+## 2026-12-24 12:11 UTC — the band reading is in review
+
+PR 10504, frozen at b4c2cdbec1, dual, a concurrent pair. The draw is on `analysis/opus-first/attempts-1224`. The reason for the tier: it changes what the solid's rays count as a crossing, and adds a deciding door.
+
+The row's prediction held on main: a cut whose top face's ray leaves 5 ε beside an edge is refused, and certifies on the branch in one leaf. The part of the row that asks the gap only after the two filters is filed and not built: with the filters logging as today it is worse, and it needs one-sided's door. The alternative was to stack this PR on one-sided; I let it wait, since the reorder is small and the head is ready. The lane goes on with `a-curved-edge-met-in-band-keeps-its-carriers-escalation-beside-the-answer`.
