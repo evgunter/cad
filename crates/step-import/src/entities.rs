@@ -3836,7 +3836,7 @@ mod part_bands {
     #[test]
     fn a_shared_entity_is_read_again_at_the_next_parts_band() {
         let tol = geom_core::Tol::witness();
-        let file = crate::parse::parse_file(include_str!(
+        let file = crate::parse::parse_file(include_bytes!(
             "../tests/fixtures/freecad/twobody_importexport.step"
         ))
         .unwrap();

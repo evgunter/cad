@@ -198,8 +198,9 @@
 //! what the reader is willing to BELIEVE:
 //!
 //! - **Lexical** ([`parse`]): a string literal folded across a raw
-//!   newline at column 72 splices back into one word; CRLF; comments
-//!   inside entity records. `\X2\` control directives stay refused.
+//!   newline at column 72; CRLF; comments inside entity records. A
+//!   string is carried as the file wrote it and never decoded, so a
+//!   control directive (`\X2\`) or a raw byte in a name refuses nothing.
 //! - **Units** ([`units`], [`entities`]): `CONVERSION_BASED_UNIT`
 //!   resolves through the conversion expression THE FILE states —
 //!   inch and degree both, never a table of what an inch is — and the
@@ -956,6 +957,11 @@ impl StepImport {
 /// Imports a Part 21 exchange file (crate docs for subset and
 /// pipeline).
 ///
+/// `file` is the file's bytes, as [`std::fs::read`] gives them: exporters
+/// write names in encodings that they do not state, so a STEP file need
+/// not be UTF-8. A name in any encoding is no obstacle, since the import
+/// reads none.
+///
 /// # Errors
 ///
 /// [`StepImportError`] — malformed syntax, dangling references,
@@ -977,7 +983,16 @@ impl StepImport {
 /// and two faces folded a few ε past the band along a shared edge
 /// (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`).
 pub fn import_step(
-    text: &str,
+    file: impl AsRef<[u8]>,
+    options: &ImportOptions,
+    tol: Tol,
+) -> Result<StepImport, StepImportError> {
+    import_bytes(file.as_ref(), options, tol)
+}
+
+/// [`import_step`], compiled once whatever its caller holds the bytes in.
+fn import_bytes(
+    text: &[u8],
     options: &ImportOptions,
     tol: Tol,
 ) -> Result<StepImport, StepImportError> {

@@ -6,8 +6,10 @@
 //!
 //! Values stay close to the wire: numbers keep their raw token (reals
 //! parse downstream with `str::parse::<f64>`, which round-trips the
-//! writer's printer to identical bits), strings are unescaped, and
-//! typed parameters (`LENGTH_MEASURE(1e-9)`) are their own variant.
+//! writer's printer to identical bits), strings keep the bytes the file
+//! wrote ([`UndecodedString`]), and typed parameters
+//! (`LENGTH_MEASURE(1e-9)`) are their own variant. The file is bytes and
+//! need not be UTF-8.
 //! Errors are typed and carry the 1-based line number. A parameter
 //! nested more than [`MAX_NESTING`] lists deep refuses as a syntax
 //! error at the line where it crosses the bound.
@@ -15,6 +17,22 @@
 use std::collections::BTreeMap;
 
 use crate::error::StepImportError;
+
+/// The bytes a file wrote between a string literal's apostrophes,
+/// **undecoded**: `''` is still two apostrophes, a control directive
+/// (`\X\`, `\X2\`, `\X4\`, `\S\`) still its letters, and an exporter's
+/// line fold still a line break.
+///
+/// These bytes are not text. ISO 10303-21 says what the directives mean,
+/// but exporters also write raw bytes outside its basic alphabet in
+/// whatever encoding they were using, and nothing in the file need say
+/// which. So a string's text is asked for where it is wanted, exactly or
+/// with a typed refusal, and a name that cannot be read costs that reader
+/// the name and no one the file. **No reader wants one today** (no
+/// geometry, unit or schema check reads a string), so there is no decoder
+/// here.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct UndecodedString(Vec<u8>);
 
 /// One parsed Part 21 parameter value.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,8 +46,8 @@ pub(crate) enum Value {
     /// A numeric token, kept raw (parsed on demand — integer slots
     /// and real slots read the same token differently).
     Number(String),
-    /// A string literal, unescaped (`''` → `'`, `\\` → `\`).
-    Str(String),
+    /// A string literal, as the file wrote it.
+    Str(UndecodedString),
     /// An enumeration value: `.METRE.` → `METRE`.
     Enum(String),
     /// A parenthesized list.
@@ -87,9 +105,9 @@ struct Cursor<'a> {
 }
 
 impl<'a> Cursor<'a> {
-    fn new(text: &'a str) -> Self {
+    fn new(text: &'a [u8]) -> Self {
         Self {
-            text: text.as_bytes(),
+            text,
             pos: 0,
             line: 1,
         }
@@ -184,86 +202,71 @@ impl<'a> Cursor<'a> {
             .map_err(|_| self.syntax(expected))
     }
 
-    /// A string literal (after the opening `'`): `''` unescapes to
-    /// `'`, `\\` to `\`. Content is the Part 21 basic alphabet only —
-    /// a raw byte outside it, or an undecoded control directive
-    /// (`\S\`, `\X2\…`), refuses typed rather than mangling.
-    ///
-    /// **The match arm below is where the reader's band is decided.**
-    /// The crate states it in exactly two other places — the refusal
-    /// word a caller reads, twenty lines down, and the row that pins
-    /// both bounds (`tests/parser.rs`'s
-    /// `part21_basic_alphabet_bounds_on_the_read_path`). This doc
-    /// names the alphabet without repeating its numbers.
-    ///
-    /// **The band is a DISCLOSED COPY of one rule.** `step_export`'s
-    /// `quoted` is the mirror of this reader on the write path, over
-    /// the same paragraph of the same standard. They are stated
-    /// separately because the two crates share no dependency but the
-    /// kernel, which is no home for a text-format constant
-    /// (`docs/DESIGN.md`'s `## Layering`); the edge that does exist
-    /// is this crate's DEV-dependency on `step-export` for the
-    /// round-trip oracle, which cannot carry a shipped constant. A
-    /// leaf crate below both would be the workspace's own precedent
-    /// (`test-utils`) and is a heavy answer for one range. If Part
-    /// 21's alphabet is ever read differently, both sites move. The
-    /// identical band in `stl`'s `SolidName` is NOT this rule and
-    /// does not move with it (that site says so).
-    ///
-    /// **Wrapped literals (M7-4 Leg A).** ST-Developer folds its output
-    /// at column ~72 wherever it happens to be, including the middle of
-    /// a string, with no continuation character: the record is one
-    /// logical line the writer physically broke. A raw `\n` (or
-    /// `\r\n`) inside a literal is therefore *spliced out* — the two
-    /// halves are one word (`…batt` ⁄ `ery…` is `battery`) — while the
-    /// line counter still advances so later errors keep their true
-    /// line. This is a lexical un-fold, not a decode: no character is
-    /// invented, and every other non-basic byte (a lone `\r`, a raw
-    /// tab, a UTF-8 lead byte) still refuses typed.
-    fn string_body(&mut self) -> Result<String, StepImportError> {
-        let mut out = String::new();
+    /// Steps past the line breaks at the cursor, counting them. An
+    /// exporter folds its output at a column wherever that falls, inside
+    /// a string and inside a directive too, so a break is no character of
+    /// the string.
+    fn skip_folds(&mut self) {
         loop {
-            match self.peek() {
-                Some(b'\'') => {
-                    self.pos += 1;
-                    if self.peek() == Some(b'\'') {
-                        out.push('\'');
-                        self.pos += 1;
+            match (self.peek(), self.text.get(self.pos + 1)) {
+                (Some(b'\n'), _) => self.pos += 1,
+                (Some(b'\r'), Some(b'\n')) => self.pos += 2,
+                _ => return,
+            }
+            self.line += 1;
+        }
+    }
+
+    /// Takes the string's next byte if `wanted` admits it.
+    fn string_byte(&mut self, wanted: impl FnOnce(u8) -> bool) -> bool {
+        self.skip_folds();
+        let taken = self.peek().is_some_and(wanted);
+        self.pos += usize::from(taken);
+        taken
+    }
+
+    /// The rest of a string literal, after its opening `'`: every byte up
+    /// to the `'` that closes it, kept as written ([`UndecodedString`]).
+    ///
+    /// Only what decides where the literal ends is read: `''` is an
+    /// apostrophe, and so is the `'` of `\S\'`, whose directive takes the
+    /// one character after it. The other directives are stepped over
+    /// whole, so that the `\` that ends one is not paired with the `\`
+    /// that opens the next. A `\` that opens none of them is a byte like
+    /// any other.
+    fn string_body(&mut self) -> Result<UndecodedString, StepImportError> {
+        let (start, opened) = (self.pos, self.line);
+        loop {
+            self.skip_folds();
+            let Some(byte) = self.peek() else {
+                return Err(StepImportError::Syntax {
+                    line: opened,
+                    expected: "a terminated string literal (the one opened on this line never \
+                               closes)",
+                });
+            };
+            self.pos += 1;
+            match byte {
+                b'\'' if self.peek() == Some(b'\'') => self.pos += 1,
+                b'\'' => {
+                    return Ok(UndecodedString(self.text[start..self.pos - 1].to_vec()));
+                }
+                b'\\' => {
+                    if self.string_byte(|c| c == b'S') {
+                        if self.string_byte(|c| c == b'\\') {
+                            self.string_byte(|_| true);
+                        }
+                    } else if self.string_byte(|c| c == b'X') {
+                        self.string_byte(|c| matches!(c, b'0' | b'2' | b'4'));
+                        self.string_byte(|c| c == b'\\');
+                    } else if self.string_byte(|c| c == b'P') {
+                        self.string_byte(|c| c.is_ascii_uppercase());
+                        self.string_byte(|c| c == b'\\');
                     } else {
-                        return Ok(out);
+                        self.string_byte(|c| c == b'\\');
                     }
                 }
-                Some(b'\\') if self.text.get(self.pos + 1) == Some(&b'\\') => {
-                    out.push('\\');
-                    self.pos += 2;
-                }
-                Some(b'\\') => {
-                    return Err(self.syntax(
-                        "a doubled backslash (a Part 21 string control directive — \
-                         \\X2\\ / \\X\\ / \\S\\ — is outside the imported subset: \
-                         these encode annotation text the import never consumes, and \
-                         decoding one would put invented characters in a name)",
-                    ));
-                }
-                // The writer's physical fold: spliced out, line counted.
-                Some(b'\r') if self.text.get(self.pos + 1) == Some(&b'\n') => {
-                    self.line += 1;
-                    self.pos += 2;
-                }
-                Some(b'\n') => {
-                    self.line += 1;
-                    self.pos += 1;
-                }
-                Some(c) if (0x20..=0x7E).contains(&c) => {
-                    out.push(c as char);
-                    self.pos += 1;
-                }
-                Some(_) => {
-                    return Err(
-                        self.syntax("a Part 21 basic-alphabet string character (0x20..=0x7E)")
-                    );
-                }
-                None => return Err(self.syntax("a terminated string literal")),
+                _ => {}
             }
         }
     }
@@ -373,7 +376,7 @@ impl<'a> Cursor<'a> {
 }
 
 /// Parses a whole exchange file (module docs).
-pub(crate) fn parse_file(text: &str) -> Result<StepFile, StepImportError> {
+pub(crate) fn parse_file(text: &[u8]) -> Result<StepFile, StepImportError> {
     let mut c = Cursor::new(text);
     c.expect("ISO-10303-21;", "the 'ISO-10303-21;' exchange-file magic")?;
     c.expect("HEADER;", "the HEADER section")?;
@@ -433,7 +436,7 @@ pub(crate) fn parse_file(text: &str) -> Result<StepFile, StepImportError> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::{MAX_NESTING, NESTING_REFUSAL, Value, parse_file};
+    use super::{MAX_NESTING, NESTING_REFUSAL, UndecodedString, Value, parse_file};
     use crate::{ImportOptions, StepImportError, import_step};
     use test_utils::own_thread::on_the_smallest_stack;
 
@@ -507,7 +510,7 @@ mod tests {
                     ),
                     "{shape}: a nesting at the bound is not refused for depth"
                 );
-                let file = parse_file(&text).expect("a nesting at the bound parses");
+                let file = parse_file(text.as_bytes()).expect("a nesting at the bound parses");
                 let records = &file.data[&1].records;
                 let copy = records.clone();
                 assert_eq!(&copy, records, "{shape}: the clone compares equal");
@@ -535,72 +538,78 @@ mod tests {
         format!("ISO-10303-21;\nHEADER;\n{body}\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;")
     }
 
-    /// Leg A: ST-Developer folds a long literal at column ~72 with no
-    /// continuation character. The two halves are one word, and the
-    /// line counter still advances (the `#` after the fold reports
-    /// its true line).
-    #[test]
-    fn a_string_folded_across_a_raw_newline_splices_back_into_one_word() {
-        let file = parse_file(&header_only("FILE_NAME('328 2500mAh batt\nery.step');")).unwrap();
-        assert_eq!(file.header[0].0, "FILE_NAME");
-        assert_eq!(
-            file.header[0].1,
-            [Value::Str("328 2500mAh battery.step".to_owned())]
-        );
+    /// The strings of a header record whose argument list is `args`.
+    fn strings(args: &[u8]) -> Vec<Vec<u8>> {
+        let file = header_only("FILE_NAME(@);");
+        let (before, after) = file.split_once('@').unwrap();
+        let file = parse_file(&[before.as_bytes(), args, after.as_bytes()].concat())
+            .unwrap_or_else(|e| panic!("{}: {}", args.escape_ascii(), e.render()));
+        file.header[0]
+            .1
+            .iter()
+            .map(|value| match value {
+                Value::Str(UndecodedString(bytes)) => bytes.clone(),
+                other => panic!("a string, got {other:?}"),
+            })
+            .collect()
     }
 
-    /// The same fold with NIST's CRLF line endings: `\r\n` is one
-    /// break, not a carriage return inside the word.
+    /// Each literal is kept byte for byte and ends where it ends: the
+    /// string after it is read as its own.
     #[test]
-    fn a_crlf_fold_splices_the_same_way_and_a_lone_cr_still_refuses() {
-        let file = parse_file(&header_only("FILE_NAME('asserted c\r\nonnectivities');")).unwrap();
-        assert_eq!(
-            file.header[0].1,
-            [Value::Str("asserted connectivities".to_owned())]
-        );
-        let lone = parse_file(&header_only("FILE_NAME('asserted c\ronnectivities');"));
-        assert!(
-            lone.unwrap_err()
-                .render()
-                .contains("basic-alphabet string character"),
-            "a lone CR is not a fold — it stays outside the basic alphabet"
-        );
+    fn a_string_is_kept_as_written_and_ends_at_its_own_apostrophe() {
+        for body in [
+            &b""[..],
+            b"o''brien",
+            b"''",
+            br"C:\\parts\\",
+            // A path whose exporter did not double its backslashes.
+            br"C:\parts\",
+            br"\X\E9t\X\E9",
+            br"\X2\30D530A9\X0\",
+            br"\X4\0001F600\X0\",
+            br"\PA\Stra\S\_e",
+            // `\S\'` is one character, whatever stands before it.
+            br"\S\'",
+            br"\S\'''",
+            br"\X2\00E9\X0\\S\'",
+            br"\PA\\S\'",
+            // And `\\` is one too, so these have no directive.
+            br"\\S\\",
+            br"\\S\''",
+            // An exporter's fold, in a word and in a directive.
+            b"328 2500mAh batt\nery.step",
+            b"asserted c\r\nonnectivities",
+            b"\\S\n\\\r\n'",
+            // Latin-1, UTF-8, and Shift-JIS whose last byte is a `\`.
+            b"\xe9t\xe9",
+            "フォ".as_bytes(),
+            b"\x83\\",
+            b"\t\r\x00\x7f",
+        ] {
+            let args = [b"'", body, b"','next'"].concat();
+            assert_eq!(strings(&args), [body, b"next"], "{}", body.escape_ascii());
+        }
     }
 
-    /// The fold does not swallow the line count: an error after two
-    /// folded literals still names the line it is on.
+    /// Every fold counts its line, inside a directive too, so an error
+    /// after one names the line it is on.
     #[test]
     fn folding_advances_the_line_counter() {
-        let err = parse_file(&header_only("FILE_NAME('a\nb');\nFILE_SCHEMA(@);"))
+        let err = parse_file(header_only("FILE_NAME('a\nb\\S\r\n\\\nc');\nX(@);").as_bytes())
             .unwrap_err()
             .render();
-        // Line 1 is the magic, 2 the HEADER keyword, 3 the literal's
-        // first half, 4 its folded tail; the bad record is on 5.
-        assert!(err.contains("line 5"), "got {err}");
+        // The literal opens on line 3 and folds three times.
+        assert!(err.contains("line 7"), "got {err}");
     }
 
     /// Fusion/ST-Developer annotate each argument slot with a comment
     /// inside the record; comments are whitespace at every position.
     #[test]
     fn comments_inside_an_entity_record_are_whitespace() {
-        let file = parse_file(&header_only(
-            "FILE_NAME(\n/* name */ 'x',\n/* stamp */ 'y');",
-        ))
-        .unwrap();
         assert_eq!(
-            file.header[0].1,
-            [Value::Str("x".to_owned()), Value::Str("y".to_owned())]
+            strings(b"\n/* name */ 'x',\n/* stamp */ 'y'"),
+            [&b"x"[..], b"y"]
         );
-    }
-
-    /// `\X2\` stays a typed refusal that names the directive family —
-    /// it encodes annotation text the import never consumes, and
-    /// decoding it would put invented characters in a name.
-    #[test]
-    fn an_x2_control_directive_refuses_typed_naming_the_directive() {
-        let err = parse_file(&header_only(r"FILE_NAME('\X2\30D530A9\X0\');"))
-            .unwrap_err()
-            .render();
-        assert!(err.contains(r"\X2\"), "got {err}");
     }
 }

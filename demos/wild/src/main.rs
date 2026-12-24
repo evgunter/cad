@@ -159,19 +159,19 @@ const WILD_REFUSALS: [(&str, &str); 1] = [(
     "(step_import::Reading::SnapRelation) lies in the band",
 )];
 
-fn fixture_text(rel: &str) -> String {
+fn fixture_file(rel: &str) -> Vec<u8> {
     let path = format!(
         "{}/../../crates/step-import/tests/fixtures/wild/{rel}",
         env!("CARGO_MANIFEST_DIR")
     );
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("reading {path}: {e}"))
+    std::fs::read(&path).unwrap_or_else(|e| panic!("reading {path}: {e}"))
 }
 
 /// Import + tessellate + export one cell; returns its manifest entry.
 fn run_cell(cell: &Cell, outdir: &str, tol: Tol) -> String {
     let name = cell.name;
-    let text = fixture_text(cell.fixture);
-    let import = import_step(&text, &ImportOptions::default(), tol).unwrap_or_else(|e| {
+    let file = fixture_file(cell.fixture);
+    let import = import_step(&file, &ImportOptions::default(), tol).unwrap_or_else(|e| {
         panic!(
             "{name}: {} is a PINNED montage cell and must import; it refused: {e}. \
              The cell set drifted — reconcile WILD_CELLS with the license audit \
@@ -352,7 +352,7 @@ fn main() {
     // The pinned refusal row: still refusing, still the same class.
     println!();
     for (fixture, class) in WILD_REFUSALS {
-        match import_step(&fixture_text(fixture), &ImportOptions::default(), tol) {
+        match import_step(&fixture_file(fixture), &ImportOptions::default(), tol) {
             Err(e) => {
                 let msg = e.render();
                 assert!(

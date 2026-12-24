@@ -329,76 +329,67 @@ fn eps_in_declared_and_overridable() {
     ));
 }
 
-/// The Part 21 basic alphabet the reader admits inside a string
-/// literal, with **both bounds pinned** and the two characters just
-/// outside them.
-///
-/// The verdict is read off the refusal's own `expected` word rather
-/// than off the import succeeding, so the row says which rule
-/// refused: a file that stops for some other reason is a panic here,
-/// not a silent pass.
-///
-/// This band is a disclosed copy of `step_export`'s `quoted`
-/// (`string_body`'s docs say why the two are stated separately); the
-/// mirror row is `export::part21_basic_alphabet_bounds` in
-/// `step-export`. The identical band in `stl`'s `SolidName` is an
-/// INDEPENDENT rule that must not move with these two, and its own
-/// row is `crates/stl/tests/export.rs`'s
-/// `the_acceptance_exports_agree_are_honest_and_are_byte_identical`.
-#[test]
-fn part21_basic_alphabet_bounds_on_the_read_path() {
-    // The exported cube, with the one character under test spliced
-    // into the product name a `PRODUCT` record already carries.
+/// The exported cube, its product name replaced by `name`.
+fn cube_named(name: &[u8]) -> Vec<u8> {
     let base = fixture("cube", "step");
-    assert!(
-        base.contains("PRODUCT('cube', 'cube', '', ("),
-        "the fixture carries the product name this row substitutes into"
-    );
-    let admits = |ch: char| -> bool {
-        let text = base.replacen(
-            "PRODUCT('cube', 'cube'",
-            &format!("PRODUCT('cube{ch}', 'cube{ch}'"),
-            1,
-        );
-        match import_step(&text, &ImportOptions::default(), Tol::witness()) {
-            Ok(_) => true,
-            Err(StepImportError::Syntax {
-                expected: "a Part 21 basic-alphabet string character (0x20..=0x7E)",
-                ..
-            }) => false,
-            Err(other) => panic!(
-                "{ch:?} must either import or refuse as the basic-alphabet syntax row, got {other_at}",
-                other_at = other.render()
-            ),
-        }
+    let (before, after) = base
+        .split_once("PRODUCT('cube', 'cube'")
+        .expect("the fixture carries the product name this row replaces");
+    [
+        before.as_bytes(),
+        b"PRODUCT('",
+        name,
+        b"', '",
+        name,
+        b"'",
+        after.as_bytes(),
+    ]
+    .concat()
+}
+
+/// **A name costs no geometry, whatever encoding it is in.** The cube
+/// under each name is the plain cube, bit for bit. Most of these files
+/// are not UTF-8, which is why the door takes bytes.
+#[test]
+fn a_name_in_any_encoding_leaves_the_geometry_untouched() {
+    let import = |file: &[u8]| -> String {
+        let import = import_step(file, &ImportOptions::default(), Tol::witness())
+            .unwrap_or_else(|e| panic!("{}", e.render()));
+        assert!(matches!(import, StepImport::Solid { .. }), "a solid");
+        format!("{import:?}")
     };
-    for (ch, admissible) in [
-        // The bounds themselves: 0x20 and 0x7E.
-        (' ', true),
-        ('~', true),
-        // The two characters immediately outside them.
-        ('\u{1f}', false),
-        ('\u{7f}', false),
-        // Everything non-ASCII enters as a lead byte outside the
-        // band, so the refusal is on the first byte of the sequence.
-        ('\u{fc}', false),
-        ('\u{2014}', false),
-        ('\u{1f600}', false),
+    let plain = import(fixture("cube", "step").as_bytes());
+    for name in [
+        &br"W\X\FCrfel"[..],
+        br"\X2\7ACB65B94F53\X0\",
+        br"\X4\0001F9CA\X0\",
+        br"W\S\|rfel",
+        // The one directive whose character can be an apostrophe.
+        br"\S\'",
+        b"W\xfcrfel",
+        "立方体".as_bytes(),
+        // Shift-JIS, ending in the byte of a backslash.
+        b"\x83\x5c",
     ] {
-        assert_eq!(
-            admits(ch),
-            admissible,
-            "{ch:?} must be {} inside a Part 21 string literal",
-            if admissible { "read" } else { "refused" }
+        assert!(
+            import(&cube_named(name)) == plain,
+            "{}: the import differs from the plain cube's",
+            name.escape_ascii()
         );
     }
-    // `\n` is the one byte below the band that is NOT refused: the
-    // reader splices out a writer's physical column fold
-    // (`string_body`'s docs), so this asymmetry with the writer —
-    // which refuses `\n` — is deliberate and is pinned here rather
-    // than left to be read as an oversight.
-    assert!(
-        admits('\n'),
-        "a raw newline inside a literal is the ST-Developer fold, spliced out"
-    );
+}
+
+/// A string that never closes refuses at the line that opened it, not at
+/// the end of the file, where the parser finds out.
+#[test]
+fn an_unterminated_string_refuses_at_the_line_that_opened_it() {
+    let file = "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1 = PLANE('caf\u{e9}, #2);\n\
+                ENDSEC;\nEND-ISO-10303-21;\n";
+    match import_step(file, &ImportOptions::default(), Tol::witness()) {
+        Err(StepImportError::Syntax { line, expected }) => {
+            assert_eq!(line, 5, "{expected}");
+            assert!(expected.contains("terminated string"), "{expected}");
+        }
+        other => panic!("expected a syntax refusal, got: {other:?}"),
+    }
 }

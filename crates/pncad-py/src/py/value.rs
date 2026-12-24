@@ -2939,7 +2939,26 @@ impl ImportReport {
     }
 }
 
-/// Parse a STEP text with the kernel's own importer and adopt its
+/// A STEP file as Python holds it: the bytes read from disk, or the `str`
+/// that `step_string` answers.
+#[derive(FromPyObject)]
+pub(crate) enum StepFile {
+    #[pyo3(transparent)]
+    Bytes(pyo3::pybacked::PyBackedBytes),
+    #[pyo3(transparent)]
+    Text(pyo3::pybacked::PyBackedStr),
+}
+
+impl AsRef<[u8]> for StepFile {
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            Self::Bytes(bytes) => bytes,
+            Self::Text(text) => text.as_bytes(),
+        }
+    }
+}
+
+/// Parse a STEP file with the kernel's own importer and adopt its
 /// solid, answering the whole [`ImportReport`]: the body, the gate's
 /// own certificate of it, and the record of what the adoption changed.
 ///
@@ -2958,13 +2977,17 @@ impl ImportReport {
 /// positive is the importer's own `invalid_eps_override` refusal, not
 /// a check restated here.
 ///
+/// `file` is best passed as bytes: a STEP file need not be UTF-8, and
+/// decoding one to a `str` first can fail over a name nobody reads.
+///
 /// Its options are a literal naming every field, held to
 /// `ImportOptions` by the surface census's options roster.
 #[pyfunction]
-#[pyo3(signature = (text, *, eps_in = None))]
+#[pyo3(signature = (file, *, eps_in = None))]
+#[allow(clippy::needless_pass_by_value)] // pyo3 hands an extracted argument over by value
 pub(crate) fn import_step(
     py: Python<'_>,
-    text: &str,
+    file: StepFile,
     eps_in: Option<Length>,
 ) -> PyResult<ImportReport> {
     let tol = Tol::witness();
@@ -2972,7 +2995,7 @@ pub(crate) fn import_step(
     let options = pncad::step_import::ImportOptions {
         eps_in: eps_in.map(|e| e.0.meters()).or(defaults.eps_in),
     };
-    let imported = pncad::step_import::import_step(text, &options, tol);
+    let imported = pncad::step_import::import_step(&file, &options, tol);
     let curve_promotions = imported
         .as_ref()
         .map(pncad::step_import::StepImport::curve_promotions)

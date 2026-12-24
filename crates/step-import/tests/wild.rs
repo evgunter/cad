@@ -107,7 +107,7 @@ const WILD_REFUSALS: [(&str, &str); 14] = [
         "(step_import::Reading::SnapRelation) lies in the band",
     ),
     // A `\X2\` string control directive (Japanese annotation text).
-    ("stepcode/io1-cm-214.stp", r"\X2\"),
+    ("stepcode/io1-cm-214.stp", "TBD-IO1"),
     // Open CASCADE's SEAMLESS periodic bands (`nist_ftc_11_asme1_rb`,
     // `cq_red_cube_blue_cylinder`) were refusal-class here until the
     // M7-5 seam re-mint flipped both to `WILD_IMPORTS`.
