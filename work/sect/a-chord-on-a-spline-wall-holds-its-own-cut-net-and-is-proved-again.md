@@ -2,7 +2,7 @@
 id: a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again
 kind: issue
 title: A chord on a spline wall stores a net of its own and is proved again, since no edge door there reads a component's certificate
-status: dispatched
+status: review
 opened: 2026-12-23
 priority: P1
 cost: M
@@ -43,3 +43,14 @@ the same, since those doors read no component's certificate.
 locus part (limbs 1 to 3 and the wall's image) read from the component's
 certificate, and the crossing angle asked of each edge. Then store
 the whole curve and drop `cut_arc`.
+
+## Built
+
+The doors' result is split. `edge_nurbs::spline_limbs` proves limbs 1 to 3
+through the wall's images, and the certificate holds those images
+(`locus_certificate`, `Prover::Charts`). `edge_nurbs::spline_crossing` asks
+each edge its crossing angle over its own extent, whether its proof is read
+or made (`LocusCertificate::of_spline_edge`). A chord stores the whole
+curve, and `cut_arc` is gone. With it the volume lane reads a side an ulp
+off a knot (`props/quad/trimmed.rs`, `knot_piece`), which such a chord's
+image leaves beside it.

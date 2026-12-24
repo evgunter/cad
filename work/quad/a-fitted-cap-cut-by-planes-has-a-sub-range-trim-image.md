@@ -116,3 +116,13 @@ A boolean that cuts a ring's own edge builds by it: the loft prism less a
 brick in the middle of its flat wall, less a second across the first
 pocket's rim, holds its closed form (`sweep`'s
 `a_pocketed_flat_wall_is_measured_meshed_and_cut_again`).
+
+## 2026-12-24: the chords on a spline wall are stored whole (SECT)
+
+`chord_join::cut_arc` is gone, and the lane reads those chords' images over
+their spans. An image cut at its edge's end leaves the end an ulp off the
+chart's own edge, and the straight side it shares the vertex with then ran
+an ulp across a knot: `composite_piece` charged that side's whole column
+at every round, a floor of 1e-3 to 1e-1 on a volume. A side within its
+end's box of a knot is read up to the knot now (`trimmed.rs`,
+`knot_piece`).
