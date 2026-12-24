@@ -151,8 +151,8 @@ pub enum ChainSideStop {
 ///
 /// - [`Self::past`]: what replaces them has decided, so they are
 ///   superseded: one channel of a piece where the other is decided, a
-///   piece where both its halves are, a window's arm where a narrower
-///   window's is, a copy where another copy reads in;
+///   piece where both its halves are, a window's arm or its way out where
+///   another window's are, a copy where another copy reads in;
 /// - [`Self::in_band`], [`Self::stops`]: the reading ends undecided on
 ///   the first of them.
 ///

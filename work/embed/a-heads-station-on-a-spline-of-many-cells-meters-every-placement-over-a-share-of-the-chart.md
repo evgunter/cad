@@ -81,8 +81,14 @@ a window over a share of it.
 
 `Trim::window_side` (`crates/topo/src/spline_trim.rs`) tries a query's windows
 from the narrowest up and takes the first whose way out is past the band, which
-is all that a window has to be. It is the one place that picks a window for a
-query. The widest one was tried first before, and nearly always taken.
+is all that a window has to be. The widest one was tried first before, and
+nearly always taken. The gap of two loops still takes the widest of the same
+windows (`Trim::meter_about`, `crates/topo/src/spline_trim/loops.rs`), since the
+window's way out caps the gap that it can show.
+
+A narrow window often ends at a knot but for rounding. The part of the next cell
+that it then cuts an ulp wide is read over a thousandth of that cell
+(`Rect::held_wide`): its own control points' differences are rounding.
 
 On the flat net of 200 rows (opt level 1, one 4-core box):
 
@@ -97,6 +103,6 @@ tour (2,320 stations, 2,318 of them on the teapot's vessel) every station is
 placed alike by both orders, in 0.39 s and 0.70 s.
 
 **No body of the tour paid this row's price**: the lily, whose nets have 22
-cells, places two stations, 0.8 ms each before. What stations do cost is a point
-door in space:
+cells, places two stations, 0.8 ms each before. The stations that two faces' distance
+places in space are another matter:
 `a-bracket-against-the-band-places-stations-far-past-it-by-their-points-in-space`.

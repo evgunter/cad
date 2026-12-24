@@ -360,14 +360,7 @@ fn probe_aligned_2() {
 fn aligned(degree: usize) {
     {
         for (n, f) in [(256usize, 0.5), (128, 0.25), (512, 0.0)] {
-            for (a, l) in [
-                (0.0, 1.0),
-                (0.0, 3.0),
-                (0.0, 0.7),
-                (0.0, std::f64::consts::TAU),
-                (0.3, 1.0),
-                (0.1, 2.3),
-            ] {
+            for (a, l) in [(0.0, 0.7), (-1.7, 0.9), (0.2, 5.1), (0.1, 2.3)] {
                 let chart = strip(n, (a, l), degree);
                 let qs: Vec<_> = (n / 5..n / 5 + 24)
                     .map(|k| Rect::point(0.37, a + l * ((k as f64 + f) / n as f64)))
@@ -426,7 +419,7 @@ fn probe_slivers_f64() {
 /// A body at `Interval`, its station's door asked at a cell's middle.
 #[test]
 fn probe_interval_body() {
-    for (a, l) in [(0.0, 1.0), (0.0, 3.0), (0.0, 0.7), (0.1, 2.3)] {
+    for (a, l) in [(0.0, 0.7), (0.1, 2.3), (-1.7, 0.9), (0.2, 5.1)] {
         let n = 256;
         let chart = strip(n, (a, l), 1).fixture_at(lift);
         let (lo, hi) = (a + 0.1 * l, a + 0.9 * l);
@@ -488,7 +481,7 @@ fn probe_seam_cost() {
 /// spaced, its station's door asked at a cell's middle.
 #[test]
 fn probe_f64_body() {
-    for (a, l) in [(0.0, 1.0), (0.0, 0.7), (0.1, 2.3)] {
+    for (a, l) in [(0.0, 0.7), (0.1, 2.3), (-1.7, 0.9), (0.2, 5.1)] {
         let n = 256;
         let chart = strip(n, (a, l), 2);
         let m = n + 2;
@@ -545,4 +538,324 @@ fn chart_knots(n: usize, (a, l): (f64, f64)) -> Vec<f64> {
     kv.extend((1..n).map(|i| a + l * (i as f64 / n as f64)));
     kv.extend(vec![a + l; 3]);
     kv
+}
+
+fn say(r: &Reading) -> &'static str {
+    match r {
+        Reading::OffCarrier => "OffCarrier",
+        Reading::In(_) => "In",
+        Reading::Out => "Out",
+        Reading::Unsettled(None) => "Unsettled",
+        Reading::Unsettled(Some(_)) => "UnsettledInBand",
+    }
+}
+
+/// A point in space near a side of the chart that is a point, on a face that
+/// holds that side and on one that stops short of it.
+#[test]
+fn probe_pole_body() {
+    for high in [true, false] {
+        let (o, a, b) = (
+            Point3::new(0.0, 1.0, 0.0),
+            Point3::new(-1.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+        );
+        // The pole at the high end of `v`, or the low.
+        let control = if high {
+            vec![a, o, b, o]
+        } else {
+            vec![o, b, o, a]
+        };
+        let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let chart = NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap();
+        let round = if high {
+            [(0.0, 1.0), (0.0, 0.1), (0.9, 0.1), (0.9, 1.0)]
+        } else {
+            [(0.9, 0.0), (0.9, 0.9), (0.0, 0.9), (0.0, 0.0)]
+        };
+        let holds = sheet_round_a_point(&chart, &round);
+        let short = sheet(&chart, &rect((0.1, 0.9), (0.1, 0.9)));
+        for (what, (body, face)) in [("holding the pole", &holds), ("short of it", &short)] {
+            for d in [1e-1, 1e-2, 2e-3, 9e-4, 3e-4, 1e-4, 1e-5, 1e-6, 1e-7] {
+                let q = chart.eval(0.37, if high { 1.0 - d } else { d });
+                let r = [0, 1, 2, 3]
+                    .map(|o| say(&in_order(o, || read(body, *face, &chart, q, band()))));
+                let door = [0, 1].map(|o| {
+                    in_order(o, || {
+                        format!("{:.40?}", curved_face_placement(body, *face, q, band()))
+                    })
+                });
+                println!(
+                    "pole high {high}, face {what}, {d:e} m off: [unit, base, past fixed, thin] {r:?}; door differs {}",
+                    door[0].get(..24) != door[1].get(..24)
+                );
+            }
+        }
+    }
+}
+
+fn dice(seed: u64) -> impl FnMut() -> f64 {
+    let mut s = seed;
+    move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+/// Strips whose cells are of very unequal widths, their domain wherever,
+/// asked at places whose windows end about a knot, and at random.
+fn unequal(degree: usize) {
+    let mut r = dice(0x1234_5678_9abc_def1 + degree as u64);
+    for least in [1e-3, 1e-6, 1e-9, 1e-11] {
+        let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
+        let mut reads = [0u64; 2];
+        for _ in 0..4 {
+            let n = 6 + (r() * 20.0) as usize;
+            let (a, l) = (r() - 0.5, 0.2 + 3.0 * r());
+            let w: Vec<f64> = (0..n).map(|_| f64::powf(least, r())).collect();
+            let sum: f64 = w.iter().sum();
+            let mut at = 0.0;
+            let mut inner = Vec::new();
+            for x in &w[..n - 1] {
+                at += x / sum;
+                inner.push(a + l * at);
+            }
+            let mut kv = vec![a; degree + 1];
+            kv.extend(&inner);
+            kv.extend(vec![a + l; degree + 1]);
+            let m = n + degree;
+            let control: Vec<_> = [-1.0, 1.0]
+                .into_iter()
+                .flat_map(|x| {
+                    let kv = &kv;
+                    (0..m).map(move |i| {
+                        let y = kv[i + 1..=i + degree].iter().sum::<f64>() / degree as f64;
+                        Point3::new(x, y, 0.1 * (3.0 * y).sin())
+                    })
+                })
+                .collect();
+            let Ok(knots) = KnotVector::clamped(kv, degree) else {
+                continue;
+            };
+            let chart = NurbsSurface::new(
+                KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                knots,
+                control,
+                vec![1.0; 2 * m],
+            )
+            .unwrap();
+            let mut vs = Vec::new();
+            for k in &inner {
+                for side in [-1.0, 1.0] {
+                    let v: f64 = k + side * l / 512.0;
+                    vs.extend([v.next_down(), v, v.next_up()]);
+                }
+            }
+            vs.extend((0..30).map(|_| a + l * r()));
+            vs.retain(|v| *v > a && *v < a + l);
+            let cells = bezier_cells(&chart).unwrap();
+            let wide = bezier_cells(&chart.fixture_at(lift)).unwrap();
+            let (plain, held) = (
+                strip_square::<f64>((a, l)),
+                strip_square::<Interval>((a, l)),
+            );
+            for v in vs {
+                let q = Rect::point(0.37, v);
+                let f = [0, 1]
+                    .map(|o| cells_read_by(|| in_order(o, || plain.place(&cells, q, band()))));
+                let i = [0, 1].map(|o| in_order(o, || held.place(&wide, q, band())));
+                reads[0] += f[0].1;
+                reads[1] += f[1].1;
+                let same = |x: &Side, y: &Side| kind(x) == kind(y);
+                if same(&f[0].0, &f[1].0) && same(&i[0], &i[1]) {
+                    *kinds.entry("same".into()).or_default() += 1;
+                } else {
+                    let k = format!(
+                        "f64 {}<-{} Interval {}<-{}",
+                        kind(&f[0].0),
+                        kind(&f[1].0),
+                        kind(&i[0]),
+                        kind(&i[1])
+                    );
+                    *kinds.entry(k).or_default() += 1;
+                }
+            }
+        }
+        println!("unequal degree {degree} least {least:e}: unit<-base {kinds:?}; cells {reads:?}");
+    }
+}
+
+#[test]
+fn probe_unequal_1() {
+    unequal(1);
+}
+#[test]
+fn probe_unequal_2() {
+    unequal(2);
+}
+#[test]
+fn probe_unequal_3() {
+    unequal(3);
+}
+
+/// Pinched, skewed charts, open and closed in `u`: how the undecided answers
+/// of the unit, its base and the unit going on past a fixed way differ.
+fn margins(closed: bool, high: bool) {
+    let mut r = dice(0x9e37_79b9_7f4a_7c15);
+    for scale in [1e-3, 300.0 * band().escalate()] {
+        let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
+        let mut reads = [0u64; 3];
+        for _ in 0..40 {
+            let n = 3 + (r() * 12.0) as usize;
+            let skew = r();
+            let control = (0..2 * (n + 1))
+                .map(|i| {
+                    let (side, k) = (i / (n + 1), i % (n + 1));
+                    let t = k as f64 / n as f64;
+                    let w = if k == if high { n } else { 0 } {
+                        0.0
+                    } else {
+                        1.0
+                    };
+                    let x = (side as f64 - 0.5) * w + skew * t;
+                    Point3::new(
+                        x * scale,
+                        (t + 0.3 * r() / n as f64) * scale,
+                        0.2 * r() / n as f64 * scale,
+                    )
+                })
+                .collect();
+            let chart = NurbsSurface::new(
+                KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                chart_v(n),
+                control,
+                vec![1.0; 2 * (n + 1)],
+            )
+            .unwrap();
+            let cells = bezier_cells(&chart).unwrap();
+            let trim = square::<f64>(0.1, 0.9, 0.0, closed.then_some(1.0));
+            for j in 0..60 {
+                let u = if j % 3 == 0 {
+                    r() * 40.0 * band().escalate() / scale
+                } else {
+                    r()
+                };
+                // A point, and a cell of the walk's.
+                let s = if j % 2 == 0 {
+                    0.0
+                } else {
+                    0.5f64.powf(4.0 + 16.0 * r())
+                };
+                let v = r();
+                let q = Rect {
+                    u: (u, u + s),
+                    v: (v, v + s),
+                };
+                let got = [0, 1, 2]
+                    .map(|o| cells_read_by(|| in_order(o, || trim.place(&cells, q, band()))));
+                for k in 0..3 {
+                    reads[k] += got[k].1;
+                }
+                let k = got.each_ref().map(|g| kind(&g.0));
+                if k[0] != k[1] || k[0] != k[2] {
+                    *kinds.entry(format!("{k:?}")).or_default() += 1;
+                }
+            }
+        }
+        println!(
+            "margins closed {closed} pole high {high} scale {scale:e}: of 2400, [unit, base, past fixed] {kinds:?}; cells {reads:?}"
+        );
+    }
+}
+
+#[test]
+fn probe_margins_open() {
+    margins(false, true);
+    margins(false, false);
+}
+#[test]
+fn probe_margins_closed() {
+    margins(true, true);
+    margins(true, false);
+}
+
+/// [`probe_aligned_1`] at degree 3.
+#[test]
+fn probe_aligned_3() {
+    aligned(3);
+}
+
+/// The triangle of [`probe_pole_body`], its pole at `v = 1` or `v = 0`.
+fn triangle(high: bool) -> NurbsSurface<f64> {
+    let (o, a, b) = (
+        Point3::new(0.0, 1.0, 0.0),
+        Point3::new(-1.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+    );
+    let control = if high {
+        vec![a, o, b, o]
+    } else {
+        vec![o, b, o, a]
+    };
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap()
+}
+
+/// The carrier walk's own cells beside a pole, placed one by one.
+#[test]
+fn probe_pole_cells() {
+    for high in [true, false] {
+        let cells = bezier_cells(&triangle(high)).unwrap();
+        let trim = square::<f64>(0.1, 0.9, 0.0, None);
+        for k in [8, 9, 10, 11, 12, 14, 17, 20] {
+            let s = 0.5f64.powi(k);
+            // The second cell from the pole, `s` off it.
+            let v = if high {
+                (1.0 - 2.0 * s, 1.0 - s)
+            } else {
+                (s, 2.0 * s)
+            };
+            let q = Rect {
+                u: (0.375, 0.375 + s),
+                v,
+            };
+            let r = [0, 1, 3].map(|o| kind(&in_order(o, || trim.place(&cells, q, band()))));
+            println!("pole high {high}, a cell of 2^-{k} as far off: [unit, base, thin] {r:?}");
+        }
+    }
+}
+
+/// One point in space beside a pole, one order: `PROBE_POLE=high,depth,order`.
+#[test]
+fn probe_pole_one() {
+    let Ok(ask) = std::env::var("PROBE_POLE") else {
+        return;
+    };
+    let ask: Vec<f64> = ask.split(',').map(|x| x.parse().unwrap()).collect();
+    let high = ask[0] == 1.0;
+    let chart = triangle(high);
+    let (body, face) = sheet(&chart, &rect((0.1, 0.9), (0.1, 0.9)));
+    let q = chart.eval(0.37, if high { 1.0 - ask[1] } else { ask[1] });
+    let from = std::time::Instant::now();
+    let r = in_order(ask[2] as u8, || read(&body, face, &chart, q, band()));
+    println!(
+        "pole {ask:?} short face: {} in {:?}",
+        say(&r),
+        from.elapsed()
+    );
+    let round = if high {
+        [(0.0, 1.0), (0.0, 0.1), (0.9, 0.1), (0.9, 1.0)]
+    } else {
+        [(0.9, 0.0), (0.9, 0.9), (0.0, 0.9), (0.0, 0.0)]
+    };
+    let (body, face) = sheet_round_a_point(&chart, &round);
+    let from = std::time::Instant::now();
+    let r = in_order(ask[2] as u8, || read(&body, face, &chart, q, band()));
+    println!(
+        "pole {ask:?} face to the pole: {} in {:?}",
+        say(&r),
+        from.elapsed()
+    );
 }

@@ -148,6 +148,23 @@ impl Rect {
         (u.0 < u.1 && v.0 < v.1).then_some(Self { u, v })
     }
 
+    /// The part `self` of the cell `of`, widened inside it to at least a
+    /// [`THIN`]th of each side. A window that ends an ulp past a knot cuts the
+    /// next cell that thin, and the difference of two control points an ulp
+    /// apart is rounding and no speed. The least speed over a larger part is no
+    /// greater, so an arm read over it holds on `self`.
+    fn held_wide(self, of: Self) -> Self {
+        let wide = |(lo, hi): (f64, f64), (r0, r1): (f64, f64)| {
+            let least = (r1 - r0) / THIN;
+            let lo = lo.min(r1 - least).max(r0);
+            (lo, hi.max(lo + least).min(r1))
+        };
+        Self {
+            u: wide(self.u, of.u),
+            v: wide(self.v, of.v),
+        }
+    }
+
     fn shifted(self, du: f64, dv: f64) -> Self {
         Self {
             u: (self.u.0 + du, self.u.1 + du),
@@ -155,6 +172,12 @@ impl Rect {
         }
     }
 }
+
+/// The share of a cell a part of it is read over, at the least
+/// ([`Rect::held_wide`]): a choice, wide enough that a control point's
+/// rounding is no part of the difference of two, and narrow enough that a
+/// speed hardly turns across it.
+const THIN: f64 = 1024.0;
 
 /// Where [`Patch::split`] cuts a cell: its halving, a constant the type
 /// says, or a ratio of the cell's own differences, a place the cut
@@ -2321,7 +2344,12 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// over: its arms, read off the cells at the window's place in the
     /// chart, then its way out, then the copies (`copies`) or `q` alone. It is
     /// the narrowest of [`Self::windows`] whose way out is past the band, which
-    /// is all that a window has to be: every query's is picked here.
+    /// is all that a window has to be, and it reads the fewest cells. The gap
+    /// of two loops takes the widest of the same windows ([`loops`]'s
+    /// `meter_about`): a way shown between them is no longer than the window's
+    /// way out. A ring on an analytic chart takes the widest first too
+    /// (`pcurves_rings`' `Ring::side`), whose arms are closed forms and cost
+    /// the same over any window.
     /// `clear` is what a piece, and the way out, is decided clear at, and
     /// `chart` what the arms are gated at ([`ChartBands`]).
     fn read_window(&self, cells: &[Patch<S>], at: Rect, bands: (Band, Band), copies: bool) -> Side {
@@ -2358,9 +2386,12 @@ impl<S: Decide<Value = S>> Trim<S> {
             return self.window_side_before(cells, at, q, reach, (chart, clear), copies);
         }
         #[cfg(test)]
-        let go_on = probe::order() == 2 || probe::mutant("break-continues");
+        let (go_on, stop_at_arms) = (
+            probe::order() == 2 || probe::mutant("fixed-continues"),
+            (probe::mutant("arms-break") || probe::mutant("pair")),
+        );
         #[cfg(not(test))]
-        let go_on = false;
+        let (go_on, stop_at_arms) = (false, false);
         let mut pending = Pending::default();
         // The narrowest first, since each reads the cells it overlaps.
         for window in self.windows(q, reach).rev() {
@@ -2371,11 +2402,10 @@ impl<S: Decide<Value = S>> Trim<S> {
                 || window_arms(cells, window.shifted(ou, ov), chart),
                 |arms| arms.as_ref().err().copied().flatten(),
             );
-            // A wider window holds this one, and its arms are no longer.
             let arms = match arms {
                 Ok(arms) => arms,
-                Err(_) if go_on => continue,
-                Err(_) => break,
+                Err(_) if stop_at_arms => break,
+                Err(_) => continue,
             };
             // A path from `q` out of the window is at least the window's
             // way out long, so every piece's clearance is at most that:
@@ -2383,7 +2413,7 @@ impl<S: Decide<Value = S>> Trim<S> {
             // longer way out, and is asked only where this one's is not.
             let out = pending.read(
                 || self.exits_clear(q, window, arms, clear),
-                |out| out.err().flatten(),
+                |out| out.err().and_then(|short| short.in_band),
             );
             #[cfg(test)]
             let out = if probe::mutant("no-way-out") {
@@ -2391,14 +2421,15 @@ impl<S: Decide<Value = S>> Trim<S> {
             } else {
                 out
             };
-            if out.is_err() {
-                continue;
-            }
             #[cfg(test)]
-            if probe::mutant("no-past") {
+            if out.is_ok() && probe::mutant("no-past") {
                 drop(core::mem::take(&mut pending));
             }
-            pending.past();
+            match out {
+                Ok(()) => pending.past(),
+                Err(Short { fixed: true, .. }) if !go_on => break,
+                Err(_) => continue,
+            }
             return if copies {
                 self.copies(at, arms, clear)
             } else {
@@ -2432,8 +2463,11 @@ impl<S: Decide<Value = S>> Trim<S> {
             let Ok(arms) = arms else { continue };
             match self.exits_clear(q, window, arms, clear) {
                 Ok(()) => pending.past(),
-                Err(None) => return pending.stops(ChainSideStop::NoWindow),
-                Err(Some(diag)) => {
+                Err(Short { in_band: None, .. }) => return pending.stops(ChainSideStop::NoWindow),
+                Err(Short {
+                    in_band: Some(diag),
+                    ..
+                }) => {
                     pending.past();
                     return Side::Near(ChainSideUnread::InBand(diag));
                 }
@@ -2478,10 +2512,10 @@ impl<S: Decide<Value = S>> Trim<S> {
     }
 
     /// The ways from `q` out of `window`, a window of [`Self::windows`]:
-    /// each side's room and the channel it runs along. A side on an open
-    /// channel's own domain end is no way out; one on a closed channel's
-    /// is.
-    fn ways_out(&self, q: Rect, window: Rect) -> impl Iterator<Item = (f64, Channel)> {
+    /// each side's room, the channel it runs along, and whether the side is
+    /// the domain's own end, which no wider window has further off. Such an
+    /// end is no way out on an open channel, and one on a closed channel.
+    fn ways_out(&self, q: Rect, window: Rect) -> impl Iterator<Item = (f64, Channel, bool)> {
         let periods = self.period_values();
         #[allow(clippy::float_cmp)] // the clip left the window on the domain's own side
         [
@@ -2491,23 +2525,33 @@ impl<S: Decide<Value = S>> Trim<S> {
             (window.v.1, self.domain.v.1, window.v.1 - q.v.1, Channel::V),
         ]
         .into_iter()
-        .filter(move |&(side, end, _, channel)| {
-            side != end || periods[usize::from(channel == Channel::V)].is_some()
+        .map(|(side, end, room, channel)| (room.max(0.0), channel, side == end))
+        .filter(move |&(_, channel, at_end)| {
+            !at_end || periods[usize::from(channel == Channel::V)].is_some()
         })
-        .map(|(_, _, room, channel)| (room.max(0.0), channel))
     }
 
     /// Whether every way from `q` out of `window` ([`Self::ways_out`]) is
     /// decided longer than the band along the chart, metered by its
-    /// channel's arm. `Err` with the in-band side, if any.
+    /// channel's arm. The ways that no wider window lengthens are read first,
+    /// so where one of them is short the answer says so.
     fn exits_clear<T: Decide>(
         &self,
         q: Rect,
         window: Rect,
         (au, av): (InfSpeed<T>, InfSpeed<T>),
         band: Band,
-    ) -> Result<(), Option<Indeterminate>> {
-        for (room, channel) in self.ways_out(q, window) {
+    ) -> Result<(), Short> {
+        let mut ways: Vec<_> = self.ways_out(q, window).collect();
+        #[cfg(test)]
+        let sorted = probe::order() != 1;
+        #[cfg(not(test))]
+        let sorted = true;
+        if sorted {
+            ways.sort_by_key(|&(_, _, fixed)| !fixed);
+        }
+        for (room, channel, fixed) in ways {
+            let short = |in_band| Short { in_band, fixed };
             let arm = match channel {
                 Channel::U => au,
                 Channel::V => av,
@@ -2518,8 +2562,8 @@ impl<S: Decide<Value = S>> Trim<S> {
                 band,
             ) {
                 Ok(Sign::Positive) => {}
-                Ok(_) => return Err(None),
-                Err(diag) => return Err(Some(diag.erased())),
+                Ok(_) => return Err(short(None)),
+                Err(diag) => return Err(short(Some(diag.erased()))),
             }
         }
         Ok(())
@@ -2585,6 +2629,17 @@ impl<S: Decide<Value = S>> Trim<S> {
             band,
         )
     }
+}
+
+/// A way out of a query's window that is not decided past the band
+/// ([`Trim::exits_clear`]).
+#[derive(Clone, Copy, Debug)]
+struct Short {
+    /// Its length's decision, where that is in band.
+    in_band: Option<Indeterminate>,
+    /// Whether it ends at the domain's own end, so that no wider window's is
+    /// longer.
+    fixed: bool,
 }
 
 /// **What a chart point of a spline face is placed at**: two questions,
@@ -2809,6 +2864,16 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
         };
         #[cfg(test)]
         probe::cell_read();
+        #[cfg(test)]
+        let thin =
+            matches!(probe::order(), 1 | 3) || (probe::mutant("thin") || probe::mutant("pair"));
+        #[cfg(not(test))]
+        let thin = false;
+        let part = if thin {
+            part
+        } else {
+            part.held_wide(cell.rect)
+        };
         let surface = cell.restricted(part).surface().ok_or(None)?;
         let floor = |x: T| {
             x.structure_ends()
@@ -2839,8 +2904,9 @@ pub(crate) mod probe {
         static ORDER: Cell<u8> = const { Cell::new(0) };
     }
 
-    /// 0 the unit's order, 1 its base's, 2 the unit's going on past a window
-    /// with no arms at all.
+    /// 0 the unit's order, 1 its base's (no part widened), 2 the unit's going
+    /// on past a way out that is the domain's own end, 3 the unit's with no
+    /// part widened.
     pub(crate) fn order() -> u8 {
         ORDER.with(Cell::get)
     }
