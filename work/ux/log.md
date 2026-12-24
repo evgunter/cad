@@ -4806,3 +4806,11 @@ review, and my own read of the fixes and of the merge with PR 10323).
   other key weighed was a type, which the `bit-identity-punning` gate refuses.
 - `a-space-named-in-text-says-its-body-by-kind-alone` (P1) goes to the same lane,
   `ux/space-said`.
+- **From EMBEDGATE, 2026-12-24:** filed
+  `main-red-a-try-builds-exactly-where-the-door-does-costs-three-seconds-in-the-fast-set`
+  (P1): a test of PR 10309 is over the fast set's cost bar, and reds the kernel
+  job of any PR that runs sweep's library tests.
+
+**2026-12-24 10:22Z. A test of ours made other programs' kernel jobs red** (PR 10546, my own read; found by EMBEDGATE). A new test in `src` was never timed alone before PR 10309 landed on local evidence. **Before a landing that skips the hosted run, time each new test alone** (`scripts/fast_set_alone.py`): the cost bar is a hosted check that no local step stands in for.
+
+**2026-12-24 10:27Z. And another** (PR 10549, my own read). PR 10309 renamed a slow test and left its old name in `.config/nextest.toml`, so 36 s ran in the fast set and the entry was dead. **A landing on local evidence runs the two hosted checks of the test lists as well**: `scripts/check-fast-set-times.py` on the run's report, and the slow set's names against the source.
