@@ -7,7 +7,7 @@ opened: 2026-12-24
 closed: 2026-12-24
 priority: P0
 cost: M
-refs: [row-raised-bands-cost-grows-with-the-band-spread, the-chart-lanes-cone-lattice-has-no-cap-on-columns-times-rows, a-trim-image-an-ulp-past-its-walls-domain-grows-the-cell-candidates-without-bound]
+refs: [row-raised-bands-cost-grows-with-the-band-spread, a-trim-image-an-ulp-past-its-walls-domain-grows-the-cell-candidates-without-bound]
 ---
 
 Found by the reviews of PRs 10281, 10291 and 10365, and older than all three.
@@ -29,8 +29,11 @@ axis's count was under `sizing::MAX_COUNT` and nothing capped their product.
 
 **The fix.** A strip that the trim leaves past a cut has no say in the plane
 while its one row is under the clearance share of the row beside it
-(`nurbs_cert::is_trim_strip`), and a lattice's points are capped before they are
-made (`sizing::capped_product`), on the spline and the analytic arms.
+(`nurbs_cert::is_trim_strip`), and its nodes, which lie on the cut, keep the
+clearance of the band beside it (`nurbs_cert::BandSchedule::clearing_step`): in
+a clearance of its own height it laid them a rounding under the rim, and at 7/16
+28 of the wall's triangles faced into the body. A spline wall's lattice is
+capped before it is made (`sizing::capped_product`).
 
 A thin band *between* two others, from two knots close together, still counts:
 that is `row-raised-bands-cost-grows-with-the-band-spread`, which now refuses

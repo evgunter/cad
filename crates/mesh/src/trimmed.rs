@@ -232,7 +232,9 @@
 //!   realized column step and its row's gap, the smaller of the two
 //!   beside it where the rows are graded (the cone's); its band's on a
 //!   spline chart, where a node on a cut line is laid by each band
-//!   beside it at that band's steps.
+//!   beside it at that band's steps, and a strip that the trim leaves
+//!   past a cut reads its neighbour's
+//!   ([`crate::nurbs_cert::BandSchedule::clearing_step`]).
 //! - **Every loop is read**, a ring's sides as the outer loop's. A
 //!   period seam the loop runs along and a singular row
 //!   ([`singular_row_shape`]) are sides of the polygon like any other:
@@ -732,7 +734,7 @@ pub(crate) fn tessellate_trimmed(
                 None => rows,
             };
             (
-                lattice_candidates(&columns, column_step, (v0, v1), &rows)?,
+                lattice_candidates(&columns, column_step, (v0, v1), &rows),
                 None,
                 // The cone's CDT runs in its development and reads no
                 // metric; every other arm's rows are uniform, one fewer
@@ -3066,19 +3068,8 @@ fn lattice_columns(
 /// With no column (or no row) the other axis' computed count is dropped
 /// (issue 685): the candidates are seeds, and the per-triangle
 /// certificate is the stated guarantee.
-///
-/// # Errors
-///
-/// [`TessellateError::ResolutionOverflow`] where the lattice's points pass
-/// the cap ([`crate::sizing::capped_product`]).
-fn lattice_candidates(
-    columns: &[f64],
-    hu: f64,
-    v: (f64, f64),
-    rows: &[f64],
-) -> Result<Vec<Node>, TessellateError> {
-    let points = crate::sizing::capped_product([(columns.len(), rows.len())].into_iter())?;
-    let mut cand = Vec::with_capacity(points);
+fn lattice_candidates(columns: &[f64], hu: f64, v: (f64, f64), rows: &[f64]) -> Vec<Node> {
+    let mut cand = Vec::new();
     for (k, &vv) in rows.iter().enumerate() {
         // A row's own step: the smaller of its gaps to the lines beside
         // it, the box's ends among them. Uniform rows have one gap; the
@@ -3099,7 +3090,7 @@ fn lattice_candidates(
         }
     }
     sort_nodes(&mut cand);
-    Ok(cand)
+    cand
 }
 
 /// The NURBS lane's interior grid candidates: a **per-v-band
@@ -3144,7 +3135,7 @@ fn per_cell_candidates(
     let schedule = grid.band_schedule(u, v, budget)?;
     let mut cand: Vec<Node> = Vec::with_capacity(schedule.nodes);
     stats.metric = schedule.metric;
-    for b in schedule.bands {
+    for (k, b) in schedule.bands.iter().enumerate() {
         stats.grid_cells += b.nuc * b.nvc;
         stats.bands += 1;
         stats.cap_bands += usize::from(b.cap);
@@ -3172,10 +3163,9 @@ fn per_cell_candidates(
                 }
             }
         };
-        // The band's own steps: a node on a cut line is laid by each
-        // band beside it, at that band's.
-        #[allow(clippy::cast_precision_loss)]
-        let step = (du / b.nuc as f64, (b.vb - b.va) / b.nvc as f64);
+        // A node on a cut line is laid by each band beside it, at that
+        // band's steps.
+        let step = schedule.clearing_step(k, du);
         for j in 0..=b.nvc {
             let vv = at(b.va, b.vb, j, b.nvc);
             if !(vv > v.0 && vv < v.1) {
@@ -3228,7 +3218,9 @@ struct ScheduleStats {
 /// - on a spline chart, its band's steps. A location on a cut line that
 ///   two bands lay is two nodes, one at each band's steps, and it is laid
 ///   only where both clear ([`lay`]): the box that counts is the larger
-///   on each axis;
+///   on each axis. A strip that the trim leaves past a cut lays its nodes
+///   at the steps of the band beside it, where those are the larger
+///   ([`crate::nurbs_cert::BandSchedule::clearing_step`]);
 /// - a crease's own node on a grid line is laid by each band that lays
 ///   that line, at that band's steps, under the same rule
 ///   ([`Creases::cut_candidates`]).
@@ -6468,23 +6460,30 @@ pub(super) mod tests {
         t0 <= t1
     }
 
-    /// **An analytic arm's lattice is held to the cap by its points**: 5000
-    /// columns and 5000 rows are each under it, and their 25 million points
-    /// refuse before one is laid.
+    /// **A crease lattice is held to the cap by its points**: 4200 creases
+    /// and 4200 lines across them are each under it, and their 17.6 million
+    /// points refuse before one is laid.
     ///
-    /// *Breaks if* only each axis is capped.
+    /// *Breaks if* only the lattice before its creases is capped.
     #[test]
-    fn an_analytic_lattice_past_the_cap_refuses_by_its_points() {
-        let lines: Vec<f64> = (0..5000).map(f64::from).collect();
-        match super::lattice_candidates(&lines, 1.0, (-1.0, 5000.0), &lines) {
-            Err(TessellateError::ResolutionOverflow { count }) => assert_eq!(count, 2.5e7),
-            other => panic!(
-                "expected ResolutionOverflow, got {:?}",
-                other.map(|n| n.len())
-            ),
+    fn a_crease_lattice_past_the_cap_refuses_by_its_points() {
+        let node = |i: i32| Node {
+            u: 0.5,
+            v: f64::from(i) / 4200.0,
+            step: (1.0, 1.0),
+            on_crease: false,
+        };
+        let at: Vec<f64> = (0..4200).map(|i| f64::from(i) / 4200.0).collect();
+        let mut nodes: Vec<Node> = (0..4200).map(node).collect();
+        match creases(0, &at).cut_candidates(&mut nodes) {
+            Err(TessellateError::ResolutionOverflow { count }) => {
+                assert_eq!(count, 4200.0 * 4200.0 + 4200.0);
+            }
+            other => panic!("expected ResolutionOverflow, got {other:?}"),
         }
-        let laid = super::lattice_candidates(&lines[..9], 1.0, (-1.0, 5000.0), &lines);
-        assert_eq!(laid.unwrap().len(), 45_000);
+        assert_eq!(nodes.len(), 4200, "none is laid");
+        creases(0, &at[..9]).cut_candidates(&mut nodes).unwrap();
+        assert_eq!(nodes.len(), 42_000);
     }
 
     /// **A node is laid exactly where its box meets no side of any loop**
@@ -6508,7 +6507,7 @@ pub(super) mod tests {
         let rows: Vec<f64> = (1..23).map(|j| 3.0 * (j as f64 / 23.0)).collect();
         #[allow(clippy::cast_precision_loss)]
         let columns: Vec<f64> = (1..37).map(|i| 4.0 * (i as f64 / 37.0)).collect();
-        let nodes = super::lattice_candidates(&columns, 4.0 / 37.0, (0.0, 3.0), &rows).unwrap();
+        let nodes = super::lattice_candidates(&columns, 4.0 / 37.0, (0.0, 3.0), &rows);
         let plane = super::CdtPlane::Lattice { metric: 1.0 };
         let mut before: Option<Vec<(f64, f64)>> = None;
         let shipped = super::BOUNDARY_CLEARANCE;
@@ -7441,7 +7440,7 @@ pub(super) mod tests {
             if tightest < 0.5 * step {
                 tighter += 1;
             }
-            let nodes = super::lattice_candidates(&columns, step, (0.0, 1.0), &[0.5]).unwrap();
+            let nodes = super::lattice_candidates(&columns, step, (0.0, 1.0), &[0.5]);
             assert!(
                 nodes.iter().all(|n| n.step.0 == d.step),
                 "{fk:?}: each node's box"

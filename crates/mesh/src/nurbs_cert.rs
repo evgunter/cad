@@ -739,14 +739,21 @@ pub(crate) struct BandCounts {
     /// ([`NurbsFaceBound::split_steps`]) — the budget meter's
     /// constraint-activity indicator, A-cap kind.
     pub cap: bool,
+    /// A strip that the trim leaves past a cut ([`is_trim_strip`]).
+    pub strip: bool,
 }
 
 impl BandCounts {
     /// The band's realized parameter aspect `s_u/s_v` over a trim box
     /// `du` wide: post-`ceil` spacings, the lattice that exists.
-    #[allow(clippy::cast_precision_loss)]
     pub(crate) fn aspect(&self, du: f64) -> f64 {
-        (du / self.nuc as f64) / self.row()
+        self.column(du) / self.row()
+    }
+
+    /// The band's realized column step `s_u` over a trim box `du` wide.
+    #[allow(clippy::cast_precision_loss)]
+    fn column(&self, du: f64) -> f64 {
+        du / self.nuc as f64
     }
 
     /// The band's realized row step `s_v`.
@@ -828,30 +835,66 @@ pub(crate) struct BandSchedule {
     pub nodes: usize,
 }
 
-/// **Whether band `i` is a strip that the trim leaves past a cut**: the
-/// first or the last of `bands`, one row high, that row under
-/// [`BOUNDARY_CLEARANCE`](crate::trimmed::BOUNDARY_CLEARANCE) of the row
-/// step of the band beside it. The share is the clearance's because the
-/// lattice already reads such a strip as no row of its own: a node on the
-/// cut stands within the neighbour's clearance of a trim edge that ends
-/// the strip, and is not laid.
-///
-/// A strip just over that share counts, sixteen times shorter than its
-/// neighbour's rows: with like columns the metric then moves by 4 and the
-/// neighbour takes at most about `√2` times its rows
-/// ([`MAX_RESIDUAL_SQ`]), whatever the deviation. A strip of several rows
-/// has them from its own bound, and counts. So does a thin band between
-/// two others, whose height is the net's own spacing.
-fn is_trim_strip(bands: &[BandCounts], i: usize) -> bool {
-    let beside = if i == 0 {
+impl BandSchedule {
+    /// **The steps `(h_u, h_v)` that band `i`'s nodes keep clear of the
+    /// boundary in** (`trimmed::lay`), over a trim box `du` wide: the
+    /// band's own, and for a strip that the trim leaves past a cut
+    /// ([`is_trim_strip`]) no less than those of the band beside it.
+    ///
+    /// The strip's one row is the height that the trim left, and the only
+    /// nodes it lays are on the cut. In its own row step a node would clear
+    /// a rim any distance past the cut, however small, and with two of the
+    /// rim's chord points it makes a triangle that lies in the plane of the
+    /// rim and not along the wall. Its columns are its own bound's, so the
+    /// neighbour need not lay that location, and the neighbour's reading of
+    /// its own nodes there does not hold the strip's.
+    pub(crate) fn clearing_step(&self, i: usize, du: f64) -> (f64, f64) {
+        let own = |b: &BandCounts| (b.column(du), b.row());
+        let (hu, hv) = own(&self.bands[i]);
+        match band_beside(&self.bands, i) {
+            Some(n) if self.bands[i].strip => {
+                let (nu, nv) = own(n);
+                (hu.max(nu), hv.max(nv))
+            }
+            _ => (hu, hv),
+        }
+    }
+}
+
+/// The one band beside band `i` where it is the first or the last of
+/// `bands`, and none where it is between two or alone.
+fn band_beside(bands: &[BandCounts], i: usize) -> Option<&BandCounts> {
+    if i == 0 {
         bands.get(1)
     } else if i + 1 == bands.len() {
         bands.get(i - 1)
     } else {
         None
-    };
+    }
+}
+
+/// **Whether band `i` is a strip that the trim leaves past a cut**: the
+/// first or the last of `bands`, one row high, that row under
+/// [`BOUNDARY_CLEARANCE`](crate::trimmed::BOUNDARY_CLEARANCE) of the row
+/// step of the band beside it. The share is the clearance's because the
+/// lattice reads such a strip as no row of its own: the trim ends within
+/// the neighbour's clearance of the cut, and the strip's nodes are held to
+/// that clearance too ([`BandSchedule::clearing_step`]), so where the
+/// neighbour's rows are not raised none is laid on the cut.
+///
+/// A strip just over that share counts, sixteen times shorter than its
+/// neighbour's rows, and the count jumps there. Measured on two-band charts
+/// over budgets from 5e-3 to 1e-6, the neighbour takes at most 1.5 times
+/// its rows where the strip's columns are like its own or narrower, and 2.8
+/// times where they are twice as wide: the strip's aspect grows with them.
+/// A strip of several rows has them from its own bound, and counts. So
+/// does a thin band between two others, whose height is the net's own
+/// spacing.
+fn is_trim_strip(bands: &[BandCounts], i: usize) -> bool {
     let b = bands[i];
-    b.nvc == 1 && beside.is_some_and(|n| b.row() < crate::trimmed::BOUNDARY_CLEARANCE * n.row())
+    b.nvc == 1
+        && band_beside(bands, i)
+            .is_some_and(|n| b.row() < crate::trimmed::BOUNDARY_CLEARANCE * n.row())
 }
 
 /// **The lattice metric** a face's trimmed CDT runs in: the power of
@@ -1209,7 +1252,9 @@ impl NurbsCellGrid {
     /// what any bound asks, so counted it would set the whole wall's
     /// rows by how near a cut the trim happens to end: an ulp past one,
     /// to ten million times their count. It stays a band, with its own
-    /// columns and rows, and its triangles are certified as any other's.
+    /// columns and rows, its triangles are certified as any other's, and
+    /// its nodes keep the neighbour's clearance
+    /// ([`BandSchedule::clearing_step`]).
     ///
     /// A sliver the rows do not cure still fails the face's certificate,
     /// and the face then refuses typed
@@ -1249,13 +1294,13 @@ impl NurbsCellGrid {
                 nuc,
                 nvc,
                 cap: steps.cap,
+                strip: false,
             });
         }
-        let metric = lattice_metric(
-            (0..bands.len())
-                .filter(|&i| !is_trim_strip(&bands, i))
-                .map(|i| bands[i].aspect(du)),
-        );
+        for i in 0..bands.len() {
+            bands[i].strip = is_trim_strip(&bands, i);
+        }
+        let metric = lattice_metric(bands.iter().filter(|b| !b.strip).map(|b| b.aspect(du)));
         // Rows for a band whose columns are too narrow for its rows over
         // the metric (doc: **Rows for narrow-column bands**). The metric
         // stays the one taken from the bands' own counts.
@@ -2831,7 +2876,9 @@ pub(crate) mod tests {
     ///
     /// *Breaks if* a strip counts in the metric whatever its height (an
     /// ulp's asks 10⁷ times the rows, or refuses), or only while its
-    /// height is under δ (one just over it asks more rows the finer δ is).
+    /// height is under δ (one just over it asks more rows the finer δ is),
+    /// or if one over the share has no say, whether read against a whole
+    /// row, or against the height of the band beside it.
     #[test]
     fn a_strip_past_a_cut_leaves_the_rows_of_the_wall_alone() {
         let grid = two_cells();
@@ -2860,6 +2907,14 @@ pub(crate) mod tests {
             for share in [0.07, 0.1, 0.3, 1.0, 2.0, 10.0] {
                 let got = schedule((0.5 - share * row, 1.0));
                 let rest = got.bands[1];
+                assert_eq!(
+                    got.metric,
+                    lattice_metric(got.bands.iter().map(|b| b.aspect(1.0))),
+                    "{share} of a row counts at {budget:e}: {got:?}"
+                );
+                if share <= 0.3 {
+                    assert_ne!(got.metric, at.metric, "{share} of a row at {budget:e}");
+                }
                 assert!(
                     rest.nvc <= 2 * whole.nvc + 1,
                     "{share} of a row past the cut at {budget:e}: {got:?}"
@@ -2873,6 +2928,108 @@ pub(crate) mod tests {
                 alone.metric,
                 lattice_metric(alone.bands.iter().map(|b| b.aspect(1.0)))
             );
+        }
+    }
+
+    /// Bands over the unit chart, each `(top, muu, mvv)` from the last
+    /// one's top.
+    fn banded(bands: &[(f64, f64, f64)]) -> NurbsCellGrid {
+        let mut from = 0.0;
+        let cells: Vec<CellBound> = bands
+            .iter()
+            .map(|&(top, muu, mvv)| {
+                let v = (from, top);
+                from = top;
+                CellBound {
+                    u: (0.0, 1.0),
+                    v,
+                    bound: NurbsFaceBound {
+                        muu,
+                        muv: 0.0,
+                        mvv,
+                        mu1: 1.0,
+                        mv1: 1.0,
+                    },
+                }
+            })
+            .collect();
+        NurbsCellGrid::from_cells(&cells, (Vec::new(), Vec::new()))
+    }
+
+    /// **A strip whose own bound asks it several rows counts**, however
+    /// short they are beside its neighbour's ([`is_trim_strip`]).
+    ///
+    /// *Breaks if* a strip is named by its row step alone.
+    #[test]
+    fn a_strip_of_several_rows_counts() {
+        let grid = banded(&[(0.5, 1.0, 1e5), (1.0, 1.0, 1.0)]);
+        let got = grid
+            .band_schedule((0.0, 1.0), (0.495, 1.0), 1e-3)
+            .expect("schedules");
+        let [strip, rest] = got.bands[..] else {
+            panic!("two bands: {got:?}")
+        };
+        let share = crate::trimmed::BOUNDARY_CLEARANCE;
+        assert!(strip.nvc > 1 && strip.row() < share * rest.row(), "{got:?}");
+        assert!(!strip.strip, "{got:?}");
+    }
+
+    /// **The cap reads the rows that are laid**, a thin interior band's
+    /// raise among them: by the bands' own counts this lattice is under it.
+    ///
+    /// *Breaks if* the points are counted before the rows are raised.
+    #[test]
+    fn a_lattice_that_the_raised_rows_take_past_the_cap_refuses() {
+        let grid = banded(&[(0.5, 1.0, 1.0), (0.5 + 1e-9, 1.0, 1.0), (1.0, 1.0, 1.0)]);
+        let cap = 16_777_216.0;
+        let budget = 1e-5;
+        let steps = grid.row_bound(0).split_steps(budget);
+        #[allow(clippy::cast_precision_loss)]
+        let own = [0.5, 1e-9, 0.5].map(|h| {
+            let rows = crate::sizing::ceil_count(h, steps.hv).unwrap();
+            let columns = crate::sizing::ceil_count(1.0, steps.hu).unwrap();
+            (rows + 1) as f64 * columns as f64
+        });
+        assert!(own.iter().sum::<f64>() < cap, "{own:?}");
+        match grid.band_schedule((0.0, 1.0), (0.0, 1.0), budget) {
+            Err(TessellateError::ResolutionOverflow { count }) => assert!(count > cap, "{count}"),
+            other => panic!("expected ResolutionOverflow, got {other:?}"),
+        }
+    }
+
+    /// **A strip's nodes keep the clearance of the band beside it**
+    /// ([`BandSchedule::clearing_step`]), the strip first and last, its
+    /// columns more than the neighbour's and fewer; a band that is no strip
+    /// keeps its own.
+    ///
+    /// *Breaks if* a strip reads its own row, the height that the trim left.
+    #[test]
+    fn a_strip_clears_the_boundary_in_the_steps_beside_it() {
+        for muu in [0.8, 1.2] {
+            for first in [true, false] {
+                let (grid, v, i) = if first {
+                    (
+                        banded(&[(0.5, muu, 1.0), (1.0, 1.0, 1.0)]),
+                        (0.5 - 1e-9, 1.0),
+                        0,
+                    )
+                } else {
+                    (
+                        banded(&[(0.5, 1.0, 1.0), (1.0, muu, 1.0)]),
+                        (0.0, 0.5 + 1e-9),
+                        1,
+                    )
+                };
+                let got = grid.band_schedule((0.0, 1.0), v, 1e-4).expect("schedules");
+                let (strip, rest) = (got.bands[i], got.bands[1 - i]);
+                assert!(strip.strip && !rest.strip, "{got:?}");
+                assert_eq!(strip.nuc > rest.nuc, muu > 1.0, "{got:?}");
+                let (hu, hv) = got.clearing_step(i, 1.0);
+                assert_eq!(hv, rest.row(), "{got:?}");
+                assert_eq!(hu, strip.column(1.0).max(rest.column(1.0)), "{got:?}");
+                let own = (rest.column(1.0), rest.row());
+                assert_eq!(got.clearing_step(1 - i, 1.0), own, "{got:?}");
+            }
         }
     }
 

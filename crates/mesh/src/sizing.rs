@@ -335,7 +335,7 @@ const PIECES_PER_TURN: f64 = 8.0;
 /// cap.
 const MAX_ANGULAR_TURNS: f64 = (PIECES_PER_TURN + 1.0) / (PIECES_PER_TURN * PIECES_PER_TURN);
 
-/// Sanity cap on any single count, and on the points of one lattice
+/// Sanity cap on any single count, and on the points of one spline lattice
 /// ([`capped_product`]): a δ small enough to exceed it would allocate
 /// gigabytes before failing anywhere else. **Structural.**
 const MAX_COUNT: f64 = 16_777_216.0; // 2^24
