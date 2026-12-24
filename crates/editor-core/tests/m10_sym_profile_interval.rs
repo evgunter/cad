@@ -506,8 +506,12 @@ fn the_plains_ledger_lines_are_the_same_under_every_dial_set() {
     let mut seen: Option<(&str, Vec<String>)> = None;
     for (name, rules) in sets {
         start_profile();
-        let _ = replay(&doc, &nominal, rules, tol);
+        let (shapes, _, _) = replay(&doc, &nominal, rules, tol);
         let p = take_profile();
+        println!(
+            "  {name} blocked:\n{}",
+            crate::m10_8_harness::render_over_band(&crate::m10_8_harness::over_band_set(&shapes))
+        );
         let largest = p.ops.values().map(|o| o.max_terms_out).max().unwrap_or(0);
         let ledger = p.walk_ledger();
         let lines = plain_lines(&ledger);
