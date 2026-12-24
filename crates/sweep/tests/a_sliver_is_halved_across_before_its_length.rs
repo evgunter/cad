@@ -117,7 +117,8 @@ fn a_slice_with_a_long_side_in_two_edges_is_embedded_as_cheaply() {
 
 /// **The two shared edges may be the short ones**: a lens's two arcs
 /// extruded a hundredth, whose walls share an edge at each end of the lens.
-/// The cut between them is along the lens. It takes 5 splits.
+/// The cut between them is the one metres choose too: it takes 5 splits either
+/// way. Red where a long thin cell is cut across whatever parts its edges.
 #[test]
 fn a_flat_lens_whose_walls_share_its_two_short_edges_is_embedded_in_a_few_cells() {
     let tol = Tol::witness();
