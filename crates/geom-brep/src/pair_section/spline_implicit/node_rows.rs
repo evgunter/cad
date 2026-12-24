@@ -1422,8 +1422,8 @@ fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
     let windows = crate::ssi::enclose::CHART_MARGINS.with(core::cell::Cell::get);
     let eps = Tol::witness().eps();
     let named = match &read {
-        Err(SectionError::Pinched { predicate }) => *predicate,
-        Err(SectionError::Escalated(e)) => e.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
+        Err(SectionError::Pinched { predicate }) => predicate.name(),
+        Err(SectionError::Escalated(e)) => e.predicate.map_or("no predicate", |p| p.name()),
         Err(SectionError::Unaccounted { cause })
             if cause.contains("comes within the tolerance of the carrier's start") =>
         {
