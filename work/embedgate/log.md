@@ -2181,3 +2181,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 12:38Z **PR 10384 merged into main** (3881249026), compiled with main as it stood; merged over main's own hosted reds, listed on the PR.
 
 2026-12-24 12:39Z **A red listed as main's is the gate's own:** `hand_written_impl_census::every_hand_written_walk_is_held_to_its_declaration` names `carry.rs:60` (`FinishedOperand`'s `Debug`), which main doesn't have. Fixed with 10524's review points. **Class: a scan can be red on main for one site and on the gate for another**, so the merge lane compares the texts of every row marked "main's".
+
+2026-12-24 12:44Z **The slow tests of main with PR 10353, part one:** 143 of 373 answered in two hours, two red, both known. The rest is started again; one row had run 46 minutes unanswered when the time limit stopped it and is left for last.
