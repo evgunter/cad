@@ -4,8 +4,8 @@ kind: issue
 title: a certified face lane re-derives its round-independent setup on every round window
 status: open
 opened: 2026-09-12
-priority: P4
-cost: D
+priority: P3
+cost: M
 ---
 
 
@@ -149,3 +149,13 @@ reads one cell in 2.36 s with the pass and 0.60 s without, release, one
 thread. The whole-band walk to 1.024 µm takes 8 steps and 29 s, the
 same walk over its 162 tiles 38 s
 (`crates/topo/tests/a_conic_torus_whole_and_as_tiles_spend_alike.rs`).
+
+## Merged from `the-rectangle-lanes-re-derive-their-area-pass-on-every-window-entry` (2026-12-24, tracker clean-up)
+
+**The area pass is part of the set-up.** `rational_patch_face` builds its refined nets, measure quotients, hull blocks, area blocks and the whole area pass (`area_midpoint_taylor`) on every entry, and `nurbs_patch_face_rounds` its area pass and block hulls. The area is a function of the face alone.
+
+On a 9 × 9-span conic wall, release: set-up 0.18 to 0.20 s and area pass 0.47 s per wall per entry, at 16 area cells a span, two entries a wall. The file for it is `the_conic_quarter_elliptic_tube_answers_a_bracket_holding_pappus` in `crates/step-import/tests/a_conic_quarter_torus_measures_a_bracket_at_the_wall.rs`.
+
+The waste one level up, between the questions asked of one body, is `work/quad/each-question-re-derives-a-trimmed-faces-setup-and-first-round.md`.
+
+Band P4 → P3 (2026-12-24) with the merged row, which was P3.

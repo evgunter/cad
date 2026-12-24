@@ -2,8 +2,9 @@
 id: a-gates-line-shaped-matcher-loses-a-site-rustfmt-wraps
 kind: issue
 title: A line-shaped gate matcher loses a registered site when rustfmt wraps its call across lines, and asks for the register to be lowered
-status: open
+status: closed
 opened: 2026-11-20
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -53,3 +54,8 @@ and stood outside the callee register; the same read renamed
 `vertex_on_curved_face_at` fits one line and is counted
 (`crates/topo/src/boolean/factored_crossing.rs` went from 1 to 3 in
 `escalation-question-marks-callee.counts` with one new read).
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-search-that-answers-by-mutation-and-ok-unit-hides-its-question-mark`
+
+The same gate's matcher, and one change would take both. The witness and
+the owed fix are carried there.

@@ -2,8 +2,9 @@
 id: the-spline-arc-pieces-read-an-uncharged-f64-restriction
 kind: issue
 title: A planar loop's spline arc pieces decide clear and crossings on an uncharged f64 restriction
-status: open
+status: closed
 opened: 2026-11-04
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -46,3 +47,7 @@ Each point was read through `PiecedArc::contact` with the spline rows, and none 
 the farthest control point's distance from the box centre, so a point inside a piece has slack
 far beyond an ulp. The exposure left is a point at a piece's own end point, where two pieces'
 separate restrictions round apart, and the crossing count. Hence P2.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+`[simple.conditioned]` in `docs/DESIGN.md` rules that at `f64` values are treated as real numbers and nothing charges, pads or estimates float rounding. The charge that this row asks for is one of those. The net is a de Casteljau restriction, a convex blend of the carrier's controls, which is well conditioned, and 2000 points on far arcs gave no false clear. The same reason closed its siblings `the-spline-chart-arms-read-an-uncharged-f64-cut` and `the-projected-frame-box-reads-an-uncharged-f64-restriction`.
