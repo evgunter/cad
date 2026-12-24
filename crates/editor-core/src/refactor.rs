@@ -2401,7 +2401,7 @@ pub struct InlineOutcome {
 
 /// Rewrites every LOCAL node id in `name` through `map` — the minting
 /// node, embedded operand names, and discriminator partners: exactly
-/// the id set [`derivation_nodes`] reads, because that is the set that
+/// the id set [`derivation_nodes`](crate::resolve::derivation_nodes) reads, because that is the set that
 /// belongs to THIS document's id space. A name an instance's copy
 /// carries is spelled in its part's ids, which this walk cannot tell
 /// from the host's ([`remap_name_keeping`] keeps those). The path is walked by `StableName::rewrite_path`, which

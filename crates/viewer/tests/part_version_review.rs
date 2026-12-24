@@ -358,7 +358,35 @@ mod driven {
         let picked =
             (4..38_u8).any(|column| (8..72_u8).any(|row| on_the_copy(&mut d, column, row)));
         assert!(picked, "the premise: an edge of the copy\n{}", d.dump());
-        eprintln!("{}", d.dump());
+        click(&mut d, "Commit blend");
+        // The whole graph, where the host's own feature is.
+        click(&mut d, "Fit");
+        click(&mut d, "Extrude 1");
+        let delete = d
+            .screen()
+            .iter()
+            .map(|landed| landed.text.clone())
+            .find(|text| text.starts_with("Delete"))
+            .unwrap_or_else(|| panic!("the button\n{}", d.dump()));
+        assert!(!delete.contains("stranding"), "{delete}");
+        click(&mut d, &delete);
+        let builds = |d: &Driver| {
+            let (doc, run) = d.session().landed_pair().expect("landed");
+            let fillet = doc
+                .ids()
+                .into_iter()
+                .find(|&id| matches!(doc.node(id), Some(Node::Fillet { .. })))
+                .expect("the fillet is held");
+            let failed = run.node_error(fillet).map(|error| error.kind.to_string());
+            assert_eq!(failed, None, "the fillet builds\n{}", d.dump());
+            assert!(!d.dump().contains("refuses"), "{}", d.dump());
+        };
+        builds(&d);
+        click(&mut d, "Save");
+        let mut again = started(&dir, "again");
+        again.open(&dir.join("host.pncad")).expect("the host opens");
+        again.settle().expect("settles");
+        builds(&again);
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 }

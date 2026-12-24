@@ -145,3 +145,28 @@ say "a face" where one that carried its site would say which:
 
 A pick's refusal carries the node of each hit (`resolve/hit.rs`) and says
 each name there.
+
+## One home for the question (2026-12-24, `ux/copys-names-on-delete`)
+
+`ReadIn` (`crates/editor-core/src/doc.rs`) is where a name is read, and
+answers for the name and for each level it carries whether it is a part's,
+by `Doc::spelled_at`. `Doc::part_spelled` is gone. The mint log is asked
+only where the read does not say. The doors that ask it: a delete's and a
+reshaping's strands, a re-point's reach, the edit doors' liveness and step
+checks, `Rebind`, the load door, the resolver, the appearance pass, split,
+inline, the delete by continuation and the takeover.
+
+What it leaves:
+
+- `Doc::spoken_name` still says a name by the mint log (the section
+  above), so a refusal can say a copy's face as the host's.
+- A split still records no crossing whose outer side is a part's name
+  (the coverage cost above).
+- The offers beside a vanished name (`resolve/mod.rs`, `merge_offers`,
+  `rebind_suggestions`, and the cascade walk's `lookup`) look a name up in
+  every table of the run, so one spelled alike in the host and in a copy
+  can be offered, or taken for present, from the other. An offer binds
+  nothing by itself.
+- A name read in a split half or a mirror of an instance's copy is
+  refused by split where the cut takes the instance
+  (`refactor.rs`, `home`), as before.
