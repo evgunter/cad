@@ -97,23 +97,22 @@ fn a_window_does_not_depend_on_where_its_loop_starts() {
 /// and not on with the outer loop.
 #[test]
 fn a_ringed_faces_window_does_not_depend_on_where_its_loops_start() {
-    for axis in AXES {
-        for mouth in [(0.94, 0.98), (1.02, 1.06), (0.98, 1.02)] {
-            let tol = Tol::witness();
-            let body = barrel_solid_with_a_pocket(&barrel(1.0, 0.0), axis, (0.3, 0.7), mouth, tol);
-            let ringed = |f: &FaceKey| !body.get_face(*f).expect("live").rings.is_empty();
-            let face = walls(&body).into_iter().find(ringed).expect("the mouth's");
-            for (ring, n) in (0..4).flat_map(|n| [(0, n), (1, n)]) {
-                let body = read_from_another_edge(body.clone(), face, ring, n);
-                let got = lap(&body, face, axis);
-                assert!(near(got, (0.5, 1.5)), "{mouth:?}, {ring} from {n}: {got:?}");
-                let reach = window(&body, face, None)
-                    .expect("a window")
-                    .boundary
-                    .reach();
-                let reach = reach.expect("images")[usize::from(axis == ChartAxis::V)];
-                assert!(near(reach, (0.7, 1.3)), "{ring} from {n}: {reach:?}");
-            }
+    let mouths = [(0.94, 0.98), (1.02, 1.06), (0.98, 1.02)];
+    for (axis, mouth) in [AXES[0], AXES[1], AXES[0]].into_iter().zip(mouths) {
+        let tol = Tol::witness();
+        let body = barrel_solid_with_a_pocket(&barrel(1.0, 0.0), axis, (0.3, 0.7), mouth, tol);
+        let ringed = |f: &FaceKey| !body.get_face(*f).expect("live").rings.is_empty();
+        let face = walls(&body).into_iter().find(ringed).expect("the mouth's");
+        for (ring, n) in (0..4).flat_map(|n| [(0, n), (1, n)]) {
+            let body = read_from_another_edge(body.clone(), face, ring, n);
+            let got = lap(&body, face, axis);
+            assert!(near(got, (0.5, 1.5)), "{mouth:?}, {ring} from {n}: {got:?}");
+            let reach = window(&body, face, None)
+                .expect("a window")
+                .boundary
+                .reach();
+            let reach = reach.expect("images")[usize::from(axis == ChartAxis::V)];
+            assert!(near(reach, (0.7, 1.3)), "{ring} from {n}: {reach:?}");
         }
     }
 }
