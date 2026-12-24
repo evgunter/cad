@@ -4741,6 +4741,11 @@ mod tests {
     /// and ends in its lever and the tolerance the gap gives.
     #[test]
     fn a_direction_on_a_sector_bound_escalates_with_no_declaration_read() {
+        // At the least ε only the tolerance the gap gives stands down.
+        let offers = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_direction_on_a_sector_bound_escalates_with_no_declaration_read",
+        );
         let b = band();
         let mid = (b.zero() + b.escalate()) / 2.0;
         let o = Point3::new(0.0, 0.0, 0.0);
@@ -4786,12 +4791,20 @@ mod tests {
         assert!(
             text.starts_with("how two corners of the two solids overlap where they meet is ")
                 && text.contains(
-                    "Recourse: move the parts so they clearly meet or clearly stand apart there, \
-                     or, if this gap is intended, tighten the tolerance below "
+                    "Recourse: move the parts so they clearly meet or clearly stand apart there"
                 )
                 && !text.contains("declare"),
             "{text}"
         );
+        assert_eq!(
+            text.contains(
+                "clearly stand apart there, or, if this gap is intended, tighten the tolerance \
+                 below "
+            ),
+            offers,
+            "{text}"
+        );
+        assert_eq!(text.contains("tighten the tolerance"), offers, "{text}");
     }
 
     /// **A direction's norm does not move its parallelism or its sense**:
@@ -6186,6 +6199,11 @@ mod tests {
     /// declaration.
     #[test]
     fn a_tangent_pair_side_escalates_as_the_side_it_reads() {
+        // At the least ε only the tolerance the bend gives stands down.
+        let offers = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_tangent_pair_side_escalates_as_the_side_it_reads",
+        );
         let b = band();
         let mid = (b.zero() + b.escalate()) / 2.0;
         let (p, d) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
@@ -6240,11 +6258,19 @@ mod tests {
                  touches is undecided: "
             ) && text.contains(
                 "Recourse: make one face clearly curve away from the other where they touch, or \
-                 make both curve alike there, or, if this difference in bend is intended, \
-                 tighten the tolerance"
+                 make both curve alike there"
             ) && !text.contains("declare"),
             "{text}"
         );
+        assert_eq!(
+            text.contains(
+                "make both curve alike there, or, if this difference in bend is intended, \
+                 tighten the tolerance"
+            ),
+            offers,
+            "{text}"
+        );
+        assert_eq!(text.contains("tighten the tolerance"), offers, "{text}");
     }
 
     /// **A lever arm gate escalates as its own decision, on a real
@@ -6264,6 +6290,12 @@ mod tests {
     fn a_lever_arm_gate_escalates_as_its_own_decision() {
         use super::super::{Coincide, LeverArm};
         use test_utils::refusal::{recourse_markers, stage_prefixes, subjectless_escalations};
+        // At the least ε the in-band extents' offers (their text and
+        // value) stand down; the routing, the quotes and the zero arm run.
+        let offers = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_lever_arm_gate_escalates_as_its_own_decision",
+        );
         let b = band();
         let (z, e) = (b.zero(), b.escalate());
         let mid = (z + e) / 2.0;
@@ -6281,7 +6313,16 @@ mod tests {
             panic!("the arm gate escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::LeverArm(LeverArm::SectorSide));
-        assert_eq!(diag.predicate, Some(SectorUnaskedRead::EntersRise.erased()));
+        // The arm re-quotes the rise only where it offers a tolerance; at
+        // the least ε no offer stands and the arm keeps its own escalation.
+        assert_eq!(
+            diag.predicate,
+            Some(if offers {
+                SectorUnaskedRead::EntersRise.erased()
+            } else {
+                geom_brep::EntersRead::EntersArm.erased()
+            })
+        );
         let text =
             BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
         assert_eq!(recourse_markers(&text), 1, "{text}");
@@ -6295,13 +6336,23 @@ mod tests {
                  leaves on is undecided: "
             ) && text.contains(
                 "Recourse: make the edges at the corner where the two faces meet span clearly \
-                 more than the tolerance, or, if this edge's length or rise is intended, tighten \
-                 the tolerance below "
-            ) && geom_core::test_support::offered_tolerance(&text).is_some_and(|offered| {
-                geom_core::test_support::is_told_offer_of(offered, departure(mid) / (e / z))
-            }) && !text.contains("declare"),
+                 more than the tolerance"
+            ) && !text.contains("declare"),
             "{text}"
         );
+        if offers {
+            assert!(
+                text.contains(
+                    "span clearly more than the tolerance, or, if this edge's length or rise is \
+                     intended, tighten the tolerance below "
+                ) && geom_core::test_support::offered_tolerance(&text).is_some_and(|offered| {
+                    geom_core::test_support::is_told_offer_of(offered, departure(mid) / (e / z))
+                }),
+                "{text}"
+            );
+        } else {
+            assert!(!text.contains("tighten the tolerance"), "{text}");
+        }
         // The decided-zero arm: an extent inside the zero band.
         let short = 0.5 * z;
         let err = side_code(
@@ -6368,15 +6419,21 @@ mod tests {
         let text =
             BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
         assert!(
-            text.contains(&format!("margin {mid:e} lies inside the ambiguity band"))
-                && text.contains(
-                    "if this edge's length or rise is intended, tighten the tolerance below "
-                )
-                && geom_core::test_support::offered_tolerance(&text).is_some_and(|offered| {
-                    geom_core::test_support::is_told_offer_of(offered, mid / (e / z))
-                }),
+            text.contains(&format!("margin {mid:e} lies inside the ambiguity band")),
             "{text}"
         );
+        if offers {
+            assert!(
+                text.contains(
+                    "if this edge's length or rise is intended, tighten the tolerance below "
+                ) && geom_core::test_support::offered_tolerance(&text).is_some_and(|offered| {
+                    geom_core::test_support::is_told_offer_of(offered, mid / (e / z))
+                }),
+                "{text}"
+            );
+        } else {
+            assert!(!text.contains("tighten the tolerance"), "{text}");
+        }
         // The reading's own escalation, over a clear extent: a direction
         // in band off the face's plane is the coincidence it names.
         let err = side_code(

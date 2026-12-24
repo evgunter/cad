@@ -1090,7 +1090,7 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
                     // `y ∖ x`), their seams off the nodes, read the rod's end
                     // chord in the band first and escalate on it.
                     let end_chord = !seams
-                        && tol.eps() == 1e-12
+                        && tol.eps() == test_utils::least_eps()
                         && ["as built, y ∪ x", "as built, y ∩ x", "as built, y ∖ x"]
                             .contains(&cell.as_str())
                         && decision == on_edge
