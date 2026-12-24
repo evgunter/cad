@@ -28,7 +28,7 @@ use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Real, Tol};
 use sweep::blend::BlendError;
 use sweep::chamfer::{Chamfered, chamfer_edges};
 use sweep::test_support::{
-    Cap, RevolvedBody, assert_naming_totality, at_rest, corners, cube, cylinder_of_arcs_at, keyed,
+    Cap, RevolvedBody, assert_naming_totality, at_rest, corners, cylinder_of_arcs_at, keyed,
     prism_at, realized,
 };
 use topo::boolean::BooleanOp;

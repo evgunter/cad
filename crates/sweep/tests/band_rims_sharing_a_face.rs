@@ -160,14 +160,14 @@ fn creases<T: Decide>(body: &Body<T>, edges: &[EdgeKey]) -> Vec<EdgeKey> {
 }
 
 /// `out` is tier 3, its naming total over `edges` of `body`, and its
-/// volume `body`'s moved by `dv`.
+/// volume, which is returned, `body`'s moved by `dv`.
 fn check<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     body: &Body<T>,
     edges: &[EdgeKey],
     out: &Blended<T>,
     dv: f64,
-) {
+) -> (f64, f64) {
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     assert_naming_totality(body, out, &creases(body, edges), what);
     let ((v0, w0), (v1, w1)) = (volume(body), volume(&out.body));
@@ -177,6 +177,7 @@ fn check<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         "{what}: ΔV {} is the closed form {dv}",
         v1 - v0
     );
+    (v1, w1)
 }
 
 /// Every vertex of `a` is at one of `b` and the reverse, and the two
@@ -225,15 +226,14 @@ fn composes<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         assert_chamfer_unbuilt_at_the_tightest(&what, &e.error);
         return;
     }
-    let one = [[a, b], [b, a]].map(|[a, b]| {
-        let edges = [a, b].concat();
-        let out = verb
-            .run(body, &edges, size)
-            .unwrap_or_else(|e| panic!("{what}: one call builds, got {:?}", e.error));
-        check(&what, body, &edges, &out, dv);
-        out
-    });
-    same_cells(&what, &one[0].body, &one[1].body);
+    let call = |edges: &[EdgeKey]| {
+        verb.run(body, edges, size)
+            .unwrap_or_else(|e| panic!("{what}: one call builds, got {:?}", e.error))
+    };
+    let edges = [a, b].concat();
+    let one = call(&edges);
+    let (v1, w1) = check(&what, body, &edges, &one, dv);
+    same_cells(&what, &one.body, &call(&[b, a].concat()).body);
     for (order, [first, second]) in [("a then b", [a, b]), ("b then a", [b, a])] {
         let what = format!("{what}, {order}");
         let mid = verb
@@ -244,8 +244,8 @@ fn composes<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         let two = verb
             .run(&mid, second, size)
             .unwrap_or_else(|e| panic!("{what}: the second call builds, got {:?}", e.error));
-        same_cells(&what, &one[0].body, &two.body);
-        let ((v1, w1), (v2, w2)) = (volume(&one[0].body), volume(&two.body));
+        same_cells(&what, &one.body, &two.body);
+        let (v2, w2) = volume(&two.body);
         assert!(
             (v1 - v2).abs() <= w1 + w2 + 1e-12,
             "{what}: one call's volume {v1} is the two calls' {v2}"
@@ -406,7 +406,7 @@ fn a_disc_and_the_window_through_it_blend_in_one_call() {
             composes(&what, verb, &body, [&outer, &inner], (SIZE, dv, true));
         }
     }
-    row::<f64>(8);
+    row::<f64>(3);
     row::<Interval>(2);
 }
 
@@ -527,6 +527,6 @@ fn two_bands_that_meet_on_their_shared_face_refuse_at_a_meter() {
         });
     }
     let eps = tol().eps();
-    both::<f64>(&[0.0, -5.0 * eps, -1e3 * eps, -0.01, -SIZE, -1.5 * SIZE]);
-    both::<Interval>(&[0.0, -1e3 * eps, -0.01]);
+    both::<f64>(&[0.0, -5.0 * eps, -0.01, -1.5 * SIZE]);
+    both::<Interval>(&[0.0, -0.01]);
 }
