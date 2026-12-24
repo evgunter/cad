@@ -25,3 +25,5 @@ A: 331,938 tokens after round 2 as the harness reports.
 C, round 2 (2026-12-24, 21:36Z): built and ran its rule on a scratch copy; firmer on 2 (not-two links), held on 3 (asked again), changed 4 (the run is closed before it acts, not repeated). Harness figure at the end of round 2: 182,875, lower than round 1's 366,386, so its context was compacted and the figure is not cumulative. By message, cumulative: input 84, output 81,860, cache write 1,166,831, cache read 7,722,864.
 
 Round 3: sent with all three second reports and `undecided-faces/round-3-prompt.md`. Open: what links a set (A and C against B), and whether the question is asked again (A and B against C).
+
+A, round 3 (2026-12-24): moved on the second point to C's answer (asked again, values at rest, the run closed first), on C's closing and its own model; held on not-two links. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 66, 'cache_creation_input_tokens': 841973, 'cache_read_input_tokens': 6795006, 'output_tokens': 58931} 2026-12-24T20:42:59.269Z 2026-12-24T21:37:48.491Z
