@@ -4418,7 +4418,7 @@ mod tests {
         let log = bracket.finish();
         assert!(touching(&got), "{got:?}");
         let touches: Vec<Sign> = (log.verdicts.iter())
-            .filter(|v| v.predicate == ContactRead::Touch.key())
+            .filter(|v| v.predicate == ContactRead::Touch.erased())
             .map(|v| v.sign)
             .collect();
         assert_eq!(touches, [Sign::Zero], "{:?}", log.verdicts);
