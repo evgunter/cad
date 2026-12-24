@@ -272,6 +272,36 @@ fn each_form_is_asked_for_what_it_can_take() {
     }
 }
 
+/// **An ellipse is asked to be drawn as arcs**, and never as a split
+/// circle, whichever section it is in, and whatever is opposite: it
+/// takes any count of them, so nothing else is asked to come to its one
+/// vertex.
+#[test]
+fn an_ellipse_is_asked_to_be_drawn_as_arcs() {
+    let oval = || LoopProgram::ellipse([0.0, 0.0], [1.0, 0.0], 1.0, 0.5).unwrap();
+    let opposite: [(Loop, usize); 4] = [
+        (circle(1.0), 2),
+        (split(1.0, 5, 0.0), 5),
+        (rect(2.0), 4),
+        (poly(&regular(8, 1.0, 0.0)), 8),
+    ];
+    for (other, n) in opposite {
+        for (first, this, [asked, joined]) in [
+            (oval(), other.clone(), ["A", "B"]),
+            (other.clone(), oval(), ["B", "A"]),
+        ] {
+            let text = of(vec![vec![first], vec![this]]);
+            assert!(
+                untagged(&text).ends_with(&format!(
+                    ". Recourse: draw \"{asked}\" as {n} ellipse arcs, starting where it should \
+                     join the start of \"{joined}\""
+                )),
+                "{text}"
+            );
+        }
+    }
+}
+
 /// `text` with the tag after each label left out.
 fn untagged(text: &str) -> String {
     let mut out = String::new();

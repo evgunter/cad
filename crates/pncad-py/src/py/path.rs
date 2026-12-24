@@ -275,7 +275,7 @@ impl ClosedLoop {
     }
 
     /// The handle of the loop's last step — the closing verb's, or the
-    /// one step of a `circle`, `circle_split` or `rectangle`.
+    /// one step of a `circle`, `circle_split`, `ellipse` or `rectangle`.
     #[getter]
     fn step(&self) -> AuthoredStep {
         match &self.0 {
@@ -411,6 +411,7 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
         | K::NoSuchPiece { .. }
         | K::PieceShape { .. }
         | K::UnresolvedRead { .. }
+        | K::AxisPiece { .. }
         | K::SelectResolve { .. }
         | K::EmptyOperand { .. }
         | K::NotFinished { .. }
@@ -1887,6 +1888,59 @@ fn circle_split(
     })))
 }
 
+/// The argument written at a direction's role: a number, whole or not.
+/// `None` for a variable or a formula, and for a value that is no plain
+/// number, which its slot refuses.
+fn number(arg: &SlotArg) -> Option<f64> {
+    match arg {
+        SlotArg::Scalar(x) => Some(*x),
+        #[allow(clippy::cast_precision_loss, reason = "as Python's own `float(n)`")]
+        SlotArg::Count(n) => Some(*n as f64),
+        _ => None,
+    }
+}
+
+/// The whole ellipse as written: a one-step COMPLETE-LOOP program form
+/// that keeps its centre, the direction its first semi-axis `a` lies
+/// along, read by its ratio alone, and its two semi-axes, `a` along it
+/// and `b` across it, either the longer. It lowers to one full turn
+/// counterclockwise at the end of `a`, its piece 0. Its arguments are
+/// read as [`circle`]'s are, the direction's as numbers.
+#[pyfunction]
+fn ellipse(
+    py: Python<'_>,
+    centre: (SlotArg, SlotArg),
+    along: (SlotArg, SlotArg),
+    a: SlotArg,
+    b: SlotArg,
+) -> PyResult<ClosedLoop> {
+    let ratio = (number(&along.0), number(&along.1));
+    if let (
+        SlotArg::Length(x),
+        SlotArg::Length(y),
+        (Some(dx), Some(dy)),
+        SlotArg::Length(a),
+        SlotArg::Length(b),
+    ) = (&centre.0, &centre.1, ratio, &a, &b)
+    {
+        let tol = Tol::witness();
+        let (centre, along) = (pt((*x, *y)), Vec2::new(dx, dy));
+        return pf::ellipse(centre, along, a.0.meters(), b.0.meters(), tol)
+            .map(ClosedLoop::drawn)
+            .map_err(|err| path_err(py, &err));
+    }
+    let scalar = |arg: &SlotArg| match number(arg) {
+        Some(x) => SlotArg::Scalar(x).formula(py, d::Dimension::Scalar),
+        None => arg.formula(py, d::Dimension::Scalar),
+    };
+    Ok(ClosedLoop(Loop::Written(d::LoopProgram::Ellipse {
+        centre: [length(py, &centre.0)?, length(py, &centre.1)?],
+        along: [scalar(&along.0)?, scalar(&along.1)?],
+        a: length(py, &a)?,
+        b: length(py, &b)?,
+    })))
+}
+
 /// The axis-aligned rectangle as written: a one-step COMPLETE-LOOP
 /// program form that keeps its centre, width and height, lowering to
 /// four legs counterclockwise from the lower-left corner, its seam at
@@ -1991,6 +2045,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ArcLen>()?;
     m.add_function(wrap_pyfunction!(circle, m)?)?;
     m.add_function(wrap_pyfunction!(circle_split, m)?)?;
+    m.add_function(wrap_pyfunction!(ellipse, m)?)?;
     m.add_function(wrap_pyfunction!(rectangle, m)?)?;
     // `Start` is a VALUE in the Rust prelude, so it is a value here:
     // `line_to(Start)` reads the same in both languages.

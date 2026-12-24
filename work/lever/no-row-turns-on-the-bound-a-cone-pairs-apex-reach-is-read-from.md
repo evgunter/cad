@@ -4,7 +4,7 @@ kind: issue
 title: step-import: no row turns on which bound a cone pair's apex reach is read from, and two neighbours are argued unkillable
 status: open
 opened: 2026-11-23
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -90,3 +90,5 @@ arm or a reachable pose near the axis fork; whoever adds one owes the
 row then.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+
+- 2026-12-24 (tracker clean-up): P3, from P2: a missing row for a bound that reads right today is a guard.

@@ -39,6 +39,7 @@ impl Verb {
             Self::FarEndTo => "end fillet side at",
             Self::CloseTo => "close with the fillet",
             Self::Circle => "circle",
+            Self::Ellipse => "ellipse",
             Self::CircleSplit => "split circle",
             Self::Rectangle => "rectangle",
         }
@@ -239,6 +240,7 @@ impl Close {
             | Verb::FarEndTo
             | Verb::Circle
             | Verb::CircleSplit
+            | Verb::Ellipse
             | Verb::Rectangle => None,
         }
     }

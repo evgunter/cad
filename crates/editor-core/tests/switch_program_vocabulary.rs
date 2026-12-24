@@ -348,7 +348,7 @@ fn traced_steps() -> Vec<ProgramStep<Formula>> {
 
 /// The corpus: the chain above, the two complete-loop carrier forms,
 /// which are `LoopProgram` variants rather than steps, the traced
-/// chain, and the rectangle form, on a frame and one traced face. Its reads are ids no document
+/// chain, and the ellipse and rectangle forms, on a frame and one traced face. Its reads are ids no document
 /// holds: nothing here evaluates them.
 fn corpus() -> ProfileProgram {
     corpus_whole().0
@@ -362,6 +362,7 @@ fn corpus_whole() -> (ProfileProgram, VarEnv<f64>) {
             LoopProgram::circle(1.0, 1.0, 0.5).unwrap(),
             LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2).unwrap(),
             LoopProgram::Chain(traced_steps()),
+            LoopProgram::ellipse([9.0, 9.0], [3.0, 4.0], 0.25, 0.75).unwrap(),
             LoopProgram::rectangle(5.0, 5.0, 1.0, 0.5).unwrap(),
             // A block. Its index slot holds a literal count, which the
             // door would refuse as no index; the corpus is never
@@ -528,6 +529,7 @@ fn loop_label<S: std::fmt::Debug>(loop_: &LoopProgram<S>) -> String {
         LoopProgram::Chain(steps) => format!("Chain of {} steps", steps.len()),
         LoopProgram::Circle { .. }
         | LoopProgram::CircleSplit { .. }
+        | LoopProgram::Ellipse { .. }
         | LoopProgram::Rectangle { .. } => variant_name(&format!("{loop_:?}")),
         LoopProgram::Each { body, .. } => format!("Each of {}", loop_label(body)),
     }
@@ -707,6 +709,7 @@ fn every_target_form_is_a_document_program() {
         | profile::Step::CloseTo
         | profile::Step::Circle { .. }
         | profile::Step::CircleSplit { .. }
+        | profile::Step::Ellipse { .. }
         | profile::Step::Rectangle { .. } => vec![],
     })
     .collect();
@@ -803,6 +806,7 @@ fn every_arc_mode_is_a_document_program() {
         | profile::Step::CloseTo
         | profile::Step::Circle { .. }
         | profile::Step::CircleSplit { .. }
+        | profile::Step::Ellipse { .. }
         | profile::Step::Rectangle { .. } => vec![],
     })
     .collect();
@@ -1167,6 +1171,7 @@ fn positions_whose_slot_count_disagrees(program: &ProfileProgram) -> Vec<String>
                 .collect(),
             LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. }
             | LoopProgram::Each { .. } => {
                 vec![(format!("loop {l} ({})", loop_label(loop_)), loop_.clone())]
@@ -1216,7 +1221,7 @@ fn positions_whose_slot_count_disagrees(program: &ProfileProgram) -> Vec<String>
 fn every_enumerated_slot_addresses_a_distinct_expression() {
     let program = corpus();
     let node = Node::Profile(program.clone());
-    let slots = node.slots();
+    let slots = node.own_slots();
     let expressions = literal_count(&program);
     // A bijection between two empty sets is a bijection. The corpus is
     // asserted non-empty on BOTH sides before the equality, so a
@@ -1279,7 +1284,7 @@ fn every_enumerated_slot_addresses_a_distinct_expression() {
 fn every_enumerated_slot_is_where_its_refusal_reports() {
     let (program, env) = corpus_lowered();
     let node = Node::Profile(program);
-    let slots = node.slots();
+    let slots = node.own_slots();
     assert!(!slots.is_empty(), "the corpus enumerates no slot");
     let unbound = editor_core::VarId::new(0, u64::MAX);
     let mut misplaced = Vec::new();
@@ -1380,6 +1385,12 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         (S::Circle { centre, .. } | S::CircleSplit { centre, .. }, A::CenterX) => Some(centre.x),
         (S::Circle { centre, .. } | S::CircleSplit { centre, .. }, A::CenterY) => Some(centre.y),
         (S::CircleSplit { phase, .. }, A::Phase) => Some(*phase),
+        (S::Ellipse { centre, .. }, A::CenterX) => Some(centre.x),
+        (S::Ellipse { centre, .. }, A::CenterY) => Some(centre.y),
+        (S::Ellipse { along, .. }, A::DirX) => Some(along.x),
+        (S::Ellipse { along, .. }, A::DirY) => Some(along.y),
+        (S::Ellipse { a, .. }, A::SemiAlong) => Some(*a),
+        (S::Ellipse { b, .. }, A::SemiAcross) => Some(*b),
         (S::Rectangle { centre, .. }, A::CenterX) => Some(centre.x),
         (S::Rectangle { centre, .. }, A::CenterY) => Some(centre.y),
         (S::Rectangle { width, .. }, A::Width) => Some(*width),
@@ -1414,7 +1425,7 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
 fn every_enumerated_slot_resolves_into_the_field_its_role_names() {
     let (program, env) = corpus_lowered();
     let node = Node::Profile(program);
-    let slots = node.slots();
+    let slots = node.own_slots();
     assert!(!slots.is_empty(), "the corpus enumerates no slot");
     // Finite and valid in every dimension; no corpus literal is this.
     let sentinel = 7.123_456_789;
@@ -1548,7 +1559,10 @@ const PERSISTED_SPELLING: &[&str] = &[
     "Circle",
     "CircleSplit",
     "Each",
+    "Ellipse",
     "Rectangle",
+    "a",
+    "b",
     "body",
     "index",
     "centre",

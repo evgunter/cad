@@ -15,6 +15,7 @@ not built:
 | `arc_to(End { p })` | `tangent_arc_to` | `work/smooth/arc-to-gains-the-end-mode.md` |
 | a self-aiming leg from a `Directed` tip, checked | `ellipse_to` is. A straight one is `continue_to`, and `arc_to`'s modes and `arc_onto` have none | `work/smooth/a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it.md` |
 | a run of steps, and the two rings | a block repeats whole loops only | `work/repeat/a-chain-repeats-a-run-of-its-steps-with-each.md`, `work/repeat/a-ring-closes-each-k-from-its-start-point.md` |
+| `circle(c, r)` is one full turn at one vertex (§2a) | it draws two half turns, with vertices at ±x | `work/profile/lower-profiles-to-carrier-and-interval-not-vertex-and-bulge.md` |
 | spline legs | none | `work/splinewall/a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it.md` |
 
 ## 1. What this is
@@ -126,10 +127,8 @@ direction checks its start tangent as it does an arc's, over the ellipse
 arc's arm at that end (`crates/profile/README.md`, "The profile loop"), so
 `.tangent().ellipse_to(…)` is a smooth joint into it. It is no mode of
 `ArcData`, because `ArcData` is what a fillet's side may be, and an
-ellipse is neither a line nor a circle. *Not yet:* no one step draws a
-whole ellipse
-(`work/ovoid/a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one.md`,
-PR 10432).
+ellipse is neither a line nor a circle. A whole ellipse is `ellipse`
+(§2a).
 
 A pair that is not admitted is a missing `impl`, so it cannot be
 written. In a stored program the same pair is an inadmissible
@@ -290,13 +289,22 @@ join nothing, so it has no seam.
 computed at lowering. So a chain and a hand-built loop with the same
 points agree bit for bit.
 
-### 1. `circle(c, r)` and `circle_split(c, r, n, phase)`
+### 1. `circle(c, r)`, `circle_split(c, r, n, phase)` and `ellipse(c, along, a, b)`
 
-A whole loop, with no tip and no step after it. A circle is one full
-turn at one vertex, at +x. `circle_split` is `n` equal arcs from
-`phase`, for a loop whose vertices matter downstream; they are declared
-tangent joints. Nobody wrote a seam in either, so §6, on where a seam
-may sit, does not bear on them.
+**A closed curve that nobody starts or ends is a whole loop**, with no
+tip and no step after it, and what it is written with fixes it exactly
+once.
+
+- `circle` is one full turn at one vertex, at +x.
+- `circle_split` is `n` equal arcs from `phase`, for a loop whose
+  vertices matter downstream. They are declared tangent joints.
+- `ellipse` is the ellipse about `c` whose semi-axis along the direction
+  `along` is `a`, and across it `b`. Either may be the longer. It is one
+  full turn at one vertex, at `c + a·along`.
+
+Nobody wrote a seam in any of them, so §6, on where a seam may sit, does
+not bear on them. An ellipse whose vertices matter is a chain of
+ellipse arcs.
 
 ### 1a. `rectangle(centre, width, height)`
 
@@ -402,7 +410,7 @@ which every authoring scalar can.
 | `arc_to(spec)` | as the spec's kind says → leg end |
 | `fillet(from, r, to)` | as `from` says → leg end |
 | a target that may be `Start` or the token, given it | → closed |
-| `circle`, `circle_split`, `rectangle` | → closed |
+| `circle`, `circle_split`, `ellipse`, `rectangle` | → closed |
 
 There is one spelling for each act. A rounded square, each pose fixing
 one side's line:

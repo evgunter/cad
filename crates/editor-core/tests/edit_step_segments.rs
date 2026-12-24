@@ -60,7 +60,7 @@ use editor_core::{
     StepSegmentsError, ValuePayload, WrittenAt, evaluate, names::EntityKey, names::Entry,
 };
 use fixture::{insert, len, len2, on_frame, tol};
-use geom_core::Point2;
+use geom_core::{Point2, Vec2};
 use profile::{CanonicalStructure, ProfileStructure, SketchPlane, Step, Target};
 use topo::{Body, EdgeKey, FaceKey};
 
@@ -1174,6 +1174,9 @@ enum Claim {
     /// A one-step complete-loop carrier form: every segment of the
     /// loop, every vertex on the circle it authored.
     Carrier(Point2<f64>, f64),
+    /// An `ellipse`: one segment, whose one vertex is the end of the
+    /// semi-axis `a` along this direction from this centre.
+    Ellipse(Point2<f64>, Vec2<f64>, f64),
     /// A `rectangle`: every segment of the loop, every vertex a corner
     /// of the rectangle of this width and height about this centre.
     Rectangle(Point2<f64>, f64, f64),
@@ -1218,6 +1221,9 @@ fn claim(j: usize, step: &Step<f64>) -> Claim {
         Step::CloseTo => Claim::Closes,
         Step::Circle { centre, radius } => Claim::Carrier(*centre, *radius),
         Step::CircleSplit { centre, radius, .. } => Claim::Carrier(*centre, *radius),
+        Step::Ellipse {
+            centre, along, a, ..
+        } => Claim::Ellipse(*centre, *along, *a),
         Step::Rectangle {
             centre,
             width,
@@ -1389,6 +1395,20 @@ fn assert_attribution(
                         e.segment
                     );
                 }
+            }
+            Claim::Ellipse(centre, along, a) => {
+                tally.carrier += 1;
+                assert_eq!(
+                    (j, edges.len(), n),
+                    (0, 1, 1),
+                    "{what}: one step, one segment"
+                );
+                let want = centre + along * (a / along.norm());
+                let v = verts[seg(&edges[0])].0;
+                assert!(
+                    v.distance(want) <= 1e-9,
+                    "{what}: the ellipse starts at {want:?}, not {v:?}"
+                );
             }
             Claim::Rectangle(centre, width, height) => {
                 tally.carrier += 1;

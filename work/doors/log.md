@@ -304,3 +304,4 @@ AUTHOR's narrative is recoverable from
 
 - 2026-12-23 — (survey session, on request in chat) `the-viewer-cannot-author-a-sweep` went P0.
 - 2026-12-24 — **From OVOID, a crossing on this program's ground:** `ovoid/ellipse-to` adds the verb `ellipse_to(Stretched { c, along, factor, winding, p })`, which draws a stretched circle's arc from any tip with a position. The viewer's sketch gains the verb's row and draws its arc; its own `Curved` enum is gone for `profile::path::prefix::Curved`. No line, arc or fillet reads differently. (ellipse-to lane)
+- 2026-12-24 — **From OVOID, a crossing on this program's ground:** `ovoid/whole-ellipse-verb` adds the step `ellipse(c, along, a, b)`, which draws a whole ellipse as one loop, beside `circle`. The viewer's sketch gains the step's row and draws it. No other step reads differently. (whole-ellipse lane)

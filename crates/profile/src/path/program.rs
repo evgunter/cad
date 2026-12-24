@@ -156,8 +156,7 @@ use geom_core::Tol;
 /// to migrate hand-written kind mirror pairs — `PathErrorKind` beside
 /// `PathError`, `verbs`'s `VerbKind` beside `Verb` — onto a single
 /// declaration. For the error/kind pairs that was declined (Ev,
-/// 2026-09-12), and what survives the decline is carried by
-/// `work/bind/a-new-kind-pair-arrives-unguarded-by-default.md`.
+/// 2026-09-12).
 /// This macro serves the macros that already declare a vocabulary
 /// from one list.
 ///
@@ -2180,6 +2179,64 @@ transition_table! {
         }
     }
 
+    #[doc = " Spelled `ellipse(centre, along, a, b)`: a whole ellipse as one loop."]
+    verb Ellipse {
+        #[doc = " The ellipse's centre."]
+        centre: Point2<T>,
+        #[doc = " The direction the semi-axis `a` lies along. Only its ratio is read."]
+        along: geom_core::Vec2<T>,
+        #[doc = " The semi-axis along `along` (definitely positive)."]
+        a: T,
+        #[doc = " The semi-axis across `along` (definitely positive)."]
+        b: T,
+    } = "ellipse"
+        means "Draws a whole loop: an ellipse about a centre, from its semi-axis along a direction and the one across it."
+        bind { centre, along, a, b } rows {
+        free {
+            /// The whole ellipse (PATHS-DESIGN §2a): a **one-step
+            /// complete-loop program form**, as [`circle`] is.
+            ///
+            /// It lowers to one full turn at one vertex,
+            /// `centre + a·along`, counterclockwise, which is the step's
+            /// [`PieceRole::Piece`](crate::PieceRole::Piece) `0`. Either
+            /// semi-axis may be the longer, and the piece keeps its count
+            /// and its name as one passes the other. A full turn has no
+            /// joint, so the form constructs none.
+            ///
+            /// `along` is read as [`.toward`](PartialPath::toward) reads a
+            /// ray: only the ratio of its components counts, and a zero one
+            /// names no direction ([`PathError::ZeroDirection`]). `a` and
+            /// `b` must each classify definitely positive
+            /// ([`PathError::NonpositiveEllipseSemiAxis`]), and two that the
+            /// tolerance does not tell apart are a circle's
+            /// ([`PathError::StretchNearCircle`]), as they are for
+            /// [`ellipse_to`](PartialPath::ellipse_to).
+            fn ellipse [<T: Decide>(
+                centre: Point2<T>,
+                along: geom_core::Vec2<T>,
+                a: T,
+                b: T,
+                tol: Tol,
+            ) -> Result<ClosedLoop<T>, PathError<T>>] {
+                let loop_ = super::ellipse::whole(centre, along, a, b, tol)?;
+                Ok(ClosedLoop {
+                    structure: ReplayStructure::carrier(super::StepForm::Ellipse, loop_.len())?,
+                    loop_: ConstructedLoop::from_chain(loop_, Vec::new()),
+                    program: vec![Step::Ellipse {
+                        centre,
+                        along,
+                        a,
+                        b,
+                    }],
+                })
+                .inspect(|closed| closed.structure.check_role_lists(&closed.program))
+            }
+            arms {
+                Entry => Ok(Applied::Closed(ellipse(centre, along, a, b, tol)?)),
+            }
+        }
+    }
+
     #[doc = " Spelled `rectangle(centre, width, height)`."]
     verb Rectangle {
         #[doc = " The rectangle's centre."]
@@ -2308,6 +2365,17 @@ impl<T: Real> Step<T> {
                 radius: f(radius),
                 n,
                 phase: f(phase),
+            },
+            Step::Ellipse {
+                centre,
+                along,
+                a,
+                b,
+            } => Step::Ellipse {
+                centre: centre.map(&f),
+                along: geom_core::Vec2::new(f(along.x), f(along.y)),
+                a: f(a),
+                b: f(b),
             },
             Step::Rectangle {
                 centre,
@@ -3448,6 +3516,24 @@ pub fn replay_recording<T: ArcCarrierScalar>(
         .map(|closed| (closed.loop_, closed.structure))
 }
 
+/// **[`replay_recording`], reporting what the finished loop emitted**
+/// ([`PrefixEmission`]): each piece's start and carrier, after the close
+/// and any fillet it resolves at the seam. The one walk does all three.
+///
+/// # Errors
+///
+/// [`ReplayError`], exactly as [`replay`].
+pub fn replay_recording_emitting<T: ArcCarrierScalar>(
+    steps: &[Step<T>],
+    tol: Tol,
+) -> Result<(ConstructedLoop<T>, ReplayStructure, PrefixEmission<T>), ReplayError<T>> {
+    let emitting = Emitting::default();
+    let guide = Guide::recording().emitting_into(emitting.clone());
+    let closed = drive::<T, ClosedLoop<T>>(steps, tol, guide)?;
+    let emitted = whole_emission(steps, &emitting, &closed);
+    Ok((closed.loop_, closed.structure, emitted))
+}
+
 /// What a replay answers.
 type Replaying<T> = Result<ConstructedLoop<T>, ReplayError<T>>;
 
@@ -3513,7 +3599,24 @@ pub fn replay_guided<T: ArcCarrierScalar>(
     structure: &ReplayStructure,
     tol: Tol,
 ) -> Result<ConstructedLoop<T>, ReplayError<T>> {
-    guided::<T, ClosedLoop<T>>(steps, structure, tol).map(|closed| closed.loop_)
+    guided::<T, ClosedLoop<T>>(steps, structure, tol, None).map(|closed| closed.loop_)
+}
+
+/// **[`replay_guided`], reporting what the finished loop emitted**, as
+/// [`replay_recording_emitting`] does.
+///
+/// # Errors
+///
+/// [`ReplayError`], exactly as [`replay_guided`].
+pub fn replay_guided_emitting<T: ArcCarrierScalar>(
+    steps: &[Step<T>],
+    structure: &ReplayStructure,
+    tol: Tol,
+) -> Result<(ConstructedLoop<T>, PrefixEmission<T>), ReplayError<T>> {
+    let emitting = Emitting::default();
+    let closed = guided::<T, ClosedLoop<T>>(steps, structure, tol, Some(emitting.clone()))?;
+    let emitted = whole_emission(steps, &emitting, &closed);
+    Ok((closed.loop_, emitted))
 }
 
 /// [`replay_guided`]'s pass, finished as `F`: the drive under the
@@ -3523,9 +3626,15 @@ fn guided<T: ArcCarrierScalar, F: Finish<T>>(
     steps: &[Step<T>],
     structure: &ReplayStructure,
     tol: Tol,
+    emitting: Option<Emitting<T>>,
 ) -> Result<F, ReplayError<T>> {
     let want = structure.fillets.len();
-    let finished = drive::<T, F>(steps, tol, Guide::guided(structure.clone()))?;
+    let guide = Guide::guided(structure.clone());
+    let guide = match emitting {
+        Some(sink) => guide.emitting_into(sink),
+        None => guide,
+    };
+    let finished = drive::<T, F>(steps, tol, guide)?;
     let found = finished.structure();
     // Reaching FEWER resolutions than the record describes is not a
     // per-decision disagreement — no single predicate moved — so it is
@@ -3631,7 +3740,7 @@ pub fn replay_open_guided<T: ArcCarrierScalar>(
     structure: &ReplayStructure,
     tol: Tol,
 ) -> Result<PlanarChain<T>, ReplayError<T>> {
-    guided::<T, OpenPath<T>>(steps, structure, tol).map(|open| open.chain)
+    guided::<T, OpenPath<T>>(steps, structure, tol, None).map(|open| open.chain)
 }
 
 /// **Where a chain's prefix leaves the pen**: the tip's position, and
@@ -3828,28 +3937,52 @@ pub fn prefix_emission<T: ArcCarrierScalar>(
         },
         // A chain reports into the sink as it closes; a complete-loop
         // form mints no chain and draws every piece it names.
-        Walked::Closed { at, closed } => match (emitting.take(), steps[at].verb().is_loop_form()) {
-            (Some(pieces), false) => pieces,
-            (None, true) => closed
-                .structure
-                .pieces
-                .iter()
-                .zip(closed.loop_.vertices.iter().zip(&closed.loop_.segments))
-                .map(|(piece, (start, segment))| (*piece, PieceEmission::of(*start, *segment)))
-                .collect(),
-            (reported, form) => unreachable!(
-                "step {at} closed the loop: a chain reports as it closes and a complete-loop \
-                 form does not, yet the sink {} for a step that is {}a complete-loop form",
-                if reported.is_some() {
-                    "holds a report"
-                } else {
-                    "is empty"
-                },
-                if form { "" } else { "not " }
-            ),
-        },
+        Walked::Closed { at, closed } => closed_emission(&emitting, steps[at].verb(), &closed),
     };
     Ok(PrefixEmission { pieces })
+}
+
+/// What the loop `closed`, closed at a step of `verb`, emitted.
+fn closed_emission<T: Real>(
+    emitting: &Emitting<T>,
+    verb: Verb,
+    closed: &ClosedLoop<T>,
+) -> Emitted<T> {
+    match (emitting.take(), verb.is_loop_form()) {
+        (Some(pieces), false) => pieces,
+        (None, true) => closed
+            .structure
+            .pieces
+            .iter()
+            .zip(closed.loop_.vertices.iter().zip(&closed.loop_.segments))
+            .map(|(piece, (start, segment))| (*piece, PieceEmission::of(*start, *segment)))
+            .collect(),
+        (reported, form) => unreachable!(
+            "a step of {verb:?} closed the loop: a chain reports as it closes and a \
+             complete-loop form does not, yet the sink {} for a step that is {}a complete-loop \
+             form",
+            if reported.is_some() {
+                "holds a report"
+            } else {
+                "is empty"
+            },
+            if form { "" } else { "not " }
+        ),
+    }
+}
+
+/// What the whole of `steps`, which closed `closed`, emitted.
+fn whole_emission<T: Real>(
+    steps: &[Step<T>],
+    emitting: &Emitting<T>,
+    closed: &ClosedLoop<T>,
+) -> PrefixEmission<T> {
+    let Some(last) = steps.last() else {
+        unreachable!("an empty program closes no loop")
+    };
+    PrefixEmission {
+        pieces: closed_emission(emitting, last.verb(), closed),
+    }
 }
 
 /// Where a chain closing under an [`prefix_emission`] walk reports the
@@ -4090,7 +4223,7 @@ impl<T: Real> Drawing<T> {
 /// tangent ([`Self::constructed_joints`]).
 ///
 /// Minted at the lattice's closings — a chain's `finish` and the
-/// `circle`, `circle_split` and `rectangle` forms — which the builder
+/// `circle`, `circle_split`, `ellipse` and `rectangle` forms — which the builder
 /// and every replay ([`replay`], [`replay_recording`],
 /// [`replay_guided`]) go through, and from such a loop by
 /// [`Self::reversed`] and [`Self::value_channel`]; under `test` and
@@ -4378,7 +4511,7 @@ fn walk<T: ArcCarrierScalar>(
     // that mints a core and forgets the install fails here, at its
     // first use, instead of quietly degrading a lane pass.
     //
-    // The complete-loop forms (`Circle`, `CircleSplit`, `Rectangle`) mint no core at
+    // The complete-loop forms (`Circle`, `CircleSplit`, `Ellipse`, `Rectangle`) mint no core at
     // all and resolve no fillet, so they are exempt by construction —
     // they close in the same step, and the check runs only where a
     // chain continues.

@@ -227,6 +227,8 @@ gates! {
     PathDirectorNorm => Sized(COINCIDENCE_RECOURSE), geom_core::DIRECTION_LENGTH_SUBJECT;
     /// The same turn read off a fillet's STORED joints by the door's stored-form re-read (`seg::joint_tangency` under this name): its levers are the stored form's, not `.tangent()`.
     PathFilletJointTurn => Lever(FILLET_STORED_FORM_INBAND_RECOURSE), "whether a fillet's stored joint turns";
+    /// A whole ellipse's authored semi-axis metered against zero.
+    PathEllipseSemiAxis => Sized(COINCIDENCE_RECOURSE), "whether an ellipse's semi-axis is zero or negative";
     /// An authored fillet radius metered against zero.
     PathFilletRadius => Sized(COINCIDENCE_RECOURSE), "whether an authored fillet radius is zero";
     /// The cosine of a junction's turn, levered by the arriving arm; one question at both doors (`seg::junction_reverses`), asked of a junction already tangent, so neither outcome is something `.tangent()` would change, and a raw-authored loop has no path verbs.
@@ -252,8 +254,8 @@ gates! {
     PathStretchEnd => Sized(COINCIDENCE_RECOURSE), "whether an ellipse leg's end lies on the ellipse through its tip";
     /// A stretch factor against zero, over the tip's distance from the centre.
     PathStretchFactor => Sized(STRETCH_FACTOR_LEVER), "whether a stretch factor is positive";
-    /// An ellipse leg's two semi-axes told apart by their difference.
-    PathStretchRound => Sized(ELLIPSE_NEAR_CIRCLE_RECOURSE), "whether an ellipse leg's two semi-axes differ";
+    /// An authored ellipse's two semi-axes told apart by their difference.
+    PathStretchRound => Sized(ELLIPSE_NEAR_CIRCLE_RECOURSE), "whether an ellipse's two semi-axes differ";
     /// The radius of the circle an ellipse leg stretches, against zero.
     PathStretchSemiAxis => Sized(STRETCH_FACTOR_LEVER), "whether an ellipse leg's semi-axis across its stretch is positive";
     /// How far along a containment ray a crossing falls.

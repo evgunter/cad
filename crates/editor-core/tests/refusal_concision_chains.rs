@@ -51,7 +51,7 @@ const KERNEL_KEYED: &[&str] = &[];
 /// with its owner: a row over its ceiling is red. A row that shortens
 /// under its ceiling is not; the ceiling is a bound, not a pin.
 const OVER_BUDGET: &[(&str, usize)] = &[
-    // work/profile/profile-arms-the-weld-renders-fall-short-of-the-shape-guard.md
+    // work/profile/profile-refusals-say-what-they-mean.md
     ("Profile/ArcBelowSceneResolution", 85),
     // work/profile/a-valued-anchor-fit-recourse-puts-two-corner-sentences-over-budget.md
     ("ProfileReplay/Path/NoCornerOfPair(two)", 80),
@@ -201,9 +201,9 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "ProfileReplay/Path/SeamRetrimsArcFirstSide",
     "ProfileReplay/Path/UnderdeterminedLeg",
     "ProfileReplay/Path/ZeroDirection",
-    // work/profile/profile-arms-the-weld-renders-fall-short-of-the-shape-guard.md
+    // work/profile/profile-refusals-say-what-they-mean.md
     "Profile/InconsistentArc",
-    // work/lathe/sweep-arms-the-weld-renders-fall-short-of-the-shape-guard.md
+    // work/lathe/carve-refusals-short-of-the-shape-guard.md
     "Revolve/PinnedRunStation",
     // work/hone/reach-refusals-short-of-the-shape-guard.md
     "Boolean/Join/Corrupt",
@@ -706,7 +706,7 @@ test_utils::f6_variants! {
     /// an arm added to the enum stops this compiling until it is here.
     const NODE_ERROR_KIND: NodeErrorKind = [
         Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
-        Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, SelectResolve,
+        Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, AxisPiece, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
         NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders,
         YieldsNothing,
@@ -856,7 +856,7 @@ mod kernel {
             NoCornerOfPair, FilletArcFlattenedInStorage,
             FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet, ArcLegOnBoundArrival,
             SeamRetrimsArcFirstSide, NonpositiveLeg, NonpositiveFilletRadius,
-            NonpositiveCircleRadius, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
+            NonpositiveCircleRadius, NonpositiveEllipseSemiAxis, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
             CircleSplitCount, PolygonTooFewVertices, ZeroDirection, NonFiniteDirection,
             UnderflowedDirection, ArcViaCollinear, DegenerateArcChord,
             ArcCenterNotEquidistant, DegenerateArcCenter, StretchAlongNotUnit,
@@ -1073,7 +1073,7 @@ enum Forward {
 
 const UNWELDED_HELD: &str = "work/doctail/mate-and-pose-forwarders-the-census-does-not-weld.md";
 const UNWELDED_PLACEMENT: &str =
-    "work/doctail/placement-and-part-forwarders-the-census-does-not-weld.md";
+    "work/doctail/mate-and-pose-forwarders-the-census-does-not-weld.md";
 const UNWELDED_BOOLEAN: &str = "work/ciw/boolean-refusal-concision-list-is-kept-by-hand.md";
 
 /// The one classification of every `NodeErrorKind` arm, and of each
@@ -1235,6 +1235,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::Motion(_) => Forward::Unwelded(UNWELDED_PLACEMENT),
         NodeErrorKind::MissingInput { .. }
         | NodeErrorKind::UnresolvedRead { .. }
+        | NodeErrorKind::AxisPiece { .. }
         | NodeErrorKind::ToleranceConflict { .. }
         | NodeErrorKind::RecordRefused
         | NodeErrorKind::RecordMispaired(_)
@@ -2015,6 +2016,16 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::UnresolvedRead {
                 slot: editor_core::OperandSlot::Selection,
                 var: editor_core::VarId::new(0, tagged(4)),
+            },
+        ),
+        row(
+            "AxisPiece",
+            NodeErrorKind::AxisPiece {
+                piece: editor_core::DrawnPiece {
+                    step: editor_core::StepId::new(0, 8),
+                    role: profile::PieceRole::Leg,
+                    member: Vec::new(),
+                },
             },
         ),
         row(
@@ -3829,6 +3840,14 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             }),
         ),
         (
+            "SectionShapeMismatch(ellipse)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Rectangle, Some(1)),
+                this: outline(1, F::Ellipse, Some(2)),
+            }),
+        ),
+        (
             "SectionShapeMismatch(rectangle)",
             mismatched(Vertices {
                 loop_index: 1,
@@ -4935,6 +4954,13 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (
             "NonpositiveCircleRadius",
             P::NonpositiveCircleRadius { radius: gl(-0.1) },
+        ),
+        (
+            "NonpositiveEllipseSemiAxis",
+            P::NonpositiveEllipseSemiAxis {
+                axis: "along",
+                length: gl(-1.0),
+            },
         ),
         (
             "NonpositiveRectangleSide",

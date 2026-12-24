@@ -54,8 +54,8 @@ pub use crate::authoring::{p2, p3, polygon, real, v2, v3, validated};
 //
 // Every kernel verb derives its band from `Band::linear(tol)` at its
 // own entry (the paragraph above), which is `Band::new(ε, K·ε)`.
-// `Tol`'s invariant is ε finite and at least `EPS_MIN` and K finite
-// and greater than one, so `Band::new`'s `zero` check cannot fire —
+// `Tol`'s invariant is `geom_core::tolerance::admissible`: ε finite and
+// positive, K finite, so `Band::new`'s `zero` check cannot fire —
 // the only `InvalidValue` reachable from a prelude door is
 // `field: Escalate`, the K·ε overflow residue that `Band::linear`'s
 // own docs call unreachable for any physically meaningful tolerance.
@@ -203,12 +203,12 @@ pub use ::profile::{
 // `.end(tol)` returns one); and `circle_split` is the
 // declared-subdivision carrier the boss corpus authors with (the
 // `bossplate` scene's three-arc rim IS one), so `circle` alone left
-// half of the closed-carrier vocabulary a crate away; `rectangle` is
-// the third complete-loop form, beside them.
+// half of the closed-carrier vocabulary a crate away; `ellipse` and
+// `rectangle` are the other complete-loop forms, beside them.
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
     CornerRefusal, CornerWindow, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
-    PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split,
+    PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split, ellipse,
     rectangle,
 };
 // **The profile refusals' own payload vocabulary**, carried beside
@@ -598,7 +598,7 @@ pub use topo::{
 // spellable from this list, save `ContactContradicted`'s verdict and
 // `MaterialOnBothSides`'s ruling (`topo::ContactVerdict`,
 // `topo::TangentRuling`, filed:
-// `work/bind/contact-verdict-is-a-rung-under-contact-contradicted.md`).
+// `work/bind/payload-rungs-behind-struct-payloads.md`).
 //
 // All four cross to Python as well, and this list is what made that
 // spellable. `ValidationError.findings` carries one word per failure —

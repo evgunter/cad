@@ -1761,85 +1761,84 @@ pub(crate) fn step_rows_ui(
                     }
                 };
                 let shown = verb.map_or(PICK_A_VERB, |verb| verb.phrase_at(state));
-                let combo = crate::widgets::combo(ui, (salt, "verb", index), shown, VERB_WIDTH)
-                    // Every verb in view at once, as far as the window
-                    // allows: a list scrolled past half its verbs hides the
-                    // ones a person is choosing between.
-                    .height(VERB_MENU_HEIGHT)
-                    .show_ui(ui, |ui| {
-                        ui.set_min_width(VERB_MENU_WIDTH);
-                        ui.set_max_width(VERB_MENU_WIDTH);
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        let driven = args.driven(place);
-                        for &option in Verb::ALL {
-                            let picked = || {
-                                reverb(
-                                    (index, option, state),
-                                    (&viewed, places[index], blank),
-                                    within,
-                                    args.notation(),
-                                    tol,
+                let combo = crate::widgets::combo(ui, (salt, "verb", index), shown, VERB_WIDTH);
+                // Every verb in view at once, as far as the window
+                // allows: a list scrolled past half its verbs hides the
+                // ones a person is choosing between.
+                let height = ui.ctx().content_rect().height() - VERB_MENU_SPARE;
+                let combo = crate::widgets::tall_list(ui, combo, height, |ui| {
+                    ui.set_min_width(VERB_MENU_WIDTH);
+                    ui.set_max_width(VERB_MENU_WIDTH);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let driven = args.driven(place);
+                    for &option in Verb::ALL {
+                        let picked = || {
+                            reverb(
+                                (index, option, state),
+                                (&viewed, places[index], blank),
+                                within,
+                                args.notation(),
+                                tol,
+                            )
+                        };
+                        let drops = || match (&listed[index], picked()) {
+                            (Some(was), RowEdit::Replace { step, .. }) => {
+                                crate::widgets::drops_driven(
+                                    &driven,
+                                    &sketch::step_args(was),
+                                    &sketch::step_args(&step),
+                                    option.phrase_at(state),
                                 )
-                            };
-                            let drops = || match (&listed[index], picked()) {
-                                (Some(was), RowEdit::Replace { step, .. }) => {
-                                    crate::widgets::drops_driven(
-                                        &driven,
-                                        &sketch::step_args(was),
-                                        &sketch::step_args(&step),
-                                        option.phrase_at(state),
-                                    )
+                            }
+                            _ => None,
+                        };
+                        let refusal = if Some(option) == verb {
+                            None
+                        } else if let Err(state) = sketch::admits_at(state, option) {
+                            Some(sketch::refused_verb_hover(option, state))
+                        } else if let Some(why) = whole_loop_refusal(&verbs, index, option) {
+                            Some(why.to_owned())
+                        } else if driven.is_empty() || blank {
+                            None
+                        } else {
+                            drops()
+                        };
+                        ui.horizontal(|ui| {
+                            // `add_enabled` on the widget itself, not
+                            // an `add_enabled_ui` around it: the reason
+                            // a choice is greyed out is told through
+                            // `on_disabled_hover_text`, and that is a
+                            // `Response`'s door.
+                            let choice = ui.add_enabled(
+                                refusal.is_none(),
+                                egui::Button::selectable(
+                                    Some(option) == verb,
+                                    option.phrase_at(state),
+                                )
+                                .min_size(egui::vec2(VERB_WIDTH, 0.0)),
+                            );
+                            // One line per verb, so the whole list is in
+                            // view; the sentence in full is the hover.
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(option.meaning()).weak().small(),
+                                )
+                                .truncate(),
+                            );
+                            match refusal {
+                                Some(why) => {
+                                    choice.on_disabled_hover_text(why);
                                 }
-                                _ => None,
-                            };
-                            let refusal = if Some(option) == verb {
-                                None
-                            } else if let Err(state) = sketch::admits_at(state, option) {
-                                Some(sketch::refused_verb_hover(option, state))
-                            } else if let Some(why) = whole_loop_refusal(&verbs, index, option) {
-                                Some(why.to_owned())
-                            } else if driven.is_empty() || blank {
-                                None
-                            } else {
-                                drops()
-                            };
-                            ui.horizontal(|ui| {
-                                // `add_enabled` on the widget itself, not
-                                // an `add_enabled_ui` around it: the reason
-                                // a choice is greyed out is told through
-                                // `on_disabled_hover_text`, and that is a
-                                // `Response`'s door.
-                                let choice = ui.add_enabled(
-                                    refusal.is_none(),
-                                    egui::Button::selectable(
-                                        Some(option) == verb,
-                                        option.phrase_at(state),
-                                    )
-                                    .min_size(egui::vec2(VERB_WIDTH, 0.0)),
-                                );
-                                // One line per verb, so the whole list is in
-                                // view; the sentence in full is the hover.
-                                ui.add(
-                                    egui::Label::new(
-                                        egui::RichText::new(option.meaning()).weak().small(),
-                                    )
-                                    .truncate(),
-                                );
-                                match refusal {
-                                    Some(why) => {
-                                        choice.on_disabled_hover_text(why);
-                                    }
-                                    None => {
-                                        let choice =
-                                            choice.on_hover_text(sketch::verb_hover(option));
-                                        if choice.clicked() && Some(option) != verb {
-                                            edit = edit.take().or_else(|| Some(picked()));
-                                        }
+                                None => {
+                                    let choice = choice.on_hover_text(sketch::verb_hover(option));
+                                    if choice.clicked() && Some(option) != verb {
+                                        edit = edit.take().or_else(|| Some(picked()));
                                     }
                                 }
-                            });
-                        }
-                    });
+                            }
+                        });
+                    }
+                });
                 verb_menu = Some(combo.response.id);
                 if let Some(verb) = verb {
                     combo.response.on_hover_text(sketch::verb_hover(verb));
@@ -2302,9 +2301,9 @@ const NO_DOORS: &str = "its values get their doors once this change is evaluated
 const VERB_WIDTH: f32 = 130.0;
 /// How wide the verb menu opens: a phrase and its sentence.
 const VERB_MENU_WIDTH: f32 = 640.0;
-/// The tallest the verb menu opens before it scrolls: past any window,
-/// so the window's height is what bounds it.
-const VERB_MENU_HEIGHT: f32 = 4000.0;
+/// How much shorter than the window the verb menu stops and scrolls: its
+/// own frame, and a little of the window either side.
+const VERB_MENU_SPARE: f32 = 24.0;
 
 /// Why a row's move-earlier control is not live.
 const STEP_IS_FIRST: &str = "it is already the first step";
@@ -2772,7 +2771,8 @@ mod tests {
         // force some rung INTO (ε, K·ε), because no ≤3× step clears a
         // factor-K window. Two of those inequalities are facts about
         // the ratified K = 10 (`docs/DESIGN.md`, #89) and not about the structure —
-        // `CAD_AMBIGUITY_K` admits any finite K > 1, and at K ≤ 8 the
+        // `CAD_AMBIGUITY_K` sets any K above
+        // `geom_core::tolerance::K_FLOOR`, and at K ≤ 8 the
         // "nearest rung is 8s, still under K·ε" step fails outright
         // while at K ≤ 3 the ladder can step over the band. Below
         // r ≈ 1.6e3·ε the chord 2r·sin(π/n) is itself in band or under
@@ -6104,6 +6104,12 @@ mod tests {
             Step::Circle { .. } => Step::Circle {
                 centre: far,
                 radius: HUGE,
+            },
+            Step::Ellipse { .. } => Step::Ellipse {
+                centre: far,
+                along: pncad::geom_core::Vec2::new(HUGE, HUGE),
+                a: HUGE,
+                b: HUGE,
             },
             Step::Rectangle { .. } => Step::Rectangle {
                 centre: far,

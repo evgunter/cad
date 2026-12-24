@@ -37,3 +37,4 @@ reproduced apart from that lane's own test.
 
 - 2026-12-23 — (survey session, on request in chat) `a-loft-between-a-rectangle-and-a-circle-refuses` went P0.
 - 2026-12-24 — **From LATHE:** filed `a-loft-creases-at-a-smooth-joint-whose-tangent-turns-between-its-sections` here (P2, design): how fast each side of a joint is walked is part of the match. (LATHE orchestrator)
+- 2026-12-24 — **From OVOID, a crossing on this program's ground:** `ovoid/whole-ellipse-verb` adds the step `ellipse(c, along, a, b)`, one loop of one vertex. `skin::LoopForm` gains `Ellipse`: a loft asks its author to draw it as as many ellipse arcs as the other section has vertices, where it asked for a split circle. It still takes any count, so no other loop is asked to come to its one vertex. (whole-ellipse lane)

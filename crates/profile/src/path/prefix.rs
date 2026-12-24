@@ -14,15 +14,15 @@ use geom_core::{Arc2, Ellipse2, Point2, Tol};
 use super::PathErrorKind;
 use super::open::PlanarChain;
 use super::program::{
-    ConstructedLoop, ReplayError, ReplayErrorKind, Step, Target, replay_open_recording,
-    replay_recording,
+    ConstructedLoop, PrefixEmission, ReplayError, ReplayErrorKind, Step, Target,
+    replay_open_recording, replay_recording, replay_recording_emitting,
 };
 use crate::ConstructedSegment;
 use crate::structure::ReplayStructure;
 
 /// **Where a loop that drew no leg is**: the position its entry binds
 /// ([`loop_start`]), or the centre of a whole-loop step (a circle, a
-/// split circle, a rectangle). `None` where its first step binds no
+/// split circle, an ellipse, a rectangle). `None` where its first step binds no
 /// place.
 #[must_use]
 pub fn loop_anchor(steps: &[Step<f64>]) -> Option<Point2<f64>> {
@@ -30,6 +30,7 @@ pub fn loop_anchor(steps: &[Step<f64>]) -> Option<Point2<f64>> {
         [
             Step::Circle { centre, .. }
             | Step::CircleSplit { centre, .. }
+            | Step::Ellipse { centre, .. }
             | Step::Rectangle { centre, .. },
             ..,
         ] => Some(*centre),
@@ -298,16 +299,19 @@ impl Short {
     }
 }
 
-/// [`replay_recording`], a chain that is no loop judged ([`Short`]).
+/// A loop as [`read_loop`] reads it: the loop, its structure record, and
+/// where each of its pieces starts and how it runs.
+pub type LoopRead = (ConstructedLoop<f64>, ReplayStructure, PrefixEmission<f64>);
+
+/// [`replay_recording_emitting`], a chain that is no loop judged
+/// ([`Short`]).
 ///
 /// # Errors
 ///
-/// [`Short`], as [`replay_recording`] refuses.
-pub fn read_loop(
-    steps: &[Step<f64>],
-    tol: Tol,
-) -> Result<(ConstructedLoop<f64>, ReplayStructure), Box<Short>> {
-    replay_recording(steps, tol).map_err(|refused| Box::new(Short::of(refused, steps, tol)))
+/// [`Short`], as [`replay_recording_emitting`] refuses.
+pub fn read_loop(steps: &[Step<f64>], tol: Tol) -> Result<LoopRead, Box<Short>> {
+    replay_recording_emitting(steps, tol)
+        .map_err(|refused| Box::new(Short::of(refused, steps, tol)))
 }
 
 /// [`replay_open_recording`], a chain that is no path judged
@@ -365,6 +369,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
         | Step::CloseTo
         | Step::Circle { .. }
         | Step::CircleSplit { .. }
+        | Step::Ellipse { .. }
         | Step::Rectangle { .. } => return None,
     };
     let Target::Point(at) = *target else {

@@ -135,6 +135,12 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
             n: 4,
             phase: 0.0,
         },
+        Verb::Ellipse => Step::Ellipse {
+            centre: Point2::origin(),
+            along: Vec2::new(1.0, 0.0),
+            a: 0.01,
+            b: 0.005,
+        },
         Verb::Rectangle => Step::Rectangle {
             centre: Point2::origin(),
             width: 0.02,
@@ -337,6 +343,7 @@ impl HeldStep {
             // (`work/vseam/the-profile-editor-shows-and-writes-a-repeated-loop-or-run.md`).
             whole @ (LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. }
             | LoopProgram::Each { .. }) => vec![Self(whole.clone())],
         }
@@ -354,6 +361,7 @@ impl HeldStep {
             Self(
                 whole @ (LoopProgram::Circle { .. }
                 | LoopProgram::CircleSplit { .. }
+                | LoopProgram::Ellipse { .. }
                 | LoopProgram::Rectangle { .. }
                 | LoopProgram::Each { .. }),
             ),
@@ -367,6 +375,7 @@ impl HeldStep {
                 LoopProgram::Chain(steps) => chain.extend(steps.iter().cloned()),
                 LoopProgram::Circle { .. }
                 | LoopProgram::CircleSplit { .. }
+                | LoopProgram::Ellipse { .. }
                 | LoopProgram::Rectangle { .. }
                 | LoopProgram::Each { .. } => {
                     return Err(RecordedProgramError::CarrierInChain);
@@ -414,7 +423,7 @@ impl HeldStep {
     #[must_use]
     pub fn args(&self) -> Vec<(StepArg, Formula)> {
         let node = self.node();
-        node.slots()
+        node.own_slots()
             .into_iter()
             .filter_map(|slot| match slot {
                 SlotId::Profile { arg, .. } => Some((arg, node.expr(slot)?.clone())),
@@ -487,7 +496,7 @@ impl HeldStep {
     pub fn rebased(&self, was: &Self, now: &Self) -> Self {
         let (old, new) = (was.node(), now.node());
         let mut held = self.node();
-        for slot in held.slots() {
+        for slot in held.own_slots() {
             let (Some(old), Some(new)) = (old.expr(slot), new.expr(slot)) else {
                 continue;
             };
@@ -495,7 +504,7 @@ impl HeldStep {
                 continue;
             };
             let Some(formula) = held.expr_mut(slot) else {
-                unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
+                unreachable!("`Node::own_slots` is the domain of `Node::expr_mut`")
             };
             if written_as(formula, old) {
                 *formula = new.clone();
@@ -536,12 +545,12 @@ impl HeldStep {
             return Err(HeldStepFault::Pen);
         }
         let mut node = self.node();
-        for slot in node.slots() {
+        for slot in node.own_slots() {
             let SlotId::Profile { arg, .. } = slot else {
                 continue;
             };
             let Some(formula) = node.expr_mut(slot) else {
-                unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
+                unreachable!("`Node::own_slots` is the domain of `Node::expr_mut`")
             };
             if formula.literal_or_zero().is_none() {
                 let value = reading(arg).ok_or(HeldStepFault::Unread(arg))?;
@@ -589,7 +598,7 @@ impl HeldStep {
                 .or_else(|| noted(arg))
         };
         let mut now = Self::fresh(step, notation, &shown)?.node();
-        for slot in now.slots() {
+        for slot in now.own_slots() {
             let SlotId::Profile { arg, .. } = slot else {
                 continue;
             };
@@ -597,7 +606,7 @@ impl HeldStep {
                 continue;
             };
             let Some(new) = now.expr_mut(slot) else {
-                unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
+                unreachable!("`Node::own_slots` is the domain of `Node::expr_mut`")
             };
             let kept = old.literal_or_zero().is_none_or(|value| {
                 new.literal_or_zero().map(f64::to_bits) == Some(value.to_bits())
@@ -736,7 +745,7 @@ pub fn programs_written_as(a: &ProfileProgram<Formula>, b: &ProfileProgram<Formu
         return false;
     }
     let (a, b) = (Node::Profile(a.clone()), Node::Profile(b.clone()));
-    a.slots()
+    a.own_slots()
         .into_iter()
         .all(|slot| match (a.expr(slot), b.expr(slot)) {
             (Some(a), Some(b)) => written_as(a, b),
@@ -838,7 +847,7 @@ pub fn held_program(
     // a row; here it refuses.
     let held = Node::Profile(program.clone());
     let unwritten: Vec<SlotId> = held
-        .slots()
+        .own_slots()
         .into_iter()
         .filter(|slot| held.expr(*slot).is_none())
         .collect();
@@ -3180,6 +3189,7 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
         | Step::CloseTo
         | Step::Circle { .. }
         | Step::CircleSplit { .. }
+        | Step::Ellipse { .. }
         | Step::Rectangle { .. } => {}
     }
     step
@@ -3219,6 +3229,7 @@ fn leg_places(verb: Verb) -> &'static [(LegPlace, bool)] {
         | Verb::CloseTo
         | Verb::Circle
         | Verb::CircleSplit
+        | Verb::Ellipse
         | Verb::Rectangle => &[],
     }
 }
@@ -3372,6 +3383,7 @@ fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
         | Step::CloseTo
         | Step::Circle { .. }
         | Step::CircleSplit { .. }
+        | Step::Ellipse { .. }
         | Step::Rectangle { .. } => [None, None],
     }
 }
@@ -3446,6 +3458,7 @@ impl<'a> Shared<'a> {
             | Step::CloseTo
             | Step::Circle { .. }
             | Step::CircleSplit { .. }
+            | Step::Ellipse { .. }
             | Step::Rectangle { .. } => {}
         }
         now
@@ -3508,6 +3521,7 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
         | Step::CloseTo
         | Step::Circle { .. }
         | Step::CircleSplit { .. }
+        | Step::Ellipse { .. }
         | Step::Rectangle { .. } => {}
     }
     step
@@ -4110,6 +4124,11 @@ impl Site {
                 *centre = grid.point(self.centre);
                 *radius = grid.size(0.5 * placing.share * self.room);
             }
+            Step::Ellipse { centre, a, b, .. } => {
+                *centre = grid.point(self.centre);
+                *a = grid.size(0.5 * placing.share * self.room);
+                *b = 0.5 * *a;
+            }
             Step::Rectangle {
                 centre,
                 width,
@@ -4647,6 +4666,15 @@ mod tests {
                 }],
             ),
             (
+                "ellipse",
+                vec![Step::Ellipse {
+                    centre: p(0.0, 0.0),
+                    along: pncad::geom_core::Vec2::new(3.0, 4.0),
+                    a: 0.02,
+                    b: 0.01,
+                }],
+            ),
+            (
                 "rectangle",
                 vec![Step::Rectangle {
                     centre: p(0.0, 0.0),
@@ -4841,6 +4869,15 @@ mod tests {
                     radius: 0.01,
                     n: 5,
                     phase: 0.3,
+                }],
+            ),
+            (
+                "ellipse",
+                vec![Step::Ellipse {
+                    centre: p(0.0, 0.0),
+                    along: pncad::geom_core::Vec2::new(3.0, 4.0),
+                    a: 0.02,
+                    b: 0.01,
                 }],
             ),
             (
@@ -5155,6 +5192,12 @@ mod tests {
         assert!(
             matches!(whole, Step::Rectangle { centre: c, .. } if c.equals_exactly(centre)),
             "{whole:?}"
+        );
+        let oval = picked(circle, Verb::Ellipse, &[]);
+        assert!(
+            matches!(oval, Step::Ellipse { centre: c, a, b, .. }
+                if c.equals_exactly(centre) && a > b && b > 0.0),
+            "{oval:?}"
         );
         let ends = |step: &Step<f64>| super::legs(step).map(|leg| leg.and_then(super::Leg::end));
         for (was, verb) in [

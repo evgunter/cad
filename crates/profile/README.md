@@ -104,7 +104,8 @@ and not a name. A name is a step's minted id and a role
 (`crates/editor-core/src/names/README.md`, "N1, the profile pieces").
 
 **V4 — A stored loop is a chain, or one complete form** (`Circle`,
-`CircleSplit`, `Rectangle`). Text is a complete form that draws several
+`CircleSplit`, `Ellipse`, `Rectangle`).
+Text is a complete form that draws several
 loops: it stores the string, the font, the height of a capital, and where
 it stands (a point, a direction, and which point of the line of text is
 put there), so words sit among a sketch's other loops in its own
@@ -168,9 +169,11 @@ the revolved wall, [centred on the
 axis](../../work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md)
 and [off it](../../work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md).
 The verb that draws an ellipse arc is `ellipse_to`
-(`docs/PATHS-DESIGN.md` §2, "Legs"). [No one step draws a whole
-ellipse](../../work/ovoid/a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one.md)
-(PR 10432), so [the lift](src/lift.rs) refuses a stored one by name.
+(`docs/PATHS-DESIGN.md` §2, "Legs"), and the one step that draws a whole
+ellipse is `ellipse` (§2a, item 1), whose one vertex is the end of its
+first semi-axis. [The lift](src/lift.rs) writes a stored one as that
+step, and refuses by name one that starts at no axis end or runs
+clockwise, which no step draws.
 
 - **The vertices are authoritative**, stored as given, and nothing
   re-derives a carrier from them, at any scalar. A reader of an arc uses
@@ -256,7 +259,7 @@ positive and apart.** Its sweep is held against a turn at its slowest end
 and at its fastest, and one that they read apart is undecided. Two
 semi-axes within the band of each other are a circle to it, and one
 carrier is written one way, so they refuse (`EllipseNearCircle`) and
-name `arc_to`. The rest refuse `InconsistentEllipse`, or
+name `arc_to` or `circle`. The rest refuse `InconsistentEllipse`, or
 `EllipseBelowSceneResolution` where the coordinates are too large. Off
 the carrier is read in metres, by the level function over its gradient's
 length, so one tolerance holds at both ends of a slender ellipse.

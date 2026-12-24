@@ -1738,7 +1738,7 @@ struct OpenEdit {
 pub(crate) enum FieldRoom {
     /// The room a field over a number has, its literal head ahead of
     /// it ([`NumberField::room`]): a row of several fields that does
-    /// not wrap (a vector's components).
+    /// not wrap (a point's coordinates).
     Number,
     /// What the row leaves the field, where that is more than
     /// [`Self::Number`]: a row whose field is all it holds besides its
@@ -3158,7 +3158,7 @@ pub(crate) fn path_step_fields(
     let at = |i: usize| Some((state?, *forms.get(i)?));
     // **Every field says which quantity it is**, and which argument
     // it is: its role, the document's own name for it (the slot walk's
-    // order, `Node::slots`). The arms below are split further than the
+    // order, `Node::own_slots`). The arms below are split further than the
     // step's shapes would need — `line` and `fillet` both carry one
     // Length — because what a number MEANS is the thing a row has to
     // say, and a shared arm can only give two different quantities one
@@ -3256,6 +3256,19 @@ pub(crate) fn path_step_fields(
             // drawn widget must not rewrite a document value.
             args.count(ui, row, "n", n, MIN_CIRCLE_SPLIT..=MAX_CIRCLE_SPLIT);
             number_arg(ui, args, row, StepArg::Phase, "phase", phase);
+        }
+        Step::Ellipse {
+            centre,
+            along,
+            a,
+            b,
+        } => {
+            ui.label("centre");
+            point_args(ui, args, row, CENTRE, centre);
+            number_arg(ui, args, row, StepArg::DirX, "along dx", &mut along.x);
+            number_arg(ui, args, row, StepArg::DirY, "dy", &mut along.y);
+            number_arg(ui, args, row, StepArg::SemiAlong, "semi-axis along", a);
+            number_arg(ui, args, row, StepArg::SemiAcross, "semi-axis across", b);
         }
         Step::Rectangle {
             centre,
@@ -3357,6 +3370,24 @@ pub(crate) fn combo(
     egui::ComboBox::from_id_salt(salt)
         .selected_text(label)
         .width(least)
+}
+
+/// **`combo`'s list, open as far as `height`** before it scrolls. `egui`
+/// lays a new popup out in the style's `default_area_size`, 400 points
+/// tall, and [`egui::ComboBox::height`] only ever lowers that. So the
+/// default is `height` while this list is laid out, and no other popup's.
+pub(crate) fn tall_list<R>(
+    ui: &mut egui::Ui,
+    combo: egui::ComboBox,
+    height: f32,
+    list: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<Option<R>> {
+    let ctx = ui.ctx().clone();
+    let room = ctx.global_style().spacing.default_area_size.y;
+    ctx.global_style_mut(|style| style.spacing.default_area_size.y = height);
+    let shown = combo.height(height).show_ui(ui, list);
+    ctx.global_style_mut(|style| style.spacing.default_area_size.y = room);
+    shown
 }
 
 /// **A fold under `heading`**, its words whole: a heading longer than a
@@ -4622,7 +4653,7 @@ mod tests {
     };
     use crate::session::{SessionOp, ValueGestureName};
     use eframe::egui;
-    use pncad::document::{Axis3, Frame, RecipeNodeId, SlotId};
+    use pncad::document::{Frame, LineMove, RecipeNodeId, SlotId};
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, 7);
 
@@ -4799,8 +4830,8 @@ mod tests {
         /// `instance_ui`, which wires its three components as ONE
         /// gesture.
         FreeMove,
-        /// The value gesture's document triple over a vector slot's
-        /// three components, through [`drag_gesture_ops`] directly —
+        /// The value gesture's three components, each a document slot of
+        /// its own, through [`drag_gesture_ops`] directly —
         /// `crate::pane::properties`'s `slot_value_ui`, which reads its
         /// own text and so does not want the typed arm.
         Slot,
@@ -4873,7 +4904,7 @@ mod tests {
                         vec3_row_ops(ui, writing, (mm, over), gesture, typed, ops_ref);
                     }
                     Vocabulary::Slot => {
-                        // Three components, three SLOTS, three
+                        // Three numbers, three SLOTS, three
                         // gestures: the value drag's identity is the
                         // field, so each box spells its own triple and
                         // the sibling case is refused at the door
@@ -4886,7 +4917,7 @@ mod tests {
                                 crate::forms::FieldWriting::millimetres(),
                                 over,
                             ));
-                            let slot = SlotId::Origin(Axis3::ALL[axis]);
+                            let slot = SlotId::AxisLine(LineMove::ALL[axis]);
                             drag_gesture_ops(
                                 &widget,
                                 *component,

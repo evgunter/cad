@@ -234,9 +234,8 @@ pub(crate) mod scene {
 }
 
 /// The recourse of an ellipse whose semi-axes the tolerance cannot tell
-/// apart: a circle is a carrier of its own, and `arc_to` writes it.
-pub(crate) const ELLIPSE_NEAR_CIRCLE_RECOURSE: &str =
-    "write `arc_to` for a circular arc, or make the semi-axes differ by more";
+/// apart: a circle is a carrier of its own, and `arc_to` or `circle` writes it.
+pub(crate) const ELLIPSE_NEAR_CIRCLE_RECOURSE: &str = "write `arc_to` for a circular arc or `circle` for a whole one, or make the semi-axes differ by more";
 
 /// The recourse of an undecided read in the path door's read-back of a
 /// constructed arc (`seg::read_back_arc`): the read sits inside the
@@ -569,10 +568,9 @@ impl fmt::Display for NoCornerReason {
 /// D9: never a panic). All indices reference the *input* profile.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProfileError {
-    /// The run's tolerance could not form a classification band — a
-    /// misconfigured ε **or** K, the two arms
-    /// [`Band::linear`](geom_core::Band::linear)'s `# Errors` states
-    /// with their conditions.
+    /// The run's tolerance could not form a classification band, on
+    /// the condition [`Band::linear`](geom_core::Band::linear)'s
+    /// `# Errors` states.
     Band(BandError),
     /// The sketch plane's placement has a component that is not finite
     /// for every value it stands for (poison, an infinity, or an

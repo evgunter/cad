@@ -1189,6 +1189,7 @@ from pncad import (
     NamePat,
     Node,
     Open,
+    Pose2Def,
     Placed,
     Selector,
     Start,
@@ -1222,15 +1223,13 @@ half = (
     .tangent_arc_to((0 * m, R * m))
     .line_to(Start)
 )
-# The axis of revolution is written in the profile's own two
-# coordinates — a point and a heading the revolve itself holds: its +y
-# through (0, 0), a quarter turn from its x. An axis written in the
-# profile's plane cannot leave the plane it turns.
-axis = (
-    (Formula.length_in(0, m), Formula.length_in(0, m)),
-    Formula.turn_over(4),
-)
-ball = doc.insert(Node.revolve(doc.insert(Node.profile(half)), *axis, Formula.angle_in(2 * math.pi, rad)))
+# The axis of revolution is a line in the profile's own coordinates, so
+# it cannot leave the plane it turns: here the profile's y axis.
+# `Pose2Def.moved` also takes slides and a spin, and
+# `Pose2Def.along(piece)` is the line along one of the profile's straight
+# pieces, which follows the piece when the profile is edited.
+axis = Pose2Def.moved("y")
+ball = doc.insert(Node.revolve(doc.insert(Node.profile(half)), axis, Formula.angle_in(2 * math.pi, rad)))
 # A revolve defines two outputs, its body and its axis, so a read of
 # it names which: `doc.output(ball, 0)` is the body. It stands in the
 # cube's space turned a quarter about x, so its +y — the pole axis — is
@@ -1501,7 +1500,7 @@ hands back its step as `.step`. With `h = call.step`,
 `doc.piece(profile, loop, h.leg)` names the piece. Loop 0 is the outer
 one, and the holes follow in order. A leg has `.leg`. A fillet has
 `.run_in` and `.arc`, and `.run_out` where its arrival is an arc. A
-`circle`, `circle_split` or `rectangle` has `.piece(k)`. The straight
+`circle`, `circle_split`, `ellipse` or `rectangle` has `.piece(k)`. The straight
 run after a fillet is the `.leg` of the step that draws it.
 
 ```python
@@ -1516,6 +1515,7 @@ from pncad import (
     Open,
     SegPat,
     SegTag,
+    Pose2Def,
     Selector,
     Start,
     band,
@@ -1537,8 +1537,7 @@ profile = doc.insert(Node.profile(section))
 ring = doc.insert(
     Node.revolve(
         profile,
-        (Formula.length_in(0, m), Formula.length_in(0, m)),
-        Formula.turn_over(4),
+        Pose2Def.moved("y"),
         Formula.angle_in(2 * math.pi, rad),
     )
 )
@@ -1815,8 +1814,8 @@ variable's readers unresolved, and evaluation refuses at each. The id is
 never used again.
 
 In Python the edit is `DocEdit.define_var(VarName(…),
-FreeVar.length(…))`. `circle`, `circle_split` and `rectangle` take a
-`Var` or a `Formula` wherever they take a length or an angle, so both
+FreeVar.length(…))`. `circle`, `circle_split`, `ellipse` and `rectangle`
+take a `Var` or a `Formula` wherever they take a value, so both
 holes can read `hole_r`:
 
 ```python
