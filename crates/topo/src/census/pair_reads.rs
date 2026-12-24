@@ -8,8 +8,14 @@ use crate::validate::ValidationError;
 ///
 /// The fields are this module's, so a sweep has nowhere to put a finding
 /// but [`Self::pair`], which sees what each pair left. So a run that comes
-/// back with no pair noted ([`Self::unclean`]) found nothing and left
-/// nothing undecided, whatever its sweeps are.
+/// back with no pair noted ([`Self::unclean`]) found nothing, whatever its
+/// sweeps are.
+///
+/// That it left nothing undecided rests on the sweeps: the door sees what
+/// is decided while it reads, and not a decision taken before it. **So a
+/// sweep decides nothing about a pair outside it.** What a sweep passes a
+/// pair by on before it is topology (two cells that share an end, an edge
+/// bounding the face), which decides nothing.
 pub(super) struct PairReads {
     findings: Vec<ValidationError>,
     pass: UnreadPass,
