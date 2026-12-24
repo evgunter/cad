@@ -367,3 +367,11 @@ Nothing dispatched.
   section's fit, one span of the turn, and every stored pole against the one
   that those two give. The boolean unit is dispatched once the door builds a
   rod.
+- 2026-12-24 — **The font reader's re-read: one more small round** (PR
+  10295). A real font (EBGaramond08-Italic) still loses a letter: "Ё" is
+  split into its parts by Unicode's rules, and the blank part is served. The
+  condition judged each letter's range. **It now judges each glyph of the
+  answer**: a blank glyph refuses if the font's character map gives it to a
+  typed character or to a part of one, and any other blank is a rule of the
+  font's and is served. What that cannot see, a blank shaped form in a
+  damaged font, goes on the page. The rest of the fix pass held.
