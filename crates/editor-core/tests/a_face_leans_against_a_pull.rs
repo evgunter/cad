@@ -344,10 +344,13 @@ fn a_pull_is_the_way_its_face_faces() {
         .count();
     assert_eq!((ends.len(), against_its_axis), (2, 1));
     for (pull, other) in [(&ends[0], &ends[1]), (&ends[1], &ends[0])] {
-        assert_eq!(ask(&ev, ring, pull, Lean::With).unwrap(), [pull.clone()]);
+        assert_eq!(
+            ask(&ev, ring, pull, Lean::With).unwrap(),
+            std::slice::from_ref(pull)
+        );
         assert_eq!(
             ask(&ev, ring, pull, Lean::Against).unwrap(),
-            [other.clone()]
+            std::slice::from_ref(other)
         );
         assert!(ask(&ev, ring, pull, Lean::Both).unwrap().is_empty());
     }

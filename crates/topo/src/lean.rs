@@ -200,7 +200,7 @@ enum Shape<T: Real> {
     /// A cylinder or a cone: the normal keeps along a ruling.
     Ruled(Ruled<T>),
     /// A sphere: the normal is along the radius.
-    Ball { centre: Point3<T>, radius: T },
+    Sphere { centre: Point3<T>, radius: T },
     /// A torus, whose normal at a chart point is the unit sphere's there.
     Ring { frame: Frame<T>, major: T, minor: T },
 }
@@ -255,7 +255,7 @@ impl<T: geom_brep::ScalarLanes> Shape<T> {
                     cone: true,
                 })
             }
-            Surface::Sphere { frame, radius } => Self::Ball {
+            Surface::Sphere { frame, radius } => Self::Sphere {
                 centre: frame.origin(),
                 radius: radius.get(),
             },
@@ -298,7 +298,7 @@ impl<T: geom_brep::ScalarLanes> Shape<T> {
                     bends: quotient(ruled.cos, off)?,
                 }
             }
-            Self::Ball { centre, radius } => {
+            Self::Sphere { centre, radius } => {
                 let normal = direction(y - *centre)?;
                 Spot {
                     at: *centre + normal * *radius,
@@ -372,7 +372,7 @@ impl<T: geom_brep::ScalarLanes> Ruled<T> {
     /// is the point's component along this, from the base.
     fn scaled(&self, e: Vec3<T>) -> Vec3<T> {
         off_axis(self.axis, e) * self.cos
-            - self.axis * (e.dot(self.axis) * self.sin * self.sin / self.cos)
+            - self.axis * (e.dot(self.axis) * self.sin.powi(2) / self.cos)
     }
 
     /// The nearest to the axis and the farthest from it that a point
@@ -456,8 +456,8 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
             let ends = [t0, t1].map(|t| shape.under(curve.carrier().eval(t)));
             below.corners.extend(ends.into_iter().flatten());
             for i in 0..each {
-                let part = T::from_f64((i as f64 + 0.5) / each as f64);
-                let (at, along) = curve.carrier().ders1(t0 + (t1 - t0) * part);
+                let t = T::station(t0, t1, 2 * i + 1, 2 * each);
+                let (at, along) = curve.carrier().ders1(t);
                 let Some(spot) = shape.under(at) else {
                     continue;
                 };
@@ -496,7 +496,7 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
             })
         });
         let crest = match self.shape {
-            Shape::Ball { centre, radius } => Some(*centre + e * *radius),
+            Shape::Sphere { centre, radius } => Some(*centre + e * *radius),
             Shape::Flat { .. } | Shape::Ruled(_) | Shape::Ring { .. } => None,
         };
         let leaning = move |spot: &Spot<T>| {
@@ -527,6 +527,8 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
     /// decided inside the face.
     fn site(&self, y: Point3<T>) -> Option<(Spot<T>, T)> {
         let spot = self.shape.under(y)?;
+        // cover-reader: refuses — a point that is not decided inside is no
+        // site, and a bound from below with fewer sites is lower.
         (is_finite(spot.at) && inside_face(self.body, self.face, spot.at, self.band)).then(|| {
             let clear = self.clearance(spot.at);
             (spot, clear)
@@ -725,7 +727,7 @@ fn run_above<T: geom_brep::ScalarLanes>(
         }
         // No farther than a great circle does from the sine's zero to its
         // greatest.
-        Shape::Ball { radius, .. } => *radius * sine.powi(2) / (T::one() + level),
+        Shape::Sphere { radius, .. } => *radius * sine.powi(2) / (T::one() + level),
         Shape::Ring {
             frame,
             major,
@@ -773,7 +775,7 @@ fn greatest<T: geom_brep::ScalarLanes>(
                 off_axis(ruled.axis, e).norm() * ruled.cos + e.dot(ruled.axis).abs() * ruled.sin;
             greatest_on_edges(body, view, ruled, e).map_or(whole, |sine| least(whole, [Some(sine)]))
         }
-        Shape::Ball { centre, radius } => {
+        Shape::Sphere { centre, radius } => {
             // cover-reader: refuses — the face's support bounds the sine
             // from above, and a looser one leaves more undecided.
             let most = face_support_along(body, view.key(), e, band);
@@ -799,6 +801,8 @@ fn greatest_on_edges<T: geom_brep::ScalarLanes>(
     ruled: &Ruled<T>,
     e: Vec3<T>,
 ) -> Option<T> {
+    // cover-reader: refuses — whether the outer loop bounds the face, and
+    // where it is not known to the edges bound nothing.
     if !outer_bounds(view) {
         return None;
     }
@@ -816,7 +820,8 @@ fn greatest_on_edges<T: geom_brep::ScalarLanes>(
         let at = |k: u32, of: u32| T::station(t0, t1, k, of);
         // A straight edge is a ruling, on which the sine keeps. It ends at
         // an apex and never crosses one, so a point inside it is off it.
-        if matches!(curve.carrier(), Curve3::Line(_)) {
+        let straight = matches!(curve.carrier(), Curve3::Line(_));
+        if straight {
             let x = curve.carrier().eval(at(1, 2));
             let height = (x - ruled.base).dot(ruled.axis);
             let (_, off) = ruled.off_between((height, height));
@@ -937,7 +942,7 @@ mod tests {
             (ruled(0.0, 0.6, true), Point3::new(0.4, 0.3, 0.7)),
             (ruled(0.0, 0.6, true), Point3::new(0.4, 0.3, -0.7)),
             (
-                Shape::Ball {
+                Shape::Sphere {
                     centre: o,
                     radius: 2.0,
                 },
