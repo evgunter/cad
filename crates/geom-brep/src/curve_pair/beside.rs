@@ -291,10 +291,10 @@ fn point_clear<T: geom::StoresFoot>(b: &Span<'_, T>, q: Point3<T>, by: T, band: 
 /// middle, at the greatest speed on the run where the speed varies.
 fn stretch<T: geom::StoresFoot>(span: &Span<'_, T>, (l, r): (T, T)) -> T {
     let carrier = span.carrier();
-    let (_, fastest) = match carrier.kind() {
-        CurveKind::Line | CurveKind::Circle => geom::carrier_speed::speed_range(carrier),
+    let fastest = match carrier.kind() {
+        CurveKind::Line | CurveKind::Circle => geom::carrier_speed::speed_sup(carrier),
         CurveKind::Ellipse | CurveKind::Spiric | CurveKind::Nurbs | CurveKind::Periodic => {
-            geom::carrier_speed::speed_between(carrier, l, r)
+            geom::carrier_speed::speed_sup_between(carrier, l, r)
         }
     };
     reach(fastest, (l, r))
