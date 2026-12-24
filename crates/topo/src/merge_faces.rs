@@ -43,6 +43,7 @@
 //! tier 3's check 12.
 
 use crate::loop_winding::LoopWindingRead;
+use crate::one_record::Withheld;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom::Surface;
@@ -586,6 +587,10 @@ pub enum MergeCoplanarError {
     /// defect: the two disagreeing, or a reading of the gate's the class
     /// does not take ([`Body::one_record`] lists them). Refused under both
     /// failure regimes.
+    ///
+    /// Where the error is [`EulerOpError::OutlivesMerge`] it is a limit and
+    /// no defect: the surgery left an edge between two faces of one spline
+    /// record, and nothing describes it there.
     OneRecordUncertified {
         /// The re-chart's refusal.
         error: EulerOpError,
@@ -1498,6 +1503,9 @@ impl MergeCoplanarError {
                 not_yet()
             ),
             Self::Op { error } => write!(f, "merge_coplanar_faces: {}", read_at(error, at)),
+            Self::OneRecordUncertified {
+                error: error @ EulerOpError::OutlivesMerge { .. },
+            } => write!(f, "merge_coplanar_faces: {error}{}", not_yet()),
             Self::OneRecordUncertified { error } => write!(
                 f,
                 "merge_coplanar_faces: a face the merge decided one carrier with its run does \
@@ -2014,6 +2022,7 @@ impl OpPlacement {
             | E::RechartOffBoundary { .. }
             | E::RechartBoundaryEscalated { .. }
             | E::ClassUnheld { .. }
+            | E::OutlivesMerge { .. }
             | E::NotMovedEdge { .. }
             | E::FaceMovedTwice { .. }
             | E::Band(_)
@@ -2507,10 +2516,14 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     .map_err(|refusal| MergeCoplanarError::ClassUnheld { refusal })?
                     .flatten()
                 else {
-                    return Ok(());
+                    return Ok(Withheld::default());
                 };
-                body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
-                    .map_err(|error| MergeCoplanarError::OneRecordUncertified { error })
+                body.one_record_before_surgery(
+                    crate::policy_lane::KernelSite::OneRecord,
+                    &token,
+                    tol,
+                )
+                .map_err(|error| MergeCoplanarError::OneRecordUncertified { error })
             };
         // ---- Staged surgery on a clone. ----
         //
@@ -2541,8 +2554,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             .copied()
             .filter(|&r| !roots[..groups.len()].contains(&r))
             .collect();
+        let mut withheld = Withheld::default();
         for r in runless {
-            act(&mut surgery, tokens.remove(&r))?;
+            withheld = withheld.and(act(&mut surgery, tokens.remove(&r))?);
         }
         for (g, (seed, members)) in groups.into_iter().enumerate() {
             let group: BTreeSet<FaceKey> = core::iter::once(seed)
@@ -2556,7 +2570,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             // The run's class leaves its faces on one record first
             // (`[coincidence.door]`): the act, then the surgery, which a
             // curved run's inventory may stop and record as skipped.
-            act(&mut surgery, tokens.remove(&roots[g]))?;
+            withheld = withheld.and(act(&mut surgery, tokens.remove(&roots[g]))?);
             let description = surgery.kept_description(&group);
             match regime {
                 GroupRegime::RefusesTheCall => {
@@ -2607,8 +2621,14 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         }
         // A class whose only runs were set aside still acts.
         for token in core::mem::take(&mut tokens).into_values() {
-            act(&mut surgery, Some(token))?;
+            withheld = withheld.and(act(&mut surgery, Some(token))?);
         }
+        // The surgery is over, so each edge an act withheld is gone, or is
+        // described where it rests. Asked before the gate, which would
+        // refuse one still here for having no carrier.
+        surgery
+            .settle_withheld(crate::policy_lane::KernelSite::OneRecord, withheld, tol)
+            .map_err(|error| MergeCoplanarError::OneRecordUncertified { error })?;
         // ---- Gate: tier-valid after. ----
         surgery
             .close_gated("merge_coplanar_faces")

@@ -1097,6 +1097,18 @@ pub enum EulerOpError {
         /// no key before the mutation phase.
         chord: bool,
     },
+    /// The merge left two faces on one spline record, and an edge between
+    /// them is still there after its surgery: described in that record's
+    /// chart, it does not certify. Raised on the merge's staged body, so
+    /// the caller's is untouched.
+    OutlivesMerge {
+        /// The edge still there.
+        edge: EdgeKey,
+        /// The faces it lies between, its plus half's first.
+        faces: [FaceKey; 2],
+        /// The write gate's refusal.
+        error: CertifyError,
+    },
     /// A describing door ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing),
     /// [`Body::kef_describing`](crate::construction::Construct::kef_describing), [`Body::kfmrh_describing`](crate::construction::Construct::kfmrh_describing)) was handed
     /// no re-description for these edges, and the move would strand
@@ -1678,6 +1690,15 @@ impl EulerOpError {
                 door.carried()
             ),
             Self::ClassUnheld { refusal } => refusal.to_string(),
+            Self::OutlivesMerge {
+                edge,
+                faces: [plus, minus],
+                error,
+            } => format!(
+                "edge {edge:?} between faces {plus:?} and {minus:?}, left on one spline \
+                 surface, is still there after the merge and cannot be described in that \
+                 surface's chart: {error}"
+            ),
             Self::RechartOffBoundary { door, face, on } => format!(
                 "{}: face {face:?}'s boundary does not lie on the plane it moves onto ({on} is \
                  off it)",
@@ -2094,6 +2115,11 @@ pub(crate) fn every_euler_op_error_once()
             face: fc,
             edges: vec![ek],
             chord: false,
+        },
+        EulerOpError::OutlivesMerge {
+            edge: ek,
+            faces: [fc, fc],
+            error: CertifyError::Unimplemented,
         },
         EulerOpError::RechartUndescribed {
             door: RechartDoor::SetFaceSurfacesDescribing,

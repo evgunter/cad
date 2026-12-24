@@ -948,9 +948,21 @@ comes from structure is one record already.
 - **`[topo.one-record.act]` One act moves the faces**
   (`Body::one_record`), and only with a token. Each sense is restated so
   that the material stays on its side, stranded edges are restated, and
-  every moved edge is certified at the usual gate. The reading has
+  every moved edge is certified at the usual gate, now or as the next
+  clause says. The reading has
   already held each cell within ε, so a failure there is the kernel's
   (`OneRecordUncertified`).
+- **`[topo.one-record.withheld]` An edge that the merge is about to
+  delete is not described first.** Two faces left on one record no longer
+  need an edge between them, and a spline chart may have no description
+  to give one. So the merge's act takes the curve of such an edge off the
+  body, and nothing can read it until the surgery is over. Then the edge
+  must be gone, or it is described where it rests at the usual gate, and
+  refuses there by name with both its faces. The body is asked, and no
+  step predicts which edges go. *Today's means* are a `Withheld` that the
+  merge settles, and a spline record: on any other the edge is certified
+  as it moves. An act with no surgery after it, an n-ary operation's or a
+  half turn's, certifies every edge.
 - **`[topo.one-record.boolean]` A boolean** proposes pairs at its glue
   door, each read over both faces and every face that would move. A pair
   that fails there is not glued, and the stage that meets it refuses.

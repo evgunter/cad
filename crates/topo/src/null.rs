@@ -17,7 +17,7 @@
 //! scaffolding representation, not a relaxed certification. Its
 //! curve-arena entry is [`CurveGeom::NoCarrier`], *no carrier at
 //! all*, rather than a certified [`geom_brep::EdgeCurve`] on a
-//! degenerate interval or on a made-up curve. Three edges are of this
+//! degenerate interval or on a made-up curve. Four edges are of this
 //! kind:
 //!
 //! - a **null edge** of the splitting and Boolean pipelines, which
@@ -28,9 +28,12 @@
 //!   its mint refuses two vertices on two stored points, and its kill
 //!   moves nothing;
 //! - a **self-loop whose curve has not arrived**, which takes its
-//!   first description later.
+//!   first description later;
+//! - an edge whose curve is **withheld**: it has a locus, and the merge
+//!   holds its curve outside the body while the surgery deletes it, so
+//!   that no step reads how it was described.
 //!
-//! A joint and a self-loop carry no side attribute. Certification, and
+//! A joint, a self-loop and a withheld edge carry no side attribute. Certification, and
 //! the session box with it, is asked of an edge that has a locus and
 //! never of these: nothing is decided on a region no body occupies.
 //!
@@ -207,6 +210,9 @@ pub enum NoCarrier {
     Joint,
     /// A self-loop whose curve has not been described.
     SelfLoop,
+    /// An edge whose curve the merge's act holds
+    /// (`crate::one_record::Withheld`) while the surgery deletes it.
+    Withheld,
 }
 
 impl<T: Real> CurveGeom<T> {
@@ -225,7 +231,8 @@ impl<T: Real> CurveGeom<T> {
     pub fn null_scaffold(&self) -> Option<&NullEdge> {
         match self {
             Self::NoCarrier(NoCarrier::Null(attr)) => Some(attr),
-            Self::Certified(_) | Self::NoCarrier(NoCarrier::Joint | NoCarrier::SelfLoop) => None,
+            Self::Certified(_)
+            | Self::NoCarrier(NoCarrier::Joint | NoCarrier::SelfLoop | NoCarrier::Withheld) => None,
         }
     }
 

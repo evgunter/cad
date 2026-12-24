@@ -159,14 +159,138 @@ impl<T: Decide> Body<T> {
     }
 
     /// [`Body::one_record`]'s re-chart: `token`'s moved faces still on
-    /// one of its other records onto its kept one, in one move, certified
-    /// at the write gate.
+    /// one of its other records onto its kept one, in one move, every edge
+    /// of theirs certified at the write gate.
     pub(crate) fn recharted_onto(
         &mut self,
         site: crate::policy_lane::KernelSite,
         token: &crate::one_record::OneRecord,
         tol: Tol,
     ) -> Result<(), EulerOpError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        let Some(OneRecordPlan {
+            charts,
+            mut specs,
+            anew,
+        }) = self.one_record_plan(token)?
+        else {
+            return Ok(());
+        };
+        specs.extend(anew);
+        self.set_face_surfaces_certifying(
+            crate::policy_lane::Origin::Kernels(site),
+            charts,
+            &specs,
+            &[],
+            tol,
+        )
+        .map(drop)
+    }
+
+    /// [`Body::recharted_onto`] for the merge, whose surgery deletes the
+    /// edges between the faces it leaves on one record: the edges the move
+    /// describes anew in a spline record's chart ([`OneRecordPlan::anew`])
+    /// are not certified, and their curves are taken off the body
+    /// ([`crate::null::NoCarrier::Withheld`]) into the value returned,
+    /// which the merge settles ([`Body::settle_withheld`]). On `Err` the
+    /// body is untouched.
+    pub(crate) fn recharted_withholding(
+        &mut self,
+        site: crate::policy_lane::KernelSite,
+        token: &crate::one_record::OneRecord,
+        tol: Tol,
+    ) -> Result<crate::one_record::Withheld<T>, EulerOpError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        let Some(OneRecordPlan {
+            charts,
+            specs,
+            anew,
+        }) = self.one_record_plan(token)?
+        else {
+            return Ok(crate::one_record::Withheld::default());
+        };
+        let edges: Vec<EdgeKey> = anew.iter().map(|&(edge, _)| edge).collect();
+        self.set_face_surfaces_certifying(
+            crate::policy_lane::Origin::Kernels(site),
+            charts,
+            &specs,
+            &edges,
+            tol,
+        )?;
+        let released: Vec<CurveKey> = edges
+            .iter()
+            .map(|&edge| proven(&self.edges, edge, EntityId::Edge).curve)
+            .collect();
+        let mut reaper = self.orphan_reaper(&released);
+        for &edge in &edges {
+            let none = self.curves.insert(crate::null::CurveGeom::NoCarrier(
+                crate::null::NoCarrier::Withheld,
+            ));
+            let Some(e) = self.get_edge_mut(edge) else {
+                unreachable!("{edge:?} is a boundary edge of a face the plan walked")
+            };
+            let halves = [e.he_plus, e.he_minus];
+            let old = core::mem::replace(&mut e.curve, none);
+            self.drop_rows(halves);
+            self.release_curve(&mut reaper, old);
+        }
+        self.reap_surfaces(reaper, &[]);
+
+        #[cfg(debug_assertions)]
+        self.assert_tier1_postcondition("one_record");
+        Ok(crate::one_record::Withheld::of(anew))
+    }
+
+    /// **Each edge of `withheld` is gone from the body, or is described at
+    /// rest here**, on its own carrier in the record its two faces wear, at
+    /// the ordinary write gate. Whether it is gone is whether its key
+    /// resolves: no value is read.
+    ///
+    /// # Errors
+    ///
+    /// [`EulerOpError::OutlivesMerge`] on the first still here that the
+    /// gate refuses.
+    pub(crate) fn settle_withheld(
+        &mut self,
+        site: crate::policy_lane::KernelSite,
+        withheld: crate::one_record::Withheld<T>,
+        tol: Tol,
+    ) -> Result<(), EulerOpError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        for (edge, spec) in withheld.into_edges() {
+            if self.get_edge(edge).is_none() {
+                continue;
+            }
+            let faces = crate::edge_faces(self, edge);
+            self.set_edge_curve_certifying(
+                crate::policy_lane::Origin::Kernels(site),
+                edge,
+                spec,
+                tol,
+            )
+            .map_err(|refused| match refused {
+                EulerOpError::DescriptionUncertified { error, .. } => {
+                    EulerOpError::OutlivesMerge { edge, faces, error }
+                }
+                other => other,
+            })?;
+        }
+        Ok(())
+    }
+
+    /// **What a token's move is**: the chart, and how each edge it
+    /// touches is described after it. None where no moved face still wears
+    /// another record. Certifies nothing. Pure.
+    fn one_record_plan(
+        &self,
+        token: &crate::one_record::OneRecord,
+    ) -> Result<Option<OneRecordPlan<T>>, EulerOpError>
     where
         T: crate::props::AtRestPolicy,
     {
@@ -181,7 +305,7 @@ impl<T: Decide> Body<T> {
                     .map(|a| (f, face.sense == geom_brep::FaceSense::of_same_sense(a)))
             });
         let Some((first, sense)) = wearers.next() else {
-            return Ok(());
+            return Ok(None);
         };
         let chart = wearers.fold(
             Rechart::shared(kept, first, geom_brep::FaceSense::of_same_sense(sense)),
@@ -217,6 +341,8 @@ impl<T: Decide> Body<T> {
             .iter()
             .flat_map(|&f| self.run_edges(&self.proven_face(f).half_edges()))
             .collect();
+        let kept_is_spline = matches!(self.get_surface(kept), Ok(Surface::Nurbs(_)));
+        let mut anew = Vec::new();
         boundary.sort_unstable();
         boundary.dedup();
         for edge in boundary {
@@ -265,15 +391,17 @@ impl<T: Decide> Body<T> {
                 None => curve.restated_at(crate::rest_locus([sp, sm])),
             };
             specs.retain(|(e, _)| *e != edge);
-            specs.push((edge, at_rest));
+            if kept_is_spline && sp == sm {
+                anew.push((edge, on_the_kept_chart(at_rest, curve.description())));
+            } else {
+                specs.push((edge, at_rest));
+            }
         }
-        self.set_face_surfaces_certifying(
-            crate::policy_lane::Origin::Kernels(site),
+        Ok(Some(OneRecordPlan {
             charts,
-            &specs,
-            tol,
-        )
-        .map(drop)
+            specs,
+            anew,
+        }))
     }
 
     /// The door [`Construct::set_face_surface_unvouched_for_tests`](crate::construction::Construct::set_face_surface_unvouched_for_tests) forwards to;
@@ -315,6 +443,7 @@ impl<T: Decide> Body<T> {
             crate::policy_lane::Origin::Callers,
             charts,
             redescriptions,
+            &[],
             tol,
         )
     }
@@ -354,17 +483,21 @@ impl<T: Decide> Body<T> {
             crate::policy_lane::Origin::Kernels(site),
             charts,
             &specs,
+            &[],
             tol,
         )
     }
 
     /// [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing) certifying the listed
-    /// specs as `origin`'s.
+    /// specs as `origin`'s. The edges of `withheld` are unlisted, and are
+    /// neither refused as stranded nor asked for a vouch: the caller takes
+    /// their curves off the body next ([`Body::recharted_withholding`]).
     fn set_face_surfaces_certifying(
         &mut self,
         origin: crate::policy_lane::Origin,
         charts: Vec<Rechart<T>>,
         redescriptions: &[(EdgeKey, EdgeCurveSpec<T>)],
+        withheld: &[EdgeKey],
         tol: Tol,
     ) -> Result<Vec<SurfaceKey>, EulerOpError>
     where
@@ -434,7 +567,7 @@ impl<T: Decide> Body<T> {
         let undescribed: Vec<EdgeKey> = self
             .stranded(&faces)
             .into_iter()
-            .filter(|&e| !written.holds(e))
+            .filter(|&e| !written.holds(e) && !withheld.contains(&e))
             .collect();
         if !undescribed.is_empty() {
             return Err(EulerOpError::RechartUndescribed {
@@ -451,7 +584,8 @@ impl<T: Decide> Body<T> {
             written: &written,
         };
         for m in faces.iter().filter(|m| !m.on_parent_chart) {
-            let edges = self.run_edges(&self.proven_face(m.face).half_edges());
+            let mut edges = self.run_edges(&self.proven_face(m.face).half_edges());
+            edges.retain(|e| !withheld.contains(e));
             let unvouched = self.unvouched(edges, moved, |f| f == m.face, &reading)?;
             if !unvouched.is_empty() && !refusals_lifted() {
                 return Err(EulerOpError::RechartUnvouched {
@@ -2029,6 +2163,37 @@ fn rekeyed<T: geom_core::Real>(
         }),
         EdgeDescriptionSpec::Chart { .. } | EdgeDescriptionSpec::Scaffold(_) => None,
     }
+}
+
+/// A token's move as [`Body::one_record_plan`] reads it.
+struct OneRecordPlan<T: Real> {
+    charts: Vec<Rechart<T>>,
+    /// The re-descriptions the write gate certifies.
+    specs: Vec<(EdgeKey, EdgeCurveSpec<T>)>,
+    /// **The edges described anew in a spline chart**: each between two
+    /// faces the move leaves on one spline record, whose description named
+    /// a pair or a record the move leaves. Its spec states the image it had
+    /// on the record it leaves, where it had one. An edge that had none
+    /// cannot rest: a certifier derives an image on an analytic chart
+    /// alone.
+    anew: Vec<(EdgeKey, EdgeCurveSpec<T>)>,
+}
+
+/// `at_rest`, which describes an edge in the kept record's chart, stating
+/// the image `held` gives where that is a chart description. The class
+/// reading holds the two records' nets within ε, so the image lies on the
+/// kept one where the two run alike, and the gate refuses it where one is
+/// the other reversed or turned.
+fn on_the_kept_chart<T: Real>(
+    mut at_rest: EdgeCurveSpec<T>,
+    held: &geom_brep::EdgeDescription<T>,
+) -> EdgeCurveSpec<T> {
+    if let (EdgeDescriptionSpec::Chart { image, .. }, geom_brep::EdgeDescription::Chart(c)) =
+        (&mut at_rest.description, held)
+    {
+        *image = Some(c.pcurve.clone());
+    }
+    at_rest
 }
 
 /// A [`Rechart`]'s chart: [`FaceSurface`]'s `New` and `Shared`, the

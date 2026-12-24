@@ -5367,7 +5367,10 @@ pub enum BooleanError {
     /// or a reading of the gate's the class does not take
     /// ([`crate::Body::one_record`] lists them).
     ///
-    /// An abort: a kernel fault (row 4).
+    /// An abort: a kernel fault (row 4). Where the source is
+    /// [`EulerOpError::OutlivesMerge`], an edge the merge left between two
+    /// faces of one spline record that nothing describes there, it is a
+    /// limit (row 2).
     OneRecordUncertified {
         /// The re-chart's refusal.
         source: EulerOpError,
@@ -6339,7 +6342,10 @@ impl BooleanError {
             } else {
                 Refusal::Limit
             }),
-            Self::EdgeUndescribed { fitted: true, .. } => Ok(Refusal::Limit),
+            Self::EdgeUndescribed { fitted: true, .. }
+            | Self::OneRecordUncertified {
+                source: EulerOpError::OutlivesMerge { .. },
+            } => Ok(Refusal::Limit),
             Self::KnownRowUncertified { error, .. } => {
                 // reads-at: build — a known row is certified at the Boolean that built it
                 error.standing(geom_brep::recourse::Reading::Build)
@@ -7380,6 +7386,9 @@ impl BooleanError {
                     "the Boolean could not carry {whose} onto its result: {refusal}"
                 )
             }
+            Self::OneRecordUncertified {
+                source: source @ EulerOpError::OutlivesMerge { .. },
+            } => write!(f, "{source}. {}", geom_core::NOT_YET_ENDING),
             Self::OneRecordUncertified { source } => write!(
                 f,
                 "a face the Boolean decided one carrier with its partner does not certify on \

@@ -106,15 +106,18 @@ their nets (`crates/topo/README.md`;
 `work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
 PR 10428 makes that reading and answers 8 by it. The crossing stage's use of
 it, 1, comes after PR 10440. 6 looks answerable by
-the reading that answers 2; 7 by the order the topology gives the germs;
-10 by showing that the merge dissolves the edge.
-
+the reading that answers 2; 7 by the order the topology gives the germs.
+10 is answered by taking such an edge's curve off the body until the
+merge's surgery is over, then asking that the edge is gone
+(`crates/topo/README.md`, `[topo.one-record.withheld]`). It is shown on a
+notch in a domed cube, on a record of its own
+(`crates/topo/src/merge_faces_spline_rows.rs`).
 11 is answered by PR 10296, which reads the pair at the vertex on the
 wall's own chart from both edges: every corner edge of a barrel, split,
 joins back (`crates/sweep/tests/a_vertex_beside_a_lofted_wall_joins.rs`).
 12 is answered by reading the wall's period off its net's two sides
-(`topo::merge_faces`, `simply_connected`). Neither has been met on a cut
-loft outside the prototype. 9 and 13 have no answer yet. All of 4 and on
+(`topo::merge_faces`, `simply_connected`). None of the three has been
+met on a cut loft outside the prototype. 9 and 13 have no answer yet. All of 4 and on
 are met only once 1 is answered.
 
 ## Done when
