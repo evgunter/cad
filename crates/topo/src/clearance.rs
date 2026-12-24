@@ -184,6 +184,7 @@
 //! true lower bound is decided and decide nothing themselves. Stated
 //! because a reviewer should meet them here rather than find them.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use std::rc::Rc;
@@ -4029,7 +4030,10 @@ where
                     let read = if !same
                         && matches!(read, Outcome::Split { .. })
                         && one_spline_wall((x, y), (&pair.a, &pair.b), band).is_some_and(
-                            |periods| injective::one_wall((&px, &py), near, periods, band, faces),
+                            |periods| {
+                                let chart = |at| x.past_its_net(at, band);
+                                injective::one_wall((&px, &py), near, (periods, chart), band, faces)
+                            },
                         ) {
                         Outcome::Certified { corner: false }
                     } else {
@@ -5924,7 +5928,15 @@ struct Window<'b, T: Real> {
     /// The face's poses, built once in the ask, when a cell is first read
     /// in one ([`injective::FacePoses`]).
     poses: injective::FacePoses,
+    /// The face's wall past the seams its own net stops at
+    /// ([`Window::past_its_net`]).
+    past: PastItsNet,
 }
+
+/// A closed spline wall's nets past the sides of its knot domain, each kept by
+/// the sides it is read past, `[u low, u high, v low, v high]`; `None` where
+/// the wall does not close there, or its net does not repeat.
+type PastItsNet = Rc<RefCell<BTreeMap<[bool; 4], Option<Rc<Surface<Interval>>>>>>;
 
 /// **A sphere window's cap outset**: the window holds every point of its
 /// face once each cell whose `v` reaches the window's end at the pole is
@@ -5947,6 +5959,40 @@ struct ReadThrough<T: Real> {
     /// The carrier lifted in the body's own coordinates: what a cell's
     /// region is read against, beside the face's own boundary.
     own: Surface<Interval>,
+}
+
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
+impl<T: Decide + CertifiedBounds> Window<'_, T> {
+    /// **The face's wall over the rectangle `at` of its chart's cover**: the
+    /// window's own net where its knot domain holds `at`, and the net
+    /// repeated past the seam `at` crosses where it does not
+    /// ([`face_in_cover`]). Two faces that meet on their wall's seam are read
+    /// in one chart so, each one's own window stopping at it. `None` where
+    /// there is no such net, and for a window that is no spline chart's.
+    fn past_its_net(&self, at: injective::ChartRect, band: Band) -> Option<Rc<Surface<Interval>>> {
+        let [us, vs] = crate::cell_region::spline_domain(&self.surface)?;
+        let (u, v) = at;
+        let past = [u.0 < us.0, us.1 < u.1, v.0 < vs.0, vs.1 < v.1];
+        let mut kept = self.past.borrow_mut();
+        kept.entry(past)
+            .or_insert_with(|| {
+                if past == [false; 4] {
+                    return Some(Rc::new(self.surface.clone()));
+                }
+                let stored = self.body.face(self.face)?.surface().ok()?.spline_chart()?;
+                let net = face_in_cover(stored, [u, v], band).ok()??.net?;
+                Some(Rc::new(
+                    Surface::Nurbs(std::sync::Arc::new(net)).with_rect_memo(),
+                ))
+            })
+            .clone()
+            .filter(|wall| {
+                crate::cell_region::spline_domain(wall).is_some_and(|[us, vs]| {
+                    us.0 <= u.0 && u.1 <= us.1 && vs.0 <= v.0 && v.1 <= vs.1
+                })
+            })
+    }
 }
 
 impl<'b, T: Real> Window<'b, T> {
@@ -6588,6 +6634,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         boundary,
         allowance,
         poses: injective::FacePoses::default(),
+        past: PastItsNet::default(),
     })
 }
 

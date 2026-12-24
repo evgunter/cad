@@ -1,13 +1,14 @@
 //! **Two faces of one spline wall read in the wall's one chart**
 //! ([`injective::one_wall`]), on the barrel's two wall faces about the
-//! generator at `u = 0.3`: the pair is certified where the wall is one to one
+//! generator at `u = 0.95`: the pair is certified where the wall is one to one
 //! over the hull of both cells and the faces end on the line they share, to
 //! its own error; and on no less.
 
 use super::{Cell, Side, Which, Windows, ball_of, one_spline_wall, piece_of, witness_band};
 use crate::injective::{self, FacePoses, Local, Near, Shared};
 use crate::test_support::{barrel, barrel_solid};
-use geom_core::Tol;
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Tol};
 
 /// Which of a rectangle's two channels each range is over: `u`, then `v`.
 type Rect = ((f64, f64), (f64, f64));
@@ -41,7 +42,13 @@ fn read(a: Rect, b: Rect, doctor: impl FnOnce(&mut injective::Boundary)) -> (boo
     let (px, py) = (piece_of(x, ca, &la), piece_of(y, cb, &lb));
     let poses = (FacePoses::default(), FacePoses::default());
     (
-        injective::one_wall((&px, &py), &near, periods, band, (&poses.0, &poses.1)),
+        injective::one_wall(
+            (&px, &py),
+            &near,
+            (periods, |at| x.past_its_net(at, band)),
+            band,
+            (&poses.0, &poses.1),
+        ),
         [
             injective::monotone(&x.surface, a.0, a.1),
             injective::monotone(&y.surface, b.0, b.1),
@@ -50,30 +57,38 @@ fn read(a: Rect, b: Rect, doctor: impl FnOnce(&mut injective::Boundary)) -> (boo
 }
 
 /// The two cells `wide` in `u` to either side of the generator, at
-/// mid-height: the second a lap on, as its own window has it.
+/// mid-height, each where its own face's window has it: the first ends at
+/// 0.95, and the second starts a lap back, at −0.05.
 fn beside(wide: f64) -> (Rect, Rect) {
     let v = (0.4, 0.6);
     (
-        ((0.3 - 0.1 * wide, 0.3 + wide), v),
-        ((1.3 - wide, 1.3 + 0.1 * wide), v),
+        ((0.95 - wide, 0.95 + 0.1 * wide), v),
+        ((-0.05 - 0.1 * wide, -0.05 + wide), v),
     )
 }
 
 /// `y`'s line on the generator moved `by` metres into the other face: its
-/// iso value and its image's two ends.
+/// iso value, its image's two ends and the face's chart extent.
 fn past_the_line(by: f64) -> impl FnOnce(&mut injective::Boundary) {
     move |b| {
         // The wall runs about `2π` metres in one lap of `u`.
         let by = by / core::f64::consts::TAU;
-        let by = geom_core::Interval::from_bounds(by, by);
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let by = at(by);
+        let own = |hulls: &mut [(f64, f64); 2]| hulls[0].0 = (at(hulls[0].0) - by).lo();
+        b.extent.iter_mut().for_each(own);
+        b.unmet.iter_mut().for_each(|h| own(&mut h.own));
+        if let Some(u) = &mut b.loops[0] {
+            u.0 = (at(u.0) - by).lo();
+        }
         for rim in &mut b.edges {
             for u in &mut rim.uses {
                 let Some(iso) = u.iso.as_mut() else { continue };
-                let at = super::mid_of(iso.at);
-                if iso.held == injective::Axis::U && (at - 1.3).abs() < 1e-9 {
-                    iso.at = iso.at + by;
+                let line = super::mid_of(iso.at);
+                if iso.held == injective::Axis::U && (line + 0.05).abs() < 1e-9 {
+                    iso.at = iso.at - by;
                     for end in u.image.iter_mut().flatten() {
-                        end.x = end.x + by;
+                        end.x = end.x - by;
                     }
                 }
             }
@@ -109,10 +124,10 @@ fn two_faces_that_overlap_past_their_line_are_not_certified() {
 }
 
 /// **The wall must be one to one over the hull of both cells**, not over each
-/// alone: two cells of a quarter of the turn each.
+/// alone: two cells of a twelfth of the turn each.
 #[test]
-fn two_cells_over_half_a_turn_are_not_certified() {
-    let (a, b) = beside(0.24);
+fn two_cells_one_to_one_each_alone_are_not_certified() {
+    let (a, b) = beside(0.08);
     let (certified, alone) = read(a, b, |_| {});
     assert_eq!((certified, alone), (false, [true, true]));
 }

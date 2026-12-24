@@ -440,6 +440,7 @@
 
 use geom_core::UnitVec3;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use geom::{Curve3, Surface};
 use geom_brep::{PolygonOrientation, RunEdge};
@@ -2571,8 +2572,9 @@ pub(crate) fn certify_cells(
 
 /// **Two faces of one spline wall, read in the wall's one chart**: whether
 /// the parts of `x` and `y`, faces on one surface record, meet only on what
-/// they share. `periods` is each channel's lap, where the wall closes in it.
-/// That the two wear one record is the caller's to establish.
+/// they share. `periods` is each channel's lap, where the wall closes in it,
+/// and `chart` the wall's net over a rectangle of `x`'s cover, past a seam
+/// too. That the two wear one record is the caller's to establish.
 ///
 /// **Why.** Let `p` in `x`'s cell and `q` in `y`'s be points of the two
 /// faces with one image.
@@ -2582,7 +2584,7 @@ pub(crate) fn certify_cells(
 ///    `q'`, a chart point of the same point of the wall (C4). Any whole
 ///    number of laps would do: the choice decides nothing.
 /// 2. The wall is one to one over the hull `H` of `x`'s cell and `y`'s so
-///    laid ([`monotone`], on `x`'s net, whose knot domain holds `H`). So
+///    laid ([`monotone`], on the net `chart` answers for it). So
 ///    `p = q'`.
 /// 3. Each face's part of its cell lies in its presented rectangles
 ///    ([`Presented`]). Every pair of them, `y`'s laid with its cell, stands
@@ -2605,16 +2607,16 @@ pub(crate) fn certify_cells(
 pub(crate) fn one_wall(
     (x, y): (&Piece<'_>, &Piece<'_>),
     near: &Near,
-    periods: [Option<Interval>; 2],
+    (periods, chart): (
+        [Option<Interval>; 2],
+        impl Fn(ChartRect) -> Option<Rc<Surface<Interval>>>,
+    ),
     band: Band,
     faces: (&FacePoses, &FacePoses),
 ) -> bool {
     if x.boundary.sense != y.boundary.sense {
         return false;
     }
-    let Some(domain) = crate::cell_region::spline_domain(x.surface) else {
-        return false;
-    };
     // Step 1.
     let middle = |(lo, hi): (f64, f64)| geom::mid_param(lo, hi);
     let laid_by = |k: usize| {
@@ -2633,11 +2635,10 @@ pub(crate) fn one_wall(
     };
     // Step 2.
     let hull = hull_of(x.rect(), (laid(0, y.u), laid(1, y.v)));
-    let held = |(lo, hi): (f64, f64), (from, to): (f64, f64)| from <= lo && hi <= to;
-    if !(held(hull.0, domain[0]) && held(hull.1, domain[1])) {
+    let Some(wall) = chart(hull) else {
         return false;
-    }
-    if !monotone(x.surface, hull.0, hull.1) {
+    };
+    if !monotone(&wall, hull.0, hull.1) {
         return false;
     }
     // Steps 3 and 4.
@@ -2651,7 +2652,7 @@ pub(crate) fn one_wall(
     let shared: Vec<EdgeKey> = (near.edges.iter())
         .filter_map(|&(i, _)| Some(x.boundary.edges.get(i)?.key))
         .collect();
-    let (su, sv, _) = rect_jet(x.surface, hull.0, hull.1);
+    let (su, sv, _) = rect_jet(&wall, hull.0, hull.1);
     let speed = |axis: Axis| match axis {
         Axis::U => su.norm(),
         Axis::V => sv.norm(),
