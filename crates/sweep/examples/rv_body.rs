@@ -100,6 +100,25 @@ fn main() {
                 println!("wire {h:.2e} high along the axis; {:.3} eps across", g * std::f64::consts::TAU * r / climb);
                 match guard("build", || spring(turns, r, (w, h), climb)) { Some(Ok(s)) => { println!("    SERVED {} {}", vol(&s.body), walls(&s.body)); println!("    {}", census(&s.body)); } Some(Err(e)) => println!("    {}", short(e.to_string())), None => {} } }
         }
+        "steep2" => {
+            // the same wire with a corner half way up each upright side, so that no edge is short
+            let r = num(4, 1e-3); let climb = num(2, 1.0); let w = 0.2 * r; let turns = num(3, 0.05);
+            for g in [11.0, 20.0, 100.0, 300.0, 1000.0, 3000.0] {
+                let h = climb - g * tol().eps();
+                let o = [(r - w / 2., -h / 2.), (r + w / 2., -h / 2.), (r + 0.6 * w, 0.0), (r + w / 2., h / 2.), (r - w / 2., h / 2.), (r - 0.6 * w, 0.0)];
+                let f = flat_gap(&o, climb);
+                println!("climb {climb} radius {r}: gap along the axis {g} eps; between the walls in the flat end {f:.3e} m = {:.4} eps", f / tol().eps());
+                let b = poly(&o, SketchPlane::zx()).unwrap();
+                match guard("build", || screw_sweep(ScrewSection::Beside { profile: &b, axis: axis(0.0) }, climb, turns, tol())) { Some(Ok(s)) => { println!("    SERVED {} {}", vol(&s.body), walls(&s.body)); println!("    {}", census(&s.body)); println!("    tier3 {:?}", topo::validate_geometric(&*s.body, tol()).is_ok()); println!("    mesh {:?}", mesh::tessellate(&s.body, 1e-4, tol()).map(|m| m.positions.len()).map_err(|e| short(e.to_string())));
+                    // how far the two facing walls stand, in the kernel's own stored walls
+                    let (lo, hi) = (s.walls[0][0][0], s.walls[0][3][0]);
+                    let near = |f| s.body.face_surface(f).unwrap().approx().unwrap().clone();
+                    let (a, b) = (near(lo), near(hi)); let end = a.window().v.1; let mut m = f64::INFINITY; let mut sg = (0, 0);
+                    for i in 0..=60 { for j in 0..=40 { let (u, v) = (i as f64 / 60., end * j as f64 / 40.); let p = a.fit().eval(u, v); let q = b.fit().eval(1.0 - u, v); let d = q - p; m = m.min(d.norm()); let n = a.fit().ders(u, v); if d.dot(n.du.cross(n.dv)) > 0. { sg.0 += 1 } else { sg.1 += 1 } } }
+                    println!("    the two stored walls come within {m:.3e} m = {:.4} eps; side counts {sg:?}", m / tol().eps()); }
+                    Some(Err(e)) => println!("    {}", short(e.to_string())), None => {} }
+            }
+        }
         "near" => {
             // the gap between turns of a shallow spring
             for g in [-5., -0.5, 0., 0.5, 2., 5., 9., 10.5, 12., 50.] { let h = 1e-3; let climb = h + g * tol().eps();
