@@ -2,11 +2,13 @@
 id: an-offset-wall-against-a-crossing-cylinder-refuses-as-a-vertex-disagreement
 kind: issue
 title: a pipe tee cannot be shelled: an offset wall against a crossing cylinder has no section its edge can follow
-status: dispatched
+status: closed
 opened: 2026-10-31
 priority: P0
 cost: H
 branch: shell/marched-moved-edge
+closed: 2026-12-24
+pr: 10381
 ---
 
 
@@ -17,7 +19,8 @@ pose question serves every cylinder pose.
 ## Measured
 
 `sweep/tests/crossing_equal_rods.rs`,
-`offsetting_the_mitred_wall_refuses_typed`. `A ∪ B` at spins `(0, 0)`
+`offsetting_the_mitred_wall_refuses_typed` (now
+`offsetting_the_mitred_wall_alone_parts_its_corner`). `A ∪ B` at spins `(0, 0)`
 puts the bisector ellipse between two radius-1 walls on meeting axes.
 Moving `A`'s wall out by 0.05 (`topo::replace_faces_offset` over every
 face that wears it) asks the pose of a radius-1.05 and a radius-1 wall.
@@ -61,3 +64,28 @@ not re-run. What is left is the second half, building the re-derivation:
 the moved edge follows the marched section of the two offset walls.
 Re-titled, re-priced H for that build, and banded P0 on request in chat.
 Boring the tee out by hand works (6.2 s, valid).
+
+## Built (`shell/marched-moved-edge`)
+
+A moved edge follows the marched section of its two walls
+(`crates/topo/src/offset_derive.rs`, `section_marched`), off the section value's one
+carry, whatever analytic pair marches it. The tee shells closed and with its pipe
+ends open.
+
+- **The tee's first refusal was another one.** Behind the section stood
+  `move_mapped_endpoint`: the branch's straight seam is a swept point's strut, and
+  the door could re-end a sketch line only.
+- **The equal-radius witness was right to refuse.** Its corner lies on four
+  surfaces (both walls, the cutting plane, an end cap), and moving one wall alone
+  parts it: the 0.116 m above is `½ − √(1 − (1.05² − ¼))`, the distance between the
+  corner read on the cap and on the plane. No section can close it. Its name and
+  its expected gap now say so. The equal *tee*, both walls moved, shells.
+- What still refuses near it is filed:
+  `a-torus-walls-declared-seam-stops-its-offset-beside-a-crossing-wall`,
+  `a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses`,
+  `a-corner-of-three-curved-walls-does-not-shell`,
+  `two-seams-that-end-at-one-loop-vertex-part-when-shelled`.
+
+Closed by PR 10381 (2026-12-24). A shell whose moved edges run into each other
+refuses by name (`replace_face::moved_edges_apart`) instead of returning a broken
+body.
