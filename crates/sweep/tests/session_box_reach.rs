@@ -6,7 +6,7 @@
 //! diagonal once the box holds the body (the rows at the end).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom::StoredPoint::{AxisPoint, Centre};
+use geom::StoredPoint::Centre;
 use geom_core::{Affine3, Point2, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{brick, finished, revolved_about_y};
@@ -1217,12 +1217,12 @@ fn arc_slab(r: f64, c: f64, tol: Tol) -> Result<topo::Body<f64>, String> {
 /// **A round piece near the middle is asked its carrier's stored extent,
 /// at the scaled box's edge** (the geom-core README, "Stored lengths"):
 /// a slab 600 m across near the origin whose one side is an arc of
-/// radius `r`, its cylinder's stored extent reaching about `2r` along
+/// radius `r`, its stored extent reaching about `2r` along
 /// `y`. At the default ε, where the scaled box's half-extent is about
 /// 731 km, the slab of radius 365 km (reaching 730 km) builds and passes
 /// the finished-body gate, and the slab of radius 366 km (reaching
-/// 732 km) is refused, a limit of the kernel naming the cylinder's axis
-/// point; so is one of radius 2,400 km, whose every length the reach
+/// 732 km) is refused, a limit of the kernel naming its arc edge's
+/// centre, minted before the wall; so is one of radius 2,400 km, whose every length the reach
 /// would hold alone. At 1e-6 each builds. At the least ε the sketch
 /// refuses an arc of these radii before the door is asked, and the row
 /// stands down. *Breaks if* the door's bound moves by a part in 400 at
@@ -1240,7 +1240,7 @@ fn a_round_piece_near_the_middle_is_asked_its_carriers_extent() {
     }
     let b = bound(tol);
     for r in [365e3, 366e3, 2.4e6] {
-        let builds = extent_verdict(arc_slab(r, 300.0, tol), AxisPoint, tol).is_ok();
+        let builds = extent_verdict(arc_slab(r, 300.0, tol), Centre, tol).is_ok();
         assert_eq!(
             builds,
             2.0 * r < b,
