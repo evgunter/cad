@@ -17,3 +17,12 @@ Common brief: `briefs/reviewer-common.md`. Verification follows `docs/prompts/ci
 9. **The row in the tracker** tells the truth, site by site, and takes out of "The sweep for a fifth" only what was done.
 
 The rest is yours: the style lane, and whatever the diff shows you that this list does not.
+
+## Part T, `topo`: look here too
+
+The two parts before it were reviewed (`briefs/reports/review-pr-10833.md`, `review-pr-10835.md`): their findings are the class to look for, and the rule as it stands now is in the implementer's brief, "Say the floor where it refuses".
+
+- **The bracket and the injectivity pair were left out of earlier units because "mending either can move a verdict".** The table says that no verdict moves. Claim 1 is asked of these two first: `least_distance` at each budget, a stall whose end is held by a pair at the depth, a pair on the grid with the pairs spent; and what `mesh`, `editor-core`, `pncad` and the Python binding do with each.
+- **`parts_no_finer`** reads the piece in hand alone. Is a floor that it says one that refuses whatever the pieces not yet read would say? A later piece can cross, touch, or be decided: find one.
+- **The five sites left as they are** (`LEAVES`, `NEAR_CUTS`, `STRETCHES`, `short_of_as`, `spline_region.rs`): the reason given for each is that the stop withholds, or that another stop is told after it. Follow one of each to the words that a person reads. `CellFloor`, "no budget moves it", told after a cap that withheld, is on the row as a known gap: is there a body?
+- **`Trim::copies`** keeps the first copy's stop. It was left for another lane's sake: what does it cost today?
