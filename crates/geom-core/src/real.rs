@@ -3012,8 +3012,8 @@ impl<T: crate::predicate::Decide<Value = T> + certifies_seal::Sealed> Certifies 
 /// `n == 0` yields one **unconditionally** — the generic default takes the
 /// shortcut without inspecting the base (it cannot: [`Real`] deliberately
 /// exposes no poison test), so poison-aware implementations guard `n == 0`
-/// before delegating (f64's NaN guard; the interval scalar overrides the
-/// whole method). Total for every input; the multiplication order is fixed
+/// before delegating (f64's NaN guard, beside its own answer for a square;
+/// the interval scalar overrides the whole method). Total for every input; the multiplication order is fixed
 /// (deterministic per D9).
 pub(crate) fn powi_by_squaring<T: Real>(base: T, n: i32) -> T {
     let mut result = T::one();
@@ -4278,8 +4278,8 @@ mod tests {
             );
         }
 
-        /// `powi_square_is_the_loops_at_the_edges`, over every bit
-        /// pattern.
+        /// `powi_square_is_the_loops_at_the_edges`, at bit patterns
+        /// drawn from all of them.
         #[test]
         fn powi_square_is_the_loops(bits in any::<u64>()) {
             let x = f64::from_bits(bits);

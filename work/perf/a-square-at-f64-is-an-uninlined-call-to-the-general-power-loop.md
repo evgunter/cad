@@ -32,17 +32,20 @@ Measured by a designer weighing what a stored direction holds (ONEROUND, PR 9965
 a constant exponent folds the test and no call is left in any of the
 scenarios below. The loop's square is `1 · (x · x)`, so no bit moves:
 `powi_square_is_the_loops_at_the_edges` and `powi_square_is_the_loops`
-hold the two equal over the edge cases and over every bit pattern.
+compare the two at the edge cases and at bit patterns drawn from all of
+them.
 
-A dual asks its base scalar for `x²`, so at `f64` its value takes the
-inlined square with no edit. Its derivative stays `(2 · x¹) · x'`, with
-`x¹` still read from the loop: the product rule's `x' · x + x · x'`
-differs from it in the last bits
-(`finding_dual_powi2_derivative_channel_not_bitwise_mul`), and reading `x`
-for `x¹` needs `powi(1)` shown to be the identity at every base scalar.
-None of the scenarios below runs a dual.
+Most of the gain is the `#[inline]`. The `n == 2` answer takes a further
+0.8% to 4.6% off the count, so both stay.
 
-Instructions per iteration at `a609516744`, before and after:
+A dual asks its base scalar for `x²`, so at `f64` it takes the inlined
+square with no edit, and `Dual<f64>`'s own `powi(2)` compiles to three
+instructions with no loop. None of the scenarios below runs a dual.
+
+Instructions per iteration at `a609516744`, before and after, one thread,
+counted with callgrind on one local machine by `tools/scn` on
+`analysis/speed/daily`. No hosted run took them again: a count depends on
+the build and not on how busy the runner is. No time was read.
 
 | | before | after | |
 |---|---|---|---|
@@ -52,4 +55,4 @@ Instructions per iteration at `a609516744`, before and after:
 | `revolve` | 13,996,290 | 13,071,855 | -6.6% |
 | one hole cut in a plate with 99 (`onecut 99`) | 8,928,594,902 | 7,474,127,976 | -16.3% |
 
-Two readings of the same build differ by up to 0.2%.
+Two readings of the same build differ by up to 0.2% on the first four.

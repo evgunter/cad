@@ -1147,7 +1147,8 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     /// not `t·t`: one product at `f64`, but the tight `pown` at
     /// `Dual<Interval>`, where a zero-straddling tangent enclosure would
     /// otherwise lose its `[0, ·]` floor under dependent multiplication
-    /// (the dependency problem). Near a pole the derivative grows with `t²`, honestly.
+    /// (the dependency problem). Near a pole the derivative grows with
+    /// `t²`, honestly.
     fn tan(self) -> Self {
         let t = self.value.tan();
         let factor = T::one() + t.powi(2);
