@@ -1,0 +1,391 @@
+//! **Every spelling of a surface's canonical form, read on one pose for
+//! each kind and held to each other.** The form is
+//! [`CanonicalSurface`]'s polynomial `f` in the surface's chart frame.
+//! Each reader forms it in the basis of its own carrier; at one point of
+//! that carrier they are one number.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use geom::{Curve3, Surface};
+use geom_core::interval::certification::Certification as _;
+use geom_core::spline::compose::patch::{PatchComposite, PatchSpans, canonical_patch_composite};
+use geom_core::spline::compose::{
+    CanonicalSurface, CurveCertData, ImplicitSurface, canonical_composite, implicit_composite,
+};
+use geom_core::spline::{KnotVector, TensorCoeffs};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, UnitVec3, Vec3};
+
+use super::end_root::{self, SpanEnd};
+use super::line_quadric::{self, Centred, LineTorusQuartic};
+use crate::ssi::residual::ImplicitForm;
+
+/// The run of each carrier read, and the parameters it is read at: its
+/// two ends and three inside.
+const RUN: (f64, f64) = (0.0, 0.75);
+const AT: [f64; 5] = [0.0, 0.125, 0.375, 0.5, 0.75];
+
+/// A tilted frame off the origin, so that no coordinate or axis part
+/// vanishes.
+fn frame() -> geom::Frame<f64> {
+    let axis = Vec3::new(0.3, -0.4, 0.8).normalize();
+    let u = axis.cross(Vec3::new(1.0, 0.2, 0.1)).normalize();
+    geom::Frame::new(Point3::new(0.4, -0.7, 0.3), axis, u)
+}
+
+/// One surface of each kind that has a canonical form.
+fn surfaces() -> [Surface<f64>; 5] {
+    let tol = geom_core::Tol::witness();
+    let frame = frame();
+    [
+        Surface::Plane { frame },
+        Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(0.6, tol),
+        },
+        Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(0.9, tol),
+        },
+        Surface::Cone {
+            frame,
+            half_angle: geom::HalfAngle::fixture(0.5),
+        },
+        Surface::Torus {
+            frame,
+            ring: geom::RingTorus::fixture(1.3, 0.4, tol),
+        },
+    ]
+}
+
+fn mid(x: Interval) -> f64 {
+    assert!(x.is_certified(), "an uncertified reading {x:?}");
+    f64::midpoint(x.lo(), x.hi())
+}
+
+/// `Σ c_j·s^j`.
+fn horner(c: &[f64], s: f64) -> f64 {
+    c.iter().rev().fold(0.0, |acc, x| acc * s + x)
+}
+
+fn raw(p: Point3<f64>) -> [f64; 3] {
+    [p.x, p.y, p.z]
+}
+
+/// `f` at `p` from the point's residual in metres: `f` is that residual
+/// times a factor positive off the axis and the apex.
+fn from_the_residual(s: &Surface<f64>, p: Point3<f64>) -> f64 {
+    let axis = geom::Line {
+        origin: s.frame().unwrap().origin(),
+        dir: s.frame().unwrap().axis_unit(),
+    };
+    let rho = axis.offset(p).norm();
+    let h = (p - axis.origin).dot(axis.dir.get());
+    let factor = match *s {
+        Surface::Plane { .. } => 1.0,
+        Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => 2.0 * radius.get(),
+        Surface::Cone { half_angle, .. } => {
+            let (sin, cos) = half_angle.get().sin_cos();
+            rho * cos + h.abs() * sin
+        }
+        Surface::Torus { ring, .. } => {
+            let (big, r) = (ring.major_radius(), ring.minor_radius());
+            2.0 * r * ((rho + big).powi(2) + h.powi(2) - r.powi(2))
+        }
+        _ => panic!("no canonical form"),
+    };
+    crate::implicit_residual(s, p) * factor
+}
+
+/// The readings at a point of any carrier.
+fn at_a_point(s: &Surface<f64>, p: Point3<f64>, out: &mut Vec<(&'static str, f64)>) {
+    out.push(("implicit_residual", from_the_residual(s, p)));
+    let form = ImplicitForm::of(s).unwrap();
+    out.push(("ImplicitForm", mid(form.value(form.framed_point(p)))));
+}
+
+/// The end-root door's composite at `t`, read from the run's `end`.
+fn from_the_end(s: &Surface<f64>, c: &Curve3<f64>, end: SpanEnd, t: f64) -> f64 {
+    let local = end_root::local(c, RUN, end).unwrap();
+    let (n, _) = end_root::composite(s, &local).unwrap();
+    let gone = match end {
+        SpanEnd::Start => t - RUN.0,
+        SpanEnd::End => RUN.1 - t,
+    };
+    let along = match c {
+        Curve3::Line(_) => gone,
+        _ => (gone / 2.0).tan(),
+    };
+    // The numerator is over the power of the weight that its degree in the
+    // point makes: one on the plane, four on the torus, two between.
+    let power = match s {
+        Surface::Plane { .. } => 1,
+        Surface::Torus { .. } => 4,
+        _ => 2,
+    };
+    let w = match c {
+        Curve3::Line(_) => 1.0,
+        _ => 1.0 + along * along,
+    };
+    horner(&n, along) / w.powi(power)
+}
+
+/// The Bernstein composites along the line through `p` and `q`, at the
+/// share `u` of the way: over its spans, over one piece, over the patch
+/// ruled from it, and in world coordinates.
+fn on_a_net(
+    s: &Surface<f64>,
+    (p, q): (Point3<f64>, Point3<f64>),
+    u: f64,
+    out: &mut Vec<(&'static str, f64)>,
+) {
+    let (coords, form, _) = super::composite::framed_form(s, &[p, q], &Interval::point).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let cuts: Vec<f64> = [u].into_iter().filter(|u| *u > 0.0 && *u < 1.0).collect();
+    // A break value of a composite cut at `u` is its value there.
+    let at_the_cut = |values: Vec<Interval>| mid(values[if u == 0.0 { 0 } else { 1 }]);
+
+    // Weights off one, so that the weight's powers are read.
+    let weights = [1.0, 1.75];
+    let share = u * weights[0] / (u * weights[0] + (1.0 - u) * weights[1]);
+    let share_cut: Vec<f64> = [share]
+        .into_iter()
+        .filter(|u| *u > 0.0 && *u < 1.0)
+        .collect();
+    let data = CurveCertData::new(&kv, &weights, &coords)
+        .unwrap()
+        .with_breaks(&share_cut);
+    out.push((
+        "canonical_composite",
+        at_the_cut(canonical_composite(&data, &form).unwrap().break_values()),
+    ));
+
+    let world = [0, 1, 2].map(|d| vec![raw(p)[d], raw(q)[d]]);
+    let world = world.map(|c| c.into_iter().map(Interval::point).collect::<Vec<_>>());
+    let data = CurveCertData::new(&kv, &weights, &world)
+        .unwrap()
+        .with_breaks(&share_cut);
+    out.push((
+        "implicit_composite",
+        at_the_cut(
+            implicit_composite(&data, &world_form(s))
+                .unwrap()
+                .break_values(),
+        ) * match *s {
+            // That form's cone is this one's over `cos²α`.
+            Surface::Cone { half_angle, .. } => half_angle.get().cos().powi(2),
+            _ => 1.0,
+        },
+    ));
+
+    let rows = coords
+        .each_ref()
+        .map(|c| [weights[0] * mid(c[0]), weights[1] * mid(c[1])]);
+    let g = rows.each_ref().map(<[f64; 2]>::as_slice);
+    let form_f64 = at_f64(&form);
+    let piece = form_f64
+        .piece_rows(g, &weights, form_f64.pose(g, &weights, |x| x))
+        .unwrap();
+    let bernstein = |row: &[f64]| {
+        let n = row.len() - 1;
+        row.iter()
+            .enumerate()
+            .map(|(k, c)| {
+                c * geom_core::spline::pieces::binomial(n, k)
+                    * share.powi(i32::try_from(k).unwrap())
+                    * (1.0 - share).powi(i32::try_from(n - k).unwrap())
+            })
+            .sum::<f64>()
+    };
+    out.push(("piece_rows", bernstein(&piece.num) / bernstein(&piece.den)));
+
+    // The patch ruled from the line, its rows one and the same: a corner
+    // coefficient of a cell cut at `u` is the value there.
+    let patch = |at: &dyn Fn(usize) -> Interval| {
+        PatchSpans::decompose(&TensorCoeffs::from_fn(&kv, &kv, |i, _| at(i)), &cuts, &[])
+    };
+    let points = [0, 1, 2].map(|d| patch(&|i| coords[d][i]));
+    let composite = canonical_patch_composite(&points, &patch(&|_| Interval::point(1.0)), &form);
+    let PatchComposite { num, den } = &composite;
+    let cell = usize::from(u > 0.0 && u < 1.0);
+    let controls = PatchSpans::rational_cell_controls([num; 3], den, cell, 0).unwrap();
+    let (value, _) = if u == 1.0 {
+        controls[controls.len() - 1]
+    } else {
+        controls[0]
+    };
+    out.push(("canonical_patch_composite", mid(value.x)));
+}
+
+fn at_f64(form: &CanonicalSurface) -> CanonicalSurface<f64> {
+    match *form {
+        CanonicalSurface::Plane => CanonicalSurface::Plane,
+        CanonicalSurface::Cylinder { radius } => CanonicalSurface::Cylinder {
+            radius: mid(radius),
+        },
+        CanonicalSurface::Sphere { radius } => CanonicalSurface::Sphere {
+            radius: mid(radius),
+        },
+        CanonicalSurface::Cone { cos2, sin2 } => CanonicalSurface::Cone {
+            cos2: mid(cos2),
+            sin2: mid(sin2),
+        },
+        CanonicalSurface::Torus { major, minor } => CanonicalSurface::Torus {
+            major: mid(major),
+            minor: mid(minor),
+        },
+    }
+}
+
+fn world_form(s: &Surface<f64>) -> ImplicitSurface {
+    let frame = s.frame().unwrap();
+    let (o, a) = (raw(frame.origin()), frame.axis());
+    let axis = [a.x, a.y, a.z];
+    match *s {
+        Surface::Plane { .. } => ImplicitSurface::Plane {
+            point: o,
+            normal: axis,
+        },
+        Surface::Cylinder { radius, .. } => ImplicitSurface::Cylinder {
+            point: o,
+            axis,
+            radius: radius.get(),
+        },
+        Surface::Sphere { radius, .. } => ImplicitSurface::Sphere {
+            center: o,
+            radius: radius.get(),
+        },
+        Surface::Cone { half_angle, .. } => ImplicitSurface::Cone {
+            apex: o,
+            axis,
+            tan_half_angle: half_angle.get().tan(),
+        },
+        Surface::Torus { ring, .. } => ImplicitSurface::Torus {
+            center: o,
+            axis,
+            major_radius: ring.major_radius(),
+            minor_radius: ring.minor_radius(),
+        },
+        _ => panic!("no canonical form"),
+    }
+}
+
+/// The line doors' polynomials at `t`, where the kind has one.
+fn on_a_line(s: &Surface<f64>, line: geom::Line<f64>, t: f64) -> Option<f64> {
+    let frame = s.frame().unwrap();
+    let axis = geom::Line {
+        origin: frame.origin(),
+        dir: frame.axis_unit(),
+    };
+    let quadratic = |q: Centred<f64>| {
+        let [a, b, c] = q.coeffs;
+        horner(&[c, 2.0 * b, a], t - q.shift)
+    };
+    match *s {
+        Surface::Cylinder { radius, .. } => Some(quadratic(line_quadric::wall_quadratic(
+            line,
+            (axis, radius.get()),
+            RUN,
+        ))),
+        Surface::Sphere { radius, .. } => Some(quadratic(line_quadric::sphere_quadratic(
+            line,
+            (axis.origin, radius.get()),
+        ))),
+        // The door's cone is negated.
+        Surface::Cone { half_angle, .. } => Some(-quadratic(
+            line_quadric::line_cone_quadratic(line, axis, half_angle.get(), RUN).0,
+        )),
+        Surface::Torus { ring, .. } => {
+            let q = LineTorusQuartic::of(line, axis, ring.major_radius(), ring.minor_radius());
+            Some(horner(&[q.s, q.q_hat, q.p, 0.0, 1.0], t + q.shift))
+        }
+        _ => None,
+    }
+}
+
+/// The polynomial along a conic at `theta`, where the kind has one.
+fn on_a_conic(s: &Surface<f64>, c: &Curve3<f64>, theta: f64) -> Option<f64> {
+    let conic = c.conic().unwrap();
+    let frame = s.frame().unwrap();
+    let axis = geom::Line {
+        origin: frame.origin(),
+        dir: frame.axis_unit(),
+    };
+    let quadric = |h: crate::ConicForm<f64>| h.f.value_at(theta).value * h.per;
+    match *s {
+        Surface::Cylinder { radius, .. } => Some(quadric(crate::implicit::conic_cylinder_form(
+            &conic,
+            axis,
+            radius.get(),
+        ))),
+        Surface::Sphere { radius, .. } => Some(quadric(crate::implicit::conic_sphere_form(
+            &conic,
+            axis.origin,
+            radius.get(),
+        ))),
+        Surface::Cone { half_angle, .. } => Some(quadric(crate::implicit::conic_cone_form(
+            &conic,
+            axis,
+            half_angle.get(),
+        ))),
+        Surface::Torus { ring, .. } => Some(
+            crate::implicit::conic_torus_form(
+                &conic,
+                axis,
+                ring.major_radius(),
+                ring.minor_radius(),
+            )
+            .f
+            .value_at(theta)
+            .value,
+        ),
+        _ => None,
+    }
+}
+
+/// **The spellings agree**, each with every other, at five points of a
+/// line and of a circle against each kind, to rounding. Red where one
+/// spelling's coefficient, sign or power of the weight drifts.
+#[test]
+fn the_canonical_forms_spellings_read_one_number() {
+    let line = geom::Line {
+        origin: Point3::new(0.9, 0.2, -0.4),
+        dir: UnitVec3::squared(Vec3::new(-0.6, 0.5, 0.7)),
+    };
+    let circle = Curve3::circle(
+        Point3::new(0.7, -0.1, 0.5),
+        Vec3::new(0.5, 0.6, -0.3).normalize(),
+        geom_core::Size::fixture(0.8),
+        Vec3::new(0.6, -0.5, 0.0).normalize(),
+    );
+    for s in &surfaces() {
+        for t in AT {
+            let straight = Curve3::Line(line);
+            let mut on_line = Vec::new();
+            at_a_point(s, straight.eval(t), &mut on_line);
+            on_a_net(
+                s,
+                (straight.eval(RUN.0), straight.eval(RUN.1)),
+                (t - RUN.0) / (RUN.1 - RUN.0),
+                &mut on_line,
+            );
+            on_line.extend(on_a_line(s, line, t).map(|f| ("line_quadric", f)));
+            let mut on_circle = Vec::new();
+            at_a_point(s, circle.eval(t), &mut on_circle);
+            on_circle.extend(on_a_conic(s, &circle, t).map(|f| ("conic form", f)));
+            for (c, readings) in [(&straight, &mut on_line), (&circle, &mut on_circle)] {
+                readings.push(("end_root, start", from_the_end(s, c, SpanEnd::Start, t)));
+                readings.push(("end_root, end", from_the_end(s, c, SpanEnd::End, t)));
+                let (_, first) = readings[0];
+                for (name, f) in readings.iter() {
+                    assert!(
+                        (f - first).abs() < 1e-13,
+                        "{:?} along {:?} at {t}: {name} reads {f}, of {readings:?}",
+                        s.kind(),
+                        c.kind(),
+                    );
+                }
+            }
+        }
+    }
+}

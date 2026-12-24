@@ -179,7 +179,7 @@ fn pow<T: Real>(s: T, j: usize) -> T {
 /// in the local parameter, the local length the window starts from,
 /// whether that run reaches the span's far end, and the map back to the
 /// carrier's parameter.
-struct Local<T: Real> {
+pub(super) struct Local<T: Real> {
     x: [Poly<T>; 3],
     w: Poly<T>,
     run: T,
@@ -216,7 +216,11 @@ impl<T: Decide> Local<T> {
     }
 }
 
-fn local<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T), end: SpanEnd) -> Option<Local<T>> {
+pub(super) fn local<T: Decide>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    end: SpanEnd,
+) -> Option<Local<T>> {
     let (t_end, t_other, toward) = match end {
         SpanEnd::Start => (t0, t1, T::one()),
         SpanEnd::End => (t1, t0, -T::one()),
@@ -278,7 +282,7 @@ fn local<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T), end: SpanEnd) -> Opti
 
 /// The surface's canonical form composed along `local`, and its
 /// gradient's norm at the end.
-fn composite<T: Real>(surface: &Surface<T>, local: &Local<T>) -> Option<(Poly<T>, T)> {
+pub(super) fn composite<T: Real>(surface: &Surface<T>, local: &Local<T>) -> Option<(Poly<T>, T)> {
     let (o, e) = crate::pcurve_cache::projected::chart_frame(surface)?;
     let ow = |k: usize| -> Poly<T> {
         let ok = match k {

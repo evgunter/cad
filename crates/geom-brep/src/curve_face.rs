@@ -819,6 +819,8 @@ pub mod line_quadric;
 #[cfg(test)]
 mod line_run_rows;
 #[cfg(test)]
+mod one_form_rows;
+#[cfg(test)]
 pub(crate) mod plane_crossing;
 pub mod pose;
 #[cfg(test)]
