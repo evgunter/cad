@@ -350,7 +350,8 @@ fn m10_10_the_plate_needs_no_door() {
 /// margin once and the replay's enclosure of `AssertionRead::Bound` IS the true
 /// range: a shade under the flip nothing is over the band, and past it
 /// `AssertionRead::Bound` alone is, with its enclosure's lower end the true
-/// one.
+/// one. Past it is by more than ε: the claim holds up to there
+/// (DESIGN `[verdicts.bound]`), which at ε = 1e-6 is past `s = 0.63`.
 #[test]
 fn m10_10_the_plates_ceiling_is_the_flip() {
     let tol = Tol::witness();
@@ -381,9 +382,9 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
         "s = {below}: nothing is over the band below the flip: {}",
         crate::m10_8_harness::render_over_band(&set)
     );
-    // Past it: the true margin's lower end is negative, and the
-    // enclosure's is that end.
-    let past = 0.63;
+    // Past it by 3ε or more: the true margin's lower end is past the
+    // band's zero, and the enclosure's is that end.
+    let past = f64::max(0.63, (1.0e-4 + 3.0 * eps) / 1.6e-4);
     let true_lo = 1.0e-4 - 1.6e-4 * past;
     let set = over(past);
     assert_eq!(

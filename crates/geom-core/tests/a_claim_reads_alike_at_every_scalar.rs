@@ -3,6 +3,11 @@
 //! out over the two ends of the margin, at `f64`, at `Interval` (points,
 //! boxes, ends one ulp either side of each band edge, ends at infinity),
 //! at a dual over each, and at the symbolic scalar over a box.
+//!
+//! ITS PROBE-GATED CODE IS NOT EXECUTED BY CI at a merge: it is one row,
+//! `a_claim_leaves_one_sample_at_the_recording_scalar`, whose sample
+//! `tools/k-lint`'s litmus reads there too, one for one claim. Run it
+//! with `--features probe`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

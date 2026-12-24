@@ -1487,7 +1487,7 @@ impl crate::spline::SpanLocate for Interval {
 }
 
 /// Certified sign classification of an enclosure `[lo, hi]` against a
-/// [`Band`] — the interval instantiation of the single door from numbers
+/// [`Band`](crate::Band) — the interval instantiation of the single door from numbers
 /// to decisions.
 ///
 /// **Poison first**: a decoration below [`Decoration::Def`] refuses to

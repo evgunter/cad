@@ -1709,7 +1709,7 @@ pub enum Kept {
 ///
 /// **How it reads.** Once, by each scalar's one classifier, against the
 /// band with its allowed side read as Zero
-/// ([`Against`](crate::predicate::Against)), and by no comparison of this
+/// ([`Against`]), and by no comparison of this
 /// door's. Where [`decide`] would answer, the sign is `decide`'s; where
 /// the claim holds and `decide` would not answer, it is `Zero`; what stays
 /// undecided is `decide`'s own refusal, whose
