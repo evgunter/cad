@@ -6,3 +6,5 @@
 - Implementation, as the harness reported it for the last run of the agent: 145267 tokens, 213 tool uses, 20025431 ms wall clock, waits for the shared build slot included.
 - Reports in: canal-rev-f is R1, Opus 5.6 (318495 tokens, 53 tool uses, 6115384 ms): 4 MAJOR. canal-rev-g is R2, Opus 5.6 (usage in the row): 4 MAJOR. Waits for the build slot included, longer for R2.
 - Blinding byte 13: A is R2, B is R1.
+- canal-rev-g: 336065 tokens, 72 tool uses, 12912870 ms.
+- Blind coding: coding.md, by a fresh agent on Opus 5.6. Tally: none. One close call decides it: the false stop on an open edge, MAJOR and demonstrated in A, MINOR by inspection in B.
