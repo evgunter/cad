@@ -2292,7 +2292,7 @@ pub(crate) fn judge_pair<T: Decide>(
             CKind::Touch => {
                 let mut discounted = false;
                 for &v in &shared {
-                    // question-mark: hand-rolled — work/onecopy/two-searches-return-a-band-refusal-ahead-of-a-later-answer
+                    // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
                     match seg::coincident(Gate::ContactAtSharedVertex, contact.point, v, band)
                         .map_err(|source| ProfileError::escalated(site, source))?
                     {
