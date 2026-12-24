@@ -163,7 +163,8 @@ at one vertex.
 *Not yet:* no pair of an ellipse arc with another segment is read, and
 no sweep takes one. Each refuses by name as unbuilt. So a validated
 profile holds an ellipse arc only as a whole ellipse, alone in it; one
-that is flat to the band is a line, and its loop is read as any other.
+that is flat to the band is a line, one that is nearly round a circle's
+arc, and either loop is read as any other.
 The rows are
 [the pairs and containment](../../work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md),
 [the extrude, loft and swept wall](../../work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md) and
@@ -262,9 +263,8 @@ where the loop came from, and its type says that.
 its shape** (`seg::check_ellipse`): how flat it is says nothing of where
 its vertices stand.
 
-- **Its semi-axes are positive, and apart.** Two within the band of each
-  other are a circle to it, and one carrier is written one way, so they
-  refuse (`EllipseNearCircle`) and name `arc_to` or `circle`.
+- **Its semi-axes are positive.** They may be equal: how round the arc is
+  chooses the form that validation stores it as, below.
 - **Its sweep is within a turn, or a whole one**, held against it at its
   slowest end and at its fastest. One that they read apart is undecided.
 - **Both its vertices are on the carrier, and its sweep carries each onto
@@ -281,6 +281,35 @@ A fact that fails refuses `InconsistentEllipse`, or
 `EllipseBelowSceneResolution` where the coordinates are too large for ε
 to resolve it. A slender ellipse carries a vertex's rounding from its
 slow end to its fast one, and that counts.
+
+**A nearly round ellipse arc is stored as a circle's arc where one stands
+in for it to within ε, and as the ellipse arc everywhere else**, in band
+included (DESIGN `[verdicts.consumers]`, a lane choice). So no arc refuses
+for being nearly round, and a slider that takes an ellipse through a circle
+rebuilds at each value.
+
+- **Validation chooses, in one place** (`round_leg::circle_for`): after the
+  arc's own facts and the joints beside it, which are read once on the legs
+  as they were written, and before the pairs, which see the stored form
+  alone. A loop holds what its author wrote, so an `ellipse_to` of factor 1
+  is an ellipse arc there, and the lift writes it back as `ellipse_to`.
+- **The circle is at the mean of the semi-axes**, about the ellipse's
+  centre, with its sweep.
+- **One length chooses** (`Gate::EllipseRound`): the greatest of the
+  vertices' distances off that circle, the miss of its landing, and `2g + t`,
+  with `g` the difference of the semi-axes and `t` the greatest turn at the
+  arc's smooth joints. The circle's tangent stands within `g` of the
+  ellipse's, so a joint stored smooth turns by no more than ε whichever of
+  its legs changed form. `t` is over the arc's radius, where a swept wall
+  reads its wedge.
+- **A corner stays a corner** (`Gate::EllipseRoundCorner`): where the change
+  of form could take its turn into the band, the ellipse arc stays.
+- **A replay takes the form from the record.** A recorded ellipse arc is
+  kept with nothing asked. A recorded circle's arc has to stand in over the
+  whole box, or the replay refuses at the segment's shape. *Not yet:* a body
+  built where the ellipse is a circle cannot have its slider's whole range
+  checked
+  ([its row](../../work/ovoid/a-slider-built-where-a-leg-is-a-circle-cannot-check-its-whole-range.md)).
 
 ## Enclosing tangency
 

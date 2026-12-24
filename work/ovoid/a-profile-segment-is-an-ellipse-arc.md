@@ -139,7 +139,7 @@ PR 10355. The form, its checks and the junction's lever are on
 "Where an arc's consistency is decided"), and the PR says where it
 departs from this row. What it leaves, each on its own row:
 
-- a nearly round table ellipse still refuses `EllipseNearCircle`:
+- a nearly round table ellipse, which this PR refused:
   `a-nearly-round-ellipse-leg-is-stored-as-an-arc-where-one-stands-in`;
 - the pairs, and `NearFullArc` for an ellipse arc:
   `profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader`;
