@@ -5,6 +5,7 @@ title: A block flush inside another and centred on it is never certified over it
 status: closed
 opened: 2026-12-24
 closed: 2026-12-24
+pr: 10757
 priority: P2
 ---
 
@@ -46,9 +47,10 @@ off-centre one to.
 
 A run of one curve is found by a point inside both spans, so one such point
 answers and where the others stand is no question about the spans. Every
-production reader of `Meetings` was read: none uses more of a run's witnesses
-than that there is one, but `census::cuts_of`, which cuts an edge at each, and a
-cut inside a run only parts it in two.
+production reader of `Meetings` was read. Those that use the place of a witness
+are `census::cuts_of`, which cuts an edge there (a cut inside a run only parts it in
+two), and the census's readers of a run's sides and touch, which take the first
+point inside both, as they did.
 
 - **`curve_pair::closed` stops at the first witness inside both spans**, and one
   that an earlier witness left undecided refuses nothing. Its reading stays on

@@ -214,6 +214,12 @@ pub struct Meeting<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> Meeting<T> {
+    /// Whether it lies strictly inside both spans, at neither's end.
+    #[must_use]
+    pub(crate) fn inside_both(&self) -> bool {
+        matches!((self.on_a, self.on_b), (Hit::On { .. }, Hit::On { .. }))
+    }
+
     /// The meeting with the two spans' roles swapped.
     #[must_use]
     pub fn swapped(self) -> Self {
@@ -237,7 +243,8 @@ pub struct Meetings<T: geom_core::Real> {
     /// the shared run of that curve. `points` are the ends that meet, where
     /// the whole spans are one curve, and then one witness of the run, inside
     /// both spans: a place the reader picked, which says that there is a
-    /// run and not where. Where the spans share no run of the curve
+    /// run and not where. Two arcs that together pass a full turn share two
+    /// runs, and one is named. Where the spans share no run of the curve
     /// ([`Self::shares_a_run`]) they are the ends that meet, or none.
     pub shared: Option<Sense>,
     /// The meetings at a point, each read on both spans and each the one
@@ -513,9 +520,9 @@ pub struct MeetRefusal<T: geom_core::Real> {
     /// only whether the spans meet reads this beside [`Self::found`].
     pub unplaced: bool,
     /// As [`Meetings::shared`]: `Some` where the pose read one curve over
-    /// both spans, or the walk two spans of one spline, so `found` holds
-    /// the run's witnesses. A run along two lines' overlap is decided, and
-    /// never refuses.
+    /// both spans, or the walk two spans of one spline, whose run's
+    /// witnesses `found` then holds. A run of a closed form is decided by
+    /// its first witness, or by its length, and never refuses.
     pub shared: Option<Sense>,
     /// As [`Meetings::beside`]: the meetings beside the run decided before
     /// the refusal.
@@ -617,29 +624,27 @@ fn closed<T: geom::StoresFoot>(
             })
         }
         Pose::Coincident { sense, witnesses } => {
-            // The witnesses are read past the ends that meet, whose rings
-            // answer for a point beside one, and up to the first inside both
-            // spans: that one is the run. Each is a point this reader picked,
-            // so where another stands, or whether two are one point, is no
-            // question about the spans. An end left undecided refuses where
-            // no run is found; a run is one whatever that end is, and says
-            // that it is left ([`Meetings::undecided`]). A witness read
-            // before the run and left undecided refuses no run. Its reading
-            // stays on the log all the same: a member that decides it stops
-            // there, and records otherwise.
+            // An end left undecided refuses where no run is found, and is
+            // said beside one ([`Meetings::undecided`]). A witness left
+            // undecided before the one that finds the run refuses nothing,
+            // and its reading stays on the log: a member that decides it
+            // stops there, and records otherwise. So a leaf whose nominal
+            // stands where a witness meets an end is refused at every width
+            // (`work/boxfinish/two-arcs-in-a-symmetric-pose-leave-the-nominals-leaf-open-at-every-width.md`).
             let ends = core::mem::take(&mut found.held);
-            let a_run_is_found = witnesses.into_iter().any(|c| {
+            for c in witnesses {
                 found.read(a, b, c, band);
-                a_run(Some(sense), &found.points)
-            });
-            if !a_run_is_found {
-                found.held.extend(ends);
-                return found.finish(a, b, Some(sense), band);
+                if a_run(Some(sense), &found.points) {
+                    return Ok(Meetings {
+                        shared: Some(sense),
+                        undecided: first_unanswered(&ends, &found.points, band),
+                        points: found.points,
+                        beside: Box::default(),
+                    });
+                }
             }
-            found.held.clear();
-            let undecided = first_unanswered(&ends, &found.points, band);
-            let run = found.finish(a, b, Some(sense), band)?;
-            Ok(Meetings { undecided, ..run })
+            found.held.extend(ends);
+            found.finish(a, b, Some(sense), band)
         }
         Pose::Tangent(c) => {
             // A tangent pose whose root is a crossing is a touch of the
@@ -893,8 +898,7 @@ fn first_unanswered<T: Decide>(
 /// meeting among `points` lies inside both spans, by its place against all
 /// four ends or by the run's own length ([`Pose::Run`]).
 fn a_run<T: geom_core::Real>(shared: Option<Sense>, points: &[Meeting<T>]) -> bool {
-    let inside = |m: &Meeting<T>| matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }));
-    shared.is_some() && points.iter().any(inside)
+    shared.is_some() && points.iter().any(Meeting::inside_both)
 }
 
 impl<T: geom_core::Real> Meetings<T> {
