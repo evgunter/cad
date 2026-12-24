@@ -21,9 +21,11 @@
 //! place. Past the last number a Zero is kept as no entry at all, which
 //! discharges as nothing: the door then reports the row unproven.
 
+use std::collections::HashMap;
+
+use super::resting::{Rests, Zero};
 use super::{SESSION, SymBudget, SymCounts, SymId, SymRetry, SymRules};
 use crate::predicate::{Decided, Indeterminate, MarginDiag, Sign};
-use core::ops::ControlFlow;
 
 /// One entry of a deferring session's list: a Zero's margin, a proof
 /// already in hand, or two entries a decision stands on together
@@ -32,12 +34,47 @@ use core::ops::ControlFlow;
 pub(crate) enum Pending {
     /// A margin the numeric channel called `Zero`, with its certified
     /// enclosure where the lane reads one (`Decide::enclosure_probe`),
-    /// for the check its discharge passes.
-    Zero(SymId, Option<(f64, f64)>),
+    /// for the check its discharge passes, and what the margin's value
+    /// rests on.
+    Zero(SymId, Option<(f64, f64)>, Rests),
     /// A decision that already carried its proof.
     Proven,
     /// Both entries.
     Both(u32, u32),
+}
+
+/// **What a deferring session holds**: its Zeros, by the number each
+/// margin carries, and the sets of them its values rest on.
+#[derive(Default)]
+pub(super) struct Deferred {
+    entries: HashMap<u32, Pending>,
+    pub(super) rests: super::resting::Sets,
+}
+
+impl Deferred {
+    /// How many entries the list holds.
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// **Every Zero `first` stands on**, in [`discharge`]'s order, each
+    /// with what its value rests on; `None` where one is no entry of this
+    /// session's.
+    pub(super) fn under(&self, first: Pending) -> Option<Vec<(Zero, Rests)>> {
+        let mut zeros = Vec::new();
+        let mut stack = vec![first];
+        while let Some(next) = stack.pop() {
+            match next {
+                Pending::Proven => {}
+                Pending::Zero(node, enclosure, rests) => zeros.push(((node, enclosure), rests)),
+                Pending::Both(a, b) => {
+                    stack.extend([*self.entries.get(&a)?, *self.entries.get(&b)?]);
+                }
+            }
+        }
+        Some(zeros)
+    }
 }
 
 /// [`super::with_session_retry`] as a **deferring** session: no decision
@@ -51,7 +88,7 @@ pub fn with_deferred_session<R>(
     super::with_session_retry(budget, rules, retry, || {
         SESSION.with(|s| {
             if let Some(sess) = s.borrow_mut().as_mut() {
-                sess.deferred = Some(std::collections::HashMap::new());
+                sess.deferred = Some(Deferred::default());
             }
         });
         f()
@@ -64,6 +101,7 @@ pub fn with_deferred_session<R>(
 /// margin stamped with its place on the list.
 pub(super) fn defer(
     node: SymId,
+    rests: Rests,
     numeric: Result<Decided, Indeterminate>,
     enclosure: Option<(f64, f64)>,
 ) -> Option<Result<Decided, Indeterminate>> {
@@ -76,7 +114,7 @@ pub(super) fn defer(
                 margin,
             }) => Ok(Decided {
                 sign: Sign::Zero,
-                margin: match push(list, Pending::Zero(node, enclosure)) {
+                margin: match push(&mut list.entries, Pending::Zero(node, enclosure, rests)) {
                     Some(index) => margin.deferred_at(index),
                     None => margin,
                 },
@@ -92,6 +130,7 @@ pub(crate) fn join(a: Pending, b: Pending) -> Option<u32> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let list = slot.as_mut()?.deferred.as_mut()?;
+        let list = &mut list.entries;
         let (a, b) = (push(list, a)?, push(list, b)?);
         push(list, Pending::Both(a, b))
     })
@@ -105,7 +144,7 @@ static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0)
 /// values on "none" and "proven".
 const LAST: u32 = u32::MAX - 2;
 
-fn push(list: &mut std::collections::HashMap<u32, Pending>, entry: Pending) -> Option<u32> {
+fn push(list: &mut HashMap<u32, Pending>, entry: Pending) -> Option<u32> {
     use std::sync::atomic::Ordering;
     let index = NEXT
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
@@ -123,7 +162,7 @@ fn push(list: &mut std::collections::HashMap<u32, Pending>, entry: Pending) -> O
 /// it.
 #[must_use]
 pub fn discharge(margin: MarginDiag) -> bool {
-    discharged(margin, false).is_ok()
+    first_open(margin).is_ok_and(|open| open.is_none())
 }
 
 /// **Why a margin is not proven** ([`discharge_or_why`]).
@@ -163,83 +202,96 @@ pub enum Undischarged {
 ///
 /// [`Undischarged`] where `margin` is not proven.
 pub fn discharge_or_why(margin: MarginDiag) -> Result<(), Undischarged> {
-    discharged(margin, true)
+    why(first_open(margin))
 }
 
-/// [`discharge_or_why`], reading the failed Zero's form only when
-/// `why`.
-fn discharged(margin: MarginDiag, why: bool) -> Result<(), Undischarged> {
-    use super::{Numbered, SymOp};
-    let keeps = |node, op| super::keeps_a(node, op) == Some(true);
-    let kept = |node| {
-        if !why {
-            Undischarged::Otherwise
-        } else if keeps(node, SymOp::Numbered(Numbered::Place)) {
-            Undischarged::KeepsAPlace
-        } else if keeps(node, SymOp::Opaque) || keeps(node, SymOp::Numbered(Numbered::Bound)) {
-            Undischarged::KeepsAnOpaqueAtom
-        } else if super::froze_on_its_budget(node) == Some(true) {
-            Undischarged::OverTheBudget
-        } else {
-            Undischarged::Otherwise
-        }
+/// **Whether every Zero of `rests` is an identity**, asked of the tier as
+/// a margin's own Zeros are ([`discharge_or_why`]).
+///
+/// # Errors
+///
+/// [`Undischarged`] for the first Zero the tier does not prove, or for a
+/// set the installed session does not hold.
+pub fn rests_or_why(rests: Rests) -> Result<(), Undischarged> {
+    why(rests
+        .zeros()
+        .map(|zeros| zeros.into_iter().find(open))
+        .ok_or(()))
+}
+
+/// Whether a Zero does not discharge.
+fn open(&(node, enclosure): &Zero) -> bool {
+    super::discharge_checked(node, enclosure).is_none()
+}
+
+/// The first Zero `margin` stands on that does not discharge; `Err`
+/// where the margin, or an entry it stands on, is not one the installed
+/// session holds.
+fn first_open(margin: MarginDiag) -> Result<Option<Zero>, ()> {
+    Ok(zeros_of(margin).ok_or(())?.into_iter().find(open))
+}
+
+/// The Zeros `margin` stands on, in [`discharge`]'s order.
+fn zeros_of(margin: MarginDiag) -> Option<Vec<Zero>> {
+    let first = margin.pending()?;
+    SESSION.with(|s| {
+        let slot = s.borrow();
+        let list = slot.as_ref()?.deferred.as_ref()?;
+        let zeros = list.under(first)?;
+        Some(zeros.into_iter().map(|(zero, _)| zero).collect())
+    })
+}
+
+/// What the Zero left open keeps ([`Undischarged`]).
+fn why(open: Result<Option<Zero>, ()>) -> Result<(), Undischarged> {
+    let node = match open {
+        Ok(None) => return Ok(()),
+        Ok(Some((node, _))) => node,
+        Err(()) => return Err(Undischarged::Otherwise),
     };
-    match open_zeros(margin, |node| ControlFlow::Break(kept(node))) {
-        Some(ControlFlow::Continue(())) => Ok(()),
-        Some(ControlFlow::Break(why)) => Err(why),
-        None => Err(Undischarged::Otherwise),
-    }
+    use super::{Numbered, SymOp};
+    let keeps = |op| super::keeps_a(node, op) == Some(true);
+    Err(if keeps(SymOp::Numbered(Numbered::Place)) {
+        Undischarged::KeepsAPlace
+    } else if keeps(SymOp::Opaque) || keeps(SymOp::Numbered(Numbered::Bound)) {
+        Undischarged::KeepsAnOpaqueAtom
+    } else if super::froze_on_its_budget(node) == Some(true) {
+        Undischarged::OverTheBudget
+    } else {
+        Undischarged::Otherwise
+    })
 }
 
-/// **The two parameter symbols `margin`'s open Zeros are a difference
-/// of**, in their order: where every Zero `margin` stands on that does
-/// not discharge, and at least one does not, has an early form
+/// **The two parameter symbols the open Zeros of `rests` are a
+/// difference of**, in their order: where every Zero of it that does not
+/// discharge, and at least one does not, has an early form
 /// `c·(s₁ − s₂)` over one pair of symbols, a constant `c` over a
 /// constant denominator, or the absolute value of one such, so that
 /// reading one symbol for both makes each of them zero. `None` for any
-/// other margin, one that is proven, or outside the session that
-/// decided it.
+/// other set, one that is proven, or outside the session that holds it.
 #[must_use]
-pub fn difference_of_two_symbols(margin: MarginDiag) -> Option<[super::ParamSymbol; 2]> {
+pub fn difference_of_two_symbols(rests: Rests) -> Option<[super::ParamSymbol; 2]> {
     let mut pair = None;
-    let walked = open_zeros(margin, |node| match super::difference_of_two_params(node) {
-        Some(this) if *pair.get_or_insert(this) == this => ControlFlow::Continue(()),
-        _ => ControlFlow::Break(()),
-    })?;
-    match walked {
-        ControlFlow::Continue(()) => pair,
-        ControlFlow::Break(()) => None,
-    }
-}
-
-/// **Each Zero `margin` stands on that does not discharge**, handed to
-/// `open` in [`discharge`]'s order until it breaks. `None` where the
-/// margin, or an entry it stands on, is not one the installed session
-/// holds.
-fn open_zeros<B>(
-    margin: MarginDiag,
-    mut open: impl FnMut(SymId) -> ControlFlow<B>,
-) -> Option<ControlFlow<B>> {
-    let mut stack = vec![margin.pending()?];
-    while let Some(next) = stack.pop() {
-        match next {
-            Pending::Proven => {}
-            Pending::Zero(node, enclosure) => {
-                if super::discharge_checked(node, enclosure).is_none()
-                    && let ControlFlow::Break(b) = open(node)
-                {
-                    return Some(ControlFlow::Break(b));
-                }
-            }
-            Pending::Both(a, b) => stack.extend([entry(a)?, entry(b)?]),
+    for zero in rests.zeros()?.iter().filter(|zero| open(zero)) {
+        let this = super::difference_of_two_params(zero.0)?;
+        if *pair.get_or_insert(this) != this {
+            return None;
         }
     }
-    Some(ControlFlow::Continue(()))
+    pair
 }
 
 /// The entry at `index` of the installed session's list.
 pub(crate) fn entry(index: u32) -> Option<Pending> {
-    SESSION.with(|s| s.borrow().as_ref()?.deferred.as_ref()?.get(&index).copied())
+    SESSION.with(|s| {
+        s.borrow()
+            .as_ref()?
+            .deferred
+            .as_ref()?
+            .entries
+            .get(&index)
+            .copied()
+    })
 }
 
 /// **How large the expressions behind `margin`'s Zeros are**: the
@@ -254,7 +306,7 @@ pub fn dag_size(margin: MarginDiag) -> Option<DagSize> {
     let mut stack = vec![margin.pending()?];
     while let Some(next) = stack.pop() {
         match next {
-            Pending::Zero(node, _) => roots.push(node),
+            Pending::Zero(node, ..) => roots.push(node),
             Pending::Proven => {}
             Pending::Both(a, b) => {
                 stack.push(entry(a)?);
@@ -306,7 +358,7 @@ pub fn render(margin: MarginDiag) -> Vec<String> {
     let mut stack = vec![first];
     while let Some(next) = stack.pop() {
         match next {
-            Pending::Zero(node, _) => {
+            Pending::Zero(node, ..) => {
                 out.push(super::report::render_early_of(node).unwrap_or_default());
             }
             Pending::Proven => {}
@@ -328,7 +380,7 @@ pub fn explain_frozen(margin: MarginDiag, levels: usize) -> Vec<String> {
     let mut stack = vec![first];
     while let Some(next) = stack.pop() {
         match next {
-            Pending::Zero(node, _) => out.extend(super::report::explain_frozen(node, levels)),
+            Pending::Zero(node, ..) => out.extend(super::report::explain_frozen(node, levels)),
             Pending::Proven => {}
             Pending::Both(a, b) => stack.extend(entry(a).into_iter().chain(entry(b))),
         }

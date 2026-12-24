@@ -41,7 +41,8 @@
 //! use geom_core::{Band, Dual64, Margin, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
 //! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
-//! let _ = geom_core::solved::decide_admit("row", 0.5, &held, band, |t: Dual64| {
+//! geom_core::decisions! { enum Read { Row } }
+//! let _ = geom_core::solved::decide_admit(Read::Row, 0.5, &held, band, |t: Dual64| {
 //!     geom_core::solved::Checked { residual: Margin::of(t), witness: () }
 //! });
 //! ```
@@ -50,7 +51,8 @@
 //! use geom_core::{Band, Dual, Interval, Margin, Slots, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
 //! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
-//! let _ = geom_core::solved::decide_admit("row", 0.5, &held, band, |t: Dual<Interval, Slots<Interval, 4>>| {
+//! geom_core::decisions! { enum Read { Row } }
+//! let _ = geom_core::solved::decide_admit(Read::Row, 0.5, &held, band, |t: Dual<Interval, Slots<Interval, 4>>| {
 //!     geom_core::solved::Checked { residual: Margin::of(t), witness: () }
 //! });
 //! ```
@@ -59,7 +61,8 @@
 //! use geom_core::{Band, DualInterval, Margin, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
 //! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
-//! let _ = geom_core::solved::decide_admit("row", 0.5, &held, band, |t: DualInterval| {
+//! geom_core::decisions! { enum Read { Row } }
+//! let _ = geom_core::solved::decide_admit(Read::Row, 0.5, &held, band, |t: DualInterval| {
 //!     geom_core::solved::Checked { residual: Margin::of(t), witness: () }
 //! });
 //! ```
@@ -71,11 +74,12 @@
 //! use geom_core::{Band, Interval, Margin, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
 //! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
-//! let _ = decide_admit("row", 0.5, &held, band, |t: f64| Checked {
+//! geom_core::decisions! { enum Read { Row } }
+//! let _ = decide_admit(Read::Row, 0.5, &held, band, |t: f64| Checked {
 //!     residual: Margin::of(t),
 //!     witness: (),
 //! });
-//! let _ = decide_admit("row", 0.5, &held, band, |t: Interval| Checked {
+//! let _ = decide_admit(Read::Row, 0.5, &held, band, |t: Interval| Checked {
 //!     residual: Margin::of(t),
 //!     witness: (),
 //! });
@@ -88,10 +92,7 @@
 //! admits the net, and hands back the net with what that check bounded.
 //!
 //! [`decide_admit`] is the entry of a number, and a value is never
-//! admitted with no bound on its other candidates. It is spelled
-//! `decide_*` so the predicate censuses read the row each caller hands it
-//! as decided, as they read any funnel's
-//! (`test_utils::source::predicate_census`).
+//! admitted with no bound on its other candidates.
 
 use crate::decision::Names;
 use crate::predicate::{Band, Decide, Decided, Indeterminate, Margin, Sign};
@@ -340,8 +341,8 @@ pub enum Unadmitted {
     /// The candidate lies outside the enclosure its search proved: it is
     /// no candidate of this root, whatever its residual reads.
     Outside {
-        /// The check's predicate name.
-        row: &'static str,
+        /// The check's decision.
+        row: crate::decision::Predicate,
         /// The candidate the search proposed.
         candidate: f64,
         /// The parameters the enclosure holds ([`Encloses::over`]).
@@ -349,8 +350,8 @@ pub enum Unadmitted {
     },
     /// The candidate's residual (`row`) read definitely past the band.
     Off {
-        /// The check's predicate name.
-        row: &'static str,
+        /// The check's decision.
+        row: crate::decision::Predicate,
         /// The candidate the search proposed.
         candidate: f64,
     },
@@ -360,8 +361,8 @@ pub enum Unadmitted {
     /// The enclosure gave no finite, ordered bound: no reader could
     /// decide for every candidate it holds.
     Unbounded {
-        /// The check's predicate name.
-        row: &'static str,
+        /// The check's decision.
+        row: crate::decision::Predicate,
         /// The candidate the search proposed.
         candidate: f64,
     },

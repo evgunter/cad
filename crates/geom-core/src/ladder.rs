@@ -1427,11 +1427,29 @@ pub fn argmin_decided<C, E>(
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {
+    use crate::decision::Predicate;
     use crate::k_stats::Bracket;
     use crate::predicate::{Band, Indeterminate};
     use crate::{Margin, MarginDiag, Sign};
 
     use super::{Answering, Climb, Evidence, IdentityLadder, Ranked, Rung, climb, read_identity};
+
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum LadderAsked {
+            A,
+            Apart,
+            ArgminRow,
+            B,
+            C,
+            D,
+            T,
+            Within,
+            LazyA,
+            LazyB,
+            LazyC,
+        }
+    }
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).expect("a valid band")
@@ -1439,7 +1457,7 @@ mod tests {
 
     /// Runs `f` under a bracket: its outcome, and the names its run
     /// recorded as verdicts and as escalations.
-    fn recorded<R>(f: impl FnOnce() -> R) -> (R, Vec<&'static str>, Vec<&'static str>) {
+    fn recorded<R>(f: impl FnOnce() -> R) -> (R, Vec<Predicate>, Vec<Predicate>) {
         let bracket = Bracket::open();
         let got = f();
         let recorded = bracket.finish();
@@ -1455,9 +1473,7 @@ mod tests {
     }
 
     /// The identity ladder over `data`, recorded.
-    fn read(
-        data: &[(&'static str, f64)],
-    ) -> (IdentityLadder, Vec<&'static str>, Vec<&'static str>) {
+    fn read(data: &[(LadderAsked, f64)]) -> (IdentityLadder, Vec<Predicate>, Vec<Predicate>) {
         recorded(|| read_identity(data.iter().map(|&(n, m)| (n, Margin::of(m))), band()))
     }
 
@@ -1496,7 +1512,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band: band(),
-            predicate: Some("t"),
+            predicate: Some(LadderAsked::T.erased()),
             terminal_sliver: false,
         };
         let standings = [
@@ -1685,8 +1701,12 @@ mod tests {
         );
         let (got, verdicts, escalations) = recorded(|| {
             climb_agreeing(
-                [("a", 5e-9), ("b", 0.0), ("c", 0.0)],
-                |(name, m): (&'static str, f64)| {
+                [
+                    (LadderAsked::A, 5e-9),
+                    (LadderAsked::B, 0.0),
+                    (LadderAsked::C, 0.0),
+                ],
+                |(name, m): (LadderAsked, f64)| {
                     Rung::<bool, crate::predicate::Indeterminate>::decide(
                         name,
                         Margin::of(m),
@@ -1702,7 +1722,9 @@ mod tests {
             "{got:?}"
         );
         assert!(
-            escalations.is_empty() && verdicts.contains(&"b") && verdicts.contains(&"c"),
+            escalations.is_empty()
+                && verdicts.contains(&LadderAsked::B.erased())
+                && verdicts.contains(&LadderAsked::C.erased()),
             "the kept reading is superseded, every answer's verdict stands: \
              {verdicts:?} {escalations:?}"
         );
@@ -1716,7 +1738,7 @@ mod tests {
     /// spliced the iterator's run live.
     #[test]
     fn a_lazily_read_rung_is_superseded_like_one_its_reader_reads() {
-        let decide_now = |(name, m): (&'static str, f64)| {
+        let decide_now = |(name, m): (LadderAsked, f64)| {
             Rung::<bool, crate::predicate::Indeterminate>::decide(
                 name,
                 Margin::of(m),
@@ -1727,7 +1749,7 @@ mod tests {
         let (got, verdicts, escalations) = recorded(|| {
             climb(
                 Answering::Any,
-                [("lazy_a", 5e-9), ("lazy_b", 1.0)]
+                [(LadderAsked::LazyA, 5e-9), (LadderAsked::LazyB, 1.0)]
                     .into_iter()
                     .map(decide_now),
                 |rung| rung,
@@ -1744,13 +1766,13 @@ mod tests {
             "{got:?}"
         );
         assert!(
-            escalations.is_empty() && verdicts.contains(&"lazy_b"),
+            escalations.is_empty() && verdicts.contains(&LadderAsked::LazyB.erased()),
             "the lazily read kept rung is superseded: {verdicts:?} {escalations:?}"
         );
         let (_, _, escalations) = recorded(|| {
             climb(
                 Answering::Any,
-                [("lazy_a", 5e-9), ("lazy_c", 5e-9)]
+                [(LadderAsked::LazyA, 5e-9), (LadderAsked::LazyC, 5e-9)]
                     .into_iter()
                     .map(decide_now),
                 |rung| rung,
@@ -1758,7 +1780,7 @@ mod tests {
         });
         assert_eq!(
             escalations,
-            ["lazy_a", "lazy_c"],
+            [LadderAsked::LazyA.erased(), LadderAsked::LazyC.erased()],
             "undecided: both stand, in order"
         );
     }
@@ -1839,8 +1861,12 @@ mod tests {
         );
         let (got, verdicts, escalations) = recorded(|| {
             climb_differing(
-                [("a", 5e-9), ("b", 1.0), ("c", -1.0)],
-                |(name, m): (&'static str, f64)| {
+                [
+                    (LadderAsked::A, 5e-9),
+                    (LadderAsked::B, 1.0),
+                    (LadderAsked::C, -1.0),
+                ],
+                |(name, m): (LadderAsked, f64)| {
                     Rung::<Sign, crate::predicate::Indeterminate>::decide(
                         name,
                         Margin::of(m),
@@ -1853,14 +1879,16 @@ mod tests {
         });
         assert!(matches!(got, Differing::Differ(_)), "{got:?}");
         assert!(
-            escalations.is_empty() && verdicts.contains(&"b") && verdicts.contains(&"c"),
+            escalations.is_empty()
+                && verdicts.contains(&LadderAsked::B.erased())
+                && verdicts.contains(&LadderAsked::C.erased()),
             "the kept reading is superseded, both answers' verdicts stand: \
              {verdicts:?} {escalations:?}"
         );
         let (got, _, escalations) = recorded(|| {
             climb_differing(
-                [("a", 5e-9), ("b", 1.0)],
-                |(name, m): (&'static str, f64)| {
+                [(LadderAsked::A, 5e-9), (LadderAsked::B, 1.0)],
+                |(name, m): (LadderAsked, f64)| {
                     Rung::<Sign, crate::predicate::Indeterminate>::decide(
                         name,
                         Margin::of(m),
@@ -1872,7 +1900,11 @@ mod tests {
             )
         });
         assert!(matches!(got, Differing::Undecided(_)), "{got:?}");
-        assert_eq!(escalations, ["a"], "undecided rests on the kept reading");
+        assert_eq!(
+            escalations,
+            [LadderAsked::A.erased()],
+            "undecided rests on the kept reading"
+        );
     }
 
     /// **A later definite datum answers past an earlier in-band one**,
@@ -1880,7 +1912,12 @@ mod tests {
     /// answer does not rest on it.
     #[test]
     fn a_later_definite_datum_answers_past_an_in_band_one() {
-        let (got, verdicts, escalations) = read(&[("a", 0.0), ("b", 5e-9), ("c", 0.0), ("d", 1.0)]);
+        let (got, verdicts, escalations) = read(&[
+            (LadderAsked::A, 0.0),
+            (LadderAsked::B, 5e-9),
+            (LadderAsked::C, 0.0),
+            (LadderAsked::D, 1.0),
+        ]);
         let IdentityLadder::Apart { at: 3, decided } = got else {
             panic!("the last datum answers: {got:?}")
         };
@@ -1892,7 +1929,11 @@ mod tests {
         );
         assert_eq!(
             verdicts,
-            ["a", "c", "d"],
+            [
+                LadderAsked::A.erased(),
+                LadderAsked::C.erased(),
+                LadderAsked::D.erased()
+            ],
             "every decided reading, in data order"
         );
         assert!(
@@ -1906,28 +1947,39 @@ mod tests {
     /// one is what the outcome rests on.
     #[test]
     fn an_in_band_datum_refuses_where_no_later_one_decides() {
-        let (got, verdicts, escalations) = read(&[("a", 0.0), ("b", 5e-9), ("c", 0.0)]);
+        let (got, verdicts, escalations) = read(&[
+            (LadderAsked::A, 0.0),
+            (LadderAsked::B, 5e-9),
+            (LadderAsked::C, 0.0),
+        ]);
         let IdentityLadder::Undecided(cause) = got else {
             panic!("undecided: {got:?}")
         };
-        // UNDECIDED-NAME: datum b of this ladder's fixture, read through read_identity's tuples
-        assert_eq!(cause.predicate, Some("b"));
-        assert_eq!(verdicts, ["a", "c"]);
-        assert_eq!(escalations, ["b"]);
+        assert_eq!(cause.predicate, Some(LadderAsked::B.erased()));
+        assert_eq!(verdicts, [LadderAsked::A.erased(), LadderAsked::C.erased()]);
+        assert_eq!(escalations, [LadderAsked::B.erased()]);
     }
 
     /// **The first definite datum answers, and nothing after it is
     /// read**; all Zero is the identity, its margins joined.
     #[test]
     fn the_first_definite_datum_answers_and_all_zero_holds() {
-        let (got, verdicts, _) = read(&[("a", -1.0), ("b", 5e-9), ("c", 1.0)]);
+        let (got, verdicts, _) = read(&[
+            (LadderAsked::A, -1.0),
+            (LadderAsked::B, 5e-9),
+            (LadderAsked::C, 1.0),
+        ]);
         let IdentityLadder::Apart { at: 0, decided } = got else {
             panic!("the first datum answers: {got:?}")
         };
         assert_eq!(decided.sign, Sign::Negative);
         assert_eq!(decided.margin, crate::MarginDiag::value(-1.0));
-        assert_eq!(verdicts, ["a"], "nothing past the answer is read");
-        let (got, _, _) = read(&[("a", 0.0), ("b", 5e-10)]);
+        assert_eq!(
+            verdicts,
+            [LadderAsked::A.erased()],
+            "nothing past the answer is read"
+        );
+        let (got, _, _) = read(&[(LadderAsked::A, 0.0), (LadderAsked::B, 5e-10)]);
         assert!(matches!(got, IdentityLadder::Zero(Some(_))), "{got:?}");
         let (got, _, _) = read(&[]);
         assert_eq!(got, IdentityLadder::Zero(None));
@@ -1939,12 +1991,15 @@ mod tests {
     #[test]
     fn an_unreadable_datum_refuses_ahead_of_an_in_band_one() {
         for poison in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-            let (got, _, _) = read(&[("a", 5e-9), ("b", poison), ("c", 0.0)]);
+            let (got, _, _) = read(&[
+                (LadderAsked::A, 5e-9),
+                (LadderAsked::B, poison),
+                (LadderAsked::C, 0.0),
+            ]);
             let IdentityLadder::Undecided(cause) = got else {
                 panic!("{poison}: undecided: {got:?}")
             };
-            // UNDECIDED-NAME: datum b, the in-band one an unreadable datum refuses ahead of
-            assert_eq!(cause.predicate, Some("b"), "{poison}");
+            assert_eq!(cause.predicate, Some(LadderAsked::B.erased()), "{poison}");
             assert!(cause.margin.is_invalid(), "{poison}: {cause:?}");
         }
     }
@@ -1954,14 +2009,10 @@ mod tests {
     fn search(
         answering: Answering,
         margins: &[f64],
-    ) -> (
-        Climb<f64, Indeterminate>,
-        Vec<&'static str>,
-        Vec<&'static str>,
-    ) {
+    ) -> (Climb<f64, Indeterminate>, Vec<Predicate>, Vec<Predicate>) {
         recorded(|| {
             climb(answering, margins.iter().copied(), |m| {
-                Rung::decide("within", Margin::of(m), band(), |d| {
+                Rung::decide(LadderAsked::Within, Margin::of(m), band(), |d| {
                     (d.sign == Sign::Zero).then_some(m)
                 })
             })
@@ -1979,8 +2030,15 @@ mod tests {
     fn a_search_keeps_the_escalations_ahead_of_its_answer_live() {
         let (got, verdicts, escalations) = search(Answering::First, &[1.0, 5e-9, 0.0]);
         assert_eq!(got, Climb::Answered { at: 2, answer: 0.0 });
-        assert_eq!(verdicts, ["within", "within"]);
-        assert_eq!(escalations, ["within"], "the answer rests on it");
+        assert_eq!(
+            verdicts,
+            [LadderAsked::Within.erased(), LadderAsked::Within.erased()]
+        );
+        assert_eq!(
+            escalations,
+            [LadderAsked::Within.erased()],
+            "the answer rests on it"
+        );
         let (_, _, escalations) = search(Answering::Any, &[1.0, 5e-9, 0.0]);
         assert!(escalations.is_empty(), "alike answers supersede it");
         let (got, _, escalations) = search(Answering::First, &[5e-9, 1.0, f64::NAN]);
@@ -2003,7 +2061,7 @@ mod tests {
                     if m.is_nan() {
                         return Rung::Aborts(Err("corrupt"));
                     }
-                    Rung::decide("within", Margin::of(m), band(), |d| {
+                    Rung::decide(LadderAsked::Within, Margin::of(m), band(), |d| {
                         (d.sign == Sign::Zero).then_some(Ok(m))
                     })
                 })
@@ -2016,10 +2074,14 @@ mod tests {
                 },
                 "{answering:?}: the abort's error"
             );
-            assert_eq!(verdicts, ["within"], "{answering:?}: the decided rung");
+            assert_eq!(
+                verdicts,
+                [LadderAsked::Within.erased()],
+                "{answering:?}: the decided rung"
+            );
             assert_eq!(
                 escalations,
-                ["within"],
+                [LadderAsked::Within.erased()],
                 "{answering:?}: the kept rung ahead stays live"
             );
         }
@@ -2031,7 +2093,7 @@ mod tests {
     fn a_non_finite_margin_never_answers() {
         for poison in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
             let got = climb(Answering::First, [poison], |m| {
-                Rung::decide("apart", Margin::of(m), band(), |d| {
+                Rung::decide(LadderAsked::Apart, Margin::of(m), band(), |d| {
                     (d.sign != Sign::Zero).then_some(d.sign)
                 })
             });
@@ -2051,14 +2113,28 @@ mod tests {
     fn the_sample_stream_interleaves_in_rung_order() {
         use crate::k_stats::{self, Probe};
         k_stats::start_recording();
-        let data = [("a", 0.0), ("b", 5e-9), ("c", 0.0), ("d", 0.0)];
+        let data = [
+            (LadderAsked::A, 0.0),
+            (LadderAsked::B, 5e-9),
+            (LadderAsked::C, 0.0),
+            (LadderAsked::D, 0.0),
+        ];
         let got = read_identity(data.iter().map(|&(n, m)| (n, Margin::of(Probe(m)))), band());
-        let names: Vec<&str> = k_stats::take_samples()
+        let names: Vec<crate::decision::Predicate> = k_stats::take_samples()
             .iter()
             .map(|s| s.predicate)
             .collect();
         assert!(matches!(got, IdentityLadder::Undecided(_)), "{got:?}");
-        assert_eq!(names, ["a", "b", "c", "d"], "rung order across channels");
+        assert_eq!(
+            names,
+            [
+                LadderAsked::A.erased(),
+                LadderAsked::B.erased(),
+                LadderAsked::C.erased(),
+                LadderAsked::D.erased()
+            ],
+            "rung order across channels"
+        );
     }
 
     /// [`Evidence`] over two runs read in order: the first run's of each
@@ -2163,7 +2239,7 @@ mod tests {
     fn a_decided_argmin_records_an_in_band_reading_live_only_where_it_refuses() {
         use super::{FreeOf, Undecided, Unpicked, argmin_decided};
         let cmp = |a: &f64, b: &f64| {
-            crate::k_stats::decide_reported("argmin_row", Margin::of(*a - *b), band())
+            crate::k_stats::decide_reported(LadderAsked::ArgminRow, Margin::of(*a - *b), band())
                 .map(|d| d.sign)
                 .map_err(Undecided::InBand)
         };
@@ -2186,7 +2262,7 @@ mod tests {
         );
         assert_eq!(
             escalations,
-            vec!["argmin_row"],
+            vec![LadderAsked::ArgminRow.erased()],
             "the refusal's reading is live"
         );
     }
@@ -2272,7 +2348,7 @@ mod tests {
     fn an_in_band_reading_band_covers_is_recorded_superseded() {
         use super::{FreeOf, Undecided, argmin_decided};
         let cmp = |a: &f64, b: &f64| {
-            crate::k_stats::decide_reported("argmin_row", Margin::of(*a - *b), band())
+            crate::k_stats::decide_reported(LadderAsked::ArgminRow, Margin::of(*a - *b), band())
                 .map(|d| d.sign)
                 .map_err(Undecided::InBand)
         };

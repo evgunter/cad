@@ -404,7 +404,7 @@ impl Answer for At {
         Says {
             sign,
             beside: [
-                restart.then_some((CarrierRead::OnRestarted.key(), Sign::Positive)),
+                restart.then_some((CarrierRead::OnRestarted.erased(), Sign::Positive)),
                 None,
             ],
         }

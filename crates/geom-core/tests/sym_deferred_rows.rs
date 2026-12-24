@@ -8,7 +8,15 @@
 
 use geom_core::predicate::{Band, Margin, MarginDiag, Sign};
 use geom_core::sym::deferred::{Undischarged, discharge, discharge_or_why, with_deferred_session};
+use geom_core::sym::resting::Rests;
 use geom_core::{ParamSymbol, Sym, SymBudget, SymRetry, SymRules};
+
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        SymDeferredRow,
+    }
+}
 
 fn budget() -> SymBudget {
     SymBudget {
@@ -27,7 +35,7 @@ fn p(name: &str, v: f64) -> Sym<f64> {
 
 /// `margin`'s reading, decided Zero.
 fn zero(margin: Sym<f64>) -> MarginDiag {
-    let d = geom_core::k_stats::decide_reported("sym_deferred_row", Margin::of(margin), band())
+    let d = geom_core::k_stats::decide_reported(Asked::SymDeferredRow, Margin::of(margin), band())
         .expect("decided");
     assert_eq!(d.sign, Sign::Zero);
     d.margin
@@ -303,7 +311,7 @@ fn a_difference_of_two_symbols_names_both() {
             ),
             ("x − x, an identity", zero(x - x), None),
         ]
-        .map(|(case, margin, want)| (case, difference_of_two_symbols(margin), want))
+        .map(|(case, margin, want)| (case, difference_of_two_symbols(Rests::on(margin)), want))
     });
     for (case, got, want) in got {
         assert_eq!(got, want, "{case}");
@@ -330,4 +338,36 @@ fn an_open_margin_under_a_bound_keeps_an_opaque_atom() {
         })
     });
     assert_eq!(got, [Err(Undischarged::KeepsAnOpaqueAtom); 2]);
+}
+
+/// **A margin formed with a bound rests on what its reading rests on, and
+/// what is marked with a Zero decided under one rests on an open Zero.**
+/// The first is asked of a scaled identity, whose own Zero discharges under
+/// its bound, so what is left open is the mark its reading carried in. The
+/// second is an identity less a bound of zero: measured, and never proved.
+#[test]
+fn a_margin_under_a_bound_keeps_its_readings_marks_and_marks_as_open() {
+    use geom_core::Decide as _;
+    use geom_core::sym::deferred::{difference_of_two_symbols, rests_or_why};
+    use geom_core::test_support::fixture_lever;
+    let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
+        let on_zero = |m: Margin<Sym<f64>, geom_core::Allowance>| {
+            let d = geom_core::k_stats::decide_reported("sym_deferred_row", m, band())
+                .expect("decided");
+            assert_eq!(d.sign, Sign::Zero);
+            d.margin
+        };
+        let (x, z) = (p("x", 1.0), p("z", 1.0));
+        let open = zero(x - p("y", 1.0));
+        let scaled = |r| Rests::on(on_zero(Margin::levered_at(r, fixture_lever(2.0))));
+        let marked = z.resting_on(open);
+        let under = z.resting_on(on_zero(Margin::of(x - x).less(0.0)));
+        [
+            rests_or_why(scaled(z - z)).is_ok(),
+            rests_or_why(scaled(marked - marked)).is_ok(),
+            difference_of_two_symbols(scaled(marked - marked)).is_some(),
+            rests_or_why(under.rests()).is_ok(),
+        ]
+    });
+    assert_eq!(got, [true, false, true, false]);
 }
