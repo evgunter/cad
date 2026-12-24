@@ -1,0 +1,15 @@
+test	verdict	seconds
+topo::all the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded	no-verdict	900.012
+sweep::all spline_subtract_intersect_census::every_op_of_a_spline_operand_refuses_typed_or_builds_right	pass	888.892
+sweep::all review_d2_adv_probes::d2_no_input_reaches_a_panic	pass	802.895
+sweep::all torus_touch_off_faces::near_misses_answer_by_the_closed_form_distance	red	701.457
+sweep::all a_closed_conic_in_the_partners_face::a_tube_through_a_ball_across_its_wrap_edge_builds_every_op	red	577.442
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_moved_cones_apex_builds_in_every_order	red	504.306
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order	red	501.823
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_outside	red	490.606
+sweep::all germ_plane_torus_frame::a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume	pass	473.323
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order	red	468.768
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall	red	449.811
+sweep::all germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint	red	343.936
+sweep::all review_5956_r1_probes::r1_other_half_angles	pass	318.525
+sweep::all verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly	red	301.438
