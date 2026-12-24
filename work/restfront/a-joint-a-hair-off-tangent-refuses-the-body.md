@@ -20,8 +20,8 @@ before the body is built.
 Steps 1 to 4 of the build, for walls with closed forms:
 
 1. A row of both walls' charts is certified by incidence alone, and so is a
-   line between two planes, whatever way it is named, unless the planes are
-   one as far as the two faces reach.
+   line between two planes, whatever way it is named and at any angle, zero
+   included. Whether two faces are one is check 12's question.
 2. The sweeps, the union's seams and STEP import state the shared row, with
    nothing asked where the two faces run on. Where they do not (a cusp, a
    blade), the sweeps ask the wedge as before, and refuse `SliverJoin` in

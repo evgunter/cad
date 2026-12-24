@@ -6722,39 +6722,6 @@ fn in_the_box<T: Decide>(
     Ok(())
 }
 
-/// **Two planes decided one along the line between them** hold every line
-/// of each other, so the pair names no edge: refused, where their normals'
-/// sine is decided zero as far as the two faces reach. A sine in the band
-/// there is a sliver of two planes that meet in this line and no other, and
-/// passes; so does one over faces that nothing bounds yet, whose finished
-/// body is asked again.
-///
-/// # Errors
-///
-/// [`CertifyError::NotTransverse`].
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: only a decided zero is read, and it is returned whole in the refusal"
-)]
-fn one_plane_along<T: Decide>(
-    [s1, s2]: [&Surface<T>; 2],
-    carrier: &Curve3<T>,
-    (t0, t1): (T, T),
-    reach: crate::ReachBounds<'_, T>,
-    band: Band,
-) -> Result<(), CertifyError> {
-    let middle = carrier.mid_point(t0, t1);
-    let (read, _) = geom_core::k_stats::detached(|| wedge_decided(s1, s2, middle, reach, band));
-    match read {
-        Ok((DihedralClass::Smooth, margin)) => Err(CertifyError::NotTransverse {
-            sample: (CERT_SAMPLES - 1) / 2,
-            lever: None,
-            verdict: Refused::Zero(Classified { margin, band }),
-        }),
-        _ => Ok(()),
-    }
-}
-
 /// The certification engine (check sequence documented on
 /// [`EdgeCurve::certify`]) over a minted edge, which holds checks 1 and
 /// 2 and the canonical description: the endpoint pins, a stated image's
@@ -6847,9 +6814,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         record_limb(certified_ends(envelope).1);
     }
 
-    // A line in two planes is known in advance: two planes that meet have
-    // no other curve, so the witness chooses nothing, and how they meet
-    // along it is no part of the certificate (C2).
+    // A line in two planes is known in advance: the crossing's closed form,
+    // or a line chosen where the two overlap. That it lies on both is all
+    // the certificate asks, at any angle, zero included (C2): whether two
+    // faces are one is no question of the edge between them.
     let line_of_planes = matches!(
         (&resolved, &spec.carrier),
         (
@@ -6896,11 +6864,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     band,
                     &mut max_residual,
                 )?;
-                if line_of_planes {
-                    if i == 0 {
-                        one_plane_along([surf1, surf2], &spec.carrier, (t0, t1), reach, band)?;
-                    }
-                } else if i > 0 && i < CERT_SAMPLES - 1 {
+                if !line_of_planes && i > 0 && i < CERT_SAMPLES - 1 {
                     match wedge_decided(surf1, surf2, p, reach, band) {
                         Ok((DihedralClass::Transverse, _)) => {}
                         Ok((DihedralClass::Smooth, margin)) => {
@@ -10103,82 +10067,55 @@ mod tests {
         );
     }
 
+    /// **A line in two planes is certified by lying on both, at any angle**
+    /// (C2): two copies of one plane, two facets that stay within ε of each
+    /// other's plane as far as they reach, an angle in the band, and a clear
+    /// one, over a reach read whole and over one read from below alone. The
+    /// same line lifted off the first plane, past the band, is refused on it.
     #[test]
-    fn a_line_of_two_planes_is_refused_where_they_are_one() {
-        // Two planes meeting at the run-scaled sliver angle: they have one
-        // line, whatever their angle, and it lies in both.
-        let theta = 3.0 * eps();
-        let (keys, lookup) = table(vec![
-            Surface::Plane {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            },
-            Surface::Plane {
-                frame: geom::Frame::new(
-                    Point3::origin(),
-                    Vec3::new(0.0, theta.sin(), theta.cos()),
-                    Vec3::unit_x(),
-                ),
-            },
-        ]);
-        let p0 = Point3::origin();
-        let p1 = Point3::new(1.0, 0.0, 0.0);
-        let spec = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::Intersection {
-                pair: SurfacePair::new(keys[0], keys[1]),
-                selector: crate::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
-            },
-            carrier: Curve3::line(p0, geom_core::UnitVec3::exact_x()),
-            param_start: 0.0,
-            param_end: 1.0,
-        };
-        EdgeCurve::certify(
-            spec.clone(),
-            p0,
-            p1,
-            &lookup,
-            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
-            band(),
-            NurbsLane::certified(),
-        )
-        .unwrap();
-        // Exactly coincident planes: definitely smooth ⇒ NotTransverse.
-        let (keys, lookup) = table(vec![
-            Surface::Plane {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            },
-            Surface::Plane {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_y()),
-            },
-        ]);
-        let spec = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::Intersection {
-                pair: SurfacePair::new(keys[0], keys[1]),
-                selector: crate::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
-            },
-            carrier: Curve3::line(p0, geom_core::UnitVec3::exact_x()),
-            param_start: 0.0,
-            param_end: 1.0,
-        };
-        assert_eq!(
-            EdgeCurve::certify(
-                spec.clone(),
-                p0,
-                p1,
-                &lookup,
-                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
-                band(),
-                NurbsLane::certified()
-            )
-            .unwrap_err(),
-            CertifyError::NotTransverse {
-                lever: None,
-                sample: 4,
-                verdict: Refused::Zero(Classified {
-                    margin: MarginDiag::value(0.0),
-                    band: band(),
-                }),
+    fn a_line_of_two_planes_is_certified_at_any_angle() {
+        let reach = geom_core::test_support::fixture_lever(1.0);
+        for reach in [
+            crate::ReachBounds::exact(reach),
+            crate::ReachBounds::below_only(reach),
+        ] {
+            for angle in [0.0, 0.8 * eps(), 3.0 * eps(), 0.1] {
+                let leaning = Vec3::new(0.0, -angle.sin(), angle.cos());
+                let (keys, lookup) = table(
+                    [Vec3::unit_z(), leaning]
+                        .map(|axis| Surface::Plane {
+                            frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_x()),
+                        })
+                        .to_vec(),
+                );
+                let line_at = |z: f64| {
+                    let at = |x: f64| Point3::new(x, 0.0, z);
+                    let spec = EdgeCurveSpec {
+                        description: EdgeDescriptionSpec::Intersection {
+                            pair: SurfacePair::new(keys[0], keys[1]),
+                            selector: crate::CurveSelector::Witness(at(0.5)),
+                        },
+                        carrier: Curve3::line(at(0.0), geom_core::UnitVec3::exact_x()),
+                        param_start: 0.0,
+                        param_end: 1.0,
+                    };
+                    let lane = NurbsLane::certified();
+                    EdgeCurve::certify(spec, at(0.0), at(1.0), &lookup, reach, band(), lane)
+                };
+                line_at(0.0).unwrap_or_else(|e| panic!("{angle:e}: {e:?}"));
+                let off = line_at(20.0 * eps());
+                assert!(
+                    matches!(
+                        off,
+                        Err(CertifyError::ResidualExceeded {
+                            check: CertCheck::SurfaceResidual { surface },
+                            ..
+                        }) if surface == keys[0]
+                    ),
+                    "{angle:e}: {off:?}"
+                );
             }
-        );
+        }
     }
 
     #[test]

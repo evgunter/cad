@@ -39,3 +39,11 @@ Pinned by `two_long_tops_beside_a_wall::the_cut_floors_edge_stores_the_pair_of_t
 ## Fix
 
 Owed: a description for an edge between two near-parallel records that names where the edge is (its rest locus, or a chart or on-pair description), not the pair's intersection; or the door refuses where the pair's line does not pass through the edge's vertices within band.
+
+## 2026-12-24: the certificate asks no angle of two planes
+
+A line in two planes is certified by lying in both within ε, at any angle
+(`crates/geom-brep/README.md`, C2). So two planes within ε of each other over
+the whole edge pass with any line that lies in both, and not only at an angle
+in the band as here. What this row asks for, a description that names the
+curve that the edge is, is unchanged and not met by the certificate.

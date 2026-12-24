@@ -90,7 +90,8 @@ A row that reaches a cone's apex refuses, and a circle on a spindle torus
 has no row yet (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), so
 it is still asked how its walls meet. A line between two planes is
 known in advance too, whatever way it is named, as two planes that meet
-have no other curve. *Not yet*: a row between two spline walls is still
+have no other curve and two that overlap within ε hold every line there.
+Whether two such faces are one is not the certificate's question. *Not yet*: a row between two spline walls is still
 read over its whole length, and refuses where they are not decided to
 cross or to touch, since check 4 passes an edge beside a spline wall on its
 stations alone

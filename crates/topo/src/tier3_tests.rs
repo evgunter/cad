@@ -1727,6 +1727,30 @@ fn offset_plane_at_rest_fails_planar_residuals() {
     assert_eq!(off_plane, 2, "both pillow vertices reported: {errs:?}");
 }
 
+/// **Two copies of one plane, their edges stated as the pair's line**: the
+/// certificate asks only that the line lies on both, so both edges stand,
+/// and that the two faces are one is check 12's to say, of the faces.
+#[test]
+fn two_copies_of_one_plane_are_refused_as_mergeable_and_not_at_their_edge() {
+    let tol = Tol::witness();
+    let (mut body, _) = coplanar_pillow(tol);
+    let edges: Vec<_> = body.edges().map(|(edge, _)| edge).collect();
+    for edge in edges {
+        let [a, b] =
+            crate::edge_faces(&body, edge).map(|face| body.get_face(face).unwrap().surface);
+        assert_ne!(a, b, "two records of the plane");
+        let mut spec =
+            EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        spec.description = geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(a, b),
+            selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
+        };
+        body.set_edge_curve(edge, spec, tol)
+            .expect("it lies on both");
+    }
+    assert_pillow_rests(&body, tol);
+}
+
 /// [`coplanar_pillow`] with the split face's plane tilted by the
 /// run-scaled sliver angle 3ε about its chords, facing the way the seed's
 /// does (`turn` = 1) or against it (−1). The chart descriptions carry no

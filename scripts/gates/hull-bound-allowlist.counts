@@ -16,7 +16,9 @@
 #   the edge on its plane, and an arc rim's row on it (two sites): the
 #     greatest magnitude of the height over the least weight, bounded from
 #     above; a zero.
-crates/geom-brep/src/contact.rs 6
+#   two outward normals' product: the least coefficient over the greatest
+#     norms, bounded from below; a positive sign.
+crates/geom-brep/src/contact.rs 7
 # reach.rs: a `Levered` its caller made with `first_hull_bound`, at the
 # lever; the bound is the caller's, registered there.
 crates/geom-brep/src/reach.rs 1

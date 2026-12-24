@@ -363,22 +363,14 @@ fn planes_line(theta: f64) -> Result<(), CertifyError> {
     }
 }
 
-/// **Two planes that meet have one line**, so an edge on it is certified
-/// by lying in both, at an angle the band leaves undecided (3ε over the
-/// unit edge) as at a clear one. Two planes decided one hold every line of
-/// each other, and the pair names none of them.
+/// **A line in two planes is certified by lying in both**, at a clear
+/// angle, at one that the band leaves undecided, and where the two planes
+/// are one within ε over the whole edge or copies of one plane.
 #[test]
-fn a_line_of_two_planes_is_certified_at_any_angle_but_none() {
+fn a_line_of_two_planes_is_certified_at_any_angle() {
     let eps = Tol::witness().get().eps;
-    for theta in [3.0 * eps, 0.1] {
+    for theta in [0.0, 0.8 * eps, 3.0 * eps, 0.1] {
         planes_line(theta).unwrap_or_else(|e| panic!("{theta:e}: {e:?}"));
-    }
-    for theta in [0.0, 0.1 * eps] {
-        let got = planes_line(theta);
-        assert!(
-            matches!(got, Err(CertifyError::NotTransverse { .. })),
-            "{theta:e}: {got:?}"
-        );
     }
 }
 

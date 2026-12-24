@@ -62,9 +62,7 @@ points of the faces as it leaves them.
 
 The certificate of a shared row of two walls with closed forms, and of a
 line between two planes, reads no class (`geom_brep::certify`), so at all
-four doors it answers alike whatever boundary stands. A line of two planes
-asks one thing of their reach, whether they are one plane as far as it goes,
-and passes where only a bound from below is known. An operation on a body
+four doors it answers alike whatever boundary stands. An operation on a body
 with an undecided joint therefore answers alike in either order of its
 operands (`crates/sweep/tests/a_joint_typed_a_hair_off_tangent_builds.rs`,
 `every_operation_takes_a_typed_tangent_joint_in_either_operand`).
