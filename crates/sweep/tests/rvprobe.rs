@@ -2133,3 +2133,48 @@ fn p22_h3_turned() {
         "h3: inside {hit}, read clear {clear_in}; outside {out}, refused {refused_out}; no fixture {other}"
     );
 }
+
+#[test]
+fn p30_the_groove_alone() {
+    for (top, ring, size) in [
+        (2.0, false, 1.0),
+        (2.0, true, 1.0),
+        (2.3, true, 1.0),
+        (2.0, true, 0.9),
+    ] {
+        let block = vec![
+            (1.0, 0.0, 0.0),
+            (5.0, 0.0, 0.0),
+            (5.0, top, 0.0),
+            (4.0, top, 0.0),
+            (4.0, 1.0, 0.0),
+            (2.0, 1.0, 0.0),
+            (2.0, top, 0.0),
+            (1.0, top, 0.0),
+        ];
+        let mut both = turned(&[block]).unwrap().body;
+        if ring {
+            let (x, y, b) = (2.7, 1.7, 0.01);
+            let sq = vec![
+                (x - b, y - b, 0.0),
+                (x + b, y - b, 0.0),
+                (x + b, y + b, 0.0),
+                (x - b, y + b, 0.0),
+            ];
+            both = sweep::test_support::realized(
+                topo::BooleanOp::Union,
+                &both,
+                &turned(&[sq]).unwrap().body,
+                tol(),
+            );
+        }
+        let rim = edge_on(&both, |q| {
+            (q.x.hypot(q.z) - 2.0).abs() < 1e-9 && (q.y - 1.0).abs() < 1e-9
+        });
+        println!(
+            "groove to {top}, ring {ring}, fillet {size}: {}",
+            said(&both, &blend(&both, &[rim], true, size))
+        );
+    }
+    panic!("said");
+}
