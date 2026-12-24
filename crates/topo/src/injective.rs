@@ -17969,11 +17969,22 @@ fn reach_before(
 ///
 /// **So every point of the face in the cell is in what is left.** A point of
 /// the face in `R` past both would be joined to the line's continuation there
-/// by a segment in that part, which crosses none of the boundary, and the
-/// continuation is outside the face. The part is convex, and it is read on
-/// `R` as certified: no edge or wall but `E` and `O` is in reach, `E` lies on
-/// one side of the vertex by its own row, and `O`'s reach is enclosed over
-/// every parameter at which it can be in `R`. `R` is never cut below the
+/// by a segment in that part, which is convex, crosses none of the boundary,
+/// and the continuation is outside the face. That the part holds none of the
+/// boundary is decided:
+/// - **every other edge and vertex of the face, of any loop**, a hole's too, by
+///   distance in space: [`corner_beside`] finds none in reach of `R`'s image,
+///   whatever copy of the chart it is stored on;
+/// - **`E`**, one use of it, lies on its own side of the vertex, `V′` out of
+///   reach; and `R` spans less than a turn, so a copy of `E` a turn on lies in it
+///   only with an end of `E`, which is `V` or out of reach;
+/// - **`O`** by its enclosure over every parameter at which it can be in `R`, its
+///   copies by whole turns read apart from `R` ([`leaves_line`]);
+/// - **`O`'s start** within the vertex's own band ([`on_vertex`]), which this
+///   concedes as the corner's reading does: a face that leaks past the vertex
+///   between `E`'s end and `O`'s stands past it by no more.
+///
+/// `R` is never cut below the
 /// vertex, so what is left always holds the corner: in a cell wholly past the
 /// vertex it is the vertex's line, and holds none of the face. Where `O` does
 /// not run on past the vertex, the side then ends there but for the
@@ -43468,6 +43479,11 @@ mod presentation_rows {
     /// The flat bilinear net `S(u, v) = u·(1, 0, 0) + v·(cos θ, sin θ, 0)`
     /// over the unit square: a spline chart whose axes meet at `θ`.
     fn skewed_net(theta: f64) -> Surface<Interval> {
+        turned_net(theta, &geom_core::Affine3::identity())
+    }
+
+    /// [`skewed_net`] moved by `pose`.
+    fn turned_net(theta: f64, pose: &geom_core::Affine3<f64>) -> Surface<Interval> {
         use geom_core::spline::{KnotVector, Knots};
         let knots = || {
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
@@ -43476,7 +43492,7 @@ mod presentation_rows {
         let (c, s) = (theta.cos(), theta.sin());
         let points = [(0.0, 0.0), (c, s), (1.0, 0.0), (1.0 + c, s)]
             .iter()
-            .map(|&(x, y)| Point3::new(iv0(x), iv0(y), iv0(0.0)))
+            .map(|&(x, y)| pose.transform_point(Point3::new(x, y, 0.0)).map(iv0))
             .collect();
         Surface::Nurbs(std::sync::Arc::new(
             geom::NurbsSurface::new(knots(), knots(), points, vec![iv0(1.0); 4]).unwrap(),
@@ -43489,7 +43505,15 @@ mod presentation_rows {
     /// `(0.6, 0.1)`, or, with `above`, up out of it to `(0.6, 0.9)`. The row
     /// (edge 0) is the quadratic from the vertex through `ctrl`, stored from
     /// the vertex, or, with `above`, into it.
-    fn iso_and_row(s: &Surface<Interval>, ctrl: [(f64, f64); 2], above: bool) -> Boundary {
+    fn iso_and_row(
+        s: &Surface<Interval>,
+        pose: &geom_core::Affine3<f64>,
+        ctrl: [(f64, f64); 2],
+        above: bool,
+    ) -> Boundary {
+        let along = |x: f64, y: f64| {
+            geom_core::UnitVec3::checked(pose.transform_vec(Vec3::new(x, y, 0.0)).map(iv0))
+        };
         let on = |u: f64, v: f64| s.point_eval(u, v);
         let far = ctrl[1];
         let mut points = [(0.6, 0.5), ctrl[0], far];
@@ -43516,7 +43540,7 @@ mod presentation_rows {
             stated: None,
             key: edge(30),
             arc: Some(RunEdge::new(
-                Curve3::line(on(points[0].0, points[0].1), geom_core::UnitVec3::exact_x()),
+                Curve3::line(on(points[0].0, points[0].1), along(1.0, 0.0)),
                 (iv0(0.0), iv0(1.0)),
             )),
             ends: row_ends,
@@ -43533,14 +43557,7 @@ mod presentation_rows {
             stated: None,
             key: edge(31),
             arc: Some(RunEdge::new(
-                Curve3::line(
-                    on(0.6, iso[0]),
-                    geom_core::UnitVec3::checked(Vec3::new(
-                        iv0(0.3_f64.cos()),
-                        iv0(0.3_f64.sin()),
-                        iv0(0.0),
-                    )),
-                ),
+                Curve3::line(on(0.6, iso[0]), along(0.3_f64.cos(), 0.3_f64.sin())),
                 (iv0(0.0), iv0(0.4)),
             )),
             ends: iso_ends,
@@ -43582,18 +43599,20 @@ mod presentation_rows {
         above: bool,
         read: impl FnOnce(&Boundary, Result<Presentation<'_>, Unpresented>) -> R,
     ) -> R {
-        in_iso_and_row(ctrl, above, (0.48, 0.52), read)
+        let unmoved = geom_core::Affine3::identity();
+        in_iso_and_row(&unmoved, ctrl, above, (0.48, 0.52), read)
     }
 
-    /// [`at_iso_and_row`] in the cell `(0.58, 0.62) × v`.
+    /// [`at_iso_and_row`] in the cell `(0.58, 0.62) × v`, the wall moved by `pose`.
     fn in_iso_and_row<R>(
+        pose: &geom_core::Affine3<f64>,
         ctrl: [(f64, f64); 2],
         above: bool,
         v: (f64, f64),
         read: impl FnOnce(&Boundary, Result<Presentation<'_>, Unpresented>) -> R,
     ) -> R {
-        let s = skewed_net(0.3);
-        let b = iso_and_row(&s, ctrl, above);
+        let s = turned_net(0.3, pose);
+        let b = iso_and_row(&s, pose, ctrl, above);
         let local = Local {
             edges: vec![0, 1],
             vertices: vec![vertex(1)],
@@ -43700,7 +43719,7 @@ mod presentation_rows {
     /// out of [`skewed_net`]'s plane, `ψ` rising into the face, and turned about
     /// the iso `u = 0.6` so that along it `ψ` is zero at the cell's end on the
     /// line's edge and `at_vertex` at the vertex, growing on past it.
-    fn plane_by_the_iso(at_vertex: f64, above: bool) -> Psi {
+    fn plane_by_the_iso(pose: &geom_core::Affine3<f64>, at_vertex: f64, above: bool) -> Psi {
         let (c, s) = (0.3_f64.cos(), 0.3_f64.sin());
         let (tilt_c, tilt_s) = (0.4_f64.cos(), 0.4_f64.sin());
         let (end, on) = if above { (0.52, -1.0) } else { (0.48, 1.0) };
@@ -43709,8 +43728,10 @@ mod presentation_rows {
         let (across, up) = (Vec3::new(-s, c, 0.0), Vec3::new(c, s, 0.0));
         let n = across * tilt_c + up * turn + Vec3::new(0.0, 0.0, tilt_s);
         Psi::Linear {
-            n: n.map(iv0),
-            q: Point3::new(iv0(0.6 + end * c), iv0(end * s), iv0(0.0)),
+            n: pose.transform_vec(n).map(iv0),
+            q: pose
+                .transform_point(Point3::new(0.6 + end * c, end * s, 0.0))
+                .map(iv0),
         }
     }
 
@@ -43726,7 +43747,8 @@ mod presentation_rows {
     /// - The other edge rising past the vertex: the face is there, and the same
     ///   plane, past ε under the row, is not read.
     ///
-    /// Either way off. Red if the rectangle runs on to the cell's end, or if it is
+    /// Either way off, with the wall as it stands and turned in space. Red if the
+    /// rectangle runs on to the cell's end, or if it is
     /// cut at the vertex under a row that rises past it.
     #[test]
     fn a_plane_past_a_line_corners_vertex_is_asked_where_the_face_is() {
@@ -43743,15 +43765,19 @@ mod presentation_rows {
         ] {
             for above in [false, true] {
                 for way in [1.0, -1.0] {
-                    let psi = plane_by_the_iso(way * at_vertex * eps, above);
-                    at_iso_and_row(rising(rise, above), above, |_, got| {
-                        let why = format!("rise {rise}, {at_vertex} ε, {way}, above {above}");
-                        let Ok(Presentation::Of(q)) = got else {
-                            panic!("presented: {why}");
-                        };
-                        let side = sign_on(&psi, None, &q, None, band()).map(|d| d.side());
-                        assert_eq!(side, reads.then_some(Sign::Positive), "{why}");
-                    });
+                    for (i, pose) in quadric::rows::poses().iter().enumerate() {
+                        let why =
+                            format!("rise {rise}, {at_vertex} ε, {way}, above {above}, pose {i}");
+                        let psi = plane_by_the_iso(pose, way * at_vertex * eps, above);
+                        let row = rising(rise, above);
+                        in_iso_and_row(pose, row, above, (0.48, 0.52), |_, got| {
+                            let Ok(Presentation::Of(q)) = got else {
+                                panic!("presented: {why}");
+                            };
+                            let side = sign_on(&psi, None, &q, None, band()).map(|d| d.side());
+                            assert_eq!(side, reads.then_some(Sign::Positive), "{why}");
+                        });
+                    }
                 }
             }
         }
@@ -43773,7 +43799,7 @@ mod presentation_rows {
         };
         for (rise, reads) in [(0.0, true), (few_eps, false)] {
             for above in [false, true] {
-                let psi = plane_by_the_iso(0.0, above);
+                let psi = plane_by_the_iso(&geom_core::Affine3::identity(), 0.0, above);
                 at_iso_and_row(rising(rise, above), above, |_, got| {
                     let Ok(Presentation::Of(q)) = got else {
                         panic!("presented: rise {rise}, above {above}");
@@ -43793,8 +43819,9 @@ mod presentation_rows {
     #[test]
     fn a_cell_past_a_line_corners_vertex_is_presented_by_the_vertexs_line() {
         for (above, v) in [(false, (0.505, 0.52)), (true, (0.48, 0.495))] {
-            let psi = plane_by_the_iso(0.0, above);
-            in_iso_and_row(rising(0.0, above), above, v, |_, got| {
+            let unmoved = geom_core::Affine3::identity();
+            let psi = plane_by_the_iso(&unmoved, 0.0, above);
+            in_iso_and_row(&unmoved, rising(0.0, above), above, v, |_, got| {
                 let Ok(Presentation::Of(q)) = got else {
                     panic!("presented: above {above}");
                 };
