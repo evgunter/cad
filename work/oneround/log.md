@@ -4231,3 +4231,5 @@ Times in this entry are clock readings where given. The first three items happen
   - The washers' and `sym_9`'s extra decisions are one ask per certification, traced, and re-pinned. The at-rest gate asks an edge a second time with the same answer, as main's box ask does; left so.
   - Fast sets of the five crates it touches at 1e-9: 14,671 of 14,671. Eight `revalue_corpus` rows are red with and without the change; whether they are main's is being read off main's build.
   - Left for the last head: the march lane's test rows and the least-ε pins.
+- 2026-12-24 09:45Z — **The slow set at the default ε, half 1, has run whole** (`010f168327`: 2,339 rows, 2,306 passed, 30 red, one out of time, two killed for memory). 22 of the reds and the one out of time are the nightly's, each with its row. Eight are being run on main. None is shown to be PR 9580's.
+  - **The eight `revalue_corpus` reds that PR 9580's lane saw are not explained:** all 16 rows pass on `010f168327`. They are being run on the newest head and on the main that it holds. PR 9580 waits for that.
