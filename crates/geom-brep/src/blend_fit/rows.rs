@@ -546,7 +546,9 @@ fn a_fit_that_goes_round_more_than_once_does_not_certify() {
                     geom::curves::PeriodicNurbs3::interpolate(&points).unwrap(),
                 ))
             } else {
-                Guide::Open(geom::curves::NurbsCurve3::interpolate(&points, 3).unwrap())
+                Guide::Open(Box::new(
+                    geom::curves::NurbsCurve3::interpolate(&points, 3).unwrap(),
+                ))
             };
             guide.fit(&band, &params).unwrap()
         };

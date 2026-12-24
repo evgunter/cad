@@ -208,7 +208,7 @@ impl Band {
 /// The spine over a stretch, as a curve on `[0, 1]` that gives each
 /// parameter a plane to look for its spine point in.
 pub(super) enum Guide {
-    Open(NurbsCurve3<f64>),
+    Open(Box<NurbsCurve3<f64>>),
     Closed(Box<PeriodicNurbs3<f64>>),
 }
 
@@ -302,7 +302,7 @@ impl Guide {
                 finer.push(end);
                 points = finer;
             }
-            Ok(Self::Open(NurbsCurve3::interpolate(&points, 3)?))
+            Ok(Self::Open(Box::new(NurbsCurve3::interpolate(&points, 3)?)))
         }
     }
 
