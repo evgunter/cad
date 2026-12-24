@@ -453,3 +453,12 @@ Nothing dispatched.
   `selection_is_pinned_over_a_fixed_stream_set` were held to the bar for a
   test that the diff edits, and the PR's diff names neither. It merges when
   its re-review is in.
+- 2026-12-24 — **The lean selector is approved with small fixes** (PR 10206
+  at `f30902e58f`): no wrong answer, and neither bound on the wrong side of
+  the run. Its last pass adds the row for a mutant that is unsound and that
+  every row survived, and says (or serves) the thin planar faces that refuse
+  with a run far past the band.
+- 2026-12-24 — **A gate that a draft ran is no gate.** A draft's hosted run
+  skips the tests and still says `gate ok`, so a wait has to ask that
+  `test (kernel)` ran on the head. PR 10205 was nearly merged on one, with
+  tests that did not compile on the main of that hour.
