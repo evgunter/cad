@@ -509,7 +509,7 @@ feature on). The type was ungated on that basis.
 
 ### At the landing (2026-09-21)
 
-**No local re-take is recorded here.** `memories/local-battery-scope.md`
+**No local re-take is recorded here.** `memories/perf-measurement-lane.md`
 puts committed measurements on hosted CI, one reproducible box class,
 every sample with its own environment block. The landing box (a shared
 container: 4 vCPU, 15 GB RAM, rustc 1.97.0, `CARGO_INCREMENTAL=0`, the
@@ -584,7 +584,7 @@ same two shapes of this row, and a single sample either way.
 container (4 vCPU, 15 GB RAM, rustc 1.97.0, `CARGO_INCREMENTAL=0`,
 `CARGO_PROFILE_DEV_OPT_LEVEL=1`, one-minute load 0.4 at the first row
 and 0.4 at the second, no other lane compiling), and
-`memories/local-battery-scope.md` puts committed timings on hosted CI
+`memories/perf-measurement-lane.md` puts committed timings on hosted CI
 with one reproducible box class. What this row is for is the negative
 claim the unit had to check — that making the ring a newtype costs no
 dependency and no measurable compile time — and one local pair at an
@@ -641,7 +641,7 @@ load 1.8 → 8):
 +94 % on the libs and +10 % on the tests, under a load that doubled
 between the two lib rows — the direction §9 measured (+36 % / +11 %), with
 the lib row's size set by the load as much as by the feature. Committed
-timings come from hosted CI (`memories/local-battery-scope.md`); this table
+timings come from hosted CI (`memories/perf-measurement-lane.md`); this table
 is the spec's one local pair and nothing reads it.
 
 **What the drop changes in CI.** One compile mode, so one archive: the

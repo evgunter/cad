@@ -4,7 +4,7 @@ kind: issue
 title: No body pins the end-vertex plane's refusal of a crossing: a plane face sharing a ruling with a cone face and holding the cone's second ruling through the apex, which no public door builds
 status: open
 opened: 2026-11-21
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -50,3 +50,5 @@ cylinder's, and a cone's bottom collapses to the apex).
   term, the own term, both, or halving the half-spans signs a crossing
   cell). Grafted copies and flaps hung from the apex are not decided by
   the form (`work/embed/grafted-copy-crossing-pins-find-their-witness-before-any-cell-is-signed.md`).
+
+Re-banded P2 to P3 (2026-12-24): what is owed is a pin for a guard, not a change of behaviour.

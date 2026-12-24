@@ -219,7 +219,7 @@ pub(super) fn evaluate<T: Real>(
         // none (memoised) rather than returning from the walk.
         let v = (|| match n.op {
             SymOp::Param => param(n.payload),
-            SymOp::Place => n.held_number().and_then(place),
+            SymOp::Numbered(_) => n.held_number().and_then(place),
             SymOp::Select => kid(&n.kids[0]).and_then(|d| match *arms(Some(d)) {
                 [k] => number(n.op, 0, &[d, kid(&n.kids[k])?, kid(&n.kids[k])?]),
                 [a, b] => number(n.op, 0, &[d, kid(&n.kids[a])?, kid(&n.kids[b])?]),
@@ -272,7 +272,7 @@ pub struct Refuted {
 /// shipped build contains it): every decision in `decisions` the numbers
 /// left undecided and the point reading refutes, asked of the whole
 /// ladder anyway, the door included, inside the session that took them.
-/// `None` outside a session or at a zero-term budget. PointAsked last, as
+/// `None` outside a session or at a zero-term budget. Asked last, as
 /// [`contradiction::check`](crate::sym::contradiction::check) is and for its reason: its walks are in
 /// the session's memos.
 #[cfg(feature = "sym-revalue-testing")]
