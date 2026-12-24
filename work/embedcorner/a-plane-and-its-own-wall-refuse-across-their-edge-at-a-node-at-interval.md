@@ -99,9 +99,9 @@ axis before the cut, refuses the same way at `Interval`.
 
 **PR 9588 frees both poses** (ONEROUND, "What an enclosure lets a reader
 claim"): its code cuts a cell on a line's bound however wide the line is, so
-the walk makes no such cell. Run on `oneround/corner-readings-main` at
-`1f3cb68e80`, built with the rod's row: the node's row holds at ε 1e-9, and
-the rod's at 1e-9 and `1.37e-12`.
+the walk makes no such cell. Both rows below hold at ε 1e-6, 1e-9 and
+`1.37e-12` on `oneround/corner-readings-main` at `1f3cb68e80` merged with this
+branch, whose main is of 2026-12-24.
 
 *Not taken*: growing the cell to the line and reading it there, which freed
 both poses too (`17709dc5b6`, undone on this branch). PR 9588 would leave it
