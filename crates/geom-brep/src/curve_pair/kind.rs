@@ -19,9 +19,9 @@
 //! (`Found::offer`): the curves pass each other twice there or not at all,
 //! and a reader that counts would count one.
 
-use geom_core::k_stats::prove;
+use geom_core::k_stats::proved;
 use geom_core::period::Period;
-use geom_core::{Band, Decide, Margin, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Margin, Real, Vec3};
 
 use super::pose::EdgePairPose;
 use super::{Hit, Root, Span};
@@ -164,10 +164,16 @@ impl<T: Decide> Parting<T> {
     ) -> Option<Self> {
         // `±1` at a touch, so the sign is a proof's and claims no length.
         let cosine = da.normalize().dot(db.normalize());
-        let of_first = match prove(EdgePairPose::TouchAlike, Margin::sign_of(cosine)) {
-            Ok(Sign::Positive) => of_second.other(),
-            Ok(Sign::Negative) => of_second,
-            Ok(Sign::Zero) | Err(_) => return None,
+        let positive = |cosine: T| {
+            let sign = Margin::sign_of(cosine);
+            proved(EdgePairPose::TouchAlike, sign, "the other way is asked")
+        };
+        let of_first = if positive(cosine) {
+            of_second.other()
+        } else if positive(-cosine) {
+            of_second
+        } else {
+            return None;
         };
         Some(Self {
             normal,

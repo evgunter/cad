@@ -2718,10 +2718,7 @@ fn touch_shares<T: Decide>(
     let cosine = axis.normalize().dot(parting.normal);
     let past = |cosine: T| {
         let excess = Margin::sign_of(cosine - T::from_f64(0.5));
-        matches!(
-            geom_core::k_stats::prove(CensusRead::TouchNormal, excess),
-            Ok(Sign::Positive)
-        )
+        geom_core::k_stats::proved(CensusRead::TouchNormal, excess, "the other way is asked")
     };
     let x_along = if past(cosine) {
         true
@@ -16443,16 +16440,21 @@ fn touch_answers<T: geom_brep::ScalarLanes>(
     for m in &met {
         match m.kind {
             MeetingKind::Touch { parting } => {
-                let inside = Margin::sign_of(parting.inside_first_by(t, round));
-                match geom_core::k_stats::prove(CensusRead::InTouchArc, inside) {
-                    Ok(Sign::Positive) => {
-                        let spot = Spot::of_edges((ea, eb), m);
-                        let share = materials_meet(body, geo, pair, spot, axis, facing, band, read);
-                        return Some(share.map_err(InteriorsUnread::from));
-                    }
-                    Ok(Sign::Negative) => {}
-                    Ok(Sign::Zero) | Err(_) => unread = true,
+                let inside = parting.inside_first_by(t, round);
+                let proved = |by: T| {
+                    let by = Margin::sign_of(by);
+                    geom_core::k_stats::proved(
+                        CensusRead::InTouchArc,
+                        by,
+                        "the other side is asked",
+                    )
+                };
+                if proved(inside) {
+                    let spot = Spot::of_edges((ea, eb), m);
+                    let share = materials_meet(body, geo, pair, spot, axis, facing, band, read);
+                    return Some(share.map_err(InteriorsUnread::from));
                 }
+                unread |= !proved(-inside);
             }
             MeetingKind::Undecided => unread = true,
             MeetingKind::Crossing | MeetingKind::Along | MeetingKind::AtEnd => {}
@@ -26694,7 +26696,7 @@ mod arc_interiors {
         (ea, eb): (EdgeKey, EdgeKey),
     ) -> Option<bool> {
         let geo = snapshot(body);
-        let mut declared = Declared::index(&geo, &ContactRecords::default());
+        let mut declared = Declared::index(&geo, &Default::default());
         declared.confirmed.extend([(fa, fb), (fb, fa)]);
         let side = |e: EdgeKey| {
             let edge = body.edge(e).unwrap().record();
