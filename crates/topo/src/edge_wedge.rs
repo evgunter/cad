@@ -187,22 +187,62 @@ pub fn edge_wedge<T: crate::props::AtRestPolicy>(
     .map(|(_, verdict)| verdict)
 }
 
-/// [`edge_wedge`] levered at a `reach` the caller has read for the edge
-/// already (check 4 reads every edge's once).
-pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
+/// **What tier 3 asks of an edge's wedge** ([`edge_at_rest`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum EdgeAtRest {
+    /// The wedge, as [`edge_wedge`] reads it.
+    Read(geom_brep::WedgeVerdict),
+    /// The faces run on to opposite sides of the edge
+    /// ([`geom_brep::WedgeWalk::runs_on`]), and whether they meet at a
+    /// crease or a tangency is undecided.
+    Open,
+}
+
+/// **An edge at rest**, levered at a `reach` the caller has read for the
+/// edge already (check 4 reads every edge's once): its [`edge_wedge`],
+/// or, where the class is undecided and the faces run on along the whole
+/// edge, [`EdgeAtRest::Open`]. The class is undecided where a reading of
+/// it lands in the band, or its two readers disagree
+/// ([`geom_brep::MixedStations::Contrary`]); a class or sign that changes
+/// along the edge is decided on both sides of the change, and stays the
+/// verdict.
+///
+/// Where the edge is open nothing rests on the class, so what the fold
+/// escalated is superseded (`k_stats::splice_superseded`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: an open edge's undecided class decides nothing of the body"
+)]
+pub(crate) fn edge_at_rest<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
-) -> Option<geom_brep::WedgeVerdict> {
+) -> Option<EdgeAtRest> {
+    use geom_brep::{MixedStations, WedgeRung, WedgeVerdict as V};
     let read = walk_of(body, edge, band)?;
-    Some(verdict_of(
-        body,
-        &read,
-        reach,
-        band,
-        geom_core::k_stats::Role::Choice,
-    ))
+    let (verdict, log) = geom_core::k_stats::detached(|| {
+        verdict_of(body, &read, reach, band, geom_core::k_stats::Role::Choice)
+    });
+    let undecided = match verdict {
+        V::InBand(escalation) => escalation.rung() != WedgeRung::Span,
+        V::Mixed(MixedStations::Contrary { .. }) => true,
+        _ => false,
+    };
+    if !undecided {
+        geom_core::k_stats::splice(log);
+        return Some(EdgeAtRest::Read(verdict));
+    }
+    let (open, asked) = geom_core::k_stats::detached(|| read.walk.runs_on(reach, band));
+    if open {
+        geom_core::k_stats::splice_superseded(log);
+        geom_core::k_stats::splice_superseded(asked);
+        Some(EdgeAtRest::Open)
+    } else {
+        geom_core::k_stats::splice(log);
+        geom_core::k_stats::splice_superseded(asked);
+        Some(EdgeAtRest::Read(verdict))
+    }
 }
 
 /// The fold of [`edge_wedge`]'s composition alone, its class

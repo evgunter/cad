@@ -9,15 +9,15 @@
 //! slight corner. Smoothness is stated per edge: the third edge's wedge
 //! is what the joint is. It is read in this order: the two walls on one
 //! surface record, a seam by identity (`edge_wedge`'s
-//! `one_surface_seam`), no margin read; the third edge's stored
-//! description, a transverse `Intersection` (a crease, no margin read)
-//! or a `TangentIntersection` (a tangency); and only then the
-//! whole-edge fold ([`crate::edge_wedge()`]), whose class must be a
-//! decided crease or seam. A stored tangency is a seam or an end, and an
-//! end is a cusp of the loop, no tangent joint, so a stored tangency is
-//! read only beside the fold: the store states the tangency, and the
-//! fold must not decide an end ([`LoopJointRefusal::Cusp`]) and must
-//! have a reach to read over ([`LoopJointRefusal::Unread`]).
+//! `one_surface_seam`), no margin read; then the whole-edge fold
+//! ([`crate::edge_wedge()`]), whose class must be a decided crease or
+//! seam. Only a stored tangency (`TangentIntersection`) stands in for a
+//! class the fold leaves undecided: it is a seam or an end, and an end is
+//! a cusp of the loop, no tangent joint, so the fold must not decide an
+//! end ([`LoopJointRefusal::Cusp`]) and must have a reach to read over
+//! ([`LoopJointRefusal::Unread`]). A stored `Intersection` states where
+//! the edge lies and not how the walls meet along it, so it answers
+//! nothing here.
 
 use geom_core::Band;
 
@@ -40,10 +40,9 @@ pub enum JointRead {
     /// The two walls lie on one surface record with one sense: a seam by
     /// identity, no margin read.
     OneSurface,
-    /// The third edge's stored description states it: `Intersection` a
-    /// crease, no margin read; `TangentIntersection` a tangency, which
-    /// the fold read beside it does not refute (module docs): the kind
-    /// is the store's, but the fold ran.
+    /// The third edge's stored `TangentIntersection` states it, a
+    /// tangency which the fold read beside it does not refute (module
+    /// docs): the kind is the store's, but the fold ran.
     Stored,
     /// The whole-edge fold decided it ([`crate::edge_wedge()`]), on a
     /// margin.
@@ -115,8 +114,8 @@ pub enum LoopJointRefusal {
         valence: usize,
     },
     /// The fold's class of the edge between the walls is neither a
-    /// decided crease nor a seam, where that edge states neither a
-    /// crease nor a tangency; or it is a lamina, where the edge states a
+    /// decided crease nor a seam, where that edge states no tangency; or
+    /// it is a lamina, where the edge states a
     /// tangency.
     Undecided {
         /// The vertex.
@@ -366,9 +365,8 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
         .and_then(|e| e.certified())
         .ok_or(NoJoint::Unread)?;
     let stored = match curve.description() {
-        D::Intersection { .. } => return Ok((LoopJointKind::Corner, JointRead::Stored)),
         D::TangentIntersection { .. } => true,
-        D::OnPair { .. } | D::Chart(_) | D::Scaffold(_) => false,
+        D::Intersection { .. } | D::OnPair { .. } | D::Chart(_) | D::Scaffold(_) => false,
     };
     let class =
         crate::edge_wedge::edge_wedge_fold_class(body, edge, band).ok_or(NoJoint::Unread)?;

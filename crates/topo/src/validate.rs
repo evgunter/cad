@@ -420,6 +420,7 @@ use crate::body::{Body, Walk};
 use crate::chart_region::ChartRegionError;
 use crate::contact::{ContactPair, ContactRefusal};
 use crate::contain::ContainError;
+use crate::edge_wedge::EdgeAtRest;
 use crate::face_normal::plane_outward_normal;
 use crate::geometry::CurveKey;
 use crate::null::CurveGeom;
@@ -9732,12 +9733,21 @@ pub(crate) fn tier3_local_checks_marked<
         // a conventional form claims the pair under-determines the
         // locus, which the rule decides whoever stated it.
         let conventional = curve.description().is_conventional() && !spline_beside;
-        let Some(verdict) = crate::edge_wedge::edge_wedge_at(body, edge_key, reach, band) else {
+        let Some(at_rest) = crate::edge_wedge::edge_at_rest(body, edge_key, reach, band) else {
             continue; // unreachable on tier-1 input
         };
         let wrap = curve.description().is_wrap();
-        facts.keep_wedge(edge_key, verdict);
-        let (mark, finding) = wedge_reading(verdict, edge_key, wrap, conventional);
+        let (mark, finding) = match at_rest {
+            EdgeAtRest::Read(verdict) => {
+                facts.keep_wedge(edge_key, verdict);
+                wedge_reading(verdict, edge_key, wrap, conventional)
+            }
+            // The faces part, and nothing more is asked of the edge.
+            EdgeAtRest::Open => {
+                facts.keep_open(edge_key);
+                (ContactMark::Unmarked, None)
+            }
+        };
         errors.extend(finding);
         if mark == ContactMark::Tangent
             && conventional

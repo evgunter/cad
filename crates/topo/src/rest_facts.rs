@@ -47,8 +47,9 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 
 /// **An edge's wedge as check 4 passed it**: the three verdicts a body
-/// at rest can hold. A lamina, a mixed edge and an in-band reading
-/// refuse at tier 3, so no kept class names them.
+/// at rest can hold, and the edge whose faces run on with no verdict. A
+/// lamina, a mixed edge and any other in-band reading refuse at tier 3, so
+/// no kept class names them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeClass {
     /// A corner along the whole edge, of this turn.
@@ -59,6 +60,12 @@ pub enum EdgeClass {
     /// The wedge is 0 or 2π: the faces leave the edge in one tangent
     /// plane to one side, separating at second order.
     End(geom_brep::WedgeEnd),
+    /// **The turn is not told**: the faces' outward normals agree along
+    /// the whole edge, so the faces run on to opposite sides of it, and
+    /// whether they meet there at a crease or a tangency is undecided
+    /// (DESIGN `[edges]`). It is no [`Self::Seam`]: the faces' rate across
+    /// the edge is not zero to the band, and a reader concedes none.
+    Open,
 }
 
 impl EdgeClass {
@@ -296,6 +303,11 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         {
             self.closes.insert(edge, closes);
         }
+    }
+
+    /// Keeps `edge` as [`EdgeClass::Open`].
+    pub(crate) fn keep_open(&mut self, edge: EdgeKey) {
+        self.classes.insert(edge, EdgeClass::Open);
     }
 
     pub(crate) fn keep_edge_run(&mut self, face: FaceKey, edge: EdgeKey, run: Lever<T>) {

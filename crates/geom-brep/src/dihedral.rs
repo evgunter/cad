@@ -243,6 +243,9 @@ geom_core::decisions! {
         PairingOfferWedge,
         /// The wedge the pairing's refusal is quoted at.
         PairingWedge,
+        /// The faces' outward normals agree along the edge, so that the
+        /// faces run on to opposite sides of it.
+        RunsOn,
     }
 }
 

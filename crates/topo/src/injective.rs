@@ -24854,9 +24854,12 @@ fn first_order(
     // Barred (a seam near, or one face against itself), the pair goes
     // on to the planes through the shared cell and the graph below, each
     // piece pair under its own; an end has already refused above.
-    let creased = classes
-        .iter()
-        .all(|(_, class)| matches!(class, None | Some(crate::EdgeClass::Crease(_))));
+    let creased = classes.iter().all(|(_, class)| {
+        matches!(
+            class,
+            None | Some(crate::EdgeClass::Crease(_) | crate::EdgeClass::Open)
+        )
+    });
     let corner = |ps: &[&Presented<'_>]| ps.iter().any(|p| p.corner);
     let carried = two && creased;
     if carried {

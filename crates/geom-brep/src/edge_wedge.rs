@@ -1130,6 +1130,151 @@ impl<T: Decide> WedgeWalk<'_, T> {
     }
 }
 
+impl<T: Decide> WedgeWalk<'_, T> {
+    /// **Whether the faces run on to opposite sides of the edge along all
+    /// of it**: their outward normals agree, `n₊·n₋ > 0`, at every point.
+    /// Each face leaves the edge square to its normal, the two on opposite
+    /// hands of the walk, so the directions they leave it in have the
+    /// product `−n₊·n₋`: where the normals agree the faces part at first
+    /// order, whatever their angle, their bend and their width, and the
+    /// wedge is legal with its class undecided (`crates/topo/README.md`,
+    /// "How the wedge at an edge is read").
+    ///
+    /// Read at the stations, and carried across each span ([`Self::spans`])
+    /// by how far the two normals turn over it ([`Self::span_turn`]): the
+    /// product of unit normals moves by no more than they do together. A
+    /// span that is not carried is halved, as [`Self::covers`]' is.
+    ///
+    /// `false` says nothing: the normals oppose, or are not read to agree.
+    #[must_use]
+    pub fn runs_on(&self, reach: crate::ReachBounds<'_, T>, band: Band) -> bool {
+        let mut budget = SPAN_STATIONS;
+        self.spans().iter().all(|span| {
+            let reads =
+                [0, 1].map(|k| span.read[k].map(|_| self.agreement_at(&span.ends[k], reach, band)));
+            // A station that does not read is no span's to carry.
+            !reads.contains(&Some(None))
+                && self.agrees_over(
+                    span.ends,
+                    reads.map(Option::flatten),
+                    0,
+                    &mut budget,
+                    reach,
+                    band,
+                )
+        })
+    }
+
+    /// The least product of the faces' unit outward normals at `station`
+    /// over the pairs read there, with its arm, where every pair's is
+    /// decided positive.
+    fn agreement_at<'r>(
+        &self,
+        station: &Station<T>,
+        reach: crate::ReachBounds<'r, T>,
+        band: Band,
+    ) -> Option<Agreement<'r, T>> {
+        let p = station.point();
+        self.faces_at(station, reach.below().length(), band)
+            .ok()?
+            .into_iter()
+            .map(|[f1, f2]| {
+                let outward = |jet: &FaceJet<'_, T>, sense| {
+                    crate::OutwardNormal::from_chart(jet.normal(p).normalize(), sense).vec()
+                };
+                let cosine = outward(&f1, self.plus.sense).dot(outward(&f2, self.minus.sense));
+                let arm = reach.folded(f1.arm(p)).folded(f2.arm(p));
+                crate::dihedral::decide_positive(
+                    WedgeRead::RunsOn,
+                    Margin::levered(cosine, arm.below()),
+                    band,
+                )
+                .ok()
+                .map(|()| Agreement { cosine, arm })
+            })
+            .reduce(|a, b| a.zip(b).map(|(a, b)| a.least(b)))
+            .flatten()
+    }
+
+    /// [`Self::runs_on`] over one span `ends`, its ends read `reads` (an
+    /// edge's own end unread), halved at most `SPAN_HALVINGS − depth`
+    /// times more.
+    fn agrees_over(
+        &self,
+        ends: [Station<T>; 2],
+        reads: [Option<Agreement<'_, T>>; 2],
+        depth: u8,
+        budget: &mut usize,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> bool {
+        let [a, b] = ends;
+        let (ta, tb) = (a.param(), b.param());
+        let length = geom::carrier_speed::length_hi(self.carrier, ta, tb);
+        let span = WalkSpanEnds {
+            ends,
+            read: [None, None],
+        };
+        let carried = reads.into_iter().flatten().any(|read| {
+            crate::CellResolution::LADDER.into_iter().any(|resolution| {
+                self.span_turn(&span, (resolution, length), band)
+                    .is_some_and(|turn| {
+                        crate::dihedral::decide_positive(
+                            WedgeRead::RunsOn,
+                            Margin::levered(read.cosine - turn, read.arm.below()),
+                            band,
+                        )
+                        .is_ok()
+                    })
+            })
+        });
+        if carried {
+            return true;
+        }
+        if depth >= SPAN_HALVINGS || *budget == 0 {
+            return false;
+        }
+        *budget -= 1;
+        let middle = Station::on(self.carrier, geom::mid_param(ta, tb));
+        let Some(read) = self.agreement_at(&middle, reach, band) else {
+            return false;
+        };
+        self.agrees_over(
+            [a, middle],
+            [reads[0], Some(read)],
+            depth + 1,
+            budget,
+            reach,
+            band,
+        ) && self.agrees_over(
+            [middle, b],
+            [Some(read), reads[1]],
+            depth + 1,
+            budget,
+            reach,
+            band,
+        )
+    }
+}
+
+/// **How far two faces' outward normals agree at a point**
+/// ([`WedgeWalk::runs_on`]): the product of the unit normals, and the arm
+/// it was decided positive over.
+#[derive(Clone, Copy)]
+struct Agreement<'r, T: Real> {
+    cosine: T,
+    arm: crate::ReachBounds<'r, T>,
+}
+
+impl<T: Decide> Agreement<'_, T> {
+    fn least(self, other: Self) -> Self {
+        Self {
+            cosine: self.cosine.min(other.cosine),
+            arm: self.arm.least(other.arm),
+        }
+    }
+}
+
 /// How many times [`WedgeWalk::covers`] halves one span it does not carry.
 const SPAN_HALVINGS: u8 = 6;
 

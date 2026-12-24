@@ -1277,6 +1277,9 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
     tol: Tol,
     refuse: impl FnOnce(WedgeRefusal) -> E,
 ) -> Result<(), E> {
+    if rest_shared_row(body, edge, band, tol)? {
+        return Ok(());
+    }
     let demanded = topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
         unreachable!("{edge:?} was minted by this sweep with a certified carrier between two walls")
     });
