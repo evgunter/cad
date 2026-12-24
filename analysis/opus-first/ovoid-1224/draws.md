@@ -89,3 +89,5 @@ PR 10480: last pass at fe28e1c1cf (13:13Z), texts read by me (one Not yet asked 
 The seg differential: session_01EdpJs73TCf1pw2kUdmH4WY, `ovoid/seg-differential`, dispatched 12:56Z on b1af4e3b87. Its first check: the shared vertex refuses over a box (two causes), `OneCurve` on two halves is not discharged, cost 12 to 150 times seg; 39 pairs that seg meets read as apart, being judged first.
 
 PR 10340: fix pass at f345bb974e, 13:27Z; no answer changed, so no second review. Its row goes on the branch now, excluded by rule 6(e).
+
+PR 10480: d5's last check 13:29Z (4f338b4178): APPROVE-WITH-FIXES 0/1/1. Closing asked; the saved step announced on the PR.
