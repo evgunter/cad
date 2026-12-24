@@ -2449,81 +2449,6 @@ fn random_seams_never_change_an_answer() {
     );
 }
 
-/// Two solids that touch at the point ([`two_corners`]), by where each one's
-/// curved face runs, in degrees from `+y` toward `+z`.
-#[derive(Clone, Copy, Debug)]
-struct Corners {
-    /// The rod's wall, over the material of the solid behind it.
-    rod: [f64; 2],
-    /// The bore's wall, under the material of the solid ahead of it.
-    bore: [f64; 2],
-    /// Every face turned over: what is left of the space about the two.
-    hollow: bool,
-    /// The bore's solid before the rod's.
-    swapped: bool,
-}
-
-/// **Two solids that touch at a corner of each**, one curved face on the
-/// other's plane: behind `x = 0` the rod's wall (radius 1, axis `y`,
-/// outward `+x`) and a plane wall down from each of its ends, ahead of it
-/// the bore's (radius 1, axis `z`) and a plane wall up from each. At an
-/// angle `t` the bore stands `sin² t − cos² t` over the rod, so the two
-/// solids share a point near `p` exactly where both walls run at an angle
-/// off the diagonals toward `±y`.
-fn two_corners<T: Decide>(p: Point3<T>, at: Corners) -> Vec<TangentPiece<T>> {
-    let k = edges(6);
-    let turn = if at.hollow { -1.0 } else { 1.0 };
-    let (rod, bore) = rod_and_bore(p, 1.0);
-    let solid = |wall: geom::Surface<T>, [a, b]: [f64; 2], out: f64, [ea, eb, el]: [EdgeKey; 3]| {
-        let ray = |deg: f64| {
-            let (s, c) = deg.to_radians().sin_cos();
-            v::<T>(0.0, 2.0 * c, 2.0 * s)
-        };
-        let bent = |edge, deg: f64| {
-            let (s, c) = deg.to_radians().sin_cos();
-            curve(edge, v(if out > 0.0 { -s * s } else { -c * c }, 0.0, 0.0))
-        };
-        // Away from the material, whose side of the plane is `-out·x`.
-        let up = (v::<T>(-2.0 * out, 0.0, 0.0), line(el));
-        // Counterclockwise about the outward normal of the solid, and the
-        // other way about its complement's.
-        let face = |wall, sense: bool, m: Vec3<T>, from: (Vec3<T>, Bound<T>), to| {
-            let (from, to) = if at.hollow { (to, from) } else { (from, to) };
-            let sense = sense != at.hollow;
-            let m = m * T::from_f64(turn);
-            corner_along(p, (wall, sense), m, (from.0, to.0), [from.1, to.1])
-        };
-        let (first, last) = ((ray(a), bent(ea, a)), (ray(b), bent(eb, b)));
-        let side = |deg: f64, to: f64| {
-            let (s, c) = deg.to_radians().sin_cos();
-            v::<T>(0.0, -s * to, c * to)
-        };
-        // About `+x` the fan runs from `a` to `b`; about `−x`, back.
-        let (lo, hi) = (side(a, -1.0), side(b, 1.0));
-        if out > 0.0 {
-            [
-                face(wall, true, v(1.0, 0.0, 0.0), first, last),
-                face(plane(p, lo), true, lo, up, first),
-                face(plane(p, hi), true, hi, last, up),
-            ]
-        } else {
-            [
-                face(wall, false, v(-1.0, 0.0, 0.0), last, first),
-                face(plane(p, lo), true, lo, first, up),
-                face(plane(p, hi), true, hi, up, last),
-            ]
-        }
-    };
-    let mut out = Vec::from(solid(rod, at.rod, 1.0, [k[0], k[1], k[2]]));
-    let bore = solid(bore, at.bore, -1.0, [k[3], k[4], k[5]]);
-    if at.swapped {
-        out.splice(0..0, bore);
-    } else {
-        out.extend(bore);
-    }
-    out
-}
-
 /// **Two sheets that each run on past the other's edge are one lune**, a
 /// mouth on each ([`two_corners`]): it rests with the shared wedge the last
 /// part of the rod's fan or its first, a sliver of space or, turned over,
@@ -2544,6 +2469,7 @@ fn a_mouth_on_each_sheet_is_a_lune<T: Decide>() {
     for (hollow, swapped) in [(false, false), (false, true), (true, false), (true, true)] {
         let of = |rod, bore| Corners {
             rod,
+            seam: None,
             bore,
             hollow,
             swapped,
@@ -2645,6 +2571,7 @@ fn random_corners_rest_only_apart() {
         };
         let at = Corners {
             rod,
+            seam: None,
             bore,
             hollow: unit() < 0.5,
             swapped: unit() < 0.5,
