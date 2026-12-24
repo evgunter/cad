@@ -2294,7 +2294,6 @@ mod tests {
         use geom_core::{Interval, Point3, Vec3};
 
         use super::super::spiric_wall_edge;
-        use geom::surfaces::screw::screw_took_general_route;
 
         fn iv(x: f64) -> Interval {
             Interval::point(x)

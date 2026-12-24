@@ -117,33 +117,43 @@ const SPRING_TURN: f64 = P * P * TAU * 5.0e-3;
 /// Every stage that a body is put through, on one body: tier 3, its volume
 /// against `want` and its mesh, with no stage reading a wall the general
 /// way.
-///
-/// The measure bounds the body, whose walls are fits: the sweep that they
-/// describe lies within their certificates of them, so its volume is
-/// within the pad and each wall's area times its bound.
 fn stages(what: &str, swept: &ScrewSwept<f64>, want: f64) {
     let body = &swept.body;
     let ((), general) = general_routes_of(|| {
         topo::validate_geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
-        let measured =
-            topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
-                .unwrap_or_else(|e| panic!("{what}: {e}"))
-                .met()
-                .expect("the resolution is met")
-                .enclosure();
-        let stray = strays(swept);
-        assert!(
-            stray > 0.0 && stray <= tol().eps() / 4.0,
-            "{what}: {stray:e}"
-        );
-        let by = measured.volume_pad + stray * (measured.surface_area + measured.area_pad);
-        assert!(
-            (measured.volume - want).abs() <= by && measured.volume_pad <= 1e-6 * want,
-            "{what}: {measured:?} for {want:e}"
-        );
+        measures(what, swept, want);
         meshed(what, body, want);
     });
     assert!(general.is_empty(), "{what}: {general:?}");
+}
+
+/// The measure bounds the body, whose walls are fits: the sweep that they
+/// describe lies within their certificates of them, so its volume is
+/// within the stated bounds and the area times the most of those.
+fn measures(what: &str, swept: &ScrewSwept<f64>, want: f64) {
+    let measured = topo::mass_properties(
+        &swept.body,
+        tol(),
+        topo::test_support::pinned_resolution(tol()),
+    )
+    .unwrap_or_else(|e| panic!("{what}: {e}"))
+    .met()
+    .expect("the resolution is met")
+    .enclosure();
+    let stray = strays(swept);
+    assert!(
+        stray > 0.0 && stray <= tol().eps() / 4.0,
+        "{what}: {stray:e}"
+    );
+    let by = 1.001 * stray * measured.surface_area;
+    assert!(
+        measured.volume_lo - by <= want && want <= measured.volume_hi + by,
+        "{what}: {measured:?} for {want:e}"
+    );
+    assert!(
+        measured.volume_hi - measured.volume_lo <= 1e-6 * want,
+        "{what}: {measured:?}"
+    );
 }
 
 /// The most that any wall stands from its screw, proved again off the
@@ -219,17 +229,7 @@ fn a_rod_of_twenty_turns_starts_at_any_angle() {
         let (rod, general) = general_routes_of(|| rod::<f64>(slide, P, 20.0));
         let rod = rod.unwrap_or_else(|e| panic!("{k} of 24: {e}"));
         assert!(general.is_empty(), "{k}: {general:?}");
-        let v = topo::mass_properties(
-            &rod.body,
-            tol(),
-            topo::test_support::pinned_resolution(tol()),
-        )
-        .unwrap()
-        .met()
-        .unwrap()
-        .enclosure();
-        let by = v.volume_pad + strays(&rod) * (v.surface_area + v.area_pad);
-        assert!((v.volume - 20.0 * m6_climb()).abs() <= by, "{k}: {v:?}");
+        measures(&format!("{k} of 24"), &rod, 20.0 * m6_climb());
     }
 }
 
