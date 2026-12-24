@@ -544,7 +544,11 @@ fn the_records_and_the_lines_agree_on_a_shortened_edge() {
     let plane = run.bar_from((-1.0, L + 1.0), (-1.0, W + 1.0), 0.25);
     let planed = run.cut(&[plane]);
     let ev = eval(&run.doc);
-    assert_eq!(denotes(&run, &ev, planed, &edge), None, "a longer edge holds it");
+    assert_eq!(
+        denotes(&run, &ev, planed, &edge),
+        None,
+        "a longer edge holds it"
+    );
     left_by_both("planed", &ev, &mut seen);
     assert!(
         seen.both > 0 && seen.renamed > 0 && seen.hidden > 0,

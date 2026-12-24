@@ -3,7 +3,7 @@ id: a8d79f40ddb79de569d778f1c0b832f9
   "snapshot": {
     "id": "a8d79f40ddb79de569d778f1c0b832f9",
     "mint": {
-      "chain": "2c9a5d7d93e384df21527ad62e1cdce228dbc174bb72d607d84da570b7a491a1",
+      "chain": "9ea45a4876af465090b6907b3f4e3923f95b2711705c3c9b9d8da5ccaba9b3e3",
       "log": [
         {
           "var": "1:b639d844bab8e826"
@@ -4890,73 +4890,73 @@ id: a8d79f40ddb79de569d778f1c0b832f9
           "var": "1628:c608ccbe5bfa59a0"
         },
         {
-          "var": "1629:5a5dcbcc42da5a92"
+          "var": "1629:a61c295810fdf420"
         },
         {
-          "var": "1630:084a01ecd5020d7a"
+          "var": "1630:ef0544c62ce3ad03"
         },
         {
-          "node": "1631:e918e6ee4eddc7f0"
+          "node": "1631:a6ee4e622fdcf55c"
         },
         {
-          "var": "1632:4fb04ff5098f86f1"
+          "var": "1632:4cb83bdb978a5412"
         },
         {
-          "var": "1633:a019c5dc940d0bd0"
+          "var": "1633:3abe9984b46d2790"
         },
         {
-          "var": "1634:efff97a174de311f"
+          "var": "1634:e023b0979700b964"
         },
         {
-          "node": "1635:bd04747161f97956"
+          "node": "1635:9cc8e199a1067749"
         },
         {
-          "var": "1636:47f83684962fe60a"
+          "var": "1636:2fb89ab4b6591b57"
         },
         {
-          "var": "1637:89f8a6605c5b1ac9"
+          "var": "1637:c2d7c55cee44541a"
         },
         {
-          "var": "1638:5c05a7f028f71765"
+          "var": "1638:dc5909f20d2541fa"
         },
         {
-          "var": "1639:4d0537761091c1ae"
+          "var": "1639:44722ca117d955ba"
         },
         {
-          "var": "1640:eaf263b2ad681938"
+          "var": "1640:fff14fcfe8174f63"
         },
         {
-          "var": "1641:b5f5819816c1ef77"
+          "var": "1641:662aa5f50ae0b950"
         },
         {
-          "var": "1642:f8ff20117c78037f"
+          "var": "1642:de22d0397973cb12"
         },
         {
-          "var": "1643:aa96b951612381e5"
+          "var": "1643:9130f898a5987b31"
         },
         {
-          "node": "1644:14ee4fed63a8ba48"
+          "node": "1644:f0097b226f9680d1"
         },
         {
-          "var": "1645:578a94b5ace751fe"
+          "var": "1645:60e240d7093bb144"
         },
         {
-          "constraint": "1646:79767535349b5852"
+          "constraint": "1646:fec28c1279cbf333"
         },
         {
-          "constraint": "1647:cb2c1d282721220b"
+          "constraint": "1647:ad32e160df606bd8"
         },
         {
-          "constraint": "1648:9f74eefcd3a9497c"
+          "constraint": "1648:c4941c95f62a89bc"
         },
         {
-          "constraint": "1649:c74537ad315c819f"
+          "constraint": "1649:4c25bd163d9b0bad"
         },
         {
-          "constraint": "1650:1674aee1bbcefc03"
+          "constraint": "1650:cf77abc7a00c5ee0"
         },
         {
-          "constraint": "1651:2c9a5d7d93e384df"
+          "constraint": "1651:9ea45a4876af4650"
         }
       ]
     },
@@ -6076,86 +6076,86 @@ id: a8d79f40ddb79de569d778f1c0b832f9
           }
         }
       },
-      "1631:e918e6ee4eddc7f0": {
+      "1631:a6ee4e622fdcf55c": {
         "Fillet": {
-          "radius": "1630:084a01ecd5020d7a",
-          "selection": "1629:5a5dcbcc42da5a92"
+          "radius": "1630:ef0544c62ce3ad03",
+          "selection": "1629:a61c295810fdf420"
         }
       },
-      "1635:bd04747161f97956": {
+      "1635:9cc8e199a1067749": {
         "Fillet": {
-          "radius": "1634:efff97a174de311f",
-          "selection": "1633:a019c5dc940d0bd0"
+          "radius": "1634:e023b0979700b964",
+          "selection": "1633:3abe9984b46d2790"
         }
       },
-      "1644:14ee4fed63a8ba48": {
+      "1644:f0097b226f9680d1": {
         "Place": {
-          "source": "1637:89f8a6605c5b1ac9",
+          "source": "1637:c2d7c55cee44541a",
           "target": "0:0000000000000000",
           "constraints": [
             {
-              "id": "1646:79767535349b5852",
+              "id": "1646:fec28c1279cbf333",
               "kind": {
                 "value": {
                   "coord": {
                     "slide": "x"
                   },
-                  "by": "1638:5c05a7f028f71765"
+                  "by": "1638:dc5909f20d2541fa"
                 }
               }
             },
             {
-              "id": "1647:cb2c1d282721220b",
+              "id": "1647:ad32e160df606bd8",
               "kind": {
                 "value": {
                   "coord": {
                     "slide": "y"
                   },
-                  "by": "1639:4d0537761091c1ae"
+                  "by": "1639:44722ca117d955ba"
                 }
               }
             },
             {
-              "id": "1648:9f74eefcd3a9497c",
+              "id": "1648:c4941c95f62a89bc",
               "kind": {
                 "value": {
                   "coord": {
                     "slide": "z"
                   },
-                  "by": "1640:eaf263b2ad681938"
+                  "by": "1640:fff14fcfe8174f63"
                 }
               }
             },
             {
-              "id": "1649:c74537ad315c819f",
+              "id": "1649:4c25bd163d9b0bad",
               "kind": {
                 "value": {
                   "coord": {
                     "spin": "x"
                   },
-                  "by": "1641:b5f5819816c1ef77"
+                  "by": "1641:662aa5f50ae0b950"
                 }
               }
             },
             {
-              "id": "1650:1674aee1bbcefc03",
+              "id": "1650:cf77abc7a00c5ee0",
               "kind": {
                 "value": {
                   "coord": {
                     "spin": "y"
                   },
-                  "by": "1642:f8ff20117c78037f"
+                  "by": "1642:de22d0397973cb12"
                 }
               }
             },
             {
-              "id": "1651:2c9a5d7d93e384df",
+              "id": "1651:9ea45a4876af4650",
               "kind": {
                 "value": {
                   "coord": {
                     "spin": "z"
                   },
-                  "by": "1643:aa96b951612381e5"
+                  "by": "1643:9130f898a5987b31"
                 }
               }
             }
@@ -29674,7 +29674,7 @@ id: a8d79f40ddb79de569d778f1c0b832f9
           }
         }
       },
-      "1629:5a5dcbcc42da5a92": {
+      "1629:a61c295810fdf420": {
         "kind": "Edges",
         "def": {
           "Select": {
@@ -29682,27 +29682,149 @@ id: a8d79f40ddb79de569d778f1c0b832f9
             "names": [
               {
                 "kind": "Edge",
-                "node": "1627:3f4b18ce7444a7ae",
+                "node": "17:4a08cd5c982f47a4",
                 "path": [
                   {
-                    "From": {
-                      "read": "18:608252c10d916cfe",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "17:4a08cd5c982f47a4",
-                        "path": [
-                          {
-                            "RimEdge": [
-                              "End",
-                              {
-                                "Piece": {
-                                  "step": "11:1727f41743e500c9",
-                                  "role": "Leg"
-                                }
-                              }
-                            ]
-                          }
-                        ]
+                    "RimEdge": [
+                      "End",
+                      {
+                        "Piece": {
+                          "step": "11:1727f41743e500c9",
+                          "role": "Leg"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "17:4a08cd5c982f47a4",
+                "path": [
+                  {
+                    "RimEdge": [
+                      "End",
+                      {
+                        "Piece": {
+                          "step": "12:40ebf48fc1ce9abb",
+                          "role": "Leg"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "17:4a08cd5c982f47a4",
+                "path": [
+                  {
+                    "RimEdge": [
+                      "End",
+                      {
+                        "Piece": {
+                          "step": "13:5515fee17d00383e",
+                          "role": "Leg"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "17:4a08cd5c982f47a4",
+                "path": [
+                  {
+                    "RimEdge": [
+                      "End",
+                      {
+                        "Piece": {
+                          "step": "14:74e05563fbf673eb",
+                          "role": "Leg"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "17:4a08cd5c982f47a4",
+                "path": [
+                  {
+                    "RimEdge": [
+                      "Start",
+                      {
+                        "Piece": {
+                          "step": "11:1727f41743e500c9",
+                          "role": "Leg"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "17:4a08cd5c982f47a4",
+                "path": [
+                  {
+                    "RimEdge": [
+                      "Start",
+                      {
+                        "Piece": {
+                          "step": "12:40ebf48fc1ce9abb",
+                          "role": "Leg"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "17:4a08cd5c982f47a4",
+                "path": [
+                  {
+                    "RimEdge": [
+                      "Start",
+                      {
+                        "Piece": {
+                          "step": "13:5515fee17d00383e",
+                          "role": "Leg"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "17:4a08cd5c982f47a4",
+                "path": [
+                  {
+                    "RimEdge": [
+                      "Start",
+                      {
+                        "Piece": {
+                          "step": "14:74e05563fbf673eb",
+                          "role": "Leg"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "17:4a08cd5c982f47a4",
+                "path": [
+                  {
+                    "LateralEdge": {
+                      "Piece": {
+                        "step": "11:1727f41743e500c9",
+                        "role": "Leg"
                       }
                     }
                   }
@@ -29710,27 +29832,13 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1627:3f4b18ce7444a7ae",
+                "node": "17:4a08cd5c982f47a4",
                 "path": [
                   {
-                    "From": {
-                      "read": "18:608252c10d916cfe",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "17:4a08cd5c982f47a4",
-                        "path": [
-                          {
-                            "RimEdge": [
-                              "End",
-                              {
-                                "Piece": {
-                                  "step": "12:40ebf48fc1ce9abb",
-                                  "role": "Leg"
-                                }
-                              }
-                            ]
-                          }
-                        ]
+                    "LateralEdge": {
+                      "Piece": {
+                        "step": "12:40ebf48fc1ce9abb",
+                        "role": "Leg"
                       }
                     }
                   }
@@ -29738,27 +29846,13 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1627:3f4b18ce7444a7ae",
+                "node": "17:4a08cd5c982f47a4",
                 "path": [
                   {
-                    "From": {
-                      "read": "18:608252c10d916cfe",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "17:4a08cd5c982f47a4",
-                        "path": [
-                          {
-                            "RimEdge": [
-                              "End",
-                              {
-                                "Piece": {
-                                  "step": "13:5515fee17d00383e",
-                                  "role": "Leg"
-                                }
-                              }
-                            ]
-                          }
-                        ]
+                    "LateralEdge": {
+                      "Piece": {
+                        "step": "13:5515fee17d00383e",
+                        "role": "Leg"
                       }
                     }
                   }
@@ -29766,239 +29860,13 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1627:3f4b18ce7444a7ae",
+                "node": "17:4a08cd5c982f47a4",
                 "path": [
                   {
-                    "From": {
-                      "read": "18:608252c10d916cfe",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "17:4a08cd5c982f47a4",
-                        "path": [
-                          {
-                            "RimEdge": [
-                              "End",
-                              {
-                                "Piece": {
-                                  "step": "14:74e05563fbf673eb",
-                                  "role": "Leg"
-                                }
-                              }
-                            ]
-                          }
-                        ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1627:3f4b18ce7444a7ae",
-                "path": [
-                  {
-                    "From": {
-                      "read": "18:608252c10d916cfe",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "17:4a08cd5c982f47a4",
-                        "path": [
-                          {
-                            "RimEdge": [
-                              "Start",
-                              {
-                                "Piece": {
-                                  "step": "11:1727f41743e500c9",
-                                  "role": "Leg"
-                                }
-                              }
-                            ]
-                          }
-                        ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1627:3f4b18ce7444a7ae",
-                "path": [
-                  {
-                    "From": {
-                      "read": "18:608252c10d916cfe",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "17:4a08cd5c982f47a4",
-                        "path": [
-                          {
-                            "RimEdge": [
-                              "Start",
-                              {
-                                "Piece": {
-                                  "step": "12:40ebf48fc1ce9abb",
-                                  "role": "Leg"
-                                }
-                              }
-                            ]
-                          }
-                        ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1627:3f4b18ce7444a7ae",
-                "path": [
-                  {
-                    "From": {
-                      "read": "18:608252c10d916cfe",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "17:4a08cd5c982f47a4",
-                        "path": [
-                          {
-                            "RimEdge": [
-                              "Start",
-                              {
-                                "Piece": {
-                                  "step": "13:5515fee17d00383e",
-                                  "role": "Leg"
-                                }
-                              }
-                            ]
-                          }
-                        ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1627:3f4b18ce7444a7ae",
-                "path": [
-                  {
-                    "From": {
-                      "read": "18:608252c10d916cfe",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "17:4a08cd5c982f47a4",
-                        "path": [
-                          {
-                            "RimEdge": [
-                              "Start",
-                              {
-                                "Piece": {
-                                  "step": "14:74e05563fbf673eb",
-                                  "role": "Leg"
-                                }
-                              }
-                            ]
-                          }
-                        ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1627:3f4b18ce7444a7ae",
-                "path": [
-                  {
-                    "From": {
-                      "read": "18:608252c10d916cfe",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "17:4a08cd5c982f47a4",
-                        "path": [
-                          {
-                            "LateralEdge": {
-                              "Piece": {
-                                "step": "11:1727f41743e500c9",
-                                "role": "Leg"
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1627:3f4b18ce7444a7ae",
-                "path": [
-                  {
-                    "From": {
-                      "read": "18:608252c10d916cfe",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "17:4a08cd5c982f47a4",
-                        "path": [
-                          {
-                            "LateralEdge": {
-                              "Piece": {
-                                "step": "12:40ebf48fc1ce9abb",
-                                "role": "Leg"
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1627:3f4b18ce7444a7ae",
-                "path": [
-                  {
-                    "From": {
-                      "read": "18:608252c10d916cfe",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "17:4a08cd5c982f47a4",
-                        "path": [
-                          {
-                            "LateralEdge": {
-                              "Piece": {
-                                "step": "13:5515fee17d00383e",
-                                "role": "Leg"
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1627:3f4b18ce7444a7ae",
-                "path": [
-                  {
-                    "From": {
-                      "read": "18:608252c10d916cfe",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "17:4a08cd5c982f47a4",
-                        "path": [
-                          {
-                            "LateralEdge": {
-                              "Piece": {
-                                "step": "14:74e05563fbf673eb",
-                                "role": "Leg"
-                              }
-                            }
-                          }
-                        ]
+                    "LateralEdge": {
+                      "Piece": {
+                        "step": "14:74e05563fbf673eb",
+                        "role": "Leg"
                       }
                     }
                   }
@@ -30008,7 +29876,7 @@ id: a8d79f40ddb79de569d778f1c0b832f9
           }
         }
       },
-      "1630:084a01ecd5020d7a": {
+      "1630:ef0544c62ce3ad03": {
         "kind": "Length",
         "def": {
           "Free": {
@@ -30020,588 +29888,58 @@ id: a8d79f40ddb79de569d778f1c0b832f9
           }
         }
       },
-      "1632:4fb04ff5098f86f1": {
+      "1632:4cb83bdb978a5412": {
         "kind": "Body",
         "def": {
           "Output": {
-            "node": "1631:e918e6ee4eddc7f0",
+            "node": "1631:a6ee4e622fdcf55c",
             "port": 0
           }
         }
       },
-      "1633:a019c5dc940d0bd0": {
+      "1633:3abe9984b46d2790": {
         "kind": "Edges",
         "def": {
           "Select": {
-            "body": "1632:4fb04ff5098f86f1",
+            "body": "1632:4cb83bdb978a5412",
             "names": [
               {
                 "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
+                "node": "1627:3f4b18ce7444a7ae",
                 "path": [
                   {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "1627:3f4b18ce7444a7ae",
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "18:608252c10d916cfe",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
-                                        "path": [
-                                          {
-                                            "Cap": "End"
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "101:3e5ac3413abf56f8",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              }
-                            }
+                            "Cap": "End"
                           }
                         ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
-                "path": [
-                  {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
+                      },
+                      "b": {
+                        "kind": "Face",
                         "node": "1627:3f4b18ce7444a7ae",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "18:608252c10d916cfe",
+                                      "read": "101:3e5ac3413abf56f8",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "Cap": "Start"
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "177:a953f72923953522",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
-                "path": [
-                  {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "1627:3f4b18ce7444a7ae",
-                        "path": [
-                          {
-                            "Seam": {
-                              "a": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "18:608252c10d916cfe",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
-                                        "path": [
-                                          {
-                                            "Cap": "Start"
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "253:19d7bfb47830fcc8",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
-                "path": [
-                  {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "1627:3f4b18ce7444a7ae",
-                        "path": [
-                          {
-                            "Seam": {
-                              "a": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "18:608252c10d916cfe",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
-                                        "path": [
-                                          {
-                                            "Cap": "Start"
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "329:3bbaf4edfc34c75f",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
-                "path": [
-                  {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "1627:3f4b18ce7444a7ae",
-                        "path": [
-                          {
-                            "Seam": {
-                              "a": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "18:608252c10d916cfe",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
-                                        "path": [
-                                          {
-                                            "Cap": "Start"
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "405:ca12b92bb6fb20da",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
-                "path": [
-                  {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "1627:3f4b18ce7444a7ae",
-                        "path": [
-                          {
-                            "Seam": {
-                              "a": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "18:608252c10d916cfe",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
-                                        "path": [
-                                          {
-                                            "Cap": "Start"
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "481:e2612c9162c0950e",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
-                "path": [
-                  {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "1627:3f4b18ce7444a7ae",
-                        "path": [
-                          {
-                            "Seam": {
-                              "a": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "18:608252c10d916cfe",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
-                                        "path": [
-                                          {
-                                            "Cap": "Start"
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "557:9e68f20705e06d62",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  }
-                ]
-              },
-              {
-                "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
-                "path": [
-                  {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
-                        "node": "1627:3f4b18ce7444a7ae",
-                        "path": [
-                          {
-                            "Seam": {
-                              "a": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "18:608252c10d916cfe",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
-                                        "path": [
-                                          {
-                                            "Lateral": {
+                                            "Band": {
                                               "Piece": {
-                                                "step": "11:1727f41743e500c9",
+                                                "step": "31:1b0abda1136e629c",
                                                 "role": "Leg"
                                               }
                                             }
@@ -30611,34 +29949,53 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                                     }
                                   }
                                 ]
-                              },
-                              "b": {
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "1627:3f4b18ce7444a7ae",
+                "path": [
+                  {
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Cap": "Start"
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
+                        "node": "1627:3f4b18ce7444a7ae",
+                        "path": [
+                          {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "1626:6be69c79d6523713",
+                                      "read": "177:a953f72923953522",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "From": {
-                                              "read": "1393:76e47728ac99f64a",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
+                                            "Band": {
+                                              "Piece": {
+                                                "step": "31:1b0abda1136e629c",
+                                                "role": "Leg"
                                               }
                                             }
                                           }
@@ -30658,69 +30015,42 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
+                "node": "1627:3f4b18ce7444a7ae",
                 "path": [
                   {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Cap": "Start"
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
                         "node": "1627:3f4b18ce7444a7ae",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "18:608252c10d916cfe",
+                                      "read": "253:19d7bfb47830fcc8",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "Lateral": {
+                                            "Band": {
                                               "Piece": {
-                                                "step": "11:1727f41743e500c9",
+                                                "step": "31:1b0abda1136e629c",
                                                 "role": "Leg"
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "1469:7100308d9cf2113d",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
                                               }
                                             }
                                           }
@@ -30740,69 +30070,42 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
+                "node": "1627:3f4b18ce7444a7ae",
                 "path": [
                   {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Cap": "Start"
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
                         "node": "1627:3f4b18ce7444a7ae",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "18:608252c10d916cfe",
+                                      "read": "329:3bbaf4edfc34c75f",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "Lateral": {
+                                            "Band": {
                                               "Piece": {
-                                                "step": "11:1727f41743e500c9",
+                                                "step": "31:1b0abda1136e629c",
                                                 "role": "Leg"
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "1545:6b6d0054567baa62",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
                                               }
                                             }
                                           }
@@ -30822,69 +30125,42 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
+                "node": "1627:3f4b18ce7444a7ae",
                 "path": [
                   {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Cap": "Start"
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
                         "node": "1627:3f4b18ce7444a7ae",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "18:608252c10d916cfe",
+                                      "read": "405:ca12b92bb6fb20da",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "Lateral": {
+                                            "Band": {
                                               "Piece": {
-                                                "step": "11:1727f41743e500c9",
+                                                "step": "31:1b0abda1136e629c",
                                                 "role": "Leg"
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "1621:157321ee1404af4c",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
                                               }
                                             }
                                           }
@@ -30904,69 +30180,42 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
+                "node": "1627:3f4b18ce7444a7ae",
                 "path": [
                   {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Cap": "Start"
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
                         "node": "1627:3f4b18ce7444a7ae",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "18:608252c10d916cfe",
+                                      "read": "481:e2612c9162c0950e",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "Lateral": {
+                                            "Band": {
                                               "Piece": {
-                                                "step": "12:40ebf48fc1ce9abb",
+                                                "step": "31:1b0abda1136e629c",
                                                 "role": "Leg"
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "633:e70ffff5eb8ed80f",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
                                               }
                                             }
                                           }
@@ -30986,69 +30235,42 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
+                "node": "1627:3f4b18ce7444a7ae",
                 "path": [
                   {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Cap": "Start"
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
                         "node": "1627:3f4b18ce7444a7ae",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "18:608252c10d916cfe",
+                                      "read": "557:9e68f20705e06d62",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "Lateral": {
+                                            "Band": {
                                               "Piece": {
-                                                "step": "12:40ebf48fc1ce9abb",
+                                                "step": "31:1b0abda1136e629c",
                                                 "role": "Leg"
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "709:a4344d2cc75b0ff4",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
                                               }
                                             }
                                           }
@@ -31068,69 +30290,47 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
+                "node": "1627:3f4b18ce7444a7ae",
                 "path": [
                   {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Lateral": {
+                              "Piece": {
+                                "step": "11:1727f41743e500c9",
+                                "role": "Leg"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
                         "node": "1627:3f4b18ce7444a7ae",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "18:608252c10d916cfe",
+                                      "read": "1393:76e47728ac99f64a",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "Lateral": {
+                                            "Band": {
                                               "Piece": {
-                                                "step": "13:5515fee17d00383e",
+                                                "step": "31:1b0abda1136e629c",
                                                 "role": "Leg"
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "1165:5351d45a3d0fa26e",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
                                               }
                                             }
                                           }
@@ -31150,69 +30350,47 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
+                "node": "1627:3f4b18ce7444a7ae",
                 "path": [
                   {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Lateral": {
+                              "Piece": {
+                                "step": "11:1727f41743e500c9",
+                                "role": "Leg"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
                         "node": "1627:3f4b18ce7444a7ae",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "18:608252c10d916cfe",
+                                      "read": "1469:7100308d9cf2113d",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "Lateral": {
+                                            "Band": {
                                               "Piece": {
-                                                "step": "13:5515fee17d00383e",
+                                                "step": "31:1b0abda1136e629c",
                                                 "role": "Leg"
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "1241:6f35a54ece94588e",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
                                               }
                                             }
                                           }
@@ -31232,69 +30410,47 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
+                "node": "1627:3f4b18ce7444a7ae",
                 "path": [
                   {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Lateral": {
+                              "Piece": {
+                                "step": "11:1727f41743e500c9",
+                                "role": "Leg"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
                         "node": "1627:3f4b18ce7444a7ae",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "18:608252c10d916cfe",
+                                      "read": "1545:6b6d0054567baa62",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "Lateral": {
+                                            "Band": {
                                               "Piece": {
-                                                "step": "13:5515fee17d00383e",
+                                                "step": "31:1b0abda1136e629c",
                                                 "role": "Leg"
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "1317:111d13d67b0d65d6",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
                                               }
                                             }
                                           }
@@ -31314,69 +30470,47 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
+                "node": "1627:3f4b18ce7444a7ae",
                 "path": [
                   {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Lateral": {
+                              "Piece": {
+                                "step": "11:1727f41743e500c9",
+                                "role": "Leg"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
                         "node": "1627:3f4b18ce7444a7ae",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "18:608252c10d916cfe",
+                                      "read": "1621:157321ee1404af4c",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "Lateral": {
+                                            "Band": {
                                               "Piece": {
-                                                "step": "14:74e05563fbf673eb",
+                                                "step": "31:1b0abda1136e629c",
                                                 "role": "Leg"
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "785:3f47c9e930243250",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
                                               }
                                             }
                                           }
@@ -31396,69 +30530,47 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
+                "node": "1627:3f4b18ce7444a7ae",
                 "path": [
                   {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Lateral": {
+                              "Piece": {
+                                "step": "12:40ebf48fc1ce9abb",
+                                "role": "Leg"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
                         "node": "1627:3f4b18ce7444a7ae",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "18:608252c10d916cfe",
+                                      "read": "633:e70ffff5eb8ed80f",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "Lateral": {
+                                            "Band": {
                                               "Piece": {
-                                                "step": "14:74e05563fbf673eb",
+                                                "step": "31:1b0abda1136e629c",
                                                 "role": "Leg"
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "861:f7ba659eeee5bead",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
                                               }
                                             }
                                           }
@@ -31478,69 +30590,47 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
+                "node": "1627:3f4b18ce7444a7ae",
                 "path": [
                   {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Lateral": {
+                              "Piece": {
+                                "step": "12:40ebf48fc1ce9abb",
+                                "role": "Leg"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
                         "node": "1627:3f4b18ce7444a7ae",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "18:608252c10d916cfe",
+                                      "read": "709:a4344d2cc75b0ff4",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "Lateral": {
+                                            "Band": {
                                               "Piece": {
-                                                "step": "14:74e05563fbf673eb",
+                                                "step": "31:1b0abda1136e629c",
                                                 "role": "Leg"
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "937:bdef71987c22864f",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
                                               }
                                             }
                                           }
@@ -31560,69 +30650,47 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
+                "node": "1627:3f4b18ce7444a7ae",
                 "path": [
                   {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Lateral": {
+                              "Piece": {
+                                "step": "13:5515fee17d00383e",
+                                "role": "Leg"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
                         "node": "1627:3f4b18ce7444a7ae",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "18:608252c10d916cfe",
+                                      "read": "1165:5351d45a3d0fa26e",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "Lateral": {
+                                            "Band": {
                                               "Piece": {
-                                                "step": "14:74e05563fbf673eb",
+                                                "step": "31:1b0abda1136e629c",
                                                 "role": "Leg"
-                                              }
-                                            }
-                                          }
-                                        ]
-                                      }
-                                    }
-                                  }
-                                ]
-                              },
-                              "b": {
-                                "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
-                                "path": [
-                                  {
-                                    "From": {
-                                      "read": "1626:6be69c79d6523713",
-                                      "of": {
-                                        "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
-                                        "path": [
-                                          {
-                                            "From": {
-                                              "read": "1013:f6f93476fdf09e83",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
                                               }
                                             }
                                           }
@@ -31642,32 +30710,46 @@ id: a8d79f40ddb79de569d778f1c0b832f9
               },
               {
                 "kind": "Edge",
-                "node": "1631:e918e6ee4eddc7f0",
+                "node": "1627:3f4b18ce7444a7ae",
                 "path": [
                   {
-                    "From": {
-                      "read": "1628:c608ccbe5bfa59a0",
-                      "of": {
-                        "kind": "Edge",
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Lateral": {
+                              "Piece": {
+                                "step": "13:5515fee17d00383e",
+                                "role": "Leg"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
                         "node": "1627:3f4b18ce7444a7ae",
                         "path": [
                           {
-                            "Seam": {
-                              "a": {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "18:608252c10d916cfe",
+                                      "read": "1241:6f35a54ece94588e",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "17:4a08cd5c982f47a4",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "Lateral": {
+                                            "Band": {
                                               "Piece": {
-                                                "step": "14:74e05563fbf673eb",
+                                                "step": "31:1b0abda1136e629c",
                                                 "role": "Leg"
                                               }
                                             }
@@ -31677,34 +30759,358 @@ id: a8d79f40ddb79de569d778f1c0b832f9
                                     }
                                   }
                                 ]
-                              },
-                              "b": {
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "1627:3f4b18ce7444a7ae",
+                "path": [
+                  {
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Lateral": {
+                              "Piece": {
+                                "step": "13:5515fee17d00383e",
+                                "role": "Leg"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
+                        "node": "1627:3f4b18ce7444a7ae",
+                        "path": [
+                          {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
                                 "kind": "Face",
-                                "node": "1627:3f4b18ce7444a7ae",
+                                "node": "1625:9ec05a9a705732ec",
                                 "path": [
                                   {
                                     "From": {
-                                      "read": "1626:6be69c79d6523713",
+                                      "read": "1317:111d13d67b0d65d6",
                                       "of": {
                                         "kind": "Face",
-                                        "node": "1625:9ec05a9a705732ec",
+                                        "node": "39:fb9f42a44c26c687",
                                         "path": [
                                           {
-                                            "From": {
-                                              "read": "1089:f3bd1917cd1a1052",
-                                              "of": {
-                                                "kind": "Face",
-                                                "node": "39:fb9f42a44c26c687",
-                                                "path": [
-                                                  {
-                                                    "Band": {
-                                                      "Piece": {
-                                                        "step": "31:1b0abda1136e629c",
-                                                        "role": "Leg"
-                                                      }
-                                                    }
-                                                  }
-                                                ]
+                                            "Band": {
+                                              "Piece": {
+                                                "step": "31:1b0abda1136e629c",
+                                                "role": "Leg"
+                                              }
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "1627:3f4b18ce7444a7ae",
+                "path": [
+                  {
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Lateral": {
+                              "Piece": {
+                                "step": "14:74e05563fbf673eb",
+                                "role": "Leg"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
+                        "node": "1627:3f4b18ce7444a7ae",
+                        "path": [
+                          {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
+                                "kind": "Face",
+                                "node": "1625:9ec05a9a705732ec",
+                                "path": [
+                                  {
+                                    "From": {
+                                      "read": "785:3f47c9e930243250",
+                                      "of": {
+                                        "kind": "Face",
+                                        "node": "39:fb9f42a44c26c687",
+                                        "path": [
+                                          {
+                                            "Band": {
+                                              "Piece": {
+                                                "step": "31:1b0abda1136e629c",
+                                                "role": "Leg"
+                                              }
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "1627:3f4b18ce7444a7ae",
+                "path": [
+                  {
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Lateral": {
+                              "Piece": {
+                                "step": "14:74e05563fbf673eb",
+                                "role": "Leg"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
+                        "node": "1627:3f4b18ce7444a7ae",
+                        "path": [
+                          {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
+                                "kind": "Face",
+                                "node": "1625:9ec05a9a705732ec",
+                                "path": [
+                                  {
+                                    "From": {
+                                      "read": "861:f7ba659eeee5bead",
+                                      "of": {
+                                        "kind": "Face",
+                                        "node": "39:fb9f42a44c26c687",
+                                        "path": [
+                                          {
+                                            "Band": {
+                                              "Piece": {
+                                                "step": "31:1b0abda1136e629c",
+                                                "role": "Leg"
+                                              }
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "1627:3f4b18ce7444a7ae",
+                "path": [
+                  {
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Lateral": {
+                              "Piece": {
+                                "step": "14:74e05563fbf673eb",
+                                "role": "Leg"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
+                        "node": "1627:3f4b18ce7444a7ae",
+                        "path": [
+                          {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
+                                "kind": "Face",
+                                "node": "1625:9ec05a9a705732ec",
+                                "path": [
+                                  {
+                                    "From": {
+                                      "read": "937:bdef71987c22864f",
+                                      "of": {
+                                        "kind": "Face",
+                                        "node": "39:fb9f42a44c26c687",
+                                        "path": [
+                                          {
+                                            "Band": {
+                                              "Piece": {
+                                                "step": "31:1b0abda1136e629c",
+                                                "role": "Leg"
+                                              }
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "1627:3f4b18ce7444a7ae",
+                "path": [
+                  {
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Lateral": {
+                              "Piece": {
+                                "step": "14:74e05563fbf673eb",
+                                "role": "Leg"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
+                        "node": "1627:3f4b18ce7444a7ae",
+                        "path": [
+                          {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
+                                "kind": "Face",
+                                "node": "1625:9ec05a9a705732ec",
+                                "path": [
+                                  {
+                                    "From": {
+                                      "read": "1013:f6f93476fdf09e83",
+                                      "of": {
+                                        "kind": "Face",
+                                        "node": "39:fb9f42a44c26c687",
+                                        "path": [
+                                          {
+                                            "Band": {
+                                              "Piece": {
+                                                "step": "31:1b0abda1136e629c",
+                                                "role": "Leg"
+                                              }
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "Edge",
+                "node": "1627:3f4b18ce7444a7ae",
+                "path": [
+                  {
+                    "Seam": {
+                      "a": {
+                        "kind": "Face",
+                        "node": "17:4a08cd5c982f47a4",
+                        "path": [
+                          {
+                            "Lateral": {
+                              "Piece": {
+                                "step": "14:74e05563fbf673eb",
+                                "role": "Leg"
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "b": {
+                        "kind": "Face",
+                        "node": "1627:3f4b18ce7444a7ae",
+                        "path": [
+                          {
+                            "From": {
+                              "read": "1626:6be69c79d6523713",
+                              "of": {
+                                "kind": "Face",
+                                "node": "1625:9ec05a9a705732ec",
+                                "path": [
+                                  {
+                                    "From": {
+                                      "read": "1089:f3bd1917cd1a1052",
+                                      "of": {
+                                        "kind": "Face",
+                                        "node": "39:fb9f42a44c26c687",
+                                        "path": [
+                                          {
+                                            "Band": {
+                                              "Piece": {
+                                                "step": "31:1b0abda1136e629c",
+                                                "role": "Leg"
                                               }
                                             }
                                           }
@@ -31726,7 +31132,7 @@ id: a8d79f40ddb79de569d778f1c0b832f9
           }
         }
       },
-      "1634:efff97a174de311f": {
+      "1634:e023b0979700b964": {
         "kind": "Length",
         "def": {
           "Free": {
@@ -31738,22 +31144,22 @@ id: a8d79f40ddb79de569d778f1c0b832f9
           }
         }
       },
-      "1636:47f83684962fe60a": {
+      "1636:2fb89ab4b6591b57": {
         "kind": "Body",
         "def": {
           "Output": {
-            "node": "1635:bd04747161f97956",
+            "node": "1635:9cc8e199a1067749",
             "port": 0
           }
         }
       },
-      "1637:89f8a6605c5b1ac9": {
+      "1637:c2d7c55cee44541a": {
         "kind": "Body",
         "def": {
-          "Source": "1636:47f83684962fe60a"
+          "Source": "1636:2fb89ab4b6591b57"
         }
       },
-      "1638:5c05a7f028f71765": {
+      "1638:dc5909f20d2541fa": {
         "kind": "Length",
         "def": {
           "Defined": {
@@ -31761,7 +31167,7 @@ id: a8d79f40ddb79de569d778f1c0b832f9
           }
         }
       },
-      "1639:4d0537761091c1ae": {
+      "1639:44722ca117d955ba": {
         "kind": "Length",
         "def": {
           "Defined": {
@@ -31769,7 +31175,7 @@ id: a8d79f40ddb79de569d778f1c0b832f9
           }
         }
       },
-      "1640:eaf263b2ad681938": {
+      "1640:fff14fcfe8174f63": {
         "kind": "Length",
         "def": {
           "Defined": {
@@ -31777,7 +31183,7 @@ id: a8d79f40ddb79de569d778f1c0b832f9
           }
         }
       },
-      "1641:b5f5819816c1ef77": {
+      "1641:662aa5f50ae0b950": {
         "kind": "Angle",
         "def": {
           "Defined": {
@@ -31785,7 +31191,7 @@ id: a8d79f40ddb79de569d778f1c0b832f9
           }
         }
       },
-      "1642:f8ff20117c78037f": {
+      "1642:de22d0397973cb12": {
         "kind": "Angle",
         "def": {
           "Defined": {
@@ -31793,7 +31199,7 @@ id: a8d79f40ddb79de569d778f1c0b832f9
           }
         }
       },
-      "1643:aa96b951612381e5": {
+      "1643:9130f898a5987b31": {
         "kind": "Angle",
         "def": {
           "Defined": {
@@ -31801,11 +31207,11 @@ id: a8d79f40ddb79de569d778f1c0b832f9
           }
         }
       },
-      "1645:578a94b5ace751fe": {
+      "1645:60e240d7093bb144": {
         "kind": "Body",
         "def": {
           "Output": {
-            "node": "1644:14ee4fed63a8ba48",
+            "node": "1644:f0097b226f9680d1",
             "port": 0
           }
         }
@@ -31815,6 +31221,6 @@ id: a8d79f40ddb79de569d778f1c0b832f9
     "witnesses": {},
     "metadata": {},
     "appearance": [],
-    "product": "1645:578a94b5ace751fe"
+    "product": "1645:60e240d7093bb144"
   }
 }
