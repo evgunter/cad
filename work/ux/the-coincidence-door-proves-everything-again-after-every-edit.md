@@ -2,9 +2,10 @@
 id: the-coincidence-door-proves-everything-again-after-every-edit
 kind: issue
 title: After every edit the coincidence check proves again what it had proved, for seconds, whatever the edit changed
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
+branch: ux/kept-proofs
 ---
 
 ## What a person sees
