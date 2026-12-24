@@ -503,6 +503,68 @@ else:
     raise AssertionError("a section across a corner swept")
 ```
 
+**A section carried along a screw is a spring or a threaded rod.**
+`Node.screw_sweep(section, stance, climb, turns)` turns the section about
+an axis as it rises along it, `climb` for each turn. A positive climb is
+a right-handed screw, and a negative one is left-handed. The stance is
+the axis and how the section stands to it:
+
+- `ScrewStance.beside(axis)` is a closed profile beside the axis, a
+  spring's wire. The same side of the wire faces the axis all the way up.
+- `ScrewStance.around(axis)` is an open outline, a `Node.path`, that
+  climbs once. The screw closes it into a rod.
+- `ScrewStance.across(at)` is a closed profile square to the axis, a
+  twisted bar.
+
+The axis is a line in the section's own coordinates, written as a
+revolve's is.
+
+```python
+import math
+
+from pncad import Doc, DocEdit, EvaluationError, Node, Open, Pose2Def, ScrewStance, Settle, evaluate, mm
+
+doc = Doc()
+axis = Pose2Def.moved("y")
+
+
+def volume(node):
+    body = evaluate(doc).value(node).body()
+    return body.mass_properties(Settle.resolution(1e-3 * mm).within(4096.0)).met().volume * 1e9
+
+
+# A spring of square wire, 1 mm on a side and 5 mm from the axis, that
+# climbs 2 mm a turn. Its volume is the wire's area times the way that
+# the wire's middle goes round.
+square = [(4.5, -0.5), (5.5, -0.5), (5.5, 0.5), (4.5, 0.5)]
+wire = doc.insert(Node.polygon([(x * mm, y * mm) for x, y in square]))
+spring = doc.insert(Node.screw_sweep(wire, ScrewStance.beside(axis), 2 * mm, 3))
+assert abs(volume(spring) - 3 * math.tau * 5) < 1e-3
+
+# An M6 x 1 threaded rod: one climb of its outline, from crest to root
+# and back to a crest 1 mm up.
+climb = (
+    Open.at((3 * mm, 0 * mm))
+    .line_to((3 * mm, 0.125 * mm))
+    .line_to((2.459 * mm, 0.4375 * mm))
+    .line_to((2.459 * mm, 0.6875 * mm))
+    .line_to((3 * mm, 1 * mm))
+    .end()
+)
+thread = doc.insert(Node.path(climb))
+rod = doc.insert(Node.screw_sweep(thread, ScrewStance.around(axis), 1 * mm, 5))
+assert math.pi * 2.459**2 * 5 < volume(rod) < math.pi * 3**2 * 5
+
+# Climbing no more than the wire is tall, one turn runs into the next.
+doc.apply(DocEdit.set_param(spring, "climb", 1 * mm))
+try:
+    evaluate(doc).value(spring)
+except EvaluationError as refused:
+    assert (refused.kind, refused.inner_kind) == ("screw_sweep", "turns_meet")
+else:
+    raise AssertionError("a spring whose turns touch was built")
+```
+
 **In Rust**, `validated` makes loops into a profile and `extrude` makes
 a profile into a body:
 

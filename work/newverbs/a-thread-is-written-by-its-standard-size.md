@@ -7,7 +7,7 @@ opened: 2026-12-24
 parent: a-thread-cannot-be-authored
 priority: P0
 cost: H
-blocked_on: [a-screw-wall-cut-square-keeps-its-screw, a-document-and-python-sweep-along-a-screw]
+blocked_on: [a-screw-wall-cut-square-keeps-its-screw]
 ---
 
 The call takes a cylindrical face, "M6" or "M6 x 1" and a length, and writes

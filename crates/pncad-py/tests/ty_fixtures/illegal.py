@@ -15,6 +15,8 @@ from pncad import (
     monte_carlo,
     sample_offset,
     ArcSide,
+    Pose2Def,
+    ScrewStance,
     ChecksConfig,
     Severity,
     Bulge,
@@ -131,6 +133,11 @@ Node.extrude(solid, 1.0)  # ty: error
 # `v_degree` is a Count: a count slot takes an `int` (Q9), and a float
 # is not one.
 Node.loft(solid, [], 2.5)  # ty: error
+# A screw's stance is its own class and never the bare axis, its climb
+# is a length and its turns a number.
+Node.screw_sweep(solid, Pose2Def.moved("y"), 1 * mm, 2)  # ty: error
+Node.screw_sweep(solid, ScrewStance.beside(Pose2Def.moved("y")), 1.0, 2)  # ty: error
+Node.screw_sweep(solid, ScrewStance.beside(Pose2Def.moved("y")), 1 * mm, 2 * mm)  # ty: error
 
 # A loft section's station is a chain of `StationMove`s, not a
 # coordinate triple, and a slide's axis is one of the first section's

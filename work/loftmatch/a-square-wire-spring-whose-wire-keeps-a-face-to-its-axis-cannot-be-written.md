@@ -2,11 +2,11 @@
 id: a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written
 kind: issue
 title: a square-wire spring whose wire keeps a face toward its axis cannot be written: every sweep carries the rotation-minimizing frame
-status: parked
 opened: 2026-11-03
 priority: P1
 cost: M
-blocked_on: [a-document-and-python-sweep-along-a-screw]
+status: closed
+closed: 2026-12-24
 ---
 
 ## Finding
@@ -95,3 +95,10 @@ turns, and how the section stands to the axis. That form makes both this
 spring and the square that turns as it goes along a straight line.
 NEWVERBS builds it, so this row waits on its document and Python door.
 What is left here after that is the spring comparison cell above.
+
+## Closed
+
+A sweep along a screw writes both (PR 10708): the spring as
+`ScrewStance.beside` and the square that turns along a straight line as
+`ScrewStance.across`. The comparison cell is
+`the-tour-shows-the-two-springs-side-by-side`.
