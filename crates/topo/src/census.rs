@@ -2866,10 +2866,13 @@ pub(crate) struct CollinearOverlap<T: Real> {
 /// one line overlap whatever backs them, so a structural pair (one point
 /// key at each bound), a recorded pair and a partial overlap read alike.
 ///
-/// The pairs are read as pass 5 reads them ([`parallel_overlap`]): an
-/// in-band parallel reading is settled where the overlap reading
-/// definitely refuses an overlap, and is the pair's escalation
-/// otherwise.
+/// The pairs are read by [`parallel_overlap`], as pass 5 reads a pair on
+/// one plane record: an in-band parallel reading is settled where the
+/// overlap reading definitely refuses an overlap, and is the pair's
+/// escalation otherwise. A pair on two records pass 5 reads through the
+/// curve-pair table ([`lines_meeting`]), whose runs along a short overlap
+/// this reads as crossings
+/// (`work/onecopy/the-line-pair-chain-goes-once-one-record-pairs-read-the-plane-instance.md`).
 ///
 /// # Errors
 ///
@@ -7170,9 +7173,9 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **Whether pass 5 reads line edges `a` and `b` overlapping along a
-/// length**: [`parallel_overlap`], the reading pass 5 and
-/// [`collinear_overlaps`] make of a pair, read in key order
+/// **Whether line edges `a` and `b` overlap along a length**:
+/// [`parallel_overlap`], the reading [`collinear_overlaps`] makes of a
+/// pair and pass 5 of one on one plane record, read in key order
 /// ([`ordered`]) so it answers one way for the pair whichever is named
 /// first. It is meaningful only beside a decided sense: two edges near
 /// the band's length read parallel at any angle, so tier 3 asks it only
