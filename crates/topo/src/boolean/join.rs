@@ -254,7 +254,7 @@ geom_core::decisions! {
         /// only of a run whose turn is not read ([`corners_on_chord`]):
         /// undecided, the refusal is the turn's.
         RunCornerOnChord,
-        /// Which way a ring run on a plane turns, Zero where it goes back
+        /// Which way a ring run on a plane or a wall turns, Zero where it goes back
         /// along its chord ([`flat_run_turn`]).
         RingRunTurn,
     }
@@ -4489,8 +4489,8 @@ fn ring_order<T: Decide>(
 /// [`choose_roles`] through [`face_outward_normal`] with the sense folded
 /// in; the run's stored traversal carries the other sign. A run whose turn
 /// is not read refuses and says why
-/// ([`super::loop_turn_refused`]). On a curved face a run whose chart area
-/// reads Zero is a loud desync.
+/// ([`super::loop_turn_refused`]). One that a path reads no side of is a
+/// loud desync.
 ///
 /// It reads every carrier a run edge or the closing curve holds
 /// (`crate::loop_winding`'s module docs: a spline by its own term, as a
@@ -4507,9 +4507,10 @@ fn ring_order<T: Decide>(
 /// read one; a carried chord's path reads one where it is certified on
 /// the face ([`crate::ring_path::SplineArc`]).
 ///
-/// A wall face ([`IslandClosing::Wall`]) asks the same question on its
-/// own chart, [`crate::chord_join::chart_island_winding`], with the run
-/// closed along the plane this solid's chords lie in; a sphere, cone or
+/// A wall face ([`IslandClosing::Wall`]) asks the same reader on the wall
+/// unrolled, [`crate::chord_join::chart_island_region`], with the run
+/// closed along the plane this solid's chords lie in, about the wall's
+/// normal out of its axis, which the face's sense turns once; a sphere, cone or
 /// torus face ([`IslandClosing::Quadric`]) asks it without a chart,
 /// [`crate::chord_join::path_island_winding`], closed by the curve, and
 /// a carried chord's cylinder, sphere, cone, torus or spline face
@@ -4870,10 +4871,10 @@ enum Retrace {
 ///
 /// The other two answers say only that no record shows it. Two curved
 /// edges between the same two places may be two arcs, so a curved edge
-/// left over is not taken for the chord, and the run's area is asked. It is
+/// left over is not taken for the chord, and the run's turn is asked. It is
 /// asked too of two collinear edges closed by one chord: no record puts the
 /// vertex between them on the chord, and [`corners_on_chord`] reads it
-/// there once the area reads nothing.
+/// there once the turn is not read.
 fn folds_back<T: crate::props::AtRestPolicy>(
     (red, side): (&BooleanReduction<T>, Operand),
     face: FaceKey,
@@ -7302,12 +7303,6 @@ mod folded_run_rows {
         }
     }
 
-    /// Whether `r` is the refusal of a zero area on a curved face that
-    /// neither a record nor the run's corners explain.
-    fn unexplained(r: &Result<Halves, BooleanError>) -> bool {
-        matches!(r, Err(BooleanError::JoinDesync { what }) if what.contains("neither a record nor its corners"))
-    }
-
     /// **The run `p′ … q`, closed by its chord `q → p`, folds back**: past
     /// the null edge, the edge to `t` run both ways, the two straight edges
     /// to `s`, which no join minted, and the two arcs one join minted to
@@ -8018,8 +8013,64 @@ mod folded_run_rows {
                 if folds {
                     assert_eq!(read.unwrap(), order, "z = {corner}: the tie's order");
                 } else {
-                    assert!(unexplained(&read), "z = {corner}: {read:?}");
+                    assert!(unread(&read, false), "z = {corner}: {read:?}");
                 }
+            }
+        }
+    }
+
+    /// **A wall's island turns about the face's outward normal**: one that
+    /// goes up a ruling, on round the wall and down again runs clockwise
+    /// seen from outside, and so counterclockwise on a wall whose outward
+    /// normal points to the axis, and each the other way run back. Red
+    /// where the face's sense is not folded in, or is folded in twice.
+    #[test]
+    fn a_wall_islands_turn_is_about_the_faces_outward_normal() {
+        let tol = Tol::witness();
+        let at = |u: f64, z| Point3::new(u.cos(), u.sin(), z);
+        let section = (Point3::new(0.0, 0.0, 0.3), unit(0.0, 0.0, 1.0));
+        for (sense, ccw) in [
+            (geom_brep::FaceSense::ALONG, false),
+            (geom_brep::FaceSense::AGAINST, true),
+        ] {
+            let mut body = Body::<f64>::new();
+            let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
+                &mut body,
+                None,
+                (0.2, 1.6),
+                (0.0, 1.0),
+                sense,
+                tol,
+            );
+            let outer = body.face(face).unwrap().area_loops().unwrap().outer();
+            let anchor = outer.cycle_loop().first();
+            let (p, ring) = body.ring_vertex(anchor, at(0.9, 0.3), tol).unwrap();
+            let up = body
+                .mev_line(MevSite::Lone { r#loop: ring }, at(0.9, 0.7), tol)
+                .unwrap();
+            let fan = |he| MevSite::Fan { he1: he, he2: he };
+            let top = crate::test_support_fixtures::cyl_arc_at(0.7, 0.9, 1.3);
+            let on = body
+                .mev(fan(out(&body, up.edge, up.vertex)), at(1.3, 0.7), top, tol)
+                .unwrap();
+            let down = body
+                .mev_line(fan(out(&body, on.edge, on.vertex)), at(1.3, 0.3), tol)
+                .unwrap();
+            let there = (out(&body, up.edge, p), out(&body, down.edge, on.vertex));
+            let back = (
+                out(&body, down.edge, down.vertex),
+                out(&body, up.edge, up.vertex),
+            );
+            let red = over(&body);
+            for (run, ccw) in [(there, ccw), (back, !ccw)] {
+                let turn = super::ring_run_turn(
+                    (&red, Operand::A),
+                    face,
+                    (run, &Twins::new()),
+                    super::IslandClosing::Wall(section),
+                    band(),
+                );
+                assert_eq!(turn.unwrap(), super::RunTurn::Encloses { ccw }, "{sense:?}");
             }
         }
     }

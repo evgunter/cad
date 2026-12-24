@@ -60,7 +60,6 @@ const SHARED: &[geom_core::Predicate] = &[
     topo::FaceNormalRead::OnChart.erased(),
     topo::FaceNormalRead::OnCone.erased(),
     topo::FaceNormalRead::OnSpline.erased(),
-    topo::LoopWindingRead::RingRun.erased(),
     topo::ApexSectorRead::PartnerTilt.erased(),
     topo::ApexSectorRead::PartnerTiltStraddle.erased(),
     topo::ApexSectorRead::Within.erased(),

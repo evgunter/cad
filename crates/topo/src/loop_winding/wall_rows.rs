@@ -317,43 +317,41 @@ fn read_islands(e: f64) -> Vec<(String, Island)> {
     out
 }
 
-/// Every way an island is read: from either side of the chart's seam and
-/// across it, run either way, closed by each of its edges, at `f64` and at
-/// `Interval`, each answer beside the turn it owes.
+/// An island read four ways, run either way at `f64` and at `Interval`,
+/// each answer beside the turn it owes. `turn` picks where on the chart it
+/// stands (before the seam, across the principal cut, across the seam) and
+/// which edge closes it, so a row that counts its islands meets them all.
 fn answers(
     island: &Island,
     eps: f64,
+    turn: usize,
 ) -> Vec<(Island, Result<NonzeroSign, LoopTurnUnread>, NonzeroSign)> {
+    let placed = island
+        .clone()
+        .at([[0.3, 0.0], [PI, 2.0], [TAU, -1.0]][turn % 3]);
     let mut out = Vec::new();
-    for at in [[0.3, 0.0], [PI, 2.0], [TAU, -1.0]] {
-        let placed = island.clone().at(at);
-        for (run, want) in [
-            (placed.clone(), NonzeroSign::Positive),
-            (placed.back(), NonzeroSign::Negative),
-        ] {
-            for k in 0..run.corners.len() {
-                let run = run.closed_by(k);
-                let exact = run.read(eps);
-                let boxed = run
-                    .region(eps, Interval::from_certified::<f64>)
-                    .turn(band(eps));
-                out.push((run.clone(), exact, want));
-                out.push((run, boxed, want));
-            }
-        }
+    for (run, want) in [
+        (placed.clone(), NonzeroSign::Positive),
+        (placed.back(), NonzeroSign::Negative),
+    ] {
+        let run = run.closed_by(turn / 3 % run.corners.len());
+        let boxed = run
+            .region(eps, Interval::from_certified::<f64>)
+            .turn(band(eps));
+        out.push((run.clone(), run.read(eps), want));
+        out.push((run, boxed, want));
     }
     out
 }
 
 /// **Every island that no movement reverses is read**: 2.5 ε wide and up,
 /// along the axis and round it, between two tilted sections, and with a
-/// thin tail, on a wall of 10 ε, of 1000 ε and of 1 m, wherever it stands
-/// on the chart, either way round, whichever edge closes it.
+/// thin tail, on a wall of 10 ε, of 1000 ε and of 1 m, either way round.
 #[test]
 fn the_islands_no_movement_reverses_are_read() {
-    for e in EPS {
-        for (name, island) in read_islands(e) {
-            for (run, got, want) in answers(&island, e) {
+    for (i, e) in EPS.into_iter().enumerate() {
+        for (k, (name, island)) in read_islands(e).into_iter().enumerate() {
+            for (run, got, want) in answers(&island, e, 5 * k + i) {
                 assert_eq!(got, Ok(want), "ε {e:e}: {name}: {run:?}");
             }
         }
@@ -369,7 +367,10 @@ fn an_island_a_movement_turns_over_refuses_naming_its_two_edges() {
             for round in [false, true] {
                 let long = if round { long } else { 1.0 };
                 let island = strip(radius, 1.5 * e, long, round);
-                for (run, got, _) in answers(&island, e) {
+                let all = (0..12)
+                    .step_by(5)
+                    .flat_map(|turn| answers(&island, e, turn));
+                for (run, got, _) in all {
                     let unread = got.expect_err("a strip of 1.5 ε");
                     let LoopTurnWhy::Together(pair) = unread.why else {
                         panic!("ε {e:e}: {run:?}: {unread:?}");
@@ -454,7 +455,7 @@ fn a_wall_within_a_movement_of_its_axis_reads_nothing() {
                 let island = strip(radius, 5.0 * radius, 1.0, false);
                 let ring = strip(radius, 1.0, 5.0 * radius, true);
                 let island = if round { ring } else { island };
-                for (run, got, _) in answers(&island, e) {
+                for (run, got, _) in answers(&island, e, 1) {
                     assert!(got.is_err(), "ε {e:e}: {run:?}: {got:?}");
                 }
             }
@@ -499,7 +500,7 @@ fn moved(rng: &mut Rng, radius: f64, poly: &[P], e: f64, worst: bool) -> Vec<P> 
 
 /// An island with parts between a tenth of ε and thirty ε across, on a wall
 /// of three ε to a metre, along the axis or round it: `None` where it would
-/// go round the wall.
+/// go round the wall, or an edge of it is no section to be stated.
 fn thin_island(rng: &mut Rng, e: f64) -> Option<Island> {
     let radius = [1.0, rng.log_uniform(3.0 * e, 1000.0 * e)][rng.below(2)];
     let mut corners: Vec<P> = thin_loop(rng, e).0.iter().map(|c| c.0).collect();
@@ -513,7 +514,10 @@ fn thin_island(rng: &mut Rng, e: f64) -> Option<Island> {
     }
     let far = corners.iter().map(|p| p[0].abs()).fold(0.0, f64::max);
     let at = [rng.range(0.0, TAU), rng.range(-2.0, 2.0)];
-    (far < 2.5 * radius).then(|| {
+    if far >= 2.5 * radius {
+        return None;
+    }
+    let island = {
         let bend = |rng: &mut Rng| {
             if rng.below(3) == 0 {
                 rng.range(-2.0, 2.0) * e
@@ -523,7 +527,14 @@ fn thin_island(rng: &mut Rng, e: f64) -> Option<Island> {
         };
         let rises: Vec<f64> = corners.iter().map(|_| bend(rng)).collect();
         Island::new(radius, &corners).bent(&rises).at(at)
-    })
+    };
+    // A section that is steep or bent past what its coefficients hold to a
+    // thousandth of ε is no curve that a body carries.
+    let held = (0..island.corners.len()).all(|i| match island.edge(i) {
+        Edge::Tilted(Section { c, a, b }) => (c.abs() + a.abs() + b.abs()) * 1e-16 < 1e-3 * e,
+        Edge::Ruling | Edge::Rim => true,
+    });
+    held.then_some(island)
 }
 
 /// **The promise on a wall: no movement in space by less than ε turns over

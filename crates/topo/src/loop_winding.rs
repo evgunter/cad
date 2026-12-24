@@ -1,4 +1,5 @@
-//! **Which way a planar loop turns, for every site that asks**
+//! **Which way a loop turns on a plane or a cylinder's wall, for every
+//! site that asks**
 //! (`docs/DESIGN.md` `[topology.operators]`). The sites:
 //!
 //! - of a stored loop: the merge's role assigner (`merge_faces`'
@@ -10,7 +11,11 @@
 //! - of an open run closed by the chord an operation will mint: the
 //!   boolean join's ring lane (`boolean::join::ring_run_turn`) and the
 //!   fate cut's ring (`boolean::fate`); and of the one closed curve such
-//!   a cut mints.
+//!   a cut mints;
+//! - of an open run on a cylinder's wall, closed by the section that the
+//!   join will mint: the same ring lane, through
+//!   `chord_join::chart_island_region`. The wall is unrolled into a plane
+//!   ([`wall`]), and the run is read there as any other.
 //!
 //! One home is what keeps them from answering about different carriers,
 //! by different claims or by different arithmetic. [`turn`] reads the
@@ -34,10 +39,9 @@
 //! - *one closed curve*: a conic, or a spline cut of a face, crosses
 //!   itself nowhere.
 //!
-//! A chart's winding is not read here yet: a cylinder's
-//! (`chord_join::chart_island_winding`) and a spline face's
-//! (`crate::spline_trim::chart_side`) hold a mean width against ε, the
-//! second through [`winding_refined`]
+//! A spline chart's winding is not read here yet:
+//! `crate::spline_trim::chart_side` holds a mean width against ε, through
+//! [`winding_refined`]
 //! (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 //!
 //! # What is left out of a loop
@@ -128,14 +132,12 @@ pub(crate) mod wall;
 use turn::{Carried, LoopTurnEdge, LoopTurnUnread, Region, Side};
 
 geom_core::decisions! {
-    /// Which way a loop winds in a curved face's chart.
+    /// Which way a loop winds in a spline face's chart.
     pub enum LoopWindingRead {
-        /// Which way a ring's run winds about its face.
+        /// Which way a spline face's loops wind in its chart.
         ///
-        /// Every margin under it is a mean width in metres: a wall
-        /// chart's `2·R·A/P` (`chord_join::chart_island_winding`) and a
-        /// spline chart's `2A·lever/P`, its chart mean width taken to
-        /// metres by the least stretch over the region
+        /// Its margin is a mean width in metres, `2A·lever/P`: the
+        /// chart's, taken to metres by the least stretch over the region
         /// (`crate::spline_trim::chart_side`).
         RingRun,
         /// A coarser enclosure of the winding settles it.

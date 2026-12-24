@@ -587,7 +587,7 @@ pub enum JoinError {
         /// Its surface kind.
         kind: geom::SurfaceKind,
     },
-    /// Which way a loop on a plane turns is not read
+    /// Which way a loop turns is not read
     /// ([`crate::LoopTurnUnread`]).
     LoopTurn {
         /// The face carrying the loop.

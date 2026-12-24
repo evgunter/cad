@@ -1048,8 +1048,8 @@ pub enum SelfCheck {
     /// margin decided a sign a norm cannot take. No caller's extent
     /// reads negative, so no declaration or move of the parts reads it.
     Normals,
-    /// Which way a ring run on a curved face turns
-    /// (`LoopWindingRead::RingRun`).
+    /// Which way a ring run on a curved face turns, read by a path to its
+    /// chord (`chord_join::path_island_winding`).
     RingWinding,
     /// Which way a one-vertex seam edge runs against its partner
     /// (`ZipRead::Sense`, `zip::one_vertex_sense`): the two
