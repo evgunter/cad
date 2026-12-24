@@ -304,11 +304,8 @@ fn a_leaning_wall_is_set_to_the_angle() {
 /// where the walls have the room.
 #[test]
 fn an_angle_near_ninety_degrees() {
-    // 100 across and 1 high: at 88° the walls close by 57 in all.
-    let operand = at_rest(slab::<f64>(
-        &[&rect((0.0, 100.0), (0.0, 100.0))],
-        (0.0, 1.0),
-    ));
+    // 20 across and 0.2 high: at 88° the walls close by 11.5 in all.
+    let operand = at_rest(slab::<f64>(&[&rect((0.0, 20.0), (0.0, 20.0))], (0.0, 0.2)));
     let walls = upright(&operand);
     for angle in [
         90.0 * DEG,
@@ -325,10 +322,7 @@ fn an_angle_near_ninety_degrees() {
     }
     let steep = 88.0 * DEG;
     let out = draft_faces(&operand, &walls, from_level(0.0, steep), tol()).unwrap();
-    volume_is::<f64>(
-        &out.body,
-        frustum(100.0, 100.0, -2.0 * steep.tan(), 0.0, 1.0),
-    );
+    volume_is::<f64>(&out.body, frustum(20.0, 20.0, -2.0 * steep.tan(), 0.0, 0.2));
 }
 
 /// **A neutral plane that is not square to the pull**: the wall turns

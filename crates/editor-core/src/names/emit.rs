@@ -2008,8 +2008,7 @@ mod display_tests {
         Indeterminate {
             margin: MarginDiag::INVALID,
             band: Band::new(1e-9, 1e-6).unwrap(),
-            // UNDECIDED-NAME: the invalid-margin cause escalation() wraps; its name is never routed
-            predicate: Some("side_of_plane"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }
     }
@@ -2203,7 +2202,7 @@ mod display_tests {
             (
                 NamingError::Escalated {
                     source: Indeterminate {
-                        predicate: Some(crate::names::NameRead::OnMemberEdge.key()),
+                        predicate: Some(crate::names::NameRead::OnMemberEdge.erased()),
                         ..escalation()
                     },
                 },

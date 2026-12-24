@@ -2,9 +2,11 @@
 id: a-touch-point-read-across-planes-or-by-the-walk-carries-an-unheld-spread
 kind: issue
 title: A touch point read across planes or by the walk carries an unheld spread
-status: open
+status: dispatched
 opened: 2026-11-10
 priority: P1
+cost: H
+branch: onecopy/walk-touch-spread
 ---
 
 Found by the review of PR 6768 (`onecopy/touch-point-spread`), which holds the **coplanar** touches to the band (`work/onecopy/touch-point-spread.md`). Two more paths report a touch's one point, and nothing holds how far two readings of it can lie apart.
@@ -20,4 +22,4 @@ Readers that read the curves' tangents at the point rest on it: `ring_path::spli
 
 **Done when**: each path computes its point's spread and holds it to the band as `pose::spread_held` does (`curve_pair_pose_touch_spread`, or a row of its own), escalating in the gap, and pins show both a held and an escalating case at an admitted scale.
 
-Not in scope: re-deciding crossing or side-ness from tangents at the point, which is layer 2: `work/onecopy/a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point.md`.
+Not in scope: re-deciding crossing or side-ness from tangents at the point, which is layer 2: `work/ovoid/a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point.md`.

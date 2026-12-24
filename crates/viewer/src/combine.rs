@@ -3832,9 +3832,7 @@ pub(crate) fn operand_said(
     let half = port
         .filter(|_| matches!(doc.node(node), Some(Node::Split { .. })))
         .and_then(|port| pncad::select::SplitHalf::of_output_body(u32::from(port)))
-        .map_or_else(String::new, |half| {
-            format!("the {} half of ", crate::nodes::split_half_label(half))
-        });
+        .map_or_else(String::new, |half| format!("the {} half of ", half.name()));
     pncad::document::sentence!(half, Speaker::of(doc).node(node), member)
 }
 
