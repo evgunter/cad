@@ -5077,6 +5077,134 @@ pub(super) fn run_projected_checks<T: Decide>(
     let Pcurve::Projected(image) = pcurve else {
         unreachable!("run_projected_checks: every caller matches `Pcurve::Projected` to reach it")
     };
+    let curved = !matches!(image.chart, ProjectedChart::Plane);
+    let boxed = structure_and_interval(image, (t0, t1), carrier, surface, band)?;
+
+    // ---- Check 3: the schedule, the envelope's cross-check. ----
+    let mut max_residual = T::zero();
+    let samples = match T::WITNESS {
+        geom_core::Witness::Inexact => {
+            super::schedule_residuals(
+                Record::CrossCheck,
+                pcurve,
+                super::Stations::Computed(t0, t1),
+                carrier,
+                surface,
+                band,
+                &mut max_residual,
+            )?;
+            crate::certify::CERT_SAMPLES
+        }
+        geom_core::Witness::Exact => 0,
+    };
+
+    // ---- Check 4: the envelope, the whole certified statement. ----
+    let envelope = |parts| {
+        let terms = check_4_terms(
+            pcurve,
+            (t0, t1),
+            &boxed,
+            carrier,
+            surface,
+            band,
+            lane,
+            parts,
+        )?;
+        let envelope = terms.total();
+        super::envelope_verdict(envelope, band, || {
+            terms
+                .first_over(band)
+                .map_or(PcurveCheck::Envelope, PcurveCheck::EnvelopeTerm)
+        })?;
+        Ok(envelope)
+    };
+    // A curved chart's net, with a fitted door to read it through, is
+    // read first with each knot span in the parts its own turn needs
+    // (`Parts::ByTurn`), its decisions set aside: the k_stats channels
+    // (`k_stats::detached`) and the `Sym` decision logs (`sym::aside`).
+    // Each part's hull bounds `|f|` over the part at any count, so a
+    // first reading whose envelope passes is the check's, and its
+    // decisions are kept. Anything else (a refusal, an escalation, a
+    // sector or lever not shown at its coarser parts) is discarded with
+    // its decisions, and the envelope is read whole again at
+    // `INCIDENCE_CUTS` parts a span, which takes every decision a refusal
+    // rests on.
+    let first = (matches!(image.carrier, FramedCarrier::Net(_)) && curved && lane.is_some())
+        .then(|| {
+            geom_core::sym::aside(|| {
+                geom_core::k_stats::detached(|| envelope(super::Parts::ByTurn))
+            })
+        })
+        .and_then(|((read, recording), sym)| {
+            let kept = read.is_ok();
+            #[cfg(test)]
+            let kept = super::mutants::first_reading_kept(kept).unwrap_or(kept);
+            if kept {
+                geom_core::k_stats::splice(recording);
+                #[cfg(test)]
+                if super::mutants::first_reading_sym_discarded_on_pass() {
+                    sym.discard();
+                    return read.ok();
+                }
+                sym.keep();
+            } else {
+                sym.discard();
+            }
+            read.ok()
+        });
+    let envelope = match first {
+        Some(read) => read,
+        None => envelope(super::Parts::Each(INCIDENCE_CUTS))?,
+    };
+    Ok(super::PcurveCertificate::closed(
+        samples,
+        max_residual,
+        envelope,
+        EnvelopeStatement::MapResidualProjected,
+    ))
+}
+
+/// **How far a projected row's image lies from its carrier over
+/// `[t0, t1]`**, in space: the terms of its envelope
+/// ([`projected_envelope`]), with the structure and the interval that they are
+/// read over checked. Two of [`run_projected_checks`]' reads are left out, since
+/// neither bounds a distance: the schedule, which reads a few points of
+/// what the envelope bounds, and the placement terms, which name the
+/// whole-period copy that the row is stored on, where its point is the same.
+/// Both evaluate the carrier at points, and at an enclosure scalar a point's
+/// own rounding can straddle a small band that the envelope is far inside.
+///
+/// # Errors
+///
+/// As the checks it runs, in their order.
+pub(crate) fn image_distance<T: Decide>(
+    image: &ProjectedImage<T>,
+    (t0, t1): (T, T),
+    carrier: &Curve3<T>,
+    surface: &Surface<T>,
+    band: Band,
+    lane: Option<impl crate::FittedLaneOf<T>>,
+) -> Result<T, PcurveCertifyError> {
+    let boxed = structure_and_interval(image, (t0, t1), carrier, surface, band)?;
+    let read =
+        |parts| projected_envelope(image, t0, t1, &boxed, carrier, surface, band, lane, parts);
+    // Each bounds the distance; the finer is read where the coarser's
+    // sectors are not shown.
+    let (terms, _) =
+        read(super::Parts::ByTurn).or_else(|_| read(super::Parts::Each(INCIDENCE_CUTS)))?;
+    Ok(terms.total())
+}
+
+/// Checks 1 and 2 of a projected row ([`run_projected_checks`]), with its
+/// chart box over the interval.
+#[allow(clippy::too_many_lines)]
+fn structure_and_interval<T: Decide>(
+    image: &ProjectedImage<T>,
+    (t0, t1): (T, T),
+    carrier: &Curve3<T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<ChartWindow<T>, PcurveCertifyError> {
     let refuse = |why| PcurveCertifyError::ImageMismatch {
         image: PcurveKind::Projected,
         why,
@@ -5209,89 +5337,7 @@ pub(super) fn run_projected_checks<T: Decide>(
             )?;
         }
     }
-
-    // ---- Check 3: the schedule, the envelope's cross-check. ----
-    let mut max_residual = T::zero();
-    let samples = match T::WITNESS {
-        geom_core::Witness::Inexact => {
-            super::schedule_residuals(
-                Record::CrossCheck,
-                pcurve,
-                super::Stations::Computed(t0, t1),
-                carrier,
-                surface,
-                band,
-                &mut max_residual,
-            )?;
-            crate::certify::CERT_SAMPLES
-        }
-        geom_core::Witness::Exact => 0,
-    };
-
-    // ---- Check 4: the envelope, the whole certified statement. ----
-    let envelope = |parts| {
-        let terms = check_4_terms(
-            pcurve,
-            (t0, t1),
-            &boxed,
-            carrier,
-            surface,
-            band,
-            lane,
-            parts,
-        )?;
-        let envelope = terms.total();
-        super::envelope_verdict(envelope, band, || {
-            terms
-                .first_over(band)
-                .map_or(PcurveCheck::Envelope, PcurveCheck::EnvelopeTerm)
-        })?;
-        Ok(envelope)
-    };
-    // A curved chart's net, with a fitted door to read it through, is
-    // read first with each knot span in the parts its own turn needs
-    // (`Parts::ByTurn`), its decisions set aside: the k_stats channels
-    // (`k_stats::detached`) and the `Sym` decision logs (`sym::aside`).
-    // Each part's hull bounds `|f|` over the part at any count, so a
-    // first reading whose envelope passes is the check's, and its
-    // decisions are kept. Anything else (a refusal, an escalation, a
-    // sector or lever not shown at its coarser parts) is discarded with
-    // its decisions, and the envelope is read whole again at
-    // `INCIDENCE_CUTS` parts a span, which takes every decision a refusal
-    // rests on.
-    let first = (matches!(image.carrier, FramedCarrier::Net(_)) && curved && lane.is_some())
-        .then(|| {
-            geom_core::sym::aside(|| {
-                geom_core::k_stats::detached(|| envelope(super::Parts::ByTurn))
-            })
-        })
-        .and_then(|((read, recording), sym)| {
-            let kept = read.is_ok();
-            #[cfg(test)]
-            let kept = super::mutants::first_reading_kept(kept).unwrap_or(kept);
-            if kept {
-                geom_core::k_stats::splice(recording);
-                #[cfg(test)]
-                if super::mutants::first_reading_sym_discarded_on_pass() {
-                    sym.discard();
-                    return read.ok();
-                }
-                sym.keep();
-            } else {
-                sym.discard();
-            }
-            read.ok()
-        });
-    let envelope = match first {
-        Some(read) => read,
-        None => envelope(super::Parts::Each(INCIDENCE_CUTS))?,
-    };
-    Ok(super::PcurveCertificate::closed(
-        samples,
-        max_residual,
-        envelope,
-        EnvelopeStatement::MapResidualProjected,
-    ))
+    Ok(boxed)
 }
 
 #[cfg(test)]

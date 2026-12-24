@@ -11,7 +11,7 @@
 
 use geom::{Curve3, Surface};
 use geom_core::scalar_map::Reads as _;
-use geom_core::{Band, CertifiedEnclosure as _, Interval, Real as _};
+use geom_core::{Band, CertifiedEnclosure as _, Interval};
 
 use crate::Pcurve;
 
@@ -71,13 +71,14 @@ impl OffBy {
 }
 
 /// **How far an edge's image on an analytic chart lies from its carrier over
-/// the edge's span**: the projected row certified again at `Interval` from the
-/// brackets of what is stored, so its envelope encloses the distance whatever
-/// the body's scalar. At a point scalar the row's own certificate does not:
+/// the edge's span**: the projected row's envelope read again at `Interval`
+/// from the brackets of what is stored
+/// (`crate::pcurve_cache::projected::image_distance`), so it encloses the
+/// distance whatever the body's scalar. At a point scalar the row's own certificate does not:
 /// its frame's and its fidelity's terms are computed at that scalar.
 ///
-/// [`OffBy::Pass`] for a row of any other kind, or one that does not certify
-/// at `Interval`. Nothing here is a verdict of the body's, whose row was
+/// [`OffBy::Pass`] for a row of any other kind, or one whose envelope is not
+/// read at `Interval`. Nothing here is a verdict of the body's, whose row was
 /// certified at its own scalar, so its decisions are not logged.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: a projected row's own certificate, taken at the
 // interval scalar from the stored brackets
@@ -97,15 +98,15 @@ pub fn image_off<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         return OffBy::Pass;
     };
     let (carrier, surface) = (carrier.read_brackets(), surface.read_brackets());
-    let [t0, t1] = [span.0, span.1].map(Interval::from_certified);
+    let span = (
+        Interval::from_certified(span.0),
+        Interval::from_certified(span.1),
+    );
     let lane = Some(crate::FittedLane::certified());
-    let (certified, _) = geom_core::k_stats::detached(|| {
-        crate::PcurveCache::certify_projected(*image, t0, t1, &carrier, &surface, band, lane)
+    let (distance, _) = geom_core::k_stats::detached(|| {
+        crate::pcurve_cache::projected_image_distance(&image, span, &carrier, &surface, band, lane)
     });
-    certified.map_or(OffBy::Pass, |row| {
-        let (sampled, envelope) = row.certificate().limbs();
-        OffBy::enclosed(sampled.max(envelope))
-    })
+    distance.map_or(OffBy::Pass, OffBy::enclosed)
 }
 
 #[cfg(test)]
@@ -235,5 +236,58 @@ mod rows {
             super::image_off(&row, (0.0, 1.0), &circle, &cylinder, band()),
             OffBy::Pass
         );
+    }
+
+    /// **A distance is bounded where a point of the curve is not placed that
+    /// closely.** An arc on a cylinder over a third of a parameter's unit, a
+    /// long way from zero: the parameter's own rounding moves an evaluated
+    /// point by more than the band at `Interval`, and the row's certificate,
+    /// which evaluates it, refuses there. Its envelope reads the controls, and
+    /// the image is a thousandth of the band off. Red if the distance is asked
+    /// of the certificate, or with the row's placement.
+    #[test]
+    fn a_distance_is_read_of_the_controls_and_not_of_points() {
+        use geom::{Curve3, NurbsCurve3, Surface};
+        use geom_core::scalar_map::Reads as _;
+        use geom_core::{Point3, Vec3};
+        let tol = geom_core::Tol::witness();
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let t0 = (band().zero() * 1e15).floor() + 0.1;
+        let t1 = t0 + 1.0 / 3.0;
+        let w = 0.4_f64.cos();
+        let at = |phi: f64, r: f64| Point3::new(r * phi.cos(), r * phi.sin(), r * phi.sin());
+        let net = NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![t0, t0, t0, t1, t1, t1], 2).unwrap(),
+            vec![at(0.3, 1.0), at(0.7, 1.0 / w), at(1.1, 1.0)],
+            vec![1.0, w, 1.0],
+        )
+        .unwrap();
+        let arc = Curve3::Nurbs(std::sync::Arc::new(net));
+        let row = crate::chart_pcurve_over(&arc, t0, t1, &cylinder, band()).unwrap();
+        let OffBy::Bound(b) = super::image_off(&row, (t0, t1), &arc, &cylinder, band()) else {
+            panic!("the envelope is read at Interval")
+        };
+        assert!(b.metres() < 0.01 * band().zero(), "{b:?}");
+
+        let Some(crate::Pcurve::Projected(image)) = row.read_brackets() else {
+            panic!("a spline's image on a cylinder is projected")
+        };
+        let whole = crate::PcurveCache::certify_projected(
+            *image,
+            Interval::from_bounds(t0, t0),
+            Interval::from_bounds(t1, t1),
+            &arc.read_brackets(),
+            &cylinder.read_brackets(),
+            band(),
+            Some(crate::FittedLane::certified()),
+        );
+        assert!(whole.is_err(), "the control: a point is not placed");
     }
 }

@@ -175,6 +175,7 @@
 
 pub use closed_bound::ClosedBoundRead;
 pub use projected::ProjectedRead;
+pub(crate) use projected::image_distance as projected_image_distance;
 pub use spline_incidence::SplineChartRead;
 use std::borrow::Cow;
 use std::sync::Arc;
