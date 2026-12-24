@@ -231,9 +231,9 @@ fn poses() -> Vec<Pose> {
 /// The coincidences stand in every region. A cone pair's touch point is
 /// the sweep's reading at its core's middle, coarser than the band
 /// (measured `2.0e-7` to `3.5e-7` m off the touch in these poses, at ε
-/// 1e-6, 1e-9 and 1e-12 alike), so its near region stands `1e-5` m off
-/// the touch where a closed form's stands a few bands off, and it has no
-/// region on the touch.
+/// 1e-6, 1e-9 and 1e-12 alike), so its near region stands `1e-5` m
+/// farther off than a closed form's few bands, and it has no region on
+/// the touch.
 ///
 /// Where the cone sweep's ceiling over the touch's core reads in band
 /// (`RulingRead::Tangency`; the narrow cone on the oblique axis at ε
@@ -261,7 +261,7 @@ fn a_tangency_the_region_is_clear_of_is_no_verdict() {
             let mut regions: Vec<(String, ExtentBall<f64>, bool)> = Vec::new();
             for stand in [Stand::Clear, Stand::JustClear, Stand::OnIt] {
                 let r = match (stand, pose.coarse) {
-                    (Stand::JustClear, Some(coarse)) => pose.d - coarse,
+                    (Stand::JustClear, Some(coarse)) => stand.radius(pose.d) - coarse,
                     (Stand::OnIt, Some(_)) => continue,
                     _ => stand.radius(pose.d),
                 };
