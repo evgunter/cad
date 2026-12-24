@@ -34,6 +34,29 @@ One carrier answers "is this parameter on the curve" two ways:
   past its span is not the curve; at `f64` the default restriction answers
   NaN where the certification scalar refuses, rather than extrapolating."
 
+- **An edge's certificate reads a span past the domain, and can call it on its
+  chart.** (Found by the review of PR 10603, 2026-12-24.) A cubic on `[0, 1]`
+  whose control points stand 0, 0, 0 and 0.9 ε off a plane, asked over
+  `[0, 1.5]`, stands 3 ε off at its end. `read_net_bound`
+  (`crates/geom-brep/src/pcurve_cache.rs:13508`) accepted it before that PR and
+  does since: it bounds the net over the window, and the curve there is the end
+  span's polynomial run on.
+  - **Nothing asks whether the span lies in the domain.** Check 2
+    (`decide_turn`, `crates/geom-brep/src/certify.rs:5938`; the spline arm at
+    `:6065`) asks of a spline edge that its length is positive and its span runs
+    forward.
+  - **No producer was found.** A temporary probe in that arm recorded any span
+    past its carrier's domain while the fast suites of `geom-brep`, `topo`,
+    `step-import` and `sweep` ran at ε 1e-9 (13,774 tests): none. A control that
+    also took spans ending on the domain recorded 478 in `geom-brep` alone. The
+    slow rows and the other crates were not run. By reading, STEP import cuts an
+    edge at a domain end or at a projected foot (`spline_end_param`,
+    `crates/step-import/src/build.rs`), and the projection is clamped to the
+    domain.
+  - So check 2 could refuse such a span, on this evidence without turning away
+    a body that is built today. PR 10603 leaves that to this row, and keeps its
+    own new bound off such spans.
+
 ## Done when
 
 A parameter past the domain reads one way at every door that evaluates the

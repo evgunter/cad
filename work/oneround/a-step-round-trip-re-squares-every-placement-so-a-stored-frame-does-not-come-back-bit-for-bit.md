@@ -2,8 +2,10 @@
 id: a-step-round-trip-re-squares-every-placement-so-a-stored-frame-does-not-come-back-bit-for-bit
 kind: issue
 title: A STEP round trip re-squares every placement, so a stored frame does not come back bit for bit
-status: open
+status: closed
 opened: 2026-12-19
+closed: 2026-12-24
+pr: 10790
 ---
 
 
@@ -35,3 +37,36 @@ squared, so the bits of many frames move once, with the pins that read
 them. PR 9031's `mint_rows::a_stored_frame_measured_again_keeps_its_bits`
 holds `compose(identity)` and `to_affine → check_rigid`; a STEP round trip
 would join it once the squaring keeps.
+
+## Closed
+
+Answered, and not built as this row asks.
+
+**What stands after the motion step.** An import no longer squares every
+placement: `RigidMotion::from_stated_directions` keeps the two directions
+unless a correction brings them nearer square. So a frame that was read
+once is written and read again bit for bit, and trips do not add up. The
+first trip still moves a frame that the kernel made. Over 100,000 of each,
+written as `w` and `u` and read back:
+
+| The frame | `w` or `u` moved | any of the nine moved | largest move |
+|---|---|---|---|
+| a turn about an axis | 5.9% | 88.6% | 2 u |
+| a product of two turns | 6.3% | 88.8% | 3 u |
+| an inverse | 6.0% | 91.0% | 3 u |
+| two directions squared | 15.1% | 15.1% | 3 u |
+
+Most of it is `v`: a file holds none, and the reading takes `w × u` over
+its length, which a step or a turn does not store.
+
+**Why that stands.** A stored frame means the rotation nearest it, and its
+nine numbers are one form of that rotation (geom-core's README, "A stored
+frame"). The first reading moves the form by at most 3 u over these draws,
+as any one operation may, inside what the admission floor allows for, and
+later trips move nothing.
+
+**Not taken:** every mint storing `v` as `w × u` over its length, with the
+correction asked against the mint invariant. It would make two axes truer
+than the third, which that page says none is, and nothing reads the
+difference. If a reader turns up that needs the first trip exact, that
+reader is the row.

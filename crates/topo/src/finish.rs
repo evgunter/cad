@@ -2684,6 +2684,9 @@ impl ValidationError {
             Self::JoinableVertexAtRest { .. } | Self::JoinUndecidedAtRest { .. } => F::Join,
             Self::MergeableFacesAtRest { .. } | Self::MergeUndecidedAtRest { .. } => F::Merge,
             Self::LoopRoleInverted { .. }
+            | Self::LoopTurnUndecided { .. }
+            | Self::LoopTurnUncertified { .. }
+            | Self::LoopEnclosesNothing { .. }
             | Self::CurvedSenseInverted { .. }
             | Self::SeamRegionOvercovered { .. }
             | Self::SeamRegionCoverUnresolved { .. }

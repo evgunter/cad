@@ -41,3 +41,7 @@ Checked by reading, and not built. The argument holds. What it leaves out:
 - **"None left" is a proof only up to the margin.** Offset by ε and a little, so that the certified reading passes, a loop whose deepest point stands between the two is refused. Over a box the ends of the intervals are enclosures, and nothing left proves nothing.
 - **The square of the edges is dearer than today past 256 of them**, where the look is bounded: 4,000 edges are 32 million intervals, before the sort on each line. A box tree over the edges, asked for those within 2ε of a stretch, should bring that down.
 - **An edge that is neither a line nor a circle's arc** (an ellipse, a spiric, a spline) has no such form, neither to look along nor to shut out with. A loop that has one keeps today's search, or takes chords of it with their sag added to ε and loses that much.
+
+## A body that meets it (2026-12-24, found by the review of PR 10693)
+
+Check 6 now refuses a flat face whose loop has no turn that the reader finds, so a body meets this limit too. The triangle (0, 0), (2.5 m, 0), (0.857 m, 2.055 ε) has a point 1.027 ε from every edge, and is refused as `Together`. As a face of a thin tetrahedron it is refused at rest by nothing else: main keeps that body. Of the thin bodies that the review built, over 6,000 tetrahedra and 149 pyramids, only faces in the last 3% above 2ε of width met it.
