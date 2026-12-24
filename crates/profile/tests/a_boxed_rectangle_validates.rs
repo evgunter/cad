@@ -39,7 +39,9 @@ fn param(c: f64, h: f64) -> Lane {
     )
 }
 
-fn validate<T: Decide>(lp: ConstructedLoop<T>) -> Result<ValidatedProfile<T>, ProfileError> {
+fn validate<T: geom::StoresFoot>(
+    lp: ConstructedLoop<T>,
+) -> Result<ValidatedProfile<T>, ProfileError> {
     ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol())
 }
 

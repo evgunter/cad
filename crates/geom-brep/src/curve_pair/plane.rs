@@ -29,17 +29,17 @@
 //! is refused ([`PlanePairRefusal::NoArm`]) and is not handed to the 3-D
 //! walk.
 
-use geom::{Curve3, CurveKind, Frame, StoresFoot, Surface};
+use geom::{Curve3, CurveKind, EllipseInvalid, Frame, StoresFoot, Surface};
 use geom_core::{
-    Arc2, ArcSweep, Band, Decide, Point2, Point3, Real, RigidMotion, Size, SizeRefusal, UnitVec2,
-    UnitVec3, Vec2, Vec3,
+    Affine3, ArcSweep, Band, Decide, Point2, Point3, Real, RigidMotion, Size, SizeRefusal,
+    UnitVec2, UnitVec3, Vec2, Vec3,
 };
 
 use super::on_surface::Charted;
 use super::pose::Coplanarity;
 use super::{Hit, MeetFault, MeetRefusal, Meeting, Meetings, Method, Span, SpanEnd};
-use crate::SketchSegment;
 use crate::keys::SurfaceKey;
+use crate::{SketchSegment, placed_ellipse};
 
 /// **Two spans in one plane** (module docs), held in the plane's
 /// coordinates.
@@ -100,6 +100,23 @@ pub enum SketchSpanRefusal {
     NoTurn,
     /// An arc's radius is no size.
     Radius(SizeRefusal),
+    /// One of an ellipse arc's semi-axes is no size.
+    SemiAxis(SizeRefusal),
+    /// An ellipse arc's principal direction decides no frame.
+    Ellipse(EllipseInvalid),
+}
+
+impl SketchSpanRefusal {
+    /// What the segment lacks, as a clause.
+    #[must_use]
+    pub const fn sentence(&self) -> &'static str {
+        match self {
+            Self::NoTurn => "which way an arc sweeps is not decided",
+            Self::Radius(_) => "an arc's radius is not decided a length",
+            Self::SemiAxis(_) => "an ellipse arc's semi-axis is not decided a length",
+            Self::Ellipse(_) => "an ellipse arc's principal direction does not decide a frame",
+        }
+    }
 }
 
 impl<T: Decide> SketchSpan<T> {
@@ -109,8 +126,10 @@ impl<T: Decide> SketchSpan<T> {
     ///
     /// A line runs `(0, length)` along its stored director. An arc is its
     /// circle, seamed at the start and run the way it sweeps, over
-    /// `(0, |Δθ|)`: no angle is read off a point. A full turn has a seam and
-    /// no ends ([`Self::endless`]).
+    /// `(0, |Δθ|)`: no angle is read off a point. An ellipse arc is its
+    /// ellipse ([`placed_ellipse`]) over `(0, |ΔE|)`, its parameter zero at
+    /// the start's phase. A full turn has a seam and no ends
+    /// ([`Self::endless`]).
     ///
     /// # Errors
     ///
@@ -124,7 +143,7 @@ impl<T: Decide> SketchSpan<T> {
                 (start, Curve3::line(lifted(start), along), line.length())
             }
             SketchSegment::Arc { a, arc, .. } => {
-                let turn = turn_of(arc)?;
+                let turn = turn_of(arc.sweep)?;
                 let radius = Size::new(arc.radius).map_err(SketchSpanRefusal::Radius)?;
                 let seamed = world.spun_toward(a - arc.centre);
                 let run = match turn {
@@ -134,6 +153,16 @@ impl<T: Decide> SketchSpan<T> {
                 let frame = Frame::of_motion(&run.with_origin(lifted(arc.centre)));
                 let circle = Curve3::Circle(geom::Circle::new(frame, radius));
                 (a, circle, arc.angle_swept(turn))
+            }
+            SketchSegment::Ellipse { a, ellipse, .. } => {
+                let turn = turn_of(ellipse.sweep)?;
+                for semi in [ellipse.semi_u, ellipse.semi_v] {
+                    Size::new(semi).map_err(SketchSpanRefusal::SemiAxis)?;
+                }
+                let phase = ellipse.phase_at(a);
+                let (carrier, stop) = placed_ellipse(a, ellipse, turn, phase, Affine3::identity())
+                    .map_err(SketchSpanRefusal::Ellipse)?;
+                (a, carrier, stop)
             }
         };
         Ok(Self {
@@ -153,10 +182,10 @@ impl<T: Decide> SketchSpan<T> {
 
 /// The way an arc sweeps, by its sweep's sign: structure, which no band
 /// reads.
-fn turn_of<T: Decide>(arc: Arc2<T>) -> Result<ArcSweep, SketchSpanRefusal> {
-    if arc.sweep.structure_positive() {
+fn turn_of<T: Decide>(sweep: T) -> Result<ArcSweep, SketchSpanRefusal> {
+    if sweep.structure_positive() {
         Ok(ArcSweep::Ccw)
-    } else if (T::zero() - arc.sweep).structure_positive() {
+    } else if (T::zero() - sweep).structure_positive() {
         Ok(ArcSweep::Cw)
     } else {
         Err(SketchSpanRefusal::NoTurn)

@@ -27,7 +27,7 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-fn validated<T: Decide>(loops: Vec<ConstructedLoop<T>>) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(loops: Vec<ConstructedLoop<T>>) -> ValidatedProfile<T> {
     ConstructedProfile::new(SketchPlane::xy(), loops)
         .validate(tol())
         .expect("the profile validates")
@@ -1020,13 +1020,23 @@ fn escalated_gate<T: Real>(
 }
 
 /// [`quad`]'s second side's stored director, the quad one unit tall.
-fn quad_director<T: Decide>(x1: T, x2: T) -> Vec2<T> {
+fn quad_director<T: geom::StoresFoot>(x1: T, x2: T) -> Vec2<T> {
     let lp = quad(x1, x2, T::from_f64(1.0)).expect("the quad builds");
     line_director(validated(vec![lp]).loops()[0].segments()[1].kind)
 }
 
+/// The same director as the verb stored it, unvalidated: at a scalar the
+/// planar reader does not read at.
+fn constructed_director<T: Decide>(x1: T, x2: T) -> Vec2<T> {
+    let lp = quad(x1, x2, T::from_f64(1.0)).expect("the quad builds");
+    match lp.segments()[1] {
+        profile::ConstructedSegment::Line { stride } => stride.director().get(),
+        ref other => panic!("a side is a line: {other:?}"),
+    }
+}
+
 /// [`quad_director`], as bounds.
-fn quad_hop<T: Decide + Bounds>(x1: T, x2: T) -> [(f64, f64); 2] {
+fn quad_hop<T: geom::StoresFoot + Bounds>(x1: T, x2: T) -> [(f64, f64); 2] {
     bounds(quad_director(x1, x2))
 }
 
@@ -1287,7 +1297,7 @@ fn a_symbolic_dual_mints_the_axis_and_a_plain_dual_the_quotient() {
             ParamSymbol::new(test_utils::symbol_id("w")),
             Dual64::variable(1.0),
         );
-        let d = quad_director(w, w);
+        let d = constructed_director(w, w);
         Vec2::new(d.x.value(), d.y.value())
     });
     assert_eq!(parts(sym), literal, "Sym<Dual64>: the axis");
@@ -1717,7 +1727,7 @@ fn the_value_channel_keeps_an_arcs_radials_at_their_own_ends() {
 
 /// What a build of [`quad`] came to: built and validated, or the head
 /// of the verb's or validation's refusal.
-fn outcome<T: Decide>(r: Result<ConstructedLoop<T>, profile::PathError<T>>) -> String {
+fn outcome<T: geom::StoresFoot>(r: Result<ConstructedLoop<T>, profile::PathError<T>>) -> String {
     let head = |s: String| s.chars().take(60).collect::<String>();
     match r {
         Ok(lp) => match ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol()) {
@@ -1967,7 +1977,7 @@ fn clockwise<T: Decide>(l: impl Fn(f64) -> T) -> ConstructedLoop<T> {
 /// segment and not its directions validates to the unturned ones.
 #[test]
 fn a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds() {
-    fn check<T: Decide + Bounds>(c: &ConstructedLoop<T>, what: &str) {
+    fn check<T: geom::StoresFoot + Bounds>(c: &ConstructedLoop<T>, what: &str) {
         let n = c.vertices().len();
         let (mut directors, mut arcs) = (0, 0);
         let canonical = validated(vec![c.reversed()]);

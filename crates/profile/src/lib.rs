@@ -152,6 +152,7 @@ mod fillet_recourse;
 mod fillet_select;
 pub mod gate;
 pub mod lift;
+mod meeting;
 pub mod path;
 mod seg;
 mod stride;
@@ -184,6 +185,8 @@ pub use fillet_recourse::{
 };
 pub use gate::Gate;
 pub use lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
+#[cfg(any(test, feature = "test-support"))]
+pub use meeting::PairUnread;
 pub use path::program::{
     ArcData, ArcMode, ClosedLoop, ConstructedLoop, PenAt, Refused, ReplayError, ReplayErrorKind,
     SpecForms, Step, Takes, Target, TargetKind, TipState, Verb, Vocabulary, arc_specs_at, replay,
@@ -212,7 +215,6 @@ pub use structure::{
     StructureRefusalKind, carrier_pieces,
 };
 pub use sugar::{ArcSweep, FilletLegShape, bulge_from_center, bulge_from_via};
-#[cfg(any(test, feature = "test-support"))]
 pub use validate::scene::ARC_SCENE_RESOLUTION_RECOURSE;
 pub use validate::{
     ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, EllipseCheck,

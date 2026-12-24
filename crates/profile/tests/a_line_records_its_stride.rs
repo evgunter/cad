@@ -16,9 +16,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::sym::with_session_rules;
-use geom_core::{
-    Decide, Expression, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol,
-};
+use geom_core::{Expression, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol};
 use profile::{
     ConstructedLoop, ConstructedProfile, ConstructedSegment, Open, Profile, SegmentKind,
     SketchPlane, Start, Stride, ValidatedProfile, test_support::bulge_loop,
@@ -51,7 +49,7 @@ fn lit(x: f64) -> Lane {
     Lane::from_f64(x)
 }
 
-fn validated<T: Decide>(loops: Vec<ConstructedLoop<T>>) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(loops: Vec<ConstructedLoop<T>>) -> ValidatedProfile<T> {
     ConstructedProfile::new(SketchPlane::xy(), loops)
         .validate(tol())
         .expect("the profile validates")

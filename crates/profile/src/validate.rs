@@ -18,12 +18,13 @@
 //!    construction and skip them.
 //! 3. **Simplicity** — pairwise closed-form segment/segment contact
 //!    classification (line/line, line/arc, arc/arc; O(n²), fine at M2).
-//!    *Not yet*: a pair with an ellipse arc in it, which refuses as
-//!    [`ProfileError::EllipsePairUnbuilt`]
-//!    (`work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`),
-//!    so a loop validates with an ellipse arc in it only as that arc's
-//!    one full turn, the profile's only loop. An ellipse arc flat to
-//!    the band is a line by then, and its loop is read as any other.
+//!    A pair with an ellipse arc in it is read by the kernel's planar
+//!    curve-pair reader (`meeting`), whose refusals are
+//!    [`ProfileError::MeetingUndecided`] and
+//!    [`ProfileError::MeetingUnread`]. *Not yet*: lines and circular arcs
+//!    are read there too
+//!    (`work/ovoid/profile-validation-reads-its-pairs-through-the-plane-instance.md`).
+//!    An ellipse arc flat to the band is a line by then.
 //!    Adjacent segments may share exactly their common vertex; any other
 //!    contact is a typed error. Tangential contact (touching without
 //!    crossing) is semantically indeterminate and escalates as
@@ -250,6 +251,9 @@ pub(crate) const ARC_READ_BACK_UNDECIDED_RECOURSE: &str = "move the profile near
      where the scene resolves this size, an arc the path built should not miss by it, so report \
      it as a possible kernel defect";
 
+use geom::StoresFoot;
+
+use crate::meeting::{MEET_ENDING, PairUnread};
 use crate::seg::{
     self, CKind, Consistency, PairOutcome, PairRefusal, Seg, SegIssue, SegKind, ShapeIssue,
     build_loop_seg,
@@ -656,14 +660,29 @@ pub enum ProfileError {
         /// The semi-axes' difference, as classified.
         margin: MarginDiag,
     },
-    /// One of two segments is an ellipse arc, and where an ellipse arc
-    /// meets another segment is not read yet. The refusal says nothing
-    /// about the profile, which may be valid.
-    EllipsePairUnbuilt {
+    /// Whether two segments meet could not be decided: a reading of the
+    /// kernel's planar curve-pair reader landed in the band or was
+    /// poisoned. [`Self::Escalated`] is the same of this crate's own
+    /// gates; no gate decided this one, so it names its reading alone
+    /// (`source`'s predicate).
+    MeetingUndecided {
         /// One segment of the pair.
         first: SegmentRef,
         /// The other.
         second: SegmentRef,
+        /// The predicate-layer escalation.
+        source: Indeterminate,
+    },
+    /// How two segments meet was not read to an answer, and no margin
+    /// says how far it was. The refusal says nothing about the profile,
+    /// which may be valid.
+    MeetingUnread {
+        /// One segment of the pair.
+        first: SegmentRef,
+        /// The other.
+        second: SegmentRef,
+        /// Why the reading gave no answer.
+        why: PairUnread,
     },
     /// Whether a loop lies inside one that holds an ellipse arc is not
     /// read yet. The refusal says nothing about the profile, which may
@@ -831,7 +850,8 @@ impl ProfileError {
             } => segments(&[at]),
             Self::NonSimple { first, second, .. }
             | Self::TangentialContact { first, second }
-            | Self::EllipsePairUnbuilt { first, second }
+            | Self::MeetingUndecided { first, second, .. }
+            | Self::MeetingUnread { first, second, .. }
             | Self::TangencyContradicted { first, second, .. }
             | Self::Escalated {
                 site: EscalationSite::SegmentPair(first, second),
@@ -877,7 +897,8 @@ impl ProfileError {
             | Self::InconsistentEllipse { .. }
             | Self::EllipseBelowSceneResolution { .. }
             | Self::EllipseNearCircle { .. }
-            | Self::EllipsePairUnbuilt { .. }
+            | Self::MeetingUndecided { .. }
+            | Self::MeetingUnread { .. }
             | Self::EllipseContainmentUnbuilt { .. }
             | Self::NonSimple { .. }
             | Self::TangentialContact { .. }
@@ -911,7 +932,8 @@ impl ProfileError {
             } => seg(s),
             Self::NonSimple { first, second, .. }
             | Self::TangentialContact { first, second }
-            | Self::EllipsePairUnbuilt { first, second }
+            | Self::MeetingUndecided { first, second, .. }
+            | Self::MeetingUnread { first, second, .. }
             | Self::TangencyContradicted { first, second, .. }
             | Self::Escalated {
                 site: EscalationSite::SegmentPair(first, second),
@@ -1016,11 +1038,24 @@ impl fmt::Display for ProfileError {
                 "{at} stores an ellipse arc whose semi-axes differ by {margin}, which the \
                  tolerance reads as a circle. Recourse: {ELLIPSE_NEAR_CIRCLE_RECOURSE}"
             ),
-            Self::EllipsePairUnbuilt { first, second } => write!(
+            Self::MeetingUndecided {
+                first,
+                second,
+                source,
+            } => write!(
                 f,
-                "one of {first} and {second} is an ellipse arc, and the kernel does not yet read \
-                 where an ellipse arc meets another segment, so a valid profile refuses here \
-                 too. Recourse: use an ellipse only as a whole loop, alone in its profile"
+                "{}",
+                source.undecided(
+                    format_args!("whether {first} and {second} meet"),
+                    MEET_ENDING.end(source)
+                )
+            ),
+            Self::MeetingUnread { first, second, why } => write!(
+                f,
+                "whether {first} and {second} meet was not read, which says nothing about the \
+                 profile: {}. {}",
+                why.sentence(),
+                why.recourse()
             ),
             Self::EllipseContainmentUnbuilt {
                 loop_index,
@@ -1900,7 +1935,7 @@ const RAYS: [(geom_core::Lit, geom_core::Lit); N_RAYS] = {
     ]
 };
 
-impl<T: Decide> Profile<T> {
+impl<T: StoresFoot> Profile<T> {
     /// Validates the profile and produces its canonical form — the gate
     /// everything downstream builds on (module docs: the checks, the
     /// predicate inventory; [`ValidatedProfile`]: the canonical-form
@@ -2029,7 +2064,7 @@ impl<T: Real> LoopInput<T> for ConstructedLoop<T> {
 
 /// [`validate_loops`] keeping the structure record it built
 /// ([`Profile::validate_recording`]).
-fn recording_loops<T: Decide, L: LoopInput<T>>(
+fn recording_loops<T: StoresFoot, L: LoopInput<T>>(
     plane: SketchPlane<T>,
     loops_in: &[L],
     tol: Tol,
@@ -2057,7 +2092,7 @@ fn plane_is_finite<T: Real>(plane: &SketchPlane<T>) -> bool {
 /// The validation of `loops` on `plane` ([`Profile::validate`]'s body),
 /// over either kind of loop (`LoopInput`): a table, or a
 /// [`ConstructedLoop`] whose provenance its caller carries.
-fn validate_loops<T: Decide, L: LoopInput<T>>(
+fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
     plane: SketchPlane<T>,
     loops_in: &[L],
     tol: Tol,
@@ -2351,7 +2386,7 @@ impl<T: Real> ConstructedProfile<T> {
     }
 }
 
-impl<T: Decide> ConstructedProfile<T> {
+impl<T: StoresFoot> ConstructedProfile<T> {
     /// [`Profile::validate`] of loops the lattice constructed: the same
     /// checks, except an arc's three consistency checks, which its
     /// construction verified (D1) and which are not decided again
@@ -2585,7 +2620,7 @@ fn shared_ends(n: usize, si: usize, sj: usize) -> &'static [seg::SharedEnds] {
 /// Judges one segment pair: classifies contacts and applies the
 /// adjacency discount (adjacent segments may touch exactly at their
 /// shared vertex/vertices; everything else is an error).
-pub(crate) fn judge_pair<T: Decide>(
+pub(crate) fn judge_pair<T: StoresFoot>(
     loop_segs: &[Vec<Seg<T>>],
     (li, si): (usize, usize),
     (lj, sj): (usize, usize),
@@ -2607,15 +2642,17 @@ pub(crate) fn judge_pair<T: Decide>(
         &[]
     };
     let shared: Vec<Point2<T>> = ends.iter().map(|e| e.point(&loop_segs[li][si])).collect();
-    let shared_end = match ends {
-        [e] => Some(*e),
-        _ => None,
-    };
-    let outcome = seg::pair_contacts(&loop_segs[li][si], &loop_segs[lj][sj], shared_end, band)
-        .map_err(|refusal| match refusal {
+    let outcome = seg::pair_contacts(&loop_segs[li][si], &loop_segs[lj][sj], ends, band).map_err(
+        |refusal| match refusal {
             PairRefusal::Escalated(source) => ProfileError::escalated(site, source),
-            PairRefusal::EllipseUnbuilt => ProfileError::EllipsePairUnbuilt { first, second },
-        })?;
+            PairRefusal::Undecided(source) => ProfileError::MeetingUndecided {
+                first,
+                second,
+                source,
+            },
+            PairRefusal::Unread(why) => ProfileError::MeetingUnread { first, second, why },
+        },
+    )?;
     let contacts = match outcome {
         PairOutcome::Overlap => {
             return Err(ProfileError::NonSimple {
@@ -2678,7 +2715,9 @@ pub(crate) fn judge_pair<T: Decide>(
 /// neither pair need read, or the corner the two arcs of a two-vertex
 /// loop share. So the loop reads it: a third corner on the segment
 /// opposite is a touch, and where there is none, two arcs whose middles
-/// meet are an overlap ([`seg::arcs_lie_along`]).
+/// meet are an overlap ([`seg::arcs_lie_along`]). A pair the planar reader
+/// read needs neither: it reads every end of each against the other, and
+/// how the two run between them.
 fn judge_opposite<T: Decide>(
     segs: &[Seg<T>],
     loop_index: usize,
@@ -2712,6 +2751,9 @@ fn judge_opposite<T: Decide>(
         ),
         [_, _, _] => (0..3).try_for_each(|si| {
             let leaving = (si + 2) % 3;
+            if seg::on_the_planar_reader(&segs[si], &segs[leaving]) {
+                return Ok(());
+            }
             let corner = seg::touches(&segs[si], segs[leaving].a, band);
             read(si, leaving, ContactKind::Touch, corner)
         }),

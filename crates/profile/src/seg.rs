@@ -24,7 +24,7 @@
 //!
 //! *Not yet*: a pair with an ellipse arc in it, and a ray against one,
 //! are read by neither; each answers that it is unbuilt
-//! ([`PairRefusal::EllipseUnbuilt`], [`RayRefusal::EllipseUnbuilt`];
+//! ([`RayRefusal::EllipseUnbuilt`];
 //! `work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`).
 
 use crate::gate::{Escalation, Gate, check_unlogged};
@@ -37,6 +37,7 @@ use geom_core::{
     MarginDiag, Point2, Real, Sign, SupSpeed, UnitVec2, Vec2,
 };
 
+use crate::meeting::PairUnread;
 use crate::validate::{ArcCheck, EllipseCheck, SegmentKind};
 use crate::{Segment, StoredSegment, Stride};
 
@@ -2207,42 +2208,50 @@ pub(crate) enum PairOutcome<T: Real> {
 pub(crate) enum PairRefusal {
     /// A classification in band or poisoned (D4 ¶3).
     Escalated(Escalation),
-    /// One of the pair is an ellipse arc, whose pairs no arm reads yet:
-    /// nothing is said about whether they meet.
-    EllipseUnbuilt,
+    /// The planar reader's own classification, in band or poisoned: no
+    /// gate of this crate decided it.
+    Undecided(geom_core::Indeterminate),
+    /// The planar reader gave no answer ([`PairUnread`]).
+    Unread(PairUnread),
 }
 
-#[cfg(test)]
-impl PairRefusal {
-    /// The predicate that escalated; `None` where nothing was read.
-    fn predicate(&self) -> Option<geom_core::Predicate> {
-        match self {
-            Self::Escalated(source) => source.source().predicate,
-            Self::EllipseUnbuilt => None,
-        }
-    }
+/// **Which reader a pair goes to**, by its kinds: the planar reader
+/// ([`crate::meeting`]) where one is an ellipse arc, and the closed forms
+/// below for lines and circular arcs. *Not yet* one reader: the pairs
+/// below move onto it by
+/// `work/ovoid/profile-validation-reads-its-pairs-through-the-plane-instance.md`.
+pub(crate) fn on_the_planar_reader<T: Real>(s1: &Seg<T>, s2: &Seg<T>) -> bool {
+    [s1, s2]
+        .iter()
+        .any(|s| matches!(s.kind, SegKind::Ellipse(_)))
 }
 
 /// Classifies every contact between two segments — the simplicity core.
 /// Dispatches on carrier kinds; all closed form. Errors are in-band /
 /// poisoned classifications, propagated for the caller to wrap (D4 ¶3).
-/// `shared` names the stored vertex the pair shares, an end of each (an
-/// adjacent pair, `validate::judge_pair`); only two lines read it
+/// `shared` names the stored vertices the pair shares, each an end of
+/// both (an adjacent pair, `validate::judge_pair`): the planar reader
+/// reads them, and two lines the one a pair of them can share
 /// ([`line_line`]).
-pub(crate) fn pair_contacts<T: Decide>(
+pub(crate) fn pair_contacts<T: geom::StoresFoot>(
     s1: &Seg<T>,
     s2: &Seg<T>,
-    shared: Option<SharedEnds>,
+    shared: &[SharedEnds],
     band: Band,
 ) -> Result<PairOutcome<T>, PairRefusal> {
+    if on_the_planar_reader(s1, s2) {
+        return crate::meeting::contacts(s1, s2, shared, band);
+    }
+    let one = match shared {
+        [end] => Some(*end),
+        _ => None,
+    };
     match (&s1.kind, &s2.kind) {
-        (SegKind::Line, SegKind::Line) => line_line(s1, s2, shared, band),
+        (SegKind::Line, SegKind::Line) => line_line(s1, s2, one, band),
         (SegKind::Line, SegKind::Arc(g2)) => line_arc(s1, s2, g2, band),
         (SegKind::Arc(g1), SegKind::Line) => line_arc(s2, s1, g1, band),
         (SegKind::Arc(g1), SegKind::Arc(g2)) => arc_arc(s1, g1, s2, g2, band),
-        (SegKind::Ellipse(_), _) | (_, SegKind::Ellipse(_)) => {
-            return Err(PairRefusal::EllipseUnbuilt);
-        }
+        (SegKind::Ellipse(_), _) | (_, SegKind::Ellipse(_)) => ellipse_pair_reached(),
     }
     .map_err(PairRefusal::Escalated)
 }
@@ -3067,8 +3076,8 @@ pub(crate) fn arcs_lie_along<T: Decide>(
 ) -> Result<bool, Escalation> {
     let (SegKind::Arc(host), SegKind::Arc(arc)) = (&first.kind, &second.kind) else {
         // They part by the arc's sagitta, which `Gate::SegmentStraightness`
-        // holds past the band. An ellipse arc's pair is refused before this
-        // is asked ([`pair_contacts`]).
+        // holds past the band. A pair with an ellipse arc is the planar
+        // reader's, which reads the whole of both.
         return Ok(false);
     };
     let ArcSpan::Chord { apex: middle, .. } = arc.span else {
@@ -3254,12 +3263,11 @@ fn end_in_stretch<T: Decide>(
 }
 
 /// The arm of a pair reading that no ellipse arc reaches:
-/// [`pair_contacts`] answers [`PairRefusal::EllipseUnbuilt`] for a pair
-/// holding one before it asks a reading of either, and validation reads a
-/// loop across (`validate::judge_opposite`) only once every pair of it
-/// has passed.
+/// [`pair_contacts`] hands a pair holding one to the planar reader, and a
+/// loop read across (`validate::judge_opposite`) skips it, as that reader
+/// read each of its ends.
 fn ellipse_pair_reached() -> ! {
-    unreachable!("a pair with an ellipse arc is refused before it is read")
+    unreachable!("a pair with an ellipse arc is the planar reader's")
 }
 
 /// Which side of `host`'s carrier the point `p` lies on: `chord_side`
@@ -3715,7 +3723,7 @@ mod pair_contact_tests {
             band,
         );
         for (name, a, b) in [("s1 first", &s1, &s2), ("s2 first", &s2, &s1)] {
-            match pair_contacts(a, b, None, band) {
+            match pair_contacts(a, b, &[], band) {
                 Ok(PairOutcome::Contacts(c)) if c.is_empty() => {}
                 Ok(PairOutcome::Contacts(c)) => panic!("{name}: {} contacts", c.len()),
                 Ok(PairOutcome::Overlap) => panic!("{name}: an overlap"),
@@ -4000,7 +4008,7 @@ mod pair_contact_tests {
             (&leaving, &arriving, SharedEnds::StartToEnd),
             (&arriving, &leaving, SharedEnds::EndToStart),
         ] {
-            for shared in [None, Some(ends)] {
+            for shared in [&[][..], &[ends]] {
                 match pair_contacts(host, other, shared, band) {
                     Err(e) => assert_eq!(
                         e.predicate(),
@@ -4069,10 +4077,10 @@ mod pair_contact_tests {
                 (&prev, &next, SharedEnds::EndToStart),
                 (&next, &prev, SharedEnds::StartToEnd),
             ] {
-                if pair_contacts(host, other, None, band).is_ok() {
+                if pair_contacts(host, other, &[], band).is_ok() {
                     continue;
                 }
-                if pair_contacts(host, other, Some(ends), band).is_err() {
+                if pair_contacts(host, other, &[ends], band).is_err() {
                     continue;
                 }
                 rescued += 1;
@@ -4600,7 +4608,7 @@ mod pair_contact_tests {
     /// What each [`UNEQUAL_RADII`] pair reads, both ways round: its
     /// contact count, the predicate it escalated on, or the predicate
     /// that refused to build an arc.
-    fn unequal_radii_reads<T: Decide>() -> Vec<(String, KindsRead)> {
+    fn unequal_radii_reads<T: geom::StoresFoot>() -> Vec<(String, KindsRead)> {
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
         let build = |(c, r, start, sweep): ((f64, f64), f64, f64, f64)| {
             let at = |t: f64| (c.0 + r * t.cos(), c.1 + r * t.sin());
@@ -4623,7 +4631,7 @@ mod pair_contact_tests {
             for (order, (p, q)) in [("", (first, second)), (", reversed", (second, first))] {
                 let read = build(p).and_then(|p| {
                     let q = build(q)?;
-                    match pair_contacts(&p, &q, None, band) {
+                    match pair_contacts(&p, &q, &[], band) {
                         Ok(PairOutcome::Contacts(contacts)) => {
                             Ok(contacts.iter().map(|c| c.kind).collect())
                         }
@@ -4739,14 +4747,14 @@ mod pair_contact_tests {
 
     /// What two arcs about their circles' facing angles read: the
     /// contacts' kinds and points, or the predicate they escalated on.
-    fn facing_contacts<T: Decide>(
+    fn facing_contacts<T: geom::StoresFoot>(
         (c1, r1, t1): ((f64, f64), f64, f64),
         (c2, r2, t2): ((f64, f64), f64, f64),
         band: Band,
     ) -> Result<Vec<(CKind, Point2<T>)>, Option<geom_core::Predicate>> {
         let s1 = arc::<T>(c1, r1, t1 - 0.5, 1.0, band);
         let s2 = arc::<T>(c2, r2, t2 - 0.5, 1.0, band);
-        match pair_contacts(&s1, &s2, None, band) {
+        match pair_contacts(&s1, &s2, &[], band) {
             Ok(PairOutcome::Contacts(contacts)) => {
                 Ok(contacts.into_iter().map(|c| (c.kind, c.point)).collect())
             }

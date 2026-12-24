@@ -39,10 +39,14 @@ test-support = ["geom-core/test-support"]
 # for why Probe is opt-in (it is a `Real` instantiation, so it
 # monomorphizes every generic-over-`Real` body, and only the K
 # experiment consumes it).
-probe = ["geom-core/probe"]
+probe = ["geom-core/probe", "geom/probe", "geom-brep/probe"]
 
 [dependencies]
 geom-core = { path = "../geom-core" }
+# The reader of two curves in one plane, which validation reads an ellipse
+# arc's pairs by, and the scalars it reads at (`geom::StoresFoot`).
+geom = { path = "../geom" }
+geom-brep = { path = "../geom-brep" }
 
 [dev-dependencies]
 # The rest of the one feature set every test build resolves this crate's
@@ -72,6 +76,7 @@ proptest = { workspace = true }
 # dry-run: it lowers validated arc segments onto `geom` Circle
 # carriers; geom is acyclic here (it does not depend on profile).
 geom = { path = "../geom", features = ["test-support"] }
+geom-brep = { path = "../geom-brep", features = ["test-support"] }
 
 # ONE test binary for the whole suite (see tests/all.rs). Each extra test
 # target cost ~1.9 s of codegen+link on the 2-vCPU CI runner.

@@ -2658,7 +2658,7 @@ mod tests {
     /// The swept line sides of the table `[0, w] × [0, 1]`, validated:
     /// every side's stride is validation's mint (the axis wherever a
     /// component is proved zero as an expression).
-    fn validated_sides<T: Decide>(w: T) -> Vec<SweptSeg<T>> {
+    fn validated_sides<T: geom::StoresFoot>(w: T) -> Vec<SweptSeg<T>> {
         let z = T::zero();
         let lp = profile::test_support::bulge_loop(vec![
             (Point2::new(z, z), z),
@@ -2862,7 +2862,7 @@ mod tests {
     #[test]
     fn a_placed_lines_description_is_its_carrier_bit_for_bit_unplaced() {
         let tol = Tol::witness();
-        fn sides<T: Decide>(lit: impl Fn(f64) -> T) -> Vec<SweptSeg<T>> {
+        fn sides<T: geom::StoresFoot>(lit: impl Fn(f64) -> T) -> Vec<SweptSeg<T>> {
             let z = T::zero();
             let lp = profile::test_support::bulge_loop(
                 [(0.0, 0.0), (1.3, 0.2), (1.7, 1.1), (0.4, 1.9), (-0.3, 0.7)]

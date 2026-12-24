@@ -47,7 +47,7 @@ fn with(mut lead: Vec<Step<f64>>, tail: &[Step<f64>]) -> Vec<Step<f64>> {
     lead
 }
 
-fn validates<T: profile::ArcCarrierScalar>(lp: &ConstructedLoop<T>, what: &str) {
+fn validates<T: profile::ArcCarrierScalar + geom::StoresFoot>(lp: &ConstructedLoop<T>, what: &str) {
     if let Err(e) = ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()]).validate(tol()) {
         panic!("{what}: the closed loop does not validate: {e}");
     }

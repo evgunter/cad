@@ -26,7 +26,7 @@ fn oval(x: f64) -> ProfileLoop<f64> {
     RawLoop::new([(Point2::new(x + 0.02, 0.0), Segment::Ellipse(ellipse))])
 }
 
-fn validated<T: Decide>(lp: ProfileLoop<T>) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(lp: ProfileLoop<T>) -> ValidatedProfile<T> {
     Profile::new(SketchPlane::<T>::xy(), vec![lp])
         .validate(Tol::witness())
         .expect("a whole ellipse is a valid profile")

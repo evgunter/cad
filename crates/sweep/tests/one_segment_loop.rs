@@ -61,7 +61,7 @@ fn rect<T: Real>(x0: f64, y0: f64, x1: f64, y1: f64) -> ProfileLoop<T> {
     RawLoop::polygon([p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)])
 }
 
-fn validated<T: geom_core::Decide>(loops: Vec<ProfileLoop<T>>) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(loops: Vec<ProfileLoop<T>>) -> ValidatedProfile<T> {
     Profile::new(SketchPlane::<T>::xy(), loops)
         .validate(tol())
         .unwrap_or_else(|e| panic!("the fixture validates: {e}"))

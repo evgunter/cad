@@ -36,7 +36,7 @@ fn at<T: Real>(z: T) -> SketchPlane<T> {
 }
 
 /// `section(r, b)` on the plane at `z`, validated at `T`.
-fn validated<T: Decide>(r: T, b: T, z: T) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(r: T, b: T, z: T) -> ValidatedProfile<T> {
     Profile::new(at(z), section(r, b))
         .validate(Tol::witness())
         .expect("the section validates")
