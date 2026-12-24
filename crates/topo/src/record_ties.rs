@@ -764,7 +764,7 @@ fn a_recorded_vertex_on_a_face_is_shared_and_only_there() {
 }
 
 /// A parallelepiped `o + u·a + v·b + w·c`.
-type Part = ([f64; 3], [f64; 3], [f64; 3], [f64; 3]);
+pub(crate) type Part = ([f64; 3], [f64; 3], [f64; 3], [f64; 3]);
 
 /// A part with its corner at `o`, turned away from the unit cube's edge
 /// `y = z = 0` that `o` rests inside.
@@ -777,7 +777,7 @@ fn resting(o: [f64; 3]) -> Part {
 /// `o`, and the cube's edge along `y = z = 0`. Tier 1 refuses a solid of
 /// several outer shells, so these bodies are asked of the question
 /// directly, never finished.
-fn cube_and_parts(parts: &[Part]) -> (Body<f64>, Vec<VertexKey>, crate::EdgeKey) {
+pub(crate) fn cube_and_parts(parts: &[Part]) -> (Body<f64>, Vec<VertexKey>, crate::EdgeKey) {
     let mut body =
         crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
     let point = |body: &Body<f64>, v: VertexKey| {
@@ -1836,7 +1836,7 @@ fn one_sided_and_inside_spans_finish_at_the_gate() {
 }
 
 /// The cube's face `z = 0`, of `body` built by [`cube_and_parts`].
-fn cube_floor(body: &Body<f64>, parts: &[VertexKey]) -> crate::FaceKey {
+pub(crate) fn cube_floor(body: &Body<f64>, parts: &[VertexKey]) -> crate::FaceKey {
     body.faces()
         .map(|(f, _)| f)
         .find(|&f| {
@@ -2980,37 +2980,46 @@ fn a_piece_in_a_slit_and_a_span_both_refuses() {
     );
 }
 
-/// **An edge that leaves a face and enters it again is no slit.** An
-/// L-shaped prism over `z ∈ [0, 1]` and a part whose edge lies in its
-/// floor from one arm across the notch to the other, both ends inside the
-/// floor and tied there by vertex–face records, with an edge–face record
-/// of the edge in the floor and none of its two crossings of the rim.
-/// The ends name one overlap, but the edge lies in the floor over two
-/// cells: the gate refuses the record `EdgeFace` and reads no slit
-/// (`census::ties::one_overlap`); the question, handed the slit anyway,
-/// does not read the solid embedded.
-#[test]
-fn an_edge_across_a_notch_is_no_slit() {
-    let l = [
-        (0.0, 0.0),
-        (2.0, 0.0),
-        (2.0, 1.0),
-        (1.0, 1.0),
-        (1.0, 2.0),
-        (0.0, 2.0),
-    ];
-    let mut body = crate::test_support::prism_z::<f64>(&l, 0.0, 1.0, tol()).body;
+/// An L, its notch the corner `(1, 1)`.
+const L: [(f64, f64); 6] = [
+    (0.0, 0.0),
+    (2.0, 0.0),
+    (2.0, 1.0),
+    (1.0, 1.0),
+    (1.0, 2.0),
+    (0.0, 2.0),
+];
+
+/// A plate with a slot in its side `y = 2`, over `x ∈ [1, 2]` down to
+/// `y = 1`.
+const SLOTTED: [(f64, f64); 8] = [
+    (-1.0, 0.0),
+    (3.0, 0.0),
+    (3.0, 2.0),
+    (2.0, 2.0),
+    (2.0, 1.0),
+    (1.0, 1.0),
+    (1.0, 2.0),
+    (-1.0, 2.0),
+];
+
+/// **A prism over `z ∈ [0, 1]` on `profile`, and a part below its floor**,
+/// one solid: the part's edge lies in the plane `z = 0` from `o` along the
+/// horizontal `a`. Returns the body, that edge's two ends, the edge and the
+/// floor.
+fn prism_and_part(
+    profile: &[(f64, f64)],
+    o: [f64; 3],
+    a: [f64; 3],
+) -> (Body<f64>, [VertexKey; 2], crate::EdgeKey, crate::FaceKey) {
+    let mut body = crate::test_support::prism_z::<f64>(profile, 0.0, 1.0, tol()).body;
     let keep = body
         .solids()
         .map(|(s, _)| s)
         .next()
         .expect("the prism's solid");
-    let (o, a, b, c) = (
-        [1.8, 0.5, 0.0],
-        [-1.3, 1.3, 0.0],
-        [0.15, 0.15, -0.1],
-        [0.0, 0.0, -0.3],
-    );
+    // Off the edge to its right and down, so `a, b, c` is right-handed.
+    let (b, c) = ([0.15 * a[1], -0.15 * a[0], -0.1], [0.0, 0.0, -0.3]);
     let part = crate::test_support_fixtures::mapped_cube::<f64>(
         move |u, v, w| {
             let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
@@ -3031,7 +3040,7 @@ fn an_edge_across_a_notch_is_no_slit() {
             .map(|(v, _)| v)
             .expect("the part's vertex there")
     };
-    let (start, far) = (at(o), at([0.5, 1.8, 0.0]));
+    let (start, far) = (at(o), at([o[0] + a[0], o[1] + a[1], 0.0]));
     let edge = body
         .edges()
         .map(|(e, _)| e)
@@ -3054,6 +3063,21 @@ fn an_edge_across_a_notch_is_no_slit() {
             })
         })
         .expect("the prism's floor");
+    (body, [start, far], edge, floor)
+}
+
+/// **An edge that leaves a face and enters it again is no slit.** An
+/// L-shaped prism over `z ∈ [0, 1]` and a part whose edge lies in its
+/// floor from one arm across the notch to the other, both ends inside the
+/// floor and tied there by vertex–face records, with an edge–face record
+/// of the edge in the floor and none of its two crossings of the rim.
+/// The ends name one overlap, but the edge lies in the floor over two
+/// cells: the gate refuses the record `EdgeFace` and reads no slit
+/// (`census::ties::one_overlap`); the question, handed the slit anyway,
+/// does not read the solid embedded.
+#[test]
+fn an_edge_across_a_notch_is_no_slit() {
+    let (body, [start, far], edge, floor) = prism_and_part(&L, [1.8, 0.5, 0.0], [-1.3, 1.3, 0.0]);
     let records = decided(&[
         // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         (crate::Cell::Edge(edge), crate::Cell::Face(floor)),
@@ -3082,6 +3106,245 @@ fn an_edge_across_a_notch_is_no_slit() {
     };
     let got = verdict_tied(&body, handed);
     assert!(!matches!(got, Embedding::Embedded), "{got:?}");
+}
+
+/// The place of vertex `v`.
+fn place(body: &Body<f64>, v: VertexKey) -> Point3<f64> {
+    body.vertex_points()
+        .find(|&(w, _)| w == v)
+        .map(|(_, p)| p)
+        .expect("a live vertex")
+}
+
+/// The edge both of whose ends satisfy `on`.
+fn edge_where(body: &Body<f64>, on: impl Fn(Point3<f64>) -> bool) -> crate::EdgeKey {
+    body.edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let (s, t) = crate::query::edge_ends(body, e);
+            on(place(body, s)) && on(place(body, t))
+        })
+        .expect("an edge there")
+}
+
+/// **An end on a face's rim is no end of a slit that starts elsewhere.**
+/// The L-shaped prism and a part whose edge runs between `(1.5, 1, 0)`,
+/// inside the floor's edge `y = 1`, and `(0.7, 1.8, 0)` inside the floor,
+/// over the notch and across the floor's edge `x = 1`. The edge lies in the
+/// floor over one cell, and records name two points of it: the one resting
+/// inside an edge of the floor's rim, and the one inside the floor. The edge
+/// leaves the floor at the first, and the cell's bound is the crossing of
+/// `x = 1`, which no record names: refused `EdgeFaceAcrossRim`, no slit
+/// read, whichever way the edge runs, so at the cell's near bound and at its
+/// far one.
+#[test]
+fn a_slits_end_is_where_its_edge_enters_the_face() {
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Edge, Face, Vertex};
+    let mut ran = Vec::new();
+    for outward in [false, true] {
+        let (body, [from, to], edge, floor) = if outward {
+            prism_and_part(&L, [0.7, 1.8, 0.0], [0.8, -0.8, 0.0])
+        } else {
+            prism_and_part(&L, [1.5, 1.0, 0.0], [-0.8, 0.8, 0.0])
+        };
+        let (rests, inside) = if outward { (to, from) } else { (from, to) };
+        ran.push(crate::query::edge_ends(&body, edge).0 == rests);
+        let rim = edge_where(&body, |p| p.y == 1.0 && p.z == 0.0);
+        let records = decided(&[
+            (Edge(edge), Face(floor)),
+            (Vertex(rests), Edge(rim)),
+            (Vertex(inside), Face(floor)),
+        ]);
+        let read = crate::census::self_ties(&body, &records, false, band());
+        let kinds: Vec<_> = read.unread.iter().map(|u| u.2).collect();
+        assert!(
+            read.ties.slits.is_empty() && kinds == [crate::UnreadTie::EdgeFaceAcrossRim],
+            "the overlap ends at a crossing no record names: {read:?}"
+        );
+    }
+    assert_ne!(ran[0], ran[1], "the edge runs either way");
+}
+
+/// **An edge that touches a face's rim before it enters the face is a slit
+/// from where it enters.** The slotted plate and a part below it whose edge
+/// runs over the open slot, enters the floor at the slot's corner
+/// `w = (1, 1, 0)` and ends inside the floor:
+///
+/// - from `(2, 1.5, 0)`, resting inside the slot's side `x = 2`;
+/// - from `(2, 2, 0)`, tied to the plate's corner there.
+///
+/// With every contact recorded three points of the edge are named, and the
+/// slit runs from `w` to the end inside the floor: embedded. With no record
+/// of the edge's touch on the rim, the slit is read as before and the
+/// question finds the touch: crossing. With no record of `w`:
+/// `EdgeFaceEndUnrecorded`.
+#[test]
+fn a_slit_starts_where_its_edge_enters_not_where_it_first_touches_the_rim() {
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Edge, Face, Vertex};
+    for (o, a) in [
+        ([2.0, 1.5, 0.0], [-2.0, -1.0, 0.0]),
+        ([2.0, 2.0, 0.0], [-1.5, -1.5, 0.0]),
+    ] {
+        let (body, [start, far], edge, floor) = prism_and_part(&SLOTTED, o, a);
+        let of_plate = |x: f64, y: f64| {
+            let mut all = body.vertex_points();
+            all.find(|&(v, p)| v != start && p.x == x && p.y == y && p.z == 0.0)
+                .map(|(v, _)| v)
+                .expect("a corner of the floor")
+        };
+        let entry = of_plate(1.0, 1.0);
+        let side = edge_where(&body, |p| p.x == 2.0 && p.z == 0.0);
+        let touch = if o[1] < 2.0 {
+            (Vertex(start), Edge(side))
+        } else {
+            (Vertex(start), Vertex(of_plate(2.0, 2.0)))
+        };
+        let along = (Edge(edge), Face(floor));
+        let (enters, inside) = ((Vertex(entry), Edge(edge)), (Vertex(far), Face(floor)));
+        let read = |pairs: &[_]| crate::census::self_ties(&body, &decided(pairs), false, band());
+        for touches in [true, false] {
+            let all = [along, inside, enters, touch];
+            let got = read(&all[..3 + usize::from(touches)]);
+            assert!(
+                got.unread.is_empty() && got.sides.is_empty() && got.ties.slits.len() == 1,
+                "from {o:?}, one slit, nothing refuses: {got:?}"
+            );
+            let mut ends = got.ties.slits[0].ends;
+            ends.sort();
+            let mut want = [entry, far];
+            want.sort();
+            assert_eq!(ends, want, "from {o:?}: the slit's ends");
+            let verdict = verdict_tied(&body, got.ties);
+            assert!(
+                match verdict {
+                    Embedding::Embedded => touches,
+                    Embedding::Crosses(_) => !touches,
+                    Embedding::Refused(_) => false,
+                },
+                "from {o:?}, the touch recorded {touches}: {verdict:?}"
+            );
+        }
+        let got = read(&[along, inside, touch]);
+        let kinds: Vec<_> = got.unread.iter().map(|u| u.2).collect();
+        assert!(
+            got.ties.slits.is_empty() && kinds == [crate::UnreadTie::EdgeFaceEndUnrecorded],
+            "from {o:?}, no record where the edge enters: {got:?}"
+        );
+    }
+}
+
+/// **A slit ends inside an edge of its face's rim, where a record says
+/// so.** The unit cube and a part whose edge crosses the cube's floor from
+/// `(1/2, 0, 0)` to `(1/2, 1, 0)`, each end resting inside an edge of the
+/// floor, with an edge–face record and a vertex–edge record at each end:
+///
+/// - the part below the floor: one slit, embedded, and crossing with a
+///   block through the floor beside the slit;
+/// - an end with no record, or recorded inside an edge that does not
+///   bound the floor: refused `EdgeFaceEndUnrecorded`;
+/// - the part reaching up into the cube: the slit is read, and its sides
+///   cross along it.
+#[test]
+fn a_slit_ends_inside_an_edge_of_its_faces_rim() {
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Edge, Face, Vertex};
+    let across = |b: [f64; 3], c: [f64; 3]| -> Part { ([0.5, 0.0, 0.0], [0.0, 1.0, 0.0], b, c) };
+    let down = across([0.2, 0.0, -0.1], [0.0, 0.0, -0.3]);
+    let up = across([0.0, 0.0, 0.3], [0.2, 0.0, 0.1]);
+    let block: Part = (
+        [0.2, 0.4, -0.1],
+        [0.1, 0.0, 0.0],
+        [0.0, 0.1, 0.0],
+        [0.0, 0.0, 0.2],
+    );
+    /// Where the record of the part's far end puts it.
+    #[derive(Clone, Copy)]
+    enum Far {
+        OnTheFloorsEdge,
+        OnTheRoofsEdge,
+        Unrecorded,
+    }
+    let read = |parts: &[Part], far: Far| {
+        let (body, corners, _) = cube_and_parts(parts);
+        let floor = cube_floor(&body, &corners);
+        let point = |v| {
+            let mut all = body.vertex_points();
+            all.find(|&(w, _)| w == v)
+                .map(|(_, p)| p)
+                .expect("a live vertex")
+        };
+        let between = |p: [f64; 3], q: [f64; 3]| {
+            let is = |v, p: [f64; 3]| point(v).equals_exactly(Point3::from_array(p));
+            body.edges()
+                .map(|(e, _)| e)
+                .find(|&e| {
+                    let (s, t) = crate::query::edge_ends(&body, e);
+                    (is(s, p) && is(t, q)) || (is(s, q) && is(t, p))
+                })
+                .expect("an edge between the two points")
+        };
+        let slit = between([0.5, 0.0, 0.0], [0.5, 1.0, 0.0]);
+        let (s, t) = crate::query::edge_ends(&body, slit);
+        let end = if s == corners[0] { t } else { s };
+        let mut pairs = vec![
+            (Edge(slit), Face(floor)),
+            (
+                Vertex(corners[0]),
+                Edge(between([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])),
+            ),
+        ];
+        let z = match far {
+            Far::OnTheFloorsEdge => Some(0.0),
+            Far::OnTheRoofsEdge => Some(1.0),
+            Far::Unrecorded => None,
+        };
+        pairs.extend(z.map(|z| (Vertex(end), Edge(between([0.0, 1.0, z], [1.0, 1.0, z])))));
+        let ties = crate::census::self_ties(&body, &decided(&pairs), false, band());
+        (body, ties)
+    };
+    for blocked in [false, true] {
+        let parts = [down, block];
+        let (body, got) = read(&parts[..1 + usize::from(blocked)], Far::OnTheFloorsEdge);
+        assert!(
+            got.unread.is_empty() && got.sides.is_empty() && got.ties.slits.len() == 1,
+            "one slit, nothing refuses: {got:?}"
+        );
+        let verdict = verdict_tied(&body, got.ties);
+        assert!(
+            match verdict {
+                Embedding::Embedded => !blocked,
+                Embedding::Crosses(_) => blocked,
+                Embedding::Refused(_) => false,
+            },
+            "a block through the floor {blocked}: {verdict:?}"
+        );
+    }
+    for (what, far) in [
+        ("no record", Far::Unrecorded),
+        ("an edge of the roof", Far::OnTheRoofsEdge),
+    ] {
+        let (_, got) = read(&[down], far);
+        assert!(
+            got.ties.slits.is_empty()
+                && got
+                    .unread
+                    .iter()
+                    .any(|u| u.2 == crate::UnreadTie::EdgeFaceEndUnrecorded),
+            "the far end by {what}: {got:?}"
+        );
+    }
+    let (_, got) = read(&[up], Far::OnTheFloorsEdge);
+    assert!(
+        got.unread.is_empty()
+            && got.ties.slits.len() == 1
+            && got
+                .sides
+                .iter()
+                .any(|f| matches!(f, crate::ValidationError::FaceThroughEdgeWedge { .. })),
+        "reaching up into the cube, the slit's sides cross: {got:?}"
+    );
 }
 
 /// **A slit reads alike whichever of its pair's faces is keyed first.**
