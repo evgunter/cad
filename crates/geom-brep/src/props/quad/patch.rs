@@ -686,7 +686,7 @@ mod tests {
     }
 
     /// **A polynomial face costs its span rectangles, whatever the net is
-    /// beside them**, counted in lines collapsed. On a 3 × 3 net the flux
+    /// beside them**, counted in lines collapsed. On a 2 × 3 net the flux
     /// rule takes each node column's `u` collapse once for every `v` span,
     /// and the area rule each midpoint column's; and a face of one span
     /// rectangle costs the same on a net of 16 spans in `u`, or in `v`, as on
@@ -731,14 +731,14 @@ mod tests {
 
         // A column of three channels of `S`, `S_u` and `S_v` holds `nv`, `nv`
         // and `nv − 1` coefficients, and is read at each `v` node.
-        let (spans, nv) = (3, 3 + 3);
-        let (flux, face) = cost((spans, spans), (spans, spans));
-        let at_nodes = spans * 10 * 3 * (nv + nv + nv - 1 + spans * 10 * 3);
+        let (across, along, nv) = (2, 3, 3 + 3);
+        let (flux, face) = cost((across, along), (across, along));
+        let at_nodes = across * 10 * 3 * (nv + nv + nv - 1 + along * 10 * 3);
         assert_eq!(flux, at_nodes, "the flux rule");
         let cells = AREA_CELLS_PER_SPAN;
-        let at_midpoints = spans * cells * 3 * (nv + nv - 1 + spans * cells * 2);
+        let at_midpoints = across * cells * 3 * (nv + nv - 1 + along * cells * 2);
         // The five partials' hulls over each rectangle, and the net's own.
-        let hulls = spans * 15 * (nv + spans) + 3 * (nv + 1);
+        let hulls = across * 15 * (nv + along) + 3 * (across + 3 + 1);
         let read = at_nodes + at_midpoints;
         assert!(
             (read..=read + hulls).contains(&face),
