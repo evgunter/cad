@@ -655,10 +655,27 @@ fn overlap(a: &EdgeGeo<f64>, b: &EdgeGeo<f64>, band: Band) -> Result<bool, Indet
     edges_overlap(&Body::new(), a, b, band).map(|span| span.is_some())
 }
 
+/// Where the overlap of two segments and the run in their meeting part, in
+/// either order: what each answered.
+fn part<T: geom::StoresFoot>(ends: [(V, V); 2], band: Band) -> Option<String> {
+    let at = |v: V| Point3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]));
+    let [p, q] = ends.map(|(from, to)| segment((at(from), at(to))));
+    [(&p, &q), (&q, &p)].into_iter().find_map(|(p, q)| {
+        let met = curved::segments_meeting(&Body::new(), p, q, band, &mut Vec::new())
+            .map(|met| met.is_some_and(|m| m.overlap));
+        let run = edges_overlap(&Body::new(), p, q, band).map(|span| span.is_some());
+        let agree = match met {
+            Some(met) => run == Ok(met),
+            None => run != Ok(true),
+        };
+        (!agree).then(|| format!("overlap {run:?}, meeting a run {met:?}"))
+    })
+}
+
 /// **Two edges overlap exactly where their meeting is a run**, in both
 /// directions, over segments drawn about every edge of the band: how long
 /// they lie beside each other, how far they stand apart and how far one
-/// turns from the other. Where the meeting is undecided the overlap may be
+/// turns from the other, at `f64` and at [`Interval`]. Where the meeting is undecided the overlap may be
 /// decided, and is then none.
 #[test]
 fn two_segments_overlap_exactly_where_their_meeting_is_a_run() {
@@ -683,24 +700,12 @@ fn two_segments_overlap_exactly_where_their_meeting_is_a_run() {
                 up,
                 r.range(-1.0, 1.0) * r.log_uniform(0.1, 12.0) * eps,
             );
-            let (p, q) = (
-                segment((point(x), point(add(x, a, la)))),
-                segment((point(b0), point(add(b0, b, lb)))),
-            );
-            for (p, q) in [(&p, &q), (&q, &p)] {
-                let met = curved::segments_meeting(&Body::new(), p, q, band, &mut Vec::new())
-                    .map(|met| met.is_some_and(|m| m.overlap));
-                let run = overlap(p, q, band);
-                let agree = match met {
-                    Some(met) => run == Ok(met),
-                    None => run != Ok(true),
-                };
-                if !agree {
-                    bad.push(format!(
-                        "ε {eps:e} la {la:e} lb {lb:e} over {over:e} φ {phi:e}: overlap {run:?}, \
-                         meeting a run {met:?}"
-                    ));
-                }
+            let ends = [(x, add(x, a, la)), (b0, add(b0, b, lb))];
+            let wrong = [part::<f64>(ends, band), part::<Interval>(ends, band)];
+            for wrong in wrong.into_iter().flatten() {
+                bad.push(format!(
+                    "ε {eps:e} la {la:e} lb {lb:e} over {over:e} φ {phi:e}: {wrong}"
+                ));
             }
         }
     }
@@ -714,17 +719,23 @@ fn two_segments_overlap_exactly_where_their_meeting_is_a_run() {
 }
 
 /// **An end in the band's gap off the other edge leaves a meeting
-/// undecided, and no overlap**: an edge standing square on another, its foot
-/// three zeros off it. Red where the overlap is read off the meeting.
+/// undecided, and no overlap**: an edge standing on another, its foot three
+/// zeros off it, square or leaning by four zeros. Leaning, its length along
+/// the other is in the gap too, so the chain's overlap is undecided, and the
+/// pose of the two lines is what answers. Red where the overlap is read off
+/// the meeting.
 #[test]
 fn an_end_in_the_gap_leaves_no_overlap_undecided() {
     for eps in EPS {
         let band = Band::new(eps, K * eps).unwrap();
         let along = segment((point([0.0; 3]), point([1.0, 0.0, 0.0])));
-        let square = segment((point([0.5, 3.0 * eps, 0.0]), point([0.5, 1.0, 0.0])));
-        let met = curved::segments_meeting(&Body::new(), &along, &square, band, &mut Vec::new());
-        assert!(met.is_none(), "ε {eps:e}: the meeting is undecided");
-        assert_eq!(overlap(&along, &square, band), Ok(false), "ε {eps:e}");
+        for lean in [0.0, 4.0 * eps] {
+            let foot = point([0.5, 3.0 * eps, 0.0]);
+            let up = segment((foot, point([0.5 + lean, 1.0, 0.0])));
+            let met = curved::segments_meeting(&Body::new(), &along, &up, band, &mut Vec::new());
+            assert!(met.is_none(), "ε {eps:e}: the meeting is undecided");
+            assert_eq!(overlap(&along, &up, band), Ok(false), "ε {eps:e}");
+        }
     }
 }
 

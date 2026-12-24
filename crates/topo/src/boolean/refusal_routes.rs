@@ -254,9 +254,11 @@ pub enum BooleanDecision {
     /// Whether two straight edges lie on one line along a length
     /// (`census::collinear_overlaps`): the turn between them, the gap
     /// between their lines, and the order and overlap of their ends
-    /// along it. Asked of the result at the result gate of every op, and
-    /// of the part ∖ reverts with nothing joined afterwards (the solid
-    /// whole, or a cavity). Every definite verdict passes the reading, on
+    /// along it; or, of two edges on different plane records, how far one
+    /// stands off the other's line where their overlap ends. Asked of the
+    /// result at the result gate of every op, and of the part ∖ reverts
+    /// with nothing joined afterwards (the solid whole, or a cavity).
+    /// Every definite verdict passes the reading, on
     /// sets that differ by rung, so the lever alone is named; and it
     /// names only the move that builds, the edges clearly apart, since
     /// two edges clearly on one line go on to have their wedges read
