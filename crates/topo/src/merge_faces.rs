@@ -81,10 +81,10 @@ pub(crate) use extent_unread;
 
 /// Whether `surface` is one of the kinds whose sheet is simply connected,
 /// so that no closed curve on it winds: a sphere, a spheroid or a
-/// spindle sheet. A
-/// kind list, not a reading of the surface: a cylinder, a cone, a torus
-/// and every other kind answer no (`work/lathe`'s row on a wall whose
-/// carrier is not simply connected keeps them on the period skip).
+/// spindle sheet. A kind list, not a reading of the surface: a cylinder,
+/// a cone, a torus and every other kind answer no (`work/lathe`'s row on
+/// a wall whose carrier is not simply connected keeps them on the period
+/// skip).
 fn simply_connected_kind<T: geom_core::Real>(surface: &Surface<T>) -> bool {
     matches!(
         surface,
@@ -5783,7 +5783,7 @@ pub(crate) mod winding_arm_tests {
 
     /// [`tri`]'s triangle, added to `body` as a shell of its own:
     /// the `a → b → d` loop, its surface and the `a → b` edge.
-    fn tri_into(
+    pub(crate) fn tri_into(
         body: &mut Body<f64>,
         [a, b, d]: [Point3<f64>; 3],
         tol: Tol,
@@ -6944,6 +6944,36 @@ pub(crate) mod winding_arm_tests {
 
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
+mod simply_connected_rows {
+    use super::simply_connected_kind;
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **No loop winds on a spheroid**, as none does on a sphere, and one
+    /// does on a cylinder.
+    #[test]
+    fn no_loop_winds_on_a_spheroid() {
+        let (tol, frame) = (
+            Tol::witness(),
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        );
+        let radius = geom::Radius::<f64>::fixture(1.0, tol);
+        assert!(simply_connected_kind(&geom::Surface::Spheroid {
+            frame,
+            radii: geom::SpheroidRadii::fixture(1.0, 0.5, tol),
+        }));
+        assert!(simply_connected_kind(&geom::Surface::Sphere {
+            frame,
+            radius
+        }));
+        assert!(!simply_connected_kind(&geom::Surface::Cylinder {
+            frame,
+            radius
+        }));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod declared_reach_rows {
     use crate::body::Body;
     use crate::entity::{FaceKey, LoopBoundary, VertexKey};

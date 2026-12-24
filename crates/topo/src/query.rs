@@ -76,6 +76,8 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 /// the EXACT predicates that read them.
 pub use geom::{CurveKind, SurfaceKind};
 
+/// How a face leans against a pull direction, measured and not decided.
+pub use crate::lean::{FaceLean, LeanRun, LeanUnread, face_lean};
 geom_core::decisions! {
     /// What a query of a placed body reads of its datum.
     pub enum PoseQueryRead {

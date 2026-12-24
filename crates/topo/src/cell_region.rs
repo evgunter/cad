@@ -502,16 +502,6 @@ impl Ball {
         self.reach
     }
 
-    /// **The ball about the same centre, `k` reaches and `by` metres
-    /// wide**: a feature decided clear of it is decided clear of a ball
-    /// that lies inside it with room for a rounding to spare.
-    pub(crate) fn widened(self, k: f64, by: f64) -> Self {
-        Self {
-            centre: self.centre,
-            reach: self.reach * Interval::from_bounds(k, k) + Interval::from_bounds(by, by),
-        }
-    }
-
     /// Is the point decided clear of the ball, past `error`
     /// ([`stop_clear`])?
     pub(crate) fn clear_of_point(self, p: Point3<Interval>, error: StopError, band: Band) -> bool {
@@ -720,8 +710,8 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
 /// - **a conic or any other curved edge**: its carrier over its span
 ///   ([`crate::containment::held_arc_floor`] reads the same), so the
 ///   error is the carrier's distance bound from the face's carrier;
-/// - **a line edge**: the chord between its two vertices
-///   (`containment::LoopEdge::Chord`, `contain::on_segment`), which lies
+/// - **a line edge**: the segment between its two vertices, on its own line
+///   (`containment::LoopEdge::Straight`, `ray_walk::on_segment_margin`), which lies
 ///   within the greater of its two end residuals of the carrier (the
 ///   distance between two lines is affine along them, so it is greatest at
 ///   an end), so the error is the carrier's bound plus those residuals.
@@ -1119,10 +1109,9 @@ pub(crate) enum ClearedBy {
 ///   elsewhere. `m` falls as `|θ|` grows from `0` to `π`, so those angles
 ///   are one interval about `0`, or the whole turn: a disc, or a belt
 ///   round the nappe, and either is connected.
-/// - **An elliptic cylinder, a spheroid**: not read. From a point within,
-///   the distance has a least on either side of the longer axis, so a ball
-///   may cut the carrier in two pieces.
-/// - **A spindle sheet, a spline, a fitted surface**: not read.
+/// - **An elliptic cylinder, a spheroid, a spindle sheet, a spline, a fitted
+///   surface**: not read. A ball between the two flat sides of a thin oval
+///   wall cuts it in two pieces.
 pub(crate) fn cuts_in_one_piece(
     surface: &Surface<Interval>,
     piece: &NearPiece,

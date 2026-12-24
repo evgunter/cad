@@ -406,7 +406,7 @@ impl BlendDecision {
     /// ([`BlendError::WedgeUnsettled`]).
     pub const fn of_wedge(rung: geom_brep::WedgeRung) -> Self {
         match rung {
-            geom_brep::WedgeRung::Arm => Self::ChainArm,
+            geom_brep::WedgeRung::Arm | geom_brep::WedgeRung::Kind(_) => Self::ChainArm,
             geom_brep::WedgeRung::Normal
             | geom_brep::WedgeRung::Image
             | geom_brep::WedgeRung::Span

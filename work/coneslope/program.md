@@ -2,7 +2,7 @@
 id: coneslope
 kind: program
 title: CONESLOPE — how Surface::Cone stores its opening: its slope k = tan α instead of its half-angle, and the one convention ladder every cone reader decides
-status: ready
+status: active
 opened: 2026-11-24
 group: kernel/boolean/join
 prefix: coneslope/

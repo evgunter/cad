@@ -31,7 +31,7 @@ pub enum StoredPoint {
     /// A sphere's, a spheroid's, a torus's, a spindle's, a circle's, an ellipse's or a
     /// spiric's torus's stored centre.
     Centre,
-    /// A cylinder's stored axis point, of either kind.
+    /// A cylinder's stored axis point, round or elliptic.
     AxisPoint,
     /// A plane's stored origin.
     PlaneOrigin,
@@ -134,11 +134,10 @@ impl<T: Real> Surface<T> {
             Self::Sphere { frame, radius } => {
                 StoredExtent::one(Centre, frame.origin(), radius.get())
             }
-            Self::Spheroid { frame, radii } => StoredExtent::one(
-                Centre,
-                frame.origin(),
-                radii.equatorial_radius().max(radii.polar_radius()),
-            ),
+            // The ball about the centre that holds it.
+            Self::Spheroid { frame, radii } => {
+                StoredExtent::one(Centre, frame.origin(), radii.greatest())
+            }
             Self::Torus { frame, ring } => StoredExtent::one(
                 Centre,
                 frame.origin(),

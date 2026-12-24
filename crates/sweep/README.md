@@ -112,17 +112,56 @@ What is not built: a loft holds no match yet. It pairs the sections'
 pieces in written order and refuses unequal counts
 (`work/loftmatch/plan.md`).
 
+### What a loft's wall is
+
+**A wall interpolates the points that correspond, and nothing else about
+the sections moves it.** With `P_k(u)` the point of section `k` that the
+match puts at `u`, and `L_k(v)` the interpolation's basis along the loft,
+the wall is `Σ L_k(v) · P_k(u)`. A section's control points, weights and
+joints between pieces are how the kernel writes its curve and not part of
+the shape, so they change no point of the body ([intrinsic.contingent]). So
+a wall is smooth around the section wherever every section is, at one speed
+on both sides, as an arc is all along.
+
+**The kernel holds that surface exactly wherever it can read the exact
+form, and only past that a fit certified to lie within ε of it.** The exact
+form is one rational surface: every section is brought to one common
+weight, which moves none of its points. Its degree around the section grows
+with the sections whose arcs differ in angle, today by two for each, and
+one more where the arc is wide enough to be written in pieces. Past the
+degree at which every reader of the finish and of a Boolean meets its own
+target, the wall is an `Approx` surface: it holds the sections as what it
+approximates, passes through each strut exactly, and its cap rims lie
+within the certified bound of the sections' curves.
+
+- The choice reads the sections alone, and never ε, a time or the next
+  operation. The degree is today's means and rises with the readers;
+  raising it moves a wall by at most the fit's bound.
+- **A body is not refused for the form of a wall where the other form would
+  build it with room to spare.** Both forms are within ε of one surface, so
+  what can differ is where a reader runs out of work. Near the budget either
+  form may be the one that refuses. Today's means is a set of lofts at and
+  about the limit, each built, cut and measured in both forms: where the
+  form that the rule picks runs out, the other must not end well inside its
+  budget.
+
+*Not yet*: the kernel interpolates weighted control points, so a wide arc
+creases between its sections and the loft refuses
+(`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`).
+And there is no fit, nor the set of lofts that holds the limit to its rule
+(`work/lathe/the-fitted-wall-of-a-loft-past-the-readers-degree.md`).
+
 ### Where a loft's walls are cut
 
 **A wall is cut where its surface is not smooth by construction**
 (DESIGN `[topology.conventions]`, "A cut on a face"):
 
-- **Around a section**, at each joint between sub-arcs. An arc wider
-  than the sub-arc ceiling (about 95.6°) is written as several rational
-  arcs, and every section's joints fall in every row. So a lofted circle
-  is four walls, and changing an arc past the ceiling changes the face
-  count. The wedge at such a seam is read like any edge's and not
-  assumed.
+- **Around a section**, only where a section's own curve has a joint that
+  is not smooth by its knots. An arc has none, however wide: it is written
+  with one more degree in place of the joints between its rational pieces.
+  So a lofted circle is as many walls as its author drew arcs. *Not yet*
+  (the same row): today an arc wider than about 95.6° is written as several
+  pieces and cut between them, so a lofted circle is four walls.
 - **Along the loft**, at each interior section when the v-degree is 1:
   one wall per segment per *slab*, the stretch between two sections. At
   a higher degree one smooth wall spans them all.
@@ -414,6 +453,10 @@ no condition on the request. A definite turn at a curved link refuses
   (`work/band/an-end-torus-link-cut-off-in-its-meridian-plane-is-unbuilt.md`).
 - **Every strip is metered within its own link's window**, so an edge
   that only passes the window does not refuse.
+- **Closed rims of one request share faces freely**, whatever their
+  shapes and in whatever order they are asked for. Two whose bands meet,
+  or have passed one another, on a shared face refuse before anything is
+  carved.
 
 **A band end that is not built refuses as one type**,
 `BlendError::UnbuiltEnd`, whose tag is the reason and carries only its
@@ -429,8 +472,6 @@ site:
 
 *Not yet:*
 
-- two rims around one face where one is mixed need two calls
-  (`work/band/an-annulus-rim-around-a-mixed-rim-refuses-in-one-call.md`);
 - a chamfered rounded outline refuses at `Interval` at ε = 1e-12
   (`work/band/every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12.md`),
   and a section beside its frustum's apex at 1e-9

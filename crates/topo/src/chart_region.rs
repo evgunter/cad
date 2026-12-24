@@ -347,8 +347,7 @@ pub enum ChartRegionError {
     },
     /// The chart has no certified positive LOWER stretch bound in at
     /// least one channel over the pair's own window, so no
-    /// positive-extent claim can be metred honestly there: a spheroid,
-    /// whose bound is not built; a sphere
+    /// positive-extent claim can be metred honestly there: a sphere
     /// window reaching a pole, a cone window straddling the apex, a
     /// degenerate ring torus, a spline chart whose derivative net
     /// crosses zero or whose skew swallows its own bound. The `sup`
@@ -357,6 +356,13 @@ pub enum ChartRegionError {
     ArmUnbounded {
         /// The chart kind that refused.
         chart: &'static str,
+    },
+    /// The chart's kind has no lower stretch bound built, over any
+    /// window (a spheroid, whose `v` stretch varies with the latitude).
+    /// The faces are valid.
+    KindUnbuilt {
+        /// The chart's kind.
+        kind: geom::SurfaceKind,
     },
     /// The pair's loops do not fit one period-wide azimuth window on
     /// a periodic chart — no common-branch region representation
@@ -491,9 +497,48 @@ pub(crate) const EDGE_SCALE_RECOURSE: &str =
 /// What [`ChartRegionError::Escalated`] leaves undecided.
 pub(crate) const OVERLAP_SUBJECT: &str = "how the two faces' regions overlap";
 
+/// **By its standing ([`Self::refusal`]), but for the limits an enclosure
+/// can reach where no member of the box does**, which a smaller box may
+/// read past, so they end unsettled and not unread:
+/// [`ChartRegionError::ArmUnbounded`] (the window's far end past a pole, or
+/// an arm's floor at zero), [`ChartRegionError::EdgeScale`] (a length whose
+/// enclosure is unbounded, or flushed to zero),
+/// [`ChartRegionError::FaceUncovered`] (an unbounded carrier or edge reach)
+/// and [`ChartRegionError::WitnessCellCapExceeded`] (the cells probed before
+/// one certifies, each at the box).
+///
+/// The others claim every member and hold it. [`ChartRegionError::SeamBranch`],
+/// [`ChartRegionError::CarrierTilt`] and a trim decided off its face are
+/// signs decided over the box. [`ChartRegionError::ChartDivergence`] and
+/// [`ChartRegionError::NonPlanarTrim`] ask kinds and exact points, and no
+/// split of a box makes an enclosure with width a point, and
+/// [`ChartRegionError::KindUnbuilt`] asks a kind. The rest read the
+/// body's structure alone.
 impl ray_walk::AttemptRefusal for ChartRegionError {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
-        ray_walk::ending_of(self.refusal())
+        match self {
+            Self::ArmUnbounded { .. }
+            | Self::EdgeScale
+            | Self::FaceUncovered(_)
+            | Self::WitnessCellCapExceeded { .. } => geom_core::k_stats::AttemptEnd::Unsettled,
+            Self::Escalated(_)
+            | Self::RayExhausted
+            | Self::TouchingBoundary
+            | Self::PeriodFold
+            | Self::DegenerateLoop { .. }
+            | Self::TrimOffFace { .. }
+            | Self::ChartDivergence { .. }
+            | Self::KindUnbuilt { .. }
+            | Self::NonPlanarTrim { .. }
+            | Self::SeamBranch
+            | Self::WitnessSegmentCapExceeded { .. }
+            | Self::NoOutline(_)
+            | Self::MissingCache { .. }
+            | Self::CarrierTilt
+            | Self::PendingFace { .. }
+            | Self::Corrupt
+            | Self::ShortLoop { .. } => ray_walk::ending_of(self.refusal()),
+        }
     }
 }
 
@@ -514,8 +559,8 @@ impl ChartRegionError {
     ///   where its read is at a pose (a band-decided zero).
     /// - A limit (row 2: a reading not built, or a bound on the work):
     ///   [`Self::ChartDivergence`], [`Self::NonPlanarTrim`],
-    ///   [`Self::ArmUnbounded`], [`Self::SeamBranch`], both witness caps
-    ///   and [`Self::FaceUncovered`] (no region read for a face).
+    ///   [`Self::ArmUnbounded`], [`Self::KindUnbuilt`], [`Self::SeamBranch`] and both witness
+    ///   caps.
     /// - A limit (row 1(b): a precision limit the model controls, which no
     ///   tolerance moves; its lever is the model's scale):
     ///   [`Self::EdgeScale`] (an edge length no ordinary number holds).
@@ -528,13 +573,13 @@ impl ChartRegionError {
     ///   [`Self::ShortLoop`], which mixes classes (a loop collapsed in its
     ///   structure beside a periodic wrap not built), since a ladder must
     ///   never read past what may be a fault.
+    /// - By its cause: [`Self::FaceUncovered`]
+    ///   ([`crate::cover::FaceUncovered::refusal`]).
     ///
     /// # Errors
     ///
     /// [`geom_core::ladder::Aborts`] for a refusal of the whole query.
-    pub(crate) const fn refusal(
-        &self,
-    ) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+    pub(crate) fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated(diag) => Ok(Refusal::Margin(*diag)),
@@ -551,11 +596,12 @@ impl ChartRegionError {
             Self::ChartDivergence { .. }
             | Self::NonPlanarTrim { .. }
             | Self::ArmUnbounded { .. }
+            | Self::KindUnbuilt { .. }
             | Self::SeamBranch
             | Self::WitnessSegmentCapExceeded { .. }
             | Self::WitnessCellCapExceeded { .. }
-            | Self::EdgeScale
-            | Self::FaceUncovered(_) => Ok(Refusal::Limit),
+            | Self::EdgeScale => Ok(Refusal::Limit),
+            Self::FaceUncovered(why) => why.refusal(),
             Self::NoOutline(_) => Ok(crate::live::LONE_LOOP_REFUSAL),
             Self::MissingCache { .. }
             | Self::CarrierTilt
@@ -624,6 +670,12 @@ impl ChartRegionError {
                  metred honestly — restrict the pair to a window clear of the chart's \
                  degeneracy (a pole, an apex, a fold), or read the pair on a chart that \
                  has one"
+            ),
+            Self::KindUnbuilt { kind } => write!(
+                f,
+                "chart-region: whether two faces on one {} overlap is not read yet; the faces \
+                 are valid",
+                kind.word()
             ),
             Self::SeamBranch => write!(
                 f,
@@ -3110,7 +3162,9 @@ fn certified_arms<T: Decide + Bounds>(
         }
         // Its `v` stretch varies with the latitude: no arm is built.
         Surface::Spheroid { .. } => {
-            return Err(ChartRegionError::ArmUnbounded { chart: "spheroid" });
+            return Err(ChartRegionError::KindUnbuilt {
+                kind: surface.kind(),
+            });
         }
         // The ring's two halves, decided positive past the band where
         // the torus was minted ([`geom::RingTorus`]): no gate asks again.
@@ -3310,8 +3364,20 @@ fn seam_gate<T: Decide + Bounds>(
     b: &FaceUv<T>,
     band: Band,
 ) -> Result<(), ChartRegionError> {
-    let Surface::Cylinder { radius, .. } = *surface else {
-        return Ok(()); // plane charts do not wrap; other kinds refused at the arm gate
+    let arm = match *surface {
+        Surface::Cylinder { radius, .. } => radius.get(),
+        // The farthest an excess over a turn reaches along the wall.
+        Surface::EllipticCylinder { section, .. } => section.greatest(),
+        // A plane's chart does not wrap, and the callers place no pair on
+        // the rest.
+        Surface::Plane { .. }
+        | Surface::Cone { .. }
+        | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Torus { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => return Ok(()),
     };
     let loops = [a, b].into_iter().flat_map(FaceUv::polygons);
     let Some(span) = Extent::hull(loops.flatten().map(|p| p.x)) else {
@@ -3319,7 +3385,7 @@ fn seam_gate<T: Decide + Bounds>(
     };
     // Over a turn: no common branch. A whole turn (the exact full-wrap
     // wall pair) and a short one proceed.
-    if seam_span_over(span, radius.get(), band)? {
+    if seam_span_over(span, arm, band)? {
         return Err(ChartRegionError::SeamBranch);
     }
     Ok(())
@@ -3587,7 +3653,7 @@ const ROWS: ParityRows<ChartRegionRead> = crate::rows::CHART_REGION;
 /// Ray-parity containment of `q` in the (CCW, metred) `poly`.
 ///
 /// The walk is [`crate::ray_walk`]'s, shared with the 3-D
-/// `point_in_vertex_polygon`; what this function owns is the 2-D frame, which
+/// `polygon_walk`; what this function owns is the 2-D frame, which
 /// needs no arm gate (see [`SCHEDULE_2D`]).
 ///
 /// # Rows (margins re-derived for chart space; all metres because the
@@ -4550,6 +4616,9 @@ mod tests {
                 half_edge: HalfEdgeKey::default(),
             },
             ChartRegionErrorKind::ArmUnbounded => ChartRegionError::ArmUnbounded { chart: "cone" },
+            ChartRegionErrorKind::KindUnbuilt => ChartRegionError::KindUnbuilt {
+                kind: geom::SurfaceKind::Spheroid,
+            },
             ChartRegionErrorKind::SeamBranch => ChartRegionError::SeamBranch,
             ChartRegionErrorKind::PeriodFold => ChartRegionError::PeriodFold,
             ChartRegionErrorKind::CarrierTilt => ChartRegionError::CarrierTilt,
@@ -4618,6 +4687,7 @@ mod tests {
                 ChartRegionErrorKind::ChartDivergence
                 | ChartRegionErrorKind::NonPlanarTrim
                 | ChartRegionErrorKind::ArmUnbounded
+                | ChartRegionErrorKind::KindUnbuilt
                 | ChartRegionErrorKind::SeamBranch
                 | ChartRegionErrorKind::WitnessSegmentCapExceeded
                 | ChartRegionErrorKind::WitnessCellCapExceeded
@@ -5541,6 +5611,13 @@ mod tests {
         }
     }
 
+    fn oval_surface(a: f64, b: f64) -> Surface<f64> {
+        Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+        }
+    }
+
     #[test]
     fn seam_branch_divergence_refuses_and_one_branch_passes() {
         let tau = core::f64::consts::TAU;
@@ -5548,9 +5625,11 @@ mod tests {
         // Loops a full period apart: different pinned branches.
         let a = uv(rect(0.0, 0.0, 1.0, 1.0), vec![]);
         let b = uv(rect(tau + 0.1, 0.0, tau + 1.0, 1.0), vec![]);
-        match seam_gate(&s, &a, &b, band()) {
-            Err(ChartRegionError::SeamBranch) => {}
-            other => panic!("branch-divergent pair must refuse, got {other:?}"),
+        for wall in [&s, &oval_surface(2.0, 0.5)] {
+            match seam_gate(wall, &a, &b, band()) {
+                Err(ChartRegionError::SeamBranch) => {}
+                other => panic!("branch-divergent pair must refuse, got {other:?}"),
+            }
         }
         // Same branch: passes.
         let c = uv(rect(2.0, 0.0, 3.0, 1.0), vec![]);
@@ -5954,6 +6033,14 @@ mod tests {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
+        // An elliptic wall's azimuth moves no slower than its shorter
+        // semi-axis, whichever that is.
+        for (a, b) in [(2.5, 0.25), (0.25, 2.5)] {
+            assert_eq!(
+                arm_values(certified_arms(&oval_surface(a, b), -1.0, 1.0, band())).unwrap(),
+                (0.25, 1.0)
+            );
+        }
         // A window clear of the poles certifies `r·cos v_max`.
         let (arm_u, arm_v) = arm_values(certified_arms(&sphere, -0.5, 0.5, band())).unwrap();
         assert!((arm_u - 0.5_f64.cos()).abs() < 1e-15, "got {arm_u}");
@@ -8016,6 +8103,49 @@ mod lane_rows {
             let said = shared_area(a, b, false, Some(&witness), band);
             assert_eq!(said, Err(ChartRegionError::EdgeScale));
         }
+    }
+
+    /// **A limit only an enclosure reaches is not every member's.** Over a
+    /// wide box of its place a trim's edge has no bounded length, and a
+    /// sphere's window reaches past the pole; over a piece of each box, the
+    /// length and the arm read. Each refusal ends an attempt unsettled, which
+    /// a smaller box may settle. Red where either says every member reads
+    /// nothing, on which the question's escalation would claim no subdivision
+    /// decides it.
+    #[test]
+    fn a_limit_an_enclosure_reaches_ends_unsettled() {
+        use crate::ray_walk::AttemptRefusal as _;
+        use geom_core::k_stats::AttemptEnd;
+        use geom_core::{Interval, Real as _};
+        let i = Interval::from_f64;
+        let lengths = |far: f64| {
+            let x = Interval::from_bounds(1.0, far);
+            edge_lengths(&[
+                Point2::new(i(0.0), i(0.0)),
+                Point2::new(x, i(0.0)),
+                Point2::new(x, i(1.0)),
+            ])
+        };
+        let scale = lengths(1e200).expect_err("no bounded length over the box");
+        assert_eq!(scale, ChartRegionError::EdgeScale);
+        assert_eq!(scale.ending(), AttemptEnd::Unsettled);
+        assert!(lengths(2.0).is_ok(), "a piece of the box reads");
+
+        let sphere: Surface<Interval> = Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::new(i(0.0), i(0.0), i(0.0)),
+                geom_core::Vec3::new(i(0.0), i(0.0), i(1.0)),
+                geom_core::Vec3::new(i(1.0), i(0.0), i(0.0)),
+            ),
+            radius: geom::Radius::fixture(i(2.0), Tol::witness()),
+        };
+        let band = Band::linear(Tol::witness()).unwrap();
+        let arms =
+            |top: f64| certified_arms(&sphere, i(0.0), Interval::from_bounds(1.0, top), band);
+        let pole = arms(1.6).expect_err("the box's window reaches past the pole");
+        assert_eq!(pole, ChartRegionError::ArmUnbounded { chart: "sphere" });
+        assert_eq!(pole.ending(), AttemptEnd::Unsettled);
+        assert!(arms(1.2).is_ok(), "a piece of the box reads");
     }
 
     fn scaled(corners: &[(f64, f64)]) -> ScaledFace<f64> {

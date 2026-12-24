@@ -302,7 +302,7 @@ impl<T: Real> VertexPoints<T> {
     /// The same table with every point moved by `f`, at this scalar: a
     /// carry, not a crossing. It takes any map of a point to a point at
     /// the same scalar; its one caller moves the table by a translation
-    /// (`topo`'s quadrature lane, `moved_point`).
+    /// ([`LoopEdge::carried`]).
     #[must_use]
     pub fn moved(&self, f: impl Fn(Point3<T>) -> Point3<T>) -> Self {
         VertexPoints(self.0.iter().map(|&p| f(p)).collect())
@@ -379,6 +379,40 @@ impl<T: Real> LoopEdge<T> {
         Self {
             lifted: Some(lifted),
             ..self
+        }
+    }
+}
+
+impl<T: Real> LoopEdge<T> {
+    /// **The edge carried by `−by`**, so a closed form read on it is read
+    /// about `by`: its carrier's centre or origin moved, a spline's
+    /// control net moved point for point (its net is stored Euclidean, so
+    /// a translation is the curve's image), and its loop's vertex points
+    /// with it.
+    #[must_use]
+    pub fn carried(&self, by: Point3<T>) -> Self {
+        let shift = |p: Point3<T>| Point3::origin() + (p - by);
+        let back = -(by - Point3::origin());
+        let carrier = match self.carrier.clone() {
+            Curve3::Line(geom::Line { origin, dir }) => Curve3::line(shift(origin), dir),
+            Curve3::Circle(c) => Curve3::Circle(c.placed(|f| f.translated(back))),
+            Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(back)),
+            Curve3::Spiric {
+                frame,
+                ring,
+                offset,
+            } => Curve3::Spiric {
+                frame: frame.with_origin(shift(frame.origin())),
+                ring,
+                offset,
+            },
+            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_points(shift))),
+            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_points(shift))),
+        };
+        Self {
+            carrier,
+            vertices: self.vertices.as_ref().map(|v| v.moved(shift)),
+            ..self.clone()
         }
     }
 }
@@ -504,6 +538,14 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     Unimplemented,
+    /// A face on an analytic kind whose area and volume no lane measures
+    /// yet ([`crate::unbuilt_kind`]). The face is valid.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    KindUnbuilt {
+        /// The surface's kind.
+        kind: geom::SurfaceKind,
+    },
     /// The boundary shape is outside the M2 iso-rectangle inventory:
     /// a carrier that is no rim or meridian of the face's chart (an
     /// ellipse, a tilted circle, a line off a ruling), a rim away from
@@ -926,6 +968,7 @@ impl PropsError {
         match self {
             Self::Escalated { cause, .. } => Ok(geom_core::ladder::Refusal::Margin(*cause)),
             Self::Unimplemented
+            | Self::KindUnbuilt { .. }
             | Self::NotIsoRectangle { .. }
             | Self::NotOneChartBranch { .. }
             | Self::QuadratureUnsupported { .. } => Ok(geom_core::ladder::Refusal::Limit),
@@ -965,6 +1008,12 @@ impl PropsError {
             Self::Unimplemented => f.write_str(
                 "no closed form here measures a NURBS or Approx carrier. Recourse: state the \
                  face on an analytic surface, where one is",
+            ),
+            Self::KindUnbuilt { kind } => write!(
+                f,
+                "a {} face's area and volume are not measured yet; the face is valid. {}",
+                kind.word(),
+                geom_core::NOT_YET_ENDING
             ),
             Self::NotIsoRectangle { what } => write!(
                 f,
@@ -1303,6 +1352,22 @@ pub fn plane_offset<T: Real>(anchor: &FaceAnchor<T>, origin: Point3<T>, normal: 
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// **Whether a spheroid is closed is not read as "no"**: its measures
+    /// are unbuilt, and the refusal names the kind.
+    #[test]
+    fn a_spheroids_closure_refuses_by_its_kind() {
+        let s = geom::Surface::Spheroid {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        assert!(matches!(
+            closed_surface(&s),
+            Err(PropsError::KindUnbuilt {
+                kind: geom::SurfaceKind::Spheroid
+            })
+        ));
+    }
 
     fn line_edge(a: Point3<f64>, b: Point3<f64>) -> LoopEdge<f64> {
         let d = b - a;

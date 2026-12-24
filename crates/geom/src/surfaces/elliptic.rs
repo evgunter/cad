@@ -111,6 +111,18 @@ impl<T: Real> SectionAxes<T> {
         self.least() * (self.least() / self.greatest())
     }
 
+    /// **A vector across the axis in the section's unit coordinates**: its
+    /// components along `frame`'s `u_ref` and `v_ref` over the semi-axes, in
+    /// which the section is the unit circle and the chart's `u` its polar
+    /// angle. `frame` is the wall's own.
+    #[must_use]
+    pub fn unit_of(self, frame: &Frame<T>, w: Vec3<T>) -> (T, T) {
+        (
+            w.dot(frame.u_ref()) / self.semi_u(),
+            w.dot(frame.v_ref()) / self.semi_v(),
+        )
+    }
+
     /// **These semi-axes at another scalar**, through a sealed lift.
     #[must_use]
     pub fn lifted<U: Real>(self, lift: &impl Lift<T, U>) -> SectionAxes<U> {
@@ -680,5 +692,39 @@ mod tests {
         }
         assert!((section.sharpest() - 0.25 / 1.3).abs() < 1e-15);
         assert_eq!((section.greatest(), section.least()), (1.3, 0.5));
+    }
+
+    /// **A developable kind's tangent plane is one along each ruling**, and
+    /// the four that say so are the four whose charts are ruled in `v`.
+    #[test]
+    fn a_developable_walls_normal_is_one_along_its_rulings() {
+        use crate::{HalfAngle, Radius, SurfaceKind};
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let tol = Tol::witness();
+        let ruled = [
+            Surface::Plane { frame },
+            Surface::Cylinder {
+                frame,
+                radius: Radius::fixture(1.0, tol),
+            },
+            Surface::EllipticCylinder {
+                frame,
+                section: SectionAxes::fixture(3.0, 0.3, tol),
+            },
+            Surface::Cone {
+                frame,
+                half_angle: HalfAngle::fixture(0.4),
+            },
+        ];
+        for s in &ruled {
+            for u in [0.0, 0.4, 2.0] {
+                let turn = s.normal(u, 0.5) - s.normal(u, 2.5);
+                assert!(turn.norm() < 1e-14, "{:?} at {u}", s.kind());
+            }
+        }
+        for kind in SurfaceKind::ALL {
+            let held = ruled.iter().any(|s| s.kind() == kind);
+            assert_eq!(kind.developable(), held, "{kind:?}");
+        }
     }
 }

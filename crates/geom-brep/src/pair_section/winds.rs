@@ -887,4 +887,23 @@ mod tests {
             "a refused side"
         );
     }
+
+    /// **A ring round an elliptic wall winds once about it**, and is
+    /// essential.
+    ///
+    /// Mutant: the kind left without a channel, on which nothing winds.
+    #[test]
+    fn a_ring_round_an_elliptic_wall_winds() {
+        let wall = Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        let ring = polygon(64, |s| {
+            Point3::new(2.0 * s.cos(), 0.5 * s.sin(), 0.1 * s.sin())
+        });
+        assert_eq!(
+            winding(&wall, &ring, (0.0, 1.0), &pieces(&ring, 1e-9)).map(Winding::essential),
+            Ok(true)
+        );
+    }
 }

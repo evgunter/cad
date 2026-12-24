@@ -15,7 +15,9 @@
 //! ([`super::cylinders`]), each a line over the span the region holds.
 //! A tangency is classification data: the touch point, or the tangent
 //! ruling cut by the region, with no carrier ([`NoCarrier::Tangent`]),
-//! and the row that decided it `Zero` among the section's verdicts.
+//! and the row that decided it `Zero` among the section's verdicts, the
+//! tangent ruling's only where the region reaches it
+//! (`where_reached`).
 
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Decided, MarginDiag, Real};
@@ -350,7 +352,9 @@ pub(super) fn sphere_sphere<T: Decide>(pose: SphereSpherePose<T>) -> PairSection
 
 /// **The plane × cylinder arm over its decided pose**, listed over the
 /// region: a loop clear of it is not listed, and each ruling is the
-/// span of its line the region holds, where it reaches it. A loop winds
+/// span of its line the region holds, where it reaches it. The tangent
+/// ruling's tangency is among the verdicts only where the region reaches
+/// the ruling ([`PairSection::decided`]). A loop winds
 /// about the wall and names no witness: it is cleared on the wall's
 /// face by its winding (W2), never by a point read in a face's trim
 /// (`work/inside/a-seamless-bands-trim-reads-a-point-inside-it-out.md`).
@@ -362,7 +366,12 @@ pub(super) fn plane_cylinder<T: Decide>(pose: PlaneCylinderPose<T>, band: Band) 
         PlaneCylinderSection::Empty => WallCut::Nothing,
     };
     let components = cut.components(pose.plane_first, pose.region, band);
-    let decided = pose.tangent.map(|(row, margin)| tangency(row, margin));
+    // The row decides `Zero` on the tangent ruling alone, its one
+    // component where the region reaches it.
+    let decided = super::where_reached(
+        pose.tangent.map(|(row, margin)| tangency(row, margin)),
+        !components.is_empty(),
+    );
     PairSection {
         lever: crate::uniform_curvature_arm(&pose.cylinder),
         pose: PairPose::PlaneCylinder(pose),
@@ -383,7 +392,10 @@ pub(super) fn plane_elliptic<T: Decide>(pose: PlaneEllipticPose<T>, band: Band) 
         PlaneEllipticSection::Empty => WallCut::Nothing,
     };
     let components = cut.components(pose.plane_first, pose.region, band);
-    let decided = pose.tangent.map(|(row, margin)| tangency(row, margin));
+    let decided = super::where_reached(
+        pose.tangent.map(|(row, margin)| tangency(row, margin)),
+        !components.is_empty(),
+    );
     let Surface::EllipticCylinder { section, .. } = pose.wall else {
         unreachable!("the pose holds an elliptic cylinder")
     };
@@ -724,6 +736,22 @@ mod rows {
                 );
             }
             other => panic!("the tilt reads in band across the region: {other:?}"),
+        }
+    }
+
+    /// **A plane and an elliptic wall read a direction's angle at the
+    /// wall's shorter semi-axis**, however long the other.
+    #[test]
+    fn a_plane_and_an_elliptic_wall_lever_at_the_shorter_semi_axis() {
+        for (a, b) in [(5.0, 0.5), (0.5, 5.0)] {
+            let wall = Surface::EllipticCylinder {
+                frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                section: geom::SectionAxes::fixture(a, b, Tol::witness()),
+            };
+            let cap = plane(Point3::new(0.0, 0.0, 0.2), Vec3::new(0.1, 0.2, 1.0));
+            let region = ExtentBall::fixture(Point3::origin(), 6.0);
+            let section = read(&cap, &wall, Some(region)).expect("a section");
+            assert_eq!(section.lever.length(), 0.5, "({a}, {b})");
         }
     }
 }

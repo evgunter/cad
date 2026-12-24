@@ -79,6 +79,8 @@ mod a_relation_the_file_band_reads_zero_is_snapped;
 mod a_retimed_straight_rim_imports_on_its_wall;
 #[path = "a_revolved_pole_or_apex_imports_as_built.rs"]
 mod a_revolved_pole_or_apex_imports_as_built;
+#[path = "a_ringed_curved_face_reads_back.rs"]
+mod a_ringed_curved_face_reads_back;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]
@@ -105,6 +107,8 @@ mod an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back;
 mod an_edge_is_read_on_its_description_whatever_recognition_says;
 #[path = "an_elliptic_cylinder_crosses_the_wire.rs"]
 mod an_elliptic_cylinder_crosses_the_wire;
+#[path = "an_elliptic_wall_is_read_where_a_round_one_is.rs"]
+mod an_elliptic_wall_is_read_where_a_round_one_is;
 #[path = "an_off_iso_line_on_a_spline_wall_imports_its_general_row.rs"]
 mod an_off_iso_line_on_a_spline_wall_imports_its_general_row;
 #[path = "an_open_arc_trims_inside_what_its_spline_covers.rs"]

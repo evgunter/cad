@@ -620,7 +620,7 @@ impl<'a> AnalyticRow<'a> {
                 cert::cert_cylinder(frame.origin(), frame.axis(), radius.get(), tri)
             }
             Surface::EllipticCylinder { frame, section } => {
-                cert::cert_elliptic_cylinder(&frame, (section.semi_u(), section.semi_v()), tri)
+                cert::cert_elliptic_cylinder(&frame, section, tri)
             }
             Surface::Sphere { frame, radius, .. } => {
                 cert::cert_sphere(frame.origin(), radius.get(), tri)
@@ -773,8 +773,8 @@ mod tests {
     use geom_core::{Point3, Vec3};
 
     /// **A spheroid has no analytic row**, so nothing reads a sphere's
-    /// sizing or sagitta off one: the face's row refuses its kind, and
-    /// the row constructor refuses it too.
+    /// sizing or sagitta off one: the face's route and its row refuse its
+    /// kind by name, and the row constructor has no row for it.
     #[test]
     fn a_spheroid_has_no_analytic_row() {
         let spheroid = Surface::Spheroid {
@@ -785,6 +785,24 @@ mod tests {
             AnalyticRow::new(&spheroid, 1.0),
             Err(crate::types::TessellateError::MissingEntity { .. })
         ));
+        // Each refuses on the kind alone, before it reads the body.
+        let body = topo::Body::<f64>::new();
+        let fk = topo::FaceKey::default();
+        let refused = |e: &crate::types::TessellateError| {
+            matches!(
+                e,
+                crate::types::TessellateError::UnsupportedSurface {
+                    face,
+                    kind: geom::SurfaceKind::Spheroid,
+                } if *face == fk
+            )
+        };
+        let row = AnalyticRow::of(&body, fk, &spheroid);
+        assert!(row.as_ref().is_err_and(refused), "{:?}", row.err());
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let (route, read) = crate::tessellate::route_of(&body, fk, &spheroid, band);
+        assert!(route.as_ref().is_err_and(refused), "{:?}", route.err());
+        assert!(read.is_none(), "no domain is read of it");
     }
 
     /// **Which chart axis is an angle, through the counts.** A whole turn
@@ -802,6 +820,14 @@ mod tests {
                 Surface::Cylinder {
                     frame: frame(),
                     radius: geom::Radius::fixture(1.0, tol),
+                },
+                (8, 1),
+            ),
+            (
+                "elliptic cylinder",
+                Surface::EllipticCylinder {
+                    frame: frame(),
+                    section: geom::SectionAxes::fixture(0.5, 1.0, tol),
                 },
                 (8, 1),
             ),
@@ -847,6 +873,36 @@ mod tests {
                 want,
                 "{what}: a whole turn on each axis"
             );
+        }
+    }
+
+    /// **An elliptic wall's step holds its sag to the target all round**: a
+    /// step of the anomaly about the flat side sags as the longer
+    /// semi-axis's circle does, and spends the target there.
+    ///
+    /// Mutant: the shorter semi-axis's step, ten times too wide a sag.
+    #[test]
+    fn an_elliptic_walls_step_holds_the_target_at_the_flat_side() {
+        let target = 1e-3;
+        for (a, b) in [(5.0, 0.5), (0.5, 5.0)] {
+            let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+            let section = geom::SectionAxes::fixture(a, b, geom_core::Tol::witness());
+            let wall = Surface::EllipticCylinder { frame, section };
+            let (step, along) = AnalyticRow::new(&wall, 1.0).unwrap().steps(target);
+            assert_eq!(along, f64::INFINITY);
+            let sag = |u: f64| {
+                let [p, q] = [u - 0.5 * step, u + 0.5 * step].map(|u| wall.eval(u, 0.0));
+                crate::cert::cert_elliptic_cylinder(
+                    &frame,
+                    section,
+                    [p, q, wall.eval(u - 0.5 * step, 1.0)],
+                )
+            };
+            let worst = (0..64)
+                .map(|i| sag(f64::from(i) * core::f64::consts::TAU / 64.0))
+                .fold(0.0, f64::max);
+            assert!(worst <= target * (1.0 + 1e-9), "({a}, {b}): {worst}");
+            assert!(worst >= 0.9 * target, "({a}, {b}): {worst} spends little");
         }
     }
 

@@ -39,8 +39,8 @@ where the stand-off itself reads Zero. Three sources:
   `|c₁ − c₂| + |A₁ − A₂| + |B₁ − B₂|` over the principal pairings alone,
   so a circle and an ellipse with nearly equal semi-axes, or two
   statements of one nearly round ellipse, were read at the turn between
-  their axes. **Closed** by LATHE's oblique-arcs lane: the pair turned to
-  the printed seam is a candidate too (`Conic::turned_to`; test
+  their axes. **Closed** in PR 10460: the turns that come nearest the
+  printed pair are candidates too (`Conic::turned_to`; test
   `a_nearly_round_ellipse_is_read_by_its_locus_whatever_its_axes`). The
   bound is still over the whole conic and not its trim.
 

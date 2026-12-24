@@ -780,6 +780,14 @@ fn read_stations<'a, T: Decide>(
     reach: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Vec<StationRead<'a, T>>, WedgeEscalation> {
+    for face in [walk.plus, walk.minus] {
+        if let Some(kind) = crate::unbuilt_kind(face.surface) {
+            return Err(WedgeEscalation::at(
+                WedgeRung::Kind(kind),
+                crate::dihedral_side::unread(WedgeRead::Arm, band),
+            ));
+        }
+    }
     let stations: Result<Vec<_>, WedgeEscalation> = walk
         .stations()
         .map(|(i, station)| {

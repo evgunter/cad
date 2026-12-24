@@ -87,9 +87,8 @@ pub(crate) fn principal_radius<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
 /// than the wall, so a turn that swings the whole wall clear would read as
 /// none, and at the flat side `1/b`, longer than the wall is wide.
 fn section_rate<T: Real>(frame: &geom::Frame<T>, section: geom::SectionAxes<T>, p: Point3<T>) -> T {
-    let q = p - frame.origin();
     let (a, b) = (section.semi_u(), section.semi_v());
-    let (x, y) = (q.dot(frame.u_ref()) / a, q.dot(frame.v_ref()) / b);
+    let (x, y) = section.unit_of(frame, p - frame.origin());
     ((a * y).powi(2) + (b * x).powi(2)).sqrt() / (x.powi(2) + y.powi(2)).sqrt()
 }
 
@@ -776,6 +775,42 @@ mod tests {
         for lo in [0.0, -1.0] {
             let got = cells.arm_outward([hull((0.0, 0.0)); 3], 0.0, hull((lo, 1.0)));
             assert_eq!(got, Err(crate::ChartArmRefusal::Unbounded), "from {lo}");
+        }
+    }
+
+    /// **An elliptic wall's arm at a point is its chart's rate there**, and
+    /// over a stretch the two semi-axes hold it from either side, each
+    /// attained: at the flat side the longer and at the sharp end the
+    /// shorter.
+    ///
+    /// Mutants: the point's distance from the axis for the rate; either
+    /// bound the other semi-axis.
+    #[test]
+    fn an_elliptic_walls_arm_is_its_charts_rate_between_the_semi_axes() {
+        for (a, b) in [(10.0, 1.0), (0.3, 3.0)] {
+            let wall = super::Surface::EllipticCylinder {
+                frame: geom::Frame::new(
+                    Point3::new(0.3, -0.2, 0.1),
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                ),
+                section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+            };
+            let ruling = Curve3::line(wall.eval(0.4, 0.0), geom_core::UnitVec3::exact_z());
+            let (lo, hi) = super::arms_along(&wall, &ruling, (0.0, 1.0)).expect("two arms");
+            let arms: Vec<f64> = (0..64)
+                .map(|i| {
+                    let u = f64::from(i) * core::f64::consts::TAU / 64.0;
+                    let arm = super::curvature_lever_arm(&wall, wall.eval(u, 0.7)).length();
+                    let rate = wall.deriv_u(u, 0.7).norm();
+                    assert!((arm - rate).abs() < 1e-12 * rate, "{arm} against {rate}");
+                    arm
+                })
+                .collect();
+            let least = arms.iter().copied().fold(f64::INFINITY, f64::min);
+            let most = arms.iter().copied().fold(0.0, f64::max);
+            assert!((lo.length() - least).abs() < 1e-12, "{lo:?}, {least}");
+            assert!((hi.length() - most).abs() < 1e-12, "{hi:?}, {most}");
         }
     }
 }

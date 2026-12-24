@@ -490,7 +490,7 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
     if !ruled(kinds)
         && !geom_brep::coaxial_tangent_kinds(kinds.0, kinds.1)
         && !crate::rim_wedge::rim_exists(a, fa, b, fb, band)
-            .map_err(|diag| BooleanError::coincidence(super::Coincide::Rim, read, diag))?
+            .map_err(|why| BooleanError::with_read(why, Some(read)))?
     {
         return Ok(None);
     }
@@ -503,14 +503,18 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
     }
 }
 
-/// Whether two carriers' kinds are the witness lane's line pairs: a
-/// plane and a cylinder, or two cylinders.
+/// Whether two carriers' kinds are the witness lane's line pairs
+/// ([`geom_brep::tangent_locus_kinds`]) and the Boolean's own: a pair with
+/// an elliptic cylinder, which it has no arm for, is glued nothing here and
+/// refused at its operand gate.
 fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
-    use geom::SurfaceKind::{Cylinder, Plane};
-    matches!(
-        kinds,
-        (Plane, Cylinder) | (Cylinder, Plane) | (Cylinder, Cylinder)
-    )
+    use geom::SurfaceKind::EllipticCylinder;
+    match geom_brep::tangent_locus_kinds(kinds.0, kinds.1) {
+        geom_brep::LocusKinds::ClosedForm => {
+            kinds.0 != EllipticCylinder && kinds.1 != EllipticCylinder
+        }
+        geom_brep::LocusKinds::NoLine | geom_brep::LocusKinds::Unread(_) => false,
+    }
 }
 
 /// **The cross pairs whose face boxes overlap**: each face of `a` against

@@ -37,11 +37,12 @@
 //!   the distance of every printed point from the built conic, over the
 //!   whole printed conic and so over its trim. The built circle's `A₂`
 //!   is the printed seam direction projected into its plane, at the
-//!   built radius; a built ellipse's is the best of its eight principal
-//!   pairings `(±a·u, ±b·v)`, `(±b·v, ±a·u)` and, wound either way, the
-//!   pair turned to the printed seam (`Conic::turned_to`), which is what
-//!   reads a nearly round ellipse: its principal directions mean little,
-//!   and two statements of one curve may name them apart. The frames'
+//!   built radius. A built ellipse's pair is the best of its principal
+//!   pairings `(±a·u, ±b·v)`, `(±b·v, ±a·u)` and of the turns
+//!   `(c·A₂ + s·B₂, ±(c·B₂ − s·A₂))`, `c² + s² = 1`, that come nearest
+//!   `(A₁, B₁)` in the least squares, one for each sense: two ellipses
+//!   near a circle can share a locus to within ε and have their axes
+//!   anywhere, so their axes say nothing of the distance. The frames'
 //!   `f64` closed forms are read as exact; the sums are outward.
 //!
 //! A built line is the infinite line: the trim is the vertices' to keep,
@@ -416,39 +417,19 @@ impl Conic {
         }
     }
 
-    /// **The semi-diameters turned to `seam`**: `(A·c + B·s, B·c − A·s)`,
-    /// the conjugate pair whose first is this conic's point at the
-    /// eccentric angle `seam` has in its frame, `(c, s)` that angle's
-    /// cosine and sine. Every turn of a conjugate pair traces the same
-    /// ellipse, so whichever angle is read the pair is this conic's, to the
-    /// rounding of `c² + s² = 1`. `None` where `seam` has no direction in
-    /// the plane.
-    fn turned_to(&self, seam: Vec3<f64>) -> Option<(Vec3<f64>, Vec3<f64>)> {
-        let (x, y) = (
-            seam.dot(self.a) / self.a.norm_squared(),
-            seam.dot(self.b) / self.b.norm_squared(),
-        );
-        let long = libm::hypot(x, y);
-        if !(long.is_finite() && long > 0.0) {
-            return None;
-        }
-        let (c, s) = (x / long, y / long);
-        Some((self.a * c + self.b * s, self.b * c - self.a * s))
-    }
-
     /// The bound of the module docs on how far `printed` stands from this
     /// (built) conic, over the least of this conic's reparameterizations
     /// read; `NaN` where none is read (a printed seam normal to a built
     /// circle's plane).
     fn bound_from(&self, printed: &Self) -> f64 {
         let centre = norm_sup(&sub(pt(printed.center), pt(self.center)));
-        let gap = |a: Vec3<f64>, b: Vec3<f64>| {
+        let gap = |a: [Interval; 3], b: [Interval; 3]| {
             geom_core::interval::add_up(
-                norm_sup(&sub(vc(printed.a), vc(a))),
-                norm_sup(&sub(vc(printed.b), vc(b))),
+                norm_sup(&sub(vc(printed.a), a)),
+                norm_sup(&sub(vc(printed.b), b)),
             )
         };
-        let pairs: Vec<(Vec3<f64>, Vec3<f64>)> = match self.radius {
+        let pairs: Vec<([Interval; 3], [Interval; 3])> = match self.radius {
             Some(radius) => {
                 let n = self.normal;
                 let seam = printed.a - n * printed.a.dot(n);
@@ -460,21 +441,24 @@ impl Conic {
                 } else {
                     1.0
                 };
-                vec![(u * radius, n.cross(u) * (radius * turn))]
+                vec![(vc(u * radius), vc(n.cross(u) * (radius * turn)))]
             }
             None => {
                 let (a, b) = (self.a, self.b);
-                let mut pairs = Vec::with_capacity(8);
+                let mut pairs = Vec::with_capacity(10);
                 for (x, y) in [(a, b), (b, a)] {
                     for sx in [1.0, -1.0] {
                         for sy in [1.0, -1.0] {
-                            pairs.push((x * sx, y * sy));
+                            pairs.push((vc(x * sx), vc(y * sy)));
                         }
                     }
                 }
-                if let Some((x, y)) = self.turned_to(printed.a) {
-                    pairs.extend([(x, y), (x, y * -1.0)]);
-                }
+                pairs.extend(
+                    [1.0, -1.0]
+                        .map(|sense| self.turned_to(printed, sense))
+                        .into_iter()
+                        .flatten(),
+                );
                 pairs
             }
         };
@@ -483,6 +467,26 @@ impl Conic {
             .map(|(a, b)| gap(a, b))
             .fold(f64::INFINITY, geom_core::interval::min_bound);
         geom_core::interval::add_up(centre, least)
+    }
+
+    /// This conic's conjugate semi-diameters turned to come nearest
+    /// `printed`'s in the least squares, `(c·A + s·B, σ(c·B − s·A))` for
+    /// the `sense` `σ`. The turn is chosen in `f64` and normalized outward,
+    /// so whichever turn it is, the pair encloses one of this conic's own.
+    /// `None` where every turn in that sense is as near, as of a circle's
+    /// against the other sense.
+    fn turned_to(&self, printed: &Self, sense: f64) -> Option<([Interval; 3], [Interval; 3])> {
+        let iv = Interval::point;
+        let along = printed.a.dot(self.a) + sense * printed.b.dot(self.b);
+        let across = printed.a.dot(self.b) - sense * printed.b.dot(self.a);
+        let size = (iv(along).sqr() + iv(across).sqr()).sqrt();
+        size.ends().filter(|size| size.lo() > 0.0)?;
+        let (c, s) = (iv(along) / size, iv(across) / size);
+        let (a, b) = (vc(self.a), vc(self.b));
+        Some((
+            [0, 1, 2].map(|i| c * a[i] + s * b[i]),
+            [0, 1, 2].map(|i| iv(sense) * (c * b[i] - s * a[i])),
+        ))
     }
 }
 

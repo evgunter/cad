@@ -15,9 +15,11 @@
 //!
 //! Each arm is the closed-form inverse of [`Surface::eval`] composed
 //! with the projection onto the surface: a point off the surface reads
-//! the coordinates of its foot, a spheroid's and an elliptic cylinder's excepted (below). With `w = p − anchor` and `(x, y, h)`
-//! its components along `u_ref`, `v_ref = axis × u_ref` and the axis
-//! (the plane's normal), `ρ = |(x, y)|`:
+//! the coordinates of its foot, a spheroid's and an elliptic
+//! cylinder's excepted (below). With
+//! `w = p − anchor` and `(x, y, h)` its components along `u_ref`,
+//! `v_ref = axis × u_ref` and the axis (the plane's normal),
+//! `ρ = |(x, y)|`:
 //!
 //! | arm | `u` | `v` |
 //! |---|---|---|
@@ -268,8 +270,8 @@ pub enum ChartAngle {
 
 impl ChartAngle {
     /// The window a point reading names this angle in (C4): the
-    /// latitude's for a sphere's or a spheroid's latitude, the sheet's for a spindle
-    /// sheet's tube angle, the angle window for the rest.
+    /// latitude's for a sphere's or a spheroid's latitude, the sheet's
+    /// for a spindle sheet's tube angle, the angle window for the rest.
     pub fn window(self) -> Window {
         match self {
             Self::Azimuth | Self::Tube => Window::Angle,

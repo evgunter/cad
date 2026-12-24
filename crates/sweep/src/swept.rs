@@ -330,6 +330,11 @@ pub(crate) fn sliver_text(
                 "{what} is neither a definite corner nor definitely smooth{at}: {source}"
             );
         }
+        WedgeRung::Kind(kind) => format!(
+            "how the faces at {what} meet, one of them on a {}, whose curvature the kernel does not \
+             yet read",
+            kind.word()
+        ),
         WedgeRung::Normal => format!("whether the spline face at {what} has one normal{at}"),
         WedgeRung::Image => format!(
             "where {what} lies on its spline face's chart{at}, which the kernel does not yet read"

@@ -72,6 +72,15 @@ pub enum OverlapRefusal {
         /// The face.
         face: FaceKey,
     },
+    /// A face lies on a kind whose normal at a point is not read yet, so
+    /// neither its sense nor its region is. An abort: no face of the pair
+    /// is read.
+    KindUnbuilt {
+        /// The face.
+        face: FaceKey,
+        /// Its surface's kind.
+        kind: geom::SurfaceKind,
+    },
     /// A face key that does not resolve in its body. An abort.
     StaleFace {
         /// The face.
@@ -210,6 +219,7 @@ impl OverlapRefusal {
         match self {
             Self::SplineCarrier { .. }
             | Self::StaleFace { .. }
+            | Self::KindUnbuilt { .. }
             | Self::OppositeSenses
             | Self::Senses(_) => Err(Aborts),
             Self::Placement(e) => e.refusal(),
@@ -230,6 +240,12 @@ impl OverlapRefusal {
             Self::SplineCarrier { face } => write!(
                 f,
                 "face {face} lies on a spline carrier, whose trim the overlap door does not read"
+            ),
+            Self::KindUnbuilt { kind, .. } => write!(
+                f,
+                "whether a {} face overlaps another is not read yet; the face is valid. {}",
+                kind.word(),
+                geom_core::NOT_YET_ENDING
             ),
             Self::StaleFace { face } => write!(f, "face {face} does not resolve"),
             Self::OppositeSenses => {
@@ -324,6 +340,9 @@ pub(crate) fn overlap_as<T: geom_brep::ScalarLanes>(
             geom::SurfaceKind::Nurbs | geom::SurfaceKind::Approx
         ) {
             return Err(OverlapRefusal::SplineCarrier { face });
+        }
+        if let Some(kind) = geom_brep::unbuilt_kind(f.expect_described()) {
+            return Err(OverlapRefusal::KindUnbuilt { face, kind });
         }
     }
     one_sense(a, (b, reversed), band)?;
@@ -443,12 +462,11 @@ fn loops<T: Decide>(
 fn edge_span<T: Decide>(
     body: &Body<T>,
     he: HalfEdgeKey,
-) -> Result<(&geom::Curve3<T>, (T, T)), OverlapRefusal> {
-    edge_record(body, he).map(|(curve, _)| curve)
+) -> Result<(geom::Curve3<T>, (T, T)), OverlapRefusal> {
+    let (curve, _) = edge_record(body, he)?;
+    let edge = half_edge(body, he)?.edge;
+    Ok(crate::straight_edge::carrier_read(body, edge, curve))
 }
-
-/// A certified carrier and its span.
-type CarrierSpan<'a, T> = (&'a geom::Curve3<T>, (T, T));
 
 /// Half-edge `he`, one of a face's loops ([`loops`]): a miss is a torn
 /// body ([`OverlapUnread::TornBoundary`]).
@@ -460,14 +478,14 @@ fn half_edge<T: Decide>(
         .ok_or(OverlapRefusal::Unread(OverlapUnread::TornBoundary))
 }
 
-/// The certified carrier and span of half-edge `he`'s edge, and the
-/// edge's record. A record that does not resolve past a resolved face is
-/// a torn body ([`OverlapUnread::TornBoundary`]); a curve with no
-/// certificate is [`OverlapUnread::UncertifiedEdge`].
+/// The certified curve of half-edge `he`'s edge, and the edge's record. A
+/// record that does not resolve past a resolved face is a torn body
+/// ([`OverlapUnread::TornBoundary`]); a curve with no certificate is
+/// [`OverlapUnread::UncertifiedEdge`].
 fn edge_record<T: Decide>(
     body: &Body<T>,
     he: HalfEdgeKey,
-) -> Result<(CarrierSpan<'_, T>, &crate::entity::Edge), OverlapRefusal> {
+) -> Result<(&geom_brep::EdgeCurve<T>, &crate::entity::Edge), OverlapRefusal> {
     let edge = body.linked_edge(
         half_edge(body, he)?.edge,
         crate::entity::EntityId::HalfEdge(he),
@@ -477,7 +495,7 @@ fn edge_record<T: Decide>(
         .curve()
         .certified()
         .ok_or(OverlapRefusal::Unread(OverlapUnread::UncertifiedEdge))?;
-    Ok(((curve.carrier(), curve.params()), edge.record()))
+    Ok((curve, edge.record()))
 }
 
 /// The corner of `face` at its vertex `v`: each, where its loops pass `v`
@@ -539,15 +557,20 @@ fn half_plane<T: Decide>(
     he: HalfEdgeKey,
     p: Point3<T>,
 ) -> Result<Corner<T>, OverlapRefusal> {
-    let ((carrier, (t0, t1)), edge) = edge_record(body, he)?;
+    let (curve, edge) = edge_record(body, he)?;
+    let key = half_edge(body, he)?.edge;
+    let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(body, key, curve);
     let forward = edge.he_plus == he;
     let t = carrier
         .param_near(p, geom::mid_param(t0, t1))
         .ok_or(OverlapRefusal::Unread(OverlapUnread::UnplacedParameter))?;
     let d = carrier.deriv(t);
-    let (u, speed) = (d.normalize(), geom::carrier_speed::speed_at_any(carrier, t));
+    let (u, speed) = (
+        d.normalize(),
+        geom::carrier_speed::speed_at_any(&carrier, t),
+    );
     let unit = geom_core::UnitVec3::squared(if forward { d } else { -d });
-    let bend = match carrier {
+    let bend = match &carrier {
         geom::Curve3::Line(_) => Some(Vec3::new(T::zero(), T::zero(), T::zero())),
         geom::Curve3::Circle { .. } | geom::Curve3::Ellipse { .. } => {
             let dd = carrier.deriv2(t);
@@ -558,9 +581,7 @@ fn half_plane<T: Decide>(
     // The piece from `p` to a vertex: the edge's start at `t0`, its end
     // at `t1`.
     let torn = || OverlapRefusal::Unread(OverlapUnread::TornBoundary);
-    let (v0, v1) = body
-        .edge_vertices(half_edge(body, he)?.edge)
-        .ok_or_else(torn)?;
+    let (v0, v1) = body.edge_vertices(key).ok_or_else(torn)?;
     let vertex = |v| {
         body.get_vertex(v)
             .and_then(|d| body.get_point(d.point))
@@ -569,7 +590,7 @@ fn half_plane<T: Decide>(
     };
     let ends = (vertex(v0)?, vertex(v1)?);
     // cover-reader: refuses — each half's reach from the overlap point is read as bounds, and the half-plane side decides only where both bounds agree; the margin is monotone in the arm, so a bigger cover only turns agreement into a straddle, which refuses
-    let reaches = crate::cover::halves_reach(carrier, (t, (t0, t1)), p, ends);
+    let reaches = crate::cover::halves_reach(&carrier, (t, (t0, t1)), p, ends);
     Ok(Leaving::halves(unit, bend, reaches, forward))
 }
 
@@ -703,7 +724,7 @@ fn edge_witness<T: geom_brep::ScalarLanes>(
     for cycle in loops(x)? {
         for he in cycle {
             let (carrier, (t0, t1)) = edge_span(x.0, he)?;
-            let span = Span::new(carrier, (t0, t1));
+            let span = Span::new(&carrier, (t0, t1));
             let located = boundary.located(&span, band);
             if let Some(fault) = located.fault() {
                 keep(OverlapRefusal::Meeting(fault))?;
