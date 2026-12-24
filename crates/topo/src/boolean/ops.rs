@@ -7473,7 +7473,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     #[cfg(feature = "door-tier3-meter")]
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
-    let (kinds, kept) = (refused_faces::kinds(&body), refused_body::kept(&body));
+    let kinds = refused_faces::kinds(&body);
     let finished = T::finish(
         crate::Built::of(body)
             .recording(held.contacts.clone())
@@ -7483,7 +7483,6 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     #[cfg(any(test, feature = "test-support"))]
     if let Err(findings) = &finished {
         refused_faces::note(&kinds, findings.as_slice());
-        refused_body::note(kept);
     }
     #[cfg(feature = "door-tier3-meter")]
     super::door_meter::note_gate(super::door_meter::GateReading::of(
@@ -7496,62 +7495,6 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     let finished = finished.map_err(BooleanError::result_refused)?;
     line?;
     Ok(finished)
-}
-
-/// **The body the result gate refused, for a row that asks for it**
-/// ([`or_refused_body`]). Nothing is kept outside that door.
-#[cfg(any(test, feature = "test-support"))]
-mod refused_body {
-    use crate::body::Body;
-    use core::any::Any;
-    use geom_core::Real;
-
-    std::thread_local! {
-        static ASKED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
-        static LAST: core::cell::RefCell<Option<Box<dyn Any>>> =
-            const { core::cell::RefCell::new(None) };
-    }
-
-    /// A copy of `body` before the gate takes it, where a row asked.
-    pub(super) fn kept<T: Real>(body: &Body<T>) -> Option<Body<T>> {
-        ASKED.get().then(|| body.clone())
-    }
-
-    /// The gate refused the body `kept` is a copy of.
-    pub(super) fn note<T: Real>(kept: Option<Body<T>>) {
-        if let Some(body) = kept {
-            LAST.with_borrow_mut(|last| *last = Some(Box::new(body)));
-        }
-    }
-
-    /// `op` run with its refused body kept.
-    pub(super) fn asked<R>(op: impl FnOnce() -> R) -> (R, Option<Box<dyn Any>>) {
-        LAST.with_borrow_mut(|last| *last = None);
-        ASKED.set(true);
-        let result = op();
-        ASKED.set(false);
-        (result, LAST.with_borrow_mut(Option::take))
-    }
-}
-
-/// **`op`'s result, or the body its gate refused** with the refusal: the
-/// surgery's whole result, its rows completed, as the finish was handed it.
-/// For a row that asks the embedding question of a body the at-rest gate
-/// refuses, and so no boolean returns. `None` where `op` refused before the
-/// gate, so there is no body.
-///
-/// # Errors
-///
-/// `op`'s own, with the body.
-#[cfg(any(test, feature = "test-support"))]
-pub fn or_refused_body<T: Real, R>(
-    op: impl FnOnce() -> Result<R, BooleanError>,
-) -> Result<R, (BooleanError, Option<Body<T>>)> {
-    let (result, last) = refused_body::asked(op);
-    result.map_err(|e| {
-        let body = last.and_then(|b| b.downcast::<Body<T>>().ok()).map(|b| *b);
-        (e, body)
-    })
 }
 
 /// **The face the result gate last refused a volume on, and its surface

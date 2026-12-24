@@ -5628,24 +5628,13 @@ fn built<T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>> + Real>(
     }
 }
 
-/// [`built`], or the body its at-rest gate refused for want of a certificate
-/// alone (`EmbeddingUncertified`), for a row that asks the question itself.
-/// Any other refusal fails the row.
-fn built_or_uncertified<T: Scalar>(
+/// [`built`], the operator's finish not asking the embedding question
+/// ([`topo::test_support::built_unasked`]).
+fn built_unasked<T: Scalar>(
     op: impl FnOnce() -> Result<topo::BooleanResult<T>, topo::BooleanError>,
 ) -> Body<T> {
-    match topo::boolean::or_refused_body::<T, _>(op) {
-        Ok(r) => built(Ok(r)).into_body(),
-        Err((topo::BooleanError::ResultInvalid { findings }, Some(body)))
-            if findings
-                .as_slice()
-                .iter()
-                .all(|f| matches!(f, topo::ValidationError::EmbeddingUncertified { .. })) =>
-        {
-            body
-        }
-        Err((e, _)) => panic!("the op builds: {e:?}"),
-    }
+    let body: Result<_, topo::BooleanError> = topo::test_support::built_unasked(|| Ok(built(op())));
+    body.expect("the op builds")
 }
 
 /// The radius-1 rod `prism_at` builds round the `z` axis over `z`: a
@@ -6075,8 +6064,8 @@ fn a_nodes_lens_is_parted_by_its_pencil() {
 /// own section with that plane, so the walls share one ellipse there and
 /// their second is no edge.
 ///
-/// Each is the operator's result whatever its at-rest gate says of its
-/// embedding ([`built_or_uncertified`]): the gate refuses one of them at
+/// Each is the operator's result with its finish not asking the embedding
+/// question ([`built_unasked`]), which the row does: the gate refuses one at
 /// `Interval`
 /// (`work/embedcorner/a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval.md`),
 /// which the row lists.
@@ -6122,19 +6111,19 @@ fn one_arc_node_bodies<T: Scalar>(r: f64, theta: f64) -> Vec<(&'static str, Body
     vec![
         (
             "the rod less the foot",
-            built_or_uncertified(|| topo::subtract(&whole, &foot, tol())),
+            built_unasked(|| topo::subtract(&whole, &foot, tol())),
         ),
         (
             "the half rod less the foot",
-            built_or_uncertified(|| topo::subtract(&half, &foot, tol())),
+            built_unasked(|| topo::subtract(&half, &foot, tol())),
         ),
         (
             "the mouth met with the rod",
-            built_or_uncertified(|| topo::intersect(&mouth, &whole, tol())),
+            built_unasked(|| topo::intersect(&mouth, &whole, tol())),
         ),
         (
             "the mouth met with the half rod",
-            built_or_uncertified(|| topo::intersect(&mouth, &half, tol())),
+            built_unasked(|| topo::intersect(&mouth, &half, tol())),
         ),
     ]
 }
