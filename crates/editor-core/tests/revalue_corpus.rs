@@ -1117,11 +1117,15 @@ rows! {
 /// Pinned red at the default ε. The arc-held ellipse's parameter is
 /// anchored at zero, so a `geom_core::PeriodRow::NearMark` reads a
 /// margin of exactly 0 at the nominal, and the apart move reads it one
-/// rounding positive (4.4e-16). It is a step off the record, so the builds
-/// take the same decisions past it. But they walk another copy of the
-/// period, and some 400 margins after it differ in their last bits, by 8.9e-16 at
-/// most, which the row cannot tell from a laundering. At 1e-6 and 1e-12 the
-/// move keeps the zero and the row holds
+/// rounding positive (4.4e-16). It is a question's step, so the builds take
+/// the same decisions past it. But they walk another copy of the period, and
+/// some 340 margins differ, which the row cannot tell from a laundering. All
+/// but two differ in their last bits, by 8.9e-16 at most. The two are one
+/// chord's arc in the splitter, half a turn long (`topo`'s `chord_join`, by
+/// `Period::run_from`): its end is as near its start one way as the other, so
+/// the margin is half a turn ahead in one build and half a turn behind in the
+/// other, and the run is half a turn in both. At 1e-6 and the least ε the
+/// nominal's zero is kept and the row holds
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
 #[test]
 fn revalue_cut_cylinder() {
