@@ -42642,6 +42642,39 @@ mod presentation_rows {
         assert_eq!(cubic_along_the_line(net, 0.05), Err(Declined::Always));
     }
 
+    /// **The next edge's end is held to the vertex on the chart, however near
+    /// a straight angle the corner is** ([`along_the_next_edge`]): the shared
+    /// curve leaves three degrees off the next edge's continuation, and the
+    /// next edge's end is known to a tenth of the band. In the frame, sheared
+    /// twenty to one, that end lies a few bands wide along either axis, at
+    /// every depth. Past half the band out the corner is not read. Red if the gap is
+    /// measured in the frame, or not at all.
+    #[test]
+    fn a_corner_near_a_straight_angle_holds_its_ends_together_on_the_chart() {
+        let eps = band().zero();
+        let read = |off: f64, wide: f64, h: f64| {
+            let mut other = segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0));
+            let known = |x: f64| Interval::from_bounds((x - wide) * eps, (x + wide) * eps);
+            let (dir, len) = geom_core::UnitVec3::chord(Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)));
+            let from = Point3::new(known(0.0), known(off), iv0(0.0));
+            other.arc = Some(run_edge((Curve3::line(from, dir), (iv0(0.0), len))));
+            let b = spline_corner(&[(1.0, 0.0), (1.5, 0.025), (2.0, 0.3)], other, Vec::new());
+            let (s, local) = (floor(), at_the_corner());
+            let piece = Piece {
+                u: (1.0 - h, 1.0 + h),
+                v: (-h, h),
+                ..piece_on(&s, &b, &local, 1)
+            };
+            along_the_next_edge(&piece, 0, 1, vertex(1), band()).map(|_| ())
+        };
+        for h in [1e-2, 1e-4] {
+            assert_eq!(read(0.0, 0.1, h), Ok(()), "a cell of {h}");
+            assert_eq!(read(0.4, 0.1, h), Ok(()), "off by less, a cell of {h}");
+            let far = read(1e3, 0.1, h);
+            assert_eq!(far, Err(Declined::Always), "far off, a cell of {h}");
+        }
+    }
+
     /// Whether a presentation's rectangle holds the chart point `(x, y)`.
     fn holds_point(q: &Presented<'_>, (x, y): (f64, f64)) -> bool {
         q.x.0 <= x && x <= q.x.1 && q.y.0 <= y && y <= q.y.1

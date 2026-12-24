@@ -55,6 +55,25 @@ fn a_drum_less_a_tilted_rod_through_its_rim() {
     );
 }
 
+/// **Two donuts joined, their axes 0.7 apart**: at two vertices each face's
+/// first reading runs on past the shared section edge, one at a straight
+/// angle and the other, along the join of its tube, at one of 163°. They are
+/// parted by the second's corner read up to the vertex, whose two edges' ends
+/// lie nearer than the frame sheared to that angle can tell.
+#[test]
+fn two_donuts_joined_at_a_tilt() {
+    let tol = Tol::witness();
+    let on = |c, axis| finished("a donut", donut(0.6, 0.2, c, axis), tol);
+    let upright = on(Vec3::new(0.0, 0.0, 0.0), Vec3::unit_y());
+    let (sin, cos) = 0.7_f64.sin_cos();
+    let tilted = on(Vec3::new(0.1, 0.35, 0.2), Vec3::new(0.0, cos, sin));
+    each_solid_is_embedded(
+        "two donuts joined",
+        topo::union(&upright, &tilted, tol),
+        tol,
+    );
+}
+
 /// **A drum with a ring about its axis across its slanted rim** needs a
 /// coarse cell's corner split: the cut plane's narrow corner, 18.8°, is read
 /// on no chart axis, and in columns along its next edge only in a cell small
