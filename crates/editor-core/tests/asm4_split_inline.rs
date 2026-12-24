@@ -1220,7 +1220,7 @@ fn split_name_refusals_fire_typed_and_name_their_subjects() {
 /// A's block, and A's block is named.
 #[test]
 fn a_reaching_name_names_the_earliest_node_outside_the_cut_in_document_order() {
-    use editor_core::{EntityKind, resolve::derivation_nodes};
+    use editor_core::{EntityKind, test_support::derivation_nodes};
     let doc = ProfileDoc::empty_derived("asm4-reach-earliest", Tol::witness());
     let (doc, a) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, b) = crate::blocks::block_on(doc, a, (0.5, 1.5), (0.25, 0.75), 0.25, 0.5);
@@ -1310,7 +1310,7 @@ fn fillet_of(doc: &ProfileDoc, cut: &BTreeSet<RecipeNodeId>) -> RecipeNodeId {
 /// deleted node that sorts first.
 #[test]
 fn a_reaching_name_names_a_live_node_before_a_deleted_one() {
-    use editor_core::{EntityKind, resolve::derivation_nodes};
+    use editor_core::{EntityKind, test_support::derivation_nodes};
     let doc = ProfileDoc::empty_derived("asm4-reach-deleted", Tol::witness());
     let (doc, a) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, b) = crate::blocks::block_on(doc, a, (0.5, 1.5), (0.25, 0.75), 0.25, 0.5);
