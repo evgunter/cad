@@ -53,9 +53,9 @@
 
 use geom::NurbsSurface;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{div_down, div_up, max_bound};
+use geom_core::interval::{certified_hi, div_down, div_up, max_bound};
 use geom_core::k_stats::decide;
-use geom_core::{Band, Bounds, CertifiedBounds, Interval, Margin, Point3, Sign};
+use geom_core::{Band, CertifiedBounds, Interval, Margin, Point3, Sign};
 
 use super::enclose::{ChartSpeeds, NurbsBoxes, UvWindow};
 use super::exhaust::UvRect;
@@ -76,6 +76,22 @@ use crate::nurbs_iso::{boundary_iso_u, boundary_iso_v};
 /// the type [`geom_core::period::domain_end`] answers with, under the
 /// name a chart's sides and corners use.
 pub use geom_core::period::DomainEnd as ChartEnd;
+
+geom_core::decisions! {
+    /// How a marched section stands to its domain's sides.
+    pub enum BoundaryRead {
+        /// A strip of a side stands off the partner.
+        Strip,
+        /// A side lies on the partner.
+        SideCoincidence,
+        /// A corner stands off the partner.
+        Corner,
+        /// The section crosses a side.
+        Crossing,
+        /// A point of a side is on the partner.
+        OnPartner,
+    }
+}
 
 /// A side of a NURBS wall's knot rectangle: the iso-line where `fixed`
 /// sits at its `end`.
@@ -447,7 +463,10 @@ impl Partner for &ImplicitForm {
         if !(g.is_finite() && g > 0.0) {
             return 0.0;
         }
-        div_down(inf, (Interval::point(speed) * Interval::point(g)).hi())
+        div_down(
+            inf,
+            certified_hi(Interval::point(speed) * Interval::point(g)),
+        )
     }
 
     fn settle(
@@ -789,7 +808,7 @@ impl<P: Partner> Pass<'_, P> {
                 let sine = self.partner.sine(self.boxes, strip, inf, speed.get());
                 // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
                 let margin = Margin::levered(sine, geom_core::Lever::unsourced(self.extent));
-                if let Some(verdict) = band_verdict("ssi_boundary_strip", margin, self.band) {
+                if let Some(verdict) = band_verdict(BoundaryRead::Strip, margin, self.band) {
                     return Err(SsiError::BoundaryTangent { side, verdict });
                 }
             }
@@ -822,8 +841,7 @@ impl<P: Partner> Pass<'_, P> {
         }
         if zero && covered {
             let margin = Margin::of(apart);
-            if let Some(verdict) = band_verdict("ssi_boundary_side_coincidence", margin, self.band)
-            {
+            if let Some(verdict) = band_verdict(BoundaryRead::SideCoincidence, margin, self.band) {
                 // Every rung's cover distance read past ε, so none decides
                 // Zero; a `Refused` verdict here is the decision and the
                 // cover disagreeing, a defect, still refused typed.
@@ -1109,11 +1127,11 @@ impl<P: Partner> Pass<'_, P> {
             }
             let (phi, metres) = self.corner_distance(corner);
             let margin = Margin::of(metres);
-            let zero = match decide("ssi_boundary_corner", margin, self.band) {
+            let zero = match decide(BoundaryRead::Corner, margin, self.band) {
                 Ok(Sign::Positive) => continue,
                 Ok(Sign::Zero | Sign::Negative) => true,
-                Err(cause) if cause.margin.is_invalid() => {
-                    return Err(TraceDecision::BoundarySection.escalated(cause));
+                Err(cause) if cause.source().margin.is_invalid() => {
+                    return Err(TraceDecision::BoundarySection.escalated(cause.erased()));
                 }
                 Err(_) => false,
             };
@@ -1173,6 +1191,7 @@ impl<P: Partner> Pass<'_, P> {
                 if !in_start {
                     // A root within the floor of a corner the plane is
                     // decided clear of: an ordinary crossing.
+                    // question-mark: not-a-search — every root is a branch's end, so each must cross.
                     super::section::decide_crossing(*root, self.extent, self.band)
                         .map_err(|e| e.on_side(*side))?;
                 }
