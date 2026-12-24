@@ -105,9 +105,13 @@ What this unit therefore also does:
 - **It gives `profile` its `geom-brep` dependency**, and measures what
   that costs `profile`'s build and its suite. The Layering row already
   says that `profile` reads through `geom-brep`'s curve-pair reading.
-- **It lowers a profile's `Segment` to `geom_brep::SketchSegment`** in one
-  function, for all three kinds, with the stored vertices verbatim. The
-  differential uses the same one. `SketchSpan::of` gains its ellipse arm.
+- **It lowers a classified segment to `geom_brep::curve_pair::SketchSpan`**
+  in one function (`crates/profile/src/meeting.rs`, `span`), for all three
+  kinds, with the stored vertices verbatim. The classified segment, and not
+  the table's `Segment`, because an ellipse arc flat to the band is a line
+  by then. The function is private to `profile`: the differential states
+  its spans itself, so that it does not take its lines and arcs through
+  the code that it checks. `SketchSpan` gains its ellipse arm.
 - **It says in one place which reader a pair goes to**, by its kinds, and
   the README marks the two readers *Not yet*, linked to
   `profile-validation-reads-its-pairs-through-the-plane-instance`.

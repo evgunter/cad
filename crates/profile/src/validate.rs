@@ -44,14 +44,16 @@
 //!    itself, never how far two adjacent segments run within ε of each
 //!    other past their joint: that neighbourhood is the joint's own,
 //!    and its extent is not a number any pass reads
-//!    (`[topology.census]`). An adjacent pair is read beyond the vertex
-//!    it shares — at a tangent cusp, by its far ends: within ε
-//!    refuses, in band escalates, definite validates however long the
-//!    stretch before it. Last, a loop of two or three segments is read
+//!    (`[topology.census]`). An adjacent pair of lines and circular arcs
+//!    is read beyond the vertex it shares — at a tangent cusp, by its far
+//!    ends: within ε refuses, in band escalates, definite validates
+//!    however long the stretch before it. A pair with an ellipse arc is
+//!    read whole, and excused only the meeting at the two ends that are
+//!    its shared vertex ([`seg::pair_fault`]). Last, a loop of two or three segments is read
 //!    across, since there every pair is adjacent and the place opposite a
 //!    segment may be in no pair's reading: a third corner within ε of the
 //!    segment opposite it is a touch, and two arcs whose middles
-//!    meet are an overlap. Whether a tangent cusp is a legal edge is the
+//!    meet are an overlap, an ellipse arc's among them. Whether a tangent cusp is a legal edge is the
 //!    sweep's second-order question, asked where it becomes one.
 //! 4. **Tangent joints** (D1's profile tangency) — every *joint*
 //!    (adjacent-segment junction at its shared vertex) is classified by
@@ -146,6 +148,7 @@
 //! | `Gate::ArcSpan` | chordal defect from apex | ×1/cos(θ/4) near full arcs |
 //! | `Gate::CarrierLineCircle` | r − |h| clearance | tangency: r·φ²/2 |
 //! | `Gate::CarrierCirclesIdentity` | d + |Δr| | direct |
+//! | `Gate::CarrierEllipsesIdentity` | how far a point of either ellipse can lie from the other (`geom::Conic::pairing_gap`), its rounding charged | direct |
 //! | `Gate::CarrierCirclesExternal` | d − (r₁+r₂) | direct |
 //! | `Gate::CarrierCirclesInternal` | d − |Δr| | direct |
 //! | `Gate::PathJunctionTurn` | sin φ · arm | the shorter of the two legs' arms, each a line's length, an arc's min(radius, chord), or an ellipse arc's min(conjugate semi-diameter at that end, chord) |
@@ -255,8 +258,7 @@ use geom::StoresFoot;
 
 use crate::meeting::{MEET_ENDING, PairUnread};
 use crate::seg::{
-    self, CKind, Consistency, PairOutcome, PairRefusal, Seg, SegIssue, SegKind, ShapeIssue,
-    build_loop_seg,
+    self, Consistency, PairFault, PairRefusal, Seg, SegIssue, SegKind, ShapeIssue, build_loop_seg,
 };
 use crate::structure::{
     CanonicalStructure, Decision, DecisionValue, LoopCanonical, SegmentShape, StructureRefusal,
@@ -662,9 +664,10 @@ pub enum ProfileError {
     },
     /// Whether two segments meet could not be decided: a reading of the
     /// kernel's planar curve-pair reader landed in the band or was
-    /// poisoned. [`Self::Escalated`] is the same of this crate's own
-    /// gates; no gate decided this one, so it names its reading alone
-    /// (`source`'s predicate).
+    /// poisoned. What it tells that [`Self::Escalated`] does not is whose
+    /// reading it was: that one names the [`Gate`] of this crate that was
+    /// undecided, and no gate is asked here, so `source` names the reader's
+    /// own predicate.
     MeetingUndecided {
         /// One segment of the pair.
         first: SegmentRef,
@@ -1064,7 +1067,7 @@ impl fmt::Display for ProfileError {
                 f,
                 "loop {against_loop} holds an ellipse arc, and the kernel does not yet read \
                  whether loop {loop_index} lies inside such a loop, so a valid profile refuses \
-                 here too. Recourse: use an ellipse only as a whole loop, alone in its profile"
+                 here too. Recourse: keep a loop with an ellipse arc alone in its profile"
             ),
             Self::NonSimple {
                 first,
@@ -2634,73 +2637,42 @@ pub(crate) fn judge_pair<T: StoresFoot>(
         loop_index: lj,
         segment_index: sj,
     };
-    let site = EscalationSite::SegmentPair(first, second);
-
     let ends = if li == lj {
         shared_ends(loop_segs[li].len(), si, sj)
     } else {
         &[]
     };
-    let shared: Vec<Point2<T>> = ends.iter().map(|e| e.point(&loop_segs[li][si])).collect();
-    let outcome = seg::pair_contacts(&loop_segs[li][si], &loop_segs[lj][sj], ends, band).map_err(
-        |refusal| match refusal {
-            PairRefusal::Escalated(source) => ProfileError::escalated(site, source),
-            PairRefusal::Undecided(source) => ProfileError::MeetingUndecided {
-                first,
-                second,
-                source,
-            },
-            PairRefusal::Unread(why) => ProfileError::MeetingUnread { first, second, why },
-        },
-    )?;
-    let contacts = match outcome {
-        PairOutcome::Overlap => {
-            return Err(ProfileError::NonSimple {
-                first,
-                second,
-                kind: ContactKind::Overlap,
-            });
+    let kind = match seg::pair_fault(&loop_segs[li][si], &loop_segs[lj][sj], ends, band)
+        .map_err(|refusal| unread_pair((first, second), refusal))?
+    {
+        None => return Ok(()),
+        Some(PairFault::Tangency) => {
+            return Err(ProfileError::TangentialContact { first, second });
         }
-        PairOutcome::Contacts(contacts) => contacts,
+        Some(PairFault::Overlap) => ContactKind::Overlap,
+        Some(PairFault::Crossing) => ContactKind::Crossing,
+        Some(PairFault::Touch) => ContactKind::Touch,
     };
-    for contact in contacts {
-        match contact.kind {
-            CKind::Crossing => {
-                return Err(ProfileError::NonSimple {
-                    first,
-                    second,
-                    kind: ContactKind::Crossing,
-                });
-            }
-            CKind::Tangency => {
-                return Err(ProfileError::TangentialContact { first, second });
-            }
-            CKind::SharedVertex => {}
-            CKind::Touch => {
-                let mut discounted = false;
-                for &v in &shared {
-                    // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
-                    match seg::coincident(Gate::ContactAtSharedVertex, contact.point, v, band)
-                        .map_err(|source| ProfileError::escalated(site, source))?
-                    {
-                        Sign::Zero => {
-                            discounted = true;
-                            break;
-                        }
-                        Sign::Positive | Sign::Negative => {}
-                    }
-                }
-                if !discounted {
-                    return Err(ProfileError::NonSimple {
-                        first,
-                        second,
-                        kind: ContactKind::Touch,
-                    });
-                }
-            }
+    Err(ProfileError::NonSimple {
+        first,
+        second,
+        kind,
+    })
+}
+
+/// A pair that was not read, as the profile's refusal.
+fn unread_pair((first, second): (SegmentRef, SegmentRef), refusal: PairRefusal) -> ProfileError {
+    match refusal {
+        PairRefusal::Escalated(source) => {
+            ProfileError::escalated(EscalationSite::SegmentPair(first, second), source)
         }
+        PairRefusal::Undecided(source) => ProfileError::MeetingUndecided {
+            first,
+            second,
+            source,
+        },
+        PairRefusal::Unread(why) => ProfileError::MeetingUnread { first, second, why },
     }
-    Ok(())
 }
 
 /// **The place opposite each segment of a loop of two or three**, read
@@ -2715,15 +2687,15 @@ pub(crate) fn judge_pair<T: StoresFoot>(
 /// neither pair need read, or the corner the two arcs of a two-vertex
 /// loop share. So the loop reads it: a third corner on the segment
 /// opposite is a touch, and where there is none, two arcs whose middles
-/// meet are an overlap ([`seg::arcs_lie_along`]). A pair the planar reader
-/// read needs neither: it reads every end of each against the other, and
-/// how the two run between them.
-fn judge_opposite<T: Decide>(
+/// meet are an overlap ([`seg::arcs_lie_along`]). The corner is read by the
+/// closed forms on a line or a circular arc, and on an ellipse arc by the
+/// planar reader.
+fn judge_opposite<T: StoresFoot>(
     segs: &[Seg<T>],
     loop_index: usize,
     band: Band,
 ) -> Result<(), ProfileError> {
-    let read = |si: usize, sj: usize, kind, met: Result<bool, Escalation>| {
+    let read = |si: usize, sj: usize, kind, met: Result<bool, PairRefusal>| {
         let at = |segment_index| SegmentRef {
             loop_index,
             segment_index,
@@ -2736,10 +2708,7 @@ fn judge_opposite<T: Decide>(
                 second,
                 kind,
             }),
-            Err(source) => Err(ProfileError::escalated(
-                EscalationSite::SegmentPair(first, second),
-                source,
-            )),
+            Err(refusal) => Err(unread_pair((first, second), refusal)),
         }
     };
     match segs {
@@ -2751,10 +2720,11 @@ fn judge_opposite<T: Decide>(
         ),
         [_, _, _] => (0..3).try_for_each(|si| {
             let leaving = (si + 2) % 3;
-            if seg::on_the_planar_reader(&segs[si], &segs[leaving]) {
-                return Ok(());
-            }
-            let corner = seg::touches(&segs[si], segs[leaving].a, band);
+            let third = segs[leaving].a;
+            let corner = match seg::Closed::of(&segs[si]) {
+                Some(host) => seg::touches(host, third, band).map_err(PairRefusal::Escalated),
+                None => crate::meeting::holds(&segs[si], third, band),
+            };
             read(si, leaving, ContactKind::Touch, corner)
         }),
         _ => Ok(()),

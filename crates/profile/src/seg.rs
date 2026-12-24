@@ -22,10 +22,10 @@
 //! carrier), or nothing. Ray casting ([`ray_crossings`]) reuses the same
 //! carrier closed forms for the containment forest's parity test.
 //!
-//! *Not yet*: a pair with an ellipse arc in it, and a ray against one,
-//! are read by neither; each answers that it is unbuilt
-//! ([`RayRefusal::EllipseUnbuilt`];
-//! `work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`).
+//! A pair with an ellipse arc in it is the planar reader's
+//! ([`pair_fault`]). *Not yet*: a ray against an ellipse arc is read by
+//! nothing, and answers that it is unbuilt
+//! ([`RayRefusal::EllipseUnbuilt`]).
 
 use crate::gate::{Escalation, Gate, check_unlogged};
 use geom_core::k_stats::{decide, decide_reported, straddle};
@@ -1876,9 +1876,6 @@ pub(crate) enum JointClass {
     /// The directions agree and no shared carrier was read: a tangent
     /// joint. Tangent lines and circles share exactly one point, and the
     /// shared vertex lies on both, so the tangency *is* at the joint.
-    /// *Not yet*: two arcs of one ellipse read this class too, and not
-    /// [`Self::SameCarrier`], since no reading compares two ellipses. No
-    /// validated loop holds two, their pair being unbuilt.
     Tangent,
     /// Distinct carriers meeting transversally (or, defensively, a
     /// definitely-negative clearance, unreachable for carriers sharing
@@ -2155,7 +2152,8 @@ fn heading_scale<T: Real>(s: &Seg<T>) -> T {
 /// carriers: line/line on `chord_side` of the next leg's far end
 /// against the arriving carrier (the shared vertex is on both, so
 /// identity ⟺ that end lies on it), arc/arc on
-/// `Gate::CarrierCirclesIdentity`. Every other joint is decided by its
+/// `Gate::CarrierCirclesIdentity`, and two ellipse arcs on
+/// `Gate::CarrierEllipsesIdentity`. Every other joint is decided by its
 /// turn ([`junction_turn`], `Gate::PathJunctionTurn`), because tangency is
 /// a fact about the directions: Zero ⇒ [`JointClass::Tangent`],
 /// definite ⇒ [`JointClass::Transversal`], in band or poisoned ⇒
@@ -2201,8 +2199,23 @@ pub(crate) fn joint_tangency<T: Decide>(
             }
         }
         (SegKind::Line, SegKind::Arc(_)) | (SegKind::Arc(_), SegKind::Line) => {}
-        // Decided by the turn, two arcs of one ellipse included
-        // ([`JointClass::Tangent`]).
+        (SegKind::Ellipse(_), SegKind::Ellipse(_)) => {
+            // Two with no decided frame are not compared: their pair
+            // refuses, and their joint is its turn's.
+            if let Some(gap) = crate::meeting::carriers_gap(prev, next) {
+                let same = decide_reported(Gate::CarrierEllipsesIdentity, Margin::of(gap), band)?;
+                if same.sign != Sign::Positive {
+                    return Ok(JointReading {
+                        class: JointClass::SameCarrier,
+                        gate: Gate::CarrierEllipsesIdentity,
+                        margin: gap,
+                        diag: same.margin,
+                        scale,
+                        resolution: ulp,
+                    });
+                }
+            }
+        }
         (SegKind::Ellipse(_), _) | (_, SegKind::Ellipse(_)) => {}
     }
     let arm = prev.arm(prev.b).min(next.arm(next.a));
@@ -2320,45 +2333,149 @@ pub(crate) enum PairRefusal {
     Unread(PairUnread),
 }
 
-/// **Which reader a pair goes to**, by its kinds: the planar reader
-/// ([`crate::meeting`]) where one is an ellipse arc, and the closed forms
-/// below for lines and circular arcs. *Not yet* one reader: the pairs
-/// below move onto it by
-/// `work/ovoid/profile-validation-reads-its-pairs-through-the-plane-instance.md`.
-pub(crate) fn on_the_planar_reader<T: Real>(s1: &Seg<T>, s2: &Seg<T>) -> bool {
-    [s1, s2]
-        .iter()
-        .any(|s| matches!(s.kind, SegKind::Ellipse(_)))
+/// **A line or a circular arc**, which the closed forms below read. An
+/// ellipse arc is none, so no arm of theirs has one to answer for.
+#[derive(Clone, Copy)]
+pub(crate) struct Closed<'a, T: Real> {
+    seg: &'a Seg<T>,
+    kind: ClosedKind<'a, T>,
 }
 
-/// Classifies every contact between two segments — the simplicity core.
-/// Dispatches on carrier kinds; all closed form. Errors are in-band /
-/// poisoned classifications, propagated for the caller to wrap (D4 ¶3).
-/// `shared` names the stored vertices the pair shares, each an end of
-/// both (an adjacent pair, `validate::judge_pair`): the planar reader
-/// reads them, and two lines the one a pair of them can share
-/// ([`line_line`]).
-pub(crate) fn pair_contacts<T: geom::StoresFoot>(
+/// A [`Closed`] segment's carrier.
+#[derive(Clone, Copy)]
+enum ClosedKind<'a, T: Real> {
+    Line,
+    Arc(&'a ArcGeom<T>),
+}
+
+impl<'a, T: Real> Closed<'a, T> {
+    /// `seg`, where it is a line or a circular arc.
+    pub(crate) fn of(seg: &'a Seg<T>) -> Option<Self> {
+        let kind = match &seg.kind {
+            SegKind::Line => ClosedKind::Line,
+            SegKind::Arc(g) => ClosedKind::Arc(g),
+            SegKind::Ellipse(_) => return None,
+        };
+        Some(Self { seg, kind })
+    }
+}
+
+impl<T: Real> core::ops::Deref for Closed<'_, T> {
+    type Target = Seg<T>;
+
+    fn deref(&self) -> &Seg<T> {
+        self.seg
+    }
+}
+
+/// How two segments of a profile meet where they may not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PairFault {
+    /// They share a run of positive length.
+    Overlap,
+    /// They cross.
+    Crossing,
+    /// They touch, both going on.
+    Tangency,
+    /// An end of one is on the other, at no vertex the two share.
+    Touch,
+}
+
+/// **How two segments break the profile's simplicity**, `None` where they
+/// meet at most at a vertex they share: the first contact that does.
+/// `shared` names the stored vertices the pair shares, each an end of both
+/// (an adjacent pair, `validate::judge_pair`).
+///
+/// **Which reader a pair goes to is by its kinds**: the planar reader
+/// ([`crate::meeting`]) where one is an ellipse arc, and the closed forms
+/// below for lines and circular arcs ([`Closed`]). *Not yet* one reader:
+/// the pairs below move onto it by
+/// `work/ovoid/profile-validation-reads-its-pairs-through-the-plane-instance.md`.
+/// Each says by its own rule that a contact is the shared vertex's: the
+/// planar reader by the names of the ends that meet, and the closed forms,
+/// whose contacts carry no name, by the contact's distance from it
+/// (`Gate::ContactAtSharedVertex`).
+pub(crate) fn pair_fault<T: geom::StoresFoot>(
     s1: &Seg<T>,
     s2: &Seg<T>,
     shared: &[SharedEnds],
     band: Band,
-) -> Result<PairOutcome<T>, PairRefusal> {
-    if on_the_planar_reader(s1, s2) {
-        return crate::meeting::contacts(s1, s2, shared, band);
+) -> Result<Option<PairFault>, PairRefusal> {
+    let (Some(c1), Some(c2)) = (Closed::of(s1), Closed::of(s2)) else {
+        return crate::meeting::fault(s1, s2, shared, band);
+    };
+    let contacts = match closed_contacts(c1, c2, shared, band).map_err(PairRefusal::Escalated)? {
+        PairOutcome::Overlap => return Ok(Some(PairFault::Overlap)),
+        PairOutcome::Contacts(contacts) => contacts,
+    };
+    let vertices: Vec<_> = shared.iter().map(|end| end.point(s1)).collect();
+    for contact in contacts {
+        match contact.kind {
+            CKind::Crossing => return Ok(Some(PairFault::Crossing)),
+            CKind::Tangency => return Ok(Some(PairFault::Tangency)),
+            CKind::SharedVertex => {}
+            CKind::Touch => {
+                let mut discounted = false;
+                for &v in &vertices {
+                    // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
+                    match coincident(Gate::ContactAtSharedVertex, contact.point, v, band)
+                        .map_err(PairRefusal::Escalated)?
+                    {
+                        Sign::Zero => {
+                            discounted = true;
+                            break;
+                        }
+                        Sign::Positive | Sign::Negative => {}
+                    }
+                }
+                if !discounted {
+                    return Ok(Some(PairFault::Touch));
+                }
+            }
+        }
     }
+    Ok(None)
+}
+
+/// Classifies every contact between two lines or circular arcs. Dispatches
+/// on carrier kinds; all closed form. Errors are in-band / poisoned
+/// classifications, propagated for the caller to wrap (D4 ¶3). `shared` is
+/// [`pair_fault`]'s: two lines read the one that a pair of them can share
+/// ([`line_line`]).
+fn closed_contacts<T: Decide>(
+    s1: Closed<'_, T>,
+    s2: Closed<'_, T>,
+    shared: &[SharedEnds],
+    band: Band,
+) -> Result<PairOutcome<T>, Escalation> {
     let one = match shared {
         [end] => Some(*end),
         _ => None,
     };
-    match (&s1.kind, &s2.kind) {
-        (SegKind::Line, SegKind::Line) => line_line(s1, s2, one, band),
-        (SegKind::Line, SegKind::Arc(g2)) => line_arc(s1, s2, g2, band),
-        (SegKind::Arc(g1), SegKind::Line) => line_arc(s2, s1, g1, band),
-        (SegKind::Arc(g1), SegKind::Arc(g2)) => arc_arc(s1, g1, s2, g2, band),
-        (SegKind::Ellipse(_), _) | (_, SegKind::Ellipse(_)) => ellipse_pair_reached(),
+    match (s1.kind, s2.kind) {
+        (ClosedKind::Line, ClosedKind::Line) => line_line(s1, s2, one, band),
+        (ClosedKind::Line, ClosedKind::Arc(g2)) => line_arc(s1, s2, g2, band),
+        (ClosedKind::Arc(g1), ClosedKind::Line) => line_arc(s2, s1, g1, band),
+        (ClosedKind::Arc(g1), ClosedKind::Arc(g2)) => arc_arc(s1, g1, s2, g2, band),
     }
-    .map_err(PairRefusal::Escalated)
+}
+
+/// [`closed_contacts`] of two segments a row built of lines and circular
+/// arcs.
+#[cfg(test)]
+pub(crate) fn pair_contacts<T: Decide>(
+    s1: &Seg<T>,
+    s2: &Seg<T>,
+    shared: &[SharedEnds],
+    band: Band,
+) -> Result<PairOutcome<T>, Escalation> {
+    closed_contacts(closed(s1), closed(s2), shared, band)
+}
+
+/// A segment a row built as a line or a circular arc.
+#[cfg(test)]
+fn closed<T: Real>(seg: &Seg<T>) -> Closed<'_, T> {
+    Closed::of(seg).unwrap_or_else(|| panic!("a line or a circular arc"))
 }
 
 /// Which ends of a pair are the one stored vertex an adjacent pair
@@ -2413,7 +2530,7 @@ impl PairEnd {
     }
 
     /// The segment whose carrier the end is read against: the other one.
-    fn host<'s, T: Real>(self, s1: &'s Seg<T>, s2: &'s Seg<T>) -> &'s Seg<T> {
+    fn host<'s, T: Real>(self, s1: Closed<'s, T>, s2: Closed<'s, T>) -> Closed<'s, T> {
         match self {
             Self::FirstStart | Self::FirstEnd => s2,
             Self::SecondStart | Self::SecondEnd => s1,
@@ -2587,12 +2704,12 @@ fn collinear_overlap<T: Decide>(
 /// vertex's offset and arc length from the chord it ends, which over a
 /// box carries the box on both factors and straddles the band.
 fn line_line<T: Decide>(
-    s1: &Seg<T>,
-    s2: &Seg<T>,
+    s1: Closed<'_, T>,
+    s2: Closed<'_, T>,
     shared: Option<SharedEnds>,
     band: Band,
 ) -> Result<PairOutcome<T>, Escalation> {
-    if shared.is_none() && gaps_apart(s1, s2, band) {
+    if shared.is_none() && gaps_apart(&s1, &s2, band) {
         return Ok(PairOutcome::Contacts(Vec::new()));
     }
     use PairEnd::{FirstEnd, FirstStart, SecondEnd, SecondStart};
@@ -2601,10 +2718,10 @@ fn line_line<T: Decide>(
         if is_shared(end) {
             Ok(Sign::Zero)
         } else {
-            chord_side(end.host(s1, s2), end.point(s1, s2), band).map(|(sign, _)| sign)
+            chord_side(&end.host(s1, s2), end.point(&s1, &s2), band).map(|(sign, _)| sign)
         }
     };
-    let shared_point = shared.map(|ends| ends.point(s1));
+    let shared_point = shared.map(|ends| ends.point(&s1));
     let on_1 = [side(SecondStart), side(SecondEnd)];
     let on_2 = [side(FirstStart), side(FirstEnd)];
     let separated = |pair: &[Result<Sign, Escalation>; 2]| {
@@ -2622,10 +2739,10 @@ fn line_line<T: Decide>(
     let collinear =
         |pair: &[Result<Sign, Escalation>; 2]| matches!(pair, [Ok(Sign::Zero), Ok(Sign::Zero)]);
     if collinear(&on_1) {
-        return collinear_overlap(s1, s2, shared_point, band);
+        return collinear_overlap(&s1, &s2, shared_point, band);
     }
     if collinear(&on_2) {
-        return collinear_overlap(s2, s1, shared_point, band);
+        return collinear_overlap(&s2, &s1, shared_point, band);
     }
     let sides = (|| Ok([on_1[0]?, on_1[1]?, on_2[0]?, on_2[1]?]))();
     let [o_c, o_d, o_a, o_b] = match sides {
@@ -2634,7 +2751,7 @@ fn line_line<T: Decide>(
         // is within the band: its only contact is the shared vertex.
         Err(_)
             if let Some(point) = shared_point
-                && touches_only_near_the_shared_end(s1, s2, band) =>
+                && touches_only_near_the_shared_end(&s1, &s2, band) =>
         {
             return Ok(PairOutcome::Contacts(vec![Contact {
                 point,
@@ -2672,7 +2789,7 @@ fn line_line<T: Decide>(
             (FirstStart, o_a),
             (FirstEnd, o_b),
         ] {
-            let point = end.point(s1, s2);
+            let point = end.point(&s1, &s2);
             if is_shared(end) {
                 contacts.push(Contact {
                     point,
@@ -2709,8 +2826,8 @@ fn line_line<T: Decide>(
 /// latter reads **`Gate::CircleFootPastSegment`** and
 /// **`Gate::CircleEndClear`**, in that order, only on that `Err`.
 fn line_arc<T: Decide>(
-    line: &Seg<T>,
-    arc: &Seg<T>,
+    line: Closed<'_, T>,
+    arc: Closed<'_, T>,
     g: &ArcGeom<T>,
     band: Band,
 ) -> Result<PairOutcome<T>, Escalation> {
@@ -2722,14 +2839,14 @@ fn line_arc<T: Decide>(
     let carriers = match decide(Gate::CarrierLineCircle, Margin::of(clearance), band) {
         Ok(sign) => sign,
         Err(_)
-            if arc_clear_of_carrier(line, arc, g, foot, band)
-                || segment_clear_of_circle(line, g, tc, band) =>
+            if arc_clear_of_carrier(&line, &arc, g, foot, band)
+                || segment_clear_of_circle(&line, g, tc, band) =>
         {
             return Ok(PairOutcome::Contacts(contacts));
         }
         Err(source) => return Err(source),
     };
-    let spans = |q| (line_span(line, q, band), arc_span(g, q, band));
+    let spans = |q| (line_span(&line, q, band), arc_span(g, q, band));
     match carriers {
         Sign::Negative => {}
         Sign::Zero => {
@@ -2963,9 +3080,9 @@ fn arc_clear_of_circle<T: Decide>(
 /// definitely positive with the relevant clearances pinned, so d is
 /// bounded away from zero there (documented per branch).
 fn arc_arc<T: Decide>(
-    s1: &Seg<T>,
+    s1: Closed<'_, T>,
     g1: &ArcGeom<T>,
-    s2: &Seg<T>,
+    s2: Closed<'_, T>,
     g2: &ArcGeom<T>,
     band: Band,
 ) -> Result<PairOutcome<T>, Escalation> {
@@ -3036,8 +3153,8 @@ fn arc_arc<T: Decide>(
             // was definite, so `d` is bounded away from zero.
             let clear = || {
                 let u = circles.direction();
-                arc_clear_of_circle(s1, g1, u, g2, band)
-                    || arc_clear_of_circle(s2, g2, -u, g1, band)
+                arc_clear_of_circle(&s1, g1, u, g2, band)
+                    || arc_clear_of_circle(&s2, g2, -u, g1, band)
             };
             let no_contact = || Ok(PairOutcome::Contacts(Vec::new()));
             let external = match decide(
@@ -3182,28 +3299,51 @@ fn arc_arc<T: Decide>(
 /// definitely apart from the other, so arcs within ε of each other
 /// throughout never read clear.
 ///
-/// This is [`touches`] with the span read before the circle.
-pub(crate) fn arcs_lie_along<T: Decide>(
+/// **On two circles** this is [`touches`] with the span read before the
+/// circle. **Where one is an ellipse arc** the planar reader reads the
+/// middle, and the gap may have more than one greatest place: it can close
+/// between a corner and a middle that stands clear, which is a meeting of
+/// the pair's own ([`pair_fault`]) and is not read here.
+pub(crate) fn arcs_lie_along<T: geom::StoresFoot>(
     first: &Seg<T>,
     second: &Seg<T>,
     band: Band,
-) -> Result<bool, Escalation> {
-    let (SegKind::Arc(host), SegKind::Arc(arc)) = (&first.kind, &second.kind) else {
+) -> Result<bool, PairRefusal> {
+    let (Some((turn, _)), Some((back, middle))) = (first.bowed(), second.bowed()) else {
         // They part by the arc's sagitta, which `Gate::SegmentStraightness`
-        // holds past the band. A pair with an ellipse arc is the planar
-        // reader's, which reads the whole of both.
+        // holds past the band.
         return Ok(false);
     };
-    let ArcSpan::Chord { apex: middle, .. } = arc.span else {
-        return Ok(false);
-    };
-    if host.turn == arc.turn {
+    if turn == back {
         return Ok(false);
     }
+    let (SegKind::Arc(host), SegKind::Arc(_)) = (&first.kind, &second.kind) else {
+        return crate::meeting::holds(first, middle, band);
+    };
     let held = joint(arc_span(host, radial_foot(host, middle), band), || {
         on_carrier(circle_side(host, middle, band))
-    })?;
-    Ok(held.is_some())
+    });
+    Ok(held.map_err(PairRefusal::Escalated)?.is_some())
+}
+
+impl<T: Decide> Seg<T> {
+    /// Which way an arc with two ends turns, and its middle: the point half
+    /// its sweep along. `None` for a line and a full turn.
+    fn bowed(&self) -> Option<(ArcSweep, Point2<T>)> {
+        match &self.kind {
+            SegKind::Arc(ArcGeom {
+                turn,
+                span: ArcSpan::Chord { apex, .. },
+                ..
+            }) => Some((*turn, *apex)),
+            SegKind::Ellipse(g) if !g.full_turn => {
+                let e = &g.ellipse;
+                let middle = e.phase_from(e.phase_at(self.a), T::from_f64(0.5));
+                Some((g.turn, e.on_phase(middle)))
+            }
+            SegKind::Line | SegKind::Arc(_) | SegKind::Ellipse(_) => None,
+        }
+    }
 }
 
 /// The two carriers as [`arc_arc`] and [`joint_tangency`] read them.
@@ -3239,7 +3379,7 @@ enum Settle {
 /// ([`end_in_stretch`]), and then the ends settle it as for a miss.
 fn candidates<T: Decide>(
     contacts: &mut Vec<Contact<T>>,
-    (s1, s2): (&Seg<T>, &Seg<T>),
+    (s1, s2): (Closed<'_, T>, Closed<'_, T>),
     points: &[Point2<T>],
     interior: CKind,
     spans: impl Fn(Point2<T>) -> (Result<Sign, Escalation>, Result<Sign, Escalation>),
@@ -3334,8 +3474,8 @@ fn candidates<T: Decide>(
 /// read: that neighbourhood is the joint's own, and its extent is not a
 /// number any pass reads (`[topology.census]`).
 fn end_in_stretch<T: Decide>(
-    seg: &Seg<T>,
-    other: &Seg<T>,
+    seg: Closed<'_, T>,
+    other: Closed<'_, T>,
     q: Point2<T>,
     rival: Option<&Point2<T>>,
     settle: Settle,
@@ -3376,21 +3516,16 @@ fn end_in_stretch<T: Decide>(
         }
 }
 
-/// The arm of a pair reading that no ellipse arc reaches:
-/// [`pair_contacts`] hands a pair holding one to the planar reader, and a
-/// loop read across (`validate::judge_opposite`) skips it, as that reader
-/// read each of its ends.
-fn ellipse_pair_reached() -> ! {
-    unreachable!("a pair with an ellipse arc is the planar reader's")
-}
-
 /// Which side of `host`'s carrier the point `p` lies on: `chord_side`
 /// for a line, `circle_side` for an arc.
-fn carrier_side<T: Decide>(host: &Seg<T>, p: Point2<T>, band: Band) -> Result<Sign, Escalation> {
-    match &host.kind {
-        SegKind::Line => chord_side(host, p, band).map(|(side, _)| side),
-        SegKind::Arc(g) => circle_side(g, p, band),
-        SegKind::Ellipse(_) => ellipse_pair_reached(),
+fn carrier_side<T: Decide>(
+    host: Closed<'_, T>,
+    p: Point2<T>,
+    band: Band,
+) -> Result<Sign, Escalation> {
+    match host.kind {
+        ClosedKind::Line => chord_side(&host, p, band).map(|(side, _)| side),
+        ClosedKind::Arc(g) => circle_side(g, p, band),
     }
 }
 
@@ -3422,8 +3557,8 @@ fn carrier_side<T: Decide>(host: &Seg<T>, p: Point2<T>, band: Band) -> Result<Si
 /// acceptance.
 fn end_touches<T: Decide>(
     contacts: &mut Vec<Contact<T>>,
-    s1: &Seg<T>,
-    s2: &Seg<T>,
+    s1: Closed<'_, T>,
+    s2: Closed<'_, T>,
     band: Band,
 ) -> Result<(), Escalation> {
     for (host, other) in [(s1, s2), (s2, s1)] {
@@ -3443,7 +3578,7 @@ fn end_touches<T: Decide>(
 /// host's carrier (`chord_side`, or `circle_side` for an arc), and the
 /// host's span holds its projection onto that carrier.
 pub(crate) fn touches<T: Decide>(
-    host: &Seg<T>,
+    host: Closed<'_, T>,
     p: Point2<T>,
     band: Band,
 ) -> Result<bool, Escalation> {
@@ -3457,15 +3592,14 @@ pub(crate) fn touches<T: Decide>(
 /// radial projection) is no touch, and only then does an in-band
 /// reading escalate.
 fn touches_from<T: Decide>(
-    host: &Seg<T>,
+    host: Closed<'_, T>,
     p: Point2<T>,
     side: Result<Sign, Escalation>,
     band: Band,
 ) -> Result<bool, Escalation> {
-    let held = || match &host.kind {
-        SegKind::Line => line_span(host, p, band),
-        SegKind::Arc(g) => arc_span(g, radial_foot(g, p), band),
-        SegKind::Ellipse(_) => ellipse_pair_reached(),
+    let held = || match host.kind {
+        ClosedKind::Line => line_span(&host, p, band),
+        ClosedKind::Arc(g) => arc_span(g, radial_foot(g, p), band),
     };
     Ok(joint(on_carrier(side), held)?.is_some())
 }
@@ -3639,8 +3773,12 @@ mod pair_contact_tests {
             let two = arc::<f64>((0.0, 0.0), 1.0 + gap * eps, turn, -turn, band);
             let read = |a, b| {
                 let bracket = geom_core::k_stats::Bracket::open();
-                let read = arcs_lie_along(a, b, band)
-                    .map_err(|e| e.source().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
+                let read = arcs_lie_along(a, b, band).map_err(|e| match e {
+                    PairRefusal::Escalated(e) => {
+                        e.source().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+                    }
+                    other => panic!("two circular arcs, refused by the planar reader: {other:?}"),
+                });
                 (read, bracket.finish().verdicts.len())
             };
             let first = read(&one, &two);
@@ -3841,7 +3979,7 @@ mod pair_contact_tests {
                 Ok(PairOutcome::Contacts(c)) if c.is_empty() => {}
                 Ok(PairOutcome::Contacts(c)) => panic!("{name}: {} contacts", c.len()),
                 Ok(PairOutcome::Overlap) => panic!("{name}: an overlap"),
-                Err(e) => panic!("{name}: escalated on {:?}", e.predicate()),
+                Err(e) => panic!("{name}: escalated on {:?}", e.source().predicate),
             }
         }
     }
@@ -4125,7 +4263,7 @@ mod pair_contact_tests {
             for shared in [&[][..], &[ends]] {
                 match pair_contacts(host, other, shared, band) {
                     Err(e) => assert_eq!(
-                        e.predicate(),
+                        e.source().predicate,
                         Some(Gate::CollinearOverlap.erased()),
                         "{shared:?}"
                     ),
@@ -4284,7 +4422,7 @@ mod pair_contact_tests {
         let SegKind::Arc(g) = &arc.kind else {
             panic!("the arc row is a line")
         };
-        match line_arc(line, arc, g, band) {
+        match line_arc(closed(line), closed(arc), g, band) {
             Ok(PairOutcome::Contacts(contacts)) => Ok(contacts.len()),
             Ok(PairOutcome::Overlap) => panic!("a line and an arc overlapped"),
             Err(source) => Err(source.source().predicate),
@@ -4295,7 +4433,7 @@ mod pair_contact_tests {
         let (SegKind::Arc(g1), SegKind::Arc(g2)) = (&s1.kind, &s2.kind) else {
             panic!("an arc x arc row holds a line")
         };
-        match arc_arc(s1, g1, s2, g2, band) {
+        match arc_arc(closed(s1), g1, closed(s2), g2, band) {
             Ok(PairOutcome::Contacts(contacts)) => Ok(contacts.len()),
             Ok(PairOutcome::Overlap) => panic!("two arcs on distinct carriers overlapped"),
             Err(source) => Err(source.source().predicate),
@@ -4531,7 +4669,7 @@ mod pair_contact_tests {
             let at = |angle: f64, r: f64| (r * angle.cos(), r * angle.sin());
             let mut wrong = Vec::new();
             let mut check = |name: String, host: &Seg<T>, p: (f64, f64), clear: bool| {
-                let got = touches(host, pt(p), band);
+                let got = touches(closed(host), pt(p), band);
                 if matches!(got, Ok(false)) != clear {
                     wrong.push(format!("{name}: clear {clear}, read {got:?}"));
                 }
@@ -4752,7 +4890,7 @@ mod pair_contact_tests {
                         Ok(PairOutcome::Overlap) => {
                             panic!("two arcs on distinct carriers overlapped")
                         }
-                        Err(refusal) => Err(refusal.predicate()),
+                        Err(refusal) => Err(refusal.source().predicate),
                     }
                 });
                 reads.push((format!("{name}{order}"), read));
@@ -4875,7 +5013,7 @@ mod pair_contact_tests {
                 Ok(contacts.into_iter().map(|c| (c.kind, c.point)).collect())
             }
             Ok(PairOutcome::Overlap) => panic!("two arcs on distinct carriers overlapped"),
-            Err(refusal) => Err(refusal.predicate()),
+            Err(refusal) => Err(refusal.source().predicate),
         }
     }
 
@@ -4991,7 +5129,7 @@ mod pair_contact_tests {
         );
         assert!(
             matches!(
-                arc_arc(&first, g1, &second, g2, band),
+                arc_arc(closed(&first), g1, closed(&second), g2, band),
                 Ok(PairOutcome::Overlap)
             ),
             "an end strictly inside the other span is an overlap"
@@ -5028,6 +5166,33 @@ mod ellipse_seg_tests {
             band(),
         )
         .unwrap_or_else(|e| panic!("({semi_u}, {semi_v}): {}", e.gate().key()))
+    }
+
+    /// The straight segment from `a` to `b`.
+    fn line(a: Point2<f64>, b: Point2<f64>) -> Seg<f64> {
+        build_seg(a, b, Segment::Line, Consistency::Decide, band())
+            .unwrap_or_else(|e| panic!("line: {}", e.gate().key()))
+    }
+
+    /// **A meeting is excused by the names of the ends that meet**: where
+    /// both are the vertex the pair shares, and not where the pair shares
+    /// none, or the other one, or where one end alone is there.
+    #[test]
+    fn a_meeting_is_excused_only_at_the_named_ends() {
+        let host = arc((2.0, 1.0), 0.0, 1.0);
+        let out = host.b + (host.b - Point2::new(0.0, 0.0));
+        let leaving = line(host.b, out);
+        let read = |leg: &Seg<f64>, shared: &[SharedEnds]| {
+            pair_fault(&host, leg, shared, band()).unwrap_or_else(|e| panic!("{shared:?}: {e:?}"))
+        };
+        let (named, other) = (SharedEnds::EndToStart, SharedEnds::StartToEnd);
+        assert_eq!(read(&leaving, &[named]), None);
+        assert_eq!(read(&leaving, &[named, other]), None);
+        assert_eq!(read(&leaving, &[]), Some(PairFault::Touch));
+        assert_eq!(read(&leaving, &[other]), Some(PairFault::Touch));
+        // The arc's end inside the leg, whose own start is off the arc.
+        let past = line(host.b.mid(Point2::new(0.0, 0.0)), out);
+        assert_eq!(read(&past, &[named]), Some(PairFault::Touch));
     }
 
     /// **The lever at an ellipse end is the leg's speed there**, whichever

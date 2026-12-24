@@ -9,15 +9,16 @@ use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use geom::StoresFoot;
 use geom_core::sym::{self, Sym, SymBudget};
-use geom_core::{Arc2, Ellipse2, Interval, Point2, Tol, UnitVec2};
+use geom_core::{Arc2, Ellipse2, Interval, Point2, Tol, UnitVec2, Vec2};
 use profile::{
-    ContactKind, Profile, ProfileError, ProfileLoop, RawLoop, Segment, SegmentKind, SketchPlane,
+    ContactKind, JointCarriers, PairUnread, Profile, ProfileError, ProfileLoop, RawLoop, Segment,
+    SegmentKind, SketchPlane,
 };
 
 type Outcome = Result<(), ProfileError>;
 
-/// `lp` with each number stated at `T`. Every ellipse here has its
-/// principal direction along x, which is exact at every scalar.
+/// `lp` with each number stated at `T`. An ellipse whose principal direction
+/// is along x has it exact at every scalar.
 fn stated<T: StoresFoot>(lp: &ProfileLoop<f64>) -> ProfileLoop<T> {
     let f = T::from_f64;
     let pt = |q: Point2<f64>| Point2::new(f(q.x), f(q.y));
@@ -31,7 +32,11 @@ fn stated<T: StoresFoot>(lp: &ProfileLoop<f64>) -> ProfileLoop<T> {
             }),
             Segment::Ellipse(e) => Segment::Ellipse(Ellipse2 {
                 centre: pt(e.centre),
-                principal: UnitVec2::exact_x(),
+                principal: if e.principal.get().y == 0.0 {
+                    UnitVec2::exact_x()
+                } else {
+                    UnitVec2::normalized(Vec2::new(f(e.principal.get().x), f(e.principal.get().y)))
+                },
                 semi_u: f(e.semi_u),
                 semi_v: f(e.semi_v),
                 sweep: f(e.sweep),
@@ -83,8 +88,14 @@ fn at(e: Ellipse2<f64>, phase: f64) -> Point2<f64> {
     e.on_phase(UnitVec2::of_angle(phase))
 }
 
+/// The whole ellipse, stored at its vertex of phase `phase`.
+fn whole_from(e: Ellipse2<f64>, phase: f64) -> ProfileLoop<f64> {
+    RawLoop::new([(at(e, phase), Segment::Ellipse(Ellipse2 { sweep: TAU, ..e }))])
+}
+
+/// The whole ellipse, its vertex away from where any row's meeting is.
 fn whole(e: Ellipse2<f64>) -> ProfileLoop<f64> {
-    RawLoop::new([(at(e, 0.3), Segment::Ellipse(Ellipse2 { sweep: TAU, ..e }))])
+    whole_from(e, 0.3)
 }
 
 fn circle(c: (f64, f64), radius: f64) -> ProfileLoop<f64> {
@@ -140,6 +151,16 @@ fn others() -> Vec<(&'static str, ProfileLoop<f64>, Say)> {
         ("circle touching", circle((3.0, 0.0), 1.0), Say::Tangency),
         ("circle clear", circle((4.0, 0.0), 1.0), Say::Clear),
         ("circle on its centre", circle((0.0, 0.0), 0.5), Say::Clear),
+        (
+            "circle nearly on its centre, across",
+            circle((0.02, 0.01), 1.5),
+            Say::Crossing,
+        ),
+        (
+            "circle nearly on its centre, inside",
+            circle((0.02, 0.01), 0.95),
+            Say::Clear,
+        ),
         (
             "ellipse across",
             oval((0.5, 0.25), (1.0, 2.0)),
@@ -271,19 +292,69 @@ fn an_ellipse_arc_a_sliver_short_of_a_turn_validates() {
     }
 }
 
-/// **A clearance in the band escalates, and says which two segments.**
+/// **A clearance in the band escalates, and says which two segments**,
+/// whether the other is a line, a circle or an ellipse.
 #[test]
 fn a_clearance_in_the_band_is_undecided() {
-    let tol = Tol::witness();
-    let between = 0.5 * (1.0 + tol.k()) * tol.eps();
-    let e = ellipse((0.0, 0.0), (2.0, 1.0), TAU);
-    for (lane, got) in numeric_lanes(&[whole(e), above(1.0 + between)]) {
-        let Err(refused @ ProfileError::MeetingUndecided { first, second, .. }) = &got else {
-            panic!("{lane}: {got:?}");
-        };
-        assert_eq!((first.loop_index, second.loop_index), (0, 1), "{lane}");
-        let text = refused.to_string();
-        assert!(text.contains("meet is undecided"), "{lane}: {text}");
+    let gap = in_the_gap();
+    for (name, other) in [
+        ("line", above(1.0 + gap)),
+        ("circle", circle((0.0, 1.5 + gap), 0.5)),
+        ("ellipse", whole(ellipse((0.0, 1.5 + gap), (1.0, 0.5), TAU))),
+    ] {
+        for (lane, got) in numeric_lanes(&[whole(host()), other]) {
+            let Err(refused @ ProfileError::MeetingUndecided { first, second, .. }) = &got else {
+                panic!("{name}, {lane}: {got:?}");
+            };
+            assert_eq!(
+                (first.loop_index, second.loop_index),
+                (0, 1),
+                "{name}, {lane}"
+            );
+            let text = refused.to_string();
+            assert!(text.contains("meet is undecided"), "{name}, {lane}: {text}");
+        }
+    }
+}
+
+/// **A run that was found overlaps, whatever else was not decided**: two
+/// arcs of one ellipse that share a run and part in the band, at the far
+/// ends of a second run or at the ends of the one.
+#[test]
+fn a_decided_run_outranks_an_end_in_the_band() {
+    let eps = Tol::witness().eps();
+    let part = |semi, from: f64, to: f64| {
+        let e = ellipse((0.0, 0.0), semi, to - from);
+        RawLoop::new([
+            (at(e, from), Segment::Ellipse(e)),
+            (at(e, to), Segment::Line),
+        ])
+    };
+    let speed = (4.0 * 0.4_f64.sin().powi(2) + 0.4_f64.cos().powi(2)).sqrt();
+    let round = [
+        part((2.0, 1.0), 0.4, 4.0),
+        part((2.0, 1.0), 3.5, TAU + 0.4 + in_the_gap() / speed),
+    ];
+    let within = |semi, from: f64, to: f64, by: (f64, f64)| {
+        [
+            part(semi, from, to),
+            part(semi, from + by.0 * eps, to + by.1 * eps),
+        ]
+    };
+    for (name, loops) in [
+        ("round", round),
+        (
+            "short at its end",
+            within((1.0, 1.8271), 2.1586, 6.9976, (2.28, -13.18)),
+        ),
+        (
+            "long at its end",
+            within((1.0, 1.8248), 6.0281, 6.9365, (1.91, 12.82)),
+        ),
+    ] {
+        for (lane, got) in numeric_lanes(&loops) {
+            assert_eq!(said(&got), Some(Say::Overlap), "{name}, {lane}: {got:?}");
+        }
     }
 }
 
@@ -322,54 +393,65 @@ fn a_crossing_at_a_whole_ellipses_vertex_is_a_crossing() {
         (p(1.0, 5.0), Segment::Line),
         (p(3.0, 5.0), Segment::Line),
     ]);
-    // The circle's own vertex is the ellipse's too.
+    // Each whole curve is stored at (2, 0), where the others cross it.
+    let v = p(2.0, 0.0);
+    let vertex = |lp: &ProfileLoop<f64>| lp.vertices()[0];
     let round = Arc2 {
         centre: p(2.5, 0.5),
         radius: 0.5_f64.sqrt(),
         sweep: TAU,
     };
+    // `v` is its point at the angle of 0.8 and 0.6, where its tangent is
+    // not the 2:1's.
+    let tilted = ellipse((2.0 - 1.25 * 0.8, -0.75 * 0.6), (1.25, 0.75), TAU);
+    let from_v = |lp: ProfileLoop<f64>| {
+        assert!((vertex(&lp) - v).norm() < 1e-15, "{:?}", vertex(&lp));
+        lp
+    };
+    let host = from_v(whole_from(host(), 0.0));
     for (name, other) in [
         ("line", across),
-        ("circle", RawLoop::new([(p(2.0, 0.0), Segment::Arc(round))])),
-        ("ellipse", whole(ellipse((1.0, 0.0), (1.0, 2.0), TAU))),
+        ("circle", from_v(RawLoop::new([(v, Segment::Arc(round))]))),
+        ("ellipse", from_v(whole_from(tilted, 0.6_f64.atan2(0.8)))),
     ] {
-        for (lane, got) in numeric_lanes(&[whole(host()), other]) {
+        for (lane, got) in numeric_lanes(&[host.clone(), other]) {
             assert_eq!(said(&got), Some(Say::Crossing), "{name}, {lane}: {got:?}");
         }
     }
 }
 
-/// **A shallow crossing is never called clear**: two curves that dip a few
-/// bands into one another cross, or how they meet is said not to be read,
-/// which is no verdict on the profile.
+/// **A shallow crossing is never called clear**: two curves that dip into
+/// one another cross from 50ε deep, and at 12ε a line does, while of two
+/// curved ones it is said that how they meet was not read, which is no
+/// verdict on the profile. An `Interval`'s own width may leave any of them
+/// undecided.
 #[test]
 fn a_shallow_crossing_is_never_clear() {
     let eps = Tol::witness().eps();
-    let mut unread = 0;
-    for deep in [12.0, 50.0, 1e3].map(|k| k * eps) {
+    for deep in [12.0, 50.0, 1e3] {
+        let dip = 0.5 + 1.0 - deep * eps;
         for (name, other) in [
-            ("line", above(1.0 - deep)),
-            ("circle", circle((0.0, 1.5 - deep), 0.5)),
-            (
-                "ellipse",
-                whole(ellipse((0.0, 1.5 - deep), (1.0, 0.5), TAU)),
-            ),
+            ("line", above(1.0 - deep * eps)),
+            ("circle", circle((0.0, dip), 0.5)),
+            ("ellipse", whole(ellipse((0.0, dip), (1.0, 0.5), TAU))),
         ] {
+            let read = name == "line" || deep > 12.0;
             for (lane, got) in numeric_lanes(&[whole(host()), other]) {
-                let what = format!("{name}, {deep:e} deep, {lane}");
+                let what = format!("{name}, {deep}ε deep, {lane}: {got:?}");
                 match &got {
-                    Err(refused @ ProfileError::MeetingUnread { .. }) => {
-                        unread += 1;
+                    Err(refused @ ProfileError::MeetingUnread { why, .. }) => {
+                        assert!(!read && matches!(why, PairUnread::Reading(_)), "{what}");
                         let text = refused.to_string();
                         assert!(text.contains("says nothing about the profile"), "{text}");
                     }
-                    Err(ProfileError::MeetingUndecided { .. }) => {}
-                    _ => assert_eq!(said(&got), Some(Say::Crossing), "{what}: {got:?}"),
+                    Err(ProfileError::MeetingUndecided { .. }) => {
+                        assert_eq!(lane, "Interval", "{what}");
+                    }
+                    _ => assert!(read && said(&got) == Some(Say::Crossing), "{what}"),
                 }
             }
         }
     }
-    assert!(unread > 0);
 }
 
 /// **A half-oval whose height runs over a range validates over the whole of
@@ -458,16 +540,15 @@ fn the_buds_meridian_validates_over_symbols() {
     assert_eq!(symbolic(&[bud]), Ok(()));
 }
 
-/// **Two arcs that run within the band of each other between two shared
-/// vertices are not a simple loop**: whatever the reader calls it, the
-/// loop does not validate.
+/// **Two arcs that run within ε of each other between two shared vertices
+/// overlap**, and a gap in the band between them is undecided.
 #[test]
-fn two_ellipse_arcs_a_hair_apart_do_not_validate() {
+fn two_ellipse_arcs_a_hair_apart_overlap_or_are_undecided() {
     let eps = Tol::witness().eps();
-    for apart in [0.0, 0.25 * eps, 2.0 * eps] {
+    for apart in [0.0, 0.25, 0.9, 2.0, 5.0] {
         let out = ellipse((0.0, 0.0), (2.0, 1.0), PI);
         let back = Ellipse2 {
-            semi_v: 1.0 + apart,
+            semi_v: 1.0 + apart * eps,
             sweep: -PI,
             ..out
         };
@@ -476,9 +557,141 @@ fn two_ellipse_arcs_a_hair_apart_do_not_validate() {
             (p(-2.0, 0.0), Segment::Ellipse(back)),
         ]);
         for (lane, got) in numeric_lanes(&[lens]) {
-            assert!(got.is_err(), "{apart:e} apart, {lane}");
+            let what = format!("{apart}ε apart, {lane}: {got:?}");
+            if apart < 1.0 {
+                assert_eq!(said(&got), Some(Say::Overlap), "{what}");
+            } else {
+                assert!(
+                    matches!(got, Err(ProfileError::MeetingUndecided { .. })),
+                    "{what}"
+                );
+            }
         }
     }
+}
+
+/// The arc of a circle from `a` to `b` through `m`.
+fn through(a: Point2<f64>, m: Point2<f64>, b: Point2<f64>) -> Segment<f64> {
+    let (m, b) = (m - a, b - a);
+    let det = 2.0 * (m.x * b.y - m.y * b.x);
+    let (mm, bb) = (m.norm_squared(), b.norm_squared());
+    let to_centre = Vec2::new((mm * b.y - bb * m.y) / det, (m.x * bb - b.x * mm) / det);
+    let (from, to) = (-to_centre, b - to_centre);
+    Segment::Arc(Arc2 {
+        centre: a + to_centre,
+        radius: to_centre.norm(),
+        sweep: (from.x * to.y - from.y * to.x).atan2(from.dot(to)),
+    })
+}
+
+/// `q` moved off the origin's circle through it by `by`.
+fn lifted(q: Point2<f64>, by: f64) -> Point2<f64> {
+    let out = q - p(0.0, 0.0);
+    q + out * (by / out.norm())
+}
+
+/// **A loop of three arcs doubled on itself, with no width, is not
+/// simple**: an ellipse arc, and back over it two arcs of circles, all
+/// within ε of it. Each pair shares a vertex, so only the third corner,
+/// read against the segment opposite, tells.
+#[test]
+fn a_loop_of_three_arcs_with_no_width_does_not_validate() {
+    let eps = Tol::witness().eps();
+    // A leg under 2√ε long is flat to the band, so a line, and one over 9√ε
+    // an arc: one leg of the way back is each.
+    for (long, split, off) in [(12.0, 0.05, 0.4), (15.0, 0.95, -0.4), (10.0, 0.9, -0.4)] {
+        let long = long * eps.sqrt();
+        let e = ellipse((0.0, 0.0), (1.0, 1.005), long);
+        let on = |t: f64| at(e, 5.24 + t * long);
+        let corner = lifted(on(split), off * eps);
+        let loops = [RawLoop::new([
+            (on(0.0), Segment::Ellipse(e)),
+            (on(1.0), through(on(1.0), on(0.5 * (1.0 + split)), corner)),
+            (corner, through(corner, on(0.5 * split), on(0.0))),
+        ])];
+        for (lane, got) in numeric_lanes(&loops) {
+            assert!(
+                matches!(
+                    got,
+                    Err(ProfileError::NonSimple {
+                        kind: ContactKind::Touch,
+                        ..
+                    })
+                ),
+                "corner at {split}, {lane}: {got:?}"
+            );
+        }
+    }
+}
+
+/// **Nor is an ellipse arc and an arc of a circle back over it**, within ε
+/// of it from one vertex to the other: the reader joins the whole of that
+/// stretch to the two vertices, and the arcs' middles tell.
+#[test]
+fn an_ellipse_arc_and_a_circles_with_no_width_overlap() {
+    let eps = Tol::witness().eps();
+    // Long enough to bow past the band, and the circle's middle off it.
+    let long = 9.5 * eps.sqrt();
+    for v in [0.7, 0.995, 1.005, 1.05] {
+        let e = ellipse((0.0, 0.0), (1.0, v), long);
+        let on = |t: f64| at(e, t * long);
+        let middle = lifted(on(0.5), 0.2 * eps);
+        let back = through(on(1.0), middle, on(0.0));
+        let (first, second) = (Segment::Ellipse(e), Segment::Ellipse(e.reversed()));
+        let circle = match back {
+            Segment::Arc(arc) => Segment::Arc(arc.reversed()),
+            _ => unreachable!("`through` draws an arc"),
+        };
+        for (order, table) in [
+            ("ellipse first", [(on(0.0), first), (on(1.0), back)]),
+            ("circle first", [(on(0.0), circle), (on(1.0), second)]),
+        ] {
+            for (lane, got) in numeric_lanes(&[RawLoop::new(table)]) {
+                assert_eq!(
+                    said(&got),
+                    Some(Say::Overlap),
+                    "1 by {v}, {order}, {lane}: {got:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **Two arcs of one ellipse are on one carrier**, as two of one circle are:
+/// halves, and thirds stored about the other axis. Two of different ellipses
+/// that share a tangent are not.
+#[test]
+fn two_arcs_of_one_ellipse_are_recorded_on_one_carrier() {
+    let joints = |lp: ProfileLoop<f64>| {
+        let vp = Profile::new(SketchPlane::<f64>::xy(), vec![lp])
+            .validate(Tol::witness())
+            .unwrap();
+        let read = vp.loops()[0].decided_joints();
+        read.iter().map(|j| j.carriers).collect::<Vec<_>>()
+    };
+    let part = |n: usize| ellipse((0.3, -0.2), (2.0, 1.0), TAU / n as f64);
+    for n in [2, 3] {
+        let table = (0..n).map(|k| {
+            let from = at(part(n), 0.4 + TAU * k as f64 / n as f64);
+            let turned = Ellipse2 {
+                principal: UnitVec2::exact_y(),
+                semi_u: 1.0,
+                semi_v: 2.0,
+                ..part(n)
+            };
+            let arc = if k == 1 { turned } else { part(n) };
+            (from, Segment::Ellipse(arc))
+        });
+        let got = joints(RawLoop::new(table));
+        assert_eq!(got, vec![JointCarriers::Same; n], "{n} arcs");
+    }
+    // An egg: the halves of two ellipses that share an axis across.
+    let half = |u: f64| ellipse((0.0, 0.0), (u, 1.0), PI);
+    let egg = RawLoop::new([
+        (p(0.0, -1.0), Segment::Ellipse(half(2.0))),
+        (p(0.0, 1.0), Segment::Ellipse(half(1.5))),
+    ]);
+    assert_eq!(joints(egg), vec![JointCarriers::Tangent; 2]);
 }
 
 /// A clearance in the band's gap.
@@ -511,5 +724,124 @@ fn carriers_that_graze_off_the_spans_are_clear() {
                 );
             }
         }
+    }
+}
+
+/// An arc of the 2:1 ellipse, or of a circle, from phase −0.1 to 0.7.
+fn bow(round: bool) -> Ellipse2<f64> {
+    let semi = if round { (1.5, 1.5) } else { (2.0, 1.0) };
+    ellipse((0.0, 0.0), semi, 0.8)
+}
+
+/// What a leg that folds back over [`bow`] is.
+#[derive(Clone, Copy, Debug)]
+enum Leg {
+    Line,
+    Circle,
+    Ellipse,
+}
+
+/// **A leg that folds back at its joint with an arc, crosses it, and runs
+/// clear**: from the arc's end through the arc's own point one chord back,
+/// where the hollow between the leg and the arc is `hollow`, and on until it
+/// is far past; a line closes the loop. The host is an ellipse's arc, or a
+/// circle's where `round`.
+fn folded(round: bool, leg: Leg, hollow: f64) -> ProfileLoop<f64> {
+    let host = bow(round);
+    let (first, joint) = (at(host, -0.1), at(host, 0.7));
+    let speed = (host.semi_u * 0.7_f64.sin()).hypot(host.semi_v * 0.7_f64.cos());
+    let bend = speed.powi(3) / (host.semi_u * host.semi_v);
+    // A leg of twice the arc's radius of curvature bows half as much.
+    let sag = if matches!(leg, Leg::Line) {
+        hollow
+    } else {
+        2.0 * hollow
+    };
+    let back = at(host, 0.7 - (8.0 * bend * sag).sqrt() / speed);
+    let chord = back - joint;
+    let along = chord * (1.0 / chord.norm());
+    let radius = 2.0 * bend;
+    // The centre of the circle through both on the arc's own side.
+    let inward = Vec2::new(along.y, -along.x);
+    let centre = joint.mid(back) + inward * (radius.powi(2) - 0.25 * chord.norm_squared()).sqrt();
+    assert!(
+        centre.x.hypot(centre.y) < 2.0 * radius
+            && (centre - joint).dot(at(host, 0.7) - host.centre) < 0.0
+    );
+    let turn = UnitVec2::chord(joint - centre).0;
+    let (segment, end) = match leg {
+        Leg::Line => (Segment::Line, joint + along * 0.8),
+        Leg::Circle => {
+            let arc = Arc2 {
+                centre,
+                radius,
+                sweep: -0.3,
+            };
+            (Segment::Arc(arc), arc.landing(joint))
+        }
+        Leg::Ellipse => {
+            // Round enough that it bows as the circle does, and no circle.
+            let arc = Ellipse2 {
+                centre,
+                principal: turn,
+                semi_u: radius,
+                semi_v: 1.01 * radius,
+                sweep: -0.3,
+            };
+            (Segment::Ellipse(arc), arc.landing(joint))
+        }
+    };
+    let arc = if round {
+        Segment::Arc(Arc2 {
+            centre: host.centre,
+            radius: host.semi_u,
+            sweep: host.sweep,
+        })
+    } else {
+        Segment::Ellipse(host)
+    };
+    RawLoop::new([(first, arc), (joint, segment), (end, Segment::Line)])
+}
+
+/// **A neighbour that folds back, crosses and runs clear is no vertex's
+/// touch**, however little the hollow between the two: on an ellipse's arc
+/// as on a circle's, whichever kind the leg is.
+#[test]
+fn a_neighbour_that_folds_back_across_an_arc_does_not_validate() {
+    let eps = Tol::witness().eps();
+    for round in [false, true] {
+        for leg in [Leg::Line, Leg::Circle, Leg::Ellipse] {
+            for hollow in [0.1, 0.5, 0.9, 3.0, 12.0, 50.0] {
+                for (lane, got) in numeric_lanes(&[folded(round, leg, hollow * eps)]) {
+                    assert_ne!(got, Ok(()), "{leg:?}, round {round}, {hollow}ε, {lane}");
+                }
+            }
+        }
+    }
+}
+
+/// **Where the hollow is past the band and the reader names one meeting for
+/// the vertex and the crossing, how they meet was not read**: a meeting at a
+/// shared vertex is excused only where it is no more than that. A deeper
+/// hollow is read as the crossing it is.
+#[test]
+fn a_joint_the_reader_cannot_say_more_of_is_unread() {
+    let eps = Tol::witness().eps();
+    for hollow in [12.0, 20.0, 50.0] {
+        for (lane, got) in numeric_lanes(&[folded(false, Leg::Line, hollow * eps)]) {
+            assert!(
+                matches!(
+                    got,
+                    Err(ProfileError::MeetingUnread {
+                        why: PairUnread::Kind,
+                        ..
+                    })
+                ),
+                "{hollow}ε, {lane}: {got:?}"
+            );
+        }
+    }
+    for (lane, got) in numeric_lanes(&[folded(false, Leg::Line, 200.0 * eps)]) {
+        assert_eq!(said(&got), Some(Say::Crossing), "{lane}: {got:?}");
     }
 }

@@ -570,6 +570,7 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::CarrierCirclesExternal, NO_FIXTURE),
     (Gate::CarrierCirclesIdentity, NO_FIXTURE),
     (Gate::CarrierCirclesInternal, NO_FIXTURE),
+    (Gate::CarrierEllipsesIdentity, NO_FIXTURE),
     (Gate::CarrierLineCircle, NO_FIXTURE),
     (Gate::CircleEndClear, NO_FIXTURE),
     (Gate::CircleExtremePastArc, NO_FIXTURE),

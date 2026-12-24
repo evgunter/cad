@@ -1,11 +1,10 @@
 //! **An ellipse arc as a profile segment** (`Segment::Ellipse`): a table
 //! holds one, validate checks each fact of its redundant form once, and
-//! what the kernel does not read yet refuses as unbuilt.
+//! what the kernel does not read yet refuses as unbuilt: whether a loop
+//! lies inside one that holds an ellipse arc.
 //!
-//! A whole ellipse is the one ellipse arc that validates as one today:
-//! a flat one is a line, and any other reaches the pair that is unbuilt.
 //! An arc's own facts are read ahead of its shape and of its loop's
-//! pairs, so its refusals are its own.
+//! pairs, so its refusals are its own. A flat one is a line.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -495,8 +494,8 @@ fn an_arc_and_its_reverse_get_one_verdict() {
             "{aspect}: {ahead}, {back}"
         );
         assert_eq!(
-            ahead.contains("Unbuilt"),
-            back.contains("Unbuilt"),
+            ahead == "Ok(())",
+            back == "Ok(())",
             "{aspect}: {ahead}, {back}"
         );
     }

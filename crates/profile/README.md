@@ -161,11 +161,11 @@ ellipse arc its own data with 0 < |ΔE| ≤ 2π. A full turn is one segment
 at one vertex.
 
 **How two segments meet is read by one of two readers**, by their kinds
-(`seg::on_the_planar_reader`). A pair with an ellipse arc goes to the
+(`seg::pair_fault`). A pair with an ellipse arc goes to the
 kernel's reader of two curves in one plane
 (`geom_brep::curve_pair::InOnePlane`), and `meeting` is the one place that
 says a segment as that reader's span and its answer as this crate's
-contacts. *Not yet:* a pair of lines and circular arcs is read by `seg`'s
+fault. *Not yet:* a pair of lines and circular arcs is read by `seg`'s
 own closed forms, until
 [one reader reads them all](../../work/ovoid/profile-validation-reads-its-pairs-through-the-plane-instance.md).
 
@@ -175,6 +175,14 @@ own closed forms, until
 - **Its refusal is no verdict on the profile**: `MeetingUndecided` where a
   reading was in the band, and `MeetingUnread` where it ran to no answer or
   could not say whether two segments cross or touch.
+- **A meeting is excused as the vertex two segments share by the names of
+  the ends that meet**, and only where the reader says no more of it than
+  that it is at an end. The closed forms' contacts carry no name, and there
+  a touch is excused by its distance from the vertex
+  (`Gate::ContactAtSharedVertex`).
+- **The place opposite a segment, in a loop of two or three, is in no
+  pair's reading**, so the loop reads it: a third corner on a segment, or
+  the middle of one arc on the other, refuses.
 
 *Not yet:* whether a loop lies inside one with an ellipse arc is not read,
 so such a profile has one loop, and no sweep takes an ellipse arc. Each

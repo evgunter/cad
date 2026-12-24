@@ -1,7 +1,7 @@
 //! **How two segments meet, read by `geom-brep`'s reader of two curves in
 //! one plane** ([`InOnePlane`]): the segments' lowering onto it, and its
-//! answer as this crate's contacts. Which pairs come here is
-//! [`crate::seg::on_the_planar_reader`]'s.
+//! answer as this crate's fault. Which pairs come here is
+//! [`crate::seg::pair_fault`]'s.
 
 use geom::StoresFoot;
 use geom_brep::SketchLine;
@@ -11,7 +11,7 @@ use geom_brep::curve_pair::{
 };
 use geom_core::{Band, Decide, Point2, UnitVec2};
 
-use crate::seg::{ArcSpan, CKind, Contact, PairOutcome, PairRefusal, Seg, SegKind, SharedEnds};
+use crate::seg::{ArcSpan, PairFault, PairRefusal, Seg, SegKind, SharedEnds};
 
 /// **Why how two segments meet was not read**, and no margin says how far
 /// it was: a limit of the reading, and no verdict on the profile.
@@ -86,53 +86,36 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
     Ok(if whole { span.endless() } else { span })
 }
 
-/// Which shared vertex a meeting is, where it stands at the two ends that
-/// are one.
-fn shared_at<T: Decide>(m: &Meeting<T>, shared: &[SharedEnds]) -> Option<SharedEnds> {
-    let (Hit::End(a), Hit::End(b)) = (m.on_a, m.on_b) else {
-        return None;
+/// Whether a meeting is a vertex the two share: it stands at the two ends
+/// that are one, by their names, and the reader says no more of it than
+/// that ([`MeetingKind::AtEnd`]).
+fn at_shared_vertex<T: Decide>(m: &Meeting<T>, shared: &[SharedEnds]) -> bool {
+    let at = match (m.on_a, m.on_b) {
+        (Hit::End(SpanEnd::Stop), Hit::End(SpanEnd::Start)) => SharedEnds::EndToStart,
+        (Hit::End(SpanEnd::Start), Hit::End(SpanEnd::Stop)) => SharedEnds::StartToEnd,
+        _ => return false,
     };
-    let at = match (a, b) {
-        (SpanEnd::Stop, SpanEnd::Start) => SharedEnds::EndToStart,
-        (SpanEnd::Start, SpanEnd::Stop) => SharedEnds::StartToEnd,
-        _ => return None,
-    };
-    shared.contains(&at).then_some(at)
+    shared.contains(&at) && matches!(m.kind, MeetingKind::AtEnd)
 }
 
-/// Whether a meeting stands at an end that is a shared vertex, on one span
-/// at least: its place tells it from that vertex only to the band.
-fn beside_shared<T: Decide>(m: &Meeting<T>, shared: &[SharedEnds]) -> bool {
-    shared.iter().any(|at| {
-        let (a, b) = match at {
-            SharedEnds::EndToStart => (SpanEnd::Stop, SpanEnd::Start),
-            SharedEnds::StartToEnd => (SpanEnd::Start, SpanEnd::Stop),
-        };
-        matches!(m.on_a, Hit::End(e) if e == a) || matches!(m.on_b, Hit::End(e) if e == b)
-    })
-}
-
-/// **The contacts of two segments, by the planar reader.** `shared` names
-/// the stored vertices an adjacent pair shares; a meeting at one is
-/// [`CKind::SharedVertex`], read off the ends' names and not off a
-/// distance.
+/// **How two segments break the profile's simplicity, by the planar
+/// reader** ([`crate::seg::pair_fault`]). `shared` names the stored vertices
+/// an adjacent pair shares.
 ///
 /// **What the reader decided outranks what it refused.** A run the two
 /// share, a crossing, a touch, or an end on the other segment is a fact
 /// whatever else was left unread, and it refuses the profile. A meeting at
-/// a shared vertex is every loop's, so it answers nothing: with only those
+/// a shared vertex is every loop's, and answers nothing: with only those
 /// found, a refusal stands.
-pub(crate) fn contacts<T: StoresFoot>(
+pub(crate) fn fault<T: StoresFoot>(
     s1: &Seg<T>,
     s2: &Seg<T>,
     shared: &[SharedEnds],
     band: Band,
-) -> Result<PairOutcome<T>, PairRefusal> {
+) -> Result<Option<PairFault>, PairRefusal> {
     let (met, fault) = match InOnePlane::in_sketch(span(s1)?, span(s2)?).meet(band) {
-        Ok(met) => {
-            let open = met.undecided;
-            (met, open)
-        }
+        // What it leaves undecided is beside a run, which answers.
+        Ok(met) => (met, None),
         Err(refusal) => (
             geom_brep::curve_pair::Meetings {
                 shared: refusal.shared,
@@ -144,41 +127,39 @@ pub(crate) fn contacts<T: StoresFoot>(
         ),
     };
     if met.shares_a_run() {
-        return Ok(PairOutcome::Overlap);
+        return Ok(Some(PairFault::Overlap));
     }
-    let mut read = Vec::new();
     let mut unread = fault.map(refused);
-    // `beside` is empty: no line or conic meets itself.
-    for m in &met.points {
-        let (kind, point) = match (shared_at(m, shared), m.kind) {
-            (Some(at), _) => (CKind::SharedVertex, at.point(s1)),
-            (None, kind) => {
-                let kind = match kind {
-                    MeetingKind::Crossing => CKind::Crossing,
-                    MeetingKind::Touch { .. } => CKind::Tangency,
-                    MeetingKind::AtEnd | MeetingKind::Along => CKind::Touch,
-                    MeetingKind::Undecided => {
-                        unread.get_or_insert(PairRefusal::Unread(PairUnread::Kind));
-                        continue;
-                    }
-                };
-                (kind, Point2::new(m.point.x, m.point.y))
-            }
-        };
-        let decides = match kind {
-            CKind::Crossing | CKind::Tangency => true,
-            CKind::Touch => !beside_shared(m, shared),
-            CKind::SharedVertex => false,
-        };
-        if decides {
-            return Ok(PairOutcome::Contacts(vec![Contact { point, kind }]));
+    for m in met.points.iter().chain(&met.beside) {
+        if at_shared_vertex(m, shared) {
+            continue;
         }
-        read.push(Contact { point, kind });
+        return Ok(Some(match m.kind {
+            MeetingKind::Crossing => PairFault::Crossing,
+            MeetingKind::Touch { .. } => PairFault::Tangency,
+            MeetingKind::AtEnd | MeetingKind::Along => PairFault::Touch,
+            MeetingKind::Undecided => {
+                unread.get_or_insert(PairRefusal::Unread(PairUnread::Kind));
+                continue;
+            }
+        }));
     }
-    match unread {
-        Some(refusal) => Err(refusal),
-        None => Ok(PairOutcome::Contacts(read)),
-    }
+    unread.map_or(Ok(None), Err)
+}
+
+/// **Whether a point is on a segment**, by the planar reader.
+pub(crate) fn holds<T: StoresFoot>(
+    seg: &Seg<T>,
+    p: Point2<T>,
+    band: Band,
+) -> Result<bool, PairRefusal> {
+    span(seg)?.holds(p, band).map_err(refused)
+}
+
+/// How far two ellipse arcs' carriers are from one, where both are
+/// ellipses with a decided frame ([`SketchSpan::carriers_gap`]).
+pub(crate) fn carriers_gap<T: Decide>(s1: &Seg<T>, s2: &Seg<T>) -> Option<T> {
+    span(s1).ok()?.carriers_gap(&span(s2).ok()?)
 }
 
 /// **A refusal of the reader as this crate's**: a reading in band is an
@@ -195,16 +176,3 @@ fn refused(fault: MeetFault) -> PairRefusal {
 /// How the refusal of a pair whose reader escalated ends.
 pub(crate) const MEET_ENDING: geom_core::EndingKind =
     geom_core::EndingKind::Sized(geom_core::COINCIDENCE_RECOURSE);
-
-#[cfg(test)]
-impl PairRefusal {
-    /// The predicate that escalated; `None` where no margin was in band.
-    pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
-        let source: &geom_core::Indeterminate = match self {
-            Self::Escalated(source) => source.source(),
-            Self::Undecided(source) => source,
-            Self::Unread(_) => return None,
-        };
-        source.predicate
-    }
-}

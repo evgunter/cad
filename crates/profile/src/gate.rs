@@ -113,6 +113,8 @@ gates! {
     CarrierCirclesIdentity => Sized(COINCIDENCE_RECOURSE), "whether two circles are one circle";
     /// Two circles' centre separation less the difference of their radii.
     CarrierCirclesInternal => Sized(COINCIDENCE_RECOURSE), "whether two circles touch from inside";
+    /// How far two ellipses are from one curve.
+    CarrierEllipsesIdentity => Sized(COINCIDENCE_RECOURSE), "whether two ellipses are one ellipse";
     /// A line's clearance from a circle: the radius against the line's distance from the centre.
     CarrierLineCircle => Sized(COINCIDENCE_RECOURSE), "whether a line and a circle cross, touch or miss";
     /// A point's lateral distance from a chord's line.

@@ -78,7 +78,7 @@ use geom_core::{
 };
 
 use super::on_surface::Charted;
-use super::pose::{Coplanarity, first_road};
+use super::pose::{Coplanarity, conic_of, first_road, one_curve_gap};
 use super::{
     Hit, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method, Parting, Span,
     SpanEnd,
@@ -244,6 +244,15 @@ impl<T: Decide> SketchSpan<T> {
         }))
     }
 
+    /// **How far the two spans' carriers are from one curve**: the margin
+    /// that [`InOnePlane::meet`] decides it on, its rounding charged. `None`
+    /// where either is a line.
+    #[must_use]
+    pub fn carriers_gap(&self, other: &Self) -> Option<T> {
+        let (a, b) = (conic_of(&self.0.carrier), conic_of(&other.0.carrier));
+        Some(one_curve_gap(&a.ok()?, &b.ok()?))
+    }
+
     /// The same span with no ends ([`Span::endless`]): a full turn whose
     /// start is no vertex. One that does not close on itself refuses where
     /// it is read (`MeetRead::EndOff`).
@@ -271,6 +280,20 @@ fn turn_of<T: Decide>(sweep: T) -> Result<ArcSweep, SketchSpanRefusal> {
 /// A point of the plane, in it.
 fn lifted<T: Real>(p: Point2<T>) -> Point3<T> {
     Point3::new(p.x, p.y, T::zero())
+}
+
+impl<T: StoresFoot> SketchSpan<T> {
+    /// **Whether the point `q` of the sketch is on the span**, to the band.
+    ///
+    /// # Errors
+    ///
+    /// The reading's refusal, as a meeting's ([`Span::contact`]).
+    pub fn holds(&self, q: Point2<T>, band: Band) -> Result<bool, MeetFault> {
+        let span = self.0.span(band)?;
+        let (t0, t1) = span.params();
+        let hit = span.contact(lifted(q), geom::mid_param(t0, t1), band)?;
+        Ok(hit.is_some())
+    }
 }
 
 impl<'a, T: Decide> InOnePlane<'a, T> {
