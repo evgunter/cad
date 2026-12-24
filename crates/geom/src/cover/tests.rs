@@ -2043,6 +2043,23 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
     assert!(arc.about().is_empty(), "an arc none");
 }
 
+/// **A frustum's farthest is its box's where that is the nearer**: a
+/// cone of half-angle 45° from its apex to height 1, its axis on the
+/// diagonal of `x` and `y`, from a site at height 2 and 1 off the axis.
+/// The slab about it reaches `√8` and its box `√6`, and both reads of
+/// the farthest give the box's.
+#[test]
+fn a_frustums_farthest_is_its_boxs_where_that_is_the_nearer() {
+    let axis = Vec3::new(1.0, 1.0, 0.0).normalize();
+    let across = Vec3::new(1.0, -1.0, 0.0).normalize();
+    let window = ParamWindow::new(0.0, 1.0);
+    let cone = Cover::frustum(Point3::origin(), unit_at(axis), 1.0, window).unwrap();
+    let site = Site::Point(Point3::origin() + axis * 2.0 + across);
+    let far = cone.distance_range(&site).1;
+    assert!((far - 6f64.sqrt()).abs() < 1e-14, "the box's: {far}");
+    farthest_alone(&cone, &site, f64::to_bits, &|row| row.to_owned());
+}
+
 /// **A cone's frustum holds its surface over the window, on any
 /// frame**: on a unit orthogonal frame of half-angle 0.3 over the heights
 /// `[1, 2]` above the apex it reaches `2·tan 0.3` off the axis and not
