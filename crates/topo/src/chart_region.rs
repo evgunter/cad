@@ -7330,14 +7330,16 @@ mod from_computed_rows {
         // The plane mint reads each trim's incidence before it images it,
         // and those reads re-value with the scale too: 12 kept. Each
         // edge's certification asks the session box of the edge first,
-        // and those decisions re-value with the scale: 36 kept. The two
+        // and those decisions re-value with the scale: 36 kept. It then
+        // asks the carrier's stored extent, against a bound that enters as
+        // the band's literal (`Band::stored_extent_width`): 36 kept. The two
         // outlines are read whole before the witness, in the trims' own
         // coordinates (302 decisions, and 100 of their rays'), and the walk
         // stops at its first clearance past an edge's end (7, for 10).
         assert_eq!(
             found,
             Revalued {
-                kept: 1616,
+                kept: 1652,
                 opaque: 117,
                 laundered: 0,
             },

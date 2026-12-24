@@ -1466,7 +1466,7 @@ pub(crate) fn carrier_loop<N: geom_core::decision::Names, T: Decide>(
 
 /// **A lower bound on the distance from `q` to the arc `span` of
 /// `carrier`**, read on the carrier with no decision: its cover's nearest
-/// distance over the span ([`geom::cover::Cover::distance_range`]: a
+/// distance over the span ([`geom::cover::Cover::nearest_from`]: a
 /// line's segment, a conic's own arc and its annulus), and, where that is
 /// a bound and not the arc's own distance
 /// ([`geom_brep::extent::cover_is_exact`]: on an ellipse, a spiric and a
@@ -1488,8 +1488,7 @@ pub(crate) fn arc_distance_floor<T: Decide>(
     // cover-reader: refuses — the arc's cover's nearest distance is the floor the touch gate clears on: a looser cover lowers the floor and clears less, never a wrong clear
     let near = crate::cover::arc_cover(carrier, (t0, t1))
         .ok()?
-        .distance_range(&Site::Point(q))
-        .0;
+        .nearest_from(&Site::Point(q));
     Some(arc_floor(carrier, (t0, t1), q, near))
 }
 
@@ -1518,7 +1517,7 @@ pub(crate) fn conic_floor(
 ) -> Option<Interval> {
     let (carrier, &span) = edge.parts();
     carrier.conic()?;
-    let hi = geom::carrier_speed::speed_range(carrier).1;
+    let hi = geom::carrier_speed::speed_sup(carrier);
     let whole = carrier.point_walk(q, span, hi, |p| geom::PieceStep::Stop(p.gap - p.reach));
     whole.ok().flatten()
 }
@@ -1628,7 +1627,7 @@ impl<T: Decide> ArcPieces<'_, T> {
     /// settled, `Ok(Some(()))` at a middle point `clear` does not clear,
     /// `Err` where the budget ran out.
     fn walk(self, clear: impl Fn(T) -> bool) -> Result<Option<()>, geom_core::bisect::Exhausted> {
-        let hi = geom::carrier_speed::speed_range(self.carrier).1;
+        let hi = geom::carrier_speed::speed_sup(self.carrier);
         self.carrier.point_walk(self.q, self.span, hi, |p| {
             if !clear(p.gap) {
                 return geom::PieceStep::Stop(());
