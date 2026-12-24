@@ -351,7 +351,7 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
                             d.s(leg.from.y);
                             d.s(leg.to.x);
                             d.s(leg.to.y);
-                            d.s(leg.length());
+                            d.s(leg.length().expect("a line or an arc"));
                         }
                     }
                     // The measured quantity IS a lane value, so it is

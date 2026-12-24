@@ -145,7 +145,7 @@
 //! NURBS legs (`nurbs_in_place`, `nurbs(curve)` and variants) are
 //! specified by PATHS-DESIGN §2 but have **no representation in the
 //! v1 lowering target** (a [`ProfileLoop`](crate::ProfileLoop) is a chain of vertices and
-//! line or circular-arc segments;
+//! line, circular-arc or ellipse-arc segments;
 //! this crate deliberately depends on `geom-core` only) — they arrive
 //! with the v2 profiles-as-programs representation (#104). There is no
 //! NURBS-adjacent fillet WALL waiting with them: bare `fillet(r)` is
@@ -8586,7 +8586,7 @@ mod fillet_stored_form {
         let sweep = match &arc.kind {
             SegKind::Arc(g) => g.arc.sweep,
             SegKind::Line => 0.0,
-            SegKind::Ellipse(_) => panic!("no verb draws an ellipse arc"),
+            SegKind::Ellipse(_) => panic!("no row here draws an ellipse arc"),
         };
         Seg {
             kind: SegKind::Arc(seg::ArcGeom {
@@ -8690,6 +8690,7 @@ mod fillet_stored_form {
         let bulge = match lp.segments()[s] {
             crate::ConstructedSegment::Arc { arc, .. } => arc.quarter_tan(),
             crate::ConstructedSegment::Line { .. } => 0.0,
+            crate::ConstructedSegment::Ellipse { .. } => panic!("no row here is an ellipse arc"),
         };
         let chord = vs[s].distance(vs[(s + 1) % n]);
         let head = format!(
@@ -8738,7 +8739,7 @@ mod fillet_stored_form {
                 "arc",
             ),
             SegKind::Line => ("stored as a line".to_string(), "-".to_string(), "line"),
-            SegKind::Ellipse(_) => panic!("no verb draws an ellipse arc"),
+            SegKind::Ellipse(_) => panic!("no row here draws an ellipse arc"),
         };
         (
             format!(
@@ -9070,7 +9071,7 @@ mod stored_arc_landing {
         b: Point2<T>,
         verb: program::Verb,
     ) -> Result<(), PathError<T>> {
-        arc_reads_back(arc, a, b, band(), PIECE, verb)
+        arc_reads_back(Curved::Arc(arc), a, b, band(), PIECE, verb)
     }
 
     /// The refusal's miss, where the read refused as a kernel defect

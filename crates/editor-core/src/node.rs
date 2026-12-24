@@ -242,7 +242,8 @@ pub enum StepArg {
     /// That point's y.
     PointY,
     /// A leg target's x (`line_to`, `arc_to`'s endpoint-full modes,
-    /// `tangent_arc_to`, `arc_onto` — the `Point` target form).
+    /// `ellipse_to`, `tangent_arc_to`, `arc_onto` — the `Point` target
+    /// form).
     TargetX,
     /// That target's y.
     TargetY,
@@ -251,11 +252,12 @@ pub enum StepArg {
     /// That through-point's y.
     ViaY,
     /// A carrier centre's x (the `Center` mode, `circle`,
-    /// `circle_split`), or a `rectangle`'s centre's.
+    /// `circle_split`), an `ellipse_to`'s, or a `rectangle`'s centre's.
     CenterX,
     /// That centre's y.
     CenterY,
-    /// A `toward` director's x component (Scalar — ratio only).
+    /// A `toward` director's x component (Scalar — ratio only), or an
+    /// `ellipse_to`'s stretch direction's, of a unit vector.
     DirX,
     /// That director's y component.
     DirY,
@@ -311,6 +313,8 @@ pub enum StepArg {
     ArcLenVal2,
     /// The arrival spec's bulge.
     Bulge2,
+    /// An `ellipse_to`'s stretch factor (Scalar).
+    Stretch,
     /// A `rectangle`'s extent along x.
     Width,
     /// A `rectangle`'s extent along y.
@@ -361,6 +365,7 @@ impl StepArg {
             Self::SweepVal2 => "arrival sweep",
             Self::ArcLenVal2 => "arrival arc length",
             Self::Bulge2 => "arrival bulge",
+            Self::Stretch => "stretch",
             Self::Width => "width",
             Self::Height => "height",
             Self::Index => "index",
@@ -369,7 +374,7 @@ impl StepArg {
 
     /// The dimension an expression in this role must have (V2's table:
     /// coordinates/lengths/radii Length; angle/turn/phase Angle;
-    /// bulge and director components Scalar — ratio only).
+    /// bulge, director components and stretch Scalar — ratio only).
     pub fn dimension(self) -> Dimension {
         match self {
             Self::PointX
@@ -397,7 +402,9 @@ impl StepArg {
             Self::AngleVal | Self::TurnVal | Self::Phase | Self::SweepVal | Self::SweepVal2 => {
                 Dimension::Angle
             }
-            Self::DirX | Self::DirY | Self::Bulge | Self::Bulge2 => Dimension::Scalar,
+            Self::DirX | Self::DirY | Self::Bulge | Self::Bulge2 | Self::Stretch => {
+                Dimension::Scalar
+            }
             Self::Index => Dimension::Count,
         }
     }
@@ -446,6 +453,7 @@ impl StepArg {
             | Self::SweepVal2
             | Self::ArcLenVal2
             | Self::Bulge2
+            | Self::Stretch
             | Self::Width
             | Self::Height
             | Self::Index => false,

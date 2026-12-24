@@ -2964,6 +2964,8 @@ NOT_BOUND = {
     # `arc_onto`'s target trait, absorbed into the verb as
     # `TangentArcTarget` is.
     "OntoTarget": SHAPE,
+    # `ellipse_to`'s target trait, absorbed into the verb likewise.
+    "EllipseLeg": SHAPE,
     "Tol": SHAPE,
     "Tolerance": SHAPE,
     "Vec2": SHAPE,

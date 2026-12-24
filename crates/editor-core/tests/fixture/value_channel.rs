@@ -357,7 +357,7 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                         d.scalar(leg.from.y);
                         d.scalar(leg.to.x);
                         d.scalar(leg.to.y);
-                        d.scalar(leg.length());
+                        d.scalar(leg.length().expect("a line or an arc"));
                     }
                 }
             }

@@ -486,6 +486,11 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathRectangleSide, NO_FIXTURE),
     (Gate::PathSeamArrivalLever, NO_FIXTURE),
     (Gate::PathSeamArrivalSide, NO_FIXTURE),
+    (Gate::PathStretchAlong, NO_FIXTURE),
+    (Gate::PathStretchEnd, NO_FIXTURE),
+    (Gate::PathStretchFactor, NO_FIXTURE),
+    (Gate::PathStretchRound, NO_FIXTURE),
+    (Gate::PathStretchSemiAxis, NO_FIXTURE),
     (Gate::RayAdvance, NO_FIXTURE),
     (Gate::RaySide, NO_FIXTURE),
     (

@@ -204,6 +204,12 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::DegenerateArcChord => "degenerate_arc_chord",
         PathErrorKind::ArcCenterNotEquidistant => "arc_center_not_equidistant",
         PathErrorKind::DegenerateArcCenter => "degenerate_arc_center",
+        PathErrorKind::StretchAlongNotUnit => "stretch_along_not_unit",
+        PathErrorKind::NonpositiveStretchFactor => "nonpositive_stretch_factor",
+        PathErrorKind::DegenerateStretch => "degenerate_stretch",
+        PathErrorKind::StretchEndOffEllipse => "stretch_end_off_ellipse",
+        PathErrorKind::StretchNearCircle => "stretch_near_circle",
+        PathErrorKind::DegenerateEllipseChord => "degenerate_ellipse_chord",
         PathErrorKind::ArcMissesAuthoredPoint => "arc_misses_authored_point",
         PathErrorKind::ArcMissBelowSceneResolution => "arc_miss_below_scene_resolution",
         PathErrorKind::FarEndAnchorWithoutFillet => "far_end_anchor_without_fillet",
@@ -1873,11 +1879,12 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
 }
 
 /// The stable tag for a path sweep's refusal — the inner arm of
-/// [`NodeErrorKind::PathSweep`]: the document's own two (a cusp, a
-/// section not wholly outside a corner's bend), or the chain sweep's.
+/// [`NodeErrorKind::PathSweep`]: the document's own (a cusp, an
+/// ellipse arc, a section not wholly outside a corner's bend), or the chain sweep's.
 pub fn path_sweep_refusal_tag(err: &PathSweepRefusal) -> &'static str {
     match err {
         PathSweepRefusal::Cusp { .. } => "cusp",
+        PathSweepRefusal::EllipseLeg { .. } => "ellipse_leg",
         PathSweepRefusal::Corner { .. } => "corner",
         PathSweepRefusal::Build { source, .. } => path_sweep_error_tag(source),
     }

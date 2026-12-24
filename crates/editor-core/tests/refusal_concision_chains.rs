@@ -681,7 +681,7 @@ test_utils::f6_variants! {
 
 test_utils::f6_variants! {
     /// `PathSweepRefusal`'s arms, for the `PathSweep/` rows.
-    const PATH_SWEEP_REFUSAL: PathSweepRefusal = [Cusp, Corner, Build];
+    const PATH_SWEEP_REFUSAL: PathSweepRefusal = [Cusp, EllipseLeg, Corner, Build];
 }
 
 test_utils::f6_variants! {
@@ -859,7 +859,9 @@ mod kernel {
             NonpositiveCircleRadius, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
             CircleSplitCount, PolygonTooFewVertices, ZeroDirection, NonFiniteDirection,
             UnderflowedDirection, ArcViaCollinear, DegenerateArcChord,
-            ArcCenterNotEquidistant, DegenerateArcCenter, ArcMissesAuthoredPoint,
+            ArcCenterNotEquidistant, DegenerateArcCenter, StretchAlongNotUnit,
+            NonpositiveStretchFactor, DegenerateStretch, StretchEndOffEllipse, StretchNearCircle,
+            DegenerateEllipseChord, ArcMissesAuthoredPoint,
             ArcMissBelowSceneResolution, FarEndAnchorWithoutFillet,
             Escalated, Band, Structure, UnderdeterminedLeg, OverdeterminedJunction, ScheduleDisagrees, Deferred,
         ];
@@ -1723,6 +1725,10 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "PathSweep/Cusp",
             NodeErrorKind::PathSweep(PathSweepRefusal::Cusp { leg: 2 }),
+        ),
+        row(
+            "PathSweep/EllipseLeg",
+            NodeErrorKind::PathSweep(PathSweepRefusal::EllipseLeg { leg: 1 }),
         ),
         row(
             "PathSweep/Corner",
@@ -4976,6 +4982,43 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (
             "DegenerateArcCenter",
             P::DegenerateArcCenter { radius: gl(1e-12) },
+        ),
+        (
+            "StretchAlongNotUnit",
+            P::StretchAlongNotUnit {
+                dx: gr(3.0),
+                dy: gr(4.0),
+                norm: gr(5.0),
+            },
+        ),
+        (
+            "NonpositiveStretchFactor",
+            P::NonpositiveStretchFactor { factor: gr(-2.0) },
+        ),
+        (
+            "DegenerateStretch",
+            P::DegenerateStretch {
+                factor: gr(1e12),
+                semi_axis: l(1e-12),
+            },
+        ),
+        (
+            "StretchEndOffEllipse",
+            P::StretchEndOffEllipse {
+                tip_radius: l(0.5),
+                end_radius: l(0.6),
+                off: l(0.15),
+            },
+        ),
+        (
+            "StretchNearCircle",
+            P::StretchNearCircle {
+                difference: l(1e-12),
+            },
+        ),
+        (
+            "DegenerateEllipseChord",
+            P::DegenerateEllipseChord { chord: l(1e-12) },
         ),
         (
             "ArcMissesAuthoredPoint",

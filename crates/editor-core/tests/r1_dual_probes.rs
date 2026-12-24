@@ -255,7 +255,7 @@ where
                             d.sc(leg.from.y);
                             d.sc(leg.to.x);
                             d.sc(leg.to.y);
-                            d.sc(leg.length());
+                            d.sc(leg.length().expect("a line or an arc"));
                         }
                     }
                     // The measured quantity IS a lane value, so it is

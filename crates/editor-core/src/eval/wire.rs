@@ -2148,13 +2148,14 @@ impl ProfileRefused {
 }
 
 /// How far from the profile's origin its written loops reach, bounded
-/// above (each point's `|x| + |y|`): every vertex, every arc's carrier
-/// whole, and a cut loop's anchor.
+/// above (each point's `|x| + |y|`): every vertex, every arc's and
+/// ellipse arc's carrier whole, and a cut loop's anchor.
 fn written_reach(loops: &[super::WrittenLoop]) -> f64 {
     let point = |p: geom_core::Point2<f64>| p.x.abs() + p.y.abs();
-    let of = |vertices: &[geom_core::Point2<f64>], arcs: Vec<Option<geom_core::Arc2<f64>>>| {
+    let of = |vertices: &[geom_core::Point2<f64>],
+              curves: Vec<Option<profile::path::prefix::Curved>>| {
         (vertices.iter().map(|&p| point(p)))
-            .chain((arcs.into_iter().flatten()).map(|arc| point(arc.centre) + arc.radius.abs()))
+            .chain((curves.into_iter().flatten()).map(|c| point(c.centre()) + c.reach().abs()))
             .fold(0.0, f64::max)
     };
     let reach = |lp: &super::WrittenLoop| match lp {
@@ -6693,9 +6694,12 @@ fn path_legs<T: Decide>(
             }
         }
         match leg.segment {
-            profile::ConstructedSegment::Line { .. } => legs.push(sweep::PathLeg::Line {
-                length: leg.length(),
+            profile::ConstructedSegment::Line { stride } => legs.push(sweep::PathLeg::Line {
+                length: stride.length(),
             }),
+            profile::ConstructedSegment::Ellipse { .. } => {
+                return Err(super::PathSweepRefusal::EllipseLeg { leg: drawn });
+            }
             profile::ConstructedSegment::Arc { arc, .. } => {
                 // The start tangent is the chord's direction turned back
                 // by half the sweep; the centre's offset to its left is

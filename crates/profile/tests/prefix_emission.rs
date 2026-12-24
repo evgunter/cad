@@ -43,10 +43,11 @@ fn point_bits<T: Bounds + Copy>(p: Point2<T>) -> [[u64; 2]; 2] {
 }
 
 /// A carrier's bits, its kind first.
-fn carrier_bits<T: Bounds + Copy + geom_core::Real>(c: PieceCarrier<T>) -> (bool, [[u64; 2]; 2]) {
+fn carrier_bits<T: Bounds + Copy + geom_core::Real>(c: PieceCarrier<T>) -> (u8, [[u64; 2]; 2]) {
     match c {
-        PieceCarrier::Straight { ray } => (false, [bits(ray.get().x), bits(ray.get().y)]),
-        PieceCarrier::Arc { centre } => (true, point_bits(centre)),
+        PieceCarrier::Straight { ray } => (0, [bits(ray.get().x), bits(ray.get().y)]),
+        PieceCarrier::Arc { centre } => (1, point_bits(centre)),
+        PieceCarrier::Ellipse { centre } => (2, point_bits(centre)),
     }
 }
 
@@ -367,14 +368,18 @@ fn emitted(prefix: &PrefixEmission<f64>, step: usize, role: PieceRole) -> PieceE
 fn straight(e: PieceEmission<f64>) -> (f64, f64, f64, f64) {
     match e.carrier {
         PieceCarrier::Straight { ray } => (e.start.x, e.start.y, ray.get().x, ray.get().y),
-        PieceCarrier::Arc { .. } => panic!("a straight piece, got {e:?}"),
+        PieceCarrier::Arc { .. } | PieceCarrier::Ellipse { .. } => {
+            panic!("a straight piece, got {e:?}")
+        }
     }
 }
 
 fn arc(e: PieceEmission<f64>) -> (f64, f64, f64, f64) {
     match e.carrier {
         PieceCarrier::Arc { centre } => (e.start.x, e.start.y, centre.x, centre.y),
-        PieceCarrier::Straight { .. } => panic!("an arc piece, got {e:?}"),
+        PieceCarrier::Straight { .. } | PieceCarrier::Ellipse { .. } => {
+            panic!("an arc piece, got {e:?}")
+        }
     }
 }
 

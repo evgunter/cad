@@ -95,8 +95,8 @@ it.**
 
 - **Bearing-taking**: `line(len)`, and `arc_to` with `Sweep`, `ArcLen`
   or `End`. They need a `Directed` tip.
-- **Self-aiming**: `line_to(q)`, `arc_onto`, and `arc_to` with `Bulge`,
-  `Via` or `Center`. From a Point they bind the outgoing bearing. From a
+- **Self-aiming**: `line_to(q)`, `arc_onto`, `ellipse_to`, and `arc_to`
+  with `Bulge`, `Via` or `Center`. From a Point they bind the outgoing bearing. From a
   `Directed` tip the departure they derive is checked against it:
   - `line_to(q)` checks that `q` lies on the bound ray, by its distance
     from it, and refuses `ContinuationTargetOffRay`. The vertex is the
@@ -115,6 +115,15 @@ tip follows from the split above:
 | `Sweep { r, side, angle }`, `ArcLen { r, side, len }` | the shape. The endpoint is derived | bearing-taking |
 | `End { p }` | the endpoint. The shape is the one arc that leaves along the bound bearing | bearing-taking |
 | `Radius { r, side }` | the carrier only. A fillet's incoming side alone | bearing-taking |
+
+**An ellipse's arc is a leg of its own, `ellipse_to(Stretched { c,
+along, factor, winding, p })`**: the circle about `c` through the tip,
+stretched by `factor` along the unit vector `along`, ending at `p`. It is
+`Center`'s arc in the plane with the stretch undone, so it is self-aiming
+as `Center` is, and like `Center`'s its data say one number twice: `p`
+must lie on the ellipse, and is checked and never moved. It is no mode of
+`ArcData`, because `ArcData` is what a fillet's side may be, and an
+ellipse is neither a line nor a circle.
 
 A pair that is not admitted is a missing `impl`, so it cannot be
 written. In a stored program the same pair is an inadmissible
@@ -383,7 +392,7 @@ which every authoring scalar can.
 | `.angle(θ)`, `.toward(dx, dy)` | Point → Directed |
 | `.tangent()`, `.cusp()`, `.turn(δ)` | leg end → Directed |
 | `line(len)` | Directed → leg end |
-| `line_to(q)`, `arc_onto(target)` | Point or Directed → leg end |
+| `line_to(q)`, `arc_onto(target)`, `ellipse_to(spec)` | Point or Directed → leg end |
 | `arc_to(spec)` | as the spec's kind says → leg end |
 | `fillet(from, r, to)` | as `from` says → leg end |
 | a target that may be `Start` or the token, given it | → closed |

@@ -141,7 +141,8 @@ and no sweep ever sees a program. A chain's seam may sit at any joint
   are already some steps' arguments, as `polygon`'s are, expands to
   those steps.
 - **VQ6.** Every check runs at the run's one tolerance.
-- **VQ7.** *Not built:* NURBS legs
+- **VQ7.** An ellipse arc is a segment of its own, and `ellipse_to`
+  draws it. *Not built:* NURBS legs
   (`work/splinewall/a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it.md`).
 - **VQ9.** Values bind once, at evaluation, so a program that refuses at
   some values is legal at rest (V1).
@@ -165,8 +166,10 @@ takes one. Each refuses by name as unbuilt. The rows are
 [the extrude, loft and swept wall](../../work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md) and
 the revolved wall, [centred on the
 axis](../../work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md)
-and [off it](../../work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md); the verb that draws one is
-[`ellipse_to`](../../work/ovoid/ellipse-to-draws-the-stretched-circle-from-a-point-tip.md).
+and [off it](../../work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md).
+The verb that draws an ellipse arc is `ellipse_to`
+(`docs/PATHS-DESIGN.md` §2, "Legs"). It draws no whole ellipse, so
+[the lift](src/lift.rs) refuses a stored one by name.
 
 - **The vertices are authoritative**, stored as given, and nothing
   re-derives a carrier from them, at any scalar. A reader of an arc uses

@@ -105,19 +105,18 @@ pub enum LiftRefusal {
         /// How many the loop carried.
         vertices: usize,
     },
-    /// A coordinate, or a stored arc's centre, radius or sweep, is not
+    /// A coordinate, or a number a stored arc or ellipse arc holds, is not
     /// finite. Authored data must be real numbers before any spelling
     /// question arises.
     NonFinite {
         /// The offending vertex index.
         vertex: usize,
     },
-    /// The loop stores an ellipse arc, which no path verb writes yet
-    /// (`work/ovoid/ellipse-to-draws-the-stretched-circle-from-a-point-tip.md`).
-    EllipseArc {
-        /// The segment's index.
-        segment: usize,
-    },
+    /// The loop is one whole ellipse, which the stored form holds
+    /// ([`Segment::Ellipse`]) and no one path step draws: `ellipse_to`
+    /// spans no arc whose ends coincide. An ellipse arc of any other loop
+    /// lifts to `ellipse_to`.
+    WholeEllipse,
     /// The loop's tangent junctions could not be derived: a segment or
     /// a joint validation refuses or cannot decide, so there is no set
     /// to spell. The error reads the lifted loop as loop 0, the only
@@ -150,10 +149,9 @@ impl std::fmt::Display for LiftRefusal {
                     "vertex {vertex} carries a non-finite coordinate or arc field"
                 )
             }
-            Self::EllipseArc { segment } => write!(
-                f,
-                "segment {segment} is an ellipse arc, which no path verb writes yet"
-            ),
+            Self::WholeEllipse => {
+                write!(f, "the loop is one whole ellipse, which no path step draws")
+            }
             Self::Unclassified(error) => {
                 write!(
                     f,
@@ -332,7 +330,10 @@ struct Seamed {
 fn lift_seamed(loop_: &ProfileLoop<f64>, tol: Tol) -> Result<Seamed, LiftRefusal> {
     let n = loop_.vertices.len();
     if n < 2 {
-        return Err(LiftRefusal::TooFewVertices { vertices: n });
+        return Err(match loop_.segments.as_slice() {
+            [Segment::Ellipse(_)] => LiftRefusal::WholeEllipse,
+            _ => LiftRefusal::TooFewVertices { vertices: n },
+        });
     }
     for (i, (v, segment)) in loop_.vertices.iter().zip(&loop_.segments).enumerate() {
         let arc_finite = match segment {
@@ -340,7 +341,14 @@ fn lift_seamed(loop_: &ProfileLoop<f64>, tol: Tol) -> Result<Seamed, LiftRefusal
             Segment::Arc(arc) => [arc.centre.x, arc.centre.y, arc.radius, arc.sweep]
                 .iter()
                 .all(|x| x.is_finite()),
-            Segment::Ellipse(_) => return Err(LiftRefusal::EllipseArc { segment: i }),
+            Segment::Ellipse(e) => {
+                let u = e.principal.get();
+                [
+                    e.centre.x, e.centre.y, u.x, u.y, e.semi_u, e.semi_v, e.sweep,
+                ]
+                .iter()
+                .all(|x| x.is_finite())
+            }
         };
         if !(v.x.is_finite() && v.y.is_finite() && arc_finite) {
             return Err(LiftRefusal::NonFinite { vertex: i });
@@ -368,11 +376,20 @@ fn lift_seamed(loop_: &ProfileLoop<f64>, tol: Tol) -> Result<Seamed, LiftRefusal
     // still constructs nothing, but the CLOSER does
     // (`Start.arrives_tangent()`), so the chain seams at 0 and the
     // arrival carries joint 0's tangency.
+    //
+    // A tangent joint INTO an ellipse arc is the seam before any other:
+    // `ellipse_to` fixes its own departure, so mid-chain nothing
+    // constructs that joint, and at the seam the closer does. A loop with
+    // two of them has no spelling, and its replay refuses at the other.
     let mut is_tangent = vec![false; n];
     for &j in &tangent {
         is_tangent[j] = true;
     }
-    let rotation = is_tangent.iter().position(|t| !*t).unwrap_or(0);
+    let into_ellipse =
+        (0..n).find(|&j| is_tangent[j] && matches!(loop_.segments[j], Segment::Ellipse(_)));
+    let rotation = into_ellipse
+        .or_else(|| is_tangent.iter().position(|t| !*t))
+        .unwrap_or(0);
     let program = chain_form(loop_, &is_tangent, rotation, tol)?;
     Ok(Seamed {
         program,
@@ -394,9 +411,9 @@ fn carrier_form(
     tol: Tol,
 ) -> Option<(Vec<Step<f64>>, usize)> {
     let n = loop_.vertices.len();
-    // Only a loop that is arcs all the way round can be one carrier;
+    // Only a loop that is arcs all the way round can be one circle;
     // this guard keeps the search off every polygon.
-    if n < 2 || loop_.segments.iter().any(|s| matches!(s, Segment::Line)) {
+    if n < 2 || !(loop_.segments.iter()).all(|s| matches!(s, Segment::Arc(_))) {
         return None;
     }
     let mut best: Option<(Vec<Step<f64>>, usize, u64)> = None;
@@ -457,7 +474,7 @@ fn chain_form(
 
     for k in 0..n {
         let src = (rotation + k) % n;
-        let (here, line) = (at(k), matches!(loop_.segments[src], Segment::Line));
+        let here = at(k);
         // The seam joint is the one the entry cannot construct, so the
         // closing target carries its tangency instead.
         let target = if k + 1 == n {
@@ -471,8 +488,12 @@ fn chain_form(
         } else {
             Target::Point(at(k + 1))
         };
-        if k > 0 && is_tangent[src] {
-            if line {
+        // An ellipse arc's own data fix its departure, so no `.tangent()`
+        // precedes it, whatever its joint.
+        let continues =
+            k > 0 && is_tangent[src] && !matches!(loop_.segments[src], Segment::Ellipse(_));
+        if continues {
+            if matches!(loop_.segments[src], Segment::Line) {
                 // A straight leg off a tangent joint IS the
                 // continuation verb, and the continuation verb
                 // constructs the joint it mints — so no `.tangent()` precedes it,
@@ -497,19 +518,30 @@ fn chain_form(
                 Segment::Line => Step::LineTo(target),
                 Segment::Arc(arc) => Step::ArcTo(ArcData::Center {
                     c: arc.centre,
-                    winding: if arc.sweep > 0.0 {
-                        ArcSweep::Ccw
-                    } else {
-                        ArcSweep::Cw
-                    },
+                    winding: winding_of(arc.sweep),
                     target,
                 }),
-                Segment::Ellipse(_) => return Err(LiftRefusal::EllipseArc { segment: src }),
+                Segment::Ellipse(ellipse) => Step::EllipseTo {
+                    c: ellipse.centre,
+                    along: ellipse.principal.get(),
+                    factor: ellipse.semi_u / ellipse.semi_v,
+                    winding: winding_of(ellipse.sweep),
+                    target,
+                },
             });
         }
     }
 
     repair_same_carrier(program, &origin, tol)
+}
+
+/// The travel sense a stored sweep's sign spells.
+fn winding_of(sweep: f64) -> ArcSweep {
+    if sweep > 0.0 {
+        ArcSweep::Ccw
+    } else {
+        ArcSweep::Cw
+    }
 }
 
 /// Construct the zero-turn joint wherever the DRIVER says an arc leg

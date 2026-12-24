@@ -1290,7 +1290,7 @@ fn outline_reach_points(
             return Ok(vec![map.transform_point(drawing.plane.frame().origin())]);
         }
         OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => (mark.arcs.iter())
-            .map(|arc| (arc.centre, arc.radius))
+            .map(|curve| (curve.centre(), curve.reach()))
             .collect(),
         OutlineDrawing::Profile => {
             let Some(pncad::document::ValuePayload::Profile(profile)) =

@@ -269,6 +269,22 @@ pub enum ProgramStep<S = crate::VarId> {
     /// `arc_to(spec)` — the sharp arc leg, every §2c mode in the one
     /// unified spec record (derived quantities re-derived at replay).
     ArcTo(ProgramArcData<S>),
+    /// `ellipse_to(Stretched { c, along, factor, winding, p })` — the arc
+    /// of the ellipse that the circle about `c` through the tip becomes
+    /// when it is stretched by `factor` along `along`.
+    EllipseTo {
+        /// The ellipse's centre.
+        c: [S; 2],
+        /// The stretch direction's components (Scalar), a unit vector's.
+        along: [S; 2],
+        /// The size along `along` over the size across it (Scalar).
+        factor: S,
+        /// Travel sense (structural).
+        #[serde(with = "crate::persist::wire::arc_sweep")]
+        winding: ArcSweep,
+        /// The authored endpoint (`Start` closes).
+        target: ProgramTarget<S>,
+    },
     /// `tangent_arc_to(target)`.
     TangentArcTo(ProgramTarget<S>),
     /// `arc_onto(target)` — the arc whose END tangent the following
@@ -2102,6 +2118,20 @@ macro_rules! step_roles {
                 target_roles!(t, false, $out)
             }
             P::ArcTo(spec) => spec_roles!(spec, false, $out),
+            P::EllipseTo {
+                c: [x, y],
+                along: [dx, dy],
+                factor,
+                target,
+                ..
+            } => {
+                $out.push((A::CenterX, x));
+                $out.push((A::CenterY, y));
+                $out.push((A::DirX, dx));
+                $out.push((A::DirY, dy));
+                $out.push((A::Stretch, factor));
+                target_roles!(target, false, $out);
+            }
             P::Fillet(radius) => $out.push((FILLET_RADIUS_ROLE, radius)),
             P::FilletArc { radius, spec } => {
                 $out.push((FILLET_RADIUS_ROLE, radius));
@@ -2521,6 +2551,19 @@ where
         ProgramStep::LineTo(t) => Step::LineTo(res_target(t, res)?),
         ProgramStep::ContinueTo(t) => Step::ContinueTo(res_target(t, res)?),
         ProgramStep::ArcTo(spec) => Step::ArcTo(res_spec(spec, res)?),
+        ProgramStep::EllipseTo {
+            c,
+            along: [dx, dy],
+            factor,
+            winding,
+            target,
+        } => Step::EllipseTo {
+            c: res_point(c, res)?,
+            along: geom_core::Vec2::new(res(dx)?, res(dy)?),
+            factor: res(factor)?,
+            winding: *winding,
+            target: res_target(target, res)?,
+        },
         ProgramStep::TangentArcTo(t) => Step::TangentArcTo(res_target(t, res)?),
         ProgramStep::ArcOnto(t) => Step::ArcOnto(res_target(t, res)?),
         ProgramStep::Fillet(e) => Step::Fillet { radius: res(e)? },
@@ -4137,6 +4180,28 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
         | (P::ArcOnto(x), P::ArcOnto(y)) => target_bit_eq(x, y),
         (P::ArcTo(x), P::ArcTo(y)) => spec_bit_eq(x, y),
         (
+            P::EllipseTo {
+                c: ca,
+                along: aa,
+                factor: fa,
+                winding: wa,
+                target: ta,
+            },
+            P::EllipseTo {
+                c: cb,
+                along: ab,
+                factor: fb,
+                winding: wb,
+                target: tb,
+            },
+        ) => {
+            pair_bit_eq(ca, cb)
+                && pair_bit_eq(aa, ab)
+                && fa.bit_eq(fb)
+                && wa == wb
+                && target_bit_eq(ta, tb)
+        }
+        (
             P::FilletArc {
                 radius: ra,
                 spec: sa,
@@ -4179,6 +4244,7 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
             | P::LineTo(_)
             | P::ContinueTo(_)
             | P::ArcTo(_)
+            | P::EllipseTo { .. }
             | P::TangentArcTo(_)
             | P::ArcOnto(_)
             | P::Fillet(_)
@@ -4406,6 +4472,19 @@ impl<S> ProgramStep<S> {
             ProgramStep::LineTo(t) => ProgramStep::LineTo(t.try_map_slots(f)?),
             ProgramStep::ContinueTo(t) => ProgramStep::ContinueTo(t.try_map_slots(f)?),
             ProgramStep::ArcTo(spec) => ProgramStep::ArcTo(spec.try_map_slots(f)?),
+            ProgramStep::EllipseTo {
+                c,
+                along,
+                factor,
+                winding,
+                target,
+            } => ProgramStep::EllipseTo {
+                c: map_array(c, f)?,
+                along: map_array(along, f)?,
+                factor: f(factor)?,
+                winding: *winding,
+                target: target.try_map_slots(f)?,
+            },
             ProgramStep::TangentArcTo(t) => ProgramStep::TangentArcTo(t.try_map_slots(f)?),
             ProgramStep::ArcOnto(t) => ProgramStep::ArcOnto(t.try_map_slots(f)?),
             ProgramStep::Fillet(r) => ProgramStep::Fillet(f(r)?),
@@ -5121,6 +5200,19 @@ impl LoopProgram<Formula> {
                 Step::LineTo(t) => ProgramStep::LineTo(target_lit(t)?),
                 Step::ContinueTo(t) => ProgramStep::ContinueTo(target_lit(t)?),
                 Step::ArcTo(spec) => ProgramStep::ArcTo(spec_lit(spec)?),
+                Step::EllipseTo {
+                    c,
+                    along,
+                    factor,
+                    winding,
+                    target,
+                } => ProgramStep::EllipseTo {
+                    c: pt_lit(c)?,
+                    along: [scalar_lit(along.x)?, scalar_lit(along.y)?],
+                    factor: scalar_lit(*factor)?,
+                    winding: *winding,
+                    target: target_lit(target)?,
+                },
                 Step::TangentArcTo(t) => ProgramStep::TangentArcTo(target_lit(t)?),
                 Step::ArcOnto(t) => ProgramStep::ArcOnto(target_lit(t)?),
                 Step::Fillet { radius } => ProgramStep::Fillet(len_lit(*radius)?),

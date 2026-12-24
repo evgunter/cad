@@ -77,6 +77,7 @@ fn arc_modes(program: &[Step<f64>]) -> Vec<ArcMode> {
             | Step::Line(_)
             | Step::LineTo(_)
             | Step::ContinueTo(_)
+            | Step::EllipseTo { .. }
             | Step::TangentArcTo(_)
             | Step::ArcOnto(_)
             | Step::Fillet { .. }
@@ -1066,7 +1067,7 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
     assert_eq!(
         unclosed.to_string(),
         "step 2: the program ends at tip state DirectedPoint without closing the loop. \
-         Recourse: continue with Angle, Toward, Tangent, Cusp, Turn, Line, LineTo, ContinueTo, ArcTo, ArcOnto, Fillet, \
+         Recourse: continue with Angle, Toward, Tangent, Cusp, Turn, Line, LineTo, ContinueTo, ArcTo, EllipseTo, ArcOnto, Fillet, \
          FilletArc, ArcFillet or ArcFilletArc"
     );
 }

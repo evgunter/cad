@@ -100,11 +100,7 @@ fn spec(r: &mut Rng, mode: ArcMode, k: Option<TargetKind>) -> ArcData<f64> {
         },
         ArcMode::Center => ArcData::Center {
             c: pt(r),
-            winding: if r.below(2) == 0 {
-                ArcSweep::Ccw
-            } else {
-                ArcSweep::Cw
-            },
+            winding: either_way(r),
             target: t,
         },
         ArcMode::Sweep => ArcData::Sweep {
@@ -119,6 +115,27 @@ fn spec(r: &mut Rng, mode: ArcMode, k: Option<TargetKind>) -> ArcData<f64> {
         },
     }
 }
+fn either_way(r: &mut Rng) -> ArcSweep {
+    if r.below(2) == 0 {
+        ArcSweep::Ccw
+    } else {
+        ArcSweep::Cw
+    }
+}
+
+/// An `ellipse_to` of this form, along one of the axes or a 3-4-5
+/// direction, with a factor on either side of 1.
+fn ellipse_step(r: &mut Rng, winding: ArcSweep, k: TargetKind) -> Step<f64> {
+    let (x, y) = [(1.0, 0.0), (0.0, 1.0), (0.6, 0.8)][r.below(3)];
+    Step::EllipseTo {
+        c: pt(r),
+        along: geom_core::Vec2::new(x, y),
+        factor: [0.5, 1.6, 2.0][r.below(3)],
+        winding,
+        target: tgt(r, k),
+    }
+}
+
 fn pick_spec(r: &mut Rng, forms: &SpecForms) -> ArcData<f64> {
     let f = forms.forms();
     let (m, k) = f[r.below(f.len())];
@@ -145,6 +162,10 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
         Verb::ContinueTo => {
             let k = anyk(r);
             Step::ContinueTo(tgt(r, k))
+        }
+        Verb::EllipseTo => {
+            let (winding, k) = (either_way(r), anyk(r));
+            ellipse_step(r, winding, k)
         }
         Verb::TangentArcTo => {
             let k = anyk(r);
@@ -240,6 +261,7 @@ fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
         StepForm::LineTo(k) => Step::LineTo(tgt(r, k)),
         StepForm::ContinueTo(k) => Step::ContinueTo(tgt(r, k)),
         StepForm::ArcTo(a) => Step::ArcTo(spec_of(r, a)),
+        StepForm::EllipseTo(winding, k) => ellipse_step(r, winding, k),
         StepForm::TangentArcTo(k) => Step::TangentArcTo(tgt(r, k)),
         StepForm::ArcOnto(k) => Step::ArcOnto(tgt(r, k)),
         StepForm::Fillet => Step::Fillet {
@@ -1534,6 +1556,7 @@ fn legs_named(steps: &[Step<f64>], shape: &profile::ChainShape) -> Result<usize,
                 | StepForm::LineTo(_)
                 | StepForm::ContinueTo(_)
                 | StepForm::ArcTo(_)
+                | StepForm::EllipseTo(..)
                 | StepForm::TangentArcTo(_)
                 | StepForm::ArcOnto(_)
                 | StepForm::FarEndTo

@@ -243,6 +243,19 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
             .iter()
             .map(|mode| ProgramStep::ArcTo(mode_witness(*mode))),
     );
+    // An ellipse arc on each target form, once each way round.
+    steps.extend(
+        TargetKind::ALL
+            .iter()
+            .enumerate()
+            .map(|(i, kind)| ProgramStep::EllipseTo {
+                c: len2([5.5, 2.5]),
+                along: [scl(0.6), scl(0.8)],
+                factor: scl(1.6),
+                winding: [profile::ArcSweep::Ccw, profile::ArcSweep::Cw][i % 2],
+                target: target_witness(*kind),
+            }),
+    );
     steps.extend([
         ProgramStep::TangentArcTo(ProgramTarget::Start),
         ProgramStep::ArcOnto(ProgramTarget::Start),
@@ -454,6 +467,7 @@ fn step_members<S: std::fmt::Debug>(step: &ProgramStep<S>) -> StepMembers {
         }
         ProgramStep::LineTo(target)
         | ProgramStep::ContinueTo(target)
+        | ProgramStep::EllipseTo { target, .. }
         | ProgramStep::TangentArcTo(target)
         | ProgramStep::ArcOnto(target) => (vec![], vec![variant_name(&format!("{target:?}"))]),
         ProgramStep::At(_)
@@ -666,6 +680,7 @@ fn every_target_form_is_a_document_program() {
     .flat_map(|step| match step {
         profile::Step::LineTo(t)
         | profile::Step::ContinueTo(t)
+        | profile::Step::EllipseTo { target: t, .. }
         | profile::Step::TangentArcTo(t)
         | profile::Step::ArcOnto(t) => vec![t.kind()],
         profile::Step::ArcTo(spec)
@@ -780,6 +795,7 @@ fn every_arc_mode_is_a_document_program() {
         | profile::Step::Line(_)
         | profile::Step::LineTo(_)
         | profile::Step::ContinueTo(_)
+        | profile::Step::EllipseTo { .. }
         | profile::Step::TangentArcTo(_)
         | profile::Step::ArcOnto(_)
         | profile::Step::Fillet { .. }
@@ -1343,9 +1359,15 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         (S::Angle(v), A::AngleVal) | (S::Turn(v), A::TurnVal) | (S::Line(v), A::Length) => Some(*v),
         (S::Toward { dx, .. }, A::DirX) => Some(*dx),
         (S::Toward { dy, .. }, A::DirY) => Some(*dy),
-        (S::LineTo(t) | S::ContinueTo(t) | S::TangentArcTo(t), A::TargetX | A::TargetY) => {
-            target(t, arg == A::TargetX)
-        }
+        (
+            S::LineTo(t) | S::ContinueTo(t) | S::TangentArcTo(t) | S::EllipseTo { target: t, .. },
+            A::TargetX | A::TargetY,
+        ) => target(t, arg == A::TargetX),
+        (S::EllipseTo { c, .. }, A::CenterX) => Some(c.x),
+        (S::EllipseTo { c, .. }, A::CenterY) => Some(c.y),
+        (S::EllipseTo { along, .. }, A::DirX) => Some(along.x),
+        (S::EllipseTo { along, .. }, A::DirY) => Some(along.y),
+        (S::EllipseTo { factor, .. }, A::Stretch) => Some(*factor),
         (
             S::Fillet { radius }
             | S::FilletArc { radius, .. }
