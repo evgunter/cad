@@ -4788,11 +4788,14 @@ mod measure_door_rows {
     }
 
     /// **No multiple of ε times the area bounds what a move changes, and a
-    /// claim is not held as though one did.** Two tetrahedra the at-rest
-    /// gate keeps: a hair a few ε across, whose volume a move changes by
-    /// 2.645·ε·A, and the regular one 10ε wide, by 1.246·ε·A. The factor
-    /// `1 + 2/K + 4/(3K²)`, 1.213, bounds neither, and a claim within that
-    /// many ε·A is undetermined on both.
+    /// claim is not held as though one did.** Two tetrahedra: a hair a few ε
+    /// across, whose volume a move changes by 2.645·ε·A, and the regular one
+    /// 10ε wide, by 1.246·ε·A. The factor `1 + 2/K + 4/(3K²)`, 1.213, bounds
+    /// neither, and a claim within that many ε·A is undetermined on both.
+    /// The volume door reads a body whether or not it is finished, and both
+    /// are read before the gate. The gate keeps the regular one. It refuses
+    /// the hair as a sliver: a vertex of it stands about 8.3ε off a face it
+    /// is not on, inside the band.
     ///
     /// Red where an edge adds nothing to the change.
     #[test]
@@ -4834,19 +4837,31 @@ mod measure_door_rows {
             ),
             ("the regular one", round, 1.246),
         ] {
-            let body = crate::test_support_meeting::apex_pyramid_kept(
-                &base,
-                &crate::test_support_meeting::Pose::turn(
-                    "as drawn",
-                    [0.0, 0.0, 1.0],
-                    0.0,
-                    [0.0; 3],
+            let pose =
+                crate::test_support_meeting::Pose::turn("as drawn", [0.0, 0.0, 1.0], 0.0, [0.0; 3]);
+            let body = crate::test_support_meeting::apex_pyramid_unfinished(&base, &pose, tol);
+            match crate::test_support_meeting::apex_pyramid_kept(&base, &pose, tol) {
+                Ok(_) => assert_eq!(what, "the regular one", "the gate keeps it"),
+                Err(refused) => assert!(
+                    what == "the hair"
+                        && matches!(
+                            refused.as_slice(),
+                            [crate::ValidationError::EmbeddingUncertified {
+                                refusal: crate::clearance::EngineRefusal::Sliver {
+                                    near: Some(_),
+                                    ..
+                                },
+                                ..
+                            }]
+                        ),
+                    "{what}: {refused:?}"
                 ),
-                tol,
-            )
-            .unwrap_or_else(|e| panic!("{what}: the gate keeps it: {e:?}"));
+            }
             let faces = crate::query::all_faces(&body);
-            let props = crate::test_support::pinned_volume(what, &body, tol);
+            let props = measure_body(&body, tol, crate::test_support::pinned_resolution(tol))
+                .unwrap_or_else(|e| panic!("{what} measures: {e:?}"))
+                .met()
+                .unwrap_or_else(|unmet| panic!("{what}: {unmet}"));
             let (volume, ea) = (props.volume, eps * props.surface_area);
             let candidate = 1.0 + 2.0 / k + 4.0 / (3.0 * k * k);
             assert!(candidate < changes, "{what}: the factor is short of it");

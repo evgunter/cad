@@ -1182,8 +1182,10 @@ pub struct Replayable {
     recorded: Recorded,
     /// The role its verdicts and marks were stamped in ([`checking`]).
     taken_as: Role,
-    /// Whether it was taken inside an attempt of [`read_in_turn`], where
-    /// [`check_unlogged`] hands its escalation to the frame.
+    /// Whether it was taken inside an attempt of
+    /// [`read_in_turn`](crate::k_stats::read_in_turn), where
+    /// [`check_unlogged`](crate::k_stats::check_unlogged) hands its
+    /// escalation to the frame.
     in_attempt: bool,
     /// Whether the derivation left a sample.
     #[cfg(feature = "probe")]
