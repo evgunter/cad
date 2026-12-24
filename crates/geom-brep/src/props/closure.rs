@@ -323,9 +323,9 @@ impl<T: Real> EdgeTurn<T> {
 
 /// How much farther round the unit `axis` a point sits than round a
 /// circle's own centre: the turn from its offset from the centre,
-/// `from_centre`, to its offset from a point of the axis, `from_axis`. A stored turn about the circle's centre
-/// plus its value at the end less its value at the start is the turn
-/// about the axis. It is read clear of the branch cut while the axis
+/// `from_centre`, to its offset from a point of the axis, `from_axis`. A
+/// stored turn about the circle's centre plus its value at the end less
+/// its value at the start is the turn about the axis. It is read clear of the branch cut while the axis
 /// passes inside the circle, less than a quarter turn from any point of
 /// it: decided for the face by [`require_axis_inside`].
 pub(super) fn about_axis<T: Real>(axis: Vec3<T>, from_centre: Vec3<T>, from_axis: Vec3<T>) -> T {
@@ -338,6 +338,17 @@ pub(super) fn turn_about<T: Real>(axis: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
     let (dot, cross) = turn_arms(axis, a, b);
     // atan2: turn — the angle between two directions, atan2(cross, dot)
     cross.atan2(dot)
+}
+
+/// The signed angle about the unit `axis` from the offset `a`, square to
+/// the axis, to `a + step`: [`turn_about`] of the two, with its sine arm
+/// read as `(axis × a)·step`. So a short step's turn is as wide as the
+/// step, and neither end's own reading against the axis enters it.
+pub(super) fn turn_over<T: Real>(axis: Vec3<T>, a: Vec3<T>, step: Vec3<T>) -> T {
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
+    axis.cross(a)
+        .dot(step)
+        .atan2(a.norm_squared() + a.dot(step))
 }
 
 /// [`turn_about`]'s cosine and sine arms: the dot and cross products about

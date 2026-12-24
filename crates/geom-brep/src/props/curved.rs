@@ -34,7 +34,7 @@ use geom_core::{
     Point3, Real, RigidMotion, Sign, UnitDirection, UnitVec3, UnitVec3Error, Vec3,
 };
 
-use super::closure::{self, ChartLoop, EdgeTurn, Joint, turn_about, turn_arms};
+use super::closure::{self, ChartLoop, EdgeTurn, Joint, turn_about, turn_arms, turn_over};
 use super::{FaceAnchor, FaceContribution, LoopEdge, PropsCheck, PropsError, loop_vector_area};
 use crate::dihedral::{decide, decide_reported};
 use crate::implicit::cone_offset;
@@ -2414,8 +2414,8 @@ fn cylinder_windings<T: Decide>(
             let joints = ends
                 .iter()
                 .zip(ends.iter().cycle().skip(1))
-                .map(|(&((_, a), (_, from)), &((b, _), (to, _)))| Joint {
-                    turn: [(turn_about(axis, from, to), radius)],
+                .map(|(&((_, a), (_, from)), &((b, _), _))| Joint {
+                    turn: [(turn_over(axis, from, b - a), radius)],
                     flat: record.rise(b, a),
                 })
                 .collect();

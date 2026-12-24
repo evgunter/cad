@@ -285,22 +285,22 @@ const PINS: &[(&str, &str, Pin)] = &[
     (
         "cylinder patch r 990, 1 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::OnSurface.key(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.key(), BESIDE),
     ),
     (
         "cylinder patch r 990, 6 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::OnSurface.key(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.key(), BESIDE),
     ),
     (
         "cylinder patch r 990, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::OnSurface.key(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.key(), BESIDE),
     ),
     (
         "cylinder patch r 990, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::OnSurface.key(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.key(), BESIDE),
     ),
     (
         "torus patch major 100, 6 arcs",

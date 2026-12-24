@@ -2,12 +2,11 @@
 id: a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point
 kind: issue
 title: A cylinder face's closed-form flux takes its axial term about the slid axis point, so its real value moves with the place by δ·(â·va)
-status: closed
+status: open
 opened: 2026-12-20
 priority: P2
 cost: M
 refs: [the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number]
-closed: 2026-12-24
 ---
 
 Found by `boxfinish/place-node` (2026-12-20), in its census of what
@@ -62,11 +61,3 @@ cylinder's own width is `va`'s radial part (read `[−0.22, 0.59]`, truth
 truth `−πd`). The planes carry 17.2 of the 19.56. So this row does not
 hold the plate. Its dependence on the place stands as filed.
 (boxfinish/plate-past-the-junction lane)
-
-## Closed (NEARPOINT, `nearpoint/cylinder-axis`, 2026-12-24)
-
-No place is read. The flux is `(a − c)·A⃗ + S(a)` about the face's own
-anchor (PR 9570), and the axis origin that `S(a)` is posed against is
-the stored one, since the slide is gone. So the flux's real value is a
-function of the record and the loops alone. `topo`'s
-`sliding_every_record_along_its_symmetry_moves_no_reading` holds it.

@@ -23,8 +23,14 @@ The setup is the same as that row's: hand-built legal walls through
 - **`props_chart_junction_closed`:**
   - torus major 300, 40 / 200 arcs a parallel: `[0, 1.04e-12]` / `1.04e-12`;
   - torus major 600, 1 / 6 / 40 / 200 arcs: `[0, 2.04e-12]` to `[0, 1.10e-12]`.
-- **`props_meridian_on_surface`** (the ruling's incidence): cylinder
-  r 990, every arc count, `[0, 1.71e-12]`.
+- **`props_chart_junction_closed`**, cylinder r 990: `[0, 1.27e-12]` at
+  1 arc a rim to `[0, 1.09e-12]` at 200. Its ruling's incidence
+  (`props_meridian_on_surface`) read `[0, 1.71e-12]` and refused first
+  until `nearpoint/cylinder-axis` read each end's foot on the axis
+  exactly; it now decides, and the wall reaches its junctions. That
+  branch also reads a junction's turn off the step between its two ends
+  and not off each end's place about the axis, 10 to 20% narrower at
+  every radius of the ladder, so what is left is the ends' own widths.
 - **`props_meridian_fit`:** torus major 990, every arc count,
   `[0, 1.48e-12]`.
 

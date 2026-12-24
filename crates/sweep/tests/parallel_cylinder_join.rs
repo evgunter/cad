@@ -673,7 +673,7 @@ fn cut_and_moved(
     );
     let cut = topo::intersect(&rod(r, (x, y), (-far, far)), &cutter, tol).expect("the cut rod");
     let cut = cut.body().expect("the cut is a body");
-    let moved = by.iter().fold(cut.body.clone(), |body, m| {
+    let moved = by.iter().fold(topo::Body::clone(&cut.body), |body, m| {
         topo::transform_rigid(&body, &geom_core::test_support::rigid(m, tol)).unwrap()
     });
     finished("the tipped rod", moved, tol)
