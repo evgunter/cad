@@ -11,8 +11,9 @@ use editor_core::{
     BooleanValue, CancelToken, EvalOptions, Node, ProfileDoc, ValuePayload, evaluate,
 };
 use fixture::{insert, len, on_frame};
+use geom_core::Interval;
 use geom_core::Tol;
-use geom_core::{Bounds, Interval};
+use geom_core::test_support::RawEnds as _;
 use topo::{validate, validate_closed};
 
 #[test]

@@ -2,10 +2,11 @@
 id: an-offset-wall-against-a-crossing-cylinder-refuses-as-a-vertex-disagreement
 kind: issue
 title: a pipe tee cannot be shelled: an offset wall against a crossing cylinder has no section its edge can follow
-status: open
+status: dispatched
 opened: 2026-10-31
 priority: P0
 cost: H
+branch: shell/marched-moved-edge
 ---
 
 

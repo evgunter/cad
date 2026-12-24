@@ -813,7 +813,7 @@ pub(crate) fn map_isometry<T: Decide>(
         // A squared line's parameter is stretched, so its chart images are
         // read on the new one: each stated image restated, each stored row
         // as the row answers ([`geom_brep::PcurveCache::stretched`]).
-        let stretched = stretch.structure_bracket() != Some((1.0, 1.0));
+        let stretched = stretch.point_value() != Some(1.0);
         if stretched {
             let edge = out.edges.get(ek).ok_or(TransformError::Corrupt {
                 found: "an edge vanished mid-walk",

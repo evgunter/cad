@@ -20,9 +20,7 @@ use core::f64::consts::PI;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, UnitVec3, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
-use topo::{
-    AtRestBody, Body, BooleanOp, EdgeKey, FaceKey, POSE_UNIT_NORM, SweepStrategy, sweep_traces,
-};
+use topo::{AtRestBody, Body, BooleanOp, EdgeKey, FaceKey, SweepStrategy, sweep_traces};
 
 pub(crate) const DRUM_RADIUS: f64 = 0.5;
 pub(crate) const TILT: f64 = 0.3;
@@ -41,7 +39,7 @@ pub(crate) fn drum_lower() -> AtRestBody<f64> {
         origin: Point3::new(0.0, 0.0, 0.5),
         normal: UnitVec3::new(
             Vec3::new(TILT.sin(), 0.0, TILT.cos()),
-            POSE_UNIT_NORM,
+            topo::PoseQueryRead::UnitNorm.key(),
             Band::linear(tol).expect("the witness tolerance forms a band"),
         )
         .expect("a cut normal has a length"),
@@ -163,7 +161,7 @@ fn run(
 /// against `expected` through the kernel's mass properties. The cut wall
 /// has no closed form, so its flux is a certified quadrature and the
 /// slack is the enclosure's own half-width `volume_pad`, plus rounding.
-fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
+fn assert_body(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
     let tol = Tol::witness();
     assert_eq!(topo::validate(body), Ok(()), "{label}: validate");
     assert_eq!(
@@ -176,23 +174,15 @@ fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
         Ok(()),
         "{label}: validate_geometric"
     );
-    let m = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        1e-3,
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
+    let m = mesh::tessellate(body, 1e-3, tol)
+        .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
     assert_eq!(
         mesh::validate::check_mesh(&m),
         Ok(()),
         "{label}: a closed manifold mesh"
     );
-    let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .unwrap_or_else(|e| panic!("{label}: mass properties, got {e:?}"));
+    let p = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{label}: mass properties, got {e:?}"));
     assert!(
         (p.enclosure.volume - expected).abs() <= p.enclosure.volume_pad + 1e-12,
         "{label}: volume {} ± {} against the closed form {expected}",
