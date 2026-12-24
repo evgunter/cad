@@ -1,7 +1,7 @@
 ---
 id: payload-rungs-behind-struct-payloads
 kind: issue
-title: The payload-rung sweep reads one rung down through an uncurated struct payload, and finds thirteen discriminants no curation pass has decided
+title: The payload-rung sweep's uncurated discriminants need one curation pass: carry each beside its carrier, or argue why not
 status: open
 opened: 2026-10-10
 priority: P4
@@ -46,3 +46,27 @@ argue the non-carriage beside the carrier. When one is decided, move its
 The descent's own limit: a struct inside the struct is not followed.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged; banded P4 and priced M in the move (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Merged from `kprobe-is-a-rung-under-drive-config-on-the-analysis-list` (2026-12-24)
+
+`KProbe` (`crates/editor-core/src/drive.rs`), the `probe` dial of `DriveConfig`, behind the `probe` feature, which `pncad` forwards. A `pncad` consumer with that feature holds a field whose type `pncad::analysis` does not carry. Its only consumer is the K experiment's harness, which reaches `editor_core` directly; if that stays so, say it beside the `pub use` list in `crates/pncad/src/analysis.rs`.
+
+## Merged from `boolean-decision-and-contradiction-are-rungs-under-boolean-error` (2026-12-24)
+
+Under `BooleanError`: `BooleanDecision` and `SectorRung`, `CrossingDecision` one rung further down; `SectorRead` (`VertexReadTwice`); `AlongFace` (`PartnerAlongFace`); `SharedStarts` (`SharedVertexCrossings`). `Contradiction` went with declared pairs. Run the sweep for the live list. Python publishes the boolean kind only.
+
+## Merged from `clearance-and-tube-decisions-are-rungs-under-revolve-and-tube-errors` (2026-12-24)
+
+`sweep::ClearanceDecision` under `RevolveError::SliverAxisClearance`, and `sweep::TubeDecision` under `TubeError::Escalated`. Carrying them owes the carried-payloads row in `crates/pncad/tests/all.rs` and a decision on the Python tags (`revolve_error_tag`, `tube_error_tag`).
+
+## Merged from `wedge-check-is-a-rung-under-sliver-dihedral` (2026-12-24)
+
+`topo::WedgeCheck` under `ValidationError::SliverDihedral { check }`: `Dihedral`, `SecondOrder` or `MaterialSide`, whose recourses differ. Non-carriage is argued beside the declaration (`crates/topo/src/validate.rs`), with its falsifier. To carry it, do as `RingContact` does: the prelude's validation `pub use`, `carried_refusal_payloads_are_matchable_through_the_prelude`, and a word on the Python `ValidationFinding`; then delete the disposition and the pointer.
+
+## Merged from `contact-verdict-is-a-rung-under-contact-contradicted` (2026-12-24)
+
+`topo::ContactVerdict`, with `RestRuling`, `TangentRuling`, `RestRow` and `TangentRow`, under `ValidationError::ContactContradicted`; `TangentRuling` also under `MaterialOnBothSides`. Non-carriage is argued beside the declaration (`crates/topo/src/contact.rs`). The falsifier is a caller who must act on which reading ruled the record out. To carry it: the prelude's section 5 and one word on `ValidationFinding`, `None` on every other arm.
+
+## Merged from `tie-refused-is-a-rung-under-tied-vertex-unread` (2026-12-24)
+
+`topo::TieRefused` under `ValidationError::TiedVertexUnread { cause }`: `InBand`, with a lever, or `Unbounded`, a defect. Non-carriage is argued beside the declaration (`crates/topo/src/tied_vertex.rs`). To carry it, do as for `WedgeCheck`.

@@ -85,15 +85,15 @@ fn decide_3_no_predicate_loses_a_decision() {
             // longer shows (its pin, below), so no predicate is exempt from
             // the lost-a-decision check.
             //
-            // `geom_brep::CertifyRead::OnSurface1`/`_2` is rule G's trade: the tangent
+            // `geom_brep::CertifyRead::OnSurface1`/`_2` was rule G's trade: the tangent
             // arc's quarter-tangent `2w / sqrt(4w²)`, which rule G
-            // re-keys as a sign quotient the tier does not hold, so the
-            // shipped side reaches through the door what the G-shut side
-            // proves outright, and four of each slot's twelve numeric
-            // decisions go symbolic. The two slots are the pair's key
-            // order (`geom_brep::SurfacePair`), so the trade lands half
-            // on each. The whole measurement and its remedy record is
-            // `work/decide/rule-g-trades-sixteen-of-the-links-carrier-on-surface-2`.
+            // re-keyed as a sign quotient the tier did not hold, so the
+            // shipped side reached through the door what the G-shut side
+            // proved outright, and four of each slot's twelve numeric
+            // decisions went symbolic. The two slots are the pair's key
+            // order (`geom_brep::SurfacePair`), so the trade landed half
+            // on each. Every one is a theorem on both sides now (lowest
+            // terms, below).
             //
             // `geom_brep::CertifyRead::MappedSource` is the other side of the
             // arc's span spelled from the decided turn (`sweep`'s

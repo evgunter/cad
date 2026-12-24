@@ -2,8 +2,9 @@
 id: zero-area-laminae-whose-traversals-differ-by-rounding-refuse-under-words-for-other-causes
 kind: issue
 title: mesh: a zero-area lamina whose two traversals differ by rounding refuses PinchWedge, Triangulation, UnresolvedWinding or TrimLoopOrientation, each naming a cause it does not have
-status: open
+status: closed
 opened: 2026-11-20
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -91,3 +92,7 @@ them meshes as a hole.
 ## A retraced ring inside a sound outer loop (TESSLIE orchestrator, 2026-11-20)
 
 The parity check of PR 7196 (`mesh::region::require_a_region`) reads the face as a whole. A face whose outer loop is sound but whose ring retraces itself therefore has an odd side, passes it, and refuses `TrimLoopOrientation` through the no-orientation arm (pinned by `faces_that_bound_no_region`'s ring row). A per-loop parity reading would name the ring itself as bounding no region. Whether that is the better word for the case is this row's to weigh.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`mesh::tessellate` takes `&AtRestBody` (PR 9054) and tier 3 refuses every lamina, so none reaches the mesher. The refusals whose only witnesses were such bodies are held by `mesher-refusals-whose-only-witnesses-the-gate-refuses`.
