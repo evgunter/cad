@@ -4411,13 +4411,16 @@ fn classify_offset_fit(
             // A band the run's tolerance cannot form: invalid input, row 1(a).
             Err(Aborts),
         ),
-        O::Blend(e) => classify_blend_fit(e),
+        O::Blend(e) => classify_blend_fit(e, at),
     };
     (why, recourse.into(), standing)
 }
 
 /// [`classify_offset_fit`]'s arm for a blend band.
-fn classify_blend_fit(e: &geom_brep::BlendCertError) -> (&'static str, &'static str, Standing) {
+fn classify_blend_fit(
+    e: &geom_brep::BlendCertError,
+    at: ReadAt,
+) -> (&'static str, &'static str, Standing) {
     use geom_brep::{BlendCertError as B, BlendDescriptionError as D};
     match e {
         // A stored band that a tighter run asks more of than the build did.
@@ -4439,9 +4442,11 @@ fn classify_blend_fit(e: &geom_brep::BlendCertError) -> (&'static str, &'static 
             Ok(Refusal::Limit),
         ),
         // A description that names no blend, or a fit that is none's.
-        B::Description(D::Length { .. } | D::NoRoom { .. }) | B::NotABand => {
-            ("its stored blend is not well-formed", DEFECT, Err(Aborts))
-        }
+        B::Description(D::Length { .. } | D::NoRoom { .. }) | B::NotABand => (
+            "its stored blend is not well-formed",
+            defect_ending(at),
+            Err(Aborts),
+        ),
     }
 }
 

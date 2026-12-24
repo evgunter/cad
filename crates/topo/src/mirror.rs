@@ -201,7 +201,7 @@ fn place_stated_images<T: Decide>(body: &mut Body<T>, band: Band) -> Result<(), 
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use geom::{ApproxSurface, Surface, SurfaceDescription};
+    use geom::{ApproxSurface, Surface};
 
     /// The offset surface's own point, `base(u, v) + d·n(u, v)`, read off
     /// its description rather than its fit.
