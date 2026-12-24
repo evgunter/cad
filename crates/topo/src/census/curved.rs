@@ -548,7 +548,7 @@ fn on_conventional_vertex<T: Decide>(body: &Body<T>, r: &Read<T>) -> bool {
 /// A meeting on two edges' interiors, as pass 5′ reports it.
 pub(crate) struct Interior<T: Real> {
     /// The meeting's point.
-    pub(super) point: Point3<T>,
+    pub(crate) point: Point3<T>,
     /// The margin the first edge's reading put it on that edge by.
     pub(super) margin: MarginDiag,
     /// Its parameter on each edge's carrier, the first edge's first.
@@ -629,24 +629,54 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
 /// it decides, they were superseded by its decision. A run beside an end
 /// left undecided decides `asked`'s [`MeetingAsked::Placed`] and not its
 /// [`MeetingAsked::Whole`].
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it leaves the question asked open its escalations are the node's cue, where it decides they were superseded by the decision"
-)]
 pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     asked: MeetingAsked,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
+    meet_unlogged_past(a, b, None, asked, band).0
+}
+
+/// The ends two spans in one plane share, each on the one and on the
+/// other, and the plane's normal.
+type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], geom_core::Vec3<T>);
+
+/// [`meet_unlogged`], with whether the question `asked` stands open: the
+/// meeting refuses it, or leaves it open beside a run, and the two spans,
+/// in the plane of the normal beside `ends`, are not shown to stand apart
+/// past the ends `ends` they share, everywhere where they share none
+/// ([`geom_brep::curve_pair::apart_past_ends`], not asked where `ends` is
+/// `None`). Its escalations are on the log only where it does: a reader
+/// whose corner arm reads a shared end (tier 3's loop arm,
+/// `crate::loop_crossing`) rests no answer on a refusal about that end
+/// alone, so it is no cue to refine.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it leaves the question asked open its escalations are the node's cue, where it decides they were superseded by the decision"
+)]
+pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    ends: Option<SharedEnds<'_, T>>,
+    asked: MeetingAsked,
+    band: Band,
+) -> (Result<Meetings<T>, MeetRefusal<T>>, bool) {
+    use geom_brep::curve_pair::apart_past_ends;
     geom_core::k_stats::unlogged_but_escalations(
         "F54",
-        || geom_brep::curve_pair::meet(a, b, band),
-        |met| match (met, asked) {
-            (Err(_), _) => true,
-            (Ok(met), MeetingAsked::Whole) => met.undecided.is_some(),
-            (Ok(_), MeetingAsked::Placed) => false,
+        || {
+            let met = geom_brep::curve_pair::meet(a, b, band);
+            let open = match (&met, asked) {
+                (Err(_), _) => true,
+                (Ok(met), MeetingAsked::Whole) => met.undecided.is_some(),
+                (Ok(_), MeetingAsked::Placed) => false,
+            };
+            let unread = open
+                && !ends.is_some_and(|(ends, normal)| apart_past_ends(a, b, ends, normal, band));
+            (met, unread)
         },
+        |&(_, unread)| unread,
     )
 }
 

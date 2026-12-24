@@ -521,7 +521,7 @@ fn a_hand_built_far_wall_whose_rim_disagrees_refuses_before_its_turns() {
                 Err(PropsError::NotIsoRectangle { what }) => Some(("NotIsoRectangle", *what)),
                 Err(PropsError::SpanUncertified { what }) => Some(("SpanUncertified", *what)),
                 Err(PropsError::Escalated { cause, .. }) => {
-                    cause.predicate.map(|p| ("Escalated", p))
+                    cause.predicate.map(|p| ("Escalated", p.name()))
                 }
                 Err(PropsError::ChartLoopOpen) => Some(("ChartLoopOpen", "")),
                 _ => None,

@@ -70,3 +70,7 @@ Under `BooleanError`: `BooleanDecision` and `SectorRung`, `CrossingDecision` one
 ## Merged from `tie-refused-is-a-rung-under-tied-vertex-unread` (2026-12-24)
 
 `topo::TieRefused` under `ValidationError::TiedVertexUnread { cause }`: `InBand`, with a lever, or `Unbounded`, a defect. Non-carriage is argued beside the declaration (`crates/topo/src/tied_vertex.rs`). To carry it, do as for `WedgeCheck`.
+
+## `SelfMeetingUnread`, under `LoopSelfMeetingUndecided` (2026-12-24, PR 9830)
+
+`topo::SelfMeetingUnread` under `ValidationError::LoopSelfMeetingUndecided { why }`: `Escalated`, `Unread`, `Tied` or `Unsided`, whose recourses differ. Non-carriage is argued beside the declaration (`crates/topo/src/loop_crossing.rs`), with its falsifier. To carry it, do as for `WedgeCheck`.
