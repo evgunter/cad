@@ -45,3 +45,9 @@ PR 10480 (`ellipse_to`): single FULL as its row says, one Opus reviewer (d5, `se
 
 PR 10332: fix pass 08:01Z to 10:29Z (2 h 28 min), new head 13eda1b0dc. w9 reads it from 10:31Z (points 1 and 2, and the argument that the witness needs no touch).
 PR 10355: single; second read APPROVE-WITH-FIXES at 3851567ec5 (a4efc6ae5d), last pass sent 10:06Z.
+
+PR 10340: n6 reported 2026-12-24 ~10:44Z, started 08:14Z (150.8 min, 288,419 tokens, 63 tool uses; about 96 minutes were a wait for this machine's one build slot, and the orchestrator asked it to finish at 10:20Z, so its mutants never ran), report 2925ef640d on `ovoid/review-spans-apart-n6`. Both APPROVE-WITH-FIXES: k7 0/3/7, n6 0/3/6. Rubric k7 4/4/3, n6 4/4/4. Blind coding byte 34, even: A = R1 (k7), B = R2 (n6). Fix pass sent 10:47Z.
+
+The pair is uneven in means: k7 had a cloud machine, and n6 shared a local one. Say so in the row.
+
+Pre-note (orchestrator, unblinded). Bilateral: the feet on the log (MINOR both); no row on the log; the marker's class; the unreachable concentric arm; coordinates' rounding far out; the feet read twice; the one-curve reading read twice. Only k7: spans that share an end; memory on one pair. Only n6: the lanes part on `shared`; the dropped one-curve reading. Tally candidates: none. All TAKEN.
