@@ -2,13 +2,14 @@
 id: a-face-past-a-clamped-splines-domain-end-reads-its-distance-to-the-curves-end
 kind: issue
 title: a face past a clamped spline's domain end reads its distance to the curve's end as run
-status: parked
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
+pr: 8634
 priority: P3
 cost: M
 design: true
 refs: [a-spline-shared-edge-is-read-from-its-own-arc-so-a-run-along-it-counts]
-blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 ---
 
 
@@ -33,3 +34,9 @@ design question.
 ## Parked (2026-12-24, tracker clean-up)
 
 On `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`: it deletes the locus that this row reads past its end. Read this row again when that lands, and close it if nothing is left of it.
+
+## Closed (2026-12-24)
+
+The embedding question reads no run, so nothing it decides stands on this
+locus. What still reads it is tier 3's kept runs, which
+`tier-3-keeps-no-run-for-the-embedding-question` deletes with the locus.

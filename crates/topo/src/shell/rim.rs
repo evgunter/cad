@@ -30,7 +30,7 @@ use geom_brep::{
 use geom_core::{Point3, Size, Vec3};
 
 use super::*;
-use crate::attach::Rechart;
+use crate::attach::{Rechart, Redescription};
 use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
 use crate::geometry::SurfaceKey;
@@ -1183,7 +1183,7 @@ fn finish<T: Decide + crate::props::AtRestPolicy>(
     faces: Vec<(FaceKey, SquareEnd<T>)>,
     site: &Site<'_, T>,
 ) -> Result<(), ShellError<T>> {
-    let mut specs: Vec<(EdgeKey, EdgeCurveSpec<T>)> = Vec::new();
+    let mut specs: Vec<(EdgeKey, Redescription<T>)> = Vec::new();
     let mut done: std::collections::BTreeSet<EdgeKey> = std::collections::BTreeSet::new();
     for &(face, _) in &faces {
         for he in body.proven_face(face).half_edges() {
@@ -1198,6 +1198,17 @@ fn finish<T: Decide + crate::props::AtRestPolicy>(
                 .certified()
                 .unwrap_or_else(|| unreachable!("{edge:?} was made with its curve"))
                 .restated_spec();
+            // The edges the rim made are chords so far; the rest keep their
+            // curves.
+            let made =
+                keys[0] != keys[1] && faces.iter().filter(|(f, _)| sides.contains(f)).count() == 2;
+            let listed = |spec: EdgeCurveSpec<T>| {
+                if made {
+                    Redescription::TakesCurve(spec)
+                } else {
+                    Redescription::KeepsCurve(spec.description)
+                }
+            };
             spec.description = if keys[0] == keys[1] {
                 let end = faces
                     .iter()
@@ -1230,8 +1241,7 @@ fn finish<T: Decide + crate::props::AtRestPolicy>(
                     .flat_map(|c| &c.rims)
                     .find(|r| r.edge == edge)
                     .and_then(|r| r.declared);
-                // The edges the rim made are chords so far.
-                if faces.iter().filter(|(f, _)| sides.contains(f)).count() == 2 {
+                if made {
                     let swept = faces
                         .iter()
                         .filter(|(f, _)| sides.contains(f))
@@ -1248,8 +1258,7 @@ fn finish<T: Decide + crate::props::AtRestPolicy>(
                 if !geom_brep::must_carry_reads(worn(0), worn(1)) {
                     // A patch's edges are what its two faces were cut to.
                     let pair = geom_brep::SurfacePair::new(keys[0], keys[1]);
-                    let strut = faces.iter().filter(|(f, _)| sides.contains(f)).count() == 2;
-                    spec.description = if strut {
+                    spec.description = if made {
                         EdgeDescriptionSpec::OnPair { pair, declared }
                     } else {
                         EdgeDescriptionSpec::Intersection {
@@ -1259,7 +1268,7 @@ fn finish<T: Decide + crate::props::AtRestPolicy>(
                             ),
                         }
                     };
-                    specs.push((edge, spec));
+                    specs.push((edge, listed(spec)));
                     continue;
                 }
                 geom_brep::reask_pair(
@@ -1279,7 +1288,7 @@ fn finish<T: Decide + crate::props::AtRestPolicy>(
                 )
                 .map_err(|refusal| rim_seam_refusal(edge, refusal))?
             };
-            specs.push((edge, spec));
+            specs.push((edge, listed(spec)));
         }
     }
     let charts = faces

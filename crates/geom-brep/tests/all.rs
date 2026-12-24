@@ -72,10 +72,14 @@ mod a_plane_is_read_wherever_it_is_stated;
 mod a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever;
 #[path = "a_plane_torus_closed_pose_is_built_on_the_section_value.rs"]
 mod a_plane_torus_closed_pose_is_built_on_the_section_value;
+#[path = "a_ray_and_a_torus_turned_together.rs"]
+mod a_ray_and_a_torus_turned_together;
 #[path = "a_sections_curve_rests_on_its_class.rs"]
 mod a_sections_curve_rests_on_its_class;
 #[path = "a_shared_row_is_certified_per_wall.rs"]
 mod a_shared_row_is_certified_per_wall;
+#[path = "a_tangency_the_region_does_not_reach_is_no_verdict.rs"]
+mod a_tangency_the_region_does_not_reach_is_no_verdict;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]
 mod a_thin_lemons_volume_keeps_its_digits;
 #[path = "a_touch_identity_is_zero_only_where_every_member_is_on_both_operands.rs"]
@@ -125,6 +129,8 @@ mod cone_torus_pose;
 mod a_cone_face_reads_no_datum_at_a_lever;
 #[path = "a_cylinder_face_reads_no_datum_at_a_lever.rs"]
 mod a_cylinder_face_reads_no_datum_at_a_lever;
+#[path = "a_torus_face_reads_no_datum_at_a_lever.rs"]
+mod a_torus_face_reads_no_datum_at_a_lever;
 #[path = "axis_rows_read_as_one_sum.rs"]
 mod axis_rows_read_as_one_sum;
 #[path = "certify_turn_rule.rs"]

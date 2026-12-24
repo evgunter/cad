@@ -13,10 +13,11 @@ use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, RefusalReason, SymbolicDials, assertion_at, drive};
 use editor_core::report::MassBudget;
 use editor_core::stackup::stackup;
+use editor_core::test_support::evaluate;
 use editor_core::{
     Dimension, Distribution, DocEdit, EntityKind, EvalOptions, Formula, FreeVar, GeomPred,
     LoopProgram, MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
-    Selector, SitedRef, SurfaceKindSet, UnitSym, VarName, evaluate, select_where,
+    Selector, SitedRef, SurfaceKindSet, UnitSym, VarName, select_where,
 };
 use fixture::{Recorder, len, scl};
 use geom_core::Tol;
