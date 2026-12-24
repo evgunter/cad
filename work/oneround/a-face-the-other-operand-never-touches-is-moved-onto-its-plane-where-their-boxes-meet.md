@@ -2,10 +2,11 @@
 id: a-face-the-other-operand-never-touches-is-moved-onto-its-plane-where-their-boxes-meet
 kind: issue
 title: A boolean moves a face onto the other operand's plane, though the two never touch, as soon as their bounding boxes meet
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P1
-refs: [two-bodies-on-one-plane-that-never-touch-refuse-a-leaf-as-a-turn-where-only-its-boxes-meet]
+refs: [10503]
 ---
 
 Found by the ATTEMPTS pair-walk lane (PR 10503), measured at `f64` on
