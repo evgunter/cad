@@ -154,6 +154,14 @@ impl<T: Decide> Reader<T> {
     }
 }
 
+/// A member's key as `env` values it, `None` where an index has no
+/// value or one no member stands at.
+fn key_at<T: Decide>(key: &[VarId], env: &crate::expr::VarEnv<T>) -> Option<Vec<u32>> {
+    (key.iter())
+        .map(|&index| u32::try_from(crate::expr::eval_var_count(index, env).ok()?).ok())
+        .collect()
+}
+
 /// A count as the evidence holds it.
 fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or_else(|_| unreachable!("{n} solids, past a u32"))
@@ -322,10 +330,9 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
             let select = self.doc.selection(var)?;
             Some(self.read(&self.doc.selected_body(select), reader))
         };
-        let each = |members: &crate::Bodies<BodyRead<VarId>>| {
-            entries(members)
-                .into_iter()
-                .flat_map(|read| self.read(read, reader))
+        let each = |members: &crate::Bodies<VarId>| {
+            (members.entries().iter())
+                .flat_map(|entry| self.listed(entry, reader))
                 .collect::<Vec<_>>()
         };
         let made = match self.doc.node(node) {
@@ -392,6 +399,32 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
         }
     }
 
+    /// The environment `reader` reads an index in.
+    fn env_of<'r>(&self, reader: &'r Reader<T>) -> &'r crate::expr::VarEnv<T> {
+        reader.env.get_or_init(|| {
+            let mut env = self.ev.env.clone();
+            let at: Vec<(VarId, i64)> = (reader.at.iter())
+                .map(|&(index, value)| (index, i64::from(value)))
+                .collect();
+            self.doc.bind_member(&mut env, &at);
+            env
+        })
+    }
+
+    /// **The bodies a list's `entry` lists**: what it reads
+    /// ([`Self::read`]), less the members a splice leaves out.
+    fn listed(&self, entry: &crate::Spell<VarId>, reader: &Reader<T>) -> Vec<Read<'a, T>> {
+        let mut out = self.read(entry.read(), reader);
+        let less: Vec<Vec<u32>> = (entry.left_out().iter())
+            .filter_map(|key| key_at(key, self.env_of(reader)))
+            .collect();
+        out.retain(|read| match read {
+            Read::Body(at) => !less.contains(&at.member),
+            Read::Part(_) => true,
+        });
+        out
+    }
+
     /// **The bodies `read` reads**, as the member `reader` stands at reads
     /// them: the member an index picks, every member of a yield read
     /// whole, the reader's own member of any other family. None where the
@@ -419,22 +452,8 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
             Stand::Family(family) => &family.members,
         };
         if !at.is_empty() {
-            let env = reader.env.get_or_init(|| {
-                let mut env = self.ev.env.clone();
-                let at: Vec<(VarId, i64)> = (reader.at.iter())
-                    .map(|&(index, value)| (index, i64::from(value)))
-                    .collect();
-                self.doc.bind_member(&mut env, &at);
-                env
-            });
-            let member: Option<Vec<u32>> = at
-                .iter()
-                .map(|&index| {
-                    let value = crate::expr::eval_var_count(index, env).ok()?;
-                    u32::try_from(value).ok()
-                })
-                .collect();
-            return member
+            let env = self.env_of(reader);
+            return key_at(at, env)
                 .filter(|member| family.at(member).is_some())
                 .map(body)
                 .into_iter()
@@ -478,9 +497,9 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
                 match self.doc.node(at.node) {
                     Some(Node::Assemble { members }) => {
                         let reader = self.reader(&at);
-                        for member in entries(members) {
-                            if member.read == step {
-                                next.extend(self.read(member, &reader));
+                        for entry in members.entries().iter() {
+                            if entry.read().read == step {
+                                next.extend(self.listed(entry, &reader));
                             }
                         }
                     }
@@ -548,14 +567,13 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
             let Some(Node::Assemble { members: arrivals }) = self.doc.node(id) else {
                 continue;
             };
-            let arrivals = entries(arrivals);
-            for arrival in &arrivals {
+            for arrival in arrivals.reads() {
                 built(arrival.read)?;
             }
             for (at, _) in self.ev.stand(id).map(members).unwrap_or_default() {
                 let reader = Reader::at(at);
-                for arrival in &arrivals {
-                    out.extend(self.read(arrival, &reader));
+                for arrival in arrivals.entries().iter() {
+                    out.extend(self.listed(arrival, &reader));
                 }
             }
         }
@@ -771,14 +789,6 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
             },
             quiet,
         }
-    }
-}
-
-/// The reads a list spells, in order.
-fn entries(members: &crate::Bodies<BodyRead<VarId>>) -> Vec<&BodyRead<VarId>> {
-    match members {
-        crate::Bodies::Family(read) => vec![read],
-        crate::Bodies::Spelled(entries) => entries.iter().map(crate::Spell::read).collect(),
     }
 }
 

@@ -56,7 +56,7 @@ pub struct Member {
 impl Member {
     /// The entries that list this member in a `⊔`: a family spliced in
     /// whole, or each member it is.
-    pub fn entries(&self, doc: &Doc<ProfileProgram>) -> Vec<Spell<BodyRead<Formula>>> {
+    pub fn entries(&self, doc: &Doc<ProfileProgram>) -> Vec<Spell<Formula>> {
         match &self.only {
             None => vec![doc.spell(self.read, BodyRead::plain(Operand::Var(self.read)))],
             Some(members) => members
@@ -135,7 +135,7 @@ pub struct Rewrite {
     /// The `⊔`: the group's, or one it lists.
     pub list: RecipeNodeId,
     /// Its entries, each body once and as it is now.
-    pub entries: Vec<Spell<BodyRead<Formula>>>,
+    pub entries: Vec<Spell<Formula>>,
 }
 
 /// **A group**, as the document holds it now.
@@ -542,7 +542,7 @@ fn bodies_listed(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Vec<VarId> {
     while let Some((at, read)) = next.pop() {
         match doc.node(at) {
             Some(Node::Assemble { members }) if seen.insert(at) => {
-                let rows = members.rows().into_iter().rev();
+                let rows = members.seated().into_iter().rev();
                 next.extend(rows.filter_map(|(_, r)| Some((source(doc, r.read)?, Some(r.read)))));
             }
             _ => bodies.extend(read.filter(|read| !bodies.contains(read))),
@@ -729,7 +729,7 @@ pub fn lists_each_body_once(
 fn entries_of(
     doc: &Doc<ProfileProgram>,
     list: RecipeNodeId,
-) -> Vec<(BodyRead<VarId>, Spell<BodyRead<Formula>>)> {
+) -> Vec<(BodyRead<VarId>, Spell<Formula>)> {
     let Some(node @ Node::Assemble { members }) = doc.node(list) else {
         return Vec::new();
     };
@@ -738,7 +738,7 @@ fn entries_of(
     };
     let written = match written {
         Bodies::Spelled(entries) => entries,
-        Bodies::Family(read) => vec![Spell::All(read)],
+        Bodies::Family(read) => vec![Spell::all(read)],
     };
     members.reads().cloned().zip(written).collect()
 }
@@ -752,7 +752,7 @@ fn lists_in(doc: &Doc<ProfileProgram>, space: VarId) -> Vec<(RecipeNodeId, Vec<V
         .filter_map(|id| match doc.node(id)? {
             Node::Assemble { members } => Some((
                 id,
-                members.rows().into_iter().map(|(_, r)| r.read).collect(),
+                members.seated().into_iter().map(|(_, r)| r.read).collect(),
             )),
             _ => None,
         })
@@ -771,7 +771,7 @@ fn copies_in_world(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Vec<VarId> 
             let Some(Node::Assemble { members }) = doc.node(id) else {
                 continue;
             };
-            if members.rows().iter().any(|(_, read)| read.read == body) {
+            if members.seated().iter().any(|(_, read)| read.read == body) {
                 for out in doc.outputs(id) {
                     if !bodies.contains(&out) {
                         bodies.push(out);

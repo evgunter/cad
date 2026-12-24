@@ -267,7 +267,7 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
     let union = insert(
         &mut doc,
         Node::Union {
-            members: Bodies::Spelled(vec![Spell::One(base.into()), Spell::All(group.into())]),
+            members: Bodies::Spelled(vec![Spell::One(base.into()), Spell::all(group)]),
         },
         tol,
     );

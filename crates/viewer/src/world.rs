@@ -1491,7 +1491,7 @@ pub fn product_reads(doc: &Doc<ProfileProgram>) -> Vec<VarId> {
     match doc.operation_of(var).and_then(|at| doc.node(at)) {
         None => Vec::new(),
         Some(Node::Assemble { members }) => members
-            .rows()
+            .seated()
             .into_iter()
             .map(|(_, read)| read.read)
             .collect(),

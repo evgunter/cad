@@ -68,6 +68,7 @@ all_classes! {
     PastSessionBoxComputingFrame,
     UnfinishedLeaf,
     MemberOutOfRange,
+    MemberLeftOutTwice,
     MemberRefused,
     TwoBinders,
     YieldsNothing,
@@ -342,6 +343,10 @@ fn witness(class: C, tol: Tol) -> K {
         C::MemberOutOfRange => K::MemberOutOfRange {
             input: n(3),
             at: vec![7],
+        },
+        C::MemberLeftOutTwice => K::MemberLeftOutTwice {
+            input: n(3),
+            at: vec![1],
         },
         C::MemberRefused => K::MemberRefused {
             at: vec![(crate::VarId::new(2, 0), 3)],

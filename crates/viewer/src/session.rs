@@ -6067,7 +6067,7 @@ impl DocSession {
                         made: row,
                         replacement: row,
                         whole,
-                        listed: vec![pncad::document::Spell::All(
+                        listed: vec![pncad::document::Spell::all(
                             pncad::document::BodyRead::plain(Operand::Node(row)),
                         )],
                         intact: Vec::new(),
@@ -8221,7 +8221,7 @@ struct Wrote {
     /// The entries a `⊔` lists in the taken body's place: one for a body
     /// or a family, one for each half of a split. No `⊔` lists a `⊔` a
     /// feature wrote.
-    listed: Vec<pncad::document::Spell<pncad::document::BodyRead<Formula>>>,
+    listed: Vec<pncad::document::Spell<Formula>>,
     /// The reads the action wrote that hold the taken body's entities
     /// as themselves (a split's halves): where the kernel's takeover
     /// looks for a successor beside the body (`Recording::take_over`).
@@ -8896,7 +8896,7 @@ fn splice_families(
     doc: &Doc<ProfileProgram>,
     node: pncad::document::AuthoredNode,
 ) -> pncad::document::AuthoredNode {
-    type Entry = pncad::document::Spell<pncad::document::BodyRead<Formula>>;
+    type Entry = pncad::document::Spell<Formula>;
     let binders = doc.binders();
     let spell = |entries: Vec<Entry>| -> Vec<Entry> {
         entries

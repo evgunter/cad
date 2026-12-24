@@ -2807,7 +2807,8 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         // is another line at the revolve itself.
         | NodeErrorKind::AxisPiece { .. }
         | NodeErrorKind::EmptyOperand { .. }
-        | NodeErrorKind::MemberOutOfRange { .. } => None,
+        | NodeErrorKind::MemberOutOfRange { .. }
+        | NodeErrorKind::MemberLeftOutTwice { .. } => None,
         // Names an id no live node holds, so there is no row to go to.
         NodeErrorKind::MissingInput { .. } => None,
         // The input's door shipped a body that does not finish: a

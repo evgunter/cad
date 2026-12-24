@@ -2099,7 +2099,7 @@ pub fn union_of_families(doc: ProfileDoc, families: &[RecipeNodeId]) -> (Profile
                 operand_var(&doc, &read).is_some_and(|var| doc.yielding(var).is_some()),
                 "union_of_families splices families; {family:?} is no yield"
             );
-            editor_core::Spell::All(editor_core::BodyRead::plain(read))
+            editor_core::Spell::all(editor_core::BodyRead::plain(read))
         })
         .collect();
     insert(

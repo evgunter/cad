@@ -2068,6 +2068,9 @@ class NodeId:
         """One member of the family this node's output is (a pattern's),
         at `index`, one count per index of the family: `xs[i]`, or
         `xs[i, j]` for a grid, taken at every body seat."""
+    def less(self, *keys: _CountArg | tuple[_CountArg, ...]) -> SplicedRead:
+        """The family this node's output is, as one entry of a list:
+        every member but those at `keys`. `xs.less()` leaves none out."""
 
 class PickRead:
     """One piece of a copy (`Doc.pick`): the placement's copy and the
@@ -2087,6 +2090,20 @@ class IndexedRead:
     `slot_var_kind` at `Doc.insert`, and an index outside the family
     refuses `member_out_of_range` at `evaluate`. The index is a
     structural slot of the reading node (slot word `index`)."""
+
+    def __repr__(self) -> str: ...
+
+class SplicedRead:
+    """A family as one entry of a list: `xs.less(k)` is every member of
+    the family `xs` but the one at `k`, in index order, each keeping its
+    own index and names. A grid's key is a tuple, `xs.less((i, j))`.
+    Every list seat takes one, alone or beside other reads:
+    `Doc.assemble([bosses.less(3), result])` shows the result in place
+    of boss 3, and members a larger count adds join the list. A key
+    outside the family refuses `member_out_of_range` at `evaluate`, one
+    written twice `left_out_twice` at the door, and two keys that come
+    to one value `member_left_out_twice` at `evaluate`. Each index is a
+    structural slot of the reading node (slot word `left_out`)."""
 
     def __repr__(self) -> str: ...
 
@@ -2523,7 +2540,7 @@ class Node:
         freedom unwritten (`mate_unpinned`)."""
 
     @staticmethod
-    def assemble(members: Sequence[_BodyArg] | _Operand) -> Node:
+    def assemble(members: Sequence[_Entry] | _Operand | SplicedRead) -> Node:
         """The ASSEMBLE (`⊔`): the members side by side as the pieces of
         one body, none decided against another. Its door runs the
         at-rest census over the pieces, one arrival per member, once:
@@ -2558,7 +2575,7 @@ class Node:
         `Doc.new_space`."""
 
     @staticmethod
-    def union(members: Sequence[_BodyArg] | _Operand) -> Node:
+    def union(members: Sequence[_Entry] | _Operand | SplicedRead) -> Node:
         """The UNION: the material in any member, folded into ONE body
         in the members' order.
 
@@ -2589,7 +2606,7 @@ class Node:
         `inner_kind == "coincident_shell"`."""
 
     @staticmethod
-    def intersect(members: Sequence[_BodyArg] | _Operand) -> Node:
+    def intersect(members: Sequence[_Entry] | _Operand | SplicedRead) -> Node:
         """The INTERSECT: the material in every member, folded in the
         members' order.
 
@@ -2603,7 +2620,7 @@ class Node:
         result keeps each piece's meet as a piece."""
 
     @staticmethod
-    def subtract(from_: _BodyArg, tool: Sequence[_BodyArg] | _BodyArg) -> Node:
+    def subtract(from_: _BodyArg, tool: Sequence[_Entry] | _Entry) -> Node:
         """The SUBTRACT: `from_` with the material of every tool cut away.
 
         The one pair node — difference neither commutes nor associates
@@ -2844,6 +2861,10 @@ role (`RoleRead`)."""
 _BodyArg: TypeAlias = NodeId | Var | IndexedRead
 """What a body seat takes: an operand, or one member of a family
 (`xs[i]`, `IndexedRead`)."""
+
+_Entry: TypeAlias = _BodyArg | SplicedRead
+"""What one entry of a list takes: a body, or a family less some of its
+members (`xs.less(k)`, `SplicedRead`)."""
 
 _SpaceArg: TypeAlias = NodeId | Var
 """What a placement's target takes: a node, read at its space — the
@@ -3158,6 +3179,9 @@ class Var:
     def __getitem__(self, index: _CountArg | tuple[_CountArg, ...]) -> IndexedRead:
         """One member of the family this variable holds, at `index`, one
         count per index of the family."""
+    def less(self, *keys: _CountArg | tuple[_CountArg, ...]) -> SplicedRead:
+        """The family this variable holds, as one entry of a list: every
+        member but those at `keys`. `xs.less()` leaves none out."""
 
 # --- parameter uncertainty and the analysis lane ----------------------
 # ERROR-DESIGN E1/E2. A distribution is inert document metadata: it
@@ -3986,7 +4010,7 @@ class DocEdit:
         (`bound_shape`: `not_an_assertion`, `band_over_value`,
         `unchanged`: the shape it already has)."""
     @staticmethod
-    def set_members(node: NodeId, members: Sequence[_BodyArg] | _Operand) -> DocEdit:
+    def set_members(node: NodeId, members: Sequence[_Entry] | _Operand | SplicedRead) -> DocEdit:
         """Replace a node's whole LIST input — a `Node.union`'s or a
         `Node.intersect`'s members, a `Node.subtract`'s tools, a
         `Node.loft`'s sections — with the
@@ -4813,7 +4837,7 @@ class Doc:
 
     def assemble(
         self,
-        members: Sequence[_BodyArg] | _Operand,
+        members: Sequence[_Entry] | _Operand | SplicedRead,
         *,
         label: Optional[str] = None,
     ) -> NodeId:

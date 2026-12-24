@@ -76,7 +76,7 @@ fn volume(ev: &Evaluation<f64>, id: RecipeNodeId) -> f64 {
     .volume
 }
 
-fn spelled(reads: &[RecipeNodeId]) -> Bodies<editor_core::BodyRead<editor_core::Formula>> {
+fn spelled(reads: &[RecipeNodeId]) -> Bodies<editor_core::Formula> {
     Bodies::spelled(reads.iter().map(|&r| r.into()).collect())
 }
 

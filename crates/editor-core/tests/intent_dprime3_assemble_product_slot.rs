@@ -68,7 +68,7 @@ fn put(doc: ProfileDoc, node: editor_core::AuthoredNode) -> (ProfileDoc, RecipeN
     (doc, minted.expect("the insert mints the node"))
 }
 
-fn spelled(reads: &[RecipeNodeId]) -> Bodies<BodyRead<editor_core::Formula>> {
+fn spelled(reads: &[RecipeNodeId]) -> Bodies<editor_core::Formula> {
     Bodies::spelled(reads.iter().map(|&r| r.into()).collect())
 }
 

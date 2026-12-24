@@ -3360,13 +3360,22 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        if found == 0 || self.unresolved_read(read).is_some() {
-            return None;
-        }
-        let rank = self
-            .yielding(self.through_sources(read).read)
-            .map_or(0, |binder| self.binder_indices(binder).len());
-        (found != rank).then_some(rank)
+        (found != 0)
+            .then(|| self.member_rank(read))?
+            .filter(|&rank| found != rank)
+    }
+
+    /// **How many indices key a member of what `read` reads**: its
+    /// binder's, none for a body that is no family; `None` where its body
+    /// is gone.
+    pub(crate) fn member_rank(&self, read: VarId) -> Option<usize>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.unresolved_read(read).is_none().then(|| {
+            self.yielding(self.through_sources(read).read)
+                .map_or(0, |binder| self.binder_indices(binder).len())
+        })
     }
 
     /// **The variable `node`'s first port defines** ([`Self::output`]
@@ -4818,7 +4827,7 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             // A `new_space()` defines a space and builds no body.
             Node::Space => None,
             Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
-                let first = members.rows().first().map(|(_, read)| read.read);
+                let first = members.reads().next().map(|read| read.read);
                 first.and_then(|read| self.var(read))
             }
             Node::Subtract { from, .. } => self.var(from.read),

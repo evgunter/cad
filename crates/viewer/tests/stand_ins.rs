@@ -97,7 +97,7 @@ fn world_torus(doc: Doc<ProfileProgram>, tol: Tol) -> (Doc<ProfileProgram>, Reci
 }
 
 /// `members`, each read whole.
-fn reads(members: &[RecipeNodeId]) -> Bodies<BodyRead<Formula>> {
+fn reads(members: &[RecipeNodeId]) -> Bodies<Formula> {
     Bodies::spelled(
         members
             .iter()

@@ -576,6 +576,17 @@ pub enum SlotId {
         /// Which of the family's indices, from 0.
         k: usize,
     },
+    /// Index `k` of the `key`th key left out of the family spliced in at
+    /// `seat` ([`crate::Spell::All`], `…xs less xs[k]`): a `Count`, as a
+    /// member read's index is, so STRUCTURAL.
+    LeftOut {
+        /// The list seat the family is spliced in at.
+        seat: crate::OperandSlot,
+        /// Which of the keys left out, from 0.
+        key: usize,
+        /// Which of the family's indices, from 0.
+        k: usize,
+    },
     /// One expression inside a profile PROGRAM (LIB-SWITCH §4c): loop
     /// index, step index, argument role. The LOOP coordinate is a VQ3
     /// sharpening of the design's `(step, arg)` sketch — a profile is
@@ -671,7 +682,7 @@ impl SlotId {
                 Dimension::Angle
             }
             Self::AxisLine(moved) => moved.dimension(),
-            Self::VDegree | Self::Index { .. } => Dimension::Count,
+            Self::VDegree | Self::Index { .. } | Self::LeftOut { .. } => Dimension::Count,
             Self::StationSlide { .. } => Dimension::Length,
             Self::StationSpin { .. } => Dimension::Angle,
             Self::ValueSlide { .. } | Self::ClearanceBound(_) => Dimension::Length,
@@ -756,6 +767,18 @@ impl SlotId {
             Self::Index { seat, k: 0 } => format!("{} index", seat.label()),
             Self::Index { seat, k } => {
                 format!("{} index {}", seat.label(), crate::operand::ordinal(k))
+            }
+            Self::LeftOut { seat, key, k } => {
+                let nth = |n: usize, word: &str| match n {
+                    0 => String::new(),
+                    n => format!(" {word}{}", crate::operand::ordinal(n)),
+                };
+                format!(
+                    "{} left-out member{}{}",
+                    seat.label(),
+                    nth(key, ""),
+                    nth(k, "index ")
+                )
             }
             Self::Profile { loop_, step, arg } => {
                 format!("loop {loop_} step {step} · {}", arg.label())
@@ -1370,6 +1393,31 @@ pub enum InputFault {
         /// How many indices the family it reads is keyed by.
         rank: usize,
     },
+    /// A key a family's splice leaves out carries a number of indices
+    /// other than the family's rank ([`Self::IndexRank`], of a left-out
+    /// key).
+    LeftOutRank {
+        /// The list seat the family is spliced in at.
+        seat: crate::OperandSlot,
+        /// Which of its left-out keys, from 0.
+        key: usize,
+        /// How many indices it carries.
+        found: usize,
+        /// How many indices the family is keyed by.
+        rank: usize,
+    },
+    /// A family's splice writes one key among those it leaves out twice
+    /// (`…xs less xs[1], xs[1]`): the two say one thing, so one of them
+    /// is a mistake. It is read off what is written, two reads of one
+    /// variable or two equal number literals; two keys whose values only
+    /// come to agree refuse at evaluation
+    /// ([`crate::NodeErrorKind::MemberLeftOutTwice`]).
+    LeftOutTwice {
+        /// The list seat the family is spliced in at.
+        seat: crate::OperandSlot,
+        /// Which of its left-out keys is written again, from 0.
+        key: usize,
+    },
 }
 
 // The ONE prose vocabulary for this fault, forwarded by every door
@@ -1385,6 +1433,24 @@ impl core::fmt::Display for InputFault {
                 f,
                 "the read at its {seat} carries {found} indices, and the family it reads is \
                  keyed by {rank} — a member is read by one value per index, outer first"
+            ),
+            Self::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            } => write!(
+                f,
+                "left-out member {} of the family at its {seat} carries {found} indices, and \
+                 the family is keyed by {rank} — a member is left out by one value per index, \
+                 outer first",
+                crate::operand::ordinal(*key)
+            ),
+            Self::LeftOutTwice { seat, key } => write!(
+                f,
+                "the family at its {seat} leaves one member out twice, the second time as left-out \
+                 member {} — name each member left out once",
+                crate::operand::ordinal(*key)
             ),
         }
     }
@@ -1405,6 +1471,24 @@ pub enum ListFault {
         /// How many indices the family it reads is keyed by.
         rank: usize,
     },
+    /// [`InputFault::LeftOutRank`].
+    LeftOutRank {
+        /// The list seat the family is spliced in at.
+        seat: crate::OperandSlot,
+        /// Which of its left-out keys, from 0.
+        key: usize,
+        /// How many indices it carries.
+        found: usize,
+        /// How many indices the family is keyed by.
+        rank: usize,
+    },
+    /// [`InputFault::LeftOutTwice`].
+    LeftOutTwice {
+        /// The list seat the family is spliced in at.
+        seat: crate::OperandSlot,
+        /// Which of its left-out keys is written again, from 0.
+        key: usize,
+    },
 }
 
 impl InputFault {
@@ -1414,6 +1498,18 @@ impl InputFault {
         match self {
             Self::IndexedFamily => ListFault::IndexedFamily,
             Self::IndexRank { seat, found, rank } => ListFault::IndexRank { seat, found, rank },
+            Self::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            } => ListFault::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            },
+            Self::LeftOutTwice { seat, key } => ListFault::LeftOutTwice { seat, key },
         }
     }
 }
@@ -1423,6 +1519,18 @@ impl From<ListFault> for InputFault {
         match fault {
             ListFault::IndexedFamily => Self::IndexedFamily,
             ListFault::IndexRank { seat, found, rank } => Self::IndexRank { seat, found, rank },
+            ListFault::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            } => Self::LeftOutRank {
+                seat,
+                key,
+                found,
+                rank,
+            },
+            ListFault::LeftOutTwice { seat, key } => Self::LeftOutTwice { seat, key },
         }
     }
 }
@@ -1830,7 +1938,7 @@ pub enum Node<P, S: Slot = crate::VarId> {
     Union {
         /// The members, in fold order (D9: the order is the list's, and
         /// the list is data).
-        members: Bodies<crate::BodyRead<S>>,
+        members: Bodies<S>,
     },
     /// **The intersect** (DM4): the material in every member, over the
     /// kernel's intersection verb, judged and folded as [`Node::Union`]
@@ -1840,7 +1948,7 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// piece.
     Intersect {
         /// The members, in fold order.
-        members: Bodies<crate::BodyRead<S>>,
+        members: Bodies<S>,
     },
     /// **The subtract** (DM4): `from` cut by every tool, its two seats
     /// named, since difference neither commutes nor associates. The cut
@@ -1859,7 +1967,7 @@ pub enum Node<P, S: Slot = crate::VarId> {
         /// The bodies cut away, read as a union's members are, each at
         /// a [`crate::OperandSlot::Cut`] seat, or a family read whole at
         /// [`crate::OperandSlot::Cuts`].
-        tool: crate::Bodies<crate::BodyRead<S>>,
+        tool: crate::Bodies<S>,
     },
     /// **The assemble** (`⊔`, D10 `[operations.operators]`): its
     /// members side by side as the pieces of one body, each a separate
@@ -1875,7 +1983,7 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// members with the pieces they meet, carrying the `⊔`'s records.
     Assemble {
         /// The members, in graft order.
-        members: Bodies<crate::BodyRead<S>>,
+        members: Bodies<S>,
     },
     /// **A placement** (D10 `[placement.placement]`): one copy of its
     /// `source` under the one rigid motion its constraints pin, defining
@@ -2200,14 +2308,10 @@ macro_rules! node_rows {
             Node::Mirror { body, plane: _ } => index_rows!(O::Body, body, $rows, $out),
             Node::Subtract { from, tool } => {
                 index_rows!(O::From, from, $rows, $out);
-                for (seat, cut) in tool.$rows() {
-                    index_rows!(crate::operand::Seats::CUTS.of(seat), cut, $rows, $out);
-                }
+                $out.extend(tool.$rows(crate::operand::Seats::CUTS));
             }
             Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
-                for (seat, member) in members.$rows() {
-                    index_rows!(seat, member, $rows, $out);
-                }
+                $out.extend(members.$rows(crate::operand::Seats::MEMBERS));
             }
             // A clearance's bounds are lengths, one slot per end of its
             // band.
@@ -2425,7 +2529,7 @@ impl<P> Node<P> {
             Node::Mirror { body, plane } => vec![(O::Body, body.read), (O::Plane, plane.read)],
             Node::Subtract { from, tool } => core::iter::once((O::From, from.read))
                 .chain(
-                    tool.rows_in(crate::operand::Seats::CUTS)
+                    tool.seated_in(crate::operand::Seats::CUTS)
                         .into_iter()
                         .map(|(o, r)| (o, r.read)),
                 )
@@ -2439,7 +2543,7 @@ impl<P> Node<P> {
             }
             | Node::Assemble {
                 members,
-            } => members.rows().into_iter().map(|(o, r)| (o, r.read)).collect(),
+            } => members.seated().into_iter().map(|(o, r)| (o, r.read)).collect(),
         }
     }
 
@@ -2534,14 +2638,14 @@ impl<P> Node<P> {
             }
             Node::Subtract { from, tool } => core::iter::once((O::From, &mut from.read))
                 .chain(
-                    tool.rows_mut_in(crate::operand::Seats::CUTS)
+                    tool.seated_mut_in(crate::operand::Seats::CUTS)
                         .into_iter()
                         .map(|(o, r)| (o, &mut r.read)),
                 )
                 .collect(),
             Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
                 members
-                    .rows_mut()
+                    .seated_mut_in(crate::operand::Seats::MEMBERS)
                     .into_iter()
                     .map(|(o, r)| (o, &mut r.read))
                     .collect()
@@ -2574,8 +2678,8 @@ impl<P> Node<P> {
     }
 
     /// **What is wrong with this node's indexed reads**, if anything:
-    /// an index at a family argument, or a read carrying other than its
-    /// family's rank of indices.
+    /// an index at a family argument, a read or a left-out key carrying
+    /// other than its family's rank of indices, or a key left out twice.
     ///
     /// ONE definition with two callers: the edit doors' per-node checks
     /// and the load door's `validate_document`, each rendering it in its
@@ -2598,15 +2702,28 @@ impl<P> Node<P> {
         {
             return Some(InputFault::IndexedFamily);
         }
+        // A read whose body is gone is a strand (VR7): it refuses at
+        // evaluation, and its family's rank is no longer there to ask.
         self.body_reads().into_iter().find_map(|(seat, read)| {
-            // A read whose body is gone is a strand (VR7): it refuses at
-            // evaluation, and its family's rank is no longer there to ask.
-            let rank = doc.member_rank_fault(read.read, read.at.len())?;
-            Some(InputFault::IndexRank {
-                seat,
-                found: read.at.len(),
-                rank,
-            })
+            if let Some(rank) = doc.member_rank_fault(read.read, read.at.len()) {
+                return Some(InputFault::IndexRank {
+                    seat,
+                    found: read.at.len(),
+                    rank,
+                });
+            }
+            let less = self.family_read(seat).filter(|less| !less.is_empty())?;
+            let rank = doc.member_rank(read.read);
+            let ranked = less.iter().enumerate().find_map(|(key, at)| {
+                rank.filter(|&rank| rank != at.len())
+                    .map(|rank| InputFault::LeftOutRank {
+                        seat,
+                        key,
+                        found: at.len(),
+                        rank,
+                    })
+            });
+            ranked.or_else(|| left_out_twice(doc, seat, less))
         })
     }
 
@@ -2709,6 +2826,29 @@ where
             .into_iter()
             .find_map(|(slot, expr)| slot.dimension_fault(expr))
     }
+}
+
+/// **The first key of `less`, a splice's at `seat`, written before it
+/// too** ([`InputFault::LeftOutTwice`]): index by index, one variable
+/// read twice, or two literals of one number.
+fn left_out_twice<P>(
+    doc: &crate::doc::Doc<P>,
+    seat: crate::OperandSlot,
+    less: &[Vec<VarId>],
+) -> Option<InputFault> {
+    let literal = |index: VarId| {
+        doc.var_name(index)
+            .is_none()
+            .then(|| crate::edit::written_count(doc, index))
+            .flatten()
+    };
+    let one = |&a: &VarId, &b: &VarId| a == b || literal(a).is_some_and(|n| literal(b) == Some(n));
+    let key = less.iter().enumerate().position(|(at, key)| {
+        less[..at].iter().any(|before| {
+            before.len() == key.len() && before.iter().zip(key).all(|(a, b)| one(a, b))
+        })
+    })?;
+    Some(InputFault::LeftOutTwice { seat, key })
 }
 
 /// `f` over each of `a`'s values, in order: the arrays a slot table
@@ -3029,16 +3169,16 @@ impl<P, S: Slot> Node<P, S> {
             },
             Node::Subtract { from, tool } => Node::Subtract {
                 from: from.try_map(O::From, f, read)?,
-                tool: tool.try_map_in(crate::operand::Seats::CUTS, |o, r| r.try_map(o, f, read))?,
+                tool: tool.try_map_slots(crate::operand::Seats::CUTS, f, read)?,
             },
             Node::Union { members } => Node::Union {
-                members: members.try_map(|o, r| r.try_map(o, f, read))?,
+                members: members.try_map_slots(crate::operand::Seats::MEMBERS, f, read)?,
             },
             Node::Intersect { members } => Node::Intersect {
-                members: members.try_map(|o, r| r.try_map(o, f, read))?,
+                members: members.try_map_slots(crate::operand::Seats::MEMBERS, f, read)?,
             },
             Node::Assemble { members } => Node::Assemble {
-                members: members.try_map(|o, r| r.try_map(o, f, read))?,
+                members: members.try_map_slots(crate::operand::Seats::MEMBERS, f, read)?,
             },
             Node::Place {
                 source,
@@ -3095,11 +3235,11 @@ impl<P, S: Slot> Node<P, S> {
             Node::Split { target, .. } => vec![(O::Target, target)],
             Node::Mirror { body, .. } => vec![(O::Body, body)],
             Node::Subtract { from, tool, .. } => core::iter::once((O::From, from))
-                .chain(tool.rows_in(crate::operand::Seats::CUTS))
+                .chain(tool.seated_in(crate::operand::Seats::CUTS))
                 .collect(),
             Node::Union { members, .. }
             | Node::Intersect { members, .. }
-            | Node::Assemble { members, .. } => members.rows(),
+            | Node::Assemble { members, .. } => members.seated(),
             Node::Place { source, .. } => vec![(O::Source, source)],
             Node::Profile(_)
             | Node::Path(_)
@@ -3128,12 +3268,27 @@ impl<P, S: Slot> Node<P, S> {
         match self {
             Node::Union { members, .. }
             | Node::Intersect { members, .. }
-            | Node::Assemble { members, .. } => members.row_in(Seats::MEMBERS, seat),
+            | Node::Assemble { members, .. } => members.read_in(Seats::MEMBERS, seat),
             Node::Subtract { from, tool, .. } => match seat {
                 crate::OperandSlot::From => Some(from),
-                _ => tool.row_in(Seats::CUTS, seat),
+                _ => tool.read_in(Seats::CUTS, seat),
             },
             _ => find_row(self.body_reads(), seat),
+        }
+    }
+
+    /// **The members a family read at list seat `seat` leaves out**, by
+    /// key: `Some` where the seat reads a family, spliced into the list
+    /// (`…xs`, `…xs less xs[k]`) or as the whole argument, `None` where
+    /// it reads one body or is no list seat.
+    pub fn family_read(&self, seat: crate::OperandSlot) -> Option<&[Vec<S>]> {
+        use crate::operand::Seats;
+        match self {
+            Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
+                members.family_in(Seats::MEMBERS, seat)
+            }
+            Node::Subtract { tool, .. } => tool.family_in(Seats::CUTS, seat),
+            _ => None,
         }
     }
 
@@ -3145,7 +3300,7 @@ impl<P, S: Slot> Node<P, S> {
             (Node::Mirror { body, .. }, O::Body) => Some(body),
             (Node::Subtract { from, .. }, O::From) => Some(from),
             (Node::Subtract { tool, .. }, _) => tool
-                .rows_mut_in(crate::operand::Seats::CUTS)
+                .seated_mut_in(crate::operand::Seats::CUTS)
                 .into_iter()
                 .find_map(|(at, read)| (at == seat).then_some(read)),
             (
@@ -3154,7 +3309,7 @@ impl<P, S: Slot> Node<P, S> {
                 | Node::Assemble { members, .. },
                 _,
             ) => members
-                .rows_mut()
+                .seated_mut_in(crate::operand::Seats::MEMBERS)
                 .into_iter()
                 .find_map(|(at, read)| (at == seat).then_some(read)),
             (Node::Place { source, .. }, O::Source) => Some(source),
@@ -3171,22 +3326,9 @@ impl<P, S: Slot> Node<P, S> {
         if let Some(role) = self.seat_role(seat) {
             return crate::SlotKind::Is(role.of());
         }
-        // A splice, `…xs`, reads a family whole (D10 `[repetition]`): in
-        // a boolean's members or a subtract's tools alike.
-        let spliced = match (self, seat) {
-            (
-                Node::Union { members, .. }
-                | Node::Intersect { members, .. }
-                | Node::Assemble { members, .. },
-                crate::OperandSlot::Member(i),
-            )
-            | (Node::Subtract { tool: members, .. }, crate::OperandSlot::Cut(i)) => {
-                matches!(members, crate::Bodies::Spelled(entries)
-                    if entries.get(i).is_some_and(crate::Spell::is_splice))
-            }
-            _ => false,
-        };
-        if spliced {
+        // A splice, `…xs`, reads a family (D10 `[repetition]`): in a
+        // boolean's members or a subtract's tools alike.
+        if self.family_read(seat).is_some() {
             return crate::SlotKind::Is(crate::VarKind::Bodies);
         }
         self.body_read(seat)

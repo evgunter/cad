@@ -1397,7 +1397,7 @@ fn census_of<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
             // Each member of a family brings its own carry; its records
             // are its body's.
             let carry = piece.carry.member(i);
-            let ix = if piece.family {
+            let ix = if piece.members.is_some() {
                 crate::names::narrow(i, crate::names::Numbered::OutputBody).unwrap_or_else(|e| {
                     unreachable!("piece {i} outlived its minting op's index refusal: {e}")
                 })

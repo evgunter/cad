@@ -102,7 +102,7 @@ fn lists(doc: &Doc<ProfileProgram>) -> Vec<(RecipeNodeId, Vec<RecipeNodeId>)> {
             Node::Assemble { members } => Some((
                 id,
                 members
-                    .rows()
+                    .seated()
                     .into_iter()
                     .filter_map(|(_, read)| doc.operation_of(read.read))
                     .collect(),

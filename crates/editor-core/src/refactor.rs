@@ -2801,16 +2801,16 @@ fn remap_node(
         },
         Node::Subtract { from, tool } => Node::Subtract {
             from: br(crate::OperandSlot::From, from)?,
-            tool: tool.try_map_in(crate::operand::Seats::CUTS, &br)?,
+            tool: tool.try_map_reads(crate::operand::Seats::CUTS, &br)?,
         },
         Node::Union { members } => Node::Union {
-            members: members.try_map(&br)?,
+            members: members.try_map_reads(crate::operand::Seats::MEMBERS, &br)?,
         },
         Node::Intersect { members } => Node::Intersect {
-            members: members.try_map(&br)?,
+            members: members.try_map_reads(crate::operand::Seats::MEMBERS, &br)?,
         },
         Node::Assemble { members } => Node::Assemble {
-            members: members.try_map(&br)?,
+            members: members.try_map_reads(crate::operand::Seats::MEMBERS, &br)?,
         },
         Node::Place {
             source,
@@ -3422,7 +3422,9 @@ pub fn split(
                     && matches!(doc.node(id), Some(Node::Assemble {
                         members: crate::Bodies::Spelled(reads),
                     }) if reads.len() == copies.len()
-                        && reads.iter().all(|read| !read.read().is_indexed())
+                        && reads.iter().all(|read| {
+                            !read.read().is_indexed() && read.left_out().is_empty()
+                        })
                         && reads.iter().map(|read| read.read().read).collect::<BTreeSet<_>>()
                             == copies)
                     && doc.output(id, 0).is_some_and(|out| doc.is_read(out))

@@ -270,7 +270,7 @@ fn edit(doc: &ProfileDoc, n: usize, rng: &mut Rng) -> Option<Edit> {
             _ => VarDecl::defined(formula(doc, &numbers, rng)),
         })
     };
-    let members = |rng: &mut Rng| -> Option<Bodies<BodyRead<Formula>>> {
+    let members = |rng: &mut Rng| -> Option<Bodies<Formula>> {
         Some(match rng.below(4) {
             0 => Bodies::Family(read(rng)?),
             _ => Bodies::spelled(vec![read(rng)?, read(rng)?]),

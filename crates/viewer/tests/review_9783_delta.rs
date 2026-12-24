@@ -682,7 +682,7 @@ fn entries(doc: &D) -> Vec<RecipeNodeId> {
         .filter_map(|id| match doc.node(id)? {
             Node::Assemble { members } => Some(
                 members
-                    .rows()
+                    .seated()
                     .into_iter()
                     .filter_map(|(_, read)| doc.operation_of(read.read))
                     .collect(),

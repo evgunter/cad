@@ -2590,10 +2590,10 @@ NOT_BOUND = {
     # a sequence of operands or as one family read (`Node.union`'s
     # `members`), and the kernel's two arms are those two shapes.
     "Bodies": SHAPE,
-    # One entry of a spelled list: a read, or a splice `…xs` of a
-    # yield. Python spells a list's entries as operands and a family
-    # whole as `Node.union(xs)`; a splice beside an individual has no
-    # Python spelling.
+    # One entry of a spelled list: a read, or a splice `…xs less xs[k]`
+    # of a yield. Python spells a list's entries as operands, a family
+    # whole as `Node.union(xs)`, and a splice as `xs.less(k)`
+    # (`SplicedRead`).
     "Spell": SHAPE,
     # A read at a body seat: Python writes a plain one as a `NodeId` or
     # a `Var` and an indexed one as `op[i]` (`IndexedRead`).

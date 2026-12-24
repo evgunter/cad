@@ -91,7 +91,7 @@ pub fn document() -> CorpusDoc {
     let acc = r.insert(Node::Union {
         members: editor_core::Bodies::Spelled(vec![
             editor_core::Spell::One(base.into()),
-            editor_core::Spell::All(fins.into()),
+            editor_core::Spell::all(fins),
         ]),
     });
     r.place_part(acc);

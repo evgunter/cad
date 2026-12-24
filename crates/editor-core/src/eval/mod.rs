@@ -1406,6 +1406,14 @@ impl<T: topo::AtRestPolicy + Decide> FamilyBodies<T> {
             .and_then(|place| place.body.as_ref())
     }
 
+    /// **The place of the member at `at`**, its index values, among
+    /// these places.
+    pub(crate) fn position(&self, at: &[u32]) -> Option<usize> {
+        (self.places)
+            .binary_search_by(|place| place.at.as_slice().cmp(at))
+            .ok()
+    }
+
     /// The family's one name table.
     pub fn table(&self) -> &NameTable {
         self.names.table()
@@ -2152,8 +2160,12 @@ pub struct Piece<T: topo::AtRestPolicy + Decide> {
     /// family's, `None` at a place that is ∅. A copy holds its source's
     /// pieces under its own map ([`Framed::moved`]).
     pub bodies: Vec<Option<Framed<T>>>,
-    /// Whether it is a family, whatever its count.
-    pub family: bool,
+    /// **For a family, the index values each of its bodies' members
+    /// stands at**, in `bodies`' order, whatever its count, and fewer
+    /// than its family's where the `⊔` leaves some out; `None` for a
+    /// piece that is one body. A member of a piece is found by these
+    /// and never by its place among those left.
+    pub members: Option<Arc<[Vec<u32>]>>,
     /// Its names, indexing `bodies` by position: the member's own.
     pub table: Arc<crate::names::NameTable>,
     /// What it carries from its member ([`Carry`]): its records,
@@ -2841,6 +2853,17 @@ pub enum NodeErrorKind {
         /// The operation whose family was read.
         input: RecipeNodeId,
         /// The index values as authored, one per index of the family.
+        at: Vec<i64>,
+    },
+    /// **A family spliced into a list leaves one member out twice**
+    /// (`…xs less xs[a], xs[b]`, `a` and `b` of one value): each key
+    /// left out is one member's, so two that come to agree are refused,
+    /// never read as one. A key written twice is refused at the doors
+    /// ([`crate::InputFault::LeftOutTwice`]).
+    MemberLeftOutTwice {
+        /// The operation whose family was read.
+        input: RecipeNodeId,
+        /// The member's index values, one per index of the family.
         at: Vec<i64>,
     },
     /// **A family that refused at one value of its indices**, naming
@@ -3746,6 +3769,19 @@ impl crate::spoken::Say for NodeErrorKind {
                         " has no member at [{}], which is outside its indices' range. {}",
                         at.join(", "),
                         crate::sentence::Recourse("read a member each index's count holds")
+                    )
+                )
+            }
+            Self::MemberLeftOutTwice { input, at } => {
+                let at: Vec<String> = at.iter().map(i64::to_string).collect();
+                say!(
+                    f,
+                    "the member of ",
+                    by.node(*input),
+                    format_args!(
+                        " at [{}] is left out twice. {}",
+                        at.join(", "),
+                        crate::sentence::Recourse("leave each member out once")
                     )
                 )
             }
@@ -8421,9 +8457,13 @@ mod tag {
         /// written only by a node holding one, so a node of plain reads
         /// keeps its stream; then each indexed read's place among the
         /// node's body seats and its number of indices. The index
-        /// values are slots, fed with the slot values.
+        /// values are slots, fed with the slot values. `LEFT_OUT` is the
+        /// word before the keys its splices leave out
+        /// ([`crate::Spell::left_out`]), as sparely: each splice's place,
+        /// its number of keys and each key's number of indices.
         index {
             READS = 1,
+            LEFT_OUT = 2,
         }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
@@ -9335,6 +9375,26 @@ where
         for (place, rank) in indexed {
             h.write_u64(place as u64);
             h.write_u64(rank as u64);
+        }
+    }
+    // Which reads leave members out, and how many of what rank: the keys
+    // themselves are slot values, fed below.
+    let less: Vec<(usize, &[Vec<crate::VarId>])> = node
+        .body_reads()
+        .into_iter()
+        .enumerate()
+        .filter_map(|(place, (seat, _))| Some((place, node.family_read(seat)?)))
+        .filter(|(_, less)| !less.is_empty())
+        .collect();
+    if !less.is_empty() {
+        h.write_tag(tag::index::LEFT_OUT);
+        h.write_u64(less.len() as u64);
+        for (place, keys) in less {
+            h.write_u64(place as u64);
+            h.write_u64(keys.len() as u64);
+            for key in keys {
+                h.write_u64(key.len() as u64);
+            }
         }
     }
     let picked: Vec<(usize, &crate::var::Pick)> = node

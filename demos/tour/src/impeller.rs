@@ -331,7 +331,7 @@ fn build_doc(tol: Tol) -> Recipe {
         Box::new(Node::Union {
             members: Bodies::Spelled(vec![
                 pncad::document::Spell::One(hub_e.into()),
-                pncad::document::Spell::All(group.into()),
+                pncad::document::Spell::all(group),
             ]),
         }),
     );

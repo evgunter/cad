@@ -146,7 +146,7 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
         /// The whole new argument, in order (D9: the order is data),
         /// each read lowered as [`DocEdit::SetParam`]'s read is, and
         /// each index of an indexed member as a slot's formula.
-        members: crate::Bodies<crate::BodyRead<Formula>>,
+        members: crate::Bodies<Formula>,
     },
     /// **Write a loft's sections whole, each with its station**: the
     /// edit that adds, drops or reorders a loft's sections, since a
@@ -1761,7 +1761,7 @@ pub(crate) fn selection_body_fault<P: crate::program::ProfilePayload>(
     // selection or pose has, and `check_read` refuses the read there by
     // kind. So no rank goes unchecked here.
     let seat = match slot {
-        SlotId::Operand(seat) | SlotId::Index { seat, .. } => seat,
+        SlotId::Operand(seat) | SlotId::Index { seat, .. } | SlotId::LeftOut { seat, .. } => seat,
         _ => return None,
     };
     // A family's rank is its binder's (D10 `[repetition]`).
@@ -1818,8 +1818,12 @@ pub(crate) fn written_index<P>(doc: &Doc<P>, index: &Formula) -> Option<u32> {
 /// ([`written_count`] each), one per index, outermost first; `None`
 /// where an index is no written count or no `u32` holds it.
 pub(crate) fn written_member<P>(doc: &Doc<P>, body: &crate::BodyRead<VarId>) -> Option<Vec<u32>> {
-    body.at
-        .iter()
+    written_key(doc, &body.at)
+}
+
+/// The index values the stored key `at` writes ([`written_member`]).
+pub(crate) fn written_key<P>(doc: &Doc<P>, at: &[VarId]) -> Option<Vec<u32>> {
+    at.iter()
         .map(|&index| u32::try_from(written_count(doc, index)?).ok())
         .collect()
 }
@@ -2133,7 +2137,7 @@ pub(crate) fn pick_fault<P>(doc: &Doc<P>, copy: VarId, of: &[VarId]) -> Option<O
             Reached::Body(var) => var,
         };
         let members = match doc.operation_of(var).and_then(|at| doc.node(at)) {
-            Some(Node::Assemble { members }) => members.rows(),
+            Some(Node::Assemble { members }) => members.seated(),
             _ => return Some(Some(k.saturating_sub(inner))),
         };
         if members.iter().filter(|(_, read)| read.read == step).count() != 1 {
@@ -8022,7 +8026,10 @@ fn check_node_inputs<P: crate::program::ProfilePayload>(
     };
     let subject = written(doc, id, node);
     Err(match fault {
-        crate::node::InputFault::IndexedFamily | crate::node::InputFault::IndexRank { .. } => {
+        crate::node::InputFault::IndexedFamily
+        | crate::node::InputFault::IndexRank { .. }
+        | crate::node::InputFault::LeftOutRank { .. }
+        | crate::node::InputFault::LeftOutTwice { .. } => {
             EditError::IndexedRead {
                 node: subject,
                 fault,
@@ -9503,6 +9510,18 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
             });
         }
     }
+    // On every arm, a family's left-out keys ([`Node::input_fault`]): a
+    // key's index set at its slot, or its variable's number written, can
+    // make two keys one, which the doors that write a list would not see.
+    for (&id, node) in new.nodes.iter() {
+        let splices = node
+            .body_reads()
+            .iter()
+            .any(|&(seat, _)| node.family_read(seat).is_some_and(|less| less.len() > 1));
+        if splices {
+            check_node_inputs(&new, id, node)?;
+        }
+    }
     // VR2, on EVERY arm: an anonymous variable has one reader, so the
     // edit that gave it a second, or cleared the name two share, refuses
     // until it is named.
@@ -10244,13 +10263,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 });
             };
             let spoken = || doc.spoken(*node);
-            // A splice, `…xs`, reads a family whole (D10 `[repetition]`).
-            let spliced = |slot: crate::OperandSlot| match (members, slot) {
-                (
-                    crate::Bodies::Spelled(entries),
-                    crate::OperandSlot::Member(i) | crate::OperandSlot::Cut(i),
-                ) => entries.get(i).is_some_and(crate::Spell::is_splice),
-                _ => false,
+            let mut rewritten = current.clone();
+            let seats = match &rewritten {
+                Node::Subtract { .. } => crate::operand::Seats::CUTS,
+                _ => crate::operand::Seats::MEMBERS,
             };
             let lower =
                 |new: &mut Doc<P>, slot: crate::OperandSlot, member: &crate::BodyRead<Formula>| {
@@ -10259,43 +10275,43 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                         &spoken,
                         SlotId::Operand(slot),
                         &member.read,
-                        if spliced(slot) {
-                            crate::SlotKind::Is(VarKind::Bodies)
-                        } else {
-                            member.kind(slot)
+                        // A splice, `…xs`, reads a family (D10
+                        // `[repetition]`).
+                        match members.family_in(seats, slot) {
+                            Some(_) => crate::SlotKind::Is(VarKind::Bodies),
+                            None => member.kind(slot),
                         },
                     )
                 };
-            let mut rewritten = current.clone();
-            let seats = match &rewritten {
-                Node::Subtract { .. } => crate::operand::Seats::CUTS,
-                _ => crate::operand::Seats::MEMBERS,
-            };
             match &mut rewritten {
                 Node::Union { members: list, .. }
                 | Node::Intersect { members: list, .. }
                 | Node::Assemble { members: list, .. }
                 | Node::Subtract { tool: list, .. } => {
-                    let reads =
-                        members.try_map_in(seats, |slot, member| lower(new, slot, member))?;
-                    let mut indices = Vec::new();
-                    for (seat, member) in members.rows_in(seats) {
-                        let mut at = Vec::new();
-                        for (k, formula) in member.rows() {
-                            at.push(lower_index(
-                                new,
-                                &spoken(),
-                                SlotId::Index { seat, k },
-                                formula,
-                            )?);
-                        }
-                        indices.push(at);
-                    }
-                    let mut indices = indices.into_iter();
-                    *list = reads.try_map(|_, &read| {
-                        let at = indices.next().unwrap_or_default();
-                        Ok::<_, EditError>(crate::BodyRead { read, at })
-                    })?;
+                    // The reads first, then every index, each walked in
+                    // the list's own order.
+                    let mut reads = members
+                        .seated_in(seats)
+                        .into_iter()
+                        .map(|(slot, member)| lower(new, slot, member))
+                        .collect::<Result<Vec<_>, _>>()?
+                        .into_iter();
+                    let mut indices = members
+                        .rows(seats)
+                        .into_iter()
+                        .map(|(slot, formula)| lower_index(new, &spoken(), slot, formula))
+                        .collect::<Result<Vec<_>, _>>()?
+                        .into_iter();
+                    let next = |of: Option<VarId>| {
+                        Ok::<_, EditError>(of.unwrap_or_else(|| {
+                            unreachable!("one variable per read and per index, in one order")
+                        }))
+                    };
+                    *list = members.try_map_slots(
+                        seats,
+                        &mut |_| next(indices.next()),
+                        &mut |_, _| next(reads.next()),
+                    )?;
                 }
                 Node::Loft { first, then, .. } => {
                     let crate::Bodies::Spelled(sections) = members else {

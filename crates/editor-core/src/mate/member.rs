@@ -186,7 +186,18 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
                 let [RoleSeg::From { read, of }] = name.path.as_slice() else {
                     return Err(at);
                 };
-                if !members.reads().any(|m| m.read == *read) {
+                // A member the list leaves out is none of the union's.
+                let left_out = |entry: &crate::Spell<crate::VarId>| {
+                    let Some(RoleSeg::Member { at: named, .. }) = of.path.first() else {
+                        return false;
+                    };
+                    let named: Vec<u32> = named.iter().map(|&(_, value)| value).collect();
+                    (entry.left_out().iter())
+                        .any(|key| crate::edit::written_key(doc, key).is_some_and(|k| k == named))
+                };
+                if !(members.entries().iter())
+                    .any(|entry| entry.read().read == *read && !left_out(entry))
+                {
                     return Err(at);
                 }
                 name = of;

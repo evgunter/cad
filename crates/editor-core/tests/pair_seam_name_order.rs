@@ -119,7 +119,7 @@ fn two_prisms(doc: ProfileDoc, sym: Sym) -> (ProfileDoc, RecipeNodeId, RecipeNod
     (doc, a, b)
 }
 
-fn spelled<R>(members: Vec<R>) -> Bodies<R> {
+fn spelled<S: editor_core::Slot>(members: Vec<editor_core::BodyRead<S>>) -> Bodies<S> {
     Bodies::spelled(members)
 }
 

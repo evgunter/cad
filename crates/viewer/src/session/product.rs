@@ -1264,11 +1264,11 @@ fn read_of(
 fn listed(
     doc: &Doc<ProfileProgram>,
     list: RecipeNodeId,
-) -> Vec<pncad::document::Spell<pncad::document::BodyRead<pncad::document::Formula>>> {
+) -> Vec<pncad::document::Spell<pncad::document::Formula>> {
     match doc.node(list).map(|node| node.authored(doc)) {
         Some(Node::Assemble { members }) => match members {
             Bodies::Spelled(members) => members,
-            Bodies::Family(read) => vec![pncad::document::Spell::All(read)],
+            Bodies::Family(read) => vec![pncad::document::Spell::all(read)],
         },
         _ => unreachable!("a group's list is a `⊔`"),
     }

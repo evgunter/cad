@@ -269,12 +269,12 @@ impl Binders {
 
     /// [`Doc::spell`] against these binders, `doc`'s.
     #[must_use]
-    pub fn spell<P: crate::program::ProfilePayload, R>(
+    pub fn spell<P: crate::program::ProfilePayload, S: crate::Slot>(
         &self,
         doc: &Doc<P>,
         var: VarId,
-        read: R,
-    ) -> crate::Spell<R> {
+        read: crate::BodyRead<S>,
+    ) -> crate::Spell<S> {
         crate::Spell::of(read, self.family_through_sources(doc, var))
     }
 
@@ -591,7 +591,7 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
     /// `…var`, where `var` is through its sources a family a binder
     /// yields, and read as one body otherwise (D10 `[repetition]`).
     #[must_use]
-    pub fn spell<R>(&self, var: VarId, read: R) -> crate::Spell<R> {
+    pub fn spell<S: crate::Slot>(&self, var: VarId, read: crate::BodyRead<S>) -> crate::Spell<S> {
         self.binders().spell(self, var, read)
     }
 

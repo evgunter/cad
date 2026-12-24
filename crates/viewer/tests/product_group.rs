@@ -363,7 +363,7 @@ fn group_of(session: &DocSession) -> (RecipeNodeId, RecipeNodeId, Vec<RecipeNode
         panic!("the product copies a `⊔`")
     };
     let listed = members
-        .rows()
+        .seated()
         .into_iter()
         .map(|(_, read)| doc.operation_of(read.read).expect("a body"))
         .collect();
@@ -1544,7 +1544,7 @@ fn joining_a_group_placed_twice_names_both_placements() {
     let Some(pncad::document::Node::Assemble { members }) = doc.node(list) else {
         panic!("the list stays")
     };
-    assert_eq!(members.rows().len(), 3);
+    assert_eq!(members.seated().len(), 3);
     let washer_read = doc.output(washer, 0).expect("a body");
     assert_eq!(
         viewer::group::take_out_label(doc, washer_read),

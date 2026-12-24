@@ -1059,7 +1059,7 @@ fn assert_reads_the_halves(
         panic!("{what} reads a `⊔`: {read:?}")
     };
     let reads: Vec<_> = members
-        .rows()
+        .seated()
         .into_iter()
         .map(|(_, read)| read.read)
         .collect();
