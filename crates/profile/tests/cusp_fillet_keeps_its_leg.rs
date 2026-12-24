@@ -48,7 +48,7 @@ fn kinds(c: &ClosedLoop<f64>) -> Vec<&'static str> {
         .map(|s| match s {
             Segment::Line => "line",
             Segment::Arc(_) => "arc",
-            &profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
+            &profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
         })
         .collect()
 }

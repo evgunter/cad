@@ -749,8 +749,12 @@ impl Walk {
     fn classified_close(&self, target: TargetKind, seg: Seg) -> Result<(), OrderFault> {
         match (target, seg) {
             (TargetKind::Point, _) => Ok(()),
-            (_, Seg::Arc) => order::a_closing_arc_leaves_its_entry(self.drawn()),
-            (_, Seg::Ellipse) => order::a_closing_ellipse_leaves_its_entry(self.drawn()),
+            (_, Seg::Arc) => {
+                order::a_closing_curve_leaves_its_entry(order::Closer::Arc, self.drawn())
+            }
+            (_, Seg::Ellipse) => {
+                order::a_closing_curve_leaves_its_entry(order::Closer::Ellipse, self.drawn())
+            }
             (_, Seg::Straight) => order::seam_reads_a_first_leg(self.drawn()),
         }
     }
@@ -995,7 +999,8 @@ fn walk_step(
             S::RadiusArrival => S::RadiusArrivalDir,
             S::ViaArrivalStart => S::Closed,
             S::ArcOntoStart => {
-                order::a_closing_arc_leaves_its_entry(walk.onto_start_drawn).map_err(order)?;
+                order::a_closing_curve_leaves_its_entry(order::Closer::Arc, walk.onto_start_drawn)
+                    .map_err(order)?;
                 S::Closed
             }
             _ => S::DirectedPoint,
@@ -1060,7 +1065,8 @@ fn walk_step(
                 TargetKind::Point => S::ArcOnto,
                 TargetKind::Start => S::ArcOntoStart,
                 TargetKind::StartArriving => {
-                    order::a_closing_arc_leaves_its_entry(drawn).map_err(order)?;
+                    order::a_closing_curve_leaves_its_entry(order::Closer::Arc, drawn)
+                        .map_err(order)?;
                     S::Closed
                 }
             }

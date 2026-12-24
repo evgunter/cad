@@ -43,7 +43,10 @@
 //!   sign over the cell, its sagitta at tier 3's run past the band
 //!   ([`curving`], [`curves_off`]). Across an end between two spline faces,
 //!   which have no such carrier, the quadric midway between them, each face
-//!   bending off it to its own side ([`quadric`]). At the vertex of a lens ([`lens`]),
+//!   bending off it to its own side ([`quadric`]); and across a crease of
+//!   theirs beside a vertex where it closes to a cusp, that quadric chosen at
+//!   the vertex, on tier 3's tie between their rims there
+//!   ([`closing_crease`]). At the vertex of a lens ([`lens`]),
 //!   two quadric faces between the same two conic arcs, tangent there,
 //!   the pencil ([`pencil`]): on one face the other's quadric is the
 //!   product of the two arcs' planes, each signed at first order, up to a
@@ -529,11 +532,12 @@ geom_core::decisions! {
         SecondOrder,
         /// Two faces at a tangent edge overlap only within the band.
         ///
-        /// The depth beside a tangent edge read by the quadric
-        /// ([`quadric`]), metres: how far the two faces' first derivatives
-        /// off the separator on the edge could carry them past it, each
-        /// onto its other side, before their bends overtake, the two
-        /// summed. `Zero` is conceded.
+        /// The depth read by the quadric ([`quadric`]) beside a tangent
+        /// edge, or a crease beside the vertex it closes to a cusp at,
+        /// metres: how far the two faces' first derivatives off the
+        /// separator on the edge, each where it runs against its face's
+        /// bend, could carry them past it, each onto its other side, before
+        /// their bends overtake, the two summed. `Zero` is conceded.
         EndDepth,
         /// A projected chart is one-to-one.
         ///
@@ -3284,7 +3288,8 @@ fn curves_off(kappa: Interval, extent: Option<Lever<Interval>>, band: Band) -> b
     ) == Some(Sign::Positive)
 }
 
-/// **What the second-order arm at a tangent edge read** ([`second_order_edge`]).
+/// **What the second-order arm at a tangent edge read** ([`second_order_edge`]),
+/// or beside the vertex a crease closes at ([`closing_crease`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum EndRead {
     /// A separator parts the two faces: one's carrier, which every piece of
@@ -3386,6 +3391,86 @@ fn second_order_edge(
     }
 }
 
+/// **Two spline faces across a crease that closes to a cusp at a vertex both
+/// cells hold** ([`quadric::parted_at`]), where no first-order separator
+/// parts them: their opening there is less than either face's bend over any
+/// cell.
+///
+/// **It rests on a fact of tier 3's**: a tie at the vertex between a rim of
+/// one face and a rim of the other ([`rims_tied`]), neither the crease,
+/// which says the two leave it along one ray and part at second order. The
+/// tangency is the body's, and with no such fact nothing is read
+/// (`crates/topo/README.md`, "Whose tangency is it?").
+///
+/// Read only where the crease is the one edge the pair is near, and each
+/// face presents its part by one rectangle with one side on it alone.
+/// - **A closed crease is not read**: both its ends are at the vertex, and
+///   the tie does not say which of them closes.
+/// - **Nor is a face that uses the crease twice**: that is a face against
+///   itself, whose two cells may lie on one side of the crease. They bend one
+///   way, which would refuse a sound pair at once.
+/// - **Nor is a face that is no spline**, by the quadric itself.
+///
+/// [`EndRead::Undecided`] for each of these, as where a smaller cell may
+/// serve, and the pair goes on; [`EndRead::Never`] is the quadric's alone.
+fn closing_crease(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    (px, py): (&Presentation<'_>, &Presentation<'_>),
+    classes: &EdgeClasses,
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> EndRead {
+    let unread = EndRead::Undecided;
+    let &[(edge, Some(crate::EdgeClass::Crease(_)))] = classes else {
+        return unread;
+    };
+    let ends = |p: &Piece<'_>| {
+        let rim = p.boundary.edges.iter().find(|r| r.key == edge)?;
+        (!seam(rim) && !closed(rim)).then_some(rim.ends)
+    };
+    let (Some(ends), Some(_), Some(extent)) = (ends(x), ends(y), extent) else {
+        return unread;
+    };
+    let (Presentation::Of(px), Presentation::Of(py)) = (px, py) else {
+        return unread;
+    };
+    let beside = |p| sided(p, |zero| along_only(zero, edge, |e| *e == edge));
+    let (Some(qx), Some(qy)) = (beside(px), beside(py)) else {
+        return unread;
+    };
+    let reads: Vec<EndRead> = ends
+        .into_iter()
+        .filter(|v| x.local.vertices.contains(v) && y.local.vertices.contains(v))
+        .filter(|&v| rims_tied(x, y, v, edge))
+        .filter_map(|v| x.boundary.vertices.get(&v))
+        .map(|&at| quadric::parted_at(qx, qy, at, extent, band))
+        .collect();
+    [EndRead::Parted, EndRead::Never]
+        .into_iter()
+        .find(|read| reads.contains(read))
+        .unwrap_or(unread)
+}
+
+/// Whether tier 3 kept a tie at `v` between an edge of `x`'s face and one of
+/// `y`'s, neither the crease `edge` the two share.
+fn rims_tied(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, edge: EdgeKey) -> bool {
+    let of = |p: &Piece<'_>, e| e != edge && p.boundary.index(e).is_some();
+    tie_between(x.boundary, v, |e| of(x, e), |e| of(y, e)).is_some()
+}
+
+/// A rectangle whose zero is a side that `on` holds of, as the quadric reads
+/// it.
+fn sided<'p, 'a>(
+    p: &'p Presented<'a>,
+    on: impl Fn(&Zero) -> bool,
+) -> Option<quadric::Beside<'p, 'a>> {
+    match p.zero {
+        Zero::Side(side, _) if on(&p.zero) => Some(quadric::Beside { p, side }),
+        _ => None,
+    }
+}
+
 /// **Two spline faces across an end, read by the quadric between them**
 /// ([`quadric::parted`]), each presented by one rectangle with one side
 /// along `edge` ([`tangent_along`]).
@@ -3422,15 +3507,7 @@ fn between_splines(
     if unread(qx) || unread(qy) {
         return EndRead::Never;
     }
-    let beside = |p| -> Option<quadric::Beside<'_, '_>> {
-        let p: &Presented<'_> = p;
-        match p.zero {
-            Zero::Side(side, _) if tangent_along(&p.zero, edge, classes) => {
-                Some(quadric::Beside { p, side })
-            }
-            _ => None,
-        }
-    };
+    let beside = |p| sided(p, |zero| tangent_along(zero, edge, classes));
     match (beside(qx), beside(qy)) {
         (Some(x), Some(y)) => quadric::parted(x, y, extent, band),
         _ => EndRead::Undecided,
@@ -3476,12 +3553,7 @@ fn tangent_along(
     edge: EdgeKey,
     classes: &[(EdgeKey, Option<crate::EdgeClass>)],
 ) -> bool {
-    let along = match zero {
-        Zero::Side(_, a) => a,
-        Zero::Curve(_, c) => &c.along,
-        _ => return false,
-    };
-    let tangent = |e: &EdgeKey| {
+    along_only(zero, edge, |e| {
         classes.iter().any(|(k, class)| {
             k == e
                 && matches!(
@@ -3489,8 +3561,18 @@ fn tangent_along(
                     Some(crate::EdgeClass::End(_) | crate::EdgeClass::Seam)
                 )
         })
+    })
+}
+
+/// Whether a side or curve zero lies along `edge`, and `of` holds of every
+/// edge it lies along.
+fn along_only(zero: &Zero, edge: EdgeKey, of: impl Fn(&EdgeKey) -> bool) -> bool {
+    let along = match zero {
+        Zero::Side(_, a) => a,
+        Zero::Curve(_, c) => &c.along,
+        _ => return false,
     };
-    zero.along(edge) && along.edges.iter().all(tangent)
+    zero.along(edge) && along.edges.iter().all(of)
 }
 
 /// **The second-order arm at a vertex the pair shares alone, where an
@@ -4424,12 +4506,14 @@ struct Along {
     edges: Vec<EdgeKey>,
     vertex: Option<VertexKey>,
     whole: bool,
-    /// Where on its one edge's carrier the zero lies, read for a whole
-    /// side or curve only. A curve read over two shared arcs of one conic
-    /// ([`OnShared::Both`]) lists the read arc alone, and these are on its
-    /// carrier, the conic, which holds the other arc too. They are read
+    /// Where on its edge's carrier the zero lies, read for a whole side or
+    /// curve only. A side along two edges of one circle has them on that
+    /// circle, which both edges store ([`seam_params`]). A curve read over
+    /// two shared arcs of one conic ([`OnShared::Both`]) lists the read arc
+    /// alone, and these are on its carrier, the conic, which holds the other
+    /// arc too. They are read
     /// only under the graph separator ([`Along::under_graph`]), which
-    /// holds one edge ([`graphs_of`]).
+    /// holds one carrier ([`graphs_of`]).
     params: Option<Params>,
     /// The side lies on its edges: they cover its whole chart line in the
     /// presentation's rectangle, with no run-on past a vertex
@@ -4711,6 +4795,80 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
     let t = *t0 + (*t1 - *t0) * ((iv(range) - i0) / (i1 - i0));
     (certified_lo(t).is_finite() && certified_hi(t).is_finite())
         .then(|| (certified_lo(t), certified_hi(t)))
+}
+
+/// **The parameters of a side along two edges of one circle**, on the
+/// circle both edges store: `range`, the side's on the moving axis, by the
+/// edge `e`'s own row, which is affine in the circle's parameter
+/// ([`affine_line`]) and is the circle's map on both sides of the vertex.
+/// They are read near `e`'s span; `o`'s are the same a whole number of
+/// turns on ([`Params::nearest`]).
+///
+/// **That `o`'s row moves along the circle as `e`'s does is decided, not
+/// taken from their vertex.** `o`'s row, read through `e`'s, gives `o` its
+/// own parameters at BOTH its ends, moved by one whole number of turns: the
+/// same number at both, and the only one either enclosure holds. Both maps
+/// are affine, so they then agree over the whole edge. A row that agrees at
+/// the shared vertex alone (run back, or winding twice, so that its far end
+/// is on another turn) reads `None`.
+///
+/// **The moving coordinate alone is compared.** The two rows' held values
+/// are not: that two edges on one side are one line of the chart, held
+/// values and ends at the vertex alike, is the joint concession's (the
+/// module docs), which bounds both by tier 3's checks and is not widened
+/// here.
+///
+/// **The two carriers are one conic, stored as one.** One conic
+/// ([`one_conic`]), or a wide bracket would be one with itself; and one
+/// statement of it, since the parameters are compared as numbers: a circle
+/// restated with another seam has other parameters at the same points.
+///
+/// `None` as well where either edge has a second use (a seam the face holds
+/// on both its sides), or carries no such row: a pose's edges carry none.
+///
+/// [`iso_params`] maps a side along one edge by its image's ends, the
+/// joints' enclosures, and so reads that edge's own span. Here the range
+/// runs past the edge, and the two rows are compared, so both are read by
+/// their coefficients, which no joint's rounding is in.
+fn seam_params(e: &Rim, o: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
+    let ((ce, se), (co, so)) = (e.over()?, o.over()?);
+    let same = |a: Interval, b: Interval| {
+        a.ends()
+            .zip(b.ends())
+            .is_some_and(|(a, b)| a.lo() == b.lo() && a.hi() == b.hi())
+    };
+    if !(one_conic(e, o) && ce.conic()?.same_content_by(co.conic()?, &same)) {
+        return None;
+    }
+    // Each row's moving coordinate, `c + l·t`. The two hold one axis: the
+    // caller's edges are one side's.
+    let row = |rim: &Rim| -> Option<(Interval, Interval)> {
+        let (u, iso) = affine_line(rim)?;
+        let h = u.curve.as_ref()?.harmonic()?;
+        let k = iso.held.other().index();
+        Some((h.p0[k], h.pl[k]))
+    };
+    let ((c, l), (co, lo)) = (row(e)?, row(o)?);
+    let turns_at = |t: Interval| whole_turns(((co + lo * t) - c) / l - t);
+    if turns_at(so.0)? != turns_at(so.1)? {
+        return None;
+    }
+    let t = (iv(range) - c) / l;
+    t.ends()
+        .filter(|t| t.lo().is_finite() && t.hi().is_finite())?;
+    // On `e`'s lap, where its piece is found: a row's phase may stand any
+    // number of turns off the face's sheet, and [`Params::nearest`] tries one.
+    let t = (t + turns(turns_toward(t, mid(hull(se.0, se.1))))).ends()?;
+    Some((t.lo(), t.hi()))
+}
+
+/// The one whole number of turns `x` holds; `None` where it holds none,
+/// or is so wide that it could hold another.
+fn whole_turns(x: Interval) -> Option<f64> {
+    let k = (mid(x) / TURN).round();
+    let x = x.ends().filter(|x| x.hi() - x.lo() < 1.0)?;
+    let whole = turns(k).ends()?;
+    (x.lo() <= whole.hi() && whole.lo() <= x.hi()).then_some(k)
 }
 
 /// **`rim`'s one use, where its image is a coordinate line whose moving
@@ -5581,7 +5739,7 @@ type HalfLine<'a> = (&'a Rim, &'a Use, Iso);
 /// certified, or that holds no line, makes its vertex no chart corner.
 fn chart_corners(b: &Boundary) -> BTreeMap<VertexKey, [HalfLine<'_>; 2]> {
     let mut meet: BTreeMap<VertexKey, Vec<Option<HalfLine<'_>>>> = BTreeMap::new();
-    for r in b.edges.iter().filter(|r| r.uses.len() == 1) {
+    for r in b.edges.iter().filter(|r| !seam(r)) {
         for u in &r.uses {
             for v in r.ends {
                 let line = u
@@ -5771,6 +5929,13 @@ fn along(u: &Use, iso: Iso) -> Option<Interval> {
 /// read a range against.
 fn inward(want: (f64, f64)) -> (f64, f64) {
     (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1))
+}
+
+/// Whether [`inward`] leaves any of `want`: where it leaves none, [`covered`]
+/// answers without reading a range.
+fn has_width(want: (f64, f64)) -> bool {
+    let want = inward(want);
+    want.0 < want.1
 }
 
 /// **The copies of a range along its line that a span about `near` is
@@ -8893,6 +9058,35 @@ fn present_chart_in<'a>(
                                 }
                                 iso_params(piece.surface, b.edges.get(e)?, range)
                             })
+                        },
+                    )
+                }
+                // Two edges of one circle, covering the side across their
+                // common vertex: its parameters are the circle's, off one
+                // edge's row ([`seam_params`]), which reads none in a pose.
+                // For a whole side, as one edge's are ([`Along::over`]): any
+                // other is zero under the graph by its edges
+                // ([`Along::under_graph`]), and given parameters would be
+                // asked by them. Nor for a side no wider than [`inward`]
+                // takes off its ends: [`covered`] reads no edge there, and
+                // says so of a side on neither arc.
+                Some(&[e, o]) if on_edges && a.whole && has_width(range) => {
+                    let params = b
+                        .edges
+                        .get(e)
+                        .zip(b.edges.get(o))
+                        .and_then(|(e, o)| seam_params(e, o, range))
+                        .map(|t| Params {
+                            t,
+                            periodic: true,
+                            lap_width: None,
+                        });
+                    Zero::Side(
+                        side,
+                        Along {
+                            on_edges,
+                            params,
+                            ..a
                         },
                     )
                 }
@@ -21810,7 +22004,7 @@ fn left_is_above(forward: bool, column: Axis) -> bool {
 /// signed distance, a cone's offset from its nappe (`ρ·cos α − ν·h·sin α`),
 /// and a distance from a cylinder's axis, a sphere's centre or a torus's
 /// spine circle less a radius. So a difference in it is a length
-/// ([`Psi::lipschitz`]); `geom_core::spline::compose`'s implicit forms
+/// ([`Psi::lipschitz`]); `geom_core::canonical_form`'s forms
 /// are residuals in metres² or metres⁴, whose differences are not.
 #[derive(Clone, Copy, Debug)]
 enum Implicit {
@@ -23162,7 +23356,11 @@ fn sign_on(
             let run = c.run.map(|r| r.edge);
             let zero = match (on, psi) {
                 (Some(on), Psi::Graph { piece, .. }) => {
-                    debug_assert_eq!(on.edges.len(), 1, "a graph separator holds one edge");
+                    debug_assert_eq!(
+                        on.edges.len(),
+                        1,
+                        "a graph a curve is read under lists the curve's edge alone"
+                    );
                     on.holds(&c.along, false)
                         && c.along.under_graph(*piece, on.run.as_ref())
                         && run.is_none_or(|o| on.run.is_some_and(|r| r.edge == o))
@@ -23814,11 +24012,23 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///    other face as their pencil: at a lens, where both faces are stuck and
 ///    nothing above signs them, the two shared arcs' planes ([`pencil`]);
 ///    where they share one arc, last of all, its plane and one read off the
-///    carriers ([`arc_pencil`]).
+///    carriers ([`arc_pencil`]);
+/// 7. where 1 to 5 part nothing, and before the last of 6: across a seam,
+///    the second-order arm ([`seam_parted`]); across a crease of two spline
+///    faces beside the vertex it closes to a cusp at, the quadric between
+///    them ([`closing_crease`]).
+///
+/// Three more readings bring no separator of their own. They ask those of 2
+/// to 5 of a face presented another way:
+/// - a corner at a vertex shared alone in pieces, before the faces are read
+///   as stuck there ([`cut_apart`]);
+/// - a corner's curve over its other axis ([`across_the_line`]);
+/// - a piece whose zero is a shared vertex alone, parted there
+///   ([`parted_at_its_vertex`]), and a face at a notch in two pieces
+///   ([`notch_apart`]).
 ///
 /// Across a wedge-0/2π edge none of these runs: the second-order arm
-/// reads it alone ([`second_order_edge`]). Across a seam the arm is read
-/// last, where none of these parts the pair ([`seam_parted`]).
+/// reads it alone ([`second_order_edge`]).
 ///
 /// A face is presented through [`present`], so a sphere face the stored
 /// chart leaves unread is presented in the pose of one of its circles
@@ -23853,7 +24063,8 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// arm, or the first-order separators in a smaller cell, may part it.
 /// The arm itself refuses at once where no smaller cell can bring what it
 /// reads: no run, or two faces with no analytic carrier that the quadric
-/// between them does not part or read there ([`EndRead::Never`]).
+/// between them does not part or read there ([`EndRead::Never`]). So does a
+/// closing crease the quadric does not part at its vertex.
 ///
 /// **That refusal fires on no body today**: a fail-closed defence, not a
 /// reading. Tier 3 keeps a tie only where the funnel decided its sagitta
@@ -24607,6 +24818,20 @@ fn first_order(
     }
     if let Some(corner) = seamed() {
         return Outcome::Certified { corner };
+    }
+    match closing_crease(x, y, (px, py), &classes, extent, band) {
+        EndRead::Parted => return Outcome::Certified { corner: false },
+        // Every cell that holds the vertex reads it so, and some pair of
+        // cells holds it at every depth.
+        EndRead::Never => {
+            return Outcome::Refuse(EngineRefusal::Uncertified {
+                a: x.face,
+                b: y.face,
+                shared,
+                arm: CertificateArm::SecondOrder,
+            });
+        }
+        EndRead::Undecided => {}
     }
     // A node of one shared arc: the pencil with its second plane read off
     // the carriers, a carrier arm, under separator 1's own guard.
@@ -27266,8 +27491,8 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
     (lo < hi).then_some((lo, hi))
 }
 
-/// **The shared edge's graphs**: one shared edge, projected onto the
-/// plane of `t`, and `m`, bisecting the faces' headings about `t`
+/// **The shared edge's graphs**: one shared edge, or two that are arcs of
+/// one circle, on the one carrier, projected onto the plane of `t`, and `m`, bisecting the faces' headings about `t`
 /// ([`bisector`]). `t` is a choice, and each choice is a separator of
 /// its own: the edge's direction over the piece both images can reach,
 /// and, at a run, first a direction square to both faces' leaving
@@ -27332,7 +27557,13 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
 /// point past the shared cell: the other is that curve's continuation
 /// on one conic, which `e`'s carrier over the piece holds, or the edge
 /// it runs on along, which the graph's run holds. No end is listed, as
-/// across one.
+/// across one. **Where neither face is read along a curve but both by a
+/// side along the two edges** ([`seam_of`]), two arcs of one circle that is
+/// a coordinate line of both charts, the edge is either of them and the
+/// other lies on its carrier: both sides have their parameters on
+/// it across the vertex ([`seam_params`]), the piece is grown to hold them,
+/// and the graph lists both edges, since `ψ` vanishes on the circle over
+/// the piece.
 fn graphs_of<'a>(
     x: &Piece<'a>,
     y: &Piece<'a>,
@@ -27355,6 +27586,32 @@ fn graph_of<'a>(
     graphs_of(x, y, near, px, py).next()
 }
 
+/// **Whether `a` is a side along both the edges `both`**, the two the pair
+/// shares, with its parameters on the circle they are arcs of
+/// ([`seam_params`]).
+fn lists_both(a: &Along, both: [EdgeKey; 2]) -> bool {
+    a.params.is_some() && a.edges.len() == 2 && both.iter().all(|k| a.edges.contains(k))
+}
+
+/// **The pair's two shared edges, where both faces are read by a side along
+/// both** ([`lists_both`]); `None` where the pair shares one or more than
+/// two, or either face is read otherwise.
+fn seam_of(
+    x: &Boundary,
+    near: &Near,
+    px: &Presented<'_>,
+    py: &Presented<'_>,
+) -> Option<[EdgeKey; 2]> {
+    let &[(e, _), (o, _)] = near.edges.as_slice() else {
+        return None;
+    };
+    let both = [x.edges.get(e)?.key, x.edges.get(o)?.key];
+    [px, py]
+        .iter()
+        .all(|p| matches!(&p.zero, Zero::Side(_, a) if lists_both(a, both)))
+        .then_some(both)
+}
+
 /// [`graphs_of`]'s graphs. What every graph shares (the edge, its
 /// piece, the run's end, both faces' headings) is read here once, and
 /// `None` is any of it unread; the iterator then builds each graph only
@@ -27368,6 +27625,7 @@ fn graph_pieces<'a>(
     py: &Presented<'_>,
 ) -> Option<impl Iterator<Item = (Psi, On)>> {
     let alone = vertex_alone(&near.edges, &near.vertices);
+    let seam = seam_of(x.boundary, near, px, py);
     let (e, vertices) = match (near.edges.as_slice(), alone) {
         // Across a shared edge no end is listed: the piece is not argued
         // to hold an end's parameter, as below it holds `V`'s.
@@ -27382,7 +27640,9 @@ fn graph_pieces<'a>(
                 },
                 _ => None,
             };
-            let key = along(px).or_else(|| along(py))?;
+            let key = along(px)
+                .or_else(|| along(py))
+                .or_else(|| seam.map(|[e, _]| e))?;
             let e = near
                 .edges
                 .iter()
@@ -27456,7 +27716,9 @@ fn graph_pieces<'a>(
                     (c.past.is_some() && c.run.is_none())
                         || c.misses_by_a_rounding(p, ending, reached, span)
                 });
-            (along.edges == [e.key] && grows).then_some(ending)
+            let listed =
+                seam.map_or_else(|| along.edges == [e.key], |both| lists_both(along, both));
+            (listed && grows).then_some(ending)
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     let middle = at(geom::mid_param(piece.0, piece.1));
@@ -27509,7 +27771,7 @@ fn graph_pieces<'a>(
         .as_ref()
         .and_then(|end| square_to_both(px, py, carrier_direction(&laps, (end.at, end.at))?));
     let on = On {
-        edges: vec![e.key],
+        edges: seam.map_or_else(|| vec![e.key], |both| both.to_vec()),
         vertices,
         whole: false,
         run: end,
@@ -67039,6 +67301,8 @@ mod presentation_rows {
     #[cfg(test)]
     mod cylinder_notch_rows;
     #[cfg(test)]
+    mod seam_rows;
+    #[cfg(test)]
     mod shared_run_rows;
     #[cfg(test)]
     mod sphere_run_rows;
@@ -80409,9 +80673,9 @@ mod torus_carrier_rows {
     /// coefficients drift from the polynomial both of the others spell.
     #[test]
     fn the_torus_quartic_reads_alike_in_its_three_spellings() {
+        use geom_core::canonical_form::CanonicalSurface;
         use geom_core::spline::compose::{
-            CanonicalSurface, CurveCertData, ImplicitSurface, canonical_composite,
-            implicit_composite,
+            CurveCertData, ImplicitSurface, canonical_composite, implicit_composite,
         };
         let psi = upright();
         let kv = geom_core::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots");

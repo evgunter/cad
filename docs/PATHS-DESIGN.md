@@ -11,7 +11,7 @@ not built:
 
 | Rule | What the code does today | Tracker row |
 |---|---|---|
-| the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)`, the shapes of §5 and the arms of §4 | `Open.at(p)`, four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A joint's arm is the lesser of its two legs, and a seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
+| the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)`, the shapes of §5 and the arms of §4 | `Open.at(p)`, four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A joint's arm is the lesser of its two legs, `ellipse_to`'s after `.tangent()` and `.cusp()` too, and a seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
 | `arc_to(End { p })` | `tangent_arc_to` | `work/smooth/arc-to-gains-the-end-mode.md` |
 | a self-aiming leg from a `Directed` tip, checked | `ellipse_to` is. A straight one is `continue_to`, and `arc_to`'s modes and `arc_onto` have none | `work/smooth/a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it.md` |
 | a run of steps, and the two rings | a block repeats whole loops only | `work/repeat/a-chain-repeats-a-run-of-its-steps-with-each.md`, `work/repeat/a-ring-closes-each-k-from-its-start-point.md` |
@@ -119,12 +119,13 @@ tip follows from the split above:
 
 **An ellipse's arc is a leg of its own, `ellipse_to(Stretched { c,
 along, factor, winding, p })`**: the circle about `c` through the tip,
-stretched by `factor` along the unit vector `along`, ending at `p`. It is
+stretched by `factor` along the direction `along`, ending at `p`. It is
 `Center`'s arc in the plane with the stretch undone, so it is self-aiming
 as `Center` is, and like `Center`'s its data say one number twice: `p`
 must lie on the ellipse, and is checked and never moved. A bound
-direction checks its start tangent as it does an arc's, over the ellipse
-arc's arm at that end (`crates/profile/README.md`, "The profile loop"), so
+direction checks its start tangent as it does an arc's, the ellipse arc's
+own arm being its arm at that end (`crates/profile/README.md`, "The
+profile loop"), so
 `.tangent().ellipse_to(…)` is a smooth joint into it. It is no mode of
 `ArcData`, because `ArcData` is what a fillet's side may be, and an
 ellipse is neither a line nor a circle. A whole ellipse is `ellipse`

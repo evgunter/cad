@@ -8,7 +8,7 @@ priority: P1
 cost: H
 design: true
 parent: an-ovoid-cannot-be-authored
-blocked_on: [a-spline-segment-extrudes-to-its-exact-wall, measure-what-an-exact-nurbs-wall-of-revolution-does-today, a-profile-segment-is-an-ellipse-arc]
+blocked_on: [a-spline-segment-extrudes-to-its-exact-wall, measure-what-an-exact-nurbs-wall-of-revolution-does-today]
 ---
 
 
@@ -51,7 +51,7 @@ ratified sentence, so the answer goes to Ev).
 
 ## Rows and ground
 
-- Crosses LATHE and STRUT (`extrude.rs`), CARVEREST (`loft`). Announce
+- Crosses LATHE and STRUT (`extrude.rs`), LOFTMATCH (`loft`). Announce
   on their logs.
 - Review: **single (FULL)** if NURBS; **dual** if a kind. Difficulty
   **L** (NURBS) or **H** (a kind).

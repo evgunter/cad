@@ -305,7 +305,8 @@ pub struct Center<T: Real, Tgt> {
 pub struct Stretched<T: Real, Tgt> {
     /// The ellipse's centre.
     pub c: Point2<T>,
-    /// The direction the circle is stretched along, a unit vector.
+    /// The direction the circle is stretched along, of any length but
+    /// zero: only its ratio is read.
     pub along: Vec2<T>,
     /// The ellipse's size along `along` over its size across it:
     /// positive, below 1 a squeeze.

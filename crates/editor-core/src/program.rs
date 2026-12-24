@@ -275,7 +275,7 @@ pub enum ProgramStep<S = crate::VarId> {
     EllipseTo {
         /// The ellipse's centre.
         c: [S; 2],
-        /// The stretch direction's components (Scalar), a unit vector's.
+        /// The stretch direction's components (Scalar — ratio only).
         along: [S; 2],
         /// The size along `along` over the size across it (Scalar).
         factor: S,

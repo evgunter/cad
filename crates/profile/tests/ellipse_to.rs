@@ -17,9 +17,9 @@ use geom_core::test_support::RawEnds;
 use geom_core::{ArcSweep, Decide, Interval, Point2, Real, Sym, Tol, Vec2};
 use profile::lift::{LiftOutcome, lift_checked};
 use profile::{
-    Center, ConstructedLoop, ConstructedProfile, ConstructedSegment, Gate, Open, PathError,
-    PathErrorKind, ProfileError, RawLoop, ReplayErrorKind, Segment, SketchPlane, Start, Step,
-    Stretched, Target, replay,
+    Center, ConstructedLoop, ConstructedProfile, ConstructedSegment, DirectionBoundBy, Open,
+    PathError, PathErrorKind, Profile, ProfileError, RawLoop, ReplayErrorKind, Segment,
+    SketchPlane, Start, Step, Stretched, Target, replay,
 };
 
 fn tol() -> Tol {
@@ -304,7 +304,7 @@ fn each_datum_refuses_in_its_own_words() {
         edit(&mut spec);
         refused(spec)
     };
-    let rows: [(&str, PathError<f64>, PathErrorKind, &[&str]); 9] = [
+    let rows: [(&str, PathError<f64>, PathErrorKind, &[&str]); 10] = [
         (
             "zero factor",
             with(|s| s.factor = 0.0),
@@ -320,14 +320,8 @@ fn each_datum_refuses_in_its_own_words() {
         (
             "no direction",
             with(|s| s.along = Vec2::new(0.0, 0.0)),
-            PathErrorKind::StretchAlongNotUnit,
-            &["has length 0", "unit vector"],
-        ),
-        (
-            "not a unit",
-            with(|s| s.along = Vec2::new(3.0, 4.0)),
-            PathErrorKind::StretchAlongNotUnit,
-            &["(3, 4) has length 5", "divided by its length"],
+            PathErrorKind::ZeroDirection,
+            &["(0, 0)"],
         ),
         (
             "a circle",
@@ -339,19 +333,31 @@ fn each_datum_refuses_in_its_own_words() {
             "off the ellipse",
             with(|s| s.p = p(0.0, 1.5)),
             PathErrorKind::StretchEndOffEllipse,
-            &["0.5 m off", "never moved"],
+            &["at least 0.5 m off it", "never moved"],
         ),
         (
             "centre on the tip",
             with(|s| s.c = p(2.0, 0.0)),
             PathErrorKind::DegenerateArcCenter,
-            &["within tolerance of an endpoint"],
+            &["within tolerance of an endpoint", "Recourse: move"],
+        ),
+        (
+            "centre on the end",
+            with(|s| s.p = s.c),
+            PathErrorKind::DegenerateArcCenter,
+            &["within tolerance of an endpoint", "Recourse: move"],
         ),
         (
             "flat",
             with(|s| s.factor = 1e30),
             PathErrorKind::DegenerateStretch,
-            &["nearer 1"],
+            &["across its stretch", "nearer 1"],
+        ),
+        (
+            "thin",
+            with(|s| (s.along, s.factor) = (Vec2::new(0.0, 1.0), 1e-30)),
+            PathErrorKind::DegenerateStretch,
+            &["along its stretch", "nearer 1"],
         ),
         (
             "back to its tip",
@@ -563,7 +569,7 @@ fn one_leg_draws_no_whole_ellipse() {
     ];
     let walked = profile::chain_shape(&one.map(|s| s.form())).expect_err("the walk refuses");
     assert!(
-        format!("{walked:?}").contains("EllipseClosesOnItsEntry"),
+        format!("{walked:?}").contains("ClosesOnItsEntry(Ellipse)"),
         "{walked:?}"
     );
 }
@@ -604,52 +610,556 @@ fn a_smooth_joint_into_the_leg_is_declared() {
     unbuilt_pair(&lp.loop_, "the wall, then its head");
 }
 
-/// **A bound direction checks the leg, and never turns it.** Off the
-/// direction it refuses with how far, in reverse it is a cusp, and
-/// `.cusp()` is what declares one.
-#[test]
-fn a_bound_direction_is_checked() {
-    let off = wall()
-        .tangent()
-        .ellipse_to(
-            oval(p(0.5, 4.0), (2.0, 1.0), ArcSweep::Ccw, p(0.5, 4.0)),
-            tol(),
-        )
-        .expect_err("a centre on its own end");
-    assert_eq!(off.kind(), PathErrorKind::DegenerateArcCenter);
-
-    // The vertex of the head turned a little about the wall's top.
-    let tilt = 0.1_f64;
+/// The head turned by `tilt` about the wall's top, from whose vertex it
+/// leaves to its pole on `side`: `1` counterclockwise about it.
+fn tilted(tilt: f64, side: f64) -> Stretched<f64, Point2<f64>> {
     let u = Vec2::new(tilt.cos(), tilt.sin());
     let c = p(2.0 - 2.0 * u.x, 5.0 - 2.0 * u.y);
-    let turned = |winding, side: f64| Stretched {
+    Stretched {
         c,
         along: u,
         factor: 2.0,
-        winding,
+        winding: if side > 0.0 {
+            ArcSweep::Ccw
+        } else {
+            ArcSweep::Cw
+        },
         p: p(c.x - side * u.y, c.y + side * u.x),
-    };
+    }
+}
+
+/// What a refused departure says: its miss, its arm, and what bound the
+/// direction.
+fn departure(got: PathError<f64>) -> (f64, f64, DirectionBoundBy) {
+    match got {
+        PathError::DepartureOffDirection { margin, arm, by } => {
+            let read = |q| crate::common::told(q).abs();
+            (read(&margin), read(&arm), by)
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// **A bound direction checks the leg, and never turns it.** Off the
+/// direction it refuses with how far over which arm, and in reverse it
+/// says so.
+#[test]
+fn a_bound_direction_is_checked() {
+    let tilt = 0.1_f64;
     let off = wall()
         .tangent()
-        .ellipse_to(turned(ArcSweep::Ccw, 1.0), tol())
+        .ellipse_to(tilted(tilt, 1.0), tol())
         .expect_err("a turned head");
-    let PathError::DepartureOffDirection { margin, arm } = off else {
-        panic!("{off:?}")
-    };
     // At the end of the long axis the conjugate semi-diameter is the
     // short semi-axis.
-    let read = |q| crate::common::told(q).abs();
-    assert!((read(&arm) - 1.0).abs() < 1e-12, "{arm:?}");
-    assert!((read(&margin) - tilt.sin()).abs() < 1e-12, "{margin:?}");
+    let (margin, arm, by) = departure(off);
+    assert!((arm - 1.0).abs() < 1e-12, "{arm:?}");
+    assert!((margin - tilt.sin()).abs() < 1e-12, "{margin:?}");
+    assert_eq!(by, DirectionBoundBy::Tangent);
 
-    let back = oval(p(0.0, 5.0), (2.0, 1.0), ArcSweep::Cw, p(0.0, 4.0));
-    let cusp = wall()
+    let back = wall()
         .tangent()
-        .ellipse_to(back, tol())
+        .ellipse_to(tilted(0.0, -1.0), tol())
         .expect_err("reversed");
-    assert_eq!(cusp.kind(), PathErrorKind::JunctionCusp);
-    let declared = wall().cusp().ellipse_to(back, tol()).map(|_| ());
-    assert!(declared.is_ok(), "{declared:?}");
+    assert!(
+        matches!(
+            back,
+            PathError::JunctionCusp {
+                bound: Some(DirectionBoundBy::Tangent),
+                ..
+            }
+        ),
+        "{back:?}"
+    );
+    // The headline of an undeclared cusp is not this refusal's.
+    assert!(back.story().is_none());
+}
+
+/// **A joint has one reading, over the lesser of its legs' arms**: after
+/// `.tangent()` the leg is held to the bearing over the wall's arm too, so
+/// a turn is either smooth, and draws declared, or a corner, and draws
+/// undeclared.
+///
+/// Red where the departure is read over the leg's own arm: beside a short
+/// wall there are turns that then refuse both ways round.
+#[test]
+fn a_joint_is_smooth_or_a_corner_beside_a_short_wall() {
+    let eps = tol().eps();
+    for wall in [1e-2, 1.0, 100.0] {
+        // The leg's own arm is 1.
+        let arm = f64::min(wall, 1.0);
+        for (turn, smooth) in [(0.5, true), (0.95, true), (11.0, false), (300.0, false)] {
+            let tilt = turn * eps / arm;
+            let from = || {
+                Open.at(p(2.0, 5.0 - wall))
+                    .line_to(p(2.0, 5.0), tol())
+                    .expect("the wall")
+            };
+            let what = format!("wall {wall}, a turn of {turn} eps");
+            let close = |tip: profile::PartialPath<
+                f64,
+                profile::path::HasPos<profile::path::WithIncoming>,
+                profile::path::NoAng,
+            >| {
+                tip.line_to(p(-3.0, 5.0 - wall), tol())
+                    .and_then(|t| t.line_to(Start, tol()))
+                    .unwrap_or_else(|e| panic!("{what}: {e}"))
+                    .loop_
+            };
+            let bare = from().ellipse_to(tilted(tilt, 1.0), tol());
+            let declared = from().tangent().ellipse_to(tilted(tilt, 1.0), tol());
+            let lp = if smooth {
+                let bare = bare.expect_err("undeclared").kind();
+                assert_eq!(bare, PathErrorKind::JunctionTurnWithinTolerance, "{what}");
+                close(declared.unwrap_or_else(|e| panic!("{what}: {e}")))
+            } else {
+                let off = departure(declared.expect_err("no smooth joint"));
+                assert!((off.1 - arm).abs() < 1e-6, "{what}: {off:?}");
+                close(bare.unwrap_or_else(|e| panic!("{what}: {e}")))
+            };
+            // Validation has read the joints before it comes to the pairs.
+            assert_eq!(lp.constructed_joints().len(), usize::from(smooth));
+            unbuilt_pair(&lp, &what);
+        }
+    }
+}
+
+/// **The way out depends on what bound the direction, and each works.**
+#[test]
+fn the_way_out_of_each_departure_draws() {
+    let up = |t: f64| {
+        Open.at(p(2.0, 5.0))
+            .angle(PI / 2.0 + t, tol())
+            .expect("the entry's direction")
+    };
+    let corner = |t: f64| {
+        Open.at(p(0.0, 5.0))
+            .line_to(p(2.0, 5.0), tol())
+            .expect("the floor")
+            .turn(PI / 2.0 + t, tol())
+            .expect("the corner")
+    };
+    let (ahead, back) = (tilted(0.0, 1.0), tilted(0.0, -1.0));
+    let (askew, askew_back) = (tilted(0.1, 1.0), tilted(0.1, -1.0));
+    let draws = |leg: Result<_, PathError<f64>>, what: &str| {
+        leg.map(|_| ()).unwrap_or_else(|e| panic!("{what}: {e}"));
+    };
+    let says = |leg: Result<_, PathError<f64>>, words: &str| {
+        let got = leg.map(|_| ()).expect_err(words).to_string();
+        assert!(got.contains(words), "`{words}` in: {got}");
+    };
+
+    says(
+        wall().tangent().ellipse_to(askew, tol()),
+        "leave out `.tangent()`",
+    );
+    draws(wall().ellipse_to(askew, tol()), "`.tangent()` left out");
+    says(
+        wall().cusp().ellipse_to(askew_back, tol()),
+        "leave out `.cusp()`",
+    );
+    draws(wall().ellipse_to(askew_back, tol()), "`.cusp()` left out");
+    says(
+        wall().tangent().ellipse_to(back, tol()),
+        "declare `.cusp()` in place of `.tangent()`",
+    );
+    draws(wall().cusp().ellipse_to(back, tol()), "a cusp declared");
+    says(
+        wall().cusp().ellipse_to(ahead, tol()),
+        "declare `.tangent()` in place of `.cusp()`",
+    );
+    draws(
+        wall().tangent().ellipse_to(ahead, tol()),
+        "smooth, declared",
+    );
+
+    // The same two ends, the other way round.
+    let rewound = Stretched {
+        winding: ArcSweep::Ccw,
+        ..back
+    };
+    for (what, reversed) in [
+        ("tangent", wall().tangent().ellipse_to(back, tol())),
+        ("entry", up(0.0).ellipse_to(back, tol())),
+        ("corner", corner(0.0).ellipse_to(back, tol())),
+    ] {
+        says(reversed, "give the leg the other winding");
+        draws(
+            match what {
+                "tangent" => wall().tangent().ellipse_to(rewound, tol()),
+                "entry" => up(0.0).ellipse_to(rewound, tol()),
+                _ => corner(0.0).ellipse_to(rewound, tol()),
+            },
+            what,
+        );
+    }
+    let floor = || Open.at(p(0.0, 5.0)).line_to(p(2.0, 5.0), tol());
+    for spec in [askew, back] {
+        says(up(0.0).ellipse_to(spec, tol()), "leave the direction out");
+        draws(
+            Open.at(p(2.0, 5.0)).ellipse_to(spec, tol()),
+            "the entry's direction left out",
+        );
+        says(
+            corner(0.0).ellipse_to(spec, tol()),
+            "leave the direction out",
+        );
+        draws(
+            floor().and_then(|t| t.ellipse_to(spec, tol())),
+            "the corner's left out",
+        );
+    }
+}
+
+/// **A cusp may leave an ellipse arc on a line**: only a straight leg
+/// lies back over itself.
+#[test]
+fn a_cusp_off_an_ellipse_leaves_on_a_line() {
+    let lp = Open
+        .at(p(0.0, 1.0))
+        .ellipse_to(oval(O, (2.0, 1.0), ArcSweep::Cw, p(2.0, 0.0)), tol())
+        .expect("the arc")
+        .cusp()
+        .line(3.0, tol())
+        .and_then(|t| t.line_to(Start, tol()))
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(lp.loop_.constructed_joints(), [1]);
+}
+
+/// **A leg's joints read its arm at the end that they stand at**: a 2:1
+/// quarter's is 1 at the end of its long axis and 2 at the end of its
+/// short one, in a joint into it, a joint out of it and a seam on it.
+#[test]
+fn each_joint_reads_the_arm_at_its_own_end() {
+    let lever = |got: PathError<f64>| match got {
+        PathError::JunctionTurnWithinTolerance { turn }
+        | PathError::SeamTurnWithinTolerance { turn } => crate::common::told(&turn.lever),
+        other => panic!("{other:?}"),
+    };
+    let (c, axes) = (p(0.0, 5.0), (2.0, 1.0));
+    let (side, top) = (p(2.0, 5.0), p(0.0, 6.0));
+    let quarter = |down: bool| {
+        if down {
+            Open.at(top)
+                .ellipse_to(oval(c, axes, ArcSweep::Cw, side), tol())
+        } else {
+            Open.at(side)
+                .ellipse_to(oval(c, axes, ArcSweep::Ccw, top), tol())
+        }
+        .expect("the quarter")
+    };
+    let into = |from: Point2<f64>, at: Point2<f64>, winding, end: Point2<f64>| {
+        lever(
+            Open.at(from)
+                .line_to(at, tol())
+                .expect("the leg before")
+                .ellipse_to(oval(c, axes, winding, end), tol())
+                .expect_err("undeclared"),
+        )
+    };
+    // A turn that is one over the long leg before, and none over the
+    // quarter's arm: the joint is read there.
+    let askew = 30.0 * tol().eps();
+    let seam = |down: bool, before: Point2<f64>| {
+        lever(
+            quarter(down)
+                .line_to(before, tol())
+                .and_then(|t| t.line_to(Start, tol()))
+                .expect_err("undeclared"),
+        )
+    };
+    for (what, got, want) in [
+        (
+            "into its side",
+            into(p(2.0 + askew, -95.0), side, ArcSweep::Ccw, top),
+            1.0,
+        ),
+        (
+            "into its top",
+            into(p(-100.0, 6.0 + askew), top, ArcSweep::Cw, side),
+            2.0,
+        ),
+        (
+            "out of its side",
+            lever(
+                quarter(true)
+                    .line_to(p(2.0, -9.0), tol())
+                    .expect_err("undeclared"),
+            ),
+            1.0,
+        ),
+        (
+            "out of its top",
+            lever(
+                quarter(false)
+                    .line_to(p(-9.0, 6.0), tol())
+                    .expect_err("undeclared"),
+            ),
+            2.0,
+        ),
+        ("a seam on its side", seam(false, p(2.0, -9.0)), 1.0),
+        ("a seam on its top", seam(true, p(-9.0, 6.0)), 2.0),
+    ] {
+        assert!((got - want).abs() < 1e-12, "{what}: {got}, not {want}");
+    }
+}
+
+/// **An ellipse draws or refuses the same from each of its points, and
+/// named along either axis**, however thin: what the factor may be is
+/// read off the semi-axes, in metres.
+#[test]
+fn an_ellipse_is_one_from_every_point_and_either_name() {
+    let eps = tol().eps();
+    for (thin, want) in [
+        (1e3 * eps, Ok(())),
+        (20.0 * eps, Ok(())),
+        (5.0 * eps, Err(PathErrorKind::Escalated)),
+        (0.5 * eps, Err(PathErrorKind::DegenerateStretch)),
+    ] {
+        for (long, name) in [(1.0, "by its short axis"), (1.0, "by its long axis")] {
+            let spec = |end| {
+                let (along, factor) = if name.contains("short") {
+                    (Vec2::new(1.0, 0.0), thin / long)
+                } else {
+                    (Vec2::new(0.0, 1.0), long / thin)
+                };
+                Stretched {
+                    c: O,
+                    along,
+                    factor,
+                    winding: ArcSweep::Ccw,
+                    p: end,
+                }
+            };
+            // From near each vertex and between, to a point well round.
+            for from in [0.3, 1.0, PI / 2.0, 2.6] {
+                let on = |t: f64| p(thin * t.cos(), long * t.sin());
+                let got = Open
+                    .at(on(from))
+                    .ellipse_to(spec(on(from + 2.0)), tol())
+                    .map(|_| ())
+                    .map_err(|e| e.kind());
+                // A point of a very thin ellipse is on it to a rounding of
+                // its long axis.
+                assert_eq!(got, want, "{thin:e} thin, {name}, from {from}");
+            }
+        }
+    }
+    // A factor is no length: one far under the tolerance is an ellipse
+    // where its semi-axes are.
+    let thin = Stretched {
+        c: O,
+        along: Vec2::new(1.0, 0.0),
+        factor: 1e-10,
+        winding: ArcSweep::Ccw,
+        p: p(-1.0, 0.0),
+    };
+    assert!(Open.at(p(1.0, 0.0)).ellipse_to(thin, tol()).is_ok());
+}
+
+/// The distance from `q` to the ellipse `(a, b)` about the origin, by a
+/// scan of its quadrant narrowed onto the least.
+fn distance((a, b): (f64, f64), q: Point2<f64>) -> f64 {
+    let at = |t: f64| p(a * t.cos(), b * t.sin()).distance(p(q.x.abs(), q.y.abs()));
+    let (mut lo, mut hi) = (0.0, PI / 2.0);
+    for _ in 0..40 {
+        let step = (hi - lo) / 64.0;
+        let k = (0..=64)
+            .min_by(|&i, &j| at(lo + step * f64::from(i)).total_cmp(&at(lo + step * f64::from(j))))
+            .expect("a scan");
+        let mid = lo + step * f64::from(k);
+        (lo, hi) = ((mid - step).max(0.0), (mid + step).min(PI / 2.0));
+    }
+    at(f64::midpoint(lo, hi))
+}
+
+/// **An end is accepted within the band of the ellipse, and the arc lands
+/// within it of the end**, however slender and small the ellipse is and
+/// wherever on it the end stands.
+///
+/// Red where the check reads a slope past the sharp end, which takes an
+/// end many times the tolerance off, and where the sweep runs to the
+/// end's ray from the centre, which lands as far along it as the ellipse
+/// is slender.
+#[test]
+fn an_accepted_end_is_within_the_band() {
+    let eps = tol().eps();
+    let mut drawn = 0;
+    for (a, ratio) in [(1.0, 10.0), (1.0, 1e3), (0.1, 1e2), (0.1, 1e3), (0.01, 1e3)] {
+        let b = a / ratio;
+        if b < 20.0 * eps {
+            continue;
+        }
+        for k in 0..40 {
+            // Close to the sharp end, and out along the flat side.
+            let t = 1e-7 * 1.5e7_f64.powf(f64::from(k) / 39.0);
+            let (q, n) = (
+                on(O, (a, b), t),
+                Vec2::new(t.cos() / a, t.sin() / b).normalize(),
+            );
+            for dir in [n, Vec2::new(0.0, 1.0), Vec2::new(1.0, 0.0)] {
+                for off in [-2.0, 0.5, 0.95, 1.05, 3.0, 30.0, 300.0] {
+                    let end = q + dir.normalize() * (off * eps);
+                    let from = p(-a, 0.0);
+                    let Ok(tip) = Open
+                        .at(from)
+                        .ellipse_to(oval(O, (a, b), ArcSweep::Ccw, end), tol())
+                    else {
+                        continue;
+                    };
+                    drawn += 1;
+                    let what = format!("{a} by {b}, to ({}, {})", end.x, end.y);
+                    let far = distance((a, b), end) / eps;
+                    assert!(far <= 1.0 + 1e-6, "{what}: accepted {far} eps off");
+                    let Ok(lp) = tip
+                        .line_to(p(-3.0, -7.0), tol())
+                        .and_then(|t| t.line_to(Start, tol()))
+                    else {
+                        continue;
+                    };
+                    let lands = ellipse_of(&lp.loop_, 0).landing(from).distance(end) / eps;
+                    assert!(lands <= 1.0 + 1e-3, "{what}: lands {lands} eps from it");
+                }
+            }
+        }
+    }
+    assert!(drawn > 200, "{drawn} drawn");
+}
+
+/// **What a refused end is told is never over its distance**, and is it
+/// close by outside.
+#[test]
+fn a_refused_end_is_told_no_more_than_its_distance() {
+    for (axes, end) in [
+        ((1000.0, 1.0), p(500.0, 0.0)),
+        ((1000.0, 1.0), p(999.0, 0.0)),
+        ((1000.0, 1.0), p(1000.0, 0.01)),
+        ((1000.0, 1.0), p(700.0, 0.3)),
+        ((2.0, 1.0), p(1.0, 0.0)),
+        ((2.0, 1.0), p(3.0, 0.0)),
+        ((2.0, 1.0), p(0.0, 1.01)),
+    ] {
+        let got = Open
+            .at(p(0.0, axes.1))
+            .ellipse_to(oval(O, axes, ArcSweep::Cw, end), tol())
+            .expect_err("off the ellipse");
+        let PathError::StretchEndOffEllipse { ref off, .. } = got else {
+            panic!("{got:?}")
+        };
+        let (told, far) = (crate::common::told(off), distance(axes, end));
+        assert!(
+            told > 0.0 && told <= far * (1.0 + 1e-9),
+            "{end:?}: told {told}, {far} off"
+        );
+        assert!(got.to_string().contains("at least"), "{got}");
+    }
+}
+
+/// **An end that the leg accepts, validation accepts**, from either end
+/// of the arc: beside a slender ellipse, the most of the tolerance that
+/// the end may stand off is all it stands off when it is read back.
+///
+/// Red if the arc is swept to a vertex and not to its foot, or placed
+/// from a vertex with slack.
+#[test]
+fn an_accepted_end_is_accepted_by_validation() {
+    let eps = tol().eps();
+    let mut held = 0;
+    for (a, b) in [(2.0, 1.0), (1.0, 0.1), (1.0, 1e-2), (1.0, 1e-3)] {
+        for k in 0..60 {
+            let t = 1e-3 * 3e3_f64.powf(f64::from(k) / 59.0);
+            let n = Vec2::new(t.cos() / a, t.sin() / b).normalize();
+            for off in [-0.9, 0.9] {
+                let end = on(O, (a, b), t) + n * (off * eps);
+                let from = p(0.0, -b);
+                let drawn = Open
+                    .at(from)
+                    .ellipse_to(oval(O, (a, b), ArcSweep::Ccw, end), tol())
+                    .and_then(|t| t.line_to(Start, tol()));
+                let Ok(lp) = drawn else { continue };
+                let e = ellipse_of(&lp.loop_, 0);
+                for table in [
+                    RawLoop::new([(from, Segment::Ellipse(e)), (end, Segment::Line)]),
+                    RawLoop::new([(end, Segment::Ellipse(e.reversed())), (from, Segment::Line)]),
+                ] {
+                    let got = Profile::new(SketchPlane::xy(), vec![table]).validate(tol());
+                    assert!(
+                        matches!(got, Err(ProfileError::EllipsePairUnbuilt { .. })),
+                        "{a} by {b}, at {t}, {off} eps off: {got:?}"
+                    );
+                    held += 1;
+                }
+            }
+        }
+    }
+    assert!(held > 600, "{held} held");
+}
+
+/// **A stretch direction may have any length but zero**, and the ellipse
+/// is the one that its unit names.
+#[test]
+fn a_stretch_direction_is_read_by_its_ratio() {
+    let drawn = |along| {
+        let u = Vec2::new(0.6, 0.8);
+        let spec = Stretched {
+            c: O,
+            along,
+            factor: 2.0,
+            winding: ArcSweep::Ccw,
+            p: Point2::new(-u.y, u.x),
+        };
+        let lp = Open
+            .at(Point2::new(2.0 * u.x, 2.0 * u.y))
+            .ellipse_to(spec, tol())
+            .and_then(|t| t.line_to(Start, tol()))
+            .expect("a quarter of the ellipse, and its chord");
+        ellipse_of(&lp.loop_, 0)
+    };
+    let unit = drawn(Vec2::new(0.6, 0.8));
+    for along in [(3.0, 4.0), (3e-3, 4e-3), (3e6, 4e6)] {
+        let got = drawn(Vec2::new(along.0, along.1));
+        let turned = got.principal.get() - unit.principal.get();
+        assert!(turned.norm() < 1e-15, "{along:?}: {got:?}");
+        assert!((got.semi_u - 2.0).abs() < 1e-14, "{along:?}: {got:?}");
+        assert!((got.semi_v - 1.0).abs() < 1e-14, "{along:?}: {got:?}");
+    }
+}
+
+/// **A stored ellipse whose start stands off it is not what the lift
+/// writes**, which is the ellipse through that start, however near its
+/// end comes back to its start: the lift says so and does not call the two
+/// equal.
+///
+/// Red if the lift compares the arc's end alone, which shows its size only
+/// in proportion to the chord.
+#[test]
+fn a_start_off_its_ellipse_is_no_lift() {
+    let eps = tol().eps();
+    // The lift reads a metre to 1e-12.
+    if 0.5 * eps < 2e-12 {
+        return;
+    }
+    for (semi_u, semi_v) in [(0.01, 1.0), (0.1, 1.0), (1.0, 2.0), (2.0, 1.0)] {
+        for gap in [1e-1, 1e-3, 1e-5, 1e2 * eps] {
+            let e = geom_core::Ellipse2 {
+                centre: O,
+                principal: geom_core::UnitVec2::exact_x(),
+                semi_u,
+                semi_v,
+                sweep: 2.0 * PI - gap / f64::max(semi_u, semi_v),
+            };
+            let end = e.on_phase(geom_core::UnitVec2::of_angle(e.sweep));
+            for off in [0.5, 0.9] {
+                let start = p(semi_u + off * eps, 0.0);
+                let table = RawLoop::new([(start, Segment::Ellipse(e)), (end, Segment::Line)]);
+                let got = lift_checked(&table, tol());
+                assert!(
+                    !matches!(got, LiftOutcome::Lifted { .. }),
+                    "{semi_u} by {semi_v}, {gap} short, {off} eps off: {got:?}"
+                );
+            }
+        }
+    }
 }
 
 /// **A written direction is checked the same way**, at the entry and at a
@@ -1104,16 +1614,74 @@ fn a_whole_ellipse_in_two_halves_lifts_as_the_two() {
     }
 }
 
-/// A `Center` leg and the leg a stretch by 1 would be, for the reader of
-/// the near-circle row: the verb it is sent to draws the arc.
+/// **A stretch too near 1 sends its reader to `arc_to`, which draws the
+/// leg**: the same centre, winding and ends, with the stretch left out.
 #[test]
 fn the_near_circle_recourse_draws() {
-    let center = Center {
-        c: O,
-        winding: ArcSweep::Ccw,
-        p: p(0.0, 2.0),
-    };
-    assert!(Open.at(p(2.0, 0.0)).arc_to(center, tol()).is_ok());
-    let gate = Gate::PathStretchRound;
-    assert!(gate.kind().lever().contains("`arc_to`"));
+    let near = oval(O, (2.0, 2.0), ArcSweep::Ccw, p(0.0, 2.0));
+    let got = Open
+        .at(p(2.0, 0.0))
+        .ellipse_to(near, tol())
+        .expect_err("a circle");
+    assert_eq!(got.kind(), PathErrorKind::StretchNearCircle);
+    assert!(got.to_string().contains("`arc_to`"), "{got}");
+    let Stretched {
+        c, winding, p: end, ..
+    } = near;
+    let arc = Center { c, winding, p: end };
+    assert!(Open.at(p(2.0, 0.0)).arc_to(arc, tol()).is_ok());
+}
+
+/// **A loop far from the origin lifts, drawn either way round**: what
+/// undoing its stretch makes of the rounding of its vertices is no defect
+/// of the lift.
+#[test]
+fn a_far_ellipse_lifts_either_way_round() {
+    let mut lifted = 0;
+    for far in [10.0, 100.0, 1000.0] {
+        for factor in [0.01, 0.1, 0.5, 2.0, 100.0] {
+            for k in 0..60 {
+                let k = f64::from(k);
+                let c = p(far * (1.3 * k).sin(), far * (2.1 * k).cos());
+                let (turn, from) = (0.37 * k, 0.91 * k);
+                let u = Vec2::new(turn.cos(), turn.sin());
+                let at = |t: f64| {
+                    let (x, y) = (factor * t.cos(), t.sin());
+                    p(c.x + x * u.x - y * u.y, c.y + x * u.y + y * u.x)
+                };
+                let spec = Stretched {
+                    c,
+                    along: u,
+                    factor,
+                    winding: ArcSweep::Ccw,
+                    p: at(from + 2.0),
+                };
+                let Ok(lp) = Open
+                    .at(at(from))
+                    .ellipse_to(spec, tol())
+                    .and_then(|t| t.line_to(Start, tol()))
+                else {
+                    continue;
+                };
+                let e = ellipse_of(&lp.loop_, 0);
+                let there =
+                    RawLoop::new([(at(from), Segment::Ellipse(e)), (spec.p, Segment::Line)]);
+                let back = RawLoop::new([
+                    (spec.p, Segment::Ellipse(e.reversed())),
+                    (at(from), Segment::Line),
+                ]);
+                for table in [there, back] {
+                    let got = lift_checked(&table, tol());
+                    assert!(
+                        !matches!(got, LiftOutcome::Mismatch { .. }),
+                        "{far} m out by {factor}: {got:?}"
+                    );
+                    // At the finest tolerance the farthest loops are past
+                    // what their vertices resolve, and refuse.
+                    lifted += usize::from(matches!(got, LiftOutcome::Lifted { .. }));
+                }
+            }
+        }
+    }
+    assert!(lifted > 800, "{lifted} lifted");
 }

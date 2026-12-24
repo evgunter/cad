@@ -727,6 +727,11 @@ BOUND_AS = {
     # The run's member budget's one default is what `evaluate`'s
     # `member_budget=None` runs under.
     "DEFAULT_MEMBER_BUDGET": "evaluate",
+    # What a run lets a question spend: Python states its factor, as
+    # `evaluate`'s `work_factor=`. The cap a refused node reached is one
+    # value, `EvaluationError.capped`.
+    "WorkAllowance": "evaluate",
+    "Capped": "ReachedCap",
     # How a run a door ran stopped: a Python evaluation records its own
     # as `Evaluation.canceled` / `Evaluation.exhausted`, and a door that
     # refuses as stopped crosses it as its refusal's `"stopped"` (or
@@ -1343,21 +1348,6 @@ BOUND_AS = {
     # What a frame fails to be a placement crosses as the refusal of
     # the door that met it, on `EditError.variant`.
     "FrameFault": "EditError.variant",
-    # THE SHELL DOOR'S OWN REFUSAL, curated at `pncad::document`
-    # beside the two `CheckEvidence` arms that carry it, and its
-    # discriminant is the word those arms publish: `band`, `props`,
-    # `escalated`, `zero_volume`, `straddles`, `ray_in_band`, `corner`, `ray`
-    # or `sign_unresolved`.
-    # `CheckEvidence.reason`
-    # is the same refusal's sentence — the kernel's own prose — and
-    # this is the branchable half beside it, so a caller stops
-    # substring-matching the sentence to learn which shell refusal
-    # escalated the count.
-    #
-    # Its own fields do not cross: which shell, and the mass-properties
-    # failure under `props`, are the shell door's vocabulary and this
-    # entry claims the discriminant and nothing more.
-    "ShellClassifyError": "CheckEvidence.inner_variant",
     # THE TIER-3′ CENSUS VOCABULARY, at the one door on this surface
     # whose discriminant crosses in a SEQUENCE.
     #
@@ -2069,7 +2059,8 @@ FAMILIES: dict[str, str] = {
 #:   note the memo was never a field of it (`prior` is `evaluate`'s
 #:   own second argument, bound as `prior=`) — and its
 #:   `member_budget=`, the run's member budget, whose running out is
-#:   `Evaluation.exhausted`. Its other fields are stated rather than
+#:   `Evaluation.exhausted`; and its `allowance`, bound as
+#:   `work_factor=`, whose running out is `EvaluationError.capped`. Its other fields are stated rather than
 #:   waved, each with its reason in the Rust roster: `epoch` is minted
 #:   per run and is not a caller's choice; `parallel` and
 #:   `boolean_sweep` are runtime switches the kernel documents as
@@ -2677,6 +2668,11 @@ NOT_BOUND = {
     "PassedOn": SHAPE,
     "SiteSpeaker": SHAPE,
     "Spelled": SHAPE,
+    # The same question as the document's own doors ask it, of a name and
+    # of each level it carries. Every door a script calls has asked it.
+    "Level": SHAPE,
+    "ReadIn": SHAPE,
+    "Whose": SHAPE,
     # The name tables a speaker says names within: the binding speaks
     # each door's message itself, so the table it scopes by is its own.
     "NameTables": SHAPE,
@@ -2804,6 +2800,8 @@ NOT_BOUND = {
     "Copied": f"{GAP}: B-READS the operation output, or the piece, a placement copies",
     "CopyOf": f"{GAP}: B-READS a placement by what it copies, and which of its copies it is",
     "CopyIndex": f"{GAP}: B-READS every placement by what it copies",
+    "SpaceOf": f"{GAP}: B-READS what stands in a space, and which of those that read alike it is",
+    "SpaceIndex": f"{GAP}: B-READS every space by what stands in it",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
@@ -3195,6 +3193,10 @@ NOT_BOUND = {
     # so their payload does not cross either.
     "LeveredTurn": INTERIOR,
     "TurnLever": INTERIOR,
+    # `PathError::DepartureOffDirection`'s, on the same footing: it
+    # crosses as `departure_off_direction` and its sentence, whose way
+    # out says what bound the direction.
+    "DirectionBoundBy": INTERIOR,
     "ContentBits": INTERIOR,
     # `BlendError::ConvexitySignFlip`'s payload, and part of the
     # run-out's odd edge (`OddEdge`).
@@ -4136,6 +4138,7 @@ MEMBERS_BOUND_AS = {
     # failure_count`, one `variant` each (`crates/pncad-py/src/
     # validation.rs`).
     "ValidationError::OutsideSessionBox": "ValidationFinding.variant",
+    "ValidationError::PastRoundingReach": "ValidationFinding.variant",
     "ValidationError::SessionBoxUnshown": "ValidationFinding.variant",
     "ValidationError::SessionBoxUncovered": "ValidationFinding.variant",
     "ValidationError::Band": "ValidationFinding.variant",

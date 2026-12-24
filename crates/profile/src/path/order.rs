@@ -37,14 +37,20 @@ pub enum OrderFault {
     /// A seam classified on a chain whose closing leg is its first
     /// ([`PathError::UnderdeterminedLeg`]).
     NoFirstLeg,
-    /// An arc closing at the start from the entry itself, no leg drawn
-    /// before it: its chord is the zero one
-    /// ([`PathError::DegenerateArcChord`]).
-    ClosesOnItsEntry,
-    /// An ellipse leg closing at the start from the entry itself: the
-    /// same chord, in an ellipse's own words
-    /// ([`PathError::DegenerateEllipseChord`]).
-    EllipseClosesOnItsEntry,
+    /// A curved leg closing at the start from the entry itself, no leg
+    /// drawn before it: its chord is the zero one, said in the words of
+    /// its own curve ([`PathError::DegenerateArcChord`],
+    /// [`PathError::DegenerateEllipseChord`]).
+    ClosesOnItsEntry(Closer),
+}
+
+/// Which curve closes a chain at its start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Closer {
+    /// A circle's arc.
+    Arc,
+    /// An ellipse's.
+    Ellipse,
 }
 
 /// The sites [`OrderFault::ArcLegOnOpenFillet`] names.
@@ -111,10 +117,10 @@ impl<T: Real> From<OrderFault> for PathError<T> {
             OrderFault::NoFirstLeg => PathError::UnderdeterminedLeg {
                 site: "a seam junction on a chain with no first leg",
             },
-            OrderFault::ClosesOnItsEntry => PathError::DegenerateArcChord {
+            OrderFault::ClosesOnItsEntry(Closer::Arc) => PathError::DegenerateArcChord {
                 chord: super::length(T::zero()),
             },
-            OrderFault::EllipseClosesOnItsEntry => PathError::DegenerateEllipseChord {
+            OrderFault::ClosesOnItsEntry(Closer::Ellipse) => PathError::DegenerateEllipseChord {
                 chord: super::length(T::zero()),
             },
         }
@@ -175,20 +181,15 @@ pub(crate) fn seam_reads_a_first_leg(drawn: bool) -> Result<(), OrderFault> {
     Ok(())
 }
 
-/// An arc closing at the start spans a chord from the tip to the
+/// A curve closing at the start spans a chord from the tip to the
 /// entry, so a leg must be drawn before it: with none, the tip is the
 /// entry and the chord is the zero one at every value.
-pub(crate) fn a_closing_arc_leaves_its_entry(drawn: bool) -> Result<(), OrderFault> {
+pub(crate) fn a_closing_curve_leaves_its_entry(
+    closer: Closer,
+    drawn: bool,
+) -> Result<(), OrderFault> {
     if !drawn {
-        return Err(OrderFault::ClosesOnItsEntry);
-    }
-    Ok(())
-}
-
-/// [`a_closing_arc_leaves_its_entry`], of an ellipse leg.
-pub(crate) fn a_closing_ellipse_leaves_its_entry(drawn: bool) -> Result<(), OrderFault> {
-    if !drawn {
-        return Err(OrderFault::EllipseClosesOnItsEntry);
+        return Err(OrderFault::ClosesOnItsEntry(closer));
     }
     Ok(())
 }

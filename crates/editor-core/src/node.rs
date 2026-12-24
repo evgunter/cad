@@ -257,8 +257,8 @@ pub enum StepArg {
     /// That centre's y.
     CenterY,
     /// A `toward` director's x component (Scalar — ratio only), or an
-    /// `ellipse_to`'s stretch direction's, of a unit vector, or an
-    /// `ellipse`'s direction's.
+    /// ellipse's direction's, the same: `ellipse_to`'s `along`, or
+    /// `ellipse`'s.
     DirX,
     /// That director's y component.
     DirY,
@@ -1547,8 +1547,8 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// A programmatic sketch, carried opaquely (F4; never re-modeled).
     Profile(P),
     /// **A path** (D10 `[variables.kinds]`, `Path`): a planar open
-    /// chain of line and arc legs, written in the PATHS steps with no
-    /// closing step, its numbers read only against each other. It
+    /// chain of line, arc and ellipse arc legs, written in the PATHS
+    /// steps with no closing step, its numbers read only against each other. It
     /// holds the profile's payload, held to one chain drawn on no frame
     /// ([`crate::program::ProfilePayload::path_fault`]), and replays it as a
     /// path (`profile::replay_open`).
@@ -3729,8 +3729,8 @@ impl<P> Node<P, crate::Formula> {
 
     /// **The names this authored node's selection seats author**
     /// ([`crate::Operand::Select`]): what the edit door mints selections
-    /// of, in seat order.
-    pub fn selected_names(&self) -> Vec<&StableName>
+    /// of, in seat order, each with the body it is read in.
+    pub fn selected_names(&self) -> Vec<(&crate::BodyRead<crate::Formula>, &StableName)>
     where
         P: crate::program::SlotPayload<crate::Formula>,
     {

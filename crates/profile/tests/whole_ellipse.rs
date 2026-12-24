@@ -321,8 +321,7 @@ fn its_loop_lifts_back_to_the_last_bits_of_its_direction() {
 }
 
 /// **What keeps a stored whole ellipse from lifting is said as it is**: a
-/// large slender one from any axis end lifts, since its vertex is rounded
-/// at its size; one whose vertex is off the end by less than the
+/// large slender one from any axis end lifts; one whose vertex is off the end by less than the
 /// tolerance is a mismatch, with how far; one that `ellipse` refuses says
 /// why.
 #[test]
@@ -338,39 +337,28 @@ fn a_stored_one_says_what_keeps_it() {
         let ellipse = oval(a, b, angle);
         RawLoop::new([(ellipse.on_phase(phase), Segment::Ellipse(ellipse))])
     };
-    // Each end is walked to from the end of the short axis, which carries
-    // that end's rounding out to the long one, and is near the origin,
-    // where a coordinate's own last bits are finer than the ellipse's.
-    let mut rounded = 0;
+    // Each end is walked to round the ellipse from the end of its first
+    // axis, as a producer that starts elsewhere writes it.
     for k in 0..60 {
         let turn = 0.11 * f64::from(k);
         for end in 0..4 {
             let quarters = f64::from(end);
-            let about = oval(0.09, 90.0, turn);
+            let about = oval(0.9, 900.0, turn);
             let out = about.on_phase(UnitVec2::of_angle(quarters * FRAC_PI_2)) - about.centre;
             let ellipse = Ellipse2 {
                 centre: Point2::new(0.01, -0.02) - out,
                 ..about
             };
-            let short = ellipse.on_phase(UnitVec2::exact_x());
-            let vertex = ellipse.point_from(short, quarters / 4.0);
+            let first = ellipse.on_phase(UnitVec2::exact_x());
+            let vertex = ellipse.point_from(first, quarters / 4.0);
             let lp = RawLoop::new([(vertex, Segment::Ellipse(ellipse))]);
             let got = lift_checked(&lp, tol());
-            match got {
-                LiftOutcome::Lifted { worst_abs, .. } => {
-                    rounded += usize::from(worst_abs > 1e-12);
-                }
-                LiftOutcome::Refused(LiftRefusal::Unclassified(_))
-                | LiftOutcome::ReplayRefused { .. }
-                    if tol().eps() < 1e-11 => {}
-                _ => panic!("turned {turn}, end {end}: {got:?}"),
-            }
+            assert!(
+                matches!(got, LiftOutcome::Lifted { .. }),
+                "turned {turn}, end {end}: {got:?}"
+            );
         }
     }
-    assert!(
-        rounded > 0 || tol().eps() < 1e-11,
-        "some vertex is rounded past what a coordinate of its own is"
-    );
 
     let half_eps = UnitVec2::of_angle(0.5 * tol().eps());
     let got = lift_checked(&at(2.0, 1.0, 0.3, half_eps), tol());

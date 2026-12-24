@@ -53,11 +53,9 @@ impl<T: Real> Ellipse2<T> {
             + self.principal.quarter_turn().get() * (v.y * self.semi_v)
     }
 
-    /// **`S⁻¹·(p − centre)`, in the principal frame**: a unit vector
-    /// exactly where `p` is on the carrier, and then its
-    /// [phase](Self::phase_at).
-    #[must_use]
-    pub fn unstretched(self, p: Point2<T>) -> Vec2<T> {
+    /// `S⁻¹·(p − centre)`, in the principal frame: a unit vector exactly
+    /// where `p` is on the carrier, and then its phase.
+    fn unstretched(self, p: Point2<T>) -> Vec2<T> {
         let w = p - self.centre;
         Vec2::new(
             w.dot(self.principal.get()) / self.semi_u,
@@ -65,12 +63,51 @@ impl<T: Real> Ellipse2<T> {
         )
     }
 
-    /// **The phase of the carrier point `p`**, `(cos E, sin E)` of its
-    /// eccentric anomaly: its unstretched vector over that vector's own
-    /// length. Poison at the centre, which has none.
+    /// **`p`'s step to the carrier**, to first order: how far it is taken
+    /// along the carrier's normal, as a vector of the principal frame in
+    /// metres, and where that leaves it, unstretched.
+    ///
+    /// The length is `(n − 1)/‖∇n‖`, `n` the length of
+    /// [`Self::unstretched`], the function the carrier is the level
+    /// `n = 1` of; zero, as a form, at a point built at a phase.
+    ///
+    /// Each component is `v`'s own, scaled, so a vertex on a principal
+    /// axis stays on it. The scale is held to a half or more: a point far
+    /// past a tip sharper than its offset would step across the ellipse,
+    /// and over a box of semi-axes the step's enclosure would hold the
+    /// centre. A shorter step leaves the foot on the carrier all the same.
+    fn step(self, p: Point2<T>) -> (Vec2<T>, Vec2<T>) {
+        let v = self.unstretched(p);
+        let half = T::from_f64(0.5);
+        let rise = v.radius_gap(T::one()) * v.norm();
+        let aspect = self.semi_u / self.semi_v;
+        let x = (rise / (v.x.powi(2) + (v.y * aspect).powi(2))).min(half);
+        let y = (rise / (v.y.powi(2) + (v.x / aspect).powi(2))).min(half);
+        (
+            Vec2::new(v.x * x * self.semi_u, v.y * y * self.semi_v),
+            Vec2::new(v.x * (T::one() - x), v.y * (T::one() - y)),
+        )
+    }
+
+    /// The vector, unstretched, whose direction is [`Self::phase_at`]'s.
+    #[must_use]
+    pub fn phase_vector(self, p: Point2<T>) -> Vec2<T> {
+        self.step(p).1
+    }
+
+    /// **The phase of `p`'s foot on the carrier**, `(cos E, sin E)` of its
+    /// eccentric anomaly: `p`'s own where it is on the carrier.
+    ///
+    /// The foot is one step along the carrier's normal, and not the
+    /// carrier point on `p`'s ray from the centre, which a circle's foot
+    /// is. On a slender ellipse the ray meets the carrier at a slant, and
+    /// a point `δ` off it can have its ray's point `δ·semi_max/semi_min`
+    /// along. The foot stands `δ` from the point, wherever it is.
+    ///
+    /// Poison at the centre, which has none.
     #[must_use]
     pub fn phase_at(self, p: Point2<T>) -> UnitVec2<T> {
-        UnitVec2::normalized(self.unstretched(p))
+        UnitVec2::normalized(self.phase_vector(p))
     }
 
     /// The carrier point at `phase`.
@@ -99,13 +136,20 @@ impl<T: Real> Ellipse2<T> {
     }
 
     /// The point at normalized parameter `s ∈ [0, 1]` of this arc
-    /// started at `a`: `a + S·(R − I)·S⁻¹·(a − centre)`, `R` the
+    /// started at `a`: `a + S·(R − I)·φ`, `φ` the phase of `a` and `R` the
     /// rotation by `s·sweep`. Anchored on `a` for [`Arc2::point_from`]'s
     /// reasons: `a` itself at `s = 0` (to a rounding at `Interval`), and
     /// the centre's width scaled by the turn rather than paid twice.
+    ///
+    /// The carrier's own arc from `a`'s foot, moved by `a`'s offset from
+    /// it, so every point of it stands off the carrier by at most what
+    /// `a` does. Turning `a`'s unstretched vector instead would hold its
+    /// level and not its distance: an offset at the flat end of an
+    /// ellipse is as many times greater at the sharp one as the ellipse
+    /// is longer than it is wide.
     #[must_use]
     pub fn point_from(self, a: Point2<T>, s: T) -> Point2<T> {
-        a + self.stretched(turn_less_identity(self.unstretched(a), s, self.sweep))
+        a + self.stretched(turn_less_identity(self.phase_at(a).get(), s, self.sweep))
     }
 
     /// Where this arc started at `a` ends: [`Self::point_from`] at
@@ -115,22 +159,45 @@ impl<T: Real> Ellipse2<T> {
         self.point_from(a, T::one())
     }
 
-    /// **How far `p` stands off the carrier**, signed (positive
-    /// outside), in metres: `(n − 1)/‖∇n‖`, with `n` the length of
-    /// [`Self::unstretched`], the function the carrier is the level
-    /// `n = 1` of. It is the distance to first order in itself, at most
-    /// the distance outside (`n` is convex), and the zero form at a
-    /// point built at a phase; on a circle it is
-    /// [`Arc2::off_carrier`]'s `‖p − centre‖ − r`. The scale is the
-    /// gradient's and not a semi-axis because the two ends of a slender
-    /// ellipse are that far apart in it.
+    /// **`p` stands at least this far off the carrier**, in metres: the
+    /// greater of two readings that are each never over its distance.
     ///
-    /// Poison at the centre, where `n` has no gradient.
+    /// - `n·(n − 1)/‖∇n‖`, `n` the length of [`Self::unstretched`]: how far
+    ///   `p` is past the line that bounds the ellipse square to `∇n`. The
+    ///   ellipse is all on the line's other side. It is the distance to
+    ///   first order, and negative inside, where it says nothing.
+    /// - `semi_min·|n − 1|`, inside and out: unstretching makes a vector
+    ///   at most `1/semi_min` times as long, and the lengths of `p` and of
+    ///   any carrier point, unstretched, differ by at least `|n − 1|`.
+    ///
+    /// [`Self::off_carrier`] is the reading from above. The two part at a
+    /// tip about as sharp as the offset is long. Zero, as a form, at a
+    /// point built at a phase, and poison at the centre.
+    #[must_use]
+    pub fn off_carrier_at_least(self, p: Point2<T>) -> T {
+        let v = self.unstretched(p);
+        let level = v.radius_gap(T::one());
+        let steepness = Vec2::new(v.x / self.semi_u, v.y / self.semi_v).norm();
+        (self.semi_min() * level.abs()).max(level * (v.norm() / steepness))
+    }
+
+    /// **How far `p` stands from its foot on the carrier**, in metres:
+    /// the length of `p − foot`, the foot the carrier point at
+    /// [`Self::phase_at`]. The foot is on the carrier, so this is never
+    /// under `p`'s distance from it. It is that distance to second order
+    /// in the offset over the radius of curvature, and over it, many
+    /// times over at a needle's tip, where the radius is the shorter.
+    /// So a small one says that `p` is on the carrier, and a great one
+    /// does not say that it is off ([`Self::off_carrier_at_least`] does).
+    /// Zero, as a form, at a point built at a phase.
+    ///
+    /// Poison at the centre, which has no foot.
     #[must_use]
     pub fn off_carrier(self, p: Point2<T>) -> T {
-        let v = self.unstretched(p);
-        let steepness = Vec2::new(v.x / self.semi_u, v.y / self.semi_v).norm();
-        v.radius_gap(T::one()) * v.norm() / steepness
+        let (back, stepped) = self.step(p);
+        // What the step leaves: the stepped vector less its own unit.
+        let left = stepped * (stepped.radius_gap(T::one()) / stepped.norm());
+        (back + Vec2::new(left.x * self.semi_u, left.y * self.semi_v)).norm()
     }
 
     /// The lesser semi-axis: the least speed over the anomaly.
@@ -278,38 +345,112 @@ mod tests {
         }
     }
 
-    /// **The offset is metres at both ends of a slender ellipse**: a
-    /// point moved `d` along the normal at a vertex reads `d`, at the
-    /// flat end and at the sharp one, and on a circle the offset is the
-    /// circle's. A reading scaled by one semi-axis is off by the aspect
-    /// ratio at one of the two.
-    #[test]
-    fn the_offset_off_the_carrier_is_a_distance_at_every_vertex() {
-        let e = Ellipse2 {
+    /// The distance from `p` to the ellipse about the origin along x, by
+    /// a scan of the quadrant `p` is in, narrowed onto its least.
+    fn scanned(e: Ellipse2<f64>, p: Point2<f64>) -> f64 {
+        let at = |t: f64| e.on_phase(UnitVec2::of_angle(t)).distance(p);
+        let (mut lo, mut hi) = (0.0, FRAC_PI_2);
+        let mut best = f64::INFINITY;
+        for _ in 0..12 {
+            let step = (hi - lo) / 400.0;
+            let (k, d) = (0..=400)
+                .map(|k| (k, at(lo + f64::from(k) * step)))
+                .fold((0, f64::INFINITY), |m, x| if x.1 < m.1 { x } else { m });
+            best = best.min(d);
+            let mid = lo + f64::from(k) * step;
+            (lo, hi) = (mid - 2.0 * step, mid + 2.0 * step);
+        }
+        best
+    }
+
+    fn along_x(semi_u: f64, semi_v: f64) -> Ellipse2<f64> {
+        Ellipse2 {
             centre: Point2::new(0.0, 0.0),
             principal: UnitVec2::<f64>::exact_x(),
-            semi_u: 100.0,
-            semi_v: 1.0,
+            semi_u,
+            semi_v,
             sweep: 1.0,
-        };
-        for d in [1e-6, -1e-6] {
-            for p in [
-                Point2::new(100.0 + d, 0.0),
-                Point2::new(0.0, 1.0 + d),
-                Point2::new(0.0, -1.0 - d),
-            ] {
-                let off = e.off_carrier(p);
-                assert!((off - d).abs() < 1e-11, "{p:?} reads {off}, not {d}");
+        }
+    }
+
+    /// **The offset is the distance**, at every anomaly and on either
+    /// side, down to a 1000:1 ellipse. Red for a reading scaled by one
+    /// semi-axis, and for one along the ray from the centre.
+    #[test]
+    fn the_offset_off_the_carrier_is_the_distance() {
+        for semi_v in [1.0, 0.1, 1e-3] {
+            let e = along_x(1.0, semi_v);
+            for k in 0..=8 {
+                let phase = UnitVec2::of_angle(FRAC_PI_2 * f64::from(k) / 8.0);
+                let normal = e.conjugate(phase).normalize();
+                for d in [1e-8, -1e-8] {
+                    let p = e.on_phase(phase) + Vec2::new(normal.y, -normal.x) * d;
+                    let off = e.off_carrier(p);
+                    assert!((off - 1e-8).abs() < 1e-10, "{semi_v}, {k}, {d}: {off}");
+                    let least = e.off_carrier_at_least(p);
+                    assert!(least < 1.01e-8, "{semi_v}, {k}, {d}: {least} over");
+                    if d > 0.0 {
+                        assert!(least > 0.99e-8, "{semi_v}, {k}: {least} is loose outside");
+                    } else {
+                        assert!(least > 0.99e-8 * semi_v, "{semi_v}, {k}: {least} inside");
+                    }
+                    let slip = e.on_phase(e.phase_at(p)).distance(e.on_phase(phase));
+                    assert!(slip < 1e-10, "{semi_v}, {k}, {d}: the foot slips {slip}");
+                }
             }
         }
-        let round = Ellipse2 { semi_v: 100.0, ..e };
+        let round = along_x(100.0, 100.0);
         let circle = Arc2 {
-            centre: e.centre,
+            centre: round.centre,
             radius: 100.0,
             sweep: 1.0,
         };
         let p = Point2::new(70.0, 90.0);
-        assert!((round.off_carrier(p) - circle.off_carrier(p)).abs() < 1e-12);
+        assert!((round.off_carrier(p) - circle.off_carrier(p).abs()).abs() < 1e-12);
+    }
+
+    /// **The two readings hold the distance between them**, past a tip
+    /// sharper than the offset too, where neither is it.
+    #[test]
+    fn the_two_readings_hold_the_distance_past_a_sharp_tip() {
+        for semi_v in [1e-3, 1e-5, 1e-6, 1e-7] {
+            let e = along_x(1.0, semi_v);
+            for past in [1e-9, 3e-8, 3e-7, 3e-5] {
+                for side in [0.0, 0.3, 1.0, 3.0] {
+                    let p = Point2::new(1.0 + past, side * semi_v * (2.0 * past).sqrt());
+                    let (off, far) = (e.off_carrier(p), scanned(e, p));
+                    assert!(
+                        off >= far * (1.0 - 1e-6) - 1e-15,
+                        "{semi_v}, {past}, {side}: {off:e} against {far:e}"
+                    );
+                    let least = e.off_carrier_at_least(p);
+                    assert!(
+                        (0.0..=far * (1.0 + 1e-6) + 1e-15).contains(&least),
+                        "{semi_v}, {past}, {side}: {least:e} over {far:e}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A turn keeps a start's offset in metres**: from either end of a
+    /// slender ellipse the landing stands as far off as the start.
+    #[test]
+    fn a_landing_stands_as_far_off_as_its_start() {
+        for semi_v in [0.1, 1e-3] {
+            for (from, out) in [(FRAC_PI_2, Vec2::new(0.0, 1.0)), (0.0, Vec2::new(1.0, 0.0))] {
+                for sweep in [FRAC_PI_2, -FRAC_PI_2, 1.0] {
+                    let e = Ellipse2 {
+                        sweep,
+                        ..along_x(1.0, semi_v)
+                    };
+                    let a = e.on_phase(UnitVec2::of_angle(from)) + out * 1e-9;
+                    let want = e.on_phase(UnitVec2::of_angle(from + sweep)) + out * 1e-9;
+                    let miss = e.landing(a).distance(want);
+                    assert!(miss < 1e-13, "{semi_v}, {from}, {sweep}: {miss:e}");
+                }
+            }
+        }
     }
 
     /// Over a box of semi-axes the start is the point it was given, to

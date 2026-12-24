@@ -81,7 +81,7 @@ fn dipping(along: f64, sin: f64) -> Curve3<f64> {
 /// What `cross` reads of the span of [`dipping`] from `from` zero bands
 /// along: its meetings' places, or, where it refuses, the predicate of the
 /// one reading every window of the refusal quotes.
-fn read(along: f64, sin: f64, from: f64) -> Result<Vec<(OnSpan<f64>, f64)>, &'static str> {
+fn read(along: f64, sin: f64, from: f64) -> Result<Vec<(OnSpan<f64>, f64)>, geom_core::Predicate> {
     let c = dipping(along, sin);
     match cross(&Span::new(&c, (from * eps(), 1.0)), &plane_z(), band()) {
         Ok(found) => Ok(found
@@ -98,7 +98,7 @@ fn read(along: f64, sin: f64, from: f64) -> Result<Vec<(OnSpan<f64>, f64)>, &'st
                 .collect();
             match quoted.as_slice() {
                 [Some(predicate), rest @ ..] if rest.iter().all(|p| p == &Some(*predicate)) => {
-                    Err(predicate)
+                    Err(*predicate)
                 }
                 _ => panic!("along {along}, sin {sin}: one reading quoted, got {refusal:?}"),
             }

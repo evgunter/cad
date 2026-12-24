@@ -1490,7 +1490,7 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
 }
 
 /// **What a drawn piece lies on**: a straight segment's line, through
-/// its ends, an arc's circle, or an ellipse.
+/// its ends, an arc's circle, or an ellipse's own.
 #[derive(Clone, Copy, Debug)]
 enum Carrier {
     Line(Point2<f64>, Point2<f64>),
@@ -1522,9 +1522,12 @@ impl Carrier {
             (Self::Circle(c, r), Self::Circle(d, q)) => {
                 c.distance(d) + (r - q).abs() <= 1e-9 * (1.0 + r)
             }
-            // Only a whole ellipse is drawn here, by one step whose piece
-            // no other step moves.
-            (Self::Ellipse(e), Self::Ellipse(f)) => format!("{e:?}") == format!("{f:?}"),
+            (Self::Ellipse(e), Self::Ellipse(f)) => {
+                let turn = (e.principal.get() - f.principal.get()).norm();
+                let size = (e.semi_u - f.semi_u).abs() + (e.semi_v - f.semi_v).abs();
+                e.centre.distance(f.centre) + size + turn * e.semi_max()
+                    <= 1e-9 * (1.0 + e.semi_max())
+            }
             _ => false,
         }
     }
