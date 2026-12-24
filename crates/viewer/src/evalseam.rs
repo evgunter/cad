@@ -2561,7 +2561,10 @@ mod threaded {
         #![allow(clippy::expect_used)]
         #![allow(clippy::panic)]
 
-        use super::{Cancelling, Coalescing, IndexRequest, Job, OnDrop, Worker, nobody};
+        use super::{
+            Cancelling, Coalescing, IndexRequest, IndexService, Job, OnDrop, ThreadIndexer, Worker,
+            nobody,
+        };
         use crate::generation::Generation;
         use crate::pickindex::PictureKey;
         use pncad::document::CancelToken;
@@ -2729,7 +2732,8 @@ mod threaded {
         /// **The index seam's two rules, over a build the row holds**: an
         /// answer overtaken by another picture's request is handed up all
         /// the same, and one that the newest request asks for again answers
-        /// it, with no second build.
+        /// it, with no second build. An index of a run is expected only until
+        /// then.
         #[test]
         fn an_index_overtaken_is_handed_up_and_one_asked_for_again_is_kept() {
             let plate = crate::test_support::plate_index_request();
@@ -2743,7 +2747,7 @@ mod threaded {
             };
             let (began, begins) = std::sync::mpsc::channel();
             let (go, goes) = std::sync::mpsc::channel();
-            let mut seam = Coalescing::<IndexRequest>::spawn(
+            let inner = Coalescing::<IndexRequest>::spawn(
                 Worker::Index,
                 "viewer-test-index",
                 super::PickMemo::new(),
@@ -2755,7 +2759,11 @@ mod threaded {
                 },
             )
             .expect("the worker starts");
-            let answers = |seam: &mut Coalescing<IndexRequest>| {
+            let mut seam = ThreadIndexer {
+                inner,
+                asked: Vec::new(),
+            };
+            let answers = |seam: &mut ThreadIndexer| {
                 let mut keys = Vec::new();
                 while seam.busy() {
                     keys.push(answer_of(|| seam.poll()).key);
@@ -2767,15 +2775,19 @@ mod threaded {
             let [one, two, three] =
                 [first, first.next(), first.next().next()].map(|run| index_of(run, 1.0));
             let (old, new) = (one.key.clone(), three.key.clone());
-            assert!(seam.submit(one).is_none());
+            seam.submit(one);
             assert_eq!(begins.recv().expect("it begins"), old);
-            let replaced = two.key.clone();
-            assert!(seam.submit(two).is_none());
-            assert_eq!(seam.submit(three).map(|job| job.key), Some(replaced));
+            let replaced = first.next();
+            seam.submit(two);
+            assert!(seam.builds(first) && seam.builds(replaced));
+            seam.submit(three);
+            assert!(seam.builds(first) && !seam.builds(replaced));
+            assert!(seam.builds(new.generation()));
             for _ in 0..2 {
                 go.send(()).expect("the worker waits");
             }
             assert_eq!(answers(&mut seam), [old, new.clone()]);
+            assert!(!seam.builds(first) && !seam.builds(new.generation()));
             assert_eq!(begins.try_iter().collect::<Vec<_>>(), [new]);
 
             // δ moved away and back while its build runs.
@@ -2788,6 +2800,7 @@ mod threaded {
             go.send(()).expect("the worker waits");
             assert_eq!(answers(&mut seam), [wanted], "one answer for one picture");
             assert_eq!(begins.try_iter().count(), 0, "and one build");
+            assert!(!seam.builds(run), "no other answer for it will come");
         }
 
         /// **Shutdown is not a crash**, which is the whole point of
