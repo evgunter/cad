@@ -140,7 +140,7 @@
 //!   by. Zero ⇒ the hit is at the apex, where the SURFACE (not merely
 //!   the chart) is singular and no outward normal exists: the crossing
 //!   is offered sideless, and grazes where it counts.
-//! - **`bool_ruled_region_*`**: whether a cylinder or cone hit lies in
+//! - **`RuledRegionRead`'s rows**: whether a cylinder or cone hit lies in
 //!   the face, its region read from its edges ([`crate::ruled_region`]).
 //! - **`SolidPointRead::RayConeIncidence`**: `d·n̂` at a cone hit, levered by the
 //!   local radius — the cone's analogue of the plane arm's `denom`.
@@ -162,9 +162,9 @@
 //!   the tube radius.
 //! - A torus face outside a closed group is read from its boundary
 //!   edges by [`crate::torus_region`], under its own rows
-//!   (`bool_torus_region_*`, `TorusRegionRead::FrameRadius`).
+//!   (`TorusRegionRead`).
 //! - A cylinder or cone face is read from its boundary edges by
-//!   [`crate::ruled_region`], under its own rows (`bool_ruled_region_*`),
+//!   [`crate::ruled_region`], under its own rows (`RuledRegionRead`),
 //!   except a cylinder face held by the turn of its loops
 //!   ([`wall_crosses_by_turn`], under `_winding`).
 //!   One whose region cannot be read refuses only within a ball holding
@@ -612,6 +612,8 @@ impl PointInSolidError {
                 &crate::props::MassPropsError::BaseUncopied {
                     source: source.clone(),
                 },
+                // reads-at: at_rest — the validator's reading of a refused copy is at rest
+                geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest),
             )
             .standing;
         }
@@ -833,9 +835,12 @@ impl PointInSolidError {
             Self::BaseUncopied { source, .. } => write!(
                 f,
                 "cannot tell what is inside the solid: {}",
-                crate::props::MassPropsError::BaseUncopied {
-                    source: source.clone()
-                }
+                geom_brep::recourse::read_at(
+                    &crate::props::MassPropsError::BaseUncopied {
+                        source: source.clone()
+                    },
+                    at
+                )
             ),
             Self::VolumeUncertified => write!(
                 f,
@@ -3433,11 +3438,13 @@ impl RayFault<PointInSolidError> {
         use geom_core::k_stats::AttemptEnd;
         use ray_walk::AttemptRefusal;
         match self {
-            Self::InBand(PointInSolidError::Escalated { face, mut diag }) => {
-                diag.terminal_sliver = false;
-                Self::InBand(PointInSolidError::Escalated { face, diag })
+            Self::InBand(PointInSolidError::Escalated { face, diag }) => {
+                Self::InBand(PointInSolidError::Escalated {
+                    face,
+                    diag: diag.beside_unsettled(),
+                })
             }
-            Self::InBand(e) if matches!(e.ending(), AttemptEnd::Undecided(diag) if diag.terminal_sliver) => {
+            Self::InBand(e) if matches!(e.ending(), AttemptEnd::Undecided(diag) if diag.encloses_in_band()) => {
                 Self::Unsettled
             }
             fault => fault,
@@ -5077,10 +5084,6 @@ mod census_probe_ranking {
         )
     }
 
-    fn what(e: &PointInSolidError) -> &'static str {
-        Undecided::of_point_in_solid(e).what()
-    }
-
     #[test]
     fn an_abort_stops_the_probe_and_a_limit_outranks_in_band() {
         let gone = || PointInSolidError::NoSuchSolid {
@@ -5088,7 +5091,7 @@ mod census_probe_ranking {
         };
         assert_eq!(
             probe(vec![Err(gone()), Ok(SolidContainment::In)], &[]),
-            Probe::Refused(what(&gone())),
+            Probe::Refused(Undecided::of_point_in_solid(&gone())),
             "a solid that is not there refuses the whole query: no later vertex is read"
         );
         assert_eq!(
@@ -5099,7 +5102,9 @@ mod census_probe_ranking {
                 ],
                 &[]
             ),
-            Probe::Refused(what(&PointInSolidError::ZeroVolumeBody)),
+            Probe::Refused(Undecided::of_point_in_solid(
+                &PointInSolidError::ZeroVolumeBody
+            )),
             "a limit outranks an in-band refusal read before it"
         );
         let (first, _) = keys();
@@ -5122,7 +5127,9 @@ mod census_probe_ranking {
                 ],
                 &[]
             ),
-            Probe::Refused(what(&PointInSolidError::RayExhausted)),
+            Probe::Refused(Undecided::of_point_in_solid(
+                &PointInSolidError::RayExhausted
+            )),
             "with no vertex inside, the kept refusal refuses"
         );
         let answered = [(

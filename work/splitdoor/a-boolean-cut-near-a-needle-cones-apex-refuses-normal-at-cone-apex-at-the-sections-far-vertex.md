@@ -4,6 +4,7 @@ kind: issue
 title: a block cut near a 3° needle cone's apex refuses NormalAtConeApex where the section's far vertex sits in band of the axis
 status: open
 priority: P2
+cost: M
 opened: 2026-10-29
 ---
 
