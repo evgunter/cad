@@ -1528,3 +1528,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 01:47Z **Edge ends, the trial works:** order two read for each piece, only the ends on its own side asked for a fact; 8 of the 14 tests pass and no pose refuses for an end outside the corner. Go, H, with four checks first. Four review sessions wait for places: PR 10218 twice, 10274, 10294.
 
 2026-12-24 01:51Z PR 10284, the second reviewer is in and saved: no wrong certificate, no MAJOR; its list waits for the first and the blind coding. PR 10218, the first of its two reviews started.
+
+2026-12-24 01:51Z **Section twins diagnosed; go, M, one full review, after PR 10248.** A section edge's twin is its mirrored place on the null face, which the operation holds (64,121 of 64,121 edges in the fast sets); the point map goes. 32 decisions change in the fast sets, no record gained or lost; both reds gain two each. A missing twin refuses typed. PR 10248 keeps the reviewed condition ("bounds a live piece") in its new place: the weaker one recorded a pinch's two cones against each other.
