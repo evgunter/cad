@@ -655,7 +655,7 @@ where
                 &crate::verbs::blend::fillet(),
                 id,
                 &select(doc, results, O::Selection, *selection, env.lane.params)?,
-                (results, env.remedies),
+                (doc, results, env.remedies),
                 vals,
                 tol,
             )
@@ -666,7 +666,7 @@ where
                 &crate::verbs::blend::chamfer(),
                 id,
                 &select(doc, results, O::Selection, *selection, env.lane.params)?,
-                (results, env.remedies),
+                (doc, results, env.remedies),
                 vals,
                 tol,
             )
@@ -2843,6 +2843,25 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
     }
 }
 
+/// **The unit a size stated for `slot` of `node` is a short number in**:
+/// the length unit the refusal is told in ([`super::failure_notation`]),
+/// which is the one the slot is written in. A slot that is no written
+/// number (an expression, a variable) has no unit of its own, and its
+/// refusal is told in the reader's working unit, which no evaluation
+/// knows: the metre then, whose three figures are three figures of the
+/// millimetre and the centimetre too.
+fn size_unit(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    slot: SlotId,
+) -> sweep::blend::SizeUnit {
+    super::failure_notation(doc, node, Some((node, slot)))
+        .length
+        .and_then(|unit| unit.ratio())
+        .and_then(|(num, den)| sweep::blend::SizeUnit::of_a_metre(u32::from(num), u32::from(den)))
+        .unwrap_or(sweep::blend::SizeUnit::METRE)
+}
+
 /// **The blend pair's ONE lowering**, driven by the verb's
 /// correspondence ([`crate::verbs::blend`]) rather than written twice.
 ///
@@ -2858,7 +2877,8 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
 /// through, so a blend that did not happen reads as a failed node.
 /// Where the run asks for remedies ([`super::EvalOptions::remedies`]), it
 /// carries what builds in the request's place too
-/// ([`verbs::Blend::what_builds`]).
+/// ([`verbs::Blend::what_builds`]), a size being a short number of the
+/// unit the refusal is told in ([`size_unit`]).
 /// An operand record the carry onto the blended body refuses is
 /// [`NodeErrorKind::ContactCarry`].
 ///
@@ -2876,7 +2896,11 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     verb: &crate::verbs::blend::BlendVerb<T>,
     id: RecipeNodeId,
     selection: &Selected<topo::EdgeKey>,
-    (results, remedies): (&View<'_, T>, Option<&super::CancelToken>),
+    (doc, results, remedies): (
+        &crate::doc::Doc<ProfileProgram>,
+        &View<'_, T>,
+        Option<&super::CancelToken>,
+    ),
     vals: &SlotValues<T>,
     tol: Tol,
 ) -> OpResult<T> {
@@ -2900,9 +2924,15 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let out = blend
         .run(&body, tol)
         .map_err(|refusal| match (refusal, remedies) {
-            (verbs::VerbError::Blend(refused), Some(cancel)) => verbs::VerbError::Blend(
-                blend.what_builds(&body, refused, tol, || cancel.is_canceled()),
-            ),
+            (verbs::VerbError::Blend(refused), Some(cancel)) => {
+                verbs::VerbError::Blend(blend.what_builds(
+                    &body,
+                    size_unit(doc, id, verb.slots.size_slot),
+                    refused,
+                    tol,
+                    || cancel.is_canceled(),
+                ))
+            }
             (refusal, _) => refusal,
         })
         .map_err(|refusal| match refusal {

@@ -389,6 +389,17 @@ impl UnitDef {
         self.factor
     }
 
+    /// **The unit's exact factor as a quotient of two integers**: `1/1000`
+    /// for `mm`, `254/10000` for `in`, the float [`Self::factor`] rounds.
+    /// `None` for `deg` and `pi rad`, whose factor is a multiple of π.
+    #[must_use]
+    pub const fn ratio(&self) -> Option<(u16, u16)> {
+        if self.exact.pi {
+            return None;
+        }
+        Some((self.exact.num, self.exact.den))
+    }
+
     /// **What `number` written in this unit is**: the decimal times the
     /// unit's exact factor (1/1000 for `mm`, 254/10000 for `in`, π/180
     /// for `deg` with true π), rounded once to the nearest float, ties

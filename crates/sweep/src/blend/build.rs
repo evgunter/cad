@@ -181,6 +181,10 @@ where
 /// up to [`MOST_EDGES`] edges' worth, and only a caller whose refusal a
 /// person reads has a use for the answer.
 ///
+/// A size stated is three figures of `unit`, the unit the caller says it
+/// will be told in, and is the size that was built: rounding is part of
+/// choosing what to try, and costs no build.
+///
 /// `stop` is read before every build: once it says so no other is
 /// started, and the refusal comes back with what was found by then, which
 /// says less than the whole search would. A caller that keeps answers
@@ -194,7 +198,7 @@ where
 pub fn what_builds<F: topo::FinishedBody, M: Into<Meet> + Copy>(
     body: &F,
     meets: &[M],
-    size: F::Scalar,
+    (size, unit): (F::Scalar, SizeUnit),
     refused: BlendRefusal,
     tol: Tol,
     stop: impl Fn() -> bool,
@@ -207,7 +211,7 @@ where
         super::battery::least_support_across(body, &meets).map(certified_hi)
     });
     let BlendRefusal { verb, error } = refused;
-    let (request, sizes) = ((body, &meets[..], size), (certified_lo(size), across));
+    let (request, sizes) = ((body, &meets[..], size), (certified_lo(size), across, unit));
     let error = match verb {
         BlendKind::Fillet => answered(error, request, sizes, stop, |body, meets, radius| {
             fillet_edges_inner(body, meets, radius, Ask::Whether, tol)
@@ -449,7 +453,7 @@ impl Search {
 ///
 /// - **A size**: from a place to start, each fraction of it in turn
 ///   ([`STEPS_DOWN`]), or a smaller candidate a clearance refusal there
-///   names, rounded down to three figures of a metre and tried at exactly
+///   names, rounded down to three figures of `unit` and tried at exactly
 ///   that ([`ThreeFigures`]) until one builds; then between it and the
 ///   last size refused, halving ([`HALVINGS`]), the largest that builds
 ///   kept. The place to start is read off the body and not off the number
@@ -479,7 +483,7 @@ impl Search {
 fn answered<T: Decide + topo::AtRestPolicy>(
     mut error: BlendError,
     (body, meets, size): (&T::Finished, &[Meet], T),
-    (asked, across): (f64, Option<f64>),
+    (asked, across, unit): (f64, Option<f64>, SizeUnit),
     stop: impl Fn() -> bool,
     run: impl Fn(&T::Finished, &[Meet], T) -> Result<Blended<T>, BlendError>,
 ) -> BlendError {
@@ -518,11 +522,11 @@ fn answered<T: Decide + topo::AtRestPolicy>(
     };
     let mut at = first;
     // The least size known refused, which the halvings close from.
-    let mut over = ThreeFigures::down(asked).filter(|_| share.is_none());
+    let mut over = ThreeFigures::down(asked, unit).filter(|_| share.is_none());
     let mut under = None;
     for (step, fraction) in STEPS_DOWN.into_iter().enumerate() {
         at = at.min(first * fraction);
-        let Some(size) = ThreeFigures::down(at).filter(|size| size.metres() < asked) else {
+        let Some(size) = ThreeFigures::down(at, unit).filter(|size| size.metres() < asked) else {
             continue;
         };
         if !may_build(meets.len()) {
@@ -562,7 +566,8 @@ fn answered<T: Decide + topo::AtRestPolicy>(
     if let (Some(lo), Some(mut hi)) = (under.as_mut(), over) {
         for _ in 0..HALVINGS {
             let middle = geom_core::mid_param(lo.metres(), hi.metres());
-            let Some(size) = ThreeFigures::down(middle).filter(|s| s.metres() > lo.metres()) else {
+            let Some(size) = ThreeFigures::down(middle, unit).filter(|s| s.metres() > lo.metres())
+            else {
                 break;
             };
             if !may_build(meets.len()) {
@@ -593,54 +598,122 @@ fn candidate(error: &BlendError, size: f64) -> Option<f64> {
     }
 }
 
-/// **A length of three significant figures of a metre**, `digits ·
-/// 10^power`: a number a person types back as it is told. Held as its
-/// two integers, so the size tried is formed at the door's scalar from
+/// **The unit a stated size is a short number in** ([`what_builds`]):
+/// `num / den` of a metre, exactly, as two integers. The caller knows
+/// which unit the size is written in; the kernel knows only how to round
+/// in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SizeUnit {
+    num: u32,
+    den: u32,
+}
+
+impl SizeUnit {
+    /// The metre, and with it every unit that is a power of ten of it:
+    /// three figures of one are three figures of the others.
+    pub const METRE: Self = Self { num: 1, den: 1 };
+
+    /// The unit that is `num / den` of a metre. `None` where either is
+    /// zero.
+    #[must_use]
+    pub const fn of_a_metre(num: u32, den: u32) -> Option<Self> {
+        if num == 0 || den == 0 {
+            return None;
+        }
+        Some(Self { num, den })
+    }
+}
+
+/// **A length of three significant figures of a unit**, `digits ·
+/// 10^power` of it: a number a person types back as it is told. Held as
+/// its integers, so the size tried is formed at the door's scalar from
 /// them ([`Self::at`]) and no reading re-enters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ThreeFigures {
     /// From 100 to 999.
     digits: u32,
     power: i32,
+    unit: SizeUnit,
 }
 
 impl ThreeFigures {
-    /// The greatest power of ten either way: past it `10^|power|` is no
-    /// integer an `f64` holds.
-    const POWERS: i32 = 15;
-
-    /// `x` metres rounded down to one. `None` where `x` is no positive
-    /// length, or past [`Self::POWERS`].
-    fn down(x: f64) -> Option<Self> {
+    /// `x` metres rounded down to one of `unit`. `None` where `x` is no
+    /// positive length, or one so far from the unit that its number is
+    /// no quotient of integers an `f64` holds ([`Self::terms`]).
+    fn down(x: f64, unit: SizeUnit) -> Option<Self> {
         if !(x.is_finite() && x > 0.0) {
             return None;
         }
-        // The shortest decimal that is `x`, cut after its third figure.
-        let written = format!("{x:e}");
+        // The shortest decimal that is `x` in the unit, cut after its
+        // third figure. The conversion rounds, so the cut can land one
+        // step off the number wanted, either way; the lengths say.
+        let written = format!("{:e}", x * f64::from(unit.den) / f64::from(unit.num));
         let (mantissa, exponent) = written.split_once('e')?;
         let figures = mantissa.chars().filter(char::is_ascii_digit);
         let digits: String = figures.chain("00".chars()).take(3).collect();
-        let power = exponent.parse::<i32>().ok()? - 2;
-        (power.abs() <= Self::POWERS).then_some(Self {
+        let cut = Self {
             digits: digits.parse().ok()?,
+            power: exponent.parse::<i32>().ok()? - 2,
+            unit,
+        };
+        [cut.above(), cut, cut.below()]
+            .into_iter()
+            .filter(|size| size.terms().is_some())
+            .find(|size| size.metres() <= x)
+    }
+
+    /// The next one up.
+    fn above(self) -> Self {
+        let (digits, power) = match self.digits {
+            999 => (100, self.power + 1),
+            digits => (digits + 1, self.power),
+        };
+        Self {
+            digits,
             power,
-        })
-    }
-
-    /// `10^|power|`.
-    fn scale(self) -> u64 {
-        10_u64.pow(self.power.unsigned_abs())
-    }
-
-    /// The length at `T`: the decimal's nearest double at `f64`, its
-    /// enclosure at an enclosure scalar.
-    fn at<T: geom_core::Real>(self) -> T {
-        let (digits, scale) = (T::integer(self.digits), T::integer(self.scale()));
-        if self.power < 0 {
-            digits / scale
-        } else {
-            digits * scale
+            ..self
         }
+    }
+
+    /// The next one down.
+    fn below(self) -> Self {
+        let (digits, power) = match self.digits {
+            100 => (999, self.power - 1),
+            digits => (digits - 1, self.power),
+        };
+        Self {
+            digits,
+            power,
+            ..self
+        }
+    }
+
+    /// The length in metres as a quotient of two integers, each one an
+    /// `f64` holds exactly: so the quotient of the two is the double
+    /// nearest the length, which is what the number typed in its unit
+    /// reads as.
+    fn terms(self) -> Option<(u64, u64)> {
+        const HELD: u64 = 1 << 53;
+        let scale = 10_u64.checked_pow(self.power.unsigned_abs())?;
+        let (num, den) = (
+            u64::from(self.digits) * u64::from(self.unit.num),
+            u64::from(self.unit.den),
+        );
+        let (num, den) = if self.power < 0 {
+            (num, den.checked_mul(scale)?)
+        } else {
+            (num.checked_mul(scale)?, den)
+        };
+        (num <= HELD && den <= HELD).then_some((num, den))
+    }
+
+    /// The length at `T`: its nearest double at `f64`, its enclosure at
+    /// an enclosure scalar.
+    fn at<T: geom_core::Real>(self) -> T {
+        let Some((num, den)) = self.terms() else {
+            unreachable!("a size is minted only where its terms are held ([`Self::down`])")
+        };
+        T::integer(num) / T::integer(den)
     }
 
     /// The length in metres.
@@ -1017,7 +1090,7 @@ mod tests {
     use super::super::BlendError;
     use super::super::admit::{AdmittedOpen, CornerFaces, CornerLinks, OpenBand};
     use super::super::chain::{Chain, ChainClosure, Link, Meet};
-    use super::{ThreeFigures, parts};
+    use super::{SizeUnit, ThreeFigures, parts};
     use crate::test_support::{L, all_links, cube};
     use geom_brep::Convexity;
     use topo::EdgeKey;
@@ -1091,7 +1164,7 @@ mod tests {
             (123_456.0, "123000"),
             (0.1 + 0.2, "0.3"),
         ] {
-            let size = ThreeFigures::down(x).expect("a length");
+            let size = ThreeFigures::down(x, SizeUnit::METRE).expect("a length");
             let read: f64 = decimal.parse().expect("a decimal");
             assert_eq!(size.metres().to_bits(), read.to_bits(), "{x} as {decimal}");
             let ends = geom_core::Bounds::ends(size.at::<geom_core::Interval>())
@@ -1099,7 +1172,57 @@ mod tests {
             assert!(ends.lo() <= read && read <= ends.hi(), "{x}: {ends:?}");
         }
         for none in [0.0, -1.0, f64::NAN, f64::INFINITY, 1e-300, 1e300] {
-            assert_eq!(ThreeFigures::down(none), None, "{none}");
+            assert_eq!(ThreeFigures::down(none, SizeUnit::METRE), None, "{none}");
+        }
+    }
+
+    /// **A size tried in a unit is the greatest three-figure number of it
+    /// not above the length**, and the double that number, typed in the
+    /// unit, reads as: in millimetres, inches, feet and miles, over
+    /// lengths that are such numbers exactly, a double either side of
+    /// one, and between two. In a unit that is a power of ten of the
+    /// metre it is the size tried in metres.
+    #[test]
+    fn a_size_tried_in_a_unit_is_the_greatest_number_of_it_that_fits() {
+        let unit = |num, den| SizeUnit::of_a_metre(num, den).expect("a unit");
+        assert_eq!(SizeUnit::of_a_metre(0, 1), None);
+        assert_eq!(SizeUnit::of_a_metre(1, 0), None);
+        for unit in [
+            unit(1, 1000),
+            unit(254, 10_000),
+            unit(3048, 10_000),
+            unit(1_609_344, 1000),
+        ] {
+            for digits in [100_u32, 101, 114, 249, 333, 500, 787, 998, 999] {
+                for power in -6..=1 {
+                    let number = ThreeFigures {
+                        digits,
+                        power,
+                        unit,
+                    };
+                    let x = number.metres();
+                    let next = number.above().metres();
+                    for inside in [x, x.next_up(), (x + next) / 2.0, next.next_down()] {
+                        assert_eq!(
+                            ThreeFigures::down(inside, unit),
+                            Some(number),
+                            "{inside} m, {number:?}"
+                        );
+                    }
+                    assert_eq!(
+                        ThreeFigures::down(x.next_down(), unit),
+                        Some(number.below()),
+                        "under {number:?}"
+                    );
+                    if unit.num == 1 {
+                        let metres = ThreeFigures::down(x, SizeUnit::METRE).expect("a length");
+                        assert_eq!(metres.metres().to_bits(), x.to_bits(), "{number:?}");
+                    }
+                    let ends = geom_core::Bounds::ends(number.at::<geom_core::Interval>())
+                        .expect("the enclosure certifies");
+                    assert!(ends.lo() <= x && x <= ends.hi(), "{number:?}: {ends:?}");
+                }
+            }
         }
     }
 

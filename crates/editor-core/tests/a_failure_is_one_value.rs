@@ -119,7 +119,7 @@ fn an_oversized_fillet_says_its_setback_against_the_face_in_the_radius_unit() {
     assert_eq!(*node, fillet, "the lever edits the fillet's own slot");
     // The margin decides positive only past the band's escalation
     // threshold, so the size the door built is a hair under the 50 mm of
-    // room, three figures of a metre rounded down.
+    // room, three figures of the unit rounded down.
     assert_eq!(
         geom_core::Tell::told_in(builds, notation).to_string(),
         "49.9 mm",
@@ -756,9 +756,12 @@ fn a_size_under_the_pairwise_bound_clears_the_strip_meter_too() {
     );
 }
 
-/// The parallelogram in mm, its radius written in inches: the size the
-/// refusal states, told in inches, types back to the size the door
-/// built, and builds.
+/// The parallelogram in mm, each upright filleted too large at a size
+/// written in one unit after another: the size the refusal states is told
+/// in that unit in three figures at most, types back to the size that was
+/// built, and builds. Inches are within a fiftieth of the millimetres'
+/// size and take no more builds. Red in inches where the size is a round
+/// number of metres: it read "1.1338582677165354 in".
 #[test]
 fn the_size_told_in_inches_types_back_and_builds() {
     let (doc, ex, edges) = review_solid(
@@ -771,43 +774,167 @@ fn the_size_told_in_inches_types_back_and_builds() {
         ])],
         200.0,
     );
-    let inch = |x: f64| Formula::length_in(x, quantity::IN).unwrap();
     let mut seen = 0;
     for edge in edges
         .iter()
         .filter(|name| format!("{name:?}").contains("LateralEdge"))
     {
-        let (d, node) = mint(&doc, Node::fillet(ex, inch(6.0), vec![edge.clone()]));
-        let ev = eval(&d);
-        let Some(e) = crate::fixture::own_failure(&ev, node) else {
-            panic!("6 in fails")
-        };
-        let failure = e.failure(&d, Speaker::of(&d));
-        let n = failure.notation(Notation::DEFAULT);
-        let head = failure.headline(n).to_string();
-        let Some(FailureLever::Slot {
-            builds: Some(builds),
-            ..
-        }) = failure.levers.first()
-        else {
-            panic!("a size: {head}")
-        };
-        let told = geom_core::Tell::told_in(builds, n).to_string();
-        println!("inches: {head} | builds {told}");
-        let size: f64 = told
-            .trim_end_matches(" in")
-            .parse()
-            .unwrap_or_else(|_| panic!("in: {told}"));
-        // Typed back in inches as told, it is the size the door built. The
-        // number is three figures of a metre, so in inches it reads at
-        // the float's length
-        // (`work/ux/a-blend-refusals-stated-size-reads-at-float-length-in-inches.md`).
-        let (d2, node2) = mint(&doc, Node::fillet(ex, inch(size), vec![edge.clone()]));
-        assert!(
-            eval(&d2).usable(node2).is_ok(),
-            "the stated {told} builds as told"
-        );
-        seen += 1;
+        let mut stated = Vec::new();
+        for (unit, asked) in [
+            (quantity::M, 0.1524),
+            (quantity::MM, 152.4),
+            (quantity::CM, 15.24),
+            (quantity::IN, 6.0),
+        ] {
+            let written = |x: f64| Formula::length_in(x, unit).unwrap();
+            let (d, node) = mint(&doc, Node::fillet(ex, written(asked), vec![edge.clone()]));
+            let ev = eval(&d);
+            let Some(e) = crate::fixture::own_failure(&ev, node) else {
+                panic!("6 in fails")
+            };
+            let failure = e.failure(&d, Speaker::of(&d));
+            let n = failure.notation(Notation::DEFAULT);
+            let Some(FailureLever::Slot {
+                builds: Some(builds),
+                ..
+            }) = failure.levers.first()
+            else {
+                panic!("a size: {}", failure.headline(n))
+            };
+            let told = geom_core::Tell::told_in(builds, n).to_string();
+            let number = told
+                .strip_suffix(&format!(" {}", unit.symbol()))
+                .unwrap_or_else(|| panic!("{}: {told}", unit.symbol()));
+            let digits = number.replace('.', "");
+            assert!(
+                digits.trim_matches('0').len() <= 3,
+                "a short number of the unit written: {told}"
+            );
+            let size: f64 = number.parse().unwrap_or_else(|_| panic!("{told}"));
+            let (d2, node2) = mint(&doc, Node::fillet(ex, written(size), vec![edge.clone()]));
+            assert!(
+                eval(&d2).usable(node2).is_ok(),
+                "the stated {told} builds as told"
+            );
+            // The text of the refusal states the same size, in metres.
+            let metres = unit.def().canonical_of_float(size);
+            let text = e.to_string();
+            assert!(
+                text.contains(&format!("{metres} m blend builds")),
+                "{told}, {metres} m: {text}"
+            );
+            stated.push((told, metres, tries(e)));
+            seen += 1;
+        }
+        println!("{stated:?}");
+        // The metre, the millimetre and the centimetre tell one size.
+        assert!(stated[..3].iter().all(|s| s.1 == stated[0].1), "{stated:?}");
+        let (metric, inches) = (&stated[0], &stated[3]);
+        assert!((metric.1 - inches.1).abs() < 0.02 * metric.1, "{stated:?}");
+        assert!(inches.2 <= metric.2, "{stated:?}");
     }
     assert!(seen > 0);
+}
+
+/// **A size rewritten in another unit is told in that one**, though the
+/// length is the same and so every key of the run is: 6 in, then
+/// 152.4 mm, evaluated over the run before it. Red where a memo serves
+/// the refusal it held, whose size is a round number of inches.
+#[test]
+fn a_size_rewritten_in_another_unit_is_told_afresh() {
+    let (doc, ex, edges) = review_solid(
+        "r2-rewritten",
+        vec![chain(&[
+            [0.0, 0.0],
+            [80.0, 0.0],
+            [105.0, 43.301_270_189],
+            [25.0, 43.301_270_189],
+        ])],
+        200.0,
+    );
+    let edge = edges
+        .iter()
+        .find(|name| format!("{name:?}").contains("LateralEdge"))
+        .expect("an upright");
+    let inches = Formula::length_in(6.0, quantity::IN).unwrap();
+    let (d, node) = mint(&doc, Node::fillet(ex, inches, vec![edge.clone()]));
+    let before = eval(&d);
+    let mm = Formula::length_in(152.4, quantity::MM).unwrap();
+    let d = apply(
+        &d,
+        &DocEdit::SetParam {
+            node,
+            slot: SlotId::Radius,
+            value: mm.into(),
+            fresh: Vec::new(),
+        },
+        Tol::witness(),
+    )
+    .expect("the size is rewritten")
+    .doc;
+    let after = evaluate::<f64>(
+        &d,
+        Some(&before),
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    assert!(after.reused > 0, "the premise: the run before it is read");
+    let e = crate::fixture::own_failure(&after, node).expect("152.4 mm fails");
+    let text = e.to_string();
+    assert!(text.contains("0.0288 m blend builds"), "{text}");
+}
+
+/// How many sizes a clearance refusal's search built.
+fn tries(e: &NodeError) -> usize {
+    match &e.kind {
+        editor_core::NodeErrorKind::Blend {
+            error: sweep::blend::BlendError::FaceClearanceUncertified { fit: Some(fit), .. },
+            ..
+        } => fit.tries(),
+        other => panic!("a clearance refusal: {other:?}"),
+    }
+}
+
+/// **A size that is no written number has no unit of its own**: the same
+/// upright at `3 in + 3 in` is told a round number of metres, so of
+/// millimetres, which is what a reader working in either types.
+#[test]
+fn a_size_for_an_expression_is_a_round_number_of_metres() {
+    let (doc, ex, edges) = review_solid(
+        "r2-sum",
+        vec![chain(&[
+            [0.0, 0.0],
+            [80.0, 0.0],
+            [105.0, 43.301_270_189],
+            [25.0, 43.301_270_189],
+        ])],
+        200.0,
+    );
+    let edge = edges
+        .iter()
+        .find(|name| format!("{name:?}").contains("LateralEdge"))
+        .expect("an upright");
+    let three = || Formula::length_in(3.0, quantity::IN).unwrap();
+    let sum = Formula::add(three(), three()).unwrap();
+    let (d, node) = mint(&doc, Node::fillet(ex, sum, vec![edge.clone()]));
+    let ev = eval(&d);
+    let e = crate::fixture::own_failure(&ev, node).expect("6 in fails");
+    let failure = e.failure(&d, Speaker::of(&d));
+    let Some(FailureLever::Slot {
+        builds: Some(builds),
+        ..
+    }) = failure.levers.first()
+    else {
+        panic!("a size: {:?}", failure.levers)
+    };
+    for unit in [quantity::M, quantity::MM] {
+        let n = failure.notation(Notation {
+            length: unit,
+            ..Notation::DEFAULT
+        });
+        let told = geom_core::Tell::told_in(builds, n).to_string();
+        let digits = told.trim_end_matches([' ', 'm']).replace('.', "");
+        assert!(digits.trim_matches('0').len() <= 3, "{told}");
+    }
 }
