@@ -2396,7 +2396,7 @@ failure-output = "immediate-final"
 # slowest of three runs):
 #    0.91 s topo rest_rows::at_interval::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears
 #    1.21 s topo rest_rows::at_f64::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears
-#    0.28 s topo clearance::part_distance::rows::every_carrier_floor_is_a_distance_from_below_across_its_singular_sets
+#    2.1  s topo clearance::part_distance::rows::every_carrier_floor_is_a_distance_from_below_across_its_singular_sets
 # The edge stratum on any carrier (embed/rest-head-edge-any-carrier; as above):
 #   15.5 s  topo splitting::lens_rest_rows::every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed_form
 #    9.44 s topo rest_rows::corner_sliver::the_rests_beside_a_splines_corner_hold_on_both_its_branches
