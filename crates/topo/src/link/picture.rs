@@ -499,7 +499,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let name = arc.name();
         let rd = rd.over(self.apart(w));
         let d = metric::settle_at_sides(
-            (name, LinkRead::ArcStraddle.erased()),
+            (name, LinkRead::ArcStraddle),
             &[self.spreads(), w.spreads()],
             |side| (Distance::of_chord(self, w, side), rd),
         )?;

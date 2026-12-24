@@ -1059,7 +1059,7 @@ fn on_surface_at<T: Decide>(side: PairSide, r: T, band: Band) -> Result<(), Unse
             sign: Sign::Zero, ..
         }) => Ok(()),
         Ok(by) => Err(ruled(row, by)),
-        Err(diag) => Err(Unsettled::InBand(diag)),
+        Err(undecided) => Err(Unsettled::InBand(undecided.erased())),
     }
 }
 
@@ -1251,7 +1251,11 @@ mod tests {
         }
         match on_surface_at(PairSide::Second, 3.0 * eps, b) {
             Err(Unsettled::InBand(diag)) => {
-                assert_eq!(diag.predicate, Some(off.predicate()), "the sample's own");
+                assert_eq!(
+                    diag.predicate,
+                    Some(off.predicate().erased()),
+                    "the sample's own"
+                );
             }
             other => panic!("an in-band sample escalates: {:?}", other.err().is_some()),
         }
@@ -1479,7 +1483,7 @@ mod tests {
         match lifted_cylinder_on_plane(0.0, 11.0 * eps) {
             TangentVerdict::Ruled(TangentRuling::Row { row, by }) => {
                 assert_eq!(row, TangentRow::Off(PairSide::First), "{by:?}");
-                assert_eq!(row.predicate(), ContactVerifyRead::OffFirst.erased());
+                assert_eq!(row.predicate(), ContactVerifyRead::OffFirst);
             }
             other => panic!("a witness 11ε off is ruled out on its residual: {other:?}"),
         }

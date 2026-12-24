@@ -1346,7 +1346,7 @@ pub(crate) enum Unsettled<T> {
     /// distance, its rejection minted only where it refuses the whole
     /// reading ([`Unread::escalation_as`]). In band (row 1(b)): a tighter
     /// band may part the distance from zero.
-    Zero(&'static str, Distance<T>),
+    Zero(LinkRead, Distance<T>),
     /// The band decides it, and the reading's slack reads it another way
     /// ([`metric::settle_as`]): no escalation. In band (row 1(b)): a tighter
     /// band shrinks the slack.
@@ -1465,7 +1465,7 @@ impl<T: Decide> Unread<T> {
     pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
         match self.why()? {
             Unsettled::InBand(why) => why.predicate,
-            Unsettled::Zero(name, _) => Some(name),
+            Unsettled::Zero(name, _) => Some(name.erased()),
             Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
         }
     }
@@ -7957,7 +7957,10 @@ mod standing_rows {
             Ok(Refusal::InBand)
         );
         let origin = Point3::new(0.0, 0.0, 0.0);
-        let zero = Unsettled::Zero("t", Distance::of(origin, origin, Vec3::new(0.0, 0.0, 1.0)));
+        let zero = Unsettled::Zero(
+            geom_core::test_support::StandIn::Reading.erased(),
+            Distance::of(origin, origin, Vec3::new(0.0, 0.0, 1.0)),
+        );
         assert_eq!(zero.refusal(), Ok(Refusal::InBand));
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
