@@ -602,9 +602,12 @@ fn finer(below: f64, eps_in: f64, run_eps: f64) -> String {
 }
 
 /// The distance (metres, a magnitude) and the band's K of an escalation
-/// whose margin is a point value: what an in-band ambiguity quotes.
+/// whose margin is a finite point value: what an in-band ambiguity quotes.
 pub(crate) fn in_band_gap(cause: &geom_core::Indeterminate) -> Option<(f64, f64)> {
     let gap = cause.margin.diagnostic_f64_for_error_text().value()?;
+    if !gap.is_finite() {
+        return None;
+    }
     Some((gap.abs(), cause.band.k()))
 }
 
@@ -771,10 +774,39 @@ impl Refusal {
         })
     }
 
+    /// The reading whose distance is no finite number, where it is not:
+    /// computed from numbers of the file too large or too degenerate to
+    /// measure by. No ε_in or tolerance reads such a distance, so the
+    /// refusal quotes none and offers neither.
+    fn unmeasured(&self) -> Option<Reading> {
+        let (reading, finite) = match *self {
+            Self::EvidenceMiss { reading, miss } | Self::MissInBand { reading, miss } => {
+                (reading, miss.is_finite())
+            }
+            Self::Ambiguous { reading, gap, .. }
+            | Self::Touching { reading, gap, .. }
+            | Self::ApartInBand { reading, gap, .. } => (reading, gap.is_finite()),
+            Self::Unheld {
+                reading, gap, step, ..
+            } => (reading, gap.is_finite() && step.is_finite()),
+            // A value the file states or a length minted finite.
+            Self::InvalidRoot { .. } | Self::HalfAngle { .. } | Self::LengthUnread { .. } => {
+                return None;
+            }
+        };
+        (!finite).then_some(reading)
+    }
+
     /// The refusal's payload: the reading and its distance, against the
     /// file's `eps_in`.
     pub(crate) fn payload(&self, eps_in: f64) -> String {
         use geom_core::Readable;
+        if let Some(reading) = self.unmeasured() {
+            return format!(
+                "a distance its statements are read by ({reading}) is not a finite number: the \
+                 numbers it is computed from are too large, or too degenerate, to measure"
+            );
+        }
         match *self {
             Self::EvidenceMiss { reading, miss } => format!(
                 "the file's statements miss each other by {} m ({reading}), past the band it is \
@@ -876,6 +908,9 @@ impl Refusal {
     /// its surfaces exactly, and stating it again changes nothing.
     pub(crate) fn ending_with(&self, lever: &str, eps_in: f64) -> String {
         use geom_core::Readable;
+        if self.unmeasured().is_some() {
+            return format!("Recourse: {lever} from a valid model");
+        }
         match *self {
             Self::EvidenceMiss { miss, .. } | Self::MissInBand { miss, .. } => format!(
                 "Recourse: {lever}, or, if the file is less exact than it declares, import with \
@@ -958,6 +993,57 @@ mod tests {
             !apart.contains("≥"),
             "no lever that reads them one: {apart}"
         );
+    }
+
+    /// **A distance that is no finite number offers no value of ε_in and
+    /// no tolerance**, whichever refusal carries it: none reads it.
+    #[test]
+    fn an_unmeasured_distance_names_no_epsilon() {
+        let reading = super::Reading::OneRecord;
+        let (k, run_eps) = (10.0, 1e-9);
+        for bad in [f64::NAN, f64::INFINITY] {
+            for refusal in [
+                Refusal::EvidenceMiss { reading, miss: bad },
+                Refusal::MissInBand { reading, miss: bad },
+                Refusal::Ambiguous {
+                    reading,
+                    gap: bad,
+                    k,
+                    run_eps,
+                },
+                Refusal::Touching {
+                    reading,
+                    gap: bad,
+                    k,
+                    run_eps,
+                },
+                Refusal::ApartInBand {
+                    reading,
+                    gap: bad,
+                    k,
+                    run_eps,
+                },
+                Refusal::Unheld {
+                    reading,
+                    gap: 1.0,
+                    step: bad,
+                    k,
+                    run_eps,
+                },
+            ] {
+                assert_eq!(
+                    refusal.ending(1e-6),
+                    "Recourse: re-export the file from a valid model",
+                    "{refusal:?}"
+                );
+                let payload = refusal.payload(1e-6);
+                assert!(payload.contains("is not a finite number"), "{payload}");
+                assert!(
+                    !payload.contains("NaN") && !payload.contains(" inf"),
+                    "{payload}"
+                );
+            }
+        }
     }
 
     /// **An ambiguity's ending names exactly the levers that decide it.**

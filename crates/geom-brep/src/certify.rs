@@ -1490,22 +1490,21 @@ impl CertifyError {
     }
 
     /// The ending of this refusal of a description the kernel built, on a
-    /// `fitted` carrier or an exact one, where it built it: a size read at
+    /// `fitted` carrier or an exact one, read `at`: a size read at
     /// a point ends in its lever, a bound in the kernel's limit, and a
     /// miss of an exact carrier in the kernel's defect.
     #[must_use]
-    pub fn built_ending(&self, fitted: bool) -> String {
-        // reads-at: build — the operation that built the description reads its refusal
-        let at = crate::recourse::Reading::Build;
+    pub fn built_ending(&self, fitted: bool, at: impl Into<crate::recourse::ReadAt>) -> String {
+        let at = at.into();
         match self.built_end(fitted) {
             Some(end) => end.render(at),
             None => self
                 .ending(at)
-                .unwrap_or_else(|| geom_core::KERNEL_DEFECT_ENDING.to_owned()),
+                .unwrap_or_else(|| crate::recourse::defect_ending(at).to_owned()),
         }
     }
 
-    /// The class of [`Self::built_ending`] ([`crate::recourse::Standing`]).
+    /// The class of [`Self::built_ending`] at a build ([`crate::recourse::Standing`]).
     ///
     /// # Errors
     ///
@@ -7236,8 +7235,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             )
             .map_err(CertifyError::AnalyticRung3)?;
             Some(match got {
-                crate::locus_certificate::Got::Read(held) => held,
-                crate::locus_certificate::Got::Derived(_, recorded) => {
+                geom_core::k_stats::Got::Held(held) => held,
+                geom_core::k_stats::Got::Derived(_, recorded) => {
                     LocusCertificate::derived(stored, (t0, t1), pair, band, recorded)
                 }
             })

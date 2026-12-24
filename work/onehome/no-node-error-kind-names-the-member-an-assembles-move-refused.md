@@ -2,8 +2,9 @@
 id: no-node-error-kind-names-the-member-an-assembles-move-refused
 kind: issue
 title: No NodeErrorKind arm names the member whose move an Assemble refused
-status: open
+status: closed
 opened: 2026-11-11
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -29,3 +30,7 @@ member's move took it past the box.
 A `NodeErrorKind` arm names the member (its placement node) whose move
 refused, the `Assemble` refusal carries it, and the pin above asserts the
 member is named.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`NodeErrorKind::PastSessionBox { stood: StoodBy::Placement { placement }, .. }` names the placement, and the refusal stands at it. `a_copy_moved_past_the_box_refuses_at_the_box` (`product_finishes_once.rs`) asserts both.
