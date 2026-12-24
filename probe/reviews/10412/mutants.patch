@@ -1,0 +1,67 @@
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index a759f6fc91..3a93dca8fd 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -2645,9 +2645,31 @@ fn coplanar_circles<T: Decide>(
+     // and `r₁ + d` in the first's plane, `along` to one side. How far its square
+     // stands past `r₂²` there needs no root, and over that root and `r₂` is how
+     // far it stands past `r₂`. `θ_hi` is the angle of `w`.
+-    let past = |x: T| (x - rb) * (x + rb) + along.powi(2);
+-    let off = |x: T| past(x) / ((x.powi(2) + along.powi(2)).sqrt() + rb);
+-    let (near, far) = ((ra - d).abs(), ra + d);
++    let mutant: u32 = std::env::var("MUT").map_or(0, |m| m.parse().unwrap());
++    let sq = along.powi(2);
++    let none = T::zero();
++    let (in_ext, in_root) = match mutant {
++        1 => (none, none),
++        2 => (sq, none),
++        3 => (none, sq),
++        4 => (none - sq, none - sq),
++        _ => (sq, sq),
++    };
++    let past_by = |x: T, s: T| (x - rb) * (x + rb) + s;
++    let off = |x: T| match mutant {
++        5 => past_by(x, in_ext) / (x + rb),
++        6 => past_by(x, in_ext) / (rb + rb),
++        7 => (x.powi(2) + sq).sqrt() - rb,
++        9 => past_by(x, in_ext) / rb,
++        11 => past_by(x, in_ext) / ((x * x + in_ext).sqrt() + rb),
++        _ => past_by(x, in_ext) / ((x.powi(2) + in_ext.abs()).sqrt() + rb),
++    };
++    let past = |x: T| match mutant {
++        8 | 18 | 28 => off(x) * ((x.powi(2) + sq).sqrt() + rb),
++        _ => past_by(x, in_root),
++    };
++    let near = if mutant == 11 { ra - d } else { (ra - d).abs() };
++    let far = ra + d;
+     let (lo, hi) = (off(near), off(far));
+     let swing = T::from_f64(4.0) * ra * d;
+     let toward = Azimuth::of(w.dot(ka.plane_basis().1), w.dot(ka.plane_basis().0))
+diff --git a/crates/geom-brep/src/curve_pair/tangent.rs b/crates/geom-brep/src/curve_pair/tangent.rs
+index 1b8f9ce92f..19069a3fe4 100644
+--- a/crates/geom-brep/src/curve_pair/tangent.rs
++++ b/crates/geom-brep/src/curve_pair/tangent.rs
+@@ -98,7 +98,12 @@ pub(super) fn meeting<T: geom::StoresFoot>(
+         }
+         (Root::Crossing, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
+             let step = |[s, t]: [T; 2]| crossing(a, b, (s, t)).0;
+-            inside(T::carried([s, t], step), [margin, m])
++            let both = match std::env::var("MUT").as_deref() {
++                Ok("10" | "18") => step([s, t]),
++                Ok("20" | "28") => [s, t],
++                _ => T::carried([s, t], step),
++            };
++            inside(both, [margin, m])
+         }
+         (Root::Unread, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
+             let step = |[s, t]: [T; 2]| at_an_angle((a, b), (s, t), (s, t), band);
+@@ -159,6 +164,9 @@ fn at_an_angle<T: geom::StoresFoot>(
+ ) -> [T; 2] {
+     let angle = super::walk::angle_past_turning(a, b, held, band);
+     let apart = angle.min(crossing(a, b, held).1);
++    if matches!(std::env::var("MUT").as_deref(), Ok("10" | "18")) {
++        return crossing(a, b, at).0;
++    }
+     T::carried([at.0, at.1], |[s, t]| crossing(a, b, (s, t)).0)
+         .map(|x| apart.select_le_zero(geom_core::poison(), x))
+ }

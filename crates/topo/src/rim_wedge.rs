@@ -2209,6 +2209,57 @@ mod coplanar_circle_rows {
     use super::*;
     use geom_core::{Size, Tol, Vec3};
 
+    /// Review: a small rim leaning within the band of a large arc's plane, and a
+    /// small arc within that of a large rim's.
+    #[test]
+    fn review_a_leaning_small_circle_keeps_both_crossings_in_either_role() {
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let circle = |at: Point3<f64>, lean: f64, r: f64| {
+            let (s, c) = lean.sin_cos();
+            geom::Circle::new(
+                geom::Frame::new(at, Vec3::new(s, 0.0, c), Vec3::new(c, 0.0, -s)),
+                Size::fixture(r),
+            )
+        };
+        let edge = |k: geom::Circle<f64>, t0: f64, t1: f64, reach: f64| {
+            let carrier = geom::Curve3::Circle(k);
+            let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier.clone(), t0, t1).unwrap();
+            geom_brep::EdgeCurve::certify(
+                spec,
+                carrier.eval(t0),
+                carrier.eval(t1),
+                |_| Err(crate::SurfaceMiss::Stale),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(reach)),
+                band,
+                geom_brep::NurbsLane::certified(),
+            )
+            .unwrap_or_else(|e| panic!("the arc certifies: {e:?}"))
+        };
+        for lean in [0.0, 1e-9, 1e-8, 1e-6, 5e-5, 1.8e-4, -1.8e-4] {
+            let large = || circle(Point3::origin(), 0.0, 1.0);
+            let small = || circle(Point3::new(1.0, 0.0, 0.0), lean, 5e-6);
+            let say = |r: Result<Option<Vec<Point3<f64>>>, Indeterminate>| match r {
+                Ok(n) => format!("Ok({:?})", n.map(|n| n.len())),
+                Err(_) => "Err".to_owned(),
+            };
+            let on_large = crossings(
+                &edge(large(), -0.02, 0.03, 1.0),
+                Locus::Rim(Rim::of_circle(&small())),
+                band,
+            );
+            let on_small = crossings(
+                &edge(small(), 0.1, 6.1, 5e-6),
+                Locus::Rim(Rim::of_circle(&large())),
+                band,
+            );
+            println!(
+                "RIM lean {lean:e}: large arc on small rim {}, small arc on large rim {}",
+                say(on_large),
+                say(on_small)
+            );
+        }
+    }
+
     /// **A short arc of a large circle keeps both crossings with a small
     /// coplanar rim**: an arc of radius 100 about `z` against a rim of
     /// radius `1.37e-4` centred on the large circle, both crossings
