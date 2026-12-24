@@ -1520,3 +1520,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 01:38Z **PR 10218 frozen at 4748971355** (the gate at ac6cd8c0a6 in; topo fast set: the same 12 reds as before). Letter H, tier dual: a new tie kind, read by the gate and granted to the question. Two full reviews at once, one brief; started as places free.
 
 2026-12-24 01:38Z Strip rule form 3 loses no verdict on its full guard (at 2232473b09; one slow row not finished); rerunning on main with 10100 in, then its PR. PR 10218 has two review sessions made, both refused a start for the limit: message each once places free (ids in the scratchpad facts file).
+
+2026-12-24 01:43Z PR 10151: main in locally (`RunEdge`), pushes when clean, merges after 10210. PR 10207 point 3 answered: the dropped points stand within 2 ε (piece to vertex, plus the row envelope), inside the joint's stated 4 ε; check in the delta that nothing else spends the same.
