@@ -1,0 +1,60 @@
+diff --git a/crates/topo/src/cell_region.rs b/crates/topo/src/cell_region.rs
+index 3d8a919d73..b8d42ff1e3 100644
+--- a/crates/topo/src/cell_region.rs
++++ b/crates/topo/src/cell_region.rs
+@@ -1201,8 +1201,12 @@ pub(crate) fn clears_every_stop(
+             if stop_clear(CellRegionRead::NearGap, run.low(), reach, error, band) {
+                 return true;
+             }
+-            // The low end never passes the distance of a point of the stop
+-            // already found: where that does not clear, no cut will.
++            // Where a point of the stop already found does not clear, the run
++            // ends with the stop not cleared, which is never a wrong clear. No
++            // clear is lost by it: the low end is never past the least distance
++            // found (`NearRun::low`), and both are asked the one question
++            // ([`stop_clear`]). A cut can only find a nearer point, whose
++            // reading clears where this one does not only by their rounding.
+             let met = run
+                 .high()
+                 .is_some_and(|(h, _)| !stop_clear(CellRegionRead::NearGap, h, reach, error, band));
+diff --git a/work/embed/a-pieces-farthest-from-its-own-carrier-is-read-loose-in-the-pieces-length.md b/work/embed/a-pieces-farthest-from-its-own-carrier-is-read-loose-in-the-pieces-length.md
+index 753d64287c..d26d114caf 100644
+--- a/work/embed/a-pieces-farthest-from-its-own-carrier-is-read-loose-in-the-pieces-length.md
++++ b/work/embed/a-pieces-farthest-from-its-own-carrier-is-read-loose-in-the-pieces-length.md
+@@ -42,3 +42,13 @@ surface stratum reads its reach by the same function
+ **What it moves.** The pieces a part is cut into, and a set now undecided may
+ be decided, so verdicts can move from a refusal to a clear. It is a change of
+ a reading, with an argument of its own.
++
++**Two turned pipe elbows cost 6 to 7 s by it** (2026-12-24, rests asked,
++`embed/a-piece-reads-the-stops-near-it-scratch` at 2fa246868e,
++`crates/sweep/examples/pipes.rs`, bodies B and C). Each of their 16 slow rests
++is a circle on the other face's torus, whose reach reads 4.8e-8 at 1/32 of the
++rest and 4.7e-11 at 1/1024, as the square of the length. The trim reads
++1.01856e-8 off, so `by_feet`'s first reading (`StopsBy::PartDistance`) cuts
++the whole rest to 1,024 pieces, 0.77 s, one piece under its budget. As built the
++faces' boxes part the same rests at once. With the first reading skipped the
++second takes 31 to 49 pieces and at most 0.06 s.
+diff --git a/work/embed/a-rests-piece-runs-to-every-stop-of-the-trim-however-far-off-it-is.md b/work/embed/a-rests-piece-runs-to-every-stop-of-the-trim-however-far-off-it-is.md
+index 35a9331a37..57aa71ff39 100644
+--- a/work/embed/a-rests-piece-runs-to-every-stop-of-the-trim-however-far-off-it-is.md
++++ b/work/embed/a-rests-piece-runs-to-every-stop-of-the-trim-however-far-off-it-is.md
+@@ -69,6 +69,18 @@ opt level 1), the two builds side by side:
+ asked: 396,751 sets over `topo`'s 5,157 lib rows and 53,071 over the tour's 84
+ bodies. All agree, so nothing more clears either.
+ 
++**Where the runs are still made.** The ball is as wide as the piece is long,
++so it saves least where the stops stand close together beside a long piece.
++Of the stops asked of it on the tour, these still started a run: `chute` 396 of
++544, the coil `spring` 698 of 1,440, `bracket` 112 of 400; against 1,152 of
++7,200 on a heat sink and 456 of 11,260 on `cutaway_above`.
++
++**What it does not mend.** Three small pipe elbows, turned: one goes from 2.6 s
++to 1.2, and two stay at 6 to 7 s. Their slow rests start no run. They lie on
++the other face's torus and are cut to 1,024 pieces by the part's own distance,
++for the reason in
++`a-pieces-farthest-from-its-own-carrier-is-read-loose-in-the-pieces-length`.
++
+ Rows, in `cell_region::margin_rows`:
+ `a_run_starts_only_at_a_stop_beside_the_piece` counts the edges a run starts,
+ and `a_stop_is_dropped_off_a_middle_past_every_term_of_the_bound` is red where
