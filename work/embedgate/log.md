@@ -2315,3 +2315,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 15:07Z **PR 10673 (gate, S, own read, accepted):** a falling edge's depth is asked before the corner is called reflex; two match arms swapped, the same bounded depth, no body known to be freed. Marked ready so its tests run hosted against the gate's tip 94a70baffee; it merges if nothing new is red.
 
 2026-12-24 15:09Z **TIE-curve (nine tests), TIE-in-band (two) and PIERCE-WIDE pass on the gate at a644385f3ea:** off the landing list (census lane, 8589d68adaf). `a_parted_edges_crossing…` was never one of the nine; it goes to the two-cylinder-walls lane.
+
+2026-12-24 15:09Z **PR 10663 beside PR 10264, ruled local:** both readings stay (10264's alone frees 0 of the 84 tied unions, 10663's 82, both together 82). When 10264 reaches the gate with a merge of main, the two share one helper, with 10663's check of the ends in it, 10264's asked first. The vertex-inside-an-edge branch does not free the two bodies left over; being traced.
