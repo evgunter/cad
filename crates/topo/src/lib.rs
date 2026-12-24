@@ -585,7 +585,7 @@ pub mod test_support {
     pub fn embedded_with_a_face_moved(
         of: &crate::Geometric<'_, f64>,
         faces: Vec<crate::FaceKey>,
-        moved: (crate::FaceKey, geom_core::Vec3<f64>),
+        moved: (crate::FaceKey, geom_core::RigidMotion<f64>),
         band: geom_core::Band,
         budgets: crate::clearance::Budgets,
     ) -> Option<crate::clearance::EmbeddingReport> {

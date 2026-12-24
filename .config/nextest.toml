@@ -2124,24 +2124,10 @@ failure-output = "immediate-final"
 # CI's build settings, taken alone; default, 1e-12, 1e-9; at 1e-6 its
 # profile refuses at once):
 #   48.0 / 53.6 / 56.0 s  sweep a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall
-# The horn's lunes revolved part way. Expected red on the gate, both of the
-# lunes the tests build at the finish's own pair budget
-# (work/embed/a-horns-cusp-is-a-zero-angle-apex-no-certificate-parts.md,
-# which has their time at every ε): their rim is read
-# (work/embedgate/the-end-arm-refuses-a-rim-at-once-for-a-face-stuck-at-a-vertex-off-the-rim.md),
-# and then each cell pair holding the cusp splits until the budget is
-# spent. The second is filtered below, with the rows it came in with.
-# Expected green: the lune asked at a small budget, and the two crossings
-# of a disc and the needle's sheet, one beside the rim they share and one
-# between two solids (local, CI's build settings, default ε):
+# The faces beside a sliver's ellipse (local, CI's build settings, default ε):
 #  no answer after 25 min of CPU  sweep::all a_rigid_turn_keeps_a_slivers_volume::the_faces_beside_a_slivers_ellipse_run_its_width
 #            (red on the gate, green on main: each split asks the at-rest question of a near-tangent sliver,
 #            work/embedgate/the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver.md)
-#  178 s    sweep::all the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below (red, at its first lune)
-#  181 s    sweep::all the_football_revolves::a_horns_cusp_revolved_part_way_is_its_lune (red, at its first lune)
-#    9.0 s  sweep::all the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded
-#    7.7 s  sweep::all the_football_revolves::a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses
-#    4.8 s  sweep::all the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded
 # The rest reading's rows, each piece of a head the surface stratum reads
 # placed (embed/rest-head-strata; local, gate env, opt 1, alone, the
 # slowest of three runs):
@@ -2222,6 +2208,18 @@ failure-output = "immediate-final"
 #   24.7 s   editor-core::all intent_s5_c_quietable::an_overlap_past_a_spheres_carrier_is_loud
 #    6.16 s  editor-core::all intent_s5_c_quietable::a_press_fit_ending_in_a_chamfer_is_quietable
 #   16.0 s   editor-core::all intent_s5_c_quietable::two_revolves_with_aligned_seams_are_loud_today
+# The horn's part-way lunes and their must-refuse neighbours (local, CI's
+# build settings, default ε, taken alone). The cap and the
+# sheet of a lune past half a turn meet at the cusp in a way no reading
+# parts
+# (work/embed/past-half-a-turn-a-horns-sheet-is-behind-its-cap-at-the-cusp-and-no-reading-parts-them.md),
+# so its row spends its budget.
+#   16 s    sweep::all the_football_revolves::a_sheet_past_half_a_turn_from_its_cap_spends_its_budget_at_the_cusp
+#    9 s    sweep::all the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded
+#    5 s    sweep::all the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded
+#    3 to 8 s  sweep::all the_football_revolves::a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn
+#    1.9 s  sweep::all the_football_revolves::a_horns_cusp_revolved_part_way_is_its_lune
+#    0.8 s  sweep::all the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below
 # A spline wall against a cone: the section's rows and the fuzz (this box,
 # opt 1, ε 1e-9, beside other rows), and the booleans (this box, opt 1,
 # ε 1e-9):
@@ -2332,10 +2330,11 @@ failure-output = "immediate-final"
 #   1.24 s  topo::all a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=the_football_revolves::a_sheet_past_half_a_turn_from_its_cap_spends_its_budget_at_the_cusp) | test(=the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded) | test(=the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded) | test(=the_football_revolves::a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn))) |
   (binary_id(sweep::all) & (test(=pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one) | test(=pinned_corners_at_the_loft_door::a_second_foot_clear_of_the_band_builds) | test(=pinned_corners_at_the_loft_door::a_second_foot_within_the_band_of_the_other_cap_is_a_sliver))) |
   (binary_id(step-import::all) & (test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_back_within_the_band_of_the_face_it_left_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::a_blade_is_refused_at_the_vertex_its_edge_leaves_along_the_floor) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_hugs_the_face_it_left_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_tied_only_within_the_faces_plane_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_keeps_rising_is_embedded_and_a_level_one_is_not) | test(=a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_that_rises_from_the_vertex_it_touches_the_floor_at_builds) | test(=a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_lying_along_the_floor_is_not_certified))) |
   (binary_id(sweep::all) & test(=a_rigid_turn_keeps_a_slivers_volume::the_faces_beside_a_slivers_ellipse_run_its_width)) |
-  (binary_id(sweep::all) & (test(=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below) | test(=the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded) | test(=the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded) | test(=the_football_revolves::a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses))) |
+  (binary_id(sweep::all) & test(=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below)) |
   (binary_id(sweep::all) & test(=a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall)) |
   (binary_id(topo) & test(=clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier)) |
   (binary_id(topo) & (test(=record_ties::a_recorded_slit_is_shared_and_only_there) | test(=record_ties::a_recorded_span_is_shared_and_only_there) | test(=record_ties::a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else) | test(=record_ties::two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only))) |
