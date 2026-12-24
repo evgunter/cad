@@ -51,7 +51,7 @@ use geom_core::k_stats::gate_measured;
 use geom_core::predicate::Band;
 use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Point2, Real, Sign};
 
-use super::{ChartPeriods, Lift, LiftGap, polar_arm};
+use super::{ChartPeriods, Lift, LiftGap, polar_arm_inf};
 use crate::body::Body;
 use crate::chain_parity::{
     ChainPiece, ChainSideStop, ChainSideUnread, Gap, Pending, PieceBox, RayQuery, Side,
@@ -880,8 +880,8 @@ impl<'a, T: Decide> Outer<'a, T> {
 
     /// The chart's inf-side arms over the `v` window `[v_lo, v_hi]`, each
     /// gated definitely positive: the azimuth's least lever there
-    /// ([`geom_brep::azimuth_lever_inf`]) and the second channel's exact
-    /// rate (the polar radius where `v` is an angle, 1 where it is a
+    /// ([`geom_brep::azimuth_lever_inf`]) and the second channel's least
+    /// rate ([`polar_arm_inf`] where `v` is an angle, 1 where it is a
     /// length); a plane's coordinates are metres.
     fn arms(
         &self,
@@ -894,14 +894,9 @@ impl<'a, T: Decide> Outer<'a, T> {
             Surface::Nurbs(_) | Surface::Approx(_) => {
                 unreachable!("a spline chart's rings are placed by its trim")
             }
-            // `√(a² sin² v + c² cos² v)` is at least the lesser radius.
-            Surface::Spheroid { radii, .. } => (
-                geom_brep::azimuth_lever_inf(self.surface, v_lo, v_hi).get(),
-                radii.equatorial_radius().min(radii.polar_radius()),
-            ),
             _ => (
                 geom_brep::azimuth_lever_inf(self.surface, v_lo, v_hi).get(),
-                polar_arm(self.surface).unwrap_or_else(T::one),
+                polar_arm_inf(self.surface).unwrap_or_else(T::one),
             ),
         };
         let floor = |x: T| {
