@@ -537,7 +537,7 @@ fn window<T: Decide>(
     let curvature =
         ra.curvature_near(s, span, Arcs::Around) + rb.curvature_near(t, span, Arcs::Around);
     let two = super::polish::bound(
-        (PairWalkRead::Basin.key(), None),
+        (PairWalkRead::Basin, None),
         super::polish::Along::two_sided(ra.curve().ders1(s), rb.curve().ders1(t)),
         curvature,
         (e, span),
@@ -562,7 +562,7 @@ fn window<T: Decide>(
         let curvature = ra.curvature_near(s, span, Arcs::Toward(side_a))
             + rb.curvature_near(t, span, Arcs::Toward(side_b));
         super::polish::bound(
-            (PairWalkRead::BasinHeld.key(), None),
+            (PairWalkRead::BasinHeld, None),
             super::polish::Along::one_sided(into(ra, s, side_a), into(rb, t, side_b)),
             curvature,
             (e, span),
@@ -1222,7 +1222,7 @@ fn return_in<T: geom::StoresFoot>(
                 })
             }
             OnCarrier::On { .. } | OnCarrier::Off => Err(MeetFault::Unsettled(Unsettled::Meter {
-                row: PairWalkRead::Return.key(),
+                row: PairWalkRead::Return.erased(),
             })),
         };
     }
@@ -1257,9 +1257,9 @@ pub(super) fn meet<T: geom::StoresFoot>(
 /// **[`one_spline_run`] of `a` and `b` run back** ([`Span::run_back`]): two
 /// halves of one cut hold its edge on one net, each running its own way.
 /// The net read backwards on its negated knots is exact
-/// ([`crate::nurbs_iso::reversed_column`]), so the reading is the one the
-/// two spans get on one basis. Each parameter on `b` is negated back, and
-/// each end of `b` is the other one.
+/// ([`Curve3::reversed`]), so the reading is the one the two spans get on
+/// one basis. Each parameter on `b` is negated back, and each end of `b` is
+/// the other one.
 ///
 /// # Errors
 ///
@@ -1269,10 +1269,10 @@ fn one_spline_run_back<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Option<Meetings<T>>, MeetRefusal<T>> {
-    let Curve3::Nurbs(net) = b.carrier() else {
+    if !matches!(b.carrier(), Curve3::Nurbs(_)) {
         return Ok(None);
-    };
-    let back = Curve3::Nurbs(crate::nurbs_iso::reversed_column(net).into());
+    }
+    let back = b.carrier().reversed();
     let forward = |m: Meeting<T>| Meeting {
         on_b: match m.on_b {
             super::Hit::On { t, margin } => super::Hit::On {
@@ -1776,7 +1776,7 @@ mod tests {
     }
 
     /// The escalations a reading left on its frame, by predicate.
-    fn escalated<R>(read: impl FnOnce() -> R) -> Vec<&'static str> {
+    fn escalated<R>(read: impl FnOnce() -> R) -> Vec<geom_core::Predicate> {
         let (_, record) = geom_core::k_stats::detached(read);
         record
             .recorded()
@@ -1816,7 +1816,7 @@ mod tests {
     fn a_pair_read_carries_the_escalation_its_outcome_rests_on() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let ta = 1.0 - 5e-9;
-        let chord = crate::curve_pair::span::SpanRead::EndChord.key();
+        let chord = crate::curve_pair::span::SpanRead::EndChord.erased();
         for (lift, carried) in [(0.0, true), (1e-6, false)] {
             let (x, cross) = axis_and_cross(ta, lift);
             let (a, b) = (Span::new(&x, (0.0, 1.0)), Span::new(&cross, (-1.0, 1.0)));
@@ -2148,8 +2148,13 @@ mod tests {
             .into_iter()
             .map(|(q, _, _)| q)
             .collect();
-        let off =
-            |q: &Point3<f64>| decide("test_witness", Margin::norm3(*q - Point3::origin()), band);
+        let off = |q: &Point3<f64>| {
+            decide(
+                geom_core::test_support::StandIn::Reading,
+                Margin::norm3(*q - Point3::origin()),
+                band,
+            )
+        };
         assert!(
             points.iter().any(|q| off(q) == Ok(Sign::Zero)),
             "a witness at the joint: {points:?}"

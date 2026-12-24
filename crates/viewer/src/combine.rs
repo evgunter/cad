@@ -2817,7 +2817,7 @@ impl PairRead {
         let read = |measure| {
             let read = pair_measured(eval, measure, [&pair[0], &pair[1]], tol)?;
             Some(read.map_err(|kind| {
-                let said = pncad::document::Said(&kind, Speaker::of(doc)).sentence();
+                let said = pncad::document::Said(&kind, Speaker::of(doc).within(eval)).sentence();
                 crate::nodes::said_in(doc, &said)
             }))
         };
@@ -2997,7 +2997,7 @@ impl From<AssertedClaim> for Asserting {
 /// variable as `by` reads it.
 fn minted_said(reference: &pncad::document::QuietingRef, by: Speaker<'_>) -> Sentence {
     match reference.name() {
-        Some(name) => pncad::document::sentence!(by.name(name)),
+        Some(name) => pncad::document::sentence!(by.through(reference.read()).name(name)),
         None => by.read(reference.read()),
     }
 }
@@ -3830,9 +3830,7 @@ pub(crate) fn operand_said(
     let half = port
         .filter(|_| matches!(doc.node(node), Some(Node::Split { .. })))
         .and_then(|port| pncad::select::SplitHalf::of_output_body(u32::from(port)))
-        .map_or_else(String::new, |half| {
-            format!("the {} half of ", crate::nodes::split_half_label(half))
-        });
+        .map_or_else(String::new, |half| format!("the {} half of ", half.name()));
     pncad::document::sentence!(half, Speaker::of(doc).node(node), member)
 }
 

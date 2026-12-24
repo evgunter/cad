@@ -337,7 +337,7 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
                             format!("AtMost {k}V"),
                             Settle::AtMost {
                                 bound: b,
-                                name: "battery_at_most",
+                                name: geom_core::test_support::StandIn::Reading.erased(),
                             },
                             Some(v <= b),
                         ),
@@ -345,7 +345,7 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
                             format!("AtLeast {k}V"),
                             Settle::AtLeast {
                                 bound: b,
-                                name: "battery_at_least",
+                                name: geom_core::test_support::StandIn::Reading.erased(),
                             },
                             Some(v >= b),
                         ),
@@ -360,7 +360,7 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
                                 Settle::Contains {
                                     lo: v * lo,
                                     hi: v * hi,
-                                    name: "battery_contains",
+                                    name: geom_core::test_support::StandIn::Reading.erased(),
                                 },
                                 Some(v * lo <= v && v <= v * hi),
                             )

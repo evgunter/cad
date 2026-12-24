@@ -21,7 +21,7 @@ fn diag() -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(5e-9),
         band: band(),
-        predicate: Some("t"),
+        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
         terminal_sliver: false,
     }
 }
@@ -34,7 +34,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         EdgeKey::default(),
         VertexKey::default(),
     );
-    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 18] = [
+    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 21] = [
         (
             "an escalation",
             BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag()),
@@ -143,6 +143,24 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
             Ok(Refusal::Limit),
         ),
         ("an edge undescribed", undescribed(false), Err(Aborts)),
+        (
+            "an edge undescribed, its faces' angle in band",
+            uncertified(geom_brep::CertCheck::Transversality),
+            Ok(Refusal::Margin(Indeterminate {
+                predicate: None,
+                ..diag()
+            })),
+        ),
+        (
+            "an edge undescribed, a bound on its faces' angle not clearing",
+            uncertified(geom_brep::CertCheck::TransversalityTube),
+            Ok(Refusal::Unsettled),
+        ),
+        (
+            "an exact edge undescribed, its residual in band",
+            uncertified(geom_brep::CertCheck::MappedSource),
+            Err(Aborts),
+        ),
         (
             "an edge in a face, a defect",
             in_face(super::slit::EdgeInFaceGap::Crossed),
@@ -378,6 +396,93 @@ fn undescribed(fitted: bool) -> BooleanError {
         cause: None,
         fitted,
     }
+}
+
+/// An edge on an exact carrier whose description `check` could not decide.
+fn uncertified(check: geom_brep::CertCheck) -> BooleanError {
+    refused_exactly(geom_brep::CertifyError::Escalated {
+        check,
+        sample: geom_brep::certify::NOT_A_SAMPLE,
+        cause: diag(),
+    })
+}
+
+/// An edge on an exact carrier whose description refused with `error`.
+fn refused_exactly(error: geom_brep::CertifyError) -> BooleanError {
+    BooleanError::EdgeUndescribed {
+        edge: EdgeKey::default(),
+        failure: crate::merge_faces::EdgeDescribeFailure::Intersection,
+        cause: Some(Box::new(crate::EulerOpError::DescriptionUncertified {
+            edge: crate::EdgeSubject::Keyed(EdgeKey::default()),
+            error,
+        })),
+        fitted: false,
+    }
+}
+
+/// **An undescribed edge's ending blames what was measured**: its faces'
+/// angle, measured in band at a point, names the angle's lever; a bound on
+/// that angle that would not clear is the kernel's limit, and shows
+/// nothing of the faces; a residual measured on an exact carrier is the
+/// kernel's defect.
+#[test]
+fn an_undescribed_edges_ending_blames_what_was_measured() {
+    let ending = |check| uncertified(check).to_string();
+    let angle = ending(geom_brep::CertCheck::Transversality);
+    assert!(angle.contains("cross at a clearer angle"), "{angle}");
+    let bound = ending(geom_brep::CertCheck::TransversalityTube);
+    assert!(bound.ends_with(geom_core::KERNEL_LIMIT_RECOURSE), "{bound}");
+    let residual = ending(geom_brep::CertCheck::MappedSource);
+    assert!(
+        residual.ends_with(geom_core::KERNEL_DEFECT_ENDING),
+        "{residual}"
+    );
+}
+
+/// **A refusal that measures no miss of an exact carrier blames none**:
+/// limb 2's kernel limit ends in its own story, a lane not written yet in
+/// "not yet", and an undecided read of the SSI door's own that is no
+/// limb's in its ending there; each stands as it ends. A refusal that is
+/// no decision's and has no ending of its own is the kernel's defect. Red
+/// with any of the first three taken as a defect because the carrier is
+/// exact.
+#[test]
+fn a_refusal_that_measures_no_miss_blames_no_exact_carrier() {
+    use geom_brep::{AnalyticRung3Refusal, CertifyError, HullStop};
+    let limit = refused_exactly(CertifyError::AnalyticRung3(
+        AnalyticRung3Refusal::KernelLimit {
+            operand: geom::SurfaceKind::Torus,
+            bound: 3e-6,
+            margin: diag().margin,
+            stop: HullStop::Stall,
+            width: 1e-9,
+            extent: 1.0,
+        },
+    ));
+    assert!(
+        limit.to_string().contains("stopped lowering the bound")
+            && limit
+                .to_string()
+                .ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
+        "{limit}"
+    );
+    assert_eq!(limit.refusal(), Ok(Refusal::Unsettled));
+    let unwritten = refused_exactly(CertifyError::NoGeneralLane {
+        chart: geom::SurfaceKind::Torus,
+        carrier: geom::CurveKind::Ellipse,
+        gap: geom_brep::LaneGap::Unwritten,
+    });
+    assert!(
+        unwritten.to_string().ends_with(geom_core::NOT_YET_ENDING),
+        "{unwritten}"
+    );
+    assert_eq!(unwritten.refusal(), Ok(Refusal::Limit));
+    let walk = refused_exactly(CertifyError::Unimplemented);
+    assert!(
+        walk.to_string().ends_with(geom_core::KERNEL_DEFECT_ENDING),
+        "{walk}"
+    );
+    assert_eq!(walk.refusal(), Err(geom_core::ladder::Aborts));
 }
 
 fn in_face(gap: super::slit::EdgeInFaceGap) -> BooleanError {
