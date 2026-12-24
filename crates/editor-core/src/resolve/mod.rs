@@ -887,7 +887,7 @@ impl crate::spoken::Say for Diagnosis {
                 Said(cause, by),
                 ", upstream of ",
                 by.node(*node),
-                ", the name's minting node, but not on its derivation path"
+                ", which decided the name, but not on its derivation path"
             ),
         }
     }
@@ -1527,6 +1527,17 @@ trait PriorCtx {
         at: (crate::VarId, RecipeNodeId),
         name: &StableName,
     ) -> Option<Diagnosis>;
+    /// **The operation at which `name`, read at `site`, went**, where
+    /// operations passed it on ([`crate::names::VerbatimEdge::Continued`]):
+    /// in this run the first above a table that still holds it, else the
+    /// one that made it in the last-good run. `None` where neither run
+    /// says one.
+    fn went_at<T: topo::AtRestPolicy + Decide>(
+        &self,
+        new: RunCtx<'_, T>,
+        site: crate::VarId,
+        name: &StableName,
+    ) -> Option<RecipeNodeId>;
     /// Whether the last-good run's table of the read `site` carries
     /// `name` (none without a prior run).
     fn carried(&self, site: crate::VarId, name: &StableName) -> bool;
@@ -1548,7 +1559,52 @@ impl<U: Decide + topo::AtRestPolicy> Prior<'_, U> {
     }
 }
 
+/// The reads `name` can have come up to `site` through in `run`, `site`
+/// first, each with its operation and whether the name denotes something
+/// there.
+fn passings<T: topo::AtRestPolicy + Decide>(
+    run: RunCtx<'_, T>,
+    site: crate::VarId,
+    name: &StableName,
+) -> Vec<(RecipeNodeId, bool)> {
+    let held = |read| run.eval.table(read).is_some_and(|t| t.denotes(name).is_some());
+    let reads = run.doc.passing_reads(site).into_iter();
+    reads.map(|(read, op)| (op, held(read))).collect()
+}
+
+/// Whether `op` of `doc` continues a body, and so decides which of its
+/// names go on.
+fn continues(doc: &Doc<ProfileProgram>, op: RecipeNodeId) -> bool {
+    matches!(
+        doc.node(op)
+            .and_then(|node| crate::names::verbatim_edge(doc, node)),
+        Some(crate::names::VerbatimEdge::Continued { .. })
+    )
+}
+
+/// The operation of this run that `name` went at: the one just above the
+/// first table, from `site` down, that holds it.
+fn lost_at<T: topo::AtRestPolicy + Decide>(
+    run: RunCtx<'_, T>,
+    site: crate::VarId,
+    name: &StableName,
+) -> Option<RecipeNodeId> {
+    let passings = passings(run, site, name);
+    let held = passings.iter().position(|&(_, held)| held)?;
+    let (op, _) = *passings.get(held.checked_sub(1)?)?;
+    continues(run.doc, op).then_some(op)
+}
+
 impl PriorCtx for NoPrior {
+    fn went_at<T: topo::AtRestPolicy + Decide>(
+        &self,
+        new: RunCtx<'_, T>,
+        site: crate::VarId,
+        name: &StableName,
+    ) -> Option<RecipeNodeId> {
+        lost_at(new, site, name)
+    }
+
     fn carried(&self, _site: crate::VarId, _name: &StableName) -> bool {
         false
     }
@@ -1648,6 +1704,22 @@ enum Evidence {
 }
 
 impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
+    fn went_at<T: topo::AtRestPolicy + Decide>(
+        &self,
+        new: RunCtx<'_, T>,
+        site: crate::VarId,
+        name: &StableName,
+    ) -> Option<RecipeNodeId> {
+        lost_at(new, site, name).or_else(|| {
+            let made = passings(self.ctx, site, name)
+                .into_iter()
+                .take_while(|&(_, held)| held)
+                .last();
+            let (op, _) = made?;
+            (continues(self.doc(), op) && new.doc.node(op).is_some()).then_some(op)
+        })
+    }
+
     fn carried(&self, site: crate::VarId, name: &StableName) -> bool {
         lookup_in(self.ctx.eval, site, name).is_some()
     }
@@ -1847,7 +1919,8 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     // The name's own rows, in the read's table.
     let here = |n: &StableName| lookup_in(new.eval, site, n);
 
-    // 2. The table lookup (N4: resolution IS this read).
+    // 2. What the name denotes in the table (N4: resolution IS this
+    // read).
     match here(name) {
         Some((carrier, Entry::Unique(entity))) => {
             return Resolution::Resolved(Resolved {
@@ -1866,10 +1939,13 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
 
     // 3. A vanished piece's undivided survivor, offered.
     let mut offers = Vec::new();
-    if let Some(line) = piece_line(name) {
-        // An edge piece's base is its line, which no table publishes:
-        // the surviving pieces of the line are offered (N5, "A cited
-        // line"), the undivided edge among them where it is one row.
+    let line = piece_line(name)
+        .or_else(|| (name.kind == EntityKind::Edge).then(|| name.clone()))
+        .filter(|line| !line_rows_in(new.eval, site, line).is_empty());
+    if let Some(line) = line {
+        // An edge that is in several pieces, or a piece that is gone: the
+        // surviving pieces of its line are offered (N5, "A cited line"),
+        // the undivided edge among them where it is one row.
         for row in line_rows_in(new.eval, site, &line) {
             if matches!(here(row), Some((_, Entry::Unique(_)))) {
                 offers.push((**row).clone());
@@ -1886,6 +1962,9 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     }
 
     let minter = read.came_in(name);
+    // The operation that decided the name: the one that it went at, for a
+    // name that operations passed on, else the one that minted it.
+    let decided = prior.went_at(new, site, name).unwrap_or(minter);
 
     // 4. The minting node's standing decides Vanished vs
     //    Indeterminate.
@@ -1921,11 +2000,19 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
                 && !line_rows(new.eval, inner).is_empty())
             && !retired_into_a_live_merge(new.eval, inner)
     });
-    // A sited reference's path runs on to the read's node: the name left
-    // that read's table there (a split piece whose side flipped).
+    // A sited reference's path runs on to the read's node, through the
+    // operations that passed the name on: it left one of their tables (a
+    // split piece whose side flipped, a face that a later cut removed).
     let mut path = read.spells(name).nodes;
     path.insert(minter);
     path.extend(new.eval.read_port(site).map(|(node, _)| node));
+    let passing = new.doc.passing_reads(site);
+    path.extend(
+        passing
+            .iter()
+            .take_while(|&&(_, op)| op != minter)
+            .map(|&(_, op)| op),
+    );
     let diagnosis = if let Some(through) = cascade {
         Diagnosis::Cascade { through }
     } else {
@@ -1937,19 +2024,19 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
             // population-cancel blind spot, or a single-run resolve —
             // the N2 discriminators recorded IN the names themselves
             // are still evidence.
-            .or_else(|| border_delta(new.eval, (site, minter), name, |n| prior.carried(site, n)))
+            .or_else(|| border_delta(new.eval, (site, decided), name, |n| prior.carried(site, n)))
             // The upstream scope ([`upstream_nodes`]): below every
             // rung that names a cause ON the path, qualifier delta
             // included, because a path cause decided the name and an
             // upstream one only fed it.
-            .or_else(|| prior.upstream(new, minter, &path))
+            .or_else(|| prior.upstream(new, decided, &path))
             // The parting rung: below every rung that names a cause,
             // since the log proves where the runs parted and not a turn,
             // and above the group-size rung, which states only the
             // result.
             .or_else(|| prior.parted(new, &path))
             // The group-size rung (`group_resized`'s docs).
-            .or_else(|| prior.group_resized(new, (site, minter), name))
+            .or_else(|| prior.group_resized(new, (site, decided), name))
             // Every rung above came up empty: no verdict flip, no doc
             // delta, no recorded qualifier delta, no parting at a mark,
             // and no group-size
@@ -2270,16 +2357,20 @@ fn border_delta<T: topo::AtRestPolicy + Decide>(
 /// two table scans; nothing reaches any log.
 fn group_resized<U: Decide + topo::AtRestPolicy, T: Decide + topo::AtRestPolicy>(
     prior: &Evaluation<U>,
-    RunCtx { eval: new, .. }: RunCtx<'_, T>,
-    (site, minter): (crate::VarId, RecipeNodeId),
+    RunCtx { eval: new, doc }: RunCtx<'_, T>,
+    (site, decided): (crate::VarId, RecipeNodeId),
     name: &StableName,
 ) -> Option<Diagnosis> {
     let base = fragment_base(name)?;
-    // The read the reference is read in, whose table carried the name:
-    // a name is scoped by the variable that holds its body (N1), and a
-    // variable keeps its id across the two runs.
-    let var = site;
-    prior.table(var)?.lookup(name)?;
+    // The read whose table the group is counted in: the deciding
+    // operation's own, where one passed the name on, else the read the
+    // reference is read in. A variable keeps its id across the two runs.
+    prior.table(site)?.denotes(name)?;
+    let var = doc
+        .passing_reads(site)
+        .into_iter()
+        .find_map(|(read, op)| (op == decided).then_some(read))
+        .unwrap_or(site);
     let (prior_table, prior_groups) = (prior.table(var)?, prior.groups(var)?);
     let was = group_reading(prior_groups, &base)?;
     if was.size == 0 {
@@ -2288,13 +2379,13 @@ fn group_resized<U: Decide + topo::AtRestPolicy, T: Decide + topo::AtRestPolicy>
     let (new_table, new_groups) = (new.table(var)?, new.groups(var)?);
     let now = group_reading(new_groups, &base)?;
     (was.size != now.size).then(|| Diagnosis::GroupResized {
-        node: minter,
+        node: decided,
         was: was.size,
         now: now.size,
         cutters: group_cutters(
             prior_table,
             new_table,
-            &base,
+            (decided, &base),
             prior_groups.is_folded(),
             was.parents > 1 || now.parents > 1,
         ),
@@ -2399,11 +2490,11 @@ fn group_reading(groups: &crate::names::FragmentGroups, base: &StableName) -> Op
 fn group_cutters(
     prior_table: &crate::names::NameTable,
     new_table: &crate::names::NameTable,
-    base: &StableName,
+    (decided, base): (RecipeNodeId, &StableName),
     union: bool,
     tied: bool,
 ) -> GroupCutters {
-    let Some(parent) = SeamParent::of(base, union) else {
+    let Some(parent) = SeamParent::of(decided, base, union) else {
         return GroupCutters::NotSeamBounded;
     };
     if tied {
@@ -2424,22 +2515,30 @@ fn group_cutters(
     }
 }
 
-/// A group's parent, as the `Seam` rows of its minting node cite it
-/// ([`group_cutters`]).
-struct SeamParent;
+/// A group's parent, as the `Seam` rows of the operation that divided it
+/// cite it ([`group_cutters`]).
+struct SeamParent {
+    /// That operation.
+    at: RecipeNodeId,
+}
 
 impl SeamParent {
-    fn of(base: &StableName, union: bool) -> Option<Self> {
+    fn of(at: RecipeNodeId, base: &StableName, union: bool) -> Option<Self> {
         // A face is divided by seam edges, an edge by seam vertices;
         // nothing divides a vertex or a body.
         if !matches!(base.kind, EntityKind::Face | EntityKind::Edge) {
             return None;
         }
+        // A parent of the body that the operation continues is cited by
+        // its own name, whatever minted it.
+        if base.node != at {
+            return Some(Self { at });
+        }
         let head = &base.path[..fragment_tail_start(&base.path)];
         match (union, head) {
-            (false, [RoleSeg::From { .. }]) if head.len() == base.path.len() => Some(Self),
+            (false, [RoleSeg::From { .. }]) if head.len() == base.path.len() => Some(Self { at }),
             (true, [RoleSeg::From { .. } | RoleSeg::Seam { .. } | RoleSeg::Merged(_)]) => {
-                Some(Self)
+                Some(Self { at })
             }
             _ => None,
         }
@@ -2494,7 +2593,7 @@ impl SeamParent {
         };
         let mut out = BTreeSet::new();
         for (row, _) in table.iter() {
-            if row.node != base.node || row.kind != seam_kind {
+            if row.node != self.at || row.kind != seam_kind {
                 continue;
             }
             let on_parent = row
@@ -2605,7 +2704,8 @@ fn lookup<'a, T: topo::AtRestPolicy + Decide>(
     tables(eval).find_map(|carrier| carrier.table.lookup(name).map(|entry| (carrier, entry)))
 }
 
-/// [`lookup`] in the one table of the read `read`.
+/// What a reference to `name` denotes in the one table of the read
+/// `read` ([`crate::names::NameTable::denotes`]).
 fn lookup_in<'a, T: topo::AtRestPolicy + Decide>(
     eval: &'a Evaluation<T>,
     read: crate::VarId,
@@ -2614,7 +2714,7 @@ fn lookup_in<'a, T: topo::AtRestPolicy + Decide>(
     let (node, port) = eval.read_port(read)?;
     let table = eval.table(read)?;
     table
-        .lookup(name)
+        .denotes(name)
         .map(|entry| (Carrier { node, port, table }, entry))
 }
 
@@ -3330,7 +3430,7 @@ mod tests {
 
     /// A pair boolean's reading of `prior` against `now`.
     fn pair(prior: Vec<StableName>, now: Vec<StableName>) -> GroupCutters {
-        group_cutters(&table(prior), &table(now), &base(), false, false)
+        group_cutters(&table(prior), &table(now), (base().node, &base()), false, false)
     }
 
     fn read(gone: Vec<StableName>, new: Vec<StableName>) -> GroupCutters {
@@ -3411,7 +3511,7 @@ mod tests {
         assert_eq!(group_reading(&tied, &base()).unwrap().parents, 2);
         let rows = || table(vec![seam(EntityKind::Edge, base(), tool(1), &[])]);
         assert_eq!(
-            group_cutters(&rows(), &rows(), &base(), false, true),
+            group_cutters(&rows(), &rows(), (base().node, &base()), false, true),
             GroupCutters::TiedParents
         );
     }
@@ -3440,7 +3540,7 @@ mod tests {
             &[],
         )];
         assert_eq!(
-            group_cutters(&table(prior), &table(now), &base, true, false),
+            group_cutters(&table(prior), &table(now), (base.node, &base), true, false),
             read(vec![member(3, face(5, 3), &[])], vec![])
         );
     }
@@ -3463,7 +3563,7 @@ mod tests {
         let prior = vec![vertex(line.clone(), cutter(0)), vertex(cutter(1), piece)];
         let now = vec![vertex(line.clone(), cutter(0))];
         assert_eq!(
-            group_cutters(&table(prior), &table(now), &line, true, false),
+            group_cutters(&table(prior), &table(now), (line.node, &line), true, false),
             read(vec![cutter(1)], vec![])
         );
     }

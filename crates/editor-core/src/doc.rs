@@ -1612,6 +1612,25 @@ impl<P> Doc<P> {
         passed
     }
 
+    /// **The reads whose tables a name read at `site` can have come up
+    /// through**, `site` first, each with the operation that defines it:
+    /// [`Self::passed_on`], by read.
+    pub(crate) fn passing_reads(&self, site: VarId) -> Vec<(VarId, RecipeNodeId)> {
+        let mut out: Vec<(VarId, RecipeNodeId)> = Vec::new();
+        let mut at = Some(site);
+        while let Some(read) = at.map(|read| self.through_sources(read).read)
+            && let Some(op) = self.operation_of(read)
+            && !out.iter().any(|&(_, seen)| seen == op)
+        {
+            out.push((read, op));
+            at = self
+                .node(op)
+                .and_then(|node| crate::names::verbatim_edge(self, node))
+                .and_then(|edge| edge.carried_read());
+        }
+        out
+    }
+
     /// **Whether this document holds an instance**: where a payload name
     /// may be a part's ([`ReadIn`]).
     pub fn holds_instance(&self) -> bool {
@@ -3578,14 +3597,23 @@ impl<P> Doc<P> {
 
     /// **The output reads each read feeds**: for every live operation,
     /// each read it takes as an operand — a selection's body read for a
-    /// selection of it — feeds that operation's outputs. What appearance
-    /// resolution walks downstream from an entry's body read.
+    /// selection of it — feeds that operation's outputs, but for the body
+    /// that an operation continues. What appearance resolution walks
+    /// downstream from an entry's body read: paint stays on that body and
+    /// its copies, and an operation that continues it makes a new one
+    /// (names README, N1), though the names go on.
     pub(crate) fn feeds(&self) -> BTreeMap<VarId, Vec<VarId>>
     where
         P: crate::program::ProfilePayload,
     {
         let mut out: BTreeMap<VarId, Vec<VarId>> = BTreeMap::new();
         for (&id, node) in self.nodes.iter() {
+            if matches!(
+                crate::names::verbatim_edge(self, node),
+                Some(crate::names::VerbatimEdge::Continued { .. })
+            ) {
+                continue;
+            }
             let outputs = self.outputs(id);
             for (_, var) in node.operand_rows() {
                 let read = self

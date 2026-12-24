@@ -1997,10 +1997,12 @@ pub enum BooleanValue<T: topo::AtRestPolicy + Decide> {
 /// cut apart.
 #[derive(Debug, Clone)]
 pub struct Pieces<T: topo::AtRestPolicy + Decide> {
-    /// The node whose names key them: each piece's names are spelled in
-    /// the holder's table under this node, keyed by the piece's read
-    /// ([`crate::names::RoleSeg::From`]).
-    pub by: RecipeNodeId,
+    /// The node whose names key them, for a `⊔`'s: each piece's names are
+    /// spelled in the holder's table under this node, keyed by the
+    /// piece's read ([`crate::names::RoleSeg::From`]). `None` for the
+    /// pieces of a cut `⊔`, whose own tables spell them as the holder's
+    /// does.
+    pub by: Option<RecipeNodeId>,
     /// The pieces, in member order.
     pub pieces: Vec<Piece<T>>,
 }

@@ -64,11 +64,11 @@ pub(crate) use emit::{
 pub(crate) use emit_blend::name_blend;
 pub(crate) use emit_shell::name_shell;
 pub(crate) use emit_sweep::{name_extrude, name_loft, name_path_sweep, name_revolve};
-pub(crate) use emit_topo::{OperandCtx, name_boolean, name_split};
+pub(crate) use emit_topo::{OperandCtx, Seat, name_boolean, name_split};
 pub(crate) use emit_union::{
     Fold as UnionFold, Member as UnionMember, PairSenses as UnionPairSenses, collapse_name,
-    collapse_table, member_cells, member_view, name_lone_member, name_union, repeated_member_view,
-    try_member_cells,
+    collapse_table, cut_piece_view, member_cells, member_view, name_lone_member, name_union, pass_on_kept,
+    repeated_member_view, try_member_cells,
 };
 pub use geompred::{
     Cmp, CurveKind, CurveKindSet, GeomPred, Lean, LeanSet, LeanUnread, SelectRefusal,
@@ -94,7 +94,7 @@ pub use role::{
 pub(crate) use role::{
     Carry, PieceRoleWire, Referent, SegRewrite, SpelledIds, inert_seg, locator_seg,
 };
-pub(crate) use role::{FOLD_A, FOLD_B};
+pub(crate) use role::{FOLD_A, FOLD_B, FOLD_KEPT};
 pub use role::{VerbatimEdge, verbatim_edge};
 pub(crate) use role::{edge_line, fragment_tail_start, name_free_seg, wrapped_edge};
 pub use select::{
@@ -107,6 +107,7 @@ pub use table::{
     DuplicateName, EntityKey, EntityNamed, EntityRef, Entry, KindMismatch, NameTable,
     SeatingRefusal, ShortTie,
 };
+pub(crate) use table::EdgeDescent;
 /// The kernel's contact vocabulary, re-exported so a refusal the recipe
 /// layer renders quotes the kernel's own words.
 pub use topo::{CONTACT_RECOURSE, ContactPair, ContactReach, ContactRefusal};

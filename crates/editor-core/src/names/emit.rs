@@ -1338,15 +1338,17 @@ fn member_rows(
         }
         ent(body, e.key)
     };
+    let wrap = |name: &super::role::NameRef| StableName {
+        kind: name.kind,
+        node,
+        path: vec![super::role::RoleSeg::Member {
+            at: at.clone(),
+            of: name.clone(),
+        }],
+    };
+    t.carry_left(member, |n| super::role::NameRef::new(wrap(n)), |e| Some(place(e)));
     for (name, entry) in member.iter_refs() {
-        let wrapped = StableName {
-            kind: name.kind,
-            node,
-            path: vec![super::role::RoleSeg::Member {
-                at: at.clone(),
-                of: name.clone(),
-            }],
-        };
+        let wrapped = wrap(name);
         match entry {
             super::table::Entry::Unique(e) => t.insert(wrapped, place(e))?,
             super::table::Entry::Tied(es) => {
@@ -1388,6 +1390,7 @@ pub(crate) fn name_copy<T: geom_core::Real>(
             super::table::Entry::Tied(es) => t.insert_tied((**name).clone(), es.clone())?,
         }
     }
+    t.carry_left(source, super::role::NameRef::clone, |e| Some(*e));
     for (ix, body) in placed.iter().enumerate() {
         let ix = narrow(ix, Numbered::OutputBody)?;
         t = finish(t, body, ix)?;
@@ -1401,14 +1404,17 @@ pub(crate) fn name_copy<T: geom_core::Real>(
 pub(crate) type AssembledMember = (crate::VarId, Arc<NameTable>, Vec<Option<topo::GraftKeys>>);
 
 /// **A `⊔`'s one body, named** (D10 `[operations.operators]`): every
-/// name of each member, keyed by the member's read
-/// ([`super::role::RoleSeg::From`], as a union keys its members),
+/// name of each member, keyed by the member's read where `keyed`
+/// ([`super::role::RoleSeg::From`], as a union keys its members), and
+/// for a cut `⊔`'s pieces as their tables spell it
+/// ([`super::cut_piece_view`]),
 /// re-keyed onto the grafted body through that member's graft bridges
 /// (`members[m].2[i]` is the bridge of the member's body `i`, `None`
 /// where that place is ∅ and its table names nothing). The body row is
 /// the node's own; a member's body rows have nothing left to point at.
 pub(crate) fn name_assemble<T: geom_core::Real>(
     node: RecipeNodeId,
+    keyed: bool,
     members: &[AssembledMember],
     fused: &Body<T>,
 ) -> Result<Arc<NameTable>, NamingError> {
@@ -1417,9 +1423,26 @@ pub(crate) fn name_assemble<T: geom_core::Real>(
         name1(EntityKind::Body, node, super::role::RoleSeg::OutputBody),
         ent(0, EntityKey::Body),
     )?;
-    let mut by_name: BTreeMap<StableName, Vec<EntityRef>> = BTreeMap::new();
+    let mut by_name: BTreeMap<super::role::NameRef, Vec<EntityRef>> = BTreeMap::new();
     for (read, table, bridges) in members {
         table.seal_order();
+        let spelled = |name: &super::role::NameRef| {
+            if !keyed {
+                return name.clone();
+            }
+            super::role::NameRef::new(StableName {
+                kind: name.kind,
+                node,
+                path: vec![super::role::RoleSeg::From {
+                    read: *read,
+                    of: name.clone(),
+                }],
+            })
+        };
+        t.carry_left(table, spelled, |e| {
+            let bridge = bridges.get(usize::try_from(e.body).ok()?)?.as_ref()?;
+            Some(ent(0, EntityKey::Edge(bridge.edge(e.key.edge()?)?)))
+        });
         for (name, entry) in table.iter_refs() {
             if name.kind == EntityKind::Body {
                 continue;
@@ -1460,23 +1483,15 @@ pub(crate) fn name_assemble<T: geom_core::Real>(
                 };
                 ent(0, key)
             });
-            let keyed = StableName {
-                kind: name.kind,
-                node,
-                path: vec![super::role::RoleSeg::From {
-                    read: *read,
-                    of: name.clone(),
-                }],
-            };
-            by_name.entry(keyed).or_default().extend(moved);
+            by_name.entry(spelled(name)).or_default().extend(moved);
         }
     }
     // A read assembled twice keys its two pieces' entities alike: each
     // such name is a tie of both, whose candidates keep their identity.
-    for (keyed, moved) in by_name {
+    for (name, moved) in by_name {
         match moved.as_slice() {
-            [one] => t.insert(keyed, *one)?,
-            _ => t.insert_tied(keyed, moved)?,
+            [one] => t.insert_ref(name, *one)?,
+            _ => t.insert_tied_ref(name, moved)?,
         }
     }
     let t = finish(t, fused, 0)?;
@@ -1918,6 +1933,7 @@ fn renamed_table(
     for (name, ents) in by_name {
         super::defer::mint_into(&mut out, super::role::NameRef::new(name), ents)?;
     }
+    out.carry_left(table, super::role::NameRef::clone, |e| Some(*e));
     Ok(out)
 }
 
@@ -3148,7 +3164,7 @@ mod conventional_vertex_tests {
             &mut pieces,
             &t,
             false,
-            &base,
+            &crate::names::NameRef::new(base),
             (&body, 0),
             &[closed],
             Lone::Piece,

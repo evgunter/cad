@@ -1242,6 +1242,13 @@ pub(crate) const FOLD_A: VarId = VarId::new(0, 0);
 /// **The joining member's side of a union fold step**, as [`FOLD_A`].
 pub(crate) const FOLD_B: VarId = VarId::new(0, 1);
 
+/// **The body a cut of several tools continues, in its fold**: the read
+/// its names are keyed by there, as [`FOLD_A`]. It is a seat and no read,
+/// since the cut's tools can be read through the variable its body is.
+/// What the cut publishes holds none
+/// (`names::emit_union::pass_on_kept`).
+pub(crate) const FOLD_KEPT: VarId = VarId::new(0, 2);
+
 /// Whether `read` is one of a union fold step's two sides
 /// ([`FOLD_A`], [`FOLD_B`]) rather than a read a document holds.
 pub(crate) fn is_fold_side(read: VarId) -> bool {
@@ -1342,11 +1349,11 @@ pub enum RoleSeg {
     // ---- Carried in from an input ----
     /// **An entity an operation carries in from an input** (DM4; N1):
     /// `read` is the variable the input slot holds and `of` the
-    /// entity's name in that variable's table. One segment serves a
-    /// union's and an intersect's members, a subtract's body kept and
-    /// each of its tools, and a
-    /// one-input operation's input (a shell's, a blend's); which seat a
-    /// read sits in is the node's to say, never the name's.
+    /// entity's name in that variable's table. One segment serves every
+    /// operation that gathers bodies: a union's, an intersect's and a
+    /// `⊔`'s members, and each of a cut's tools. The body that a cut, a
+    /// blend or a shell continues is not carried in: its names pass on as
+    /// they are ([`VerbatimEdge::Continued`]).
     ///
     /// The key is the read, never the inner name's minting node: a
     /// placement adds no name segment, so two members that are
@@ -1624,8 +1631,7 @@ pub enum RoleSeg {
     // an upstream bump exactly as the blend segments do: the target's
     // names move, and these move with them. The outer wall is not
     // here — a survivor keeps its operand key and is named
-    // [`RoleSeg::From`], the blend's pass-through, because it IS
-    // the same entity carried through one op.
+    // as the operand names it, because it IS the same entity.
     /// **The cavity twin of a source entity**: the face, edge or
     /// vertex the inward offset minted for the named one. A designated
     /// face's own twin dies in the rim surgery and is never named; its
@@ -1741,14 +1747,10 @@ pub fn meridian_vertex(
     }
 }
 
-/// **The name a survivor of `node` takes**: [`RoleSeg::From`] the
-/// target's read `read` of the name `inner` it had in that variable's
-/// table — the single-operand pass-through a blend's shrunk support or
-/// a shell's outer wall wears one op later.
-///
-/// The kind is `inner`'s and cannot be anything else: a survivor is
-/// the same entity carried through one op, so the wrapper renames it
-/// without re-kinding it.
+/// **The name that the entity `inner` of a gathered body takes at
+/// `node`**: [`RoleSeg::From`] the read `read` that the body came through,
+/// as a union's member or a cut's tool. The kind is `inner`'s, since it is
+/// the same entity.
 #[must_use]
 pub fn carried(node: RecipeNodeId, read: VarId, inner: StableName) -> StableName {
     StableName {
@@ -1851,6 +1853,17 @@ pub enum VerbatimEdge<'a> {
         /// The selection of the walls.
         walls: crate::VarId,
     },
+    /// Every entity that the operation keeps of the one body it changes
+    /// in place: a cut's, a fillet's, a chamfer's and a shell's. What it
+    /// makes, merges or divides is named at it, so which names come
+    /// through is the geometry's answer, as an [`Self::Intact`]'s is. The
+    /// result is a new body: a walk that asks whose body this is stops
+    /// here, and one that holds a name follows it to `body`.
+    Continued {
+        /// The body continued, `None` where the selection that says it is
+        /// no more.
+        body: Option<crate::VarId>,
+    },
     /// Every entity of the source, copied (D10 `[placement.placement]`):
     /// a [`Node::Place`](crate::node::Node::Place)'s copy of its
     /// `source`, or an instance's copy of its part's product, whose
@@ -1866,7 +1879,7 @@ pub enum VerbatimEdge<'a> {
 impl VerbatimEdge<'_> {
     /// **The body read whose names the edge carries**: the split's
     /// target, the mirror's body, the body a draft's walls are selected
-    /// in, the copy's source. `None` for an instance, whose names are its
+    /// in, the body an operation continues, the copy's source. `None` for an instance, whose names are its
     /// part's and are read in no body here, and for a draft whose walls
     /// are no selection the document holds.
     #[must_use]
@@ -1874,14 +1887,15 @@ impl VerbatimEdge<'_> {
         match *self {
             Self::Intact { target } => Some(target),
             Self::Reflected { body, .. } => Some(body),
-            Self::Drafted { body, .. } => body,
+            Self::Drafted { body, .. } | Self::Continued { body } => body,
             Self::Copied { source } => source,
         }
     }
 }
 
 /// **The name-carrying edge `node` of `doc` is, if any**: a part's projection,
-/// a split's intact entities, a mirror's image, a drafted body's cells
+/// a split's intact entities, a mirror's image, a drafted body's cells,
+/// what a cut, a blend or a shell keeps of its body
 /// (N1's pass-through ops). Every other node
 /// is classified as re-minting what it carries.
 ///
@@ -1901,7 +1915,7 @@ impl VerbatimEdge<'_> {
 /// with what the evaluator actually passes through (`eval::wire`'s
 /// `wire_split`) — is held at runtime by
 /// `tests/names_verbatim_edge_evaluator.rs`, per edge over an evaluated
-/// corpus: an `Intact` or a `Drafted` node publishes both kinds, and a `None` node
+/// corpus: an `Intact`, a `Drafted` or a `Continued` node publishes both kinds, and a `None` node
 /// heads every row itself. Every node kind the corpus can evaluate is sampled
 /// with rows, except the kinds that publish none at all, which that
 /// suite names and holds at zero.
@@ -1925,6 +1939,13 @@ pub fn verbatim_edge<'n, P>(
                 .map(|select| doc.selected_body(select).read),
             walls: *walls,
         }),
+        Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => {
+            Some(continued(doc, *selection))
+        }
+        Node::Shell { open, .. } => Some(continued(doc, *open)),
+        Node::Subtract { from, .. } => Some(VerbatimEdge::Continued {
+            body: Some(from.read),
+        }),
         Node::Place { source, .. } => Some(VerbatimEdge::Copied {
             source: Some(source.read),
         }),
@@ -1939,10 +1960,6 @@ pub fn verbatim_edge<'n, P>(
         | Node::HollowTube { .. }
         | Node::Loft { .. }
         | Node::Sweep { .. }
-        | Node::Fillet { .. }
-        | Node::Chamfer { .. }
-        | Node::Shell { .. }
-        | Node::Subtract { .. }
         | Node::Union { .. }
         | Node::Intersect { .. }
         | Node::Assemble { .. }
@@ -1950,6 +1967,16 @@ pub fn verbatim_edge<'n, P>(
         | Node::Space
         | Node::Measure { .. }
         | Node::Assertion(_) => None,
+    }
+}
+
+/// The edge of an operation that continues the body `selection` selects
+/// in.
+fn continued<P>(doc: &crate::doc::Doc<P>, selection: crate::VarId) -> VerbatimEdge<'static> {
+    VerbatimEdge::Continued {
+        body: doc
+            .selection(selection)
+            .map(|select| doc.selected_body(select).read),
     }
 }
 

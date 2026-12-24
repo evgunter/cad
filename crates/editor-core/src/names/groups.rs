@@ -43,7 +43,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::role::StableName;
-use super::table::EntityRef;
+use super::table::{EdgeDescent, EntityRef};
 use crate::node::RecipeNodeId;
 
 /// Where a group's members descend from, as the emitter that formed it
@@ -82,6 +82,15 @@ pub(crate) struct GroupRecord(BTreeMap<StableName, Vec<Group>>);
 impl GroupRecord {
     pub(crate) fn new() -> Self {
         Self::default()
+    }
+
+    /// The groups under their bases as `base` respells them.
+    pub(crate) fn rebased(self, base: impl Fn(&StableName) -> StableName) -> Self {
+        let mut out = Self::new();
+        for (b, groups) in self.0 {
+            out.0.entry(base(&b)).or_default().extend(groups);
+        }
+        out
     }
 
     /// Records one group of one parent: its `base`, its `members` (the
@@ -186,15 +195,17 @@ fn line_counts(
     line.map(|set| set.len()).into_iter().chain(rest).collect()
 }
 
-/// Whether a union forms every group under `base` over its finished
-/// body rather than by fold step: a face or a seam edge
+/// Whether the union `node` forms every group under `base` over its
+/// finished body rather than by fold step: a face or a seam edge
 /// (`emit_union`'s `name_by_parents`), or a vertex (its
 /// `cite_member_edges`, which names every vertex of the finished body).
-fn rederived(base: &StableName) -> bool {
+fn rederived(node: RecipeNodeId, base: &StableName) -> bool {
     use super::role::{EntityKind, RoleSeg};
     match base.kind {
         EntityKind::Face | EntityKind::Vertex => true,
-        EntityKind::Edge => matches!(base.path.first(), Some(RoleSeg::Seam { .. })),
+        EntityKind::Edge => {
+            base.node == node && matches!(base.path.first(), Some(RoleSeg::Seam { .. }))
+        }
         EntityKind::Body => false,
     }
 }
@@ -334,8 +345,11 @@ impl FragmentGroups {
         let counts = match &self.0 {
             Read::Minted(m) => m.get(base).cloned().unwrap_or_default(),
             Read::Folded {
-                published, by_fold, ..
-            } if rederived(base) && !by_fold.contains(base) => {
+                node,
+                published,
+                by_fold,
+                ..
+            } if rederived(*node, base) && !by_fold.contains(base) => {
                 published.get(base).cloned().unwrap_or_default()
             }
             Read::Folded { node, steps, .. } => {
@@ -343,7 +357,8 @@ impl FragmentGroups {
                 for step in steps.iter().rev() {
                     let mut hit: Option<&Vec<Count>> = None;
                     for (b, counts) in step {
-                        if super::emit_union::collapse_name(*node, b).ok()? != *base {
+                        let b = super::emit_union::collapse_name(*node, b).ok()?;
+                        if super::emit_union::passed_on(*node, &b) != *base {
                             continue;
                         }
                         if hit.is_some() {
@@ -371,13 +386,16 @@ pub(crate) struct Emitted {
     pub(crate) table: Arc<super::NameTable>,
     /// The groups those names were minted from.
     pub(crate) groups: Arc<GroupRecord>,
+    /// What each edge of the A operand came to.
+    pub(crate) edges: EdgeDescent,
 }
 
 impl Emitted {
-    pub(crate) fn new(table: super::NameTable, groups: GroupRecord) -> Self {
+    pub(crate) fn new(table: super::NameTable, groups: GroupRecord, edges: EdgeDescent) -> Self {
         Self {
             table: Arc::new(table),
             groups: Arc::new(groups),
+            edges,
         }
     }
 }

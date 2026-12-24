@@ -2073,6 +2073,7 @@ fn walk<P: crate::program::ProfilePayload>(
                     }
                     body.ok_or(Unwalked::Unread(walls))?
                 }
+                Some(VerbatimEdge::Continued { body }) => body.ok_or(Unwalked::Through(at))?,
                 None => return Err(Unwalked::Through(at)),
             };
             at = operation(doc, at, read)?;

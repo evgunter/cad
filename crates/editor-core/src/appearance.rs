@@ -446,7 +446,7 @@ pub(crate) fn resolve(
                 }
                 continue;
             };
-            match table.lookup(name) {
+            match table.denotes(name) {
                 Some(Entry::Unique(ent)) => {
                     hit = true;
                     let ent = EntityRef {
