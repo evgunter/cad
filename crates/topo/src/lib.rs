@@ -1529,7 +1529,7 @@ pub mod test_support {
     /// constants.
     pub fn offer_key(err: &crate::BooleanError) -> (String, bool) {
         use crate::{BooleanDecision, BooleanError, BooleanErrorKind, SphereQuestion};
-        let decision = decision_key;
+        let decision = BooleanDecision::offer_key;
         let key = match err {
             BooleanError::Escalated { decision: d, .. }
             | BooleanError::CurvedPierceEscalated { decision: d, .. } => decision(*d),
@@ -1569,24 +1569,13 @@ pub mod test_support {
         (key, defect)
     }
 
-    /// A decision's [`offer_key`]: a coincidence's drops what its door
-    /// read of the declaration, and an edge end's which end it is.
-    fn decision_key(d: crate::BooleanDecision) -> String {
-        type D = crate::BooleanDecision;
-        match d {
-            D::Coincidence(which, _) => format!("Coincidence({which:?})"),
-            D::EdgeEnd(_) => "EdgeEnd".to_owned(),
-            other => format!("{other:?}"),
-        }
-    }
-
     /// Whether two [`offer_key`]s name one decision: equal, or a lever
     /// gate and the reading it meters (the gate passing leaves the same
     /// question to that reading), each pair derived from the map the
     /// raisers route by (`LeverArm::reading`).
     pub fn offer_same_decision(a: &str, b: &str) -> bool {
         use crate::{BooleanDecision, DeclarationRead, LeverArm};
-        let key = decision_key;
+        let key = BooleanDecision::offer_key;
         a == b
             || LeverArm::ALL.into_iter().any(|gate| {
                 let (g, r) = (

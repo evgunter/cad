@@ -1347,6 +1347,17 @@ impl MarginQuestion for geom_brep::LocusMargin {
 }
 
 impl BooleanDecision {
+    /// The key [`crate::test_support::offer_key`] gives this decision: a
+    /// coincidence's drops what its door read of the declaration, and an
+    /// edge end's which end it is.
+    pub(crate) fn offer_key(self) -> String {
+        match self {
+            Self::Coincidence(which, _) => format!("Coincidence({which:?})"),
+            Self::EdgeEnd(_) => "EdgeEnd".to_owned(),
+            other => format!("{other:?}"),
+        }
+    }
+
     /// The decision a pierce point's face normal escalated on.
     pub(crate) const fn of_normal(decision: NormalDecision) -> Self {
         match decision {
