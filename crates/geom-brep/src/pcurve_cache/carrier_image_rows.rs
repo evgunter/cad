@@ -2123,6 +2123,7 @@ fn a_run_pressed_on_a_side_is_a_foot_only_where_it_stands_still_there() {
     let run = |distance: f64, along: [Along<f64>; 2], stop: ProjectionStop| SurfaceProjectionRun {
         stop,
         iterations: 3,
+        nearest: false,
         best: Some(SurfaceProjection {
             u: 0.0,
             v: 0.5,
@@ -2227,6 +2228,7 @@ fn a_pressed_run_whose_fall_is_no_number_is_no_foot() {
         let run = SurfaceProjectionRun {
             stop: ProjectionStop::Zero,
             iterations: 3,
+            nearest: false,
             best: Some(SurfaceProjection {
                 u: 0.0,
                 v: 0.5,

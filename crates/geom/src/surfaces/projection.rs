@@ -44,9 +44,29 @@
 //! - **A seam.** A run ends pressed against a side where the foot is past
 //!   it. Where the net's opposite side meets that one there, the surface
 //!   goes on from it, so the run is run again from the opposite side and
-//!   the nearer is kept ([`NurbsSurface::project_across`]). The seeding
-//!   sweep reads a seam at both its sides and keeps the first, so without
-//!   this a point just past a seam's far side has no foot but the seam.
+//!   the nearer is kept ([`NurbsSurface::project_across`]). A run that
+//!   started on a side is run from the opposite one too, wherever it
+//!   ended: at a crease a point beside one side falls into the net from
+//!   both. The seeding sweep reads a seam at both its sides and keeps the
+//!   first, so without this a point just past a seam's far side has no
+//!   foot but the seam.
+//! - **The foot returned is the nearest.** The grid and Newton can miss the
+//!   near branch: at a creased seam, by a collapsed side, where the
+//!   parametrisation's speed changes fast. So [`NurbsSurface::project`] ends
+//!   by asking the all-answers inversion ([`NurbsSurface::invert_within`])
+//!   for the feet no farther than the one it has, takes the nearest and asks
+//!   again, until there is none nearer. The inversion drops a piece of the
+//!   surface only where its control hull is farther off, so a point *on* the
+//!   surface has its foot at itself, wherever it lies, and a point the
+//!   surface comes within some band of has a foot within that band.
+//!
+//!   That is asked where the foot is near beside the net's size
+//!   ([`NEAR_EXTENT`]). Farther off, and round the axis of a thin tube,
+//!   where most of the net stands about as far, it is asked within
+//!   [`NEARER_SHARE`] of the distance, and the foot is the nearest to that
+//!   share. A foot within [`AT_THE_POINT_ULPS`] of the point is not asked
+//!   about. Where the inversion refuses,
+//!   [`SurfaceProjectionRun::nearest`] says that nothing was answered.
 //! - **The residual** is formed locally, on the net translated by
 //!   `−P` (`crate::projection_policy`, "The residual is formed
 //!   locally").
@@ -78,6 +98,26 @@ use crate::projection_policy::{
     Along, Held, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, ProjectionStop, mid, mutant,
 };
 use crate::surfaces::NurbsSurface;
+use crate::surfaces::inversion::INVERT_MAX_CELLS;
+
+/// The share of the distance found within which
+/// [`NurbsSurface::project`] looks for a nearer foot, past
+/// [`NEAR_EXTENT`] (module docs, D9).
+const NEARER_SHARE: f64 = 0.9;
+
+/// The share of the net's extent a foot is near the point within, where the
+/// nearest foot of all is looked for (module docs, D9).
+const NEAR_EXTENT: f64 = 1.0 / 64.0;
+
+/// The most cells the nearest foot of all is looked for in (D9). More
+/// survive only round a point about as far from a long stretch of the net,
+/// as on a thin tube's axis, where [`NEARER_SHARE`] answers in a few.
+const NEAR_CELLS: usize = 1 << 10;
+
+/// How many ulps of the largest coordinate of the point and the net a foot
+/// is at the point within: none nearer is looked for. It says where to stop work, and
+/// decides nothing.
+const AT_THE_POINT_ULPS: f64 = 64.0;
 
 /// The residual along a partial `d`: `d·r/|d|`, or `d·r` itself where
 /// the partial vanishes (a collapsed row), where the distance's
@@ -147,6 +187,12 @@ pub struct SurfaceProjectionRun<T: Real> {
     pub iterations: usize,
     /// The best iterate, at the consumer's scalar.
     pub best: Option<SurfaceProjection<T>>,
+    /// Whether the surface was read for a nearer foot than `best` and holds
+    /// none ([`NurbsSurface::project`], module docs). `false` is no answer:
+    /// a run from one seed doesn't ask, and the reading can refuse. Then
+    /// `best` bounds the point's distance from above and says nothing of
+    /// how far the surface is.
+    pub nearest: bool,
 }
 
 /// The seeding sweep is not a certification door and keeps the sole
@@ -214,11 +260,57 @@ impl<T: Bounds> NurbsSurface<T> {
 
 impl<T: CertifiedBounds> NurbsSurface<T> {
     /// Projects `p` onto the surface: the fixed seeding sweep (module
-    /// docs) followed by [`Self::project_across`] in both channels.
+    /// docs) followed by [`Self::project_across`] in both channels, and
+    /// then the reading that the surface comes no nearer (module docs).
     /// Deterministic bit-for-bit per D9.
     #[must_use]
     pub fn project(&self, p: Point3<T>) -> SurfaceProjectionRun<T> {
-        self.project_across(p, self.project_seed(p), [true; 2]).0
+        let mut run = self.project_across(p, self.project_seed(p), [true; 2]).0;
+        let largest = |q: &Point3<T>| mid(q.x).abs().max(mid(q.y).abs()).max(mid(q.z).abs());
+        let size = self
+            .control()
+            .iter()
+            .map(largest)
+            .fold(largest(&p), f64::max);
+        let from = self.control()[0];
+        let across = |q: &Point3<T>| mid(q.distance(from));
+        let extent = self.control().iter().map(across).fold(0.0, f64::max);
+        while let Some(best) = run.best {
+            let off = mid(best.distance);
+            // bare-rounding: selection — where a foot is at the point to
+            // rounding, no nearer one is looked for; decides nothing.
+            if off <= AT_THE_POINT_ULPS * f64::EPSILON * size {
+                run.nearest = true;
+                break;
+            }
+            let ask = |within: f64, most| {
+                let holds = |b: SurfaceProjection<T>| (mid(b.distance) <= within).then_some(b);
+                self.invert_within_cells(p, within, most, |run| run.best.and_then(holds))
+            };
+            let near = (off <= extent * NEAR_EXTENT).then(|| ask(off, NEAR_CELLS).ok());
+            let Some(found) = near
+                .flatten()
+                .or_else(|| ask(off * NEARER_SHARE, INVERT_MAX_CELLS).ok())
+            else {
+                break;
+            };
+            // Newton's runs from the stretches no foot was read on, too.
+            let whole = found.unsettled.is_empty();
+            let nearer = (found.feet.iter().map(|f| (f.u, f.v)))
+                .chain(found.unsettled)
+                .map(|(u, v)| self.project_from_seed(p, u, v))
+                .filter_map(|run| run.best.map(|b| (mid(b.distance), run)))
+                .filter(|(d, _)| *d < off)
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            match nearer {
+                Some((_, nearer)) if !mutant("nearer-unread") => run = nearer,
+                _ => {
+                    run.nearest = whole;
+                    break;
+                }
+            }
+        }
+        run
     }
 
     /// **[`Self::project_from_seed`], carried on past a seam** (module docs)
@@ -226,9 +318,11 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
     /// coordinate was carried: `-1` from the low side to the high one, `1`
     /// the other way.
     ///
-    /// A side is carried past where the net's point on the opposite one is
-    /// nearer to `p` than the run's iterate, or stands no farther from that
-    /// iterate than `p` does, as on a net that closes. That is a choice of
+    /// The side is the one the run ended on, or else the one it started on.
+    /// It is carried past where the net's point on the opposite one is
+    /// nearer to `p` than the run's iterate, or stands no farther from this
+    /// side's than `p` does from the iterate, as on a net that closes. That
+    /// is a choice of
     /// where to run again and decides nothing: the run kept is the nearer of
     /// two runs on this net. Where neither holds on a net that closes to a
     /// gap, the iterate stands nearer to `p` than the gap, and no foot past
@@ -248,21 +342,24 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                 continue;
             };
             let ((lo, hi), at) = (domains[axis], [here.u, here.v]);
-            let (far, step) = if at[axis] == lo {
-                (hi, -1)
-            } else if at[axis] == hi {
-                (lo, 1)
-            } else {
+            // The side the run ended on, or else the one it started on.
+            let from = [u, v][axis].clamp(lo, hi);
+            let on = [at[axis], from].into_iter().find(|&k| k == lo || k == hi);
+            let Some(near) = on.filter(|&k| k == at[axis] || !mutant("ends-only")) else {
                 continue;
             };
-            let mut start = at;
-            start[axis] = far;
-            let Some(side) = self.iterate_at(self, p, (domains[0], domains[1]), start.into())
-            else {
+            let (far, step) = if near == lo { (hi, -1) } else { (lo, 1) };
+            let on_side = |k: f64| {
+                let mut to = at;
+                to[axis] = k;
+                let side = self.iterate_at(self, p, (domains[0], domains[1]), to.into());
+                side.map(|side| (to, side))
+            };
+            let (Some((_, left)), Some((start, side))) = (on_side(near), on_side(far)) else {
                 continue;
             };
             let off = mid(here.distance);
-            let meets = mid(side.foot.distance(here.foot)) <= off;
+            let meets = mid(side.foot.distance(left.foot)) <= off;
             if !(meets || mid(side.distance) < off) || mutant("stop-at-the-seam") {
                 continue;
             }
@@ -272,7 +369,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             // reaches this side again walked the whole domain.
             let nearer = there.best.is_some_and(|there| {
                 let to = [there.u, there.v][axis];
-                to != at[axis] && !(meets && to == far) && mid(there.distance) < off
+                to != near && !(meets && to == far) && mid(there.distance) < off
             });
             if nearer {
                 run = there;
@@ -406,6 +503,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             best: held
                 .least()
                 .and_then(|at| self.iterate_at(&local, from, (du_dom, dv_dom), at)),
+            nearest: false,
         }
     }
 

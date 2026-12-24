@@ -15,8 +15,7 @@
 //! - **Discarded.** A cell whose control hull is farther from the point
 //!   than the radius holds no point of the surface within it: a rational
 //!   piece with positive weights lies in the hull of its control points,
-//!   and the distance to the hull's box is bounded below by its largest
-//!   gap along an axis, read outward. A block of knot cells is discarded
+//!   and the distance to the hull's box is read downward. A block of knot cells is discarded
 //!   whole on the box of the control points active over it, before any
 //!   of its cells is restricted.
 //! - **Proved empty.** A cell over which one chart partial of the squared
@@ -220,18 +219,16 @@ enum Held {
     Cell(Cut, Cut, u32),
 }
 
-/// The largest gap along an axis between `p` and the box `[lo, hi]`,
-/// read downward: a lower bound on the distance from `p` to the box,
-/// zero along an axis `p` does not certify on.
+/// The distance between `p` and the box `[lo, hi]`, read downward: a lower
+/// bound on the distance from `p` to anything in the box, an axis `p` does
+/// not certify on read as no gap.
 fn gap(p: [Interval; 3], lo: [f64; 3], hi: [f64; 3]) -> f64 {
-    (0..3)
-        .map(|k| {
-            let least = |x: Interval| x.ends().map_or(0.0, Ends::lo);
-            let below = least(point(lo[k]) - p[k]);
-            let above = least(p[k] - point(hi[k]));
-            below.max(above).max(0.0)
-        })
-        .fold(0.0, f64::max)
+    let least = |x: Interval| x.ends().map_or(0.0, Ends::lo);
+    let along = |k: usize| {
+        let (below, above) = (least(point(lo[k]) - p[k]), least(p[k] - point(hi[k])));
+        point(below.max(above).max(0.0))
+    };
+    least(norm_sq(&[along(0), along(1), along(2)]).sqrt()).max(0.0)
 }
 
 /// The box of enclosed points: its lower and upper corners, `None`
@@ -429,11 +426,22 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
     /// [`SurfaceInversionRefusal`]: a radius that is no finite positive
     /// length, a point or a net that is not finite, or more surviving
     /// cells than [`INVERT_MAX_CELLS`].
-    #[allow(clippy::too_many_lines)]
     pub fn invert_within(
         &self,
         p: Point3<T>,
         radius: f64,
+        foot: impl Fn(SurfaceProjectionRun<T>) -> Option<SurfaceProjection<T>>,
+    ) -> Result<SurfaceInversion<T>, SurfaceInversionRefusal> {
+        self.invert_within_cells(p, radius, INVERT_MAX_CELLS, foot)
+    }
+
+    /// [`Self::invert_within`], refused past `most` cells.
+    #[allow(clippy::too_many_lines)]
+    pub(crate) fn invert_within_cells(
+        &self,
+        p: Point3<T>,
+        radius: f64,
+        most: usize,
         foot: impl Fn(SurfaceProjectionRun<T>) -> Option<SurfaceProjection<T>>,
     ) -> Result<SurfaceInversion<T>, SurfaceInversionRefusal> {
         if !(radius.is_finite() && radius > 0.0) {
@@ -501,7 +509,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                         continue;
                     }
                     cells += 1;
-                    if cells > INVERT_MAX_CELLS {
+                    if cells > most {
                         return Err(SurfaceInversionRefusal::Budget { cells });
                     }
                     // The far half first, so the near one is read next
@@ -538,7 +546,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                 continue;
             }
             cells += 1;
-            if cells > INVERT_MAX_CELLS {
+            if cells > most {
                 return Err(SurfaceInversionRefusal::Budget { cells });
             }
             let rectangle = [cu.a, cu.b, cv.a, cv.b];

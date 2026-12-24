@@ -628,6 +628,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         let run = geom::SurfaceProjectionRun {
             stop: run.stop,
             iterations: run.iterations,
+            nearest: run.nearest,
             best: run.best.map(|b| geom::SurfaceProjection {
                 u: b.u,
                 v: b.v,

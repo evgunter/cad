@@ -3204,6 +3204,7 @@ not (
   (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_with_a_gap_reaches_its_overlap)) |
   (binary_id(geom::all) & test(=r2_turn_probes::turn_defect_speeds_bound_the_speed_on_the_true_defect_at_f64_and_interval)) |
   (binary_id(geom::all) & test(=curves_anchored_resolution::a_point_near_the_anchor_holds_at_the_arcs_scale)) |
+  (binary_id(geom::all) & (test(=surfaces_m5_pr7_surface_projection::a_projection_says_whether_its_foot_is_the_nearest) | test(=surfaces_m5_pr7_surface_projection::a_point_beside_a_creased_seam_has_its_foot_on_the_nearer_branch) | test(=surfaces_m5_pr7_surface_projection::a_point_of_a_wall_has_its_foot_at_itself))) |
   (binary_id(sweep::all) & test(=curved_mergedoor::floating_and_mid_bore_pegs_ship_honest_with_their_period_closures)) |
   (binary_id(sweep::all) & test(=fillet_h7_transverse_cap::an_oblique_cap_cuts_the_ruled_band_off_in_an_ellipse)) |
   (binary_id(geom-brep) & test(=props::quad::trimmed::tests::the_quotients_box_reads_enclose_the_chart)) |

@@ -326,9 +326,10 @@ fn opaques(profile: &geom_core::sym::profile::SymProfile) -> u64 {
 /// the session profile counts at the session's end. The sweep mints one
 /// per `u` row and one per sample; each Newton pass mints two for its
 /// jet, one pass a step, and the best iterate two more where it is read
-/// at the end. A run pressed against a side reads the net's point on the
-/// opposite side, two more, and is run again only where the two sides meet
-/// or that one is nearer, which the bump's are not. The step is a length
+/// at the end. A run pressed against a side reads the net's points on that
+/// side and on the opposite one, two more each. It is run again from there
+/// where the point is no nearer than the two sides are to each other, one
+/// unit on the bump: from `4` past a side and not from `0.4`. The step is a length
 /// decided at `f64` and mints none.
 #[test]
 fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
@@ -355,20 +356,27 @@ fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
         n + n * n,
         "the bump is one window: one unknown per u row and one per sample"
     );
-    for (label, q, passes_past_steps) in [
-        ("crown foot", (0.5, 0.5, 2.0), 1),
-        ("clamped edge", (-0.4, 0.5, 0.0), 2),
+    for (label, q, sides_read, rerun_from) in [
+        ("crown foot", (0.5, 0.5, 2.0), 0, None),
+        ("past a side", (-0.4, 0.5, 0.0), 2, None),
+        ("far past it", (-4.0, 0.5, 0.0), 2, Some((1.0, 0.5))),
     ] {
         start_profile();
-        let (iterations, _) = with_session(budget, || {
+        let (steps, _) = with_session(budget, || {
             let s = bump_patch().fixture_at(S::from_f64);
-            s.project(point(q)).iterations
+            let q = point(q);
+            let seed = s.project_seed(q);
+            s.project_across(q, seed, [true; 2]).0.iterations
         });
         let atoms = opaques(&take_profile());
-        assert!(iterations > 0, "{label}: the fixture takes a Newton step");
+        assert!(steps > 0, "{label}: the fixture takes a Newton step");
+        let rerun = rerun_from.map_or(0, |(u, v)| {
+            let q = Point3::new(q.0, q.1, q.2);
+            bump_patch().project_from_seed(q, u, v).iterations as u64 + 1
+        });
         assert_eq!(
             atoms,
-            n + n * n + 2 * (iterations as u64 + passes_past_steps),
+            n + n * n + 2 * (steps as u64 + 1 + sides_read + rerun),
             "{label}: the sweep's samples and every pass's jet are unknowns"
         );
     }
@@ -433,10 +441,194 @@ fn a_point_beside_a_seam_has_its_foot_on_either_side_of_it() {
     }
 }
 
-/// **A side that no other closes on is the end of the net**: a point past
-/// it has its foot on it, whatever the run from the opposite side would
-/// reach. *Breaks if* a run is carried past an open side, or the later of
-/// two runs is kept unread.
+/// The ring `points` extruded along `z`, unit weights where `weights` is
+/// empty.
+fn extruded(
+    points: &[(f64, f64)],
+    degree: usize,
+    inner: &[f64],
+    weights: &[f64],
+) -> NurbsSurface<f64> {
+    let ends = |k: f64| vec![k; degree + 1];
+    let knots = [ends(0.0), inner.to_vec(), ends(1.0)].concat();
+    let weight = |i: usize| weights.get(i).copied().unwrap_or(1.0);
+    NurbsSurface::new(
+        KnotVector::clamped(knots, degree).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        points
+            .iter()
+            .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+            .collect(),
+        (0..points.len()).flat_map(|i| [weight(i); 2]).collect(),
+    )
+    .unwrap()
+}
+
+/// A teardrop closed at a crease of `angle` degrees inside, an aerofoil's
+/// trailing edge.
+fn teardrop(angle: f64) -> [(f64, f64); 9] {
+    let (y, x) = (angle.to_radians() / 2.0).sin_cos();
+    [
+        (0.0, 0.0),
+        (x, y),
+        (2.0, 0.8),
+        (3.0, 0.8),
+        (3.6, 0.0),
+        (3.0, -0.8),
+        (2.0, -0.8),
+        (x, -y),
+        (0.0, 0.0),
+    ]
+}
+
+/// The points at `lift` off `wall`'s places in `u`, at the middle of its
+/// height, whose foot is farther than the nearest of 500 places and than
+/// the lift itself, by more than `slack` of it, or on another parameter for
+/// a point of the wall.
+fn missed(wall: &NurbsSurface<f64>, at: &[f64], lifts: &[f64], slack: f64) -> Vec<String> {
+    let places: Vec<_> = (0..=500)
+        .map(|k| wall.eval(f64::from(k) / 500.0, 0.5))
+        .collect();
+    let mut out = Vec::new();
+    for (closed, net) in [("u", wall.clone()), ("v", wall.transposed())] {
+        for (&at, &lift) in at.iter().flat_map(|at| lifts.iter().map(move |l| (at, l))) {
+            let j = wall.ders(at, 0.5);
+            let n = Point3::new(j.du.y, -j.du.x, 0.0) - Point3::origin();
+            let p = j.point + n * (lift / n.norm());
+            let foot = net.project(p).best.unwrap();
+            let u = if closed == "u" { foot.u } else { foot.v };
+            let least = places
+                .iter()
+                .map(|q| q.distance(p))
+                .fold(lift.abs(), f64::min);
+            let off = foot.distance > least * (1.0 + slack) + 1e-14;
+            if off || (lift == 0.0 && (u - at).abs() > 1e-9) {
+                out.push(format!(
+                    "{closed} at {at} off {lift}: {u}, {:e} not {least:e}",
+                    foot.distance
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// The places read beside a seam, on both sides of it.
+fn beside_a_seam() -> Vec<f64> {
+    [1e-3, 0.01, 0.05, 0.1]
+        .into_iter()
+        .flat_map(|off| [off, 1.0 - off])
+        .collect()
+}
+
+/// **At a seam that is a crease the foot is on the nearer branch**, on the
+/// wall and off it, whichever way a run goes from the seam.
+/// *Breaks if* a run that starts on a side and leaves it isn't run from the
+/// opposite one.
+#[test]
+fn a_point_beside_a_creased_seam_has_its_foot_on_the_nearer_branch() {
+    let inner: Vec<f64> = (1..7).map(|k| f64::from(k) / 7.0).collect();
+    for angle in [5.0, 20.0, 80.0] {
+        let wall = extruded(&teardrop(angle), 2, &inner, &[]);
+        let wrong = missed(&wall, &beside_a_seam(), &[0.0, 0.02, -0.02, 0.1, -0.1], 0.0);
+        assert!(wrong.is_empty(), "{angle} degrees:\n{}", wrong.join("\n"));
+    }
+}
+
+/// **A point of a wall has its foot at itself, whatever the wall's
+/// parametrisation**, and one within some band of it a foot as near: at
+/// half, nine tenths and eleven tenths of the run's ε off, and a hundredth
+/// of the wall's size off. Farther, the foot is the nearest to nine
+/// tenths. A cubic wall whose weights and knots change its speed many
+/// times over beside the seam, where Newton steps the wrong way, and a unit
+/// sphere beside the side collapsed at its pole.
+/// *Breaks if* the surface isn't asked for a nearer foot than the first.
+#[test]
+fn a_point_of_a_wall_has_its_foot_at_itself() {
+    let weights = [1.0, 3.0, 0.4, 2.0, 0.7, 5.0, 0.3, 1.0, 1.0];
+    let beside = [0.01, 0.05, 0.95, 0.98, 0.99];
+    let eps = geom_core::Tol::witness().eps();
+    let near = [0.0, 0.5, -0.9, 1.1].map(|share| share * eps);
+    let inner: Vec<f64> = (1..7).map(|k| f64::from(k) / 7.0).collect();
+    let creased = extruded(&teardrop(20.0), 2, &inner, &[]);
+    let wrong = missed(&creased, &beside, &near, 0.0);
+    assert!(wrong.is_empty(), "the creased wall:\n{}", wrong.join("\n"));
+    for angle in [20.0, 180.0] {
+        let wall = extruded(&teardrop(angle), 3, &[0.07, 0.2, 0.55, 0.57, 0.6], &weights);
+        let mut wrong = missed(&wall, &beside, &near, 0.0);
+        wrong.extend(missed(&wall, &beside, &[0.02], 0.0));
+        wrong.extend(missed(&wall, &beside, &[0.1, -0.3], 1.0 / 9.0));
+        assert!(wrong.is_empty(), "{angle} degrees:\n{}", wrong.join("\n"));
+    }
+    let sphere = unit_sphere();
+    for v in [0.013, 0.987] {
+        for u in [0.0, 0.3] {
+            let foot = sphere.project(sphere.eval(u, v)).best.unwrap();
+            assert!(foot.distance < 1e-12, "({u}, {v}): {:e} off", foot.distance);
+        }
+    }
+}
+
+/// **A projection says whether its foot was read for the nearest**: one
+/// near the wall and one on a sphere's centre are; a run from one seed
+/// isn't, and neither is a point too far off for its distance to be a
+/// number. *Breaks if* a reading that refused passes for an answer.
+#[test]
+fn a_projection_says_whether_its_foot_is_the_nearest() {
+    let sphere = unit_sphere();
+    for p in [Point3::new(0.0, 0.3, 0.7), Point3::origin()] {
+        let run = sphere.project(p);
+        let to = (p - Point3::origin()).norm();
+        assert!(run.nearest, "{p:?}");
+        assert!(
+            (run.best.unwrap().distance - (1.0 - to)).abs() < 1e-12,
+            "{p:?}"
+        );
+        assert!(!sphere.project_from_seed(p, 0.1, 0.5).nearest);
+    }
+    assert!(!sphere.project(Point3::new(1e200, 0.0, 0.0)).nearest);
+}
+
+/// The unit sphere: nine points round, five from pole to pole, both rims
+/// collapsed.
+fn unit_sphere() -> NurbsSurface<f64> {
+    let h = 0.5f64.sqrt();
+    let round = [
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (0.0, 1.0),
+        (-1.0, 1.0),
+        (-1.0, 0.0),
+        (-1.0, -1.0),
+        (0.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 0.0),
+    ];
+    let up = [(0.0, -1.0), (1.0, -1.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let weight = |i: usize| if i % 2 == 1 { h } else { 1.0 };
+    let quarters = |n: usize| {
+        let inner = (1..n).flat_map(|k| [k as f64 / n as f64; 2]);
+        let knots = [0.0; 3].into_iter().chain(inner).chain([1.0; 3]).collect();
+        KnotVector::clamped(knots, 2).unwrap()
+    };
+    NurbsSurface::new(
+        quarters(4),
+        quarters(2),
+        round
+            .into_iter()
+            .flat_map(|(x, y)| up.map(|(r, z)| Point3::new(r * x, r * y, z)))
+            .collect(),
+        (0..9)
+            .flat_map(|i| (0..5).map(move |j| weight(i) * weight(j)))
+            .collect(),
+    )
+    .unwrap()
+}
+
+/// **A point past an open side has its foot on it.** A point farther from
+/// the net than the two sides stand from each other is run on from the
+/// opposite side too, and keeps the first run's foot, which is nearer.
+/// *Breaks if* the later of two runs is kept unread.
 #[test]
 fn a_point_past_an_open_side_keeps_its_foot_on_it() {
     let net = bump_patch();
