@@ -204,7 +204,7 @@ use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol};
 
 use super::ops::{DoorInBand, PieceRead, ReadBack, piece_reading};
-use super::refusal_routes::Asked;
+use super::refusal_routes::AskedReading;
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead};
 use crate::Cell;
 use crate::body::Body;
@@ -2327,7 +2327,7 @@ fn carrier_pose<T: geom_brep::ScalarLanes>(
             Ok(Placed::Off)
         }
         Err(PoseRefusal::InBand { diag, .. }) => {
-            Err(Asked::of_lying_pose(diag, surface.kind()).raise())
+            Err(AskedReading::of_lying_pose(diag, surface.kind()).raise())
         }
         Err(PoseRefusal::Meter { rung, .. }) => {
             Ok(off_by_a_point(carrier, (t0, t1), surface, rung, band))
@@ -2974,7 +2974,7 @@ fn spline_floor<T: Decide>(
         Ok((_, Some(foot))) => foot.uv,
         Ok((_, None)) => return Ok(None),
         Err(why @ ContainError::Escalated { .. }) => {
-            return Err(Asked::held(Asked::of_contain(&why)));
+            return Err(AskedReading::held(AskedReading::of_contain(&why)));
         }
         Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
         Err(why) => {
@@ -2989,7 +2989,7 @@ fn spline_floor<T: Decide>(
     match crate::face_normal::spline_outward_normal_at(body, f, uv, p, band) {
         Ok(n) => Ok(Some(n.vec())),
         Err(SplineNormalError::At(why @ NormalAtError::Escalated { .. })) => {
-            Err(Asked::held(Asked::of_normal(&why)))
+            Err(AskedReading::held(AskedReading::of_normal(&why)))
         }
         Err(SplineNormalError::StaleFace) => crate::contain::driver_face_stale(f),
         // The chart was read as a spline above, so the point door's arm
@@ -3983,7 +3983,9 @@ fn on_span<T: geom::StoresFoot>(
         Ok(Some(Hit::End(_)) | None) => Err(outside),
         // A spline's walk that could not run leaves the point unplaced,
         // the refusal `outside` names.
-        Err(refusal) => Err(Asked::of_division_point(&refusal).map_or(outside, Asked::raise)),
+        Err(refusal) => {
+            Err(AskedReading::of_division_point(&refusal).map_or(outside, AskedReading::raise))
+        }
     }
 }
 
@@ -4047,7 +4049,7 @@ fn meet_refused(fault: MeetFault, unread: BooleanError) -> BooleanError {
         MeetKind::Fault { .. } => BooleanError::ClassificationInvariant {
             what: "the meeting reader contradicted itself on two edges' carriers",
         },
-        kind => Asked::of_division(kind).map_or(unread, Asked::raise),
+        kind => AskedReading::of_division(kind).map_or(unread, AskedReading::raise),
     }
 }
 
@@ -4306,7 +4308,7 @@ fn normal_read<T: Real>(
         Ok(Some(n)) => Ok(n.vec()),
         Ok(None) => Err(none()),
         Err(why @ crate::face_normal::NormalAtError::Escalated { .. }) => {
-            Err(Asked::held(Asked::of_normal(&why)))
+            Err(AskedReading::held(AskedReading::of_normal(&why)))
         }
         Err(why) => Err(match why.standing() {
             Ok(_) => unread(),

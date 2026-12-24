@@ -2595,7 +2595,7 @@ fn unglued_corner(
             face,
             other,
         },
-        CornerOn::Tie(on) => refusal_routes::Asked::of_corner_tie(on, band).raise(),
+        CornerOn::Tie(on) => refusal_routes::AskedReading::of_corner_tie(on, band).raise(),
     }
 }
 
@@ -6057,7 +6057,7 @@ impl BooleanError {
         escalation: geom_core::Escalation<D>,
         read: Option<DeclarationRead>,
     ) -> Self {
-        refusal_routes::Asked::of_read(escalation, read).raise()
+        refusal_routes::AskedReading::of_read(escalation, read).raise()
     }
 
     /// The raise of a margin a lower door left undecided, under the one
@@ -6068,7 +6068,7 @@ impl BooleanError {
         margin: M,
         read: DeclarationRead,
     ) -> Self {
-        refusal_routes::Asked::of_margin(margin, read).raise()
+        refusal_routes::AskedReading::of_margin(margin, read).raise()
     }
 
     /// [`Self::with_read`], the read looked up by `read` under the
@@ -6097,7 +6097,7 @@ impl BooleanError {
     /// and otherwise every finding ([`Self::ResultInvalid`]).
     pub(in crate::boolean) fn result_refused(findings: crate::NotFinished) -> Self {
         match findings.census_escalation() {
-            Some(escalation) => refusal_routes::Asked::of_census(escalation).raise(),
+            Some(escalation) => refusal_routes::AskedReading::of_census(escalation).raise(),
             None => Self::ResultInvalid { findings },
         }
     }
@@ -6149,9 +6149,9 @@ impl BooleanError {
     ) -> Self {
         use crate::face_normal::NormalAtError;
         match refusal {
-            NormalAtError::Escalated { .. } => {
-                refusal_routes::Asked::held(refusal_routes::Asked::of_normal(&refusal))
-            }
+            NormalAtError::Escalated { .. } => refusal_routes::AskedReading::held(
+                refusal_routes::AskedReading::of_normal(&refusal),
+            ),
             NormalAtError::OffSurface => Self::ClassificationInvariant {
                 what: "pierce point definitely off the pierced face's surface",
             },
@@ -6446,7 +6446,7 @@ impl BooleanError {
 /// its key's own ([`refusal_routes::OneQuestion`]).
 impl<D: refusal_routes::OneQuestion> From<geom_core::Escalation<D>> for BooleanError {
     fn from(escalation: geom_core::Escalation<D>) -> Self {
-        refusal_routes::Asked::of(escalation).raise()
+        refusal_routes::AskedReading::of(escalation).raise()
     }
 }
 
@@ -10577,7 +10577,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
         // and not the contact.
         TangentVerdict::InBand(in_band) => {
             return Err(Refused(
-                refusal_routes::Asked::of_touch(in_band, read).raise(),
+                refusal_routes::AskedReading::of_touch(in_band, read).raise(),
             ));
         }
         // A pair in the lane whose bound between samples does not reach
@@ -10681,7 +10681,7 @@ fn coaxial_circle_typed<T: geom_brep::ScalarLanes>(
     match coaxial_circle(carriers, reach, band)? {
         Ok(circle) => Ok(circle),
         Err(geom_brep::SectionError::Escalated(margin)) => {
-            Err(refusal_routes::Asked::of_coaxial_circle(margin, read).raise())
+            Err(refusal_routes::AskedReading::of_coaxial_circle(margin, read).raise())
         }
         Err(_) => Err(BooleanError::TangencyUnsupported),
     }
@@ -10906,7 +10906,7 @@ fn rim_unread<T: Real>(
     TangencyFailure::Refused(match unread {
         crate::rim_wedge::RimUnread::InBand(why) => BooleanError::with_read(why, Some(read)),
         crate::rim_wedge::RimUnread::MidpointInBand(margin) => {
-            refusal_routes::Asked::of_rim_midpoint(margin, read).raise()
+            refusal_routes::AskedReading::of_rim_midpoint(margin, read).raise()
         }
         crate::rim_wedge::RimUnread::Unplaced { side, why } => {
             let (operand, face, surface) = side.of(faces);
@@ -10951,7 +10951,7 @@ fn route_rim<T: geom_brep::ScalarLanes>(
 ) -> Result<(), TangencyFailure> {
     use TangencyFailure::{Refused, Unrouted};
     let in_band = |why: geom_brep::WedgeEscalation| {
-        Refused(refusal_routes::Asked::of_rim_wedge(&why, read).raise())
+        Refused(refusal_routes::AskedReading::of_rim_wedge(&why, read).raise())
     };
     match routing.map_err(in_band)? {
         crate::rim_wedge::RimRouting::Seam => {
@@ -11145,7 +11145,9 @@ fn face_unread_refusal(
         FaceUnread::Boundary(
             why @ (BoundaryRefusal::Escalated(_)
             | BoundaryRefusal::Met(MeetKind::Escalated(_) | MeetKind::Touch(_))),
-        ) => refusal_routes::Asked::held(refusal_routes::Asked::of_locus_boundary(&why, read)),
+        ) => refusal_routes::AskedReading::held(refusal_routes::AskedReading::of_locus_boundary(
+            &why, read,
+        )),
     }
 }
 

@@ -993,7 +993,7 @@ pub(super) fn apex_arc<T: Decide>(
         .ray_running(dir, arm, band)
         .map_err(|refused| match refused {
             geom_brep::SiteRefusal::Escalated(margin) => {
-                super::refusal_routes::Asked::of_apex_node(&margin).raise()
+                super::refusal_routes::AskedReading::of_apex_node(&margin).raise()
             }
             geom_brep::SiteRefusal::Desync(what) => desync(what),
             geom_brep::SiteRefusal::Unwalked(_) => desync("a node's ray reading walks no piece"),

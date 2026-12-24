@@ -176,7 +176,7 @@ use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
 use super::fan::FanRead;
-use super::refusal_routes::Asked;
+use super::refusal_routes::AskedReading;
 use super::shell_witness::{Reading, complex_side};
 use super::{
     BooleanDecision, BooleanError, BooleanReduction, Coincide, DeclarationRead, HalfGerm, Operand,
@@ -761,7 +761,7 @@ impl SolidJoin {
 /// the result on its faces, the Boolean's own decision; every other
 /// refusal is the join's.
 fn of_join(refusal: JoinError) -> BooleanError {
-    Asked::of_section_end(&refusal).map_or_else(|| refusal.into(), Asked::raise)
+    AskedReading::of_section_end(&refusal).map_or_else(|| refusal.into(), AskedReading::raise)
 }
 
 impl SolidJoin {
@@ -2079,7 +2079,7 @@ impl<T: Decide> FootSpeed<T> {
 
 /// A join coincidence the band cannot decide.
 fn join_escalate(margin: geom_brep::SiteMargin) -> BooleanError {
-    Asked::of_join_site(&margin).raise()
+    AskedReading::of_join_site(&margin).raise()
 }
 
 /// **Is `cand` nearer than `best` along ONE germ's line?** Both are
@@ -2538,7 +2538,7 @@ fn partners<T: crate::props::AtRestPolicy>(
 /// holds the pair off the value ([`held_off_the_value`]) and the face's
 /// reading is the line pair through the apex, the reading
 /// [`face_pair_straight`] gave the germ a straight locus on. `None`
-/// for every other germ. Asked of a germ inside both faces: one along an
+/// for every other germ. AskedReading of a germ inside both faces: one along an
 /// edge has the edge for its locus ([`germ_locus`]).
 fn face_line_pair<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
@@ -3474,8 +3474,12 @@ pub(super) fn section_unbuilt(
     match why {
         // The cylinder pose's parallelism is the axes' own decision, with its
         // lever a turn; no declaration settles either.
-        Uncarried::Section(SectionError::Escalated(margin)) => Asked::of_section(margin).raise(),
-        Uncarried::Carry(CarryError::Escalated(margin)) => Asked::of_section_carry(margin).raise(),
+        Uncarried::Section(SectionError::Escalated(margin)) => {
+            AskedReading::of_section(margin).raise()
+        }
+        Uncarried::Carry(CarryError::Escalated(margin)) => {
+            AskedReading::of_section_carry(margin).raise()
+        }
         Uncarried::Section(e) => unbuilt(SectionUnbuilt::Refused(e.clone())),
         Uncarried::Carry(CarryError::Desync(what)) => BooleanError::JoinDesync { what },
         Uncarried::Carry(CarryError::Refused(refusal)) => {
@@ -3680,7 +3684,7 @@ pub(super) fn faces_section_unbuilt<T: geom_core::Real>(
 /// ([`carried_site_refusal`]).
 pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
     match e {
-        geom_brep::SiteRefusal::Escalated(margin) => Asked::of_section_site(&margin).raise(),
+        geom_brep::SiteRefusal::Escalated(margin) => AskedReading::of_section_site(&margin).raise(),
         geom_brep::SiteRefusal::Desync(what) => BooleanError::JoinDesync { what },
         geom_brep::SiteRefusal::Unwalked(why) => JoinError::SectionUnwalked(why).into(),
     }
@@ -3778,7 +3782,7 @@ pub(super) fn carried_site_refusal<'s, T: crate::props::AtRestPolicy>(
                     diag: margin.reading(),
                 }
                 .into(),
-                _ => Asked::of_section_site(&margin).raise(),
+                _ => AskedReading::of_section_site(&margin).raise(),
             }
         }
         e => site_refusal(e),
@@ -4603,13 +4607,14 @@ fn ring_run_turn<T: crate::props::AtRestPolicy>(
             )?
         }
     };
-    match wound.map_err(|margin| Asked::of_ring_run(&margin).raise())? {
+    match wound.map_err(|margin| AskedReading::of_ring_run(&margin).raise())? {
         Sign::Positive => Ok(RunTurn::Encloses { ccw: true }),
         Sign::Negative => Ok(RunTurn::Encloses { ccw: false }),
         Sign::Zero => {
             if let Some(corners) = corners
-                && corners_on_chord(body, &corners, run_ends(body, run)?, band)
-                    .map_err(|undecided| Asked::held(Asked::of_run_corner(undecided)))?
+                && corners_on_chord(body, &corners, run_ends(body, run)?, band).map_err(
+                    |undecided| AskedReading::held(AskedReading::of_run_corner(undecided)),
+                )?
             {
                 return Ok(RunTurn::FoldsBack);
             }
@@ -5117,7 +5122,7 @@ fn ccw_by_tie<T: crate::props::AtRestPolicy>(
 
 /// **Whether every one of a run's `corners` stands on the chord that
 /// closes `h1 → h2`**: its distance from the segment between the run's two
-/// ends decided Zero ([`GermJoinUnraisedRead::RunCornerOnChord`]). Asked only of a run
+/// ends decided Zero ([`GermJoinUnraisedRead::RunCornerOnChord`]). AskedReading only of a run
 /// of straight edges whose turn is not read ([`ring_run_turn`]), and what
 /// tells the two kinds of those apart. Distance from a segment is convex,
 /// so an edge whose two ends stand within ε of the chord stands within ε

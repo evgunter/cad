@@ -2111,8 +2111,8 @@ fn ring_struts<T: Decide>(
                 })
             }
             Err(why @ geom_brep::TiedGermsError::Lever(_)) => {
-                Err(super::refusal_routes::Asked::held(
-                    super::refusal_routes::Asked::of_tied_germs(&why),
+                Err(super::refusal_routes::AskedReading::held(
+                    super::refusal_routes::AskedReading::of_tied_germs(&why),
                 ))
             }
         }
@@ -4208,7 +4208,7 @@ fn unglued_flat_sector<T: Decide>(
 /// The refusal of a conic bound whose bend read no side
 /// ([`EntryTie::Bend`]), as the entry loop held it.
 const fn bend_refusal(diag: geom_core::Indeterminate) -> BooleanError {
-    super::refusal_routes::Asked::of_conic_bend(diag).raise()
+    super::refusal_routes::AskedReading::of_conic_bend(diag).raise()
 }
 
 /// On-edge resolution (module docs; the deliberate divergence), after
@@ -4373,9 +4373,9 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
         s.arm,
     )
     .map_err(|fault| match fault {
-        ApexRulingFault::Escalated(_) => {
-            super::refusal_routes::Asked::held(super::refusal_routes::Asked::of_apex_ruling(&fault))
-        }
+        ApexRulingFault::Escalated(_) => super::refusal_routes::AskedReading::held(
+            super::refusal_routes::AskedReading::of_apex_ruling(&fault),
+        ),
         ApexRulingFault::Disagrees(reading) => BooleanError::ApexSection {
             operand,
             face: s.face,

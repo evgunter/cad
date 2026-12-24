@@ -520,8 +520,10 @@ fn plane_fan<T: geom_brep::ScalarLanes>(
             | geom_brep::PlaneConeSection::OpenConic(_),
         ) => return Ok(Meeting::Rays(Vec::new())),
         Err(section) => {
-            return Err(super::refusal_routes::Asked::of_apex_section(&section)
-                .map_or_else(|| BooleanError::from(section), |asked| asked.raise()));
+            return Err(
+                super::refusal_routes::AskedReading::of_apex_section(&section)
+                    .map_or_else(|| BooleanError::from(section), |asked| asked.raise()),
+            );
         }
     };
     let mut rays = Vec::with_capacity(2);
