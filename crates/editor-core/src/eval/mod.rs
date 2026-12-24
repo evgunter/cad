@@ -35,6 +35,8 @@ pub(crate) mod parts;
 use crate::say;
 use crate::sentence;
 pub use parts::PartFault;
+mod kept;
+mod resident;
 mod results;
 pub(crate) mod schedule;
 mod site;
@@ -61,7 +63,9 @@ pub use class::NodeErrorClass;
 pub use counters::EvalCounters;
 pub(crate) use framed::{Frame, GraftIn};
 pub use framed::{Framed, Held};
+pub use kept::RunOf;
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
+pub use resident::KeptResults;
 pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 pub(crate) use topo::Seat;
 use underway::Left;
@@ -4264,8 +4268,23 @@ impl Epoch {
 /// A `parallel` request that runs as the serial walk (a symbolic
 /// session or shape report installed, [`EvalOptions::parallel`]) is
 /// checked between nodes.
-#[derive(Debug, Clone, Default)]
-pub struct CancelToken(Arc<AtomicBool>);
+#[derive(Clone, Default)]
+pub struct CancelToken(Arc<Canceling>);
+
+#[derive(Default)]
+struct Canceling {
+    canceled: AtomicBool,
+    /// Who waits, to be told ([`CancelToken::wakes`]).
+    waiting: std::sync::Mutex<Vec<std::sync::Weak<dyn kept::Wake>>>,
+}
+
+impl core::fmt::Debug for CancelToken {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_tuple("CancelToken")
+            .field(&self.is_canceled())
+            .finish()
+    }
+}
 
 impl CancelToken {
     /// A fresh, un-canceled token.
@@ -4275,12 +4294,29 @@ impl CancelToken {
 
     /// Requests cancelation (any thread, any time).
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::Relaxed);
+        // Set before anyone is told, so that whoever wakes sees it.
+        self.0.canceled.store(true, Ordering::SeqCst);
+        let waiting = std::mem::take(&mut *self.waiting());
+        for wake in waiting.iter().filter_map(std::sync::Weak::upgrade) {
+            wake.wake();
+        }
     }
 
     /// Whether cancelation has been requested.
     pub fn is_canceled(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        self.0.canceled.load(Ordering::SeqCst)
+    }
+
+    fn waiting(&self) -> std::sync::MutexGuard<'_, Vec<std::sync::Weak<dyn kept::Wake>>> {
+        (self.0.waiting.lock()).unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// `wake` is called when cancelation is requested, as long as something
+    /// else holds it.
+    fn wakes(&self, wake: Arc<dyn kept::Wake>) {
+        let mut waiting = self.waiting();
+        waiting.retain(|wake| wake.strong_count() > 0);
+        waiting.push(Arc::downgrade(&wake));
     }
 }
 
@@ -6031,6 +6067,9 @@ pub(crate) enum Memo<'a, T: topo::AtRestPolicy + Decide, R> {
     Held(&'a R, Option<&'a R>),
     /// A drive's store, at this leaf's box.
     Store(&'a store::NodeStore<T>, &'a crate::analysis::ParamBox),
+    /// The document's kept results, and what wakes the step that asks
+    /// ([`resident`]).
+    Kept(&'a resident::Over<T>, &'a Arc<dyn kept::Wake>),
 }
 
 impl<T: topo::AtRestPolicy + Decide, R> Clone for Memo<'_, T, R> {
@@ -6064,7 +6103,7 @@ impl<'a, T: topo::AtRestPolicy + Decide, R> Memo<'a, T, R> {
     fn each(self) -> impl Iterator<Item = &'a R> {
         match self {
             Self::Held(newer, older) => Some(newer).into_iter().chain(older),
-            Self::None | Self::Store(..) => None.into_iter().chain(None),
+            Self::None | Self::Store(..) | Self::Kept(..) => None.into_iter().chain(None),
         }
     }
 }
@@ -6076,7 +6115,8 @@ impl<'a, T: topo::AtRestPolicy + Decide> Prior<'a, T> {
 
     fn seat(&self) -> Option<PriorSeat> {
         match self {
-            Self::None => None,
+            // The kept results are asked as the run begins over them.
+            Self::None | Self::Kept(..) => None,
             Self::Held(prior, _) => Some(prior.seat),
             Self::Store(store, _) => Some(*store.seat()),
         }
@@ -6088,6 +6128,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> Prior<'a, T> {
     fn parts(&self) -> Option<&'a parts::Carried<T>> {
         match self {
             Self::Held(prior, _) => Some(prior.parts()),
+            Self::Kept(over, _) => Some(over.charges()),
             Self::None | Self::Store(..) => None,
         }
     }
@@ -6184,6 +6225,65 @@ where
     T: OwnRecord,
 {
     evaluate_whole(doc, prior, cancel, opts, Some(seen), tol)
+}
+
+/// **[`evaluate_seen`] over a document's kept results** ([`KeptResults`]),
+/// which the run is served from and adds to: `of` says whether the document
+/// is a state to go back to.
+///
+/// **An operation belongs to what it reads, and not to the run that began
+/// it.** A run may begin while an earlier one of the document still goes. It
+/// takes what that one made; it waits for what that one is making, and
+/// starts none of it again; and of each node at most two versions run at
+/// once, the newest beside one that it replaced. So a caller cancels the
+/// run it no longer wants and begins the next at once, on another thread:
+/// the operations that the first had running finish, and what they make is
+/// kept.
+///
+/// # Errors
+///
+/// As [`evaluate`].
+#[allow(clippy::too_many_arguments)] // `evaluate_seen`'s, and what its document is
+pub fn evaluate_kept<T>(
+    doc: &Doc<ProfileProgram>,
+    (kept, of): (&KeptResults<T>, RunOf),
+    cancel: &CancelToken,
+    opts: &EvalOptions,
+    seen: &(dyn Fn(&Underway<T>) + Sync),
+    tol: Tol,
+) -> Result<Evaluation<T>, Underway<T>>
+where
+    T: OwnRecord,
+{
+    counters::evaluation();
+    let (over, unkept) = if geom_core::sym::decisions_are_thread_portable() {
+        match kept.run(doc, opts, of) {
+            Ok(over) => (Some(over), None),
+            Err(refused) => (None, Some(refused)),
+        }
+    } else {
+        (None, None)
+    };
+    // Each step is handed a wake of its own.
+    let nobody: Arc<dyn kept::Wake> = Arc::new(kept::Nobody);
+    let request = Request {
+        prior: over
+            .as_ref()
+            .map_or(Prior::None, |over| Prior::Kept(over, &nobody)),
+        seen: Some(seen),
+        unkept,
+        ..Request::default()
+    };
+    let ran = pinned(
+        doc,
+        opts,
+        evaluate_at_descent(doc, request, cancel, opts, tol),
+        tol,
+    );
+    if let (Ok(_), Some(over)) = (&ran, over) {
+        over.finish();
+    }
+    ran
 }
 
 fn evaluate_whole<T>(
@@ -6437,6 +6537,8 @@ struct Request<'a, T: topo::AtRestPolicy + Decide> {
     record: Option<Result<&'a RecordBinding, &'a RecordMispairing>>,
     pass_two: PassTwo,
     seen: Option<Seen<'a, T>>,
+    /// Why the run is over none of the kept results it was handed.
+    unkept: Option<PriorRefusal>,
 }
 
 impl<T: topo::AtRestPolicy + Decide> Default for Request<'_, T> {
@@ -6448,6 +6550,7 @@ impl<T: topo::AtRestPolicy + Decide> Default for Request<'_, T> {
             record: None,
             pass_two: PassTwo::SkippedAtF64,
             seen: None,
+            unkept: None,
         }
     }
 }
@@ -6477,7 +6580,9 @@ struct Done<T: topo::AtRestPolicy + Decide> {
 
 enum Settles<T: topo::AtRestPolicy + Decide> {
     Part(parts::EnteredPart<T>),
-    Node(Result<NodeStep<T>, Canceled>),
+    Node(Result<NodeStep<T>, Unsettled>),
+    /// A part that another run is building.
+    PartWaits(kept::Working),
 }
 
 /// **The run as its steps go by**: what it shows its caller, and the
@@ -6513,9 +6618,8 @@ impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
         self.show();
     }
 
-    fn settled(&mut self, step: usize, done: Done<T>) -> bool {
-        self.asides.extend(done.aside.map(|aside| (step, aside)));
-        let settled = match (self.steps[step], done.out) {
+    fn ran(&mut self, step: usize, done: Done<T>) -> crew::After {
+        let after = match (self.steps[step], done.out) {
             (Step::Part(part), Settles::Part(entered)) => {
                 let carried = match &entered.row {
                     Ok(Ok(row)) if entered.carried => {
@@ -6528,27 +6632,41 @@ impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
                 match entered.row {
                     Ok(row) => {
                         self.reached.fill(part, self.tol, row);
-                        true
+                        crew::After::Settled
                     }
-                    Err(Canceled) => false,
+                    Err(Canceled) => crew::After::Stopped,
                 }
+            }
+            (Step::Part(part), Settles::PartWaits(on)) => {
+                self.underway.waits(&self.instances[&part], on);
+                crew::After::Aside
             }
             (Step::Node(id), Settles::Node(Ok(node))) => {
                 let result = Arc::new(node.result);
                 self.slots.settle(id, Arc::clone(&result));
                 self.underway.settles(id, result, node.reused, node.written);
-                true
+                crew::After::Settled
             }
-            (Step::Node(id), Settles::Node(Err(Canceled))) => {
+            (Step::Node(id), Settles::Node(Err(Unsettled::Waits(on)))) => {
+                self.underway.waits(&[id], on);
+                crew::After::Aside
+            }
+            (Step::Node(id), Settles::Node(Err(Unsettled::Canceled))) => {
                 self.underway.abandons(id);
-                false
+                crew::After::Stopped
             }
-            (Step::Part(_), Settles::Node(_)) | (Step::Node(_), Settles::Part(_)) => {
+            (Step::Part(_), Settles::Node(_))
+            | (Step::Node(_), Settles::Part(_) | Settles::PartWaits(_)) => {
                 unreachable!("a step hands back what it is")
             }
         };
+        // What a step recorded before it stood aside, it records again when
+        // it runs.
+        if after != crew::After::Aside {
+            self.asides.extend(done.aside.map(|aside| (step, aside)));
+        }
         self.show();
-        settled
+        after
     }
 
     fn stopped(&mut self) {
@@ -6577,6 +6695,7 @@ where
         record,
         pass_two,
         seen,
+        unkept,
     } = request;
     // The memo's own door: a prior is a prior OF a document (DI3), and
     // node ids are minted per document, so an evaluation of another
@@ -6593,7 +6712,7 @@ where
         .and_then(|seat| PriorRefusal::of(doc, &seat, opts))
     {
         Some(refused) => (Prior::None, Some(refused)),
-        None => (prior, None),
+        None => (prior, unkept),
     };
     // The scope this document's nodes mint inside: the caller's, and
     // for an instantiated document its pin under that, because two
@@ -6694,7 +6813,7 @@ where
             Ok(whole) => underway::left(whole),
             Err(stopped) => underway::left(stopped),
         }),
-        Prior::None | Prior::Store(..) => None,
+        Prior::None | Prior::Store(..) | Prior::Kept(..) => None,
     };
     let nominal_ev = ((doc_reads_a_trace(doc) || (asserts_clearance && opts.param_box.is_none()))
         && T::nominal_results(&results::Results::of(&BTreeMap::new()), &env, &nominal_env)
@@ -6860,12 +6979,18 @@ where
     let beside = nominal_ev
         .as_ref()
         .map(|ev| results::Results::of(settled_of(ev)));
+    // A step whose result is kept may be waited for by a run after this one,
+    // so what it searches is not cut short by this one's cancel.
+    let to_the_end = CancelToken::new();
     let op_env = wire::OpEnv {
         #[cfg(any(test, feature = "test-support"))]
         twist: opts.computing_twist,
         boolean_sweep: opts.boolean_sweep,
         allowance: opts.allowance,
-        remedies: opts.remedies.then_some(cancel),
+        remedies: opts.remedies.then_some(match prior {
+            Prior::Kept(..) => &to_the_end,
+            _ => cancel,
+        }),
         parts: &reached,
         lane: wire::LaneEnv {
             params: &env,
@@ -6933,6 +7058,9 @@ where
             .collect(),
         (store.as_ref()).map_or_else(parts::Carried::none, parts::PartStore::charges),
     );
+    if let (Prior::Kept(over, _), Some(store)) = (prior, &store) {
+        over.charged(&store.charges());
+    }
     if admitted.is_err() {
         underway.halts(Halted::Canceled);
     }
@@ -6958,17 +7086,34 @@ where
     // outside its own bracket (its `probe` samples, and anything its
     // bracket did not take) is held until the run ends and spliced in
     // that order.
-    let in_order = seats == 1 && matches!(choice, crew::Choice::Earliest);
-    let run_step = |step: usize| match steps[step] {
+    let in_order =
+        seats == 1 && matches!(choice, crew::Choice::Earliest) && !matches!(prior, Prior::Kept(..));
+    let run_step = |step: usize, prior: Prior<'_, T>| match steps[step] {
         Step::Part(part) => {
             let Some(store) = &store else {
                 unreachable!("a run handed its parts enters none")
             };
-            Settles::Part(store.enter(part, prior.parts(), cancel, tol))
+            let enter = |prior| store.enter(part, prior, cancel, tol);
+            let Prior::Kept(over, wake) = prior else {
+                return Settles::Part(enter(prior.parts()));
+            };
+            match over.part(part, wake) {
+                resident::Answer::Held(row) => Settles::Part(parts::EnteredPart::held(row)),
+                resident::Answer::Wait(on) => Settles::PartWaits(on),
+                resident::Answer::Start(claim) => {
+                    let entered = enter(None);
+                    if let Ok(Ok(row)) = &entered.row {
+                        claim.built(row.clone());
+                    }
+                    Settles::Part(entered)
+                }
+            }
         }
         Step::Node(id) => {
             #[cfg(any(test, feature = "test-support"))]
-            if let Some(before) = opts.rehearsal.as_ref().and_then(|r| r.before.as_ref()) {
+            if let Some(before) = opts.rehearsal.as_ref().and_then(|r| r.before.as_ref())
+                && !matches!(prior, Prior::Kept(..))
+            {
                 before(id);
             }
             let settled = match record.and_then(|r| r.refusal(id)) {
@@ -7008,21 +7153,28 @@ where
             seen,
             tol,
         },
-        |step| {
+        |at| {
+            // A step over the kept results is woken by its own wake.
+            let wake = at.wake();
+            let prior = match prior {
+                Prior::Kept(over, _) => Prior::Kept(over, &wake),
+                prior => prior,
+            };
+            let run_step = || run_step(at.step, prior);
             if in_order {
                 return Done {
-                    out: run_step(step),
+                    out: run_step(),
                     aside: None,
                 };
             }
             let ((out, counted), recorded) =
-                geom_core::k_stats::detached(|| counters::aside(|| run_step(step)));
+                geom_core::k_stats::detached(|| counters::aside(run_step));
             Done {
                 out,
                 aside: Some((recorded, counted)),
             }
         },
-        || cancel.is_canceled(),
+        (|wake| cancel.wakes(wake), || cancel.is_canceled()),
     );
     for (recorded, counted) in walk.asides.into_values() {
         geom_core::k_stats::splice(recorded);
@@ -7030,7 +7182,7 @@ where
     }
     let left = match prior {
         Prior::Held(prior, _) => Some(*prior),
-        Prior::None | Prior::Store(..) => None,
+        Prior::None | Prior::Store(..) | Prior::Kept(..) => None,
     };
     // Appearance resolution (M4 PR 7) is a total post-pass over the
     // result DAG.
@@ -7492,7 +7644,7 @@ fn eval_any<T>(
     cancel: &CancelToken,
     (op_env, beside): (&wire::OpEnv<'_, T>, Option<&results::Results<'_, f64>>),
     tol: Tol,
-) -> Result<NodeStep<T>, Canceled>
+) -> Result<NodeStep<T>, Unsettled>
 where
     T: EvalScalar,
 {
@@ -7512,7 +7664,7 @@ where
                     .is_none_or(|part| op_env.parts.carried_from(p.parts(), &part, tol))
             })
             .map(|p| p.remembered(id)),
-        Prior::None | Prior::Store(..) => None,
+        Prior::None | Prior::Store(..) | Prior::Kept(..) => None,
     }
     .into_iter()
     .flatten();
@@ -7540,6 +7692,7 @@ where
             NodePrior::Store(store, box_),
             FamilyPrior::Store(store, box_),
         ),
+        Prior::Kept(over, wake) => (NodePrior::Kept(over, wake), FamilyPrior::Kept(over, wake)),
     };
     let step = match chains.get(&id) {
         Some(Chained::Reached(crate::repetition::Reached::TwoBinders(a, b))) => NodeStep {
@@ -7589,10 +7742,10 @@ where
                     // resolves at the nominal lane alone.
                     |env, results, prior, op_env, at| {
                         let member =
-                            eval_node(doc, env, id, results, prior, (op_env, None), at, tol);
+                            eval_node(doc, env, id, results, prior, (op_env, None), at, tol)?;
                         #[cfg(debug_assertions)]
                         own_bodies(id, &member);
-                        member
+                        Ok(member)
                     },
                 )
             });
@@ -7607,16 +7760,15 @@ where
             }
             family
         }
-        _ => eval_node(doc, env, id, results, prior, (op_env, beside), &[], tol),
+        _ => eval_node(doc, env, id, results, prior, (op_env, beside), &[], tol)?,
     };
     // A cancel stops a refused node's search for what builds in its place
     // ([`EvalOptions::remedies`]), and a refusal that says less than the
     // whole search would is no result to keep.
-    if op_env.remedies.is_some()
-        && matches!(step.result, NodeResult::Failed(_))
-        && cancel.is_canceled()
+    if matches!(step.result, NodeResult::Failed(_))
+        && op_env.remedies.is_some_and(CancelToken::is_canceled)
     {
-        return Err(Canceled);
+        return Err(Unsettled::Canceled);
     }
     #[cfg(debug_assertions)]
     own_bodies(id, &step);
@@ -7651,6 +7803,22 @@ fn own_bodies<T: topo::AtRestPolicy + Decide>(id: RecipeNodeId, step: &NodeStep<
 /// says the coincidence door was canceled.
 #[derive(Debug)]
 pub(crate) struct Canceled;
+
+/// **Why a step hands back no result.**
+#[derive(Debug)]
+pub(in crate::eval) enum Unsettled {
+    /// The run was canceled first.
+    Canceled,
+    /// It waits for a step of another run, and is woken when it is worth
+    /// running again ([`resident`]).
+    Waits(kept::Working),
+}
+
+/// What a step that computes a result keeps it in.
+enum Pending<'a, T: topo::AtRestPolicy + Decide> {
+    Store(store::Pending<'a, T>),
+    Kept(resident::Claim<T>),
+}
 
 struct NodeStep<T: topo::AtRestPolicy + Decide> {
     result: NodeResult<T>,
@@ -7743,7 +7911,7 @@ fn eval_node<T>(
     (op_env, beside): (&wire::OpEnv<'_, T>, Option<&results::Results<'_, f64>>),
     at: &[(crate::VarId, i64)],
     tol: Tol,
-) -> NodeStep<T>
+) -> Result<NodeStep<T>, Unsettled>
 where
     T: EvalScalar,
 {
@@ -7771,17 +7939,19 @@ where
             tol,
         )
     });
+    let step = step?;
     let record = match &part {
         Some(part) => geom_core::sym::NodeRecord::gather([&**part, &record]),
         None => record,
     };
     let step = recorded(id, step, record);
-    // A result this leaf computed for the drive's store goes there with
-    // its record (`store::Pending::settle`).
-    if let Some(pending) = claim {
-        pending.settle(&step.result);
+    // A result this step computed for a store goes there with its record.
+    match claim {
+        Some(Pending::Store(pending)) => pending.settle(&step.result),
+        Some(Pending::Kept(claim)) => claim.settle(&step.result),
+        None => {}
     }
-    step
+    Ok(step)
 }
 
 /// **A family its run has just built**, to write its record on: nothing
@@ -7925,9 +8095,9 @@ fn eval_node_in<'a, T>(
     prior: NodePrior<'a, T>,
     (op_env, beside): (&wire::OpEnv<'_, T>, Option<&results::Results<'_, f64>>),
     at: &[(crate::VarId, i64)],
-    claim: &mut Option<store::Pending<'a, T>>,
+    claim: &mut Option<Pending<'a, T>>,
     tol: Tol,
-) -> NodeStep<T>
+) -> Result<NodeStep<T>, Unsettled>
 where
     T: EvalScalar,
 {
@@ -7951,7 +8121,7 @@ where
                   kind: NodeErrorKind,
                   written: Option<Arc<WrittenLoops>>| {
         let recorded = bracket.finish();
-        NodeStep {
+        Ok(NodeStep {
             result: NodeResult::Failed(NodeError {
                 node: id,
                 kind,
@@ -7963,7 +8133,7 @@ where
             }),
             reused: false,
             written,
-        }
+        })
     };
     let fail =
         |bracket: geom_core::k_stats::Bracket, kind: NodeErrorKind| failed(bracket, kind, None);
@@ -8004,11 +8174,11 @@ where
             return fail(bracket, NodeErrorKind::MissingInput { input });
         }
         Err(NodeStanding::Failed { node: through } | NodeStanding::Poisoned { through, .. }) => {
-            return NodeStep {
+            return Ok(NodeStep {
                 result: NodeResult::Poisoned { through },
                 reused: false,
                 written: None,
-            };
+            });
         }
         Err(NodeStanding::Members { .. }) => {
             unreachable!("`stand_in` reads a family as what stands")
@@ -8347,20 +8517,21 @@ where
     // `prior` is of THIS document: `evaluate_at_descent` drops a
     // foreign one before the schedule is built (DI3), so this lookup
     // cannot serve a coincidental id collision from another document.
+    let stood = |v: &NodeValue<T>| match (&input, rebuild_read(v)) {
+        (wire::OpInput::Clearance { .. }, Some(hold)) => match hold {
+            crate::clearance::RebuildHold::Stood(read) => op_env
+                .lane
+                .witness
+                .is_some_and(|w| w.read(read.sides).as_ref() == Some(read)),
+            crate::clearance::RebuildHold::Unkeyed => false,
+        },
+        _ => true,
+    };
     let held = match prior {
         NodePrior::None => None,
         NodePrior::Held(..) => prior
             .each()
-            .filter(|v| match (&input, rebuild_read(v)) {
-                (wire::OpInput::Clearance { .. }, Some(hold)) => match hold {
-                    crate::clearance::RebuildHold::Stood(read) => op_env
-                        .lane
-                        .witness
-                        .is_some_and(|w| w.read(read.sides).as_ref() == Some(read)),
-                    crate::clearance::RebuildHold::Unkeyed => false,
-                },
-                _ => true,
-            })
+            .filter(|v| stood(v))
             .find(|v| v.content_key == content_key && v.naming_key == naming_key)
             .map(|v| NodeResult::Ok(v.clone())),
         // A reader of a door's census is built in every leaf
@@ -8376,10 +8547,23 @@ where
         NodePrior::Store(store, box_) => match store.take(id, content_key, naming_key, box_) {
             store::Taken::Held(result) => Some(result),
             store::Taken::Pending(pending) => {
-                *claim = Some(pending);
+                *claim = Some(Pending::Store(pending));
                 None
             }
         },
+        NodePrior::Kept(over, wake) => {
+            let part = parts::instantiated(doc, id)
+                .and_then(|part| op_env.parts.get(&part, tol).ok())
+                .map(|row| row.refused);
+            match over.ask((id, at), (content_key, naming_key), part, stood, wake) {
+                resident::Answer::Held(result) => Some(result),
+                resident::Answer::Start(starts) => {
+                    *claim = Some(Pending::Kept(starts));
+                    None
+                }
+                resident::Answer::Wait(on) => return Err(Unsettled::Waits(on)),
+            }
+        }
     };
     if let Some(result) = held {
         // The profile's f64 precompute ran inside this frame, and the
@@ -8420,11 +8604,11 @@ where
                 )
             }
         }
-        return NodeStep {
+        return Ok(NodeStep {
             result,
             reused: true,
             written: None,
-        };
+        });
     }
 
     // The op's decisions — kernel predicates and N2 discriminators
@@ -8433,7 +8617,7 @@ where
     let op = wire::run_op(id, &input, doc, &reads, &slot_values, op_env, tol);
     let recorded = bracket.finish();
     let escalations = Arc::new(recorded.escalations);
-    match op {
+    Ok(match op {
         Ok(out) => NodeStep {
             result: NodeResult::Ok({
                 out.assert_cites_listed();
@@ -8472,7 +8656,7 @@ where
             reused: false,
             written: None,
         },
-    }
+    })
 }
 
 /// **The content key's structural tags, declared by vocabulary.**

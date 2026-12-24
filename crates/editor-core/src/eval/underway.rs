@@ -507,6 +507,18 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     }
 
     /// `id` was stopped inside its step.
+    /// `ids` wait for a step of another run: one that makes what they are
+    /// owed, so that they are being worked out, or else one that has to end
+    /// before they start.
+    pub(super) fn waits(&mut self, ids: &[RecipeNodeId], on: super::kept::Working) {
+        if on == super::kept::Working::OnOthers {
+            let run = self.progress();
+            for id in ids {
+                run.running.remove(id);
+            }
+        }
+    }
+
     pub(super) fn abandons(&mut self, id: RecipeNodeId) {
         self.progress().running.remove(&id);
     }

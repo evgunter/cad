@@ -311,7 +311,8 @@ impl<'a, T: topo::AtRestPolicy + Decide> Overlay<'a, T> {
 ///
 /// # Errors
 ///
-/// [`super::Canceled`] where `cancel` is set before a member: a family
+/// [`super::Unsettled::Canceled`] where `cancel` is set before a member, and
+/// [`super::Unsettled::Waits`] where one waits for another run: a family
 /// is as large as its counts admit, so it yields to cancelation member
 /// by member as the walk does node by node.
 #[allow(clippy::too_many_arguments)] // eval_node's inputs, and the chain
@@ -330,8 +331,8 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         super::NodePrior<'_, T>,
         &super::wire::OpEnv<'_, T>,
         &[(VarId, i64)],
-    ) -> NodeStep<T>,
-) -> Result<NodeStep<T>, super::Canceled> {
+    ) -> Result<NodeStep<T>, super::Unsettled>,
+) -> Result<NodeStep<T>, super::Unsettled> {
     let refuse = |kind, record: geom_core::k_stats::Recorded| NodeStep {
         result: NodeResult::Failed(NodeError {
             node: id,
@@ -366,7 +367,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
     let mut refused: Option<(NodeErrorKind, _, geom_core::k_stats::Recorded)> = None;
     for member in listed {
         if cancel.is_canceled() {
-            return Err(super::Canceled);
+            return Err(super::Unsettled::Canceled);
         }
         let (value, (member_env, nominal)) = match member {
             Ok(member) => member,
@@ -403,12 +404,13 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         // family by its values, or in the drive's store.
         let prior_member = match prior {
             super::FamilyPrior::Store(store, box_) => super::NodePrior::Store(store, box_),
+            super::FamilyPrior::Kept(over, wake) => super::NodePrior::Kept(over, wake),
             super::FamilyPrior::None | super::FamilyPrior::Held(..) => {
                 let mut held = prior.each().map(|family| family.members.at(&narrow));
                 super::NodePrior::either(held.next().flatten(), held.next().flatten())
             }
         };
-        let step = eval_member(&member_env, &over, prior_member, &member_op_env, &at);
+        let step = eval_member(&member_env, &over, prior_member, &member_op_env, &at)?;
         reused &= step.reused;
         match step.result {
             NodeResult::Ok(value) => {
@@ -495,6 +497,10 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
     let result = match family_value(id, members) {
         Ok(result) => result,
         Err(kind) => return Ok(fail(kind)),
+    };
+    let result = match prior {
+        super::FamilyPrior::Kept(over, _) => over.family(id, keys, result),
+        _ => result,
     };
     Ok(NodeStep {
         result,

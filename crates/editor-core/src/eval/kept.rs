@@ -28,9 +28,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 /// that it replaced.
 const AT_ONCE: usize = 2;
 
-/// Whether a run is of a state that a person can go back to.
+/// **Whether a run is of a state that a person can go back to**: what a
+/// store of results keeps longest ([`super::KeptResults`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum State {
+pub enum RunOf {
     /// One that the history holds.
     Committed,
     /// One on the way to another, as in a drag.
@@ -44,13 +45,22 @@ pub(crate) trait Wake: Send + Sync {
     fn wake(&self);
 }
 
-/// How to weigh a result: what it holds, in the store's units.
-pub(crate) type Weigh<V> = fn(&V) -> usize;
+/// **How to weigh a result**: each thing it holds, by an address that the
+/// results sharing it agree on, and its size. What several results share is
+/// counted once.
+pub(crate) type Weigh<V> = fn(&V) -> Vec<(usize, usize)>;
+
+/// The wake of who waits for nothing.
+pub(crate) struct Nobody;
+
+impl Wake for Nobody {
+    fn wake(&self) {}
+}
 
 struct Version<K, V> {
     key: Arc<K>,
     value: Arc<V>,
-    size: usize,
+    holds: Vec<(usize, usize)>,
     /// The last run that used it.
     used: u64,
     /// The last committed run that did.
@@ -95,7 +105,7 @@ impl<N, K, V> Clone for Kept<N, K, V> {
 pub(crate) struct Run<N: Ord + Clone, K: Eq, V> {
     kept: Kept<N, K, V>,
     at: u64,
-    state: State,
+    state: RunOf,
 }
 
 /// What a run is told of a result it asks for.
@@ -106,7 +116,16 @@ pub(crate) enum Asked<N: Ord + Clone, K: Eq, V> {
     Start(Claim<N, K, V>),
     /// The result is being worked out, or as many older versions of the
     /// node as may be: the asker is woken when one ends, and asks again.
-    Wait,
+    Wait(Working),
+}
+
+/// What an asker that waits is waiting for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Working {
+    /// The very result it asked for.
+    OnIt,
+    /// Older versions of the node, one of which has to end first.
+    OnOthers,
 }
 
 /// **A node being worked out.** Dropped with nothing published (a step
@@ -117,7 +136,7 @@ pub(crate) struct Claim<N: Ord + Clone, K: Eq, V> {
     node: N,
     key: Arc<K>,
     at: u64,
-    state: State,
+    state: RunOf,
 }
 
 impl<N: Ord + Clone, K: Eq, V> Kept<N, K, V> {
@@ -142,7 +161,7 @@ impl<N: Ord + Clone, K: Eq, V> Kept<N, K, V> {
     }
 
     /// Begins a run, which is from now on the newest.
-    pub(crate) fn run(&self, state: State) -> Run<N, K, V> {
+    pub(crate) fn run(&self, state: RunOf) -> Run<N, K, V> {
         let mut store = self.lock();
         store.newest += 1;
         store.before = store.finished;
@@ -155,43 +174,52 @@ impl<N: Ord + Clone, K: Eq, V> Kept<N, K, V> {
 
     /// How much is held.
     pub(crate) fn held(&self) -> usize {
-        self.lock().size()
+        self.lock().holds().values().map(|&(size, _)| size).sum()
     }
 }
 
 impl<N: Ord, K, V> Store<N, K, V> {
-    fn size(&self) -> usize {
-        (self.nodes.values())
-            .flat_map(|node| &node.held)
-            .map(|version| version.size)
-            .sum()
+    /// What is held, each thing with its size and how many hold it.
+    fn holds(&self) -> BTreeMap<usize, (usize, usize)> {
+        let mut all: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+        for version in self.nodes.values().flat_map(|node| &node.held) {
+            for &(at, size) in &version.holds {
+                all.entry(at).or_insert((size, 0)).1 += 1;
+            }
+        }
+        all
     }
 
     /// Drops what goes first until the rest is within the bound, or is what
     /// never goes.
     fn trim(&mut self) {
-        let mut size = self.size();
+        let mut all = self.holds();
+        let mut size: usize = all.values().map(|&(size, _)| size).sum();
         if size <= self.most {
             return;
         }
         let (newest, before) = (self.newest, self.before);
         // What a preview alone used sorts before what a committed run did.
-        let mut going: Vec<(Option<u64>, u64, usize)> = Vec::new();
-        for node in self.nodes.values() {
-            going.extend(
-                (node.held.iter())
-                    .filter(|v| !v.stays(newest, before))
-                    .map(|v| (v.committed, v.used, v.size)),
-            );
-        }
+        let mut going: Vec<(Option<u64>, u64, &[(usize, usize)])> = (self.nodes.values())
+            .flat_map(|node| &node.held)
+            .filter(|v| !v.stays(newest, before))
+            .map(|v| (v.committed, v.used, &*v.holds))
+            .collect();
         going.sort_unstable();
         // Whole runs go: what one run used is used together.
         let mut past = None;
-        for (committed, used, held) in going {
+        for (committed, used, holds) in going {
             if size <= self.most && past != Some((committed, used)) {
                 break;
             }
-            size -= held;
+            for (at, _) in holds {
+                if let Some((of, holders)) = all.get_mut(at) {
+                    *holders -= 1;
+                    if *holders == 0 {
+                        size -= *of;
+                    }
+                }
+            }
             past = Some((committed, used));
         }
         let Some(past) = past else { return };
@@ -204,15 +232,38 @@ impl<N: Ord, K, V> Store<N, K, V> {
     }
 }
 
+impl<K: Eq, V> Node<K, V> {
+    fn empty() -> Self {
+        Self {
+            working: Vec::new(),
+            held: Vec::new(),
+            waiting: Vec::new(),
+        }
+    }
+
+    /// The result under `key` that `serves`, used by the run `at`.
+    fn serve(
+        &mut self,
+        key: &K,
+        serves: impl Fn(&V) -> bool,
+        (at, state): (u64, RunOf),
+    ) -> Option<Arc<V>> {
+        let version = (self.held.iter_mut())
+            .find(|version| *version.key == *key && serves(&version.value))?;
+        version.use_by(at, state);
+        Some(Arc::clone(&version.value))
+    }
+}
+
 impl<K, V> Version<K, V> {
     /// Whether it never goes.
     fn stays(&self, newest: u64, before: Option<u64>) -> bool {
         self.used == newest || (before.is_some() && self.committed >= before)
     }
 
-    fn use_by(&mut self, at: u64, state: State) {
+    fn use_by(&mut self, at: u64, state: RunOf) {
         self.used = self.used.max(at);
-        if state == State::Committed {
+        if state == RunOf::Committed {
             self.committed = self.committed.max(Some(at));
         }
     }
@@ -221,20 +272,29 @@ impl<K, V> Version<K, V> {
 impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
     /// **`node`'s result under `key`**, the step to work it out, or word to
     /// wait, `wake` being called when it is worth asking again.
-    pub(crate) fn ask(&self, node: &N, key: K, wake: &Arc<dyn Wake>) -> Asked<N, K, V> {
+    ///
+    /// `serves` holds a result to what the key leaves out: one it refuses
+    /// is none here, and is worked out for this run beside it.
+    pub(crate) fn ask(
+        &self,
+        node: &N,
+        key: K,
+        serves: impl Fn(&V) -> bool,
+        wake: &Arc<dyn Wake>,
+    ) -> Asked<N, K, V> {
         let mut store = self.kept.lock();
-        let slot = store.nodes.entry(node.clone()).or_insert_with(|| Node {
-            working: Vec::new(),
-            held: Vec::new(),
-            waiting: Vec::new(),
-        });
-        if let Some(version) = slot.held.iter_mut().find(|version| *version.key == key) {
-            version.use_by(self.at, self.state);
-            return Asked::Held(Arc::clone(&version.value));
+        let slot = store.nodes.entry(node.clone()).or_insert_with(Node::empty);
+        if let Some(value) = slot.serve(&key, serves, (self.at, self.state)) {
+            return Asked::Held(value);
         }
-        if slot.working.len() >= AT_ONCE || slot.working.iter().any(|of| **of == key) {
+        let on_it = slot.working.iter().any(|of| **of == key);
+        if on_it || slot.working.len() >= AT_ONCE {
             slot.waiting.push(Arc::clone(wake));
-            return Asked::Wait;
+            return Asked::Wait(if on_it {
+                Working::OnIt
+            } else {
+                Working::OnOthers
+            });
         }
         let key = Arc::new(key);
         slot.working.push(Arc::clone(&key));
@@ -249,10 +309,29 @@ impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
 }
 
 impl<N: Ord + Clone, K: Eq, V> Run<N, K, V> {
+    /// **`node`'s result under `key`, or `made`, held from now on**: for
+    /// what takes no time to make, and so is never waited for.
+    pub(crate) fn or_hold(&self, node: &N, key: K, made: impl FnOnce() -> V) -> Arc<V> {
+        let mut store = self.kept.lock();
+        let slot = store.nodes.entry(node.clone()).or_insert_with(Node::empty);
+        if let Some(value) = slot.serve(&key, |_| true, (self.at, self.state)) {
+            return value;
+        }
+        let value = Arc::new(made());
+        slot.held.push(Version {
+            key: Arc::new(key),
+            holds: (self.kept.weigh)(&value),
+            value: Arc::clone(&value),
+            used: self.at,
+            committed: (self.state == RunOf::Committed).then_some(self.at),
+        });
+        value
+    }
+
     /// The run finished, with nothing left out.
     pub(crate) fn finish(self) {
         let mut store = self.kept.lock();
-        if self.state == State::Committed {
+        if self.state == RunOf::Committed {
             store.finished = store.finished.max(Some(self.at));
         }
         // The run's own drop trims.
@@ -268,15 +347,15 @@ impl<N: Ord + Clone, K: Eq, V> Drop for Run<N, K, V> {
 impl<N: Ord + Clone, K: Eq, V> Claim<N, K, V> {
     /// Holds `value`, which the step made, and wakes who waits.
     pub(crate) fn publish(self, value: Arc<V>) {
-        let size = (self.kept.weigh)(&value);
+        let holds = (self.kept.weigh)(&value);
         let mut store = self.kept.lock();
         if let Some(slot) = store.nodes.get_mut(&self.node) {
             slot.held.push(Version {
                 key: Arc::clone(&self.key),
                 value,
-                size,
+                holds,
                 used: self.at,
-                committed: (self.state == State::Committed).then_some(self.at),
+                committed: (self.state == RunOf::Committed).then_some(self.at),
             });
         }
         // The claim's own drop frees its place and wakes who waits.
@@ -319,7 +398,9 @@ mod tests {
 
     /// A store whose results weigh what they say.
     fn holding(most: usize) -> Store {
-        Kept::holding(most, |&size| size)
+        Kept::holding(most, |size| {
+            vec![(std::ptr::from_ref(size) as usize, *size)]
+        })
     }
 
     fn nobody() -> Arc<dyn Wake> {
@@ -334,13 +415,13 @@ mod tests {
         key: u32,
         size: usize,
     ) -> bool {
-        match run.ask(&node, key, &nobody()) {
+        match run.ask(&node, key, |_| true, &nobody()) {
             Asked::Held(_) => false,
             Asked::Start(claim) => {
                 claim.publish(Arc::new(size));
                 true
             }
-            Asked::Wait => panic!("nothing else is being worked out"),
+            Asked::Wait(_) => panic!("nothing else is being worked out"),
         }
     }
 
@@ -349,18 +430,21 @@ mod tests {
     #[test]
     fn a_result_being_worked_out_is_taken_when_it_comes() {
         let kept = holding(10);
-        let first = kept.run(State::Committed);
-        let Asked::Start(claim) = first.ask(&"cut", 1, &nobody()) else {
+        let first = kept.run(RunOf::Committed);
+        let Asked::Start(claim) = first.ask(&"cut", 1, |_| true, &nobody()) else {
             panic!("nothing holds it")
         };
-        let next = kept.run(State::Committed);
+        let next = kept.run(RunOf::Committed);
         let woken = Arc::new(Woken::default());
         let wake: Arc<dyn Wake> = Arc::clone(&woken) as _;
-        assert!(matches!(next.ask(&"cut", 1, &wake), Asked::Wait));
+        assert!(matches!(
+            next.ask(&"cut", 1, |_| true, &wake),
+            Asked::Wait(_)
+        ));
         assert_eq!(woken.0.load(Ordering::Relaxed), 0);
         claim.publish(Arc::new(3));
         assert_eq!(woken.0.load(Ordering::Relaxed), 1);
-        assert!(matches!(next.ask(&"cut", 1, &wake), Asked::Held(v) if *v == 3));
+        assert!(matches!(next.ask(&"cut", 1, |_| true, &wake), Asked::Held(v) if *v == 3));
     }
 
     /// **Ten edits to what a slow node reads start it three times**: the
@@ -371,31 +455,40 @@ mod tests {
         let kept = holding(100);
         let mut claims = Vec::new();
         for key in 0..10 {
-            let run = kept.run(State::Preview);
-            if let Asked::Start(claim) = run.ask(&"cut", key, &nobody()) {
+            let run = kept.run(RunOf::Preview);
+            if let Asked::Start(claim) = run.ask(&"cut", key, |_| true, &nobody()) {
                 claims.push((key, claim));
             }
         }
         let started: Vec<u32> = claims.iter().map(|(key, _)| *key).collect();
         assert_eq!(started, [0, 1]);
-        let last = kept.run(State::Preview);
-        assert!(matches!(last.ask(&"cut", 9, &nobody()), Asked::Wait));
+        let last = kept.run(RunOf::Preview);
+        assert!(matches!(
+            last.ask(&"cut", 9, |_| true, &nobody()),
+            Asked::Wait(_)
+        ));
         // The later of the two ends first, and the last starts beside the other.
         claims.pop();
         assert!(makes(&last, "cut", 9, 1));
-        assert!(matches!(last.ask(&"cut", 0, &nobody()), Asked::Wait));
+        assert!(matches!(
+            last.ask(&"cut", 0, |_| true, &nobody()),
+            Asked::Wait(_)
+        ));
     }
 
     /// A step that ends with nothing frees its node, and wakes who waits.
     #[test]
     fn a_claim_let_go_is_asked_for_again() {
         let kept = holding(10);
-        let run = kept.run(State::Committed);
-        let claim = run.ask(&"cut", 1, &nobody());
+        let run = kept.run(RunOf::Committed);
+        let claim = run.ask(&"cut", 1, |_| true, &nobody());
         assert!(matches!(claim, Asked::Start(_)));
         let woken = Arc::new(Woken::default());
         let wake: Arc<dyn Wake> = Arc::clone(&woken) as _;
-        assert!(matches!(run.ask(&"cut", 1, &wake), Asked::Wait));
+        assert!(matches!(
+            run.ask(&"cut", 1, |_| true, &wake),
+            Asked::Wait(_)
+        ));
         drop(claim);
         assert_eq!(woken.0.load(Ordering::Relaxed), 1);
         assert!(makes(&run, "cut", 1, 1));
@@ -404,7 +497,7 @@ mod tests {
 
     /// A run that makes or is served `cut` under `key` at `size`, and
     /// finishes; whether it made it.
-    fn whole(kept: &Store, state: State, key: u32, size: usize) -> bool {
+    fn whole(kept: &Store, state: RunOf, key: u32, size: usize) -> bool {
         let run = kept.run(state);
         let made = makes(&run, "cut", key, size);
         run.finish();
@@ -416,14 +509,14 @@ mod tests {
     #[test]
     fn a_drags_previews_go_before_the_state_it_began_from() {
         let kept = holding(5);
-        assert!(whole(&kept, State::Committed, 0, 3));
+        assert!(whole(&kept, RunOf::Committed, 0, 3));
         for key in 1..50 {
-            assert!(whole(&kept, State::Preview, key, 3));
+            assert!(whole(&kept, RunOf::Preview, key, 3));
         }
-        assert!(whole(&kept, State::Committed, 50, 3));
+        assert!(whole(&kept, RunOf::Committed, 50, 3));
         assert_eq!(kept.held(), 6);
-        assert!(!whole(&kept, State::Committed, 0, 3), "undone");
-        assert!(!whole(&kept, State::Committed, 50, 3), "redone");
+        assert!(!whole(&kept, RunOf::Committed, 0, 3), "undone");
+        assert!(!whole(&kept, RunOf::Committed, 50, 3), "redone");
     }
 
     /// Of committed states the oldest goes first, previews before any, and
@@ -432,7 +525,7 @@ mod tests {
     fn the_oldest_committed_state_goes_first() {
         let kept = holding(7);
         for key in 0..5 {
-            for (state, key) in [(State::Committed, key), (State::Preview, 100 + key)] {
+            for (state, key) in [(RunOf::Committed, key), (RunOf::Preview, 100 + key)] {
                 let run = kept.run(state);
                 makes(&run, "stock", 0, 1);
                 assert!(makes(&run, "cut", key, 2));
@@ -440,7 +533,7 @@ mod tests {
             }
         }
         assert_eq!(kept.held(), 7);
-        let run = kept.run(State::Committed);
+        let run = kept.run(RunOf::Committed);
         assert!(!makes(&run, "stock", 0, 1));
         assert!(!makes(&run, "cut", 3, 2), "the fourth of five");
         assert!(makes(&run, "cut", 0, 2), "the first");
@@ -451,11 +544,11 @@ mod tests {
     #[test]
     fn a_run_cut_short_is_no_state_to_go_back_to() {
         let kept = holding(1);
-        assert!(whole(&kept, State::Committed, 0, 100));
+        assert!(whole(&kept, RunOf::Committed, 0, 100));
         for _ in 0..5 {
-            drop(kept.run(State::Committed));
+            drop(kept.run(RunOf::Committed));
         }
-        assert!(!whole(&kept, State::Committed, 0, 100));
+        assert!(!whole(&kept, RunOf::Committed, 0, 100));
     }
 
     /// **What the newest run used never goes**, however large, though an
@@ -463,13 +556,53 @@ mod tests {
     #[test]
     fn what_stands_stays_whatever_it_weighs() {
         let kept = holding(1);
-        let older = kept.run(State::Preview);
+        let older = kept.run(RunOf::Preview);
         assert!(makes(&older, "other", 0, 100));
-        let newest = kept.run(State::Preview);
+        let newest = kept.run(RunOf::Preview);
         assert!(makes(&newest, "cut", 0, 100) && makes(&newest, "copy", 0, 100));
         newest.finish();
         assert_eq!(kept.held(), 200, "the older run's alone went");
         drop(older);
         assert_eq!(kept.held(), 200);
+    }
+
+    /// What two results share is counted once, and goes with the later of
+    /// them.
+    #[test]
+    fn what_results_share_is_counted_once() {
+        let kept: Kept<&str, u32, usize> = Kept::holding(5, |&own| vec![(0, 4), (own, 1)]);
+        let run = kept.run(RunOf::Committed);
+        for (node, own) in [("body", 1), ("copy", 2), ("copy of it", 3)] {
+            run.or_hold(&node, 0, || own);
+        }
+        run.finish();
+        assert_eq!(kept.held(), 7);
+        for key in 1..3 {
+            let run = kept.run(RunOf::Committed);
+            run.or_hold(&"copy", key, || 3 + usize::try_from(key).unwrap());
+            run.finish();
+        }
+        assert_eq!(
+            kept.held(),
+            6,
+            "the body's own part went, and what it shared stays"
+        );
+    }
+
+    /// A result that does not serve is worked out again beside it, and each
+    /// is served where it does.
+    #[test]
+    fn a_result_that_does_not_serve_is_made_again() {
+        let kept = holding(100);
+        let run = kept.run(RunOf::Committed);
+        assert!(makes(&run, "copy", 0, 1));
+        let Asked::Start(claim) = run.ask(&"copy", 0, |&v| v == 2, &nobody()) else {
+            panic!("the one held does not serve")
+        };
+        claim.publish(Arc::new(2));
+        for want in [1, 2] {
+            let asked = run.ask(&"copy", 0, |&v| v == want, &nobody());
+            assert!(matches!(asked, Asked::Held(v) if *v == want));
+        }
     }
 }

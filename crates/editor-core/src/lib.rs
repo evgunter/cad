@@ -148,11 +148,12 @@ pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
     Citing, ContentBits, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters,
     EvalOptions, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult,
-    Framed, Halted, Held, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault, PathPlace, PathSweepRefusal,
-    Piece, Pieces, PoseValue, PriorRun, ProfilePieces, Site, SiteEntry, SiteName, SiteOn,
-    SiteOperand, SplitSide, Stand, StoodBy, Stop, Stopped, Underway, ValuePayload, WrittenLoop,
-    WrittenLoops, WrittenPlace, WrittenUnits, evaluate, evaluate_seen, failure_notation,
+    Framed, Halted, Held, KeptResults, NaryAt, NodeError, NodeErrorClass, NodeErrorKind,
+    NodeRefusal, NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault, PathPlace,
+    PathSweepRefusal, Piece, Pieces, PoseValue, PriorRun, ProfilePieces, RunOf, Site, SiteEntry,
+    SiteName, SiteOn, SiteOperand, SplitSide, Stand, StoodBy, Stop, Stopped, Underway,
+    ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits, evaluate, evaluate_kept,
+    evaluate_seen, failure_notation,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,

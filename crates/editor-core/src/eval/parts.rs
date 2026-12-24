@@ -149,6 +149,16 @@ pub(crate) struct PartValue<T: topo::AtRestPolicy + Decide> {
     pub sym: Arc<geom_core::sym::NodeRecord>,
 }
 
+impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
+    /// **Whether a run at `allowance` may read it in place of building the
+    /// part**: a row holds the nodes the part refused beside its product,
+    /// which may read none of them, so it crosses no allowance that they do
+    /// not.
+    pub(super) fn serves(&self, allowance: geom_core::WorkAllowance) -> bool {
+        !self.refused.refused_any() || super::refusals_hold_at(self.refused.allowance, allowance)
+    }
+}
+
 /// **A part's evaluation, as a build of record**: the nodes it refused
 /// and, for each part it instantiates, the same of that part's, or the
 /// fault its row holds. A dual descent binds each nested run to the
@@ -809,6 +819,17 @@ pub(crate) struct EnteredPart<T: topo::AtRestPolicy + Decide> {
     pub(super) built: super::underway::Built,
 }
 
+impl<T: topo::AtRestPolicy + Decide> EnteredPart<T> {
+    /// A build that was there already.
+    pub(super) fn held(row: PartValue<T>) -> Self {
+        Self {
+            row: Ok(Ok(row)),
+            carried: true,
+            built: Vec::new(),
+        }
+    }
+}
+
 impl<T: super::EvalScalar> PartStore<'_, T> {
     /// **What an instance of `doc_ref` at the top charges**, against
     /// `remaining` of the run's member budget: nothing where the top has
@@ -965,16 +986,9 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                 super::content_pairing(&tree.doc, &value.refused.doc, tol).is_ok()
             })
         };
-        // A row holds the nodes the part refused beside its product, which
-        // may read none of them, so it crosses no allowance that they do
-        // not.
-        let holds = |value: &PartValue<T>| {
-            !value.refused.refused_any()
-                || super::refusals_hold_at(value.refused.allowance, self.allowance)
-        };
         if let Some(value) = prior
             .and_then(|p| p.rows.get(&key))
-            .filter(|value| paired(value) && holds(value))
+            .filter(|value| paired(value) && value.serves(self.allowance))
         {
             return entered(Ok(value.clone()), true);
         }
@@ -1512,6 +1526,11 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
             rows: BTreeMap::new(),
             costs: Costs::new(),
         }
+    }
+
+    /// The charges `ran` knows beside these.
+    pub(super) fn charged(&mut self, ran: &Self) {
+        self.costs.extend(&ran.costs);
     }
 
     /// `row`, for the run after this one.

@@ -23,14 +23,21 @@
 //! caller's pool has `n` threads, the pools of a run have fewer than `3n`
 //! between them, and one long step beside many short ones has a full one.
 //!
-//! The board (what is ready, what is running, and the caller's own
-//! account of the run) is under one lock, which no step runs under.
+//! **A step that would have to wait gives its seat back**
+//! ([`After::Aside`]): it leaves a [`Wake`] with whatever it waits for
+//! ([`Seated::wake`]) and is ready again once that is called.
+//!
+//! The board (what is ready, what is running, what stands aside) is under
+//! one lock, and so is each word to the caller's account of the run; no
+//! step runs under it.
 
 use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use geom_core::k_stats::Spawner;
+
+use super::kept::Wake;
 
 /// The seats a run on this thread may use: as many as the pool it is in
 /// has threads.
@@ -84,11 +91,21 @@ pub(super) trait Account {
     type Done;
     /// `step` starts.
     fn started(&mut self, step: usize);
-    /// `step` is done. `false` where it did not settle, its caller having
-    /// stopped the run while it ran.
-    fn settled(&mut self, step: usize, done: Self::Done) -> bool;
+    /// `step` ran, to the end or not.
+    fn ran(&mut self, step: usize, done: Self::Done) -> After;
     /// No further step starts, with some not started.
     fn stopped(&mut self);
+}
+
+/// What became of a step that ran.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum After {
+    /// It is done, and what reads it may start.
+    Settled,
+    /// It waits for something outside the run, and runs again once woken.
+    Aside,
+    /// It did not settle, its caller having stopped the run while it ran.
+    Stopped,
 }
 
 /// How a free seat chooses among the ready steps.
@@ -101,10 +118,12 @@ pub(super) enum Choice {
     Drawn(u64),
 }
 
-struct Board<A> {
-    account: A,
+struct Board {
     needs: Vec<usize>,
     ready: BTreeSet<usize>,
+    /// The steps to be woken, and those woken before they stood aside.
+    aside: BTreeSet<usize>,
+    woken: BTreeSet<usize>,
     choice: Choice,
     running: usize,
     /// Seats waiting for a step to become ready.
@@ -118,7 +137,7 @@ struct Board<A> {
     panicked: std::thread::Result<()>,
 }
 
-impl<A> Board<A> {
+impl Board {
     /// The widest pool that is free. There is one for every hired seat,
     /// and a seat holds one while its step runs and no longer.
     fn widest(&mut self) -> Option<Pool> {
@@ -149,9 +168,69 @@ impl<A> Board<A> {
     }
 }
 
-struct Crew<'p, A, W, S> {
-    board: Mutex<Board<A>>,
+/// The board, and the bell that is rung as it changes. It outlives the run
+/// where something that a step waited for still holds a [`Wake`].
+struct Desk {
+    board: Mutex<Board>,
     bell: Condvar,
+}
+
+impl Desk {
+    /// The board. A panic under the lock is the account's own; it ends
+    /// the run ([`Crew::sit`]), so nothing is read of a torn board.
+    fn board(&self) -> MutexGuard<'_, Board> {
+        self.board.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A seat that waits asks again whether the run is stopped.
+impl Wake for Desk {
+    fn wake(&self) {
+        drop(self.board());
+        self.bell.notify_all();
+    }
+}
+
+/// The wake of one step.
+struct Call {
+    desk: Arc<Desk>,
+    step: usize,
+}
+
+impl Wake for Call {
+    fn wake(&self) {
+        let mut board = self.desk.board();
+        if board.aside.remove(&self.step) {
+            board.ready.insert(self.step);
+        } else {
+            board.woken.insert(self.step);
+        }
+        drop(board);
+        self.desk.bell.notify_all();
+    }
+}
+
+/// A step as its work is handed it.
+pub(super) struct Seated<'d> {
+    pub(super) step: usize,
+    desk: &'d Arc<Desk>,
+}
+
+impl Seated<'_> {
+    /// What has the step run again, once it stands aside
+    /// ([`After::Aside`]).
+    pub(super) fn wake(&self) -> Arc<dyn Wake> {
+        Arc::new(Call {
+            desk: Arc::clone(self.desk),
+            step: self.step,
+        })
+    }
+}
+
+struct Crew<'p, A, W, S> {
+    desk: Arc<Desk>,
+    /// Locked only with the board.
+    account: Mutex<A>,
     readers: &'p [Vec<usize>],
     seats: usize,
     /// How many threads the caller's pool has.
@@ -163,9 +242,10 @@ struct Crew<'p, A, W, S> {
 
 /// **`plan`'s steps, each run by `work` once every step it reads has
 /// settled**, on up to `seats` threads, and the account they were told
-/// to. `stop` is asked before each step starts; once it answers `true`,
-/// or a step does not settle, the running steps finish and no other
-/// starts.
+/// to. `stop` is asked before each step starts, and by whoever waits for a
+/// step that stands aside, each time the wake that `stops` is handed is
+/// called; once it answers `true`, or a step does not settle, the running
+/// steps finish and no other starts.
 ///
 /// # Panics
 ///
@@ -176,8 +256,8 @@ pub(super) fn run<A>(
     seats: usize,
     choice: Choice,
     account: A,
-    work: impl Fn(usize) -> A::Done + Sync,
-    stop: impl Fn() -> bool + Sync,
+    work: impl Fn(Seated<'_>) -> A::Done + Sync,
+    (stops, stop): (impl FnOnce(Arc<dyn Wake>), impl Fn() -> bool + Sync),
 ) -> A
 where
     A: Account + Send,
@@ -192,11 +272,12 @@ where
         Choice::Drawn(seed) => Choice::Drawn(seed.max(1)),
         choice @ Choice::Earliest => choice,
     };
-    let crew = Crew {
+    let desk = Arc::new(Desk {
         board: Mutex::new(Board {
-            account,
             needs: plan.needs,
             ready,
+            aside: BTreeSet::new(),
+            woken: BTreeSet::new(),
             choice,
             running: 0,
             free: 0,
@@ -206,6 +287,11 @@ where
             panicked: Ok(()),
         }),
         bell: Condvar::new(),
+    });
+    stops(Arc::clone(&desk) as Arc<dyn Wake>);
+    let crew = Crew {
+        desk,
+        account: Mutex::new(account),
         readers: &plan.readers,
         seats,
         threads: rayon::current_num_threads(),
@@ -214,39 +300,46 @@ where
         spawner: Spawner::here(),
     };
     std::thread::scope(|scope| crew.sit(scope, Seat::Caller));
-    let board = crew
-        .board
-        .into_inner()
-        .unwrap_or_else(PoisonError::into_inner);
-    if let Err(panicked) = board.panicked {
+    let mut board = crew.desk.board();
+    board.pools.clear();
+    let panicked = std::mem::replace(&mut board.panicked, Ok(()));
+    drop(board);
+    if let Err(panicked) = panicked {
         resume_unwind(panicked);
     }
-    board.account
+    (crew.account.into_inner()).unwrap_or_else(PoisonError::into_inner)
 }
 
 impl<A, W, S> Crew<'_, A, W, S>
 where
     A: Account + Send,
     A::Done: Send,
-    W: Fn(usize) -> A::Done + Sync,
+    W: Fn(Seated<'_>) -> A::Done + Sync,
     S: Fn() -> bool + Sync,
 {
-    /// The board. A panic under the lock is the account's own; it ends
-    /// the run ([`Self::sit`]), so nothing is read of a torn account.
-    fn board(&self) -> MutexGuard<'_, Board<A>> {
-        self.board.lock().unwrap_or_else(PoisonError::into_inner)
+    /// The account, under the board's lock.
+    fn account(&self, _: &mut MutexGuard<'_, Board>) -> MutexGuard<'_, A> {
+        self.account.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// No further step starts: the pools that nothing runs in are handed
+    /// back at once, since what runs may run for long.
+    fn stopped(&self, board: &mut MutexGuard<'_, Board>) {
+        board.stopped = true;
+        board.pools.clear();
+        self.account(board).stopped();
     }
 
     /// One seat, until nothing is left for it to do. A panic, a step's or
     /// the account's, is the run's, and ends it.
     fn sit<'scope, 'env>(&'env self, scope: &'scope std::thread::Scope<'scope, 'env>, seat: Seat) {
         let served = catch_unwind(AssertUnwindSafe(|| self.serve(scope, seat)));
-        let mut board = self.board();
+        let mut board = self.desk.board();
         if board.panicked.is_ok() {
             board.panicked = served;
         }
         drop(board);
-        self.bell.notify_all();
+        self.desk.bell.notify_all();
     }
 
     fn serve<'scope, 'env>(
@@ -254,17 +347,22 @@ where
         scope: &'scope std::thread::Scope<'scope, 'env>,
         seat: Seat,
     ) {
-        let mut board = self.board();
+        let mut board = self.desk.board();
         loop {
             if board.stopped || board.panicked.is_err() {
                 return;
             }
             if board.ready.is_empty() {
-                if board.running == 0 {
+                if board.running == 0 && board.aside.is_empty() {
+                    return;
+                }
+                if !board.aside.is_empty() && (self.stop)() {
+                    self.stopped(&mut board);
+                    self.desk.bell.notify_all();
                     return;
                 }
                 board.free += 1;
-                board = self
+                board = (self.desk)
                     .bell
                     .wait(board)
                     .unwrap_or_else(PoisonError::into_inner);
@@ -272,15 +370,15 @@ where
                 continue;
             }
             if (self.stop)() {
-                board.stopped = true;
-                board.account.stopped();
+                self.stopped(&mut board);
+                self.desk.bell.notify_all();
                 return;
             }
             let Some(step) = board.take() else {
                 unreachable!("a step is ready")
             };
             board.running += 1;
-            board.account.started(step);
+            self.account(&mut board).started(step);
             let pool = match seat {
                 Seat::Caller => None,
                 Seat::Hired => board.widest(),
@@ -292,25 +390,40 @@ where
             if let Some(hired) = hire {
                 self.hire(scope, hired - 1);
             }
-            let done = match &pool {
-                None => (self.work)(step),
-                Some(pool) => pool.install(|| self.spawner.run(|| (self.work)(step))),
+            let work = || {
+                (self.work)(Seated {
+                    step,
+                    desk: &self.desk,
+                })
             };
-            board = self.board();
-            board.pools.extend(pool);
+            let done = match &pool {
+                None => work(),
+                Some(pool) => pool.install(|| self.spawner.run(work)),
+            };
+            board = self.desk.board();
+            if !board.stopped {
+                board.pools.extend(pool);
+            }
             board.running -= 1;
-            if board.account.settled(step, done) {
-                for &reader in &self.readers[step] {
-                    board.needs[reader] -= 1;
-                    if board.needs[reader] == 0 {
-                        board.ready.insert(reader);
+            let after = self.account(&mut board).ran(step, done);
+            match after {
+                After::Settled => {
+                    for &reader in &self.readers[step] {
+                        board.needs[reader] -= 1;
+                        if board.needs[reader] == 0 {
+                            board.ready.insert(reader);
+                        }
                     }
                 }
-            } else {
-                board.stopped = true;
-                board.account.stopped();
+                After::Aside if board.woken.remove(&step) => {
+                    board.ready.insert(step);
+                }
+                After::Aside => {
+                    board.aside.insert(step);
+                }
+                After::Stopped => self.stopped(&mut board),
             }
-            self.bell.notify_all();
+            self.desk.bell.notify_all();
         }
     }
 
@@ -321,7 +434,7 @@ where
         let Some(pool) = Pool::lent(width(self.threads, nth)) else {
             return;
         };
-        self.board().pools.push(pool);
+        self.desk.board().pools.push(pool);
         let _unstarted = std::thread::Builder::new()
             .name("evaluator".to_owned())
             .spawn_scoped(scope, move || self.sit(scope, Seat::Hired));
@@ -408,8 +521,8 @@ impl Drop for Pool {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use std::sync::Barrier;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::{Arc, Barrier};
 
     /// What the board said, in order: `(step, true)` at its start and
     /// `(step, false)` as it settled.
@@ -424,13 +537,26 @@ mod tests {
         fn started(&mut self, step: usize) {
             self.said.push((step, true));
         }
-        fn settled(&mut self, step: usize, done: bool) -> bool {
+        fn ran(&mut self, step: usize, done: bool) -> After {
             self.said.push((step, false));
-            done
+            if done { After::Settled } else { After::Stopped }
         }
         fn stopped(&mut self) {
             self.stopped = true;
         }
+    }
+
+    /// [`run`], with work that is told its step alone and a stop that rings
+    /// nobody.
+    fn go(
+        plan: Plan,
+        seats: usize,
+        choice: Choice,
+        log: Log,
+        work: impl Fn(usize) -> bool + Sync,
+        stop: impl Fn() -> bool + Sync,
+    ) -> Log {
+        run(plan, seats, choice, log, |at| work(at.step), (drop, stop))
     }
 
     impl Log {
@@ -457,7 +583,7 @@ mod tests {
     /// One seat is the serial walk: each step in order, one at a time.
     #[test]
     fn one_seat_walks_the_steps_in_order() {
-        let log = run(
+        let log = go(
             chains(),
             1,
             Choice::Earliest,
@@ -482,7 +608,7 @@ mod tests {
             }
             true
         };
-        let log = run(chains(), 2, Choice::Earliest, Log::default(), work, || {
+        let log = go(chains(), 2, Choice::Earliest, Log::default(), work, || {
             false
         });
         assert!(log.at(5, true) < log.at(0, false), "{:?}", log.said);
@@ -496,7 +622,7 @@ mod tests {
     fn a_drawn_schedule_starts_no_step_early() {
         for seed in 0..200 {
             let seats = 1 + usize::try_from(seed % 4).unwrap();
-            let log = run(
+            let log = go(
                 chains(),
                 seats,
                 Choice::Drawn(seed),
@@ -524,7 +650,7 @@ mod tests {
             stop.store(step == 1, Ordering::Relaxed);
             true
         };
-        let log = run(chains(), 1, Choice::Earliest, Log::default(), work, || {
+        let log = go(chains(), 1, Choice::Earliest, Log::default(), work, || {
             stop.load(Ordering::Relaxed)
         });
         assert_eq!(log.said, [(0, true), (0, false), (1, true), (1, false)]);
@@ -532,7 +658,7 @@ mod tests {
 
         let ran = AtomicUsize::new(0);
         let count = |_| ran.fetch_add(1, Ordering::Relaxed) < 7;
-        let log = run(chains(), 1, Choice::Earliest, Log::default(), count, || {
+        let log = go(chains(), 1, Choice::Earliest, Log::default(), count, || {
             ran.load(Ordering::Relaxed) == 7
         });
         assert!(!log.stopped);
@@ -542,7 +668,7 @@ mod tests {
     /// it starts.
     #[test]
     fn a_step_that_does_not_settle_stops_the_run() {
-        let log = run(
+        let log = go(
             chains(),
             1,
             Choice::Earliest,
@@ -572,7 +698,7 @@ mod tests {
                 true
             };
             let caught = catch_unwind(AssertUnwindSafe(|| {
-                run(
+                go(
                     chains(),
                     seats,
                     Choice::Earliest,
@@ -606,13 +732,13 @@ mod tests {
                 }
                 true
             };
-            let log = run(chains(), 2, Choice::Earliest, Log::default(), work, || {
+            let log = go(chains(), 2, Choice::Earliest, Log::default(), work, || {
                 false
             });
             log.said.len() == 14
         };
         let log = pool.install(|| {
-            run(chains(), 2, Choice::Earliest, Log::default(), inner, || {
+            go(chains(), 2, Choice::Earliest, Log::default(), inner, || {
                 false
             })
         });
@@ -673,7 +799,7 @@ mod tests {
                 .push((step, rayon::current_num_threads()));
             true
         };
-        pool.install(|| run(plan, 4, Choice::Earliest, Log::default(), work, || false));
+        pool.install(|| go(plan, 4, Choice::Earliest, Log::default(), work, || false));
         let mut widths = widths.into_inner().unwrap();
         widths.sort_unstable();
         let mut first: Vec<usize> = widths[..4].iter().map(|&(_, width)| width).collect();
@@ -701,7 +827,7 @@ mod tests {
             true
         };
         pool.install(|| {
-            run(chains(), 2, Choice::Earliest, Log::default(), work, || {
+            go(chains(), 2, Choice::Earliest, Log::default(), work, || {
                 false
             })
         });
@@ -714,5 +840,117 @@ mod tests {
                 .any(|name| name.starts_with("evaluator-")),
             "{names:?}"
         );
+    }
+
+    /// An account of steps that stand aside where they say so.
+    #[derive(Default)]
+    struct Asides {
+        ran: Vec<(usize, After)>,
+        stopped: bool,
+    }
+
+    impl Account for Asides {
+        type Done = After;
+        fn started(&mut self, _: usize) {}
+        fn ran(&mut self, step: usize, done: After) -> After {
+            self.ran.push((step, done));
+            done
+        }
+        fn stopped(&mut self) {
+            self.stopped = true;
+        }
+    }
+
+    /// **A step that stands aside gives its seat to the next**, on one
+    /// seat, and runs again once woken: step 0 waits for what step 3 of
+    /// the other chain does. Red (it never ends) if a step that waits keeps
+    /// its seat.
+    #[test]
+    fn a_step_that_waits_gives_its_seat_back() {
+        let waits: Mutex<Option<Arc<dyn Wake>>> = Mutex::new(None);
+        let come = AtomicBool::new(false);
+        let work = |at: Seated<'_>| match at.step {
+            0 if !come.load(Ordering::Relaxed) => {
+                *waits.lock().unwrap() = Some(at.wake());
+                After::Aside
+            }
+            3 => {
+                come.store(true, Ordering::Relaxed);
+                waits.lock().unwrap().take().unwrap().wake();
+                After::Settled
+            }
+            _ => After::Settled,
+        };
+        let ran = run(
+            chains(),
+            1,
+            Choice::Earliest,
+            Asides::default(),
+            work,
+            (drop, || false),
+        );
+        let steps: Vec<usize> = ran.ran.iter().map(|&(step, _)| step).collect();
+        assert_eq!(steps, [0, 1, 3, 0, 2, 4, 5, 6]);
+        assert!(!ran.stopped);
+    }
+
+    /// A wake that comes before the step has given its seat back is not
+    /// lost: here it is called from inside the step. Red (it never ends) if
+    /// only a step that already stands aside is woken.
+    #[test]
+    fn a_wake_before_the_step_stands_aside_is_kept() {
+        let times = AtomicUsize::new(0);
+        let work = |at: Seated<'_>| {
+            if at.step == 1 && times.fetch_add(1, Ordering::Relaxed) == 0 {
+                at.wake().wake();
+                return After::Aside;
+            }
+            After::Settled
+        };
+        let ran = run(
+            chains(),
+            1,
+            Choice::Earliest,
+            Asides::default(),
+            work,
+            (drop, || false),
+        );
+        assert_eq!(times.load(Ordering::Relaxed), 2);
+        assert_eq!(ran.ran.len(), 8);
+    }
+
+    /// **A run whose steps all stand aside ends when it is stopped**, on
+    /// every seat, and not when what they wait for ends. Red (it never
+    /// ends) if a stop is asked for only as a step starts.
+    #[test]
+    fn a_run_that_only_waits_can_be_stopped() {
+        for seats in [1, 3] {
+            let stop = AtomicBool::new(false);
+            let bell: Mutex<Option<Arc<dyn Wake>>> = Mutex::new(None);
+            let (aside, all) = std::sync::mpsc::channel();
+            std::thread::scope(|scope| {
+                let (stop, bell) = (&stop, &bell);
+                let run = scope.spawn(move || {
+                    run(
+                        chains(),
+                        seats,
+                        Choice::Earliest,
+                        Asides::default(),
+                        |at| {
+                            aside.send(at.step).unwrap();
+                            After::Aside
+                        },
+                        (
+                            |wake| *bell.lock().unwrap() = Some(wake),
+                            || stop.load(Ordering::Relaxed),
+                        ),
+                    )
+                });
+                assert_eq!(all.iter().take(2).count(), 2);
+                stop.store(true, Ordering::Relaxed);
+                bell.lock().unwrap().as_ref().unwrap().wake();
+                assert!(run.join().unwrap().stopped, "{seats} seats");
+            });
+        }
     }
 }
