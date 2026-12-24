@@ -1822,7 +1822,7 @@ impl<T: Decide> Course<T> for Round<T> {
         row: N,
         band: Band,
     ) -> bool {
-        if !matches!(edge.carrier, geom::Curve3::Circle(..)) {
+        if !matches!(edge.carrier, geom::Curve3::Circle(..)) || mutant() == 1 {
             return false;
         }
         let (Places::Round(leg), Places::Round(edge)) =
@@ -1854,9 +1854,40 @@ fn circles_apart<V: Decide>(a: &geom::Circle<V>, b: &geom::Circle<V>) -> V {
     let aside = (between - axis * height).norm();
     let tilt = axis.cross(b.axis()).norm();
     let wider = b.radius() - a.radius();
-    (wider.powi(2) + height.powi(2)).sqrt()
-        - aside
-        - V::lit(geom_core::lit!(2.0)) * b.radius() * tilt
+    let apart = (wider.powi(2) + height.powi(2)).sqrt();
+    let turn = V::lit(geom_core::lit!(2.0)) * b.radius() * tilt;
+    match mutant() {
+        2 => apart - aside,
+        3 => apart - turn,
+        4 => apart - aside - b.radius() * tilt,
+        5 => apart - aside * V::lit(geom_core::lit!(0.5)) - turn,
+        _ => apart - aside - turn,
+    }
+}
+
+/// Review probe: which mutant of the reading runs (0: none; 1: the old
+/// reading; 2, 3: the turn, the slide dropped; 4, 5: halved; 6: an
+/// undecided distance taken for clear; 7: a zero one too).
+#[cfg(not(test))]
+fn mutant() -> u8 {
+    0
+}
+#[cfg(test)]
+thread_local! {
+    static MUTANT: core::cell::Cell<u8> = core::cell::Cell::new(
+        std::env::var("MUT").ok().and_then(|m| m.parse().ok()).unwrap_or(0),
+    );
+}
+#[cfg(test)]
+pub(crate) fn mutant() -> u8 {
+    MUTANT.get()
+}
+#[cfg(test)]
+pub(crate) fn as_mutant<X>(m: u8, f: impl FnOnce() -> X) -> X {
+    let was = MUTANT.replace(m);
+    let x = f();
+    MUTANT.set(was);
+    x
 }
 
 /// **Whether a distance read from below is decided past the band.** What is
@@ -1868,7 +1899,10 @@ fn circles_apart<V: Decide>(a: &geom::Circle<V>, b: &geom::Circle<V>) -> V {
 )]
 fn decided_apart<N: geom_core::Names, V: Decide>(apart: V, row: N, band: Band) -> bool {
     let (clear, log) = geom_core::k_stats::detached(|| {
-        matches!(decide(row, Margin::of(apart), band), Ok(Sign::Positive))
+        match (decide(row, Margin::of(apart), band), mutant()) {
+            (Ok(Sign::Positive), _) | (Err(_), 6 | 7) | (Ok(Sign::Zero), 7) => true,
+            _ => false,
+        }
     });
     geom_core::k_stats::splice_superseded(log);
     clear
@@ -1945,6 +1979,10 @@ impl<T: Decide> Course<T> for Line<T> {
         one_side_along(offset, place, end, row, band)
     }
 }
+
+#[cfg(test)]
+#[path = "review_apart.rs"]
+pub(crate) mod review_apart;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

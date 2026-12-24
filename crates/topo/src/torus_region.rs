@@ -1765,6 +1765,31 @@ mod tests {
             .collect()
     }
 
+    /// Review probe: what the old reading answers of the escalation row's
+    /// queries and the new does not, and the other way.
+    #[test]
+    fn review_kept_old_and_new() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let regions = patch_on_frames();
+        let (mut lost, mut new, mut differ) = (0, 0, 0);
+        let class = crate::region::refusal_class;
+        let split = |c: &[Result<Option<bool>, Option<geom_core::Predicate>>]| c.iter().any(|x| *x != c[0]);
+        for (what, p) in patch_edge_queries(&[-1e-8, 1e-8]) {
+            let ask = |m| crate::region::as_mutant(m, || regions.iter().map(|r| class(r.contains(p, band))).collect::<Vec<_>>());
+            let (now, old) = (ask(0), ask(1));
+            for (n, o) in now.iter().zip(&old) {
+                match (n, o) {
+                    (Err(_), Ok(_)) => lost += 1,
+                    (Ok(_), Err(_)) => new += 1,
+                    (Ok(a), Ok(b)) if a != b => differ += 1,
+                    _ => {}
+                }
+            }
+            if split(&now) != split(&old) { println!("{what}\n   now {now:?}\n   old {old:?}"); }
+        }
+        println!("kept: {lost} lost, {new} new, {differ} differ of 2880");
+    }
+
     /// [`patch_on_frames`]'s `u` and `v` windows.
     const PATCH: ((f64, f64), (f64, f64)) = ((0.4, 2.9), (-0.5, 0.8));
 

@@ -8,6 +8,10 @@
 //! angle, solved for.
 
 use super::*;
+
+#[path = "review_walk.rs"]
+mod review_walk;
+
 use crate::region::{LegFamily, Path, QueryFoot, fixture_spline_of_arc, read_path};
 use crate::stand_rows::{self, Tally};
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
