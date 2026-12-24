@@ -290,7 +290,7 @@ impl<T: Real> core::fmt::Display for CornerVerdict<T> {
             Self::Undecided { source } => write!(
                 f,
                 "the edge's crossing with the moved surface reads in the band ({})",
-                source.predicate.unwrap_or("unnamed")
+                source.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
             ),
             Self::Fault { what } => write!(
                 f,
@@ -889,9 +889,7 @@ fn running_with<T: Decide>(
             .map_err(Escalation::erased)?
         {
             Sign::Positive => Ok(candidate),
-            Sign::Negative => Ok(candidate.reversed().unwrap_or_else(|| {
-                unreachable!("every closed-form section carrier is analytic and reverses")
-            })),
+            Sign::Negative => Ok(candidate.reversed()),
             Sign::Zero => Err(SectionVerdict::Unsupported {
                 what: "the section crosses the old edge rather than running along it",
             }),
@@ -1621,7 +1619,7 @@ fn branch_carrier(branch: &geom_brep::SsiBranch) -> NurbsCurve3<f64> {
 
 /// `carrier` in the old carrier's sense, read where it passes nearest
 /// the old middle `mid`, whose tangent is `tangent`, and whether it was
-/// run back to it ([`geom_brep::reversed_column`]).
+/// run back to it ([`NurbsCurve3::reversed`]).
 fn running_as(
     carrier: NurbsCurve3<f64>,
     (mid, tangent): (Point3<f64>, Vec3<f64>),
@@ -1635,7 +1633,7 @@ fn running_as(
             .map_err(Escalation::erased)?
         {
             Sign::Positive => Ok((carrier, false)),
-            Sign::Negative => Ok((geom_brep::reversed_column(&carrier), true)),
+            Sign::Negative => Ok((carrier.reversed(), true)),
             Sign::Zero => Err(SectionVerdict::Unsupported {
                 what: "the section crosses the old edge rather than running along it",
             }),
@@ -1792,11 +1790,8 @@ fn level_row(
         // `net`'s height depends on its `v` alone, so the plane's root
         // along one of its columns is the row the plane holds.
         let (u0, _) = net.knots_u_f64_interim().domain();
-        let column = match geom_brep::interior_iso_u(&net, u0) {
-            Ok(c) => c,
-            // discard: not-a-search — a net with no interior iso column is no planar-offset
-            // candidate; a structural refusal, not an escalation.
-            Err(_) => continue,
+        let Some(column) = exact_iso_u(&net, u0) else {
+            continue;
         };
         let speed = certified_speed(&column);
         let roots = match geom_brep::boundary_section(
@@ -1847,10 +1842,27 @@ fn wall_row(wall: &NurbsSurface<f64>, fixed: ChartAxis, at: f64) -> Option<Nurbs
     // `transposed()` puts the `v` axis first, so `interior_iso_u` of it
     // is the row of fixed `v`.
     match fixed {
-        ChartAxis::U => geom_brep::interior_iso_u(wall, at),
-        ChartAxis::V => geom_brep::interior_iso_u(&wall.transposed(), at),
+        ChartAxis::U => exact_iso_u(wall, at),
+        ChartAxis::V => exact_iso_u(&wall.transposed(), at),
     }
-    .ok()
+}
+
+/// [`geom_brep::interior_iso_u`], `None` where the net's weights do not
+/// factor, so that no row of it is exact structure.
+///
+/// # Panics
+///
+/// On its other refusals, which a net [`NurbsSurface::new`] built does
+/// not reach.
+fn exact_iso_u(net: &NurbsSurface<f64>, at: f64) -> Option<NurbsCurve3<f64>> {
+    use geom_brep::IsoRowError as E;
+    match geom_brep::interior_iso_u(net, at) {
+        Ok(row) => Some(row),
+        Err(E::WeightsNotSeparable { .. }) => None,
+        Err(e @ (E::Structure { .. } | E::Interior { .. } | E::Escalated { .. })) => {
+            unreachable!("a built net's iso row is spline structure: {e}")
+        }
+    }
 }
 
 /// The plane distance's root inside `bracket`, to the last bit; an end
@@ -2339,7 +2351,7 @@ mod regions {
         let lever = || geom_core::test_support::fixture_lever(1.0);
         let plane = plane_wall_section(&tilted, wall(&corrupt), &old, span, lever(), band());
         assert!(
-            matches!(plane, Err(ref e) if e.predicate == Some(crate::offset_derive::OffsetDeriveRead::SectionLevelRow.key())),
+            matches!(plane, Err(ref e) if e.predicate == Some(crate::offset_derive::OffsetDeriveRead::SectionLevelRow.erased())),
             "the plane's level-row reading refuses the net first: {plane:?}"
         );
         let pair = pair_section(wall(&finite), wall(&corrupt), &old, span, lever(), band());

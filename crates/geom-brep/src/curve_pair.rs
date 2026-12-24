@@ -69,8 +69,8 @@ pub use pose::PairWindowRead;
 pub use pose::{Candidate, Pose, PoseRefusal, Root, Sense, WindowBound, WindowSpans, pose};
 pub use span::SpanRead;
 pub use span::{
-    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, Span, SpanEnd, SpanRefusal,
-    place_nearest,
+    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, RootUnplaced, Span, SpanEnd,
+    SpanRefusal, place_nearest,
 };
 pub use walk::PairWalkRead;
 
@@ -728,6 +728,24 @@ fn ring<T: Decide>(
         }
     }
     open.map_or(Ring::Out, Ring::Open)
+}
+
+/// **Whether `point` is ringed by a meeting at `found`** ([`Ring`]): an
+/// open ring is taken for a closed one, its distances standing
+/// (`work/cpair/two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided.md`).
+pub(crate) fn ringed_by<T: Decide>(
+    found: impl IntoIterator<Item = Point3<T>>,
+    point: Point3<T>,
+    band: Band,
+) -> bool {
+    match ring(found, point, band) {
+        Ring::Out => false,
+        Ring::In => true,
+        Ring::Open(open) => {
+            let _ = open.stands();
+            true
+        }
+    }
 }
 
 /// The points of `found`.

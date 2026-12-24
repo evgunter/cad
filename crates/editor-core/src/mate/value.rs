@@ -622,7 +622,7 @@ impl<T: SolveScalar> Chart<T> {
                 // norm's width, and decides each direction as the value lane
                 // does.
                 least
-                    .renormalized(topo::PoseQueryRead::UnitNorm.erased(), band)
+                    .renormalized(topo::PoseQueryRead::UnitNorm, band)
                     .map_err(|_| degenerate())?
             }
         };

@@ -2419,7 +2419,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
     // second order, which the argument does not bound.
     if k1.code() == k2.code() && k1.code() != SideCode::On && !k1.tied() && !k2.tied() {
         let on = super::sectors::OnReading {
-            predicate: ReclassifyRead::BisectorSide.key(),
+            predicate: ReclassifyRead::BisectorSide.erased(),
             decided: geom_core::Decided {
                 sign: geom_core::Sign::Zero,
                 margin: geom_core::MarginDiag::enclosure(-band.zero(), band.zero()),
@@ -2710,7 +2710,7 @@ mod tests {
             "the first face's side, named: {unread:?}"
         );
         let diag = unread.escalation_as(band).expect("an escalation");
-        assert_eq!(diag.predicate, Some(LinkRead::Plane.key()));
+        assert_eq!(diag.predicate, Some(LinkRead::Plane.erased()));
         let margin = diag
             .margin
             .diagnostic_f64_for_error_text()
@@ -2851,7 +2851,9 @@ mod tests {
 
     /// The predicate an escalated refusal names, if the site refused on
     /// one.
-    fn refused_on(got: &Result<(EdgeEdge, FlankRead), BooleanError>) -> Option<&'static str> {
+    fn refused_on(
+        got: &Result<(EdgeEdge, FlankRead), BooleanError>,
+    ) -> Option<geom_core::Predicate> {
         match got {
             Err(BooleanError::Escalated { diag, .. }) => diag.predicate,
             _ => None,
@@ -2889,12 +2891,12 @@ mod tests {
         };
         assert_eq!(
             refused_on(&read(6e-10, 11.0)),
-            Some(LinkRead::Wedge.key()),
+            Some(LinkRead::Wedge.erased()),
             "6e-9 to 6.6e-9 over the reach: in band"
         );
         assert_eq!(
             refused_on(&read(6e-10, 30.0)),
-            Some(LinkRead::Wedge.key()),
+            Some(LinkRead::Wedge.erased()),
             "in band from below, decided from above: no verdict"
         );
         let past = read(1.2e-9, 11.0);
@@ -2904,7 +2906,7 @@ mod tests {
                 Err(BooleanError::Escalated {
                     decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
                     diag,
-                }) if diag.predicate == Some(geom_brep::EntersRead::Enters.key())
+                }) if diag.predicate == Some(geom_brep::EntersRead::Enters.erased())
             ),
             "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -2947,12 +2949,12 @@ mod tests {
         };
         assert_eq!(
             refused_on(&read(6e-10, 11.0)),
-            Some(LinkRead::Wedge.key()),
+            Some(LinkRead::Wedge.erased()),
             "6e-9 to 6.6e-9 over the reach: in band"
         );
         assert_eq!(
             refused_on(&read(6e-10, 30.0)),
-            Some(LinkRead::Wedge.key()),
+            Some(LinkRead::Wedge.erased()),
             "in band from below, decided from above: no verdict"
         );
         let past = read(1.2e-9, 11.0);
@@ -2962,7 +2964,7 @@ mod tests {
                 Err(BooleanError::Escalated {
                     decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
                     diag,
-                }) if diag.predicate == Some(BoundSideRead::ChordSide.key())
+                }) if diag.predicate == Some(BoundSideRead::ChordSide.erased())
             ),
             "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3011,7 +3013,7 @@ mod tests {
         };
         assert_eq!(
             refused_on(&read(3e-11)),
-            Some(LinkRead::Wedge.key()),
+            Some(LinkRead::Wedge.erased()),
             "1.2e-9 at 40: in band"
         );
         let past = read(5e-6);
@@ -3021,7 +3023,7 @@ mod tests {
                 Err(BooleanError::Escalated {
                     decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
                     diag,
-                }) if diag.predicate == Some(BoundSideRead::ChordSide.key())
+                }) if diag.predicate == Some(BoundSideRead::ChordSide.erased())
             ),
             "2e-4 at 40: the turn decided, the site reads on to the corner's bound: {past:?}"
         );
@@ -3351,8 +3353,7 @@ mod tests {
                 "the graze between two Out keys refuses as the bisector's own decision: {got:?}"
             );
         };
-        // UNDECIDED-NAME: the bisector's hand-built Zero, which no door decides (a row)
-        assert_eq!(diag.predicate, Some(ReclassifyRead::BisectorSide.key()));
+        assert_eq!(diag.predicate, Some(ReclassifyRead::BisectorSide.erased()));
         assert_eq!(
             diag.margin.rejected_sign(),
             Some(geom_core::Sign::Zero),
@@ -3677,7 +3678,7 @@ mod tests {
                     BooleanDecision::Coincidence(Coincide::FlankSense, read),
                     "{label}, {class:?}"
                 );
-                assert_eq!(diag.predicate, Some(LinkRead::Wedge.key()), "{label}");
+                assert_eq!(diag.predicate, Some(LinkRead::Wedge.erased()), "{label}");
                 assert_eq!(
                     diag.margin.diagnostic_f64_for_error_text().value(),
                     Some(arm),
@@ -3686,7 +3687,7 @@ mod tests {
                 assert!(
                     log.escalations
                         .iter()
-                        .any(|e| e.source.predicate == Some(LinkRead::Wedge.key())),
+                        .any(|e| e.source.predicate == Some(LinkRead::Wedge.erased())),
                     "{label}: the refusal is on the frame's escalation log"
                 );
                 let text = err.render(geom_brep::recourse::Reading::Build);
@@ -4053,7 +4054,7 @@ mod tests {
         assert_eq!(
             corner(&flush),
             Some((
-                Some(BoundSideRead::ChordSide.key()),
+                Some(BoundSideRead::ChordSide.erased()),
                 Some(geom_core::Sign::Zero)
             )),
             "flush, the flank's tie, Zero: {flush:?}"
@@ -4077,7 +4078,10 @@ mod tests {
         let slack = run(0.9 * zero, 1.5 * zero);
         assert_eq!(
             corner(&slack),
-            Some((Some(BooleanSiteRead::CornerSideSlackStraddle.key()), None)),
+            Some((
+                Some(BooleanSiteRead::CornerSideSlackStraddle.erased()),
+                None
+            )),
             "dipped within the slack, on the face to the orders read: the dip moved by the \
              slack either way straddles the band: {slack:?}"
         );
@@ -5092,7 +5096,7 @@ mod tests {
     fn keyed(codes: [SideCode; 2]) -> [FlankKey; 2] {
         codes.map(|code| match code {
             SideCode::On => FlankKey::On(super::super::sectors::OnReading {
-                predicate: BoundSideRead::ChordSide.key(),
+                predicate: BoundSideRead::ChordSide.erased(),
                 decided: geom_core::Decided {
                     sign: geom_core::Sign::Zero,
                     margin: geom_core::MarginDiag::value(0.0),

@@ -838,11 +838,22 @@ mod tests {
     /// One ray of the record's rows: a decided vertex side, as a ray logs
     /// before it ends, then its advance.
     fn scripted(margin: f64) -> Result<Strict, RayFault<&'static str>> {
-        decide("test_ray_walk_side", Margin::of(1.0), band())
-            .map_err(|_| RayFault::Fatal("a clear margin decides"))?;
-        crossing_side(decide("test_ray_walk_advance", Margin::of(margin), band()))
-            .map(|side| Strict::of_inside(side == Sign::Positive))
-            .map_err(|fault| fault.map(|_| "in band"))
+        decide(
+            geom_core::test_support::StandIn::Reading,
+            Margin::of(1.0),
+            band(),
+        )
+        .map_err(|_| RayFault::Fatal("a clear margin decides"))?;
+        crossing_side(
+            decide(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(margin),
+                band(),
+            )
+            .map_err(geom_core::Escalation::erased),
+        )
+        .map(|side| Strict::of_inside(side == Sign::Positive))
+        .map_err(|fault| fault.map(|_| "in band"))
     }
 
     /// What a walk over `rays` answers, its verdicts, and its
@@ -852,8 +863,8 @@ mod tests {
         rays: &[f64],
     ) -> (
         Result<Strict, &'static str>,
-        Vec<(&'static str, Sign)>,
-        Vec<&'static str>,
+        Vec<(geom_core::Predicate, Sign)>,
+        Vec<geom_core::Predicate>,
     ) {
         let bracket = geom_core::k_stats::Bracket::open();
         let got = walk(
@@ -890,7 +901,7 @@ mod tests {
         ] {
             assert_eq!(
                 recorded(rays),
-                (Ok(side), vec![(READ.key(), side.sign())], vec![]),
+                (Ok(side), vec![(READ.erased(), side.sign())], vec![]),
                 "{rays:?}"
             );
         }
@@ -941,9 +952,16 @@ mod tests {
                         return Err(RayFault::InBand(RayExhausted));
                     }
                     let inside = geom_core::Interval::from_bounds(4e-9, 6e-9);
-                    crossing_side(decide("test_ray_walk_advance", Margin::of(inside), band()))
-                        .map(|_| Strict::In)
-                        .map_err(|fault| fault.map(|_| VolumeUncertified))
+                    crossing_side(
+                        decide(
+                            geom_core::test_support::StandIn::Reading,
+                            Margin::of(inside),
+                            band(),
+                        )
+                        .map_err(geom_core::Escalation::erased),
+                    )
+                    .map(|_| Strict::In)
+                    .map_err(|fault| fault.map(|_| VolumeUncertified))
                 },
                 || RayExhausted,
             );
@@ -964,7 +982,7 @@ mod tests {
     fn a_walk_no_ray_decides_escalates_once_under_its_question() {
         assert_eq!(
             recorded(&[5e-9, 0.0, 6e-9]),
-            (Err("in band"), vec![], vec![READ.key()])
+            (Err("in band"), vec![], vec![READ.erased()])
         );
         assert_eq!(recorded(&[0.0, 0.0]), (Err("exhausted"), vec![], vec![]));
     }
@@ -1205,7 +1223,13 @@ mod tests {
                         0.6 * zero + 0.4 * escalate,
                         0.4 * zero + 0.6 * escalate,
                     );
-                    let diag = decide("test_ray_walk_sliver", Margin::of(at), band()).unwrap_err();
+                    let diag = decide(
+                        geom_core::test_support::StandIn::Reading,
+                        Margin::of(at),
+                        band(),
+                    )
+                    .map_err(geom_core::Escalation::erased)
+                    .unwrap_err();
                     assert!(diag.terminal_sliver, "{diag:?}");
                     Err(RayFault::InBand(Sliver(diag)))
                 },
@@ -1248,11 +1272,15 @@ mod tests {
             let mut c = Crossings::new();
             c.push_reaching(a.0, a.1, 1u8, false);
             c.push_reaching(b.0, b.1, 2u8, false);
-            c.closest("test_ray_walk_order", band(), |why, _, _| match why {
-                Some(geom_core::solved::Unreached::Straddle(_)) => RayFault::InBand("straddle"),
-                Some(geom_core::solved::Unreached::InBand(_)) => RayFault::InBand("in band"),
-                None => RayFault::Graze,
-            })
+            c.closest(
+                geom_core::test_support::StandIn::Reading,
+                band(),
+                |why, _, _| match why {
+                    Some(geom_core::solved::Unreached::Straddle(_)) => RayFault::InBand("straddle"),
+                    Some(geom_core::solved::Unreached::InBand(_)) => RayFault::InBand("in band"),
+                    None => RayFault::Graze,
+                },
+            )
         };
         assert!(matches!(
             read((1.0, Some(0.1)), (1.5, Some(0.1))),
@@ -1277,9 +1305,11 @@ mod tests {
         for &(at, hit, sideless) in crossings {
             c.push_reaching(at, None, hit, sideless);
         }
-        c.closest("test_ray_walk_order", band(), |why, _, _| {
-            why.map_or(RayFault::Graze, |_| RayFault::InBand(()))
-        })
+        c.closest(
+            geom_core::test_support::StandIn::Reading,
+            band(),
+            |why, _, _| why.map_or(RayFault::Graze, |_| RayFault::InBand(())),
+        )
         .map_err(|f| match f {
             RayFault::Graze => "graze",
             RayFault::InBand(()) => "in band",
@@ -1306,12 +1336,17 @@ mod tests {
             c.push_reaching(at, None, (at, count, party), sideless);
         }
         c.first_count_as(
-            "test_ray_walk_order",
+            geom_core::test_support::StandIn::Reading,
             band(),
             |h| h.1,
             |a, b| match (
                 a.2 && b.2,
-                decide("test_ray_walk_order", Margin::of(a.0 - b.0), band()),
+                decide(
+                    geom_core::test_support::StandIn::Reading,
+                    Margin::of(a.0 - b.0),
+                    band(),
+                )
+                .map_err(geom_core::Escalation::erased),
             ) {
                 (true, Err(_)) => Err(RayFault::InBand("pair")),
                 _ => Ok(()),
@@ -1335,9 +1370,11 @@ mod tests {
         let mut c = Crossings::new();
         c.push_span(1.0, (0.8, 1.05), 1u8, false);
         c.push_reaching(1.15, None, 2u8, false);
-        let got = c.closest("test_ray_walk_order", band(), |why, _, _| {
-            why.map_or(RayFault::Graze, |_| RayFault::InBand(()))
-        });
+        let got = c.closest(
+            geom_core::test_support::StandIn::Reading,
+            band(),
+            |why, _, _| why.map_or(RayFault::Graze, |_| RayFault::InBand(())),
+        );
         assert!(matches!(got, Err(RayFault::InBand(()))), "{got:?}");
     }
 
@@ -1354,7 +1391,7 @@ mod tests {
             c.push_reaching(1.0, reach, 1, false);
             c.push_reaching(1.05, reach, -1, false);
             c.first_count_as(
-                "test_ray_walk_order",
+                geom_core::test_support::StandIn::Reading,
                 band(),
                 |h| *h,
                 |_, _| Ok::<(), RayFault<()>>(()),

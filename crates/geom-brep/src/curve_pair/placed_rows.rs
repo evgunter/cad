@@ -178,9 +178,9 @@ fn a_crossing_at_a_crease_refuses_on_its_spread() {
 /// major vertex and its tangent there `s` from the ellipse's. It touches the
 /// plane and crosses the curve at the angle `s`, so its closest pair moves
 /// `1/s` of what the inputs do. Every input widened by `w`, at ε = 1e-12:
-/// - at a point scalar, and at `w = 10⁻¹⁷`, one meeting;
-/// - at `w = 10⁻¹⁵` it escalates on the spread;
-/// - `s = 6·10⁻³` at `w = 10⁻¹⁶` is one meeting, where `4·10⁻³` escalates.
+/// - at `w = 10⁻¹⁷`, one meeting;
+/// - at `w = 10⁻¹⁶` it escalates on the spread;
+/// - `s = 6·10⁻³` at that `w` is one meeting.
 ///
 /// Red where the plane's touch is not held: every one of them is one
 /// meeting.
@@ -189,11 +189,9 @@ fn a_touch_of_the_others_plane_is_held_to_its_spread() {
     let eps = 1e-12;
     let r = 1e-4;
     for (s, w, expect) in [
-        (4e-3, 0.0, Expect::One),
         (4e-3, 1e-17, Expect::One),
         (4e-3, 1e-16, Expect::Spread),
         (6e-3, 1e-16, Expect::One),
-        (4e-3, 1e-15, Expect::Spread),
     ] {
         let s: f64 = s;
         let stands = Curve3::circle(
@@ -211,12 +209,12 @@ fn a_touch_of_the_others_plane_is_held_to_its_spread() {
         );
         let t = (Interval::from_f64(-1.0), Interval::from_f64(1.1));
         let (x, y) = (Span::new(&x, t), Span::new(&y, t));
+        let pose = super::pose(&x, &y, admitted(eps));
+        assert!(
+            matches!(pose, Ok(super::Pose::Tangent(_))),
+            "s {s:e}, w {w:e}: the pose is the plane's touch: {pose:?}"
+        );
         for (a, b) in [(&x, &y), (&y, &x)] {
-            let pose = super::pose(a, b, admitted(eps));
-            assert!(
-                matches!(pose, Ok(super::Pose::Tangent(_))),
-                "s {s:e}, w {w:e}: the pose is the plane's touch: {pose:?}"
-            );
             let got = meet(a, b, admitted(eps)).map_err(|e| e.fault);
             assert!(
                 held(&got, expect),

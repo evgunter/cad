@@ -35,7 +35,7 @@ fn gaps<T: Decide + topo::AtRestPolicy>(node: &NodeValue<T>) -> Vec<Sign> {
     let signs: Vec<Sign> = node
         .verdicts
         .iter()
-        .filter(|v| v.predicate == geom::CarrierRead::Gap.key())
+        .filter(|v| v.predicate == geom::CarrierRead::Gap.erased())
         .map(|v| v.sign)
         .collect();
     assert!(!signs.is_empty(), "the node read a gap");
@@ -83,7 +83,7 @@ fn a_block_flush_inside_another_unions_and_intersects_over_a_box_on_its_slide() 
         assert!(
             !escalations
                 .iter()
-                .any(|e| e.source.predicate == Some(geom::CarrierRead::Gap.key())),
+                .any(|e| e.source.predicate == Some(geom::CarrierRead::Gap.erased())),
             "the {what}, slide ±{w:e}, leaves a gap undecided: {escalations:?}"
         );
         assert_eq!(

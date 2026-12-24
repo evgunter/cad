@@ -8,6 +8,7 @@ priority: P1
 cost: H
 closed: 2026-12-24
 pr: 10371
+branch: onecopy/walk-touch-spread
 ---
 
 Found by the review of PR 6768 (`onecopy/touch-point-spread`), which holds the **coplanar** touches to the band (`work/onecopy/touch-point-spread.md`). Two more paths report a touch's one point, and nothing holds how far two readings of it can lie apart.
