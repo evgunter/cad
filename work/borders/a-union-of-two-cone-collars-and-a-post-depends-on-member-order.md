@@ -30,6 +30,8 @@ is skipped. On a cylinder or a torus the merge then glues the part the seam
 divides (`Body::wrap_parts` in `crates/topo/src/merge_faces.rs`). It does
 not on a cone, because a run there may also be skipped for an edge that
 dangles at its free end, and the merge cannot tell a free end from the
-apex. With that read (`geom_brep::chart_singularity`), the cylinder's rule
-serves a cone too.
+apex. With that read (`geom_brep::chart_singularity`), a cone could take the
+cylinder's rule, under which two collars and a post give one result in
+every order. Three collars do not, on a cylinder either:
+`work/topo/a-unions-stacked-coaxial-walls-finish-as-one-face-or-two-by-member-order.md`.
 
