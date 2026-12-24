@@ -6194,19 +6194,22 @@ fn measured_allowance<T: geom_core::Certifies>(
     crate::cover::RowAllowance::measured(envelope)
 }
 
-/// **A face's window on a periodic axis, started at its seam**: no
-/// window end lies inside a line's enclosure, so the strip between a line
-/// and its copy a turn on is read once.
+/// **A face's window on a periodic axis, started at its seam**: one whole
+/// turn from past the seam, so no window end lies inside the seam's
+/// enclosure and the strip between the seam and its copy a turn on is
+/// read once, at the window's top.
 ///
-/// The current means of that principle is this key: where the window
-/// `w` on `axis` is the canonical turn ([`full_turn`]) and the face has a
-/// seam on the axis (an edge it uses twice, a line of the axis whose
-/// first use certifies), the window runs from the seam's near bound,
-/// `b` of its enclosure `[a, b]`, to the near bound of its copy a turn
-/// on, the low end of `a` moved a turn ([`injective::turned`]). Every
-/// other window, and a canonical turn on a face with no seam, is `w`,
-/// its far end outward.
-fn seam_start(
+/// The current means is this key: where the window `w` on `axis` is the
+/// canonical turn ([`full_turn`]) and the face has a seam on the axis (an
+/// edge it uses twice, a line of the axis whose first use certifies), the
+/// window runs from the seam's far bound to that bound's copy a turn on,
+/// the far end outward ([`injective::turn_from`]). That is a whole turn
+/// wherever in its enclosure the seam lies and whatever the turn rounds
+/// to. Every other window, and a canonical turn on a face with no seam, is
+/// `w`, its far end outward: a line that such a window's end cuts is read
+/// at both ends
+/// (`work/embedchart/a-line-in-a-full-turn-windows-strip-is-read-at-both-ends.md`).
+pub(crate) fn seam_start(
     surface: &Surface<Interval>,
     boundary: &Boundary,
     axis: Axis,
@@ -6225,15 +6228,7 @@ fn seam_start(
             .collect();
         (ats.len() == 2 && ats[0].is_certified()).then(|| ats[0])
     });
-    seam.map_or(w, |at| {
-        (
-            certified_hi(at),
-            certified_lo(injective::turned(
-                Interval::from_bounds(certified_lo(at), certified_lo(at)),
-                1.0,
-            )),
-        )
-    })
+    seam.map_or(w, |at| injective::turn_from(certified_hi(at)))
 }
 
 /// **Which carriers are admitted, and the argument for each window.**
@@ -9019,10 +9014,10 @@ const LEAN: f64 = 2.0;
 /// **Where a touching split of two cells cuts `cell` of `root` on the axis it
 /// halves**: at the line on that axis of one of the face's reflex
 /// chart corners the cell holds, inside it or on a side that line
-/// crosses, the line enclosed within the touch of the cut
-/// ([`injective::corner_cut`]), and at the midpoint where it holds
-/// none, where that line is enclosed wider, or where it does not
-/// strictly split the cell.
+/// crosses ([`injective::corner_cut`]); else at the near bound of a line
+/// whose enclosure the cell ends in ([`injective::line_cut`]); and at the
+/// midpoint where there is neither, or it does not strictly split the
+/// cell.
 ///
 /// No presentation reads a cell with a reflex corner strictly inside:
 /// the face's part of it is the cell less a quadrant

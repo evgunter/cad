@@ -6080,8 +6080,8 @@ fn one_arc_node_bodies<T: Scalar>(r: f64, theta: f64) -> Vec<(&'static str, topo
 /// face is its line `v = 1`, enclosed `7e-15` wide with the face below it.
 /// Cut at the line's own bounds, the part above starts where the enclosure
 /// ends: every value of the line is at or below that part's side, so it
-/// holds none of the face. Red if a line enclosed wider than `few_ulps`
-/// is not cut there: the halving at the middle then leaves `6.4e-15`
+/// holds none of the face. Red if the cell is not cut at the line's own
+/// bounds: the halving at the middle then leaves `6.4e-15`
 /// between the line and the part above, which no deeper cut closes, and the
 /// two faces refuse `Departure` at the depth floor.
 #[test]

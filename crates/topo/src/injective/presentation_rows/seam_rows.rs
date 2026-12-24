@@ -415,7 +415,7 @@ fn a_side_along_an_edge_the_pair_does_not_share_is_no_seam_of_it() {
 /// of the second. It is given no parameters there, nor inside the arcs, so the
 /// graph over their circle does not read it ([`Along::under_graph`]); a side on
 /// them forty ulps wide has them. A cell as narrow a tenth of a radian past
-/// them names neither: no arc reaches it ([`meets_core`]). Red if the side's
+/// them names neither: no arc reaches it ([`reach`]). Red if the side's
 /// width is not asked, or if a narrow cell is taken as reached by every edge.
 #[test]
 fn a_side_of_no_width_has_no_parameters() {

@@ -1329,8 +1329,9 @@ Flagged, NOT fixed here (dispositions):
   (`injective::plane_part_corners`), whose hull holds that part less
   the presentation's ε concessions (`injective`'s *The ε
   concessions*): points of the face within a few ulps, in the chart, of
-  a line its boundary is placed on, within the band of a corner's other
-  edge or of a vertex, or within `4ε` of a joint. A sphere face's cell
+  a line its boundary is placed on, where the touch and the cover allow
+  them, within the band of a corner's other edge or of a vertex, or
+  within a joint, an end's enclosure no wider than `4ε`. A sphere face's cell
   that holds the face at most at a pole is read the same way as the
   cover over its sliver there (`injective::sphere_pole_slivers`): its
   band off the poles is shown clear of the boundary's chart boxes and

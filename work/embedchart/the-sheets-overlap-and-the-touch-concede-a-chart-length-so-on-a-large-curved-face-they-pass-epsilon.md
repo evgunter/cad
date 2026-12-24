@@ -9,6 +9,15 @@ cost: M
 ---
 
 
+## What is left (ONEROUND's corner readings, 2026-12-24)
+
+`sheets`' overlap reads the extent's outward bounds with no slack, and the
+reach reads an end's own enclosure, conceding what lies inside it only where
+that is no wider than `4ε` in metres (`JointEnd`). Both rows of the table
+below are gone for those two. The touch (`vacuous`) and the cover (`inward`)
+keep `few_ulps`, and `on_canonical_sheet` keeps `chart_slack`; this row stays
+for them. `within_touch` and `meets`, named below, no longer exist.
+
 ## Finding
 
 Filed by EMBEDGATE `sphere-concession` (2026-12-23), which holds the

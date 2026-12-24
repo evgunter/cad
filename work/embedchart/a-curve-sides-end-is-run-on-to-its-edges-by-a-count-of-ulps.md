@@ -15,8 +15,8 @@ Found by ONEROUND's corner-readings unit, merging main into the reading
 PR 9588 states: an enclosure is met with an exact side as it is, and no
 site holds a count of roundings standing for a computation's error.
 
-`crates/topo/src/injective.rs:11900`: `Curved::misses_by_a_rounding`
-(called at `:27129`, where the graph piece takes its span) runs a curve
+`crates/topo/src/injective.rs`, `Curved::misses_by_a_rounding`
+(called where the graph piece takes its span) runs a curve
 side on to its edge's own end where the curve's move over the gap, its
 certified rate times the gap, is within `chart_slack`, which is
 `few_ulps` of the side's extent. The points it admits are the edge's

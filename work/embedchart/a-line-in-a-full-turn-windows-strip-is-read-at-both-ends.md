@@ -14,13 +14,13 @@ Found by ONEROUND's corner-readings unit (round 21 of its prototype,
 
 A Trimmed face's window on a periodic axis that falls back to the
 canonical turn is `full_turn()`, `(0, turns(1).hi())`
-(`crates/topo/src/injective.rs:2746`). Its far end lies past one exact
+(`crates/topo/src/injective.rs`). Its far end lies past one exact
 turn by the turn's outward rounding, so the strip `[lo, hi − τ]` (`τ`
 exact) is in the window twice: once at its start and once, a turn on, at
 its end. A line of the face held in that strip is read at both places.
-`seam_start` (`crates/topo/src/clearance.rs:5001`) moves such a window to
-start at a seam (an edge the face uses twice on the axis), so a seam is
-read once; it leaves every other window as it is, and with it a line in
+`seam_start` (`crates/topo/src/clearance.rs`) moves such a window to
+start at a seam's far bound (an edge the face uses twice on the axis), one
+whole turn, so a seam is read once; it leaves every other window as it is, and with it a line in
 the strip that is not a seam.
 
 Measured on the prototype's N1 reading (`oneround/corner-readings-probe-r14`

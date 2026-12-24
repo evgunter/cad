@@ -23,7 +23,7 @@ store the phase `[−2e-323, 2e-323]` and the loop's lift moves them a turn
 that held value, the stored one moved once). The certificate then reads
 the line, and since `embedchart/clip-end-k` the floor arc's range ending
 at it, at a cell near `u = 0` by moving it a turn back
-(`crates/topo/src/injective.rs`, `wrap`, `turned_copies`, `turns`):
+(`crates/topo/src/injective.rs`, `wrap`, `copies_near`, `turns`):
 `[−1.7763568394002505e-15, 1.7763568394002505e-15]`, whose far bound is
 [`few_ulps`]`(0)` to the ulp. The touch (`within_touch`) and the reach
 (`meets`) read that one value against that one bound, so they agree
@@ -31,10 +31,15 @@ at it, at a cell near `u = 0` by moving it a turn back
 read on its stored branch and moved by its whole turns once relative to
 the cell (`0` turns here), the line would be `[−2e-323, 2e-323]`.
 
+Since ONEROUND's corner readings (2026-12-24) neither reader holds that bound:
+`within_touch`, `meets` and the row that pinned them are gone, and a line or
+an end is met by its enclosure's own bounds. The enclosure is still the line
+moved a turn and back, twice as wide as moved once.
+
 ## What a fix needs
 
 The line's place in a cell (`Iso::at`, `placed_line`) and a range's
-copies (`turned_copies`) read from the stored value and the deck's turns
+copies (`copies_near`) read from the stored value and the deck's turns
 plus the cell's, one move. That changes where every lifted line on a
 periodic axis is read, the touch included, which EMBED, EMBEDCORNER and
 EMBEDSMOOTH read too: a contract change for `Use`/`Iso`, wanting the

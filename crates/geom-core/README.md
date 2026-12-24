@@ -454,6 +454,10 @@ the cells it cuts:
 
 *Not yet* read this way, each with its row:
 
+- a line of a face whose window is a whole turn that starts at no seam,
+  where the line lies in the strip by which the window's end overlaps its
+  start, is read at both ends, and whether that is sound is not shown
+  ([row](../../work/embedchart/a-line-in-a-full-turn-windows-strip-is-read-at-both-ends.md));
 - the touch of a cell read as empty allows a few roundings (`vacuous`;
   [row](../../work/embedchart/the-vacuous-touch-keeps-few-ulps-past-a-cells-side.md));
 - the ask of an edge's cover allows a few roundings at each end
