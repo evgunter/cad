@@ -155,7 +155,7 @@ fn m10_9_per_predicate_split_at_the_nominal() {
         let doc = at(1.0);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let box_ = nominal_box(&analyzed);
-        let mut table: BTreeMap<&'static str, [[u64; 2]; 2]> = BTreeMap::new();
+        let mut table: BTreeMap<geom_core::Predicate, [[u64; 2]; 2]> = BTreeMap::new();
         let mut totals = [[0u64; 2]; 2];
         for (col, (_, rules)) in door_rows().into_iter().enumerate() {
             let (shapes, _, counts) = replay(&doc, &box_, rules, tol);
@@ -242,7 +242,7 @@ fn m10_9_the_fillet_tangency_residual_rendered() {
             let mut seen = 0;
             for s in shapes
                 .iter()
-                .filter(|s| s.predicate == profile::Gate::CarrierLineCircle.key())
+                .filter(|s| s.predicate == profile::Gate::CarrierLineCircle.erased())
             {
                 seen += 1;
                 if seen <= 2 {

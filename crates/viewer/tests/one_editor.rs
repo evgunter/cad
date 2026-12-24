@@ -14,7 +14,7 @@ test_utils::loud_skip_marker!(
 #[cfg(feature = "app")]
 mod driven {
     use crate::common;
-    use pncad::document::RecipeNodeId;
+    use pncad::document::{Node, RecipeNodeId};
     use viewer::app::drive::Driver;
     use viewer::session::Selection;
     use viewer::tools::ToolKind;
@@ -308,59 +308,41 @@ mod driven {
         click(&mut d, "Insert step after");
         click(&mut d, "pick a verb");
         click(&mut d, "line to");
-        assert!(d.dump().contains("pending"), "the premise: {}", d.dump());
+        assert!(d.shows("unfinished"), "the premise: {}", d.dump());
         d
     }
 
-    const LETS_GO: &str = "the changes pending in the profile editor were discarded";
-
-    /// **An unfinished outline goes when a tool opens**, the hover of its
-    /// entry saying so before and the line after: the tool is what the
-    /// pane edits, so the outline's editor is left.
-    #[test]
-    fn an_unfinished_outline_left_for_a_tool_is_said_before_and_after() {
-        for kind in ToolKind::ALL {
-            if kind == ToolKind::Repick {
-                // Its doors on a profile wait for the outline
-                // (`the_draw_doors_wait_for_an_unfinished_outline`).
-                continue;
-            }
-            let mut d = an_unfinished_outline("one-editor-outline");
-            click(&mut d, menu(kind));
-            d.hover(&kind.button(), 0).expect("the entry");
-            let dump = d.dump();
-            assert!(
-                dump.contains("the changes pending in the profile editor will be discarded"),
-                "{kind:?} says before: {dump}"
-            );
-            click(&mut d, &kind.button());
-            let dump = d.dump();
-            assert!(
-                dump.contains(&format!("{LETS_GO} — a tool was opened")),
-                "{kind:?} says after: {dump}"
-            );
-        }
+    /// The steps of `d`'s one profile.
+    fn steps(d: &Driver) -> usize {
+        let doc = d.session().committed_doc();
+        let held = doc.ids().into_iter().find_map(|id| match doc.node(id) {
+            Some(Node::Profile(program)) => Some(program),
+            _ => None,
+        });
+        let loops = &held.expect("a profile").loops;
+        loops.iter().map(|each| each.authored_steps()).sum()
     }
 
-    /// **A datum's button opens the placement editor, so it is such an
-    /// entry**: the outline is said to go before and after, never to stay
-    /// open, and the datum is selected.
+    /// **Leaving an unfinished outline loses nothing, so nothing says that
+    /// it does**: for a tool, and for a datum, whose button opens the
+    /// placement editor. Neither the hover before nor the line after.
     #[test]
-    fn an_unfinished_outline_left_for_a_new_datum_is_said() {
-        for button in ["New plane", "New axis", "New frame"] {
-            let mut d = an_unfinished_outline("one-editor-outline-datum");
-            click(&mut d, "Add");
-            d.hover(button, 0).expect("the entry");
-            let dump = d.dump();
-            assert!(
-                dump.contains("the changes pending in the profile editor will be discarded"),
-                "{button} says before: {dump}"
-            );
-            click(&mut d, button);
-            let dump = d.dump();
-            assert!(dump.contains(LETS_GO), "{button} says after: {dump}");
-            assert!(!dump.contains("stay open"), "{button}: {dump}");
-            assert_eq!(noun(&d), Some("Datum"), "{button}: {dump}");
+    fn an_unfinished_outline_left_for_an_editor_stays_in_the_document() {
+        let tools = ToolKind::ALL
+            .into_iter()
+            .filter(|kind| *kind != ToolKind::Repick);
+        let tools = tools.map(|kind| (menu(kind), kind.button().to_string()));
+        let data = ["New plane", "New axis", "New frame"].map(|made| ("Add", made.to_owned()));
+        for (menu, entry) in tools.chain(data) {
+            let mut d = an_unfinished_outline("one-editor-outline");
+            let held = steps(&d);
+            click(&mut d, menu);
+            d.hover(&entry, 0).expect("the entry");
+            assert!(!d.dump().contains("discarded"), "{entry}: {}", d.dump());
+            click(&mut d, &entry);
+            assert!(!d.shows("Add step"), "{entry} is what the pane shows");
+            assert!(!d.dump().contains("discarded"), "{entry}: {}", d.dump());
+            assert_eq!(steps(&d), held, "{entry}");
         }
     }
 
