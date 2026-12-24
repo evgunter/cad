@@ -31,7 +31,8 @@ corners by the plane leaning furthest from all their rays, and anything else
 by the plane square to the difference of the two faces' middle headings. The
 hinge line is a ray of the flat wall's corner, and every ray of the lune's
 fan leaves it at one angle, so that difference is square to the hinge line
-for any fan. The wall's rate along the hinge line is then zero, and the
+for this fan, and for the part of it in every
+smaller cell. The wall's rate along the hinge line is then zero, and the
 plane signs nothing at any depth. Planes that part the two at first order do
 exist.
 
@@ -42,4 +43,4 @@ offers a second plane there, leaning furthest from the fan's two end rays
 and the partner's, by the rule two corners already use. It chooses a
 direction and decides nothing: `sign_on` reads each face's side of it.
 
-With it the body is embedded after 154 splits.
+With it the body is embedded, in 155 to 206 splits over five poses.
