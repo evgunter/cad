@@ -5000,7 +5000,8 @@ fn arc_end_clear_of_corners(
 
 const UNWALKABLE: &str = "its boundary could not be walked";
 
-const LONE_LOOP: &str = "a loop of its boundary is a lone vertex, which bounds no region";
+const LONE_LOOP: &str =
+    "a loop of its boundary is a single point or not drawn yet, so it bounds no region";
 
 /// No ray parity cast settled — each grazed or gave nothing to read —
 /// for a point a pre-pass had already placed off the boundary.
@@ -7743,7 +7744,25 @@ pub fn validate_geometric_certificate<
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'_, T>, Vec<ValidationError>> {
-    // The `?` between the two halves is the composition
+    validate_composed(body, tol).map(|(certificate, _, handed)| {
+        handed.left_to_the_gate();
+        certificate
+    })
+}
+
+/// **The composed door's two halves, the one home of the pair**: the
+/// structural battery, then the certifying checks
+/// ([`validate_geometric_certified`]) over the faces check 6 entered in
+/// it. The certified half is made only behind a structural half that is
+/// clean or refused by checks 11 and 12 alone, whose findings then follow
+/// the certified half's.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
+fn validate_composed<T: geom_core::CertifiedBounds + crate::props::CertifiedPolicy>(
+    body: &Body<T>,
+    tol: Tol,
+) -> Result<Composed<'_, T>, Vec<ValidationError>> {
+    // This pair is the composition that
     // `validate_geometric_certified`'s privacy exists to enforce: no
     // caller takes the certified half without the structural one, so no
     // body is blessed by a volume claim while its geometry went
@@ -7757,41 +7776,29 @@ pub fn validate_geometric_certificate<
     // and reported first, as the structural doors' one pass reports it
     // (`cleave_mint_doors::split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64`
     // pins both: check 7's verdict, then check 11's).
-    kept_via(
-        structural_via(body, tol, StructuralPhase::BeforeCertifiedCheck7),
-        || validate_geometric_certified(body, tol),
-    )
-    .map(|(certificate, _, handed)| {
-        handed.left_to_the_gate();
-        certificate
-    })
-}
-
-/// **The composed door's two halves, joined**: the structural half's
-/// facts beside what the certified half hands back, the certified half
-/// made only behind a structural half that is clean or refused by checks
-/// 11 and 12 alone (whose findings then follow the certified half's).
-fn kept_via<C, T: geom_core::Real>(
-    structural: Result<
-        (
-            Option<C>,
-            crate::Tier3Facts<T>,
-            crate::rest_facts::Coincidences,
-        ),
-        Vec<ValidationError>,
-    >,
-    certified: impl FnOnce() -> Result<C, Vec<ValidationError>>,
-) -> Result<(C, crate::Tier3Facts<T>, crate::rest_facts::Coincidences), Vec<ValidationError>> {
-    match structural {
-        Ok((_, facts, handed)) => certified().map(|kept| (kept, facts, handed)),
+    let mut entered = crate::props::EnteredFaces::none(body);
+    match structural_via(body, tol, PlusVCheck::Next(&mut entered)) {
+        Ok((_, facts, handed)) => {
+            validate_geometric_certified(&entered, tol).map(|kept| (kept, facts, handed))
+        }
         Err(joinable) if joinable.iter().all(ValidationError::is_maximal_form) => {
-            let mut errors = certified().err().unwrap_or_default();
+            let mut errors = validate_geometric_certified(&entered, tol)
+                .err()
+                .unwrap_or_default();
             errors.extend(joinable);
             Err(errors)
         }
         Err(errors) => Err(errors),
     }
 }
+
+/// [`validate_composed`]'s clean verdict: check 7's certificate, and the
+/// structural battery's facts.
+type Composed<'b, T> = (
+    crate::props::SignCertificate<'b, T>,
+    crate::Tier3Facts<T>,
+    crate::rest_facts::Coincidences,
+);
 
 /// **Tier 3's facts on a body that is not finished**: tier 2, the
 /// session box and tier 3's local battery, check 7 not made, over
@@ -7820,7 +7827,7 @@ pub fn geometric<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRest
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::Geometric<'_, T>, Vec<ValidationError>> {
-    structural_via(body, tol, StructuralPhase::BeforeCertifiedCheck7).map(|(_, facts, handed)| {
+    structural_via(body, tol, PlusVCheck::NotMade).map(|(_, facts, handed)| {
         handed.left_to_the_gate();
         crate::Geometric::new(body, std::sync::Arc::new(facts))
     })
@@ -8130,54 +8137,37 @@ pub fn validate_geometric_certificate_structural<
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'_, T>, Vec<ValidationError>> {
-    structural_via(body, tol, StructuralPhase::NoLane).map(|(certificate, _, handed)| {
+    structural_via(body, tol, PlusVCheck::Through(None)).map(|(certificate, _, handed)| {
         handed.left_to_the_gate();
         certificate_of_a_clean_verdict(certificate)
     })
 }
 
-/// **Which of the two callers is running the structural battery**: it
-/// decides whether the battery makes check 7.
-#[derive(Clone, Copy)]
-enum StructuralPhase {
-    /// The `_structural` doors: no quadrature lane — check 7 MADE,
-    /// measured through the closed form.
-    NoLane,
-    /// The composed [`validate_geometric`]'s first phase: check 7 NOT
-    /// made, because the composed door makes it next through the
-    /// certified quadrature.
-    BeforeCertifiedCheck7,
-}
-
-/// The tier-3 battery for one [`StructuralPhase`] — the shared body of
-/// the `_structural` doors and of the composed entry's structural phase.
-///
-/// Private, and for the same reason
-/// [`validate_geometric_certified`] is: the public doors differ in
-/// exactly what they are entitled to claim, and letting a caller pick
-/// the phase would let it claim more than its bound allows.
-///
-/// `Ok` carries check 7's certificate — `Some` exactly when the phase
-/// made it ([`certificate_of_a_clean_verdict`]'s invariant).
-/// The structural phase's clean verdict: check 7's certificate where
-/// the phase made it, and the per-entity facts the battery decided.
+/// The structural battery's clean verdict: check 7's certificate,
+/// `Some` exactly where the battery made the check
+/// ([`certificate_of_a_clean_verdict`]'s invariant), and the per-entity
+/// facts it decided.
 type Structural<'b, T> = (
     Option<crate::props::SignCertificate<'b, T>>,
     crate::Tier3Facts<T>,
     crate::rest_facts::Coincidences,
 );
 
+/// Tiers 1 and 2, the session box and the tier-3 battery, with check 7
+/// as `plus_v` says: the shared body of the `_structural` doors, of
+/// [`geometric`] and of the composed doors' first half.
+///
+/// Private, and for the same reason
+/// [`validate_geometric_certified`] is: the public doors differ in
+/// exactly what they are entitled to claim, and letting a caller pick
+/// `plus_v` would let it claim more than its bound allows.
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
 // or a pass those doors share
 fn structural_via<'b, T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
     body: &'b Body<T>,
     tol: Tol,
-    phase: StructuralPhase,
+    plus_v: PlusVCheck<'_, 'b, T>,
 ) -> Result<Structural<'b, T>, Vec<ValidationError>> {
-    let plus_v = match phase {
-        StructuralPhase::NoLane => PlusVCheck::Through(None),
-        StructuralPhase::BeforeCertifiedCheck7 => PlusVCheck::NotMade,
-    };
     // Coarse gate: structural tiers first, verbatim.
     validate_closed(body)?;
     let band = Band::linear(tol).map_err(|error| vec![ValidationError::Band { error }])?;
@@ -8225,21 +8215,26 @@ macro_rules! outward_volume {
 /// certified half without the structural one, so no body is ever
 /// blessed by a volume claim while its geometry went unchecked. The
 /// composed entry is the only way in, and its `?` is what puts the two
-/// in the right order.
+/// in the right order. It takes the body with the faces that phase
+/// entered to read their sides, which check 7 reads and does not enter
+/// again.
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
 // or a pass those doors share
-fn validate_geometric_certified<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
-    body: &Body<T>,
+fn validate_geometric_certified<
+    'b,
+    T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
+>(
+    entered: &crate::props::EnteredFaces<'b, T>,
     tol: Tol,
-) -> Result<crate::props::SignCertificate<'_, T>, Vec<ValidationError>> {
+) -> Result<crate::props::SignCertificate<'b, T>, Vec<ValidationError>> {
     let band = match Band::linear(tol) {
         Ok(band) => band,
         Err(error) => return Err(vec![ValidationError::Band { error }]),
     };
     let quad = Some(CertifiedLanes::<T>::held().quad);
-    let kept = plus_v_by_sign(body, band, tol, quad, outward_volume!())?;
+    let kept = plus_v_by_sign(entered, band, tol, quad, outward_volume!())?;
     // Check 10, behind a clean check 7 (`shell_winding_errors`).
-    let errors = shell_winding_errors(body, band, tol, quad);
+    let errors = shell_winding_errors(entered.body(), band, tol, quad);
     if errors.is_empty() {
         Ok(kept)
     } else {
@@ -8282,6 +8277,9 @@ fn validate_geometric_certified<T: crate::props::CertifiedPolicy + geom_core::Ce
 /// order), so a multi-solid body's decision stream is ordered by round,
 /// not by solid.
 ///
+/// Round 0 of a face check 6 entered to read its side is read over those
+/// entries ([`crate::props::EnteredFaces`]).
+///
 /// **Check 7 is clean or it is not, and the type says which**: `Ok` is
 /// the body certificate — every solid derived and passed, so the parts
 /// partition the face arena, which [`crate::SignCertificate::assembled`]
@@ -8289,19 +8287,20 @@ fn validate_geometric_certified<T: crate::props::CertifiedPolicy + geom_core::Ce
 /// only when one was pushed). There is no state where the check came
 /// back clean without a certificate to hand on.
 fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
-    body: &'b Body<T>,
+    entered: &crate::props::EnteredFaces<'b, T>,
     band: Band,
     tol: Tol,
     quad: Option<T::QuadLane>,
     bracket: Bracket<'_, 'b, T>,
 ) -> Result<crate::props::SignCertificate<'b, T>, Vec<ValidationError>> {
+    let body = entered.body();
     let subjects = check7_subjects(body);
     // Every solid's round 0, then one walk over the solids measured.
     let mut unmeasured = Vec::new();
     let mut parts = Vec::new();
     for (_, faces) in &subjects {
-        match crate::props::SignCertificate::at_round_zero(
-            body,
+        match crate::props::SignCertificate::at_round_zero_over(
+            entered,
             faces,
             band,
             tol,
@@ -8968,7 +8967,7 @@ fn contact_marks_via<T: geom_core::Decide + geom_core::Bounds + crate::props::At
 /// one check of the battery that CERTIFIES is a parameter rather than a
 /// dispatch, so a caller that names it says which derivation it meant.
 ///
-/// [`PlusVCheck::NotMade`] is the composed [`validate_geometric`]'s
+/// [`PlusVCheck::Next`] is the composed [`validate_geometric`]'s
 /// structural phase, and is not a refusal — that phase runs the battery
 /// without check 7 because the composed door makes it next, through the
 /// certified quadrature, and it returns no certificate. Every public
@@ -8976,10 +8975,12 @@ fn contact_marks_via<T: geom_core::Decide + geom_core::Bounds + crate::props::At
 /// with the lane it holds and certified through the scalar's own, so the
 /// battery and [`validate_geometric`] decide the same question the same
 /// way and differ only in which faces they can measure.
-#[derive(Clone, Copy)]
-pub(crate) enum PlusVCheck<T: crate::props::AtRestPolicy> {
+pub(crate) enum PlusVCheck<'e, 'b, T: crate::props::AtRestPolicy> {
     /// Check 7 is not made.
     NotMade,
+    /// Check 7 is not made here, and the door makes it next, over the
+    /// faces check 6 leaves here.
+    Next(&'e mut crate::props::EnteredFaces<'b, T>),
     /// Check 7 is made at SIGN level through this lane — `None` being
     /// the closed form, which refuses typed on a face that needed the
     /// quadrature.
@@ -9237,7 +9238,7 @@ pub(crate) fn curve_crease_errors<T: geom_core::spline::SpanLocate>(
 fn flatten_area<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<FlatLoops<T>, ()> {
     let area = body.proven_face(face).area_loops().map_err(|_| ())?;
     area.cycles()
-        .map(|(lp, _)| crate::props::loop_edges(lp).map_err(|_| ()))
+        .map(|(lp, _)| crate::props::loop_edges(lp.cycle_loop()).map_err(|_| ()))
         .collect()
 }
 
@@ -9336,7 +9337,7 @@ pub(crate) fn tier3_local_checks_marked<
     facts: &mut crate::Tier3Facts<T>,
     handed: &mut crate::rest_facts::Coincidences,
     tol: Tol,
-    plus_v: PlusVCheck<T>,
+    mut plus_v: PlusVCheck<'_, 'b, T>,
     offset_fit: Option<impl geom_brep::OffsetFitLaneOf<T>>,
 ) -> (
     Vec<ValidationError>,
@@ -9348,6 +9349,8 @@ pub(crate) fn tier3_local_checks_marked<
     };
     let mut errors = Vec::new();
     let mut certificate = None;
+    // The faces check 6 enters to read their sides, which check 7 reads.
+    let mut entered = crate::props::EnteredFaces::none(body);
 
     // Every check below reads one face, edge, vertex, loop or solid: a
     // `⊔` of finished arrivals carries their verdicts on that
@@ -9979,12 +9982,15 @@ pub(crate) fn tier3_local_checks_marked<
         // against the bit. A refusal or escalation of the lane leaves
         // the face exempt, as a closed form's does (the posture above;
         // the arm is outside `escalation-discards.sh`'s shape).
-        let lane_side = || {
+        let mut lane_side = || {
             if flat.is_empty() && matches!(surface, Surface::Sphere { .. }) {
                 return None;
             }
             let lane = <T as crate::props::AtRestPolicy>::quad_lane()?;
-            match crate::props::QuadLaneOf::material_sign(lane, body, surface, &flat, &held, band) {
+            let side = entered.side(face_key, |body| {
+                crate::props::QuadLaneOf::material_sign(lane, body, surface, &flat, &held, band)
+            });
+            match side {
                 Ok(geom_brep::props::MaterialSign::Encoded(side)) => Some(side),
                 Ok(geom_brep::props::MaterialSign::Unencoded) => None,
                 Err(_) => None,
@@ -10297,11 +10303,14 @@ pub(crate) fn tier3_local_checks_marked<
         // for it — the same function `validate_geometric` makes check 7
         // through, so the two tiers cannot disagree on it at one lane.
         if let PlusVCheck::Through(quad) = plus_v {
-            match plus_v_by_sign(body, band, tol, quad, outward_volume!()) {
+            match plus_v_by_sign(&entered, band, tol, quad, outward_volume!()) {
                 Ok(derived) => certificate = Some(derived),
                 Err(verdicts) => errors.extend(verdicts),
             }
         }
+    }
+    if let PlusVCheck::Next(kept) = &mut plus_v {
+        **kept = entered;
     }
 
     // ------------------------------------------------------------------
@@ -13492,9 +13501,7 @@ pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     body: Body<T>,
     records: crate::boolean::ContactRecords,
     bar: Bar,
-    sign: std::sync::Arc<crate::props::KeptSign<T>>,
-    /// Tier 3's per-entity facts ([`crate::Tier3Facts`]).
-    facts: std::sync::Arc<crate::Tier3Facts<T>>,
+    kept: crate::finish::KeptTier3<T>,
     held: Option<std::sync::Arc<geom_core::k_stats::Recorded>>,
 }
 
@@ -13519,11 +13526,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         crate::finish::count_finish();
         let crate::finish::Built { body, records } = built;
         let (sign, facts, handed) = geom_core::k_stats::checking(|| {
-            kept_via(
-                structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
-                || validate_geometric_certified(&body, tol),
-            )
-            .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
+            validate_composed(&body, tol)
+                .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
         })?;
         // The records, each read where it lies: one the census read and
         // did not confirm refuses; one no lane reads is held on its
@@ -13555,40 +13559,31 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             body,
             records,
             bar,
-            sign: std::sync::Arc::new(sign),
-            facts: std::sync::Arc::new(facts),
+            kept: crate::finish::KeptTier3::new(sign, facts),
             held: None,
         })
     }
 
-    /// **A `⊔`'s tier 3, carried from its arrivals**
+    /// **A `⊔`'s check 7, carried from its arrivals**
     /// ([`Self::validate_assembled`]): check 7's certificate assembled from
-    /// each arrival's runs, re-keyed into the graft, through
-    /// [`crate::SignCertificate::assembled`], which checks they share one
-    /// band, tolerance and lane and partition the graft's face arena; and
-    /// tier 3's facts, each arrival's re-keyed into the graft, side by
-    /// side. Every arrival was finished at the run's one tolerance, the
-    /// gate's `tol`, and so at its `band`; the assembly asserts it.
+    /// the arrivals' runs, `sign`, re-keyed into the graft, through
+    /// [`crate::SignCertificate::assembled`], which checks they were taken
+    /// at the gate's band, tolerance and lane and partition the graft's
+    /// face arena. Every arrival was finished at the run's one tolerance,
+    /// the gate's `tol`, and so at its `band`; the assembly asserts it.
     fn carried(
         body: &Body<T>,
         band: Band,
         tol: Tol,
-        kept: Vec<crate::finish::KeptArrival<T>>,
-    ) -> (crate::props::KeptSign<T>, crate::Tier3Facts<T>) {
+        sign: &crate::props::KeptSign<T>,
+    ) -> crate::props::KeptSign<T> {
         // The gate's own lane, as its derive arm reads it
         // (`validate_geometric_certified`); every arrival was finished by
         // this scalar's gate through the same lane, and the assembly
-        // asserts each part's against it.
+        // asserts theirs against it.
         let quad = Some(CertifiedLanes::<T>::held().quad);
-        let mut facts = crate::Tier3Facts::default();
-        let mut parts = Vec::with_capacity(kept.len());
-        for arrival in kept {
-            parts.push(arrival.sign.of(body));
-            facts.absorb(arrival.facts);
-        }
-        let sign =
-            crate::props::SignCertificate::assembled(body, band, tol, quad, parts).into_parts();
-        (sign, facts)
+        crate::props::SignCertificate::assembled(body, band, tol, quad, vec![sign.of(body)])
+            .into_parts()
     }
 
     /// **Tier 3 over a `⊔`'s graft, carried or derived, then its census
@@ -13620,17 +13615,17 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // gate's) the graft's tier 3 is theirs: carried, none of it
         // derived again. Otherwise it is derived.
         let (arrivals, kept) = arrivals.into_parts();
-        let carried_verdict = kept.map(|kept| Self::carried(&body, band, tol, kept));
-        let (sign, facts) = match carried_verdict {
-            Some(verdict) => verdict,
+        let kept = match kept {
+            Some(kept) => crate::finish::KeptTier3 {
+                sign: std::sync::Arc::new(Self::carried(&body, band, tol, &kept.sign)),
+                ..kept
+            },
             None => {
                 crate::finish::count_finish();
                 let (sign, facts, handed) = geom_core::k_stats::checking(|| {
-                    kept_via(
-                        structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
-                        || validate_geometric_certified(&body, tol),
-                    )
-                    .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
+                    validate_composed(&body, tol).map(|(certificate, facts, handed)| {
+                        (certificate.into_parts(), facts, handed)
+                    })
                 })?;
                 // The census below finds every meeting tier 3 handed on, a
                 // coincidence, or a face's boundary touching itself at a
@@ -13643,7 +13638,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 // meetings, and a disjoint graft makes no new one inside a
                 // face or at a vertex.
                 handed.left_to_the_gate();
-                (sign, facts)
+                crate::finish::KeptTier3::new(sign, facts)
             }
         };
         let region = CertifiedLanes::<T>::held().region;
@@ -13687,8 +13682,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 body,
                 records,
                 bar,
-                sign: std::sync::Arc::new(sign),
-                facts: std::sync::Arc::new(facts),
+                kept,
                 held: None,
             },
             rows: recorded.rows,
@@ -13808,14 +13802,13 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         // Logged, at every scalar: the finish is carried, and nothing
         // else asks the image (`FinishedBody::MOVE_LOGS_ITS_ASK`).
         let body = crate::finish::moved_and_asked(&self.body, iso, true, tol)?;
-        let (sign, facts) = crate::finish::moved_kept(&self.sign, &self.facts, &self.body, iso)
+        let kept = crate::finish::moved_kept(&self.kept, &self.body, iso)
             .map_err(crate::MoveError::Map)?;
         Ok(Self {
             body,
             records: self.records.clone(),
             bar: self.bar,
-            sign: std::sync::Arc::new(sign),
-            facts: std::sync::Arc::new(facts),
+            kept,
             held: self.held.clone(),
         })
     }
@@ -13828,7 +13821,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     #[doc(hidden)]
     #[must_use]
     pub fn kept_reference_points(&self) -> Vec<geom_core::Point3<T>> {
-        self.sign.reference_points()
+        self.kept.sign.reference_points()
     }
 
     /// **Its tier-3 verdict, for a `⊔`'s gate to carry**
@@ -13838,8 +13831,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         T: crate::props::AtRestPolicy,
     {
         crate::finish::KeptVerdict {
-            sign: std::sync::Arc::clone(&self.sign),
-            facts: std::sync::Arc::clone(&self.facts),
+            kept: self.kept.clone(),
             held: self.held.clone(),
         }
     }
@@ -13848,7 +13840,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     /// question takes ([`crate::clearance::embedded`]).
     #[must_use]
     pub fn geometric(&self) -> crate::Geometric<'_, T> {
-        crate::Geometric::new(&self.body, std::sync::Arc::clone(&self.facts))
+        crate::Geometric::new(&self.body, std::sync::Arc::clone(&self.kept.facts))
     }
 
     /// **Relogs the held finish record** into this thread's open frame:
@@ -13888,7 +13880,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     where
         T: geom_core::Bounds,
     {
-        self.sign.of(&self.body).measure(question)
+        self.kept.sign.of(&self.body).measure(question)
     }
 
     /// **[`validate_pseudomanifold`] over this body**, the same pass with
@@ -13953,8 +13945,7 @@ impl AtRestBody<f64> {
             body,
             records,
             bar,
-            sign,
-            facts,
+            kept: crate::finish::KeptTier3 { sign, facts },
             held,
         } = self;
         let mut out = crate::copy_out::stored_differences(body, &other.body);
@@ -13972,9 +13963,13 @@ impl AtRestBody<f64> {
         differ(
             "sign",
             format!("{:?}", sign.of(body)),
-            format!("{:?}", other.sign.of(&other.body)),
+            format!("{:?}", other.kept.sign.of(&other.body)),
         );
-        differ("facts", format!("{facts:?}"), format!("{:?}", other.facts));
+        differ(
+            "facts",
+            format!("{facts:?}"),
+            format!("{:?}", other.kept.facts),
+        );
         differ("held", format!("{held:?}"), format!("{:?}", other.held));
         out
     }
@@ -13988,15 +13983,14 @@ impl<T: crate::props::AtRestPolicy> fmt::Debug for AtRestBody<T> {
             body,
             records,
             bar,
-            sign,
+            kept,
             held,
-            facts: _,
         } = self;
         f.debug_struct("AtRestBody")
             .field("body", body)
             .field("records", records)
             .field("bar", bar)
-            .field("sign", &sign.of(body))
+            .field("sign", &kept.sign.of(body))
             .field("held", &held.is_some())
             .finish()
     }
@@ -19554,7 +19548,7 @@ mod tests {
             let rp = vertex_point(&body, body.get_half_edge(first).unwrap().start).unwrap();
             assert_eq!(
                 crate::containment::point_in_vertex_polygon(
-                    body.cycle_loop(outer_loop).expect("a cycle"),
+                    body.area_cycle(outer_loop).expect("a cycle"),
                     normal,
                     rp,
                     band
@@ -20302,6 +20296,7 @@ mod tests {
             point: Point3::origin(),
             on_a: on,
             on_b: on,
+            kind: geom_brep::curve_pair::MeetingKind::AtEnd,
         };
         // A meeting beside a shared run is one too.
         let beside = || Box::from([at]);
