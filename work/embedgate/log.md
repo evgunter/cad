@@ -2431,3 +2431,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:19Z **PR 10438: the two joined donuts hold again.** The gap between two edges' ends at a vertex was measured in a frame sheared to the corner's angle, which at 163 degrees pushed 2e-11 m past ε; it is read on the chart now. 35 bodies freed against main at 1e-9, none lost; at 1.37e-12 fewer, being traced. It has still to take 8634.
 
 2026-12-24 17:20Z **PR 10210's delta read and accepted** (5b01c385781). Before the merge: main with 8634, whether any certificate concedes both the strip's width and 8634's depth at one point, and the slow sets on that head. Overrun-strip is reworked: a cell is taken out over its strips once, before any reading.
+
+2026-12-24 17:23Z **PR 10264 holds main with 8634 locally**; its own reading is unchanged, 8634 frees its cone body without it, and the lane is asking which bodies still need the reading. Full run going.
