@@ -425,7 +425,7 @@ pub(super) fn toward<T: Decide>(
                             nearer.select_le_zero(o.z, m.z),
                         )
                     })?;
-                geom_core::UnitVec3::new(nearest, DepthGapRead::Toward.key(), band).ok()
+                geom_core::UnitVec3::new(nearest, DepthGapRead::Toward, band).ok()
             })
         })
         .collect()
@@ -464,7 +464,7 @@ pub(super) fn across<T: Decide>(
     rb: &Read<T>,
     band: Band,
 ) -> Vec<geom_core::UnitVec3<T>> {
-    let unit = |v: Vec3<T>| geom_core::UnitVec3::new(v, DepthGapRead::Across.key(), band).ok();
+    let unit = |v: Vec3<T>| geom_core::UnitVec3::new(v, DepthGapRead::Across, band).ok();
     let chords = [ra, rb].into_iter().flat_map(|read| {
         read.depths
             .iter()
@@ -657,7 +657,7 @@ mod tests {
             );
         }
         let (unit, record) = geom_core::k_stats::detached(|| {
-            geom_core::UnitVec3::new(offset, DepthGapRead::Toward.key(), band())
+            geom_core::UnitVec3::new(offset, DepthGapRead::Toward, band())
         });
         assert!(unit.is_ok(), "the offset reads as a direction: {unit:?}");
         let logged: Vec<_> = record
@@ -668,7 +668,7 @@ mod tests {
             .collect();
         assert_eq!(
             logged,
-            vec![(DepthGapRead::Toward.key(), Sign::Positive)],
+            vec![(DepthGapRead::Toward.erased(), Sign::Positive)],
             "toward is logged"
         );
     }

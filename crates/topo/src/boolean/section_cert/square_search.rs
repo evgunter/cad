@@ -623,14 +623,14 @@ fn check(p: &Pose) -> (Vec<String>, &'static str) {
     }
     let near = |m: f64| m <= 16.0 * b.escalate();
     match &sec {
-        Section::Tangent(name) => {
-            let shallow = *name == geom_brep::TorusArmRead::SquareFoldDrift.key()
+        &Section::Tangent(name) => {
+            let shallow = name == geom_brep::TorusArmRead::SquareFoldDrift.erased()
                 && fold_drift(&p.ring, &p.wall) >= b.zero() / 32.0;
             let walk = [
-                geom_brep::TorusArmRead::SquareWalk.key(),
-                geom_brep::TorusArmRead::SquareOrder.key(),
+                geom_brep::TorusArmRead::SquareWalk.erased(),
+                geom_brep::TorusArmRead::SquareOrder.erased(),
             ]
-            .contains(name)
+            .contains(&name)
                 && near(deg.nearest());
             if !(shallow || walk || near(deg.tangent)) {
                 bad.push(format!("R-tan at {deg:?}: {sec:?}"));
