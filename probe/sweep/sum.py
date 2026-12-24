@@ -14,7 +14,7 @@ def cls(r):
     m=re.match(r'c(\d+) r(\d+)',c)
     if not m: return 'err',c,p[3]
     ok=m[2]=='0'; kind=re.match(r'\w*',why)[0]
-    pr=re.search(r'predicate: "(\w+)"',why); nd=re.search(r'ordinal: (\d+)',why); st=re.search(r'at: (\w+\(.*?\)\))',why)
+    pr=re.search(r'predicate: "([\w:]+)"',why); nd=re.search(r'ordinal: (\d+)',why); st=re.search(r'at: (\w+\(.*?\)\))',why)
     return ('cert' if ok else 'ref'),c,' '.join(x for x in[kind,pr and pr[1],nd and 'node'+nd[1],st and st[1]] if x)+' '+p[-1]+'s'
 if __name__=='__main__':
     for i in sorted({k[0] for k in R},key=str if any(isinstance(k[0],str) for k in R) else int):

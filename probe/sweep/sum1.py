@@ -8,7 +8,7 @@ for f in sorted({g.rsplit('.',1)[0] for g in glob.glob(f'/home/user/swp-out/{D}/
         except FileNotFoundError: continue
         row=next((l for l in L if l.startswith('ROW ')),None)
         if not row: print('  ',t,L[0]); continue
-        p=row.split('|'); why='|'.join(p[3:-1]); pr=re.search(r'predicate: "(\w+)"',why); k=re.match(r'\w*',why)[0]; u=re.search(r'ordinal: (\d+)',why)
+        p=row.split('|'); why='|'.join(p[3:-1]); pr=re.search(r'predicate: "([\w:]+)"',why); k=re.match(r'\w*',why)[0]; u=re.search(r'ordinal: (\d+)',why)
         print('  ',t,p[2],k,pr[1] if pr else '','node'+u[1] if u else '',p[-1]+'s')
         for l in L:
             if l.startswith('   NODE'):

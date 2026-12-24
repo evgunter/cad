@@ -46,3 +46,10 @@ hook); `all2` 70c95e0467; `all3` ea5daeaf7e; `a4` 89209c9a78.
 
 `final.sh TREE MAIN` is the run on the final tree, in order; it resumes.
 `certs-narrow.txt` and `certs-1e-4.txt` are the variables main certifies.
+
+`typed/main-9fbff93e17.patch` is the harness on a main with typed decision
+names (`topo::SolidPointRead::OnPlane` for `bool_point_in_solid_plane`):
+`Evaluation::stand` for `result`. The parsers read both spellings.
+`final.sh` first screens the tree's own main over every variable
+(`e1.txt`, `screen.txt`, `kitchen_sink`'s 37), since main certifies more than
+the lists of 070c2daef1 say.

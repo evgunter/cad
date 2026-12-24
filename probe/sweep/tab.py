@@ -7,15 +7,15 @@ def rd(f):
     p=row.split('|')
     if 'DRIVE-ERR' in row: return ('err',p[3][:120],'')
     c=re.match(r'c(\d+) r(\d+)',p[2]); why='|'.join(p[3:-1])
-    pr=re.search(r'predicate: "(\w+)"',why); k=re.match(r'\w*',why)[0]
+    pr=re.search(r'predicate: "([\w:]+)"',why); k=re.match(r'\w*',why)[0]
     N=[]
     esc={re.search(r'ordinal: (\d+)',l)[1]:(re.findall(r'(?:lo|hi): ([-\d.einf]+)',l)[:2]) for l in L if l.startswith('   ESC')}
     for l in L:
         if l.startswith('   NODE'):
             e=re.search(r'esc_box (\{.*?\}) part (.*?) err (.*)',l); n=re.search(r'Some\("(\w+)',l)[1]
             if n=='Place' and 'None' not in e[3]: continue
-            pa=re.findall(r'\\"(\w+)\\", (\w+)',e[2]); at=re.search(r'Some\("(\d+):',e[2])
-            er=re.findall(r'predicate: Some\(\\?"(\w+)',e[3])+re.findall(r'decision: (\w+\(?\w*)',e[3])[:1]+re.findall(r'(ChartResidual|IncidenceRefusal\(\w+)',e[3])
+            pa=re.findall(r'\\"([\w:]+)\\", (\w+)',e[2]); at=re.search(r'Some\("(\d+):',e[2])
+            er=re.findall(r'predicate: Some\(\\?"([\w:]+)',e[3])+re.findall(r'decision: (\w+\(?\w*)',e[3])[:1]+re.findall(r'(ChartResidual|IncidenceRefusal\(\w+)',e[3])
             s=n+(' esc '+e[1].replace('"','') if e[1]!='{}' else '')+(f' part@{at[1]} '+'/'.join(' '.join(x) for x in pa) if at else '')+(' err '+(','.join(er) or e[3][:60]) if e[3]!='None' else '')
             N.append(s)
     return ('cert' if c[2]=='0' else 'ref',p[2]+' '+k+(' '+pr[1] if pr else ''),' ; '.join(N)+(f' margins {esc}' if esc else ''))

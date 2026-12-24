@@ -4,10 +4,15 @@
 cd /home/user/swp-out; T=$1; M=$2; export ZZ_LEAVES=1
 K=$(for i in $(seq 0 36); do echo kitchen_sink#v$i; done)
 part(){ d=$1; shift; [ -f $d/done ] || "$@"; }
+# 0. TREE's own main over every variable, for the lists: what certifies there now, not on the main of 2026-12-22
+ZZ_SET=every TREES=$M part y1 python3 batch.py y1 4 240 8 $(cat e1.txt) $K
+ZZ_SET=wide TREES=$M part y2 python3 batch.py y2 4 240 8 $(cat screen.txt) $(for k in $K; do echo $k~1e-4; done)
+for d in y1 y2; do for f in $d/*.$M; do head -1 $f | grep -q ' ok ' && grep -aqE '^ROW .*\|c[0-9]+ r0 ' "$f" && basename "$f" .$M; done > certs-$d.txt; done
+sort -u certs-y1.txt certs-narrow.txt > l1.txt; sort -u certs-y2.txt certs-1e-4.txt > l2.txt
 # 1. the 450 at eps/16: every single variable that certified on main 070c2daef1 (certs-narrow.txt)
-ZZ_SET=every TREES=$T part z1 python3 batch.py z1 4 240 6 $(cat certs-narrow.txt)
+ZZ_SET=every TREES=$T part z1 python3 batch.py z1 4 240 6 $(cat l1.txt)
 # 2. the 1e-4 screen: the variables that certified on main at 1e-4 (certs-1e-4.txt)
-ZZ_SET=wide TREES=$T part z2 python3 batch.py z2 4 240 5 $(cat certs-1e-4.txt)
+ZZ_SET=wide TREES=$T part z2 python3 batch.py z2 4 240 5 $(cat l2.txt)
 # 3. pin_in_bore#v0 and the nine tube variables at 1e-5 to 1e-7
 L=""; for w in 1e-5 1e-6 1e-7; do for v in pin_in_bore#v0 tube_arc#v{0,1,2,3} hollow_tube_elbow#v{0,1,2,3,4}; do L="$L $v~$w"; done; done
 ZZ_SET=wide ZZ_W=1e-5,1e-6,1e-7 TREES=$T part z3 python3 batch.py z3 4 240 3 $L
