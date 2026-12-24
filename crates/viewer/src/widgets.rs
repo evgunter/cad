@@ -4758,8 +4758,8 @@ mod tests {
         /// `instance_ui`, which wires its three components as ONE
         /// gesture.
         FreeMove,
-        /// The value gesture's document triple over a vector slot's
-        /// three components, through [`drag_gesture_ops`] directly —
+        /// The value gesture's three components, each a document slot of
+        /// its own, through [`drag_gesture_ops`] directly —
         /// `crate::pane::properties`'s `slot_value_ui`, which reads its
         /// own text and so does not want the typed arm.
         Slot,

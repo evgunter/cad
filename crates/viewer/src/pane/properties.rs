@@ -1561,7 +1561,6 @@ impl ViewerBehavior<'_> {
     /// a naming field and the doors to the variables the slot reads
     /// ([`edit_doors`]) are drawn under it.
     pub(crate) fn slot_row_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
-        let tagged = [(row, "")];
         let beside = crate::widgets::row(ui, |ui| {
             ui.label(row.label.as_str());
             // The field is all the row holds besides its doors
@@ -1589,13 +1588,13 @@ impl ViewerBehavior<'_> {
             // does.
             crate::widgets::at_the_right_edge(ui, |ui| {
                 self.slot_doors_ui(ui, node, row, field.as_ref(), true);
-                self.beside_the_doors_ui(ui, node, &tagged)
+                self.beside_the_doors_ui(ui, node, row)
             })
         })
         .inner;
         self.edit_doors_ui(ui, [row]);
-        self.range_line_ui(ui, node, &tagged, beside.range_under);
-        self.offers_line_ui(ui, node, &tagged, beside.offers_under);
+        self.range_line_ui(ui, node, row, beside.range_under);
+        self.offers_line_ui(ui, node, &[(row, "")], beside.offers_under);
         self.slot_notes_ui(ui, node, row);
     }
 
@@ -1608,27 +1607,20 @@ impl ViewerBehavior<'_> {
         &mut self,
         ui: &mut egui::Ui,
         node: RecipeNodeId,
-        rows: &[(&SlotRow, &str)],
+        row: &SlotRow,
     ) -> Beside {
         let mut beside = Beside {
             range_under: false,
             offers_under: false,
         };
-        if rows
-            .iter()
-            .any(|(row, _)| self.has_range_reading(node, row))
-        {
+        if self.has_range_reading(node, row) {
             if range_cell_width(ui) <= ui.available_width() {
-                ui.horizontal(|ui| {
-                    for (row, tag) in rows {
-                        self.range_state_ui(ui, node, row, tag);
-                    }
-                });
+                ui.horizontal(|ui| self.range_state_ui(ui, node, row));
             } else {
                 beside.range_under = true;
             }
         }
-        let offered = self.offers_of(node, rows);
+        let offered = self.offers_of(node, &[(row, "")]);
         if !offered.is_empty() {
             if offers_width(ui, &offered) <= ui.available_width() {
                 ui.horizontal(|ui| self.offer_doors(ui, node, offered));
@@ -1642,21 +1634,10 @@ impl ViewerBehavior<'_> {
     /// **A row's range state on a line of its own under it**, where it is
     /// `shown` there: the line it has on the row, one line high whatever
     /// the run writes, in a block of its own (`pane::hold`).
-    fn range_line_ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        node: RecipeNodeId,
-        rows: &[(&SlotRow, &str)],
-        shown: bool,
-    ) {
-        let slots: Vec<SlotId> = rows.iter().map(|(row, _)| row.slot).collect();
-        super::hold::block(ui, ("range state", node, slots), |ui| {
+    fn range_line_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow, shown: bool) {
+        super::hold::block(ui, ("range state", node, row.slot), |ui| {
             if shown {
-                crate::widgets::row(ui, |ui| {
-                    for (row, tag) in rows {
-                        self.range_state_ui(ui, node, row, tag);
-                    }
-                });
+                crate::widgets::row(ui, |ui| self.range_state_ui(ui, node, row));
             }
         });
     }
@@ -2047,14 +2028,14 @@ impl ViewerBehavior<'_> {
     }
 
     /// **A used `range…` door's state, on its row** or the line under it
-    /// ([`Self::range_line_ui`]), `proven 5…20 mm`: the reading's first line, `tag` ahead of it for a component, in a
+    /// ([`Self::range_line_ui`]), `proven 5…20 mm`: the reading's first line, in a
     /// cell of fixed width ([`range_cell_width`]) on one line, cut short
     /// where it is longer, the whole reading on its hover; beside it a
     /// slot of fixed width that holds the run's stop while it proves.
     /// Nothing the run writes changes the row's height or moves its
     /// doors: the cell is the same size whatever it says. Nothing while
     /// no run was taken for the field.
-    fn range_state_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow, tag: &str) {
+    fn range_state_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
         let target = RangeTarget::Slot {
             node,
             slot: row.slot,
@@ -2089,11 +2070,7 @@ impl ViewerBehavior<'_> {
             let line = ui.available_size_before_wrap().x;
             (line - stop_width - ui.spacing().item_spacing.x).max(RANGE_STATE_WIDTH)
         };
-        let state = if tag.is_empty() {
-            crate::nodes::said_in(doc, first)
-        } else {
-            format!("{tag} {}", crate::nodes::said_in(doc, first))
-        };
+        let state = crate::nodes::said_in(doc, first);
         let detail: Vec<String> = lines
             .iter()
             .map(|line| crate::nodes::said_in(doc, line))

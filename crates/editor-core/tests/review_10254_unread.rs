@@ -25,7 +25,7 @@ fn reached(doc: &ProfileDoc) -> BTreeSet<VarId> {
     for id in doc.ids() {
         let node = doc.node(id).unwrap();
         front.extend(node.operand_rows().into_iter().map(|(_, read)| read));
-        front.extend(node.slots().into_iter().filter_map(|s| doc.slot(id, s)));
+        front.extend(node.own_slots().into_iter().filter_map(|s| doc.slot(id, s)));
         if let Node::Assertion(editor_core::Claim::Value { value, .. }) = node {
             front.push(*value);
         }

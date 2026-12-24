@@ -747,3 +747,194 @@ fn a_moved_axiss_number_is_spoken_by_its_revolve() {
         assert_eq!(said(SlotId::AxisLine(at)), angle);
     }
 }
+
+/// A square ring about a y axis slid by `w`, `w` uniform within a
+/// thousandth of a half: the document, the ring, and the distance its
+/// axis stands from the y axis itself, which is `w`.
+fn toleranced() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    use editor_core::{Dimension, Distribution, FreeVar, MeasurePrimitive, UnitSym, VarName};
+    let name = VarName::from_static("w");
+    let (doc, _) = step(
+        empty(),
+        DocEdit::DeclareVar {
+            name: name.clone(),
+            def: editor_core::VarDecl::Free(FreeVar::Continuous {
+                dim: Dimension::Length,
+                value: 0.5,
+                display_unit: UnitSym::canonical_for(Dimension::Length),
+                distribution: Some(Distribution::Uniform {
+                    lo: -1e-3,
+                    hi: 1e-3,
+                }),
+            }),
+        },
+    );
+    let ring = |doc: ProfileDoc, slide: Formula| {
+        let (doc, profile) = insert(doc, drawn(off_square(), None));
+        let still = Formula::zero(Dimension::Angle);
+        let line = Pose2Def::moved(SketchAxis::Y, [slide, len(0.0)], still);
+        insert(doc, revolve(profile, line, full_turn()))
+    };
+    let (doc, fixed) = ring(doc, len(0.0));
+    let (doc, turned) = ring(doc, Formula::named(name, Dimension::Length));
+    let (doc, measured) = insert(
+        doc,
+        Node::Measure {
+            primitive: MeasurePrimitive::Distance {
+                a: Operand::output(turned, 1),
+                b: Operand::output(fixed, 1),
+            },
+        },
+    );
+    (doc, turned, measured)
+}
+
+/// **A slide with a distribution is analysed as any other dimension
+/// is**: the Monte Carlo run draws it, and the stackup certifies the
+/// range it gives and reads its sensitivity, one for one.
+#[test]
+fn a_toleranced_slide_is_sampled_and_stacked_up() {
+    use editor_core::analysis::{AnalysisPolicy, analyzed_box};
+    use editor_core::mc::{McConfig, monte_carlo};
+    let (tol, stop) = (Tol::witness(), editor_core::Stop::default());
+    let (doc, _, measured) = toleranced();
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let config = McConfig {
+        samples: 32,
+        parallel: false,
+        ..McConfig::default()
+    };
+    let drawn = monte_carlo(&doc, &analyzed, &config, &stop, tol).expect("the nominal builds");
+    let row = (drawn.measures.iter())
+        .find(|row| row.node == measured)
+        .expect("the measure has a row");
+    assert_eq!(row.measured, 32, "every sample measured");
+    assert!(row.min < 0.4995 && row.max > 0.5005, "{row:?}");
+    assert!(row.min >= 0.499 && row.max <= 0.501, "{row:?}");
+
+    let dials = editor_core::drive::DriveConfig {
+        max_leaves: 16,
+        ..Default::default()
+    };
+    let verdict = editor_core::drive::drive(&doc, &analyzed, &dials, &stop, tol).expect("builds");
+    let distance = doc.output(measured, 0).expect("a measured value");
+    let report = editor_core::stackup::stackup(
+        &doc, distance, &analyzed, &verdict, None, false, None, &stop, tol,
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!((report.nominal - 0.5).abs() < 1e-12);
+    let hull = &report.worst_case;
+    assert!((hull.lo - 0.499).abs() < 1e-9, "{hull:?}");
+    assert!((hull.hi - 0.501).abs() < 1e-9, "{hull:?}");
+    let [per] = &report.per_param[..] else {
+        panic!("one toleranced number: {:?}", report.per_param)
+    };
+    let contribution = per.contribution.as_ref().expect("a uniform law prices");
+    assert!((contribution.abs() - 1e-3).abs() < 1e-9, "{contribution}");
+}
+
+/// **A clearance beside a ring whose axis is toleranced is decided over
+/// the whole tolerance**: the ring's far side moves by twice the slide,
+/// 0.5 from the block it faces and 0.498 at the least.
+#[test]
+fn a_clearance_is_decided_over_a_toleranced_slide() {
+    use editor_core::analysis::{AnalysisPolicy, analyzed_box};
+    use editor_core::clearance::ClearanceVerdict;
+    use editor_core::{AssertionVerdict, ClearanceBounds};
+    let (doc, turned, _) = toleranced();
+    let beside = LoopProgram::polygon([(-4.0, 0.0), (-2.5, 0.0), (-2.5, 1.0), (-4.0, 1.0)])
+        .expect("finite corners");
+    let (doc, face) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![beside],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, block) = insert(
+        doc,
+        Node::Extrude {
+            profile: face.into(),
+            distance: len(1.0),
+        },
+    );
+    for (bound, holds) in [(0.45, true), (0.55, false)] {
+        let body = |node| Operand::output(node, 0);
+        let (doc, claim) = insert(
+            doc.clone(),
+            Node::clearance(
+                body(turned),
+                body(block),
+                ClearanceBounds::AtLeast(len(bound)),
+            ),
+        );
+        let over = analyzed_box(&doc, &AnalysisPolicy::default());
+        let said = editor_core::drive::assertion_at(
+            &doc,
+            claim,
+            &ParamBox::of(&over),
+            editor_core::drive::SymbolicDials::default(),
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .expect("the replay is not stopped");
+        let Some(AssertionVerdict::Clearance(report)) = said else {
+            panic!("a clearance's verdict: {said:?}")
+        };
+        assert_eq!(
+            matches!(report.verdict(), ClearanceVerdict::Holds),
+            holds,
+            "{}",
+            report.render()
+        );
+    }
+}
+
+/// **A revolve's content key holds which piece its line runs along**:
+/// two legs of one profile, and two roles of one step, key apart.
+#[test]
+fn the_content_key_tells_two_pieces_apart() {
+    let (doc, half) = insert(empty(), drawn(off_square(), None));
+    let key = |at: usize| {
+        let line = Pose2Def::along(leg(&doc, half, at));
+        let (doc, turned) = insert(doc.clone(), revolve(half, line, full_turn()));
+        let ev = eval(&doc);
+        assert_eq!(why(&ev, turned), None);
+        ev.value(turned).expect("a value").content_key
+    };
+    assert_ne!(key(1), key(2));
+    assert_eq!(key(1), key(1));
+}
+
+/// **A refused insert speaks one id whether a number of its line is
+/// written by name or by id**, where another name in it does not lower.
+#[test]
+fn a_refused_line_speaks_one_id_by_name_or_by_id() {
+    use editor_core::{Dimension, FreeVar, VarName};
+    let name = VarName::from_static;
+    let (doc, _) = step(
+        empty(),
+        DocEdit::DeclareVar {
+            name: name("w"),
+            def: editor_core::VarDecl::Free(FreeVar::continuous(Dimension::Length, 1.0)),
+        },
+    );
+    let w = doc.var_named("w").unwrap();
+    let (doc, profile) = insert(doc, drawn(off_square(), None));
+    let said = |slide: Formula| {
+        let nope = Formula::named(name("nope"), Dimension::Length);
+        let line = Pose2Def::moved(SketchAxis::Y, [slide, nope], ang(0.0));
+        let edit = DocEdit::InsertNode {
+            node: Box::new(revolve(profile, line, full_turn())),
+            fresh: Vec::new(),
+        };
+        editor_core::apply(&doc, &edit, Tol::witness())
+            .expect_err("nope is unheld")
+            .to_string()
+    };
+    assert_eq!(
+        said(Formula::named(name("w"), Dimension::Length)),
+        said(Formula::var(w, Dimension::Length))
+    );
+}

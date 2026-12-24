@@ -3060,7 +3060,7 @@ fn structural_param_change(
         let (Some(a), Some(b)) = (old.node(id), new.node(id)) else {
             continue;
         };
-        for slot in b.slots() {
+        for slot in b.own_slots() {
             if !slot.is_structural() {
                 continue;
             }
@@ -3142,7 +3142,7 @@ fn continuous_only_change(
     new: &crate::node::Node<ProfileProgram>,
 ) -> bool {
     let mut patched = old.clone();
-    for slot in new.slots() {
+    for slot in new.own_slots() {
         if slot.is_structural() {
             continue;
         }

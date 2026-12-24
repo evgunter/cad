@@ -277,12 +277,12 @@ pub(crate) fn seen_reads<'v, T: topo::AtRestPolicy + Decide>(
     }
     let beneath = reads
         .iter()
-        .filter_map(|read| {
-            let profile = axis_profile(doc, read)?;
+        .flat_map(|read| axis_profiles(doc, read).map(|profile| (read.seat, profile)))
+        .map(|(seat, profile)| {
             let Some(stands) = beneath(profile) else {
-                unreachable!("a revolve that stands has its profile in the results")
+                unreachable!("a revolve that stands has its profiles in the results")
             };
-            Some((read.seat, profile, stands))
+            (seat, profile, stands)
         })
         .collect();
     Reads {
@@ -291,19 +291,25 @@ pub(crate) fn seen_reads<'v, T: topo::AtRestPolicy + Decide>(
     }
 }
 
-/// **The profile under a read of a revolve's axis** (its port 1), which
-/// the axis is read off ([`super::pose`]'s `output`): `None` for any
-/// other read.
-fn axis_profile<T: topo::AtRestPolicy + Decide>(
+/// **The profiles under a read of a revolve's axis** (its port 1), which
+/// the axis is read off ([`super::pose`]'s `output`): the one it turns,
+/// and the one its line is of where that is another on the same frame.
+/// None for any other read.
+fn axis_profiles<T: topo::AtRestPolicy + Decide>(
     doc: &crate::doc::Doc<ProfileProgram>,
     read: &SeenRead<'_, T>,
-) -> Option<RecipeNodeId> {
-    match doc.node(read.at)? {
-        Node::Revolve { profile, .. } if read.port == 1 => {
-            crate::eval::read_at(doc, crate::OperandSlot::Profile, *profile).ok()
-        }
-        _ => None,
-    }
+) -> impl Iterator<Item = RecipeNodeId> {
+    let (turned, drawing) = match doc.node(read.at) {
+        Some(node @ Node::Revolve { profile, .. }) if read.port == 1 => (
+            crate::eval::read_at(doc, crate::OperandSlot::Profile, *profile).ok(),
+            doc.axis_line(node)
+                .and_then(|(_, line)| doc.profile_of_step(line.piece()?.step)),
+        ),
+        _ => (None, None),
+    };
+    turned
+        .into_iter()
+        .chain(drawing.filter(|&at| Some(at) != turned))
 }
 
 /// [`seen_reads`] of a read at a seat that takes no family whole,

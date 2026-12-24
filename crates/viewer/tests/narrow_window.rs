@@ -456,7 +456,7 @@ fn no_reading_or_offer_cuts_a_control() {
     select(&mut driver, "Revolve");
     driver.resize(egui::vec2(1280.0, 2400.0));
     driver.settle().expect("settles");
-    write(&mut driver, "origin x", "0.001");
+    write(&mut driver, "axis slide x", "0.001");
     let (more, cut) = cut_by_a_reading(&mut driver, "a revolve");
     read += more;
     bad.extend(cut);

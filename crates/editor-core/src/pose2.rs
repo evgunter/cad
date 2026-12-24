@@ -295,11 +295,7 @@ impl crate::Say for LineFault {
                 by.node(*of),
                 ", which is not in the coordinates of the profile being turned"
             ),
-            Self::NoSuchPiece { piece } => write!(
-                f,
-                "the step it reads draws no {} in the profile being turned",
-                piece.role
-            ),
+            Self::NoSuchPiece { piece } => write!(f, "the step it reads draws no {}", piece.role),
             Self::Arc { piece } => write!(
                 f,
                 "the {} it runs along is an arc, and only a straight piece has a line along it",

@@ -121,7 +121,7 @@ fn a_revolves_axis_is_never_said_to_read_a_deleted_node() {
             (Seat::Operand(OperandSlot::AxisLine), vec![line.to_owned()]),
         ]
     };
-    assert_eq!(said(&doc), rows("the profile's x axis"));
+    assert_eq!(said(&doc), rows("starts from the profile's x axis"));
     let arrows = |doc: &Doc<ProfileProgram>| {
         viewer::graph::RecipeGraph::of(doc, None, &viewer::parts::PartFiles::default())
             .arrows()
@@ -150,7 +150,7 @@ fn a_revolves_axis_is_never_said_to_read_a_deleted_node() {
         },
         tol,
     );
-    assert_eq!(said(&doc), rows(&named));
+    assert_eq!(said(&doc), rows(&format!("a side of {named}")));
     assert_eq!(arrows(&doc), 1, "the two seats read one profile, one arrow");
 
     let kept = ids[0]

@@ -425,7 +425,7 @@ impl<'d, P: crate::program::ProfilePayload> Reach<'d, P> {
                     }
                 }
                 _ => {
-                    for &var in node.exprs() {
+                    for &var in node.own_exprs() {
                         out.extend(self.of_read(var));
                     }
                 }

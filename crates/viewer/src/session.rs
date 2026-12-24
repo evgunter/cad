@@ -409,7 +409,7 @@ fn carry_unmoved(
         ids: Vec::new(),
         on: None,
     });
-    for slot in old.slots() {
+    for slot in old.own_slots() {
         let SlotId::Profile { loop_, step, arg } = slot else {
             unreachable!(
                 "a profile node lists only profile slots, and {} is not one",

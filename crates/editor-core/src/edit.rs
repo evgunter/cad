@@ -1275,7 +1275,7 @@ fn lower_node<P: crate::program::ProfilePayload>(
 ) -> Result<Node<P>, EditError> {
     let node = &zero_at_its_slots(node);
     let rows: Vec<(ExprSite, &Formula)> = node
-        .rows()
+        .own_rows()
         .into_iter()
         .map(|(slot, formula)| (ExprSite::Slot(slot), formula))
         .chain(
@@ -1312,7 +1312,7 @@ fn zero_at_its_slots<P: Clone + crate::program::SlotPayload<Formula>>(
     node: &Node<P, Formula>,
 ) -> Node<P, Formula> {
     let mut node = node.clone();
-    for (slot, formula) in node.rows_mut() {
+    for (slot, formula) in node.own_rows_mut() {
         zero_at(slot.dimension(), formula);
     }
     // A value claim's bound stands at its value's dimension.
@@ -4006,8 +4006,8 @@ impl From<crate::ident::Mispaired> for EditError {
 // and says so at the site. The SLOT id renders through `SlotId::label`
 // for the same reason a name does: a variant identifier dropped into a
 // sentence is the `Debug` dump's fingerprint, and the slot vocabulary
-// has one prose spelling of its own, so a message reads "slot origin x"
-// rather than "slot Origin(X)".
+// has one prose spelling of its own, so a message reads "slot axis slide x"
+// rather than "slot AxisLine(SlideX)".
 /// The AXIS's refusal, in the authoring vocabulary — what makes
 /// `Frame::rotate_then_translate(..)?` compose with
 /// `apply(.., DocEdit::AddConstraint { .. })?` in one function.
@@ -9560,9 +9560,13 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
     // does not lower.
     let before_lowering = new.mint.clone();
     let would = || {
+        let scope = |name: &VarName| doc.lowering_scope(name);
         let mut held = authored.clone();
-        for formula in held.exprs_mut() {
-            *formula = formula.lower_held(&|name| doc.lowering_scope(name));
+        for formula in held.own_exprs_mut() {
+            *formula = formula.lower_held(&scope);
+        }
+        if let Node::Revolve { axis, .. } = &mut held {
+            *axis = axis.lower_held(&scope);
         }
         let would = before_lowering.clone().insert(&held);
         SpokenNode::entering(would, &held)

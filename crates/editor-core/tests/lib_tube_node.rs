@@ -164,7 +164,7 @@ fn arc(t0: f64, t1: f64) -> TubeWindow<Formula> {
 fn the_two_kinds_share_every_slot_but_the_wall() {
     let solid = solid_node(2.0, arc(0.0, 1.5), 0.5);
     let hollow = hollow_node(2.0, arc(0.0, 1.5), 0.5, 0.125);
-    let (s, h) = (solid.slots(), hollow.slots());
+    let (s, h) = (solid.own_slots(), hollow.own_slots());
     assert_eq!(
         h,
         [s.clone(), vec![SlotId::TubeWall]].concat(),
@@ -180,9 +180,9 @@ fn the_two_kinds_share_every_slot_but_the_wall() {
     // A full ring carries no window slots — the variant decides the
     // slot list, which is why it is structural payload, not a slot.
     let full = solid_node(2.0, TubeWindow::Full, 0.5);
-    assert!(!full.slots().contains(&SlotId::TubeWindowStart));
+    assert!(!full.own_slots().contains(&SlotId::TubeWindowStart));
     assert!(full.expr(SlotId::TubeWindowStart).is_none());
-    assert_eq!(full.slots().len() + 2, s.len());
+    assert_eq!(full.own_slots().len() + 2, s.len());
 
     // No operand: a tube reads no frame and no profile.
     for node in [solid.clone(), hollow.clone()] {

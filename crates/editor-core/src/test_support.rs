@@ -300,7 +300,7 @@ pub fn as_written(doc: &ProfileDoc, node: &Node<ProfileProgram>) -> crate::Autho
     let lost = doc.written_would_not_reproduce();
     // Written expands each anonymous definition, so a lost variable is
     // read through the definitions the node's slots reach as well.
-    let mut reached: Vec<crate::VarId> = node.exprs().into_iter().copied().collect();
+    let mut reached: Vec<crate::VarId> = doc.node_exprs(node).into_iter().copied().collect();
     let mut at = 0;
     while let Some(&var) = reached.get(at) {
         if doc.var_name(var).is_none() {

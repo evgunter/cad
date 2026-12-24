@@ -1563,8 +1563,9 @@ impl<P> Doc<P> {
 
     /// **The nodes that read `var`**, in document order: one walk over
     /// every node's slot expressions (a profile's program arguments
-    /// among them) and its payload expressions, a reader of a defined
-    /// variable reading what its definition reads.
+    /// among them), the numbers of the line a revolve turns about and
+    /// its payload expressions ([`Self::node_exprs`]), a reader of a
+    /// defined variable reading what its definition reads.
     /// A node's expressions alone: what can move a node's result, its
     /// operand rows and the operations it reads included, is
     /// [`Self::free_reads`].
@@ -1575,7 +1576,11 @@ impl<P> Doc<P> {
         let through = self.reached_through_definitions(var);
         self.nodes
             .iter()
-            .filter(|(_, node)| through.iter().any(|&v| node_reads(node, v)))
+            .filter(|(_, node)| {
+                self.node_exprs(node)
+                    .iter()
+                    .any(|&read| through.contains(read))
+            })
             .map(|(&id, _)| id)
             .collect()
     }
@@ -1811,7 +1816,7 @@ impl<P> Doc<P> {
     {
         match readers {
             Readers::Nodes => Box::new(self.nodes.iter().flat_map(|(&node, held)| {
-                let slots = held.exprs().into_iter().map(|&read| (None, read));
+                let slots = held.own_exprs().into_iter().map(|&read| (None, read));
                 let operands = held
                     .operand_rows()
                     .into_iter()
@@ -1965,19 +1970,34 @@ impl<P> Doc<P> {
     {
         let mut reads: BTreeMap<VarId, usize> = BTreeMap::new();
         for node in self.nodes.values() {
-            for &var in node.exprs() {
+            for &var in node.own_exprs() {
                 *reads.entry(var).or_default() += 1;
             }
         }
         let mut defining = std::collections::BTreeSet::new();
         for held in self.vars.values() {
-            if let crate::VarDef::Defined(defined) = held.def() {
-                let mut read = Vec::new();
-                defined.var_reads(&mut read);
-                for (var, _) in read {
-                    *reads.entry(var).or_default() += 1;
-                    defining.insert(var);
+            match held.def() {
+                crate::VarDef::Defined(defined) => {
+                    let mut read = Vec::new();
+                    defined.var_reads(&mut read);
+                    for (var, _) in read {
+                        *reads.entry(var).or_default() += 1;
+                        defining.insert(var);
+                    }
                 }
+                // A pose's and a line's numbers are written in place as a
+                // slot's are.
+                crate::VarDef::Pose(def) => {
+                    for (_, &var) in def.scalars() {
+                        *reads.entry(var).or_default() += 1;
+                    }
+                }
+                crate::VarDef::Pose2(def) => {
+                    for (_, &var) in def.scalars() {
+                        *reads.entry(var).or_default() += 1;
+                    }
+                }
+                _ => {}
             }
         }
         self.vars
@@ -2104,7 +2124,7 @@ impl<P> Doc<P> {
         if observed.is_empty() || matches!(node, Node::Assertion(_)) {
             return None;
         }
-        node.rows()
+        self.slot_rows(node)
             .into_iter()
             .find(|(_, var)| observed.contains(var))
             .map(|(slot, &var)| (slot, var))
@@ -3007,7 +3027,7 @@ impl<P> Doc<P> {
             let mut free = BTreeSet::new();
             let mut seen = BTreeSet::new();
             let mut stack: Vec<VarId> = node
-                .exprs()
+                .own_exprs()
                 .into_iter()
                 .copied()
                 .chain(node.operand_rows().into_iter().map(|(_, var)| var))
@@ -3062,8 +3082,8 @@ impl<P> Doc<P> {
         P: crate::program::ProfilePayload,
     {
         let mut out: Vec<RecipeNodeId> = Vec::new();
-        let observed = node
-            .exprs()
+        let observed = self
+            .node_exprs(node)
             .into_iter()
             .flat_map(|&var| self.observed_outputs(var))
             .filter_map(|var| self.operation_of(var));
@@ -3590,9 +3610,11 @@ impl<P> Doc<P> {
         {
             return sentence!("the value of ", by.node(node));
         }
-        match self.nodes.iter().find(|(_, node)| {
-            node.exprs().contains(&&id) || self.slot_rows(node).iter().any(|&(_, &read)| read == id)
-        }) {
+        match self
+            .nodes
+            .iter()
+            .find(|(_, node)| self.node_exprs(node).contains(&&id))
+        {
             Some((&reader, _)) if !self.var_names.contains_key(&id) => {
                 sentence!("the value ", by.node(reader), " reads")
             }
@@ -3782,7 +3804,22 @@ impl<P> Doc<P> {
         line.into_iter()
             .flat_map(|(_, def)| def.scalars())
             .map(|(at, var)| (SlotId::AxisLine(at), var))
-            .chain(node.rows())
+            .chain(node.own_rows())
+            .collect()
+    }
+
+    /// **The variable each expression of `node` reads**, as this document
+    /// holds it: its own ([`Node::own_exprs`]) and the numbers of the line
+    /// it turns about, which are slots of it ([`Self::slots`]).
+    pub(crate) fn node_exprs<'d>(&'d self, node: &'d Node<P>) -> Vec<&'d VarId>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        let line = self.axis_line(node);
+        line.into_iter()
+            .flat_map(|(_, def)| def.scalars())
+            .map(|(_, var)| var)
+            .chain(node.own_exprs())
             .collect()
     }
 
@@ -4184,11 +4221,6 @@ pub(crate) enum ExpansionFault {
     Cycle { var: VarId, through: Vec<VarId> },
     /// `var`'s expansion holds `nodes` expression nodes, past the bound.
     TooLarge { var: VarId, nodes: usize },
-}
-
-/// Whether any slot or payload leaf of `node` reads `var`.
-pub(crate) fn node_reads<P: crate::program::ProfilePayload>(node: &Node<P>, var: VarId) -> bool {
-    node.exprs().into_iter().any(|&read| read == var)
 }
 
 impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {

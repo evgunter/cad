@@ -1402,7 +1402,7 @@ fn a_profile_step_argument_widens() {
     let doc = r.doc;
     let profile = doc.node(p).expect("the profile");
     let slot = profile
-        .slots()
+        .own_slots()
         .into_iter()
         .find(|s| matches!(s, SlotId::Profile { .. }) && doc.slot_value(p, *s).is_some())
         .expect("the square carries a literal step argument");

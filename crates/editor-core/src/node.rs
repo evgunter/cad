@@ -2228,15 +2228,29 @@ macro_rules! node_rows {
 }
 
 impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
-    row_readers!(pub(crate) node_rows -> SlotId, S);
+    row_readers!(node_rows -> SlotId, S);
 
-    /// The expression slots this node actually carries, deterministic
-    /// order — the domain of [`Node::expr`]. Profile nodes enumerate
+    /// **The slot rows of this node's own fields.** Partial for a
+    /// revolve, whose line holds its numbers in a variable's definition:
+    /// what a live node carries is [`crate::Doc::slots`]'s to answer.
+    pub(crate) fn own_rows(&self) -> Vec<(SlotId, &S)> {
+        self.rows()
+    }
+
+    /// [`Self::own_rows`], exclusive.
+    pub(crate) fn own_rows_mut(&mut self) -> Vec<(SlotId, &mut S)> {
+        self.rows_mut()
+    }
+
+    /// The expression slots of this node's own fields, deterministic
+    /// order — the domain of [`Node::expr`]. Partial for a live node,
+    /// whose slots [`crate::Doc::slots`] lists: a revolve's line holds
+    /// its numbers in a variable's definition. Profile nodes enumerate
     /// their PROGRAM's slots (LIB-SWITCH §4c behavior delta 3: the
     /// formerly slot-free payload now carries one slot per continuous
     /// step argument), through the payload's own [`crate::program::ProfilePayload`]
     /// rows.
-    pub fn slots(&self) -> Vec<SlotId> {
+    pub fn own_slots(&self) -> Vec<SlotId> {
         self.rows().into_iter().map(|(slot, _)| slot).collect()
     }
 
@@ -2289,12 +2303,13 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
         find_row(self.rows_mut(), slot)
     }
 
-    /// **Every expression this node carries**: its slot rows, and a
+    /// **Every expression this node's own fields carry**: its slot rows, and a
     /// payload carrier's payload ahead of them ([`payload_expr`]) — the one walk
     /// the edit door lowers and checks, a document's read queries ask,
-    /// and a split or an inline re-points readers through.
-    ///
-    pub(crate) fn exprs(&self) -> Vec<&S> {
+    /// and a split or an inline re-points readers through. The numbers of
+    /// a pose or a line it reads are not among them: a reader of the
+    /// document asks [`crate::Doc::node_exprs`].
+    pub(crate) fn own_exprs(&self) -> Vec<&S> {
         expr_table!(self, exprs, core::convert::identity, rest => rest
             .rows()
             .into_iter()
@@ -2304,7 +2319,7 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
 
     /// [`Node::exprs`], exclusive: the same expressions in the same
     /// order.
-    pub(crate) fn exprs_mut(&mut self) -> Vec<&mut S> {
+    pub(crate) fn own_exprs_mut(&mut self) -> Vec<&mut S> {
         expr_table!(self, exprs_mut, core::convert::identity, rest => rest
             .rows_mut()
             .into_iter()
@@ -3836,7 +3851,7 @@ where
         }
         // Equal payloads have identical slot sets; compare each
         // slot's literal bits (slots() order is deterministic).
-        self.slots()
+        self.own_slots()
             .into_iter()
             .all(|slot| match (self.expr(slot), other.expr(slot)) {
                 (Some(a), Some(b)) => a.bit_eq(b),

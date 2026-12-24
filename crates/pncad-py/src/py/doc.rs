@@ -462,7 +462,7 @@ pub(crate) fn slot_from_text(word: &str) -> PyResult<d::SlotId> {
         } else {
             format!(
                 "not a slot: {word:?} — a slot is named by its own word (`distance`, \
-             `radius`, `count`, `origin_x`), the word `EditError.slot` answers in"
+             `radius`, `count`, `axis_slide_x`), the word `EditError.slot` answers in"
             )
         },
     ))
@@ -2903,7 +2903,7 @@ impl Node {
     /// Each expression slot of `node` checked against the slot it
     /// lands in, so a refusal names that slot.
     pub(crate) fn check_slots(py: Python<'_>, node: &d::AuthoredNode) -> PyResult<()> {
-        for slot in node.slots() {
+        for slot in node.own_slots() {
             if let Some(expr) = node.expr(slot) {
                 slot_expr(
                     py,

@@ -947,6 +947,34 @@ impl LoopWrittenAt {
         &self.member
     }
 
+    /// **The piece the kernel loop calls `drawn`, as the document names
+    /// it**: by the minted id of the written step that owns it, out of
+    /// `ids`, the written loop's, and the member it is drawn at.
+    ///
+    /// # Panics
+    ///
+    /// As [`LoopWrittenAt::written_step`], and where the written loop has
+    /// fewer ids than steps, which every door that writes ids refuses
+    /// (`ProfileProgram::check_id_shape`).
+    #[track_caller]
+    pub(crate) fn piece(&self, ids: &[StepId], drawn: &profile::Piece) -> crate::DrawnPiece {
+        let written = self.written_step(drawn.step);
+        let Some(&step) = ids.get(written as usize) else {
+            unreachable!(
+                "kernel step {} draws written step {written} of loop {}, which has only {} \
+                 minted step ids: there is one id per written step",
+                drawn.step,
+                self.loop_,
+                ids.len()
+            )
+        };
+        crate::DrawnPiece {
+            step,
+            role: drawn.role,
+            member: self.member_of_step(drawn.step).clone(),
+        }
+    }
+
     /// [`LoopWrittenAt::written_step`] of a place a walk over the
     /// kernel loop can stop at: a step, or its end, which is the
     /// written loop's end.
@@ -3699,11 +3727,7 @@ impl ProfileProgram {
                     .zip(shape.continues())
                     .zip(&shape.straight)
                     .map(|((p, continues), &straight)| Drawn {
-                        piece: crate::ProfileEdgeRef::Piece {
-                            step: ids[at.written_step(p.step) as usize],
-                            role: p.role,
-                            member: at.member_of_step(p.step).clone(),
-                        },
+                        piece: at.piece(ids, &p).into(),
                         continues,
                         straight,
                     })

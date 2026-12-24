@@ -750,7 +750,7 @@ fn a_dropped_end_that_read_a_variable_is_said_and_undo_restores_it() {
         session
             .committed_doc()
             .node(id)
-            .map(pncad::document::Node::slots),
+            .map(pncad::document::Node::own_slots),
         Some(vec![SlotId::ClearanceBound(BoundEnd::High)]),
         "`≤` holds the high end alone"
     );

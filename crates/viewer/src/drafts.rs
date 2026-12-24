@@ -1671,7 +1671,7 @@ fn typed_over(node: &Node<ProfileProgram>) -> Option<SlotId> {
         Node::Sweep { .. } => Some(SlotId::Heading),
         // The second section's height, the first of the loft's rows; the
         // low bound of a clearance, or the one it has.
-        Node::Loft { .. } | Node::Assertion(_) => node.slots().first().copied(),
+        Node::Loft { .. } | Node::Assertion(_) => node.own_slots().first().copied(),
         Node::Place { .. }
         | Node::InstantiatePart { .. }
         | Node::Datum { .. }

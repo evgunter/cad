@@ -42,6 +42,14 @@ impl Related {
         Self(said)
     }
 
+    /// A line along a piece of the profile `node`, a mention in `doc`.
+    fn side_of(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Self {
+        Self(pncad::document::sentence!(
+            "a side of ",
+            Speaker::of(doc).mention(&doc.spoken(node))
+        ))
+    }
+
     /// The variable `var` by its name, a mention in `doc`; `None` for
     /// an unnamed one.
     pub(crate) fn named(doc: &Doc<ProfileProgram>, var: pncad::document::VarId) -> Option<Self> {
@@ -245,15 +253,16 @@ pub fn relations(
 }
 
 /// **One read, as its row says it**: each node it reaches — the world
-/// as its name, since it is no node a click selects — through the
-/// variable read where that is named, and words for a read that reaches
-/// no node.
+/// as its name, since it is no node a click selects, and a line's
+/// profile as what the line is of it — through the variable read where
+/// that is named, and words for a read that reaches no node.
 fn read_row(
     doc: &Doc<ProfileProgram>,
     held: &Node<ProfileProgram>,
     read: &OperandRead,
     files: &PartFiles,
 ) -> RelationRow {
+    let line = doc.var(read.read).and_then(|var| var.def().pose2());
     let mut entries: Vec<Related> = read
         .reaches
         .iter()
@@ -262,14 +271,16 @@ fn read_row(
             RecipeNodeId::WORLD => Some(Related::plain(
                 crate::spaces::Stands::at(doc, read.read).name(),
             )),
-            _ => doc.node(at).map(|_| Related::node(doc, at, files)),
+            _ => doc.node(at).map(|_| match line {
+                Some(_) => Related::side_of(doc, at),
+                None => Related::node(doc, at, files),
+            }),
         })
         .collect();
     if entries.is_empty() {
-        entries.push(match doc.var(read.read).and_then(|var| var.def().pose2()) {
-            // A line of the profile that reads nothing beyond it.
+        entries.push(match line {
             Some(Pose2Def::Moved { axis, .. }) => {
-                Related::plain(format!("the profile's {}", axis.label()))
+                Related::plain(format!("starts from the profile's {}", axis.label()))
             }
             Some(Pose2Def::Along { .. }) => Related::plain(UNDRAWN),
             None if read.own_copy => Related::plain(OWN_COPY),
