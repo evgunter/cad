@@ -596,8 +596,9 @@ fn a_fitted_band_in_a_holes_mouth_reads_as_described() {
         let mirrored = topo::mirror_body(&of.body, &across, tol()).unwrap();
         assert_described("mirrored", &mirrored, &of.feet, form);
         let mut split = of.body.clone();
-        let made = of.feet.map(|e| split.split_edge(e, 0.3, tol()).unwrap());
-        drop(made);
+        for edge in of.feet {
+            split.split_edge(edge, 0.3, tol()).unwrap();
+        }
         let pieces: Vec<EdgeKey> = split
             .edges()
             .map(|(e, _)| e)
