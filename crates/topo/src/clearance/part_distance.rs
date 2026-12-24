@@ -76,11 +76,13 @@
 //! **The high end** is a distance between a
 //! point of the part and a point certainly on the face: a point of the
 //! face's boundary ([`NearRun`]'s high end, over every boundary edge and
-//! vertex of the face, each over its own span), or the centre station
-//! of a cell decided [`CellRegion::Inside`], every point of which is a
-//! point of the face. A station of a cell not decided inside is never
-//! taken as on the face. Nothing asks where on the face the least is
-//! attained.
+//! vertex of the face, each over its own span), a station of a cell
+//! decided [`CellRegion::Inside`], every point of which is a point of the
+//! face, or a station of an undecided cell that the face's point door places
+//! inside. The door is asked only of a station not past the band, since no
+//! other can refuse the part: so where the high end stands past the band, a
+//! nearer point may have been passed over.
+//! Nothing asks where on the face the least is attained.
 //!
 //! Each reading is refined best-first (the pair holding the least low,
 //! cut in two by [`cut_of`]) until its low end passes the band or its high
@@ -1087,14 +1089,9 @@ fn along_the_normal(s: &Stretch<'_>, surface: &geom::Surface<Interval>, cell: Ce
 
 /// `h` kept where it is the least distance found yet.
 fn keep_least(h: Interval, high: &mut Option<Interval>) {
-    if is_less(h, *high) {
+    if high.is_none_or(|best| hi(h) < hi(best)) {
         *high = Some(h);
     }
-}
-
-/// Whether `h` is less than the least distance found yet.
-fn is_less(h: Interval, high: Option<Interval>) -> bool {
-    high.is_none_or(|best| hi(h) < hi(best))
 }
 
 /// The cover of `carrier`'s stretch over `t`, where it has one.
@@ -1360,10 +1357,13 @@ pub(super) fn read_to_face<'a>(
                 let on = point_on(&piece.stretch, &toward);
                 let (u, v) = nearest_in(w.surface, cell, &on);
                 let off = separation(&on, &w.surface.point_jet(u, v).point);
-                // Asked only where its answer can lower the high end: on a
-                // spline face the point door is the dearest question here.
-                if is_less(off, *high) && region.station(w, (u, v)) == Some(FaceContainment::In) {
-                    *high = Some(off);
+                // Asked only of a station that can refuse the part, one not
+                // past the band: on a spline face the point door is the
+                // dearest question here.
+                if !past_the_band(lo(off), band)
+                    && region.station(w, (u, v)) == Some(FaceContainment::In)
+                {
+                    keep_least(off, high);
                 }
                 true
             }
@@ -3113,7 +3113,7 @@ pub(crate) fn piece_off_plane(
 /// the bracket's high end, or where both its halves rise off the low of the
 /// pair it cut: above it, or, where that low is below zero, to
 /// [`BELOW_ZERO_SHARE`] of what it was when a cut last paid. Any other cut
-/// is idle.
+/// is idle, one that passes over a station past the band among them.
 ///
 /// **An idle run grows with a part's length over its gap.** Pairs are cut
 /// least low first, so level by level, and a pair whose two sides are of a
@@ -5638,30 +5638,38 @@ pub(super) mod rows {
         (got, [cells, stations])
     }
 
-    /// [`asks_beside_a_quarter_wall`]'s reading alone.
-    fn beside_a_quarter_wall(r: f64, spline: bool, off: f64, placed: Placed) -> super::Read {
+    /// [`asks_beside_a_quarter_wall`]'s reading alone, with every cell and
+    /// station placed inside (`decided`) or none.
+    fn beside_a_quarter_wall(r: f64, spline: bool, off: f64, decided: bool) -> super::Read {
+        let placed = if decided {
+            Placed::Cells
+        } else {
+            Placed::Nothing
+        };
         asks_beside_a_quarter_wall(r, spline, off, placed).0
     }
 
-    /// **A station is asked for only where its distance is under the least
-    /// one held** ([`beside_a_quarter_wall`]): an arc seven bands off a wall
-    /// whose cells the region leaves undecided and whose every station it
-    /// places inside. Each cell offers a station, and few of them stand
-    /// nearer the arc than all before it. Red where a station is asked for
-    /// before its distance is read.
+    /// **A station is asked for only where it can refuse the part**
+    /// ([`beside_a_quarter_wall`]): of a wall whose cells the region leaves
+    /// undecided and whose every station it places inside, an arc seven
+    /// bands off asks for none and clears, and one half a band off asks for
+    /// one and is refused by it. Red where a station past the band is asked
+    /// for.
     #[test]
-    fn a_station_no_nearer_than_one_held_is_not_asked_for() {
+    fn a_station_past_the_band_is_not_asked_for() {
         use super::Read;
         let tol = Tol::witness();
         let b = geom_core::Band::linear(tol).unwrap().escalate();
-        let (got, [cells, stations]) =
-            asks_beside_a_quarter_wall(1.0e6 * tol.eps(), true, 7.0 * b, Placed::Stations);
+        let read = |bands: f64| {
+            asks_beside_a_quarter_wall(1.0e6 * tol.eps(), true, bands * b, Placed::Stations)
+        };
+        let (got, [cells, stations]) = read(7.0);
         assert!(matches!(got, Read::Clear), "{got:?}");
-        println!("{cells} cells, {stations} stations");
-        assert!(
-            0 < stations && 8 * stations < cells,
-            "{stations} stations asked for in {cells} cells"
-        );
+        assert!(cells > 0, "the walk reads the wall's cells");
+        assert_eq!(stations, 0, "seven bands off, in {cells} cells");
+        let (got, [_, stations]) = read(0.5);
+        assert!(matches!(got, Read::InBand(_)), "{got:?}");
+        assert_eq!(stations, 1, "half a band off");
     }
 
     /// **An arc beside a spline wall never clears inside the band, and
@@ -5677,8 +5685,7 @@ pub(super) mod rows {
         use super::Read;
         let tol = Tol::witness();
         let k = geom_core::Band::linear(tol).unwrap().escalate();
-        let read =
-            |bands: f64| beside_a_quarter_wall(1.0e6 * tol.eps(), true, bands * k, Placed::Cells);
+        let read = |bands: f64| beside_a_quarter_wall(1.0e6 * tol.eps(), true, bands * k, true);
         for bands in [-0.9, -0.5, 0.0, 0.5, 0.9] {
             let got = read(bands);
             assert!(matches!(got, Read::InBand(_)), "{bands} bands: {got:?}");
@@ -5706,7 +5713,7 @@ pub(super) mod rows {
     #[test]
     fn an_arc_on_a_wall_is_read_at_the_band_or_at_its_budget() {
         use super::{Read, RunStop};
-        let on_the_wall = |r| beside_a_quarter_wall(r, false, 0.0, Placed::Nothing);
+        let on_the_wall = |r| beside_a_quarter_wall(r, false, 0.0, false);
         let got = on_the_wall(1.0);
         assert!(
             matches!(got, Read::AtBand((0.0, h)) if h == f64::INFINITY),

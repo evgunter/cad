@@ -44,15 +44,16 @@ the `CellRegion::Undecided` arm) places a station for every cell across the
 trim, to lower the distance's high end, and asks where the station lies
 before it looks at how far off it is.
 
-**Two ways to ask fewer, tried on that tree and not built:**
-1. *Ask only where the station's distance is under the high end already
-   held.* The answer is used for nothing else, so no verdict moves. The first
-   dear rest goes from over two minutes to 1.4 s, and a later one still asks
-   for every cell: its stations are not placed inside, so the high end never
-   falls.
-2. *And only where that distance is not past the band*, since a station past
-   it refuses nothing. The row then takes 2.2 s and is green. **This one can
-   move a verdict**: a lowered high end is also how `STALL_CUTS` sees that a
-   cut paid, so a rest may stall sooner. One rest of the row did stall
-   (`AtBand`, 8.1e-9 to 5.0e-8). Nobody has read whether it would have
-   cleared.
+**Built: the door is asked only of a station not past the band**
+(`embed/a-station-only-where-it-pays`). A station past the band cannot
+refuse the part, and the low end is not read from stations, so nothing is
+lost by passing it over. A cut that passes one over is idle, as any other
+(`STALL_CUTS`). The row takes 2.1 to 2.6 s with it, and 13 to 15 s where
+cells are also cut across the side longer in space, which without it takes
+173 s. What is left there is the stations within the band that no door
+places inside, about 0.6 s each.
+
+Read with it and with every station asked, verdict by verdict: the tour's
+14,836 rests and 84 bodies, and the rests of the curved pair, the needle's
+fillet, the L plate and the near-right-angle drums. None differs. Two of the
+loft's own rests do not clear either way; its body crosses itself.
