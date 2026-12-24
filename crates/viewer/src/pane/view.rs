@@ -124,10 +124,13 @@ fn toggles_ui(
         match group.space {
             Some(space) => {
                 let mut on = group.on;
-                if ui
-                    .checkbox(&mut on, crate::spaces::Stands::at(doc, space).heading())
-                    .changed()
-                {
+                let name = crate::spaces::Stands::at(doc, space).heading();
+                let mut toggle = ui.checkbox(&mut on, &name);
+                // What tells two spaces apart can be at the name's end.
+                if toggle.rect.right() > ui.clip_rect().right() {
+                    toggle = toggle.on_hover_text(name);
+                }
+                if toggle.changed() {
                     ops.push(SessionOp::SetSpaceHidden { space, hidden: !on });
                 }
             }

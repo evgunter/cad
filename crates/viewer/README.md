@@ -1410,12 +1410,26 @@ of Extrude 1", "copy 2 of Extrude 1", "the pattern of Extrude 1".
   yet*: a sentence with no document at hand says the placement's kind
   (`work/ux/a-node-said-as-plain-text-still-spells-its-tag.md`).
 
-**A space with neither name nor label is said by what stands in it**: a
-construction's by its construction ("the space of Extrude 1"), and one
-that an added part was given by the first body placed into it ("the
-space of pin 1"). One that nothing is left in is "Space". Two that would
-read alike are numbered in the document's order, as copies are: "space 2
-of pin", "Space 2" (`spaces::name_of`).
+**Two spaces that differ are said differently, and a space is said as
+the graph says it**, in every line, list and fault of the viewer's own.
+Today's means (`spaces::name_of`):
+
+- **A space that a person named is said by that name**, as they typed it:
+  its label, or, with none, its variable's name.
+- **Any other is said by what stands in it**: a construction's by its
+  construction ("the space of Extrude 1"), and one that an added part was
+  given by the first body placed into it ("the space of copy 2 of pin").
+  One that nothing is left in is "Space". Those that would read alike are
+  numbered in the document's order, as copies are: "space 2 of pin",
+  "Space 2".
+- **A person's name that another space reads as is told further**, by
+  what stands in the space: "bay, the space of copy 1 of pin". The graph
+  still says "bay", because a node is named by its label alone
+  (GUI-DESIGN G4), and the body is there under the same name.
+
+*Not yet*: a refusal of the kernel's names its spaces in the kernel's
+words, and two with one label read alike there
+(`work/ux/a-kernel-refusal-names-two-spaces-alike.md`).
 
 ### The placement editor commits a placement's whole bundle
 
