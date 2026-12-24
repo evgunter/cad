@@ -393,3 +393,12 @@ Nothing dispatched.
   **The class:** a failed comparison of names is no evidence that a face was
   left alone. The fix gives the carrying edge the body that it reads, so
   that no caller has to unwrap a selection.
+- 2026-12-24 — **The draft kernel's fix pass is in** (PR 10205 at
+  `54fd216b35`) and its reviewer has it again. Each changed face is now read
+  against itself before it is read against others, and shells are asked both
+  ways. `shell` was tried for the same blind spot and **has it**: a leaning
+  wall beside a turned post shells into a cavity that crosses itself, with
+  `Ok`. Filed on SHELL at P0.
+- 2026-12-24 — **The class, for any door that checks moved faces in
+  pairs:** the pair reading is right only for faces whose own boundary does
+  not cross itself, so that has to be asked first.
