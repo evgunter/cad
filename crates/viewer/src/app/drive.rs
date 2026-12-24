@@ -3043,6 +3043,11 @@ mod axis_pick_review {
         driver.settle().expect("settles");
         driver.select(ring).expect("selected");
         driver.settle().expect("settles");
+        assert!(
+            driver.shows("axis: along a step that Profile no longer has"),
+            "{}",
+            driver.dump()
+        );
         click(&mut driver, "Flip");
         click(&mut driver, "Re-pick…");
         let y = on_screen(&driver, 0.0, 0.01);
@@ -3059,6 +3064,24 @@ mod axis_pick_review {
         undo(&mut driver);
         let run = driver.session().evaluation().expect("a run");
         assert!(run.value(ring).is_some(), "as it was made");
+    }
+
+    /// **An axis turned half round is not said as the axis itself**, though
+    /// it lies along it.
+    #[test]
+    fn an_axis_spun_by_a_half_turn_is_said_moved() {
+        let (mut driver, _) = started(&[half_disc(0.02)]);
+        let x = Pose2Def::moved(
+            SketchAxis::X,
+            [crate::test_support::len(0.0), crate::test_support::len(0.0)],
+            crate::test_support::ang(core::f64::consts::PI),
+        );
+        revolve_about(&mut driver, x, "90 deg");
+        assert!(
+            driver.shows("axis: the x axis of Profile, moved"),
+            "{}",
+            driver.dump()
+        );
     }
 
     /// **A part turn is offered the lines a part turn takes**: a profile
