@@ -112,6 +112,8 @@ mod drive;
 mod dropped_files;
 #[path = "each_member.rs"]
 mod each_member;
+#[path = "easy_said.rs"]
+mod easy_said;
 #[path = "edge_pick.rs"]
 mod edge_pick;
 #[path = "edit_maintenance.rs"]
@@ -188,6 +190,8 @@ mod review_10098_reads;
 mod review_10145;
 #[path = "review_10194.rs"]
 mod review_10194;
+#[path = "review_10235.rs"]
+mod review_10235;
 #[path = "review_9783.rs"]
 mod review_9783;
 #[path = "review_9783_delta.rs"]

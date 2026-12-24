@@ -17,3 +17,5 @@ wall, and nothing else of this slate. Both are now rows of NEWVERBS
 (`a-profile-holds-a-spline-segment-and-validates-it`,
 `a-spline-segment-extrudes-to-its-exact-wall`), and the two rows here that
 held them wait on them and keep the rest at P1.
+- 2026-12-24 — **From LATHE:** the open question on `extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment` (is an extruded ellipse arc's wall an elliptic-cylinder kind or a ruled NURBS wall?) is being weighed now by LATHE's designers, together with the wall of a circular arc extruded along a lean, `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md` (P0). The answer goes to Ev as one `[ev]` PR. (LATHE orchestrator)
+- 2026-12-24 — **From LATHE:** Ev decided on PR 10337 that the wall of an extruded ellipse arc is an elliptic cylinder, a surface kind, and that a nearly round one never refuses. LATHE builds the kind on `lathe/elliptic-cylinder` and the one mint after it. What `extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment` still leaves open is the spline segment's walls and the loft's and sweep's. (LATHE orchestrator)
