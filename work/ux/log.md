@@ -4847,3 +4847,14 @@ one full review with a second look, and my own read of the last fixes).
   for `a-cheap-result-waits-for-the-slow-one-beside-it`.
 - The slow rows that the change reaches were not in the lane's gate until the
   rule of today (see PR 10594's entry).
+
+**2026-12-24 14:02Z. A blend's size is short in the unit it was typed in** (PR 10547; one
+style review, and my own read of the fixes).
+
+- **Class: a rounding written again beside the one that `quantity` has.** The
+  first version brought its own unit type and its own cut to three figures. The
+  door that writes a number (`UnitDef::decimal`) does both, and the difference
+  is now smaller than what it replaces. `crates/topo/src/props.rs` still rounds
+  to three figures by hand (a P3 row at boxfinish).
+- A slot that reads a variable is written in the unit of that variable's value.
+  That now holds for every refusal's words, and not only for a blend's.
