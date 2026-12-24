@@ -1742,9 +1742,12 @@ source in the target under the one rigid motion its constraints state.
   others already fix refuses as an overconstraint, whether or not the
   bundle is otherwise pinned, decided by subgroup algebra (A11 (1))
   without measuring. An equation that the rest already fix says nothing of
-  where the copy stands: it relates the shapes of the two bodies, so to
-  admit it would be to check it ([placement.mates]). What such a mate
-  would add is said by making the first one finer ([variables.poses]).
+  where the copy stands: it relates the shapes of the two bodies. Where
+  that relation can fail, to admit it would be to check it
+  ([placement.mates]). Where it holds by construction, to admit it for
+  that would let a proof decide whether a body builds, and a proof may
+  only quiet a finding ([coincidence.structural]). What such a mate would
+  add is said by making the first one finer ([variables.poses]).
   Where two copies meet beyond what their mates fix is a coincidence like
   any other, and its recourse is an assertion: a relation the placement
   can still carry is a mate, and one the mates already fix is built from
@@ -1892,8 +1895,8 @@ document's constructions and statements generate:
 
 - **A mate** states that the two poses it equates, read with its sense,
   are one construction, wherever the placement evaluates. So a wall each
-  part builds through the edge of a mated flag is one construction read
-  over both. A pose a value moves off the mate's target (a standoff) is
+  part builds through the edge of a mated flag, at one angle to it by
+  construction, is one construction read over both. A pose a value moves off the mate's target (a standoff) is
   not one with it.
 - **A traced profile** states a tangency: a piece drawn along a face's
   trace and swept by a motion in the symmetry that face's construction
