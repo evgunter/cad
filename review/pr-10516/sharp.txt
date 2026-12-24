@@ -1,0 +1,38 @@
+window 1500 1000
+settle
+click "Add"
+settle
+click "New path"
+settle
+click "Add step"
+settle
+type "0.04"
+key Enter
+settle
+click "Add step"
+settle
+echo ==AFTER2
+dump
+picture p-sharp.png
+click "Add step"
+settle
+picture p-sharp3.png
+click "Add"
+settle
+click "New profile"
+settle
+click "Add rectangle loop"
+settle
+picture p-prof.png
+dump
+click "Sweep…"
+settle
+picture p-tool.png
+dump
+click "Path 1"
+settle
+picture p-tool2.png
+click "Commit sweep"
+settle
+picture p-swept.png
+dump

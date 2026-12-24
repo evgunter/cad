@@ -1,0 +1,70 @@
+window 1500 1000
+settle
+click "Add"
+settle
+click "New path"
+settle
+click "Add step"
+settle
+type "0.04"
+key Enter
+settle
+click "Add step"
+settle
+click "line to" 1
+settle
+click "continue smoothly"
+settle
+click "Add step"
+settle
+click "pick a verb"
+settle
+click "tangent arc to"
+settle
+click "0.04 m" 1
+settle
+type "0.06"
+key Enter
+settle
+click "Add step"
+settle
+click "line to" 1
+settle
+picture verbs.png
+click "line of length"
+settle
+click "Add"
+settle
+click "New profile"
+settle
+click "Add rectangle loop"
+settle
+click "Sweep…"
+settle
+click "Path 1"
+settle
+click "Commit sweep"
+settle
+click "Place Sweep 1*"
+settle
+click "Add"
+settle
+click "New profile"
+settle
+click "Add rectangle loop"
+settle
+click "Sweep…"
+settle
+click "Add"
+settle
+hover "New path"
+echo ==HOVER
+dump
+click "New path"
+settle
+echo ==AFTERNEW
+dump
+picture t1.png
+click "Undo"
+settle
+dump
