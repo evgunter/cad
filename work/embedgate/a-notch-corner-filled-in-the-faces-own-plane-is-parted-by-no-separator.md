@@ -5,6 +5,7 @@ title: Two faces in one plane, one filling the other's corner along two recorded
 status: closed
 opened: 2026-12-24
 closed: 2026-12-24
+pr: 10663
 priority: P1
 cost: C
 ---
