@@ -73,7 +73,7 @@
 //! relabel.
 
 pub(crate) use crate::rows::{ParityRows, SegmentRows};
-use geom_core::k_stats::{AttemptEnd, Ended, checking, read_in_turn};
+use geom_core::k_stats::{Aside, AttemptEnd, Ended, aside, checking, read_in_turn};
 use geom_core::ladder::{Aborts, Answering, Evidence, Ranked, Refusal, Rung, climb};
 use geom_core::{
     Band, Decide, Indeterminate, MOVE_RECOURSE, Margin, Point2, Point3, Sign, Vec2, Vec3,
@@ -522,6 +522,13 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
     /// - a count that turns by more than one, which no closed boundary
     ///   crossed one cluster at a time gives, grazes.
     ///
+    /// **Whether one crossing lies before another is asked aside**
+    /// ([`geom_core::k_stats::aside`]): not shown, the two are summed, and a
+    /// sum holds in whatever order they lie. A cluster that sets the ray
+    /// aside rests on the orders it did not have, since a narrower box may
+    /// place what the ray stopped on past its answer, so those go on the
+    /// record with the fault.
+    ///
     /// # Errors
     ///
     /// [`RayFault::Graze`] or [`RayFault::InBand`].
@@ -540,13 +547,22 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
             mut waiting,
             ..
         } = self;
-        let mut spanned = std::collections::BTreeMap::new();
-        // Whether all of `k`'s span lies definitely before all of `b`'s,
-        // decided once per ordered pair.
-        let mut before = |spans: &[(T, T)], k: usize, b: usize| {
-            *spanned.entry((k, b)).or_insert_with(|| {
-                decide(order, Margin::of(spans[k].1 - spans[b].0), band).map_err(N::erase)
-            }) == Ok(Sign::Negative)
+        let mut spanned = std::collections::BTreeMap::<(usize, usize), Aside>::new();
+        // Whether all of `k`'s span is shown to lie before all of `b`'s,
+        // read once per ordered pair.
+        let before = |spanned: &mut std::collections::BTreeMap<_, _>,
+                      spans: &[(T, T)],
+                      k: usize,
+                      b: usize| {
+            let read = spanned.entry((k, b)).or_insert_with(|| {
+                aside(
+                    order,
+                    Margin::of(spans[k].1 - spans[b].0),
+                    band,
+                    "two crossings not shown in order are summed, which holds in either",
+                )
+            });
+            read.shows() == Some(Sign::Negative)
         };
         let mut left: Vec<usize> = (0..ahead.len()).collect();
         let mut running = 0;
@@ -558,7 +574,7 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
                 // joins rather than contests.
                 let mut least = first;
                 for &k in &left[1..] {
-                    if before(&spans, k, least) {
+                    if before(&mut spanned, &spans, k, least) {
                         least = k;
                     }
                 }
@@ -568,7 +584,7 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
             loop {
                 let (joined, after): (Vec<usize>, Vec<usize>) = rest
                     .iter()
-                    .partition(|&&k| cluster.iter().any(|&j| !before(&spans, j, k)));
+                    .partition(|&&k| cluster.iter().any(|&j| !before(&mut spanned, &spans, j, k)));
                 if joined.is_empty() {
                     break;
                 }
@@ -578,7 +594,7 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
             let (reached, beyond): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|&(at, _)| {
                 cluster.is_empty()
                     || !cluster.iter().all(|&j| {
-                        geom_core::k_stats::aside(
+                        aside(
                             order,
                             Margin::of(spans[j].1 - at),
                             band,
@@ -605,17 +621,29 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
             if cluster.is_empty() {
                 return Ok(None);
             }
+            // The orders the cluster was summed without, on the record.
+            let mut unordered = || {
+                for read in cluster
+                    .iter()
+                    .flat_map(|&k| cluster.iter().map(move |&b| (k, b)))
+                    .filter_map(|pair| spanned.remove(&pair))
+                    .filter(|read| read.undecided().is_some())
+                {
+                    let _ = read.rests();
+                }
+            };
             let unread: Vec<&H> = cluster
                 .iter()
                 .filter(|&&k| ahead[k].2)
                 .map(|&k| &ahead[k].1)
                 .collect();
             if !unread.is_empty() {
+                unordered();
                 return Err(sideless(&unread));
             }
             for (i, &a) in cluster.iter().enumerate() {
                 for &b in &cluster[i + 1..] {
-                    pair(&ahead[a].1, &ahead[b].1)?;
+                    pair(&ahead[a].1, &ahead[b].1).inspect_err(|_| unordered())?;
                 }
             }
             running += cluster.iter().map(|&k| count(&ahead[k].1)).sum::<i32>();
@@ -623,7 +651,10 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
                 0 => left = rest,
                 1 => return Ok(Some(Sign::Positive)),
                 -1 => return Ok(Some(Sign::Negative)),
-                _ => return Err(RayFault::Graze),
+                _ => {
+                    unordered();
+                    return Err(RayFault::Graze);
+                }
             }
         }
     }
@@ -1490,6 +1521,51 @@ mod tests {
         };
         assert!(matches!(count(Some(0.1)), Ok(None)), "one cluster");
         assert!(matches!(count(None), Ok(Some(Sign::Positive))), "ordered");
+    }
+
+    /// **An order the count did without is on the record only where the ray
+    /// is set aside**: two crossings in band of each other sum to nothing
+    /// and the next one turns the count, whatever their order, so nothing is
+    /// left; with a mark in the cluster, or a count that turns by two, the
+    /// ray stops on the orders it lacks, and leaves them. Mutant: `unordered`
+    /// not called.
+    #[test]
+    fn an_order_the_count_did_without_is_left_only_by_a_ray_set_aside() {
+        use geom_core::k_stats::Bracket;
+        let e = 1e-9;
+        let left = |hits: &[(f64, i32, bool)]| {
+            let mut c = Crossings::new();
+            for &(at, count, sideless) in hits {
+                c.push_reaching(at, None, count, sideless);
+            }
+            let frame = Bracket::open();
+            let got = c
+                .first_count_as(
+                    geom_core::test_support::StandIn::Reading,
+                    band(),
+                    |h| *h,
+                    |place: &core::convert::Infallible| match *place {},
+                    |_, _| Ok::<(), RayFault<()>>(()),
+                    |_| RayFault::Graze,
+                )
+                .ok();
+            let record = frame.finish();
+            assert!(record.verdicts.is_empty(), "{record:?}");
+            (got, record.escalations.len())
+        };
+        let near = 1.0 + 5.0 * e;
+        assert_eq!(
+            left(&[(1.0, 1, false), (near, -1, false), (2.0, 1, false)]),
+            (Some(Some(Sign::Positive)), 0)
+        );
+        for stops in [
+            [(1.0, 1, false), (near, 0, true)],
+            [(1.0, 1, false), (near, 1, false)],
+        ] {
+            let (got, kept) = left(&stops);
+            assert_eq!(got, None, "{stops:?}");
+            assert!(kept > 0, "{stops:?}: the order it lacked");
+        }
     }
 
     /// **The first nonzero running count reads, crossings in band of

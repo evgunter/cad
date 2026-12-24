@@ -208,6 +208,7 @@
 
 pub(crate) use crate::rows::RayRows;
 use geom_core::UnitVec3;
+use geom_core::k_stats::aside;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real as _, Sign, Vec3};
 
@@ -2722,7 +2723,7 @@ impl<T: Decide> Waiting<T> {
         rows: RayRows<N>,
         band: Band,
     ) -> Result<Option<RayHit<T>>, RayFault<PointInSolidError>> {
-        use geom_core::k_stats::{Magnitude, aside, decide_magnitude};
+        use geom_core::k_stats::{Magnitude, decide_magnitude};
         let start = aside(
             rows.advance(),
             Margin::of(self.past_start),
@@ -2957,7 +2958,7 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         // Where the lines come closest, against each end of the edge: the
         // edge is met only where that is inside both.
         let short = pass.reach.into_iter().find_map(|[lo, hi]| {
-            let inside = geom_core::k_stats::aside(
+            let inside = aside(
                 rows.edge_span(),
                 Margin::of(lo),
                 band,
@@ -3744,9 +3745,10 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// A stretch the door did not read: escalated where a decision fell in
-/// the band's gap, a graze otherwise (a tangency, a crease, two
-/// crossings or a crossing and the ray's start within the band of each
-/// other), so the walk casts its next ray.
+/// the band's gap, unsettled where the door's search stopped short on no
+/// margin (a narrower box may read it, so it is no claim that the ray reads
+/// nothing here), a graze otherwise (a crossing within the band of the ray's
+/// start), so the walk casts its next ray.
 fn spline_crossings<T: geom_brep::ScalarLanes>(
     ray: &geom::Ray<T>,
     surface: &Surface<T>,
@@ -3766,9 +3768,23 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
             } => Some(diag),
             _ => None,
         });
-        escalated.map_or(RayFault::Graze, |diag| {
-            RayFault::InBand(PointInSolidError::Escalated { face, diag })
-        })
+        if let Some(diag) = escalated {
+            return RayFault::InBand(PointInSolidError::Escalated { face, diag });
+        }
+        let unsettled = refusal.windows.iter().any(|w| {
+            matches!(
+                w.why,
+                CrossWhy::Method {
+                    fault: MeetFault::Unsettled(_),
+                    ..
+                }
+            )
+        });
+        if unsettled {
+            RayFault::Unsettled
+        } else {
+            RayFault::Graze
+        }
     })?;
     let mut roots = Vec::with_capacity(crossings.meetings.len());
     for m in crossings.meetings {

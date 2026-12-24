@@ -34,7 +34,7 @@ use geom_core::Tol;
 use geom_core::k_stats::{
     Bracket, Escalation, Magnitude, Recorded, Role, Verdict, aside, checking, decide,
     decide_flagged, decide_magnitude, decide_negative, decide_nonzero, decide_positive,
-    decide_reported, gate_measured, proved, step,
+    decide_reported, gate_measured, prove_aside, step,
 };
 use geom_core::{
     Band, Decided, ErrorTextReading, Indeterminate, Interval, Margin, MarginDiag, Sign,
@@ -108,8 +108,9 @@ fn a_test_read_aside_is_on_the_record_only_where_the_search_rests_on_it() {
     assert_eq!(read(mid).shows(), None);
     assert!(read(mid).undecided().is_some());
     // The band's gap is past the least band: proved, and still not logged.
-    assert!(proved(Asked::Aside, Margin::of(mid), "a row's own"));
-    assert!(!proved(Asked::Aside, Margin::of(-1.0), "a row's own"));
+    let exact = |m: f64| prove_aside(Asked::Aside, Margin::of(m), "a row's own").shows();
+    assert_eq!(exact(mid), Some(Sign::Positive));
+    assert_eq!(exact(-mid), Some(Sign::Negative));
     assert_eq!(bracket.finish(), Recorded::default());
 
     let bracket = Bracket::open();
@@ -127,6 +128,43 @@ fn a_test_read_aside_is_on_the_record_only_where_the_search_rests_on_it() {
     );
     assert_eq!(recorded.escalations, [Escalation { source }]);
     assert_eq!(source.predicate, Some(Asked::Aside.erased()));
+}
+
+/// **What [`geom_core::k_stats::Aside::rests`] leaves is what
+/// `decide_reported` leaves in its place**: the reading handed back, both
+/// channels, the order among the decisions beside it, and the role.
+#[test]
+fn a_reading_that_rests_leaves_what_the_logged_door_leaves() {
+    fn row<T: geom_core::Decide>(margins: &[T]) {
+        let b = band();
+        for as_check in [false, true] {
+            for &m in margins {
+                let run = |read: &dyn Fn() -> Result<Decided, Indeterminate>| {
+                    let bracket = Bracket::open();
+                    let _ = decide(Asked::DoorA, Margin::of(1.0), b);
+                    let got = if as_check { checking(read) } else { read() };
+                    let _ = decide(Asked::DoorB, Margin::of(-1.0), b);
+                    (got, bracket.finish())
+                };
+                let logged = run(&|| {
+                    decide_reported(Asked::Aside, Margin::of(m), b)
+                        .map_err(geom_core::Escalation::erased)
+                });
+                let rested = run(&|| aside(Asked::Aside, Margin::of(m), b, "a row's own").rests());
+                assert_eq!(rested, logged, "as a check: {as_check}");
+                let left = logged.1.verdicts.len() + logged.1.escalations.len();
+                assert_eq!(left, 3, "the reading is on the record");
+            }
+        }
+    }
+    let b = band();
+    let mid = f64::midpoint(b.zero(), b.escalate());
+    row(&[1.0, -1.0, 0.0, mid]);
+    row(&[
+        Interval::from_bounds(1.0, 2.0),
+        Interval::from_bounds(-1.0, 1.0),
+        Interval::from_bounds(mid, mid),
+    ]);
 }
 
 /// **A step the answer does not rest on leaves neither channel**; one it

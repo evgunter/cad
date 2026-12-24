@@ -50,7 +50,8 @@
 # function, a binding declared `let mut NAME` that is reassigned
 # (`NAME = …`, or `NAME.0 = …`, not `==`) within six lines after a
 # decided call (`decide(`, `decide_reported(`, `decide_magnitude(`,
-# `decide_reaching_signed(`, `prove(`, `sign_within(`, `nearest_sign(`,
+# `decide_reaching_signed(`, `prove(`, `aside(`, `prove_aside(`,
+# `sign_within(`, `nearest_sign(`,
 # `along_sign(`, the named deciding helper `lex_less(`, and every local
 # closure of the function whose own text makes one of these calls,
 # `let cmp = |a, b| decide(..)`, a closure over such a closure counting
@@ -97,7 +98,7 @@ EXEMPT = {"crates/geom-core/src/ladder.rs"}
 TEST_NAME = re.compile(r"(?:_rows|_fuzz)\.rs$|^test_support")
 # The decided calls, and the named helpers that decide (a helper's own
 # decide is in another function, out of this gate's sight).
-DECIDED = re.compile(r"\b(?:decide|decide_reported|decide_magnitude|decide_reaching_signed|prove|sign_within|nearest_sign|along_sign|lex_less)\s*\(")
+DECIDED = re.compile(r"\b(?:decide|decide_reported|decide_magnitude|decide_reaching_signed|prove|aside|prove_aside|sign_within|nearest_sign|along_sign|lex_less)\s*\(")
 NAMES = {"best", "least", "nearest", "closest", "incumbent", "winner", "min"}
 LOOP = re.compile(r"\b(?:for|while|loop)\b")
 

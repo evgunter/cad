@@ -128,7 +128,7 @@
 use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, prove};
+use geom_core::k_stats::{Aside, aside, decide, prove_aside};
 use geom_core::spline::pieces::binomial;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
@@ -315,15 +315,19 @@ enum Read {
 
 impl Read {
     /// `x`'s side: under `name` past the band, under `proved` on its sign.
+    /// Every one is a one-sided test ([`aside`]): a region's verdict stands
+    /// on sides shown, and one that shows none is cut, or refused with the
+    /// reading that it stopped on ([`stretch`]).
     fn side_as<N: geom_core::decision::Names, P: geom_core::decision::Names, T: Decide>(
         self,
         name: N,
         proved: P,
         x: T,
-    ) -> Result<Sign, Indeterminate> {
+    ) -> Aside {
+        const WHY: &str = "a region whose sides are not shown is cut, or refused";
         match self {
-            Self::Past(band) => decide(name, Margin::of(x), band).map_err(N::erase),
-            Self::Proved => prove(proved, Margin::sign_of(x)).map_err(P::erase),
+            Self::Past(band) => aside(name, Margin::of(x), band, WHY),
+            Self::Proved => prove_aside(proved, Margin::sign_of(x), WHY),
         }
     }
 }
@@ -336,17 +340,18 @@ fn one_side_as<N: geom_core::decision::Names, P: geom_core::decision::Names, T: 
     proved: P,
     values: impl Iterator<Item = T>,
     read: Read,
-    pending: &mut Option<Indeterminate>,
+    pending: &mut Option<Aside>,
 ) -> Option<Sign> {
     let mut side = None;
     for x in values {
-        match read.side_as(name, proved, x) {
-            Ok(s @ (Sign::Positive | Sign::Negative)) if side.is_none_or(|k| k == s) => {
+        let at = read.side_as(name, proved, x);
+        match at.shows() {
+            Some(s @ (Sign::Positive | Sign::Negative)) if side.is_none_or(|k| k == s) => {
                 side = Some(s);
             }
-            Ok(_) => return None,
-            Err(diag) => {
-                pending.get_or_insert(diag);
+            Some(_) => return None,
+            None => {
+                pending.get_or_insert(at);
                 return None;
             }
         }
@@ -544,7 +549,7 @@ impl<T: Decide> Walk<T> {
         region: &Region<T>,
         reach: bool,
         known: Option<Sign>,
-        pending: &mut Option<Indeterminate>,
+        pending: &mut Option<Aside>,
     ) -> Verdict {
         self.verdict_as(Read::Past(self.band), region, reach, known, pending)
     }
@@ -556,7 +561,7 @@ impl<T: Decide> Walk<T> {
         region: &Region<T>,
         reach: bool,
         known: Option<Sign>,
-        pending: &mut Option<Indeterminate>,
+        pending: &mut Option<Aside>,
     ) -> Verdict {
         if !region
             .parts
@@ -613,19 +618,33 @@ impl<T: Decide> Walk<T> {
         }
     }
 
-    /// Whether every coefficient of one residual over the region is within
-    /// the band (module docs, *Within the band*).
-    fn within(&self, region: &Region<T>) -> bool {
+    /// Whether no coefficient of one residual over the region is shown past
+    /// the band (module docs, *Within the band*). The region is then
+    /// refused, so the first undecided one is `pending`, where nothing
+    /// before it is: the refusal rests on it.
+    fn within(&self, region: &Region<T>, pending: &mut Option<Aside>) -> bool {
         let Frame { n1, n2, .. } = self.frame;
-        [n1, n2].into_iter().any(|n| {
-            self.points(region).all(|x| {
-                !matches!(
-                    // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-                    decide(SplineFaceRead::PastTheBand, Margin::of(x.dot(n)), self.band),
-                    Ok(Sign::Positive | Sign::Negative)
-                )
-            })
-        })
+        for n in [n1, n2] {
+            let mut undecided = None;
+            let past = self.points(region).any(|x| {
+                let at = aside(
+                    SplineFaceRead::PastTheBand,
+                    Margin::of(x.dot(n)),
+                    self.band,
+                    "a region with no coefficient shown past the band is refused",
+                );
+                let shown = matches!(at.shows(), Some(Sign::Positive | Sign::Negative));
+                if at.shows().is_none() {
+                    undecided.get_or_insert(at);
+                }
+                shown
+            });
+            if !past {
+                *pending = pending.take().or(undecided);
+                return true;
+            }
+        }
+        false
     }
 
     /// **The cone test** (module docs): the sign of the corner
@@ -648,8 +667,13 @@ impl<T: Decide> Walk<T> {
                 for bu in [b_u.0, b_u.1] {
                     for bv in [b_v.0, b_v.1] {
                         let det = au * bv - av * bu;
-                        match prove(LinePatchRead::Cone, Margin::sign_of(det)) {
-                            Ok(s @ (Sign::Positive | Sign::Negative))
+                        let side = prove_aside(
+                            LinePatchRead::Cone,
+                            Margin::sign_of(det),
+                            "a region not shown one-to-one is cut, or refused",
+                        );
+                        match side.shows() {
+                            Some(s @ (Sign::Positive | Sign::Negative))
                                 if sign.is_none_or(|k| k == s) =>
                             {
                                 sign = Some(s);
@@ -743,7 +767,7 @@ impl<T: Decide> Walk<T> {
         &self,
         cell: &Region<T>,
         claims: &[[f64; 4]],
-        pending: &mut Option<Indeterminate>,
+        pending: &mut Option<Aside>,
     ) -> Grown<T> {
         let [u0, u1, v0, v1] = cell.rect;
         let (du, dv) = ((u1 - u0) / 2.0, (v1 - v0) / 2.0);
@@ -769,7 +793,7 @@ impl<T: Decide> Walk<T> {
     /// Whether the region over `rect` is shown to hold no crossing:
     /// decided clear, or one-to-one with a boundary that does not wind
     /// round the line.
-    fn holds_none(&self, rect: [f64; 4], pending: &mut Option<Indeterminate>) -> bool {
+    fn holds_none(&self, rect: [f64; 4], pending: &mut Option<Aside>) -> bool {
         matches!(
             self.verdict(&self.region(rect), false, None, pending),
             Verdict::Clear
@@ -785,14 +809,18 @@ impl<T: Decide> Walk<T> {
         &self,
         mut region: Region<T>,
         incidence: Sign,
-        pending: &mut Option<Indeterminate>,
+        pending: &mut Option<Aside>,
     ) -> Result<Region<T>, Region<T>> {
         let read = Read::Past(self.band);
         loop {
             let (lo, hi) = self.advance(&region);
-            if decide(LinePatchRead::Narrow, Margin::of(hi - lo), self.band) != Ok(Sign::Positive)
-                || region.depth() >= CELL_DEPTH
-            {
+            let wide = aside(
+                LinePatchRead::Narrow,
+                Margin::of(hi - lo),
+                self.band,
+                "a region cut no further holds the crossing still",
+            );
+            if wide.shows() != Some(Sign::Positive) || region.depth() >= CELL_DEPTH {
                 return Ok(region);
             }
             let mut next = None;
@@ -838,7 +866,12 @@ impl<T: Decide> Walk<T> {
     fn closed(&self, mut region: Region<T>, incidence: Sign) -> (Region<T>, Closing) {
         loop {
             let (lo, hi) = self.advance(&region);
-            if prove(LinePatchRead::NarrowSpread, Margin::sign_of(hi - lo)) != Ok(Sign::Positive) {
+            let apart = prove_aside(
+                LinePatchRead::NarrowSpread,
+                Margin::sign_of(hi - lo),
+                "a region cut no further holds the crossing still",
+            );
+            if apart.shows() != Some(Sign::Positive) {
                 return (region, Closing::Spread);
             }
             if region.depth() >= CLOSE_DEPTH {
@@ -867,7 +900,10 @@ impl<T: Decide> Walk<T> {
             });
             match next {
                 Some(part) => region = part,
-                None => return (region, Closing::Unread(pending)),
+                None => {
+                    let pending = pending.as_ref().and_then(Aside::undecided);
+                    return (region, Closing::Unread(pending));
+                }
             }
         }
     }
@@ -880,7 +916,7 @@ impl<T: Decide> Walk<T> {
         read: Read,
         parts: &[Region<T>],
         incidence: Sign,
-        pending: &mut Option<Indeterminate>,
+        pending: &mut Option<Aside>,
     ) -> Vec<Option<bool>> {
         parts
             .iter()
@@ -991,7 +1027,8 @@ fn row_parity<T: Decide>(row: &[[T; 3]], read: Read, depth: usize) -> Option<boo
     let x = || row.iter().map(|h| h[0] / h[2]);
     let y = || row.iter().map(|h| h[1] / h[2]);
     // A decision in the gap is the cut's, not the line's: it reads
-    // nothing, and is not reported.
+    // nothing, and is not reported. A region refused for want of one says
+    // that it is unsettled, never that there is nothing to read.
     let side = |values: &mut dyn Iterator<Item = T>| {
         one_side_as(
             LinePatchRead::Winding,
@@ -1013,10 +1050,10 @@ fn row_parity<T: Decide>(row: &[[T; 3]], read: Read, depth: usize) -> Option<boo
             )
         };
         if let (Some(first), Some(last)) = (row.first(), row.last()) {
-            match (end(first), end(last)) {
+            match (end(first).shows(), end(last).shows()) {
                 (
-                    Ok(a @ (Sign::Positive | Sign::Negative)),
-                    Ok(b @ (Sign::Positive | Sign::Negative)),
+                    Some(a @ (Sign::Positive | Sign::Negative)),
+                    Some(b @ (Sign::Positive | Sign::Negative)),
                 ) => {
                     return Some(a != b);
                 }
@@ -1231,13 +1268,14 @@ pub fn read_measured<T: Decide>(
             _ if matches!(reach(advance.1 - s0), Ok(Sign::Negative))
                 || matches!(reach(advance.0 - s1), Ok(Sign::Positive)) => {}
             (a, b) => {
-                let gap = a.err().or(b.err());
-                unread.push(stretch(
-                    &walk,
-                    &narrow,
-                    gap.map(Escalation::erased).or(pending),
-                    Unsettled::Tangency,
-                ));
+                let fault = a.err().or(b.err()).map(Escalation::erased);
+                unread.push(match fault {
+                    Some(diag) => Unread {
+                        window: walk.advance(&narrow),
+                        fault: MeetFault::Escalated(diag),
+                    },
+                    None => stretch(&walk, &narrow, pending, Unsettled::Tangency),
+                });
             }
         }
     }
@@ -1263,9 +1301,9 @@ fn undecided<T: Decide>(
     stack: &mut Vec<Cell<T>>,
     unread: &mut Vec<Unread<T>>,
     region: Region<T>,
-    pending: Option<Indeterminate>,
+    mut pending: Option<Aside>,
 ) {
-    if walk.within(&region) {
+    if walk.within(&region, &mut pending) {
         unread.push(stretch(walk, &region, pending, Unsettled::Tangency));
         return;
     }
@@ -1320,7 +1358,8 @@ fn overlap(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
 }
 
 /// An unread region's stretch: its diagnostics where a decision fell in
-/// the gap, else the limit `why`.
+/// the gap, which the refusal rests on and so puts on the record, else the
+/// limit `why`.
 ///
 /// The window is the region's whole reach along the line, not a band
 /// about an end, so a reader may not take it as one: `topo`'s region
@@ -1331,12 +1370,13 @@ fn overlap(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
 fn stretch<T: Decide>(
     walk: &Walk<T>,
     region: &Region<T>,
-    pending: Option<Indeterminate>,
+    pending: Option<Aside>,
     why: Unsettled,
 ) -> Unread<T> {
+    let undecided = pending.and_then(|held| held.rests().err());
     Unread {
         window: walk.advance(region),
-        fault: pending.map_or(MeetFault::Unsettled(why), MeetFault::Escalated),
+        fault: undecided.map_or(MeetFault::Unsettled(why), MeetFault::Escalated),
     }
 }
 
@@ -1572,6 +1612,60 @@ mod rows {
             matches!(got, Err(PatchRefusal::Stretches { ref found, .. }) if found.is_empty()),
             "{got:?}"
         );
+    }
+
+    /// **A reading's record holds the crossings it found and none of its
+    /// regions**: the two verdicts that place each crossing inside the span,
+    /// at a point and over a box whose regions are its own; and a reading
+    /// that refuses holds what its stretches rest on.
+    #[test]
+    fn a_readings_record_holds_its_crossings_and_none_of_its_regions() {
+        use geom_core::Interval;
+        use geom_core::k_stats::detached;
+        let l = line([0.0, 0.5, 0.4], [1.0, 0.0, 0.0]);
+        let (found, at) = detached(|| read(&l, (0.0, 3.0), &quarter(), band()));
+        assert_eq!(found.expect("a transverse crossing").len(), 1);
+        let on = |x: f64| <Interval as Real>::from_f64(x);
+        let wide = |x: f64| Interval::from_bounds(x - 1e-4, x + 1e-4);
+        let boxed = geom::Line {
+            origin: Point3::new(on(0.0), wide(0.5), wide(0.4)),
+            dir: UnitVec3::exact_x(),
+        };
+        let chart = quarter().fixture_at(on);
+        let (found, over) = detached(|| read(&boxed, (on(0.0), on(3.0)), &chart, band()));
+        assert_eq!(found.expect("a crossing over the box").len(), 1);
+        assert_eq!(at.recorded(), over.recorded());
+        let placed: Vec<_> = at.recorded().verdicts.iter().map(|v| v.sign).collect();
+        assert_eq!(placed, [Sign::Positive, Sign::Negative]);
+        assert_eq!(at.recorded().escalations, []);
+
+        // A box about the flare's crest line, some members past the band of
+        // it and some across it: refused, on a reading a narrower box may
+        // decide, which the record holds.
+        let crest = geom::Line {
+            origin: Point3::new(wide(1.375), on(0.3), on(-1.0)),
+            dir: UnitVec3::exact_z(),
+        };
+        let chart = wall().fixture_at(on);
+        let (got, kept) = detached(|| read(&crest, (on(0.0), on(4.0)), &chart, band()));
+        let Err(PatchRefusal::Stretches { unread, .. }) = got else {
+            panic!("the crest's box is not read: {got:?}");
+        };
+        let rests: Vec<_> = unread
+            .iter()
+            .filter_map(|u| match u.fault {
+                MeetFault::Escalated(diag) => Some(diag),
+                _ => None,
+            })
+            .collect();
+        assert!(!rests.is_empty(), "{unread:?}");
+        let logged: Vec<_> = kept
+            .recorded()
+            .escalations
+            .iter()
+            .map(|e| e.source)
+            .collect();
+        assert_eq!(logged, rests);
     }
 
     /// Degree two both ways, an interior knot at a half both ways: four

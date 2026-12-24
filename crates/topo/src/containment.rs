@@ -3094,10 +3094,8 @@ mod tests {
     /// off the whole carrier (known in closed form). Where the walk over
     /// the arc's span clears the point, an `Off` stands on that
     /// certificate: the point is truly off (`distance` past the band's
-    /// zero), the reading's record holds no escalation but the walk's own
-    /// pieces refined on the way to its `Clear` (`geom::CarrierRead::Piece` and
-    /// `geom::CarrierRead::PieceClear`;
-    /// the carrier's straddle superseded), and the closed-form lower bound
+    /// zero), the reading's record holds no escalation (the
+    /// carrier's straddle superseded), and the closed-form lower bound
     /// (`geom::CarrierRead::Clear`) is not what decided it. Otherwise the
     /// straddle stands
     /// ([`assert_straddle`]). Never `On`.
@@ -3125,10 +3123,7 @@ mod tests {
                     "{label}: an Off of a point {distance:e} off the carrier"
                 );
                 assert!(
-                    recorded.escalations.iter().all(|e| matches!(
-                        e.source.decided(),
-                        Some(geom::CarrierRead::Piece | geom::CarrierRead::PieceClear)
-                    )),
+                    recorded.escalations.is_empty(),
                     "{label}: an Off resting on an undecided reading: {:?}",
                     recorded.escalations
                 );

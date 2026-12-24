@@ -2,8 +2,9 @@
 id: main-red-the-flagged-census-reads-a-call-in-profiles-shape-rs-as-a-door
 kind: issue
 title: Main red (slow set): geom-core's flagged_census panics at profile's path/shape.rs, reading a call there as a door that cites its ledger row as an expression
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -24,3 +25,13 @@ some door or forwarding wrapper named `done` would make every `done(` call
 a site. It misread `classify(` in the same way
 (`work/green/main-red-the-flagged-census-reads-cone-pair-searchs-classify-as-a-door-citing-an-expression.md`,
 closed).
+
+## Closed
+
+`k_stats::supersede`, `step` and `proved` took a site's reason as
+`why: &'static str`, which the census's `row_like` reads as a ledger row.
+`curve_pair::span`'s `Walked::done(why)` forwards to `supersede`, so it read
+as a wrapper named `done`, and every `done(` call in the tree as a site.
+`NON_ROW_DOORS` now names the doors whose text is a reason. Behind it stood a
+second red, a row in `solid_contain.rs` that cited no ledger row; it cites
+F23. (ATTEMPTS, `attempts/one-sided`, PR 10499)
