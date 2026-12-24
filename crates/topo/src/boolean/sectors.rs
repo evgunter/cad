@@ -2909,7 +2909,8 @@ pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
 /// meeting with the carrier ([`departure_code`]), untied; a curve that
 /// leaves along the carrier, and a bound with no departure, by the
 /// bound's direction against the face's tangent plane, charged for the
-/// face's curvature ([`charged_read`]). A face at a cone's apex reads
+/// face's curvature and for its own where no departure read it
+/// ([`charged_read`]). A face at a cone's apex reads
 /// its fan ([`super::fan::face_side_code`]). Against a face the bound's
 /// own face is glued `Tangent` to (`touch`), a bound tied at first order
 /// reads the touch's second order ([`touch_side`]) before its curve's
@@ -3281,7 +3282,8 @@ pub(super) enum InBandDeparture {
 /// it** ([`geom_brep::curve_face::carrier_distance::departure`]): the
 /// side of the face's carrier the edge leaves to past its meeting with
 /// it, against the face's outward normal there. `None` where the
-/// carrier has no distance the departure reads.
+/// carrier has no distance the departure reads (a spindle torus, a
+/// spline), or no point known on the edge proves a side.
 pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     edge: &EdgeRun<T>,
     surface: &geom::Surface<T>,
@@ -3299,8 +3301,8 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
             return Ok(None);
         }
         Err(DepartureRefusal::InBand(diag)) => return Err(escalate(diag)),
-        // The crossing reading decided no meeting of the end: no stretch
-        // past it is read, so there is no departure.
+        // No side is proved of the edge itself: its direction is read,
+        // charged for both bends.
         Err(DepartureRefusal::Cross(_) | DepartureRefusal::Unread | DepartureRefusal::Unproved) => {
             return Ok(None);
         }

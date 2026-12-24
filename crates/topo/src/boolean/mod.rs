@@ -3767,7 +3767,10 @@ pub enum BooleanError {
     /// A bound against a carried face that no departure reads
     /// (`sectors::side_read`'s `charged_read`, which the vertex-pair
     /// passes take, and `vtxfac::read_vertex_on_face`) refuses such a tie
-    /// as it stands, never read one order down (`sectors::charge_tie`).
+    /// as it stands, never read one order down (`sectors::charge_tie`); the
+    /// curve behind the bound is charged with the face
+    /// (`sectors::bent_lever`), and a curve tied at first order whose bends
+    /// give a side refuses the same way (`sectors::unproved_bend`).
     /// A side handed to a cone
     /// (`sectors::given_side_read`) descends the tie by its jet, and
     /// refuses where the descent reads no side: its bend or the face's

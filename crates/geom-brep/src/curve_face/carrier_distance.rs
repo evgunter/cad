@@ -10,6 +10,9 @@
 //! and its second derivative along any unit direction is at most
 //! `1/(ρ − |dist|)`.
 //!
+//! A cone has its [`height`] alone, the distance from its nearer nappe,
+//! smooth within [`cone_reach`] of it.
+//!
 //! [`run_on`] ([`run_within`]) is the curve × face lane's reading of "a run everywhere
 //! decided on the other object", the premise of the end rule
 //! ([`crate::curve_pair::Span::place_root`]).
