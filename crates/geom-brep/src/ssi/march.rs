@@ -151,9 +151,10 @@ use crate::dihedral::{decide, decide_positive};
 
 use super::enclose::Box3;
 use super::exhaust::{self, ExhaustLane, UvRect};
+use super::refine::FEWEST_SAMPLES;
 use super::section::{BandVerdict, band_verdict};
 use super::system::{LocalSystem, SectionSystem};
-use super::{SSI_FIT_DEGREE, SsiError, TraceDecision};
+use super::{SsiError, TraceDecision};
 
 geom_core::decisions! {
     /// What the march reads of its steps, its closure and its ends.
@@ -2179,7 +2180,7 @@ where
 /// already covered the component.
 ///
 /// The steps are the curvature's against ε, no longer than the
-/// domain's diagonal. A trace with fewer samples than the cubic fit
+/// domain's diagonal. A trace with fewer samples than the fit
 /// needs is given them where it is fitted, by halving
 /// ([`super::refine::fit_minimum`]). Written for the ℝ³ state alone:
 /// the plane × NURBS lane knows its branches' ends before it marches and
@@ -2243,7 +2244,7 @@ where
     // without repeating the seed.
     states.extend_from_slice(&fwd.states[1..]);
     let longest_step = Real::max(fwd.longest_step, bwd.longest_step);
-    if states.len() <= SSI_FIT_DEGREE && arc_length(sys, &states) <= 0.0 {
+    if states.len() < FEWEST_SAMPLES && arc_length(sys, &states) <= 0.0 {
         return Err(SsiError::TraceUnresolved {
             samples: states.len(),
             step: longest_step,

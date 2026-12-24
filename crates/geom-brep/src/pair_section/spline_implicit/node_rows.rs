@@ -1417,7 +1417,9 @@ fn beside_a_side(
 ///
 /// Red against a rung read past the first window that straddles, which
 /// reads up to half as many windows again: the bound is on the windows
-/// whose margin is read, 189 where ε is 1e-8 of the ball's radius. Red
+/// whose margin is read, 279 where ε is 1e-8 of the ball's radius: the
+/// loop holds a span a sample there, and a run takes in fewer of them the
+/// farther a span's hull reaches past it, which grows with the degree. Red
 /// where ε is 1e-10 of it against `φ` at a point read in intervals alone:
 /// the loop's start is then not placed.
 #[test]
@@ -1461,7 +1463,7 @@ fn a_nearly_osculating_node_against_a_side_is_carried_to() {
                 "at {share:e} an arc ends on the side: {tip:?}"
             );
         }
-        assert!(windows <= 200, "at {share:e} {windows} windows were read");
+        assert!(windows <= 290, "at {share:e} {windows} windows were read");
     }
 }
 

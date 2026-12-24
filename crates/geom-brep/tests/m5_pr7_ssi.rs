@@ -5187,6 +5187,7 @@ fn rounds_at_the_wall(
         e @ SsiError::RefinementExhausted {
             stop: RefineStop::StepBudget { budget, trend },
             samples,
+            spans,
             refusal,
             earlier,
         },
@@ -5209,6 +5210,7 @@ fn rounds_at_the_wall(
     let mut rounds = earlier.clone();
     rounds.push(RefusedRound {
         samples: *samples,
+        spans: *spans,
         limb: last.0,
         margin: last.1,
     });

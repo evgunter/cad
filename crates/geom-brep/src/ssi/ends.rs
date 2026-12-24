@@ -26,7 +26,7 @@
 //!
 //! The Hermite and the march are two candidate generators, each trusted
 //! for nothing; C2's three limbs decide either. The march's states reach
-//! the fit with at least the cubic's four samples, by halving
+//! the fit with at least four samples, by halving
 //! (`super::refine::fit_minimum`). Where neither candidate certifies,
 //! the march's refusal stands, except where its states were too short to
 //! halve, or it refused for want of step on ends whose distance over
@@ -40,7 +40,7 @@ use crate::ssi::march::MarchRead;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, Surface};
 use geom_core::linalg::svd::Svd;
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Margin, Point2, Point3};
+use geom_core::{Band, Margin, Point2};
 
 use super::boundary::{Crossing, KnownRow};
 use super::exhaust::UvRect;
@@ -48,12 +48,12 @@ use super::march::{
     BranchEnd, BranchTip, MarchContext, RectEnd, RectExit, StepperMode, decide_transversality,
     march,
 };
-use super::refine::refine_by_certificate;
+use super::refine::{Candidate, Marched, refine_by_certificate};
 use super::section::{BandVerdict, band_verdict};
 use super::system::{ImplicitChartR2, LocalSystem, ParametricPairR4, SectionSystem};
 use super::{
-    BranchBound, Fitted, SsiBranch, SsiError, SsiOperand, branch_limbs, certify, fit_branch,
-    proved, seam_tol,
+    BranchBound, SsiBranch, SsiError, SsiOperand, branch_limbs, certify, fit, proved, seam_tol,
+    wall_bidegree,
 };
 use crate::locus_certificate::LocusCertificate;
 
@@ -184,6 +184,24 @@ impl<'a> Operands<'a> {
         }
     }
 
+    /// What a branch between these operands is fitted by
+    /// ([`fit::Shape::on`]).
+    fn fit_shape(&self) -> fit::Shape {
+        let walls = match self {
+            Self::Implicit { wall, .. } => match wall {
+                SsiOperand::Nurbs(wall) => [Some(wall), None],
+                SsiOperand::Analytic(_) => [None, None],
+            },
+            Self::Pair { a, b } => [Some(a), Some(b)],
+        };
+        fit::Shape::on(
+            walls
+                .into_iter()
+                .flatten()
+                .map(|wall| wall_bidegree(wall.surface())),
+        )
+    }
+
     /// **The chart points a state names**, one per wall image
     /// ([`Self::images`]'s order): the wall's own on the 1×2 lane, each
     /// chart's on the pair lane.
@@ -239,32 +257,19 @@ impl<'a> Operands<'a> {
 /// The wall images of a fitted carrier, the first operand's first.
 type Pcurves = (Option<NurbsCurve2<f64>>, Option<NurbsCurve2<f64>>);
 
-/// The fitted carrier of a state polyline.
-///
-/// # Errors
-///
-/// As [`fit_branch`].
-pub(crate) fn fit_states<const M: usize, const N: usize, S: SectionSystem<M, N>>(
-    sys: &S,
-    states: &[[f64; N]],
-) -> Result<NurbsCurve3<f64>, SsiError> {
-    let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
-    fit_branch(&points)
-}
-
 /// Ends a marched half-branch `states` (its last state the last one
 /// inside the wall) at the crossing `end`. A last state nearer `end` than
-/// half its own step gives way to it: a final chord far shorter than the
-/// steps before it is one the cubic fit amplifies the states' settling
-/// residual across, and the march is a candidate generator, so which of
-/// its samples the fit reads is a selection, not a decision.
+/// half its own step gives way to it: across a final chord far shorter than
+/// the steps before it the states' settling residual turns the branch, and
+/// the march is a candidate generator, so which of its samples the fit
+/// reads is a selection, not a decision.
 pub(crate) fn close_at<const M: usize, const N: usize, S: LocalSystem<M, N>>(
     sys: &S,
     states: &mut Vec<[f64; N]>,
     end: [f64; N],
 ) {
     if let [.., before, last] = states.as_slice()
-        && states.len() > super::SSI_FIT_DEGREE
+        && states.len() >= super::refine::FEWEST_SAMPLES
         && 2.0 * distance(sys, last, &end) < distance(sys, before, last)
     {
         states.pop();
@@ -274,9 +279,9 @@ pub(crate) fn close_at<const M: usize, const N: usize, S: LocalSystem<M, N>>(
 
 /// How many steps a branch between known ends is cut into, for the
 /// Hermite's length to read as short: the fewest odd count that gives
-/// the cubic fit its samples without the two ends. Odd, so no step lands
+/// the fit its fewest samples without the two ends. Odd, so no step lands
 /// on an end.
-pub(crate) const SHORT_BRANCH_STEPS: usize = (super::SSI_FIT_DEGREE + 1) | 1;
+pub(crate) const SHORT_BRANCH_STEPS: usize = super::refine::FEWEST_SAMPLES | 1;
 
 /// The refusal of a branch neither candidate certified, its ends
 /// `length` apart.
@@ -791,12 +796,14 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         let march_tol = seam_tol(self.ctx.tol, self.band)?;
         let (pa, pb, locus) = refine_by_certificate(
             self.sys,
-            states.to_vec(),
+            Marched {
+                states: states.to_vec(),
+                end,
+                shape: self.operands.fit_shape(),
+            },
             &self.ctx,
             self.band,
-            |states, limbs| {
-                let points: Vec<Point3<f64>> = states.iter().map(|s| self.sys.point(s)).collect();
-                let fitted = Fitted::of(&points, end == BranchEnd::Closed)?;
+            |Candidate { states, fitted, .. }, limbs| {
                 // A node end's grading climbs while the tube's
                 // transversality enclosure is decided a sliver or left
                 // undecided across the band (Self::graded); every other
@@ -862,7 +869,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// # Errors
     ///
     /// [`SsiError::UnsupportedCertificate`] where the knot insertion
-    /// refuses, which distinct interior knots never make it do.
+    /// refuses, which these interior knots never make it do.
     fn graded(
         &self,
         (end, level): (BranchEnd, u32),
@@ -882,17 +889,17 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             level,
             carrier.domain(),
             ([chord(&a0, &a1), chord(&b0, &b1)], length),
-            NODE_GRADES,
+            (NODE_GRADES, carrier.degree()),
         );
         if add.is_empty() {
             return Ok(carrier);
         }
-        // Distinct values strictly inside the domain, each raising a
-        // knot's multiplicity by one at most, on unit weights: the
-        // insertion has no refusal to give, and one that came would be a
-        // defect of the knot algebra, named rather than dropped.
+        // Values strictly inside the domain, none laid more often than the
+        // degree less two, on a fit whose own knots are simple and on unit
+        // weights: the insertion has no refusal to give, and one that came
+        // would be a defect of the knot algebra, named rather than dropped.
         let refused = |_| SsiError::UnsupportedCertificate {
-            what: "the node grading's knot insertion refused distinct interior knots",
+            what: "the node grading's knot insertion refused its interior knots",
         };
         carrier.refine_knots(&add).map_err(refused)
     }
@@ -1051,18 +1058,25 @@ pub(crate) const HERMITE_IMAGE_ENDS: &str =
 /// [`NODE_FINE_CHORDS`] of the last chord of the node, until the span at
 /// the end is no longer against the domain than that chord, of the
 /// states' two end chords `last`, is against the arc's `length`, at most
-/// `most` knots toward each end. Sorted, distinct, strictly inside the
-/// domain; empty with no node end.
+/// `most` knots toward each end. Sorted, strictly inside the domain;
+/// empty with no node end.
+///
+/// The knot nearest the node is laid as often as leaves a spline of
+/// `degree` C² there, and every other once. The span beyond it has a
+/// control point at the mean of the `degree` knots after its own, which
+/// are the node's end but for these: with one, a quintic's hull there
+/// would reach four fifths of the way from that knot to the node.
 pub(crate) fn node_grades(
     (from, to): (BranchTip, BranchTip),
     level: u32,
     (t0, t1): (f64, f64),
     (last, length): ([f64; 2], f64),
-    most: usize,
+    (most, degree): (usize, usize),
 ) -> Vec<f64> {
     let ratio_at = |level: u32| 1.0 - 1.0 / (3.0 * f64::from(1_u32 << level.min(16)));
     let (coarse, fine) = (ratio_at(level), ratio_at(level + NODE_GRADE_FINE));
     let mut add: Vec<f64> = Vec::new();
+    let mut nearest: Vec<f64> = Vec::new();
     for (tip, t_end, sense, last) in [(from, t0, 1.0, last[0]), (to, t1, -1.0, last[1])] {
         if !matches!(tip, BranchTip::Node(_)) || !(last > 0.0 && length > last) {
             continue;
@@ -1080,10 +1094,16 @@ pub(crate) fn node_grades(
             add.push(t_end + sense * (t1 - t0) * share);
             share *= if share > near { coarse } else { fine };
         }
+        nearest.extend(add.last());
     }
     add.sort_by(f64::total_cmp);
     add.dedup();
+    nearest.dedup();
+    for t in nearest {
+        add.extend(core::iter::repeat_n(t, degree.saturating_sub(3)));
+    }
     add.retain(|&t| t0 < t && t < t1);
+    add.sort_by(f64::total_cmp);
     add
 }
 

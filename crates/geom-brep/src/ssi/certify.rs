@@ -8933,7 +8933,11 @@ mod tests {
             let mut rounds = 0;
             let got = crate::ssi::refine::refine_by_certificate(
                 &FixedSpeedR3::at_speed(1.0),
-                states,
+                crate::ssi::refine::Marched {
+                    states,
+                    end: crate::ssi::BranchEnd::Cut,
+                    shape: crate::ssi::fit::Shape::on([]),
+                },
                 &ctx,
                 band,
                 |_, limbs| {
