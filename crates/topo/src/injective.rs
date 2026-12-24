@@ -66215,8 +66215,18 @@ mod presentation_rows {
         ends: [u64; 2],
         d: f64,
         half: f64,
-        /// Another of the face's vertices has its end in the box.
-        second: bool,
+        /// Where the end of another of the face's vertices is.
+        second: Second,
+    }
+
+    #[derive(Clone, Copy)]
+    enum Second {
+        /// Off the box.
+        Off,
+        /// In the box.
+        InIt,
+        /// At a value that does not certify, so anywhere.
+        Uncertified,
     }
 
     /// `V`'s own box.
@@ -66224,7 +66234,7 @@ mod presentation_rows {
         ends: [4, 4],
         d: 1e-14,
         half: 1e-14,
-        second: false,
+        second: Second::Off,
     };
 
     /// The pair of that box and `partner`, as `read` reads it.
@@ -66244,8 +66254,11 @@ mod presentation_rows {
         if at_v.ends[1] != at_v.ends[0] {
             b.edges[3].uses[0].image.as_mut().unwrap()[0] = Point2::new(wide, iv0(0.75));
         }
-        if at_v.second {
-            b.edges[0].uses[0].image.as_mut().unwrap()[1] = corner;
+        let end = &mut b.edges[0].uses[0].image.as_mut().unwrap()[1];
+        match at_v.second {
+            Second::Off => {}
+            Second::InIt => *end = corner,
+            Second::Uncertified => end.x = iv0(-1.0).sqrt(),
         }
         let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
         let p3 = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
@@ -66383,10 +66396,22 @@ mod presentation_rows {
     #[test]
     fn a_box_two_joints_reach_is_no_joint() {
         let two = CornerBox {
-            second: true,
+            second: Second::InIt,
             ..AT_V
         };
         assert!(!is_the_joint(two, Partner::AtV));
+    }
+
+    /// An end that does not certify may be in the box, so it is counted
+    /// in it.
+    #[test]
+    fn a_box_an_uncertified_end_may_reach_is_no_joint() {
+        assert!(!iv0(-1.0).sqrt().is_certified());
+        let unread = CornerBox {
+            second: Second::Uncertified,
+            ..AT_V
+        };
+        assert!(!is_the_joint(unread, Partner::AtV));
     }
 
     #[test]
