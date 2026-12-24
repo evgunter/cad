@@ -186,25 +186,28 @@ enum Piece<P> {
 /// it that this finds in a few reads a halving, and no cap would change
 /// that walk's end; what stands off it by more than its floor has none.
 fn leads_to_floor<P>(
-    mut left: Vec<P>,
+    left: Vec<P>,
     middle: &dyn Fn(&P) -> f64,
     read: &dyn Fn(&P) -> Piece<P>,
 ) -> bool {
     // A poisoned reading is the lowest.
-    let key = |piece: &P| match middle(piece) {
-        x if x.is_nan() => f64::NEG_INFINITY,
-        x => x,
+    let keyed = |piece: P| match middle(&piece) {
+        x if x.is_nan() => (f64::NEG_INFINITY, piece),
+        x => (x, piece),
     };
-    left.sort_by(|p, q| key(q).total_cmp(&key(p)));
+    // Each piece is read once for its place, and the lowest stands last.
+    let mut left: Vec<(f64, P)> = left.into_iter().map(keyed).collect();
+    left.sort_by(|p, q| q.0.total_cmp(&p.0));
     for _ in 0..FLOOR_READS {
-        let Some(piece) = left.pop() else {
+        let Some((_, piece)) = left.pop() else {
             return false;
         };
         match read(&piece) {
             Piece::Certified => {}
             Piece::AtFloor => return true,
-            Piece::Halves([p, q]) => {
-                left.extend(if key(&p) < key(&q) { [q, p] } else { [p, q] });
+            Piece::Halves(halves) => {
+                let [p, q] = halves.map(keyed);
+                left.extend(if p.0 < q.0 { [q, p] } else { [p, q] });
             }
         }
     }
