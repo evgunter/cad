@@ -21,6 +21,24 @@ the census pass it, and it is measured, meshed, cut and exported.
 and 65 536 pairs answers `Refused(Uncertified { shared: Edge(..), arm:
 Departure })` between two neighbouring walls, at one of the four seams.
 
-A tilted circle elbow, whose rim on a cap is parted the same way, is the
-nearest neighbour
-(`work/embedwalk/a-tilted-circle-elbows-cap-against-its-wall-refuses-departure-at-1e-12.md`).
+**The tilted circle elbows answered before and do not now.** Each one's
+wall turns through its cap beside the axis, so its rim there is two edges.
+At the default ε the 12 tilted elbows that built with the rim whole read
+`Embedded`; all 27 build now, and each reads `Uncertified`, the cap against
+the wall, on the departure arm, across the rim or its end
+(`pinned_corners_at_the_loft_door::a_circle_elbows_pinched_wall_is_embedded`,
+which passes on that refusal). At ε `1e-12` those 12 refused so already:
+`work/embedwalk/a-tilted-circle-elbows-cap-against-its-wall-refuses-departure-at-1e-12.md`.
+
+**A side along both pieces is held to neither.** One side of a wall's chart
+runs along both pieces of a turned rim, and a piece's zero names both. Held
+to each in turn, the certificate read `TurnContradicted`, a defect's words,
+on three sound elbows (tilt 1, turned 1.2: the rim turns at 300.14 degrees,
+in closed form). `held_to_turns` (`crates/topo/src/injective.rs`) now reads
+no turn there, so they are `Uncertified`. The turn is a cross-check and not
+what the arm proves, so an arm that tells which piece a cell lies beside
+could certify it.
+
+**Who asks.** The shell door asks the certificate for the walls it makes
+(`crates/topo/src/shell.rs`), so a shell of such a body can refuse where
+the body itself is sound.

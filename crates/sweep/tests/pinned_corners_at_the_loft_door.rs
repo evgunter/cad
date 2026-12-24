@@ -806,13 +806,13 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds() {
 /// which the walk spends where the split halves the rulings: a cut read
 /// off how far the speeds differ in the cell, not off a collapse.
 ///
-/// Every one of the 36 elbows builds, and is asked.
-///
-/// At ε `1e-12` a tilted elbow's cap against its wall refuses on the
-/// departure arm across their rim edge
-/// (`work/embedwalk/a-tilted-circle-elbows-cap-against-its-wall-refuses-departure-at-1e-12.md`):
-/// below `1e-10` that refusal, `Uncertified { a: 1v1, b: 6v1, shared:
-/// Edge(12v1), arm: Departure }`, and no other, passes on a tilted pose.
+/// Every one of the 36 elbows builds, and is asked. A tilted one's wall
+/// turns through its cap beside the axis, so the rim there is two edges,
+/// and the certificate has no arm for the departure where they end
+/// (`work/embedwalk/the-injectivity-certificate-has-no-arm-for-a-turned-seams-pieces.md`):
+/// `Uncertified { a: 1v1, b: 6v1, arm: Departure }` across that rim or its
+/// end, and no other refusal, passes on a tilted pose. At tilt 1, turned
+/// 1.2, the next wall `3v1` turns through the cap too, and is refused for it.
 #[test]
 fn a_circle_elbows_pinched_wall_is_embedded() {
     use topo::clearance::{
@@ -862,15 +862,14 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
                     report.verdict, report.receipt
                 );
                 let cap_against_wall = tilt > 0.0
-                    && tol.eps() < 1e-10
                     && matches!(
                         report.verdict,
                         Embedding::Refused(EngineRefusal::Uncertified {
                             a,
                             b,
-                            shared: SharedCell::Edge(ref e),
+                            shared: SharedCell::Edge(_) | SharedCell::Vertex(_),
                             arm: CertificateArm::Departure,
-                        }) if is(a, "1v1") && is(b, "6v1") && is(e, "12v1")
+                        }) if is(a, "1v1") && (is(b, "6v1") || is(b, "3v1"))
                     );
                 if !(matches!(report.verdict, Embedding::Embedded) || cap_against_wall) {
                     wrong.push(format!(

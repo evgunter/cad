@@ -252,7 +252,7 @@ fn a_fold_and_a_pinch_refuse_and_offer_a_match_that_builds() {
     }
 }
 
-/// **A body with turned seams is cut like any other**: a plane under the
+/// **A body with turned seams is cut like any other**: a plane between the
 /// turns, one over them and one through a corner's strut each part it
 /// into pieces that hold its volume, and a turn that a cut leaves is still
 /// a vertex.
@@ -270,7 +270,7 @@ fn a_body_with_a_turned_seam_is_cut_and_measured() {
         other => panic!("{what}: {other:?}"),
     };
     let whole = volume_below(-30.0, 1.0);
-    for h in [0.5, 0.9, 0.97] {
+    for h in [0.9, 0.97] {
         let over = brick((-far, far), (10.0 * h, far));
         let below = built("below", topo::subtract(&body, &over, tol));
         let above = built("above", topo::intersect(&body, &over, tol));

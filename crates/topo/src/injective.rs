@@ -25616,6 +25616,11 @@ enum Held {
 /// `sep`'s carrier `psi` ([`turn_read`]) is the crease's. A class that is
 /// no crease, or none, holds nothing. The one spelling for the carrier
 /// arm (separator 1) and the two pencils ([`pencil`], [`arc_pencil`]).
+///
+/// Where the part lies along creases of both turns, it reads none. They
+/// are the pieces of one edge that ends where its two faces turn (DESIGN
+/// `[topology.conventions]`): one side of a chart runs along both, and
+/// which of them the part lies beside is not told.
 fn held_to_turns(
     classes: &[(EdgeKey, Option<crate::EdgeClass>)],
     along: impl Fn(EdgeKey) -> bool,
@@ -25623,13 +25628,19 @@ fn held_to_turns(
     sep: &Piece<'_>,
     side: Sign,
 ) -> Result<(), Held> {
-    for &(edge, class) in classes {
-        let Some(crate::EdgeClass::Crease(turn)) = class else {
-            continue;
-        };
-        if !along(edge) {
-            continue;
-        }
+    let creases = || {
+        classes.iter().filter_map(|&(edge, class)| match class {
+            Some(crate::EdgeClass::Crease(turn)) if along(edge) => Some((edge, turn)),
+            _ => None,
+        })
+    };
+    let mut turns = creases().map(|(_, turn)| turn);
+    if let Some(first) = turns.next()
+        && turns.any(|turn| turn != first)
+    {
+        return Err(Held::Unread);
+    }
+    for (edge, turn) in creases() {
         match turn_read(psi, sep, side) {
             Some(read) if read == turn => {}
             Some(_) => return Err(Held::Contradicted(edge)),
