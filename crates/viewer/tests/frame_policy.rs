@@ -1437,10 +1437,10 @@ fn the_readme_counts_its_two_populations_correctly() {
         + bare_badge
         + frame.matches("-> Vec<Badge>").count()
         + frame.matches("-> [Badge").count();
-    assert_eq!(badge_doors, 12, "the badge family");
+    assert_eq!(badge_doors, 13, "the badge family");
     assert!(
         readme.contains(
-            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve"
+            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — thirteen"
         ),
         "the README states the badge population as a word and it must be the counted one"
     );
@@ -2328,6 +2328,7 @@ fn the_status_line_renders_two_tied_faces_as_two_different_phrases() {
         viewer::nodes::said(&pncad::document::sentence!(
             pncad::document::Speaker::of(landed)
                 .within(evaluation)
+                .unread()
                 .name(name)
         ))
     };

@@ -235,6 +235,10 @@ mod part_product;
 mod part_product_carried;
 #[path = "part_product_review.rs"]
 mod part_product_review;
+#[path = "part_version.rs"]
+mod part_version;
+#[path = "part_version_review.rs"]
+mod part_version_review;
 #[path = "path_authoring.rs"]
 mod path_authoring;
 #[path = "path_steps.rs"]

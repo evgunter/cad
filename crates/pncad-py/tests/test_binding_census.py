@@ -2658,6 +2658,13 @@ NOT_BOUND = {
     "faces_apart": SHAPE,
     "HeldNodes": SHAPE,
     "held_by": SHAPE,
+    # Whose ids a name is in, from the node it was read at, and what a
+    # sentence keeps to go on saying it: the speaker's own reading, which
+    # every spoken message has made already.
+    "held_within": SHAPE,
+    "PassedOn": SHAPE,
+    "SiteSpeaker": SHAPE,
+    "Spelled": SHAPE,
     # The name tables a speaker says names within: the binding speaks
     # each door's message itself, so the table it scopes by is its own.
     "NameTables": SHAPE,
