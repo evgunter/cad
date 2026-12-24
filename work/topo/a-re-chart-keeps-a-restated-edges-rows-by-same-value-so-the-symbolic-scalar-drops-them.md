@@ -8,6 +8,7 @@ closed: 2026-12-24
 priority: P1
 cost: E
 branch: boxfinish/a-restated-edge-keeps-its-rows
+pr: 10617
 ---
 
 
@@ -60,8 +61,8 @@ holds such a union certifies until this is cured.
 
 ## Closed (2026-12-24)
 
-The listing says which it is: `Redescription::Restated` holds a description alone,
+The listing says which it is: `Redescription::KeepsCurve` holds a description alone,
 and the door reads the carrier and interval off the stored edge;
-`Redescription::Own` holds a curve. `set_face_surfaces_certifying` keeps the rows of
+`Redescription::TakesCurve` holds a curve. `set_face_surfaces_certifying` keeps the rows of
 the first on a face that keeps its chart, drops the rows of the second, and compares
 no curve. `axis_projection` and the two discs over ±1e-6 record as `f64` does.

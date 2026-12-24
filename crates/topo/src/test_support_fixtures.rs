@@ -3284,7 +3284,7 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
                 geom_brep::EdgeDescriptionSpec::chart(body.get_face(side).unwrap().surface);
             (
                 h.edge,
-                crate::construction::Redescription::Restated(in_side),
+                crate::construction::Redescription::KeepsCurve(in_side),
             )
         })
         .collect();

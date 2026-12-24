@@ -433,21 +433,17 @@ fn aimed_bodies(tol: Tol) -> Vec<(&'static str, Body<f64>)> {
     out
 }
 
-/// **Rays aimed within the band of a curved edge read by it.** At a
-/// third of the band and at the band from the edge's middle, into each
-/// face, every ray reads the side at infinity right or reads nothing
-/// (a ray that clips the edge's corner crosses nothing net there), and
-/// none is set aside on a crossing in band of a face's boundary, which
-/// each face's own trim read before the curved edge-meeting ray: but
-/// for the cone frustum's aims at the band itself. Such an aim lies on
-/// the band's edge, and an aimed ray crosses its face at its aim, so
-/// there the edge reading and the face's own trim read one distance
-/// either side of the band's edge by their rounding, and on the frustum
-/// the trim sets the ray aside
-/// (`work/honejoin/a-uniform-ray-about-a-curved-edge-is-still-set-aside-on-a-faces-own-boundary.md`,
-/// "a region read whose metric differs from the edge reading's at the
-/// band's edge"): a lost read, counted against the floor. At least 40%
-/// of each body's rays read `Out` (50–75% at ε 1e-9, 1e-6 and 1e-12).
+/// **Rays aimed about the band of a curved edge read once.** From the
+/// edge's middle, into each face: at a third of the band and a tenth short
+/// of it, where the edge is read, and a tenth past it, where the face is
+/// crossed and the edge passed clear. Every ray reads the side at infinity
+/// right or reads nothing (a ray that clips the edge's corner crosses
+/// nothing net there), and none is set aside on a crossing in band of a
+/// face's boundary, which each face's own trim read before the curved
+/// edge-meeting ray. No aim is at the band itself: there the edge's reading
+/// and the face's trim read one distance either side of the band's edge by
+/// their rounding, and neither answer is wrong. At least half of each body's
+/// rays read `Out`.
 #[test]
 fn rays_in_band_of_a_curved_edge_read_it_once() {
     let tol = Tol::witness();
@@ -459,13 +455,13 @@ fn rays_in_band_of_a_curved_edge_read_it_once() {
             if f.label.starts_with("Line") && f.label.contains("[Plane | Plane]") {
                 continue;
             }
-            for o in [0.3 * k_eps, k_eps] {
+            for o in [0.3 * k_eps, 0.9 * k_eps, 1.1 * k_eps] {
                 let r =
                     topo::test_support::ray_at(&body, f.face, f.point + f.into * o, f.normal, band);
                 let what = format!("{name} at ε {:e}, {} o={o:e}: {r}", tol.eps(), f.label);
                 assert!(!r.contains("Side(In)"), "{what}: a wrong side");
                 assert!(
-                    (name == "cone frustum" && o == k_eps) || !r.contains("SetAside(Crossing"),
+                    !r.contains("SetAside(Crossing"),
                     "{what}: set aside in band of a face's own boundary"
                 );
                 aimed += 1;
@@ -473,8 +469,8 @@ fn rays_in_band_of_a_curved_edge_read_it_once() {
             }
         }
         assert!(
-            5 * read >= 2 * aimed,
-            "{name} at ε {:e}: {read} of {aimed} rays in band of a curved edge read",
+            2 * read >= aimed,
+            "{name} at ε {:e}: {read} of {aimed} rays about the band of a curved edge read",
             tol.eps()
         );
     }

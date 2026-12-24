@@ -43,7 +43,7 @@ fn recharted(
 ) -> Result<topo::SurfaceKey, topo::EulerOpError> {
     let charts = vec![Rechart::new(surface, face, geom_brep::FaceSense::ALONG)];
     let mut specs = body.carried_redescriptions(&charts)?;
-    for (edge, listed) in &mut specs {
+    for (edge, description) in &mut specs {
         let e = body.get_edge(*edge).unwrap();
         let (he, other) = [e.he_plus, e.he_minus]
             .into_iter()
@@ -54,8 +54,9 @@ fn recharted(
         if let EdgeDescriptionSpec::Chart { image: slot, .. } = &mut image {
             *slot = body.pcurve(he).map(|row| Box::new(row.pcurve().clone()));
         }
-        *listed = Redescription::Restated(image);
+        *description = image;
     }
+    let specs = Redescription::keeping_curves(specs);
     Ok(body.set_face_surfaces_describing(charts, &specs, tol)?[0])
 }
 

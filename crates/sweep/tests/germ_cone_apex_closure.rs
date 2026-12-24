@@ -357,7 +357,7 @@ fn a_cone_face_that_wraps_alone_holds_its_slant_window_beside_a_shared_chart() {
         };
         specs.push((
             edge,
-            topo::construction::Redescription::Restated(description),
+            topo::construction::Redescription::KeepsCurve(description),
         ));
     }
     let sense = |f: FaceKey| body.get_face(f).unwrap().sense;

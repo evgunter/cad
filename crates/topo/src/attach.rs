@@ -231,11 +231,9 @@ impl<T: Decide> Body<T> {
             let Some(curve) = data.certified() else {
                 continue;
             };
-            let carried = specs.iter().find(|(e, _)| *e == edge).map(|(_, spec)| spec);
-            let held = carried.map_or_else(
-                || curve.restated_spec().description,
-                |listed| listed.spec_on(curve).description,
-            );
+            let carried = specs.iter().find(|(e, _)| *e == edge).map(|(_, d)| d);
+            let held =
+                carried.map_or_else(|| curve.restated_description(), EdgeDescriptionSpec::clone);
             // A moved side the description does not name is vouched by
             // its residuals onto a plane; onto a curved chart nothing
             // reads them, so the edge is restated where it rests.
@@ -260,15 +258,9 @@ impl<T: Decide> Body<T> {
             let at_rest = renamed
                 .unwrap_or_else(|| curve.restated_at(crate::rest_locus([sp, sm])).description);
             specs.retain(|(e, _)| *e != edge);
-            specs.push((edge, Redescription::Restated(at_rest)));
+            specs.push((edge, at_rest));
         }
-        self.set_face_surfaces_certifying(
-            crate::policy_lane::Origin::Kernels(site),
-            charts,
-            &specs,
-            tol,
-        )
-        .map(drop)
+        self.rechart_restating(site, charts, &specs, tol).map(drop)
     }
 
     /// The door [`Construct::set_face_surface_unvouched_for_tests`](crate::construction::Construct::set_face_surface_unvouched_for_tests) forwards to;
@@ -293,7 +285,7 @@ impl<T: Decide> Body<T> {
     // pcurve-posture: Transfers — `set_face_surface`'s swap per face, on its terms: a face's rows
     // are kept across a move onto the same chart and dropped on any other. The edges it
     // re-describes are the listed certified ones: a face that keeps its chart keeps the row of one
-    // the listing restates and loses the row of one it gives a curve of its own
+    // that keeps its curve and loses the row of one that takes another ([`Redescription`])
     // tier1: survives — a setter declaring the tier-1 postcondition: declares the tier-1
     // postcondition directly, on `set_face_surface`'s terms: its swaps and re-descriptions can
     // orphan keys
@@ -317,7 +309,7 @@ impl<T: Decide> Body<T> {
     /// **The kernel's re-chart restating stored edges**:
     /// [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing), each listed edge
     /// re-described as `redescriptions` says on its own stored carrier
-    /// and interval ([`Redescription::Restated`]), certified as `site`'s.
+    /// and interval ([`Redescription::KeepsCurve`]), certified as `site`'s.
     ///
     /// # Errors
     ///
@@ -337,10 +329,7 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        let listed: Vec<_> = redescriptions
-            .iter()
-            .map(|(edge, description)| (*edge, Redescription::Restated(description.clone())))
-            .collect();
+        let listed = Redescription::keeping_curves(redescriptions.iter().cloned());
         self.set_face_surfaces_certifying(
             crate::policy_lane::Origin::Kernels(site),
             charts,
@@ -387,7 +376,12 @@ impl<T: Decide> Body<T> {
             let Some(stored) = edge_data.certified() else {
                 return Err(EulerOpError::NoCarrierCurve { curve: curve_key });
             };
-            let spec = listed.spec_on(stored);
+            let (origin, spec) = match listed {
+                Redescription::KeepsCurve(description) => {
+                    (origin.of_stored(), stored.restated_as(description.clone()))
+                }
+                Redescription::TakesCurve(spec) => (origin, spec.clone()),
+            };
             let sides = self.sides(edge, moved);
             if !sides.coherent_after(Named::of_spec(&spec.description), Spelling::Listed) {
                 return Err(EulerOpError::DescriptionNotAdjacent {
@@ -410,7 +404,7 @@ impl<T: Decide> Body<T> {
                 reach,
                 band,
                 None,
-                &[stored.certificate()],
+                &[geom_brep::Kept::of_edge(stored)],
             )
             .map_err(|error| EulerOpError::DescriptionUncertified {
                 edge: EdgeSubject::Keyed(edge),
@@ -455,14 +449,11 @@ impl<T: Decide> Body<T> {
         let mut dropped = self
             .half_edges_proven_whole(recharted.map(|m| self.proven_face(m.face)))
             .concat();
-        // A row is stated over its edge's curve and its face's chart. A
-        // restated edge keeps its curve, so its row stands on every face
-        // that keeps its chart; the faces that change theirs are dropped
-        // whole above. An edge given a curve of its own loses both rows,
-        // on a face that keeps its chart too. The listing says which it
-        // is, and no scalar is asked.
+        // A row is stated over its edge's curve and its face's chart, so
+        // an edge that takes a curve loses its rows on a face that keeps
+        // its chart too.
         for (edge, listed) in redescriptions {
-            if matches!(listed, Redescription::Own(_)) {
+            if matches!(listed, Redescription::TakesCurve(_)) {
                 let e = proven(&self.edges, *edge, EntityId::Edge);
                 dropped.extend([e.he_plus, e.he_minus]);
             }
@@ -542,7 +533,7 @@ impl<T: Decide> Body<T> {
     pub fn carried_redescriptions(
         &self,
         charts: &[Rechart<T>],
-    ) -> Result<Vec<(EdgeKey, Redescription<T>)>, EulerOpError> {
+    ) -> Result<Vec<(EdgeKey, EdgeDescriptionSpec<T>)>, EulerOpError> {
         let faces = self.plan_recharts(charts)?;
         let slots = moved_slots(&faces);
         let moved = |_: HalfEdgeKey, _: LoopKey, f: FaceKey| slots.get(f).copied();
@@ -551,8 +542,7 @@ impl<T: Decide> Body<T> {
             .rechart_edges(self.moved_edges(&faces), moved, Spelling::Listed)
             .carried
         {
-            let description = self.carried_description(edge, sides, charts);
-            out.push((edge, Redescription::Restated(description)));
+            out.push((edge, self.carried_description(edge, sides, charts)));
         }
         Ok(out)
     }
@@ -981,7 +971,7 @@ impl<T: Decide> Body<T> {
             let kept = self
                 .stored_curve_as(edge, Arg("redescriptions"))
                 .ok()
-                .map(geom_brep::EdgeCurve::certificate);
+                .map(geom_brep::Kept::of_edge);
             let curve = crate::policy_lane::attach(
                 origin,
                 spec,
@@ -1126,7 +1116,7 @@ impl<T: Decide> Body<T> {
     }
 
     /// `edge`'s stored description restated on the charts its moved
-    /// faces go to: [`Body::carried_redescriptions`]' entry for it. A
+    /// faces go to, as [`Body::carried_redescriptions`] lists it. A
     /// chart image is stated in its chart's coordinates, so it is left
     /// to be re-derived on a chart whose payload is not the old one's.
     fn carried_description(
@@ -1142,7 +1132,7 @@ impl<T: Decide> Body<T> {
                  (it skips scaffold and null edges)"
             )
         };
-        let mut description = certified.restated_spec().description;
+        let mut description = certified.restated_description();
         if let geom_brep::EdgeDescriptionSpec::Chart { surface, image, .. } = &mut description {
             let same = match sides.repoint(*surface) {
                 Slot::Kept(k) => self.same_chart(*surface, k),
@@ -1362,10 +1352,7 @@ impl<T: Decide> Body<T> {
         description: EdgeDescriptionSpec<T>,
         arg: Arg,
     ) -> Result<EdgeCurveSpec<T>, EulerOpError> {
-        Ok(EdgeCurveSpec {
-            description,
-            ..self.stored_curve_as(edge, arg)?.restated_spec()
-        })
+        Ok(self.stored_curve_as(edge, arg)?.restated_as(description))
     }
 
     /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) certifying `curve` as `origin`'s.
@@ -1388,7 +1375,7 @@ impl<T: Decide> Body<T> {
             origin,
             EdgeSubject::Keyed(edge),
             Some(edge),
-            None,
+            &[],
             curve,
             p_start,
             p_end,
@@ -1839,33 +1826,36 @@ pub(crate) fn require_description_adjacent<T: Real>(
 
 /// What a re-chart's listing says of one edge
 /// ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing)):
-/// that it keeps its curve and is described anew, or that it takes a
-/// curve of the listing's own. The door keeps or drops the edge's
-/// pcurve rows by which it is, at every scalar alike.
+/// that it keeps the curve it is stored with and is described anew, or
+/// that it takes another. The listing says which, where it is written,
+/// and the door asks no scalar whether two curves are one: some answer
+/// `false` of any two ([`Real::same_value`]), and the rows a re-chart
+/// keeps would differ between them.
+///
+/// `set_edge_curve` and `kev_describing` do not make this distinction
+/// (`work/topo/a-description-keeps-a-described-edges-stale-rows-on-a-spline-face.md`).
 #[derive(Clone, Debug)]
 pub enum Redescription<T: Real> {
-    /// The edge keeps the carrier and interval it is stored with. A
-    /// listing of this kind holds only the description, and the door
-    /// reads the curve off the edge, so it cannot be said of an edge
-    /// that is being given another.
-    Restated(EdgeDescriptionSpec<T>),
-    /// The edge is given this curve. Its rows are dropped on both its
-    /// faces, whatever numbers the curve has: whether two curves are
-    /// one is not a question every scalar answers
-    /// ([`Real::same_value`]).
-    Own(EdgeCurveSpec<T>),
+    /// The edge keeps its stored carrier and interval, under this
+    /// description. The door reads the curve off the edge, so this
+    /// cannot be said of an edge that is given another. Its rows stand
+    /// on the faces that keep their chart.
+    KeepsCurve(EdgeDescriptionSpec<T>),
+    /// The edge takes this curve. Its rows go on both its faces,
+    /// whatever numbers the curve has.
+    TakesCurve(EdgeCurveSpec<T>),
 }
 
 impl<T: Real> Redescription<T> {
-    /// The curve this listing gives the edge stored as `stored`.
-    fn spec_on(&self, stored: &EdgeCurve<T>) -> EdgeCurveSpec<T> {
-        match self {
-            Self::Restated(description) => EdgeCurveSpec {
-                description: description.clone(),
-                ..stored.restated_spec()
-            },
-            Self::Own(spec) => spec.clone(),
-        }
+    /// A list that keeps every curve
+    /// ([`Body::carried_redescriptions`]' descriptions, listed).
+    pub fn keeping_curves(
+        descriptions: impl IntoIterator<Item = (EdgeKey, EdgeDescriptionSpec<T>)>,
+    ) -> Vec<(EdgeKey, Self)> {
+        descriptions
+            .into_iter()
+            .map(|(edge, description)| (edge, Self::KeepsCurve(description)))
+            .collect()
     }
 }
 
@@ -2732,9 +2722,11 @@ mod tests {
         );
 
         let mut carried = body.clone();
-        let specs = carried
-            .carried_redescriptions(&onto(0.0, &carried))
-            .unwrap();
+        let specs = Redescription::keeping_curves(
+            carried
+                .carried_redescriptions(&onto(0.0, &carried))
+                .unwrap(),
+        );
         assert_eq!(
             specs.iter().map(|(e, _)| *e).collect::<Vec<_>>(),
             named,
@@ -2757,7 +2749,7 @@ mod tests {
         let eps = tol().eps();
         let before = deep_snapshot(&body);
         let shifted = onto(1000.0 * eps, &body);
-        let specs = body.carried_redescriptions(&shifted).unwrap();
+        let specs = Redescription::keeping_curves(body.carried_redescriptions(&shifted).unwrap());
         let err = body
             .set_face_surfaces_describing(shifted, &specs, tol())
             .unwrap_err();
@@ -2779,7 +2771,7 @@ mod tests {
         let old = surf(&body, top);
         let named = edges_naming(&body, old);
         let listed = named[0];
-        let spec = Redescription::Restated(EdgeDescriptionSpec::chart(old));
+        let spec = Redescription::KeepsCurve(EdgeDescriptionSpec::chart(old));
         let charts = vec![Rechart::new(
             cap_at(&body, top, 0.0),
             top,
@@ -2787,8 +2779,7 @@ mod tests {
         )];
         let mut specs = vec![(listed, spec)];
         specs.extend(
-            body.carried_redescriptions(&charts)
-                .unwrap()
+            Redescription::keeping_curves(body.carried_redescriptions(&charts).unwrap())
                 .into_iter()
                 .filter(|(e, _)| *e != listed),
         );
@@ -2852,7 +2843,7 @@ mod tests {
             top,
             geom_brep::FaceSense::of_same_sense(sense),
         )];
-        let specs = body.carried_redescriptions(&charts).unwrap();
+        let specs = Redescription::keeping_curves(body.carried_redescriptions(&charts).unwrap());
         assert_eq!(
             body.set_face_surfaces_describing(charts, &specs, tol()),
             Ok(vec![shared])
@@ -3210,7 +3201,7 @@ mod tests {
         .unwrap();
         let wall = body.get_surface(cyl).unwrap().clone();
         let charts = vec![Rechart::new(wall, seed.face, geom_brep::FaceSense::ALONG)];
-        let specs = body.carried_redescriptions(&charts).unwrap();
+        let specs = Redescription::keeping_curves(body.carried_redescriptions(&charts).unwrap());
         assert_eq!(specs.len(), 1, "the rim, restated on the copy");
         let got = body.set_face_surfaces_describing(charts, &specs, tol());
         assert!(got.is_ok(), "the wall onto a copy of its cylinder: {got:?}");
@@ -3266,7 +3257,7 @@ mod tests {
         let minted = body
             .set_face_surfaces_describing(
                 charts(),
-                &[(edges[0], Redescription::Own(rim(cyl, cap)))],
+                &[(edges[0], Redescription::TakesCurve(rim(cyl, cap)))],
                 tol(),
             )
             .unwrap();
@@ -3435,7 +3426,7 @@ mod tests {
         let specs_of = |b: &Body<f64>, face: FaceKey| -> Vec<_> {
             edges_of_face(b, face)
                 .into_iter()
-                .map(|e| (e, Redescription::Own(intersection_line(b, e))))
+                .map(|e| (e, Redescription::TakesCurve(intersection_line(b, e))))
                 .collect()
         };
         let mut every = specs_of(&body, top);
@@ -3506,7 +3497,7 @@ mod tests {
                 (
                     e,
                     if e == shared {
-                        Redescription::Own(EdgeCurveSpec::line_between(p0, p1))
+                        Redescription::TakesCurve(EdgeCurveSpec::line_between(p0, p1))
                     } else {
                         s
                     },
@@ -3549,7 +3540,7 @@ mod tests {
             ),
         ];
         let inlay = edges_of_face(&body, membrane);
-        let specs = body.carried_redescriptions(&charts).unwrap();
+        let specs = Redescription::keeping_curves(body.carried_redescriptions(&charts).unwrap());
         for e in &inlay {
             assert!(specs.iter().any(|(s, _)| s == e), "{e:?} is carried");
         }
@@ -3600,7 +3591,7 @@ mod tests {
                 &[],
             )
         });
-        let listed = || Redescription::Restated(restated(&body, edge).description);
+        let listed = || Redescription::KeepsCurve(restated(&body, edge).description);
         let twice = vec![(edge, listed()), (edge, listed())];
         assert_err_deep_unchanged(
             &mut body,
@@ -3664,7 +3655,7 @@ mod tests {
         );
         let stale_edge = vec![(
             EdgeKey::default(),
-            Redescription::Restated(restated(&body, edge).description),
+            Redescription::KeepsCurve(restated(&body, edge).description),
         )];
         assert_err_deep_unchanged(
             &mut body,
@@ -3681,7 +3672,7 @@ mod tests {
             panic!("the brick's rim is described as intersections")
         };
         *pair = SurfacePair::new(bottom, front);
-        let far_pair = vec![(edge, Redescription::Restated(far_pair))];
+        let far_pair = vec![(edge, Redescription::KeepsCurve(far_pair))];
         assert_err_deep_unchanged(
             &mut body,
             &EulerOpError::DescriptionNotAdjacent {
@@ -3702,7 +3693,7 @@ mod tests {
         let (p0, p1) = body.edge_endpoints(null.edge);
         let null_spec = vec![(
             null.edge,
-            Redescription::Own(EdgeCurveSpec::line_between(p0, p1)),
+            Redescription::TakesCurve(EdgeCurveSpec::line_between(p0, p1)),
         )];
         let own = body.get_surface(surf(&body, face)).unwrap().clone();
         let face_sense = self::sense(&body, face);
@@ -4299,7 +4290,7 @@ mod tests {
             .into_iter()
             .map(|edge| {
                 let on_own = EdgeDescriptionSpec::chart(own);
-                (edge, Redescription::Restated(on_own))
+                (edge, Redescription::KeepsCurve(on_own))
             })
             .collect();
         body.set_face_surfaces_describing(
@@ -4596,7 +4587,7 @@ mod tests {
             split.face,
             geom_brep::FaceSense::of_same_sense(sense(&body, top)),
         )];
-        let specs = body.carried_redescriptions(&charts).unwrap();
+        let specs = Redescription::keeping_curves(body.carried_redescriptions(&charts).unwrap());
         body.set_face_surfaces_describing(charts, &specs, tol())
             .unwrap();
         let kef_strands = body.kef(split.he_minus).unwrap_err();
@@ -4734,7 +4725,7 @@ mod tests {
             split.face,
             geom_brep::FaceSense::of_same_sense(sense),
         )];
-        let specs = body.carried_redescriptions(&charts).unwrap();
+        let specs = Redescription::keeping_curves(body.carried_redescriptions(&charts).unwrap());
         body.set_face_surfaces_describing(charts, &specs, tol())
             .unwrap();
         rests_but_for_its_one_plane(&body);

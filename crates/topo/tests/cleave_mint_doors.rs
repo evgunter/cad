@@ -125,7 +125,7 @@ fn a_rechart_beside_the_wall_re_certifies_its_m7_8_edge_at_f64() {
     );
     let specs: Vec<_> = stored
         .iter()
-        .map(|(k, c)| (*k, Redescription::Restated(c.restated_spec().description)))
+        .map(|(k, c)| (*k, Redescription::KeepsCurve(c.restated_spec().description)))
         .collect();
     body.set_face_surfaces_describing(
         vec![Rechart::new(plane, top, face.sense)],
@@ -239,7 +239,7 @@ fn at_a_dual_a_rechart_mints_the_class() {
     let got = body
         .set_face_surfaces_describing(
             vec![Rechart::new(net, wall_face, face.sense)],
-            &[(edge, Redescription::Own(spec))],
+            &[(edge, Redescription::TakesCurve(spec))],
             Tol::witness(),
         )
         .map(|_| ());

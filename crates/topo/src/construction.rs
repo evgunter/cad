@@ -2122,8 +2122,10 @@ pub trait Construct<T: geom_core::Real> {
     /// chart, dropped on another). On a face that keeps its chart a
     /// listed edge's row follows its listing: a row is stated over the
     /// edge's curve and the face's chart, so it is kept where the edge
-    /// is restated ([`Redescription::Restated`]) and dropped where it is
-    /// given a curve ([`Redescription::Own`]).
+    /// keeps its curve ([`Redescription::KeepsCurve`]) and dropped where
+    /// it takes another ([`Redescription::TakesCurve`]). A kept edge's
+    /// span is the body's: read as refused, it is a kernel bug, and
+    /// panics as [`Body::restate_stored_edge`](crate::construction::Construct::restate_stored_edge) does.
     ///
     /// Minting order (D9): the new charts' surfaces in `charts` order,
     /// then the listed edges' curves in list order.

@@ -183,7 +183,7 @@ fn coned(stub: &Body<f64>, off: f64, tol: Tol) -> Result<Body<f64>, EulerOpError
             let carrier = arc(a, z, tol);
             Some((
                 key,
-                Redescription::Own(EdgeCurveSpec {
+                Redescription::TakesCurve(EdgeCurveSpec {
                     description: EdgeDescriptionSpec::Intersection {
                         pair: SurfacePair::new(cone, wall),
                         selector: CurveSelector::Witness(carrier.eval(0.5)),

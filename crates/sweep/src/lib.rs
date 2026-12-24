@@ -200,11 +200,13 @@ mod offer_rows;
 
 /// **A stored edge is restated through `topo`'s restatement door**
 /// (`topo::Body::restate_stored_edge`, which certifies it as the
-/// kernel's), never through the re-description doors that certify a
-/// carrier as the caller's. Each file of this crate that calls one of those doors is
+/// kernel's), never through `set_edge_curve`, which certifies a carrier
+/// as the caller's. Each file of this crate that calls that door is
 /// listed with its count, every call certifying a carrier the file
 /// computes, so a new call cannot land without its author deciding
-/// which it is.
+/// which it is. A re-chart (`set_face_surfaces_describing`) is not
+/// counted: its listing says of each edge whether it keeps its curve,
+/// and the door certifies a kept one as the kernel's.
 ///
 /// It reads spelling over every source file, tests included, with
 /// comments and literals blanked. It cannot match a door reached
@@ -214,19 +216,16 @@ mod offer_rows;
 mod restatement_census {
     use test_utils::source::{boundary_after, boundary_before, code_only, crate_dir, rust_sources};
 
-    /// `topo`'s re-description doors that certify a carrier as their
+    /// `topo`'s re-description door that certifies a carrier as its
     /// caller's.
-    const DOORS: [&str; 2] = ["set_edge_curve", "set_face_surfaces_describing"];
+    const DOORS: [&str; 1] = ["set_edge_curve"];
 
     /// Each call of a door in [`DOORS`], by file and door: a loft strut,
     /// as the column of both walls it parts or its one wall's boundary
-    /// iso (`loft.rs`), a blend's contact edge on
-    /// the carrier its surgery builds (`blend/surgery.rs`), and that
-    /// file's junction-verdict row moving a face onto a record of its own
-    /// that it copies from the face (`blend/surgery.rs`).
-    const COMPUTED: [(&str, &str, usize); 3] = [
+    /// iso (`loft.rs`), and a blend's contact edge on
+    /// the carrier its surgery builds (`blend/surgery.rs`).
+    const COMPUTED: [(&str, &str, usize); 2] = [
         ("blend/surgery.rs", "set_edge_curve", 1),
-        ("blend/surgery.rs", "set_face_surfaces_describing", 1),
         ("loft.rs", "set_edge_curve", 1),
     ];
 

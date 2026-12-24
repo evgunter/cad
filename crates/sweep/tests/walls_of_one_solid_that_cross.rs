@@ -211,26 +211,22 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
         }
     };
     let chart = Rechart::new(surface, wall, sense);
-    let mut specs = body
+    let carried = body
         .carried_redescriptions(std::slice::from_ref(&chart))
         .expect("the wall's edges carry");
-    for (edge, listed) in &mut specs {
-        let Redescription::Restated(description) = &*listed else {
-            panic!("the carried descriptions restate their edges");
-        };
-        let key = body.get_edge(*edge).unwrap().curve;
+    let mut specs = Vec::new();
+    for (edge, description) in carried {
+        let key = body.get_edge(edge).unwrap().curve;
         let stored = body
             .get_curve_geom(key)
             .and_then(|c| c.certified())
             .unwrap();
-        let mut spec = EdgeCurveSpec {
-            description: description.clone(),
-            ..stored.restated_spec()
-        };
+        let mut spec = stored.restated_as(description);
         if !matches!(spec.carrier, Curve3::Circle(_) | Curve3::Ellipse(_)) {
+            specs.push((edge, Redescription::KeepsCurve(spec.description)));
             continue;
         }
-        let (start, _) = body.edge_vertices(*edge).unwrap();
+        let (start, _) = body.edge_vertices(edge).unwrap();
         let (_, start) = body.vertex_points().find(|(k, _)| *k == start).unwrap();
         let along = start.x > 0.0;
         let cap = if start.z - slope * start.x > 0.0 {
@@ -273,7 +269,7 @@ fn bowed(body: &AtRestBody<f64>, sheet: Sheet, slope: f64) -> Result<AtRestBody<
             panic!("a rim is its wall's crossing with a cap");
         };
         *selector = CurveSelector::Witness(Point3::new(0.0, 1.0, cap));
-        *listed = Redescription::Own(spec);
+        specs.push((edge, Redescription::TakesCurve(spec)));
     }
     body.set_face_surfaces_describing(vec![chart], &specs, tol())
         .expect("the wall moves");

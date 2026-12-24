@@ -54,7 +54,7 @@ impl fmt::Display for AdoptionCandidate {
     }
 }
 
-/// What [`StepImportError::BuildEscalated`] asks.
+/// What [`BuildQuestion::Meeting`] asks.
 pub(crate) const BUILD_SUBJECT: &str =
     "where an edge's surfaces meet, read while building its carrier or its ends";
 
@@ -70,6 +70,69 @@ pub(crate) const BUILD_READING: SizedDecision = SizedDecision {
     side: geom_brep::recourse::RefusedSide::Lever,
     no_size: None,
 };
+
+/// What [`BuildQuestion::Tangency`] asks.
+pub(crate) const TANGENCY_SUBJECT: &str =
+    "whether an edge's surfaces, tangent at the file's precision, touch along it";
+
+/// **Whether an edge's surfaces touch along it**, read at the run's band:
+/// it passes only where they do, so no tolerance keeps a distance between
+/// them, and it ends in its lever alone ([tolerance.recourse]).
+pub(crate) const TANGENCY_READING: SizedDecision = SizedDecision {
+    lever: "move the edge's surfaces so they touch along it, or clearly cross there",
+    size: "distance",
+    passes: geom_brep::recourse::SizedPass::Zero,
+    side: geom_brep::recourse::RefusedSide::Lever,
+    no_size: None,
+};
+
+/// What [`BuildQuestion::Crossing`] asks.
+pub(crate) const CROSSING_SUBJECT: &str =
+    "whether an edge's surfaces cross along the circle that the edge is an arc of";
+
+/// **Whether an edge's surfaces cross along its circle**, read at the run's
+/// band: as [`TANGENCY_READING`], it passes only where they do.
+pub(crate) const CROSSING_READING: SizedDecision = SizedDecision {
+    lever: "move the edge's surfaces so they cross along it",
+    size: "distance",
+    passes: geom_brep::recourse::SizedPass::Zero,
+    side: geom_brep::recourse::RefusedSide::Lever,
+    no_size: None,
+};
+
+/// **Which question a [`StepImportError::BuildEscalated`] could not
+/// decide**, and so how it ends.
+///
+/// **Not carried by the `pncad` façade, argued.** It picks the refusal's
+/// sentence and its ending, and that is the whole of what it changes for
+/// a caller, who routes on the variant (and Python on its word,
+/// `build_escalated`). The falsifier: a caller that offers a smaller
+/// tolerance itself, without reading the message, and so must know
+/// whether one helps — then the carry is `pncad::prelude`'s export, the
+/// façade's matchability row, and a Python attribute beside `variant`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuildQuestion {
+    /// Where the surfaces meet: a smaller tolerance that calls the
+    /// reading answers it.
+    Meeting,
+    /// Whether the surfaces of an edge the file's band reads tangent
+    /// touch along it: only their touching answers it.
+    Tangency,
+    /// Whether an edge's surfaces cross along the circle it is an arc of:
+    /// only their crossing there answers it.
+    Crossing,
+}
+
+impl BuildQuestion {
+    /// What it asks, and the decision it ends as.
+    const fn told(self) -> (&'static str, SizedDecision) {
+        match self {
+            Self::Meeting => (BUILD_SUBJECT, BUILD_READING),
+            Self::Tangency => (TANGENCY_SUBJECT, TANGENCY_READING),
+            Self::Crossing => (CROSSING_SUBJECT, CROSSING_READING),
+        }
+    }
+}
 
 /// What [`StepImportError::SingularityUndecided`] asks.
 pub(crate) const SINGULARITY_SUBJECT: &str = "whether a sphere pole or cone apex, or where a meridian minted from one meets a face's \
@@ -514,6 +577,8 @@ pub enum StepImportError {
         entity: BuiltEntity,
         /// The `EDGE_CURVE` or `VERTEX_POINT` entity instance.
         id: u64,
+        /// What the reading was to decide.
+        question: BuildQuestion,
         /// The escalated reading.
         source: Indeterminate,
         /// The file's ε_in, the import door the refusal is read at.
@@ -731,15 +796,17 @@ impl StepImportError {
             Self::BuildEscalated {
                 entity,
                 id,
+                question,
                 source,
                 file,
             } => {
+                let (subject, decision) = question.told();
                 let ending =
-                    door(file).map(|at| BUILD_READING.recourse(RefusedArm::Undecided(source), at));
+                    door(file).map(|at| decision.recourse(RefusedArm::Undecided(source), at));
                 write!(
                     f,
                     "step import: {entity} #{id}: {}",
-                    geom_brep::recourse::undecided_at(source, BUILD_SUBJECT, ending)
+                    geom_brep::recourse::undecided_at(source, subject, ending)
                 )
             }
             Self::TierInvalid {
