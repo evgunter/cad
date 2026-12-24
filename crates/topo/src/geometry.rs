@@ -447,18 +447,20 @@ impl<T: Real> SurfaceSlot<T> {
     }
 }
 
-impl<T: geom_core::Certifies> SurfaceSlot<T> {
+impl<T: Real> SurfaceSlot<T> {
     /// **The certifying door**: the approximating surface `spec`
     /// describes, with the certificate the kernel's offset fit
     /// (`lane`) derives on its triple at the run's ε, held as the
-    /// scalar holds a record, beside where it was decided.
+    /// scalar holds a record, beside where it was decided. A pass that
+    /// runs at every scalar holds `lane` as its scalar does, and a scalar
+    /// with no fit holds none to call this with.
     ///
     /// # Errors
     ///
     /// The fit's refusal ([`geom_brep::OffsetFitLane::remap`]).
     pub fn certify(
         spec: SurfaceSpec<T>,
-        lane: geom_brep::OffsetFitLane<T>,
+        lane: impl geom_brep::OffsetFitLaneOf<T>,
         tol: geom_core::Tol,
     ) -> Result<Self, geom_brep::OffsetFitError> {
         Self::certify_by(spec, |description, fit, window| {

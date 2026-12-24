@@ -136,7 +136,7 @@ impl Band {
     }
 
     /// The spine point near `x` in the plane through `p` square to `n`.
-    fn in_plane(&self, x: Point3<f64>, p: Point3<f64>, n: Vec3<f64>) -> Option<Point3<f64>> {
+    pub(super) fn in_plane(&self, x: Point3<f64>, p: Point3<f64>, n: Vec3<f64>) -> Option<Point3<f64>> {
         newton(x, self.length, |x| {
             let [f, g] = self.residuals(x);
             let normals = self.supports.map(|s| s.normal(x));

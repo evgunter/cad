@@ -493,6 +493,10 @@ pub struct BatteryVerdict<T: Real> {
     /// The corner's plan reads which edge is odd and which face is `E`
     /// off this list rather than re-deriving them.
     pub(crate) mixed: Vec<MixedVertex>,
+    /// The closed runs of requested edges that no arm covers and that
+    /// grow into a fillet ([`super::grown`]), each once, in request order:
+    /// in no chain, and carved after every chain is ([`super::fitted`]).
+    pub(crate) grown: Vec<super::grown::GrownRun>,
     /// The requested edges predicate 5 read as smooth seams
     /// ([`geom_brep::WedgeVerdict::Seam`]), each with the margin its
     /// class was decided smooth on (`None` where the fold read the seam
@@ -2313,16 +2317,22 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     let mut links = Vec::with_capacity(req.meets.len());
     let mut contacts = Vec::new();
     let mut smooth = Vec::new();
+    let mut grown: Vec<super::grown::GrownRun> = Vec::new();
     for meet in &req.meets {
         match *meet {
-            Meet::Edge(edge) => {
-                match resolve_link(body, edge, size, band, kind).map_err(|unbuilt| {
-                    super::grown::told(body, &req.meets, edge, unbuilt, (size, kind, band))
-                })? {
-                    Resolved::Link(link) => links.push(link),
-                    Resolved::Smooth(edge, margin) => smooth.push((edge, margin)),
-                }
-            }
+            // An edge of a run already grown was judged with it.
+            Meet::Edge(edge) if grown.iter().any(|run| run.holds(edge)) => {}
+            Meet::Edge(edge) => match resolve_link(body, edge, size, band, kind) {
+                Ok(Resolved::Link(link)) => links.push(link),
+                Ok(Resolved::Smooth(edge, margin)) => smooth.push((edge, margin)),
+                Err(unbuilt) => grown.push(super::grown::told(
+                    body,
+                    &req.meets,
+                    edge,
+                    unbuilt,
+                    (size, kind, band),
+                )?),
+            },
             Meet::Contact(contact) => {
                 // Each crescent's arm: the knife's, between its two
                 // supports, toward the void (`super::contact`). The
@@ -2544,6 +2554,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
         joints,
         turns,
         mixed,
+        grown,
         smooth,
     })
 }

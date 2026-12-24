@@ -145,6 +145,8 @@ pub mod build;
 pub(crate) mod chain;
 mod consume;
 mod contact;
+mod cycle;
+mod fitted;
 mod grown;
 mod junction;
 pub mod naming;
@@ -1895,10 +1897,21 @@ pub enum BlendError {
     /// **The blend the edge would grow into does not exist at this size**,
     /// or was not settled: an edge no arm covers, judged by growing the
     /// ball or the flat from nothing along it (`geom_brep::growth`). An
-    /// edge that does grow into one refuses as not built
-    /// ([`BlendError::SpineUnsupported`],
+    /// edge that does grow into one, and whose band is not carved yet,
+    /// refuses as not built ([`BlendError::SpineUnsupported`],
     /// [`BlendError::ChamferArmUnsupported`]).
     Ungrown(Box<Ungrown>),
+    /// **The band of a blend with no closed form could not be fitted**
+    /// within the tolerance, or its fit not certified
+    /// (`geom_brep::blend_fit`). The edge grows into the blend; what
+    /// failed is the surface that stands for it.
+    Unfitted {
+        /// The requested edge, the first of its run where it is one of
+        /// several.
+        edge: EdgeKey,
+        /// The fit's typed refusal, which words its own recourse.
+        refusal: Box<geom_brep::OffsetFitError>,
+    },
     /// **Predicate 3**: the spine (the rolling-ball centre locus, an
     /// offset locus) folds on itself at this radius.
     SpineIrregular {
@@ -2532,6 +2545,7 @@ impl BlendError {
             | Self::ConvexitySignFlip { edge, .. }
             | Self::WedgeUnsettled { edge, .. }
             | Self::UnsupportedChain { edge, .. }
+            | Self::Unfitted { edge, .. }
             | Self::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, .. }) => vec![EntityId::Edge(*edge)],
             Self::RadiusHeadroom { face, .. }
             | Self::FaceClearanceUncertified { face, .. }
@@ -3012,6 +3026,13 @@ impl BlendError {
                 ended(door.map(|door| BlendDecision::BallRoom.recourse(margin.arm(), door)))
             ),
             Self::Ungrown(_) => self.write_in(f, door, Notation::CANONICAL),
+            Self::Unfitted { refusal, .. } => {
+                write!(
+                    f,
+                    "{}",
+                    geom_brep::recourse::read_at(refusal.as_ref(), door)
+                )
+            }
             Self::SpineIrregular { margin, radius } => write!(
                 f,
                 "the rolling-ball spine folds at radius {radius} m ({margin} at lever \
@@ -3422,6 +3443,8 @@ mod recourse_tests {
                     Recourse::Exactly(decision.lever())
                 })
             }
+            // The fit's refusal carries its own ending.
+            BlendError::Unfitted { .. } => Recourse::None,
             BlendError::ChainNotG1 { .. } => Recourse::Exactly(FILLET3_CHAIN_RECOURSE),
             BlendError::ConvexitySignFlip { .. } => Recourse::Exactly(FILLET3_CONVEXITY_RECOURSE),
             BlendError::UnbuiltEnd(end) => Recourse::Exactly(end.recourse()),
@@ -3629,6 +3652,14 @@ mod recourse_tests {
                     proved: Told::computed(&0.3, Dimension::Length),
                 },
             })),
+            BlendError::Unfitted {
+                edge: EdgeKey::default(),
+                refusal: Box::new(geom_brep::OffsetFitError::Blend(
+                    geom_brep::BlendFitError::SpineLost {
+                        at: [0.0, 0.01, 0.0],
+                    },
+                )),
+            },
             BlendError::SpineIrregular {
                 margin: decided(
                     crate::blend::BlendDecision::SpineRegularity,

@@ -816,7 +816,7 @@ mod kernel {
         /// `BlendError`'s arms, for the `Blend/` rows.
         pub(super) const BLEND_ERROR: BlendError = [
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
-            FaceClearance, KnifeEdge, BallDoesNotFit, Ungrown, SpineIrregular, ChainNotG1,
+            FaceClearance, KnifeEdge, BallDoesNotFit, Ungrown, Unfitted, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
             ChamferArmUnsupported, WedgeUnsettled, Escalated, Repeated, ContactUnbuilt, Size,
         ComputedSize, UnsupportedChain,
@@ -4218,6 +4218,17 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                     proved: geom_core::Told::computed(&0.00199, geom_core::Dimension::Length),
                 },
             })),
+        ),
+        (
+            "Unfitted",
+            E::Unfitted {
+                edge,
+                refusal: Box::new(geom_brep::OffsetFitError::Blend(
+                    geom_brep::BlendFitError::SpineLost {
+                        at: [0.0, 0.01, 0.0],
+                    },
+                )),
+            },
         ),
         (
             "SpineIrregular",

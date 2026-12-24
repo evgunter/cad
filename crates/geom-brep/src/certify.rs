@@ -7082,7 +7082,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         across,
     } = &resolved
     {
-        let image = row.foot().image::<T>();
+        let image = row.image::<T>();
         let cache = crate::pcurve_cache::PcurveCache::certify(
             image.clone(),
             t0,

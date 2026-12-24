@@ -90,12 +90,8 @@
 //! the face's whole box: a face whose surface leaves the material
 //! outside its trim is read uncertified, never inside.
 
-// Its caller is the carve of a band with no closed form, which is unbuilt:
-// until then only tests ask it.
-#[cfg(any(test, feature = "test-support"))]
 mod grown;
 
-#[cfg(any(test, feature = "test-support"))]
 pub use grown::{GrownBand, grown_reach};
 
 use geom_core::UnitVec3;

@@ -1,8 +1,11 @@
 //! **Whether an edge no arm covers grows into the blend asked for**
 //! (`geom_brep::growth`): the blend battery's reading of a general edge.
-//! A blend that cannot exist refuses with what is true of it; one that can
+//! A blend that cannot exist refuses with what is true of it. A fillet
+//! that can, along a closed run of edges, is handed on for its band to be
+//! fitted and carved ([`GrownRun`], `super::fitted`); any other that can
 //! refuses as not built, as the arm table told it.
 
+use geom::Surface;
 use geom_brep::growth::{Grown, Growth, GrowthRefusal, StopKind, Stretch};
 use geom_brep::{Convexity, FaceSense, ScalarLanes};
 use geom_core::interval::middle_of;
@@ -15,28 +18,51 @@ use super::battery::{
 };
 use super::build::fan_at;
 use super::chain::Meet;
+use super::naming::second_support_is_host;
 use super::{
     BlendDecision, BlendError, BlendKind, BlendSite, ClassifiedMargin, GrowthEnd, UnbuiltEnd,
     Ungrown, UngrownWhy, classify_reported,
 };
 
 /// One edge of a run, its two supports in the run's order.
-struct Part {
-    edge: EdgeKey,
-    faces: [FaceKey; 2],
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Part {
+    pub(super) edge: EdgeKey,
+    pub(super) faces: [FaceKey; 2],
     /// Its ends in the way the run goes.
-    ends: [VertexKey; 2],
+    pub(super) ends: [VertexKey; 2],
     /// Whether the run goes along it as its carrier does.
-    forward: bool,
+    pub(super) forward: bool,
 }
 
 /// What two edges share where the ball rolls on from one to the next: the
 /// supports, the material's side of each, and the side the ball is on.
-#[derive(Clone, Copy, PartialEq)]
-struct Footing {
-    supports: [SurfaceKey; 2],
-    senses: [FaceSense; 2],
-    convexity: Convexity,
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Footing {
+    pub(super) supports: [SurfaceKey; 2],
+    pub(super) senses: [FaceSense; 2],
+    pub(super) convexity: Convexity,
+}
+
+/// **A closed run of requested edges that grows into one fillet with no
+/// closed form**: the verdict its carve is licensed by. Its first support
+/// is the one a rim's host is ([`second_support_is_host`] over its
+/// lowest-keyed edge), so the names its trims take do not hang on the
+/// order of the request.
+#[derive(Clone, Debug)]
+pub(crate) struct GrownRun {
+    /// What it grows into, at the size asked for.
+    pub(super) growth: Growth,
+    pub(super) footing: Footing,
+    /// Its edges in order, the last ending where the first starts.
+    pub(super) parts: Vec<Part>,
+}
+
+impl GrownRun {
+    /// Whether `edge` is one of the run's.
+    pub(super) fn holds(&self, edge: EdgeKey) -> bool {
+        self.parts.iter().any(|p| p.edge == edge)
+    }
 }
 
 /// `edge`'s footing and its faces, in the order of `like` where that
@@ -80,9 +106,10 @@ fn footing<T: topo::AtRestPolicy + Bounds>(
     ))
 }
 
-/// **What the battery tells of a requested edge its arm table refused**:
-/// `unbuilt` itself, or, where that says the pair has no arm and the edge
-/// grows into no such blend, why.
+/// **What the battery makes of a requested edge its arm table refused**:
+/// the closed run it grows into a fillet with; or `unbuilt` itself, or,
+/// where that says the pair has no arm and the edge grows into no such
+/// blend, why.
 ///
 /// A request that stops where the edge runs on smoothly is told that first,
 /// as a chain that has an arm is: it is the request that is short, whatever
@@ -99,25 +126,83 @@ pub(super) fn told<T: topo::AtRestPolicy + Bounds>(
     edge: EdgeKey,
     unbuilt: BlendError,
     (size, kind, band): (Size<T>, BlendKind, Band),
-) -> BlendError {
+) -> Result<GrownRun, BlendError> {
     let no_arm = matches!(
         unbuilt,
         BlendError::SpineUnsupported { .. } | BlendError::ChamferArmUnsupported { .. }
     );
     if !no_arm {
-        return unbuilt;
+        return Err(unbuilt);
     }
-    let Some((footing, run)) = run(body, meets, edge, band) else {
-        return unbuilt;
+    let Some((footing, parts)) = run(body, meets, edge, band) else {
+        return Err(unbuilt);
     };
-    match stops_short(body, meets, &run, (size, kind, band)) {
-        Err(refused) => return refused,
-        Ok(Some(end)) => return BlendError::UnbuiltEnd(end),
-        Ok(None) => {}
+    if let Some(end) = stops_short(body, meets, &parts, (size, kind, band))? {
+        return Err(BlendError::UnbuiltEnd(end));
     }
-    judged(body, footing, &run, (size, kind, band))
-        .and_then(Result::err)
-        .unwrap_or(unbuilt)
+    let closed = parts
+        .first()
+        .zip(parts.last())
+        .is_some_and(|(a, b)| a.ends[0] == b.ends[1]);
+    let (footing, parts) = if closed {
+        match standing(body, meets, &parts, band) {
+            Some(standing) => standing,
+            None => return Err(unbuilt),
+        }
+    } else {
+        (footing, parts)
+    };
+    let Some(growth) = judged(body, footing, &parts, (size, kind, band)).transpose()? else {
+        return Err(unbuilt);
+    };
+    // What is carved: a fillet's closed run, over supports the fit serves,
+    // where the scalar holds the fit.
+    let served = parts.first().is_some_and(|part| {
+        part.faces.iter().all(|&f| {
+            matches!(
+                body.face_surface(f),
+                Ok(Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Sphere { .. })
+            )
+        })
+    });
+    let carved =
+        closed && served && matches!(kind, BlendKind::Fillet) && T::offset_fit_lane().is_some();
+    if carved {
+        Ok(GrownRun {
+            growth,
+            footing,
+            parts,
+        })
+    } else {
+        Err(unbuilt)
+    }
+}
+
+/// The closed run `parts` read from its lowest-keyed edge, along that
+/// edge's carrier, its first support the rim's host: one reading whatever
+/// order the request names the edges in.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads no
+// bracket, and carries the bound to the wedge fold that does
+fn standing<T: topo::AtRestPolicy + Bounds>(
+    body: &Body<T>,
+    meets: &[Meet],
+    parts: &[Part],
+    band: Band,
+) -> Option<(Footing, Vec<Part>)> {
+    let lowest = parts.iter().map(|p| p.edge).min()?;
+    let (mut footing, mut parts) = run(body, meets, lowest, band)?;
+    let [a, b] = parts.first()?.faces.map(|f| {
+        body.face_surface(f)
+            .map(|s| matches!(s, Surface::Plane { .. }))
+    });
+    if second_support_is_host(a.ok()?, b.ok()?) {
+        footing.supports.reverse();
+        footing.senses.reverse();
+        for part in &mut parts {
+            part.faces.reverse();
+        }
+    }
+    Some((footing, parts))
 }
 
 /// The edges among `meets`.

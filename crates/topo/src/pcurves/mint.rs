@@ -1355,7 +1355,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             ..
         } => {
             let stated = if row.band() == own {
-                vec![row.foot().image()]
+                vec![row.image()]
             } else {
                 Vec::new()
             };

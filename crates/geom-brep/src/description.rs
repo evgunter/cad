@@ -266,20 +266,26 @@ impl BlendFoot {
     /// image of a carrier that is the fit's boundary row.
     #[must_use]
     pub fn image<T: Real>(self) -> Pcurve<T> {
+        self.image_run(T::one())
+    }
+
+    /// The foot's row at the parameter `rate·t`.
+    fn image_run<T: Real>(self, rate: T) -> Pcurve<T> {
         Pcurve::IsoLine {
             line: crate::ChartLine::row(match self {
                 Self::First => T::zero(),
                 Self::Second => T::one(),
             }),
             at0: T::zero(),
-            rate: T::one(),
+            rate,
         }
     }
 }
 
 /// **The row along which a blend's band meets a support** (C7): the band,
 /// and which of its description's supports the edge runs along. The edge's
-/// carrier is the fit's boundary row there, on the chart's own `u`.
+/// carrier is the fit's boundary row there, on the chart's own `u`, or
+/// that row run back ([`Self::run_back`]).
 ///
 /// It holds neither the support nor how the faces meet along it: both are
 /// the description's, read where they are asked
@@ -289,6 +295,8 @@ impl BlendFoot {
 pub struct BandRow {
     band: SurfaceKey,
     foot: BlendFoot,
+    /// Whether the carrier at `t` is the row at `−t`, not at `t`.
+    back: bool,
 }
 
 impl BandRow {
@@ -298,7 +306,11 @@ impl BandRow {
     pub fn new(pair: SurfacePair, band: SurfaceKey, foot: BlendFoot) -> Option<Self> {
         pair.other(band)
             .is_some_and(|other| other != band)
-            .then_some(Self { band, foot })
+            .then_some(Self {
+                band,
+                foot,
+                back: false,
+            })
     }
 
     /// The band.
@@ -311,6 +323,26 @@ impl BandRow {
     #[must_use]
     pub fn foot(&self) -> BlendFoot {
         self.foot
+    }
+
+    /// **The same row where the edge's carrier is the fit's boundary row
+    /// run back**, at `t` the row's point at `u = −t`
+    /// ([`crate::nurbs_iso::reversed_column`]). The two trims of one band
+    /// each run with their support's loop, so against each other along it.
+    #[must_use]
+    pub fn run_back(self) -> Self {
+        Self {
+            back: !self.back,
+            ..self
+        }
+    }
+
+    /// The edge's image on the band's chart, on its carrier's own
+    /// parameter.
+    #[must_use]
+    pub fn image<T: Real>(&self) -> Pcurve<T> {
+        self.foot
+            .image_run(if self.back { -T::one() } else { T::one() })
     }
 }
 
