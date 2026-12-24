@@ -2495,3 +2495,11 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **PR 10675** (loop unit 4, the cylinder): frozen at `24c96acb585`, and its two reviews run side by side, as logged at 14:05Z (letter H, dual).
 - **PR 10693** (check 6) is in review since 16:08Z. The spline face's lane measures.
 - **To do when all four are on main:** `topo::LoopWinding` (tier 3's) and `topo::construction::LoopWinding` (the reader's) are two public types of one name; the reader's is renamed.
+
+## 2026-12-24 16:45Z: the spline face's side: the proposal is answered, and it is built as two PRs
+
+- **Measured by the lane** at `8c8754a71`, over the fast suites: check 6 takes 1,793 readings of 600 spline faces, and 52 are unread. All but five of those are faces that another check of tier 3 refuses already.
+- **Ruled, as a means under the ratified sentence** (`[topology.operators]`, "Which way a loop turns"): a side is read at a point of the chart that the loops wind once and that every edge stands clear of **in space**, off the normal line at the point and not off the point alone. An edge may stand ε off the sheet, and there a clear distance to the point does not stop a small sideways movement.
+- **The fold leaves check 6:** the embedding walk refuses it (`injective.rs`, above `chart_regular`), which the lane shows on a body.
+- **Every edge is asked on both sides before a side is believed**, since no check reads whether a spline face's loop crosses itself (RESTFRONT's row).
+- **Two PRs, tiers logged before any draw:** the reader (letter H, DUAL, as logged at dispatch), with check 6 passing what is unread, as today; then check 6's refusal on spline faces (letter M, single, full), after PR 10693.
