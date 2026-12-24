@@ -3699,9 +3699,10 @@ mod tests {
         let (_, [a_in, _]) = read(-tilt, OnRecord::Nothing).expect("the tilted edge is measured");
         assert!(a_in[1], "the premise: its tangent measures inside B");
         let got = read(-tilt, OnRecord::TheWall);
-        assert!(
-            got.is_err(),
-            "within its tangent's error of the face: {got:?}"
+        assert_eq!(
+            refused_on(&got),
+            Some(BooleanSiteRead::CornerSideSlackStraddle.erased()),
+            "its side of the far face straddles, its tangent's error allowed: {got:?}"
         );
         // The same error with the face well clear of it decides.
         let (_, [a_in, _]) =
