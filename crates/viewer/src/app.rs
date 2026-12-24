@@ -716,10 +716,10 @@ pub struct ViewerApp {
     /// comes from [`scene::scene_of`], whose corners all carry
     /// [`crate::pickindex::IdMap::NOTHING`].
     scene_key: Option<PictureKey>,
-    /// **What the checks said of the picture drawn**, by the run it is
-    /// of: kept while a newer run's picture is on its way
-    /// ([`ViewerApp::checks_of_the_picture`]).
-    scene_checks: Option<(crate::generation::Generation, ChecksSaid)>,
+    /// **What the checks said of each run that may be drawn**: from the
+    /// one the picture is of to the landed one, whose picture may be on its
+    /// way ([`ViewerApp::checks_of_the_picture`]).
+    runs_checks: BTreeMap<crate::generation::Generation, ChecksSaid>,
     /// The display-state revision `scene` was built under — hide and
     /// free-move are scene inputs too, so a display change owes a
     /// rebuild exactly as a new evaluation does.
@@ -1564,7 +1564,7 @@ impl ViewerApp {
             id_log: IdQueryLog::new(),
             revision: 1,
             scene_key: None,
-            scene_checks: None,
+            runs_checks: BTreeMap::new(),
             scene_display: None,
             scene_focus: BTreeSet::new(),
             scene_site: BTreeSet::new(),
@@ -1703,20 +1703,23 @@ impl ViewerApp {
     /// **What the checks said of the picture drawn, while the landed run's
     /// picture is on its way**: a run lands a frame or more before it is
     /// drawn, and a check of a millisecond would otherwise read pending in
-    /// between, at every edit. `None` once the picture is the landed run's
+    /// between, at every edit. A run whose checks a newer one stopped keeps
+    /// saying that they are pending. `None` once the picture is the landed run's
     /// or none is coming (refused, nothing to draw, everything replaced),
     /// where the badges say the landed run's own.
     ///
     /// Words alone: whatever acts on a finding reads the landed run
     /// ([`DocSession`]).
     fn checks_of_the_picture(&self) -> Option<&ChecksSaid> {
-        let (of, said) = self.scene_checks.as_ref()?;
+        let drawn = self.drawn_generation()?;
         let landed = self.session.landed_generation()?;
         let coming = matches!(
             self.picks.index_seam(self.fit.as_ref()),
             pickcache::IndexSeam::Building
         );
-        (coming && landed != *of && self.drawn_generation() == Some(*of)).then_some(said)
+        self.runs_checks
+            .get(&drawn)
+            .filter(|_| coming && landed != drawn)
     }
 
     /// Take whatever the seam finished and, if the picture is behind
@@ -1729,17 +1732,13 @@ impl ViewerApp {
         // Found again below wherever a focus is built: a frame that
         // builds none over a current index has nothing to say about it.
         self.step_note = None;
-        // **What finished of the landed run is taken before a newer one
-        // lands in its place**: its picture, which a drag that lands on
-        // every frame would otherwise never draw, and its checks.
+        // What the checks said of the landed run is taken before a newer
+        // one lands in its place: its picture may be drawn after that.
         self.session.settle_checks();
-        if self.picks.indexing() {
-            self.draw_the_landed();
-        }
-        if let Some(drawn) = self.drawn_generation()
-            && Some(drawn) == self.session.landed_generation()
-        {
-            self.scene_checks = Some((drawn, self.checks_said()));
+        if let Some(landed) = self.session.landed_generation() {
+            self.runs_checks.insert(landed, self.checks_said());
+            let drawn = self.drawn_generation().unwrap_or(landed);
+            self.runs_checks.retain(|&run, _| run >= drawn);
         }
         self.session.pump();
         self.requirements = std::rc::Rc::new(self.session.requirement_rows());
@@ -1783,12 +1782,6 @@ impl ViewerApp {
             self.derived.fit_asked = Some(request.generation);
             self.fit.submit(request);
         }
-        self.draw_the_landed();
-    }
-
-    /// Take the index where it is in, ask for one where the landed run has
-    /// none, and make the picture of the one there is.
-    fn draw_the_landed(&mut self) {
         // **The index seam answers here.** A build that finished is
         // installed or refused now, before the currency check below
         // reads the cache — so an index that landed for the picture on
@@ -1809,6 +1802,8 @@ impl ViewerApp {
                 // toolbar draws. Announcing it once put a read on a
                 // line the next acting batch sweeps.
                 pickcache::IndexLanding::Refused => {}
+                // Taken below, where it is newer than the picture.
+                pickcache::IndexLanding::Superseded => {}
                 pickcache::IndexLanding::Stale => {}
             }
         }
@@ -1839,7 +1834,15 @@ impl ViewerApp {
         // record of what the seam already holds, for a window under a
         // second on the frames just after a document opens.
         let settled = (!self.fit.busy()).then_some(self.delta);
-        match self.picks.sync(self.session.index_inputs(), settled) {
+        let step = self.picks.sync(self.session.index_inputs(), settled);
+        // **An index that a newer run overtook is drawn where it is newer
+        // than the picture**, so that a drag whose runs land faster than
+        // their indexes are built draws at the pace of the index, and not
+        // first when it pauses. No pick reads it: the cache holds none
+        // until the landed run's is in.
+        let earlier = self.picks.take_superseded(self.drawn_generation());
+        rebuilt |= earlier.is_some();
+        match step {
             pickcache::CacheStep::Held => {
                 // The index's badge says it; a scene fault about the
                 // picture this replaces is no longer true of any.
@@ -1847,17 +1850,22 @@ impl ViewerApp {
                 self.scene_fault = None;
                 return;
             }
-            pickcache::CacheStep::Nothing
-            | pickcache::CacheStep::Submitted
-            | pickcache::CacheStep::Indexing => return,
-            pickcache::CacheStep::Current => {}
+            pickcache::CacheStep::Nothing => return,
+            pickcache::CacheStep::Submitted | pickcache::CacheStep::Indexing
+                if earlier.is_none() =>
+            {
+                return;
+            }
+            pickcache::CacheStep::Submitted
+            | pickcache::CacheStep::Indexing
+            | pickcache::CacheStep::Current => {}
         }
         // The scene is a function of (index, display state, focus): a
         // display or selection change over a current index still owes
         // exactly one rebuild.
         let display_revision = self.session.display().revision();
         let placing = self.placement_preview();
-        let Some(index) = self.picks.index() else {
+        let Some(index) = self.picks.index().or(earlier.as_ref()) else {
             self.site = marks::SiteMark::default();
             return;
         };
@@ -1899,9 +1907,14 @@ impl ViewerApp {
             return;
         }
         let (stands, from) = self.followed_in(index, &view);
-        // The first picture of a part just added: the index is the landed
-        // run's, which holds it where its frame puts it.
-        let added = index.corners_in_spaces(&view, &self.session.take_landed_inserts());
+        // The first picture of a part just added: the landed run's index
+        // holds it where its frame puts it, and an earlier one may not have
+        // it yet.
+        let added = if self.picks.index().is_some() {
+            index.corners_in_spaces(&view, &self.session.take_landed_inserts())
+        } else {
+            Vec::new()
+        };
         match index.scene_marked(&view, &focus, &site) {
             Ok(mesh) => {
                 // The key is set ONLY on success: a refused build
@@ -2166,7 +2179,6 @@ impl ViewerApp {
         }
         self.scene = Arc::new(SceneMesh::nothing(self.delta));
         self.scene_key = None;
-        self.scene_checks = None;
         self.scene_display = None;
         self.scene_focus = BTreeSet::new();
         self.scene_site = BTreeSet::new();
@@ -2280,7 +2292,10 @@ impl ViewerApp {
     fn document_replaced(&mut self) {
         self.derived = DocumentDerived::owed();
         self.scene_stands = SceneStands::default();
-        self.scene_checks = None;
+        // Its last picture stands until this one's first, and no index of it
+        // is drawn any more.
+        self.runs_checks.clear();
+        self.picks.forget();
         self.pending_added.clear();
         // Another document's graph is fitted afresh, as its picture is.
         self.graph = crate::pane::graph::GraphView::default();
@@ -15377,6 +15392,99 @@ mod properties_pane_tests {
             }
             assert!(waited > 0 && pending > 0, "{refused}: {waited}, {pending}");
         }
+    }
+
+    /// An index seam as the threaded one is where a build takes `frames`
+    /// frames: one build at a time, the newest request waiting, and every
+    /// finished one handed up.
+    struct Building {
+        frames: usize,
+        polls: usize,
+        running: Option<crate::evalseam::IndexRequest>,
+        waiting: Option<crate::evalseam::IndexRequest>,
+    }
+
+    impl crate::evalseam::IndexService for Building {
+        fn submit(&mut self, request: crate::evalseam::IndexRequest) {
+            if self.running.is_some() {
+                self.waiting = Some(request);
+            } else {
+                (self.running, self.polls) = (Some(request), 0);
+            }
+        }
+        fn poll(&mut self) -> Option<crate::evalseam::IndexDone> {
+            self.running.as_ref()?;
+            self.polls += 1;
+            if self.polls < self.frames {
+                return None;
+            }
+            let mut inline = crate::evalseam::InlineIndexer::new();
+            inline.submit(self.running.take()?);
+            (self.running, self.polls) = (self.waiting.take(), 0);
+            inline.poll()
+        }
+        fn busy(&self) -> bool {
+            self.running.is_some()
+        }
+    }
+
+    /// **A drag is drawn at the pace of the index.** A run lands on every
+    /// frame and an index takes three, so each is overtaken before it is
+    /// in: it is drawn all the same, the picture only ever moves to a later
+    /// run, the badge never reads pending, and no pick is answered from it.
+    #[test]
+    fn a_drag_is_drawn_at_the_pace_of_the_index() {
+        let mut extrude = None;
+        let mut driven = Driven::with_seams(Vec::new(), |app| {
+            let tol = pncad::tolerance::witness();
+            let (doc, blocks, _) = crate::test_support::two_blocks_apart(tol);
+            extrude = Some(blocks[0]);
+            app.session = crate::session::DocSession::inline(doc, tol)
+                .with_checker(Box::new(quick_checker()));
+            app.picks = crate::pickcache::PickCache::new(Box::new(Building {
+                frames: 3,
+                polls: 0,
+                running: None,
+                waiting: None,
+            }));
+        });
+        driven.quiet();
+        let (node, slot) = (extrude.expect("a block"), SlotId::Distance);
+        driven
+            .app
+            .perform_batch(vec![SessionOp::BeginGesture { node, slot }]);
+        let mut pictures = vec![driven.app.drawn_generation()];
+        let moves: u16 = 20;
+        for step in 0..moves {
+            driven.app.perform_batch(vec![SessionOp::PreviewGesture {
+                node,
+                slot,
+                value: 0.01 + 0.0005 * f64::from(step),
+            }]);
+            let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+            assert!(
+                !painted
+                    .iter()
+                    .any(|(run, _)| run == crate::frame::CHECKS_PENDING),
+                "{step}"
+            );
+            assert!(driven.app.picks.index().is_none(), "{step}");
+            let drawn = driven.app.drawn_generation();
+            if pictures.last() != Some(&drawn) {
+                pictures.push(drawn);
+            }
+        }
+        assert!(pictures.is_sorted(), "{pictures:?}");
+        assert!(pictures.len() > usize::from(moves / 3), "{pictures:?}");
+        driven
+            .app
+            .perform_batch(vec![SessionOp::CommitGesture { node, slot }]);
+        driven.quiet();
+        assert_eq!(
+            driven.app.drawn_generation(),
+            driven.app.session.landed_generation(),
+            "and the last run is drawn once the drag ends"
+        );
     }
 
     /// **A quick check never reads pending over a drag**, whether a run

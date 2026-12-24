@@ -98,8 +98,10 @@
 //! and the triangle BVH — has neither to be checked between and takes
 //! no token at all. So the
 //! policy is **restart without cancel**: a submit while a build is in
-//! flight lets that build run to completion and drops its answer
-//! inside the seam. The cost is one wasted build, and on a document
+//! flight lets that build run to completion. Its answer is the picture
+//! of an earlier run, which may still be drawn and answers no pick
+//! ([`crate::pickcache::PickCache::take_superseded`]). At worst the cost
+//! is one wasted build, and on a document
 //! whose index takes 13 s a δ change made during it costs about 27 s
 //! before the picture is right. The trait therefore offers no cancel
 //! door rather than one that would quietly do nothing.
@@ -110,7 +112,7 @@
 //! for it — which is exactly the cancel-and-restart promise the
 //! evaluation seam makes above. A seam cannot keep that promise behind
 //! a queue it does not control, so the two runs are concurrent and the
-//! superseded one is discarded by its key rather than stopped.
+//! superseded one is told by its key rather than stopped.
 //!
 //! **Its key is the picture** ([`PictureKey`]: generation, δ and the
 //! bodies the author shows), because δ and the shows are inputs to the
@@ -450,7 +452,8 @@ impl MemoReport {
 /// and a submit while a build is in flight is how it is spelled.
 pub trait IndexService {
     /// Ask for `request`. A build already in flight runs to completion
-    /// and its answer is dropped; a request only WAITING is replaced.
+    /// and its answer, which carries its own key, may still be handed up;
+    /// a request only WAITING is replaced.
     fn submit(&mut self, request: IndexRequest);
 
     /// Take a finished build, if one is ready. Never blocks.
@@ -1494,6 +1497,11 @@ mod threaded {
         /// seam that keys on a generation differ here and nowhere
         /// else.
         fn supersedes(&self, done: &Self::Done) -> bool;
+
+        /// Whether an answer that a waiting job supersedes is handed up
+        /// all the same, for a caller that has a use for it: the waiting
+        /// job goes to the worker either way.
+        const SUPERSEDED_IS_HANDED_UP: bool = false;
     }
 
     /// **The coalescing machine, written once.** Every threaded seam in
@@ -1698,14 +1706,20 @@ mod threaded {
         /// Take a finished answer, if one is ready. Never blocks.
         ///
         /// An answer a waiting job supersedes dies HERE rather than
-        /// travelling up to be discarded by key.
+        /// travelling up to be discarded by key, except where the seam
+        /// hands it up ([`Job::SUPERSEDED_IS_HANDED_UP`]).
         fn poll(&mut self) -> Option<J::Done> {
             loop {
                 match self.from_worker.try_recv() {
                     Ok(done) => {
                         self.running = false;
                         match self.waiting.take() {
-                            Some(next) if next.supersedes(&done) => self.dispatch(next),
+                            Some(next) if next.supersedes(&done) => {
+                                self.dispatch(next);
+                                if J::SUPERSEDED_IS_HANDED_UP {
+                                    return Some(done);
+                                }
+                            }
                             _ => return Some(done),
                         }
                     }
@@ -1798,6 +1812,10 @@ mod threaded {
         fn supersedes(&self, done: &IndexDone) -> bool {
             self.key != done.key
         }
+
+        /// The window draws it where it is newer than the picture it has
+        /// ([`crate::pickcache::PickCache::take_superseded`]).
+        const SUPERSEDED_IS_HANDED_UP: bool = true;
     }
 
     impl Job for FitRequest {
@@ -1912,8 +1930,8 @@ mod threaded {
     /// [`Coalescing`]'s machine with no token at all: at most one build
     /// is ever with the worker, a submit while it holds one replaces
     /// the waiting request rather than queueing, and
-    /// [`IndexService::poll`] drops an answer a waiting request has
-    /// already superseded by key ([`Job::supersedes`]).
+    /// [`IndexService::poll`] hands up an answer that a waiting request
+    /// has superseded as well, by its own key.
     ///
     /// **Its own thread, not the evaluator's.** Sharing one worker
     /// would put an uninterruptible index build in front of the next
@@ -1921,7 +1939,7 @@ mod threaded {
     /// during a run cancels that run and starts the new document at
     /// once. It cannot keep that promise from behind a queue, so the
     /// two runs are concurrent: an index for a generation the session
-    /// has moved past finishes into a `poll` that discards it.
+    /// has moved past finishes into a `poll` that hands it up by its key.
     #[derive(Debug)]
     pub struct ThreadIndexer {
         inner: Coalescing<IndexRequest>,
@@ -1955,7 +1973,7 @@ mod threaded {
         fn submit(&mut self, request: IndexRequest) {
             // Restart WITHOUT cancel: the build the worker holds has no
             // token to stop it, so it runs to completion and `poll`
-            // throws its answer away. Latest wins for the one that has
+            // hands its answer up. Latest wins for the one that has
             // not started — that one costs nothing to drop.
             self.inner.submit(request);
         }

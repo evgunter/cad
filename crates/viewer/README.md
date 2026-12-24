@@ -699,6 +699,11 @@ pending, as it reads the coincidence door that follows them, and a reader
 of the product says nothing of it (`DocSession::checking`) or, where it
 cannot do without, gathers for itself.
 
+**An index that a newer run overtakes is drawn where it is newer than
+the picture** (`PickCache::take_superseded`), so a drag whose runs land
+faster than their indexes are built draws at the pace of the index. It
+answers no pick: the cache holds an index only of the landed run.
+
 **The two badges speak of the picture drawn.** A run lands a frame or
 more before its picture is up, and until then they say what the checks
 said of the picture still there (`ViewerApp::checks_of_the_picture`), so
