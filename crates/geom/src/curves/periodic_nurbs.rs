@@ -207,11 +207,11 @@ impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
     }
 }
 
-/// The two control points a clamped opening starts with and the one
+/// The two control rows a clamped opening starts with and the one
 /// before its last, from the cyclic data about the base knot: the
 /// blossoms at `(u₀, u₀, u₀)`, `(u₀, u₀, u₁)` and `(u₋₁, u₀, u₀)`. Each
 /// is a convex combination by the knot gaps alone.
-fn opening_ends(knots: &[f64], period: f64, control: &[Point3<f64>]) -> [Point3<f64>; 3] {
+fn opening_ends<P: AsRef<[f64]>>(knots: &[f64], period: f64, control: &[P]) -> [Vec<f64>; 3] {
     let n = knots.len();
     let gap = |i: usize| {
         if i + 1 < n {
@@ -222,22 +222,118 @@ fn opening_ends(knots: &[f64], period: f64, control: &[Point3<f64>]) -> [Point3<
     };
     // The gaps about the base knot: before it h₋₂, h₋₁, after it h₀, h₁.
     let (hm2, hm1, h0, h1) = (gap(n - 2), gap(n - 1), gap(0), gap(1));
-    let mix = |p: Point3<f64>, q: Point3<f64>, wp: f64, wq: f64| {
+    let mix = |p: &[f64], q: &[f64], wp: f64, wq: f64| -> Vec<f64> {
         let s = wp + wq;
-        Point3::new(
-            (p.x * wp + q.x * wq) / s,
-            (p.y * wp + q.y * wq) / s,
-            (p.z * wp + q.z * wq) / s,
-        )
+        p.iter()
+            .zip(q)
+            .map(|(p, q)| (p * wp + q * wq) / s)
+            .collect()
     };
-    let (dm1, d0, d1) = (control[n - 1], control[0], control[1]);
+    let (dm1, d0, d1) = (
+        control[n - 1].as_ref(),
+        control[0].as_ref(),
+        control[1].as_ref(),
+    );
     // f[u₀, u₀, u₁]: between d₀ = f[u₋₁, u₀, u₁] and d₁ = f[u₀, u₁, u₂].
     let after = mix(d0, d1, h0 + h1, hm1);
     // f[u₋₁, u₀, u₀]: between d₋₁ = f[u₋₂, u₋₁, u₀] and d₀.
     let before = mix(dm1, d0, h0, hm2 + hm1);
     // f[u₀, u₀, u₀]: between the two.
-    let at = mix(before, after, h0, hm1);
+    let at = mix(&before, &after, h0, hm1);
     [at, after, before]
+}
+
+/// The cyclic control rows of the C² periodic cubic through `rows` at
+/// `params`, one turn's ascending parameters and the turn's end: found
+/// through the second derivatives at the knots (a cyclic tridiagonal
+/// system, strictly diagonally dominant for any gaps), every column
+/// alone.
+fn periodic_control<P: AsRef<[f64]>>(params: &[f64], rows: &[P]) -> Vec<Vec<f64>> {
+    let n = rows.len();
+    let h: Vec<f64> = (0..n).map(|i| params[i + 1] - params[i]).collect();
+    let prev = |i: usize| (i + n - 1) % n;
+    let next = |i: usize| (i + 1) % n;
+    let at = |i: usize, c: usize| rows[i].as_ref()[c];
+    // Row i: h_{i−1}·M_{i−1} + 2(h_{i−1} + h_i)·M_i + h_i·M_{i+1} = r_i.
+    let lower: Vec<f64> = (0..n).map(|i| h[prev(i)]).collect();
+    let diag: Vec<f64> = (0..n).map(|i| 2.0 * (h[prev(i)] + h[i])).collect();
+    let upper: Vec<f64> = h.clone();
+    let mut control = vec![Vec::with_capacity(rows[0].as_ref().len()); n];
+    for c in 0..rows[0].as_ref().len() {
+        let rhs: Vec<f64> = (0..n)
+            .map(|i| {
+                let (p, q, r) = (at(prev(i), c), at(i, c), at(next(i), c));
+                6.0 * ((r - q) / h[i] - (q - p) / h[prev(i)])
+            })
+            .collect();
+        let second = cyclic_solve(&lower, &diag, &upper, &rhs);
+        for (i, row) in control.iter_mut().enumerate() {
+            let (hb, ha) = (h[prev(i)], h[i]);
+            let (m, m_next) = (second[i], second[next(i)]);
+            let q = at(i, c);
+            let slope = (at(next(i), c) - q) / ha - ha * (2.0 * m + m_next) / 6.0;
+            row.push(q + slope * (ha - hb) / 3.0 - m * hb * ha / 6.0);
+        }
+    }
+    control
+}
+
+/// **The C² periodic cubic through `rows`, opened at its first
+/// parameter**: [`super::fit::interpolate_columns`] for data that
+/// closes, every column simultaneous. `params` runs from 0 to 1, one
+/// parameter for each row and the turn's end after them; the knots are
+/// the parameters. The first and last control rows are the first row
+/// itself, the same bits, so the opening closes exactly.
+///
+/// # Errors
+///
+/// [`FitError::TooFewPoints`] under [`PERIODIC_MIN_KNOTS`] rows,
+/// [`FitError::ParamCountMismatch`] for parameters that are not one more
+/// than the rows or do not ascend strictly from 0 to 1,
+/// [`FitError::RaggedRows`], [`FitError::NonFinitePoint`] and
+/// [`FitError::Assembly`].
+pub fn interpolate_periodic_columns(
+    params: &[f64],
+    rows: &[Vec<f64>],
+) -> Result<(KnotVector, Vec<Vec<f64>>), FitError> {
+    let n = rows.len();
+    if n < PERIODIC_MIN_KNOTS {
+        return Err(FitError::TooFewPoints {
+            have: n,
+            need: PERIODIC_MIN_KNOTS,
+        });
+    }
+    let ascends = params.windows(2).all(|w| w[0] < w[1]);
+    if params.len() != n + 1 || params[0] != 0.0 || params[n] != 1.0 || !ascends {
+        return Err(FitError::ParamCountMismatch {
+            params: params.len(),
+            points: n + 1,
+        });
+    }
+    let width = rows[0].len();
+    for (index, row) in rows.iter().enumerate() {
+        if row.len() != width {
+            return Err(FitError::RaggedRows {
+                row: index,
+                width,
+                found: row.len(),
+            });
+        }
+        if row.iter().any(|v| !v.is_finite()) {
+            return Err(FitError::NonFinitePoint { index });
+        }
+    }
+    let control = periodic_control(params, rows);
+    let [_, after, before] = opening_ends(&params[..n], 1.0, &control);
+    let mut kv = vec![0.0; PERIODIC_DEGREE + 1];
+    kv.extend_from_slice(&params[1..n]);
+    kv.extend([1.0; PERIODIC_DEGREE + 1]);
+    let kv =
+        KnotVector::clamped(kv, PERIODIC_DEGREE).map_err(|e| FitError::Assembly(Built::new(e)))?;
+    let mut net = vec![rows[0].clone(), after];
+    net.extend(control.into_iter().skip(1));
+    net.extend([before, rows[0].clone()]);
+    Ok((kv, net))
 }
 
 impl PeriodicNurbs3<f64> {
@@ -273,7 +369,9 @@ impl PeriodicNurbs3<f64> {
         if knots[0] + period <= knots[n - 1] {
             return Err(PeriodicError::Order { index: n });
         }
-        let [at, after, before] = opening_ends(&knots, period, &control);
+        let held: Vec<[f64; 3]> = control.iter().map(|p| p.to_array()).collect();
+        let [at, after, before] =
+            opening_ends(&knots, period, &held).map(|c| Point3::new(c[0], c[1], c[2]));
         let opening = |turns: usize| -> Result<NurbsCurve3<f64>, PeriodicError> {
             let end = knots[0] + period * turns as f64;
             let mut kv = vec![knots[0]; PERIODIC_DEGREE + 1];
@@ -341,39 +439,10 @@ impl PeriodicNurbs3<f64> {
         let params = NurbsCurve3::<f64>::chord_parameters(&closed)?;
         let period = params[n];
         let knots = params[..n].to_vec();
-        let h: Vec<f64> = (0..n).map(|i| params[i + 1] - params[i]).collect();
-        let prev = |i: usize| (i + n - 1) % n;
-        let next = |i: usize| (i + 1) % n;
-        let coords = |p: Point3<f64>| [p.x, p.y, p.z];
-        // Row i: h_{i−1}·M_{i−1} + 2(h_{i−1} + h_i)·M_i + h_i·M_{i+1} = r_i.
-        let lower: Vec<f64> = (0..n).map(|i| h[prev(i)]).collect();
-        let diag: Vec<f64> = (0..n).map(|i| 2.0 * (h[prev(i)] + h[i])).collect();
-        let upper: Vec<f64> = h.clone();
-        let rhs = |c: usize| -> Vec<f64> {
-            (0..n)
-                .map(|i| {
-                    let (p, q, r) = (
-                        coords(points[prev(i)])[c],
-                        coords(points[i])[c],
-                        coords(points[next(i)])[c],
-                    );
-                    6.0 * ((r - q) / h[i] - (q - p) / h[prev(i)])
-                })
-                .collect()
-        };
-        let second: [Vec<f64>; 3] = [0, 1, 2].map(|c| cyclic_solve(&lower, &diag, &upper, &rhs(c)));
-        let control: Vec<Point3<f64>> = (0..n)
-            .map(|i| {
-                let (hb, ha) = (h[prev(i)], h[i]);
-                let at = |c: usize| {
-                    let (m, m_next) = (second[c][i], second[c][next(i)]);
-                    let q = coords(points[i])[c];
-                    let slope =
-                        (coords(points[next(i)])[c] - q) / ha - ha * (2.0 * m + m_next) / 6.0;
-                    q + slope * (ha - hb) / 3.0 - m * hb * ha / 6.0
-                };
-                Point3::new(at(0), at(1), at(2))
-            })
+        let held: Vec<[f64; 3]> = points.iter().map(|p| p.to_array()).collect();
+        let control = periodic_control(&params, &held)
+            .into_iter()
+            .map(|c| Point3::new(c[0], c[1], c[2]))
             .collect();
         Self::new(knots, control, period).map_err(|e| match e {
             PeriodicError::Opening(e) => FitError::Assembly(e),

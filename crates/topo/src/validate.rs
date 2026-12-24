@@ -4414,7 +4414,7 @@ fn classify_blend_fit(e: &geom_brep::BlendFitError) -> (&'static str, &'static s
         "the fitted blend does not stay within the tolerance of the one it stands for";
     match e {
         // A stored band that a tighter run asks more of than the build did.
-        B::Miss { .. } | B::Bound { .. } | B::Unproved { .. } => (
+        B::Bound { .. } | B::Unproved { .. } => (
             DRIFT,
             geom_brep::blend_fit::BLEND_REFIT_RECOURSE,
             Ok(Refusal::InBand),

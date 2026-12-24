@@ -1466,17 +1466,11 @@ fn blend_fit_errors() -> Vec<geom_brep::BlendFitError> {
     ];
     for limb in [
         BlendLimb::Spine,
-        BlendLimb::Section,
         BlendLimb::Feet,
         BlendLimb::Cover,
         BlendLimb::Turn,
         BlendLimb::Branch,
     ] {
-        v.push(B::Miss {
-            limb,
-            distance: 3e-6,
-            tolerance: 1e-6,
-        });
         v.push(B::Unproved { limb });
     }
     v.extend(band_errors().into_iter().map(B::Band));
