@@ -38,4 +38,4 @@ two exits, `rests()`, which puts the reading on the record, and
 and a reading that is neither is a compiler warning. `OneSided` has the first
 exit and not the second: a test read and let fall says nothing where it falls.
 
-Not built, and no door is known to be used wrongly today.
+Not built, and the sites of the six doors were not swept for a wrong pick.
