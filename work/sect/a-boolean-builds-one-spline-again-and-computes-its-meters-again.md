@@ -81,8 +81,8 @@ section above.
 
 | door | builds / distinct | why |
 |---|---|---|
-| `PeriodicNurbs3::clamped_view`, by check 0 and `ReadSpec::of` | 100 / 8 views, 0.60 | the edge stores the loop and a span, and a check's view is dropped with it. Several good answers: `an-edge-on-a-loop-builds-its-clamped-view-again-at-every-certification`, which also has the span speeds that PR 9707 reads on each |
+| `PeriodicNurbs3::clamped_view`, by check 0 and `ReadSpec::of` | 82 / 8 views, 0.54 | the edge stores the loop and a span, and a check's view is dropped with it. Several good answers: `an-edge-on-a-loop-builds-its-clamped-view-again-at-every-certification`, which also has the span speeds that PR 9707 reads on each |
 | `projected::framed_net` | 40 / 16, under 0.001 | the carrier in the chart's frame: another curve by right, built at the mint and again at its certificate |
 | `projected_hull_lane`'s nets at `Interval` | 16 / 8 | the same net read twice in one certificate; no meter is asked |
 | `ProjectedEdgeQ::of_image`'s net at `Interval` | 16 / 8, 0.57 a thread | the side reading and the volume each build the face's terms whole: `work/lathe/tier3-lane-side-reading-costs-a-second-per-transversal-body.md` |
-| `ring_path::SplineArc::spline` | 30 / 13, 0.05 | clamped views again |
+| `ring_path::SplineArc::of_section` | 8 views, 0.05 | clamped views again |

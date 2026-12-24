@@ -26,9 +26,11 @@ dropped with the check. Each certification builds it twice:
 
 An edge is certified again by the door that mints it, by its restatement,
 by the vertex fusion's rebase, by the graft and by the gate. So ball ∪ rod
-builds 100 views for its 8 pairs of loop and span (58 through
-`Curve3::clamped_net`, 42 in covers), 0.60 × 10⁹ of its 31.4 × 10⁹
-main-thread instructions. Ball ∖ stub: 100 views, 0.69 × 10⁹ of 23.8.
+builds 82 views this way, 42 in check 0 and 40 in `ReadSpec::of`, for its
+8 pairs of loop and span: 0.54 × 10⁹ of its 31.4 × 10⁹ main-thread
+instructions. With 18 more views elsewhere, 8 of them
+`ring_path::SplineArc::of_section`'s, all of them are 0.60 × 10⁹, and
+0.69 of 23.8 on ball ∖ stub.
 
 **What is read on a view goes with it.** On main that is little. With
 PR 9707 in, the contact reader takes the view's speed span by span
@@ -80,4 +82,4 @@ row's. For the view:
    bound and not only of cost.
 
 Whichever is taken, check 0 and `ReadSpec::of` can share one view inside
-one certification: about half of the 0.60 × 10⁹.
+one certification: about half of the 0.54 × 10⁹.
