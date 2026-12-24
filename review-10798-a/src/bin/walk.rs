@@ -101,15 +101,17 @@ fn truth(a: &C, sa: (f64, f64), b: &C, sb: (f64, f64)) -> Vec<(f64, f64, f64, f6
     } }
     out
 }
-fn main() {
+pub fn main() {
     let count: usize = std::env::args().nth(1).map_or(900, |s| s.parse().unwrap());
     let seed: u64 = std::env::args().nth(2).map_or(1, |s| s.parse().unwrap());
     let band = Band::new(1e-9, 1e-8).unwrap();
     let check = std::env::args().nth(3).is_none();
+    let only: Option<usize> = std::env::var("CLASS").ok().map(|c| c.parse().unwrap());
+    let mut miscounted = 0;
     let mut slow = 0.0; let (mut lost, mut invented) = (0, 0);
     for case in 0..count {
         let mut r = Rng::from_seed(seed.wrapping_mul(0x9e3779b97f4a7c15) ^ case as u64);
-        let class = case % 9;
+        let class = only.unwrap_or(case % 9);
         let (a, sa, b, sb) = pair(&mut r, class);
         let (x, y) = (Span::new(&a, sa), Span::new(&b, sb));
         let _ = meet(&x, &y, band);
@@ -133,7 +135,21 @@ fn main() {
                 // one crossing: no second meeting of the search beside it within its own angle's reach
                 let n = t.iter().filter(|q| q.2 < 1e-9 && (a.eval(q.0) - m.point).norm() < 1e-5).count(); if n > 1 { println!("  CROSSING with {n} true meetings beside, sine {:e}", u.cross(v).norm()); } }
         }
+        // All proved crossings: as many as the search finds in the band.
+        let inside = t.iter().filter(|q| q.2 < 9e-10).count();
+        if full && !points.is_empty() && ks.iter().all(|k| *k == 'X') && inside > points.len() { miscounted += 1; println!("  MISCOUNT {} said, {inside} found: {t:?}", points.len()); }
         if full { for q in &t { if q.2 < 9e-10 && !points.iter().any(|m| (m.point - a.eval(q.0)).norm() < 1e-4) { lost += 1; println!("  LOST {q:?} at {:?}", a.eval(q.0)); } } }
     }
-    eprintln!("total {slow:.0} ms, lost {lost}, invented {invented}");
+    eprintln!("total {slow:.0} ms, lost {lost}, invented {invented}, miscounted {miscounted}");
+}
+#[allow(dead_code)]
+pub fn one() {
+    let a: Vec<u64> = std::env::args().skip(1).map(|x| x.parse().unwrap()).collect();
+    let (seed, case, class) = (a[0], a[1], a[2] as usize);
+    let mut r = Rng::from_seed(seed.wrapping_mul(0x9e3779b97f4a7c15) ^ case);
+    let (a, sa, b, sb) = pair(&mut r, class);
+    for (c, s) in [(&a, sa), (&b, sb)] { if let Curve3::Nurbs(n) = c { println!("p {} on {s:?}\n knots {:?}\n points {:?}\n weights {:?}\n speed {:?}\n spans {:?}", n.degree(), n.knots_f64_interim().knots(), n.control().iter().map(|q| (q.x, q.y, q.z)).collect::<Vec<_>>(), n.weights(), geom::carrier_speed::speed_range(c), n.span_speed_upper_bounds().map(|v| v.iter().map(|x| (x.0, x.1, geom::carrier_speed::speed_inf_between(c, x.0.0, x.0.1).get(), geom::carrier_speed::curvature_hi_over(c, x.0))).collect::<Vec<_>>())); } }
+    let (x, y) = (Span::new(&a, sa), Span::new(&b, sb));
+    for (l, g) in [("ab", meet(&x, &y, Band::new(1e-9, 1e-8).unwrap())), ("ba", meet(&y, &x, Band::new(1e-9, 1e-8).unwrap()))] { match g { Ok(m) => println!("{l} ok {:#?}", m.points), Err(e) => println!("{l} refused {:?} found {:?}", e.fault, e.found) } }
+    println!("search {:?}", truth(&a, sa, &b, sb));
 }
