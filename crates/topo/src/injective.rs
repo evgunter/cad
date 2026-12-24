@@ -55,7 +55,10 @@
 //!   edge of its own there, the second plane is no edge's and is read off
 //!   the two carriers ([`arc_pencil`]), on tier 3's tie between the two
 //!   own edges; with no tie, walls tangent there whose corners stand on
-//!   one side of the arc refuse, naming the vertex.
+//!   one side of the arc refuse, naming the vertex. Where the two share both
+//!   arcs and the pair is near no node, a cap having cut it off, the pencil
+//!   through the two ([`strip_pencil`]), the walls' opening between them
+//!   decided past the band.
 //! - **One chart** ([`one_sphere_meets_on_shared`]), two faces on one
 //!   sphere record: read in their one chart, the pair's cells are cut only along
 //!   meridians both faces bound, and each column between them is placed
@@ -24842,6 +24845,13 @@ fn first_order(
     {
         return outcome;
     }
+    // Two shared arcs and no node: the pencil through both, under the same guard.
+    if two
+        && creased
+        && let Some(outcome) = strip_pencil(x, y, near, band, &classes, (&sx, &sy))
+    {
+        return outcome;
+    }
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
@@ -25760,6 +25770,185 @@ fn present_on_arc<'a>(
         .filter(|w| near.vertices.contains(w))
         .collect();
     present(p, &[i], &ends, band, poses)
+}
+
+/// **Two walls between two arcs they share, near no vertex they share**: the
+/// strip of one wall between the planes of both arcs, read by the pencil through
+/// the two, as [`pencil`] reads a lens at its node. `None` where it does not part
+/// them; a smaller cell may, or another reader.
+///
+/// On `other`, `sep`'s quadric is `μ·P_e·P_f` and a residual `R`:
+/// - **`R`** is decided within the band over `other`'s part of the cell
+///   ([`one_pencil`]).
+/// - **`P_e` and `P_f` each keep one strict side** of it ([`strip_side`]), off
+///   their own arc.
+///
+/// So `sep`'s carrier has one strict sign on `other`'s part wherever
+/// `|μ·P_e·P_f| > |R|`, and the walls can meet on it only beside the arcs, where
+/// they stand within `|R|`, at most ε, of each other: that is all that is
+/// conceded. It is one number held against the product, so a point near both
+/// arcs is conceded once. `sep`'s own part of the cell is not asked.
+///
+/// **The walls' opening is decided, and not levered.** They come back together at
+/// the other arc, so a sine at one of them over the pair's run is a rate times a
+/// length nobody travels. What is read is their distance itself, past the band,
+/// at the point of `other` midway between the planes straight across from each
+/// corner of its cell ([`midway`]). A strip that opens further along lends
+/// nothing to a narrow cut.
+///
+/// That the walls do not meet rests on the two signs and `R`, which are read over
+/// all of `other`'s part, and not on the opening: it keeps a strip that is all in
+/// the band from being passed as conceded beside its arcs. Its corners are enough
+/// for that, for the opening does not dip between them. Two cylinders share two
+/// conics only where their radii are equal and their axes cross, and both planes
+/// hold the line through that crossing square to both axes, which meets each wall.
+/// The midway points lie on one ellipse, cut from the wall by the plane that
+/// bisects the two, on one side of that line; along it the distance from the line,
+/// and the opening as its square, rises once and falls once, so over any stretch it
+/// is least at an end.
+///
+/// **Toward a node** the cut narrows to nothing, and past where it is within the
+/// band this reads no cell. A cell that holds the node is the node's own
+/// ([`pencil`], [`arc_pencil`]), asked before this; one beside it that does not,
+/// its cut in the band, splits as it did.
+fn strip_pencil<'p>(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    classes: &[(EdgeKey, Option<crate::EdgeClass>)],
+    poses: (&Poses<'p>, &Poses<'p>),
+) -> Option<Outcome> {
+    let &[e, f] = near.edges.as_slice() else {
+        return None;
+    };
+    if !near.vertices.is_empty()
+        || !classes
+            .iter()
+            .all(|(_, class)| matches!(class, Some(crate::EdgeClass::Crease(_))))
+    {
+        return None;
+    }
+    // The planes as `x`'s lift holds them.
+    let planes = [
+        arc_plane(x.boundary.edges.get(e.0)?)?,
+        arc_plane(x.boundary.edges.get(f.0)?)?,
+    ];
+    let middle = (geom::mid_param(x.u.0, x.u.1), geom::mid_param(x.v.0, x.v.1));
+    let c = pmid(x.surface.point_eval(middle.0, middle.1));
+    let orders = [(y, x, [e.0, f.0], poses.0), (x, y, [e.1, f.1], poses.1)];
+    orders.into_iter().find_map(|(sep, other, arcs, poses)| {
+        let ([qs, qo], psi, r) = wall_quadrics(sep, other, c, band)?;
+        let product = Quadratic::product(c, planes);
+        let (lambda, mu) = pencil_weights(&qs, &qo, &product)?;
+        let part = present(other, &[], &[], band, poses).ok()?;
+        let pieces = part.pieces();
+        let residual = qs.less(lambda, &qo).less(mu, &product);
+        if pieces.is_empty() || !one_pencil(&residual, r, &pieces, band) {
+            return None;
+        }
+        let side = |n: usize| strip_side(other, arcs[n], planes[n], &pieces, near, band, poses);
+        let sides = [side(0)?, side(1)?];
+        let side = product_side(mu > 0.0, sides[0], sides[1]);
+        let opens = [other.u.0, other.u.1].into_iter().all(|u| {
+            [other.v.0, other.v.1].into_iter().all(|v| {
+                midway(other.surface, (u, v), planes, sides).is_some_and(|m| {
+                    let off =
+                        |(q, n): (Point3<Interval>, Vec3<Interval>)| Psi::Linear { n, q }.value(m);
+                    let told =
+                        |x: Option<Interval>| interval_sign_as(x?, InjectiveRead::Pencil, band);
+                    told(off(planes[0])) == Some(sides[0])
+                        && told(off(planes[1])) == Some(sides[1])
+                        && told(psi.value(m)) == Some(side)
+                })
+            })
+        });
+        if !opens {
+            return None;
+        }
+        match held_to_turns(classes, |_| true, &psi, sep, side) {
+            Ok(()) => Some(Outcome::Certified { corner: false }),
+            Err(Held::Contradicted(edge)) => {
+                Some(Outcome::Refuse(EngineRefusal::TurnContradicted {
+                    a: x.face,
+                    b: y.face,
+                    edge,
+                }))
+            }
+            Err(Held::Unread) => None,
+        }
+    })
+}
+
+/// **The side of an arc's plane `other`'s part of its cell keeps**, strictly but
+/// for the arc: by the plane's rate across the arc where the cell holds it
+/// ([`plane_side`]), and by the plane's value over every one of `pieces`, past
+/// the band, where it does not.
+fn strip_side(
+    other: &Piece<'_>,
+    arc: usize,
+    plane: (Point3<Interval>, Vec3<Interval>),
+    pieces: &[&Presented<'_>],
+    near: &Near,
+    band: Band,
+    poses: &Poses<'_>,
+) -> Option<Sign> {
+    if other.local.edges.contains(&arc) {
+        let Ok(Presentation::Of(q)) = present_on_arc(other, arc, near, band, poses) else {
+            return None;
+        };
+        return plane_side(&q, other.boundary.edges.get(arc)?, plane).ok();
+    }
+    let psi = Psi::Linear {
+        n: plane.1,
+        q: plane.0,
+    };
+    let mut read = pieces.iter().map(|q| {
+        interval_sign_as(psi.value(q.whole())?, InjectiveRead::Pencil, band)
+            .filter(|&s| s != Sign::Zero)
+    });
+    let first = read.next()??;
+    read.all(|s| s == Some(first)).then_some(first)
+}
+
+/// **The point of `surface` straight across a strip from the chart place `at`,
+/// midway between its two planes**: as far inside the one as the other, `sides`
+/// the side of each that is inside. A choice of point, and no claim: what is read
+/// of it is read of the point itself. `None` where the steps do not settle.
+fn midway(
+    surface: &Surface<Interval>,
+    (mut u, mut v): (f64, f64),
+    planes: [(Point3<Interval>, Vec3<Interval>); 2],
+    sides: [Sign; 2],
+) -> Option<Point3<Interval>> {
+    let inward = |n: usize| {
+        let (q, dir) = planes[n];
+        let dir = unit(vmid(dir))?;
+        let inside = if sides[n] == Sign::Positive {
+            dir
+        } else {
+            -dir
+        };
+        Some((pmid(q), inside))
+    };
+    let (e, f) = (inward(0)?, inward(1)?);
+    for _ in 0..8 {
+        let jet = surface.point_jet(u, v);
+        let (p, du, dv) = (pmid(jet.point), vmid(jet.du), vmid(jet.dv));
+        let across = unit(du.cross(dv))?;
+        let (ge, gf) = (perp(e.1, across), perp(f.1, across));
+        let w = unit(unit(ge)? - unit(gf)?)?;
+        let step = ((p - f.0).dot(f.1) - (p - e.0).dot(e.1)) / (ge - gf).dot(w);
+        // The step in the chart, `du` and `dv` a basis of the tangent plane.
+        let (a, b, d) = (du.dot(du), du.dot(dv), dv.dot(dv));
+        let (s, t) = (du.dot(w) * step, dv.dot(w) * step);
+        let det = a * d - b * b;
+        (u, v) = (u + (d * s - b * t) / det, v + (a * t - b * s) / det);
+        if !(u.is_finite() && v.is_finite()) {
+            return None;
+        }
+    }
+    Some(surface.point_eval(u, v))
 }
 
 /// **The relative curvature of two walls along `t`, from below**: `sep`'s

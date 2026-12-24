@@ -37,6 +37,16 @@ two shared arcs, which is the pencil through both. The strip lies between the tw
 planes, so each has one sign there. `pencil` and `arc_pencil`
 (`crates/topo/src/injective.rs`) read this only at a vertex the pair shares.
 
+## Known limit: beside a node, where the cut is in the band
+
+The reading (`strip_pencil`) asks that the walls' opening straight across the strip
+at the cell's own place is past the band. Toward a node the opening goes to zero as
+`s²/2r`, `s` the distance from the node and `r` the walls' radius. So a cell that
+holds no node and stands within `√(2·K·ε·r)` of one is read by neither this nor the
+node's own reading: 0.14 mm at `r = 1`, ε = 1e-9. A strip cut off nearer the node
+than that is a lune in the band. Where the node is there, the cells beside it were
+parted with it, in a larger cell that held it, or split as before.
+
 ## A cell just off the face, beside it
 
 The walk reaches this pair past a cell of `4v3` that ends 1.95e-6 rad short of its
