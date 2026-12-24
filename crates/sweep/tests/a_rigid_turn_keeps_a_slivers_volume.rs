@@ -132,7 +132,7 @@ fn a_turned_sliver_validates_and_measures_its_own_volume() {
     seen.report();
     // Every pose's sliver is a body of creases at 1e-9: a refused split
     // there is a real crease read too short.
-    let (floor, why) = if format!("{:e}", tol.eps()) == "1e-9" {
+    let (floor, why) = if tol.eps().to_bits() == 1e-9_f64.to_bits() {
         (
             POSES.len(),
             "every pose's sliver stands clear of 1e-9's band",
