@@ -533,7 +533,7 @@ fn a_fit_on_another_side_or_another_branch_does_not_certify() {
         let far = fit.map_points(across);
         assert_eq!(
             certifies(&d, &far, EPS).unwrap_err(),
-            BlendFitError::Unproved {
+            BlendCertError::Unproved {
                 limb: BlendLimb::Branch
             },
             "{name}"
@@ -847,7 +847,7 @@ fn joined(d: &BlendDescription<f64>, legs: &[(f64, f64)]) -> NurbsSurface<f64> {
             weights[tail + j] = weights[j];
         }
     }
-    let ku = geom_core::spline::KnotVector::new(knots, 3).unwrap();
+    let ku = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
     let kv = geom_core::spline::KnotVector::bezier(across - 1, (0.0, 1.0)).unwrap();
     NurbsSurface::new(ku, kv, control, weights).unwrap()
 }

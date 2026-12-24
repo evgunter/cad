@@ -491,6 +491,6 @@ mod tests {
             assert!(closing(share).is_none_or(|x| x.x.abs() <= 1e-15), "{share}");
         }
         assert!(closing(0.0).is_some());
-        assert_eq!(closing(0.99), None);
+        assert!(closing(0.99).is_none());
     }
 }
