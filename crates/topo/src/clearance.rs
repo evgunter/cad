@@ -6694,7 +6694,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 Ok(FaceInCover::Beside([u, v])) => superset(u, v),
                 Ok(FaceInCover::Across { net, window }) => {
                     lapped = true;
-                    charted = Surface::Nurbs(std::sync::Arc::new(net));
+                    charted = Surface::Nurbs(net);
                     superset(window[0], window[1])
                 }
             },
@@ -6720,7 +6720,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                     }
                     match on_net(&moved).ok()? {
                         FaceInCover::Across { net, window } if window == [u, v] => {
-                            Some(Surface::Nurbs(std::sync::Arc::new(net)))
+                            Some(Surface::Nurbs(net))
                         }
                         _ => None,
                     }

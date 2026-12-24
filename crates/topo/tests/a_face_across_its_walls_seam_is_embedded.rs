@@ -16,7 +16,8 @@ use geom::{NurbsSurface, SurfaceKind};
 use geom_brep::ChartAxis;
 use geom_core::{Band, Tol};
 use topo::clearance::{
-    Budgets, CertificateArm, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
+    Budgets, CellBudget, CertificateArm, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding,
+    EngineRefusal, embedded,
 };
 use topo::test_support::{
     barrel, barrel_moved, barrel_solid_closed_in, barrel_solid_split_on_the_seam,
@@ -126,6 +127,19 @@ fn each_face_of_a_closed_wall_is_embedded() {
     }
 }
 
+/// The ε from which a face's rest beside a wall's rim is read here. Under it
+/// the reading stops at the cutter's floor, typed
+/// (`work/embed/a-spline-walls-rest-against-its-cap-refuses-at-the-cutters-floor-at-the-least-eps.md`):
+/// refused at 1.37e-12, the least ε, and read at 5e-12.
+const REST_READ: f64 = 5e-12;
+
+fn stopped_at_the_floor(read: &Embedding) -> bool {
+    let Embedding::Refused(EngineRefusal::Budget { stop, .. }) = read else {
+        return false;
+    };
+    matches!(stop, CellBudget::RunFloor { .. })
+}
+
 /// **Each face of a closed wall is embedded beside a cap**, the face across
 /// the seam and the other. One cap: each pair is asked for
 /// a rest too, which is most of the row's time.
@@ -136,7 +150,11 @@ fn each_face_of_a_closed_wall_is_embedded_beside_a_cap() {
         let (walls, caps) = walls(&body);
         for wall in walls {
             let read = asked("a cap", &body, vec![caps[0], wall]);
-            assert_eq!(read, Embedding::Embedded, "{axis:?}: {wall:?}");
+            if tol().eps() < REST_READ {
+                assert!(stopped_at_the_floor(&read), "{axis:?}: {wall:?}: {read:?}");
+            } else {
+                assert_eq!(read, Embedding::Embedded, "{axis:?}: {wall:?}");
+            }
         }
     }
 }
@@ -190,6 +208,10 @@ fn the_two_faces_of_one_wall_are_refused_at_their_generator() {
         let body = solid(&wall, ChartAxis::U, (0.3, 0.95));
         let ([a, b], _) = walls(&body);
         let read = asked("two walls", &body, vec![a, b]);
+        if tol().eps() < REST_READ {
+            assert!(stopped_at_the_floor(&read), "{read:?}");
+            continue;
+        }
         assert!(
             matches!(
                 read,

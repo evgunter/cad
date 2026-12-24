@@ -37,16 +37,24 @@ face that is its whole patch, where every chart rectangle between two stations
 lies in the face. This face is trimmed. How the walk comes to those two
 stations was read off the code and not traced.
 
-It is P2 because the answer is false on a valid solid, and because a wall with
-a corner that sharp inside one face is rare: an importer splits a face at such
-a line. Main reads the same solids `Crosses` too, for the seam.
+**Whether the solid is a valid one is not settled.** Tier 3 passes it. But it
+refuses a face whose chart holds the same corner at an ordinary knot
+(`CreasedSurface`), and DESIGN `[topology]` keeps a break out of a face where a
+carrier is not C¹ by its knot structure. That check reads the stored knots, and
+a closing line is at their two ends, so nothing asks it there.
+
+It is P2 for a wrong name on a refusal: the body is refused either way, and
+`Crosses` says something of it that is not so.
 
 ## Fix
 
-Let a trimmed face join two stations where the path between them lies in the
-face: `RegionMemo::path` already reads whether a chart path does.
+If a face may not lie across such a corner, tier 3 says so, and no body that
+reaches the question has one. If it may, the guard is taught a trimmed face: two
+stations are joined where the face's boundary cuts the chart's rectangle between
+them in no arc or in one, and the wall over that rectangle lies in the ball. A
+draft with no rows is on `embedgate/joined-across-a-corner`.
 
 ## Done when
 
 The two corners past a right angle are not told `Crosses`, and a trimmed face
-that comes back to within ε of itself elsewhere still is.
+that comes back to within ε of itself elsewhere still is, across a slit too.

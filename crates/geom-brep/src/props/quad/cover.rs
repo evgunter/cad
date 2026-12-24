@@ -27,6 +27,8 @@
 //! one whole lap a face across a seam lies in. It has no chord to charge the
 //! knots' rounding to, so it is charged to the net ([`held_past`]).
 
+use std::sync::Arc;
+
 use geom::{NurbsCurve3, NurbsSurface};
 use geom_core::interval::certification::Certification as _;
 use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, middle_of, min_bound};
@@ -233,7 +235,7 @@ pub enum FaceInCover {
         /// domain theirs. At a seam between two laps its row is the hull of
         /// the two sides', so what is read there holds both and the gap
         /// between them.
-        net: NurbsSurface<Interval>,
+        net: Arc<NurbsSurface<Interval>>,
         /// The window `[u, v]` of the cover.
         window: [(f64, f64); 2],
     },
@@ -389,7 +391,10 @@ pub fn face_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
         net = Some(over);
     }
     Ok(match net {
-        Some(net) => FaceInCover::Across { net, window },
+        Some(net) => FaceInCover::Across {
+            net: Arc::new(net),
+            window,
+        },
         None if window != own => FaceInCover::Beside(window),
         None => FaceInCover::Domain,
     })
@@ -792,7 +797,7 @@ mod tests {
     }
 
     /// The net and the window of a face read across a seam.
-    fn across(read: FaceInCover) -> Option<(NurbsSurface<Interval>, [(f64, f64); 2])> {
+    fn across(read: FaceInCover) -> Option<(Arc<NurbsSurface<Interval>>, [(f64, f64); 2])> {
         match read {
             FaceInCover::Across { net, window } => Some((net, window)),
             _ => None,
