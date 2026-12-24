@@ -23218,18 +23218,21 @@ fn bows_off(
     let Some((slope, second)) = slope_and_bend(psi, &whole, across, run) else {
         return false;
     };
-    let far = match face.surface {
-        Surface::Cone { .. }
-            if across == Axis::U && psi.linear().is_some() && (run.0 >= 0.0 || run.1 <= 0.0) =>
-        {
-            let far = if run.0.abs() < run.1.abs() {
-                run.1
-            } else {
-                run.0
-            };
-            slope_and_bend(psi, &whole, across, (far, far)).map(|(_, second)| second)
-        }
-        _ => Some(second),
+    // A cone about its apex, its cell on one nappe: the sign at the far end.
+    let one_side = run.0 >= 0.0 || run.1 <= 0.0;
+    let about_apex = across == Axis::U
+        && one_side
+        && psi.linear().is_some()
+        && face_nappe(face.surface, b, band).is_some();
+    let far = if about_apex {
+        let far = if run.0.abs() < run.1.abs() {
+            run.1
+        } else {
+            run.0
+        };
+        slope_and_bend(psi, &whole, across, (far, far)).map(|(_, second)| second)
+    } else {
+        Some(second)
     };
     let Some(bend) = far.and_then(|f| enclosure_sign_as(f, InjectiveRead::SecondOrder)) else {
         return false;
@@ -23288,9 +23291,7 @@ fn bows_off(
                     on == Some(side)
                 }
                 (None, Some(curve), _) if !turns => clear(curve.on(along, iv(curve.span()))),
-                (None, None, Some([p, q]))
-                    if !turns && matches!(e.arc, Some((Curve3::Line(_), _))) =>
-                {
+                (None, None, Some([p, q])) if !turns && line_edge(e) => {
                     let of = |p: Point2<Interval>| along.of((p.x, p.y));
                     clear(hull(of(p), of(q)))
                 }
@@ -23346,13 +23347,11 @@ fn off_carrier(psi: &Psi, e: &Rim) -> Option<Interval> {
         let c = conic.center();
         return Trig { c, a, b }.psi(psi, hull(*from, *to));
     }
-    match curve {
-        Curve3::Line(_) if psi.linear().is_some() => Some(hull(
-            psi.value(curve.eval(*from))?,
-            psi.value(curve.eval(*to))?,
-        )),
-        _ => None,
+    if curve.is_curved() || psi.linear().is_none() {
+        return None;
     }
+    let (from, to) = (curve.eval(*from), curve.eval(*to));
+    Some(hull(psi.value(from)?, psi.value(to)?))
 }
 
 /// [`departure`], the two pieces presented through `kept` where the walk
