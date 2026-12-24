@@ -159,6 +159,46 @@ path, and it changes nothing about the answer:
 - **Names are any union's**: each copy's carry its `Member` segment,
   keyed by the index variables' ids.
 
+## The schedule
+
+**What a run says does not depend on what finished first**: no result, no
+record and no refusal. That is the principle, and the rest of this
+section is how it is met today (`src/eval/crew.rs`).
+
+- **A node starts once everything it reads has its result**, and waits
+  for nothing else. A referenced part is built the same way, as a step of
+  its own that its instances read. Among the steps that are ready, the
+  one earliest in the document's order starts first, so a run on one
+  thread is the serial walk.
+- **A node is handed what it reads and nothing more** (`Slots`, in
+  `src/eval/results.rs`): asked for any other node, it is told that there
+  is none, whether that node has settled or not.
+- **What could leak the order is put back in it.** The member budget is
+  charged in the document's order before anything starts, so it runs out
+  at the same node on any number of threads. What a step records is held
+  apart and joined in the document's order at the end. A refusal, and
+  whether a node ran again or was reused, belong to the node, and a run
+  reports them in the document's order.
+- **A cancel is the exception.** Which nodes had settled when a run was
+  canceled is a matter of timing, so nothing may read it as more than
+  that. What did settle is what the whole run would have made.
+- **No step waits inside another.** Steps that run at once run in
+  separate thread pools. In a shared one, a short node waits behind a
+  long node's own parallel work, or is held under it on one stack.
+- **The threads grow with the machine, and not with its square.** A run
+  has as many seats as the caller's pool has threads, `n`. Each pool
+  that it adds is half as wide as the last, down to one thread, and a
+  step takes the widest that is free. So the pools it adds have fewer
+  than `3n` threads together, and a long node beside short ones has a
+  full pool. They are kept for the next run. A node on one of them has
+  the stack that rayon gives a worker, as it would in the caller's pool.
+- **A run that cannot be split is walked serially**: one in a symbolic
+  session or under a shape report, whose decisions belong to one thread.
+
+`evaluate_seen` shows the caller the run in progress (`Underway`) each
+time a node starts or settles. In it a node is settled, running, waiting
+for a node that it names, queued, or stopped.
+
 ## The profile-parameter lift (PP1–PP6)
 
 A profile is a program (`crates/profile/README.md`): *replay* elaborates

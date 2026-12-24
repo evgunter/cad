@@ -667,12 +667,12 @@ mod tests {
         let tol = Tol::witness();
         let env = doc.var_env::<f64>();
         let nominal = doc.var_env::<f64>();
-        let entry = parts::PartStore::<f64>::new(None, topo::SweepStrategy::Realized, tol).finish();
+        let parts = parts::Reached::awaiting([], tol);
         let op_env = wire::OpEnv {
             #[cfg(any(test, feature = "test-support"))]
             twist: None,
             boolean_sweep: topo::SweepStrategy::Realized,
-            parts: &entry.reached,
+            parts: &parts,
             lane: wire::LaneEnv {
                 params: &env,
                 nominal: &nominal,
@@ -853,7 +853,7 @@ mod tests {
                     panic!("member {member} reads {id:?}");
                 };
                 assert!(
-                    std::ptr::eq(read, &**base),
+                    std::ptr::eq(read, base),
                     "member {member} reads {id:?} as the base's own entry"
                 );
             }

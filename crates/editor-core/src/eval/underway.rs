@@ -415,7 +415,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     /// ([`Evaluation::part_evaluations`]).
     #[must_use]
     pub fn part_evaluations(&self) -> usize {
-        self.0.part_evaluations
+        self.0.built.values().map(Vec::len).sum()
     }
 
     /// **What stands for each node that settled**, by id
@@ -601,7 +601,7 @@ impl<T: topo::AtRestPolicy + Decide> Progress<T> {
 /// completed one, and not by how many runs stopped, each node holding
 /// its newest result and the completed run's.
 #[derive(Debug)]
-pub struct Unreached<T: topo::AtRestPolicy + Decide> {
+pub(super) struct Unreached<T: topo::AtRestPolicy + Decide> {
     /// The newest result of each node the run did not reach, of the runs
     /// that stopped since one completed.
     stopped: Settled<T>,

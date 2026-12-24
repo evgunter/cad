@@ -300,14 +300,10 @@ fn beside() -> Beside {
             members: Bodies::spelled(vec![other_w.into(), third_w.into()]),
         },
     );
-    let profile = |doc: &ProfileDoc, body| match doc.node(body) {
-        Some(Node::Extrude { .. }) => doc.upstream_of(body, doc.node(body).unwrap()),
-        _ => unreachable!("a block is an extrude"),
-    };
     let mut beside = vec![other, other_w, third, third_w, both];
-    beside.extend(profile(&doc, slow));
-    beside.extend(profile(&doc, other));
-    beside.extend(profile(&doc, third));
+    for body in [slow, other, third] {
+        beside.extend(doc.upstream(body));
+    }
     Beside {
         doc,
         slow,

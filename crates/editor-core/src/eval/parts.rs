@@ -1114,6 +1114,9 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         let opts = super::EvalOptions {
             epoch: super::Epoch::mint(),
             parallel: false,
+            // A schedule a test sets is the top run's alone.
+            #[cfg(any(test, feature = "test-support"))]
+            rehearsal: None,
             boolean_sweep: self.boolean_sweep,
             resolver: self.resolver.map(Arc::clone),
             // NOT inherited, unlike the two rows above: a parameter box
@@ -1405,7 +1408,7 @@ impl<T: topo::AtRestPolicy + Decide> Reached<T> {
 /// ([`PartStore::enter`]): the next run that names it as its
 /// prior takes each row its own census names from here instead of
 /// evaluating the part again.
-pub struct Carried<T: topo::AtRestPolicy + Decide> {
+pub(crate) struct Carried<T: topo::AtRestPolicy + Decide> {
     rows: BTreeMap<(DocRef, u64), PartValue<T>>,
     /// Each part's charge ([`PartStore::charge`]), a function of the
     /// pinned content alone, so a later run charges a part it knows
