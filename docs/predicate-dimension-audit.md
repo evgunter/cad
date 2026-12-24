@@ -400,8 +400,8 @@ which is what actually moves the number.
 | geom/src/curves.rs `Curve3::spiric` (SHELL axial-closed; through `spiric_regime`, the regime's one predicate, under `SpiricReader::Mint`) | spiric_off_axis | `offset`, the plane's signed stand-off from the axis — a length; `Zero` refuses, the oval being a meridian `Circle` (C1, most exact kind first) | m | OK (new in SHELL axial-closed) |
 | geom/src/curves.rs `Curve3::spiric` (CURVED-SPIRIC; through `spiric_regime`) | spiric_two_ovals / spiric_two_ovals_floor | `(major_radius − minor_radius) − \|offset\|` — the length the two-oval regime closes by, decided before any root, at no swing (`decide_across`) | m | OK (new in CURVED-SPIRIC) |
 | geom-brep/src/intersect.rs `plane_torus_section` (SHELL axial-closed; through `geom::spiric_regime`) | pt_spiric_off_axis / pt_spiric_two_ovals / pt_spiric_two_ovals_floor | `d`, the axis-parallel plane's stand-off, then `(R − r) − \|d\|` — the length the two-oval regime closes by, decided before the spiric is minted — read with `pt_axis_in_plane`'s sin×extent beside it (`decide_across`) | m | OK (new in SHELL axial-closed) |
-| topo/src/boolean/slit.rs `spiric_on_curved` (through `geom::spiric_regime`) | bool_rider_spiric_off_axis | a spiric carrier's `offset` — a length; `Zero` leaves the carrier unread | m | OK |
-| topo/src/boolean/slit.rs `spiric_on_curved` (through `geom::spiric_regime`) | bool_rider_spiric_regime / bool_rider_spiric_regime_floor | `(R − r) − \|offset\|` of a spiric carrier, at no swing (`decide_across`) | m | OK |
+| topo/src/boolean/slit.rs `spiric_on_curved` (through `geom::spiric_regime`) | topo::SlitRead::RiderSpiricOffAxis | a spiric carrier's `offset` — a length; `Zero` leaves the carrier unread | m | OK |
+| topo/src/boolean/slit.rs `spiric_on_curved` (through `geom::spiric_regime`) | topo::SlitRead::RiderSpiricTwoOvals / topo::SlitRead::RiderSpiricTwoOvalsFloor | `(R − r) − \|offset\|` of a spiric carrier, at no swing (`decide_across`) | m | OK |
 | geom-brep/src/curve_face/pose.rs `spiric_plane` (through `geom::spiric_regime`) | curve_face_pose_spiric_off_axis / curve_face_pose_spiric_two_ovals / curve_face_pose_spiric_two_ovals_floor | a spiric span's `offset`, then `(R − r) − \|offset\|`, at no swing (`decide_across`): outside the two-oval convention the arm refuses as a fault | m | OK |
 | geom-brep/src/curve_face/pose.rs `spiric_plane` | curve_face_pose_plane_parallel / curve_face_pose_plane_offset | the tilt `\|û × n̂\|` of the spiric's plane off the plane, levered by the oval's reach `R + r`; then the spiric's plane's height off the plane, to within that levered tilt | m | OK |
 | geom-brep/src/curve_face/pose.rs `lies_in_plane` | geom_brep::SplinePlaneRead::Cover | `max \|x·n̂ − O·n̂\|` over the supports of a spline span's cover, its net met with its pieces': at or over the span's own distance from the plane | m | OK |
@@ -846,6 +846,10 @@ which is what actually moves the number.
 | chart_region.rs (`matched_area`) | chart_region_match | the distance between one pair of matched vertices of two metred polygons: decided apart, their rotation is left unread; undecided, its attempt is. A rotation whose vertices are each one point is read by `chart_region_area` on the two regions' mean width, less their rings, less the greatest such distance | m | OK |
 | ray_walk.rs (`walk`) | bool_point_in_solid_read / point_in_loop_read / point_in_arc_loop_read / chart_region_point_read / bool_sphere_region_read / bool_torus_region_read / bool_ruled_region_read | the reader door's question (`geom_core::k_stats::read_in_turn`), one name for each reader of the walk: whether a point its boundary pre-pass placed off the boundary is inside, inside Negative, answered by the first ray that reads it. It carries no margin of its own; an escalation under it carries the first undecided ray's | — | OK |
 | `geom` curves/on_carrier.rs (`Foot::on_carrier`) | CarrierRead::On / CarrierRead::OnRestarted / CarrierRead::Unwalked | the reader door's question (`geom_core::k_stats::read_in_turn_with`): whether a point lies on a carrier, answered by its foot's gap or by a lower bound on its distance from the whole carrier; `CarrierRead::On` Zero on it, Positive off it, `CarrierRead::OnRestarted` where the foot is the one settled from the walk's kept piece, and `CarrierRead::Unwalked` Zero where neither reading answers and no escalation says so (a walk that cannot run); no margin, the readings' own rows are the attempts' | — | OK |
+| `geom` curves/on_carrier.rs (`Curve3::settle_foot`) | FootRead::Found | the reader door's question (`geom_core::k_stats::ask`): whether a point's foot on a carrier is found, Zero yes; no margin, the search's and the admission's rows are the attempt's (F55) | — | OK |
+| curve_pair/walk.rs (`return_in`) | PairWalkRead::Return / PairWalkRead::ReturnEnd / PairWalkRead::ReturnApart | the reader door's question (`geom_core::k_stats::ask`): whether a run of a part comes back to the point the part was cut at, `PairWalkRead::Return` Zero yes, with `PairWalkRead::ReturnEnd` at which of the part's ends (Negative the start, Positive the stop, Zero inside the run); no margin of their own. `PairWalkRead::ReturnApart` is a refusal's straddle, the run's distance between its pieces' floor and the foot's gap | m | OK |
+| offset_derive.rs (`nearest`) | OffsetDeriveRead::SectionNearer / OffsetDeriveRead::SectionBranch | the reader door's question (`geom_core::k_stats::ask`): which of two branches of a section passes nearer the old edge's middle: the one known to come within a distance that the other's whole run stays past (`CarrierRead::PieceClearBy`). Its own reading, `OffsetDeriveRead::SectionBranch`, is the difference of the two distances they are known to come within | m | OK |
+| boolean/edge_join.rs (`joined_spec`) | EdgeJoinRead::FarShortOfATurn | the arc left from the joined edge's far parameter to a whole turn on, metered at the least speed over that arc (`carrier_speed::speed_inf_between`), less how far another candidate for that parameter could lie | m | OK |
 | `geom` curves/on_carrier.rs (`Curve3::one_way`) | CarrierRead::OneWay | a quarter of the carrier's speed at the kept piece's middle less the most `C′` can move over the stretch from that piece's start to the foot settled from it (`carrier_speed::accel_hi_over` times the stretch): metres per parameter, both sides | m/param | OK: a proof (`k_stats::prove_one_sided`), against no band, so its unit is the carrier's own |
 | curve_pair/walk.rs (`crosses`, read by a meeting's kind) | PairWalkRead::Crosses | `g − 2K·r`, the sine between two curves at an in-band pair less twice what they turn over `r = 4(σ + e)/g`, the stretch on which they leave the band; a proof's inequality on a pure number (`k_stats::prove`), so no lever: definite Positive is a crossing, anything else leaves the meeting undecided | – | OK |
 | curve_pair/kind.rs (`Parting::read`) | EdgePairPose::TouchAlike | `d̂ₐ·d̂ᵦ`, the directions of two conics at their touch, proved on its sign (`k_stats::prove`): a cosine that is `±1` there, so no length and no lever; not proved, over a box, the meeting is undecided | – | OK |
@@ -1704,13 +1708,9 @@ Flagged, NOT fixed here (dispositions):
   lesser of the two ends' (`Period::inside_by`), which is one number on
   both copies.
 
-  *Not yet:* `Span::witness_params` keeps the naming
-  about the span's middle (`Span::branch`): its witnesses are sample
-  points, not an extent an answer rests on, but that naming ties at the
-  middle's antipode, where the two lanes can read other witnesses
-  (`work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`).
-  A naming cut at the ends would move that tie onto the ends, where a
-  shared vertex's feet land.
+  `Span::witness_params` asks a foot's place first, on the turn from the
+  start, and takes a witness only from one inside, where
+  the naming about the middle (`Span::branch`) has no tie.
 
   **Carried as `k_stats::unlogged("F31", ..)`**, and the window end as
   `k_stats::choose(.., "F31")`, all at `Band::least()`. Their K samples
@@ -2491,7 +2491,7 @@ Flagged, NOT fixed here (dispositions):
   census decides nothing differently.
 
   **A refusal's escalations stay on the log.** The scope is
-  `k_stats::unlogged_but_escalations`, given `Result::is_err`: it
+  `k_stats::unlogged_but_escalations`: it
   drops the route's verdicts and marks, and where the meeting refuses
   it forwards every escalation the meeting raised to the enclosing
   frame. `meet` runs at the `Interval` leaf as well as at the witness,
@@ -2509,6 +2509,21 @@ Flagged, NOT fixed here (dispositions):
   certifies no leaf short of its crossing, on 104 such escalations,
   `curve_carrier_piece_clear_by` and `curve_pair_walk_held_end`, all
   from meetings that returned `Ok`).
+
+  **A run beside an end left undecided answers one question of two.**
+  That the two share a run is decided whichever way the end is read.
+  Whether the run is all of their meeting is not, and
+  `Meetings::undecided` says so. The scope is told which its caller asks
+  (`MeetingAsked`). The boolean's placement asks for the whole
+  (`RecordConfirm::edges_meet`) and refuses without it, and so does tier
+  3's arm on two edges of one loop, for which that end may be a second
+  place the loop meets itself, and the census's reading of a touch's arc
+  (`touch_answers`), which a list cut short may lack. For those three the
+  escalations are forwarded. For every other caller a run, or a meeting, is the answer,
+  and they go. Rows: `topo`
+  `a_run_beside_an_undecided_end_is_not_alone`,
+  `a_box_over_a_run_beside_an_open_end_cues_the_reader_of_the_whole` and
+  `loop_crossing_rows::a_run_beside_an_end_in_band`.
 
   **What the verdicts steered still reaches the node**:
   1. *A meeting placed on both interiors is a finding* (or confirms a
@@ -2546,8 +2561,8 @@ Flagged, NOT fixed here (dispositions):
   the finding `LoopSelfMeetingUndecided`, and its escalations stay.
 
   The margins and their dimensions are `curve_pair`'s own rows.
-  **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** given
-  the refusal, where the reader rests an answer on it. Not
+  **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** where
+  the question asked is left open and the reader rests an answer on it. Not
   a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `census::curved::tests::the_census_reads_a_curved_meeting_off_the_log`
   and `an_undecided_meeting_reaches_the_log_as_an_escalation`, and
@@ -2561,20 +2576,42 @@ Flagged, NOT fixed here (dispositions):
   `k_stats::unlogged_but_escalations`. At a scalar whose comparisons
   are proofs the bracket is proved (`proved`: `curve_foot_bracket`,
   `curve_foot_held_end`); at `f64` it is posed (`posed`:
-  `curve_foot_held_end`, `curve_foot_band_end`). Its one caller is
-  `Curve3::settle_foot`, the one assembly every stored foot on a
-  carrier takes.
+  `curve_foot_held_end`, `curve_foot_band_end`). Its one caller in the
+  kernel is `Curve3::search_foot`, the one assembly every foot on a
+  carrier takes. **And, of a foot that is a place to read on from, the
+  admission too** (`geom/src/curves/on_carrier.rs` `Curve3::settle`,
+  under every `Foot`, and `Curve3::seek_foot`): `curve_foot_on`, and
+  `curve_foot_lift_slope` at a dual.
 
-  **What keeps the verdicts off the log**: the bracket is the scalar's
-  route. The search proposes and the admission decides (the module's
-  contract): the admission (`StoresFoot::store_foot`,
-  `curve_foot_on`) is the one decision both lanes take, and it stays on
-  the log. Logged, the route parts the two lanes' vectors at every foot
-  an `Interval` replay settles: on `cut_cylinder` the replay recorded
+  **What keeps the verdicts off the log**: they are the scalar's route.
+  Logged, the bracket parts the two lanes' vectors at every foot an
+  `Interval` replay settles: on `cut_cylinder` the replay recorded
   `curve_foot_bracket` 123 times and the witness never, and
   `curve_foot_held_end` 6 against 2
   (`work/heldrecords/the-one-foot-bracket-is-proved-at-the-replay-alone-so-cut-cylinders-vectors-part.md`,
-  since #9203).
+  since #9203). The admission parts them too: a point scalar can admit a
+  foot where a box holds the interval's end, or proves no enclosure, and
+  `cut_cylinder`'s `Assemble` node held 304 `curve_foot_on` at `f64` and
+  136 at a box of no width.
+
+  **No reader rests on an admission it cannot see.** What a foot is for
+  decides which door gives it:
+  - `Curve3::settle_foot` is the foot as the answer, for a caller that
+    stores the parameter or refuses without one (`SplineFoot`). It is one
+    question of the reader door, `curve_foot_found`, the search and the
+    admission inside it: Zero on the record where a foot was found, and
+    where none was its escalation, or no record and a typed refusal.
+  - `Foot` (`Curve3::foot`, `Curve3::foot_within`) is a place, which holds
+    what holds its parameter. `Foot::on_carrier` never answers On at a seed
+    that nothing admitted (`curve_carrier_unadmitted`), under
+    `curve_carrier_on`. `Foot::gap` is an upper bound on the distance at
+    any parameter, admitted or not, and no lower one, so a ranking takes it
+    for the branch it picks and proves the others farther off with no foot
+    (`Curve3::clear_by_or`, read by `topo/src/offset_derive.rs`
+    `nearer`). `Foot::seed` certifies nothing.
+  - `Curve3::seek_foot` gives a place (`Sought`, whose parameter is had
+    only inside a reading) for a caller that has another and whose
+    own rows decide at either (F66).
 
   **The escalations.** The scope is given "the search shows no foot"
   (`FootSearch::Unproved`, `FootSearch::Farthest`), and forwards there
@@ -2592,8 +2629,13 @@ Flagged, NOT fixed here (dispositions):
   product, whose ends are decided; at the re-bracket a `falls` read
   false abandons that bracket for the first one.
 
-  **Why no reader loses by it.** The verdict-diff engine compares the
-  admission's verdicts, which both lanes record. A refused search costs
+  An admission the band left undecided is dropped with the place it would
+  have given. `Foot::on_carrier` ends undecided on it where the gap there is
+  no answer, and `seek_foot` hands on a dual's undecided slope, which its
+  caller refuses on.
+
+  **Why no reader loses by it.** The verdict-diff engine compares what is
+  read at the foot, which both lanes record. A refused search costs
   the subdivision driver no cue, and not because of the forward: each
   caller escalates or decides on its own. `Foot::gap_reading`
   (`geom/src/curves/on_carrier.rs`) refuses an unadmitted foot under
@@ -2606,9 +2648,12 @@ Flagged, NOT fixed here (dispositions):
   verdicts' half alone.
 
   The margins and their dimensions are the route's own rows.
-  **Carried as `k_stats::unlogged_but_escalations("F55", .., ..)`**.
+  **Carried as `k_stats::unlogged_but_escalations("F55", .., ..)`** in
+  `search` and `seek_foot`, and as `k_stats::unlogged("F55", ..)` in
+  `settle`. The K samples reach the sink from each.
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
-  Rows: `geom` `curves::one_foot::rows::the_searchs_route_is_off_the_verdict_log`;
+  Rows: `geom` `curves::one_foot::rows::the_searchs_route_is_off_the_verdict_log`
+  and `curves::on_carrier::rows::a_foot_sought_as_a_place_records_nothing_and_one_asked_for_that_it_was_found`;
   `editor-core` `witness_premises_rows`.
 
 - **F56** (added by SECTARMS' one image function, PR 7537)
@@ -2862,6 +2907,42 @@ Flagged, NOT fixed here (dispositions):
   halves read. **Carried as `k_stats::choose(.., "F65")`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
   `topo` `loop_winding::turn_rows::the_record_holds_the_turn_once`.
+
+- **F66** (added by ATTEMPTS' foot unit)
+  `geom-brep/src/pair_section.rs` `CarriedComponent::polished`, under
+  `section_site_foot_window`: whether every candidate the settled foot and
+  the witness allow stands within the pad and the band's escalation of each
+  other, in metres. It picks which of two places a site is read at, the
+  witness or the foot settled from it. What keeps it off the logged doors is
+  that **no outcome is a reading**: `foot_along` reads either place alike,
+  deciding zero the arc from it to the site's orthogonal foot, lengthened by
+  the reach that place was handed on with (`section_site_foot_along`), or
+  that the site stands past an end. So a pick moves the site by less than
+  the band's zero, or costs an escalation. Logged, it is on one lane's
+  record alone wherever one lane settles a foot and the other does not, and
+  an undecided one is an escalation beside an answer that does not rest on
+  it. **Carried as `k_stats::choose(.., "F66")`**, its tie keeping the
+  witness. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
+  move.
+
+- **F67** (added by BOXFINISH's foot-reading unit)
+  `geom-brep/src/curve_pair/span.rs` `Span::witness_params`: a foot's
+  place on its span (`Span::place_param`: its chord to each end, then its
+  side of each, in metres), which chooses the points a shared run is read
+  at. Lengths, so their margins fit dimensionally. What keeps them off the
+  logged doors is WHAT they decide.
+  - Decided, the place adds two points or none. Each point is read on both
+    spans on the log, and a run is one read inside both.
+  - Undecided, it adds none, and **its escalation is handed on**: another
+    member may add two, so the record rests on it. The answer does not,
+    since an overlap no point is found in refuses by its ends.
+  - Logged, a chord that is an identity at the pair's own reading of an end
+    and none at the foot would be a verdict at `f64` and nothing over a box.
+
+  **Carried as `k_stats::unlogged_but_escalations("F67", ..)`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `geom-brep` `a_witness_is_taken_from_a_foot_inside_its_span` and
+  `a_foot_a_box_leaves_undecided_never_parts_the_lanes_in_silence`.
 
 - **F68** (added by BOXFINISH's clear candidates) every verdict and mark
   a search takes in reading one candidate its box query handed it, where
