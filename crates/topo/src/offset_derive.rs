@@ -1415,13 +1415,15 @@ pub fn root_along(
 /// surface has no root there.
 ///
 /// **A touch is no crossing, however near it the Newton stops.** At a
-/// double root each step only halves the distance, so the last iterate is
-/// off the touch, on the surface to the last digit, at a sine that a
-/// large edge or a tight tolerance reads as definite. So where the Newton
-/// ends on a root, the pose of the carrier about it
-/// ([`geom_brep::curve_face::pose()`], [`touches_about`]) is asked
-/// whether the two touch there, and a touch is a graze. A pose that
-/// reads anything else, or is undecided, leaves the Newton's answer.
+/// double root each step only halves the distance, until the surface's
+/// own rounding throws the next one off: the last iterate is beside the
+/// touch, at a sine that a large edge or a tight tolerance reads as
+/// definite, and on the surface to the last digit or not quite. So where
+/// the Newton ends, and before its end is read as a root, the pose of the
+/// carrier about it ([`geom_brep::curve_face::pose()`],
+/// [`touches_about`]) is asked whether the two touch there, and a touch
+/// is a graze. A pose that reads anything else, or is undecided, leaves
+/// the Newton's answer.
 ///
 /// The graze's sine is read at a point, the root or an iterate on the way
 /// to it, and is levered at `edge`'s reach from that point, `edge` being
@@ -1531,29 +1533,29 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
         let g = geom_brep::implicit_gradient(surface, p);
         t = t - f / g.dot(d);
     }
-    let p = carrier.eval(t);
+    let (p, d) = carrier.ders1(t);
+    if touches_about(surface, carrier, (t, arm_at(p).length()), band) {
+        return Ok(Err(CornerVerdict::Graze {
+            sine: sine_at(p, d),
+        }));
+    }
     let g = geom_brep::implicit_gradient(surface, p);
     let gap = geom_brep::implicit_residual(surface, p).abs() / g.norm();
     if !zero_as(OffsetDeriveRead::CornerOnSurface, gap, band).map_err(Escalation::erased)? {
         return Ok(Err(CornerVerdict::NoRoot));
     }
-    if touches_about(surface, carrier, (t, arm_at(p).length()), band) {
-        return Ok(Err(CornerVerdict::Graze {
-            sine: sine_at(p, carrier.ders1(t).1),
-        }));
-    }
     Ok(Ok(t))
 }
 
-/// **Whether `carrier` touches `surface` about the root a Newton ended
-/// on**, at the parameter `at`: its pose over the stretch centred there,
-/// a line's `reach` to either side, the one the root's graze is levered
-/// at, and any other carrier's whole turn. The stretch is about the root
-/// and not the edge's own span, since a moved surface's touch may stand
-/// past the end of the edge it is sought on.
+/// **Whether `carrier` touches `surface` about the place a Newton ended**,
+/// at the parameter `at`: its pose over the stretch centred there, a
+/// line's `reach` to either side, the one the graze there is levered at,
+/// and any other carrier's whole turn. The stretch is about the Newton's
+/// end and not the edge's own span, since a moved surface's touch may
+/// stand past the end of the edge it is sought on.
 ///
-/// Only a touch is recorded: the root stands on the Newton's own readings
-/// where the pose is another, or is undecided.
+/// Only a touch is recorded: the answer stands on the Newton's own
+/// readings where the pose is another, or is undecided.
 fn touches_about<T: geom_brep::ScalarLanes>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
@@ -1568,7 +1570,7 @@ fn touches_about<T: geom_brep::ScalarLanes>(
     let about = geom_brep::curve_pair::Span::new(carrier, (at - half, at + half));
     let touch = |read: &Result<Pose<T>, _>| matches!(read, Ok(Pose::Tangent(_)));
     let read = geom_core::k_stats::step(
-        "the root rests on the Newton's own readings where the pose is no touch",
+        "the answer rests on the Newton's own readings where the pose is no touch",
         || geom_brep::curve_face::pose(&about, surface, band),
         |read| !touch(read),
     );
@@ -2920,6 +2922,73 @@ mod graze_reach {
             matches!(got, Ok(Err(CornerVerdict::Graze { .. }))),
             "the bounds {below} and {above} straddle the band: got {got:?}"
         );
+    }
+
+    /// **A dip under the band is a touch, and a deeper one a crossing, at
+    /// every size.** A standing circle whose top rises past `z = 0` by half
+    /// the band's zero, and by twenty times it: its two roots stand
+    /// `√(2·r·depth)` either side of the top, 2 µm to 0.4 mm here, at a
+    /// sine far over the band. The first is a graze, and the second the
+    /// root on the seed's own side. Red for the first where the Newton's
+    /// sines alone are read.
+    #[test]
+    fn a_dip_under_the_band_is_a_touch_and_a_deeper_one_a_crossing() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        for r in [0.004, 0.04, 4.0] {
+            let circle = |depth: f64| {
+                let below = Point3::new(0.0, 0.0, depth - r);
+                let frame = geom::Frame::new(below, -Vec3::unit_y(), Vec3::unit_x());
+                Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(r)))
+            };
+            let top = core::f64::consts::FRAC_PI_2;
+            let span = (top - 0.5, top + 0.5);
+            let at = |depth: f64, seed: f64| {
+                let carrier = circle(depth);
+                let got = analytic_root(&plane(), &carrier, seed, (&carrier, span), band);
+                got.unwrap().map(|t| carrier.eval(t))
+            };
+            for side in [-1.0, 1.0] {
+                let touch = at(0.5e-9, top + 0.3 * side);
+                assert!(
+                    matches!(touch, Err(CornerVerdict::Graze { .. })),
+                    "r {r}, side {side}: {touch:?}"
+                );
+                let depth: f64 = 20e-9;
+                let half = (depth * (2.0 * r - depth)).sqrt();
+                let root = at(depth, top + 0.3 * side).unwrap();
+                assert!(
+                    (root.x + half * side).abs() < 1e-3 * half && root.z.abs() < 1e-9,
+                    "r {r}, side {side}: {root:?}, want x {}",
+                    -half * side
+                );
+            }
+        }
+    }
+
+    /// **A touch past the edge's end is a touch.** A line along the side
+    /// of a cylinder's wall, sought from an edge that stops short of the
+    /// touch, as where a move carries a corner on along its edge. Red
+    /// where the pose is asked over the edge's own span: there the two
+    /// stand apart.
+    #[test]
+    fn a_touch_past_the_edges_end_is_no_crossing() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        for r in [0.004, 0.04, 4.0] {
+            let wall = Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+            };
+            let line = Curve3::Line(geom::Line {
+                origin: Point3::new(0.0, r, 0.0),
+                dir: UnitVec3::squared(Vec3::unit_x()),
+            });
+            let span = (0.1 * r, 3.0 * r);
+            let got = analytic_root(&wall, &line, span.0, (&line, span), band);
+            assert!(
+                matches!(got, Ok(Err(CornerVerdict::Graze { .. }))),
+                "r {r}: {got:?}"
+            );
+        }
     }
 
     fn tilted_circle(psi: f64) -> Curve3<f64> {

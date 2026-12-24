@@ -128,6 +128,8 @@ fn shells(cup: Cup, t: f64) -> Result<(), String> {
     .map_err(|e| e.to_string())?
     .body;
     topo::validate_geometric(&shelled, tol).map_err(|e| format!("{e:?}"))?;
+    let mesh = mesh::tessellate(&shelled, 1e-3 * cup.long, tol).map_err(|e| format!("{e:?}"))?;
+    mesh::validate::check_mesh(&mesh).map_err(|e| format!("mesh: {e:?}"))?;
     let props = topo::mass_properties(&shelled, tol, topo::test_support::pinned_resolution(tol))
         .map_err(|e| format!("{e:?}"))?
         .enclosure;
