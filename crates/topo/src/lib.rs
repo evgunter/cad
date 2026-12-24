@@ -1915,7 +1915,7 @@ pub use boolean::{
     SplineKnownRead, StretchReadingRead, TouchSheetsRead, TraceRead, VertexFaceRead,
     VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
 };
-pub use bound_side::BoundSideRead;
+pub use bound_side::{BoundSideRead, BoundSideUnraisedRead};
 pub use carve::{CarveError, NotOneSolid};
 pub use cell_region::CellRegionRead;
 pub use census::{CensusRead, CensusSpeedRead, DepthGapRead, InPlaneRead, PointTouchRead};
