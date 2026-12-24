@@ -6,7 +6,7 @@ Row (P1): `work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`, **unit
 
 ## The four
 
-1. **`geom-brep` `pair_section/ruling.rs`, `spent_on`**: `cell.width() <= FLOOR || self.spent > BUDGET`, asked at seven sites. Both end in `escalate`, which says that a margin is in the band. That is true at the floor and false at the budget.
+1. **`geom-brep` `pair_section/ruling.rs`, `spent_on`**: `cell.width() <= FLOOR || self.spent > BUDGET`, asked at six sites. Both end in `escalate`, which says that a margin is in the band. That is true at the floor and false at the budget.
    In the same file, the list says that a spent `BUDGET` goes on through `split_piece` and `winds_about` with `winds_partner` false, and the section is still answered. `[failure]` does not allow that: a spent cap refuses, or the bound is part of the construction and its docs say so. Find which it can be.
 2. **`topo` `clearance.rs`, `CellBudget`**: `Resolution`, `RunFloor` and `WitnessFloor` are floors by their own docs ("widening a budget does not move it"), beside `Depth`, `Pairs` and `WitnessCells`, which are caps.
 3. **`editor-core` `drive.rs`, `BudgetKind::Resolution`**: the same, beside `Depth` and `Leaves`.
@@ -22,7 +22,7 @@ Row (P1): `work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`, **unit
 
 No answer. A question that answers today answers with the same bits, and one that refuses still refuses: what changes is what the refusal says and where it ranks. **If you find a caller that goes on after one kind of stop and not after the other, list it**, since splitting them asks it a question that it was never asked. Decide it, and say so in the body.
 
-**Before you change what a site does, look on the tracker for why it is as it is** (`git grep -n '<constant or function>' origin/main -- work/`), and compare what is built from it through to its verdict. PR 10551 lost a day's work to a row that said why, and that nobody had read.
+**Before you change what a site does, look on the tracker for why it is as it is** (`git grep -n '<constant or function>' origin/main -- work/`), and compare what is built from it through to its verdict. PR 10551 built and reviewed a change that a tracker row already said why not to make, and none of us had read the row.
 
 ## Coupled lanes
 
