@@ -1427,23 +1427,25 @@ fn harmonic_span_box<T: SpanLocate>(
 /// ([`harmonic_span_box`]).
 ///
 /// **A straight channel takes no root**: where the values of `a` and `b`
-/// are both zero (an iso line's, a rim's) the swing is `|a| + |b|`, the
-/// same zero, which bounds `√(a² + b²)` and carries a tangent where the
-/// root at zero has none. A dual reads the values alone (DL5.3), and each
-/// of its parameters that leaves the channel straight reads the linear
-/// part's tangent; one that swings it reads the corner as [`Real::abs`]
-/// does.
+/// are both zero (an iso line's, a rim's) the box is the hull of the
+/// channel's own values at the span's ends, the same numbers, with the
+/// tangent a root at zero has not. The choice reads the values alone
+/// (DL5.3). An end's tangent is then the image's at an end of the span, in
+/// every parameter. For one that swings the channel, where the box turns a
+/// corner, it lies between the box's two slopes: the box holds that end
+/// value on both sides and meets it here. A swing so small that its
+/// squares underflow (each coefficient under about `1e-162`) is not zero
+/// in value, and its root still has no tangent.
 fn coefficient_span<T: SpanLocate>([c, a, b, l]: [T; 4], t0: T, t1: T) -> (T, T) {
     let (s0, c0) = t0.sin_cos();
     let (s1, c1) = t1.sin_cos();
     let (l0, l1) = (c + l * t0, c + l * t1);
-    let straight = a.point_value() == Some(0.0) && b.point_value() == Some(0.0);
-    let amp = if straight {
-        a.abs() + b.abs()
-    } else {
-        (a.powi(2) + b.powi(2)).sqrt()
-    };
     let (e0, e1) = (a * c0 + b * s0, a * c1 + b * s1);
+    if a.point_value() == Some(0.0) && b.point_value() == Some(0.0) {
+        let (at0, at1) = (l0 + e0, l1 + e1);
+        return (at0.min(at1), at0.max(at1));
+    }
+    let amp = harmonic_sup_scalar(a, b);
     let dip = crate::implicit::chord_dip_charge(amp, t1 - t0);
     let lo = (e0.min(e1) - dip).max(T::zero() - amp);
     let hi = (e0.max(e1) + dip).min(amp);
@@ -2227,8 +2229,9 @@ pub(crate) fn net_box<T: SpanLocate>(image: &NurbsCurve2<T>, t0: T, t1: T) -> Ch
 impl<T: SpanLocate> Pcurve<T> {
     /// [`Pcurve::chart_box`] for the closed-form images —
     /// [`Pcurve::Harmonic`] and [`Pcurve::FocalSection`] — for a caller
-    /// that wants no other kind's box.
-    /// `None` for every other variant. The construction, its enclosure
+    /// that reads the `None` of every other variant as its own answer (a
+    /// lifted chain with such an image has no window), where
+    /// [`Pcurve::chart_box`] would box it. The construction, its enclosure
     /// argument and its restriction monotonicity are
     /// `harmonic_span_box`'s and `focal_section_span_box`'s.
     pub fn closed_form_span_box(&self, t0: T, t1: T) -> Option<ChartWindow<T>> {

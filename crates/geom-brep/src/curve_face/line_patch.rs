@@ -1394,8 +1394,12 @@ fn undecided<T: Decide>(
     stack.push((a, before));
 }
 
-/// A rectangle's width between two cuts, which are places. It only scales a
-/// sign that every positive width leaves as it is.
+/// A rectangle's width between two cuts, which are places: what brings the
+/// derivatives over a part's own unit parameters to the chart's
+/// ([`Walk::gradient_boxes`]). The cone test joins the parts' boxes, so
+/// their widths against each other can set its sign. The scaled boxes hold
+/// the chart's gradients wherever the cuts were put, so the verdict is as
+/// sound at any.
 fn cut_width<T: Real>(lo: f64, hi: f64) -> T {
     T::from_place(hi) - T::from_place(lo)
 }
@@ -1777,6 +1781,39 @@ mod rows {
         let d = (n + Vec3::new(tilt[0], tilt[1], tilt[2])).normalize();
         let o = jet.point - d * 0.5;
         line([o.x, o.y, o.z], [d.x, d.y, d.z])
+    }
+
+    /// **The cone test reads a region's parts at the chart's one scale.** A
+    /// flat sheared sheet cut at `u = 0.1` into two cells of widths `0.1`
+    /// and `0.9`: its gradients are the same all over, so the region of both
+    /// is shown one-to-one. Red where the widths are dropped: each part's
+    /// `u` derivatives are then over its own unit, nine times apart, and
+    /// the joined boxes' determinants take both signs.
+    #[test]
+    fn a_region_of_two_unequal_parts_is_read_at_one_scale() {
+        let m = |k| NonZeroUsize::new(k).unwrap();
+        let across = Knots::new(vec![(0.0, m(2)), (0.1, m(1)), (1.0, m(2))], 1).unwrap();
+        let mut control = Vec::new();
+        for u in [0.0, 0.1, 1.0] {
+            for v in [0.0, 1.0] {
+                control.push(Point3::new(u + 1.5 * v, u + v, 0.0));
+            }
+        }
+        let s = NurbsSurface::new(across, knots(1), control, vec![1.0; 6]).unwrap();
+        let Cut { cells, pu, pv } = Cut::of(&s, Vec3::zero()).unwrap();
+        let walk = Walk {
+            frame: Frame::of(&line([1.0, 0.8, -0.5], [0.0, 0.0, 1.0])),
+            span: (0.0, 1.0),
+            pu,
+            pv,
+            band: band(),
+            cut: cells,
+            domain: [0.0, 1.0, 0.0, 1.0],
+        };
+        let region = walk.region([0.0, 1.0, 0.0, 1.0]);
+        assert_eq!(region.parts.len(), 2, "a part of each cell");
+        let shown = walk.one_to_one(&region, &mut Wanting::default());
+        assert!(shown.is_some(), "the sheet is one-to-one");
     }
 
     #[test]

@@ -1422,17 +1422,16 @@ fn a_straight_channels_box_reads_each_slot_as_its_linear_part() {
     let still = Dual64x4::still(0.0);
     let (c, l) = (seeded(0.3, 0), seeded(2.0, 1));
     let (t0, t1) = (Dual64x4::still(0.1), seeded(0.9, 2));
-    for a in [still, seeded(0.0, 3)] {
+    for (a, swung) in [(still, 0.0), (seeded(0.0, 3), 1.0)] {
         let (lo, hi) = coefficient_span([c, a, still, l], t0, t1);
         let base = coefficient_span([0.3, 0.0, 0.0, 2.0], 0.1, 0.9);
         assert_eq!((lo.value, hi.value), base, "the value is the base's");
-        for (slot, dlo, dhi) in [(0, 1.0, 1.0), (1, 0.1, 0.9), (2, 0.0, 2.0)] {
+        // Slot 3 swings the channel by `cos t`: each end's is the image's
+        // own there.
+        let swings = (3, swung * 0.1_f64.cos(), swung * 0.9_f64.cos());
+        for (slot, dlo, dhi) in [(0, 1.0, 1.0), (1, 0.1, 0.9), (2, 0.0, 2.0), swings] {
             let at = |x: Dual64x4| x.slot(TangentSlot(slot)).unwrap();
             assert_eq!((at(lo), at(hi)), (dlo, dhi), "slot {slot}");
-        }
-        for end in [lo, hi] {
-            let swung = end.slot(TangentSlot(3)).unwrap();
-            assert!(swung.is_finite(), "the swing's own slot is {swung}");
         }
     }
 }
@@ -1460,31 +1459,49 @@ fn a_spline_carriers_own_interval_moves_with_its_end_knots() {
 }
 
 /// **A parameter that swings a straight channel reads a slope the box
-/// has.** The channel `0.3 + a·cos t + 2·t` over `[0.1, 0.9]` at `a = 0`
-/// turns a corner: each end's tangent in `a` lies between the box's two
-/// one-sided slopes there. The tie of `min` and `max` keeps one operand,
-/// and an end read through two ties can keep a pair no side has.
+/// has.** The channel `0.3 + a·cos t + b·sin t + l·t` at `a = b = 0`
+/// turns a corner as a parameter moves `a` and `b`: each end's tangent
+/// lies between the box's two one-sided slopes there, whatever the rate
+/// and whether or not the span holds a crest. Red where an end passes a
+/// chain of ties, each keeping one operand: it can keep a slope neither
+/// side has.
 #[test]
 fn a_swung_straight_channels_box_reads_a_slope_between_its_sides() {
     use geom_core::Dual64;
     let still = Dual64::constant;
     let h = 1e-6;
-    let at = |a: f64| coefficient_span([0.3, a, 0.0, 2.0], 0.1, 0.9);
-    let (behind, here, ahead) = (at(-h), at(0.0), at(h));
-    let (lo, hi) = coefficient_span(
-        [still(0.3), Dual64::variable(0.0), still(0.0), still(2.0)],
-        still(0.1),
-        still(0.9),
-    );
-    for (what, got, [b, x, a]) in [
-        ("lo", lo, [behind.0, here.0, ahead.0]),
-        ("hi", hi, [behind.1, here.1, ahead.1]),
-    ] {
-        let (p, q) = ((x - b) / h, (a - x) / h);
-        assert!(
-            p.min(q) - 1e-6 <= got.deriv && got.deriv <= p.max(q) + 1e-6,
-            "{what}: tangent {}, one-sided slopes {p} and {q}",
-            got.deriv
-        );
+    let mut corners = 0;
+    for l in [2.0, -2.0, 0.0, 0.05] {
+        for (t0, t1) in [(0.1, 0.9), (-0.7, 0.4), (0.2, 6.4), (1.0, 2.5)] {
+            for (da, db) in [(1.0, 0.0), (0.0, 1.0), (0.6, -0.8), (-1.0, 0.3)] {
+                let at = |s: f64| coefficient_span([0.3, s * da, s * db, l], t0, t1);
+                let (behind, here, ahead) = (at(-h), at(0.0), at(h));
+                let (lo, hi) = coefficient_span(
+                    [
+                        still(0.3),
+                        Dual64::new(0.0, da),
+                        Dual64::new(0.0, db),
+                        still(l),
+                    ],
+                    still(t0),
+                    still(t1),
+                );
+                for (what, got, [b, x, a]) in [
+                    ("lo", lo, [behind.0, here.0, ahead.0]),
+                    ("hi", hi, [behind.1, here.1, ahead.1]),
+                ] {
+                    assert_eq!(got.value, x, "{what}: the value is the base's");
+                    let (p, q) = ((x - b) / h, (a - x) / h);
+                    corners += usize::from((p - q).abs() > 1e-3);
+                    assert!(
+                        p.min(q) - 1e-6 <= got.deriv && got.deriv <= p.max(q) + 1e-6,
+                        "{what}, l = {l}, [{t0}, {t1}], ({da}, {db}): tangent {}, one-sided \
+                         slopes {p} and {q}",
+                        got.deriv
+                    );
+                }
+            }
+        }
     }
+    assert!(corners > 32, "{corners} ends turn a corner");
 }

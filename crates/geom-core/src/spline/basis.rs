@@ -1,9 +1,9 @@
 //! Generic B-spline basis evaluation — the **ring-ops half** of the
 //! spline substrate (C9): given a [`Span`] (structure, supplied by the
 //! caller — see [`super::locate`]), basis values and derivatives
-//! at a generic scalar `t` use only `+ − × ÷` over the knots, read
-//! either as the vector's `f64` values lifted ([`basis_funs`]) or as
-//! the values a [`super::Knots`] holds in `T` ([`basis_funs_in`]). No
+//! use only `+ − × ÷` over the knots, read either as the vector's own
+//! `f64` values at an `f64` parameter ([`basis_funs`]) or as the values a
+//! [`super::Knots`] holds in `T` at one of `T` ([`basis_funs_in`]). No
 //! comparisons on `t` appear anywhere in this file; every `f64`
 //! comparison below reads **knots** (structure), never the parameter.
 //!
@@ -383,7 +383,7 @@ mod tests {
         ]
     }
 
-    /// The held read of a vector's own values is the lifted read: one
+    /// The held read of a vector's own values is the vector's read: one
     /// recursion over the same numbers, bit-identical at `f64`, every
     /// derivative order up to `p + 2`, at knots and between them. At a
     /// `Dual<f64>` parameter the values are still those bits, and each
@@ -397,33 +397,29 @@ mod tests {
         for k in vectors() {
             let p = k.degree();
             let held = crate::spline::Knots::from(k.clone());
-            let lifted_d = held
+            let held_d = held
                 .map(Dual64::constant)
-                .expect("a lift keeps every point");
+                .expect("a constant keeps every point");
             let (lo, hi) = k.domain();
             let mut ts: Vec<f64> = k.knots().to_vec();
             ts.extend((0..=8).map(|i| lo + (hi - lo) * f64::from(i) / 8.0));
             for t in ts {
                 let (span, _) = held.locate(t).expect("a numeric parameter");
-                let lifted = ders_basis_funs(span.span(), t, p + 2);
+                let plain = ders_basis_funs(span.span(), t, p + 2);
                 let read = ders_basis_funs_in(span, t, p + 2);
-                assert_eq!(bits(&lifted), bits(&read), "f64 ders, p = {p}, t = {t}");
+                assert_eq!(bits(&plain), bits(&read), "f64 ders, p = {p}, t = {t}");
                 let row = basis_funs_in(span, t);
-                assert_eq!(
-                    bits(&[row]),
-                    bits(&lifted[..1]),
-                    "f64 row, p = {p}, t = {t}"
-                );
+                assert_eq!(bits(&[row]), bits(&plain[..1]), "f64 row, p = {p}, t = {t}");
 
                 let td = Dual64::variable(t);
-                let (dspan, _) = lifted_d.locate(td).expect("a numeric parameter");
+                let (dspan, _) = held_d.locate(td).expect("a numeric parameter");
                 let read = ders_basis_funs_in(dspan, td, p + 2);
                 let values: Vec<Vec<f64>> = read
                     .iter()
                     .map(|row| row.iter().map(|x| x.value).collect())
                     .collect();
-                assert_eq!(bits(&values), bits(&lifted), "dual ders, p = {p}, t = {t}");
-                for (kk, (row, next)) in read.iter().zip(&lifted[1..]).enumerate() {
+                assert_eq!(bits(&values), bits(&plain), "dual ders, p = {p}, t = {t}");
+                for (kk, (row, next)) in read.iter().zip(&plain[1..]).enumerate() {
                     let scale = next.iter().fold(1.0_f64, |m, d| m.max(d.abs()));
                     for (x, d) in row.iter().zip(next) {
                         assert!(

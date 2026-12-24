@@ -1289,8 +1289,7 @@ impl<T: Real> RuledCone<T> {
         let wide = T::from_f64(WIDE);
         let two = T::from_f64(2.0);
         let q = self.quadratic(cell);
-        let mid = self.quadratic(&Cell::at(cell.mid()));
-        let e = mid.e.size() + q.de.size() * cell.half_width();
+        let e = self.discriminant_reach(cell, &q);
         let value = e / (T::from_f64(4.0) * q.p2.abs().lo);
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let value = value + rounding_charge(value);
@@ -1306,6 +1305,13 @@ impl<T: Real> RuledCone<T> {
         let room = T::from_f64(4.0) * k * value - g.powi(2);
         let ceiling = room.select_le_zero(two * value / g, wide);
         if ceiling.is_poison() { wide } else { ceiling }
+    }
+
+    /// **The most `|E|` is over a cell**, by its mean value about the
+    /// cell's middle, `|E(φ₀)| + |E′|·w/2`, `q` the cell's own quadratic.
+    fn discriminant_reach(&self, cell: &Cell<T>, q: &Quadratic<T>) -> T {
+        let mid = self.quadratic(&Cell::at(cell.mid()));
+        mid.e.size() + q.de.size() * cell.half_width()
     }
 
     /// **The chart of a crossing tangency at the ruling angle `phi`**
@@ -3926,6 +3932,21 @@ mod tests {
         assert!(
             edge > 0.0 && wide >= edge,
             "a wide cell's ceiling {wide:e} reaches its edge's clearance {edge:e}"
+        );
+        // Off the graze `E` is near linear over the cell, so its reach is
+        // within a tenth of what it is at the cell's far edge, and never
+        // under: half the mean value's lever falls short.
+        let rod = cone((0.0, 0.0, 1.0), FRAC_1_SQRT_2);
+        let (lo, hi) = (FRAC_PI_2 + 0.1, FRAC_PI_2 + 0.12);
+        let cell = Cell::new(lo, hi);
+        let reach = rod.discriminant_reach(&cell, &rod.quadratic(&cell));
+        let far = [lo, hi]
+            .map(|phi| rod.quadratic(&Cell::at(phi)).e.size())
+            .into_iter()
+            .fold(0.0, f64::max);
+        assert!(
+            far > 0.0 && far <= reach && reach < 1.1 * far,
+            "the cell's reach {reach:e}, its far edge's {far:e}"
         );
     }
 

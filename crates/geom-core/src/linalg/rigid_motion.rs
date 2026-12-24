@@ -1720,9 +1720,6 @@ impl<T: Real> RigidMotion<T> {
     /// `a_bracket_frames_squaring_is_never_wider_than_the_plain_and_narrower_where_it_counts`).
     #[must_use]
     pub fn squared(origin: Point3<T>, w: Vec3<T>, u: Vec3<T>) -> Self {
-        if let Some(stated) = Self::squared_as_stated(origin, w, u) {
-            return stated;
-        }
         if let Some(columns) = T::square_frame([w.x, w.y, w.z], [u.x, u.y, u.z]) {
             return Self {
                 origin,
@@ -1733,18 +1730,6 @@ impl<T: Real> RigidMotion<T> {
             origin,
             axes: held::Axes::squared(w, u),
         }
-    }
-
-    /// The frame two stated directions name, about `origin`; `None` unless
-    /// both are certified points of a plain enclosure
-    /// ([`Real::stated_frame`]).
-    fn squared_as_stated(origin: Point3<T>, w: Vec3<T>, u: Vec3<T>) -> Option<Self> {
-        let [u, v, w] =
-            T::stated_frame([w.x, w.y, w.z], [u.x, u.y, u.z])?.map(|[x, y, z]| Vec3::new(x, y, z));
-        Some(Self {
-            origin,
-            axes: held::Axes::kept(u, v, w, Repair::SquareAboutW),
-        })
     }
 
     /// **[`RigidMotion::squared`] about a unit axis the caller holds**:
@@ -1827,8 +1812,13 @@ impl<T: Real> RigidMotion<T> {
         reason = "the held-stated door's own fallback where no stated read applies (at `f64`, and at a bracket)"
     )]
     pub fn squared_about_stated(origin: Point3<T>, w: UnitVec3<T>, u: Vec3<T>) -> Self {
-        if let Some(stated) = Self::squared_as_stated(origin, w.get(), u) {
-            return stated;
+        let [w3, u3] = [w.get(), u].map(|v| [v.x, v.y, v.z]);
+        if [w3, u3]
+            .as_flattened()
+            .iter()
+            .all(|x| x.stated_point().is_some())
+        {
+            return Self::squared(origin, w.get(), u);
         }
         Self::squared_about(origin, w, u)
     }

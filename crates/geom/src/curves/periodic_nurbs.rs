@@ -868,9 +868,11 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
 
     /// `piece`, a cut of the two-turn opening, `turns` whole turns on:
     /// each knot its own plus those turns of the period held at `T`, so it
-    /// moves as the period does. An end is that too, stated at the number
-    /// asked for (`ends`), which the sum only rounds to. `None` where the
-    /// restated knots do not ascend.
+    /// moves as the period does. An end is stated at the number asked for
+    /// (`ends`), which that sum only rounds to, with the sum's motion: a
+    /// dual's end moves as the loop does. The number itself can have been
+    /// read off a value that moves, so at `Sym` it is an unknown, never a
+    /// constant. `None` where the restated knots do not ascend.
     fn restated(
         &self,
         piece: &NurbsCurve3<T>,
@@ -878,13 +880,13 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         (s0, s1): (f64, f64),
     ) -> Option<NurbsCurve3<T>> {
         let shift = Period::new(self.period).times(turns);
+        // from_computed: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — restated:
+        //   an end asked for as an f64, which can be read off a value that moves
+        let number = |v: f64| T::from_computed(v);
         // What a held value adds to its own number: zero, and at a dual
         // the value's tangent.
-        let motion = |x: T| {
-            x.point_value()
-                .map_or(T::zero(), |v| x - NurbsCurve3::<T>::inserted(v))
-        };
-        let end = |k: T, asked: f64| NurbsCurve3::<T>::inserted(asked) + motion(k) + motion(shift);
+        let motion = |x: T| x.point_value().map_or(T::zero(), |v| x - number(v));
+        let end = |k: T, asked: f64| number(asked) + motion(k) + motion(shift);
         let runs: Vec<(T, usize)> = piece.knot_values().runs().collect();
         let last = runs.len().checked_sub(1)?;
         let restated: Vec<(T, core::num::NonZeroUsize)> = runs
@@ -909,7 +911,8 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// periods that bring its bracket's lower end into the base turn
     /// ([`Period::at_or_above`], on the value channel), so a value under
     /// a period wide reads inside the two-turn opening. Poison is
-    /// returned as it is.
+    /// returned as it is, and is the answer where no `i32` holds the
+    /// count of periods.
     fn reduced(&self, t: T) -> T {
         let s = self.data_param(t);
         let (lo, _) = self.base.domain();
@@ -919,14 +922,21 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         let Some((at, _)) = s.structure_ends().map(geom_core::Ends::pair) else {
             return s;
         };
-        let shift = at - Period::new(period).at_or_above(at, lo);
-        if shift == 0.0 || !shift.is_finite() {
+        if !at.is_finite() {
             return s;
         }
-        match whole_turns(shift, period) {
-            Some(turns) => s - Period::new(self.period).times(turns),
-            None => s,
+        let folded = Period::new(period).at_or_above(at, lo);
+        // Past the count the fold itself stops short of the base turn.
+        if !(lo <= folded && folded <= self.two_turns.domain().1) {
+            return geom_core::poison();
         }
+        let shift = at - folded;
+        if shift == 0.0 {
+            return s;
+        }
+        whole_turns(shift, period).map_or_else(geom_core::poison, |turns| {
+            s - Period::new(self.period).times(turns)
+        })
     }
 
     fn oriented_vec(&self, v: Vec3<T>) -> Vec3<T> {
@@ -1279,6 +1289,24 @@ mod tests {
             let edge = lo + f64::from(m) * t;
             let gap = dist(c.eval(edge.next_down()), c.eval(edge));
             assert!(gap < 1e-9, "turn {m}: {gap:e}");
+        }
+    }
+
+    /// **A parameter more turns away than an `i32` counts reads poison**,
+    /// as its view refuses: the two-turn opening read outside its domain
+    /// is no point of the loop. One turn fewer still reads.
+    #[test]
+    fn a_parameter_past_the_count_of_turns_reads_poison() {
+        let c = PeriodicNurbs3::interpolate(&loop_points(11)).unwrap();
+        let last = f64::from(i32::MAX - 1);
+        assert!(dist(c.eval(last + 0.25), c.eval(0.25)) < 1e-12);
+        for back in [false, true] {
+            let c = if back { c.reversed() } else { c.clone() };
+            for t in [last + 1.25, last + 2.25, -last - 2.25, 1e12] {
+                let (p, d) = c.ders1(t);
+                assert!(p.x.is_nan() && d.x.is_nan(), "at {t}: {p:?}, {d:?}");
+                assert!(c.clamped_view((t, t + 0.25)).is_err(), "a view at {t}");
+            }
         }
     }
 

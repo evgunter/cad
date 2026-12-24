@@ -536,8 +536,13 @@ fn winding_past() -> PcurveCertifyError {
 
 /// A point `t_m` of the span, the middle of its outer ends (`f64`
 /// structure, C6), and the half-width `h` about it: the farther of the
-/// span's two ends, held at `T`, so every `t` the interval admits is inside
-/// `[t_m − h, t_m + h]` and `h` moves as the ends do.
+/// span's two ends, held at `T`, so `h` moves as the ends do. At
+/// `Interval` `h` encloses the distance to the farther end over every
+/// value the ends admit, so its upper end reaches every `t` of the span,
+/// and where an end is no point its lower end does not. At `f64` the
+/// difference is rounded to nearest, so an end can lie outside
+/// `[t_m − h, t_m + h]` by that rounding, as every `f64` bound here can
+/// miss by one.
 fn centre<T: Real>(span: EdgeSpan<T>) -> (T, T) {
     // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: the
     //   span's midpoint, a selection: the residual is exact about whichever point it is handed
