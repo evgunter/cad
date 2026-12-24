@@ -29,7 +29,7 @@ use crate::common::operands::framed_bar;
 use crate::common::revert_ops::subtract_both_orders_and_intersect;
 use crate::revolve_common::{self, axis_y, validated};
 
-use geom_core::{Band, Point3, Tol, Vec3};
+use geom_core::{Affine3, Band, Point3, Tol, Vec3};
 use sweep::{Revolution, revolve};
 use test_utils::fuzz;
 use topo::{Body, BooleanResult};
@@ -190,5 +190,150 @@ fn random_rods_through_the_tube_never_answer_a_wrong_body() {
         checked * 10 >= answered * 9,
         "only {checked} of {answered} bodies held past tier 3; {}",
         fuzz::replay()
+    );
+}
+
+/// **A rod's side that ends on the donut's seam leaves both torus faces read
+/// there**: this rod cuts a corner off the donut's outer half, a sliver between
+/// the seam's meridian, the equator and the spiric of the rod's own side. Every
+/// pair of the donut less the rod that shares one of the sliver's edges is
+/// embedded, asked as the at-rest gate asks a solid (`clearance::embedded`, depth
+/// 40, 65,536 pairs), as built and with both operands turned and moved, the
+/// donut's axis then along none of the world's. Red, `Uncertified` on the departure arm, where a meridian
+/// beside a spiric is read from the one edge or from the other by nothing.
+///
+/// The body as built is not embedded whole yet: it is refused across the edge of a section
+/// spline and nowhere else, at a corner of two such, which wants
+/// `work/embedchart/a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart.md`.
+/// Whatever closes that turns the last assertion over to `Embedded`.
+#[test]
+fn a_rods_side_ending_on_the_donuts_seam_is_embedded_beside_it() {
+    beside_the_sliver(None);
+}
+
+/// [`a_rods_side_ending_on_the_donuts_seam_is_embedded_beside_it`], turned.
+#[test]
+fn a_turned_rods_side_ending_on_the_donuts_seam_is_embedded_beside_it() {
+    let axis = Vec3::new(0.4, -0.7, 0.6).normalize();
+    let turn = Affine3::rotation_about_axis(Point3::origin(), axis, 1.1);
+    let by = Vec3::new(0.3, -1.2, 0.7);
+    beside_the_sliver(Some(Affine3::from_parts(turn.linear, by)));
+}
+
+fn beside_the_sliver(moved: Option<Affine3<f64>>) {
+    use geom::{CurveKind, SurfaceKind};
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
+    let tol = Tol::witness();
+    let donut = revolve(
+        &validated(vec![revolve_common::donut_profile()]),
+        axis_y(),
+        Revolution::Full,
+        tol,
+    )
+    .expect("the donut revolves")
+    .body;
+    let rod = framed_bar(
+        Point3::new(
+            0.105_490_561_639_573_31,
+            0.259_076_236_478_971_43,
+            1.843_472_038_998_538,
+        ),
+        Vec3::new(
+            -0.677_307_872_030_145_9,
+            0.276_928_726_517_181_15,
+            0.681_589_705_699_527_1,
+        ),
+        -4.0,
+        4.0,
+        0.041_556_976_716_430_64,
+    );
+    let placed = |what: &str, b: Body<f64>| {
+        let b = moved.map_or_else(
+            || b.clone(),
+            |m| topo::transform_rigid(&b, &geom_core::test_support::rigid(&m, tol)).expect("moves"),
+        );
+        topo::test_support::finished(what, b, tol)
+    };
+    let donut = placed("the donut", donut.into_body());
+    let rod = placed("the rod", rod);
+    let built = match topo::subtract(&donut, &rod, tol) {
+        Ok(built) => built,
+        Err(e) => {
+            assert!(
+                tol.eps() >= 1e-6 && format!("{e:?}").contains("PierceCurvature"),
+                "the op builds at ε {:e}: {e:?}",
+                tol.eps()
+            );
+            test_utils::vacuity::stood_down(
+                "a rod's side on the donut's seam",
+                "the op refuses a pierce's curvature at this ε",
+            );
+            return;
+        }
+    };
+    let at = &built.body().expect("a body").body;
+    let band = Band::linear(tol).expect("the run's band");
+    let ask = |faces| {
+        let budgets = Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        };
+        embedded(&at.geometric(), faces, band, budgets).verdict
+    };
+    let kind = |f| topo::query::face_surface_kind(at, f).expect("a face's surface");
+    let shared = |f, g| topo::query::edges_between(at, f, g).unwrap_or_default();
+    let faces: Vec<_> = at.faces().map(|(f, _)| f).collect();
+    let beside = |f| -> Vec<_> {
+        let others = faces.iter().copied().filter(move |&g| g != f);
+        others.filter(|&g| !shared(f, g).is_empty()).collect()
+    };
+    // The sliver: the one torus face of three edges, one of them a spiric.
+    let on_spiric = |f, g| {
+        let kinds = shared(f, g).into_iter();
+        kinds
+            .filter_map(|e| topo::query::edge_carrier_kind(at, e))
+            .any(|k| k == CurveKind::Spiric)
+    };
+    let slivers: Vec<_> = faces
+        .iter()
+        .copied()
+        .filter(|&f| kind(f) == SurfaceKind::Torus)
+        .filter(|&f| {
+            let edges: usize = beside(f).iter().map(|&g| shared(f, g).len()).sum();
+            edges == 3 && beside(f).iter().any(|&g| on_spiric(f, g))
+        })
+        .collect();
+    let [sliver] = slivers[..] else {
+        panic!("one sliver: {slivers:?}");
+    };
+    let mates = beside(sliver);
+    assert!(
+        mates.iter().any(|&g| kind(g) == SurfaceKind::Plane)
+            && mates.iter().any(|&g| kind(g) == SurfaceKind::Torus),
+        "the sliver meets a torus face on the seam and the rod's side on the spiric"
+    );
+    for g in mates {
+        let verdict = ask(vec![sliver, g]);
+        assert!(
+            matches!(verdict, Embedding::Embedded),
+            "the sliver and {g:?}, {:?}: {verdict:?}",
+            kind(g)
+        );
+    }
+    if moved.is_some() {
+        return;
+    }
+    let whole = ask(faces.clone());
+    let Embedding::Refused(EngineRefusal::Uncertified {
+        shared: topo::clearance::SharedCell::Edge(edge),
+        ..
+    }) = whole
+    else {
+        panic!("the whole body waits for the section splines' corner: {whole:?}");
+    };
+    assert_eq!(
+        topo::query::edge_carrier_kind(at, edge),
+        Some(CurveKind::Nurbs),
+        "refused across a section spline"
     );
 }
