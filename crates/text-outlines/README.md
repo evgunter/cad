@@ -42,7 +42,7 @@ in silence refuses instead (`LeavesNothing`).
 ## What is kept
 
 A reader's file is translated for the interpreter once in a process, which
-took 45 ms on the machine that this was written on. No answer is kept: a
+took 45 ms (optimised) on the machine that this was written on. No answer is kept: a
 short string took 1 to 3 ms there (and a line of Urdu in Noto Nastaliq
 240 ms), and whoever asks again for the same one has a better place to
 keep it.

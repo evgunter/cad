@@ -2,7 +2,7 @@
 id: a-published-font-reader-runs-in-the-kernel-and-answers-alike-everywhere
 kind: unit
 title: A published font reader, named by its hash, turns a font and a string into outlines, the same on every machine
-status: dispatched
+status: review
 opened: 2026-12-24
 priority: P0
 cost: H
