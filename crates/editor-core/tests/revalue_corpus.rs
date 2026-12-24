@@ -677,8 +677,10 @@ impl PerRow {
 /// is a `turned` and is what parts them: the comparison ends at the first
 /// `turned` that flips, though the builds may still agree by name past
 /// it. The floor counts the choices' margins
-/// that moved: the checks align apart ([`streams`]). Past it the row says nothing, which
-/// the document's in-step row covers.
+/// that moved: the checks align apart ([`streams`]). Past it the row says
+/// nothing, which the document's in-step row covers, and `unread` counts the
+/// steps there too: about half of `plate_param`'s, and three in five of
+/// `boss_union`'s.
 ///
 /// The builds take the same decisions at every ε row, so `in_step` (the
 /// decisions compared before the parting), `checks` (the checks paired) and
@@ -799,8 +801,7 @@ fn holds_until_parting(
 /// Then an edge's limb on a plane stopped asking its distance bound
 /// (`geom_brep::SectionLimbRead::HullSup`, PR 10346: 72 fewer), and more
 /// of a run's ends are read as points (`geom_brep::EndRunRead::At`, PR
-/// 9793: 22 more), at every ε row. The checks pair further, to one that
-/// reads exactly 0 at `p0` and not at `p1`.
+/// 9793: 22 more), at every ε row.
 ///
 /// Among the checks are 20 of the reader of a loop's turn, for the
 /// sixteen loops tier 3 asks it of: one each, and a second for the four
@@ -812,7 +813,7 @@ fn holds_until_parting(
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [4016, 3543, 5074],
+        [4016, 3527, 5074],
         (
             PerRow {
                 at_1e6: 2828,
@@ -885,17 +886,17 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        [2534, 3955, 7522],
+        [2534, 3931, 7544],
         (
             PerRow {
-                at_1e6: 1722,
-                at_1e9: 1711,
-                at_least: 1750,
+                at_1e6: 1710,
+                at_1e9: 1705,
+                at_least: 1740,
             },
             PerRow {
-                at_1e6: 4600,
-                at_1e9: 4630,
-                at_least: 4604,
+                at_1e6: 4622,
+                at_1e9: 4652,
+                at_least: 4626,
             },
         ),
         &[],
@@ -956,7 +957,7 @@ rows! {
 /// move keeps the zero and the row holds
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
 /// The count includes the session box's ask of each certified edge and of
-/// each carrier's stored extent: 2513 compared. Which
+/// each carrier's stored extent: 2501 compared. Which
 /// way a loop turns is no choice among them: its reader records the
 /// answer, and here only what its attempts read, as checks (`topo`'s
 /// `loop_winding::turn`).
@@ -968,7 +969,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the predicates whose margin re-values away from the p1 build",
-            "compared: 2513,",
+            "compared: 2501,",
             "geom_brep::PlacementRead::ChartPlacement",
             "flips: [], mode: Some(Apart)",
             "unread: 234,",
