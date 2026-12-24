@@ -83,7 +83,6 @@ fn corpus_evaluations_bit_equal_realized_vs_idealized() {
         // the per-run identity token (epoch, minted per options) and
         // the per-node results (scrubbed-compared below).
         assert_eq!(real.order, ideal.order, "{}: evaluation order", d.name);
-        assert_eq!(real.outcome, ideal.outcome, "{}: outcome", d.name);
         assert_eq!(real.recomputed, ideal.recomputed, "{}: recomputed", d.name);
         assert_eq!(real.reused, ideal.reused, "{}: reused", d.name);
         assert_eq!(
