@@ -26362,10 +26362,11 @@ mod curved_edge_edge {
         for half in [&cut.above, &cut.below] {
             let half = half.body().expect("a half on each side");
             for (key, edge) in half.edges() {
-                let Some(crate::CurveGeom::Certified(curve)) = half.get_curve_geom(edge.curve)
-                else {
-                    panic!("an edge at rest has its curve")
-                };
+                let curve = half
+                    .get_curve_geom(edge.curve)
+                    .unwrap()
+                    .certified()
+                    .unwrap();
                 let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(half, key, curve);
                 let t = t0 + (t1 - t0) * 0.25;
                 let read = super::curved_edge_at(half, key, t).unwrap();
@@ -30245,7 +30246,7 @@ mod shallow_runs {
             let errors = crate::validate_pseudomanifold(body, records, tol)
                 .expect_err("an end in the gap leaves the body undecided");
             let cause = |e: &ValidationError| match e {
-                ValidationError::CensusEscalated { cause } => Some(cause.clone()),
+                ValidationError::CensusEscalated { cause } => Some(*cause),
                 _ => None,
             };
             owed.iter()
