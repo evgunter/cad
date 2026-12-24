@@ -1377,6 +1377,81 @@ fn a_tool_of_a_cut_keeps_its_bodies() {
     }
 }
 
+/// **A combine keeps what the product holds, and only what the product
+/// shows can stop it**: a union that lands, of bodies that do not touch,
+/// takes nothing from the product and adds only what it did not show. Red if a list gives a body up that a
+/// cut of the product is shaped by (at the tool of a cut whose other side
+/// reads the same family, or through a feature or another cut), if the
+/// result goes where the cut takes it away again, or if a cut that nothing
+/// shows stops the press.
+#[test]
+fn a_combine_keeps_what_the_product_holds() {
+    let tol = Tol::witness();
+    let (doc, [a, b, c, d]) = four();
+    let minus = |doc: &Doc<ProfileProgram>, from: BodyRead<Formula>, tool: BodyRead<Formula>| {
+        let tool = Bodies::Spelled(vec![Spell::One(tool)]);
+        common::inserted(doc, Node::Subtract { from, tool }, tol)
+    };
+    let plain = |node: RecipeNodeId| BodyRead::plain(Operand::Node(node));
+    // `x` beside `other` in the product, `other` united with `b`: what the
+    // product gains, or `None` where the press is refused.
+    let check = |what: &str, doc: &Doc<ProfileProgram>, x, other, gains: Option<f64>| {
+        let (doc, top) = listing(doc, Bodies::Spelled(vec![one(x), one(other)]));
+        let (doc, copy) = placed(&doc, top, [0.0; 3]);
+        let mut session = making(&doc, copy.into());
+        let before = product_volume(&session, what);
+        for picks in [[other, b], [b, other]] {
+            match session.combine_offer(&joined(&picks)).op {
+                Ok(op) => {
+                    let out = session.perform(op);
+                    assert!(out.refusal.is_none(), "{what}: {:?}", out.refusal);
+                    session.pump();
+                    let after = product_volume(&session, what);
+                    let want = before + gains.unwrap_or_default();
+                    assert!(near(after, want), "{what}: {before} to {after}");
+                    assert!(gains.is_some(), "{what}: lands");
+                    assert!(session.perform(SessionOp::Undo).refusal.is_none());
+                    session.pump();
+                }
+                Err(why) => assert!(gains.is_none(), "{what}: {why}"),
+            }
+        }
+    };
+
+    let (with_d, l) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
+    let (next, inner) = minus(&with_d, plain(l), plain(c));
+    let (next, x) = minus(&next, plain(a), plain(inner));
+    check("a - (l - c)", &next, x, c, None);
+    let shell = Node::shell(plain(l), common::len(0.001), Vec::new());
+    let (next, shell) = common::inserted(&with_d, shell, tol);
+    let (next, x) = minus(&next, plain(a), plain(shell));
+    check("a - shell(l)", &next, x, c, None);
+    let mut session = common::inline_without_door(with_d.clone(), tol);
+    session.pump();
+    let apart = session_insert(&mut session, row(d.into(), TargetAxis::Z, 2, 0.1));
+    let (next, x) = minus(session.committed_doc(), plain(l), member(apart, 1));
+    check("l - a body that it does not hold", &next, x, c, Some(0.0));
+
+    let (with_c, l) = listing(&doc, Bodies::Spelled(vec![one(b), one(c)]));
+    let (next, m) = listing(&with_c, Bodies::Spelled(vec![one(l), one(a)]));
+    let (next, x) = minus(&next, plain(m), plain(l));
+    check("[l, a] - l", &next, x, d, None);
+    let mut session = common::inline_without_door(with_c.clone(), tol);
+    session.pump();
+    let family = session_insert(&mut session, row(l.into(), TargetAxis::Y, 2, 0.1));
+    let (next, x) = minus(
+        session.committed_doc(),
+        member(family, 0),
+        member(family, 1),
+    );
+    check("P[0] - P[1], P of l", &next, x, d, None);
+
+    // Nothing shows the cut that the list shapes.
+    let (next, l) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
+    let (next, _) = minus(&next, plain(a), plain(l));
+    check("d, and a - l unread", &next, d, c, Some(volume(B)));
+}
+
 /// **A piece is not cut by a list that holds it**, as a body is not. Red if
 /// the cut is offered, and leaves nothing.
 #[test]
