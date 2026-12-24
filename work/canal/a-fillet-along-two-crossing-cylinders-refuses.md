@@ -7,7 +7,6 @@ opened: 2026-12-23
 priority: P0
 cost: X
 points: 24
-design: true
 refs: [a-chamfer-along-two-crossing-cylinders-refuses, a-fillets-radius-cannot-vary-along-its-edge]
 ---
 
@@ -40,11 +39,13 @@ The same band serves an edge between any two supports whose ball rides
 neither a line nor a circle. C8 and O2 (`crates/geom-brep/README.md`)
 mark that gap *Not yet* and link here.
 
-## To decide
+## Decided
 
-What the band is at rest (a new fitted description beside `Offset`, or
-an exact surface kind for a constant-radius canal), and what is certified
-about its contact with each support. Weigh before building.
+Ev, PR 10289: the band is the one that the edge grows into, stored as a
+fit described by its supports and radius, and its smooth contact is read
+from that description. The text is in `crates/sweep/README.md` ("What a
+blend means") and `crates/geom-brep/README.md` (C7, C8, O2). The means
+settled beside it are in `work/canal/log.md`, 2026-12-24.
 
 ## Done when
 

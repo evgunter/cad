@@ -355,6 +355,12 @@ fn place<T: geom_brep::ScalarLanes>(
 ///   3's `ChartSingularityNotAVertex`). So a station within the band
 ///   returned of it is read on the trim, or refused, and never on a side.
 ///
+/// Where the trim's error is past `band` the door is handed `band`, whose
+/// top is then under what an edge may stand off the carrier. Tier 3 refuses
+/// such an edge, at a tenth of that, and the door's readings of a parallel
+/// leg rest on it
+/// ([`geom_brep::curve_pair::on_surface::Square::reach`]).
+///
 /// The other carriers are [`placed_at_the_band`].
 pub(crate) fn placement_band<T: geom_core::Real>(
     surface: &Surface<T>,
