@@ -307,6 +307,19 @@ struct Stretched<T: geom_core::Real> {
     own: std::collections::BTreeMap<crate::entity::EdgeKey, geom::Curve3<T>>,
 }
 
+impl<T: Decide> Stretched<T> {
+    /// `edges` taken to their images on `wall`, their own carriers kept;
+    /// `None` where one's image is not read on `band`.
+    fn of(wall: geom_brep::RoundWall<T>, edges: &mut [Edge<T>], band: Band) -> Option<Self> {
+        let mut own = std::collections::BTreeMap::new();
+        for e in edges {
+            let image = wall.curve(&e.carrier, band)?;
+            own.insert(e.edge, core::mem::replace(&mut e.carrier, image));
+        }
+        Some(Self { wall, own })
+    }
+}
+
 /// A trimmed cylinder or cone face's boundary: every edge of every loop,
 /// each with the direction its loop traverses it.
 #[derive(Clone, Debug)]
@@ -512,16 +525,10 @@ pub(crate) fn ruled_face_region<T: Decide>(
     let reach = reach_bound(&surface, &covers);
     let stretched = match stretch {
         None => None,
-        Some(wall) => {
-            let mut own = std::collections::BTreeMap::new();
-            for e in &mut edges {
-                let Some(image) = wall.curve(&e.carrier, band) else {
-                    return Ok(None);
-                };
-                own.insert(e.edge, core::mem::replace(&mut e.carrier, image));
-            }
-            Some(Stretched { wall, own })
-        }
+        Some(wall) => match Stretched::of(wall, &mut edges, band) {
+            Some(stretched) => Some(stretched),
+            None => return Ok(None),
+        },
     };
     Ok(Some(RuledFaceRegion {
         charted: Charted::held(f.record().surface, read_on.clone()),

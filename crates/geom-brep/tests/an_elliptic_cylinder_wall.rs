@@ -649,3 +649,31 @@ fn an_edge_within_the_tolerance_is_on_the_wall_at_any_aspect() {
         }
     }
 }
+
+/// **A line that dips inside the wall between two points of it is off it**:
+/// the read takes the depth where it is greatest, not at the ends alone.
+///
+/// Mutant: the deepest place not read, on which both ends say on.
+#[test]
+fn a_chord_whose_ends_are_on_the_wall_is_off_it() {
+    for (a, b) in sections() {
+        let w = wall::<f64>(a, b);
+        for u in [0.0, 0.9, PI / 2.0] {
+            for half in [1e-3, 0.1] {
+                let (p, q) = (w.eval(u - half, 0.0), w.eval(u + half, 0.0));
+                let long = (q - p).norm();
+                let chord = Curve3::line(p, geom::stated_direction((q - p) / long));
+                let got = geom_brep::read_incidence(&chord, 0.0, long, &w, band());
+                // The section's height over the chord, `(1 - cos half)` of
+                // its support.
+                let depth = (1.0 - half.cos()) * a.min(b);
+                if depth > 20.0 * eps() {
+                    assert!(
+                        got.is_err(),
+                        "({a}, {b}) at {u}, {half}: {depth:e} deep reads on"
+                    );
+                }
+            }
+        }
+    }
+}
