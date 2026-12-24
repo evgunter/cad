@@ -1081,7 +1081,7 @@ fn nearest<T: geom::StoresFoot>(
             },
         )
         .map(|read| read.answer)
-        .map_err(|refused| match refused.refusal {
+        .map_err(|refused| match refused {
             Unranked::Read(diag) => Undecided::of(diag).map(Unranked::Read),
             // A third branch nearer than both settles it.
             Unranked::Unshown => Undecided::InBand(Unranked::Unshown),

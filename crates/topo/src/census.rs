@@ -8200,7 +8200,7 @@ fn collinear_overlap<T: Decide>(
     match read {
         Ok(answered) => Some(answered.value),
         Err(unread) => {
-            errors.extend(unread.refusal);
+            errors.extend(unread);
             None
         }
     }
