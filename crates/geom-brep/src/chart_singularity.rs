@@ -1972,6 +1972,19 @@ mod refusal_rows {
         }
     }
 
+    /// **A loop's walk about a spheroid's pole has no shape to read**: a
+    /// sphere's at either radius would be another surface's area element.
+    #[test]
+    fn a_spheroids_walk_has_no_shape() {
+        use geom_core::{Point3, Vec3};
+        let s = geom::Surface::Spheroid {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        let chart = super::ChartInverse::of(&s).expect("an analytic chart");
+        assert!(super::Shape::of(&chart, Vec::new(), 1e-8).is_none());
+    }
+
     /// **Each reading's refusal**: a margin is ranked by itself, a
     /// straddle and a walk that does not read are limits, and a sampled
     /// edge that does not settle is unsettled (it moves with the band and

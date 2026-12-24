@@ -82,3 +82,21 @@ pub(crate) fn chart<U: Real, S: Real>(
         meters,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{CompositeRefusal, Point3, Vec3, chart};
+
+    /// **A spheroid has no composite form**, and says so by its kind.
+    #[test]
+    fn a_spheroid_has_no_composite_chart() {
+        let s = geom::Surface::Spheroid {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        match chart(&s, |x| x, |_: f64| true) {
+            Err(CompositeRefusal::Unread(why)) => assert!(why.contains("spheroid"), "{why}"),
+            other => panic!("not refused by its kind: {:?}", other.err()),
+        }
+    }
+}

@@ -6004,6 +6004,27 @@ mod latitude_radius_rows {
         )
     }
 
+    /// **How far a point stands off a spheroid is not read**, neither as
+    /// zero, which is on it, nor as a sphere's distance.
+    #[test]
+    fn a_spheroid_has_no_radial_residual() {
+        let frame = Frame {
+            axis: geom::Line {
+                origin: Point3::origin(),
+                dir: geom_core::UnitVec3::exact_z(),
+            },
+            region: ScopeRegion {
+                cover: None,
+                vertices: Vec::new(),
+            },
+        };
+        let s: Surface<f64> = Surface::Spheroid {
+            frame: geom::Frame::of_motion(&geom_core::RigidMotion::world()),
+            radii: geom::SpheroidRadii::fixture(2.0, 0.5, Tol::witness()),
+        };
+        assert!(surface_residual(&s, Point3::new(1.0, 0.0, 3.0), &frame).is_nan());
+    }
+
     /// **A latitude past the float range refuses as one, typed**: its
     /// radius, the corner's distance from the axis, is no size, a limit
     /// beside the collapse (`MovedCircleBeyondRange`), at `f64` and at

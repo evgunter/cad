@@ -1296,6 +1296,22 @@ pub fn plane_offset<T: Real>(anchor: &FaceAnchor<T>, origin: Point3<T>, normal: 
 mod tests {
     use super::*;
 
+    /// **Whether a spheroid is closed is not read as "no"**: its measures
+    /// are unbuilt, and the refusal names the kind.
+    #[test]
+    fn a_spheroids_closure_refuses_by_its_kind() {
+        let s = geom::Surface::Spheroid {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radii: geom::SpheroidRadii::<f64>::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        assert!(matches!(
+            closed_surface(&s),
+            Err(PropsError::KindUnbuilt {
+                kind: geom::SurfaceKind::Spheroid
+            })
+        ));
+    }
+
     fn line_edge(a: Point3<f64>, b: Point3<f64>) -> LoopEdge<f64> {
         let d = b - a;
         let len = d.norm();
