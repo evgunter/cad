@@ -4,6 +4,8 @@ kind: issue
 title: Main red: the three m10_bulge split-at-the-nominal rows do not list PR 9136's pcurve_cylinder_chart_axial decisions, and the d-tab's second harmonic moved
 status: open
 opened: 2026-12-15
+priority: P2
+cost: E
 ---
 
 

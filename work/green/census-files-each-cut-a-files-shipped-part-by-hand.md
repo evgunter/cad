@@ -1,7 +1,7 @@
 ---
 id: census-files-each-cut-a-files-shipped-part-by-hand
 kind: issue
-title: Nine source censuses each cut a file's shipped part by hand; a tenth, the copysign census, cut at the first cfg(test) line and hid four sites until PR 6610
+title: Source readers each cut a file's shipped part by hand, with no one production view in test_utils::source
 status: open
 opened: 2026-11-09
 priority: P3
@@ -29,3 +29,11 @@ Moved from TCOST to GREEN on 2026-11-20, by `git mv`, when TCOST merged into GRE
 
 **2026-12-22**: `certified_endpoint_census.rs` is deleted (branch `certread/ends-final`), so its `production_sources` and `production` are no longer a candidate home; `scripts/gates/lib.sh` holds the reader.
 - 2026-12-17: `crates/editor-core/tests/node_standing.rs`'s cut is deleted with its census (branch `ciw/node-standing-is-a-type`).
+
+2026-12-24 (tracker clean-up): the censuses that made this urgent are deleted (endpoint,
+copysign, the rosters, `node_standing`). Cuts still by hand, by
+`rg '"#\[cfg\(test\)\]'`: `editor-core/tests/msolve7_member_residue.rs` (first hit),
+`topo/src/tier3_tests.rs`, `geom-brep/tests/kstats_escalation_channel.rs`,
+`tools/k-lint/tests/predicate_roster.rs`, `geom-core/src/value_view.rs`,
+`viewer/src/nodes.rs`, `sweep/tests/a_blend_reads_the_wedge_through_the_one_fold.rs`, and
+two `split("#[cfg(test)]")` in `geom/src/places.rs` and `geom-brep/src/dihedral_side.rs`.
