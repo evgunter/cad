@@ -32,7 +32,9 @@
 //!    run at a time. Most parts beside a face end here;
 //! 4. the cells of the face's window, for what the feet hand on (a carrier
 //!    with no closed form, a station the face's door does not place, a
-//!    window read through a motion, a part too long beside a curved trim).
+//!    window read through a motion, a part that would take more pieces than
+//!    the feet may spend). The cells may not decide it: such a part can end
+//!    as a refusal.
 //!
 //! The window clears before the boundary is read, so at the resolution the
 //! face's extent is known at: an edge's stored curve may lie off the
@@ -104,7 +106,7 @@ use super::{
     Hull, Interval, Margin, NearPart, PartGap, Parting, PieceHull, Point3, Regions, Shared,
     SharedCell, Sign, StrangerPart, Which, separation,
 };
-use crate::cell_region::{FacePath, Near, NearPiece, Reach, centre, spline_domain};
+use crate::cell_region::{ClearedBy, FacePath, Near, NearPiece, Reach, centre, spline_domain};
 use crate::injective::Axis;
 use crate::injective::near_run::{Keyed, Part, PartAt, RUN_CUTS, Rest};
 
@@ -440,9 +442,20 @@ fn point_on(piece: &Stretch<'_>, toward: &Point3<Interval>) -> Point3<Interval> 
     carrier.eval(Interval::from_f64(t0 + (t1 - t0) * f))
 }
 
-/// **How many pieces of a part [`by_feet`] reads**, the ones it cuts among
-/// them, past which the part is handed on. A choice, on which only cost rests.
-const FEET_PIECES: u32 = 256;
+/// **What [`by_feet`] spends on a part**, past which the part is handed on:
+/// a piece costs one, and [`BY_STOPS`] where its stops are read to clear it.
+///
+/// A choice, but not one of cost alone: a part handed on is read by the cells,
+/// which may refuse it. A tube circle just past the side of a torus's patch
+/// can take a thousand pieces (`feet_rows`), and the cells do not decide it.
+const FEET_BUDGET: u32 = 2048;
+
+/// **What a piece costs that its stops clear and the part's own distance does
+/// not** ([`ClearedBy`]). A reading by that distance alone would cut the
+/// piece, and so spend three on it at least, itself and two halves. At three,
+/// then, no part costs more than by that distance alone, and whatever that
+/// clears in [`FEET_BUDGET`] pieces is cleared in it.
+const BY_STOPS: u32 = 3;
 
 /// After how many pieces [`by_feet`] first asks whether those it has left
 /// will be enough ([`will_fit`]); it asks again each time they double.
@@ -507,8 +520,8 @@ const RUN_STATIONS: usize = 8;
 /// shown cut in one piece at the band; a piece not cleared at the cutter's
 /// floor; a run none of whose stations is placed, an answer on the trim
 /// itself being no side; a window read through a motion; a point of the part
-/// that does not clear alone, which no piece about it then does; its pieces
-/// ([`FEET_PIECES`]) read, or not enough of them left ([`will_fit`]).
+/// that does not clear alone, which no piece about it then does; its budget
+/// ([`FEET_BUDGET`]) spent, or not enough of it left ([`will_fit`]).
 ///
 /// **What it costs.** A piece's length is set by its own feet's distance
 /// from the trim and not by the part's, so a part takes tens of pieces. A
@@ -519,9 +532,9 @@ const RUN_STATIONS: usize = 8;
 /// distance, and a long one is handed on.
 ///
 /// Most parts stand far enough off the trim for their own distance to clear
-/// every stop of every piece, a comparison each ([`Reach`]'s `apart`), and
-/// where it does not a stop far from the piece costs one more. So a near run
-/// is made only beside the trim.
+/// every stop of every piece, a comparison each ([`Reach`]'s `apart`). Where
+/// it does not, a stop farther off than the piece is long costs one more, and
+/// any other a near run.
 fn by_feet(
     at: &PartAt<'_, Interval>,
     w: &FaceRead<'_>,
@@ -534,7 +547,7 @@ fn by_feet(
     }
     // A carrier with no closed form is handed on before it is cut.
     signed_forms(w.surface, &stretch_of(at, whole_of(at))?.mid)?;
-    let mut read = 0u32;
+    let (mut read, mut spent) = (0u32, 0u32);
     let mut stack = vec![whole_of(at)];
     let mut run: Vec<RunFeet> = Vec::new();
     // The run's side, where its first piece's station already says it: a
@@ -544,10 +557,11 @@ fn by_feet(
         let next = stack.pop();
         if let Some(t) = next {
             read += 1;
-            if read > FEET_PIECES
+            spent += 1;
+            if spent > FEET_BUDGET
                 || (read >= FIRST_LOOK
                     && read.is_power_of_two()
-                    && !will_fit(at, t, w, trim_low, FEET_PIECES - read, region, band))
+                    && !will_fit(at, t, w, trim_low, FEET_BUDGET - spent, region, band))
             {
                 return None;
             }
@@ -556,12 +570,13 @@ fn by_feet(
             // could answer
             match read_piece(at, t, w, trim_low, region, band)? {
                 FeetPiece::StandsOff => {}
-                FeetPiece::Clear(uv) => {
+                FeetPiece::Clear(uv, by) => {
+                    spent += price(by) - 1;
                     if run.is_empty() {
                         side = uv.and_then(|uv| placed(w, uv, region));
                     }
                     if side == Some(CellRegion::Inside) {
-                        match on_the_face(at, t, w, &mut read, band) {
+                        match on_the_face(at, t, w, &mut spent, band) {
                             OnFace::Gap(gap) => return Some(Read::InBand(gap)),
                             OnFace::PastTheBand => {}
                             OnFace::Undecided => return None,
@@ -592,7 +607,7 @@ fn by_feet(
         if !run.is_empty() && side.is_none() && side_of_run(&run, w, region)? == CellRegion::Inside
         {
             for piece in &run {
-                match on_the_face(at, piece.t, w, &mut read, band) {
+                match on_the_face(at, piece.t, w, &mut spent, band) {
                     OnFace::Gap(gap) => return Some(Read::InBand(gap)),
                     OnFace::PastTheBand => {}
                     OnFace::Undecided => return None,
@@ -607,13 +622,21 @@ fn by_feet(
     }
 }
 
+/// What a piece costs that `by` cleared ([`FEET_BUDGET`]).
+const fn price(by: ClearedBy) -> u32 {
+    match by {
+        ClearedBy::Held => 1,
+        ClearedBy::Stops => BY_STOPS,
+    }
+}
+
 /// What a piece of a part reads by its feet ([`by_feet`]).
 enum FeetPiece {
     /// Past the band from the whole carrier.
     StandsOff,
     /// Its feet clear of the trim: the station of their set, where the chart
-    /// reads one.
-    Clear(Option<(f64, f64)>),
+    /// reads one, and what cleared it.
+    Clear(Option<(f64, f64)>, ClearedBy),
     /// Neither: it is cut.
     Unread,
 }
@@ -638,13 +661,14 @@ fn read_piece(
     })
 }
 
-/// **Whether `left` pieces may be enough for the part from the piece `t`
-/// on**: an estimate, on which only cost rests. What is left is taken as
+/// **Whether what is `left` of the budget may be enough for the part from the
+/// piece `t` on**: an estimate. What is left of the part is taken as
 /// [`LOOKS`] equal stretches, each to be cut into pieces as long as one that
 /// clears at its middle, found by halving. That count can be twice what is
-/// needed, and reading `n` pieces takes about `2 · n`, the ones cut among
-/// them: the two make up for each other, so the part is handed on where the
-/// count passes `left`, and not where it only may.
+/// needed, and reading `n` pieces cuts about `n` more: the two make up for
+/// each other where a piece costs one. Where it costs [`BY_STOPS`], `n` of
+/// them cost `4 · n` with the ones cut, twice as much, and count twice. The
+/// part is handed on where the count passes `left`, and not where it only may.
 ///
 /// No stretch counts for more than half of `left`: a part whose pieces are
 /// short only beside one place (where it leaves a corner, or comes nearest
@@ -670,17 +694,24 @@ fn will_fit(
     for k in 0..LOOKS {
         let start = from + each * f64::from(k);
         let mut pieces = (left / (4 * LOOKS)).max(1);
+        let mut cost = left / 2;
         while pieces < left / 2 {
             let half = 0.5 * each / f64::from(pieces);
             let mid = start + 0.5 * each;
             let t = Some((mid - half, mid + half));
-            let read = read_piece(at, t, w, trim_low, region, band);
-            if !matches!(read, None | Some(FeetPiece::Unread)) {
-                break;
+            match read_piece(at, t, w, trim_low, region, band) {
+                Some(FeetPiece::Unread) => pieces *= 2,
+                Some(FeetPiece::Clear(_, by)) => {
+                    cost = pieces * price(by).div_ceil(2);
+                    break;
+                }
+                Some(FeetPiece::StandsOff) | None => {
+                    cost = pieces;
+                    break;
+                }
             }
-            pieces *= 2;
         }
-        need += pieces.min(left / 2);
+        need += cost.min(left / 2);
         if need > left {
             return false;
         }
@@ -794,7 +825,7 @@ fn feet_of(
         let holding = uv.map_or(0.0, |(u, v)| {
             hi(separation(&set.about, &w.surface.point_jet(u, v).point))
         });
-        piece_farthest_from_carrier(w.surface, &set.piece).is_some_and(|far| {
+        piece_farthest_from_carrier(w.surface, &set.piece).and_then(|far| {
             region.free(
                 w,
                 Near {
@@ -808,9 +839,6 @@ fn feet_of(
         })
     };
     let first = match s.straight_ends() {
-        // Every foot is within the stretch's greatest carrier distance of
-        // the point it is the foot of, so the projection stands off the trim
-        // by the part's distance less that at least.
         Some(ends) if is_plane(w.surface) => plane_feet(w, *ends).map(|piece| FeetSet {
             piece,
             about: middle_foot,
@@ -823,8 +851,8 @@ fn feet_of(
             apart: trim_low,
         }),
     };
-    if first.is_some_and(&mut clears) {
-        return FeetPiece::Clear(uv);
+    if let Some(by) = first.and_then(&mut clears) {
+        return FeetPiece::Clear(uv, by);
     }
     // A cone has two forms, one a line. The box is of the feet on one of
     // them, so it is read only where that is the nearer all along: else a
@@ -837,19 +865,17 @@ fn feet_of(
         about: middle_foot,
         apart: 0.0,
     });
-    if boxed.is_some_and(&mut clears) {
-        FeetPiece::Clear(uv)
-    } else {
-        FeetPiece::Unread
-    }
+    boxed
+        .and_then(clears)
+        .map_or(FeetPiece::Unread, |by| FeetPiece::Clear(uv, by))
 }
 
 /// **A piece a set of feet is read about** ([`feet_of`]), with what is known
 /// of that piece: `about`, a point of it, and `apart`, its distance to every
-/// stop of the trim from below. The part's own distance to the trim is one
-/// from a piece of the part. From a piece's projection it is less by how far
-/// the projection moves a point, and of the box of its feet, which holds
-/// points that are no foot, nothing is known beforehand.
+/// stop of the trim from below. That is the part's own distance to the trim
+/// from a piece of the part; from a piece's projection, that less the piece's
+/// greatest carrier distance, the farthest a foot lies from its point; and of
+/// the box of its feet, which holds points that are no foot, nothing.
 struct FeetSet {
     piece: NearPiece,
     about: Point3<Interval>,
@@ -922,13 +948,13 @@ fn on_the_face(
     at: &PartAt<'_, Interval>,
     t: Option<(f64, f64)>,
     w: &FaceRead<'_>,
-    read: &mut u32,
+    spent: &mut u32,
     band: Band,
 ) -> OnFace {
     let mut stack = vec![t];
     while let Some(t) = stack.pop() {
-        *read += 1;
-        let Some(s) = stretch_of(at, t).filter(|_| *read <= FEET_PIECES) else {
+        *spent += 1;
+        let Some(s) = stretch_of(at, t).filter(|_| *spent <= FEET_BUDGET) else {
             return OnFace::Undecided;
         };
         if stands_off(at, t, &s, w.surface, band) {
@@ -4318,7 +4344,7 @@ pub(super) mod rows {
             // The trim is far off, so a set about a piece near the carrier
             // is clear of it ([`FREE`]).
             RegionAsk::Free(near) => RegionAnswer::Free(
-                super::piece_farthest_from_carrier(of.surface, &near.piece)
+                (super::piece_farthest_from_carrier(of.surface, &near.piece)
                     .is_some_and(|off| off <= near.reach.within)
                     && near.reach.within < FREE,
             ),
@@ -4581,7 +4607,9 @@ pub(super) mod rows {
                     crate::FaceContainment::Out
                 },
             )),
-            RegionAsk::Free(near) => RegionAnswer::Free(clear(&near)),
+            RegionAsk::Free(near) => {
+                RegionAnswer::Free(clear(&near).then_some(crate::cell_region::ClearedBy::Held))
+            }
             RegionAsk::Side(uv) => RegionAnswer::Cell(side(true, uv)),
             RegionAsk::Path(_) => RegionAnswer::Path(false),
             RegionAsk::Part(..) => RegionAnswer::Part(PartGap::Unread),
@@ -5059,7 +5087,7 @@ pub(super) mod rows {
                                     RegionAnswer::Part(regions.part(of, cell, piece, band))
                                 }
                                 RegionAsk::Station(_) => RegionAnswer::Station(None),
-                                RegionAsk::Free(_) => RegionAnswer::Free(false),
+                                RegionAsk::Free(_) => RegionAnswer::Free(None),
                                 RegionAsk::Path(_) => RegionAnswer::Path(false),
                                 RegionAsk::Cell(_) | RegionAsk::Side(_) => {
                                     RegionAnswer::Cell(CellRegion::Undecided)
@@ -5352,7 +5380,9 @@ pub(super) mod rows {
                             RegionAnswer::Cell(CellRegion::Inside)
                         }
                         RegionAsk::Path(_) => RegionAnswer::Path(true),
-                        RegionAsk::Free(..) => RegionAnswer::Free(true),
+                        RegionAsk::Free(..) => {
+                            RegionAnswer::Free(Some(crate::cell_region::ClearedBy::Held))
+                        }
                         RegionAsk::Station(_) => {
                             RegionAnswer::Station(Some(crate::FaceContainment::In))
                         }
@@ -5385,7 +5415,7 @@ pub(super) mod rows {
                     // The fixture knows its hole for cells and stations, not
                     // for a set about a piece: the set is left to the cells.
                     RegionAsk::Side(_) => RegionAnswer::Cell(CellRegion::Undecided),
-                    RegionAsk::Free(..) => RegionAnswer::Free(false),
+                    RegionAsk::Free(..) => RegionAnswer::Free(None),
                     RegionAsk::Path(_) => RegionAnswer::Path(false),
                     RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
                 }
@@ -5716,7 +5746,7 @@ pub(super) mod rows {
                 })
             }
             // The wall has no trim, so its feet are never asked.
-            RegionAsk::Free(_) => RegionAnswer::Free(false),
+            RegionAsk::Free(_) => RegionAnswer::Free(None),
             // A head's alone.
             RegionAsk::Path(_) => RegionAnswer::Path(false),
             RegionAsk::Station(_) => {
@@ -5882,7 +5912,7 @@ pub(super) mod rows {
             // The tied frontier the row works through is the cells'; a set
             // about the point is left to them, as every cell is.
             RegionAsk::Cell(_) | RegionAsk::Side(_) => RegionAnswer::Cell(CellRegion::Undecided),
-            RegionAsk::Free(..) => RegionAnswer::Free(false),
+            RegionAsk::Free(..) => RegionAnswer::Free(None),
             RegionAsk::Path(_) => RegionAnswer::Path(false),
             RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::Out)),
             RegionAsk::Part(cell, ..) => {
@@ -5996,7 +6026,7 @@ pub(super) mod rows {
         // Both faces are their whole windows.
         let mut read = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
             RegionAsk::Cell(_) | RegionAsk::Side(_) => RegionAnswer::Cell(CellRegion::Inside),
-            RegionAsk::Free(..) => RegionAnswer::Free(true),
+            RegionAsk::Free(..) => RegionAnswer::Free(Some(crate::cell_region::ClearedBy::Held)),
             RegionAsk::Path(_) => RegionAnswer::Path(true),
             RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::In)),
             RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
