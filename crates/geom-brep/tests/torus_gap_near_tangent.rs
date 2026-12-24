@@ -27,9 +27,10 @@ use crate::shared::spine_gap::{Truth, rounding};
 use core::f64::consts::TAU;
 use geom::Surface;
 use geom_brep::{
-    ConeTorusPose, ConeTorusRefusal, CylinderTorusPose, KtStance, TorusGap, TorusPoseRefusal,
-    TorusQuestion, TorusTorusPose,
+    ConeTorusPose, ConeTorusRead, ConeTorusRefusal, CylinderTorusPose, KtStance, TorusGap,
+    TorusPoseRefusal, TorusQuestion, TorusTorusPose,
 };
+use geom_core::decision::Decision as _;
 use geom_core::{Band, Point3, Tol, Vec3};
 use test_utils::fuzz;
 
@@ -191,7 +192,18 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
                 ConeTorusRefusal::Undecided { diag, .. }
                     if diag
                         .predicate
-                        .is_some_and(|p| p.starts_with("kt_critical_gap")) =>
+                        .and_then(ConeTorusRead::of_key)
+                        .is_some_and(|read| {
+                            matches!(
+                                read,
+                                ConeTorusRead::Gap
+                                    | ConeTorusRead::GapClear
+                                    | ConeTorusRead::GapSmooth
+                                    | ConeTorusRead::GapFloor
+                                    | ConeTorusRead::GapStraddle
+                                    | ConeTorusRead::GapBudget
+                            )
+                        }) =>
                 {
                     Some(None)
                 }

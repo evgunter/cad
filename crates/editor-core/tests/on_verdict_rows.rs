@@ -97,11 +97,7 @@ fn answer(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<(f64, usize, Boolean
         ValuePayload::Boolean(BooleanValue::Body { body, kind, .. }) => {
             let volume = topo::test_support::pinned_volume(
                 "the measured body",
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(body.body()),
-                    Tol::witness(),
-                ),
+                body.holding().at_f64(),
                 Tol::witness(),
             )
             .volume;

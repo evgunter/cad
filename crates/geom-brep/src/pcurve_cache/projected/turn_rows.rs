@@ -10,6 +10,7 @@
 //! an eccentric bounded one (inf `1`, sup `16`), each multiple read
 //! against both rates; and the inf arms per chart kind.
 
+use crate::pcurve_cache::projected::ProjectedRead;
 use core::f64::consts::TAU;
 
 use geom::Surface;
@@ -42,7 +43,7 @@ fn band() -> Band {
 /// **The oracle**: check 2's gate as it was spelled, at the sup arm.
 fn old_gate<T: Decide>(extent: T, arm: SupSpeed<T>, band: Band) -> Outcome {
     match decide(
-        "pcurve_azimuth_period",
+        ProjectedRead::AzimuthPeriod,
         Margin::metered_sup(T::tau() - extent, arm),
         band,
     ) {

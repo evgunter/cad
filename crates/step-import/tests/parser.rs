@@ -192,16 +192,7 @@ fn prefixed_unit_scales_instead_of_refusing() {
             panic!("expected a solid");
         };
         (
-            topo::test_support::pinned_volume(
-                "the measured body",
-                &topo::test_support::finished(
-                    "the measured body",
-                    body.clone().into_body(),
-                    Tol::witness(),
-                ),
-                Tol::witness(),
-            )
-            .volume,
+            topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume,
             eps_in,
         )
     };
@@ -238,16 +229,7 @@ fn a_conversion_based_unit_resolves_from_the_file_s_own_factor() {
         else {
             panic!("a solid")
         };
-        topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                body.clone().into_body(),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume
+        topo::test_support::pinned_volume("the measured body", &body, Tol::witness()).volume
     };
     // The same metre unit, re-declared as an inch OVER that metre.
     let inch = plain.replace(

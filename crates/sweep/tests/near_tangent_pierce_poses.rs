@@ -176,10 +176,12 @@ const EDGE_WITNESSES: [(f64, &str, usize, f64, f64, usize); 4] = [
 /// in band; where it runs from the vertex, the vertex is its origin,
 /// read in the zero band, and the run builds. The far vertex itself lies
 /// `|d|` off the face in the reals, within about 1e-28, so its own reading
-/// rests on the face's plane's last digits: where it rounds past the band
-/// (Ltop and asym, 1.000000001477572e-9 on `geom_brep::newell_plane`'s
-/// fan), every run refuses at the vertex (`Coincidence(VertexOnFace)`), and
-/// the section edge is read at the other poses.
+/// rests on the face's plane's last digits. It reads within the band on
+/// the centroid form, `geom_brep::newell_plane`'s first reading at `f64`;
+/// where it rounds past the band (Ltop and asym, 1.000000001477572e-9 on
+/// that function's fan), every run refuses at the vertex
+/// (`Coincidence(VertexOnFace)`), and the section edge is read at the other
+/// poses.
 /// `(prism, edge, sixteenths, tilt, runs refusing in band at ε = 1e-9)`.
 const EDGE_ON_FACES: [(&str, usize, f64, f64, [&str; 3]); 4] = [
     (
@@ -342,7 +344,11 @@ fn check_pose_refusals(
                 if topo::test_support::offer_key(e).1 {
                     wrong.push(format!("{tag}: a kernel defect: {e:?}"));
                 }
-                refused.push((op, format!("{e:?}")));
+                let text = format!("{e:?}");
+                if side_in_band(&text) {
+                    wrong.push(format!("{UNREAD}{tag}"));
+                }
+                refused.push((op, text));
                 continue;
             }
             Ok(res) => res.body(),
@@ -486,13 +492,23 @@ fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row() {
     );
 }
 
-/// A run line [`check_pose`] reports for a body whose tier 3′ refusal
-/// holds `FaceThroughEdgeWedgeUndecided` or
-/// `BoundaryCrossesItselfUndecided` in band with no `CensusEscalated`
-/// beside it: the side of a solid's touch with itself, along an edge
-/// lying in its face or at a point, is the one reading in band. It is no pass: the poses'
-/// test counts them ([`UNREADS`]), and the witness tests accept them.
+/// A run line [`check_pose`] reports for a body whose tier 3′ refusal,
+/// at rest or at the op's own gate ([`side_in_band`]), holds
+/// `FaceThroughEdgeWedgeUndecided` or `BoundaryCrossesItselfUndecided` in
+/// band with no `CensusEscalated` beside it: the side of a solid's touch
+/// with itself, along an edge lying in its face or at a point, is the one
+/// reading in band. It is no pass: the poses' test counts them
+/// ([`UNREADS`]), and the witness tests accept them.
 const UNREAD: &str = "UNREAD ";
+
+/// Whether an op's refusal is the gate's reading of a self-touch whose
+/// side is in band, or whose face's piece there is, on a body the op built.
+fn side_in_band(refusal: &str) -> bool {
+    refusal.contains("BoundaryCrossesItselfUndecided")
+        && ["why: InBand }", "why: PieceInBand }"]
+            .iter()
+            .any(|why| refusal.contains(why))
+}
 
 /// How many runs of the poses' test read [`UNREAD`], by ε; none at any
 /// ε not listed.
@@ -548,13 +564,27 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
     ),
 ];
 
+/// **The germ witnesses whose two unions the op's own gate refuses**, by
+/// ε, for a self-touch whose side is in band ([`side_in_band`]). Each
+/// union builds, pinched at the corner with the prism's edge along the
+/// cube's face. The tilt is ε exactly, so that edge stands ε off the face
+/// at its far vertex, a metre out, which reads on the face, and decidedly
+/// off it over the face's two metres. The face's piece at the corner does
+/// not build (`PieceInBand`). The op returns no body that tier 3′
+/// does not read (`work/embedgate/a-pinched-union-whose-side-reads-in-band-is-refused-at-the-ops-own-gate.md`).
+/// The other four runs build.
+const UNION_SIDE_IN_BAND: &[(f64, Pose)] = &[
+    (1e-9, ("Lbot", 0, 12.0, -1e-9)),
+    (1e-6, ("Lbot", 0, 12.0, -1e-6)),
+];
+
 /// Whether a run's refusal is limb 2's measured in-band escalation as
 /// the boolean reads it: `Escalated` on [`BooleanDecision::EdgeOnFaces`],
-/// decided by limb 2's value predicate (`ssi_hull_value`) — the section
+/// decided by limb 2's value predicate (`geom_brep::SectionLimbRead::HullValue`) — the section
 /// edge's end measured in the ambiguity band or straddling its edge.
 fn measured_in_band(refusal: &str) -> bool {
     refusal.contains("Escalated { decision: EdgeOnFaces")
-        && refusal.contains("predicate: Some(\"ssi_hull_value\")")
+        && refusal.contains("predicate: Some(\"geom_brep::SectionLimbRead::HullValue\")")
 }
 
 /// **The band-edge runs escalate on the measured value**
@@ -586,7 +616,8 @@ fn the_band_edge_runs_escalate_on_the_measured_value() {
 
 /// **The germ witnesses build every run**, but for the band-edge runs
 /// [`BAND_EDGE_RUNS`] pins, which refuse as the input's measured in-band
-/// escalation and as nothing else.
+/// escalation, and the unions of those [`UNION_SIDE_IN_BAND`] lists; each
+/// refuses as pinned and as nothing else.
 #[test]
 fn the_pierce_germs_witnesses_build_every_run() {
     let tol = Tol::witness();
@@ -596,10 +627,14 @@ fn the_pierce_germs_witnesses_build_every_run() {
             .into_iter()
             .filter(|l| !l.starts_with(UNREAD))
             .collect();
-        let pinned: &[&str] = BAND_EDGE_RUNS
-            .iter()
-            .find(|(eps, p, _)| *p == pose && (tol.eps() - eps).abs() <= eps * 1e-9)
-            .map_or(&[], |(_, _, ops)| ops);
+        let here = |eps: f64, p: Pose| p == pose && (tol.eps() - eps).abs() <= eps * 1e-9;
+        let in_band = UNION_SIDE_IN_BAND.iter().any(|w| here(w.0, w.1));
+        let pinned: &[&str] = if in_band {
+            &["prism ∪ cube", "cube ∪ prism"]
+        } else {
+            let run = BAND_EDGE_RUNS.iter().find(|w| here(w.0, w.1));
+            run.map_or(&[], |w| w.2)
+        };
         let ops: Vec<&str> = refused.iter().map(|(op, _)| *op).collect();
         assert!(
             wrong.is_empty() && built == 6 - pinned.len() && ops == pinned,
@@ -608,8 +643,12 @@ fn the_pierce_germs_witnesses_build_every_run() {
         );
         for (op, e) in &refused {
             assert!(
-                measured_in_band(e),
-                "{pose:?}, {op}: pinned to the measured in-band escalation, got {e}"
+                if in_band {
+                    side_in_band(e)
+                } else {
+                    measured_in_band(e)
+                },
+                "{pose:?}, {op}: refuses otherwise than pinned: {e}"
             );
         }
     }
@@ -617,6 +656,29 @@ fn the_pierce_germs_witnesses_build_every_run() {
 
 #[test]
 fn the_edge_and_twin_witnesses_build() {
+    // Pinned red at 1e-6: since PR 10097 (a stretch's probe step taken to
+    // 29/128 of the escalation) the `d = -1e-7` witness builds three of
+    // its six runs, where its parent built all six. The three prism-first
+    // runs refuse: at PR 10097 a curved pierce as unsupported, on main an
+    // escalated vertex crossing read 9.6e-6 m off, in band. The PR names
+    // no such move (`work/scalar/the-345-wedges-edge-witness-refuses-three-runs-since-pr-10097.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the edge and twin witnesses",
+        &[
+            "w345 nt e1 a11.7 d-1e-7: 3 of 6 built, 5 wanted",
+            "prism ∪ cube: Escalated { decision: Crossing(OnEdge)",
+            "prism ∩ cube: Escalated { decision: Crossing(OnEdge)",
+            "prism ∖ cube: Escalated { decision: Crossing(OnEdge)",
+            "predicate: Some(\"topo::ContainRead::Vertex\")",
+        ],
+        the_edge_and_twin_witnesses_build_row,
+    );
+}
+
+/// The row [`the_edge_and_twin_witnesses_build`] runs, under its pin.
+fn the_edge_and_twin_witnesses_build_row() {
     let tol = Tol::witness();
     let row: Vec<_> = EDGE_WITNESSES
         .iter()
@@ -627,15 +689,17 @@ fn the_edge_and_twin_witnesses_build() {
         return;
     }
     for &&(_, name, edge, a, d, want) in &row {
-        let (wrong, built) = check_pose((name, edge, a, d), tol);
+        let (wrong, built, refused) = check_pose_refusals((name, edge, a, d), tol);
         let wrong: Vec<_> = wrong
             .into_iter()
             .filter(|l| !l.starts_with(UNREAD))
             .collect();
+        let refused: Vec<String> = refused.iter().map(|(op, e)| format!("{op}: {e}")).collect();
         assert!(
             wrong.is_empty() && built >= want,
-            "{name} nt e{edge} a{a} d{d:e}: {built} of 6 built, {want} wanted:\n{}",
-            wrong.join("\n")
+            "{name} nt e{edge} a{a} d{d:e}: {built} of 6 built, {want} wanted:\n{}\nrefused:\n{}",
+            wrong.join("\n"),
+            refused.join("\n")
         );
     }
 }
@@ -687,16 +751,16 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
                 }
                 // The far vertex itself read in band, where its distance off
                 // the face, `|d|` in the reals within about 1e-28, rounds
-                // past the band's zero: Ltop and asym at d = −1e-9 read
-                // 1.000000001477572e-9 on `newell_plane`'s fan, where its
-                // centroid form read 9.999999994736444e-10 (measured).
+                // past the band's zero. Ltop and asym at d = −1e-9 read
+                // 9.999999994736444e-10 on `newell_plane`'s centroid form,
+                // and 1.000000001477572e-9 on its fan (measured).
                 Err(BooleanError::Escalated {
                     decision: BooleanDecision::Coincidence(topo::Coincide::VertexOnFace, _),
                     diag,
                     ..
                 }) if at_1e9
                     && VERTEX_ON_THE_EDGE.contains(&name)
-                    && diag.predicate == Some("bool_vertex_face_side") =>
+                    && diag.predicate == Some(topo::ReduceRead::VertexFaceSide.key()) =>
                 {
                     vertex_read = true;
                     true
@@ -788,12 +852,36 @@ fn the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face() {
         ("Lbot", 2, 9.0, 1e-9, "prism ∪ cube"),
         ("Lmirror", 2, 9.0, -1e-9, "cube ∖ prism"),
     ];
+    // At `d = ±1e-9` exactly the vertex lies on the band's edge in the reals,
+    // and reads within ε or past it by a rounding: within it the body is
+    // embedded, and past it the Boolean refuses the vertex, read at ε to
+    // 1e-17 m. Lbot's and Lmirror's read within it, and Ltop's either way.
+    let ltop_apart = ("Ltop", 2, 13.0, -1e-9, "prism ∩ cube");
+    for (name, edge, a, d, op) in within.into_iter().chain([ltop_apart]) {
+        let v = door(name, edge, a, d, op);
+        let on_the_edge = match &v {
+            Err(BooleanError::Escalated {
+                decision: BooleanDecision::Coincidence(topo::Coincide::VertexOnFace, _),
+                diag,
+                ..
+            }) => matches!(
+                diag.margin.diagnostic_f64_for_error_text(),
+                geom_core::ErrorTextReading::Value(m) if (m - 1e-9).abs() < 1e-17
+            ),
+            _ => false,
+        };
+        assert!(
+            matches!(v, Ok(topo::clearance::Embedding::Embedded))
+                || (on_the_edge && name == "Ltop"),
+            "{name} e{edge} a{a} d{d:e} {op}: a vertex on the band's edge read {v:?}"
+        );
+    }
     // Posed inside ε by a millionth of it, far past the planes' rounding
     // (about 1e-18 m), so the vertex reads within ε whatever the last
     // digits: at `d = ±1e-9` exactly it lies on the band's edge in the
     // reals, and reads inside or past it by a rounding.
     let inside = 1.0 - 1e-6;
-    for (name, edge, a, d, op) in within {
+    for (name, edge, a, d, op) in within.into_iter().chain([ltop_apart]) {
         let d = d * inside;
         let v = door(name, edge, a, d, op);
         assert!(

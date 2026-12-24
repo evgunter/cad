@@ -177,7 +177,8 @@ and the pair budget, both named in the refusal.
   each benign;
 - a per-pair depth (`VertexAloneDepth`, 56), a cap on fineness: at 56 it
   changed a slow-set result,
-  `record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex`
+  `record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_embedded`
+  (a typed refusal then, and named for it)
   at 1e-6, refused on the cap before its typed refusal (its walk reaches
   a vertex-alone pair 76 splits deep first). A pair's split count is held
   near twice the cell depth floor (80) by that floor, so a cap sparing
@@ -222,3 +223,13 @@ Why the whole-body ask could not certify a slotted pyramid at the default
 and its 1e-12 leg is
 `work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md`. The fixture
 stays as it is: it is main's valid body.
+
+## An edge that ends close to its touch (2026-12-23)
+
+The same walk on a valid body, read by a probe on `embedgate/tangent-tie`
+at ε = 1e-9: the drum and the wedge of `record_ties::tangent_part`, the
+wedge's edge ending `h` from the touch on one side. The tie is granted where
+the rim is past the band off the line at that end (`h²/2`). At
+`h²/2 = 4e-8` (`h` = 0.28 mm) the question refuses `Uncertified`,
+`Departure`, at the touch, after 27 to 31 s of a debug build; at 1e-6
+(1.4 mm) it is `Embedded` in 0.6 s.

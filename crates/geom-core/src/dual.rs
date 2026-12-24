@@ -950,6 +950,30 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    /// The value `T`'s ([`Real::axis_foot`]); the derivative the plain
+    /// formulas' chain rule.
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> crate::AxisFoot<Self> {
+        let plain = crate::real::plain_axis_foot(at, by, o, k, r);
+        let value = |p: [Self; 3]| p.map(|x| x.value);
+        let posed = T::axis_foot(value(at), value(by), value(o), value(k), r.value);
+        crate::AxisFoot {
+            radial: core::array::from_fn(|i| Self {
+                value: posed.radial[i],
+                ..plain.radial[i]
+            }),
+            offset: Self {
+                value: posed.offset,
+                ..plain.offset
+            },
+        }
+    }
+
     /// The value `T`'s ([`Real::harmonic_belly`]); the derivative the
     /// plain formula's chain rule.
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
@@ -1051,6 +1075,29 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         Self {
             value: self.value.copysign(sign.value),
             deriv: self.value.copysign_kink(sign.value).apply(self.deriv),
+        }
+    }
+
+    /// `(meet_readings(a, b), a')`: the value channel is `T`'s meet, bit for
+    /// bit the plain-`T` run's (DUAL-DESIGN's opening), and the tangent is
+    /// `first`'s, poisoned where the met value is.
+    ///
+    /// **The two tangents are not met**, though `second`'s may be the
+    /// tighter. At some callers (the cosine arm of `props::closure`'s
+    /// `turn_arms`, the two belly readings) the readings are one real only
+    /// for a unit axis or a rotation's frame, so off that constraint their
+    /// derivatives need not agree. `first`'s is the derivative of what
+    /// `first` computes.
+    ///
+    /// `second` is built only where `T` meets.
+    fn meet_readings(first: Self, second: impl FnOnce() -> Self) -> Self {
+        let value = T::meet_readings(first.value, || second().value);
+        // The factor is zero, or poison where `value` is; subtracted, so a
+        // tangent of `-0.0` keeps its sign.
+        let taint = value.powi_zero_deriv_factor();
+        Self {
+            value,
+            deriv: first.deriv.map(|a| a - taint),
         }
     }
 
@@ -3055,6 +3102,10 @@ mod tests {
                 ("floor", |a, _, _| a.floor()),
                 ("copysign", |a, b, _| a.copysign(b)),
                 ("select_le_zero", |a, b, c| a.select_le_zero(b, c)),
+                // `a + b − b` holds `a`'s value, so the two never part.
+                ("meet_readings", |a, b, _| {
+                    Real::meet_readings(a, || a + b - b)
+                }),
                 ("powi(0)", |a, _, _| a.powi(0)),
                 ("powi(3)", |a, _, _| a.powi(3)),
                 ("powi(-2)", |a, _, _| a.powi(-2)),
@@ -3490,8 +3541,7 @@ mod tests {
         }
     }
 
-    /// **A dual over an enclosure squares a frame through its base
-    /// (DL1)**: at `Dual<Interval>`, over a box with a live tangent, each
+    /// **A dual over an enclosure squares a frame through its base**: at `Dual<Interval>`, over a box with a live tangent, each
     /// entry's value is `Interval::square_frame`'s bit for bit (the
     /// centered form, which differs from the plain squaring's value
     /// somewhere on this box), and its tangent is the plain squaring's
@@ -3556,6 +3606,68 @@ mod tests {
             .any(|d| crate::test_support::RawEnds::lo(d.deriv).abs() > 1e-3);
         assert!(tangent_lives, "the frame's tangent is not zero");
     }
+
+    /// **A dual over an enclosure meets two readings through its base**:
+    /// `x³ − x` over a box, `x` with a live tangent, read as
+    /// `(x − 1)·x·(x + 1)` and as `x³ − x`. The value is `Interval`'s meet,
+    /// bounds and decoration, narrower than either reading; the tangent is
+    /// the first reading's, which is not the second's, whichever is first.
+    /// At `Dual64` the first reading answers alone, a tangent of `−0.0` with
+    /// its sign, and the second is never built. Red where the dual keeps the
+    /// first reading's value, or answers another tangent.
+    #[test]
+    fn a_dual_over_an_enclosure_meets_two_readings_through_its_base() {
+        use crate::test_support::RawEnds;
+        fn factored<T: Real>(x: T) -> T {
+            (x - T::one()) * x * (x + T::one())
+        }
+        fn expanded<T: Real>(x: T) -> T {
+            x.powi(3) - x
+        }
+        let words = |x: Interval| {
+            let (lo, hi) = (RawEnds::lo(x).to_bits(), RawEnds::hi(x).to_bits());
+            (lo, hi, format!("{:?}", x.decoration()))
+        };
+        let width = |x: Interval| RawEnds::hi(x) - RawEnds::lo(x);
+        let boxed = Interval::from_bounds(0.45, 0.65);
+        let x = Dual::new(boxed, Interval::from_f64(0.7));
+        let (f, e) = (factored(x), expanded(x));
+        assert_ne!(words(f.deriv), words(e.deriv), "the two tangents part");
+        let base = Interval::meet_readings(factored(boxed), || expanded(boxed));
+        assert!(width(base) < width(f.value).min(width(e.value)));
+        for (first, second) in [(f, e), (e, f)] {
+            let met = Real::meet_readings(first, || second);
+            assert_eq!(words(met.value), words(base), "the value is the base's");
+            assert_eq!(
+                words(met.deriv),
+                words(first.deriv),
+                "the tangent is first's"
+            );
+        }
+        for tangent in [0.7, -0.0] {
+            let at = Dual::new(0.5, tangent);
+            let point = Real::meet_readings(at, || panic!("a point meets nothing"));
+            assert_eq!(
+                (point.value.to_bits(), point.deriv.to_bits()),
+                (at.value.to_bits(), at.deriv.to_bits())
+            );
+        }
+    }
+
+    /// **A meet that poisons its value poisons its tangent**: a certified
+    /// first reading with a clean tangent met with an uncertified second
+    /// answers NaI (`Interval::meet_readings`), and the tangent beside it is
+    /// no certified enclosure either. Red where the first reading's tangent
+    /// is handed on clean.
+    #[test]
+    fn a_meet_with_a_poisoned_reading_poisons_the_tangent_too() {
+        let clean = Dual::new(Interval::from_bounds(0.25, 0.5), Interval::from_f64(0.7));
+        let nai = Dual::constant(Interval::from_f64(f64::NAN));
+        let met = Real::meet_readings(clean, || nai);
+        assert!(met.value.is_poison(), "{met:?}");
+        assert!(met.deriv.is_poison(), "{met:?}");
+    }
+
     /// One box squared at `Dual<Interval>` against `Interval`'s door, the
     /// tangent `[0.7, 0.1, −0.2]` on `w` and `[−0.3, 0.5, 0.4]` on `u`:
     /// the entries whose value is not the door's bit for bit or whose

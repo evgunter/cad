@@ -13,7 +13,7 @@ use profile::RawLoop;
 use profile::{Profile, ProfileLoop, SketchPlane, ValidatedProfile, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
-use topo::{Body, BooleanResult};
+use topo::{AtRestBody, BooleanResult};
 
 pub use sweep::test_support::finished;
 
@@ -51,7 +51,7 @@ pub fn axis_y() -> RevolveAxis<f64> {
 /// product pinned on constructed meshes
 /// (`export::degenerate_mesh_is_refused_typed`,
 /// `review_m2_pr7::coarse_cone_apex_fan_refuses_typed`).
-pub fn acceptance_bodies() -> Vec<(&'static str, Body<f64>, f64)> {
+pub fn acceptance_bodies() -> Vec<(&'static str, AtRestBody<f64>, f64)> {
     // ONE split, both halves kept: `tiltedcut` extrudes a cylinder and
     // splits it, returning both sides of that single computation.
     // Calling it once per half ran the whole extrude+split twice and
@@ -88,7 +88,7 @@ pub fn acceptance_bodies() -> Vec<(&'static str, Body<f64>, f64)> {
 /// M5 shape (i): a cylinder split by a tilted plane through the
 /// mid-height axis point (exact `Ellipse` section carriers; the walls
 /// tessellate through the PR 11 chart lane).
-pub fn tiltedcut() -> (Body<f64>, Body<f64>) {
+pub fn tiltedcut() -> (AtRestBody<f64>, AtRestBody<f64>) {
     use topo::splitting::{SplitPart, split};
     let lp = bulge_loop(vec![
         (Point2::new(-1.0, 0.0), 1.0),
@@ -115,13 +115,13 @@ pub fn tiltedcut() -> (Body<f64>, Body<f64>) {
     let (SplitPart::Body(above), SplitPart::Body(below)) = (&result.above, &result.below) else {
         panic!("both sides carry material");
     };
-    (Body::clone(above), Body::clone(below))
+    (AtRestBody::clone(above), AtRestBody::clone(below))
 }
 
 /// M5 shape (ii): cylinder boss ∪ plate — the boss's three 120° wall
 /// arcs pierce the plate's top face; the seam is three exact circle
 /// arcs shared between the protruding walls and the ringed top face.
-pub fn boss_plate() -> Body<f64> {
+pub fn boss_plate() -> AtRestBody<f64> {
     let plate_loop = ProfileLoop::polygon([
         Point2::new(0.0, 0.0),
         Point2::new(4.0, 0.0),
@@ -162,14 +162,14 @@ pub fn boss_plate() -> Body<f64> {
     let boss = finished("the boss", boss, Tol::witness());
     let out = topo::union(&plate, &boss, Tol::witness()).unwrap();
     match out {
-        BooleanResult::Body(bb) => bb.body.into_body(),
+        BooleanResult::Body(bb) => bb.body,
         other => panic!("the boss union yields a body, got {other:?}"),
     }
 }
 
 /// A (counter-hole variant) × Z, the issue-#93 acceptance body: four
 /// boundary vertices on one carrier line with one of them 1 ulp off it.
-pub fn az_intersect() -> Body<f64> {
+pub fn az_intersect() -> AtRestBody<f64> {
     let xy = |z: f64| SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(0.0, 0.0, z)));
     let a_outline = ProfileLoop::polygon([
         Point2::new(0.0, 0.0),
@@ -229,12 +229,12 @@ pub fn az_intersect() -> Body<f64> {
     let a = finished("prism A", a, Tol::witness());
     let z = finished("prism Z", z, Tol::witness());
     match topo::intersect(&a, &z, Tol::witness()) {
-        Ok(BooleanResult::Body(bb)) => bb.body.into_body(),
+        Ok(BooleanResult::Body(bb)) => bb.body,
         other => panic!("A×Z intersect did not produce a body ({other:?})"),
     }
 }
 
-pub fn l_prism() -> Body<f64> {
+pub fn l_prism() -> AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(0.0, 0.0),
         Point2::new(2.0, 0.0),
@@ -253,12 +253,11 @@ pub fn l_prism() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// 4×4 square with a centered circular hole (two-vertex closed
 /// carrier), genus 1.
-pub fn holed_prism() -> Body<f64> {
+pub fn holed_prism() -> AtRestBody<f64> {
     let outer = ProfileLoop::polygon([
         Point2::new(-2.0, -2.0),
         Point2::new(2.0, -2.0),
@@ -279,10 +278,9 @@ pub fn holed_prism() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
-pub fn ball() -> Body<f64> {
+pub fn ball() -> AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(0.0, -1.0), 1.0),
         (Point2::new(0.0, 1.0), 0.0),
@@ -295,10 +293,9 @@ pub fn ball() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
-pub fn cone() -> Body<f64> {
+pub fn cone() -> AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(0.0, 0.0),
         Point2::new(1.0, 0.0),
@@ -312,10 +309,9 @@ pub fn cone() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
-pub fn washer() -> Body<f64> {
+pub fn washer() -> AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(1.0, 0.0),
         Point2::new(2.0, 0.0),
@@ -330,10 +326,9 @@ pub fn washer() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
-pub fn donut() -> Body<f64> {
+pub fn donut() -> AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(2.0, -0.5), 1.0),
         (Point2::new(2.0, 0.5), 1.0),
@@ -346,13 +341,12 @@ pub fn donut() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// The football with conical ends: the lemon band `|v| ≤ 0.8` of the
 /// circle of radius 1 centred half a unit across the axis, its ends
 /// joined to the axis at `y = ±1.2` and closed along it.
-pub fn football() -> Body<f64> {
+pub fn football() -> AtRestBody<f64> {
     let (half, major) = (0.8_f64, -0.5);
     let (rho, z) = (major + half.cos(), half.sin());
     let lp = bulge_loop(vec![
@@ -369,13 +363,12 @@ pub fn football() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// The football: the arc of the circle of radius 1 centred half a unit
 /// across the axis, from one of its axis points to the other, closed
 /// along the axis, so both of the lemon's apexes are vertices.
-pub fn lemon() -> Body<f64> {
+pub fn lemon() -> AtRestBody<f64> {
     let h = 0.75_f64.sqrt();
     let lp = bulge_loop(vec![
         (Point2::new(0.0, -h), (core::f64::consts::PI / 6.0).tan()),
@@ -389,10 +382,9 @@ pub fn lemon() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
-pub fn wedge() -> Body<f64> {
+pub fn wedge() -> AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(1.0, 0.0),
         Point2::new(2.0, 0.0),
@@ -407,5 +399,4 @@ pub fn wedge() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }

@@ -338,9 +338,14 @@ fn flip_boundary_slivers(triangles: &mut [[PatchVertex; 3]], shared: &[Point3<f6
     }
 }
 
-/// The K funnel name [`chart_frame`] decides a planar face's normal and
-/// in-plane axis under.
-const CHART_FRAME: &str = "tess_chart_frame";
+geom_core::decisions! {
+    /// What a planar face's chart decides.
+    pub enum PlanarRead {
+        /// A face's normal and in-plane axis have lengths
+        /// ([`chart_frame`]).
+        ChartFrame,
+    }
+}
 
 /// The boundary-derived chart of a planar face: anchor, in-plane axes,
 /// and the far point `u` was built from.
@@ -393,15 +398,15 @@ impl ChartFrame {
 ///
 /// The Newell cross-sum is the cyclic sum translated to the walk's first
 /// point, in a fixed left-to-right evaluation order (D9), where
-/// `geom_brep::newell_plane` meets a Kahan-crossed fan about the first
-/// vertex with the cyclic sum about the centroid (module docs: the
+/// `geom_brep::newell_plane` meets the cyclic sum about the centroid with
+/// a Kahan-crossed fan about the first vertex (module docs: the
 /// coordinate floor argument); certification is deliberately absent —
 /// tessellation does not re-validate (crate docs), and the in-plane
 /// axis is this lane's own extent-aligned composition, not the
 /// reference a `newell_plane` caller passes.
 ///
 /// The triple is [`RigidMotion::gram_schmidt`]'s, under the run's
-/// `band` and [`CHART_FRAME`]: the normal is the kept axis and `u` the
+/// `band` and [`PlanarRead::ChartFrame`]: the normal is the kept axis and `u` the
 /// far point's residual perpendicular to it. The normal's length is
 /// decided on the Newell sum over the loop's extent — twice its area
 /// over its farthest reach, a width — because the band is a length
@@ -453,7 +458,7 @@ fn chart_frame(
         }
     }
     let width = normal_sum / far_d2.sqrt();
-    let motion = RigidMotion::gram_schmidt(origin, width, far, CHART_FRAME, band)?;
+    let motion = RigidMotion::gram_schmidt(origin, width, far, PlanarRead::ChartFrame, band)?;
     Ok(ChartFrame {
         origin,
         u_ref: motion.v().get(),

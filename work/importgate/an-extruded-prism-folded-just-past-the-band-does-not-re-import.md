@@ -1,0 +1,48 @@
+---
+id: an-extruded-prism-folded-just-past-the-band-does-not-re-import
+kind: issue
+title: An extruded prism whose top is folded a few ε past the band refuses on re-import, at VertexBuilt or EdgeOnDescription
+status: open
+opened: 2026-12-23
+priority: P2
+cost: M
+---
+
+Found by the review of PR 10209 (2026-12-23), at its merge base
+`4008f4f284` and at its head alike. Against DESIGN `[tolerance.boundary]`: "a
+file the kernel exports from a finished body imports, at the tolerance the
+body was built at".
+
+The body is a prism 2 m long and 1 m deep, extruded from a pentagon, its top
+two planes that meet along a ridge at mid length, lifted by the height below
+over each 1 m half. Built, exported and imported at ε = 1e-9:
+
+| lift | outcome |
+|---|---|
+| 0.8 to 4.9 ε | the profile door refuses to build it |
+| 6 ε | builds and exports; import refuses at `VertexBuilt` |
+| 20 ε | builds and exports; import refuses at `EdgeOnDescription` |
+| 100 ε | imports |
+
+The probe is `p4_a_native_crease_round_trips_whole` in
+`review/PR-10209/probes.patch`, on branch
+`importgate/review-one-record-sets`.
+
+The same shape built at ε = 1e-10 and read at 1e-9, by the distance `g` of
+each top off the other's plane:
+
+| `g` | outcome at PR 10209 |
+|---|---|
+| 1.1 to 4 ε | refuses: undecided whether the two are one record |
+| 5 to 8.9 ε | refuses at the edge's certification, its crossing angle undecided |
+| 9.0 to 9.98 ε | imports, of the exact volume, and re-exports |
+| 10.02 to 12 ε | refuses at `VertexBuilt` |
+| 40 ε | refuses at `EdgeOnDescription` |
+
+## What to find out
+
+No cause is established. A guess: the section of two planes that nearly
+coincide is ill-placed along them by the printed digits over the fold, so
+the ridge rebuilt from the two planes stands off the printed ridge by more
+than the file's band. The certification rows of the second table are
+`an-imported-crease-chosen-over-its-faces-run-refuses-at-certification-over-the-edges-own-extent`.

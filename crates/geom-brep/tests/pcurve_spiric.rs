@@ -786,11 +786,11 @@ fn a_chart_with_a_datum_apart_is_read_off_before_its_ladder() {
         got.as_ref().err().and_then(geom_brep::IncidenceRead::of),
         Some(geom_brep::IncidenceRead::Undecided(
             geom_core::Indeterminate {
-                predicate: Some("pcurve_torus_chart_incident"),
+                predicate: Some(read),
                 ..
             }
-        ))
-    ) {
+        )) if read == geom_brep::ChartIncidence::Torus.key())
+    {
         wrong.push(format!(
             "control: the mirror with only its major radius in band escalates on the read: {got:?}"
         ));
