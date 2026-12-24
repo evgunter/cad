@@ -50,8 +50,9 @@ Computes / distinct curves:
 | `accel_spans`, `f64` | 1 / 1 | 1 / 1 | 0 | 0 |
 | all | 53 / 29 | 25 / 25 | 45 / 21 | 17 / 17 |
 
-**The `f64` repeats were gone already**: the edges that the certificate's
-branch no longer proves again took them. **Every repeat left had one
+**The `f64` repeats were gone already** on that branch. It proves fewer
+edges again, which is the likely cause; which of its changes took them was
+not traced. **Every repeat left had one
 door**, `quad_lane::certified_edge`, which reads a face's loop edge at
 `Interval`. Four spline edges, each on two faces, each face read twice
 (check 6's side, `material_sign`, and the volume, `cut_face_lane`): four
