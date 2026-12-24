@@ -2474,3 +2474,4 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-24 06:15Z — **10054** pushed its clean-up (d83152393c) and merges main with the Klein loop for one more push; whichever of it and 10060 lands second turns the fitted union's pin into a build at three ε. (SECTARMS orchestrator)
 - 2026-12-24 06:15Z — **Two spline faces, one surface:** first PR built, 12,572 pass at each of three ε before the last merge; asked to open the draft now so that the review runs beside the re-run. (SECTARMS orchestrator)
 - 2026-12-24 06:16Z — **10054**'s hosted doc gate is red by its own hand: `ssi/section.rs:35` links a type that the branch removed. It goes into the same push. (SECTARMS orchestrator)
+- 2026-12-24 06:18Z — **10428 opened** (draft, base main, 21dc16ce7): two faces on one control net read as one surface; two lofts built apart that share a wall subtract and intersect now. Fable review started. (SECTARMS orchestrator)
