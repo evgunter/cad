@@ -73,9 +73,10 @@
 //! plane may be an identity over a box of any width, and there the tier is
 //! asked of the form itself, at a free point of it ([`Identity`]), and not
 //! of its bound: once for an analytic pair's edge, once for each knot span
-//! of a row. A piece whose two ends straddle the band read alone is not
-//! halved ([`straddles_at_its_ends`]): what is wide there is the
-//! parameters' box, and no cut of the edge narrows it.
+//! of a row. A piece whose two ends straddle the band read alone, and whose
+//! sine has a class at no node, is not halved ([`unread_throughout`]):
+//! what is wide there is the parameters' box, and no cut of the edge
+//! narrows it.
 
 use std::borrow::Cow;
 

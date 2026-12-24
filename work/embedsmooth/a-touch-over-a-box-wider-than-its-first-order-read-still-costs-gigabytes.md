@@ -55,7 +55,7 @@ Done when the table's last two rows finish within the memory of the others, with
 
 - **The reader asks the form, once.** Where a first cut's bound does not decide on its number or its first-order enclosure, the sine's numerator is asked at a free point: along a line or a conic between two analytic faces one form for the whole edge (`AlongFaces::sine_numerator`), along a row each knot span's own. A row's height over a plane and an end's lower orders are asked the same way.
 - **A hull bound asks the tier for no proof** (`Decide::hull_bound_within`).
-- **A piece whose two ends each straddle the band is not halved** (`straddles_at_its_ends`): what is wide there is the box.
+- **A piece is not halved where the box alone is what is wide** (`unread_throughout`): both its ends straddle the band and no node of its sine has a class.
 - **A halving averages.** It took differences, which doubled the coefficients' widths at every level, so a half was wider than its whole.
 
 One edge at `Sym<Interval>`, default ε, everything at opt-level 0, address space capped at 5 GB. "Before" is main after PR 10178, measured on it or on this tree with the old reading switched back on; the row's fixture up to 1e-6 is the table above.
