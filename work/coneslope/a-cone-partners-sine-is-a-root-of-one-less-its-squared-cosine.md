@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-11
 priority: P3
 cost: E
+rides_with: the-cone-stores-its-slope
 ---
 
 Found by `oneround/sine-pose`'s sweep for a sine formed as `√(1 − c²)`, which loses digits as `c` nears 1: `√(1 − (1 − η)²)` is `√(2η)` known only to about `√u` absolutely when `c` itself is rounded.

@@ -4382,7 +4382,7 @@ fn net_fidelity<T: Real>(net: &NurbsCurve3<T>, twin_net: &NurbsCurve3<T>) -> T {
 pub(crate) enum Offset {
     /// A certified upper bound on it over the edge's interval, and the
     /// stop that ended limb 2's rounds there.
-    Bound(f64, crate::HullStop),
+    Bound(f64, crate::BoundStop),
     /// A certified lower bound on it at a break of the composite inside
     /// the edge's interval, past the band's zero, and the upper bound
     /// over the interval read on the same parts.
@@ -4497,7 +4497,7 @@ pub(crate) fn offset_cleared<T: Decide>(
         return Ok(None);
     }
     Ok(Some(OffsetRead {
-        offset: Offset::Bound(round.sup, crate::HullStop::Cleared),
+        offset: Offset::Bound(round.sup, crate::BoundStop::Cleared),
         size,
         uncleared: Vec::new(),
     }))
