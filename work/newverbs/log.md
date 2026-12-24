@@ -381,3 +381,8 @@ Nothing dispatched.
   if the font's character map gives it to any character that ought to show.
   Both rules ran over 434 fonts and 2,692 strings and differ on 259, all of
   them letters typed as their parts, and right in the five looked at.
+- 2026-12-24 — **The font reader is ready to merge** (PR 10295 at
+  `fd9cca2917`), once its gate is green. I read the new rule: a blank glyph
+  refuses if the font's character map gives it to a character that should
+  show. Of 434 fonts one answers differently for it, EBGaramond08-Italic,
+  which now refuses 14 characters that it drew wrongly.
