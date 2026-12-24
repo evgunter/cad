@@ -500,7 +500,8 @@ pub(super) struct Parted {
 /// records that decided the line in the face ([`line_backing`]); a record of a joined end is its
 /// kept vertex's, a record of the edge, or of an end it divides, is held
 /// by the twin too, and any other record naming a face the parting rode
-/// in and did not divide is read again on it ([`reread_on_parted`]). Each
+/// in, on one it divided only a line edge's, is read again on it
+/// ([`reread_on_parted`]). Each
 /// cell it mints is written into the op's read-back `read_back`
 /// ([`ReadBack::minted_edge`], [`ReadBack::minted_face`]), which reads it
 /// as the cell it was minted from from then on.
@@ -793,14 +794,11 @@ where
         }
     }
     let mut kept = ContactRecords::default();
-    // A face a parting rode in and did not divide holds the parted edge,
-    // its twin and their ends on its boundary now. The records naming it
-    // are read again there, beside the parting's own cells.
-    let rode: BTreeSet<FaceKey> = parted
-        .iter()
-        .filter(|p| p.divided.is_none())
-        .map(|p| p.face)
-        .collect();
+    // A face a parting rode in holds the parted edge, its twin and their
+    // ends on its boundary now, and is two faces where it was divided. The
+    // records naming it are read again there, beside the parting's own
+    // cells.
+    let rode: BTreeSet<FaceKey> = parted.iter().map(|p| p.face).collect();
     let mut reread: Vec<(Contact, usize)> = Vec::new();
     for (index, row) in records.rows().iter().enumerate() {
         let [x, y] = row.record.cells();
@@ -824,10 +822,17 @@ where
             continue;
         }
         // A face the parting divided holds a record's cell on one of its
-        // pieces, which nothing here reads.
-        if let Some(&face) = divided_faces
-            .iter()
-            .find(|&&f| cells.contains(&Cell::Face(f)))
+        // pieces. A line edge in it is read again on each, as on a face
+        // the parting rode; nothing here reads any other cell on them.
+        let on_pieces = matches!(
+            cells,
+            [Cell::Edge(e), Cell::Face(_)] if crate::census::edge_is_line(body, e)
+                && !twins.iter().any(|&(of, ..)| of == Cell::Edge(e))
+        );
+        if !on_pieces
+            && let Some(&face) = divided_faces
+                .iter()
+                .find(|&&f| cells.contains(&Cell::Face(f)))
         {
             let edge = parted
                 .iter()
@@ -974,10 +979,11 @@ fn line_backing(
 }
 
 /// **The records naming a face a parting rode in, read again after it**
-/// (`[topology.records]`'s carry): the face is divided into itself and
-/// the cells the partings put on its boundary (each parted edge, its
-/// twin, their ends and the ends' copies), every other cell kept, and
-/// each record lands on every pair of images whose interiors meet. A
+/// (`[topology.records]`'s carry): the face is divided into itself, the
+/// pieces the partings divided off it, and the cells they put on its
+/// boundary (each parted edge, its twin, their ends and the ends'
+/// copies), every other cell kept, and each record lands on every pair of
+/// images whose interiors meet. A
 /// vertex resting on the face at the point of a parted end lands on that
 /// end, the vertex pair. Each landing is returned with its record's
 /// index in `rows`.
@@ -999,11 +1005,20 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
     if rows.is_empty() {
         return Ok(Vec::new());
     }
-    let mut divisions: BTreeMap<FaceKey, BTreeSet<Cell>> = BTreeMap::new();
-    for p in parted.iter().filter(|p| p.divided.is_none()) {
+    let mut divisions: BTreeMap<FaceKey, (Vec<FaceKey>, BTreeSet<Cell>)> = BTreeMap::new();
+    // The face as it came to the partings, by each piece divided off it,
+    // which a later parting may ride in.
+    let mut whole: BTreeMap<FaceKey, FaceKey> = BTreeMap::new();
+    for p in parted {
+        let face = whole.get(&p.face).copied().unwrap_or(p.face);
         let (start, end) = p.ends;
         let copies = p.copies.iter().map(|&(copy, _)| Cell::Vertex(copy));
-        divisions.entry(p.face).or_default().extend(
+        let (pieces, minted) = divisions.entry(face).or_default();
+        if let Some(divided) = p.divided {
+            whole.insert(divided, face);
+            pieces.push(divided);
+        }
+        minted.extend(
             [
                 Cell::Edge(p.kept),
                 Cell::Edge(p.minted),
@@ -1015,9 +1030,12 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
         );
     }
     let mut lineage = crate::Lineage::new();
-    for (face, minted) in divisions {
+    for (face, (pieces, minted)) in divisions {
         let division = crate::lineage::Division {
-            pieces: vec![Cell::Face(face)],
+            pieces: core::iter::once(face)
+                .chain(pieces)
+                .map(Cell::Face)
+                .collect(),
             minted: minted.into_iter().collect(),
             removed: Vec::new(),
         };
@@ -1782,8 +1800,9 @@ struct Held {
 /// the edge's ends lie on it, by structure, by a vertex-on-face record,
 /// by a vertex-vertex record with a vertex of its loops, or by a
 /// vertex-on-edge record on an edge of its loops (a curved face carries
-/// no edge-on-face record, so an edge whose ends rest on its boundary is
-/// named by those alone); an edge-on-face record names the pair; or a
+/// no edge-on-face record of a curved edge, so one whose ends rest on its
+/// boundary is named by those alone); an edge-on-face record names the
+/// pair; or a
 /// record names a crossing of the edge with the face's loops, an
 /// edge-edge record with an edge of them or a vertex-on-edge record of a
 /// vertex of them on the edge. A closed edge is asked as an open one is:
