@@ -11607,9 +11607,10 @@ mod exact_enclosure_rows {
             }
         }
         // Every needle is built planar at every ε: its long faces' normals
-        // are read crossed at each fan triangle's vertex opposite its
-        // longest edge (`geom_brep::newell_plane`), where a cross of two
-        // long sides would round past the band.
+        // are read about the centroid and, where that plane is refused,
+        // crossed at each fan triangle's vertex opposite its longest edge
+        // (`geom_brep::newell_plane`), where a cross of two long sides would
+        // round past the band.
         assert_eq!(read, 48, "{read} of 48 readings taken at ε {e:e}");
     }
 }

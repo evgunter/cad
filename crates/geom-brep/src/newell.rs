@@ -46,17 +46,19 @@
 //! in general, the centroid form on some strips with vertices along their
 //! long sides. So at an enclosure the two are met, component by component
 //! ([`geom_core::Real::meet_readings`]: their intersection, never looser
-//! than either; a disjoint meet is a defect and fails loud). At a point
-//! scalar the meet is the fan alone, so where the fan's plane is refused
-//! the centroid form's plane is certified instead: each certification
-//! measures the plane it returns, so either is sound.
+//! than either; a disjoint meet is a defect and fails loud). **The centroid
+//! form is met first**: a symbolic meet keeps the first reading's
+//! expression, and the centroid form's is a plain sum, off which a zero is
+//! proved, where the fan's is a tree of selects. At a point scalar the meet
+//! is the centroid form alone, so where its plane is refused the fan's is
+//! certified instead: each certification measures the plane it returns, so
+//! either is sound.
 //!
 //! **What certifies still depends on the loop's start vertex** at fine ε
 //! on thin strips, since the fan's triangles are its start's. Over random
 //! planar strips `10.5ε` to `100ε` across with up to two extra vertices on
 //! the long sides, turned, at `f64` from every start (18,172 loops), the
-//! fan alone refuses 226 at ε = `1e-9` and the met-then-fallen-back plane
-//! 108, none at `1e-6`; at `1e-12` nearly every such strip is past what
+//! fan alone refuses 226 at ε = `1e-9` and the two in turn 108, none at `1e-6`; at `1e-12` nearly every such strip is past what
 //! `f64` holds by either form (measured 2026-12-22).
 //!
 //! The plane's origin is the centroid `c = (Σ pᵢ)/n` (on the plane
@@ -216,11 +218,12 @@ fn vector_area<T: Decide>(a: Point3<T>, b: Point3<T>, c: Point3<T>) -> Vec3<T> {
 /// band.
 ///
 /// Evaluation order (fixed, D9): centroid as the left-to-right sum of
-/// the points' coordinates divided by n; the cross-sum about the first
-/// vertex, left-to-right over the consecutive pairs of the rest (the
-/// terms holding the first vertex are zero), each term the fan triangle's
-/// vector area crossed at its vertex opposite its longest edge
-/// ([`vector_area`]); normalize; residuals in vertex order.
+/// the points' coordinates divided by n; the cyclic cross-sum about it,
+/// left-to-right; the cross-sum about the first vertex, left-to-right over
+/// the consecutive pairs of the rest (the terms holding the first vertex
+/// are zero), each term the fan triangle's vector area crossed at its
+/// vertex opposite its longest edge ([`vector_area`]); their meet;
+/// normalize; residuals in vertex order.
 ///
 /// # Errors
 ///
@@ -243,18 +246,20 @@ pub fn newell_plane<T: Decide>(
     let centroid = Point3::origin() + sum / n;
     let (fan, cyclic) = (fan_sum(points), cyclic_sum(points, centroid));
     // The two readings met, component by component: at an enclosure their
-    // intersection, never looser than either; at a point the fan alone.
+    // intersection, never looser than either; at a point the centroid form
+    // alone. The centroid form is first because a symbolic meet keeps the
+    // first reading's expression, and no zero is proved off the fan's selects.
     let met = Vec3::new(
-        T::meet_readings(fan.x, || cyclic.x),
-        T::meet_readings(fan.y, || cyclic.y),
-        T::meet_readings(fan.z, || cyclic.z),
+        T::meet_readings(cyclic.x, || fan.x),
+        T::meet_readings(cyclic.y, || fan.y),
+        T::meet_readings(cyclic.z, || fan.z),
     );
-    // Certify the met plane; where it is refused, the centroid form's
-    // (at a point, the other spelling's rounding). Each certification
+    // Certify the met plane; where it is refused, the fan's (at a point,
+    // the other spelling's rounding). Each certification
     // measures the plane it returns, so either is sound; the met plane's
     // refusal is the one answered when both are refused.
     certified(points, centroid, met, u_ref, band)
-        .or_else(|refusal| certified(points, centroid, cyclic, u_ref, band).map_err(|_| refusal))
+        .or_else(|refusal| certified(points, centroid, fan, u_ref, band).map_err(|_| refusal))
 }
 
 /// **The fan sum about the first vertex** (module docs): twice the loop's
@@ -475,7 +480,7 @@ mod tests {
     }
 
     /// **A strip the Kahan fan refuses is certified on the centroid form**
-    /// ([`newell_plane`]'s second reading): two planar strips at `f64` whose
+    /// ([`newell_plane`]'s first reading at a point): two planar strips at `f64` whose
     /// Kahan fan, from the start given, rounds a vertex past the band at
     /// ε = `1e-9`, where the centroid form's plane holds every vertex. One
     /// is a hexagon `3` long and `10.5ε` across, turned as
@@ -483,8 +488,8 @@ mod tests {
     /// from its vertex 3 (the fan's residual `1.33ε`, the centroid form's
     /// `0.43ε`, measured); the other a heptagon `3.73` long and `18.6ε`
     /// across, from its vertex 3, found by a random search over such strips.
-    /// The row asserts the fan alone refuses each, so it reads the fallback.
-    /// Red if a refused met plane is the answer, the centroid form not asked.
+    /// The row asserts the fan alone refuses each. Red if the fan is the only
+    /// reading asked at a point.
     #[test]
     fn a_strip_the_kahan_fan_refuses_is_certified_on_the_centroid_form() {
         let w = 10.5e-9;
@@ -531,6 +536,80 @@ mod tests {
                 "{what}: certified on the centroid form"
             );
         }
+    }
+
+    /// **A needle the centroid form refuses is certified on the fan**
+    /// ([`newell_plane`]'s second reading at a point): the needle of
+    /// [`a_needles_normal_is_read_tight_at_the_interval_lane`], turned, at
+    /// `f64` and ε = `1e-12`, from a base vertex and from the apex. The
+    /// centroid form's plane is refused, which the row asserts, and the fan's
+    /// normal stands `9.0e-8` rad off the exact one (measured). Red if a
+    /// refused centroid plane is the answer, the fan not asked.
+    #[test]
+    fn a_needle_the_centroid_form_refuses_is_certified_on_the_fan() {
+        let s = 1e-10;
+        let band = Band::linear_at(Tol::witness(), 1e-12).unwrap();
+        let [b0, b1, apex] = [[0.5, -s, 0.0], [0.5, s, 0.0], [0.0, 0.0, 1.0]].map(turned);
+        let exact = turned([2.0, 0.0, 1.0]) - Point3::origin();
+        for (order, pts) in [
+            ("base first", [b0, b1, apex]),
+            ("apex first", [apex, b0, b1]),
+        ] {
+            let centroid = centroid_of(&pts);
+            assert!(
+                certified(&pts, centroid, cyclic_sum(&pts, centroid), b1 - b0, band).is_err(),
+                "{order}: the centroid form alone refuses it"
+            );
+            let Surface::Plane { frame } = newell_plane(&pts, b1 - b0, band).unwrap() else {
+                panic!("a plane")
+            };
+            let off = frame.axis().cross(exact).norm() / exact.norm();
+            assert!(off < 1e-7, "{order}: the normal stands {off:e} rad off");
+        }
+    }
+
+    /// **At the symbolic scalar a chart is read off the centroid form's
+    /// expression**: a flat quadrilateral, one corner's `x` a parameter over
+    /// `±1e-3`, its loop started at each corner and charted along its first
+    /// side. A point half an `ε` off a line of the plane is read within ε of
+    /// it in that chart, from every start, though the chart moves with the
+    /// parameter and the enclosure alone is far wider. Red if the fan is met
+    /// first: a symbolic meet keeps the first reading's expression, and no
+    /// zero is proved off the fan's selects.
+    #[test]
+    fn a_symbolic_chart_is_read_off_the_centroid_form() {
+        use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+        use geom_core::{Interval, Real as _, Sym};
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let ((), _) = with_session(budget, || {
+            let symbol = ParamSymbol::new(test_utils::symbol_id("newell_centroid_first"));
+            let g = Sym::param_over(symbol, Interval::from_bounds(-1e-3, 1e-3), -1e-3, 1e-3);
+            let at = |(x, y): (f64, f64)| {
+                Point3::new(Sym::from_f64(x), Sym::from_f64(y), Sym::from_f64(0.0))
+            };
+            let y = 1.0 + 0.5 * band().zero();
+            let mut corners = [(0.5, y), (5.0, 1.0045), (5.0, 2.0), (-4.0, 1.0045)].map(at);
+            corners[2].x = corners[2].x + g;
+            for start in 0..4 {
+                let pts: Vec<_> = (0..4).map(|i| corners[(start + i) % 4]).collect();
+                let plane = newell_plane(&pts, pts[1] - pts[0], band()).unwrap();
+                let Surface::Plane { frame } = plane else {
+                    panic!("a plane")
+                };
+                let (u, v) = (frame.u_ref(), frame.axis().cross(frame.u_ref()));
+                let chart = |p: Point3<Sym<Interval>>| {
+                    let w = p - frame.origin();
+                    (w.dot(u), w.dot(v))
+                };
+                let [a, b, p] = [(1.0, 1.0), (0.0, 1.0), (0.5, y)].map(|p| chart(at(p)));
+                let off = (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0);
+                let read = decide(NewellRead::PlaneResidual, Margin::of(off), band());
+                assert_eq!(read.ok(), Some(Sign::Zero), "from corner {start}: {off:?}");
+            }
+        });
     }
 
     #[test]
