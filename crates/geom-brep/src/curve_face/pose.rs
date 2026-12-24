@@ -34,7 +34,6 @@
 //!   [`Pose::Through`]: the pose's datum, which a consumer reads before
 //!   any meeting.
 
-use crate::curve_face::carrier_distance::EndRunRead;
 use geom::Conic;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, decide_nonzero, straddle};
@@ -45,7 +44,7 @@ use geom_core::{
 use super::carrier_distance::Run;
 use super::{Door, Route, Undecided, route};
 use crate::ScalarLanes;
-use crate::curve_pair::Span;
+use crate::curve_pair::{RootUnplaced, Span};
 use crate::within_band::{BandReading, BandRefusal};
 
 geom_core::decisions! {
@@ -915,9 +914,8 @@ fn graze_window<T: Decide>(
 ///
 /// [`PoseRung::Kappa`] in band: the root's place against an end, or the
 /// overlap, in the gap or in the zero band, or the place turning on a run
-/// read in the gap; its meter (`EndRunRead::Budget`)
-/// where it turns on a run read uncertified with no diagnosis: its budget
-/// spent with no point read in the gap, or a point with no distance.
+/// read in the gap; its meter where it turns on a run not certified
+/// within its budget ([`super::carrier_distance::uncertified`]).
 fn reaches<T: Decide>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,
@@ -926,19 +924,21 @@ fn reaches<T: Decide>(
 ) -> Result<Result<Reaching<T>, Pose<T>>, PoseRefusal> {
     let in_band = PoseRefusal::in_band(PoseRung::Kappa);
     let reach = graze_reach(&g, band);
-    // The end rule, its runs read three ways (`super::cross::place_by_runs`):
-    // a root whose place turns on a run the band neither certifies nor
-    // decides off refuses, as one whose chord to an end is in the gap.
-    let place = super::cross::place_by_runs(span, g.at, on, band).map_err(|why| match why {
-        super::cross::PlaceWhy::End(diag) | super::cross::PlaceWhy::Unjoined(Some(diag), _) => {
-            in_band(diag)
-        }
-        super::cross::PlaceWhy::Unjoined(None, _) => PoseRefusal::Meter {
-            rung: PoseRung::Kappa,
-            row: EndRunRead::Budget.erased(),
-        },
-        _ => PoseRefusal::Fault("the end rule placed a root by a reading it does not make"),
-    })?;
+    // The end rule, its runs read three ways (`Span::place_root`): a root
+    // whose place turns on a run the band neither certifies nor decides
+    // off refuses, as one whose chord to an end is in the gap.
+    let place = span
+        .place_root(g.at, |_, run| on(run), band)
+        .map_err(|why| match why {
+            RootUnplaced::Band(diag) => in_band(diag),
+            RootUnplaced::Run(diag, _) => super::carrier_distance::uncertified(diag).map_or_else(
+                |row| PoseRefusal::Meter {
+                    rung: PoseRung::Kappa,
+                    row,
+                },
+                &in_band,
+            ),
+        })?;
     if matches!(place, crate::curve_pair::RootPlace::Past) {
         // The reach's overlap with the span, `h + r − |at − m|` where it
         // is partial (`m`, `h` the span's middle and half-length): largest
