@@ -26787,6 +26787,28 @@ mod arc_interiors {
         }
     }
 
+    /// Review probe: a kiss within its arc of the second edge's MIDPOINT, no vertex and no other cut near.
+    #[test]
+    #[allow(clippy::all, clippy::pedantic, clippy::print_stdout)]
+    fn rp_midpoint_in_the_arc() {
+        let (c, _, _, v) = frame();
+        let e = Tol::witness().eps();
+        for r in [0.05, 0.4, 2.0] {
+            let d = (2.0 * 0.9 * e / (1.0 / r + 1.0_f64)).sqrt() / r;
+            for k in [-3.0, -1.0, -0.5, 0.0, 0.5, 1.0, 3.0] {
+                let mut body = Body::<f64>::new();
+                let fa = add_piece(&mut body, c, 1.0, (0.0, PI));
+                let mid = 1.5 * PI + k * d;
+                let fb = add_piece(&mut body, c + v * (1.0 + r), r, (mid - 1.2, mid + 1.2));
+                let geo = snapshot(&body);
+                let ab = face_interiors_meet(&body, &geo, fa, fb, Facing::Same, band());
+                let ba = face_interiors_meet(&body, &geo, fb, fa, Facing::Same, band());
+                let wit = shared_interior_witness(&body, &geo, fa, fb, Facing::Same, band()).is_ok();
+                println!("RP mid r={r} midpoint {k}·δ off the touch: a,b {ab:?}  b,a {ba:?}  witness {wit}");
+            }
+        }
+    }
+
     /// Review probe: tiny pieces that kiss or nest.
     #[test]
     #[allow(clippy::all, clippy::pedantic, clippy::print_stdout)]

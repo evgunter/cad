@@ -1,0 +1,210 @@
+diff --git a/crates/geom-brep/src/curve_pair.rs b/crates/geom-brep/src/curve_pair.rs
+index 78a7e8b6f..505f9ab8f 100644
+--- a/crates/geom-brep/src/curve_pair.rs
++++ b/crates/geom-brep/src/curve_pair.rs
+@@ -61,7 +61,7 @@ pub mod span;
+ mod tangent;
+ mod walk;
+ 
+-pub use kind::{MeetingKind, TouchArc};
++pub use kind::{MeetingKind, TouchArc, mu};
+ pub use on_surface::OnSurfaceRead;
+ pub use polish::PolishRead;
+ pub use pose::EdgePairPose;
+diff --git a/crates/geom-brep/src/curve_pair/kind.rs b/crates/geom-brep/src/curve_pair/kind.rs
+index 736802f95..63e00140b 100644
+--- a/crates/geom-brep/src/curve_pair/kind.rs
++++ b/crates/geom-brep/src/curve_pair/kind.rs
+@@ -20,6 +20,11 @@ use geom_core::{Band, Decide, Real};
+ 
+ use super::{Hit, Root, Span};
+ 
++/// Review mutant switch.
++pub fn mu(n: u32) -> bool {
++    std::env::var("MUT").is_ok_and(|v| v == n.to_string())
++}
++
+ /// **What two spans do at a meeting**, decided with it.
+ ///
+ /// Every reader matches it whole: [`Self::Undecided`] is an answer of its
+@@ -79,7 +84,7 @@ impl<T: Real> MeetingKind<T> {
+     #[must_use]
+     pub fn swapped(self) -> Self {
+         match self {
+-            Self::Touch { arc } => Self::Touch { arc: arc.swapped() },
++            Self::Touch { arc } => Self::Touch { arc: if mu(5) { arc } else { arc.swapped() } },
+             Self::Crossing | Self::AtEnd | Self::Along | Self::Undecided => self,
+         }
+     }
+@@ -89,7 +94,7 @@ impl<T: Real> MeetingKind<T> {
+ /// escalation, so that a reader's decision of the gap is clear of its
+ /// edge.
+ pub(super) fn arc_level<T: Decide>(band: Band) -> T {
+-    band.escalate_width().at::<T>() * T::from_f64(2.0)
++    band.escalate_width().at::<T>() * T::from_f64(if mu(2) { 0.5 } else { 2.0 })
+ }
+ 
+ /// The kind of the meeting placed `on_a` and `on_b`, a candidate of `root`
+@@ -108,7 +113,7 @@ pub(super) fn of<T: geom::StoresFoot>(
+         Root::Crossing => MeetingKind::Crossing,
+         Root::Contact { arc, .. } => MeetingKind::Touch { arc },
+         Root::Unread | Root::Beside => {
+-            if super::walk::crosses(a, b, (s, t), band) {
++            if mu(6) || super::walk::crosses(a, b, (s, t), band) {
+                 MeetingKind::Crossing
+             } else {
+                 MeetingKind::Undecided
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index 012318958..c95c34fa4 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -1074,7 +1074,7 @@ fn flip<T: geom_core::Real>(c: Candidate<T>) -> Candidate<T> {
+         root: match c.root {
+             Root::Contact { normal, arc } => Root::Contact {
+                 normal,
+-                arc: arc.swapped(),
++                arc: if super::kind::mu(4) { arc } else { arc.swapped() },
+             },
+             root @ (Root::Own | Root::Crossing | Root::Unread | Root::Beside) => root,
+         },
+@@ -1557,7 +1557,7 @@ impl<T: Decide> Polish<'_, T> {
+             ta: s,
+             tb: t,
+             bound: Some(bound),
+-            root: Root::Crossing,
++            root: if super::kind::mu(8) { Root::Unread } else { Root::Crossing },
+         }))
+     }
+ }
+@@ -2965,7 +2965,7 @@ impl<T: Decide> Range<T> {
+     /// is the extreme at zero, above it where the trough is.
+     fn arc_level(&self, band: Band) -> T {
+         let level = super::kind::arc_level::<T>(band);
+-        (self.lo + self.hi).select_le_zero(T::zero() - level, level)
++        if super::kind::mu(3) { (self.lo + self.hi).select_le_zero(level, T::zero() - level) } else { (self.lo + self.hi).select_le_zero(T::zero() - level, level) }
+     }
+ 
+     /// **Its two roots**, `[θ_hi + ψ, θ_hi − ψ]` about its crest: the
+@@ -3111,7 +3111,7 @@ fn reflected<T: Decide>(
+ /// root is simple. The reflection of a found one ([`owed`]) was read
+ /// against no extreme.
+ fn crossed_beside<T: geom_core::Real>(found: &[Candidate<T>]) -> Root<T> {
+-    if found.is_empty() {
++    if found.is_empty() || super::kind::mu(7) {
+         Root::Crossing
+     } else {
+         Root::Unread
+diff --git a/crates/geom-brep/src/curve_pair/walk.rs b/crates/geom-brep/src/curve_pair/walk.rs
+index 4478df3f5..5c1b2f49a 100644
+--- a/crates/geom-brep/src/curve_pair/walk.rs
++++ b/crates/geom-brep/src/curve_pair/walk.rs
+@@ -619,7 +619,7 @@ pub(super) fn crosses<T: Decide>(
+     let (ra, rb) = (Read::of(a), Read::of(b));
+     let along = super::polish::Along::two_sided(ra.curve().ders1(s), rb.curve().ders1(t));
+     let e = band.escalate_width().at::<T>();
+-    let r = T::from_f64(4.0) * along.excess(e) / along.sine();
++    let r = T::from_f64(if super::kind::mu(1) { 0.25 } else { 4.0 }) * along.excess(e) / along.sine();
+     let curvature = ra.curvature_near(s, r, Arcs::Around) + rb.curvature_near(t, r, Arcs::Around);
+     super::polish::bound((PairWalkRead::Crosses, None), along, curvature, (e, r))
+         .is_some_and(|window| geom_core::is_finite_length(window.reach))
+diff --git a/crates/geom-brep/src/half_angle.rs b/crates/geom-brep/src/half_angle.rs
+index 27f297885..5a8916439 100644
+--- a/crates/geom-brep/src/half_angle.rs
++++ b/crates/geom-brep/src/half_angle.rs
+@@ -1196,7 +1196,7 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
+                         + slope_hi.powi(2) / (two * curve);
+                     match decide(touch.stretch(), Margin::of(fall / f_per_metre), band) {
+                         Ok(Sign::Zero) => {
+-                            let level = band.escalate_width().at::<T>() * T::integer(2);
++                            let level = band.escalate_width().at::<T>() * T::from_f64(if crate::curve_pair::mu(9) { 0.5 } else { 2.0 });
+                             let past = |t: T, start: Sign| {
+                                 let r = residual(t);
+                                 let r = if sl == Sign::Positive { r } else { -r };
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index c6b7f618a..7cb6ca213 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -2653,7 +2653,8 @@ fn materials_meet<T: geom::StoresFoot>(
+         MeetingKind::Touch { arc } => {
+             touch_shares(body, pair, edges, arc, axis, facing, band, errors)
+         }
+-        MeetingKind::Undecided => Err(ConesUnread::Unbuilt),
++        MeetingKind::Undecided if !geom_brep::curve_pair::mu(19) => Err(ConesUnread::Unbuilt),
++        MeetingKind::Undecided => cones_meet(body, geo, pair, spot.point, axis, facing, band, errors),
+         MeetingKind::Crossing | MeetingKind::Along | MeetingKind::AtEnd => {
+             cones_meet(body, geo, pair, spot.point, axis, facing, band, errors)
+         }
+@@ -2693,7 +2694,7 @@ fn touch_shares<T: Decide>(
+     band: Band,
+     errors: &mut Vec<ValidationError>,
+ ) -> Result<bool, ConesUnread> {
+-    if at_x != FaceContainment::OnEdge(ea) || at_y != FaceContainment::OnEdge(eb) {
++    if !geom_brep::curve_pair::mu(14) && (at_x != FaceContainment::OnEdge(ea) || at_y != FaceContainment::OnEdge(eb)) {
+         return Err(ConesUnread::Unbuilt);
+     }
+     let unbuilt = |_: Unread| ConesUnread::Unbuilt;
+@@ -2701,7 +2702,7 @@ fn touch_shares<T: Decide>(
+         half_of(body, x, ea).map_err(unbuilt)?,
+         half_of(body, y, eb).map_err(unbuilt)?,
+     ) else {
+-        return Ok(true);
++        return Ok(!geom_brep::curve_pair::mu(15));
+     };
+     let carrier = |e| {
+         let curve = body.edge(e).and_then(|edge| edge.certified());
+@@ -2712,7 +2713,7 @@ fn touch_shares<T: Decide>(
+     let (ca, cb) = (carrier(ea)?, carrier(eb)?);
+     let axis_y = match facing {
+         Facing::Same => axis,
+-        Facing::Opposite => -axis,
++        Facing::Opposite => if geom_brep::curve_pair::mu(11) { axis } else { -axis },
+     };
+     let into = |n: Vec3<T>, d: Vec3<T>, plus: bool| {
+         crate::stands::inward(n, if plus { d } else { -d }).normalize()
+@@ -2727,13 +2728,13 @@ fn touch_shares<T: Decide>(
+         let first_in_second = side(-into(axis_y, db, plus_y).dot(w))?;
+         Ok(match (second_in_first, first_in_second) {
+             (Sign::Zero, _) | (_, Sign::Zero) => None,
+-            (one, other) => Some(one == Sign::Positive || other == Sign::Positive),
++            (one, other) => Some((one == Sign::Positive && !geom_brep::curve_pair::mu(13)) || (other == Sign::Positive && !geom_brep::curve_pair::mu(12))),
+         })
+     };
+     let [one, other] = arc.ends;
+     let read = share(one).and_then(|one| Ok((one, share(other)?)));
+     match read.map_err(geom_core::Escalation::erased) {
+-        Ok((Some(one), Some(other))) if one == other => Ok(one),
++        Ok((Some(one), Some(other))) if one == other || geom_brep::curve_pair::mu(17) => Ok(one),
+         Ok((Some(_), Some(_))) => Err(ConesUnread::Unbuilt),
+         Ok((None, _) | (_, None)) => Err(ConesUnread::Escalated),
+         Err(cause) => {
+@@ -7380,7 +7381,7 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
+     };
+     let cells = (EntityId::Edge(a), EntityId::Edge(b));
+     let sides = (&[sides_a.0, sides_a.1][..], &[sides_b.0, sides_b.1][..]);
+-    let spot = Spot::of_edges((a, b), &met);
++    let spot = if geom_brep::curve_pair::mu(20) { Spot::from(met.point) } else { Spot::of_edges((a, b), &met) };
+     let recorded = declared.ee_recorded(a, b);
+     let answered = !recorded
+         && declared.confine(body, geo, cells, sides, spot, band, errors, |errors| {
+@@ -15952,7 +15953,7 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
+                             (fb, FaceContainment::OnEdge(eb)),
+                         ];
+                         normal_at(body, fa, m.point, band, &mut read).and_then(|axis| {
+-                            let spot = Spot::of_edges((ea, eb), &m);
++                            let spot = if geom_brep::curve_pair::mu(21) { Spot::from(m.point) } else { Spot::of_edges(if geom_brep::curve_pair::mu(16) { (eb, ea) } else { (ea, eb) }, &m) };
+                             materials_meet(body, geo, pair, spot, axis, facing, band, &mut read)
+                                 .map_err(InteriorsUnread::from)
+                         })
+diff --git a/crates/topo/src/ring_path.rs b/crates/topo/src/ring_path.rs
+index b1e502e9e..f7e4d94c0 100644
+--- a/crates/topo/src/ring_path.rs
++++ b/crates/topo/src/ring_path.rs
+@@ -2211,7 +2211,7 @@ fn crossings_of<T: Real>(
+     for m in points {
+         match (m.kind, m.on_a, m.on_b) {
+             (MeetingKind::Crossing, ..) => crossings += 1,
+-            (MeetingKind::AtEnd, Hit::End(end), Hit::On { .. }) if Some(end) == arrival => {}
++            (MeetingKind::AtEnd, Hit::End(end), Hit::On { .. }) if Some(end) == arrival || geom_brep::curve_pair::mu(18) => {}
+             // A touch flips nothing, but a path that grazes an arc speaks
+             // for nothing either, as a probe ray does not.
+             (
